@@ -1,0 +1,52 @@
+@use "../../styles/mixins";
+
+.error-notifications {
+  position: fixed;
+  z-index: calc(var(--z-dialog-nested) + 10);
+  top: max(16px, env(safe-area-inset-top));
+  left: 50%;
+  right: auto;
+  bottom: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: min(440px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  margin: 0;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  transform: translateX(-50%);
+  outline: none;
+  pointer-events: none;
+}
+.error-notifications:not(:popover-open) { display: none; }
+
+.error-notification {
+  @include mixins.overlay-surface;
+  --notification-color: var(--color-danger);
+  min-width: 0;
+  flex: 0 1 auto;
+  overflow: auto;
+  border: 1px solid var(--color-border);
+  border-inline-start: 3px solid var(--notification-color);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  padding: 12px;
+  color: var(--notification-color);
+  pointer-events: auto;
+  transition: opacity 140ms ease, transform 140ms ease;
+  @include mixins.reduced-motion;
+}
+.error-notification[data-type="warning"] { --notification-color: var(--color-warning); }
+.error-notification[data-starting-style], .error-notification[data-ending-style] { opacity: 0; transform: translateY(-8px); }
+.error-notification[data-limited] { display: none; }
+.error-notification__content { display: flex; align-items: flex-start; gap: var(--space-2); min-width: 0; }
+.error-notification__icon { flex: 0 0 auto; margin-top: 2px; }
+.error-notification .error-projection { flex: 1; margin: 0; border: 0; padding: 0; background: transparent; color: var(--color-text); }
+.error-notification .error-projection__message { gap: var(--space-1); }
+.error-notification .error-projection__detail-body { max-height: min(360px, 45dvh); }
+.error-notification .error-copy__fallback { position: static; width: min(320px, calc(100vw - 112px)); box-shadow: none; }
+.error-notification__close { @include mixins.focus-ring; display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; width: 28px; height: 28px; margin: -2px; border: 0; border-radius: var(--radius-control); background: transparent; color: inherit; cursor: pointer; }
+.error-notification__close:hover { background: color-mix(in srgb, var(--notification-color) 10%, transparent); }
+.error-notification__announcement { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

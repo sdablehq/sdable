@@ -1,0 +1,50 @@
+@use "../../styles/mixins";
+
+.board-shell {
+  --board-rail-width: clamp(200px, calc(100vw - 936px), 260px);
+  --board-nav-width: clamp(144px, calc(100vw - 960px), 176px);
+}
+.workspace-rail, .workspace-rail__panel { display: contents; }
+.workspace-rail__trigger { display: none; }
+.workspace-rail[data-compact="true"] {
+  .workspace-rail__trigger {
+    @include mixins.focus-ring;
+    position: fixed;
+    top: 4px;
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 32px;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: var(--color-sidebar-projected, var(--color-sidebar));
+    padding: var(--space-1) 10px;
+    color: var(--color-text-muted);
+    font-size: var(--font-size-label);
+  }
+  .workspace-rail__panel { display: none; }
+  &[data-open="true"] .workspace-rail__panel {
+    position: fixed;
+    top: 40px;
+    bottom: 0;
+    z-index: 5;
+    display: block;
+    width: min(280px, calc(100% - 40px));
+    overflow: auto;
+    background: var(--color-sidebar-projected, var(--color-sidebar));
+    box-shadow: var(--shadow-overlay);
+  }
+  .board-nav { height: 100%; min-height: 0; }
+  .workspace-rail__backdrop { position: fixed; inset: 40px 0 0; z-index: 4; border: 0; background: color-mix(in srgb, var(--color-overlay) 18%, transparent); }
+}
+.workspace-rail--left { .workspace-rail__trigger, .workspace-rail__panel { left: 8px; } }
+.workspace-rail--right { .workspace-rail__trigger, .workspace-rail__panel { right: 8px; } }
+@media (max-width: 960px) {
+  .board-shell .board-shell__body { padding-top: 40px; }
+  .board-shell .board-workspace-surface { grid-template-columns: minmax(0, 1fr); }
+  .app-shell--macos-titlebar .workspace-rail--left .workspace-rail__trigger { left: 80px; }
+}
+@media (max-width: 760px) {
+  .board-shell .board-shell__body { grid-template-columns: minmax(0, 1fr); }
+}

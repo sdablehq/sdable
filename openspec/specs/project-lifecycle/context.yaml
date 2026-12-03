@@ -1,0 +1,10 @@
+name: 项目生命周期
+owns: 登记本地来源与稳定项目身份，协调项目数据准备、业务激活、关闭及获授权的项目移除。
+boundary: 项目发布本次激活的可用性并持有项目移除回执。各领域保存自己的业务结果，单 Change 删除由 Change 恢复，Workspace 由执行工作区清理。
+outgoing:
+  - to: change-lifecycle
+    contract: 项目按激活实例提供隔离的业务访问与准入结果，Change 在原请求下结算自己的工作。
+  - to: project-governance
+    contract: 项目接入将所选来源交给治理配置 owner；项目打开使用该来源的治理选择。
+  - to: persistence
+    contract: 项目以稳定身份请求准备、回读或排空所属数据集合，消费正式版本、所有权和恢复结果。

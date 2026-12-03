@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "connectors": [
+    {
+      "adapter": "codex",
+      "package": "@agentclientprotocol/codex-acp",
+      "version": "2.6.0",
+      "entry": "node_modules/@agentclientprotocol/codex-acp/dist/index.js",
+      "integrity": "sha512-/PBsd0H6URy4bhXhAeXqwb7RqctbXfNceRihAh6nDmn5HJ873uzoHvHxF45YmeWfgOKKRrNRLZjYsket2a7EsQ==",
+      "releaseNotes": "https://github.com/agentclientprotocol/codex-acp/releases/tag/v2.6.0",
+      "upstreamVersion": null,
+      "verifiedAgainst": null
+    },
+    {
+      "adapter": "claude",
+      "package": "@agentclientprotocol/claude-agent-acp",
+      "version": "0.106.0",
+      "entry": "node_modules/@agentclientprotocol/claude-agent-acp/dist/index.js",
+      "integrity": "sha512-jfwcUc7J+KTIOqsPPSDzCgh4WI+QgvbPEACPtibMV1e41spmsR2Wb5xEeO1lh0el/kLxi7nF3zqZ1RYpdoVw7Q==",
+      "releaseNotes": "https://www.npmjs.com/package/@agentclientprotocol/claude-agent-acp/v/0.106.0",
+      "upstreamVersion": null,
+      "verifiedAgainst": null
+    }
+  ]
+}

@@ -1,0 +1,200 @@
+use super::*;
+use std::sync::OnceLock;
+
+#[cfg(test)]
+mod tests;
+
+type Object = (String, String, String, String);
+
+fn objects(db: &Connection) -> Result<Vec<Object>> {
+    let mut statement = db.prepare("SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE name NOT GLOB 'sqlite_*' AND type IN ('table','index','view','trigger') ORDER BY type,name").map_err(failure)?;
+    statement
+        .query_map([], |row| {
+            let name: String = row.get(1)?;
+            let table: String = row.get(2)?;
+            let exact_work = crate::work_storage::project_owner::is_work_table(&table);
+            let normalized = if exact_work
+                || table == "turns"
+                || table.starts_with("change_history_node")
+                || table.starts_with("definition_plan")
+                || table == "definition_material_generations"
+                || table == "definition_preparation_reservations"
+                || table == "session_part_categories"
+                || table == "work_round_blockers"
+                || name == "work_rounds_reviewer_session"
+                || matches!(name.as_str(), "sessions_space" | "sessions_subject")
+            {
+                let sql: String = row.get(3)?;
+                let definition = table_definition_body(&sql, &name);
+                if exact_work {
+                    normalize_work_definition(definition)
+                } else {
+                    definition.chars().filter(|c| !c.is_whitespace()).collect()
+                }
+            } else {
+                String::new()
+            };
+            Ok((row.get(0)?, name, table, normalized))
+        })
+        .map_err(failure)?
+        .collect::<std::result::Result<Vec<_>, _>>()
+        .map_err(failure)
+}
+
+fn table_definition_body<'a>(sql: &'a str, name: &str) -> &'a str {
+    if let Some((identifier, body)) = sql
+        .strip_prefix("CREATE TABLE ")
+        .and_then(|declaration| declaration.split_once('('))
+    {
+        let identifier = identifier.trim_end();
+        let unquoted = identifier
+            .strip_prefix('"')
+            .and_then(|s| s.strip_suffix('"'));
+        if identifier == name || unquoted == Some(name) {
+            return body;
+        }
+    }
+    sql
+}
+
+fn normalize_work_definition(sql: &str) -> String {
+    let mut quote = None;
+    sql.chars()
+        .filter(|&character| {
+            match quote {
+                Some(mark) if mark == character => quote = None,
+                None if matches!(character, '\'' | '"') => quote = Some(character),
+                _ => {}
+            }
+            quote.is_some() || !character.is_whitespace()
+        })
+        .collect()
+}
+
+pub(super) fn initialize(db: &Connection) -> Result<()> {
+    for schema in [
+        include_str!("schema/authority.sql"),
+        include_str!("schema/session.sql"),
+        include_str!("schema/definition_plan.sql"),
+        include_str!("schema/work.sql"),
+    ] {
+        db.execute_batch(schema).map_err(failure)?;
+    }
+    db.execute("INSERT INTO authority_storage_meta VALUES (1,'',0,1,1)", [])
+        .map_err(failure)?;
+    crate::change_history::initialize_schema(db).map_err(failure)?;
+    crate::configuration_storage::initialize_schema(db).map_err(failure)?;
+    db.execute_batch(crate::orchestration::SCHEMA)
+        .map_err(failure)?;
+    db.execute_batch(crate::acceptance::preparation_requests::SCHEMA)
+        .map_err(failure)?;
+    Ok(())
+}
+
+fn canonical_database() -> Result<Connection> {
+    let mut db = Connection::open_in_memory().map_err(failure)?;
+    bind_new_database_owner(&mut db, &ProjectId::from("canonical-project".to_string()))?;
+    initialize(&db)?;
+    Ok(db)
+}
+
+fn expected() -> Result<Vec<Object>> {
+    static EXPECTED: OnceLock<Result<Vec<Object>>> = OnceLock::new();
+    EXPECTED
+        .get_or_init(|| objects(&canonical_database()?))
+        .clone()
+}
+
+pub(super) fn verify(db: &Connection) -> Result<()> {
+    let closing: Option<(String, String)> = db
+        .prepare("PRAGMA table_info(change_accept_progress)")
+        .map_err(failure)?
+        .query_map([], |row| {
+            Ok((row.get::<_, String>(1)?, row.get::<_, String>(2)?))
+        })
+        .map_err(failure)?
+        .collect::<std::result::Result<Vec<_>, _>>()
+        .map_err(failure)?
+        .into_iter()
+        .find(|(name, _)| name == "closing_json");
+    if closing.is_none_or(|(_, kind)| kind != "TEXT") {
+        return Err(ProjectStorageError::Invalid(
+            "Accept closing column differs from the registered layout".into(),
+        ));
+    }
+    let draft_basis: bool = db.query_row("SELECT EXISTS(SELECT 1 FROM pragma_table_info('turns') WHERE name='definition_draft_basis' AND type='TEXT')", [], |row| row.get(0)).map_err(failure)?;
+    if !draft_basis {
+        return Err(ProjectStorageError::Invalid(
+            "Turn draft basis column differs from the registered layout".into(),
+        ));
+    }
+    let definition_edit_revision: bool = db.query_row("SELECT EXISTS(SELECT 1 FROM pragma_table_info('changes') WHERE name='definition_edit_revision' AND type='INTEGER' AND [notnull]=1)", [], |row| row.get(0)).map_err(failure)?;
+    if !definition_edit_revision {
+        return Err(ProjectStorageError::Invalid(
+            "Definition edit revision column differs from the registered layout".into(),
+        ));
+    }
+    let preparation_binding: bool = db.query_row("SELECT EXISTS(SELECT 1 FROM pragma_table_info('definition_preparations') WHERE name='preparation_json' AND type='TEXT')", [], |row| row.get(0)).map_err(failure)?;
+    if !preparation_binding {
+        return Err(ProjectStorageError::Invalid(
+            "Definition preparation column differs from the registered layout".into(),
+        ));
+    }
+    let has_project_column: bool = db
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM pragma_table_xinfo('sessions') WHERE lower(name)='project_id')",
+            [],
+            |row| row.get(0),
+        )
+        .map_err(failure)?;
+    if has_project_column {
+        return Err(ProjectStorageError::Invalid(
+            "Session rows must use the Project owner".into(),
+        ));
+    }
+    let (project_columns, review_revision): (i64, bool) = db
+        .query_row(
+            "SELECT count(*) FILTER (WHERE name='project_id'),
+                    count(*) FILTER (WHERE name='review_revision' AND type='INTEGER' AND [notnull]=1)
+             FROM pragma_table_info('changes')",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .map_err(failure)?;
+    if !review_revision {
+        return Err(ProjectStorageError::Invalid(
+            "Review revision column is missing from the registered layout".into(),
+        ));
+    }
+    if project_columns != 0 {
+        return Err(ProjectStorageError::Invalid(
+            "Change rows must use the Project owner".into(),
+        ));
+    }
+    let cleanup_basis: bool = db.query_row("SELECT EXISTS(SELECT 1 FROM pragma_table_info('change_cleanup_progress') WHERE name='workspace_cleanup_json' AND type='TEXT')", [], |row| row.get(0)).map_err(failure)?;
+    if !cleanup_basis {
+        return Err(ProjectStorageError::Invalid(
+            "Workspace cleanup column differs from the registered layout".into(),
+        ));
+    }
+    let actual = objects(db)?;
+    let expected = expected()?;
+    if actual != expected {
+        let differences = actual
+            .iter()
+            .filter(|object| !expected.contains(object))
+            .map(|object| format!("unexpected or changed {} {}", object.0, object.1))
+            .chain(
+                expected
+                    .iter()
+                    .filter(|object| !actual.contains(object))
+                    .map(|object| format!("missing or changed {} {}", object.0, object.1)),
+            )
+            .collect::<Vec<_>>();
+        return Err(ProjectStorageError::Invalid(format!(
+            "Project schema differs from the registered layout: {}",
+            differences.join(", ")
+        )));
+    }
+    Ok(())
+}

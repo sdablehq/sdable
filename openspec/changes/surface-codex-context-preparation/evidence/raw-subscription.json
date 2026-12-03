@@ -1,0 +1,62 @@
+{
+  "runtime": "codex 0.158.0-alpha.2.1",
+  "at": "2026-10-04T06:30:52.767Z",
+  "cwd": "/tmp/codex-raw-subscription-probe",
+  "threadId": "01a1059b-6aba-7f71-89d8-3cbd3ff90894",
+  "phases": [
+    {
+      "stage": "new",
+      "threadId": "01a1059b-6aba-7f71-89d8-3cbd3ff90894",
+      "turnId": "01a1059b-6c02-7fb1-ad88-8a321148e1ee",
+      "rawCount": 8,
+      "rawMethods": ["rawResponseItem/completed"],
+      "methodCount": 21,
+      "rawSample": [
+        {
+          "at": 1791095439034,
+          "method": "rawResponseItem/completed",
+          "threadId": "01a1059b-6aba-7f71-89d8-3cbd3ff90894",
+          "turnId": "01a1059b-6c02-7fb1-ad88-8a321148e1ee",
+          "itemId": "msg_01a1059b-7ea3-7d50-82d6-3a2f9a35e343",
+          "metadataKeys": ["turn_id", "create_time", "content_item_kinds"],
+          "itemType": "message",
+          "role": "developer",
+          "contentItemKinds": ["memories.instructions", "token_budget.context_window_guidance", "host_skills.instructions", "permissions.instructions", "collaboration_mode.instructions", "plugins.recommendations"]
+        }
+      ],
+      "completion": true
+    },
+    {
+      "stage": "same-process-resume",
+      "threadId": "01a1059b-6aba-7f71-89d8-3cbd3ff90894",
+      "turnId": "01a1059b-8cb9-7ba2-bd61-2e090817b6f3",
+      "rawCount": 3,
+      "rawMethods": ["rawResponseItem/completed"],
+      "methodCount": 14,
+      "rawSample": [
+        {
+          "at": 1791095442861,
+          "method": "rawResponseItem/completed",
+          "threadId": "01a1059b-6aba-7f71-89d8-3cbd3ff90894",
+          "turnId": "01a1059b-8cb9-7ba2-bd61-2e090817b6f3",
+          "itemId": "msg_01a1059b-8da8-7212-8913-dcbb1038bae0",
+          "metadataKeys": ["turn_id", "create_time", "content_item_kinds"],
+          "itemType": "message",
+          "role": "developer",
+          "contentItemKinds": ["host_skills.instructions"]
+        }
+      ],
+      "completion": true
+    },
+    {
+      "stage": "cold-resume",
+      "threadId": "01a1059b-6aba-7f71-89d8-3cbd3ff90894",
+      "turnId": "01a1059b-9a51-7180-ba8a-d832b6620ae4",
+      "rawCount": 0,
+      "rawMethods": [],
+      "methodCount": 10,
+      "rawSample": [],
+      "completion": true
+    }
+  ]
+}

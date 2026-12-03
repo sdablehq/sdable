@@ -1,0 +1,891 @@
+use super::*;
+use sdable_core::error::{ErrorInput, ErrorScope};
+use std::ffi::OsString;
+mod idle;
+mod lifecycle;
+pub(super) use idle::AcpSessionRuntimeSnapshot;
+
+pub(super) const ACP_STARTUP_TIMEOUT: Duration = Duration::from_secs(30);
+const ACP_CANCEL_TIMEOUT: Duration = Duration::from_secs(30);
+
+pub(super) fn settle_completed_prompt(snapshot: &mut AgentTurnSnapshot, explicit_items: bool) {
+    for part in &mut snapshot.parts {
+        if part.status != SessionMessagePartStatus::Running {
+            continue;
+        }
+        part.status = if !explicit_items
+            && matches!(
+                part.kind,
+                SessionMessagePartKind::Text | SessionMessagePartKind::Reasoning
+            ) {
+            SessionMessagePartStatus::Complete
+        } else {
+            SessionMessagePartStatus::Incomplete
+        };
+    }
+    agents::enforce_turn_tool_budget(&mut snapshot.parts);
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct AcpMcpLauncher {
+    pub(super) command: PathBuf,
+    pub(super) script: PathBuf,
+}
+
+impl AcpMcpLauncher {
+    pub(super) fn require<'a>(
+        launcher: Option<&'a Self>,
+        display_name: &str,
+    ) -> Result<&'a Self, ErrorInput> {
+        launcher.ok_or_else(|| {
+            ErrorInput::message(format!("{display_name} ACP runtime has no MCP launcher"))
+        })
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct AcpLaunchConfig {
+    pub(super) adapter_id: String,
+    pub(super) display_name: String,
+    pub(super) provider: AcpProviderId,
+    pub(super) profile_executable: PathBuf,
+    pub(super) program: PathBuf,
+    pub(super) node_runtime: Option<PathBuf>,
+    pub(super) args: Vec<OsString>,
+    pub(super) current_dir: PathBuf,
+    pub(super) environment: BTreeMap<String, OsString>,
+    pub(super) removed_environment: BTreeSet<String>,
+    pub(super) default_model: String,
+    pub(super) mcp_launcher: Option<AcpMcpLauncher>,
+}
+
+pub(crate) struct ReworkPrompt {
+    pub basis: String,
+    pub build: Box<dyn FnOnce() -> Result<Box<dyn AcpPrompt>, ErrorInput> + Send>,
+}
+
+#[derive(Debug, Clone)]
+pub(super) struct AcpSessionRecord {
+    pub(super) cwd: PathBuf,
+    pub(super) permission_mode: agents::AgentPermissionMode,
+    pub(super) writable_roots: Vec<PathBuf>,
+    pub(super) provider_session_id: String,
+    pub(super) mcp_bridged: bool,
+    pub(super) projection_digest: Option<String>,
+    pub(super) rework_handoff: Option<String>,
+}
+
+mod draft_transport;
+mod mcp;
+
+pub(super) struct AcpHost {
+    pub(super) config: AcpLaunchConfig,
+    owners: Arc<AcpProcessOwners>,
+    pub(super) servers: Mutex<BTreeMap<String, Arc<AcpServer>>>,
+    pub(super) sessions: Mutex<BTreeMap<String, AcpSessionRecord>>,
+    draft_transports: Mutex<BTreeMap<String, draft_transport::DraftReservation>>,
+    bridges: Mutex<BTreeMap<String, Arc<AcpMcpBridge>>>,
+    mcp_listener: Mutex<Option<Arc<super::acp_mcp_bridge::ProviderMcpListener>>>,
+    pub(super) probe_transport_generation: Mutex<Option<u64>>,
+    pub(super) native_reads: super::native_history::NativeReads,
+}
+
+impl AcpHost {
+    pub(super) fn owned_session_ids(&self) -> Result<Vec<String>, ErrorInput> {
+        let mut ids = std::collections::BTreeSet::new();
+        ids.extend(
+            self.servers
+                .lock()
+                .map_err(|_| "ACP server map lock poisoned")?
+                .iter()
+                .filter(|(_, server)| server.process.is_session_owned())
+                .map(|(session, _)| session.clone()),
+        );
+        ids.extend(
+            self.bridges
+                .lock()
+                .map_err(|_| "ACP bridge map lock poisoned")?
+                .keys()
+                .cloned(),
+        );
+        Ok(ids.into_iter().collect())
+    }
+    #[cfg(test)]
+    pub(super) fn start(config: AcpLaunchConfig) -> Result<Self, ErrorInput> {
+        Self::start_owned(config, Arc::new(AcpProcessOwners::default()))
+    }
+
+    pub(super) fn start_owned(
+        config: AcpLaunchConfig,
+        owners: Arc<AcpProcessOwners>,
+    ) -> Result<Self, ErrorInput> {
+        std::fs::create_dir_all(&config.current_dir).map_err(ErrorInput::from)?;
+        let mcp_listener = config
+            .mcp_launcher
+            .as_ref()
+            .map(|_| {
+                owners.admit_mcp_listener(None, || {
+                    super::acp_mcp_bridge::ProviderMcpListener::start(&config.adapter_id)
+                })
+            })
+            .transpose()?;
+        Ok(Self {
+            config,
+            owners,
+            servers: Mutex::new(BTreeMap::new()),
+            sessions: Mutex::new(BTreeMap::new()),
+            draft_transports: Mutex::new(BTreeMap::new()),
+            bridges: Mutex::new(BTreeMap::new()),
+            mcp_listener: Mutex::new(mcp_listener),
+            probe_transport_generation: Mutex::new(None),
+            native_reads: super::native_history::NativeReads::default(),
+        })
+    }
+
+    pub(super) fn advertised_auth_methods(&self) -> Vec<AcpAuthMethod> {
+        self.owners
+            .initialized_agent_capabilities(&self.config.adapter_id)
+            .ok()
+            .flatten()
+            .map(|profile| profile.authentication.clone())
+            .unwrap_or_default()
+    }
+
+    pub(super) fn matches(&self, config: &AcpLaunchConfig) -> bool {
+        self.config == *config
+    }
+
+    #[cfg(test)]
+    pub(super) fn ensure_server(
+        &self,
+        model: &str,
+        permission_mode: agents::AgentPermissionMode,
+    ) -> Result<Arc<AcpServer>, ErrorInput> {
+        self.ensure_session_server("", model, permission_mode)
+    }
+
+    #[cfg(test)]
+    pub(super) fn ensure_session_server(
+        &self,
+        session_id: &str,
+        model: &str,
+        permission_mode: agents::AgentPermissionMode,
+    ) -> Result<Arc<AcpServer>, ErrorInput> {
+        self.acquire_session_server(session_id, model, permission_mode)
+            .map(|(server, _)| server)
+    }
+
+    pub(super) fn acquire_session_server(
+        &self,
+        session_id: &str,
+        model: &str,
+        permission_mode: agents::AgentPermissionMode,
+    ) -> Result<(Arc<AcpServer>, bool), ErrorInput> {
+        self.acquire_server_for_owner(session_id, model, permission_mode, false)
+    }
+
+    fn acquire_server_for_owner(
+        &self,
+        session_id: &str,
+        model: &str,
+        permission_mode: agents::AgentPermissionMode,
+        draft: bool,
+    ) -> Result<(Arc<AcpServer>, bool), ErrorInput> {
+        Self::require_turn_permission(session_id, permission_mode)?;
+        let key = session_id.to_string();
+        loop {
+            let mut servers = self.servers.lock().map_err(|_| {
+                ErrorInput::message(format!(
+                    "{} ACP server map lock poisoned",
+                    self.config.display_name
+                ))
+            })?;
+            if let Some(server) = servers.get(&key) {
+                server.require_history_request_idle()?;
+            }
+            if let Some(server) = servers.get(&key)
+                && server.is_alive()
+                && server.process.accepts_work()
+                && server.process.mcp_bridge_is_running()
+                && server.permission_mode == permission_mode
+            {
+                return Ok((Arc::clone(server), false));
+            }
+            if let Some(server) = servers.get(&key).cloned() {
+                if server.process.retained_for_commit() {
+                    return Err("ACP idle close awaits its original owner or disconnect commit; replacement rejected".into());
+                }
+                drop(servers);
+                server.process.request_normal_close()?;
+                servers = self
+                    .servers
+                    .lock()
+                    .map_err(|_| "ACP server map lock poisoned")?;
+                if !servers
+                    .get(&key)
+                    .is_some_and(|current| Arc::ptr_eq(current, &server))
+                {
+                    continue;
+                }
+                if !self.release_completed_runtime_indexes(session_id, &server, &mut servers)? {
+                    return Err("ACP original connection has unfinished release responsibilities; indexes retained".into());
+                }
+            }
+            let server = Arc::new(AcpServer::start_for_owner(
+                &self.config,
+                model,
+                permission_mode,
+                session_id,
+                &self.owners,
+                draft,
+            )?);
+            if let Some(bridge) = self
+                .bridges
+                .lock()
+                .map_err(|_| "ACP bridge map lock poisoned")?
+                .get(session_id)
+            {
+                server.process.install_bridge(Arc::clone(bridge))?;
+            }
+            if let Err(error) = self.owners.publish(&server.process, || {
+                servers.insert(key.clone(), Arc::clone(&server))
+            }) {
+                server.process.retire();
+                return Err(error);
+            }
+            return Ok((server, true));
+        }
+    }
+
+    fn require_turn_permission(
+        session_id: &str,
+        permission_mode: agents::AgentPermissionMode,
+    ) -> Result<(), ErrorInput> {
+        if let Some(surface) = super::mcp_registry::turn_surface(session_id)
+            && surface.permission_mode != permission_mode
+        {
+            return Err(ErrorInput::message(
+                "TurnSurface permission mode differs from the requested ACP policy",
+            ));
+        }
+        Ok(())
+    }
+
+    #[cfg(test)]
+    pub(super) fn ensure_initialized(&self) -> Result<(), ErrorInput> {
+        self.ensure_server(
+            &self.config.default_model,
+            agents::AgentPermissionMode::RequestApproval,
+        )
+        .map(|_| ())
+    }
+
+    pub(super) fn is_initialized(&self) -> bool {
+        self.servers
+            .lock()
+            .is_ok_and(|servers| servers.values().any(|server| server.is_alive()))
+    }
+
+    #[cfg(test)]
+    pub(super) fn run_turn<F, G>(
+        &self,
+        session_id: &str,
+        request: AgentTurnRequest<'_, impl AcpPrompt>,
+        on_dispatched: &mut G,
+        on_delta: &mut F,
+    ) -> Result<AgentTurnOutput, agents::AgentTurnFailure>
+    where
+        F: FnMut(&AgentTurnSnapshot),
+        G: FnMut() -> Result<(), ErrorInput>,
+    {
+        self.run_turn_with_cancel_timeout(
+            session_id,
+            request,
+            on_dispatched,
+            on_delta,
+            ACP_CANCEL_TIMEOUT,
+        )
+    }
+
+    #[cfg(test)]
+    pub(super) fn run_turn_bound<F, G, H>(
+        &self,
+        session_id: &str,
+        request: AgentTurnRequest<'_, impl AcpPrompt>,
+        on_opened: &mut H,
+        on_dispatched: &mut G,
+        on_delta: &mut F,
+    ) -> Result<AgentTurnOutput, agents::AgentTurnFailure>
+    where
+        F: FnMut(&AgentTurnSnapshot, AcpStreamUpdate),
+        G: FnMut() -> Result<(), ErrorInput>,
+        H: FnMut(&str, &Path) -> Result<(), ErrorInput>,
+    {
+        self.run_turn_bound_with_rework(
+            session_id,
+            request,
+            None,
+            on_opened,
+            on_dispatched,
+            on_delta,
+        )
+    }
+
+    pub(super) fn run_turn_bound_with_rework<F, G, H>(
+        &self,
+        session_id: &str,
+        request: AgentTurnRequest<'_, impl AcpPrompt>,
+        rework: Option<ReworkPrompt>,
+        on_opened: &mut H,
+        on_dispatched: &mut G,
+        on_delta: &mut F,
+    ) -> Result<AgentTurnOutput, agents::AgentTurnFailure>
+    where
+        F: FnMut(&AgentTurnSnapshot, AcpStreamUpdate),
+        G: FnMut() -> Result<(), ErrorInput>,
+        H: FnMut(&str, &Path) -> Result<(), ErrorInput>,
+    {
+        self.run_turn_with_identity_and_cancel_timeout(
+            session_id,
+            request,
+            rework,
+            on_opened,
+            on_dispatched,
+            on_delta,
+            ACP_CANCEL_TIMEOUT,
+        )
+    }
+
+    #[cfg(test)]
+    fn run_turn_with_cancel_timeout<F, G>(
+        &self,
+        session_id: &str,
+        request: AgentTurnRequest<'_, impl AcpPrompt>,
+        on_dispatched: &mut G,
+        on_delta: &mut F,
+        cancel_timeout: Duration,
+    ) -> Result<AgentTurnOutput, agents::AgentTurnFailure>
+    where
+        F: FnMut(&AgentTurnSnapshot),
+        G: FnMut() -> Result<(), ErrorInput>,
+    {
+        self.run_turn_with_identity_and_cancel_timeout(
+            session_id,
+            request,
+            None,
+            &mut |_, _| Ok(()),
+            on_dispatched,
+            &mut |snapshot, _| on_delta(snapshot),
+            cancel_timeout,
+        )
+    }
+
+    fn run_turn_with_identity_and_cancel_timeout<F, G, H>(
+        &self,
+        session_id: &str,
+        request: AgentTurnRequest<'_, impl AcpPrompt>,
+        rework: Option<ReworkPrompt>,
+        on_opened: &mut H,
+        on_dispatched: &mut G,
+        on_delta: &mut F,
+        cancel_timeout: Duration,
+    ) -> Result<AgentTurnOutput, agents::AgentTurnFailure>
+    where
+        F: FnMut(&AgentTurnSnapshot, AcpStreamUpdate),
+        G: FnMut() -> Result<(), ErrorInput>,
+        H: FnMut(&str, &Path) -> Result<(), ErrorInput>,
+    {
+        let (record, server, provider_session_recreated) =
+            match self.open_turn_session(session_id, &request, on_opened) {
+                Ok(opened) => opened,
+                Err(error) => {
+                    let failure = agents::AgentTurnFailure::from(error);
+                    return Err(failure);
+                }
+            };
+        if provider_session_recreated {
+            return Err("ACP Provider Session was replaced instead of restored".into());
+        }
+        let mut new_handoff = None;
+        let full_prompt = match rework {
+            Some(rework) if record.rework_handoff.as_ref() != Some(&rework.basis) => {
+                let prompt = (rework.build)()?;
+                new_handoff = Some(rework.basis);
+                Some(prompt)
+            }
+            _ => None,
+        };
+        let prompt: &dyn AcpPrompt = full_prompt.as_deref().unwrap_or(&request.prompt);
+        let content = prompt.content_blocks(request.images, request.image_offsets)?;
+        let (sender, receiver) = mpsc::channel();
+        server
+            .by_session
+            .lock()
+            .map_err(|_| {
+                format!(
+                    "{} ACP session routing lock poisoned",
+                    self.config.display_name
+                )
+            })
+            .map_err(ErrorInput::message)?
+            .insert(record.provider_session_id.clone(), sender.clone());
+        let (permission_failure_sender, permission_failure_receiver) =
+            mpsc::channel::<ErrorInput>();
+        if let Some(handler) = request.permission_handler.as_ref() {
+            let mut route = super::acp_permission::AcpPermissionRoute::new(
+                Arc::clone(handler),
+                permission_failure_sender,
+                super::mcp_registry::turn_surface(session_id),
+            );
+            route.elicitation_handler = request.elicitation_handler.clone();
+            server
+                .permission_handlers
+                .lock()
+                .map_err(|_| "ACP permission lock poisoned")?
+                .insert(record.provider_session_id.clone(), route);
+        }
+        let prompt_id = server.command_id();
+        server
+            .pending
+            .lock()
+            .map_err(|_| {
+                ErrorInput::message(format!(
+                    "{} ACP request lock poisoned",
+                    self.config.display_name
+                ))
+            })?
+            .insert(prompt_id, sender.clone());
+        let mut observation = provider_definition(self.config.provider)
+            .local
+            .begin_turn_observation(
+                &server.initialized_capabilities.support,
+                &record.provider_session_id,
+                &prompt_id.to_string(),
+            );
+        let mut retry_observation = provider_definition(self.config.provider)
+            .local
+            .begin_retry_observation(
+                &server.initialized_capabilities.support,
+                &record.provider_session_id,
+            );
+        let mut native_observation = provider_definition(self.config.provider)
+            .local
+            .begin_native_observation(
+                &server.initialized_capabilities.support,
+                &record.provider_session_id,
+                &prompt_id.to_string(),
+            );
+        if prompt.requires_supplement()
+            && !server.supports_capability(
+                connection_capabilities::ConnectionCapability::TurnSupplement,
+            )?
+        {
+            return Err(agents::AgentTurnFailure::from(ErrorInput::from(
+                ErrorScope::named("agentTransportFailed").message(
+                    "The current Agent connection has no verified native context channel; the input was kept for a supported connection",
+                ),
+            )));
+        }
+        let mut prompt_params = json!({
+            "sessionId": record.provider_session_id,
+            "prompt": content
+        });
+        if let Some(observation) = observation.as_ref() {
+            prompt_params["_meta"] = observation.prompt_meta();
+        }
+        if let Some(native) = native_observation.as_ref() {
+            if prompt_params["_meta"].is_null() {
+                prompt_params["_meta"] = json!({});
+            }
+            if let Some(metadata) = native.prompt_meta().as_object() {
+                for (key, value) in metadata {
+                    prompt_params["_meta"][key] = value.clone();
+                }
+            }
+        }
+        if let Some(metadata) = prompt.supplement_meta() {
+            if prompt_params["_meta"].is_null() {
+                prompt_params["_meta"] = json!({});
+            }
+            for (key, value) in metadata.as_object().into_iter().flatten() {
+                prompt_params["_meta"][key] = value.clone();
+            }
+        }
+        let prompt_started = std::time::Instant::now();
+        let mut first_delta_ms: Option<u64> = None;
+        if let Err(mut failure) = server.write_with_outcome(json!({
+            "jsonrpc": "2.0",
+            "id": prompt_id,
+            "method": "session/prompt",
+            "params": prompt_params
+        })) {
+            server
+                .permissions
+                .cancel_session(&record.provider_session_id);
+            server
+                .elicitations
+                .cancel_session(&record.provider_session_id);
+            if let Ok(mut pending) = server.pending.lock() {
+                pending.remove(&prompt_id);
+            }
+            if let Ok(mut active) = server.by_session.lock() {
+                active.remove(&record.provider_session_id);
+            }
+            if let Ok(mut handlers) = server.permission_handlers.lock() {
+                handlers.remove(&record.provider_session_id);
+            }
+            let phase = if failure.outcome_unknown {
+                "write"
+            } else {
+                "prepare"
+            };
+            failure.error = server.request_failure(
+                failure.error,
+                "session/prompt",
+                Some(prompt_id),
+                phase,
+                Some(&record.provider_session_id),
+            );
+            failure.message = failure.error.as_error().to_string();
+            if !failure.outcome_unknown {
+                return Err(failure);
+            }
+            server.alive.store(false, Ordering::Release);
+            return Err(match server.process.request_normal_close() {
+                Ok(()) => failure,
+                Err(cleanup) => failure.with_handling_error(cleanup),
+            });
+        }
+        let cancel_prompt = || {
+            server
+                .permissions
+                .cancel_session(&record.provider_session_id);
+            server
+                .elicitations
+                .cancel_session(&record.provider_session_id);
+            server.write(json!({
+                "jsonrpc": "2.0",
+                "method": "$/cancel_request",
+                "params": { "requestId": prompt_id }
+            }))?;
+            server.write(json!({
+                "jsonrpc": "2.0",
+                "method": "session/cancel",
+                "params": { "sessionId": record.provider_session_id }
+            }))
+        };
+        if let Err(error) = on_dispatched() {
+            let _ = cancel_prompt();
+            if let Ok(mut pending) = server.pending.lock() {
+                pending.remove(&prompt_id);
+            }
+            if let Ok(mut active) = server.by_session.lock() {
+                active.remove(&record.provider_session_id);
+            }
+            if let Ok(mut handlers) = server.permission_handlers.lock() {
+                handlers.remove(&record.provider_session_id);
+            }
+            server.alive.store(false, Ordering::Release);
+            let failure = agents::AgentTurnFailure::unknown(error);
+            return Err(match server.process.request_normal_close() {
+                Ok(()) => failure,
+                Err(cleanup) => failure.with_handling_error(cleanup),
+            });
+        }
+        let mut snapshot = AgentTurnSnapshot::default();
+        let mut cancel_sent_at: Option<Instant> = None;
+        let trace_cancel = |phase, response: Option<&Value>| {
+            crate::runtime_log::agent_timing::acp_cancel(
+                phase,
+                session_id,
+                prompt_id,
+                Some(&record.provider_session_id),
+                response,
+            );
+        };
+        let result = loop {
+            if let Ok(error) = permission_failure_receiver.try_recv() {
+                break Err(agents::AgentTurnFailure::unknown(error));
+            }
+            if request.cancel.try_recv().is_ok() && cancel_sent_at.is_none() {
+                if let Err(error) = cancel_prompt() {
+                    break Err(agents::AgentTurnFailure::unknown(error));
+                }
+                cancel_sent_at = Some(Instant::now());
+                trace_cancel("hostCancelSent", None);
+                observation = None;
+                retry_observation = None;
+                let retry_cleared = snapshot.internal_retry.take().is_some();
+                if snapshot.context_preparation.take().is_some() || retry_cleared {
+                    on_delta(
+                        &snapshot,
+                        AcpSessionUpdateEffect::ControlOnly.with_native_change(false),
+                    );
+                }
+            }
+            if cancel_sent_at.is_some_and(|sent| sent.elapsed() >= cancel_timeout) {
+                trace_cancel("hostCancelDeadline", None);
+                break Err(agents::AgentTurnFailure::unknown(server.request_failure(
+                    ErrorInput::source(mpsc::RecvTimeoutError::Timeout).context(format!("{} turn cancellation timed out after {} seconds; provider outcome is unknown", self.config.display_name, cancel_timeout.as_secs())),
+                    "session/prompt", Some(prompt_id), "wait", Some(&record.provider_session_id))));
+            }
+            let value = match receiver.recv_timeout(Duration::from_millis(100)) {
+                Ok(value) => value,
+                Err(mpsc::RecvTimeoutError::Timeout) => continue,
+                Err(error @ mpsc::RecvTimeoutError::Disconnected) => {
+                    break Err(agents::AgentTurnFailure::unknown(server.request_failure(
+                        ErrorInput::source(error),
+                        "session/prompt",
+                        Some(prompt_id),
+                        "wait",
+                        Some(&record.provider_session_id),
+                    )));
+                }
+            };
+            if value.get(ACP_TRANSPORT_CLOSED_KEY).and_then(Value::as_bool) == Some(true) {
+                let error = super::acp_transport::readers::closed_error(&value)
+                    .map(ErrorInput::from)
+                    .unwrap_or_else(|| "ACP response reader closed".into());
+                break Err(agents::AgentTurnFailure::unknown(server.request_failure(
+                    error,
+                    "session/prompt",
+                    Some(prompt_id),
+                    "wait",
+                    Some(&record.provider_session_id),
+                )));
+            }
+            if server.complete_output_barrier(&value)? {
+                continue;
+            }
+            let cancelled = json!({ "stopReason": "cancelled" });
+            let response = if value.get("id").and_then(Value::as_i64) == Some(prompt_id)
+                && value.pointer("/error/code").and_then(Value::as_i64) == Some(-32800)
+            {
+                Some(Ok(&cancelled))
+            } else {
+                agents::rpc_response(&value, prompt_id)
+            };
+            if let Some(response) = response {
+                trace_cancel("hostPromptResponseHandled", Some(&value));
+                match response {
+                    Ok(result) => {
+                        if result.get("stopReason").and_then(Value::as_str) == Some("end_turn")
+                            && let Some(error) = provider_definition(self.config.provider)
+                                .local
+                                .terminal_failure_from_response(result)
+                        {
+                            break Err(agents::AgentTurnFailure::from(error));
+                        }
+                        let interrupted = match result.get("stopReason").and_then(Value::as_str) {
+                            Some("end_turn") => false,
+                            Some("cancelled") => true,
+                            Some(reason @ ("max_tokens" | "max_turn_requests" | "refusal")) => {
+                                break Err(server.request_failure(sdable_core::error::ErrorInput::message(format!(
+                                    "{} ACP prompt stopped before normal completion: stopReason={reason}",
+                                    self.config.display_name
+                                )), "session/prompt", Some(prompt_id), "response", Some(&record.provider_session_id)).into());
+                            }
+                            reason => {
+                                break Err(agents::AgentTurnFailure::unknown(server.request_failure(sdable_core::error::ErrorInput::message(format!(
+                                    "{} ACP prompt did not complete normally: stopReason={}",
+                                    self.config.display_name,
+                                    reason.unwrap_or("<missing or invalid>")
+                                )), "session/prompt", Some(prompt_id), "response", Some(&record.provider_session_id))));
+                            }
+                        };
+                        if interrupted {
+                            snapshot.mark_running_incomplete();
+                        } else {
+                            settle_completed_prompt(
+                                &mut snapshot,
+                                matches!(
+                                    self.config.provider,
+                                    AcpProviderId::Codex | AcpProviderId::Claude
+                                ),
+                            );
+                        }
+                        if snapshot.context_preparation.take().is_some() {
+                            on_delta(
+                                &snapshot,
+                                AcpSessionUpdateEffect::VisibleChanged.with_native_change(false),
+                            );
+                        }
+                        let assistant = snapshot.assistant_text();
+                        break Ok(AgentTurnOutput {
+                            provider_duration_ms: snapshot.provider_duration_ms,
+                            tool_invocation_bindings: std::mem::take(
+                                &mut snapshot.tool_invocation_bindings,
+                            ),
+                            native_tool_bindings: std::mem::take(
+                                &mut snapshot.native_tool_bindings,
+                            ),
+                            provider_session_id: Some(record.provider_session_id.clone()),
+                            provider_turn_id: (snapshot.provider_turns.len() == 1)
+                                .then(|| snapshot.provider_turns[0].provider_turn_id.clone()),
+                            provider_turns: std::mem::take(&mut snapshot.provider_turns),
+                            interrupted,
+                            assistant_message: assistant,
+                            parts: std::mem::take(&mut snapshot.parts),
+                        });
+                    }
+                    Err(error) => {
+                        let outcome_unknown = self.config.instruction_hook_outcome_unknown(&error);
+                        let error = server.request_failure(
+                            error,
+                            "session/prompt",
+                            Some(prompt_id),
+                            "response",
+                            Some(&record.provider_session_id),
+                        );
+                        break Err(if outcome_unknown {
+                            agents::AgentTurnFailure::unknown(error)
+                        } else {
+                            error.into()
+                        });
+                    }
+                }
+            }
+            let effect = match server.apply_session_update(&mut snapshot, &value) {
+                Ok(effect) => effect,
+                Err(error) => {
+                    break Err(agents::AgentTurnFailure::unknown(server.request_failure(
+                        error,
+                        "session/prompt",
+                        Some(prompt_id),
+                        "response",
+                        Some(&record.provider_session_id),
+                    )));
+                }
+            };
+            let native_changed = match native_observation
+                .as_mut()
+                .map(|native| {
+                    let mut capabilities = server
+                        .connection_capabilities
+                        .lock()
+                        .map_err(|_| ErrorInput::message("Connection capability lock poisoned"))?;
+                    native.apply(&mut snapshot, &value, &mut capabilities)
+                })
+                .transpose()
+            {
+                Ok(changed) => changed.unwrap_or(false),
+                Err(error) => {
+                    break Err(agents::AgentTurnFailure::unknown(server.request_failure(
+                        error,
+                        "session/prompt",
+                        Some(prompt_id),
+                        "response",
+                        Some(&record.provider_session_id),
+                    )));
+                }
+            };
+            let observation_changed = match observation
+                .as_mut()
+                .map(|observation| observation.apply(&mut snapshot, &value))
+                .transpose()
+            {
+                Ok(changed) => changed.unwrap_or(false),
+                Err(error) => {
+                    break Err(agents::AgentTurnFailure::unknown(server.request_failure(
+                        error,
+                        "session/prompt",
+                        Some(prompt_id),
+                        "response",
+                        Some(&record.provider_session_id),
+                    )));
+                }
+            };
+            let retry_effect = retry_observation
+                .as_mut()
+                .map(|observation| observation.apply(&mut snapshot, &value))
+                .unwrap_or_default();
+            let retry_changed = retry_effect != ProviderObservationChange::Unchanged;
+            let update = project_provider_effect(effect.content, retry_effect)
+                .with_native_change(effect.native_changed || native_changed);
+            if update.content.is_visible()
+                || observation_changed
+                || retry_changed
+                || update.native_changed
+            {
+                if first_delta_ms.is_none() && update.content.is_visible() {
+                    first_delta_ms = Some(prompt_started.elapsed().as_millis() as u64);
+                }
+                on_delta(&snapshot, update);
+            }
+        };
+        server
+            .permissions
+            .cancel_session(&record.provider_session_id);
+        server
+            .elicitations
+            .cancel_session(&record.provider_session_id);
+        let mut result = result;
+        while let Ok(error) = permission_failure_receiver.try_recv() {
+            result = match result {
+                Err(failure) => Err(failure.with_handling_error(error)),
+                Ok(_) => Err(agents::AgentTurnFailure::unknown(error)),
+            };
+        }
+        if result.as_ref().is_ok_and(|output| !output.interrupted)
+            && let Some(basis) = new_handoff
+            && let Ok(mut sessions) = self.sessions.lock()
+            && let Some(current) = sessions.get_mut(session_id)
+            && current.provider_session_id == record.provider_session_id
+        {
+            current.rework_handoff = Some(basis);
+        }
+        crate::runtime_log::agent_timing::first_delta(
+            session_id,
+            first_delta_ms,
+            if result.is_ok() { "ok" } else { "error" },
+        );
+        let retry_cleared = snapshot.internal_retry.take().is_some();
+        if snapshot.context_preparation.take().is_some() || retry_cleared {
+            on_delta(
+                &snapshot,
+                AcpSessionUpdateEffect::ControlOnly.with_native_change(false),
+            );
+        }
+        if let Ok(mut pending) = server.pending.lock() {
+            pending.remove(&prompt_id);
+        }
+        if let Ok(mut active) = server.by_session.lock() {
+            active.remove(&record.provider_session_id);
+        }
+        if let Ok(mut handlers) = server.permission_handlers.lock() {
+            handlers.remove(&record.provider_session_id);
+        }
+        if cancel_sent_at.is_none() && result.as_ref().is_err_and(|error| error.outcome_unknown) {
+            server.alive.store(false, Ordering::Release);
+            if let Err(error) = server.process.request_normal_close() {
+                let mut failure = match result {
+                    Err(failure) => failure.with_handling_error(error),
+                    Ok(_) => agents::AgentTurnFailure::unknown(error),
+                };
+                failure.outcome_unknown = true;
+                return Err(failure);
+            }
+        }
+        result
+    }
+}
+
+fn project_provider_effect(
+    effect: AcpSessionUpdateEffect,
+    provider: ProviderObservationChange,
+) -> AcpSessionUpdateEffect {
+    if provider == ProviderObservationChange::Visible {
+        AcpSessionUpdateEffect::VisibleChanged
+    } else {
+        effect
+    }
+}
+
+#[cfg(test)]
+mod idle_tests;
+#[cfg(test)]
+mod observation_effect_tests;
+#[cfg(test)]
+mod timeout_tests;
+#[cfg(test)]
+mod turn_supplement_tests;

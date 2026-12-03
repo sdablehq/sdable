@@ -1,0 +1,11 @@
+{
+  "identifier": "quality-desktop-automation",
+  "description": "Development-only WebDriver permissions, registered exclusively by the debug plugin",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "wdio:default",
+    "wdio-webdriver:default"
+  ]
+}

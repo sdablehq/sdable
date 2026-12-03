@@ -1,0 +1,48 @@
+[
+  {
+    "type": "engineering-policy",
+    "policy": "provider-contract"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "agent-collaboration/session-history",
+    "requirement": "Session 历史冷恢复沿用最后一个持久 Turn 的权限",
+    "scenario": "冷恢复沿用最后一个持久 Turn 的权限"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "agent-collaboration/session-history",
+    "requirement": "Session 历史冷恢复沿用最后一个持久 Turn 的权限",
+    "scenario": "历史恢复与同权限续聊复用连接"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "agent-connection",
+    "requirement": "普通对话历史归 Provider 持有",
+    "scenario": "重启后读取原 Agent 历史"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "agent-collaboration/provider-protocol",
+    "requirement": "Agent 连接通过原生权限访问真实 Git 资源",
+    "scenario": "共享引用与 packed refs 写权限"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "agent-collaboration/provider-protocol",
+    "requirement": "Agent 连接通过原生权限访问真实 Git 资源",
+    "scenario": "新建恢复与冷历史"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "agent-collaboration/intent-selection",
+    "requirement": "Git 资源沿既有原生权限意图处理",
+    "scenario": "三档权限不因 Git 被改写"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "agent-tool-access",
+    "requirement": "Agent 原生 Git 不建立第二治理权威",
+    "scenario": "原生提交与冲突处理"
+  }
+]

@@ -1,0 +1,52 @@
+@mixin focus-ring {
+  &:focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+}
+
+@mixin truncate($lines: 1) {
+  @if $lines == 1 {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  } @else {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: $lines;
+  }
+}
+
+@mixin reduced-motion {
+  @media (prefers-reduced-motion: reduce) {
+    :root:not([data-reduced-motion="false"]) & {
+      transition-duration: 0.01ms !important;
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@mixin reduced-transparency {
+  @media (prefers-reduced-transparency: reduce) {
+    background-image: none !important;
+    backdrop-filter: none !important;
+    background: var(--color-surface) !important;
+  }
+}
+
+@mixin card-surface {
+  border: var(--stroke-default) solid var(--color-border-surface);
+  border-radius: var(--radius-card);
+  background: var(--color-surface-raised);
+  box-shadow: var(--shadow-card);
+}
+
+@mixin overlay-surface {
+  border: var(--stroke-default) solid var(--color-border-surface);
+  border-radius: var(--radius-dialog);
+  background: var(--color-widget);
+  box-shadow: var(--shadow-overlay);
+}

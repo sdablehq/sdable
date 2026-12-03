@@ -1,0 +1,280 @@
+{
+  "recordedAt": "2026-09-27T08:18:25.799530+00:00",
+  "baseCommit": "134290214d41164b8560dcf2504b7e2daddce1f6",
+  "comparison": "Two unchanged-source warm package:app runs per implementation in the same isolated worktree; relocation and implementation warmups excluded",
+  "environment": {
+    "recordedAt": "2026-09-27T07:54:34.247914+00:00",
+    "baseCommit": "134290214d41164b8560dcf2504b7e2daddce1f6",
+    "cachePreparation": "APFS clone of existing node_modules, target and staged resources into independent worktree; relocation warmup excluded from comparison",
+    "originalWorkspaceReference": {
+      "command": "/usr/bin/time -p pnpm package:app",
+      "wallSeconds": 111.02,
+      "userSeconds": 329.74,
+      "systemSeconds": 20.78,
+      "cargoReleaseReportedSeconds": 92,
+      "viteReportedSeconds": 0.925,
+      "exitCode": 0
+    },
+    "node": {
+      "output": "v24.15.0",
+      "exitCode": 0
+    },
+    "pnpm": {
+      "output": "11.5.0",
+      "exitCode": 0
+    },
+    "rustc": {
+      "output": "rustc 1.97.1 (8bab26f4f 2026-07-14)\nbinary: rustc\ncommit-hash: 8bab26f4f68e0e26f0bb7960be334d5b520ea452\ncommit-date: 2026-07-14\nhost: aarch64-apple-darwin\nrelease: 1.97.1\nLLVM version: 22.1.6",
+      "exitCode": 0
+    },
+    "cargo": {
+      "output": "cargo 1.97.1 (c980f4866 2026-06-30)",
+      "exitCode": 0
+    },
+    "macos": {
+      "output": "27.0",
+      "exitCode": 0
+    },
+    "hardware": {
+      "output": "Apple M1 Pro",
+      "exitCode": 0
+    }
+  },
+  "runs": [
+    {
+      "label": "before-relocation-warmup",
+      "startedAt": "2026-09-27T07:52:20.422053+00:00",
+      "baseRevision": "134290214d41164b8560dcf2504b7e2daddce1f6",
+      "command": [
+        "pnpm",
+        "package:app"
+      ],
+      "wallSeconds": 172.522710542,
+      "exitCode": 0,
+      "log": ".test-results/app-packaging-benchmark-20260927/before-relocation-warmup.log",
+      "artifactSha256": "732e59ca9ea042cdfde014d1454b4151711351e1e611d480e5a70a5c264336da",
+      "cargoReleaseSeconds": 130.0,
+      "viteSeconds": 1.38,
+      "desktopRecompiled": true,
+      "buildStepSeconds": {},
+      "environmentOverrides": {},
+      "includedInComparison": false,
+      "workingTreeModified": false
+    },
+    {
+      "label": "before-warm-1",
+      "startedAt": "2026-09-27T07:55:53.430323+00:00",
+      "baseRevision": "134290214d41164b8560dcf2504b7e2daddce1f6",
+      "command": [
+        "pnpm",
+        "package:app"
+      ],
+      "wallSeconds": 113.728095625,
+      "exitCode": 0,
+      "log": ".test-results/app-packaging-benchmark-20260927/before-warm-1.log",
+      "artifactSha256": "732e59ca9ea042cdfde014d1454b4151711351e1e611d480e5a70a5c264336da",
+      "cargoReleaseSeconds": 98.0,
+      "viteSeconds": 1.01,
+      "desktopRecompiled": true,
+      "buildStepSeconds": {},
+      "environmentOverrides": {},
+      "includedInComparison": true,
+      "workingTreeModified": false
+    },
+    {
+      "label": "before-warm-2",
+      "startedAt": "2026-09-27T07:57:47.258800+00:00",
+      "baseRevision": "134290214d41164b8560dcf2504b7e2daddce1f6",
+      "command": [
+        "pnpm",
+        "package:app"
+      ],
+      "wallSeconds": 108.97923275000001,
+      "exitCode": 0,
+      "log": ".test-results/app-packaging-benchmark-20260927/before-warm-2.log",
+      "artifactSha256": "732e59ca9ea042cdfde014d1454b4151711351e1e611d480e5a70a5c264336da",
+      "cargoReleaseSeconds": 94.0,
+      "viteSeconds": 0.91,
+      "desktopRecompiled": true,
+      "buildStepSeconds": {},
+      "environmentOverrides": {},
+      "includedInComparison": true,
+      "workingTreeModified": false
+    },
+    {
+      "label": "after-change-warmup",
+      "startedAt": "2026-09-27T08:10:44.209072+00:00",
+      "baseRevision": "134290214d41164b8560dcf2504b7e2daddce1f6",
+      "command": [
+        "pnpm",
+        "package:app"
+      ],
+      "wallSeconds": 110.298318292,
+      "exitCode": 0,
+      "log": ".test-results/app-packaging-benchmark-20260927/after-change-warmup.log",
+      "artifactSha256": "732e59ca9ea042cdfde014d1454b4151711351e1e611d480e5a70a5c264336da",
+      "cargoReleaseSeconds": 94.0,
+      "viteSeconds": 1.35,
+      "desktopRecompiled": true,
+      "buildStepSeconds": {
+        "tool types": 0.519,
+        "Tilt": 0.606,
+        "OpenSpec": 0.008,
+        "MCP Host": 0.123,
+        "third-party notices": 5.305,
+        "Tauri build": 106.9,
+        "bundle check": 2.613
+      },
+      "environmentOverrides": {},
+      "includedInComparison": false,
+      "workingTreeModified": true
+    },
+    {
+      "label": "after-warm-1",
+      "startedAt": "2026-09-27T08:13:18.108683+00:00",
+      "baseRevision": "134290214d41164b8560dcf2504b7e2daddce1f6",
+      "command": [
+        "pnpm",
+        "package:app"
+      ],
+      "wallSeconds": 16.733882666000003,
+      "exitCode": 0,
+      "log": ".test-results/app-packaging-benchmark-20260927/after-warm-1.log",
+      "artifactSha256": "732e59ca9ea042cdfde014d1454b4151711351e1e611d480e5a70a5c264336da",
+      "cargoReleaseSeconds": 0.47,
+      "viteSeconds": 1.09,
+      "desktopRecompiled": false,
+      "buildStepSeconds": {
+        "tool types": 4.099,
+        "Tilt": 0.925,
+        "OpenSpec": 0.009,
+        "MCP Host": 0.104,
+        "third-party notices": 2.483,
+        "Tauri build": 13.957,
+        "bundle check": 1.937
+      },
+      "environmentOverrides": {},
+      "includedInComparison": true,
+      "workingTreeModified": true
+    },
+    {
+      "label": "after-warm-2",
+      "startedAt": "2026-09-27T08:13:34.946301+00:00",
+      "baseRevision": "134290214d41164b8560dcf2504b7e2daddce1f6",
+      "command": [
+        "pnpm",
+        "package:app"
+      ],
+      "wallSeconds": 17.335881999999998,
+      "exitCode": 0,
+      "log": ".test-results/app-packaging-benchmark-20260927/after-warm-2.log",
+      "artifactSha256": "732e59ca9ea042cdfde014d1454b4151711351e1e611d480e5a70a5c264336da",
+      "cargoReleaseSeconds": 0.46,
+      "viteSeconds": 1.22,
+      "desktopRecompiled": false,
+      "buildStepSeconds": {
+        "tool types": 2.321,
+        "Tilt": 1.241,
+        "OpenSpec": 0.007,
+        "MCP Host": 0.105,
+        "third-party notices": 2.687,
+        "Tauri build": 11.861,
+        "bundle check": 4.671
+      },
+      "environmentOverrides": {},
+      "includedInComparison": true,
+      "workingTreeModified": true
+    },
+    {
+      "label": "after-timings-recovery",
+      "startedAt": "2026-09-27T08:14:33.282960+00:00",
+      "baseRevision": "134290214d41164b8560dcf2504b7e2daddce1f6",
+      "command": [
+        "pnpm",
+        "package:app"
+      ],
+      "wallSeconds": 11.545879667000001,
+      "exitCode": 0,
+      "log": ".test-results/app-packaging-benchmark-20260927/after-timings-recovery.log",
+      "artifactSha256": "732e59ca9ea042cdfde014d1454b4151711351e1e611d480e5a70a5c264336da",
+      "cargoReleaseSeconds": 0.47,
+      "viteSeconds": 1.08,
+      "desktopRecompiled": false,
+      "buildStepSeconds": {
+        "tool types": 0.543,
+        "Tilt": 0.557,
+        "OpenSpec": 0.007,
+        "MCP Host": 0.063,
+        "third-party notices": 2.018,
+        "Tauri build": 8.961,
+        "bundle check": 1.811
+      },
+      "environmentOverrides": {
+        "SDABLE_CARGO_TIMINGS": "1"
+      },
+      "includedInComparison": false,
+      "workingTreeModified": true
+    }
+  ],
+  "comparisonResults": {
+    "beforeMeanSeconds": 111.3536641875,
+    "afterMeanSeconds": 17.034882333,
+    "savedSeconds": 94.3187818545,
+    "reductionPercent": 84.70200109058266,
+    "speedup": 6.536802662369174
+  },
+  "resourceEquivalence": {
+    "dist": {
+      "beforeFiles": 48,
+      "afterFiles": 48,
+      "added": [],
+      "removed": [],
+      "changed": []
+    },
+    ".runtime/third-party-notices": {
+      "beforeFiles": 1231,
+      "afterFiles": 1230,
+      "added": [],
+      "removed": [
+        "index.json.lock"
+      ],
+      "changed": []
+    },
+    ".runtime/sdable-mcp-host.mjs": {
+      "beforeFiles": 1,
+      "afterFiles": 1,
+      "added": [],
+      "removed": [],
+      "changed": []
+    }
+  },
+  "warmResourceStability": {
+    "filesVerified": 1279,
+    "changed": []
+  },
+  "strictNotices": {
+    "exitCode": 1,
+    "hasExpectedGap": true,
+    "bundleCheckStarted": false,
+    "priorBinaryPreserved": true,
+    "desktopReleaseCompilationStarted": false
+  },
+  "verification": {
+    "testCounts": {
+      "catalog": 44,
+      "agent-brand": 11,
+      "release-framework": 26,
+      "source-size": 4
+    },
+    "currentSpecValidation": {
+      "items": 33,
+      "passed": 33,
+      "failed": 0
+    },
+    "coveragePreflight": {
+      "scenarioCount": 1492,
+      "definitionCount": 46
+    },
+    "bundleStorageFormats": 16
+  }
+}

@@ -1,0 +1,1 @@
+Treat this Change as a terminal lifecycle record. Explain the accepted outcome and integration receipts from supplied facts. Follow the Human message within the Workspace. File edits do not reopen or alter the completed lifecycle record.

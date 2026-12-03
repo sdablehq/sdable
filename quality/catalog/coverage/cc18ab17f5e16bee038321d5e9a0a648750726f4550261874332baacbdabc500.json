@@ -1,0 +1,12 @@
+[
+  {
+    "type": "engineering-policy",
+    "policy": "release-framework"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "persistence/managed-files",
+    "requirement": "JSON 写入具有唯一归属与明确模式",
+    "scenario": "发现未登记的 JSON writer"
+  }
+]

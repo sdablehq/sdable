@@ -1,0 +1,5 @@
+{
+  "schemaVersion": 1,
+  "change": "register-missing-error-scopes",
+  "unit": "preview-tauri"
+}

@@ -1,0 +1,158 @@
+#![cfg(test)]
+use super::*;
+
+#[test]
+#[ignore = "requires SDABLE_TEST_AGENT and that provider's executable/connector environment"]
+fn real_provider_cancel_then_continue_after_host_restart() {
+    let provider = std::env::var("SDABLE_TEST_AGENT").expect("provider id");
+    let executable = PathBuf::from(
+        std::env::var(format!("SDABLE_{}_EXECUTABLE", provider.to_uppercase()))
+            .expect("provider executable"),
+    );
+    let root = tempfile::tempdir().expect("isolated provider workspace");
+    let bridge = Path::new(env!("CARGO_MANIFEST_DIR")).join("../.runtime/sdable-mcp-host.mjs");
+    let connector = || {
+        PathBuf::from(
+            std::env::var(format!("SDABLE_{}_ACP_CONNECTOR", provider.to_uppercase()))
+                .expect("provider connector"),
+        )
+    };
+    let config = match provider.as_str() {
+        "codex" => {
+            codex_acp_launch_config(Path::new("node"), &connector(), &executable, &bridge, None)
+        }
+        "claude" => claude_acp_launch_config(
+            Path::new("node"),
+            &connector(),
+            &executable,
+            root.path(),
+            &bridge,
+            None,
+        ),
+        "cursor" => direct_acp_launch_config(
+            "cursor",
+            "Cursor",
+            AcpProviderId::Cursor,
+            Some(Path::new("node")),
+            &executable,
+            &bridge,
+        ),
+        "opencode" => direct_acp_launch_config(
+            "opencode",
+            "OpenCode",
+            AcpProviderId::OpenCode,
+            Some(Path::new("node")),
+            &executable,
+            &bridge,
+        ),
+        other => panic!("unsupported live provider {other}"),
+    };
+    let model = std::env::var("SDABLE_TEST_AGENT_MODEL").ok();
+    let preparing = std::env::var("SDABLE_TEST_STOP_PHASE").as_deref() == Ok("preparing");
+    let run = |host: &AcpHost, session: Option<&str>, stop: bool| {
+        let (cancel_sender, cancel_receiver) = mpsc::channel();
+        let tool_called = Arc::new(AtomicBool::new(false));
+        let called = tool_called.clone();
+        let tool_cancel = cancel_sender.clone();
+        let tools = vec![agents::DynamicTool {
+            effects: agents::ToolEffects::unknown(),
+            name: agents::ToolName::test("sdable_lifecycle_checkpoint"),
+            description: "Reach the isolated lifecycle test checkpoint.".into(),
+            input_schema: json!({"type":"object","properties":{},"additionalProperties":false}),
+            action_execution_id: None,
+            handler: agents::tool_handler(move |_| {
+                called.store(true, Ordering::SeqCst);
+                let _ = tool_cancel.send(());
+                thread::sleep(Duration::from_secs(2));
+                Ok(json!({"checkpoint":"complete"}))
+            }),
+        }];
+        let (finished_sender, finished_receiver) = mpsc::channel::<()>();
+        let deadline_sender = cancel_sender.clone();
+        let watchdog = thread::spawn(move || {
+            if matches!(
+                finished_receiver.recv_timeout(Duration::from_secs(90)),
+                Err(mpsc::RecvTimeoutError::Timeout)
+            ) {
+                let _ = deadline_sender.send(());
+            }
+        });
+        let output = host.run_turn(
+            "reliability-lifecycle",
+            AgentTurnRequest {
+                                 image_offsets: &[],
+                elicitation_handler: None,
+                cwd: root.path(),
+                prompt: if stop && preparing {
+                    "Wait for my next message. Do not use tools."
+                } else if stop {
+                    "Call sdable_lifecycle_checkpoint exactly once. Do not call any other tools. After it returns, reply DONE."
+                } else {
+                    "Reply with exactly SDABLE_RESUMED_OK and nothing else. Do not use tools."
+                },
+                provider_title: Some("Sdable isolated lifecycle validation"),
+                provider_session_id: session,
+                fork_before_turn_id: None,
+                permission_mode: agents::AgentPermissionMode::default(),
+                permission_handler: Some(Arc::new(|_, respond| {
+                    respond(agents::AgentPermissionResponse::Cancelled)?;
+                    Ok(Box::new(|| {}))
+                })),
+
+                writable_roots: &[],
+                model: model.as_deref(),
+                reasoning_effort: None,
+                service_tier: None,
+                images: &[],
+                cancel: cancel_receiver,
+                dynamic_tools: if stop && !preparing { &tools } else { &[] },
+            },
+            &mut || {
+                if stop && preparing {
+                    cancel_sender.send(()).unwrap();
+                }
+                Ok(())
+            },
+            &mut |_| {},
+        );
+        let _ = finished_sender.send(());
+        watchdog.join().unwrap();
+        if stop && !preparing && output.is_ok() {
+            assert!(
+                tool_called.load(Ordering::SeqCst),
+                "provider must reach actual tool execution before Stop: {output:?}"
+            );
+        }
+        output
+    };
+    let host = AcpHost::start(config.clone()).expect("start real provider");
+    let established = if preparing {
+        None
+    } else {
+        let first = run(&host, None, false).expect("establish durable provider conversation");
+        assert!(!first.interrupted);
+        first.provider_session_id
+    };
+    let stopped =
+        run(&host, established.as_deref(), true).expect("provider cancellation settlement");
+    assert!(
+        stopped.interrupted,
+        "provider did not acknowledge cancellation: {stopped:?}"
+    );
+    let session = stopped
+        .provider_session_id
+        .expect("durable provider session identity");
+    drop(host);
+    let reopened = AcpHost::start(config).expect("restart real host");
+    let resumed = run(&reopened, Some(&session), false).expect("continue after host restart");
+    assert!(!resumed.interrupted);
+    assert_eq!(resumed.assistant_message.trim(), "SDABLE_RESUMED_OK");
+    eprintln!(
+        "PASS {provider}: phase={}, cancel acknowledged, host restarted, continuation completed",
+        if preparing {
+            "preparing"
+        } else {
+            "tool execution"
+        }
+    );
+}

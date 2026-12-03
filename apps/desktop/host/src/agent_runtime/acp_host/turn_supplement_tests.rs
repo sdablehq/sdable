@@ -1,0 +1,213 @@
+#![cfg(test)]
+use super::*;
+use crate::agent_runtime::{
+    AcpPrompt, AgentInputBinding, AgentInputDisplay, AgentTurnRequest, PreparedAgentInput, agents,
+    codex_acp_launch_config,
+};
+use sdable_core::session::{SessionEventKind, SessionMessageSource};
+use sdable_core::session_context::AgentInput;
+use std::{fs, path::Path, sync::mpsc};
+
+fn peer_script(directory: &Path) -> std::path::PathBuf {
+    let script = directory.join("turn-supplement-peer.mjs");
+    fs::write(
+        &script,
+        r#"#!/usr/bin/env node
+import { appendFileSync } from 'node:fs';
+import { createInterface } from 'node:readline';
+const send = value => process.stdout.write(JSON.stringify(value) + '\n');
+let selectedMode = 'read-only';
+const options = () => [{ id: 'mode', category: 'mode', type: 'select', currentValue: selectedMode,
+  options: ['read-only','agent','agent-full-access'].map(value => ({ value, name: value })) }];
+const supplement = process.env.FAKE_SUPPLEMENT === '1'
+  ? { 'sdable.com/turn-supplement': { version: 1, supported: true } }
+  : {};
+createInterface({ input: process.stdin }).on('line', line => {
+  const request = JSON.parse(line);
+  if (request.method === 'initialize') {
+    send({ jsonrpc: '2.0', id: request.id, result: {
+      protocolVersion: 1,
+      agentInfo: { name: '@agentclientprotocol/codex-acp', version: 'test' },
+      agentCapabilities: { loadSession: true },
+      _meta: supplement,
+    } });
+  } else if (request.method === 'session/new') {
+    send({ jsonrpc: '2.0', id: request.id, result: { sessionId: 'provider-supplement', configOptions: options() } });
+  } else if (request.method === 'session/set_config_option') {
+    if (request.params.configId === 'mode') selectedMode = request.params.value;
+    send({ jsonrpc: '2.0', id: request.id, result: { configOptions: options() } });
+  } else if (request.method === 'session/prompt') {
+    appendFileSync(process.env.FAKE_PROMPTS, JSON.stringify({
+      prompt: request.params.prompt,
+      supplement: request.params._meta?.['sdable.com/turn-supplement'] ?? null,
+    }) + '\n');
+    send({ jsonrpc: '2.0', id: request.id, result: { stopReason: 'end_turn' } });
+  } else if (request.id !== undefined) {
+    send({ jsonrpc: '2.0', id: request.id, result: {} });
+  }
+});
+"#,
+    )
+    .unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mut permissions = fs::metadata(&script).unwrap().permissions();
+        permissions.set_mode(0o755);
+        fs::set_permissions(&script, permissions).unwrap();
+    }
+    script
+}
+
+fn host(directory: &Path, script: &Path, prompts: &Path, supported: bool) -> AcpHost {
+    let mut config = codex_acp_launch_config(
+        Path::new("node"),
+        script,
+        Path::new("codex"),
+        &directory.join("mcp-host.mjs"),
+        None,
+    );
+    config.args = vec![script.as_os_str().to_owned()];
+    config.current_dir = directory.to_path_buf();
+    config.mcp_launcher = None;
+    config
+        .environment
+        .insert("FAKE_PROMPTS".into(), prompts.as_os_str().to_owned());
+    config.environment.insert(
+        "FAKE_SUPPLEMENT".into(),
+        (if supported { "1" } else { "0" }).into(),
+    );
+    AcpHost::start(config).unwrap()
+}
+
+fn input(body: &str, context: serde_json::Value) -> PreparedAgentInput {
+    PreparedAgentInput::new(
+        AgentInput {
+            instructions: "Harness instruction".into(),
+            context,
+            user_message: body.into(),
+        },
+        AgentInputBinding {
+            session_id: "supplement-session".into(),
+            turn_id: format!("turn:{body}"),
+            user_event_id: format!("user:{body}"),
+        },
+        AgentInputDisplay {
+            image_offsets: Vec::new(),
+            kind: SessionEventKind::UserMessage,
+            source: SessionMessageSource::Composer,
+            display_text: None,
+            human_input: None,
+            image_count: 0,
+        },
+    )
+    .unwrap()
+}
+
+fn run_turn(
+    host: &AcpHost,
+    prompt: &PreparedAgentInput,
+) -> Result<AgentTurnOutput, agents::AgentTurnFailure> {
+    let (_cancel, cancel) = mpsc::channel();
+    host.run_turn(
+        "supplement-session",
+        AgentTurnRequest {
+            image_offsets: &[],
+            elicitation_handler: None,
+            cwd: Path::new("."),
+            prompt,
+            provider_title: None,
+            provider_session_id: None,
+            fork_before_turn_id: None,
+            permission_mode: agents::AgentPermissionMode::RequestApproval,
+            permission_handler: None,
+            writable_roots: &[],
+            model: None,
+            reasoning_effort: None,
+            service_tier: None,
+            images: &[],
+            cancel,
+            dynamic_tools: &[],
+        },
+        &mut || Ok(()),
+        &mut |_| {},
+    )
+}
+
+fn recorded(path: &Path) -> Vec<serde_json::Value> {
+    fs::read_to_string(path)
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect()
+}
+
+#[test]
+fn missing_native_channel_is_refused_before_the_provider_prompt_and_keeps_the_input() {
+    let directory = tempfile::tempdir().unwrap();
+    let script = peer_script(directory.path());
+    let prompts = directory.path().join("prompts.jsonl");
+    let host = host(directory.path(), &script, &prompts, false);
+    let prepared = input("first", json!({"first":"A"}));
+    let failure = run_turn(&host, &prepared).unwrap_err();
+    assert!(
+        failure
+            .error
+            .as_error()
+            .to_string()
+            .contains("no verified native context channel")
+    );
+    assert!(
+        !prompts.exists(),
+        "no session/prompt may reach a connection without the native channel"
+    );
+    assert_eq!(
+        prepared.text_blocks().unwrap()[0]["text"],
+        "first",
+        "the accepted body stays available to the caller"
+    );
+}
+
+#[test]
+fn a_refused_input_does_not_supply_the_next_valid_submission() {
+    let directory = tempfile::tempdir().unwrap();
+    let script = peer_script(directory.path());
+
+    let rejected_prompts = directory.path().join("rejected.jsonl");
+    let unsupported = host(directory.path(), &script, &rejected_prompts, false);
+    assert!(run_turn(&unsupported, &input("first", json!({"first":"A"}))).is_err());
+    assert!(!rejected_prompts.exists());
+
+    let accepted_prompts = directory.path().join("accepted.jsonl");
+    let supported = host(directory.path(), &script, &accepted_prompts, true);
+    run_turn(&supported, &input("second", json!({"second":"B"}))).unwrap();
+    let accepted = recorded(&accepted_prompts);
+    assert_eq!(accepted.len(), 1);
+    assert_eq!(
+        accepted[0]["prompt"],
+        json!([{ "type":"text", "text":"second" }])
+    );
+    assert_eq!(accepted[0]["supplement"]["context"], json!({"second":"B"}));
+    let raw = serde_json::to_string(&accepted).unwrap();
+    assert!(!raw.contains("\"first\""));
+    assert!(raw.contains("Harness instruction"));
+}
+
+#[test]
+fn each_turn_keeps_only_its_own_supplement_snapshot() {
+    let directory = tempfile::tempdir().unwrap();
+    let script = peer_script(directory.path());
+    let prompts = directory.path().join("prompts.jsonl");
+    let host = host(directory.path(), &script, &prompts, true);
+    run_turn(&host, &input("one", json!({"turn":"one"}))).unwrap();
+    run_turn(&host, &input("two", json!({"turn":"two"}))).unwrap();
+    let recorded = recorded(&prompts);
+    assert_eq!(recorded.len(), 2);
+    assert_eq!(recorded[0]["supplement"]["context"], json!({"turn":"one"}));
+    assert_eq!(recorded[1]["supplement"]["context"], json!({"turn":"two"}));
+    assert!(
+        !serde_json::to_string(&recorded[1])
+            .unwrap()
+            .contains("\"one\"")
+    );
+}

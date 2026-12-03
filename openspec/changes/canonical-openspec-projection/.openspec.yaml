@@ -1,0 +1,5 @@
+schema: spec-driven
+created: 2026-11-22
+goal: Remove the second Markdown Requirement parser and preserve complete
+  Requirement and Scenario identity.
+skip_specs: false

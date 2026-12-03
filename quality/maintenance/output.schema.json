@@ -1,0 +1,23 @@
+{
+  "type": "object",
+  "properties": {
+    "schemaVersion": { "type": "integer", "const": 1 },
+    "updates": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "scenarioId": { "type": "string" },
+          "disposition": { "type": "string", "enum": ["create", "replace", "remove", "unresolved"] },
+          "summary": { "type": "string" },
+          "reason": { "type": "string" },
+          "testSource": { "type": "string" }
+        },
+        "required": ["scenarioId", "disposition", "summary", "reason", "testSource"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["schemaVersion", "updates"],
+  "additionalProperties": false
+}

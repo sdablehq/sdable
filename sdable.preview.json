@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "scenarios": [
+    { "id": "library-empty", "route": "/" },
+    { "id": "change-detail-draft", "route": "/" },
+    { "id": "change-detail-running", "route": "/" },
+    { "id": "change-detail-ready", "route": "/" },
+    { "id": "change-detail-cancelled", "route": "/" },
+    { "id": "evidence-long", "route": "/" }
+  ]
+}

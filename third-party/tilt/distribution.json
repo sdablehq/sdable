@@ -1,0 +1,7 @@
+{
+  "version": "0.37.7",
+  "platform": "darwin-arm64",
+  "url": "https://github.com/tilt-dev/tilt/releases/download/v0.37.7/tilt.0.37.7.mac.arm64.tar.gz",
+  "archiveSha256": "7f54afff29cae67e2751c13df00a66d56f6fbc4463573089059ba673cf128687",
+  "binarySha256": "2fd7dc09fe33a9ca006c6d69e5c75164367c451dca29a0c7cc426d63660e007b"
+}

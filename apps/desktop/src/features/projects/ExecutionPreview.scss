@@ -1,0 +1,43 @@
+@use "../../styles/mixins";
+
+.execution-preview { position: relative; inset: auto; display: flex; flex-direction: column; margin: 0; padding: 0; border: 0; width: 100%; max-width: none; min-height: 0; overflow: auto; color: inherit; background: transparent; font: inherit; box-sizing: border-box;
+  &--expanded { @include mixins.overlay-surface; position: fixed; inset: 3vh 3vw; width: 94vw; height: 94vh; max-height: 94vh; padding: var(--space-3); }
+  &::backdrop { background: color-mix(in srgb, var(--color-overlay) 60%, transparent); }
+  [hidden] { display: none !important; }
+  nav, &__toolbar { display: flex; align-items: center; gap: var(--space-2); padding-block: var(--space-2); flex-wrap: nowrap; border-bottom: 1px solid var(--color-border); }
+  nav button { border: 0; background: transparent; color: var(--color-text-muted); cursor: pointer; padding: 6px 10px; }
+  nav button[aria-pressed=true] { color: var(--color-text); background: var(--color-hover); border-radius: var(--radius-badge); }
+  nav small { margin-left: auto; color: var(--color-text-muted); overflow-wrap: anywhere; }
+  &__toolbar input { min-width: 100px; flex: 1; }
+  &__picture { position: relative; flex: 1; display: flex; min-height: 0; }
+  &__captures { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--space-4); padding-block: var(--space-4); overflow: auto; img { width: 100%; max-height: 220px; object-fit: contain; } article { min-width: 0; } }
+  article footer { display: flex; justify-content: space-between; padding: var(--space-2) 0; span { display: grid; gap: var(--space-1); overflow-wrap: anywhere; } small { color: var(--color-text-muted); } }
+  &__busy { position: absolute; inset: 0; display: grid; place-items: center; background: color-mix(in srgb, var(--color-overlay) 60%, transparent); color: var(--color-overlay-contrast); }
+}
+.execution-preview__toolbar input, .execution-preview__toolbar select,
+.execution-logs header > input, .execution-logs header select {
+  border: 1px solid var(--color-border); border-radius: var(--radius-badge); outline: none; box-shadow: none; background: var(--color-surface); color: var(--color-text); padding: 6px var(--space-2); min-height: 30px;
+}
+.execution-workspace button:focus-visible, .execution-preview button:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+
+.execution-preview__toolbar { flex: 0 0 auto; min-width: 0; gap: 6px; }
+.execution-preview__toolbar nav { padding: 0; border: 0; flex: 0 0 auto; }
+.execution-preview__toolbar nav button { display: flex; align-items: center; gap: var(--space-1); white-space: nowrap; }
+.execution-preview__toolbar input { width: 0; min-width: 40px; }
+.execution-preview__controls { display: flex; align-items: center; gap: var(--space-1); margin-left: auto; flex: 0 0 auto; }
+.execution-preview__divider { width: 1px; height: 18px; background: var(--color-border); margin-inline: var(--space-1); }
+.execution-preview__service-picker { position: relative; }
+.execution-preview__service-menu { @include mixins.overlay-surface; display: none; position: absolute; z-index: 5; top: 100%; left: 0; padding: var(--space-3); width: max-content; max-width: min(320px, 80vw); }
+.execution-preview__service-menu label { display: grid; gap: 6px; color: var(--color-text-muted); }
+.execution-preview__service-menu select { max-width: 100%; outline: none; box-shadow: none; }
+.execution-preview__service-picker:hover .execution-preview__service-menu,
+.execution-preview__service-picker:focus-within .execution-preview__service-menu { display: block; }
+.execution-preview__picture { overflow: hidden; }
+@media (max-width: 600px) {
+ .execution-preview__toolbar { gap: var(--space-half); }
+ .execution-preview__toolbar nav { gap: 0; }
+ .execution-preview__toolbar nav button { padding-inline: var(--space-1); }
+}
+
+.execution-preview__progress { flex: 0 0 auto; min-height: 0; max-height: 50vh; overflow: auto; }
+.execution-preview > .error-projection { flex: 0 0 auto; }

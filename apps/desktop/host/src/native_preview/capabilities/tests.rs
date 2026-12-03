@@ -1,0 +1,39 @@
+#![cfg(test)]
+use super::*;
+#[test]
+fn scope_generates_only_native_resources_and_rejects_missing_identity() {
+    let root = tempfile::tempdir().unwrap();
+    let scope = json!({"pid":42,"executablePath":"/tmp/managed-app","startedAt":"now","supervisorStartedAt":"before"});
+    let policy = manifest(&scope, root.path()).unwrap();
+    assert_eq!(policy["version"], 3);
+    assert_eq!(policy["resources"]["desktop"]["display"], false);
+    assert_eq!(policy["resources"]["desktop"]["applications"], json!([42]));
+    assert!(policy["resources"]["files"].get("read").is_none());
+    let names = policy["allow"]["tools"].as_array().unwrap();
+    for denied in [
+        "launch_app",
+        "kill_app",
+        "clipboard_read",
+        "get_desktop_state",
+        "set_config",
+        "replay_trajectory",
+    ] {
+        assert!(!names.contains(&json!(denied)));
+    }
+    assert!(manifest(&json!({"pid":42}), root.path()).is_err());
+    for tool in tools() {
+        assert_eq!(tool.input_schema["type"], "object");
+        let exposed = tool.agent_schema();
+        assert_eq!(exposed["properties"], tool.input_schema["properties"]);
+        assert!(
+            exposed["required"]
+                .as_array()
+                .is_none_or(|fields| !fields.contains(&json!("pid")))
+        );
+        assert!(
+            tool.input_schema["properties"].get("pid").is_some(),
+            "{} must carry an exact application target",
+            tool.name
+        );
+    }
+}

@@ -1,0 +1,136 @@
+import { useEffect, useRef, useState } from "react";
+import { selectableAgents } from "../../components/agent/agentCatalog";
+import { AgentModelSelection, AgentSelection } from "../../components/agent/AgentModelSelection";
+import { AgentPermissionSelection } from "../../components/agent/AgentPermissionSelection";
+import { ActionButton } from "../../components/ui/ActionButton";
+import { IconButton } from "../../components/ui/IconButton";
+import { SourceExplanation } from "../../components/ui/SourceExplanation";
+import { ErrorProjection } from "../../components/ui/ErrorProjection";
+import { DeleteIcon, AddIcon, WarningIcon } from "../../components/ui/icons";
+import { agentIntentCopy } from "../../i18n/agentIntentCopy";
+import type { Locale, Translation } from "../../i18n/locales";
+import type { AgentMetadataCache } from "../../types/session";
+import type { AgentIntent, IntentConfigurationInput, IntentSelectionStatus } from "../../types/agentIntent";
+import type { useAgentIntents } from "./useAgentIntents";
+import "../../styles/agent-intents.scss";
+
+import { intents, blank, input, saveInput, fromProjection, editSelection, executableIntent, configurationSignature, type Row } from "./agentIntentDraft";
+const subagentPreferences = ["cost", "balanced", "capability"] as const;
+
+type Props = { state: ReturnType<typeof useAgentIntents>; metadata: AgentMetadataCache; locale: Locale; t: Translation; onRetryModels: (agent: string) => void };
+
+export function AgentIntentsPanel({ state, metadata, locale, t, onRetryModels }: Props) {
+  const copy = agentIntentCopy[locale];
+  const [draft, setDraft] = useState<ReturnType<typeof fromProjection> | null>(null);
+  const [revision, setRevision] = useState<string | null>(null);
+  const [baseline, setBaseline] = useState<string | null>(null);
+  const dirty = draft !== null && baseline !== configurationSignature(draft);
+  const [selected, setSelected] = useState<AgentIntent>("discuss");
+  const [focused, setFocused] = useState<AgentIntent>("discuss");
+  const buttons = useRef<Partial<Record<AgentIntent, HTMLButtonElement | null>>>({});
+  const { projection } = state;
+  useEffect(() => {
+    if (projection && !dirty && (!draft || projection.configuration.revision !== revision)) {
+      const next = fromProjection(projection);
+      setDraft(next);
+      setBaseline(configurationSignature(next));
+      setRevision(projection.configuration.revision);
+    }
+  }, [projection, dirty, revision, draft]);
+  const change = (next: NonNullable<typeof draft>) => { setDraft(next); };
+  const permissionModesFor = (row: Row) => (row.agent ? projection?.permissionModes[row.agent] : undefined) ?? [];
+  const permissionValid = (row: Row) => {
+    if (row.managedExecutionPermission === null) return false;
+    const modes = permissionModesFor(row);
+    return modes.length > 0 ? modes.includes(row.managedExecutionPermission) : row.saved;
+  };
+  const complete = (row: Row, executable: boolean) => {
+    if (!row.agent || !row.model) return false;
+    if (executable && !permissionValid(row)) return false;
+    if (row.saved) return true;
+    const model = metadata.entries[row.agent]?.models.find(model => model.id === row.model);
+    return Boolean(model && (!model.supportedReasoningEfforts.length || row.reasoningEffort) && (!model.supportedServiceTiers.length || row.serviceTier !== ""));
+  };
+  const valid = Boolean(draft?.rows.length && draft.rows.every(row => complete(row, true)) && intents.every(intent => !draft.nodes[intent].selection || complete(draft.nodes[intent].selection!, executableIntent(intent))));
+  const conflict = Boolean(projection && dirty && revision !== projection.configuration.revision);
+  const save = async () => {
+    if (!draft || !valid || revision === null) return;
+    const savedSelection = (intent: AgentIntent, row: Row) => {
+      const value = saveInput(row);
+      return executableIntent(intent) ? value : { ...value, managedExecutionPermission: null };
+    };
+    const configuration: IntentConfigurationInput = { defaultSelections: draft.rows.map(saveInput), intents: Object.fromEntries(intents.map(intent => [intent, { selection: draft.nodes[intent].selection ? savedSelection(intent, draft.nodes[intent].selection!) : null, prompt: draft.nodes[intent].prompt, preferSubagents: intent !== "review" && draft.nodes[intent].preferSubagents, reuseWorker: intent === "execute" && draft.nodes[intent].reuseWorker }])), subagentModelPreference: draft.subagentModelPreference };
+    const result = await state.save(revision, configuration);
+    if (result) {
+      setRevision(result.configuration.revision);
+      const saved = fromProjection(result);
+      setDraft({ ...saved, rows: saved.rows.map((row, index) => ({ ...row, key: draft.rows[index]?.key ?? row.key })) });
+      setBaseline(configurationSignature(fromProjection(result)));
+    }
+  };
+  const rowControl = (row: Row, update: (row: Row) => void, executable: boolean, status?: IntentSelectionStatus) => {
+    const discovery = row.agent ? metadata.modelDiscovery?.[row.agent] : undefined;
+    const permissionModes = executable ? permissionModesFor(row) : [];
+    return <div className="intent-selection">
+    <AgentSelection agents={selectableAgents(metadata)} agent={row.agent} label={copy.selectAgent} allowEmpty disabled={state.saving} onChange={agent => update(editSelection({ ...blank(), key: row.key }, { agent }, metadata.entries[agent]?.runtimeFingerprint))} />
+    {row.agent && <AgentModelSelection variant="composer" preserveEmpty models={metadata.entries[row.agent]?.models ?? []} discovery={discovery ? { ...discovery, diagnostic: metadata.modelDiscoveryDiagnostics?.[row.agent] ?? null } : undefined} model={row.model} reasoningEffort={row.reasoningEffort} serviceTier={row.serviceTier} modelLabel={t.agentModel} reasoningEffortLabel={t.agentReasoningEffort} speedLabel={t.agentSpeed} standardSpeedLabel={t.agentStandardSpeed} fastSpeedLabel={t.agentFastSpeed} loadingLabel={t.agentCatalogLoading} failureLabel={t.agentCatalogFailed} retryLabel={t.retry} onRetry={() => onRetryModels(row.agent)} disabled={state.saving} onChange={value => update(editSelection(row, value, metadata.entries[row.agent]?.runtimeFingerprint))} />}
+    {executable && row.agent && (permissionModes.length > 0
+      ? <AgentPermissionSelection value={row.managedExecutionPermission} supportedModes={permissionModes} label={t.agentPermissionMode} requestApprovalLabel={t.agentPermissionRequestApproval} approveForMeLabel={t.agentPermissionApproveForMe} fullAccessLabel={t.agentPermissionFullAccess} disabled={state.saving} onChange={value => update(editSelection(row, { managedExecutionPermission: value }, row.runtimeFingerprint))} />
+      : <p role="status">{copy.managedExecutionPermissionUnavailable}</p>)}
+    {status?.state === "unavailable" && <><span className="intent-selection__warning" title={copy.unavailable} role="img" aria-label={copy.unavailable}><WarningIcon size={16} /></span><SourceExplanation text={status.reason} locale={locale} /></>}
+    {status && (status.state === "unknown" || status.state === "checking") && <small role="status">{status.state === "checking" ? copy.checking : copy.unknown}</small>}
+  </div>;
+  };
+  const saveButton = <ActionButton purpose="advance" disabled={!dirty || !valid || revision === null || state.saving || conflict} onClick={() => void save()}>{copy.save}</ActionButton>;
+  if (!draft) return <section className="agent-intents"><header className="agent-intents__heading"><h3>{copy.title}</h3>{saveButton}</header>{state.error ? <ErrorProjection error={state.error} locale={locale} compact /> : <p role="status">{copy.checking}</p>}<ActionButton purpose="assist" onClick={() => void state.refresh()}>{t.retry}</ActionButton></section>;
+  return <section className="agent-intents" aria-label={copy.title}>
+    <header className="agent-intents__heading"><h3>{copy.title}</h3>{dirty && <small>{copy.unsaved}</small>}{saveButton}</header>
+    {(projection?.connectionDiagnostic || projection?.connectionError) && <ErrorProjection error={projection.connectionDiagnostic || projection.connectionError} locale={locale} compact
+      {...(!projection.connectionDiagnostic ? { summary: t.agentRuntimeUnavailable } : {})} />}
+    <div className="agent-intents__defaults">
+      <header><strong>{copy.defaultTitle}</strong><IconButton purpose="entry" label={copy.add} disabled={state.saving} onClick={() => change({ ...draft, rows: [...draft.rows, blank()] })}><AddIcon size={16} /></IconButton></header>
+      {!draft.rows.length && <p>{copy.empty}</p>}
+      {draft.rows.map(row => <div className="agent-intents__default-row" key={row.key}>
+        {rowControl(row, next => change({ ...draft, rows: draft.rows.map(value => value.key === row.key ? next : value) }), true, row.saved ? projection?.defaultStatuses[projection.configuration.defaultSelections.findIndex(value => JSON.stringify(input(value)) === JSON.stringify(input(row)))] : undefined)}
+        <IconButton purpose="destructive" className="agent-intents__remove" label={copy.remove} disabled={state.saving || (row.saved && complete(row, true) && !draft.rows.some(other => other.key !== row.key && complete(other, true)))} onClick={() => change({ ...draft, rows: draft.rows.filter(value => value.key !== row.key) })}><DeleteIcon size={16} /></IconButton>
+      </div>)}
+    </div>
+    <div className="agent-intents__subagent-preference">
+      <label htmlFor="subagent-model-preference">{copy.subagentPreference}</label>
+      <p>{copy.subagentPreferenceDescription}</p>
+      <input id="subagent-model-preference" type="range" min="0" max="2" step="1" list="subagent-model-preference-marks" value={subagentPreferences.indexOf(draft.subagentModelPreference)} disabled={state.saving} onChange={(event) => { const preference = subagentPreferences[Number(event.target.value)]; if (preference !== undefined) change({ ...draft, subagentModelPreference: preference }); }} aria-valuetext={copy.subagentPreferenceOptions[draft.subagentModelPreference]} />
+      <datalist id="subagent-model-preference-marks"><option value="0" /><option value="1" /><option value="2" /></datalist>
+      <div className="agent-intents__subagent-labels">{(["cost", "balanced", "capability"] as const).map((value) => <span key={value}>{copy.subagentPreferenceOptions[value]}</span>)}</div>
+    </div>
+    <div className="agent-intents__workspace">
+      <nav className="agent-intents__nodes" role="tablist" aria-label={copy.title}>
+        {intents.map(intent => {
+          const selection = draft.nodes[intent].selection;
+          return <button type="button" role="tab" id={`intent-tab-${intent}`} key={intent} ref={node => { buttons.current[intent] = node; }} className={`agent-intents__node${!selection ? " is-inherited" : ""}${selected === intent ? " is-active" : ""}`} aria-selected={selected === intent} tabIndex={focused === intent ? 0 : -1} aria-controls={`intent-editor-${intent}`} onFocus={() => setFocused(intent)} onKeyDown={event => {
+            const offset = event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 : event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 0;
+            const target = event.key === "Home" ? intents[0] : event.key === "End" ? intents[intents.length - 1] : offset ? intents[(intents.indexOf(intent) + offset + intents.length) % intents.length] : null;
+            if (target) { event.preventDefault(); setFocused(target); buttons.current[target]?.focus(); }
+          }} onClick={() => { setSelected(intent); setFocused(intent); }}>
+            <strong>{copy.labels[intent]}</strong><div className="agent-intents__summary">{selection ? <><span>{selection.agent || copy.selectAgent}</span><span>{selection.model || t.agentModel}</span><small>{[selection.reasoningEffort, selection.serviceTier === "fast" ? t.agentFastSpeed : selection.serviceTier === null && metadata.entries[selection.agent]?.models.find(model => model.id === selection.model)?.supportedServiceTiers.length ? t.agentStandardSpeed : selection.serviceTier].filter(Boolean).join(" · ")}</small></> : <span>{copy.inherit}</span>}</div>
+          </button>;
+        })}
+      </nav>
+      <div className="agent-intents__editors">
+        {intents.map(intent => <div id={`intent-editor-${intent}`} key={intent} className="agent-intents__editor" role="tabpanel" aria-labelledby={`intent-tab-${intent}`} tabIndex={0} hidden={selected !== intent}>
+          <label className="agent-intents__inherit"><input type="checkbox" checked={!draft.nodes[intent].selection} disabled={state.saving} onChange={event => change({ ...draft, nodes: { ...draft.nodes, [intent]: { ...draft.nodes[intent], selection: event.target.checked ? null : blank() } } })} />{copy.inherit}</label>
+          {draft.nodes[intent].selection && rowControl(draft.nodes[intent].selection!, next => change({ ...draft, nodes: { ...draft.nodes, [intent]: { ...draft.nodes[intent], selection: next } } }), executableIntent(intent), draft.nodes[intent].selection?.saved ? projection?.intentStatuses[intent] : undefined)}
+          {intent !== "review" && <label><input type="checkbox" checked={draft.nodes[intent].preferSubagents} disabled={state.saving} onChange={event => change({ ...draft, nodes: { ...draft.nodes, [intent]: { ...draft.nodes[intent], preferSubagents: event.target.checked } } })} />{copy.preferSubagents}</label>}
+          {intent === "execute" && <fieldset className="agent-intents__worker-continuation"><legend>{copy.workerContinuation}</legend>
+            <label><input type="radio" name={`worker-continuation-${intent}`} checked={draft.nodes[intent].reuseWorker} disabled={state.saving} onChange={() => change({ ...draft, nodes: { ...draft.nodes, [intent]: { ...draft.nodes[intent], reuseWorker: true } } })} />{copy.workerReusePreferred}</label>
+            <label><input type="radio" name={`worker-continuation-${intent}`} checked={!draft.nodes[intent].reuseWorker} disabled={state.saving} onChange={() => change({ ...draft, nodes: { ...draft.nodes, [intent]: { ...draft.nodes[intent], reuseWorker: false } } })} />{copy.workerNewEachRound}</label>
+          </fieldset>}
+          <label htmlFor={`intent-prompt-${intent}`}>{copy.prompt}</label>
+          <textarea id={`intent-prompt-${intent}`} spellCheck={false} readOnly={state.saving} value={draft.nodes[intent].prompt} onChange={event => change({ ...draft, nodes: { ...draft.nodes, [intent]: { ...draft.nodes[intent], prompt: event.target.value } } })} />
+        </div>)}
+      </div>
+    </div>
+    {dirty && !valid && <p className="agent-intents__notice">{copy.incomplete}</p>}
+    {state.error && <><ErrorProjection error={state.error} locale={locale} compact /><ActionButton purpose="assist" onClick={() => void state.refresh()}>{t.retry}</ActionButton></>}
+    {conflict && <div role="alert"><p>{copy.conflict}</p><ActionButton purpose="assist" onClick={() => { setDraft(fromProjection(projection!)); setRevision(projection!.configuration.revision); setBaseline(configurationSignature(fromProjection(projection!))); }}>{copy.reload}</ActionButton></div>}
+  </section>;
+}

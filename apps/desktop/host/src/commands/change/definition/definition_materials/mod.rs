@@ -1,0 +1,299 @@
+use sdable_core::authority::{DefinitionDocuments, RequirementDefinition, SpecImpact};
+use sdable_core::command_execution::CommandExecutor;
+use sdable_core::error::ErrorInput;
+use sdable_core::openspec::OpenSpecCatalog;
+use sdable_core::session::DefinitionReviewBundle;
+use sdable_core::session_context::ContextDocument;
+use std::path::Path;
+
+pub(super) mod committed_specs;
+pub(super) mod temporary;
+
+pub(crate) trait DefinitionSteps {
+    fn run<T>(
+        &self,
+        key: &str,
+        work: impl FnOnce() -> Result<T, ErrorInput>,
+    ) -> Result<T, ErrorInput>;
+    fn begin(&self, _key: &str) -> Result<(), ErrorInput> {
+        Ok(())
+    }
+    fn end(&self, _key: &str) -> Result<(), ErrorInput> {
+        Ok(())
+    }
+    fn group<T>(
+        &self,
+        _key: &str,
+        work: impl FnOnce() -> Result<T, ErrorInput>,
+    ) -> Result<T, ErrorInput> {
+        work()
+    }
+    fn children(
+        &self,
+        _parent: &str,
+        _children: Vec<sdable_core::action::ActionStep>,
+    ) -> Result<(), ErrorInput> {
+        Ok(())
+    }
+    fn child<T>(
+        &self,
+        _parent: &str,
+        _key: &str,
+        _label: &str,
+        work: impl FnOnce() -> Result<T, ErrorInput>,
+    ) -> Result<T, ErrorInput> {
+        work()
+    }
+    fn skip(&self, key: &str, _reason: &str) -> Result<(), ErrorInput> {
+        self.run(key, || Ok(()))
+    }
+}
+
+pub(super) struct DirectSteps;
+impl DefinitionSteps for DirectSteps {
+    fn run<T>(
+        &self,
+        _key: &str,
+        work: impl FnOnce() -> Result<T, ErrorInput>,
+    ) -> Result<T, ErrorInput> {
+        work()
+    }
+}
+
+#[derive(Debug)]
+pub(super) struct ValidatedDefinition {
+    pub documents: DefinitionDocuments,
+    pub requirements: Vec<RequirementDefinition>,
+    pub spec_impacts: Vec<SpecImpact>,
+    pub projection_metadata: String,
+    pub governance_binding_digest: Option<String>,
+}
+
+fn check_inputs(workspace: &Path) -> Result<(), ErrorInput> {
+    plain_directory(&workspace.join("openspec"))?;
+    for relative in ["openspec/config.yaml", "openspec/schemas", "openspec/specs"] {
+        let path = workspace.join(relative);
+        match std::fs::symlink_metadata(&path) {
+            Ok(_) => super::definition_validation::regular_tree(&path, workspace, &mut Vec::new())?,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error.into()),
+        }
+    }
+    Ok(())
+}
+
+fn plain_directory(path: &Path) -> Result<(), ErrorInput> {
+    match std::fs::symlink_metadata(path) {
+        Ok(metadata) if metadata.is_dir() && !metadata.is_symlink() => Ok(()),
+        Ok(_) => Err(ErrorInput::message(format!(
+            "Definition material directory must be regular and must not follow symlinks: {}",
+            path.display()
+        ))),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error.into()),
+    }
+}
+
+pub(super) fn check_plan_inputs(workspace: &Path, name: &str) -> Result<(), ErrorInput> {
+    plain_directory(&workspace.join("openspec"))?;
+    plain_directory(&workspace.join("openspec/changes"))?;
+    let root = workspace.join("openspec/changes").join(name);
+    match std::fs::symlink_metadata(&root) {
+        Ok(_) => super::definition_validation::regular_tree(&root, workspace, &mut Vec::new()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error.into()),
+    }
+}
+
+pub(super) fn current_specs(
+    workspace: &Path,
+    commit: &str,
+) -> Result<Vec<ContextDocument>, ErrorInput> {
+    check_inputs(workspace)?;
+    OpenSpecCatalog::inventory(workspace)
+        .map_err(ErrorInput::source)?
+        .specs
+        .into_iter()
+        .map(|document| {
+            let relative = document
+                .path
+                .strip_prefix(workspace)
+                .map_err(ErrorInput::source)?;
+            Ok(ContextDocument {
+                kind: "spec".into(),
+                key: document.key,
+                path: format!("git:{commit}:{}", relative.display()),
+                content: document.raw_source,
+            })
+        })
+        .collect()
+}
+
+pub(super) fn instructions(
+    executor: &dyn CommandExecutor,
+    workspace: &Path,
+    resources: &Path,
+    node: Option<&Path>,
+    name: &str,
+    description: &str,
+    title: &str,
+    pin: Option<&[u8]>,
+) -> Result<serde_json::Value, ErrorInput> {
+    check_inputs(workspace)?;
+    check_plan_inputs(workspace, name)?;
+    if let Some(pin) = pin {
+        sdable_core::openspec::prepare_pinned_change(
+            executor,
+            workspace,
+            resources,
+            node,
+            name,
+            description,
+            title,
+            pin,
+        )
+        .map_err(sdable_core::openspec::OpenSpecRuntimeError::into_definition_error)?;
+    } else if !workspace.join("openspec/changes").join(name).is_dir() {
+        sdable_core::openspec::create_openspec_change(
+            executor,
+            workspace,
+            resources,
+            node,
+            name,
+            description,
+            title,
+        )
+        .map_err(sdable_core::openspec::OpenSpecRuntimeError::into_definition_error)?;
+    }
+    sdable_core::openspec::inspect_openspec_change_instructions(
+        executor, workspace, resources, node, name,
+    )
+    .map_err(sdable_core::openspec::OpenSpecRuntimeError::into_definition_error)
+}
+
+pub(super) fn validate(
+    executor: &dyn CommandExecutor,
+    workspace: &Path,
+    resources: &Path,
+    node: Option<&Path>,
+    name: &str,
+    title: &str,
+    review: &DefinitionReviewBundle,
+) -> Result<ValidatedDefinition, ErrorInput> {
+    validate_with_steps(
+        executor,
+        workspace,
+        resources,
+        node,
+        name,
+        title,
+        review,
+        &DirectSteps,
+        None,
+    )
+}
+
+pub(super) fn validate_with_steps(
+    executor: &dyn CommandExecutor,
+    workspace: &Path,
+    resources: &Path,
+    node: Option<&Path>,
+    name: &str,
+    title: &str,
+    review: &DefinitionReviewBundle,
+    steps: &impl DefinitionSteps,
+    pin: Option<&[u8]>,
+) -> Result<ValidatedDefinition, ErrorInput> {
+    check_inputs(workspace)?;
+    sdable_core::session::validate_definition_review(review)
+        .map_err(super::definition_validation::rejection)?;
+    for spec in &review.documents.specs {
+        super::definition_materialization::safe_capability(&spec.capability)
+            .map_err(super::definition_validation::rejection_source)?;
+    }
+    let spec_impacts = if review.documents.specs.is_empty() {
+        Vec::new()
+    } else {
+        let ids = OpenSpecCatalog::list_spec_ids(executor, workspace, resources, node)
+            .map_err(sdable_core::openspec::OpenSpecRuntimeError::into_definition_error)?;
+        super::definition_validation::spec_impacts(workspace, &ids, &review.documents)?
+    };
+    steps.end("prepareWorkspace")?;
+    super::definition_documents::write_validation_documents_with_steps(
+        executor,
+        workspace,
+        resources,
+        node,
+        name,
+        &review.description,
+        title,
+        &review.documents,
+        steps,
+        pin,
+    )?;
+    steps.run("validate", || {
+        let validation = sdable_core::openspec::validate_openspec_change_strict(
+            executor, workspace, resources, node, name,
+        )
+        .map_err(sdable_core::openspec::OpenSpecRuntimeError::into_definition_error)?;
+        if !validation.valid {
+            return Err(super::agents::tool_rejection_data(
+                validation
+                    .issues
+                    .iter()
+                    .map(|issue| format!("{}: {}", issue.path, issue.message))
+                    .reduce(|prior, next| prior + "\n" + &next)
+                    .unwrap_or_else(|| "OpenSpec strict validation rejected the Definition".into()),
+                serde_json::json!({"issues": validation.issues}),
+            ));
+        }
+        Ok(())
+    })?;
+    steps.run("projectRequirements", || {
+        let requirements = sdable_core::openspec::inspect_openspec_change_requirements(
+            executor, workspace, resources, node, name,
+        )
+        .map(super::definition_validation::requirement_definitions)
+        .map_err(sdable_core::openspec::OpenSpecRuntimeError::into_requirement_read_error)?;
+        Ok(ValidatedDefinition {
+            spec_impacts,
+            documents: review.documents.clone(),
+            requirements,
+            projection_metadata: std::fs::read_to_string(
+                workspace
+                    .join("openspec/changes")
+                    .join(name)
+                    .join(".openspec.yaml"),
+            )
+            .map_err(ErrorInput::from)?,
+            governance_binding_digest: sdable_core::openspec::change_governance_binding_digest(
+                workspace,
+                &workspace.join("openspec/changes").join(name),
+            )
+            .map_err(ErrorInput::source)?,
+        })
+    })
+}
+
+#[cfg(test)]
+mod tests;
+
+#[cfg(test)]
+pub(crate) fn test_git() -> crate::git::GitSession {
+    crate::git::test_session()
+}
+
+#[cfg(test)]
+pub(crate) fn test_output(
+    executor: &dyn CommandExecutor,
+    command: &mut std::process::Command,
+    input: Option<Vec<u8>>,
+) -> Result<std::process::Output, ErrorInput> {
+    let command = std::mem::replace(command, std::process::Command::new("/usr/bin/true"));
+    executor.output(
+        command,
+        input,
+        std::time::Duration::from_secs(120),
+        Box::new(()),
+    )
+}

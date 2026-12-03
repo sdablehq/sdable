@@ -1,0 +1,4 @@
+schema: spec-driven
+created: 2026-11-23
+goal: Activate Sdable's own model-v2 Context governance without migrating existing Changes or inferring a new architecture.
+skip_specs: true

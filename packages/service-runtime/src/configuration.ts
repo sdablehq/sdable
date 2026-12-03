@@ -1,0 +1,74 @@
+import { EnvironmentInputError, parseEnvironment, dependencyReference } from './environment.ts';
+import { configurationSchema } from './configuration-schema.ts';
+import { Ajv } from 'ajv';
+import { isAbsolute, resolve, relative } from 'node:path';
+export class ConfigurationRejection extends Error {}
+
+export interface ServiceConfig {
+  kind: 'web' | 'backend' | 'tauri';
+  execution: { kind: 'hostProcess' | 'appleContainer'; imageReference?: string; workspaceTarget?: string };
+  workingDirectory: string;
+  setup?: string | null;
+  start: string;
+  environment: string;
+  timeoutSeconds: number;
+  port?: number;
+  readiness?: { kind: 'http' | 'tcp'; path?: string };
+}
+
+export interface ServiceDependency { serviceId: string; state: string; endpoint?: string | null }
+
+export function rejectRetiredApplicationPath(value: object): void {
+  if (Object.hasOwn(value, "applicationBinaryPath")) throw new ConfigurationRejection("applicationBinaryPath has been removed; recreate the Service configuration without this field");
+}
+export const FORMAT_VERSION = 1;
+const ajv = new Ajv({ allErrors: true, strict: false });
+const validators = {
+  web: ajv.compile(configurationSchema('web')),
+  tauri: ajv.compile(configurationSchema('tauri')),
+};
+export function validate(config: ServiceConfig): { presentation: 'nativeWindow' | 'embeddedWeb' | null; timeoutSeconds: number } {
+  if (!config || typeof config !== 'object' || Array.isArray(config)) throw new ConfigurationRejection('Bundle configuration must be an object');
+  rejectRetiredApplicationPath(config);
+  const validator = validators[config.kind === 'tauri' ? 'tauri' : 'web'];
+  if (!validator(config)) {
+    const errors = validator.errors ?? [];
+    const error = errors.find(item => item.keyword !== 'if') ?? errors[0];
+    const missing = error?.params && 'missingProperty' in error.params ? error.params.missingProperty : undefined;
+    const field = typeof missing === 'string' ? missing : error?.instancePath?.replaceAll('/', '.')?.slice(1) ?? 'configuration';
+    const failure = Object.assign(new ConfigurationRejection(`Invalid Bundle configuration ${field}: ${error?.message}`), {
+      data: { validationErrors: errors },
+    });
+    throw failure;
+  }
+  if (isAbsolute(config.workingDirectory) || config.workingDirectory.split(/[\\/]/).includes('..')) throw new ConfigurationRejection('Working directory must stay in the workspace');
+  try { parseEnvironment(config.environment); }
+  catch (error) {
+    if (error instanceof EnvironmentInputError) throw new ConfigurationRejection(error.message, { cause: error });
+    throw error;
+  }
+  return { presentation: config.kind === 'tauri' ? 'nativeWindow' : config.kind === 'web' ? 'embeddedWeb' : null, timeoutSeconds: config.timeoutSeconds };
+}
+export function environment(config: ServiceConfig, dependencies: ServiceDependency[]): Record<string, string> {
+  return Object.fromEntries(Object.entries(parseEnvironment(config.environment)).map(([name, value]) => {
+    const reference = dependencyReference(value);
+    if (!reference) return [name, value];
+    const endpoint = dependencies.find(d => d.serviceId === reference.serviceId && d.state === 'ready')?.endpoint;
+    if (!endpoint) throw new Error(`Dependency ${reference.serviceId} is not ready`);
+    const url = new URL(endpoint);
+    return [name, reference.value === 'url' ? endpoint : reference.value === 'host' ? url.hostname : url.port];
+  }));
+}
+export function template(kind: ServiceConfig['kind']): ServiceConfig {
+  const tauri = kind === 'tauri';
+  const backend = kind === 'backend';
+  const config: ServiceConfig = { kind, execution: tauri ? { kind: 'hostProcess' } : { kind: 'appleContainer', imageReference: 'docker.io/library/node:22-bookworm-slim', workspaceTarget: '/workspace' }, workingDirectory: '.', setup: tauri ? 'pnpm install --frozen-lockfile' : 'corepack pnpm install --frozen-lockfile', start: tauri ? 'pnpm tauri dev' : backend ? 'corepack pnpm dev' : 'corepack pnpm dev --host 0.0.0.0', environment: '', timeoutSeconds: tauri ? 240 : 120 };
+  if (!tauri) { config.port = backend ? 4000 : 5173; config.readiness = { kind: 'http', path: backend ? '/health' : '/' }; }
+  validate(config);
+  return config;
+}
+export function workspaceDirectory(workspace: string, directory: string): string {
+  const target = resolve(workspace, directory);
+  if (relative(workspace, target).startsWith('..') || isAbsolute(relative(workspace, target))) throw new Error('Service directory escapes workspace');
+  return target;
+}

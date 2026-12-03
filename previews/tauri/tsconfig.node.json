@@ -1,0 +1,25 @@
+{
+  "extends": "../../tsconfig.node-base.json",
+  "include": [
+    "scripts/**/*.ts",
+    "src/**/*.ts"
+  ],
+  "exclude": [
+    "**/*.test.ts"
+  ],
+  "references": [
+    {
+      "path": "../../packages/node-operations"
+    },
+    {
+      "path": "../../packages/service-runtime"
+    },
+    {
+      "path": "../../packages/preview-contracts"
+    }
+  ],
+  "compilerOptions": {
+    "tsBuildInfoFile": ".runtime/typecheck.tsbuildinfo",
+    "incremental": true
+  }
+}

@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sdable.com/schemas/test-run-event-v1.json",
+  "title": "Sdable Test Run Event",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "sequence",
+    "runId",
+    "type",
+    "time"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "runId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "type": {
+      "enum": [
+        "run.started",
+        "run.limitation",
+        "definition.started",
+        "step.started",
+        "step.output",
+        "step.finished",
+        "definition.finished",
+        "run.finished",
+        "case.finished",
+        "resource.waiting",
+        "step.reused",
+        "run.recovered-incomplete"
+      ]
+    },
+    "time": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "additionalProperties": true
+}

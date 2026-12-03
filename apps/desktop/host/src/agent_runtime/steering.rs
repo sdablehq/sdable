@@ -1,0 +1,381 @@
+use super::*;
+use sdable_core::{
+    error::ErrorInput,
+    session::{AgentTurnPhase, AgentTurnStatus, QueueMessageState, SteeringSettlement, TurnId},
+};
+
+pub(crate) const STEERING_TURN_ENDED_DIAGNOSTIC: &str =
+    "The original Turn ended before this input could be confirmed as consumed.";
+mod negotiation;
+mod output_barrier;
+use super::connection_capabilities::ConnectionCapability;
+pub(super) use negotiation::{negotiated_steering, validate_steering_transport};
+
+#[derive(Debug, Clone, Copy, Serialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct SteeringAvailability {
+    pub supported: bool,
+    pub available: bool,
+    pub observation: u64,
+}
+
+impl SteeringAvailability {
+    pub(crate) fn begin_observation() -> u64 {
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum SteeringResult {
+    Injected { boundary_id: String },
+    NoRunningTurn,
+    UnsupportedContent,
+}
+
+#[derive(Clone)]
+pub(crate) struct SteeringConnection {
+    pub(super) server: Arc<AcpServer>,
+    pub(super) session_id: String,
+}
+
+fn route_entry<T: Clone>(
+    map: &Mutex<BTreeMap<String, T>>,
+    id: &SessionId,
+    wait: bool,
+) -> Result<Option<T>, ErrorInput> {
+    let map = if wait {
+        map.lock().map_err(|_| "ACP route lock poisoned")?
+    } else {
+        match map.try_lock() {
+            Ok(map) => map,
+            Err(std::sync::TryLockError::WouldBlock) => return Ok(None),
+            Err(std::sync::TryLockError::Poisoned(_)) => {
+                return Err("ACP route lock poisoned".into());
+            }
+        }
+    };
+    Ok(map.get(id.as_str()).cloned())
+}
+
+impl SteeringConnection {
+    pub(crate) fn require_compatible(&self) -> Result<(), ErrorInput> {
+        if let Some(error) = self.server.steering_transport_error.as_ref() {
+            return Err(error.clone());
+        }
+        Ok(())
+    }
+
+    pub(crate) fn flush_output(&self) -> Result<(), ErrorInput> {
+        self.server.await_output_barrier(&self.session_id)
+    }
+
+    pub(crate) fn commit_boundary(
+        &self,
+        boundary_id: &str,
+        accepted: bool,
+    ) -> Result<(), ErrorInput> {
+        self.server
+            .request(
+                "_session/steering/commit",
+                json!({
+                    "sessionId": self.session_id, "boundaryId": boundary_id, "accepted": accepted
+                }),
+            )
+            .map(|_| ())
+    }
+
+    pub(crate) fn inject(
+        &self,
+        content: impl AcpPrompt,
+        images: &[String],
+        image_offsets: &[usize],
+    ) -> Result<SteeringResult, ErrorInput> {
+        if content.requires_supplement()
+            && !self
+                .server
+                .supports_capability(ConnectionCapability::TurnSupplement)?
+        {
+            return Ok(SteeringResult::UnsupportedContent);
+        }
+        let prompt = content.content_blocks(images, image_offsets)?;
+        let mut meta = json!({"steering": {"idleBehavior":"promptRequired"}});
+        if let Some(supplement) = content.supplement_meta() {
+            for (key, value) in supplement.as_object().into_iter().flatten() {
+                meta[key] = value.clone();
+            }
+        }
+        let response = self.server.request(
+            "_session/steering",
+            json!({
+                "sessionId": self.session_id,
+                "prompt": prompt,
+                "_meta": meta
+            }),
+        )?;
+        steering_outcome(&response)
+    }
+}
+
+fn steering_outcome(response: &Value) -> Result<SteeringResult, ErrorInput> {
+    match (response["outcome"].as_str(), response["reason"].as_str()) {
+        (Some("injected"), _) => response["boundaryId"]
+            .as_str()
+            .filter(|identity| !identity.is_empty())
+            .map(|identity| SteeringResult::Injected {
+                boundary_id: identity.to_owned(),
+            })
+            .ok_or_else(|| {
+                ErrorInput::message("Steering receipt is missing its native boundary identity")
+            }),
+        (Some("promptRequired"), Some("noRunningTurn")) => Ok(SteeringResult::NoRunningTurn),
+        (Some("promptRequired"), Some("unsupportedContent")) => {
+            Ok(SteeringResult::UnsupportedContent)
+        }
+        _ => Err(sdable_core::error::ErrorInput::message(format!(
+            "Steering result is unknown: {response}"
+        ))),
+    }
+}
+
+fn steering_event_id(display: &AgentInputDisplay, id: &TurnId) -> String {
+    if display.source == sdable_core::session::SessionMessageSource::Delegated {
+        id.as_str().to_owned()
+    } else {
+        format!("user:{}", id.as_str())
+    }
+}
+
+impl SessionController {
+    pub(crate) fn prepare_steering_input(
+        &self,
+        id: &SessionId,
+        message: &sdable_core::session::QueuedMessage,
+    ) -> Result<PreparedAgentInput, ErrorInput> {
+        self.with_session_owned(id, |store| {
+            let continuation = store.interaction_continuation_for_turn(id, &message.turn_id);
+            let mut display = AgentInputDisplay::for_queued_interaction(
+                &message.input,
+                store.queued_message_source(id, &message.turn_id),
+                continuation.as_ref(),
+            )?;
+            let mut input = sdable_core::session_context::AgentInput {
+                instructions: String::new(),
+                context: json!({}),
+                user_message: message.input.content.clone(),
+            };
+            if let Some(fact) = store.delegated_fact(message.turn_id.as_str()) {
+                display.kind = sdable_core::session::SessionEventKind::SystemNotice;
+                input.user_message = format!(
+                    "Sdable delegated input from {} ({}):\n{}",
+                    fact.source_session_id.as_str(),
+                    fact.id,
+                    message.input.content
+                );
+                display.display_text = Some(message.input.content.clone());
+            }
+            if continuation.is_some() {
+                input.context["humanInteractions"] = self.interaction_answers_from(store, id)?;
+                Self::prepare_interaction_continuation(&mut input, continuation.as_ref())?;
+            }
+            PreparedAgentInput::new(
+                input,
+                AgentInputBinding {
+                    session_id: id.as_str().into(),
+                    turn_id: message.turn_id.as_str().into(),
+                    user_event_id: steering_event_id(&display, &message.turn_id),
+                },
+                display,
+            )
+        })
+    }
+
+    pub(crate) fn settle_steering_before_send(
+        &self,
+        id: &SessionId,
+        message_id: &sdable_core::session::TurnId,
+        active_turn_id: &sdable_core::session::TurnId,
+        diagnostic: &str,
+    ) -> Result<QueueMessageState, ErrorInput> {
+        self.settle_steering_delivery(
+            id,
+            message_id,
+            active_turn_id,
+            SteeringSettlement::Rejected,
+            Some(diagnostic.to_owned()),
+        )
+    }
+
+    pub(crate) fn settle_steering_delivery(
+        &self,
+        id: &SessionId,
+        message_id: &sdable_core::session::TurnId,
+        active_turn_id: &sdable_core::session::TurnId,
+        result: SteeringSettlement,
+        diagnostic: Option<String>,
+    ) -> Result<QueueMessageState, ErrorInput> {
+        self.with_session_owned(id, |store| {
+            let mut next = store.clone();
+            let turn = next
+                .turn(active_turn_id)
+                .filter(|turn| &turn.session_id == id)
+                .ok_or_else(|| {
+                    sdable_core::session::SessionError::TurnNotFound(active_turn_id.clone())
+                })?;
+            let assistant_event_id = turn.event_id.clone();
+            let target_running = turn.status == AgentTurnStatus::Running
+                && !matches!(
+                    turn.phase,
+                    AgentTurnPhase::Settling | AgentTurnPhase::Terminal
+                );
+            let (result, diagnostic) = if result == SteeringSettlement::Injected && !target_running
+            {
+                (
+                    SteeringSettlement::Uncertain,
+                    diagnostic.or_else(|| Some(STEERING_TURN_ENDED_DIAGNOSTIC.to_owned())),
+                )
+            } else {
+                (result, diagnostic)
+            };
+            let event = if result == SteeringSettlement::Injected {
+                let message = next
+                    .queued_message(id, message_id)
+                    .ok_or("Steered message is missing")?;
+                let mut display = AgentInputDisplay::for_queued_interaction(
+                    &message.input,
+                    next.queued_message_source(id, message_id),
+                    next.interaction_continuation_for_turn(id, message_id)
+                        .as_ref(),
+                )?;
+                if display.source == sdable_core::session::SessionMessageSource::Delegated {
+                    display.kind = sdable_core::session::SessionEventKind::SystemNotice;
+                }
+                Some(display.to_session_event(
+                    steering_event_id(&display, message_id),
+                    0,
+                    &message.input.content,
+                    &message.input.images,
+                ))
+            } else {
+                None
+            };
+            let state =
+                next.settle_steering_message(id, message_id, active_turn_id, result, diagnostic)?;
+            store.persist(next)?;
+            if let Some(event) = event {
+                self.append_history_steering(id.as_str(), event, &assistant_event_id)?;
+            }
+            Ok(state)
+        })
+    }
+
+    pub(crate) fn steering_candidate(
+        &self,
+        id: &SessionId,
+    ) -> Result<Option<(TurnId, SteeringConnection)>, ErrorInput> {
+        let Some((turn, adapter)) = self.current_steering_target(id)? else {
+            return Ok(None);
+        };
+        if !self.supports_steering(&adapter)? {
+            return Ok(None);
+        }
+        Ok(self
+            .steering_connection(&adapter, id, false)?
+            .filter(|connection| connection.require_compatible().is_ok())
+            .map(|connection| (turn, connection)))
+    }
+
+    fn steering_connection(
+        &self,
+        adapter: &str,
+        id: &SessionId,
+        wait_for_route: bool,
+    ) -> Result<Option<SteeringConnection>, ErrorInput> {
+        let Some(host) = self
+            .runtime
+            .acp
+            .lock()
+            .map_err(|_| "ACP Host lock poisoned")?
+            .get(adapter)
+            .cloned()
+        else {
+            return Ok(None);
+        };
+        let record = route_entry(&host.sessions, id, wait_for_route)?;
+        let server = route_entry(&host.servers, id, wait_for_route)?;
+        let (Some(record), Some(server)) = (record, server) else {
+            return Ok(None);
+        };
+        if !server.is_alive() {
+            return Ok(None);
+        }
+        Ok(Some(SteeringConnection {
+            server,
+            session_id: record.provider_session_id,
+        }))
+    }
+
+    pub(crate) fn steering_projection(
+        &self,
+        id: &SessionId,
+    ) -> Result<SteeringAvailability, ErrorInput> {
+        let observation = SteeringAvailability::begin_observation();
+        self.steering_availability(&self.read_queue_projection(id)?, id, observation)
+    }
+
+    pub(crate) fn steering_availability(
+        &self,
+        store: &sdable_core::session::SessionStore,
+        id: &SessionId,
+        observation: u64,
+    ) -> Result<SteeringAvailability, ErrorInput> {
+        let session = store.session(id).ok_or("Session is missing")?;
+        let supported = self.supports_steering(&session.adapter)?;
+        let available = supported
+            && Self::steering_turn_active(store, id)
+            && store.queue_can_steer_new_message(id)
+            && self
+                .steering_connection(&session.adapter, id, true)?
+                .is_some_and(|connection| connection.require_compatible().is_ok());
+        Ok(SteeringAvailability {
+            supported,
+            available,
+            observation,
+        })
+    }
+
+    fn supports_steering(&self, adapter: &str) -> Result<bool, ErrorInput> {
+        Ok(self
+            .runtime
+            .owners
+            .initialized_agent_capabilities(adapter)?
+            .is_some_and(|profile| profile.support.supports(ConnectionCapability::Steering)))
+    }
+
+    pub(crate) fn steering_turn_active(
+        store: &sdable_core::session::SessionStore,
+        id: &SessionId,
+    ) -> bool {
+        store.active_turn_for_session(id).is_some_and(|turn| {
+            turn.status == sdable_core::session::AgentTurnStatus::Running
+                && !matches!(
+                    turn.phase,
+                    sdable_core::session::AgentTurnPhase::Settling
+                        | sdable_core::session::AgentTurnPhase::Terminal
+                )
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests;
+
+#[cfg(test)]
+mod boundary_tests;
+
+#[cfg(test)]
+mod delivery_tests;
+
+#[cfg(test)]
+#[path = "../../../../../quality/cases/rust/desktop/agent_runtime/steering_history_live_tests.rs"]
+mod history_live_tests;

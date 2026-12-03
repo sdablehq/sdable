@@ -1,0 +1,4 @@
+schema: spec-driven
+created: 2026-11-23
+goal: Establish Sdable's reviewed Context Map baseline and select the first bounded context for concept-first refactoring.
+skip_specs: true

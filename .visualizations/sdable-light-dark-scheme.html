@@ -1,0 +1,157 @@
+<style>
+#sdable-theme-scheme { --ui:14px; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; color:var(--fg); font-size:var(--ui); font-weight:400; line-height:1.5; }
+#sdable-theme-scheme[data-mode="dark"] { color-scheme:dark; --base:#181818; --frame:#202020; --side:#202020; --context:#202020; --card:#2c2c2c; --overlay:#363636; --hover:#383838; --selected:#414141; --pressed:#4a4a4a; --fg:#f0f0f0; --muted:#bdbdbd; --border:#454545; --faint:#858585; --focus:#f0f0f0; --accent:#55c9c0; --warning:#d4a75b; --card-shadow:none; --overlay-shadow:none; --outline:rgb(240 240 240 / 10%); }
+#sdable-theme-scheme[data-mode="light"] { color-scheme:light; --base:#ffffff; --frame:#f9fafb; --side:#f0f1f3; --context:#f3f4f6; --card:#ffffff; --overlay:#ffffff; --hover:#e9ebee; --selected:#e1e5ea; --pressed:#dce1e5; --fg:#1f2328; --muted:#59616b; --border:#dfe2e6; --faint:#8c959f; --focus:#1f2328; --accent:#0b817a; --warning:#9a6a14; --card-shadow:0 1px 2px rgb(15 15 15 / 4%),0 3px 10px rgb(15 15 15 / 4%); --overlay-shadow:0 2px 4px rgb(15 15 15 / 6%),0 8px 24px rgb(15 15 15 / 10%); --outline:rgb(31 35 40 / 7%); }
+#sdable-theme-scheme * { box-sizing:border-box; }
+#sdable-theme-scheme [hidden] { display:none!important; }
+#sdable-theme-scheme .scheme-bar { display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between; padding:12px 16px; background:var(--frame); border-radius:10px 10px 0 0; border-bottom:1px solid var(--border); }
+#sdable-theme-scheme .scheme-brand { font-weight:600; }
+#sdable-theme-scheme .scheme-note { margin-left:12px; font-size:.86em; color:var(--muted); font-weight:400; }
+#sdable-theme-scheme .scheme-modes { display:flex; gap:4px; flex-wrap:wrap; }
+#sdable-theme-scheme button { border:1px solid transparent; border-radius:6px; padding:5px 10px; color:var(--fg); background:transparent; font:inherit; min-height:32px; }
+#sdable-theme-scheme button:hover:not(:disabled) { background:var(--hover); }
+#sdable-theme-scheme button:active:not(:disabled) { background:var(--pressed); }
+#sdable-theme-scheme button:focus-visible { outline:2px solid var(--focus); outline-offset:2px; }
+#sdable-theme-scheme button[aria-pressed="true"] { background:var(--selected); font-weight:550; }
+#sdable-theme-scheme button[aria-pressed="true"]::before { content:"✓ "; }
+#sdable-theme-scheme button:disabled { color:var(--faint); background:var(--context); }
+#sdable-theme-scheme .scheme-shell { display:grid; grid-template-columns:170px minmax(0,1fr); background:var(--base); border:1px solid var(--border); border-top:0; border-radius:0 0 10px 10px; }
+#sdable-theme-scheme .scheme-rail { padding:20px 12px; background:var(--side); border-radius:0 0 0 10px; border-right:1px solid var(--border); }
+#sdable-theme-scheme .scheme-project { margin:0 0 18px; padding:0 8px; font-weight:550; }
+#sdable-theme-scheme .scheme-nav { padding:7px 8px; margin:3px 0; color:var(--muted); border-radius:6px; }
+#sdable-theme-scheme .scheme-nav-current { background:var(--selected); color:var(--fg); }
+#sdable-theme-scheme .scheme-nav-current::before { content:"▸ "; }
+#sdable-theme-scheme .scheme-rail-label { margin:24px 8px 8px; font-size:.86em; color:var(--muted); }
+#sdable-theme-scheme .scheme-main { min-width:0; padding:20px; }
+#sdable-theme-scheme .scheme-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:18px; }
+#sdable-theme-scheme h2 { margin:0; font-size:calc(var(--ui) + 8px); font-weight:600; line-height:1.35; }
+#sdable-theme-scheme .scheme-subtitle { color:var(--muted); margin:4px 0 0; }
+#sdable-theme-scheme .scheme-more-wrap { position:relative; flex-shrink:0; }
+#sdable-theme-scheme .scheme-more { border-color:var(--border); }
+#sdable-theme-scheme .scheme-popover { position:absolute; right:0; top:calc(100% + 8px); z-index:2; background:var(--overlay); padding:8px; border:1px solid var(--outline); border-radius:10px; box-shadow:var(--overlay-shadow); min-width:176px; }
+#sdable-theme-scheme .scheme-popover button { display:block; width:100%; text-align:left; }
+#sdable-theme-scheme .scheme-status { background:var(--context); border:1px solid var(--outline); padding:10px 16px 19px; margin:0 10px -9px; border-radius:8px 8px 0 0; display:flex; gap:12px; flex-wrap:wrap; justify-content:space-between; color:var(--muted); }
+#sdable-theme-scheme .scheme-status strong { color:var(--fg); font-weight:500; }
+#sdable-theme-scheme .scheme-status-mark { color:var(--warning); margin-right:6px; }
+#sdable-theme-scheme .scheme-card { position:relative; background:var(--card); border:1px solid var(--outline); border-radius:8px; box-shadow:var(--card-shadow); padding:0 18px 18px; }
+#sdable-theme-scheme .scheme-tabs { display:flex; flex-wrap:wrap; gap:20px; margin:0 -18px 18px; padding:0 18px; border-bottom:1px solid var(--border); }
+#sdable-theme-scheme .scheme-tabs span { padding:12px 0; color:var(--muted); }
+#sdable-theme-scheme .scheme-tabs .scheme-current-tab { color:var(--fg); box-shadow:inset 0 -2px var(--fg); }
+#sdable-theme-scheme h3 { margin:0 0 8px; font-size:calc(var(--ui) + 4px); font-weight:550; line-height:1.4; }
+#sdable-theme-scheme p { margin:8px 0; overflow-wrap:anywhere; }
+#sdable-theme-scheme .scheme-secondary { color:var(--muted); }
+#sdable-theme-scheme .scheme-evidence { margin:14px 0; padding:12px 14px; background:var(--context); border-radius:6px; }
+#sdable-theme-scheme .scheme-evidence-head { display:flex; gap:10px; align-items:center; justify-content:space-between; flex-wrap:wrap; }
+#sdable-theme-scheme .scheme-evidence-label { font-weight:500; }
+#sdable-theme-scheme .scheme-evidence-body { margin-top:10px; border-top:1px solid var(--border); padding-top:10px; }
+#sdable-theme-scheme .scheme-actions { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+#sdable-theme-scheme .scheme-action { background:var(--selected); }
+#sdable-theme-scheme .scheme-accent { color:var(--accent); }
+#sdable-theme-scheme .scheme-chat { margin-top:22px; }
+#sdable-theme-scheme .scheme-chat-label { font-size:.86em; color:var(--muted); }
+#sdable-theme-scheme .scheme-chat p { font-size:calc(var(--ui) * 7 / 6); }
+#sdable-theme-scheme .scheme-composer { margin-top:14px; padding:14px; background:var(--card); border:1px solid var(--outline); border-radius:8px; box-shadow:var(--card-shadow); }
+#sdable-theme-scheme .scheme-composer label { color:var(--muted); display:block; margin-bottom:6px; }
+#sdable-theme-scheme textarea { width:100%; min-height:58px; resize:vertical; font:inherit; background:transparent; color:var(--fg); caret-color:var(--fg); border:0; outline:0; padding:0; }
+#sdable-theme-scheme textarea::placeholder { color:var(--muted); opacity:1; }
+#sdable-theme-scheme .scheme-composer-footer { display:flex; gap:8px; align-items:center; flex-wrap:wrap; justify-content:space-between; color:var(--muted); margin-top:8px; }
+#sdable-theme-scheme .scheme-footnote { margin:12px 0 0; color:var(--muted); font-size:.86em; }
+@media(max-width:680px) {
+ #sdable-theme-scheme .scheme-shell { grid-template-columns:minmax(0,1fr); }
+ #sdable-theme-scheme .scheme-rail { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:10px 12px; border-right:0; border-bottom:1px solid var(--border); border-radius:0; }
+ #sdable-theme-scheme .scheme-project { margin:0; }
+ #sdable-theme-scheme .scheme-rail-label,#sdable-theme-scheme .scheme-secondary-nav { display:none; }
+ #sdable-theme-scheme .scheme-main { padding:16px 12px; }
+ #sdable-theme-scheme .scheme-status { margin-inline:6px; padding-inline:12px; }
+ #sdable-theme-scheme .scheme-card { padding-inline:14px; }
+ #sdable-theme-scheme .scheme-tabs { margin-inline:-14px; padding-inline:14px; gap:14px; }
+}
+@media(pointer:coarse) { #sdable-theme-scheme button { min-height:44px; } #sdable-theme-scheme textarea { font-size:max(16px,var(--ui)); } }
+</style>
+<div id="sdable-theme-scheme" data-mode="dark" aria-label="SDable 明暗主题方案样例">
+  <div class="scheme-bar">
+    <div class="scheme-brand">SDable<span class="scheme-note">主题方案样例</span></div>
+    <div class="scheme-modes" aria-label="样例主题">
+      <button type="button" class="cursor-interaction" data-mode-button="light" aria-pressed="false">Light</button>
+      <button type="button" class="cursor-interaction" data-mode-button="dark" aria-pressed="true">Dark</button>
+    </div>
+  </div>
+  <div class="scheme-shell">
+    <aside class="scheme-rail" aria-label="项目导航示意">
+      <div class="scheme-project">SDable Harness</div>
+      <div class="scheme-nav">Board</div>
+      <div class="scheme-nav scheme-nav-current">Change Detail</div>
+      <div class="scheme-rail-label">项目行为</div>
+      <div class="scheme-nav scheme-secondary-nav">Specs</div>
+      <div class="scheme-nav scheme-secondary-nav">Principles</div>
+    </aside>
+    <main class="scheme-main">
+      <div class="scheme-heading">
+        <div><h2>统一明暗主题</h2><p class="scheme-subtitle">Draft · 等待方案评审</p></div>
+        <div class="scheme-more-wrap">
+          <button type="button" class="scheme-more cursor-interaction" aria-expanded="false" aria-controls="scheme-menu">更多</button>
+          <div id="scheme-menu" class="scheme-popover" hidden>
+            <button type="button" class="cursor-interaction" data-demo-menu="说明">查看说明</button>
+            <button type="button" class="cursor-interaction" data-demo-menu="关闭">关闭菜单</button>
+          </div>
+        </div>
+      </div>
+      <div class="scheme-status"><strong><span class="scheme-status-mark">○</span>尚未开始实现</strong><span>方案内容可继续调整</span></div>
+      <section class="scheme-card" aria-label="方案内容">
+        <div class="scheme-tabs"><span class="scheme-current-tab">要求与验收</span><span>定义</span><span>运行</span></div>
+        <h3>明暗主题保持同一信息层级</h3>
+        <p>主内容清晰，辅助信息可读，操作入口在两种主题中保持一致。</p>
+        <p class="scheme-secondary">深色通过表面明度区分区域；浅色保留有限投影。颜色变化不改变业务状态。</p>
+        <div class="scheme-evidence">
+          <div class="scheme-evidence-head"><span class="scheme-evidence-label">验收材料</span><button type="button" class="cursor-interaction" aria-expanded="false" aria-controls="scheme-evidence-body" data-evidence>展开 ↓</button></div>
+          <div id="scheme-evidence-body" class="scheme-evidence-body" hidden>
+            <p>实现验证待执行。</p>
+            <p class="scheme-secondary">此样例仅呈现主题方向，不代表原生应用或真实 Agent 验收。</p>
+          </div>
+        </div>
+        <div class="scheme-actions"><button class="scheme-action cursor-interaction" type="button" data-demo-review>查看方案说明</button><button type="button" disabled>提交验收</button><span class="scheme-secondary">实现与验证待完成</span></div>
+        <p data-review-note hidden class="scheme-secondary">同一表面职责，分别定义 Light 与 Dark 的表达。按 Tab 可检查非文本控件焦点；下方输入框展示 caret。</p>
+      </section>
+      <section class="scheme-chat" aria-label="聊天与输入示意">
+        <div class="scheme-chat-label">项目讨论 · 主题样例</div>
+        <p>完整方案已整理，待评审后进入实现。</p>
+        <div class="scheme-composer">
+          <label for="scheme-input">讨论输入</label>
+          <textarea id="scheme-input" rows="2" placeholder="输入一段文字，观察光标与阅读对比度"></textarea>
+          <div class="scheme-composer-footer"><span>仅本地样例，不发送消息</span><span class="scheme-accent">SDable</span></div>
+        </div>
+      </section>
+      <p class="scheme-footnote" aria-live="polite" data-theme-note>Dark · 黑灰分层 · 无装饰性阴影</p>
+    </main>
+  </div>
+</div>
+<script>
+(() => {
+  const root=document.getElementById("sdable-theme-scheme");
+  const saved=window.openai?.widgetState?.modelContent;
+  const state={mode:saved?.mode==="light"?"light":"dark",uiSize:14};
+  const menu=root.querySelector("#scheme-menu");
+  const more=root.querySelector(".scheme-more");
+  const evidenceButton=root.querySelector("[data-evidence]");
+  function render(){
+    root.dataset.mode=state.mode;
+    root.style.setProperty("--ui",state.uiSize+"px");
+    root.querySelectorAll("[data-mode-button]").forEach(button=>button.setAttribute("aria-pressed",String(button.dataset.modeButton===state.mode)));
+    root.querySelector("[data-theme-note]").textContent=state.mode==="dark"?"Dark · 黑灰分层 · 无装饰性阴影":"Light · 白色主表面 · 有限浅投影";
+  }
+  function remember(){
+    if(window.openai?.setWidgetState) window.openai.setWidgetState({modelContent:{mode:state.mode},privateContent:null}).catch(()=>{});
+  }
+  function closeMenu(){menu.hidden=true;more.setAttribute("aria-expanded","false");}
+  root.querySelectorAll("[data-mode-button]").forEach(button=>button.addEventListener("click",()=>{state.mode=button.dataset.modeButton;render();remember();}));
+  more.addEventListener("click",()=>{menu.hidden=!menu.hidden;more.setAttribute("aria-expanded",String(!menu.hidden));if(!menu.hidden)menu.querySelector("button").focus();});
+  root.querySelectorAll("[data-demo-menu]").forEach(button=>button.addEventListener("click",()=>{if(button.dataset.demoMenu==="说明")root.querySelector("[data-review-note]").hidden=false;closeMenu();more.focus();}));
+  root.addEventListener("keydown",event=>{if(event.key==="Escape"&&!menu.hidden){closeMenu();more.focus();}});
+  root.addEventListener("click",event=>{if(!event.target.closest(".scheme-more-wrap"))closeMenu();});
+  evidenceButton.addEventListener("click",()=>{const body=root.querySelector("#scheme-evidence-body");body.hidden=!body.hidden;evidenceButton.setAttribute("aria-expanded",String(!body.hidden));evidenceButton.textContent=body.hidden?"展开 ↓":"收起 ↑";});
+  root.querySelector("[data-demo-review]").addEventListener("click",()=>{const note=root.querySelector("[data-review-note]");note.hidden=!note.hidden;});
+  window.addEventListener("openai:set_globals",event=>{const next=event.detail?.globals?.widgetState?.modelContent?.mode;if(next==="light"||next==="dark"){state.mode=next;render();}});
+  render();
+  if(globalThis.Tweak){const tweak=new Tweak({container:root,onChange:()=>{render();remember();}});tweak.addSlider(state,"uiSize",{label:"UI 字号",min:10,max:24,step:1,unit:"px"});}
+})();
+</script>

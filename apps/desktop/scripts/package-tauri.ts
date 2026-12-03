@@ -1,0 +1,56 @@
+import { spawnSync } from "node:child_process";
+import process from "node:process";
+import { fileURLToPath } from "node:url";
+import { join } from "node:path";
+
+const productRoot = fileURLToPath(new URL("..", import.meta.url));
+const repositoryRoot = fileURLToPath(new URL("../../..", import.meta.url));
+import { timeBuildStep } from "../../../tooling/build/src/build-step-timing.ts";
+
+const [mode, ...options] = process.argv.slice(2);
+if (mode !== undefined && mode !== "app" && mode !== "dmg" && mode !== "app-debug") {
+  console.error(`unsupported Tauri bundle: ${mode}`);
+  process.exit(2);
+}
+const debug = mode === "app-debug";
+// DMG bundling cleans the intermediate .app; keep both so the bundle check can inspect it.
+const bundle = debug ? "app" : mode === "dmg" ? "app,dmg" : mode;
+
+const tauriEnv = { ...process.env };
+delete tauriEnv.SDABLE_PACKAGE_TAURI_STRICT_NOTICES;
+if (!debug && process.env.SDABLE_RELEASE_NOTICES === "1") tauriEnv.SDABLE_PACKAGE_TAURI_STRICT_NOTICES = "1";
+
+const ci = (process.env.CI ?? "").trim().toLowerCase();
+const isCI = ci !== "" && ci !== "0" && ci !== "false";
+const hasIncrementalOverride = [
+  "CARGO_PROFILE_RELEASE_INCREMENTAL",
+  "CARGO_BUILD_INCREMENTAL",
+  "CARGO_INCREMENTAL",
+].some(name => Object.hasOwn(tauriEnv, name));
+if (!debug && !isCI && process.env.SDABLE_RELEASE_NOTICES !== "1" && !hasIncrementalOverride) {
+  tauriEnv.CARGO_PROFILE_RELEASE_INCREMENTAL = "true";
+  if (!Object.hasOwn(tauriEnv, "CARGO_PROFILE_RELEASE_CODEGEN_UNITS")) {
+    tauriEnv.CARGO_PROFILE_RELEASE_CODEGEN_UNITS = "16";
+  }
+}
+
+const buildArgs = [join(productRoot, "scripts/tauri.ts"), "build"];
+if (debug) buildArgs.push("--debug");
+if (bundle) buildArgs.push("--bundles", bundle);
+if (debug) buildArgs.push(...options);
+if (process.env.SDABLE_CARGO_TIMINGS === "1") buildArgs.push("--", "--timings");
+
+const steps: [string, string[]][] = [["Tauri build", buildArgs]];
+if (!debug) steps.push(["bundle check", ["tooling/build/src/check-tauri-bundle.ts"]]);
+
+for (const [label, args] of steps) {
+  const command = process.execPath;
+  console.log(`\n$ ${command} ${args.join(" ")}`);
+  const result = await timeBuildStep(label, () => spawnSync(command, args, {
+    cwd: repositoryRoot,
+    env: tauriEnv,
+    stdio: "inherit",
+  }));
+  if (result.error) throw result.error;
+  if (result.status !== 0) process.exit(result.status ?? 1);
+}

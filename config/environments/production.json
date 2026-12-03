@@ -1,0 +1,22 @@
+{
+  "delivery": {
+    "tilt": {
+      "catalogUrl": "https://sdablehq.github.io/sdable/tilt/catalog.json"
+    },
+    "publicKeyFile": "packages/preview-contracts/resources/preview-bundle-public-key.txt"
+  },
+  "updater": {
+    "enabled": false
+  },
+  "connectors": {
+    "npmRegistry": "https://registry.npmjs.org/"
+  },
+  "publishing": {
+    "tilt": {
+      "artifactBaseUrl": "https://github.com/sdablehq/sdable/releases/download/"
+    },
+    "updater": {
+      "artifactBaseUrl": "https://github.com/sdablehq/sdable/releases/download/"
+    }
+  }
+}

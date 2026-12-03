@@ -1,0 +1,30 @@
+name: sdable-schema-v1
+version: 1
+description: 按所属 Context 组织行为的 Sdable 工作流
+artifacts:
+  - id: proposal
+    generates: proposal.md
+    description: 目标、涉及的域与能力
+    template: proposal.md
+    instruction: 从基线读取相关域的 context.yaml 与 Current Spec，列出本次改变的完整能力路径。仅在职责或关系变化时说明结构差量。
+    requires: []
+  - id: specs
+    generates: "specs/**/spec.md"
+    description: 原生行为差量
+    template: spec.md
+    instruction: 在 specs/<context>/<capability>/spec.md 中写本域可观察结果；沿用原生 delta 语法。修改 Requirement 时保留该条款下仍适用的全部 Scenario。
+    requires: [proposal]
+  - id: design
+    generates: design.md
+    description: 需要讨论的实现选择与恢复边界
+    template: design.md
+    requires: [proposal]
+  - id: tasks
+    generates: tasks.md
+    description: 按拥有者执行与验证
+    template: tasks.md
+    requires: [proposal, specs]
+apply:
+  requires: [tasks]
+  tracks: tasks.md
+  instruction: 核对固定基线、涉及的 Spec 和局部 Context 声明，验证本域结果及跨域交接。

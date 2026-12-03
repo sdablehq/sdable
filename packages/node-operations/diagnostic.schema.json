@@ -1,0 +1,197 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "DiagnosticContract",
+  "type": "object",
+  "required": [
+    "envelope",
+    "loss",
+    "runtime",
+    "source"
+  ],
+  "properties": {
+    "envelope": {
+      "$ref": "#/definitions/DiagnosticEnvelope"
+    },
+    "loss": {
+      "$ref": "#/definitions/DiagnosticLoss"
+    },
+    "runtime": {
+      "$ref": "#/definitions/RuntimeErrorDiagnostic"
+    },
+    "source": {
+      "$ref": "#/definitions/DiagnosticSourceSnapshot"
+    }
+  },
+  "definitions": {
+    "DiagnosticCode": {
+      "anyOf": [
+        {
+          "type": "number",
+          "format": "double"
+        },
+        {
+          "type": "string"
+        }
+      ]
+    },
+    "DiagnosticEnvelope": {
+      "type": "object",
+      "required": [
+        "code",
+        "data",
+        "message"
+      ],
+      "properties": {
+        "code": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "data": true,
+        "message": {
+          "type": "string"
+        }
+      }
+    },
+    "DiagnosticLoss": {
+      "type": "object",
+      "required": [
+        "path",
+        "reason"
+      ],
+      "properties": {
+        "omittedCount": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint",
+          "minimum": 0.0
+        },
+        "path": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        }
+      }
+    },
+    "DiagnosticSourceSnapshot": {
+      "type": "object",
+      "required": [
+        "message",
+        "name"
+      ],
+      "properties": {
+        "code": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "context": true,
+        "errorId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ioKind": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "message": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "rawOsError": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int32"
+        }
+      }
+    },
+    "DiagnosticValue": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "number",
+          "format": "double"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/DiagnosticValue"
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/definitions/DiagnosticValue"
+          }
+        }
+      ]
+    },
+    "RuntimeErrorDiagnostic": {
+      "type": "object",
+      "required": [
+        "message",
+        "name"
+      ],
+      "properties": {
+        "causes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/RuntimeErrorDiagnostic"
+          }
+        },
+        "code": {
+          "$ref": "#/definitions/DiagnosticCode"
+        },
+        "data": {
+          "$ref": "#/definitions/DiagnosticValue"
+        },
+        "diagnosticLosses": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/DiagnosticLoss"
+          }
+        },
+        "errorId": {
+          "type": "string"
+        },
+        "handlingErrors": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/RuntimeErrorDiagnostic"
+          }
+        },
+        "message": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "stack": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,151 @@
+use crate::authority::{DefinitionDocuments, DefinitionSpecDocument};
+use serde::{Deserialize, Deserializer, Serialize};
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DefinitionReviewBundle {
+    pub version: u8,
+    pub locale: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub destination_ref: Option<String>,
+    pub description: String,
+    #[serde(deserialize_with = "strict_documents")]
+    pub documents: DefinitionDocuments,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct StrictSpecDocument {
+    capability: String,
+    content: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct StrictDocuments {
+    proposal: String,
+    specs: Vec<StrictSpecDocument>,
+    design: String,
+    tasks: String,
+}
+
+pub(crate) fn strict_documents<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<DefinitionDocuments, D::Error> {
+    let documents = StrictDocuments::deserialize(deserializer)?;
+    Ok(DefinitionDocuments {
+        proposal: documents.proposal,
+        specs: documents
+            .specs
+            .into_iter()
+            .map(|spec| DefinitionSpecDocument {
+                capability: spec.capability,
+                content: spec.content,
+            })
+            .collect(),
+        design: documents.design,
+        tasks: documents.tasks,
+    })
+}
+
+impl DefinitionReviewBundle {
+    pub fn validate_existing_intent(&self, description: &str) -> Result<(), String> {
+        self.validate_existing_identity()?;
+        self.validate_description(description)
+    }
+
+    pub fn validate_existing_identity(&self) -> Result<(), String> {
+        if self.title.is_some() || self.destination_ref.is_some() {
+            return Err(
+                "Existing Change OpenSpec updates cannot change title or destinationRef".into(),
+            );
+        }
+        Ok(())
+    }
+
+    pub fn validate_description(&self, description: &str) -> Result<(), String> {
+        if self.description != description {
+            return Err(
+                "OpenSpec must preserve the exact Description; explicitly edit user intent first"
+                    .into(),
+            );
+        }
+        Ok(())
+    }
+}
+
+pub(super) fn validate_definition_review_v1_shape(
+    review: &DefinitionReviewBundle,
+) -> Result<(), String> {
+    if review.version != 1 {
+        return Err(format!(
+            "unsupported Definition review version: {}",
+            review.version
+        ));
+    }
+    if review
+        .title
+        .as_ref()
+        .is_some_and(|value| value.trim().is_empty())
+        || review
+            .destination_ref
+            .as_ref()
+            .is_some_and(|value| value.trim().is_empty())
+    {
+        return Err("Definition title and destinationRef must be nonempty when supplied".into());
+    }
+    if review.locale.trim().is_empty() || review.description.trim().is_empty() {
+        return Err("Definition review locale and Description are required".into());
+    }
+    validate_documents_shape(&review.documents)
+}
+
+fn validate_documents_shape(documents: &DefinitionDocuments) -> Result<(), String> {
+    if documents.proposal.trim().is_empty()
+        || documents.design.trim().is_empty()
+        || documents.tasks.trim().is_empty()
+    {
+        return Err("Definition proposal, design, and tasks are required".into());
+    }
+    if documents
+        .specs
+        .iter()
+        .any(|spec| spec.capability.trim().is_empty() || spec.content.trim().is_empty())
+    {
+        return Err("Definition Spec capability and content are required".into());
+    }
+    Ok(())
+}
+
+pub fn validate_definition_review(review: &DefinitionReviewBundle) -> Result<(), String> {
+    validate_definition_review_v1_shape(review)?;
+    validate_document_capabilities(&review.documents)
+}
+
+pub(crate) fn validate_definition_documents(documents: &DefinitionDocuments) -> Result<(), String> {
+    validate_documents_shape(documents)?;
+    validate_document_capabilities(documents)
+}
+
+fn validate_document_capabilities(documents: &DefinitionDocuments) -> Result<(), String> {
+    let mut capabilities = std::collections::BTreeSet::new();
+    for spec in &documents.specs {
+        if !capabilities.insert(spec.capability.trim()) {
+            return Err(format!(
+                "Definition Spec capability is duplicated: {}",
+                spec.capability.trim()
+            ));
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+#[path = "definition_review/admission_tests.rs"]
+mod admission_tests;
+
+#[cfg(test)]
+#[path = "../../../../quality/cases/rust/sdable-core/session/definition_review/tests.rs"]
+mod tests;

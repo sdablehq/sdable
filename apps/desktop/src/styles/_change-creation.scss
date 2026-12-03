@@ -1,0 +1,22 @@
+.change-drawer { display: grid; height: 100%; min-width: 0; min-height: 0; grid-template-rows: var(--workspace-header-height) minmax(0, 1fr); overflow: hidden; background: var(--color-surface); }
+.change-drawer__header { display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; gap: var(--space-3); }
+.change-drawer__heading { display: grid; min-width: 0; gap: 1px; }
+.change-drawer__body { min-width: 0; min-height: 0; overflow: hidden; padding: var(--space-3) var(--workspace-content-inline) 14px; }
+.change-drawer__page { display: grid; width: min(880px, 100%); height: 100%; min-height: 0; grid-template-rows: minmax(0, 1fr) auto; margin: 0 auto; }
+.change-drawer__scroll { min-width: 0; min-height: 0; overflow: auto; scroll-behavior: smooth; scrollbar-gutter: stable; }
+.change-drawer__content { display: grid; gap: 14px; padding: var(--space-5) var(--space-5) var(--space-8); }
+.change-drawer__field { display: grid; min-width: 0; gap: 6px; margin: 0; border: 0; padding: 0; color: var(--color-text-muted); font-weight: 600; }
+.change-drawer__field-label { display: block; padding: 0; color: var(--color-text-muted); font-size: var(--font-size-title); font-weight: 650; line-height: var(--line-height-title); }
+.change-drawer__field input, .change-drawer__field textarea, .change-drawer__field select { width: 100%; border: 1px solid transparent; border-radius: var(--radius-control); outline: none; box-shadow: none; background: var(--color-surface-muted); padding: 9px 10px; color: var(--color-text); transition: border-color 160ms ease, background-color 160ms ease, box-shadow 160ms ease; }
+.change-drawer__field textarea { min-height: 104px; resize: vertical; line-height: 1.5; }
+.change-drawer__field :is(input, textarea, select):hover { background: var(--color-hover); }
+.change-drawer__field--target-ref select { width: min(360px, 100%); justify-self: start; }
+.change-drawer__context-options { display: grid; min-width: 0; gap: var(--space-1); }
+.change-drawer__actions { display: flex; flex-wrap: nowrap; align-items: center; justify-content: flex-end; gap: 6px; border-top: 1px solid var(--color-border); background: var(--color-surface); padding: var(--space-3) var(--space-5) 14px; }
+
+@media (max-width: 760px) {
+  .change-drawer__header { align-items: start; padding-top: var(--space-2); padding-bottom: var(--space-2); }
+  .change-drawer__body { padding: var(--space-2) var(--workspace-content-inline); }
+  .change-drawer__content { padding-right: 14px; padding-left: 14px; }
+  .change-drawer__actions { padding-right: 14px; padding-left: 14px; }
+}

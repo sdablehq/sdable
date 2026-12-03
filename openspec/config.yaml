@@ -1,0 +1,10 @@
+schema: sdable-schema-v1
+context: |
+  Language: Chinese
+  All artifacts must be written in Chinese.
+  Keep OpenSpec structural headings and SHALL/MUST keywords in English.
+rules:
+  specs:
+  - 每条 Requirement 表达一个可独立验收的可观察承诺。先找已有归属；同一承诺在不同条件、异常或恢复时的表现归入 Scenario。 承诺改变时修改原 Requirement 并保留仍适用的场景；可独立变更和验收的结果归入其所属 Requirement，尚无归属时新建。
+  - 当本次变更仅要求场景 A 不干扰另一能力时，写清 A 的触发条件、可观察结果和影响边界。 另一能力的存在、入口和生命周期由其所属 Requirement 决定。 只有本次目标确实依赖另一能力存在时，才将该依赖明确写入 proposal、Requirement 和验收 Scenario。
+  - 重述完整 MODIFIED Requirement 前，逐条核对目标基线的 Current Spec 和修改同一 Requirement 或 Scenario 的相关 active delta，包括代码已合入但尚未推广到 Current 的变更。 保留未受本次变更影响且仍适用的 Scenario。遇到并行变更已替换或删除的行为，按目标基线协调条款。 语义冲突无法消解时，在方案中列明冲突及待决事项，避免把旧条款当成本次实现义务。

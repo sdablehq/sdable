@@ -1,0 +1,5 @@
+{
+  "schemaVersion": 1,
+  "change": "fix-tauri-project-layout",
+  "unit": "preview-tauri"
+}

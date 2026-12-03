@@ -1,0 +1,59 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Sdable",
+  "version": "0.1.0",
+  "identifier": "com.sdable.desktop",
+  "build": {
+    "beforeDevCommand": "pnpm dev",
+    "beforeBuildCommand": "pnpm build",
+    "devUrl": "http://127.0.0.1:1420",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "decorations": true,
+        "title": "Sdable",
+        "width": 420,
+        "height": 720,
+        "minWidth": 380,
+        "minHeight": 560,
+        "resizable": true,
+        "hiddenTitle": true,
+        "titleBarStyle": "Overlay",
+        "trafficLightPosition": {
+          "x": 16,
+          "y": 18
+        }
+      }
+    ],
+    "security": {
+      "capabilities": [
+        "default"
+      ]
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": [
+      "../../../assets/brand/icons/icon.png"
+    ],
+    "resources": {
+      "../.runtime/openspec/package": "openspec/package",
+      "../.runtime/openspec/node_modules": "openspec/node_modules",
+      "../.runtime/openspec/openspec-bundle.json": "openspec/openspec-bundle.json",
+      "../.runtime/sdable-mcp-host.mjs": "sdable-mcp-host.mjs",
+      "../.runtime/sdable-acp-bridge.mjs": "sdable-acp-bridge.mjs",
+      "../resources/prompts/": "prompts/",
+      "../.runtime/notices/": "third-party-notices/"
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "",
+      "endpoints": []
+    }
+  }
+}

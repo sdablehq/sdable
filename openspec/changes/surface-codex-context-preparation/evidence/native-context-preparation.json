@@ -1,0 +1,555 @@
+{
+  "schemaVersion": 1,
+  "boundary": "native Tauri WebDriver + real Codex ACP via production IPC",
+  "outcome": "verified",
+  "finishedAt": "2026-10-04T08:47:20.802000+00:00",
+  "runtimeVersion": "codex-cli 0.158.0-alpha.2.1",
+  "model": "gpt-6-astra",
+  "connector": {
+    "package": "@sdable/codex-acp",
+    "version": "1.12.0-sdable.1",
+    "upstreamPackage": "@agentclientprotocol/codex-acp",
+    "upstreamVersion": "1.12.0",
+    "upstreamSourceSha256": "59ae1e11aa6e1bfff2a3ce9b05ada5da5c809adde165a0e126b6d8e97b9d08cf",
+    "artifact": "package/dist/index.js",
+    "artifactSha256": "fdfe3eea9d2a8e3b528cf12414e6e6cca3305829b0921633cb36d285d6d63cd8",
+    "license": "Apache-2.0",
+    "entry": "node_modules/@sdable/codex-acp/dist/index.js",
+    "requiresCodexPath": true,
+    "bundledDependencyLicenses": "package/licenses/manifest.json"
+  },
+  "launch": "Isolated native Tauri development profile and temporary synthetic project; production IPC, real maintained connector and Codex process with test-local compaction threshold 2500.",
+  "phases": [
+    "tauri-started",
+    "isolated-native-ready",
+    "project-opened",
+    "real-connector-ready",
+    "unobscured-project-ready",
+    "native-turn-started",
+    "unobscured-chat-ready",
+    "turn-observed"
+  ],
+  "turn": {
+    "code": 0,
+    "sessionId": "session:0909f214498363677f8c9c609cbd9206d1175a68c989eb580cd16a756966b875",
+    "state": "settled",
+    "status": "completed",
+    "turnId": "84716533-7a58-4153-a909-cba5f4dbd891"
+  },
+  "nativeObservations": [
+    {
+      "at": 1791103572107,
+      "method": "turn/started",
+      "threadId": "01a10617-965c-7240-a664-c292faeb4933",
+      "turnId": "01a10617-97b4-7720-8bf9-50dfca427d7f",
+      "status": "inProgress"
+    },
+    {
+      "at": 1791103576590,
+      "method": "rawResponseItem/completed",
+      "threadId": "01a10617-965c-7240-a664-c292faeb4933",
+      "turnId": "01a10617-97b4-7720-8bf9-50dfca427d7f",
+      "itemId": "msg_01a10617-aa0a-7420-8e10-302c95fe0880",
+      "kinds": [
+        "memories.instructions",
+        "token_budget.context_window_guidance",
+        "host_skills.instructions",
+        "permissions.instructions",
+        "collaboration_mode.instructions",
+        "plugins.recommendations"
+      ]
+    },
+    {
+      "at": 1791103576590,
+      "method": "rawResponseItem/completed",
+      "threadId": "01a10617-965c-7240-a664-c292faeb4933",
+      "turnId": "01a10617-97b4-7720-8bf9-50dfca427d7f",
+      "itemId": "msg_01a10617-aa0a-7420-8e10-303866d0dae3",
+      "kinds": [
+        "token_budget.context_window"
+      ]
+    },
+    {
+      "at": 1791103576590,
+      "method": "rawResponseItem/completed",
+      "threadId": "01a10617-965c-7240-a664-c292faeb4933",
+      "turnId": "01a10617-97b4-7720-8bf9-50dfca427d7f",
+      "itemId": "msg_01a10617-aa0a-7420-8e10-304cdd1b10dd",
+      "kinds": [
+        "agents_md.instructions",
+        "environments.environment_context"
+      ]
+    },
+    {
+      "at": 1791103576642,
+      "method": "rawResponseItem/completed",
+      "threadId": "01a10617-965c-7240-a664-c292faeb4933",
+      "turnId": "01a10617-97b4-7720-8bf9-50dfca427d7f",
+      "itemId": "msg_01a10617-aa40-7b62-95b0-ac450778e19c",
+      "kinds": [
+        "user.text"
+      ]
+    },
+    {
+      "at": 1791103579706,
+      "method": "rawResponseItem/completed",
+      "threadId": "01a10617-965c-7240-a664-c292faeb4933",
+      "turnId": "01a10617-97b4-7720-8bf9-50dfca427d7f",
+      "itemId": "msg_0ce49cf40d66f5d3016ac2125ae5c087d087d7726a29141be0",
+      "kinds": [
+        "unknown"
+      ]
+    },
+    {
+      "at": 1791103580434,
+      "method": "rawResponseItem/completed",
+      "threadId": "01a10617-965c-7240-a664-c292faeb4933",
+      "turnId": "01a10617-97b4-7720-8bf9-50dfca427d7f",
+      "itemId": "ctc_0ce49cf40d66f5d3016ac2125ba67487d0a321a4a1481a1e0e",
+      "kinds": []
+    },
+    {
+      "at": 1791103580939,
+      "method": "rawResponseItem/completed",
+      "threadId": "01a10617-965c-7240-a664-c292faeb4933",
+      "turnId": "01a10617-97b4-7720-8bf9-50dfca427d7f",
+      "itemId": "ctco_01a10617-bb09-7eb1-816c-526f2b8095be",
+      "kinds": []
+    },
+    {
+      "at": 1791103580943,
+      "method": "rawResponseItem/completed",
+      "threadId": "01a10617-965c-7240-a664-c292faeb4933",
+      "turnId": "01a10617-97b4-7720-8bf9-50dfca427d7f",
+      "itemId": "msg_01a10617-bb0d-7f81-951a-78f0aa3efde3",
+      "kinds": [
+        "token_budget.reminder"
+      ]
+    },
+    {
+      "at": 1791103583979,
+      "method": "rawResponseItem/completed",
+      "threadId": "01a10617-965c-7240-a664-c292faeb4933",
+      "turnId": "01a10617-97b4-7720-8bf9-50dfca427d7f",
+      "itemId": "ctc_0ce49cf40d66f5d3016ac2125f8d6487d09f11f7da16f92c3f",
+      "kinds": []
+    },
+    {
+      "at": 1791103584075,
+      "method": "rawResponseItem/completed",
+      "threadId": "01a10617-965c-7240-a664-c292faeb4933",
+      "turnId": "01a10617-97b4-7720-8bf9-50dfca427d7f",
+      "itemId": "ctco_01a10617-c74a-7932-9bbc-4221913b4f4a",
+      "kinds": []
+    },
+    {
+      "at": 1791103584083,
+      "method": "rawResponseItem/completed",
+      "threadId": "01a10617-965c-7240-a664-c292faeb4933",
+      "turnId": "01a10617-97b4-7720-8bf9-50dfca427d7f",
+      "itemId": "msg_01a10617-c74e-7a51-958b-17ef637d7769",
+      "kinds": [
+        "compaction.auto_fallback_prompt"
+      ]
+    },
+    {
+      "at": 1791103593428,
+      "method": "rawResponseItem/completed",
+      "threadId": "01a10617-965c-7240-a664-c292faeb4933",
+      "turnId": "01a10617-97b4-7720-8bf9-50dfca427d7f",
+      "itemId": "fc_0ce49cf40d66f5d3016ac21264680887d0a3c94faeffdac26b",
+      "kinds": []
+    },
+    {
+      "at": 1791103595499,
+      "method": "rawResponseItem/completed",
+      "threadId": "01a10617-965c-7240-a664-c292faeb4933",
+      "turnId": "01a10617-97b4-7720-8bf9-50dfca427d7f",
+      "itemId": "fco_01a10617-f3e6-7042-8541-f4452f16fa60",
+      "kinds": []
+    },
+    {
+      "at": 1791103599283,
+      "method": "rawResponseItem/completed",
+      "threadId": "01a10617-965c-7240-a664-c292faeb4933",
+      "turnId": "01a10617-97b4-7720-8bf9-50dfca427d7f",
+      "itemId": "fc_0ce49cf40d66f5d3016ac2126f1b9087d08ff767a10d3bb7f0",
+      "kinds": []
+    },
+    {
+      "at": 1791103599346,
+      "method": "rawResponseItem/completed",
+      "threadId": "01a10617-965c-7240-a664-c292faeb4933",
+      "turnId": "01a10617-97b4-7720-8bf9-50dfca427d7f",
+      "itemId": "fco_01a10618-02f1-7512-be9f-0964bc1ba6d9",
+      "kinds": []
+    },
+    {
+      "at": 1791103599355,
+      "method": "item/started",
+      "threadId": "01a10617-965c-7240-a664-c292faeb4933",
+      "turnId": "01a10617-97b4-7720-8bf9-50dfca427d7f",
+      "itemId": "01a10618-02f9-7173-a8b4-44c99175f318",
+      "itemType": "contextCompaction",
+      "status": null
+    },
+    {
+      "at": 1791103600503,
+      "method": "item/completed",
+      "threadId": "01a10617-965c-7240-a664-c292faeb4933",
+      "turnId": "01a10617-97b4-7720-8bf9-50dfca427d7f",
+      "itemId": "01a10618-02f9-7173-a8b4-44c99175f318",
+      "itemType": "contextCompaction",
+      "status": null
+    },
+    {
+      "at": 1791103604013,
+      "method": "rawResponseItem/completed",
+      "threadId": "01a10617-965c-7240-a664-c292faeb4933",
+      "turnId": "01a10617-97b4-7720-8bf9-50dfca427d7f",
+      "itemId": "fc_0a07bf1d27c67d14016ac21273aacc87d0bb75a1b2691347d5",
+      "kinds": []
+    },
+    {
+      "at": 1791103604883,
+      "method": "rawResponseItem/completed",
+      "threadId": "01a10617-965c-7240-a664-c292faeb4933",
+      "turnId": "01a10617-97b4-7720-8bf9-50dfca427d7f",
+      "itemId": "fco_01a10618-1891-74f0-8d6a-8b0a788619d9",
+      "kinds": []
+    },
+    {
+      "at": 1791103604891,
+      "method": "rawResponseItem/completed",
+      "threadId": "01a10617-965c-7240-a664-c292faeb4933",
+      "turnId": "01a10617-97b4-7720-8bf9-50dfca427d7f",
+      "itemId": "msg_01a10618-1895-7f40-8a72-2e60816b8fec",
+      "kinds": [
+        "token_budget.reminder"
+      ]
+    },
+    {
+      "at": 1791103608543,
+      "method": "rawResponseItem/completed",
+      "threadId": "01a10617-965c-7240-a664-c292faeb4933",
+      "turnId": "01a10617-97b4-7720-8bf9-50dfca427d7f",
+      "itemId": "fc_0a07bf1d27c67d14016ac212773b7c87d08adcb6c8deeaab2b",
+      "kinds": []
+    },
+    {
+      "at": 1791103609996,
+      "method": "rawResponseItem/completed",
+      "threadId": "01a10617-965c-7240-a664-c292faeb4933",
+      "turnId": "01a10617-97b4-7720-8bf9-50dfca427d7f",
+      "itemId": "fco_01a10618-2c8b-7680-b364-e01a5b3288bf",
+      "kinds": []
+    },
+    {
+      "at": 1791103616325,
+      "method": "rawResponseItem/completed",
+      "threadId": "01a10617-965c-7240-a664-c292faeb4933",
+      "turnId": "01a10617-97b4-7720-8bf9-50dfca427d7f",
+      "itemId": "fc_0a07bf1d27c67d14016ac2127e6f0c87d0b79752a18515b9be",
+      "kinds": []
+    },
+    {
+      "at": 1791103617680,
+      "method": "rawResponseItem/completed",
+      "threadId": "01a10617-965c-7240-a664-c292faeb4933",
+      "turnId": "01a10617-97b4-7720-8bf9-50dfca427d7f",
+      "itemId": "fco_01a10618-4a8f-7271-bc73-e51666394d0a",
+      "kinds": []
+    },
+    {
+      "at": 1791103617687,
+      "method": "rawResponseItem/completed",
+      "threadId": "01a10617-965c-7240-a664-c292faeb4933",
+      "turnId": "01a10617-97b4-7720-8bf9-50dfca427d7f",
+      "itemId": "msg_01a10618-4a92-7bc2-a6bb-b7e866adfd98",
+      "kinds": [
+        "compaction.auto_fallback_prompt"
+      ]
+    },
+    {
+      "at": 1791103624658,
+      "method": "rawResponseItem/completed",
+      "threadId": "01a10617-965c-7240-a664-c292faeb4933",
+      "turnId": "01a10617-97b4-7720-8bf9-50dfca427d7f",
+      "itemId": "fc_0a07bf1d27c67d14016ac21284df4c87d0a8aee0037ad89875",
+      "kinds": []
+    },
+    {
+      "at": 1791103626379,
+      "method": "rawResponseItem/completed",
+      "threadId": "01a10617-965c-7240-a664-c292faeb4933",
+      "turnId": "01a10617-97b4-7720-8bf9-50dfca427d7f",
+      "itemId": "fco_01a10618-6c88-7ed3-b003-e4eadd6838a0",
+      "kinds": []
+    },
+    {
+      "at": 1791103629118,
+      "method": "rawResponseItem/completed",
+      "threadId": "01a10617-965c-7240-a664-c292faeb4933",
+      "turnId": "01a10617-97b4-7720-8bf9-50dfca427d7f",
+      "itemId": "fc_0a07bf1d27c67d14016ac2128cfe9487d0be0a00471466dc54",
+      "kinds": []
+    },
+    {
+      "at": 1791103629224,
+      "method": "rawResponseItem/completed",
+      "threadId": "01a10617-965c-7240-a664-c292faeb4933",
+      "turnId": "01a10617-97b4-7720-8bf9-50dfca427d7f",
+      "itemId": "fco_01a10618-77a7-7d90-805b-dca8fca267a3",
+      "kinds": []
+    },
+    {
+      "at": 1791103629230,
+      "method": "item/started",
+      "threadId": "01a10617-965c-7240-a664-c292faeb4933",
+      "turnId": "01a10617-97b4-7720-8bf9-50dfca427d7f",
+      "itemId": "01a10618-77ac-75b2-ad66-b4bde36a2824",
+      "itemType": "contextCompaction",
+      "status": null
+    },
+    {
+      "at": 1791103630597,
+      "method": "item/completed",
+      "threadId": "01a10617-965c-7240-a664-c292faeb4933",
+      "turnId": "01a10617-97b4-7720-8bf9-50dfca427d7f",
+      "itemId": "01a10618-77ac-75b2-ad66-b4bde36a2824",
+      "itemType": "contextCompaction",
+      "status": null
+    },
+    {
+      "at": 1791103634554,
+      "method": "rawResponseItem/completed",
+      "threadId": "01a10617-965c-7240-a664-c292faeb4933",
+      "turnId": "01a10617-97b4-7720-8bf9-50dfca427d7f",
+      "itemId": "fc_0449cb54edd0c557016ac212924d2887d09fc681d52b25ac58",
+      "kinds": []
+    },
+    {
+      "at": 1791103635605,
+      "method": "rawResponseItem/completed",
+      "threadId": "01a10617-965c-7240-a664-c292faeb4933",
+      "turnId": "01a10617-97b4-7720-8bf9-50dfca427d7f",
+      "itemId": "fco_01a10618-9094-7f50-8a85-24f6e6dc21d4",
+      "kinds": []
+    },
+    {
+      "at": 1791103635612,
+      "method": "rawResponseItem/completed",
+      "threadId": "01a10617-965c-7240-a664-c292faeb4933",
+      "turnId": "01a10617-97b4-7720-8bf9-50dfca427d7f",
+      "itemId": "msg_01a10618-9097-7443-b4de-35fb27276a0b",
+      "kinds": [
+        "token_budget.reminder"
+      ]
+    },
+    {
+      "at": 1791103640521,
+      "method": "rawResponseItem/completed",
+      "threadId": "01a10617-965c-7240-a664-c292faeb4933",
+      "turnId": "01a10617-97b4-7720-8bf9-50dfca427d7f",
+      "itemId": "msg_0449cb54edd0c557016ac2129838c887d0b1e64b6c7c4c7425",
+      "kinds": [
+        "unknown"
+      ]
+    },
+    {
+      "at": 1791103640802,
+      "method": "turn/completed",
+      "threadId": "01a10617-965c-7240-a664-c292faeb4933",
+      "turnId": "01a10617-97b4-7720-8bf9-50dfca427d7f",
+      "status": "completed"
+    }
+  ],
+  "hostObservations": [
+    {
+      "at": 1791103568673,
+      "hint": false,
+      "compact": []
+    },
+    {
+      "at": 1791103584231,
+      "hint": true,
+      "compact": []
+    },
+    {
+      "at": 1791103599475,
+      "hint": false,
+      "compact": [
+        {
+          "id": "01a10618-02f9-7173-a8b4-44c99175f318",
+          "kind": "toolCall",
+          "activityKind": "contextCompaction",
+          "status": "running"
+        }
+      ]
+    },
+    {
+      "at": 1791103600546,
+      "hint": false,
+      "compact": [
+        {
+          "id": "01a10618-02f9-7173-a8b4-44c99175f318",
+          "kind": "toolCall",
+          "activityKind": "contextCompaction",
+          "status": "complete"
+        }
+      ]
+    },
+    {
+      "at": 1791103617818,
+      "hint": true,
+      "compact": [
+        {
+          "id": "01a10618-02f9-7173-a8b4-44c99175f318",
+          "kind": "toolCall",
+          "activityKind": "contextCompaction",
+          "status": "complete"
+        }
+      ]
+    },
+    {
+      "at": 1791103629260,
+      "hint": false,
+      "compact": [
+        {
+          "id": "01a10618-02f9-7173-a8b4-44c99175f318",
+          "kind": "toolCall",
+          "activityKind": "contextCompaction",
+          "status": "complete"
+        },
+        {
+          "id": "01a10618-77ac-75b2-ad66-b4bde36a2824",
+          "kind": "toolCall",
+          "activityKind": "contextCompaction",
+          "status": "running"
+        }
+      ]
+    },
+    {
+      "at": 1791103630770,
+      "hint": false,
+      "compact": [
+        {
+          "id": "01a10618-02f9-7173-a8b4-44c99175f318",
+          "kind": "toolCall",
+          "activityKind": "contextCompaction",
+          "status": "complete"
+        },
+        {
+          "id": "01a10618-77ac-75b2-ad66-b4bde36a2824",
+          "kind": "toolCall",
+          "activityKind": "contextCompaction",
+          "status": "complete"
+        }
+      ]
+    }
+  ],
+  "uiObservations": [
+    {
+      "at": 1791103566588,
+      "dialog": false,
+      "formal": false,
+      "formalVisible": false,
+      "hint": false,
+      "hintVisible": false
+    },
+    {
+      "at": 1791103584099,
+      "dialog": false,
+      "formal": false,
+      "formalVisible": false,
+      "hint": true,
+      "hintVisible": true
+    },
+    {
+      "at": 1791103599398,
+      "dialog": false,
+      "formal": false,
+      "formalVisible": false,
+      "hint": false,
+      "hintVisible": false
+    },
+    {
+      "at": 1791103599431,
+      "dialog": false,
+      "formal": true,
+      "formalVisible": true,
+      "hint": false,
+      "hintVisible": false
+    },
+    {
+      "at": 1791103617704,
+      "dialog": false,
+      "formal": true,
+      "formalVisible": true,
+      "hint": true,
+      "hintVisible": true
+    },
+    {
+      "at": 1791103629241,
+      "dialog": false,
+      "formal": true,
+      "formalVisible": true,
+      "hint": false,
+      "hintVisible": false
+    }
+  ],
+  "screenshots": [
+    {
+      "path": ".test-results/context-native-live-hint.png",
+      "sha256": "bc442e279f8f6a4bb18d7da332c8e6d5aea1e10c446f66820101a0c969dede0b",
+      "scope": "Unobscured live hint in the final real-model native Turn"
+    },
+    {
+      "path": ".test-results/context-native-reloaded.png",
+      "sha256": "16801aec83930d1af1e3b7015038c53afea39a128f032c4ab111e53c49397586",
+      "scope": "Read-only reopening of the prior real-model native Session after restart"
+    }
+  ],
+  "historyAfterRestart": {
+    "sessionId": "session:d6daa50047b78723f8a7121f930096a967515f029c6c83ae6c161b5bbba8bddd",
+    "parts": [
+      {
+        "id": "01a10603-f03d-7982-8b9e-b92ce1c4c4ca",
+        "status": "complete",
+        "activityKind": "contextCompaction"
+      },
+      {
+        "id": "01a10604-6c0c-7b23-a20e-35ff8870a0d8",
+        "status": "complete",
+        "activityKind": "contextCompaction"
+      }
+    ],
+    "renderedLabels": [
+      "上下文已压缩",
+      "上下文已压缩"
+    ],
+    "visible": {
+      "dialog": false,
+      "display": "block",
+      "inViewport": true,
+      "visibility": "visible"
+    },
+    "transientHintPresent": false
+  },
+  "priorAttempt": {
+    "outcome": "incomplete",
+    "limit": "First Setup Guide covered the chat. Raw/Host/DOM observations alone did not prove a visible live hint. The first UI predicate also excluded static formal rows. Those observations were not promoted to visual proof.",
+    "formalIds": [
+      "01a10603-f03d-7982-8b9e-b92ce1c4c4ca",
+      "01a10604-6c0c-7b23-a20e-35ff8870a0d8"
+    ],
+    "laterReadOnlyReopen": "After dismissing the isolated profile setup flow, both actual formal rows were visible and the transient hint was absent; no new model Turn was sent."
+  },
+  "limits": [
+    "Raw, Host and DOM timestamps are local observation times, not a guaranteed synchronous latency or frame-atomic paint claim.",
+    "The optional ACP stdout observer produced no file. This run directly captures native raw facts, Host projection and native DOM visibility; negotiated ACP processing is also exercised by the separate real-stdio integration run and contract tests.",
+    "The live screenshot also contains Provider Session identity is unavailable for existing conversation history and no available Agent warnings. The test submits through real production IPC and the Turn completed; ordinary Composer admission and these warnings were not established as fixed by this test.",
+    "The app was a development build in an isolated profile. This does not establish installation upgrade, distribution signing, Human Accept or release."
+  ],
+  "redaction": "Only identities, reported kinds/statuses, visibility booleans, timing and test outcomes are retained. No raw message bodies, notes, credentials or personal absolute paths."
+}

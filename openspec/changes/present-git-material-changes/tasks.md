@@ -1,0 +1,6 @@
+- [x] 更新拟议的 Error Reporting 和 Managed Execution Scenario。
+- [x] 贯通 Host、桌面命令、局部反馈和 Progress。
+- [x] 按后续 Human 裁决退役 Ready 后目标偏移的自动 Rework 入口并保留人工决策。
+- [x] 完成定向验证并记录 Scenario 证据。
+- [x] 完成独立上下文审查并修正发现。
+- [x] 完成合并。

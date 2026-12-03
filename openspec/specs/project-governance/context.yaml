@@ -1,0 +1,15 @@
+name: 项目治理
+owns: 验证项目选择的 schema 与模型，固定 Change 治理身份，维护原则修订与适用规则，按已绑定模型校验架构材料。
+boundary: 提供原绑定及提案的验证结果。Definition 物化动作保存锚点，Change 负责接纳发布与恢复，行为正文由所属能力维护。
+outgoing:
+  - to: change-lifecycle
+    contract: Change 准入与接纳材料准备消费固定绑定、落点校验和精确结果身份。
+  - to: release-verification
+    contract: 拟向发布验证提供适用治理范围，尚无执行消费者。
+    deferred: true
+  - to: change-definition
+    contract: 方案审阅、物化与验证消费适用原则和治理约束。
+  - to: agent-collaboration
+    contract: Agent 上下文读取适用原则。
+  - to: user-interface
+    contract: 项目治理视图读取已选择的模型与规则投影。

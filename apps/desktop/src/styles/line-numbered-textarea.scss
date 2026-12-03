@@ -1,0 +1,14 @@
+.line-numbered-textarea { position: relative; display: grid; align-items: start; width: 100%; min-width: 0; grid-template-columns: 34px minmax(0, 1fr); overflow: hidden; border: 1px solid transparent; border-radius: var(--radius-card); background: var(--color-surface-muted); transition: border-color 160ms ease, background-color 160ms ease, box-shadow 160ms ease; }
+.line-numbered-textarea__gutter { position: absolute; inset: 0 auto 0 0; width: 34px; overflow: hidden; border-right: 1px solid var(--color-border-subtle); padding: 9px 7px 9px 5px; color: var(--color-text-muted); font: var(--font-size-code)/1.5 var(--font-family-mono); text-align: right; user-select: none; }
+.line-numbered-textarea__gutter > div { display: grid; min-height: 100%; align-content: start; }
+.line-numbered-textarea__gutter span { display: block; height: 1.5em; line-height: 1.5; font-variant-numeric: tabular-nums; }
+.line-numbered-textarea > textarea { grid-column: 2; min-width: 0; min-height: 104px; resize: vertical; border: 0; border-radius: 0; outline: 0; background: transparent; padding: 9px 10px; color: var(--color-text); font: var(--font-size-code)/1.5 var(--font-family-mono); white-space: pre; }
+.line-numbered-textarea > textarea:hover { background: transparent; }
+
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-reduced-motion="false"]) {
+  .line-numbered-textarea { transition: none; }
+  }
+}
+
+.line-numbered-textarea > textarea:focus-visible { outline: none; box-shadow: none; }

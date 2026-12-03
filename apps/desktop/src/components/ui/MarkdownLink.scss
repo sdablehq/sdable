@@ -1,0 +1,21 @@
+.markdown-reference {
+  overflow-wrap: anywhere;
+  a { color: var(--color-accent-readable); text-decoration: underline; text-underline-offset: 2px; }
+  a:hover { text-decoration-thickness: 2px; }
+  a:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+  &__domain { margin-inline-start: .4em; color: var(--color-text-muted); font-size: .8em; }
+  &__external { margin-inline-start: .2em; font-size: .85em; }
+  &__file {
+    margin-inline-start: .35em;
+    border-radius: var(--radius-control);
+    background: var(--color-surface-muted);
+    padding: .05em .35em;
+    color: var(--color-text-muted);
+    font-family: var(--font-family-mono);
+    font-size: .9em;
+    overflow-wrap: anywhere;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+  }
+  &__file:first-child { margin-inline-start: 0; }
+}

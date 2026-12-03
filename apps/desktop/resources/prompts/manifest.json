@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "projectWorkPrompt": "session/project-work.md",
+  "materialReadingPrompt": "session/material-reading.md",
+  "stagePrompts": {
+    "draft": "session/stages/draft.md",
+    "running": "session/stages/running.md",
+    "ready": "session/stages/ready.md",
+    "done": "session/stages/done.md",
+    "cancelled": "session/stages/cancelled.md"
+  },
+  "outputLocalePrompts": {
+    "en-US": "session/locales/en-US.md",
+    "zh-CN": "session/locales/zh-CN.md"
+  },
+  "peerSessionCoordinationPrompt": "session/peer-coordination.md"
+}

@@ -1,0 +1,93 @@
+import { assert } from "vitest";
+import { act, createElement, type ReactNode } from "react";
+import { cleanup, render as renderComponent } from "vitest-browser-react/pure";
+import { page, userEvent } from "vitest/browser";
+import { afterEach, beforeEach, test, vi } from "vitest";
+import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { createProjectStore, type ProjectStore } from "../../state/project/projectStore";
+import { changeFixture } from "../../../../../quality/fixtures/data/domain-data";
+import { locales } from "../../i18n/locales";
+import type { ReviewDraft } from "../../lib/desktop";
+import { DefinitionRevisionPanel } from "./DefinitionRevisionPanel";
+import { ChangeReviewEditor } from "./ChangeReviewEditor";
+
+const hooks = vi.hoisted(() => ({
+  projects: new Map<string, ProjectStore>(),
+}));
+vi.mock("../../state/project/useProjectStore", () => ({ useProjectScope: (id: string) => hooks.projects.get(id) }));
+vi.mock("../chat/useAgentInteractions", async original => ({ ...await original<typeof import("../chat/useAgentInteractions")>(), useAgentInteractions: () => ({ requests: [], error: null }) }));
+beforeEach(() => { hooks.projects.clear(); localStorage.setItem("sdable.locale", "zh-CN"); });
+afterEach(async () => { await cleanup(); clearMocks(); });
+const t = locales["zh-CN"];
+function mount(run: () => ReactNode) {
+  const container = document.body.appendChild(document.createElement("div"));
+  return () => renderComponent(run(), { container });
+}
+test("修订保存捕获原基准与命令，切换Change后迟到成功不清空新编辑器", async () => {
+  const project = createProjectStore("P"); hooks.projects.set("P", project);
+  let change = changeFixture({ id: "A", projectId: "P", stage: "Running", revision: 4, description: "A description" });
+  let resolve!: (value: unknown) => void;
+  const calls: unknown[] = [];
+  mockIPC((command, args) => {
+    assert.equal(command, "revise_running_definition"); calls.push(args);
+    return new Promise(done => { resolve = done; });
+  });
+  const render = mount(() => createElement(DefinitionRevisionPanel, { change, t, mode: "edit" }));
+  await render(); await userEvent.click(page.getByRole("button", { name: t.definitionEdit, exact: true }));
+  await userEvent.fill(page.getByRole("textbox", { name: t.changeDescription }), "original A edit");
+  await userEvent.click(page.getByRole("button", { name: t.definitionSave, exact: true }));
+  const original = project.store.getState().sessions.definitionRevisions.A!;
+  assert.equal(original.busy, true);
+  assert.ok(JSON.stringify(calls[0]).includes('"expectedRevision":4'));
+  change = changeFixture({ id: "B", projectId: "P", stage: "Running", revision: 8, description: "B description" });
+  await render(); await userEvent.click(page.getByRole("button", { name: t.definitionEdit, exact: true }));
+  await userEvent.fill(page.getByRole("textbox", { name: t.changeDescription }), "keep B edit");
+  await act(async () => { resolve(changeFixture({ id: "A", projectId: "P", stage: "Running", revision: 5 })); });
+  assert.equal((page.getByRole("textbox", { name: t.changeDescription }).element() as HTMLTextAreaElement).value, "keep B edit");
+  assert.equal(project.store.getState().sessions.definitionRevisions.A!.busy, false);
+  assert.equal(project.store.getState().sessions.definitionRevisions.A!.id, original.id);
+});
+
+test("返工意见保存与原Candidate结算，迟到完成不关闭或改写后来Candidate的编辑", async () => {
+  const project = createProjectStore("P"); hooks.projects.set("P", project);
+  let change = changeFixture({ id: "C", projectId: "P", stage: "Ready", candidateBasis: "basis-A", revision: 7 });
+  const draft = (basis: string, overall: string, revision = 7): ReviewDraft => ({ candidateBasis: basis, revision, comments: { overall, requirements: {} } });
+  let resolve!: (value: ReviewDraft) => void;
+  const reworks: unknown[] = [], closes: unknown[] = [];
+  mockIPC((command, args) => {
+    if (command === "get_change_review") return draft(change.candidateBasis!, "saved " + change.candidateBasis);
+    assert.equal(command, "save_change_review");
+    assert.equal((args as Record<string, unknown>).projectId, "P");
+    return new Promise<ReviewDraft>(done => { resolve = done; });
+  });
+  const render = mount(() => createElement(ChangeReviewEditor, { change, t, dialogOpen: true, renderRequirement: () => null,
+    onRework: async value => { reworks.push(value); }, onCloseDialog: () => { closes.push("close"); } }));
+  await render();
+  await userEvent.fill(page.getByRole("textbox", { name: t.reviewOverall }), "submit A comments");
+  await userEvent.click(page.getByRole("button", { name: t.reviewSubmitRework, exact: true }));
+  change = { ...change, candidateBasis: "basis-B", revision: 12 };
+  await render();
+  await userEvent.fill(page.getByRole("textbox", { name: t.reviewOverall }), "keep B comments");
+  await render();
+  await act(async () => { resolve(draft("basis-A", "submit A comments", 8)); });
+  assert.equal((page.getByRole("textbox", { name: t.reviewOverall }).element() as HTMLTextAreaElement).value, "keep B comments");
+  assert.deepEqual(reworks, []);
+  assert.deepEqual(closes, []);
+  const saved = Object.values(project.store.getState().sessions.reviewDrafts).map(read => read.value);
+  assert.ok(saved.some(value => value?.candidateBasis === "basis-A" && value.comments.overall === "submit A comments"));
+  assert.ok(saved.some(value => value?.candidateBasis === "basis-B" && value.comments.overall === "saved basis-B"));
+});
+
+test("Running 描述编辑器以当前生效正文初始化", async () => {
+  const project = createProjectStore("P"); hooks.projects.set("P", project);
+  let change = changeFixture({ id: "D", projectId: "P", stage: "Running", revision: 4, description: "A description" });
+  const render = mount(() => createElement(DefinitionRevisionPanel, { change, t, mode: "current", inlineDescription: true }));
+  await render();
+  await userEvent.click(page.getByRole("button", { name: t.definitionEdit, exact: true }));
+  assert.equal((page.getByRole("textbox", { name: t.changeDescription }).element() as HTMLTextAreaElement).value, "A description");
+  await userEvent.click(page.getByRole("button", { name: t.definitionCancelEdit, exact: true }));
+  change = changeFixture({ id: "D", projectId: "P", stage: "Running", revision: 5, description: "B description" });
+  await render();
+  await userEvent.click(page.getByRole("button", { name: t.definitionEdit, exact: true }));
+  assert.equal((page.getByRole("textbox", { name: t.changeDescription }).element() as HTMLTextAreaElement).value, "B description");
+});

@@ -1,0 +1,14 @@
+[
+  {
+    "type": "engineering-policy",
+    "policy": "host-execution-boundaries"
+  },
+  {
+    "type": "engineering-policy",
+    "policy": "command-admission"
+  },
+  {
+    "type": "engineering-policy",
+    "policy": "source-maintainability"
+  }
+]

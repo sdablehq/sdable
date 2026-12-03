@@ -1,0 +1,570 @@
+use super::*;
+use crate::control_plane::task_supervisor::TaskOutcome;
+use crate::control_plane::task_supervisor::{TaskLifetime, report, report_component, supervisor};
+use sdable_core::error::{ErrorInput, ErrorScope, ScopedError};
+use std::sync::atomic::Ordering;
+
+pub(super) const CHANGED: &str = "sdable-agent-catalog-changed";
+const SCOPE: ErrorScope = ErrorScope::named("refresh_agent_models");
+type DiscoveryReply = tokio::sync::oneshot::Receiver<Result<(), ScopedError>>;
+
+#[derive(Clone, Copy)]
+enum DiscoveryRequest {
+    Ensure,
+    Refresh,
+}
+
+impl DiscoveryRequest {
+    fn begin(
+        self,
+        metadata: &mut agents::AgentMetadataCache,
+        adapter: &str,
+    ) -> Result<Option<u64>, ErrorInput> {
+        match self {
+            Self::Ensure => metadata.ensure_model_discovery(adapter),
+            Self::Refresh => metadata.begin_model_refresh(adapter),
+        }
+    }
+}
+
+enum DiscoveryResult {
+    Catalog(Vec<agents::AgentModelOption>),
+    Stopped,
+}
+
+impl DiscoveryResult {
+    fn catalog(self) -> Result<Option<Vec<agents::AgentModelOption>>, ScopedError> {
+        match self {
+            Self::Catalog(models) => Ok(Some(models)),
+            Self::Stopped => Ok(None),
+        }
+    }
+}
+
+fn discovery_outcome(
+    result: Result<DiscoveryResult, ScopedError>,
+) -> Result<DiscoveryResult, ScopedError> {
+    match result {
+        Err(error)
+            if crate::control_plane::resource_closing::ResourceClosing::in_scoped(&error) =>
+        {
+            Ok(DiscoveryResult::Stopped)
+        }
+        result => result,
+    }
+}
+
+fn configured_adapters(app: &tauri::AppHandle) -> Vec<String> {
+    {
+        let state = app.state::<RegistryState>();
+        let configuration = state
+            .agent_configuration
+            .lock()
+            .expect("Agent configuration lock")
+            .clone();
+        let metadata = state.agent_metadata.lock().expect("Agent metadata lock");
+        agents::agent_ids_for(&configuration)
+            .into_iter()
+            .filter(|adapter| metadata.configured_entry(adapter).is_ok())
+            .collect::<Vec<_>>()
+    }
+}
+
+pub(super) fn resume_pending(app: &tauri::AppHandle) {
+    if !app
+        .state::<RegistryState>()
+        .workspace_agent_discovery_started
+        .load(Ordering::Acquire)
+    {
+        return;
+    }
+    for adapter in configured_adapters(app) {
+        ensure_discovery(app.clone(), adapter);
+    }
+}
+
+#[tauri::command(async, root = "crate")]
+pub fn start_workspace_agent_discovery(
+    app: tauri::AppHandle,
+    state: State<'_, RegistryState>,
+) -> Result<(), crate::response::CommandError> {
+    crate::command_error_scope!("start_workspace_agent_discovery", {
+        if state
+            .workspace_agent_discovery_started
+            .load(Ordering::Acquire)
+        {
+            return Ok(());
+        }
+        drop(state.agent_configuration.verified()?);
+        drop(state.node_runtime_configuration.verified()?);
+        let first_entry = state.exit_coordinator.admit(|| {
+            Ok(!state
+                .workspace_agent_discovery_started
+                .swap(true, Ordering::AcqRel))
+        })?;
+        if first_entry {
+            let mut launch_error = Ok(());
+            for adapter in configured_adapters(&app) {
+                let result = launch_discovery(&app, adapter, DiscoveryRequest::Ensure);
+                launch_error = launch_error.and(result.map(|_| ()));
+            }
+            launch_error?;
+        }
+        Ok(())
+    })
+}
+
+pub(crate) fn start_connections(app: tauri::AppHandle) {
+    for adapter in configured_adapters(&app) {
+        let work_app = app.clone();
+        let result = supervisor(&app)
+            .map_err(ErrorInput::from)
+            .and_then(|owner| {
+                let state = app.state::<RegistryState>();
+                owner.submit_top_level(
+                    &state.exit_coordinator,
+                    "agentStartupConnection",
+                    async move {
+                        let result = async move {
+                            let state = work_app.state::<RegistryState>();
+                            if agents::adapter_chat_capability_implemented(&adapter) {
+                                super::agent_preparation::probe(&state, &adapter)
+                                    .await
+                                    .map_err(|error| {
+                                        ErrorScope::named("prepare_agent_target").capture(error)
+                                    })?;
+                            }
+                            Ok(())
+                        }
+                        .await;
+                        TaskOutcome::from_scoped_result(result)
+                    },
+                    move |outcome| async move { outcome.and_then(|result| result) },
+                )
+            });
+        if let Err(error) = result {
+            if crate::response::NotAdmitted::in_input(&error).is_none() {
+                report(&app, crate::response::transport_error(SCOPE, error));
+            }
+        }
+    }
+}
+
+pub(super) fn ensure_discovery(app: tauri::AppHandle, adapter: String) {
+    if app
+        .state::<RegistryState>()
+        .workspace_agent_discovery_started
+        .load(Ordering::Acquire)
+    {
+        report_launch(&app, adapter, DiscoveryRequest::Ensure);
+    }
+}
+
+fn report_launch(app: &tauri::AppHandle, adapter: String, request: DiscoveryRequest) {
+    if let Err(error) = launch_discovery(app, adapter, request) {
+        if crate::response::NotAdmitted::in_input(&error).is_none() {
+            report(app, crate::response::transport_error(SCOPE, error));
+        }
+    }
+}
+
+#[tauri::command(root = "crate")]
+pub async fn refresh_agent_models(
+    app: tauri::AppHandle,
+    _state: State<'_, RegistryState>,
+    adapter: String,
+) -> Result<(), crate::response::CommandError> {
+    crate::command_error_scope!("refresh_agent_models", ErrorInput, async {
+        if let Some(reply) = launch_discovery(&app, adapter, DiscoveryRequest::Refresh)? {
+            reply
+                .await
+                .map_err(|_| SCOPE.message("Model discovery settlement reply was unavailable"))??;
+        }
+        Ok::<(), ErrorInput>(())
+    })
+}
+
+pub(super) async fn confirm_missing_version(
+    app: &tauri::AppHandle,
+    adapter: &str,
+) -> Result<(), ErrorInput> {
+    let state = app.state::<RegistryState>();
+    if state
+        .agent_configuration
+        .verified()?
+        .custom_agents
+        .iter()
+        .any(|custom| custom.id == adapter)
+    {
+        return Ok(());
+    }
+    let missing = state
+        .agent_metadata
+        .lock()
+        .map_err(|_| "Agent metadata lock poisoned")?
+        .configured_entry(adapter)?
+        .version
+        .is_empty();
+    if missing {
+        report_launch(app, adapter.to_owned(), DiscoveryRequest::Refresh);
+    }
+    Ok(())
+}
+
+fn launch_discovery(
+    app: &tauri::AppHandle,
+    adapter: String,
+    request: DiscoveryRequest,
+) -> Result<Option<DiscoveryReply>, ErrorInput> {
+    let owner = supervisor(app)?;
+    let state = app.state::<RegistryState>();
+    state.exit_coordinator.admit(|| {
+        let (generation, entry, uses_api_key, custom, refresh_version) = {
+            let configuration = state.agent_configuration.verified()?;
+            let identity = super::agent_availability::configured_runtime(&state, &adapter, &configuration)?;
+            let mut metadata = state
+                .agent_metadata
+                .lock()
+                .map_err(|_| "Agent metadata lock poisoned")?;
+            if let Some(entry) = metadata.entries.get_mut(&adapter) {
+                if entry.executable_path != identity.executable_path {
+                    return Err("Agent runtime entry changed; connect the selected runtime before reading models".into());
+                }
+                entry.version = identity.version;
+                entry.version_major = identity.version_major;
+                entry.probe.version = (!entry.version.is_empty()).then(|| entry.version.clone());
+            }
+            let generation = request.begin(&mut metadata, &adapter)?;
+            let Some(generation) = generation else {
+                return Ok(None);
+            };
+            let refresh_version = matches!(request, DiscoveryRequest::Refresh);
+            (
+                generation,
+                metadata.configured_entry(&adapter)?.clone(),
+                configuration.uses_api_key(&adapter),
+                configuration
+                    .custom_agents
+                    .iter()
+                    .find(|agent| agent.id == adapter)
+                    .cloned(),
+                refresh_version,
+            )
+        };
+        let _ = app.emit(CHANGED, ());
+        let work_app = app.clone();
+        let settle_app = app.clone();
+        let work_adapter = adapter.clone();
+        let settle_adapter = adapter.clone();
+        let (send, reply) = tokio::sync::oneshot::channel();
+        let submitted = owner.submit(
+            "agentModelDiscovery",
+            TaskLifetime::Work,
+            async move {
+                TaskOutcome::from_scoped_result(discovery_outcome(
+                    discover_work(
+                        &work_app,
+                        &work_adapter,
+                        entry,
+                        uses_api_key,
+                        custom,
+                        generation,
+                        refresh_version,
+                    )
+                    .await,
+                ))
+            },
+            move |outcome| async move {
+                let result = outcome.and_then(|result| result).and_then(DiscoveryResult::catalog);
+                let observed_error = result.as_ref().err().filter(|error| {
+                    !agents::is_expected_authentication(&ErrorInput::from((*error).clone()))
+                }).cloned();
+                let settled = finish_discovery(&settle_app, &settle_adapter, generation, result);
+                let reply = settled.clone().and_then(|applied| {
+                    if applied && let Some(error) = observed_error {
+                        return Err(report_component(&settle_app, "agentModelDiscovery", error));
+                    }
+                    Ok(())
+                });
+                let _ = send.send(reply);
+                settled.map(|_| ())
+            },
+        );
+        if let Err(error) = submitted {
+            finish_discovery(app, &adapter, generation, Err(error.clone()))
+                .map_err(ErrorInput::from)?;
+            return Err(error.into());
+        }
+        Ok(Some(reply))
+    })
+}
+
+fn finish_discovery(
+    app: &tauri::AppHandle,
+    adapter: &str,
+    generation: u64,
+    result: Result<Option<Vec<agents::AgentModelOption>>, ScopedError>,
+) -> Result<bool, ScopedError> {
+    let state = app.state::<RegistryState>();
+    let primary = result.as_ref().err().cloned();
+    let authentication = primary
+        .as_ref()
+        .is_some_and(|error| agents::is_expected_authentication(&ErrorInput::from(error.clone())));
+    let configuration = state.agent_configuration.verified().map_err(|error| {
+        let handling = SCOPE.capture(error);
+        match primary.clone() {
+            Some(mut primary) => {
+                primary.handling_failed(handling);
+                primary
+            }
+            None => handling,
+        }
+    })?;
+    let selected = configuration.authentication_selection(adapter);
+    let mut metadata = state.agent_metadata.lock().map_err(|_| {
+        let handling = SCOPE.message("Agent metadata lock poisoned");
+        match primary.clone() {
+            Some(mut error) => {
+                error.handling_failed(handling);
+                error
+            }
+            None => handling,
+        }
+    })?;
+    let stopped = matches!(result, Ok(None));
+    let discovered = matches!(result, Ok(Some(_)));
+    let applied = settle_catalog(&mut metadata, adapter, generation, result);
+    if applied && authentication {
+        if let Some(authentication_id) = selected.clone() {
+            metadata.record_authentication(
+                adapter,
+                agents::AgentAuthenticationOptionStatus {
+                    authentication_id,
+                    state: agents::AgentAuthenticationPreparationState::Missing,
+                    account: None,
+                    detail: None,
+                    diagnostic: None,
+                },
+            );
+            metadata
+                .persist(&state.agent_metadata_path)
+                .map_err(|error| {
+                    let handling = SCOPE.capture(error);
+                    match primary.clone() {
+                        Some(mut primary) => {
+                            primary.handling_failed(handling);
+                            primary
+                        }
+                        None => handling,
+                    }
+                })?;
+        }
+    }
+    if applied && discovered {
+        if let Some(authentication_id) = selected {
+            if metadata
+                .authentication_observations
+                .get(adapter)
+                .and_then(|values| values.get(&authentication_id))
+                .is_some_and(|status| {
+                    status.state == agents::AgentAuthenticationPreparationState::Missing
+                })
+            {
+                metadata.record_authentication(
+                    adapter,
+                    agents::AgentAuthenticationOptionStatus {
+                        authentication_id,
+                        state: agents::AgentAuthenticationPreparationState::Unchecked,
+                        account: None,
+                        detail: None,
+                        diagnostic: None,
+                    },
+                );
+                metadata
+                    .persist(&state.agent_metadata_path)
+                    .map_err(|error| SCOPE.capture(error))?;
+            }
+        }
+    }
+    drop(metadata);
+    drop(configuration);
+    if applied {
+        let _ = app.emit(CHANGED, ());
+        if stopped {
+            ensure_discovery(app.clone(), adapter.to_owned());
+        }
+    }
+    Ok(applied)
+}
+
+fn settle_catalog(
+    metadata: &mut agents::AgentMetadataCache,
+    adapter: &str,
+    generation: u64,
+    result: Result<Option<Vec<agents::AgentModelOption>>, ScopedError>,
+) -> bool {
+    match result {
+        Ok(None) => metadata.stop_model_discovery(adapter, generation),
+        Ok(Some(models)) => metadata.finish_model_discovery(adapter, generation, Ok(models)),
+        Err(error) => metadata.finish_model_discovery(adapter, generation, Err(error.into())),
+    }
+}
+
+async fn discover_work(
+    app: &tauri::AppHandle,
+    adapter: &str,
+    mut entry: agents::AgentMetadataEntry,
+    uses_api_key: bool,
+    custom: Option<agents::CustomAgentDefinition>,
+    generation: u64,
+    refresh_version: bool,
+) -> Result<DiscoveryResult, ScopedError> {
+    let state = app.state::<RegistryState>();
+    let node = state
+        .node_runtime_configuration
+        .verified()
+        .map_err(|error| SCOPE.capture(error))?
+        .execution_status()
+        .ok()
+        .and_then(|status| status.command.map(std::path::PathBuf::from));
+    if refresh_version {
+        if custom.is_none() {
+            let executable = entry.executable_path.clone();
+            let work_adapter = adapter.to_owned();
+            let work_node = node.clone();
+            let identity =
+                crate::control_plane::blocking::run("Agent version refresh", move || {
+                    agents::observe_runtime_identity_blocking(
+                        &work_adapter,
+                        &executable,
+                        work_node.as_deref(),
+                    )
+                })
+                .await
+                .map_err(|error| SCOPE.capture(error))?;
+            let configuration = state
+                .agent_configuration
+                .verified()
+                .map_err(|error| SCOPE.capture(error))?;
+            let mut confirmations = state
+                .agent_availability_confirmations
+                .lock()
+                .map_err(|error| SCOPE.capture(error))?;
+            let mut metadata = state
+                .agent_metadata
+                .lock()
+                .map_err(|_| SCOPE.message("Agent metadata lock poisoned"))?;
+            if !metadata.model_discovery_is_current(adapter, generation) {
+                return Ok(DiscoveryResult::Stopped);
+            }
+            let mut next = confirmations.clone();
+            next.record_identity(&configuration, adapter, &identity)
+                .map_err(|error| SCOPE.capture(error))?;
+            confirmations
+                .commit(next)
+                .map_err(|error| SCOPE.capture(error))?;
+            super::agent_availability::record_runtime_success(
+                &state,
+                &configuration,
+                &confirmations,
+                adapter,
+            )
+            .map_err(|error| SCOPE.capture(error))?;
+            publish_version(&mut metadata, adapter, &identity);
+            metadata
+                .persist(&state.agent_metadata_path)
+                .map_err(|error| SCOPE.capture(error))?;
+            entry.version = identity.version;
+            entry.version_major = identity.version_major;
+        }
+    }
+    let connector = if agents::integration_definitions()
+        .iter()
+        .any(|definition| definition.adapter == adapter && definition.requires_managed_connector())
+    {
+        Some(
+            crate::agent_connectors::entry_path(&state.agent_connector_root, adapter)
+                .map_err(|error| SCOPE.capture(error))?
+                .ok_or_else(|| SCOPE.message("Agent ACP connector is unavailable"))?,
+        )
+    } else {
+        None
+    };
+    let api_key = if uses_api_key {
+        Some(
+            super::agent_preparation::selected_api_key(
+                adapter,
+                agents::load_stored_api_key(adapter)
+                    .await
+                    .map_err(|error| SCOPE.capture(error))?,
+            )
+            .map_err(|error| SCOPE.capture(error))?,
+        )
+    } else {
+        None
+    };
+    let sessions = std::sync::Arc::clone(&state.sessions);
+    crate::control_plane::blocking::run("Agent model discovery", move || {
+        let budget = agents::ModelDiscoveryBudget::default();
+        discover_catalog(
+            &sessions,
+            &entry,
+            custom.as_ref(),
+            node.as_deref(),
+            connector.as_deref(),
+            api_key.as_deref(),
+            budget,
+        )
+    })
+    .await
+    .map(DiscoveryResult::Catalog)
+    .map_err(|error| SCOPE.capture(error))
+}
+
+fn discover_catalog(
+    sessions: &crate::agent_runtime::SessionController,
+    entry: &agents::AgentMetadataEntry,
+    custom: Option<&agents::CustomAgentDefinition>,
+    node: Option<&std::path::Path>,
+    connector: Option<&std::path::Path>,
+    api_key: Option<&str>,
+    budget: agents::ModelDiscoveryBudget,
+) -> Result<Vec<agents::AgentModelOption>, ErrorInput> {
+    let result = sessions
+        .discover_provider_models_with_budget(entry, custom, node, connector, api_key, budget);
+    result
+        .and_then(|models| {
+            if models.is_empty() {
+                Err(SCOPE
+                    .message("Provider returned an empty model catalog")
+                    .into())
+            } else {
+                Ok(models)
+            }
+        })
+        .map_err(|error| {
+            let mut error = SCOPE.capture(error);
+            error.context["adapter"] = serde_json::json!(entry.adapter);
+            error.context["discoveryPhase"] = serde_json::json!("modelCatalog");
+            error.context["discoveryTimeoutMs"] =
+                serde_json::json!(budget.timeout().as_millis() as u64);
+            error.context["discoveryElapsedMs"] =
+                serde_json::json!(budget.elapsed().as_millis() as u64);
+            ErrorInput::from(error)
+        })
+}
+
+fn publish_version(
+    metadata: &mut agents::AgentMetadataCache,
+    adapter: &str,
+    identity: &agents::AgentRuntimeIdentity,
+) {
+    if let Some(entry) = metadata.entries.get_mut(adapter) {
+        entry.version = identity.version.clone();
+        entry.version_major = identity.version_major;
+        entry.probe.version = (!identity.version.is_empty()).then(|| identity.version.clone());
+    }
+}
+
+#[cfg(test)]
+mod tests;

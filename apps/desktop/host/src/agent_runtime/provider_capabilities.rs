@@ -1,0 +1,28 @@
+
+use super::*;
+
+pub(super) fn adapter_provider(adapter: &str) -> Option<AcpProviderId> {
+    match adapter {
+        "codex" => Some(AcpProviderId::Codex),
+        "claude" => Some(AcpProviderId::Claude),
+        "cursor" => Some(AcpProviderId::Cursor),
+        "opencode" => Some(AcpProviderId::OpenCode),
+        _ => None,
+    }
+}
+
+pub(crate) fn supports_durable_correction(adapter: &str, custom: bool) -> bool {
+    let provider = if custom {
+        Some(AcpProviderId::Custom)
+    } else {
+        adapter_provider(adapter)
+    };
+    provider.is_some_and(|provider| {
+        provider_definition(provider)
+            .local
+            .supports_durable_correction()
+    })
+}
+
+#[cfg(test)]
+mod tests;

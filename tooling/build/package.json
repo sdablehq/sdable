@@ -1,0 +1,23 @@
+{
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "license": "Apache-2.0",
+  "name": "@sdable/build-tools",
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "dependencies": {
+    "@sdable/node-operations": "workspace:*",
+    "ajv": "8.20.0",
+    "esbuild": "^0.28.2",
+    "tar": "7.5.22",
+    "json-schema-to-typescript": "16.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.0",
+    "release-please": "17.11.1",
+    "verdaccio": "6.10.5",
+    "vitest": "5.0.4"
+  }
+}

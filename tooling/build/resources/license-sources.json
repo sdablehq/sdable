@@ -1,0 +1,421 @@
+{
+  "schemaVersion": 1,
+  "packages": {
+    "npm:@fluentui/react-icons@2.0.339": [
+      {
+        "file": "licenses/69bc45dc42b9acb9.txt",
+        "url": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/15befa04d4d3d818ad945a918d275206234c98c8/LICENSE",
+        "sha256": "69bc45dc42b9acb96a69823adbc6ae538374e3c0bde169b855b32c48eaaef52f"
+      }
+    ],
+    "cargo:alloc-stdlib@0.2.4": [
+      {
+        "file": "licenses/c0c56f26d9c051ca.txt",
+        "url": "https://raw.githubusercontent.com/dropbox/rust-alloc-no-stdlib/ae42d22078b98549e987d2f03d12df7b984fde47/LICENSE",
+        "sha256": "c0c56f26d9c051cac4d200c34c84e7ae9aaa853e01a982a1df08b09931e518ae"
+      }
+    ],
+    "cargo:block2@0.6.2": [
+      {
+        "file": "licenses/7f976f7e9cb2d87d.txt",
+        "url": "https://raw.githubusercontent.com/madsmtm/objc2/b4167b582b2f75f9a1be75495c41b765344fd03c/LICENSE.md",
+        "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54"
+      }
+    ],
+    "cargo:dispatch2@0.3.1": [
+      {
+        "file": "licenses/7f976f7e9cb2d87d.txt",
+        "url": "https://raw.githubusercontent.com/madsmtm/objc2/8852b424193ca41602281b3d7540d7c8ed51e49a/LICENSE.md",
+        "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54"
+      }
+    ],
+    "cargo:objc2@0.6.4": [
+      {
+        "file": "licenses/7f976f7e9cb2d87d.txt",
+        "url": "https://raw.githubusercontent.com/madsmtm/objc2/8852b424193ca41602281b3d7540d7c8ed51e49a/LICENSE.md",
+        "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54"
+      }
+    ],
+    "cargo:objc2-app-kit@0.3.2": [
+      {
+        "file": "licenses/7f976f7e9cb2d87d.txt",
+        "url": "https://raw.githubusercontent.com/madsmtm/objc2/7b1abfd750a2cacaea71d6a56ecfb83cb7de560b/LICENSE.md",
+        "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54"
+      }
+    ],
+    "cargo:objc2-cloud-kit@0.3.2": [
+      {
+        "file": "licenses/7f976f7e9cb2d87d.txt",
+        "url": "https://raw.githubusercontent.com/madsmtm/objc2/7b1abfd750a2cacaea71d6a56ecfb83cb7de560b/LICENSE.md",
+        "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54"
+      }
+    ],
+    "cargo:objc2-core-data@0.3.2": [
+      {
+        "file": "licenses/7f976f7e9cb2d87d.txt",
+        "url": "https://raw.githubusercontent.com/madsmtm/objc2/7b1abfd750a2cacaea71d6a56ecfb83cb7de560b/LICENSE.md",
+        "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54"
+      }
+    ],
+    "cargo:objc2-core-foundation@0.3.2": [
+      {
+        "file": "licenses/7f976f7e9cb2d87d.txt",
+        "url": "https://raw.githubusercontent.com/madsmtm/objc2/7b1abfd750a2cacaea71d6a56ecfb83cb7de560b/LICENSE.md",
+        "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54"
+      }
+    ],
+    "cargo:objc2-core-graphics@0.3.2": [
+      {
+        "file": "licenses/7f976f7e9cb2d87d.txt",
+        "url": "https://raw.githubusercontent.com/madsmtm/objc2/7b1abfd750a2cacaea71d6a56ecfb83cb7de560b/LICENSE.md",
+        "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54"
+      }
+    ],
+    "cargo:objc2-core-image@0.3.2": [
+      {
+        "file": "licenses/7f976f7e9cb2d87d.txt",
+        "url": "https://raw.githubusercontent.com/madsmtm/objc2/7b1abfd750a2cacaea71d6a56ecfb83cb7de560b/LICENSE.md",
+        "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54"
+      }
+    ],
+    "cargo:objc2-core-text@0.3.2": [
+      {
+        "file": "licenses/7f976f7e9cb2d87d.txt",
+        "url": "https://raw.githubusercontent.com/madsmtm/objc2/7b1abfd750a2cacaea71d6a56ecfb83cb7de560b/LICENSE.md",
+        "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54"
+      }
+    ],
+    "cargo:objc2-core-video@0.3.2": [
+      {
+        "file": "licenses/7f976f7e9cb2d87d.txt",
+        "url": "https://raw.githubusercontent.com/madsmtm/objc2/7b1abfd750a2cacaea71d6a56ecfb83cb7de560b/LICENSE.md",
+        "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54"
+      }
+    ],
+    "cargo:objc2-encode@4.1.0": [
+      {
+        "file": "licenses/7f976f7e9cb2d87d.txt",
+        "url": "https://raw.githubusercontent.com/madsmtm/objc2/8d214f5477365ffcbcbb7de058c86ed9a518efb7/LICENSE.md",
+        "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54"
+      }
+    ],
+    "cargo:objc2-exception-helper@0.1.1": [
+      {
+        "file": "licenses/7f976f7e9cb2d87d.txt",
+        "url": "https://raw.githubusercontent.com/madsmtm/objc2/8d214f5477365ffcbcbb7de058c86ed9a518efb7/LICENSE.md",
+        "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54"
+      }
+    ],
+    "cargo:objc2-foundation@0.3.2": [
+      {
+        "file": "licenses/7f976f7e9cb2d87d.txt",
+        "url": "https://raw.githubusercontent.com/madsmtm/objc2/7b1abfd750a2cacaea71d6a56ecfb83cb7de560b/LICENSE.md",
+        "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54"
+      }
+    ],
+    "cargo:objc2-io-surface@0.3.2": [
+      {
+        "file": "licenses/7f976f7e9cb2d87d.txt",
+        "url": "https://raw.githubusercontent.com/madsmtm/objc2/7b1abfd750a2cacaea71d6a56ecfb83cb7de560b/LICENSE.md",
+        "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54"
+      }
+    ],
+    "cargo:objc2-javascript-core@0.3.2": [
+      {
+        "file": "licenses/7f976f7e9cb2d87d.txt",
+        "url": "https://raw.githubusercontent.com/madsmtm/objc2/7b1abfd750a2cacaea71d6a56ecfb83cb7de560b/LICENSE.md",
+        "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54"
+      }
+    ],
+    "cargo:objc2-osa-kit@0.3.2": [
+      {
+        "file": "licenses/7f976f7e9cb2d87d.txt",
+        "url": "https://raw.githubusercontent.com/madsmtm/objc2/7b1abfd750a2cacaea71d6a56ecfb83cb7de560b/LICENSE.md",
+        "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54"
+      }
+    ],
+    "cargo:objc2-quartz-core@0.3.2": [
+      {
+        "file": "licenses/7f976f7e9cb2d87d.txt",
+        "url": "https://raw.githubusercontent.com/madsmtm/objc2/7b1abfd750a2cacaea71d6a56ecfb83cb7de560b/LICENSE.md",
+        "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54"
+      }
+    ],
+    "cargo:objc2-security@0.3.2": [
+      {
+        "file": "licenses/7f976f7e9cb2d87d.txt",
+        "url": "https://raw.githubusercontent.com/madsmtm/objc2/7b1abfd750a2cacaea71d6a56ecfb83cb7de560b/LICENSE.md",
+        "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54"
+      }
+    ],
+    "cargo:objc2-web-kit@0.3.2": [
+      {
+        "file": "licenses/7f976f7e9cb2d87d.txt",
+        "url": "https://raw.githubusercontent.com/madsmtm/objc2/7b1abfd750a2cacaea71d6a56ecfb83cb7de560b/LICENSE.md",
+        "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54"
+      }
+    ],
+    "cargo:tauri-plugin@2.6.3": [
+      {
+        "file": "licenses/0d542e0c8804e39a.txt",
+        "url": "https://raw.githubusercontent.com/tauri-apps/tauri/6f6ab1207bb3923c2721fbc67d2fdb1c8deb0c7a/LICENSE_APACHE-2.0",
+        "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+      },
+      {
+        "file": "licenses/9dd42ea92cff2ede.txt",
+        "url": "https://raw.githubusercontent.com/tauri-apps/tauri/6f6ab1207bb3923c2721fbc67d2fdb1c8deb0c7a/LICENSE_MIT",
+        "sha256": "9dd42ea92cff2ede5cd477cbfcce051b2d0115c0ac7f368ee88cb545055dff1d"
+      }
+    ],
+    "cargo:tauri-plugin-wdio@1.3.0": [
+      {
+        "file": "licenses/20c84663dbfa685b.txt",
+        "url": "https://raw.githubusercontent.com/webdriverio/desktop-mobile/53d8569e7db3706a814f1fa6d6e779f2b22d0333/LICENSE",
+        "sha256": "20c84663dbfa685b230f362509fdbaea7819f5da166afea9857c4d96dcc7e0bc"
+      }
+    ],
+    "cargo:unic-char-property@0.9.0": [
+      {
+        "file": "licenses/23f18e03dc49df91.txt",
+        "url": "https://raw.githubusercontent.com/open-i18n/rust-unic/5878605364af97a3358368a6eaef02104af2e016/LICENSE-MIT",
+        "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+      },
+      {
+        "file": "licenses/a60eea8175145316.txt",
+        "url": "https://raw.githubusercontent.com/open-i18n/rust-unic/5878605364af97a3358368a6eaef02104af2e016/LICENSE-APACHE",
+        "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+      }
+    ],
+    "cargo:unic-char-range@0.9.0": [
+      {
+        "file": "licenses/23f18e03dc49df91.txt",
+        "url": "https://raw.githubusercontent.com/open-i18n/rust-unic/5878605364af97a3358368a6eaef02104af2e016/LICENSE-MIT",
+        "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+      },
+      {
+        "file": "licenses/a60eea8175145316.txt",
+        "url": "https://raw.githubusercontent.com/open-i18n/rust-unic/5878605364af97a3358368a6eaef02104af2e016/LICENSE-APACHE",
+        "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+      }
+    ],
+    "cargo:unic-common@0.9.0": [
+      {
+        "file": "licenses/23f18e03dc49df91.txt",
+        "url": "https://raw.githubusercontent.com/open-i18n/rust-unic/5878605364af97a3358368a6eaef02104af2e016/LICENSE-MIT",
+        "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+      },
+      {
+        "file": "licenses/a60eea8175145316.txt",
+        "url": "https://raw.githubusercontent.com/open-i18n/rust-unic/5878605364af97a3358368a6eaef02104af2e016/LICENSE-APACHE",
+        "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+      }
+    ],
+    "cargo:unic-ucd-ident@0.9.0": [
+      {
+        "file": "licenses/23f18e03dc49df91.txt",
+        "url": "https://raw.githubusercontent.com/open-i18n/rust-unic/8a6ce83063d90b91ae2ce59eddb803edd393fca9/LICENSE-MIT",
+        "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+      },
+      {
+        "file": "licenses/a60eea8175145316.txt",
+        "url": "https://raw.githubusercontent.com/open-i18n/rust-unic/8a6ce83063d90b91ae2ce59eddb803edd393fca9/LICENSE-APACHE",
+        "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+      }
+    ],
+    "cargo:unic-ucd-version@0.9.0": [
+      {
+        "file": "licenses/23f18e03dc49df91.txt",
+        "url": "https://raw.githubusercontent.com/open-i18n/rust-unic/5878605364af97a3358368a6eaef02104af2e016/LICENSE-MIT",
+        "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+      },
+      {
+        "file": "licenses/a60eea8175145316.txt",
+        "url": "https://raw.githubusercontent.com/open-i18n/rust-unic/5878605364af97a3358368a6eaef02104af2e016/LICENSE-APACHE",
+        "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+      }
+    ],
+    "npm:react-remove-scroll-bar@2.3.8": [
+      {
+        "file": "licenses/a79aae0c0f21990d.txt",
+        "url": "https://raw.githubusercontent.com/theKashey/react-remove-scroll-bar/8ca9ba5ea52de03308fe8ced94f7b159a44d28ff/LICENSE",
+        "sha256": "a79aae0c0f21990d9d963bb3c5a79cdcea9a46f8523ba55c58d7fe776b6ebc84",
+        "basis": "Package declares MIT; upstream current license text, not package commit provenance"
+      }
+    ],
+    "npm:eastasianwidth@0.2.0": [
+      {
+        "file": "licenses/51db62f97656d02d.json",
+        "url": "https://raw.githubusercontent.com/komagata/eastasianwidth/b89f04d44dc786885615e94cd6e2ba1ef7866fa4/package.json",
+        "sha256": "51db62f97656d02d4bc9670393cae42930dbd1ed89f5837056851807e602867a",
+        "basis": "Exact 0.2.0 package.json declares MIT. Its published gitHead is b89f04d44dc786885615e94cd6e2ba1ef7866fa4, whose tree has no license text file"
+      },
+      {
+        "file": "licenses/b05785f9f18e6716.txt",
+        "url": "https://raw.githubusercontent.com/spdx/license-list-data/v3.27.0/text/MIT.txt",
+        "sha256": "b05785f9f18e6716bab63424b11454513b9943a222595b70411009202fc592b5",
+        "basis": "Exact 0.2.0 package.json declares MIT; its published gitHead has no software-specific LICENSE or copyright statement. The standard MIT text comes from SPDX v3.27.0 with placeholders preserved"
+      }
+    ],
+    "npm:err-code@2.0.3": [
+      {
+        "file": "licenses/ff5360c17c3e197f.json",
+        "url": "https://raw.githubusercontent.com/IndigoUnited/js-err-code/v2.0.3/package.json",
+        "sha256": "ff5360c17c3e197fc4a4a4fa0d07640292556d585a49c8651fd198e926d47bcc",
+        "basis": "Exact v2.0.3 release package.json declares MIT; upstream has no software-specific LICENSE or copyright statement"
+      },
+      {
+        "file": "licenses/b05785f9f18e6716.txt",
+        "url": "https://raw.githubusercontent.com/spdx/license-list-data/v3.27.0/text/MIT.txt",
+        "sha256": "b05785f9f18e6716bab63424b11454513b9943a222595b70411009202fc592b5",
+        "basis": "Exact v2.0.3 release declares MIT; standard MIT text comes from SPDX v3.27.0 and preserves its copyright placeholders because upstream has no software-specific copyright statement"
+      }
+    ],
+    "cargo:selectors@0.36.1": [
+      {
+        "file": "licenses/66a3107d5ad6a058.txt",
+        "url": "https://raw.githubusercontent.com/spdx/license-list-data/v3.27.0/text/MPL-2.0.txt",
+        "sha256": "66a3107d5ad6a058aab753eaac2047ccb2ed0e39465dd0fe5844da3e300d5172",
+        "basis": "Canonical MPL-2.0 text; crate declares MPL-2.0, source is https://github.com/servo/stylo/tree/635e1a19d02960588a00e189bd4bd5bdb150ec3d/selectors"
+      }
+    ],
+    "npm:use-composed-ref@1.4.0": [
+      {
+        "file": "licenses/f1bb61c939b089aa.json",
+        "url": "https://raw.githubusercontent.com/Andarist/use-composed-ref/ea2c9d969f2f90a349f4c99338b806423824cea2/package.json",
+        "sha256": "f1bb61c939b089aa90f631b513f14c7d2eaff3093395634365243127f2ba8547",
+        "basis": "Exact version declares MIT; full license text comes from SPDX v3.27.0 standard text. Upstream has no software-specific LICENSE or copyright statement; standard placeholders are preserved."
+      },
+      {
+        "file": "licenses/b05785f9f18e6716.txt",
+        "url": "https://raw.githubusercontent.com/spdx/license-list-data/v3.27.0/text/MIT.txt",
+        "sha256": "b05785f9f18e6716bab63424b11454513b9943a222595b70411009202fc592b5",
+        "basis": "Exact version declares MIT; full license text comes from SPDX v3.27.0 standard text. Upstream has no software-specific LICENSE or copyright statement; standard placeholders are preserved."
+      }
+    ],
+    "npm:@trycua/cua-driver@0.28.2": [
+      {
+        "file": "cua/LICENSE.md",
+        "url": "https://raw.githubusercontent.com/trycua/cua/cua-driver-rs-v0.28.2/libs/cua-driver/LICENSE",
+        "sha256": "c0779290c1d4783169aa3dbfb55feb505e563ef8a004bbf55298ceffcfbda8d9",
+        "basis": "Exact npm release declares MIT; license copied from the matching Cua release source"
+      }
+    ],
+    "npm:@trycua/cua-driver-darwin-arm64@0.28.2": [
+      {
+        "file": "cua/LICENSE.md",
+        "url": "https://raw.githubusercontent.com/trycua/cua/cua-driver-rs-v0.28.2/libs/cua-driver/LICENSE",
+        "sha256": "c0779290c1d4783169aa3dbfb55feb505e563ef8a004bbf55298ceffcfbda8d9",
+        "basis": "Exact npm release declares MIT AND MPL-2.0; this is the Cua MIT component"
+      },
+      {
+        "file": "licenses/66a3107d5ad6a058.txt",
+        "url": "https://raw.githubusercontent.com/spdx/license-list-data/v3.27.0/text/MPL-2.0.txt",
+        "sha256": "66a3107d5ad6a058aab753eaac2047ccb2ed0e39465dd0fe5844da3e300d5172",
+        "basis": "Exact npm release notice identifies its derived N-API runtime as MPL-2.0; canonical MPL text"
+      }
+    ],
+    "npm:@ubjs/core@0.31.0-3": [
+      {
+        "file": "licenses/66a3107d5ad6a058.txt",
+        "url": "https://raw.githubusercontent.com/spdx/license-list-data/v3.27.0/text/MPL-2.0.txt",
+        "sha256": "66a3107d5ad6a058aab753eaac2047ccb2ed0e39465dd0fe5844da3e300d5172",
+        "basis": "Exact npm package declares MPL-2.0; canonical MPL text"
+      }
+    ],
+    "npm:@ubjs/node@0.31.0-3": [
+      {
+        "file": "licenses/66a3107d5ad6a058.txt",
+        "url": "https://raw.githubusercontent.com/spdx/license-list-data/v3.27.0/text/MPL-2.0.txt",
+        "sha256": "66a3107d5ad6a058aab753eaac2047ccb2ed0e39465dd0fe5844da3e300d5172",
+        "basis": "Exact npm package declares MPL-2.0; canonical MPL text"
+      }
+    ],
+    "npm:@ubjs/node-darwin-arm64@0.31.0-3": [
+      {
+        "file": "licenses/66a3107d5ad6a058.txt",
+        "url": "https://raw.githubusercontent.com/spdx/license-list-data/v3.27.0/text/MPL-2.0.txt",
+        "sha256": "66a3107d5ad6a058aab753eaac2047ccb2ed0e39465dd0fe5844da3e300d5172",
+        "basis": "Exact npm package declares MPL-2.0; canonical MPL text"
+      }
+    ],
+    "npm:is-mobile@5.0.0": [
+      {
+        "file": "licenses/1f1f35b6a103d7b0.txt",
+        "url": "https://raw.githubusercontent.com/juliangruber/is-mobile/2708dd8f07d91f354a46b8dff3053abb6b840067/README.md",
+        "sha256": "1f1f35b6a103d7b010f51a6d7d61e3e47dbc71db2c69cbb7c0ffd40c641b04e2",
+        "basis": "Original README bytes at npm 5.0.0 published gitHead 2708dd8f07d91f354a46b8dff3053abb6b840067; complete MIT terms in License section"
+      }
+    ],
+    "npm:imurmurhash@0.1.4": [
+      {
+        "file": "licenses/4491517f7deb68d0.txt",
+        "url": "https://raw.githubusercontent.com/jensyt/imurmurhash-js/9f40361c7e2835a9b7b8eaa1cbab2a9f94ee22a2/README.md",
+        "sha256": "4491517f7deb68d0b2a3bb590e785e276a60f12448447a9650d0bd50161a101c",
+        "basis": "Complete README bytes from the exact 0.1.4 npm release commit 9f40361c7e2835a9b7b8eaa1cbab2a9f94ee22a2; includes its full MIT license section"
+      }
+    ],
+    "npm:@npmcli/agent@3.0.0": [
+      {
+        "file": "licenses/d67f4edf03680423.json",
+        "url": "https://raw.githubusercontent.com/npm/agent/v3.0.0/package.json",
+        "sha256": "d67f4edf03680423c43434e3b28902feec2a136da2e85355034b174ba286828b",
+        "basis": "Exact v3.0.0 release package.json declares ISC; upstream has no software-specific LICENSE or copyright statement"
+      },
+      {
+        "file": "licenses/8d4f1df6da41b023.txt",
+        "url": "https://raw.githubusercontent.com/spdx/license-list-data/v3.27.0/text/ISC.txt",
+        "sha256": "8d4f1df6da41b023f36162766f75f9476340a9d3ad48d518815fb0316e6ba796",
+        "basis": "Exact v3.0.0 release declares ISC; standard ISC text comes from SPDX v3.27.0 and includes only the standard license copyright notices, with no software-specific notice asserted"
+      }
+    ],
+    "cargo:alloc-stdlib@0.3.0": [
+      {
+        "file": "licenses/c0c56f26d9c051ca.txt",
+        "url": "https://raw.githubusercontent.com/dropbox/rust-alloc-no-stdlib/0.3.0/LICENSE",
+        "sha256": "c0c56f26d9c051cac4d200c34c84e7ae9aaa853e01a982a1df08b09931e518ae",
+        "basis": "Exact 0.3.0 crate tag LICENSE; the published crate root omits the file"
+      }
+    ],
+    "cargo:rusqlite_migration@2.6.0": [
+      {
+        "file": "licenses/cfc7749b96f63bd3.txt",
+        "url": "https://raw.githubusercontent.com/cljoly/rusqlite_migration/v2.6.0/LICENSE.txt",
+        "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+        "basis": "Exact v2.6.0 release LICENSE.txt; the crate declares Apache-2.0 and the published crate root omits the file"
+      }
+    ],
+    "cargo:selectors@0.38.0": [
+      {
+        "file": "licenses/66a3107d5ad6a058.txt",
+        "url": "https://raw.githubusercontent.com/spdx/license-list-data/v3.27.0/text/MPL-2.0.txt",
+        "sha256": "66a3107d5ad6a058aab753eaac2047ccb2ed0e39465dd0fe5844da3e300d5172",
+        "basis": "Canonical MPL-2.0 text; crate 0.38.0 declares MPL-2.0 and its published crate root omits the file; source is https://github.com/servo/stylo/tree/main/selectors"
+      }
+    ],
+    "npm:@ant-design/icons-svg@4.6.0": [
+      {
+        "file": "licenses/5d367fb0a0734057.txt",
+        "url": "https://raw.githubusercontent.com/ant-design/ant-design-icons/7f2516ac91226d2b41f93b35cb5197c8d94f7189/LICENSE",
+        "sha256": "5d367fb0a07340571542eb4ee8eb1add62d37b71bad6786a57c2e9a86bf76c70",
+        "basis": "Exact npm release gitHead 7f2516ac91226d2b41f93b35cb5197c8d94f7189 LICENSE; the published package root omits the file"
+      }
+    ],
+    "npm:fastdom@1.0.12": [
+      {
+        "file": "licenses/b05785f9f18e6716.txt",
+        "url": "https://raw.githubusercontent.com/spdx/license-list-data/v3.27.0/text/MIT.txt",
+        "sha256": "b05785f9f18e6716bab63424b11454513b9943a222595b70411009202fc592b5",
+        "basis": "Exact 1.0.12 npm release gitHead a7b9044d58952b970c8b918dcf0e7c8824ba0ff5 declares MIT and has no license text file; canonical MIT text from SPDX v3.27.0 with placeholders preserved"
+      }
+    ],
+    "npm:strictdom@1.0.1": [
+      {
+        "file": "licenses/b05785f9f18e6716.txt",
+        "url": "https://raw.githubusercontent.com/spdx/license-list-data/v3.27.0/text/MIT.txt",
+        "sha256": "b05785f9f18e6716bab63424b11454513b9943a222595b70411009202fc592b5",
+        "basis": "Exact 1.0.1 npm release gitHead a3bbf19013ecc9c9d165dd4ed89e94757161443e declares MIT and has no license text file; canonical MIT text from SPDX v3.27.0 with placeholders preserved"
+      }
+    ]
+  },
+  "unresolved": []
+}

@@ -1,0 +1,1805 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-09-27T10:51:45.325644+00:00",
+  "baseRevision": "4e9bd85ab9c07e3300a3d144c86cce2f38b40c91",
+  "implementationBranch": "codex/app-rust-incremental",
+  "implementationWasUncommittedDuringMeasurement": true,
+  "comparedOptimization": "combined rlib-only desktop library plus local release incremental compilation; opt-level 3 and codegen-units 16 retained",
+  "historicalRunsExcludedFromPairedComparison": [
+    {
+      "label": "baseline-warmup",
+      "wallSeconds": 132.27953095799998,
+      "reason": "earlier interrupted sequence with external compiler load and a different harness revision"
+    },
+    {
+      "label": "baseline-host-1",
+      "wallSeconds": 98.981269209,
+      "reason": "earlier interrupted sequence with external compiler load and a different harness revision"
+    },
+    {
+      "label": "baseline-host-2",
+      "wallSeconds": 110.648881291,
+      "reason": "earlier interrupted sequence with external compiler load and a different harness revision"
+    },
+    {
+      "label": "baseline-core-1",
+      "wallSeconds": 183.70919329100002,
+      "reason": "earlier interrupted sequence with external compiler load and a different harness revision"
+    }
+  ],
+  "interruptedSample": {
+    "label": "baseline-core-2",
+    "status": "terminated by user; no completed result; excluded"
+  },
+  "environment": {
+    "machine": "Apple M1 Pro",
+    "logicalCpus": 10,
+    "physicalCpus": 10,
+    "os": "macOS 27.0 (26A428)",
+    "architecture": "aarch64-apple-darwin",
+    "node": "24.15.0",
+    "pnpm": "11.5.0",
+    "rustc": "1.97.1",
+    "cargo": "1.97.1",
+    "tauriCli": "2.11.4",
+    "vite": "8.2.0"
+  },
+  "method": {
+    "command": [
+      "pnpm",
+      "package:app"
+    ],
+    "clock": "Python time.perf_counter across the entire package command, including bundle validation; extra probe verification excluded",
+    "sequence": "warm all markers at variant1, then host2, core2, frontend2, host3, keeping previous markers unchanged",
+    "rlibOnlySequence": "warm host2/core2/frontend2 after changing the manifest, then host3",
+    "warmupIsNotColdBuild": "existing dependency artifacts retained; incremental warmup rebuilds affected profile fingerprints and initializes caches",
+    "incrementalWarmupAdditionalEnvironment": {
+      "SDABLE_CARGO_TIMINGS": "1"
+    },
+    "probes": {
+      "host": {
+        "file": "src-tauri/src/storage_maintenance/cli.rs",
+        "string": "Expected an absolute AppData path"
+      },
+      "core": {
+        "file": "crates/sdable-core/src/storage_compatibility/app_json.rs",
+        "string": "Source is not a regular file"
+      },
+      "frontend": {
+        "file": "src/i18n/locales/en-US.ts",
+        "string": "Loading projects…"
+      }
+    },
+    "probeSuffix": " [iteration-{category}-{variant}]",
+    "rustDefaultsRetained": {
+      "optLevel": 3,
+      "codegenUnits": 16
+    },
+    "timingCaveats": [
+      "single paired sample per comparison",
+      "stage durations overlap and must not be summed",
+      "Cargo logged duration is rounded",
+      "external rustc sampling cannot exclude all other system load",
+      "no cold-build or runtime-performance conclusion"
+    ]
+  },
+  "comparisons": [
+    {
+      "category": "host",
+      "before": "paired-baseline-host-3",
+      "after": "incremental-host-3",
+      "sameProbeSources": true,
+      "changedConfigurationFiles": [
+        "src-tauri/Cargo.toml",
+        "scripts/package-tauri.mjs"
+      ],
+      "observedSavedSeconds": 51.90558699999998,
+      "observedReductionPercent": 49.86522335737214,
+      "externalRustcObserved": true,
+      "interpretation": "observed under external compilation; not an isolated causal speedup"
+    },
+    {
+      "category": "core",
+      "before": "paired-baseline-core-2",
+      "after": "incremental-core-2",
+      "sameProbeSources": true,
+      "changedConfigurationFiles": [
+        "src-tauri/Cargo.toml",
+        "scripts/package-tauri.mjs"
+      ],
+      "observedSavedSeconds": 95.43492412500001,
+      "observedReductionPercent": 71.6937633602199,
+      "externalRustcObserved": true,
+      "interpretation": "observed under external compilation; not an isolated causal speedup"
+    },
+    {
+      "category": "frontend",
+      "before": "paired-baseline-frontend-2",
+      "after": "incremental-frontend-2",
+      "sameProbeSources": true,
+      "changedConfigurationFiles": [
+        "src-tauri/Cargo.toml",
+        "scripts/package-tauri.mjs"
+      ],
+      "observedSavedSeconds": 34.10922545899999,
+      "observedReductionPercent": 37.4839176867243,
+      "externalRustcObserved": false,
+      "interpretation": "single paired local observation; no external rustc detected"
+    },
+    {
+      "category": "rlib-only-host",
+      "before": "paired-baseline-host-3",
+      "after": "rlib-only-host-3",
+      "sameProbeSources": true,
+      "changedConfigurationFiles": [
+        "src-tauri/Cargo.toml"
+      ],
+      "observedSavedSeconds": 9.207466541999992,
+      "observedReductionPercent": 8.845529011594856,
+      "externalRustcObserved": true,
+      "interpretation": "observed under external compilation; not an isolated causal speedup"
+    },
+    {
+      "category": "incremental-on-rlib-host",
+      "before": "rlib-only-host-3",
+      "after": "incremental-host-3",
+      "sameProbeSources": true,
+      "changedConfigurationFiles": [
+        "scripts/package-tauri.mjs"
+      ],
+      "observedSavedSeconds": 42.69812045799999,
+      "observedReductionPercent": 45.00020010098571,
+      "externalRustcObserved": true,
+      "interpretation": "observed under external compilation; not an isolated causal speedup"
+    }
+  ],
+  "measurements": [
+    {
+      "label": "paired-baseline-warmup",
+      "startedAt": "2026-09-27T10:10:06.978261+00:00",
+      "command": [
+        "pnpm",
+        "package:app"
+      ],
+      "wallSeconds": 145.468330583,
+      "cargoReleaseSeconds": 123.0,
+      "viteSeconds": 0.981,
+      "stagesSeconds": {
+        "tool types": 0.4,
+        "Tilt": 6.232,
+        "OpenSpec": 0.022,
+        "MCP Host": 0.653,
+        "third-party notices": 4.208,
+        "Tauri build": 141.867,
+        "bundle check": 2.51
+      },
+      "variants": {
+        "host": 1,
+        "core": 1,
+        "frontend": 1
+      },
+      "sourceSha256": {
+        "src-tauri/src/storage_maintenance/cli.rs": "adced3b1a507824de602b476e2a5b3527ed00aecff98de69f8f678ed4d37f708",
+        "crates/sdable-core/src/storage_compatibility/app_json.rs": "321b009eb8afeb61e0c720ec851c468be6808d0655dcf808e1e39a9fcc21e1a9",
+        "src/i18n/locales/en-US.ts": "e5b38940694a3cd43270d29f513d311da0fb4428bf4bb6a0c94a80baf34b57de"
+      },
+      "configurationSha256": {
+        "Cargo.toml": "983a87d95d73995df5f706d5101d0e87f127a34e16cb047f5c877c2e0820273e",
+        "src-tauri/Cargo.toml": "bdbe2d75cfdda50dcab5c3fa2860846ac20b371e0df6efe02c1577aa4ae1c149",
+        "scripts/package-tauri.mjs": "b0adec96ff5dd50c2149bb796dfd597c943d52f6e8f5e5f530fdff121a79c022",
+        "package.json": "349c536c46b0c3d4bd15f2b93d922c666d6cff4727355378c3da6e276953e251",
+        "scripts/build-frontend.mjs": "7838a306de4a5aacde27021dffb34d40b1fcf1ce4b63af1a48912032c705ba10",
+        "scripts/build-cache.mjs": "6136abaeac43c66aa4b2f5f4b24ec5f869624c1b37a3ae3f8cb2b2f4671e3f3d",
+        "Cargo.lock": "c4e6398ef4add40c677aad59629b8486887c0e89cdb30bb1b247d362819d5ffc",
+        "src-tauri/tauri.conf.json": "9bdfd492b3682b63afa046b91f3c437fdbbcd1cff232d0ae9df9b474c35c4197",
+        "vite.config.ts": "0684fdef6e150b190df7c6c280a31950e84054024cdc40085ee73028eb5b805e",
+        "pnpm-lock.yaml": "8ebecbf1b6ae6de671d9b262ebcd8066ab8826a041b25160a17a3868c6fee2fe"
+      },
+      "harnessSha256": "e06272d03dee364aaee563c8ca7feb37baea679c0444efcbaa455e7842b9440c",
+      "artifactSha256": "97c8de16dad82383ef78d2b1767fac3ead606b79736f8fd2196d7c885e95804b",
+      "artifactBytes": 42373680,
+      "verificationStatus": "passed",
+      "verification": {
+        "host": {
+          "exitCode": 1,
+          "stderr": "Expected an absolute AppData path [iteration-host-1]"
+        },
+        "core": {
+          "exitCode": 0,
+          "detail": "Corrupt(\"Source is not a regular file [iteration-core-1]\")"
+        },
+        "frontend": {
+          "dist": [
+            "harness-C_1XhoiR.js"
+          ],
+          "embedded": [
+            {
+              "asset": "f6edf1e2d265ecc8927cb735a4f8cc92db523ae382a6028515c859f8702109e0.js",
+              "bytes": 111643
+            }
+          ]
+        },
+        "fixtureEntries": [
+          "projects.json"
+        ]
+      },
+      "load": {
+        "samples": 71,
+        "externalRustcSamples": 21,
+        "externalRustcMeanCpuPercent": 39.00281690140845,
+        "externalRustcMaxCpuPercent": 470.0,
+        "monitorCoverageFraction": 0.9957218826908519,
+        "monitorErrors": []
+      },
+      "rawLog": ".test-results/app-rust-iteration-20260927/paired-baseline-warmup.log"
+    },
+    {
+      "label": "paired-baseline-host-2",
+      "startedAt": "2026-09-27T10:13:14.332881+00:00",
+      "command": [
+        "pnpm",
+        "package:app"
+      ],
+      "wallSeconds": 120.863721041,
+      "cargoReleaseSeconds": 108.0,
+      "viteSeconds": 1.13,
+      "stagesSeconds": {
+        "tool types": 0.436,
+        "Tilt": 0.62,
+        "OpenSpec": 0.008,
+        "MCP Host": 0.09,
+        "third-party notices": 2.63,
+        "Tauri build": 117.693,
+        "bundle check": 2.19
+      },
+      "variants": {
+        "host": 2,
+        "core": 1,
+        "frontend": 1
+      },
+      "sourceSha256": {
+        "src-tauri/src/storage_maintenance/cli.rs": "9df6a93618d79c49ca3ab5db25416ba24a1aac86c00ffca66ad644c33d53718f",
+        "crates/sdable-core/src/storage_compatibility/app_json.rs": "321b009eb8afeb61e0c720ec851c468be6808d0655dcf808e1e39a9fcc21e1a9",
+        "src/i18n/locales/en-US.ts": "e5b38940694a3cd43270d29f513d311da0fb4428bf4bb6a0c94a80baf34b57de"
+      },
+      "configurationSha256": {
+        "Cargo.toml": "983a87d95d73995df5f706d5101d0e87f127a34e16cb047f5c877c2e0820273e",
+        "src-tauri/Cargo.toml": "bdbe2d75cfdda50dcab5c3fa2860846ac20b371e0df6efe02c1577aa4ae1c149",
+        "scripts/package-tauri.mjs": "b0adec96ff5dd50c2149bb796dfd597c943d52f6e8f5e5f530fdff121a79c022",
+        "package.json": "349c536c46b0c3d4bd15f2b93d922c666d6cff4727355378c3da6e276953e251",
+        "scripts/build-frontend.mjs": "7838a306de4a5aacde27021dffb34d40b1fcf1ce4b63af1a48912032c705ba10",
+        "scripts/build-cache.mjs": "6136abaeac43c66aa4b2f5f4b24ec5f869624c1b37a3ae3f8cb2b2f4671e3f3d",
+        "Cargo.lock": "c4e6398ef4add40c677aad59629b8486887c0e89cdb30bb1b247d362819d5ffc",
+        "src-tauri/tauri.conf.json": "9bdfd492b3682b63afa046b91f3c437fdbbcd1cff232d0ae9df9b474c35c4197",
+        "vite.config.ts": "0684fdef6e150b190df7c6c280a31950e84054024cdc40085ee73028eb5b805e",
+        "pnpm-lock.yaml": "8ebecbf1b6ae6de671d9b262ebcd8066ab8826a041b25160a17a3868c6fee2fe"
+      },
+      "harnessSha256": "e06272d03dee364aaee563c8ca7feb37baea679c0444efcbaa455e7842b9440c",
+      "artifactSha256": "0c0ea0fb22049ef797e09a4b7c31c420131e4d2eac765d8ddf5c9f30bd6e9e4b",
+      "artifactBytes": 42373680,
+      "verificationStatus": "passed",
+      "verification": {
+        "host": {
+          "exitCode": 1,
+          "stderr": "Expected an absolute AppData path [iteration-host-2]"
+        },
+        "core": {
+          "exitCode": 0,
+          "detail": "Corrupt(\"Source is not a regular file [iteration-core-1]\")"
+        },
+        "frontend": {
+          "dist": [
+            "harness-C_1XhoiR.js"
+          ],
+          "embedded": [
+            {
+              "asset": "f6edf1e2d265ecc8927cb735a4f8cc92db523ae382a6028515c859f8702109e0.js",
+              "bytes": 111643
+            }
+          ]
+        },
+        "fixtureEntries": [
+          "projects.json"
+        ]
+      },
+      "load": {
+        "samples": 58,
+        "externalRustcSamples": 55,
+        "externalRustcMeanCpuPercent": 130.71896551724137,
+        "externalRustcMaxCpuPercent": 581.3,
+        "monitorCoverageFraction": 0.9848861095350495,
+        "monitorErrors": []
+      },
+      "rawLog": ".test-results/app-rust-iteration-20260927/paired-baseline-host-2.log"
+    },
+    {
+      "label": "paired-baseline-core-2",
+      "startedAt": "2026-09-27T10:15:16.949261+00:00",
+      "command": [
+        "pnpm",
+        "package:app"
+      ],
+      "wallSeconds": 133.114680625,
+      "cargoReleaseSeconds": 112.0,
+      "viteSeconds": 0.969,
+      "stagesSeconds": {
+        "tool types": 0.671,
+        "Tilt": 6.217,
+        "OpenSpec": 0.007,
+        "MCP Host": 0.126,
+        "third-party notices": 4.796,
+        "Tauri build": 129.702,
+        "bundle check": 2.476
+      },
+      "variants": {
+        "host": 2,
+        "core": 2,
+        "frontend": 1
+      },
+      "sourceSha256": {
+        "src-tauri/src/storage_maintenance/cli.rs": "9df6a93618d79c49ca3ab5db25416ba24a1aac86c00ffca66ad644c33d53718f",
+        "crates/sdable-core/src/storage_compatibility/app_json.rs": "05d6f5cc02a831d36762c7ced64ba42bbaa2c7ebd598511a66bda2d580556e80",
+        "src/i18n/locales/en-US.ts": "e5b38940694a3cd43270d29f513d311da0fb4428bf4bb6a0c94a80baf34b57de"
+      },
+      "configurationSha256": {
+        "Cargo.toml": "983a87d95d73995df5f706d5101d0e87f127a34e16cb047f5c877c2e0820273e",
+        "src-tauri/Cargo.toml": "bdbe2d75cfdda50dcab5c3fa2860846ac20b371e0df6efe02c1577aa4ae1c149",
+        "scripts/package-tauri.mjs": "b0adec96ff5dd50c2149bb796dfd597c943d52f6e8f5e5f530fdff121a79c022",
+        "package.json": "349c536c46b0c3d4bd15f2b93d922c666d6cff4727355378c3da6e276953e251",
+        "scripts/build-frontend.mjs": "7838a306de4a5aacde27021dffb34d40b1fcf1ce4b63af1a48912032c705ba10",
+        "scripts/build-cache.mjs": "6136abaeac43c66aa4b2f5f4b24ec5f869624c1b37a3ae3f8cb2b2f4671e3f3d",
+        "Cargo.lock": "c4e6398ef4add40c677aad59629b8486887c0e89cdb30bb1b247d362819d5ffc",
+        "src-tauri/tauri.conf.json": "9bdfd492b3682b63afa046b91f3c437fdbbcd1cff232d0ae9df9b474c35c4197",
+        "vite.config.ts": "0684fdef6e150b190df7c6c280a31950e84054024cdc40085ee73028eb5b805e",
+        "pnpm-lock.yaml": "8ebecbf1b6ae6de671d9b262ebcd8066ab8826a041b25160a17a3868c6fee2fe"
+      },
+      "harnessSha256": "e06272d03dee364aaee563c8ca7feb37baea679c0444efcbaa455e7842b9440c",
+      "artifactSha256": "fa25c76a0139f088e92c75273515709bb24eb3f9cc57caa87b8f804707f5341f",
+      "artifactBytes": 42373680,
+      "verificationStatus": "passed",
+      "verification": {
+        "host": {
+          "exitCode": 1,
+          "stderr": "Expected an absolute AppData path [iteration-host-2]"
+        },
+        "core": {
+          "exitCode": 0,
+          "detail": "Corrupt(\"Source is not a regular file [iteration-core-2]\")"
+        },
+        "frontend": {
+          "dist": [
+            "harness-C_1XhoiR.js"
+          ],
+          "embedded": [
+            {
+              "asset": "f6edf1e2d265ecc8927cb735a4f8cc92db523ae382a6028515c859f8702109e0.js",
+              "bytes": 111643
+            }
+          ]
+        },
+        "fixtureEntries": [
+          "projects.json"
+        ]
+      },
+      "load": {
+        "samples": 65,
+        "externalRustcSamples": 0,
+        "externalRustcMeanCpuPercent": 0,
+        "externalRustcMaxCpuPercent": 0,
+        "monitorCoverageFraction": 0.9939174205189211,
+        "monitorErrors": []
+      },
+      "rawLog": ".test-results/app-rust-iteration-20260927/paired-baseline-core-2.log"
+    },
+    {
+      "label": "paired-baseline-frontend-2",
+      "startedAt": "2026-09-27T10:17:30.583213+00:00",
+      "command": [
+        "pnpm",
+        "package:app"
+      ],
+      "wallSeconds": 90.996959667,
+      "cargoReleaseSeconds": 78.0,
+      "viteSeconds": 0.9380000000000001,
+      "stagesSeconds": {
+        "tool types": 0.372,
+        "Tilt": 0.68,
+        "OpenSpec": 0.008,
+        "MCP Host": 0.081,
+        "third-party notices": 2.645,
+        "Tauri build": 87.467,
+        "bundle check": 2.6
+      },
+      "variants": {
+        "host": 2,
+        "core": 2,
+        "frontend": 2
+      },
+      "sourceSha256": {
+        "src-tauri/src/storage_maintenance/cli.rs": "9df6a93618d79c49ca3ab5db25416ba24a1aac86c00ffca66ad644c33d53718f",
+        "crates/sdable-core/src/storage_compatibility/app_json.rs": "05d6f5cc02a831d36762c7ced64ba42bbaa2c7ebd598511a66bda2d580556e80",
+        "src/i18n/locales/en-US.ts": "91bc0a71dc3afcb245a0629ae3eaa611eb8bb96b8cee56eb921b8863dea60892"
+      },
+      "configurationSha256": {
+        "Cargo.toml": "983a87d95d73995df5f706d5101d0e87f127a34e16cb047f5c877c2e0820273e",
+        "src-tauri/Cargo.toml": "bdbe2d75cfdda50dcab5c3fa2860846ac20b371e0df6efe02c1577aa4ae1c149",
+        "scripts/package-tauri.mjs": "b0adec96ff5dd50c2149bb796dfd597c943d52f6e8f5e5f530fdff121a79c022",
+        "package.json": "349c536c46b0c3d4bd15f2b93d922c666d6cff4727355378c3da6e276953e251",
+        "scripts/build-frontend.mjs": "7838a306de4a5aacde27021dffb34d40b1fcf1ce4b63af1a48912032c705ba10",
+        "scripts/build-cache.mjs": "6136abaeac43c66aa4b2f5f4b24ec5f869624c1b37a3ae3f8cb2b2f4671e3f3d",
+        "Cargo.lock": "c4e6398ef4add40c677aad59629b8486887c0e89cdb30bb1b247d362819d5ffc",
+        "src-tauri/tauri.conf.json": "9bdfd492b3682b63afa046b91f3c437fdbbcd1cff232d0ae9df9b474c35c4197",
+        "vite.config.ts": "0684fdef6e150b190df7c6c280a31950e84054024cdc40085ee73028eb5b805e",
+        "pnpm-lock.yaml": "8ebecbf1b6ae6de671d9b262ebcd8066ab8826a041b25160a17a3868c6fee2fe"
+      },
+      "harnessSha256": "e06272d03dee364aaee563c8ca7feb37baea679c0444efcbaa455e7842b9440c",
+      "artifactSha256": "7a79d2706adb29c257537be86375b01c2fcda6916264be471e748a6baa1ea0c7",
+      "artifactBytes": 42373680,
+      "verificationStatus": "passed",
+      "verification": {
+        "host": {
+          "exitCode": 1,
+          "stderr": "Expected an absolute AppData path [iteration-host-2]"
+        },
+        "core": {
+          "exitCode": 0,
+          "detail": "Corrupt(\"Source is not a regular file [iteration-core-2]\")"
+        },
+        "frontend": {
+          "dist": [
+            "harness-8fUwDRIP.js"
+          ],
+          "embedded": [
+            {
+              "asset": "9688da96b2a5116b626fd0a4394a1e82eaa572f99c2f0920f06750379849bf00.js",
+              "bytes": 111647
+            }
+          ]
+        },
+        "fixtureEntries": [
+          "projects.json"
+        ]
+      },
+      "load": {
+        "samples": 45,
+        "externalRustcSamples": 0,
+        "externalRustcMeanCpuPercent": 0,
+        "externalRustcMaxCpuPercent": 0,
+        "monitorCoverageFraction": 1.0000553901253233,
+        "monitorErrors": []
+      },
+      "rawLog": ".test-results/app-rust-iteration-20260927/paired-baseline-frontend-2.log"
+    },
+    {
+      "label": "paired-baseline-host-3",
+      "startedAt": "2026-09-27T10:20:17.826653+00:00",
+      "command": [
+        "pnpm",
+        "package:app"
+      ],
+      "wallSeconds": 104.09175674999999,
+      "cargoReleaseSeconds": 90.0,
+      "viteSeconds": 1.09,
+      "stagesSeconds": {
+        "tool types": 1.054,
+        "Tilt": 0.616,
+        "OpenSpec": 0.007,
+        "MCP Host": 0.1,
+        "third-party notices": 2.956,
+        "Tauri build": 100.834,
+        "bundle check": 2.258
+      },
+      "variants": {
+        "host": 3,
+        "core": 2,
+        "frontend": 2
+      },
+      "sourceSha256": {
+        "src-tauri/src/storage_maintenance/cli.rs": "cad84125305cb3a75ead6d25b5ff30f58726f308a6b240d1b5dbfe5fc0fac52e",
+        "crates/sdable-core/src/storage_compatibility/app_json.rs": "05d6f5cc02a831d36762c7ced64ba42bbaa2c7ebd598511a66bda2d580556e80",
+        "src/i18n/locales/en-US.ts": "91bc0a71dc3afcb245a0629ae3eaa611eb8bb96b8cee56eb921b8863dea60892"
+      },
+      "configurationSha256": {
+        "Cargo.toml": "983a87d95d73995df5f706d5101d0e87f127a34e16cb047f5c877c2e0820273e",
+        "src-tauri/Cargo.toml": "bdbe2d75cfdda50dcab5c3fa2860846ac20b371e0df6efe02c1577aa4ae1c149",
+        "scripts/package-tauri.mjs": "b0adec96ff5dd50c2149bb796dfd597c943d52f6e8f5e5f530fdff121a79c022",
+        "package.json": "349c536c46b0c3d4bd15f2b93d922c666d6cff4727355378c3da6e276953e251",
+        "scripts/build-frontend.mjs": "7838a306de4a5aacde27021dffb34d40b1fcf1ce4b63af1a48912032c705ba10",
+        "scripts/build-cache.mjs": "6136abaeac43c66aa4b2f5f4b24ec5f869624c1b37a3ae3f8cb2b2f4671e3f3d",
+        "Cargo.lock": "c4e6398ef4add40c677aad59629b8486887c0e89cdb30bb1b247d362819d5ffc",
+        "src-tauri/tauri.conf.json": "9bdfd492b3682b63afa046b91f3c437fdbbcd1cff232d0ae9df9b474c35c4197",
+        "vite.config.ts": "0684fdef6e150b190df7c6c280a31950e84054024cdc40085ee73028eb5b805e",
+        "pnpm-lock.yaml": "8ebecbf1b6ae6de671d9b262ebcd8066ab8826a041b25160a17a3868c6fee2fe"
+      },
+      "harnessSha256": "e06272d03dee364aaee563c8ca7feb37baea679c0444efcbaa455e7842b9440c",
+      "artifactSha256": "ce5014b3213ffa46e23ea1b3b006fb4490f9b542fe7472fd23b2c969acac21f6",
+      "artifactBytes": 42373680,
+      "verificationStatus": "passed",
+      "verification": {
+        "host": {
+          "exitCode": 1,
+          "stderr": "Expected an absolute AppData path [iteration-host-3]"
+        },
+        "core": {
+          "exitCode": 0,
+          "detail": "Corrupt(\"Source is not a regular file [iteration-core-2]\")"
+        },
+        "frontend": {
+          "dist": [
+            "harness-8fUwDRIP.js"
+          ],
+          "embedded": [
+            {
+              "asset": "9688da96b2a5116b626fd0a4394a1e82eaa572f99c2f0920f06750379849bf00.js",
+              "bytes": 111647
+            }
+          ]
+        },
+        "fixtureEntries": [
+          "projects.json"
+        ]
+      },
+      "load": {
+        "samples": 51,
+        "externalRustcSamples": 17,
+        "externalRustcMeanCpuPercent": 33.3078431372549,
+        "externalRustcMaxCpuPercent": 245.2,
+        "monitorCoverageFraction": 0.9929508659195534,
+        "monitorErrors": []
+      },
+      "rawLog": ".test-results/app-rust-iteration-20260927/paired-baseline-host-3.log"
+    },
+    {
+      "label": "rlib-only-warmup",
+      "startedAt": "2026-09-27T10:24:21.393544+00:00",
+      "command": [
+        "pnpm",
+        "package:app"
+      ],
+      "wallSeconds": 126.217079625,
+      "cargoReleaseSeconds": 112.0,
+      "viteSeconds": 1.13,
+      "stagesSeconds": {
+        "tool types": 0.456,
+        "Tilt": 0.66,
+        "OpenSpec": 0.008,
+        "MCP Host": 0.122,
+        "third-party notices": 2.926,
+        "Tauri build": 122.9,
+        "bundle check": 2.209
+      },
+      "variants": {
+        "host": 2,
+        "core": 2,
+        "frontend": 2
+      },
+      "sourceSha256": {
+        "src-tauri/src/storage_maintenance/cli.rs": "9df6a93618d79c49ca3ab5db25416ba24a1aac86c00ffca66ad644c33d53718f",
+        "crates/sdable-core/src/storage_compatibility/app_json.rs": "05d6f5cc02a831d36762c7ced64ba42bbaa2c7ebd598511a66bda2d580556e80",
+        "src/i18n/locales/en-US.ts": "91bc0a71dc3afcb245a0629ae3eaa611eb8bb96b8cee56eb921b8863dea60892"
+      },
+      "configurationSha256": {
+        "Cargo.toml": "983a87d95d73995df5f706d5101d0e87f127a34e16cb047f5c877c2e0820273e",
+        "src-tauri/Cargo.toml": "9d54c3fd4e7a52f55742ad2287c40cd85e171c5430419230824b07d4ec9d5f27",
+        "scripts/package-tauri.mjs": "b0adec96ff5dd50c2149bb796dfd597c943d52f6e8f5e5f530fdff121a79c022",
+        "package.json": "349c536c46b0c3d4bd15f2b93d922c666d6cff4727355378c3da6e276953e251",
+        "scripts/build-frontend.mjs": "7838a306de4a5aacde27021dffb34d40b1fcf1ce4b63af1a48912032c705ba10",
+        "scripts/build-cache.mjs": "6136abaeac43c66aa4b2f5f4b24ec5f869624c1b37a3ae3f8cb2b2f4671e3f3d",
+        "Cargo.lock": "c4e6398ef4add40c677aad59629b8486887c0e89cdb30bb1b247d362819d5ffc",
+        "src-tauri/tauri.conf.json": "9bdfd492b3682b63afa046b91f3c437fdbbcd1cff232d0ae9df9b474c35c4197",
+        "vite.config.ts": "0684fdef6e150b190df7c6c280a31950e84054024cdc40085ee73028eb5b805e",
+        "pnpm-lock.yaml": "8ebecbf1b6ae6de671d9b262ebcd8066ab8826a041b25160a17a3868c6fee2fe"
+      },
+      "harnessSha256": "e06272d03dee364aaee563c8ca7feb37baea679c0444efcbaa455e7842b9440c",
+      "artifactSha256": "fa5464ccbc182cae10bfea2e4332238bb3eaee1f947818e381e171968db76080",
+      "artifactBytes": 42373888,
+      "verificationStatus": "passed",
+      "verification": {
+        "host": {
+          "exitCode": 1,
+          "stderr": "Expected an absolute AppData path [iteration-host-2]"
+        },
+        "core": {
+          "exitCode": 0,
+          "detail": "Corrupt(\"Source is not a regular file [iteration-core-2]\")"
+        },
+        "frontend": {
+          "dist": [
+            "harness-8fUwDRIP.js"
+          ],
+          "embedded": [
+            {
+              "asset": "9688da96b2a5116b626fd0a4394a1e82eaa572f99c2f0920f06750379849bf00.js",
+              "bytes": 111647
+            }
+          ]
+        },
+        "fixtureEntries": [
+          "projects.json"
+        ]
+      },
+      "load": {
+        "samples": 61,
+        "externalRustcSamples": 57,
+        "externalRustcMeanCpuPercent": 128.12622950819673,
+        "externalRustcMaxCpuPercent": 555.2,
+        "monitorCoverageFraction": 0.9997616834022038,
+        "monitorErrors": []
+      },
+      "rawLog": ".test-results/app-rust-iteration-20260927/rlib-only-warmup.log"
+    },
+    {
+      "label": "rlib-only-host-3",
+      "startedAt": "2026-09-27T10:26:28.280073+00:00",
+      "command": [
+        "pnpm",
+        "package:app"
+      ],
+      "wallSeconds": 94.884290208,
+      "cargoReleaseSeconds": 81.0,
+      "viteSeconds": 1.05,
+      "stagesSeconds": {
+        "tool types": 0.588,
+        "Tilt": 0.932,
+        "OpenSpec": 0.008,
+        "MCP Host": 0.087,
+        "third-party notices": 2.763,
+        "Tauri build": 91.364,
+        "bundle check": 2.547
+      },
+      "variants": {
+        "host": 3,
+        "core": 2,
+        "frontend": 2
+      },
+      "sourceSha256": {
+        "src-tauri/src/storage_maintenance/cli.rs": "cad84125305cb3a75ead6d25b5ff30f58726f308a6b240d1b5dbfe5fc0fac52e",
+        "crates/sdable-core/src/storage_compatibility/app_json.rs": "05d6f5cc02a831d36762c7ced64ba42bbaa2c7ebd598511a66bda2d580556e80",
+        "src/i18n/locales/en-US.ts": "91bc0a71dc3afcb245a0629ae3eaa611eb8bb96b8cee56eb921b8863dea60892"
+      },
+      "configurationSha256": {
+        "Cargo.toml": "983a87d95d73995df5f706d5101d0e87f127a34e16cb047f5c877c2e0820273e",
+        "src-tauri/Cargo.toml": "9d54c3fd4e7a52f55742ad2287c40cd85e171c5430419230824b07d4ec9d5f27",
+        "scripts/package-tauri.mjs": "b0adec96ff5dd50c2149bb796dfd597c943d52f6e8f5e5f530fdff121a79c022",
+        "package.json": "349c536c46b0c3d4bd15f2b93d922c666d6cff4727355378c3da6e276953e251",
+        "scripts/build-frontend.mjs": "7838a306de4a5aacde27021dffb34d40b1fcf1ce4b63af1a48912032c705ba10",
+        "scripts/build-cache.mjs": "6136abaeac43c66aa4b2f5f4b24ec5f869624c1b37a3ae3f8cb2b2f4671e3f3d",
+        "Cargo.lock": "c4e6398ef4add40c677aad59629b8486887c0e89cdb30bb1b247d362819d5ffc",
+        "src-tauri/tauri.conf.json": "9bdfd492b3682b63afa046b91f3c437fdbbcd1cff232d0ae9df9b474c35c4197",
+        "vite.config.ts": "0684fdef6e150b190df7c6c280a31950e84054024cdc40085ee73028eb5b805e",
+        "pnpm-lock.yaml": "8ebecbf1b6ae6de671d9b262ebcd8066ab8826a041b25160a17a3868c6fee2fe"
+      },
+      "harnessSha256": "e06272d03dee364aaee563c8ca7feb37baea679c0444efcbaa455e7842b9440c",
+      "artifactSha256": "8567d09adcfaa73380318ca3fcd6015574f9b71d231f24953d9ea0b49eea415e",
+      "artifactBytes": 42373888,
+      "verificationStatus": "passed",
+      "verification": {
+        "host": {
+          "exitCode": 1,
+          "stderr": "Expected an absolute AppData path [iteration-host-3]"
+        },
+        "core": {
+          "exitCode": 0,
+          "detail": "Corrupt(\"Source is not a regular file [iteration-core-2]\")"
+        },
+        "frontend": {
+          "dist": [
+            "harness-8fUwDRIP.js"
+          ],
+          "embedded": [
+            {
+              "asset": "9688da96b2a5116b626fd0a4394a1e82eaa572f99c2f0920f06750379849bf00.js",
+              "bytes": 111647
+            }
+          ]
+        },
+        "fixtureEntries": [
+          "projects.json"
+        ]
+      },
+      "load": {
+        "samples": 46,
+        "externalRustcSamples": 4,
+        "externalRustcMeanCpuPercent": 8.245652173913044,
+        "externalRustcMaxCpuPercent": 156.0,
+        "monitorCoverageFraction": 0.9813742590672719,
+        "monitorErrors": []
+      },
+      "rawLog": ".test-results/app-rust-iteration-20260927/rlib-only-host-3.log"
+    },
+    {
+      "label": "incremental-warmup",
+      "startedAt": "2026-09-27T10:29:21.142909+00:00",
+      "command": [
+        "pnpm",
+        "package:app"
+      ],
+      "wallSeconds": 180.640144708,
+      "cargoReleaseSeconds": 163.0,
+      "viteSeconds": 0.971,
+      "stagesSeconds": {
+        "tool types": 0.716,
+        "Tilt": 5.469,
+        "OpenSpec": 0.007,
+        "MCP Host": 0.083,
+        "third-party notices": 2.546,
+        "Tauri build": 177.437,
+        "bundle check": 2.277
+      },
+      "variants": {
+        "host": 1,
+        "core": 1,
+        "frontend": 1
+      },
+      "sourceSha256": {
+        "src-tauri/src/storage_maintenance/cli.rs": "adced3b1a507824de602b476e2a5b3527ed00aecff98de69f8f678ed4d37f708",
+        "crates/sdable-core/src/storage_compatibility/app_json.rs": "321b009eb8afeb61e0c720ec851c468be6808d0655dcf808e1e39a9fcc21e1a9",
+        "src/i18n/locales/en-US.ts": "e5b38940694a3cd43270d29f513d311da0fb4428bf4bb6a0c94a80baf34b57de"
+      },
+      "configurationSha256": {
+        "Cargo.toml": "983a87d95d73995df5f706d5101d0e87f127a34e16cb047f5c877c2e0820273e",
+        "src-tauri/Cargo.toml": "9d54c3fd4e7a52f55742ad2287c40cd85e171c5430419230824b07d4ec9d5f27",
+        "scripts/package-tauri.mjs": "7f72b80394c4ecd543c601b1927120522b28e82e0f164ebf4fc6c64b2f4906dc",
+        "package.json": "349c536c46b0c3d4bd15f2b93d922c666d6cff4727355378c3da6e276953e251",
+        "scripts/build-frontend.mjs": "7838a306de4a5aacde27021dffb34d40b1fcf1ce4b63af1a48912032c705ba10",
+        "scripts/build-cache.mjs": "6136abaeac43c66aa4b2f5f4b24ec5f869624c1b37a3ae3f8cb2b2f4671e3f3d",
+        "Cargo.lock": "c4e6398ef4add40c677aad59629b8486887c0e89cdb30bb1b247d362819d5ffc",
+        "src-tauri/tauri.conf.json": "9bdfd492b3682b63afa046b91f3c437fdbbcd1cff232d0ae9df9b474c35c4197",
+        "vite.config.ts": "0684fdef6e150b190df7c6c280a31950e84054024cdc40085ee73028eb5b805e",
+        "pnpm-lock.yaml": "8ebecbf1b6ae6de671d9b262ebcd8066ab8826a041b25160a17a3868c6fee2fe"
+      },
+      "harnessSha256": "e06272d03dee364aaee563c8ca7feb37baea679c0444efcbaa455e7842b9440c",
+      "artifactSha256": "420aaba6c044ef2b9ae94fefb37a97376a93a9e28d1d3786c0c9890622749971",
+      "artifactBytes": 42062640,
+      "verificationStatus": "passed",
+      "verification": {
+        "host": {
+          "exitCode": 1,
+          "stderr": "Expected an absolute AppData path [iteration-host-1]"
+        },
+        "core": {
+          "exitCode": 0,
+          "detail": "Corrupt(\"Source is not a regular file [iteration-core-1]\")"
+        },
+        "frontend": {
+          "dist": [
+            "harness-C_1XhoiR.js"
+          ],
+          "embedded": [
+            {
+              "asset": "f6edf1e2d265ecc8927cb735a4f8cc92db523ae382a6028515c859f8702109e0.js",
+              "bytes": 111643
+            },
+            {
+              "asset": "f6edf1e2d265ecc8927cb735a4f8cc92db523ae382a6028515c859f8702109e0.js",
+              "bytes": 111643
+            }
+          ]
+        },
+        "fixtureEntries": [
+          "projects.json"
+        ]
+      },
+      "load": {
+        "samples": 87,
+        "externalRustcSamples": 15,
+        "externalRustcMeanCpuPercent": 14.963218390804597,
+        "externalRustcMaxCpuPercent": 352.6,
+        "monitorCoverageFraction": 0.9889662139541469,
+        "monitorErrors": []
+      },
+      "rawLog": ".test-results/app-rust-iteration-20260927/incremental-warmup.log"
+    },
+    {
+      "label": "incremental-host-2",
+      "startedAt": "2026-09-27T10:32:22.480609+00:00",
+      "command": [
+        "pnpm",
+        "package:app"
+      ],
+      "wallSeconds": 52.500996792,
+      "cargoReleaseSeconds": 39.27,
+      "viteSeconds": 0.998,
+      "stagesSeconds": {
+        "tool types": 0.303,
+        "Tilt": 0.631,
+        "OpenSpec": 0.008,
+        "MCP Host": 0.118,
+        "third-party notices": 3.082,
+        "Tauri build": 48.781,
+        "bundle check": 2.631
+      },
+      "variants": {
+        "host": 2,
+        "core": 1,
+        "frontend": 1
+      },
+      "sourceSha256": {
+        "src-tauri/src/storage_maintenance/cli.rs": "9df6a93618d79c49ca3ab5db25416ba24a1aac86c00ffca66ad644c33d53718f",
+        "crates/sdable-core/src/storage_compatibility/app_json.rs": "321b009eb8afeb61e0c720ec851c468be6808d0655dcf808e1e39a9fcc21e1a9",
+        "src/i18n/locales/en-US.ts": "e5b38940694a3cd43270d29f513d311da0fb4428bf4bb6a0c94a80baf34b57de"
+      },
+      "configurationSha256": {
+        "Cargo.toml": "983a87d95d73995df5f706d5101d0e87f127a34e16cb047f5c877c2e0820273e",
+        "src-tauri/Cargo.toml": "9d54c3fd4e7a52f55742ad2287c40cd85e171c5430419230824b07d4ec9d5f27",
+        "scripts/package-tauri.mjs": "7f72b80394c4ecd543c601b1927120522b28e82e0f164ebf4fc6c64b2f4906dc",
+        "package.json": "349c536c46b0c3d4bd15f2b93d922c666d6cff4727355378c3da6e276953e251",
+        "scripts/build-frontend.mjs": "7838a306de4a5aacde27021dffb34d40b1fcf1ce4b63af1a48912032c705ba10",
+        "scripts/build-cache.mjs": "6136abaeac43c66aa4b2f5f4b24ec5f869624c1b37a3ae3f8cb2b2f4671e3f3d",
+        "Cargo.lock": "c4e6398ef4add40c677aad59629b8486887c0e89cdb30bb1b247d362819d5ffc",
+        "src-tauri/tauri.conf.json": "9bdfd492b3682b63afa046b91f3c437fdbbcd1cff232d0ae9df9b474c35c4197",
+        "vite.config.ts": "0684fdef6e150b190df7c6c280a31950e84054024cdc40085ee73028eb5b805e",
+        "pnpm-lock.yaml": "8ebecbf1b6ae6de671d9b262ebcd8066ab8826a041b25160a17a3868c6fee2fe"
+      },
+      "harnessSha256": "e06272d03dee364aaee563c8ca7feb37baea679c0444efcbaa455e7842b9440c",
+      "artifactSha256": "c075debaa4f48c9b0ce1044d62c0e2a836abe84dfcbf0f81b93a3593f2b60143",
+      "artifactBytes": 42062640,
+      "verificationStatus": "passed",
+      "verification": {
+        "host": {
+          "exitCode": 1,
+          "stderr": "Expected an absolute AppData path [iteration-host-2]"
+        },
+        "core": {
+          "exitCode": 0,
+          "detail": "Corrupt(\"Source is not a regular file [iteration-core-1]\")"
+        },
+        "frontend": {
+          "dist": [
+            "harness-C_1XhoiR.js"
+          ],
+          "embedded": [
+            {
+              "asset": "f6edf1e2d265ecc8927cb735a4f8cc92db523ae382a6028515c859f8702109e0.js",
+              "bytes": 111643
+            },
+            {
+              "asset": "f6edf1e2d265ecc8927cb735a4f8cc92db523ae382a6028515c859f8702109e0.js",
+              "bytes": 111643
+            }
+          ]
+        },
+        "fixtureEntries": [
+          "projects.json"
+        ]
+      },
+      "load": {
+        "samples": 26,
+        "externalRustcSamples": 17,
+        "externalRustcMeanCpuPercent": 80.11538461538461,
+        "externalRustcMaxCpuPercent": 475.0,
+        "monitorCoverageFraction": 0.9859241378801287,
+        "monitorErrors": []
+      },
+      "rawLog": ".test-results/app-rust-iteration-20260927/incremental-host-2.log"
+    },
+    {
+      "label": "incremental-core-2",
+      "startedAt": "2026-09-27T10:33:15.568856+00:00",
+      "command": [
+        "pnpm",
+        "package:app"
+      ],
+      "wallSeconds": 37.679756499999996,
+      "cargoReleaseSeconds": 20.07,
+      "viteSeconds": 1.02,
+      "stagesSeconds": {
+        "tool types": 0.328,
+        "Tilt": 5.591,
+        "OpenSpec": 0.007,
+        "MCP Host": 0.097,
+        "third-party notices": 2.829,
+        "Tauri build": 34.495,
+        "bundle check": 2.179
+      },
+      "variants": {
+        "host": 2,
+        "core": 2,
+        "frontend": 1
+      },
+      "sourceSha256": {
+        "src-tauri/src/storage_maintenance/cli.rs": "9df6a93618d79c49ca3ab5db25416ba24a1aac86c00ffca66ad644c33d53718f",
+        "crates/sdable-core/src/storage_compatibility/app_json.rs": "05d6f5cc02a831d36762c7ced64ba42bbaa2c7ebd598511a66bda2d580556e80",
+        "src/i18n/locales/en-US.ts": "e5b38940694a3cd43270d29f513d311da0fb4428bf4bb6a0c94a80baf34b57de"
+      },
+      "configurationSha256": {
+        "Cargo.toml": "983a87d95d73995df5f706d5101d0e87f127a34e16cb047f5c877c2e0820273e",
+        "src-tauri/Cargo.toml": "9d54c3fd4e7a52f55742ad2287c40cd85e171c5430419230824b07d4ec9d5f27",
+        "scripts/package-tauri.mjs": "7f72b80394c4ecd543c601b1927120522b28e82e0f164ebf4fc6c64b2f4906dc",
+        "package.json": "349c536c46b0c3d4bd15f2b93d922c666d6cff4727355378c3da6e276953e251",
+        "scripts/build-frontend.mjs": "7838a306de4a5aacde27021dffb34d40b1fcf1ce4b63af1a48912032c705ba10",
+        "scripts/build-cache.mjs": "6136abaeac43c66aa4b2f5f4b24ec5f869624c1b37a3ae3f8cb2b2f4671e3f3d",
+        "Cargo.lock": "c4e6398ef4add40c677aad59629b8486887c0e89cdb30bb1b247d362819d5ffc",
+        "src-tauri/tauri.conf.json": "9bdfd492b3682b63afa046b91f3c437fdbbcd1cff232d0ae9df9b474c35c4197",
+        "vite.config.ts": "0684fdef6e150b190df7c6c280a31950e84054024cdc40085ee73028eb5b805e",
+        "pnpm-lock.yaml": "8ebecbf1b6ae6de671d9b262ebcd8066ab8826a041b25160a17a3868c6fee2fe"
+      },
+      "harnessSha256": "e06272d03dee364aaee563c8ca7feb37baea679c0444efcbaa455e7842b9440c",
+      "artifactSha256": "9d758c2a95abf26ed5691421b8a5d3d70600995a55130249afc93adee2e67f2e",
+      "artifactBytes": 42062640,
+      "verificationStatus": "passed",
+      "verification": {
+        "host": {
+          "exitCode": 1,
+          "stderr": "Expected an absolute AppData path [iteration-host-2]"
+        },
+        "core": {
+          "exitCode": 0,
+          "detail": "Corrupt(\"Source is not a regular file [iteration-core-2]\")"
+        },
+        "frontend": {
+          "dist": [
+            "harness-C_1XhoiR.js"
+          ],
+          "embedded": [
+            {
+              "asset": "f6edf1e2d265ecc8927cb735a4f8cc92db523ae382a6028515c859f8702109e0.js",
+              "bytes": 111643
+            },
+            {
+              "asset": "f6edf1e2d265ecc8927cb735a4f8cc92db523ae382a6028515c859f8702109e0.js",
+              "bytes": 111643
+            }
+          ]
+        },
+        "fixtureEntries": [
+          "projects.json"
+        ]
+      },
+      "load": {
+        "samples": 19,
+        "externalRustcSamples": 2,
+        "externalRustcMeanCpuPercent": 11.610526315789475,
+        "externalRustcMaxCpuPercent": 122.9,
+        "monitorCoverageFraction": 0.9884352623138635,
+        "monitorErrors": []
+      },
+      "rawLog": ".test-results/app-rust-iteration-20260927/incremental-core-2.log"
+    },
+    {
+      "label": "incremental-frontend-2",
+      "startedAt": "2026-09-27T10:33:53.779424+00:00",
+      "command": [
+        "pnpm",
+        "package:app"
+      ],
+      "wallSeconds": 56.88773420800001,
+      "cargoReleaseSeconds": 43.92,
+      "viteSeconds": 1.04,
+      "stagesSeconds": {
+        "tool types": 0.305,
+        "Tilt": 0.685,
+        "OpenSpec": 0.008,
+        "MCP Host": 0.086,
+        "third-party notices": 2.653,
+        "Tauri build": 53.381,
+        "bundle check": 2.534
+      },
+      "variants": {
+        "host": 2,
+        "core": 2,
+        "frontend": 2
+      },
+      "sourceSha256": {
+        "src-tauri/src/storage_maintenance/cli.rs": "9df6a93618d79c49ca3ab5db25416ba24a1aac86c00ffca66ad644c33d53718f",
+        "crates/sdable-core/src/storage_compatibility/app_json.rs": "05d6f5cc02a831d36762c7ced64ba42bbaa2c7ebd598511a66bda2d580556e80",
+        "src/i18n/locales/en-US.ts": "91bc0a71dc3afcb245a0629ae3eaa611eb8bb96b8cee56eb921b8863dea60892"
+      },
+      "configurationSha256": {
+        "Cargo.toml": "983a87d95d73995df5f706d5101d0e87f127a34e16cb047f5c877c2e0820273e",
+        "src-tauri/Cargo.toml": "9d54c3fd4e7a52f55742ad2287c40cd85e171c5430419230824b07d4ec9d5f27",
+        "scripts/package-tauri.mjs": "7f72b80394c4ecd543c601b1927120522b28e82e0f164ebf4fc6c64b2f4906dc",
+        "package.json": "349c536c46b0c3d4bd15f2b93d922c666d6cff4727355378c3da6e276953e251",
+        "scripts/build-frontend.mjs": "7838a306de4a5aacde27021dffb34d40b1fcf1ce4b63af1a48912032c705ba10",
+        "scripts/build-cache.mjs": "6136abaeac43c66aa4b2f5f4b24ec5f869624c1b37a3ae3f8cb2b2f4671e3f3d",
+        "Cargo.lock": "c4e6398ef4add40c677aad59629b8486887c0e89cdb30bb1b247d362819d5ffc",
+        "src-tauri/tauri.conf.json": "9bdfd492b3682b63afa046b91f3c437fdbbcd1cff232d0ae9df9b474c35c4197",
+        "vite.config.ts": "0684fdef6e150b190df7c6c280a31950e84054024cdc40085ee73028eb5b805e",
+        "pnpm-lock.yaml": "8ebecbf1b6ae6de671d9b262ebcd8066ab8826a041b25160a17a3868c6fee2fe"
+      },
+      "harnessSha256": "e06272d03dee364aaee563c8ca7feb37baea679c0444efcbaa455e7842b9440c",
+      "artifactSha256": "62d0c220e115795f1526a166f0f327e7074ddac50194b9f4d7b10f34ead87a8b",
+      "artifactBytes": 42062640,
+      "verificationStatus": "passed",
+      "verification": {
+        "host": {
+          "exitCode": 1,
+          "stderr": "Expected an absolute AppData path [iteration-host-2]"
+        },
+        "core": {
+          "exitCode": 0,
+          "detail": "Corrupt(\"Source is not a regular file [iteration-core-2]\")"
+        },
+        "frontend": {
+          "dist": [
+            "harness-8fUwDRIP.js"
+          ],
+          "embedded": [
+            {
+              "asset": "9688da96b2a5116b626fd0a4394a1e82eaa572f99c2f0920f06750379849bf00.js",
+              "bytes": 111647
+            },
+            {
+              "asset": "9688da96b2a5116b626fd0a4394a1e82eaa572f99c2f0920f06750379849bf00.js",
+              "bytes": 111647
+            }
+          ]
+        },
+        "fixtureEntries": [
+          "projects.json"
+        ]
+      },
+      "load": {
+        "samples": 28,
+        "externalRustcSamples": 0,
+        "externalRustcMeanCpuPercent": 0,
+        "externalRustcMaxCpuPercent": 0,
+        "monitorCoverageFraction": 0.9808441270658524,
+        "monitorErrors": []
+      },
+      "rawLog": ".test-results/app-rust-iteration-20260927/incremental-frontend-2.log"
+    },
+    {
+      "label": "incremental-host-3",
+      "startedAt": "2026-09-27T10:34:51.224749+00:00",
+      "command": [
+        "pnpm",
+        "package:app"
+      ],
+      "wallSeconds": 52.186169750000005,
+      "cargoReleaseSeconds": 40.13,
+      "viteSeconds": 0.976,
+      "stagesSeconds": {
+        "tool types": 0.395,
+        "Tilt": 0.709,
+        "OpenSpec": 0.007,
+        "MCP Host": 0.092,
+        "third-party notices": 2.709,
+        "Tauri build": 49.078,
+        "bundle check": 2.167
+      },
+      "variants": {
+        "host": 3,
+        "core": 2,
+        "frontend": 2
+      },
+      "sourceSha256": {
+        "src-tauri/src/storage_maintenance/cli.rs": "cad84125305cb3a75ead6d25b5ff30f58726f308a6b240d1b5dbfe5fc0fac52e",
+        "crates/sdable-core/src/storage_compatibility/app_json.rs": "05d6f5cc02a831d36762c7ced64ba42bbaa2c7ebd598511a66bda2d580556e80",
+        "src/i18n/locales/en-US.ts": "91bc0a71dc3afcb245a0629ae3eaa611eb8bb96b8cee56eb921b8863dea60892"
+      },
+      "configurationSha256": {
+        "Cargo.toml": "983a87d95d73995df5f706d5101d0e87f127a34e16cb047f5c877c2e0820273e",
+        "src-tauri/Cargo.toml": "9d54c3fd4e7a52f55742ad2287c40cd85e171c5430419230824b07d4ec9d5f27",
+        "scripts/package-tauri.mjs": "7f72b80394c4ecd543c601b1927120522b28e82e0f164ebf4fc6c64b2f4906dc",
+        "package.json": "349c536c46b0c3d4bd15f2b93d922c666d6cff4727355378c3da6e276953e251",
+        "scripts/build-frontend.mjs": "7838a306de4a5aacde27021dffb34d40b1fcf1ce4b63af1a48912032c705ba10",
+        "scripts/build-cache.mjs": "6136abaeac43c66aa4b2f5f4b24ec5f869624c1b37a3ae3f8cb2b2f4671e3f3d",
+        "Cargo.lock": "c4e6398ef4add40c677aad59629b8486887c0e89cdb30bb1b247d362819d5ffc",
+        "src-tauri/tauri.conf.json": "9bdfd492b3682b63afa046b91f3c437fdbbcd1cff232d0ae9df9b474c35c4197",
+        "vite.config.ts": "0684fdef6e150b190df7c6c280a31950e84054024cdc40085ee73028eb5b805e",
+        "pnpm-lock.yaml": "8ebecbf1b6ae6de671d9b262ebcd8066ab8826a041b25160a17a3868c6fee2fe"
+      },
+      "harnessSha256": "e06272d03dee364aaee563c8ca7feb37baea679c0444efcbaa455e7842b9440c",
+      "artifactSha256": "e37c7badbc9477b00b912d65307c21888ef587f254a600d0d44e67692394bdbb",
+      "artifactBytes": 42062640,
+      "verificationStatus": "passed",
+      "verification": {
+        "host": {
+          "exitCode": 1,
+          "stderr": "Expected an absolute AppData path [iteration-host-3]"
+        },
+        "core": {
+          "exitCode": 0,
+          "detail": "Corrupt(\"Source is not a regular file [iteration-core-2]\")"
+        },
+        "frontend": {
+          "dist": [
+            "harness-8fUwDRIP.js"
+          ],
+          "embedded": [
+            {
+              "asset": "9688da96b2a5116b626fd0a4394a1e82eaa572f99c2f0920f06750379849bf00.js",
+              "bytes": 111647
+            },
+            {
+              "asset": "9688da96b2a5116b626fd0a4394a1e82eaa572f99c2f0920f06750379849bf00.js",
+              "bytes": 111647
+            }
+          ]
+        },
+        "fixtureEntries": [
+          "projects.json"
+        ]
+      },
+      "load": {
+        "samples": 26,
+        "externalRustcSamples": 11,
+        "externalRustcMeanCpuPercent": 36.003846153846155,
+        "externalRustcMaxCpuPercent": 113.4,
+        "monitorCoverageFraction": 0.9919678000510853,
+        "monitorErrors": []
+      },
+      "rawLog": ".test-results/app-rust-iteration-20260927/incremental-host-3.log"
+    }
+  ],
+  "observedCompilerOptions": [
+    {
+      "crate": "sdable_core",
+      "arguments": [
+        "lib",
+        "opt-level=3",
+        "codegen-units=16",
+        "incremental=target/release/incremental"
+      ]
+    },
+    {
+      "crate": "sdable_desktop_lib",
+      "arguments": [
+        "rlib",
+        "opt-level=3",
+        "codegen-units=16",
+        "incremental=target/release/incremental"
+      ]
+    }
+  ],
+  "warmupCargoTimingUnits": [
+    {
+      "i": 364,
+      "name": "sdable-desktop",
+      "version": "0.1.0",
+      "mode": "todo",
+      "target": " build-script",
+      "features": [],
+      "start": 32.04,
+      "duration": 1.2,
+      "unblocked_units": [
+        365
+      ],
+      "unblocked_rmeta_units": [],
+      "sections": null
+    },
+    {
+      "i": 365,
+      "name": "sdable-desktop",
+      "version": "0.1.0",
+      "mode": "run-custom-build",
+      "target": " build-script (run)",
+      "features": [],
+      "start": 33.86,
+      "duration": 4.67,
+      "unblocked_units": [],
+      "unblocked_rmeta_units": [],
+      "sections": null
+    },
+    {
+      "i": 361,
+      "name": "sdable-core",
+      "version": "0.1.0",
+      "mode": "todo",
+      "target": "",
+      "features": [],
+      "start": 35.07,
+      "duration": 48.35,
+      "unblocked_units": [],
+      "unblocked_rmeta_units": [],
+      "sections": [
+        [
+          "frontend",
+          {
+            "start": 0.0,
+            "end": 21.54
+          }
+        ],
+        [
+          "codegen",
+          {
+            "start": 21.54,
+            "end": 48.35
+          }
+        ]
+      ]
+    },
+    {
+      "i": 362,
+      "name": "sdable-desktop",
+      "version": "0.1.0",
+      "mode": "todo",
+      "target": "",
+      "features": [],
+      "start": 73.34,
+      "duration": 88.83,
+      "unblocked_units": [
+        363
+      ],
+      "unblocked_rmeta_units": [],
+      "sections": [
+        [
+          "frontend",
+          {
+            "start": 0.0,
+            "end": 29.16
+          }
+        ],
+        [
+          "codegen",
+          {
+            "start": 29.16,
+            "end": 88.83
+          }
+        ]
+      ]
+    },
+    {
+      "i": 363,
+      "name": "sdable-desktop",
+      "version": "0.1.0",
+      "mode": "todo",
+      "target": " sdable-desktop \"bin\"",
+      "features": [],
+      "start": 162.18,
+      "duration": 1.03,
+      "unblocked_units": [],
+      "unblocked_rmeta_units": [],
+      "sections": null
+    }
+  ],
+  "observedReleaseIncrementalCacheSize": "approximately 1.3 GiB after measurements; not total target size",
+  "validation": {
+    "implementationChecks": [
+      {
+        "label": "catalog",
+        "command": [
+          "pnpm",
+          "check",
+          "--",
+          "catalog"
+        ],
+        "startedAt": "2026-09-27T10:47:19.838356+00:00",
+        "exitCode": 0,
+        "wallSeconds": 15.133053791,
+        "rawLog": ".test-results/app-rust-iteration-20260927/check-catalog.log",
+        "passedTests": 45,
+        "rawLogSha256": "4d7cf093541b18b2927a6b4338db72f61a37ebc200b668c17832716fb4ebe145"
+      },
+      {
+        "label": "release-framework",
+        "command": [
+          "pnpm",
+          "check",
+          "--",
+          "release-framework"
+        ],
+        "startedAt": "2026-09-27T10:47:34.972081+00:00",
+        "exitCode": 0,
+        "wallSeconds": 4.288889541999998,
+        "rawLog": ".test-results/app-rust-iteration-20260927/check-release-framework.log",
+        "passedTests": 26,
+        "rawLogSha256": "8a15fd3b4f648541ad4ad57eb5c0a1898128a27023b56b9957088a1fea0a8c5c"
+      },
+      {
+        "label": "source-size",
+        "command": [
+          "pnpm",
+          "check",
+          "--",
+          "source-size"
+        ],
+        "startedAt": "2026-09-27T10:47:39.261766+00:00",
+        "exitCode": 0,
+        "wallSeconds": 3.0849083750000013,
+        "rawLog": ".test-results/app-rust-iteration-20260927/check-source-size.log",
+        "passedTests": 4,
+        "rawLogSha256": "cbcf7944fef543a6903b77f2ff3343edbc767356d98b11c98ff9b86052ba1809"
+      },
+      {
+        "label": "rust-storage-maintenance",
+        "command": [
+          "cargo",
+          "test",
+          "--manifest-path",
+          "src-tauri/Cargo.toml",
+          "--lib",
+          "storage_maintenance::tests",
+          "--no-default-features",
+          "--locked",
+          "--offline"
+        ],
+        "startedAt": "2026-09-27T10:47:42.347356+00:00",
+        "exitCode": 0,
+        "wallSeconds": 76.937806333,
+        "rawLog": ".test-results/app-rust-iteration-20260927/check-rust-storage-maintenance.log",
+        "passedTests": 6,
+        "rawLogSha256": "295e313c2d878a21260aef19567165a5d5b3d8a69ffc87046f15f701c268f4d6"
+      }
+    ],
+    "governanceChecks": [
+      {
+        "command": [
+          "node",
+          "target/release/bundle/macos/SDable.app/Contents/Resources/openspec/bin/openspec.js",
+          "validate",
+          "--specs",
+          "--strict"
+        ],
+        "exitCode": 0,
+        "passedSpecs": 33,
+        "evidence": "successful command output in task record"
+      },
+      {
+        "check": "quality/catalog-preflight.mjs validateCatalog({ testDefinitions, testPlans })",
+        "exitCode": 0,
+        "scenarios": 1492,
+        "definitions": 46,
+        "scope": "registration validity, not execution of all product scenarios",
+        "evidence": "successful command output in task record"
+      }
+    ],
+    "finalBuilds": [
+      {
+        "label": "final-restored",
+        "startedAt": "2026-09-27T10:37:50.817247+00:00",
+        "command": [
+          "pnpm",
+          "package:app"
+        ],
+        "wallSeconds": 68.698341667,
+        "cargoReleaseSeconds": 49.61,
+        "viteSeconds": 0.936,
+        "stagesSeconds": {
+          "tool types": 0.667,
+          "Tilt": 7.581,
+          "OpenSpec": 0.007,
+          "MCP Host": 0.083,
+          "third-party notices": 2.477,
+          "Tauri build": 65.561,
+          "bundle check": 2.195
+        },
+        "variants": {
+          "host": 0,
+          "core": 0,
+          "frontend": 0
+        },
+        "sourceSha256": {
+          "src-tauri/src/storage_maintenance/cli.rs": "556a7f28c8995f486ffe145db5dce699af3d1fd0a51ba9e13f900892c06f0750",
+          "crates/sdable-core/src/storage_compatibility/app_json.rs": "b172abc338ebade78acbb8d361fd19f9f51f3572f69023a6ac5dabceaf33676b",
+          "src/i18n/locales/en-US.ts": "125261492f474520f4c09e4f068f1a890fc021e147a03fcc6d19b24f6474c2dd"
+        },
+        "configurationSha256": {
+          "Cargo.toml": "983a87d95d73995df5f706d5101d0e87f127a34e16cb047f5c877c2e0820273e",
+          "src-tauri/Cargo.toml": "9d54c3fd4e7a52f55742ad2287c40cd85e171c5430419230824b07d4ec9d5f27",
+          "scripts/package-tauri.mjs": "7f72b80394c4ecd543c601b1927120522b28e82e0f164ebf4fc6c64b2f4906dc",
+          "package.json": "349c536c46b0c3d4bd15f2b93d922c666d6cff4727355378c3da6e276953e251",
+          "scripts/build-frontend.mjs": "7838a306de4a5aacde27021dffb34d40b1fcf1ce4b63af1a48912032c705ba10",
+          "scripts/build-cache.mjs": "6136abaeac43c66aa4b2f5f4b24ec5f869624c1b37a3ae3f8cb2b2f4671e3f3d",
+          "Cargo.lock": "c4e6398ef4add40c677aad59629b8486887c0e89cdb30bb1b247d362819d5ffc",
+          "src-tauri/tauri.conf.json": "9bdfd492b3682b63afa046b91f3c437fdbbcd1cff232d0ae9df9b474c35c4197",
+          "vite.config.ts": "0684fdef6e150b190df7c6c280a31950e84054024cdc40085ee73028eb5b805e",
+          "pnpm-lock.yaml": "8ebecbf1b6ae6de671d9b262ebcd8066ab8826a041b25160a17a3868c6fee2fe"
+        },
+        "harnessSha256": "e06272d03dee364aaee563c8ca7feb37baea679c0444efcbaa455e7842b9440c",
+        "artifactSha256": "43b9da1f43f19e4200e437aff6e6bea2cd7e6194b0c6f07f8e7d57dca978d762",
+        "artifactBytes": 42062640,
+        "verificationStatus": "passed",
+        "verification": {
+          "host": {
+            "exitCode": 1,
+            "stderr": "Expected an absolute AppData path"
+          },
+          "core": {
+            "exitCode": 0,
+            "detail": "Corrupt(\"Source is not a regular file\")"
+          },
+          "frontend": {
+            "dist": [
+              "harness-DyH8yYTl.js"
+            ],
+            "embedded": [
+              {
+                "asset": "25497cc76cb6611db3571e3b952af99f895f3ba7d06c4d4a8967fb0c0f9e4530.js",
+                "bytes": 111635
+              },
+              {
+                "asset": "25497cc76cb6611db3571e3b952af99f895f3ba7d06c4d4a8967fb0c0f9e4530.js",
+                "bytes": 111635
+              }
+            ]
+          },
+          "fixtureEntries": [
+            "projects.json"
+          ]
+        },
+        "load": {
+          "samples": 34,
+          "externalRustcSamples": 0,
+          "externalRustcMeanCpuPercent": 0,
+          "externalRustcMaxCpuPercent": 0,
+          "monitorCoverageFraction": 0.9942889208461277,
+          "monitorErrors": []
+        },
+        "rawLog": ".test-results/app-rust-iteration-20260927/final-restored.log"
+      },
+      {
+        "label": "final-noop",
+        "startedAt": "2026-09-27T10:39:00.258964+00:00",
+        "command": [
+          "pnpm",
+          "package:app"
+        ],
+        "wallSeconds": 17.783789375,
+        "cargoReleaseSeconds": 6.19,
+        "viteSeconds": 0.98,
+        "stagesSeconds": {
+          "tool types": 0.392,
+          "Tilt": 0.603,
+          "OpenSpec": 0.008,
+          "MCP Host": 0.085,
+          "third-party notices": 2.539,
+          "Tauri build": 14.868,
+          "bundle check": 2.004
+        },
+        "variants": {
+          "host": 0,
+          "core": 0,
+          "frontend": 0
+        },
+        "sourceSha256": {
+          "src-tauri/src/storage_maintenance/cli.rs": "556a7f28c8995f486ffe145db5dce699af3d1fd0a51ba9e13f900892c06f0750",
+          "crates/sdable-core/src/storage_compatibility/app_json.rs": "b172abc338ebade78acbb8d361fd19f9f51f3572f69023a6ac5dabceaf33676b",
+          "src/i18n/locales/en-US.ts": "125261492f474520f4c09e4f068f1a890fc021e147a03fcc6d19b24f6474c2dd"
+        },
+        "configurationSha256": {
+          "Cargo.toml": "983a87d95d73995df5f706d5101d0e87f127a34e16cb047f5c877c2e0820273e",
+          "src-tauri/Cargo.toml": "9d54c3fd4e7a52f55742ad2287c40cd85e171c5430419230824b07d4ec9d5f27",
+          "scripts/package-tauri.mjs": "7f72b80394c4ecd543c601b1927120522b28e82e0f164ebf4fc6c64b2f4906dc",
+          "package.json": "349c536c46b0c3d4bd15f2b93d922c666d6cff4727355378c3da6e276953e251",
+          "scripts/build-frontend.mjs": "7838a306de4a5aacde27021dffb34d40b1fcf1ce4b63af1a48912032c705ba10",
+          "scripts/build-cache.mjs": "6136abaeac43c66aa4b2f5f4b24ec5f869624c1b37a3ae3f8cb2b2f4671e3f3d",
+          "Cargo.lock": "c4e6398ef4add40c677aad59629b8486887c0e89cdb30bb1b247d362819d5ffc",
+          "src-tauri/tauri.conf.json": "9bdfd492b3682b63afa046b91f3c437fdbbcd1cff232d0ae9df9b474c35c4197",
+          "vite.config.ts": "0684fdef6e150b190df7c6c280a31950e84054024cdc40085ee73028eb5b805e",
+          "pnpm-lock.yaml": "8ebecbf1b6ae6de671d9b262ebcd8066ab8826a041b25160a17a3868c6fee2fe"
+        },
+        "harnessSha256": "e06272d03dee364aaee563c8ca7feb37baea679c0444efcbaa455e7842b9440c",
+        "artifactSha256": "43b9da1f43f19e4200e437aff6e6bea2cd7e6194b0c6f07f8e7d57dca978d762",
+        "artifactBytes": 42062640,
+        "verificationStatus": "passed",
+        "verification": {
+          "host": {
+            "exitCode": 1,
+            "stderr": "Expected an absolute AppData path"
+          },
+          "core": {
+            "exitCode": 0,
+            "detail": "Corrupt(\"Source is not a regular file\")"
+          },
+          "frontend": {
+            "dist": [
+              "harness-DyH8yYTl.js"
+            ],
+            "embedded": [
+              {
+                "asset": "25497cc76cb6611db3571e3b952af99f895f3ba7d06c4d4a8967fb0c0f9e4530.js",
+                "bytes": 111635
+              },
+              {
+                "asset": "25497cc76cb6611db3571e3b952af99f895f3ba7d06c4d4a8967fb0c0f9e4530.js",
+                "bytes": 111635
+              }
+            ]
+          },
+          "fixtureEntries": [
+            "projects.json"
+          ]
+        },
+        "load": {
+          "samples": 9,
+          "externalRustcSamples": 0,
+          "externalRustcMeanCpuPercent": 0,
+          "externalRustcMaxCpuPercent": 0,
+          "monitorCoverageFraction": 0.9307915006725049,
+          "monitorErrors": []
+        },
+        "rawLog": ".test-results/app-rust-iteration-20260927/final-noop.log"
+      },
+      {
+        "label": "validation-warm-noop",
+        "startedAt": "2026-09-27T10:40:31.135723+00:00",
+        "command": [
+          "pnpm",
+          "package:app"
+        ],
+        "wallSeconds": 16.360935083,
+        "cargoReleaseSeconds": 0.58,
+        "viteSeconds": 1.08,
+        "stagesSeconds": {
+          "tool types": 1.322,
+          "Tilt": 0.75,
+          "OpenSpec": 0.007,
+          "MCP Host": 0.114,
+          "third-party notices": 4.759,
+          "Tauri build": 13.33,
+          "bundle check": 1.954
+        },
+        "variants": {
+          "host": 0,
+          "core": 0,
+          "frontend": 0
+        },
+        "sourceSha256": {
+          "src-tauri/src/storage_maintenance/cli.rs": "556a7f28c8995f486ffe145db5dce699af3d1fd0a51ba9e13f900892c06f0750",
+          "crates/sdable-core/src/storage_compatibility/app_json.rs": "b172abc338ebade78acbb8d361fd19f9f51f3572f69023a6ac5dabceaf33676b",
+          "src/i18n/locales/en-US.ts": "125261492f474520f4c09e4f068f1a890fc021e147a03fcc6d19b24f6474c2dd"
+        },
+        "configurationSha256": {
+          "Cargo.toml": "983a87d95d73995df5f706d5101d0e87f127a34e16cb047f5c877c2e0820273e",
+          "src-tauri/Cargo.toml": "9d54c3fd4e7a52f55742ad2287c40cd85e171c5430419230824b07d4ec9d5f27",
+          "scripts/package-tauri.mjs": "7f72b80394c4ecd543c601b1927120522b28e82e0f164ebf4fc6c64b2f4906dc",
+          "package.json": "349c536c46b0c3d4bd15f2b93d922c666d6cff4727355378c3da6e276953e251",
+          "scripts/build-frontend.mjs": "7838a306de4a5aacde27021dffb34d40b1fcf1ce4b63af1a48912032c705ba10",
+          "scripts/build-cache.mjs": "6136abaeac43c66aa4b2f5f4b24ec5f869624c1b37a3ae3f8cb2b2f4671e3f3d",
+          "Cargo.lock": "c4e6398ef4add40c677aad59629b8486887c0e89cdb30bb1b247d362819d5ffc",
+          "src-tauri/tauri.conf.json": "9bdfd492b3682b63afa046b91f3c437fdbbcd1cff232d0ae9df9b474c35c4197",
+          "vite.config.ts": "0684fdef6e150b190df7c6c280a31950e84054024cdc40085ee73028eb5b805e",
+          "pnpm-lock.yaml": "8ebecbf1b6ae6de671d9b262ebcd8066ab8826a041b25160a17a3868c6fee2fe"
+        },
+        "harnessSha256": "e06272d03dee364aaee563c8ca7feb37baea679c0444efcbaa455e7842b9440c",
+        "artifactSha256": "43b9da1f43f19e4200e437aff6e6bea2cd7e6194b0c6f07f8e7d57dca978d762",
+        "artifactBytes": 42062640,
+        "verificationStatus": "passed",
+        "verification": {
+          "host": {
+            "exitCode": 1,
+            "stderr": "Expected an absolute AppData path"
+          },
+          "core": {
+            "exitCode": 0,
+            "detail": "Corrupt(\"Source is not a regular file\")"
+          },
+          "frontend": {
+            "dist": [
+              "harness-DyH8yYTl.js"
+            ],
+            "embedded": [
+              {
+                "asset": "25497cc76cb6611db3571e3b952af99f895f3ba7d06c4d4a8967fb0c0f9e4530.js",
+                "bytes": 111635
+              },
+              {
+                "asset": "25497cc76cb6611db3571e3b952af99f895f3ba7d06c4d4a8967fb0c0f9e4530.js",
+                "bytes": 111635
+              }
+            ]
+          },
+          "fixtureEntries": [
+            "projects.json"
+          ]
+        },
+        "load": {
+          "samples": 8,
+          "externalRustcSamples": 3,
+          "externalRustcMeanCpuPercent": 53.5125,
+          "externalRustcMaxCpuPercent": 194.7,
+          "monitorCoverageFraction": 0.8870519885553414,
+          "monitorErrors": []
+        },
+        "rawLog": ".test-results/app-rust-iteration-20260927/validation-warm-noop.log"
+      },
+      {
+        "label": "validation-compile-recovery",
+        "startedAt": "2026-09-27T10:46:14.288068+00:00",
+        "command": [
+          "pnpm",
+          "package:app"
+        ],
+        "wallSeconds": 13.501685584,
+        "cargoReleaseSeconds": 1.27,
+        "viteSeconds": 1.11,
+        "stagesSeconds": {
+          "tool types": 0.302,
+          "Tilt": 0.555,
+          "OpenSpec": 0.007,
+          "MCP Host": 0.058,
+          "third-party notices": 2.616,
+          "Tauri build": 10.387,
+          "bundle check": 2.196
+        },
+        "variants": {
+          "host": 0,
+          "core": 0,
+          "frontend": 0
+        },
+        "sourceSha256": {
+          "src-tauri/src/storage_maintenance/cli.rs": "556a7f28c8995f486ffe145db5dce699af3d1fd0a51ba9e13f900892c06f0750",
+          "crates/sdable-core/src/storage_compatibility/app_json.rs": "b172abc338ebade78acbb8d361fd19f9f51f3572f69023a6ac5dabceaf33676b",
+          "src/i18n/locales/en-US.ts": "125261492f474520f4c09e4f068f1a890fc021e147a03fcc6d19b24f6474c2dd"
+        },
+        "configurationSha256": {
+          "Cargo.toml": "983a87d95d73995df5f706d5101d0e87f127a34e16cb047f5c877c2e0820273e",
+          "src-tauri/Cargo.toml": "9d54c3fd4e7a52f55742ad2287c40cd85e171c5430419230824b07d4ec9d5f27",
+          "scripts/package-tauri.mjs": "7f72b80394c4ecd543c601b1927120522b28e82e0f164ebf4fc6c64b2f4906dc",
+          "package.json": "349c536c46b0c3d4bd15f2b93d922c666d6cff4727355378c3da6e276953e251",
+          "scripts/build-frontend.mjs": "7838a306de4a5aacde27021dffb34d40b1fcf1ce4b63af1a48912032c705ba10",
+          "scripts/build-cache.mjs": "6136abaeac43c66aa4b2f5f4b24ec5f869624c1b37a3ae3f8cb2b2f4671e3f3d",
+          "Cargo.lock": "c4e6398ef4add40c677aad59629b8486887c0e89cdb30bb1b247d362819d5ffc",
+          "src-tauri/tauri.conf.json": "9bdfd492b3682b63afa046b91f3c437fdbbcd1cff232d0ae9df9b474c35c4197",
+          "vite.config.ts": "0684fdef6e150b190df7c6c280a31950e84054024cdc40085ee73028eb5b805e",
+          "pnpm-lock.yaml": "8ebecbf1b6ae6de671d9b262ebcd8066ab8826a041b25160a17a3868c6fee2fe"
+        },
+        "harnessSha256": "e06272d03dee364aaee563c8ca7feb37baea679c0444efcbaa455e7842b9440c",
+        "artifactSha256": "43b9da1f43f19e4200e437aff6e6bea2cd7e6194b0c6f07f8e7d57dca978d762",
+        "artifactBytes": 42062640,
+        "verificationStatus": "passed",
+        "verification": {
+          "host": {
+            "exitCode": 1,
+            "stderr": "Expected an absolute AppData path"
+          },
+          "core": {
+            "exitCode": 0,
+            "detail": "Corrupt(\"Source is not a regular file\")"
+          },
+          "frontend": {
+            "dist": [
+              "harness-DyH8yYTl.js"
+            ],
+            "embedded": [
+              {
+                "asset": "25497cc76cb6611db3571e3b952af99f895f3ba7d06c4d4a8967fb0c0f9e4530.js",
+                "bytes": 111635
+              },
+              {
+                "asset": "25497cc76cb6611db3571e3b952af99f895f3ba7d06c4d4a8967fb0c0f9e4530.js",
+                "bytes": 111635
+              }
+            ]
+          },
+          "fixtureEntries": [
+            "projects.json"
+          ]
+        },
+        "load": {
+          "samples": 7,
+          "externalRustcSamples": 0,
+          "externalRustcMeanCpuPercent": 0,
+          "externalRustcMaxCpuPercent": 0,
+          "monitorCoverageFraction": 0.9184779132092696,
+          "monitorErrors": []
+        },
+        "rawLog": ".test-results/app-rust-iteration-20260927/validation-compile-recovery.log"
+      },
+      {
+        "label": "validation-strict-recovery",
+        "startedAt": "2026-09-27T10:46:34.644826+00:00",
+        "command": [
+          "pnpm",
+          "package:app"
+        ],
+        "wallSeconds": 12.156263125,
+        "cargoReleaseSeconds": 0.53,
+        "viteSeconds": 1.01,
+        "stagesSeconds": {
+          "tool types": 0.315,
+          "Tilt": 0.556,
+          "OpenSpec": 0.006,
+          "MCP Host": 0.049,
+          "third-party notices": 2.354,
+          "Tauri build": 9.263,
+          "bundle check": 1.987
+        },
+        "variants": {
+          "host": 0,
+          "core": 0,
+          "frontend": 0
+        },
+        "sourceSha256": {
+          "src-tauri/src/storage_maintenance/cli.rs": "556a7f28c8995f486ffe145db5dce699af3d1fd0a51ba9e13f900892c06f0750",
+          "crates/sdable-core/src/storage_compatibility/app_json.rs": "b172abc338ebade78acbb8d361fd19f9f51f3572f69023a6ac5dabceaf33676b",
+          "src/i18n/locales/en-US.ts": "125261492f474520f4c09e4f068f1a890fc021e147a03fcc6d19b24f6474c2dd"
+        },
+        "configurationSha256": {
+          "Cargo.toml": "983a87d95d73995df5f706d5101d0e87f127a34e16cb047f5c877c2e0820273e",
+          "src-tauri/Cargo.toml": "9d54c3fd4e7a52f55742ad2287c40cd85e171c5430419230824b07d4ec9d5f27",
+          "scripts/package-tauri.mjs": "7f72b80394c4ecd543c601b1927120522b28e82e0f164ebf4fc6c64b2f4906dc",
+          "package.json": "349c536c46b0c3d4bd15f2b93d922c666d6cff4727355378c3da6e276953e251",
+          "scripts/build-frontend.mjs": "7838a306de4a5aacde27021dffb34d40b1fcf1ce4b63af1a48912032c705ba10",
+          "scripts/build-cache.mjs": "6136abaeac43c66aa4b2f5f4b24ec5f869624c1b37a3ae3f8cb2b2f4671e3f3d",
+          "Cargo.lock": "c4e6398ef4add40c677aad59629b8486887c0e89cdb30bb1b247d362819d5ffc",
+          "src-tauri/tauri.conf.json": "9bdfd492b3682b63afa046b91f3c437fdbbcd1cff232d0ae9df9b474c35c4197",
+          "vite.config.ts": "0684fdef6e150b190df7c6c280a31950e84054024cdc40085ee73028eb5b805e",
+          "pnpm-lock.yaml": "8ebecbf1b6ae6de671d9b262ebcd8066ab8826a041b25160a17a3868c6fee2fe"
+        },
+        "harnessSha256": "e06272d03dee364aaee563c8ca7feb37baea679c0444efcbaa455e7842b9440c",
+        "artifactSha256": "43b9da1f43f19e4200e437aff6e6bea2cd7e6194b0c6f07f8e7d57dca978d762",
+        "artifactBytes": 42062640,
+        "verificationStatus": "passed",
+        "verification": {
+          "host": {
+            "exitCode": 1,
+            "stderr": "Expected an absolute AppData path"
+          },
+          "core": {
+            "exitCode": 0,
+            "detail": "Corrupt(\"Source is not a regular file\")"
+          },
+          "frontend": {
+            "dist": [
+              "harness-DyH8yYTl.js"
+            ],
+            "embedded": [
+              {
+                "asset": "25497cc76cb6611db3571e3b952af99f895f3ba7d06c4d4a8967fb0c0f9e4530.js",
+                "bytes": 111635
+              },
+              {
+                "asset": "25497cc76cb6611db3571e3b952af99f895f3ba7d06c4d4a8967fb0c0f9e4530.js",
+                "bytes": 111635
+              }
+            ]
+          },
+          "fixtureEntries": [
+            "projects.json"
+          ]
+        },
+        "load": {
+          "samples": 6,
+          "externalRustcSamples": 0,
+          "externalRustcMeanCpuPercent": 0,
+          "externalRustcMaxCpuPercent": 0,
+          "monitorCoverageFraction": 0.8507548655088856,
+          "monitorErrors": []
+        },
+        "rawLog": ".test-results/app-rust-iteration-20260927/validation-strict-recovery.log"
+      }
+    ],
+    "warmNoopDiagnosticEnvironment": {
+      "CARGO_LOG": "cargo::core::compiler::fingerprint=info"
+    },
+    "firstNoopObservation": "one desktop compile was observed (Cargo 6.19 seconds); cause not confirmed; next diagnostic no-op had no desktop compile or dirty/stale fingerprint log (Cargo 0.58 seconds)",
+    "failureAndRecovery": {
+      "startedAt": "2026-09-27T10:46:03.522873+00:00",
+      "beforeArtifactSha256": "43b9da1f43f19e4200e437aff6e6bea2cd7e6194b0c6f07f8e7d57dca978d762",
+      "compileFailureExitCode": 1,
+      "afterCompileFailureArtifactSha256": "43b9da1f43f19e4200e437aff6e6bea2cd7e6194b0c6f07f8e7d57dca978d762",
+      "sourceRestored": true,
+      "compileRecoveryExitCode": 0,
+      "beforeStrictArtifactSha256": "43b9da1f43f19e4200e437aff6e6bea2cd7e6194b0c6f07f8e7d57dca978d762",
+      "strictNoticesExitCode": 1,
+      "afterStrictArtifactSha256": "43b9da1f43f19e4200e437aff6e6bea2cd7e6194b0c6f07f8e7d57dca978d762",
+      "strictRecoveryExitCode": 0,
+      "finalArtifactSha256": "43b9da1f43f19e4200e437aff6e6bea2cd7e6194b0c6f07f8e7d57dca978d762",
+      "status": "passed",
+      "probes": {
+        "validation-compile-failure": {
+          "startedAt": "2026-09-27T10:46:03.620020+00:00",
+          "command": [
+            "pnpm",
+            "package:app"
+          ],
+          "wallSeconds": 10.574579333,
+          "exitCode": 1,
+          "bundleCheckStarted": false,
+          "rawLog": ".test-results/app-rust-iteration-20260927/validation-compile-failure.log"
+        },
+        "validation-strict-notices": {
+          "startedAt": "2026-09-27T10:46:28.574874+00:00",
+          "command": [
+            "pnpm",
+            "package:app"
+          ],
+          "wallSeconds": 5.976575542,
+          "exitCode": 1,
+          "bundleCheckStarted": false,
+          "rawLog": ".test-results/app-rust-iteration-20260927/validation-strict-notices.log"
+        }
+      }
+    },
+    "notCovered": [
+      "cold build",
+      "native GUI acceptance",
+      "DMG actual artifact",
+      "runtime performance",
+      "cross-machine performance"
+    ]
+  }
+}

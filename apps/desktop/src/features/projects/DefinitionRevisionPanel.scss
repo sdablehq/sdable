@@ -1,0 +1,20 @@
+.definition-revision {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  min-width: 0;
+  h3, h4, p { margin: 0; }
+  textarea { width: 100%; resize: vertical; min-height: 100px; outline: none; box-shadow: none; }
+  details { min-width: 0; overflow-wrap: anywhere; }
+  summary { cursor: pointer; }
+  &__pending { display: grid; gap: var(--space-3); }
+}
+
+.definition-revision--inline {
+  gap: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+}

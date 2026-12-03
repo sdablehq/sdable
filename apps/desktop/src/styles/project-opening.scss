@@ -1,0 +1,4 @@
+.project-opening-more-errors > summary { cursor: pointer; color: var(--color-text-muted); }
+.storage-upgrade-technical { min-width: 0; color: var(--color-text-muted); font-size: var(--font-size-caption); }
+.storage-upgrade-technical > summary { width: fit-content; cursor: pointer; }
+.storage-upgrade-technical > span, .storage-upgrade-technical > code { display: block; overflow-wrap: anywhere; margin-top: 4px; }

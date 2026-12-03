@@ -1,0 +1,14 @@
+[
+  {
+    "file": "lobe-icons.LICENSE",
+    "url": "https://raw.githubusercontent.com/lobehub/lobe-icons/a94750e3f5f8fc33757b839d85030e742284e43a/LICENSE",
+    "sha256": "add9d7531d1b21646317a8958e38fc727506fa39d24bdecb44154d943c82753a",
+    "basis": "License text fetched from this pinned commit URL and SHA-256 verified on 2026-09-21"
+  },
+  {
+    "file": "dashboard-icons.LICENSE",
+    "url": "https://raw.githubusercontent.com/homarr-labs/dashboard-icons/c1f7e6b91c9e23317ac72b81f0ee3f9a4ac14aec/LICENSE",
+    "sha256": "e58a8fa57781d1dc7158b333b68c99461031fd2c25dfbd23eac15a8e984cae56",
+    "basis": "License text fetched from this pinned commit URL and SHA-256 verified on 2026-09-21"
+  }
+]

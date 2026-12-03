@@ -1,0 +1,9 @@
+.change-state-mark { position: relative; display: inline-flex; flex: 0 0 28px; width: 28px; height: 28px; color: var(--color-accent-readable); > svg { width: 100%; height: 100%; overflow: visible; } .attention-mark { position: absolute; width: 12px; height: 12px; right: -3px; top: -1px; } }
+.change-state-mark__outline { fill: none; stroke: currentColor; stroke-width: 10; stroke-linejoin: round; }
+.change-state-mark__wave { fill: currentColor; }
+.change-state-mark__seam { stroke: var(--color-surface); stroke-width: 12; }
+.change-state-mark--draft { color: var(--color-text); }
+.change-state-mark--cancelled { color: var(--color-text-muted); }
+.change-state-mark--active .change-state-mark__wave { animation: state-wave 2.4s linear infinite; }
+@keyframes state-wave { to { transform: translateX(128px); } }
+@media (prefers-reduced-motion: reduce) { .change-state-mark__wave { animation: none !important; } }

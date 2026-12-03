@@ -1,0 +1,47 @@
+@use "mixins";
+
+.edit-decision-group {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.edit-decision-group__action {
+  @include mixins.focus-ring;
+  display: grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  padding: 0;
+  box-shadow: none;
+  transition: background var(--motion-control) ease, color var(--motion-control) ease;
+  @include mixins.reduced-motion;
+}
+
+.edit-decision-group__action--confirm { color: var(--color-success); }
+.edit-decision-group__action--cancel { color: var(--color-danger); }
+
+.edit-decision-group__action--confirm:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--color-success) 10%, transparent);
+}
+
+.edit-decision-group__action--cancel:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--color-danger) 9%, transparent);
+}
+
+.edit-decision-group--inline .edit-decision-group__action {
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-control);
+}
+
+.edit-decision-group__action:disabled {
+  background: transparent;
+  color: var(--color-text-faint);
+  opacity: .56;
+  transform: none;
+}

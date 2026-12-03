@@ -1,0 +1,8 @@
+- [x] 核对 Current、active Change、真实 Attempt 与已安装 Bundle，归集共同根因。
+- [x] 比较 Tauri 官方目录机制，建立 delta、实现边界与验证范围。
+- [x] 统一 Rust helper 的目录解析，并接入规划与启动。
+- [x] 运行邻近与 Bundle 协议测试、类型检查、OpenSpec 校验及 Scenario coverage；如实记录既有质量类型错误。
+- [x] 核对真实工作区，构建候选 Bundle 并记录实际安装、原生与真实 Agent 证据限制。
+- [x] 审查差异并以独立 commit 收束。
+- [ ] 通过正常版本交付流程更新安装材料，完成原生 Preview 与真实 Agent 验收。
+- [ ] 在证据完成后独立评估 Current 推广；实现提交不等同 Ready、Accept 或发布。

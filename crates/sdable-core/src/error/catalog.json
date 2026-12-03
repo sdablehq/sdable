@@ -1,0 +1,3002 @@
+{
+  "projectNotRegistered": {
+    "code": 20001,
+    "domain": "project",
+    "scenario": "projectNotRegistered",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "当前项目尚未由 Sdable 管理。",
+      "en-US": "The current project is not managed by Sdable."
+    }
+  },
+  "agentTurnFailed": {
+    "code": 30003,
+    "domain": "session",
+    "scenario": "agentTurnFailed",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "Agent 回合未能完成。",
+      "en-US": "The Agent turn did not complete."
+    }
+  },
+  "changeStaleRevision": {
+    "code": 40001,
+    "domain": "change",
+    "scenario": "changeStaleRevision",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "Change 已发生变化，请刷新后重试。",
+      "en-US": "The Change has changed. Refresh and try again."
+    }
+  },
+  "changeTitleRequired": {
+    "code": 40002,
+    "domain": "change",
+    "scenario": "changeTitleRequired",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "请输入 Change 标题。",
+      "en-US": "Enter a Change title."
+    }
+  },
+  "changeNotRegistered": {
+    "code": 40003,
+    "domain": "change",
+    "scenario": "changeNotRegistered",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "没有找到这个 Change。",
+      "en-US": "The Change could not be found."
+    }
+  },
+  "changeDraftRequired": {
+    "code": 40004,
+    "domain": "change",
+    "scenario": "changeDraftRequired",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "只有 Draft Change 可以执行 Approve & Run。",
+      "en-US": "Approve & Run requires a Draft Change."
+    }
+  },
+  "changeResumeUnavailable": {
+    "code": 40005,
+    "domain": "change",
+    "scenario": "changeResumeUnavailable",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "只有等待再次运行的 Running Change 可以恢复。",
+      "en-US": "Only a Running Change awaiting Run can be resumed."
+    }
+  },
+  "approveAndRunFailed": {
+    "code": 40006,
+    "domain": "change",
+    "scenario": "approveAndRunFailed",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "Approve & Run 未能完成。",
+      "en-US": "Approve & Run did not complete."
+    }
+  },
+  "defineChangeFailed": {
+    "code": 40007,
+    "domain": "change",
+    "scenario": "defineChangeFailed",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "Definition 未能完成。",
+      "en-US": "The Definition did not complete."
+    }
+  },
+  "previewEnvironmentBlocked": {
+    "code": 50001,
+    "domain": "preview",
+    "scenario": "previewEnvironmentBlocked",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "当前执行环境尚未满足运行条件。",
+      "en-US": "The current execution environment is not ready to run."
+    }
+  },
+  "previewCaptureFailed": {
+    "code": 50002,
+    "domain": "preview",
+    "scenario": "previewCaptureFailed",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "Preview 捕获未能完成。",
+      "en-US": "The preview capture did not complete."
+    }
+  },
+  "evidenceRunningRequired": {
+    "code": 70002,
+    "domain": "evidence",
+    "scenario": "evidenceRunningRequired",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "只有处于 Running 的 Change 才能处理 Evidence。",
+      "en-US": "Evidence can only be handled while the Change is Running."
+    }
+  },
+  "acceptFailed": {
+    "code": 80001,
+    "domain": "acceptance",
+    "scenario": "acceptFailed",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "Accept 未能完成。",
+      "en-US": "Accept did not complete."
+    }
+  },
+  "internalCommandFailed": {
+    "code": 90001,
+    "domain": "system",
+    "scenario": "internalCommandFailed",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "操作失败。技术详情已保留用于诊断。",
+      "en-US": "The action failed. Technical details were retained for diagnosis."
+    }
+  },
+  "actionTerminalReceiptMissing": {
+    "code": 90002,
+    "domain": "system",
+    "scenario": "actionTerminalReceiptMissing",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "操作没有产生终态回执。",
+      "en-US": "The action did not produce a terminal receipt."
+    }
+  },
+  "hostRestartedDuringAction": {
+    "code": 90003,
+    "domain": "system",
+    "scenario": "hostRestartedDuringAction",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "Host 在操作完成前重启，请重试。",
+      "en-US": "The Host restarted before the action completed. Try again."
+    }
+  },
+  "actionIdentityConflict": {
+    "code": 90004,
+    "domain": "system",
+    "scenario": "actionIdentityConflict",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "操作记录的所属项目、变更或类型发生冲突。",
+      "en-US": "The action's project, change or type conflicts with its recorded identity."
+    }
+  },
+  "actionActiveObjectiveConflict": {
+    "code": 90005,
+    "domain": "system",
+    "scenario": "actionActiveObjectiveConflict",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "此变更已有活动的实施目标。",
+      "en-US": "This change already has an active implementation objective."
+    }
+  },
+  "accept_change": {
+    "code": 80101,
+    "domain": "acceptance",
+    "scenario": "accept_change",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "接纳 Change 失败。",
+      "en-US": "Accept change failed."
+    }
+  },
+  "recover_accept": {
+    "code": 80102,
+    "domain": "acceptance",
+    "scenario": "recover_accept",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "恢复 Accept 失败。",
+      "en-US": "Recover accept failed."
+    }
+  },
+  "inspect_project_git": {
+    "code": 20101,
+    "domain": "project",
+    "scenario": "inspect_project_git",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "检查项目 Git 失败。",
+      "en-US": "Inspect project git failed."
+    }
+  },
+  "test_agent_configuration": {
+    "code": 30101,
+    "domain": "session",
+    "scenario": "test_agent_configuration",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "测试 Agent 配置失败。",
+      "en-US": "Test agent configuration failed."
+    }
+  },
+  "pick_project_folder": {
+    "code": 20103,
+    "domain": "project",
+    "scenario": "pick_project_folder",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "选择项目文件夹失败。",
+      "en-US": "Pick project folder failed."
+    }
+  },
+  "refresh_agent_availability": {
+    "code": 30140,
+    "domain": "session",
+    "scenario": "refresh_agent_availability",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "重新探测 Agent 运行时失败。",
+      "en-US": "Refresh Agent runtime availability failed."
+    }
+  },
+  "get_agent_catalog": {
+    "code": 30102,
+    "domain": "session",
+    "scenario": "get_agent_catalog",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "读取 Agent 目录失败。",
+      "en-US": "Get agent catalog failed."
+    }
+  },
+  "get_agent_authentication_inventory": {
+    "code": 30103,
+    "domain": "session",
+    "scenario": "get_agent_authentication_inventory",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "读取 Agent 认证状态失败。",
+      "en-US": "Get agent authentication inventory failed."
+    }
+  },
+  "refresh_agent_account_authentication": {
+    "code": 30104,
+    "domain": "session",
+    "scenario": "refresh_agent_account_authentication",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "刷新 Agent 账户认证失败。",
+      "en-US": "Refresh agent account authentication failed."
+    }
+  },
+  "set_preferred_agents": {
+    "code": 30105,
+    "domain": "session",
+    "scenario": "set_preferred_agents",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "设置首选 Agent 失败。",
+      "en-US": "Set preferred agents failed."
+    }
+  },
+  "prepare_agent_target": {
+    "code": 30106,
+    "domain": "session",
+    "scenario": "prepare_agent_target",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "准备 Agent 目标失败。",
+      "en-US": "Prepare agent target failed."
+    }
+  },
+  "warm_agent_session": {
+    "code": 30107,
+    "domain": "session",
+    "scenario": "warm_agent_session",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "连接 Agent 会话失败。",
+      "en-US": "Warm agent session failed."
+    }
+  },
+  "open_agent_auth_configuration": {
+    "code": 30108,
+    "domain": "session",
+    "scenario": "open_agent_auth_configuration",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "打开 Agent 认证配置失败。",
+      "en-US": "Open agent auth configuration failed."
+    }
+  },
+  "get_agent_configuration": {
+    "code": 30109,
+    "domain": "session",
+    "scenario": "get_agent_configuration",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "读取 Agent 配置失败。",
+      "en-US": "Get agent configuration failed."
+    }
+  },
+  "use_system_agent_executable": {
+    "code": 30114,
+    "domain": "session",
+    "scenario": "use_system_agent_executable",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "选用系统 Agent 可执行文件失败。",
+      "en-US": "Use system agent executable failed."
+    }
+  },
+  "use_codex_app_executable": {
+    "code": 30139,
+    "domain": "session",
+    "scenario": "use_codex_app_executable",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "选用 Codex 应用可执行文件失败。",
+      "en-US": "Use codex app executable failed."
+    }
+  },
+  "install_agent_connector": {
+    "code": 30116,
+    "domain": "session",
+    "scenario": "install_agent_connector",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "安装 Agent 连接器失败。",
+      "en-US": "Install agent connector failed."
+    }
+  },
+  "run_agent_login": {
+    "code": 30117,
+    "domain": "session",
+    "scenario": "run_agent_login",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "运行 Agent 登录失败。",
+      "en-US": "Run agent login failed."
+    }
+  },
+  "save_agent_api_key": {
+    "code": 30118,
+    "domain": "session",
+    "scenario": "save_agent_api_key",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "保存 Agent API 密钥失败。",
+      "en-US": "Save agent api key failed."
+    }
+  },
+  "set_agent_authentication_selection": {
+    "code": 30119,
+    "domain": "session",
+    "scenario": "set_agent_authentication_selection",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "设置 Agent 认证选择失败。",
+      "en-US": "Set agent authentication selection failed."
+    }
+  },
+  "remove_agent_api_key": {
+    "code": 30120,
+    "domain": "session",
+    "scenario": "remove_agent_api_key",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "移除 Agent API 密钥失败。",
+      "en-US": "Remove agent api key failed."
+    }
+  },
+  "refresh_agent_models": {
+    "code": 30121,
+    "domain": "session",
+    "scenario": "refresh_agent_models",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "刷新 Agent 模型失败。",
+      "en-US": "Refresh agent models failed."
+    }
+  },
+  "refresh_agent_catalog": {
+    "code": 30511,
+    "domain": "session",
+    "scenario": "refresh_agent_catalog",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "刷新 Agent 目录失败。",
+      "en-US": "Refresh the Agent catalog failed."
+    }
+  },
+  "set_custom_agents": {
+    "code": 30512,
+    "domain": "session",
+    "scenario": "set_custom_agents",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "保存自定义 Agent 失败。",
+      "en-US": "Saving the custom Agents failed."
+    }
+  },
+  "open_external_url": {
+    "code": 90509,
+    "domain": "system",
+    "scenario": "open_external_url",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "打开外部链接失败。",
+      "en-US": "Opening the external URL failed."
+    }
+  },
+  "reveal_node_runtime_directory": {
+    "code": 90510,
+    "domain": "system",
+    "scenario": "reveal_node_runtime_directory",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "显示 Node 运行时目录失败。",
+      "en-US": "Revealing the Node runtime directory failed."
+    }
+  },
+  "get_native_preview_permissions": {
+    "code": 50513,
+    "domain": "preview",
+    "scenario": "get_native_preview_permissions",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "读取原生预览权限失败。",
+      "en-US": "Reading the native Preview permissions failed."
+    }
+  },
+  "request_native_preview_permission": {
+    "code": 50514,
+    "domain": "preview",
+    "scenario": "request_native_preview_permission",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "请求原生预览权限失败。",
+      "en-US": "Requesting the native Preview permission failed."
+    }
+  },
+  "get_preview_runtime_status": {
+    "code": 50515,
+    "domain": "preview",
+    "scenario": "get_preview_runtime_status",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "读取预览运行时状态失败。",
+      "en-US": "Reading the Preview runtime status failed."
+    }
+  },
+  "preview_runtime_action": {
+    "code": 50516,
+    "domain": "preview",
+    "scenario": "preview_runtime_action",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "执行预览运行时操作失败。",
+      "en-US": "Running the Preview runtime action failed."
+    }
+  },
+  "reveal_preview_bundle_directory": {
+    "code": 50517,
+    "domain": "preview",
+    "scenario": "reveal_preview_bundle_directory",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "显示预览 Bundle 目录失败。",
+      "en-US": "Revealing the Preview Bundle directory failed."
+    }
+  },
+  "previewResourceManagementFailed": {
+    "code": 50518,
+    "domain": "preview",
+    "scenario": "preview_resource_management_failed",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "预览资源操作失败，资源记录已保留。",
+      "en-US": "Preview resource operation failed; the resource record was retained."
+    }
+  },
+  "cancel_agent_turn": {
+    "code": 30122,
+    "domain": "session",
+    "scenario": "cancel_agent_turn",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "取消 Agent 回合失败。",
+      "en-US": "Cancel agent turn failed."
+    }
+  },
+  "get_app_exit_request": {
+    "code": 90101,
+    "domain": "system",
+    "scenario": "get_app_exit_request",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "读取应用退出请求失败。",
+      "en-US": "Get app exit request failed."
+    }
+  },
+  "resolve_app_exit": {
+    "code": 90102,
+    "domain": "system",
+    "scenario": "resolve_app_exit",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "处理应用退出失败。",
+      "en-US": "Resolve app exit failed."
+    }
+  },
+  "force_quit_app": {
+    "code": 90113,
+    "domain": "system",
+    "scenario": "force_quit_app",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "强制退出应用失败。",
+      "en-US": "Force quit failed."
+    }
+  },
+  "get_app_update": {
+    "code": 90103,
+    "domain": "system",
+    "scenario": "get_app_update",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "读取应用更新失败。",
+      "en-US": "Get app update failed."
+    }
+  },
+  "check_app_update": {
+    "code": 90116,
+    "domain": "system",
+    "scenario": "check_app_update",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "检查应用更新失败。",
+      "en-US": "Check app update failed."
+    }
+  },
+  "download_app_update": {
+    "code": 90104,
+    "domain": "system",
+    "scenario": "download_app_update",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "下载应用更新失败。",
+      "en-US": "Download app update failed."
+    }
+  },
+  "install_app_update": {
+    "code": 90105,
+    "domain": "system",
+    "scenario": "install_app_update",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "安装应用更新失败。",
+      "en-US": "Install app update failed."
+    }
+  },
+  "inspect_attempt_workspace_usage": {
+    "code": 40133,
+    "domain": "change",
+    "scenario": "inspect_attempt_workspace_usage",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "读取工作区占用失败。",
+      "en-US": "Could not read workspace usage."
+    }
+  },
+  "start_attempt_services": {
+    "code": 50101,
+    "domain": "preview",
+    "scenario": "start_attempt_services",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "启动 Attempt 服务失败。",
+      "en-US": "Start attempt services failed."
+    }
+  },
+  "refresh_attempt_service": {
+    "code": 50102,
+    "domain": "preview",
+    "scenario": "refresh_attempt_service",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "刷新 Attempt 服务失败。",
+      "en-US": "Refresh attempt service failed."
+    }
+  },
+  "read_attempt_service_logs": {
+    "code": 50103,
+    "domain": "preview",
+    "scenario": "read_attempt_service_logs",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "读取 Attempt 服务日志失败。",
+      "en-US": "Read attempt service logs failed."
+    }
+  },
+  "get_attempt_resource_metrics": {
+    "code": 50104,
+    "domain": "preview",
+    "scenario": "get_attempt_resource_metrics",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "读取 Attempt 资源指标失败。",
+      "en-US": "Get attempt resource metrics failed."
+    }
+  },
+  "reveal_attempt_worktree": {
+    "code": 40103,
+    "domain": "change",
+    "scenario": "reveal_attempt_worktree",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "打开 Attempt 工作树失败。",
+      "en-US": "Reveal attempt worktree failed."
+    }
+  },
+  "list_agent_sessions": {
+    "code": 30124,
+    "domain": "session",
+    "scenario": "list_agent_sessions",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "列出 Agent 会话失败。",
+      "en-US": "List agent sessions failed."
+    }
+  },
+  "list_action_executions": {
+    "code": 90112,
+    "domain": "system",
+    "scenario": "list_action_executions",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "列出操作执行记录失败。",
+      "en-US": "List action executions failed."
+    }
+  },
+  "get_action_observation": {
+    "code": 90117,
+    "domain": "system",
+    "scenario": "get_action_observation",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "读取操作观察失败。",
+      "en-US": "Read action observation failed."
+    }
+  },
+  "send_agent_message": {
+    "code": 30126,
+    "domain": "session",
+    "scenario": "send_agent_message",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "发送 Agent 消息失败。",
+      "en-US": "Send agent message failed."
+    }
+  },
+  "start_and_send_agent_message": {
+    "code": 30127,
+    "domain": "session",
+    "scenario": "start_and_send_agent_message",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "启动 Agent 会话并发送消息失败。",
+      "en-US": "Start and send agent message failed."
+    }
+  },
+  "edit_interrupted_agent_message": {
+    "code": 30128,
+    "domain": "session",
+    "scenario": "edit_interrupted_agent_message",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "编辑中断 Agent 消息失败。",
+      "en-US": "Edit interrupted agent message failed."
+    }
+  },
+  "get_project_projection": {
+    "code": 20107,
+    "domain": "project",
+    "scenario": "get_project_projection",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "读取项目投影失败。",
+      "en-US": "Get project projection failed."
+    }
+  },
+  "get_change_projection": {
+    "code": 40104,
+    "domain": "change",
+    "scenario": "get_change_projection",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "读取 Change 投影失败。",
+      "en-US": "Get change projection failed."
+    }
+  },
+  "get_change_verification": {
+    "code": 40140,
+    "domain": "change",
+    "scenario": "get_change_verification",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "读取 Change 的验证材料失败。",
+      "en-US": "Get Change verification failed."
+    }
+  },
+  "get_draft_start_basis": {
+    "code": 40136,
+    "domain": "change",
+    "scenario": "get_draft_start_basis",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "读取 Draft 启动依据失败。",
+      "en-US": "Read Draft startup basis failed."
+    }
+  },
+  "get_rework_review_basis": {
+    "code": 40137,
+    "domain": "change",
+    "scenario": "get_rework_review_basis",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "读取返工评审依据失败。",
+      "en-US": "Read Rework review basis failed."
+    }
+  },
+  "get_accept_operation_observation": {
+    "code": 40138,
+    "domain": "change",
+    "scenario": "get_accept_operation_observation",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "读取验收执行状态失败。",
+      "en-US": "Read Accept operation observation failed."
+    }
+  },
+  "get_chat_ready_basis": {
+    "code": 40139,
+    "domain": "change",
+    "scenario": "get_chat_ready_basis",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "读取 Ready 对话结果失败。",
+      "en-US": "Read Ready conversation outcome failed."
+    }
+  },
+  "evidenceReviewInvalidResult": {
+    "code": 70201,
+    "domain": "evidence",
+    "scenario": "evidenceReviewInvalidResult",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "复核结果参数不完整或无效，请纠正后重新报送。",
+      "en-US": "The review result is incomplete or invalid. Correct it and submit again."
+    }
+  },
+  "evidenceReviewConflict": {
+    "code": 70202,
+    "domain": "evidence",
+    "scenario": "evidenceReviewConflict",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "本轮复核已有不同的正式结果。",
+      "en-US": "This review already has a different formal result."
+    }
+  },
+  "evidenceReviewStale": {
+    "code": 70203,
+    "domain": "evidence",
+    "scenario": "evidenceReviewStale",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "复核输入或规则已变化，请读取当前状态后重新请求。",
+      "en-US": "The review input or policy changed. Read the current state before requesting another review."
+    }
+  },
+  "evidenceReviewSession": {
+    "code": 70204,
+    "domain": "evidence",
+    "scenario": "evidenceReviewSession",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "当前会话没有可报送的本轮复核。",
+      "en-US": "This session has no review that can receive a result."
+    }
+  },
+  "evidenceReviewResultMissing": {
+    "code": 70205,
+    "domain": "evidence",
+    "scenario": "evidenceReviewResultMissing",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "复核未交付正式结果，请检查具体诊断后重新请求。",
+      "en-US": "The reviewer did not deliver a formal result. Inspect the diagnostic before retrying."
+    }
+  },
+  "get_evidence_review": {
+    "code": 70206,
+    "domain": "evidence",
+    "scenario": "get_evidence_review",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "读取证明复核结果失败。",
+      "en-US": "Reading the evidence review failed."
+    }
+  },
+  "list_evidence_reviews": {
+    "code": 70207,
+    "domain": "evidence",
+    "scenario": "list_evidence_reviews",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "读取证明复核记录列表失败。",
+      "en-US": "Listing evidence reviews failed."
+    }
+  },
+  "recover_evidence_review": {
+    "code": 70208,
+    "domain": "evidence",
+    "scenario": "recover_evidence_review",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "恢复证明复核失败，请检查具体原因后重试。",
+      "en-US": "Recovering the evidence review failed. Inspect the reason and retry."
+    }
+  },
+  "admit_evidence_bindings": {
+    "code": 70106,
+    "domain": "evidence",
+    "scenario": "admit_evidence_bindings",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "登记 Evidence 绑定失败。",
+      "en-US": "Admit evidence bindings failed."
+    }
+  },
+  "admit_preview_capture_evidence": {
+    "code": 70107,
+    "domain": "evidence",
+    "scenario": "admit_preview_capture_evidence",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "登记 Preview 捕获 Evidence 失败。",
+      "en-US": "Admit preview capture evidence failed."
+    }
+  },
+  "verify_candidate": {
+    "code": 70111,
+    "domain": "evidence",
+    "scenario": "verify_candidate",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "验证 Candidate 失败。",
+      "en-US": "Verify candidate failed."
+    }
+  },
+  "get_evidence_original": {
+    "code": 70112,
+    "domain": "evidence",
+    "scenario": "get_evidence_original",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "读取 Evidence 原件失败。",
+      "en-US": "Get evidence original failed."
+    }
+  },
+  "create_change": {
+    "code": 40106,
+    "domain": "change",
+    "scenario": "create_change",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "创建 Change 失败。",
+      "en-US": "Create change failed."
+    }
+  },
+  "set_change_context_changes": {
+    "code": 40107,
+    "domain": "change",
+    "scenario": "set_change_context_changes",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "设置 Change 关联上下文失败。",
+      "en-US": "Set change context changes failed."
+    }
+  },
+  "update_change_draft": {
+    "code": 40108,
+    "domain": "change",
+    "scenario": "update_change_draft",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "更新 Change Draft 失败。",
+      "en-US": "Update change draft failed."
+    }
+  },
+  "add_visual_result_requirement": {
+    "code": 40132,
+    "domain": "change",
+    "scenario": "add_visual_result_requirement",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "添加视觉结果需求失败。",
+      "en-US": "Add visual result requirement failed."
+    }
+  },
+  "remove_change_requirement": {
+    "code": 40109,
+    "domain": "change",
+    "scenario": "remove_change_requirement",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "移除 Change 需求失败。",
+      "en-US": "Remove change requirement failed."
+    }
+  },
+  "delete_change": {
+    "code": 40110,
+    "domain": "change",
+    "scenario": "delete_change",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "删除 Change 失败。",
+      "en-US": "Delete change failed."
+    }
+  },
+  "remove_change": {
+    "code": 40111,
+    "domain": "change",
+    "scenario": "remove_change",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "移除 Change 失败。",
+      "en-US": "Remove change failed."
+    }
+  },
+  "approve_and_run_change": {
+    "code": 40113,
+    "domain": "change",
+    "scenario": "approve_and_run_change",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "批准及运行 Change 失败。",
+      "en-US": "Approve and run change failed."
+    }
+  },
+  "get_change_git_graph": {
+    "code": 40114,
+    "domain": "change",
+    "scenario": "get_change_git_graph",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "读取 Change Git 关系图失败。",
+      "en-US": "Get change git graph failed."
+    }
+  },
+  "get_change_review": {
+    "code": 40115,
+    "domain": "change",
+    "scenario": "get_change_review",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "读取 Change 评审失败。",
+      "en-US": "Get change review failed."
+    }
+  },
+  "save_change_review": {
+    "code": 40116,
+    "domain": "change",
+    "scenario": "save_change_review",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "保存 Change 评审失败。",
+      "en-US": "Save change review failed."
+    }
+  },
+  "get_change_history": {
+    "code": 40117,
+    "domain": "change",
+    "scenario": "get_change_history",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "读取 Change 历程失败。",
+      "en-US": "Get Change history failed."
+    }
+  },
+  "get_change_history_detail": {
+    "code": 40118,
+    "domain": "change",
+    "scenario": "get_change_history_detail",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "读取 Change 历程正文失败。",
+      "en-US": "Get Change history detail failed."
+    }
+  },
+  "historyVersionChanged": {
+    "code": 40120,
+    "domain": "change",
+    "scenario": "historyVersionChanged",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "历程已变化，正在重新读取。",
+      "en-US": "History changed; reloading."
+    }
+  },
+  "resume_definition_confirmation": {
+    "code": 40121,
+    "domain": "change",
+    "scenario": "resume_definition_confirmation",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "恢复 Definition 确认失败。",
+      "en-US": "Resume definition confirmation failed."
+    }
+  },
+  "revise_running_definition": {
+    "code": 40122,
+    "domain": "change",
+    "scenario": "revise_running_definition",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "修订 Running Change 的 Definition 失败。",
+      "en-US": "Revise running definition failed."
+    }
+  },
+  "rework_change_execution": {
+    "code": 40123,
+    "domain": "change",
+    "scenario": "rework_change_execution",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "重新执行 Change 失败。",
+      "en-US": "Rework change execution failed."
+    }
+  },
+  "resume_change_execution": {
+    "code": 40124,
+    "domain": "change",
+    "scenario": "resume_change_execution",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "恢复 Change 执行失败。",
+      "en-US": "Resume change execution failed."
+    }
+  },
+  "get_change_execution_recovery": {
+    "code": 40131,
+    "domain": "change",
+    "scenario": "get_change_execution_recovery",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "读取 Change 工作区恢复依据失败。",
+      "en-US": "Read change workspace recovery basis failed."
+    }
+  },
+  "recover_change_execution": {
+    "code": 40134,
+    "domain": "change",
+    "scenario": "recover_change_execution",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "重建 Change 工作区并恢复执行失败。",
+      "en-US": "Rebuild change workspace and resume execution failed."
+    }
+  },
+  "preflight_change": {
+    "code": 40125,
+    "domain": "change",
+    "scenario": "preflight_change",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "预检 Change 失败。",
+      "en-US": "Preflight change failed."
+    }
+  },
+  "preflight_accept": {
+    "code": 80103,
+    "domain": "acceptance",
+    "scenario": "preflight_accept",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "预检 Accept 失败。",
+      "en-US": "Preflight accept failed."
+    }
+  },
+  "get_project_execution_readiness": {
+    "code": 20109,
+    "domain": "project",
+    "scenario": "get_project_execution_readiness",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "读取项目执行就绪状态失败。",
+      "en-US": "Get project execution readiness failed."
+    }
+  },
+  "probe_preview_runtime": {
+    "code": 50105,
+    "domain": "preview",
+    "scenario": "probe_preview_runtime",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "探测 Preview 运行环境失败。",
+      "en-US": "Probe preview runtime failed."
+    }
+  },
+  "list_preview_bundles": {
+    "code": 50106,
+    "domain": "preview",
+    "scenario": "list_preview_bundles",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "列出 Preview 运行包失败。",
+      "en-US": "List preview bundles failed."
+    }
+  },
+  "check_preview_bundles": {
+    "code": 50107,
+    "domain": "preview",
+    "scenario": "check_preview_bundles",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "检查 Preview 运行包失败。",
+      "en-US": "Check preview bundles failed."
+    }
+  },
+  "install_preview_bundle": {
+    "code": 50108,
+    "domain": "preview",
+    "scenario": "install_preview_bundle",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "安装 Preview 运行包失败。",
+      "en-US": "Install preview bundle failed."
+    }
+  },
+  "upgrade_preview_bundle": {
+    "code": 50109,
+    "domain": "preview",
+    "scenario": "upgrade_preview_bundle",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "升级 Preview 运行包失败。",
+      "en-US": "Upgrade preview bundle failed."
+    }
+  },
+  "uninstall_preview_bundle": {
+    "code": 50110,
+    "domain": "preview",
+    "scenario": "uninstall_preview_bundle",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "卸载 Preview 运行包失败。",
+      "en-US": "Uninstall preview bundle failed."
+    }
+  },
+  "choose_preview_requirement_path": {
+    "code": 50111,
+    "domain": "preview",
+    "scenario": "choose_preview_requirement_path",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "选择 Preview 需求路径失败。",
+      "en-US": "Choose preview requirement path failed."
+    }
+  },
+  "get_project_service_readiness": {
+    "code": 50112,
+    "domain": "preview",
+    "scenario": "get_project_service_readiness",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "读取项目服务就绪状态失败。",
+      "en-US": "Get project service readiness failed."
+    }
+  },
+  "test_project_startup": {
+    "code": 50113,
+    "domain": "preview",
+    "scenario": "test_project_startup",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "测试项目启动项失败。",
+      "en-US": "Project startup test failed."
+    }
+  },
+  "get_project_startup_test": {
+    "code": 50114,
+    "domain": "preview",
+    "scenario": "get_project_startup_test",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "读取项目启动项测试记录失败。",
+      "en-US": "Get project startup test failed."
+    }
+  },
+  "cancel_project_startup_test": {
+    "code": 50138,
+    "domain": "preview",
+    "scenario": "cancel_project_startup_test",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "取消项目启动项测试失败。",
+      "en-US": "Cancel project startup test failed."
+    }
+  },
+  "list_attempt_services": {
+    "code": 50115,
+    "domain": "preview",
+    "scenario": "list_attempt_services",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "列出 Attempt 服务失败。",
+      "en-US": "List attempt services failed."
+    }
+  },
+  "stop_change_execution": {
+    "code": 40127,
+    "domain": "change",
+    "scenario": "stop_change_execution",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "停止 Change 执行失败。",
+      "en-US": "Stop change execution failed."
+    }
+  },
+  "stop_all_changes": {
+    "code": 40128,
+    "domain": "change",
+    "scenario": "stop_all_changes",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "停止全部 Change 失败。",
+      "en-US": "Stop all changes failed."
+    }
+  },
+  "stop_project_execution": {
+    "code": 20110,
+    "domain": "project",
+    "scenario": "stop_project_execution",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "停止项目执行失败。",
+      "en-US": "Stop project execution failed."
+    }
+  },
+  "resume_change": {
+    "code": 40129,
+    "domain": "change",
+    "scenario": "resume_change",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "恢复 Change 失败。",
+      "en-US": "Resume change failed."
+    }
+  },
+  "inspect_project_semantics": {
+    "code": 20111,
+    "domain": "project",
+    "scenario": "inspect_project_semantics",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "检查项目语义失败。",
+      "en-US": "Inspect project semantics failed."
+    }
+  },
+  "create_principle": {
+    "code": 60101,
+    "domain": "behavior",
+    "scenario": "create_principle",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "创建原则失败。",
+      "en-US": "Create principle failed."
+    }
+  },
+  "update_principle": {
+    "code": 60102,
+    "domain": "behavior",
+    "scenario": "update_principle",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "更新原则失败。",
+      "en-US": "Update principle failed."
+    }
+  },
+  "delete_principle": {
+    "code": 60103,
+    "domain": "behavior",
+    "scenario": "delete_principle",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "删除原则失败。",
+      "en-US": "Delete principle failed."
+    }
+  },
+  "probe_openspec_runtime": {
+    "code": 90106,
+    "domain": "system",
+    "scenario": "probe_openspec_runtime",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "探测 OpenSpec 运行环境失败。",
+      "en-US": "Probe openspec runtime failed."
+    }
+  },
+  "select_node_runtime": {
+    "code": 90107,
+    "domain": "system",
+    "scenario": "select_node_runtime",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "切换 Node 运行环境失败。",
+      "en-US": "Select node runtime failed."
+    }
+  },
+  "choose_node_runtime": {
+    "code": 90108,
+    "domain": "system",
+    "scenario": "choose_node_runtime",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "选择 Node 可执行文件失败。",
+      "en-US": "Choose node runtime failed."
+    }
+  },
+  "initialize_project_openspec": {
+    "code": 20112,
+    "domain": "project",
+    "scenario": "initialize_project_openspec",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "初始化项目 OpenSpec 失败。",
+      "en-US": "Initialize project openspec failed."
+    }
+  },
+  "configure_project_openspec_schema": {
+    "code": 20123,
+    "domain": "project",
+    "scenario": "configure_project_openspec_schema",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "设置项目 OpenSpec 工作流失败。",
+      "en-US": "Could not set the project's OpenSpec workflow."
+    }
+  },
+  "read_project_openspec_governance": {
+    "code": 20124,
+    "domain": "project",
+    "scenario": "read_project_openspec_governance",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "读取项目 OpenSpec 工作流失败。",
+      "en-US": "Could not read the project's OpenSpec workflow."
+    }
+  },
+  "uninstall_project_openspec": {
+    "code": 20113,
+    "domain": "project",
+    "scenario": "uninstall_project_openspec",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "卸载项目 OpenSpec 失败。",
+      "en-US": "Uninstall project openspec failed."
+    }
+  },
+  "register_project": {
+    "code": 20114,
+    "domain": "project",
+    "scenario": "register_project",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "注册项目失败。",
+      "en-US": "Register project failed."
+    }
+  },
+  "inspect_project_intake": {
+    "code": 20115,
+    "domain": "project",
+    "scenario": "inspect_project_intake",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "检查项目接入方案失败。",
+      "en-US": "Inspect project intake failed."
+    }
+  },
+  "rebind_project": {
+    "code": 20116,
+    "domain": "project",
+    "scenario": "rebind_project",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "重新绑定项目失败。",
+      "en-US": "Rebind project failed."
+    }
+  },
+  "unregister_project": {
+    "code": 20117,
+    "domain": "project",
+    "scenario": "unregister_project",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "移除项目失败。",
+      "en-US": "Unregister project failed."
+    }
+  },
+  "reveal_project": {
+    "code": 20118,
+    "domain": "project",
+    "scenario": "reveal_project",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "打开项目失败。",
+      "en-US": "Reveal project failed."
+    }
+  },
+  "capture_attempt_preview": {
+    "code": 50116,
+    "domain": "preview",
+    "scenario": "capture_attempt_preview",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "捕获 Attempt Preview 失败。",
+      "en-US": "Capture attempt preview failed."
+    }
+  },
+  "get_preview_activity": {
+    "code": 50118,
+    "domain": "preview",
+    "scenario": "get_preview_activity",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "读取 Preview 活动失败。",
+      "en-US": "Get preview activity failed."
+    }
+  },
+  "present_attempt_preview": {
+    "code": 50119,
+    "domain": "preview",
+    "scenario": "present_attempt_preview",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "展示 Attempt Preview 失败。",
+      "en-US": "Present attempt preview failed."
+    }
+  },
+  "begin_preview_view": {
+    "code": 50120,
+    "domain": "preview",
+    "scenario": "begin_preview_view",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "开始 Preview 视图失败。",
+      "en-US": "Begin preview view failed."
+    }
+  },
+  "end_preview_activity": {
+    "code": 50122,
+    "domain": "preview",
+    "scenario": "end_preview_activity",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "结束 Preview 活动失败。",
+      "en-US": "End preview activity failed."
+    }
+  },
+  "read_preview_capture": {
+    "code": 50123,
+    "domain": "preview",
+    "scenario": "read_preview_capture",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "读取 Preview 捕获失败。",
+      "en-US": "Read preview capture failed."
+    }
+  },
+  "delete_preview_capture": {
+    "code": 50124,
+    "domain": "preview",
+    "scenario": "delete_preview_capture",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "删除 Preview 捕获失败。",
+      "en-US": "Delete preview capture failed."
+    }
+  },
+  "stop_attempt_runtime": {
+    "code": 50125,
+    "domain": "preview",
+    "scenario": "stop_attempt_runtime",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "停止 Attempt 运行环境失败。",
+      "en-US": "Stop attempt runtime failed."
+    }
+  },
+  "list_projects": {
+    "code": 20119,
+    "domain": "project",
+    "scenario": "list_projects",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "列出项目失败。",
+      "en-US": "List projects failed."
+    }
+  },
+  "list_project_scenario_guides": {
+    "code": 60104,
+    "domain": "behavior",
+    "scenario": "list_project_scenario_guides",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "列出可达性失败。",
+      "en-US": "List guide failed."
+    }
+  },
+  "create_guide": {
+    "code": 60106,
+    "domain": "behavior",
+    "scenario": "create_guide",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "创建可达性失败。",
+      "en-US": "Create guide failed."
+    }
+  },
+  "update_guide": {
+    "code": 60107,
+    "domain": "behavior",
+    "scenario": "update_guide",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "更新可达性失败。",
+      "en-US": "Update guide failed."
+    }
+  },
+  "delete_guide": {
+    "code": 60108,
+    "domain": "behavior",
+    "scenario": "delete_guide",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "删除可达性失败。",
+      "en-US": "Delete guide failed."
+    }
+  },
+  "accept_guide": {
+    "code": 60109,
+    "domain": "behavior",
+    "scenario": "accept_guide",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "接纳指南失败。",
+      "en-US": "Accept guide failed."
+    }
+  },
+  "list_project_services": {
+    "code": 50129,
+    "domain": "preview",
+    "scenario": "list_project_services",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "列出项目服务失败。",
+      "en-US": "List project services failed."
+    }
+  },
+  "save_project_service": {
+    "code": 50130,
+    "domain": "preview",
+    "scenario": "save_project_service",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "保存项目服务失败。",
+      "en-US": "Save project service failed."
+    }
+  },
+  "delete_project_service": {
+    "code": 50131,
+    "domain": "preview",
+    "scenario": "delete_project_service",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "删除项目服务失败。",
+      "en-US": "Delete project service failed."
+    }
+  },
+  "get_change_runtime_selection": {
+    "code": 50132,
+    "domain": "preview",
+    "scenario": "get_change_runtime_selection",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "读取 Change 运行环境选择失败。",
+      "en-US": "Get change runtime selection failed."
+    }
+  },
+  "set_change_runtime_selection": {
+    "code": 50133,
+    "domain": "preview",
+    "scenario": "set_change_runtime_selection",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "设置 Change 运行环境选择失败。",
+      "en-US": "Set change runtime selection failed."
+    }
+  },
+  "get_project_runtime_targets": {
+    "code": 50134,
+    "domain": "preview",
+    "scenario": "get_project_runtime_targets",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "读取项目运行环境目标失败。",
+      "en-US": "Get project runtime targets failed."
+    }
+  },
+  "set_project_runtime_targets": {
+    "code": 50135,
+    "domain": "preview",
+    "scenario": "set_project_runtime_targets",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "设置项目运行环境目标失败。",
+      "en-US": "Set project runtime targets failed."
+    }
+  },
+  "archive_agent_session": {
+    "code": 30132,
+    "domain": "session",
+    "scenario": "archive_agent_session",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "归档 Agent 会话失败。",
+      "en-US": "Archive agent session failed."
+    }
+  },
+  "delete_agent_session": {
+    "code": 30134,
+    "domain": "session",
+    "scenario": "delete_agent_session",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "删除 Agent 会话失败。",
+      "en-US": "Delete agent session failed."
+    }
+  },
+  "list_agent_events": {
+    "code": 30136,
+    "domain": "session",
+    "scenario": "list_agent_events",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "列出 Agent 事件失败。",
+      "en-US": "List agent events failed."
+    }
+  },
+  "list_agent_turns": {
+    "code": 30137,
+    "domain": "session",
+    "scenario": "list_agent_turns",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "列出 Agent 回合失败。",
+      "en-US": "List agent turns failed."
+    }
+  },
+  "mark_agent_session_read": {
+    "code": 30138,
+    "domain": "session",
+    "scenario": "mark_agent_session_read",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "标记 Agent 会话已读失败。",
+      "en-US": "Mark agent session read failed."
+    }
+  },
+  "get_setup_guide_preferences": {
+    "code": 90110,
+    "domain": "system",
+    "scenario": "get_setup_guide_preferences",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "读取设置引导偏好失败。",
+      "en-US": "Get setup guide preferences failed."
+    }
+  },
+  "set_global_setup_guide_completed": {
+    "code": 90111,
+    "domain": "system",
+    "scenario": "set_global_setup_guide_completed",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "保存设置引导完成状态失败。",
+      "en-US": "Set global setup guide completed failed."
+    }
+  },
+  "inspect_tauri_preview_integration": {
+    "code": 50136,
+    "domain": "preview",
+    "scenario": "inspect_tauri_preview_integration",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "检查 Tauri Preview 集成失败。",
+      "en-US": "Inspect tauri preview integration failed."
+    }
+  },
+  "apply_tauri_preview_integration": {
+    "code": 50137,
+    "domain": "preview",
+    "scenario": "apply_tauri_preview_integration",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "应用 Tauri Preview 集成失败。",
+      "en-US": "Apply tauri preview integration failed."
+    }
+  },
+  "get_attempt_preparation": {
+    "code": 20515,
+    "domain": "project",
+    "scenario": "get_attempt_preparation",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "读取本次工作区准备回执失败。",
+      "en-US": "Could not read the workspace preparation receipt for this attempt."
+    }
+  },
+  "get_workspace_preparation": {
+    "code": 20120,
+    "domain": "project",
+    "scenario": "get_workspace_preparation",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "读取工作区准备设置失败。",
+      "en-US": "Get workspace preparation failed."
+    }
+  },
+  "set_workspace_preparation": {
+    "code": 20121,
+    "domain": "project",
+    "scenario": "set_workspace_preparation",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "设置工作区准备设置失败。",
+      "en-US": "Set workspace preparation failed."
+    }
+  },
+  "previewIntegrationWorkspace": {
+    "code": 50501,
+    "domain": "preview",
+    "scenario": "integration.workspace",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "无法读取 Preview 集成工作区。",
+      "en-US": "The Preview integration workspace could not be read."
+    }
+  },
+  "previewIntegrationPlannerUnavailable": {
+    "code": 50502,
+    "domain": "preview",
+    "scenario": "integration.plannerUnavailable",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "Preview 集成规划器不可用，请检查运行包。",
+      "en-US": "The Preview integration planner is unavailable. Check the bundle."
+    }
+  },
+  "previewIntegrationPlannerFailed": {
+    "code": 50503,
+    "domain": "preview",
+    "scenario": "integration.plannerFailed",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "Preview 集成规划器执行失败。",
+      "en-US": "The Preview integration planner failed."
+    }
+  },
+  "previewIntegrationProtocol": {
+    "code": 50504,
+    "domain": "preview",
+    "scenario": "integration.protocol",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "Preview 集成规划器返回了无效结果。",
+      "en-US": "The Preview integration planner returned an invalid result."
+    }
+  },
+  "previewIntegrationUnsafePath": {
+    "code": 50505,
+    "domain": "preview",
+    "scenario": "integration.unsafePath",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "Preview 集成修改超出允许的文件范围。",
+      "en-US": "Preview integration writes are outside the allowed scope."
+    }
+  },
+  "previewIntegrationStaleMaterial": {
+    "code": 50506,
+    "domain": "preview",
+    "scenario": "integration.staleMaterial",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "Preview 集成材料已变化，请重新检查。",
+      "en-US": "Preview integration material changed. Inspect it again."
+    }
+  },
+  "previewIntegrationService": {
+    "code": 50507,
+    "domain": "preview",
+    "scenario": "integration.service",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "所选服务不支持 Tauri Preview 集成。",
+      "en-US": "The selected service does not support Tauri Preview integration."
+    }
+  },
+  "previewIntegrationConfirmation": {
+    "code": 50508,
+    "domain": "preview",
+    "scenario": "integration.confirmation",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "修改 Preview 集成前需要明确确认。",
+      "en-US": "Explicit confirmation is required before modifying Preview integration."
+    }
+  },
+  "previewIntegrationCommit": {
+    "code": 50509,
+    "domain": "preview",
+    "scenario": "integration.commit",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "Preview 集成文件提交失败。",
+      "en-US": "Preview integration files could not be committed."
+    }
+  },
+  "previewIntegrationVerification": {
+    "code": 50510,
+    "domain": "preview",
+    "scenario": "integration.verification",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "应用后的 Preview 集成校验失败。",
+      "en-US": "Preview integration validation failed after applying changes."
+    }
+  },
+  "responseSerialization": {
+    "code": 90501,
+    "domain": "system",
+    "scenario": "response.serialization",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "操作结果无法序列化。",
+      "en-US": "The operation result could not be serialized."
+    }
+  },
+  "projectConsentRequired": {
+    "code": 20501,
+    "domain": "project",
+    "scenario": "projectConsentRequired",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "项目操作需要明确授权。",
+      "en-US": "Explicit consent is required for this project operation."
+    }
+  },
+  "projectSourceMissing": {
+    "code": 20502,
+    "domain": "project",
+    "scenario": "projectSourceMissing",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "项目目录不存在。",
+      "en-US": "The project folder does not exist."
+    }
+  },
+  "projectSourceNotDirectory": {
+    "code": 20503,
+    "domain": "project",
+    "scenario": "projectSourceNotDirectory",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "选择的项目路径不是目录。",
+      "en-US": "The selected project path is not a directory."
+    }
+  },
+  "projectDuplicate": {
+    "code": 20504,
+    "domain": "project",
+    "scenario": "projectDuplicate",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "项目已经注册。",
+      "en-US": "The project is already registered."
+    }
+  },
+  "projectControlConflict": {
+    "code": 20505,
+    "domain": "project",
+    "scenario": "projectControlConflict",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "项目管理目录与现有内容冲突。",
+      "en-US": "The project control directory conflicts with existing content."
+    }
+  },
+  "projectControlBusy": {
+    "code": 20506,
+    "domain": "project",
+    "scenario": "projectControlBusy",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "项目仍有托管材料，暂时无法移除。",
+      "en-US": "The project still has managed material and cannot be removed."
+    }
+  },
+  "projectControlInvalid": {
+    "code": 20507,
+    "domain": "project",
+    "scenario": "projectControlInvalid",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "项目管理记录无效。",
+      "en-US": "The project control record is invalid."
+    }
+  },
+  "projectIdentityMismatch": {
+    "code": 20508,
+    "domain": "project",
+    "scenario": "projectIdentityMismatch",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "所选目录的项目身份不匹配。",
+      "en-US": "The selected folder belongs to a different project."
+    }
+  },
+  "projectGitInitFailed": {
+    "code": 20509,
+    "domain": "project",
+    "scenario": "projectGitInitFailed",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "项目 Git 初始化失败。",
+      "en-US": "Project Git initialization failed."
+    }
+  },
+  "projectRegistryPersistence": {
+    "code": 20510,
+    "domain": "project",
+    "scenario": "projectRegistryPersistence",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "项目注册信息保存失败。",
+      "en-US": "The project registry could not be saved."
+    }
+  },
+  "projectRegistryAccess": {
+    "code": 20511,
+    "domain": "project",
+    "scenario": "projectRegistryAccess",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "无法访问项目注册信息。",
+      "en-US": "The project registry could not be accessed."
+    }
+  },
+  "projectRecoveryConflict": {
+    "code": 20512,
+    "domain": "project",
+    "scenario": "projectRecoveryConflict",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "恢复期间项目路径发生变化，请重新读取后重试。",
+      "en-US": "The project path changed during recovery. Reload and try again."
+    }
+  },
+  "startupLoadFailed": {
+    "code": 90502,
+    "domain": "system",
+    "scenario": "startup.load",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "启动组件加载失败，请查看详情。",
+      "en-US": "A startup component could not be loaded. See details."
+    }
+  },
+  "startupOperationFailed": {
+    "code": 90503,
+    "domain": "system",
+    "scenario": "startup.operation",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "启动操作失败，请查看详情。",
+      "en-US": "A startup operation failed. See details."
+    }
+  },
+  "startupPanicked": {
+    "code": 90504,
+    "domain": "system",
+    "scenario": "startup.panic",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "启动组件发生异常，请查看详情。",
+      "en-US": "A startup component panicked. See details."
+    }
+  },
+  "startupInitializationFailed": {
+    "code": 90505,
+    "domain": "system",
+    "scenario": "startup.initialize",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "应用初始化失败，请查看启动诊断。",
+      "en-US": "Application initialization failed. Inspect startup diagnostics."
+    }
+  },
+  "startupCommandBlocked": {
+    "code": 90506,
+    "domain": "system",
+    "scenario": "startup.commandBlocked",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "应用初始化未完成，请修复后重新启动。",
+      "en-US": "Application initialization is incomplete. Repair it and restart."
+    }
+  },
+  "candidateGateExecutionFailed": {
+    "code": 90507,
+    "domain": "system",
+    "scenario": "candidateGate.execution",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "Candidate 门禁进程执行失败，请查看技术详情。",
+      "en-US": "The Candidate gate process failed to execute. See technical details."
+    }
+  },
+  "changeStartupFailed": {
+    "code": 40501,
+    "domain": "change",
+    "scenario": "changeStartupFailed",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "Change 启动失败",
+      "en-US": "Change startup failed"
+    }
+  },
+  "changeAuthorityRejected": {
+    "code": 40502,
+    "domain": "change",
+    "scenario": "changeAuthorityRejected",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "Change 权威操作被拒绝",
+      "en-US": "Change authority operation rejected"
+    }
+  },
+  "changeCleanupConflict": {
+    "code": 40510,
+    "domain": "change",
+    "scenario": "changeCleanupConflict",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "Change 清理请求发生冲突。",
+      "en-US": "The Change cleanup request conflicts with current progress."
+    }
+  },
+  "changeCleanupRequestNotFound": {
+    "code": 40511,
+    "domain": "change",
+    "scenario": "changeCleanupRequestNotFound",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "未找到原 Change 清理请求。",
+      "en-US": "The original Change cleanup request was not found."
+    }
+  },
+  "previewDisabled": {
+    "code": 50522,
+    "domain": "preview",
+    "scenario": "preview.disabled",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "当前应用构建已停用 Preview。",
+      "en-US": "Preview is disabled in this App build."
+    }
+  },
+  "previewServiceStartupFailed": {
+    "code": 50511,
+    "domain": "preview",
+    "scenario": "previewServiceStartupFailed",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "Preview 服务启动失败",
+      "en-US": "Preview service startup failed"
+    }
+  },
+  "errorHandlingFailed": {
+    "code": 90508,
+    "domain": "system",
+    "scenario": "errorHandlingFailed",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "错误处理失败",
+      "en-US": "Error handling failed"
+    }
+  },
+  "agentToolFailed": {
+    "code": 30501,
+    "domain": "session",
+    "scenario": "agentToolFailed",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "Agent 工具执行失败",
+      "en-US": "Agent tool execution failed"
+    }
+  },
+  "agentToolUnknown": {
+    "code": 30502,
+    "domain": "session",
+    "scenario": "agentToolUnknown",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "Agent 工具不存在",
+      "en-US": "Agent tool is not registered"
+    }
+  },
+  "agentToolPanicked": {
+    "code": 30503,
+    "domain": "session",
+    "scenario": "agentToolPanicked",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "Agent 工具异常中断，执行结果不确定",
+      "en-US": "Agent tool panicked; execution outcome is uncertain"
+    }
+  },
+  "get_agent_interaction": {
+    "code": 30504,
+    "domain": "session",
+    "scenario": "get_agent_interaction",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "Agent 交互请求处理失败。",
+      "en-US": "Agent interaction request failed."
+    }
+  },
+  "respond_agent_interaction": {
+    "code": 30505,
+    "domain": "session",
+    "scenario": "respond_agent_interaction",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "Agent 交互请求处理失败。",
+      "en-US": "Agent interaction request failed."
+    }
+  },
+  "open_agent_interaction_url": {
+    "code": 30506,
+    "domain": "session",
+    "scenario": "open_agent_interaction_url",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "无法打开交互页面。",
+      "en-US": "Unable to open the interaction page."
+    }
+  },
+  "list_session_messages": {
+    "code": 30507,
+    "domain": "session",
+    "scenario": "list_session_messages",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "读取消息队列失败。",
+      "en-US": "Unable to read queued messages."
+    }
+  },
+  "enqueue_session_message": {
+    "code": 30508,
+    "domain": "session",
+    "scenario": "enqueue_session_message",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "发送消息失败。",
+      "en-US": "Unable to submit message."
+    }
+  },
+  "revise_session_message": {
+    "code": 30509,
+    "domain": "session",
+    "scenario": "revise_session_message",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "修改待发送消息失败。",
+      "en-US": "Unable to edit queued message."
+    }
+  },
+  "resume_session_messages": {
+    "code": 30510,
+    "domain": "session",
+    "scenario": "resume_session_messages",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "继续发送失败。",
+      "en-US": "Unable to resume sending."
+    }
+  },
+  "resend_session_message": {
+    "code": 30534,
+    "domain": "session",
+    "scenario": "resend_session_message",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "重新发送这条消息失败。",
+      "en-US": "Unable to resend this message."
+    }
+  },
+  "service_bundle_configuration": {
+    "code": 50512,
+    "domain": "preview",
+    "scenario": "service_bundle_configuration",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "服务配置面板操作失败，请检查 Bundle 状态后重试。",
+      "en-US": "Service configuration operation failed. Check the Bundle and retry."
+    }
+  },
+  "query_changes": {
+    "code": 20122,
+    "domain": "project",
+    "scenario": "query_changes",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "查询 Change 列表失败。",
+      "en-US": "Change list query failed."
+    }
+  },
+  "get_agent_intents": {
+    "code": 30514,
+    "domain": "session",
+    "scenario": "get_agent_intents",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "读取 Agent 意图配置失败。",
+      "en-US": "Could not read Agent intent settings."
+    }
+  },
+  "save_agent_intents": {
+    "code": 30515,
+    "domain": "session",
+    "scenario": "save_agent_intents",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "保存 Agent 意图配置失败。",
+      "en-US": "Could not save Agent intent settings."
+    }
+  },
+  "clear_retired_agent_routes": {
+    "code": 30516,
+    "domain": "session",
+    "scenario": "clear_retired_agent_routes",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "清除旧 Agent 路由配置失败。",
+      "en-US": "Could not clear retired Agent routing settings."
+    }
+  },
+  "storageMaintenance": {
+    "code": 90511,
+    "domain": "system",
+    "scenario": "storageMaintenance",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "数据维护未完成，请查看技术详情。",
+      "en-US": "Storage maintenance did not complete. See technical details."
+    }
+  },
+  "cancel_app_update_confirmation": {
+    "code": 90114,
+    "domain": "system",
+    "scenario": "cancel_app_update_confirmation",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "取消应用更新确认失败。",
+      "en-US": "Could not cancel the app update confirmation."
+    }
+  },
+  "restart_after_uncertain_install": {
+    "code": 90115,
+    "domain": "system",
+    "scenario": "restart_after_uncertain_install",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "核验安装结果前重启失败。",
+      "en-US": "Could not restart to verify the installation result."
+    }
+  },
+  "projectStorageClosed": {
+    "code": 20514,
+    "domain": "project",
+    "scenario": "projectStorageClosed",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "项目存储已关闭，请重新打开项目后重试。",
+      "en-US": "Project storage is closed. Reopen the project before retrying."
+    }
+  },
+  "projectPreparation": {
+    "code": 20513,
+    "domain": "project",
+    "scenario": "projectPreparation",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "项目数据准备失败，请查看具体原因。",
+      "en-US": "Project data preparation failed. See the underlying cause."
+    }
+  },
+  "startupPreparation": {
+    "code": 90512,
+    "domain": "system",
+    "scenario": "startupPreparation",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "应用数据准备失败，请查看具体原因。",
+      "en-US": "Application data preparation failed. See the underlying cause."
+    }
+  },
+  "applicationBackup": {
+    "code": 90513,
+    "domain": "system",
+    "scenario": "applicationBackup",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "应用数据备份操作失败，请查看具体原因。",
+      "en-US": "Application backup operation failed. See the underlying cause."
+    }
+  },
+  "previewBundleCleanupFailed": {
+    "code": 50519,
+    "domain": "preview",
+    "scenario": "previewBundleCleanupFailed",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "Preview 运行包文件清理未完成。",
+      "en-US": "Preview Bundle file cleanup is incomplete."
+    }
+  },
+  "retry_preview_bundle_cleanup": {
+    "code": 50520,
+    "domain": "preview",
+    "scenario": "retry_preview_bundle_cleanup",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "重试 Preview 运行包清理失败。",
+      "en-US": "Retry Preview Bundle cleanup failed."
+    }
+  },
+  "agentInteractionInactive": {
+    "code": 30522,
+    "domain": "session",
+    "scenario": "agentInteractionInactive",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "交互请求已失效，未发送回答。",
+      "en-US": "The interaction is no longer active; no answer was sent."
+    }
+  },
+  "agentInteractionDelivery": {
+    "code": 30523,
+    "domain": "session",
+    "scenario": "agentInteractionDelivery",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "回答已记录，但未能确认交付给原执行。",
+      "en-US": "The answer was recorded, but delivery to the original execution could not be confirmed."
+    }
+  },
+  "agentInteractionInvalid": {
+    "code": 30524,
+    "domain": "session",
+    "scenario": "agentInteractionInvalid",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "交互请求或回答不符合原请求。",
+      "en-US": "The interaction request or answer does not match the original request."
+    }
+  },
+  "get_agent_permission_attention": {
+    "code": 30525,
+    "domain": "session",
+    "scenario": "get_agent_permission_attention",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "读取待批准请求失败。",
+      "en-US": "Reading pending permission requests failed."
+    }
+  },
+  "agentInteractionStorage": {
+    "code": 30526,
+    "domain": "session",
+    "scenario": "agentInteractionStorage",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "回答未能记录，未发送给原执行。",
+      "en-US": "The answer could not be recorded and was not sent to the original execution."
+    }
+  },
+  "agentPermissionProtocol": {
+    "code": 30527,
+    "domain": "session",
+    "scenario": "agentPermissionProtocol",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "原生权限协议无效，未发送批准。",
+      "en-US": "The native permission protocol was invalid; no approval was sent."
+    }
+  },
+  "agentPermissionProjection": {
+    "code": 30533,
+    "domain": "session",
+    "scenario": "agentPermissionProjection",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "原生权限选项无法表达本次工具授权，未发送批准。",
+      "en-US": "The native permission options could not represent this tool authorization; no approval was sent."
+    }
+  },
+  "get_change_history_nodes": {
+    "code": 40503,
+    "domain": "change",
+    "scenario": "get_change_history_nodes",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "读取历程主线失败。",
+      "en-US": "Read history timeline failed."
+    }
+  },
+  "get_change_history_nodes_by_id": {
+    "code": 40504,
+    "domain": "change",
+    "scenario": "get_change_history_nodes_by_id",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "刷新历程节点失败。",
+      "en-US": "Refresh history nodes failed."
+    }
+  },
+  "get_change_history_steps": {
+    "code": 40505,
+    "domain": "change",
+    "scenario": "get_change_history_steps",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "读取历程步骤失败。",
+      "en-US": "Read history steps failed."
+    }
+  },
+  "get_change_history_members": {
+    "code": 40506,
+    "domain": "change",
+    "scenario": "get_change_history_members",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "读取历程关联事件失败。",
+      "en-US": "Read history members failed."
+    }
+  },
+  "historyActionTypeConflict": {
+    "code": 40507,
+    "domain": "change",
+    "scenario": "historyActionTypeConflict",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "历史行动类型与已接纳事实冲突。",
+      "en-US": "History Action type conflicts with accepted facts."
+    }
+  },
+  "managedTilt": {
+    "code": 90514,
+    "domain": "system",
+    "scenario": "managedTilt",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "Tilt 资产验证或安装失败。",
+      "en-US": "Tilt asset validation or installation failed."
+    }
+  },
+  "managedTiltCleanup": {
+    "code": 90515,
+    "domain": "system",
+    "scenario": "managedTiltCleanup",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "Tilt 文件清理未完成。",
+      "en-US": "Tilt material cleanup is incomplete."
+    }
+  },
+  "list_tilt": {
+    "code": 90516,
+    "domain": "system",
+    "scenario": "list_tilt",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "读取 Tilt 安装状态失败。",
+      "en-US": "Could not read Tilt installation status."
+    }
+  },
+  "check_tilt": {
+    "code": 90517,
+    "domain": "system",
+    "scenario": "check_tilt",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "检查 Tilt 来源失败。",
+      "en-US": "Could not check the Tilt source."
+    }
+  },
+  "install_tilt": {
+    "code": 90518,
+    "domain": "system",
+    "scenario": "install_tilt",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "安装 Tilt 失败。",
+      "en-US": "Could not install Tilt."
+    }
+  },
+  "uninstall_tilt": {
+    "code": 90519,
+    "domain": "system",
+    "scenario": "uninstall_tilt",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "卸载 Tilt 失败。",
+      "en-US": "Could not uninstall Tilt."
+    }
+  },
+  "probe_agent_connector_update": {
+    "code": 30528,
+    "domain": "session",
+    "scenario": "probe_agent_connector_update",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "检测连接组件候选失败。",
+      "en-US": "Could not check the connector candidate."
+    }
+  },
+  "hostBlockingTaskFailed": {
+    "code": 90521,
+    "domain": "system",
+    "scenario": "hostBlockingTaskFailed",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "后台同步操作未能完成。技术详情已保留。",
+      "en-US": "The synchronous worker did not complete. Technical details were retained."
+    }
+  },
+  "previewBundleMaterialsInvalid": {
+    "code": 50521,
+    "domain": "preview",
+    "scenario": "previewBundleMaterialsInvalid",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "Preview Bundle 材料声明无效或不完整，请显式安装更高版本恢复。",
+      "en-US": "Preview Bundle materials are invalid or incomplete; explicitly install a newer version to recover."
+    }
+  },
+  "connectorCatalogRead": {
+    "code": 30529,
+    "domain": "session",
+    "scenario": "connector.catalogRead",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "读取官方连接器目录失败，请检查后重试。",
+      "en-US": "Could not read the official Connector catalog. Check and retry."
+    }
+  },
+  "applicationConfigurationInvalid": {
+    "code": 90520,
+    "domain": "system",
+    "scenario": "application.configuration",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "应用固化配置无效，请修正构建输入后重新构建。",
+      "en-US": "The embedded application configuration is invalid. Correct the build inputs and rebuild."
+    }
+  },
+  "hostTaskPanicked": {
+    "code": 90801,
+    "domain": "system",
+    "scenario": "hostTaskPanicked",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "Host 工作异常中断，执行结果需要核查",
+      "en-US": "Host work panicked; execution outcome requires verification"
+    }
+  },
+  "hostTaskCancelled": {
+    "code": 90802,
+    "domain": "system",
+    "scenario": "hostTaskCancelled",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "Host 工作被取消，资源状态需要核查",
+      "en-US": "Host work was cancelled; resource state requires verification"
+    }
+  },
+  "hostTaskAdmissionFailed": {
+    "code": 90803,
+    "domain": "system",
+    "scenario": "hostTaskAdmissionFailed",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "Host 无法接纳新的工作",
+      "en-US": "Host cannot accept new work"
+    }
+  },
+  "hostTaskSupervisionFailed": {
+    "code": 90804,
+    "domain": "system",
+    "scenario": "hostTaskSupervisionFailed",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "Host 结果接收失败",
+      "en-US": "Host result supervision failed"
+    }
+  },
+  "hostResponseProjectionFailed": {
+    "code": 90805,
+    "domain": "system",
+    "scenario": "hostResponseProjectionFailed",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "Host 回复投影失败，业务结果需要核查",
+      "en-US": "Host response projection failed; verify the business outcome"
+    }
+  },
+  "agentSessionConfigFailed": {
+    "code": 30530,
+    "domain": "session",
+    "scenario": "agentSessionConfigFailed",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "Agent 会话配置未确认，请检查模型与附加选项后重试。",
+      "en-US": "Agent session configuration was not confirmed. Check the model and additional options, then retry."
+    }
+  },
+  "agentTransportFailed": {
+    "code": 90806,
+    "domain": "system",
+    "scenario": "agentTransportFailed",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "Agent 连接读取或关闭失败，请核查原连接",
+      "en-US": "Agent transport failed; verify the original connection"
+    }
+  },
+  "processTaskFailed": {
+    "code": 90807,
+    "domain": "system",
+    "scenario": "processTaskFailed",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "进程结果接收或回收失败，请核查原资源",
+      "en-US": "Process result or cleanup failed; verify the original resources"
+    }
+  },
+  "processExecutionTimedOut": {
+    "code": 90808,
+    "domain": "system",
+    "scenario": "processExecutionTimedOut",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "进程执行超时，请重试或核查原进程",
+      "en-US": "Process execution timed out; retry or verify the original process"
+    }
+  },
+  "read_host_diagnostics": {
+    "code": 90809,
+    "domain": "system",
+    "scenario": "read_host_diagnostics",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "读取本地 Host 诊断失败",
+      "en-US": "Could not read local Host diagnostics"
+    }
+  },
+  "prepare_accept": {
+    "code": 80104,
+    "domain": "acceptance",
+    "scenario": "prepare_accept",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "Git 验收检查未能完成。",
+      "en-US": "The Git acceptance check did not complete."
+    }
+  },
+  "discard_accept_preparation": {
+    "code": 80105,
+    "domain": "acceptance",
+    "scenario": "discard_accept_preparation",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "验收检查资源未能清理。",
+      "en-US": "Acceptance check resources could not be cleaned up."
+    }
+  },
+  "acceptExecutionStopped": {
+    "code": 80002,
+    "domain": "acceptance",
+    "scenario": "acceptExecutionStopped",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "本次验收已停止，已完成的效果仍然保留。",
+      "en-US": "This acceptance execution stopped; completed effects are retained."
+    }
+  },
+  "acceptExecutionTimedOut": {
+    "code": 80003,
+    "domain": "acceptance",
+    "scenario": "acceptExecutionTimedOut",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "本次验收执行已超时，请查看进度后明确恢复。",
+      "en-US": "This acceptance execution timed out; review its progress before resuming."
+    }
+  },
+  "acceptStopUnconfirmed": {
+    "code": 80004,
+    "domain": "acceptance",
+    "scenario": "acceptStopUnconfirmed",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "尚未确认验收进程退出，请查看当前执行详情。",
+      "en-US": "The acceptance process has not yet confirmed exit; inspect the active execution."
+    }
+  },
+  "stop_accept_change": {
+    "code": 80106,
+    "domain": "acceptance",
+    "scenario": "stop_accept_change",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "停止本次验收未能完成。",
+      "en-US": "Stopping this acceptance execution did not complete."
+    }
+  },
+  "confirm_definition_review": {
+    "code": 40126,
+    "domain": "change",
+    "scenario": "confirm_definition_review",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "保存已确认 Definition 失败。",
+      "en-US": "Save confirmed Definition failed."
+    }
+  },
+  "get_definition_save_command": {
+    "code": 40130,
+    "domain": "change",
+    "scenario": "get_definition_save_command",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "读取 Definition 保存命令失败。",
+      "en-US": "Read Definition save command failed."
+    }
+  },
+  "historicalResolveChangeAttention": {
+    "code": 40105,
+    "domain": "change",
+    "scenario": "resolve_change_attention",
+    "recoverable": false,
+    "message": {
+      "zh-CN": "处理 Change 待处理事项失败。",
+      "en-US": "Resolve change attention failed."
+    }
+  },
+  "get_change_interactions": {
+    "code": 30531,
+    "domain": "session",
+    "scenario": "get_change_interactions",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "读取 Change 交互失败。",
+      "en-US": "Could not read Change interactions."
+    }
+  },
+  "process_session_interaction": {
+    "code": 30532,
+    "domain": "session",
+    "scenario": "process_session_interaction",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "处理 Session 交互或接续失败。",
+      "en-US": "Could not process or continue the Session interaction."
+    }
+  },
+  "get_definition_revision_application": {
+    "code": 40509,
+    "domain": "change",
+    "scenario": "get_definition_revision_application",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "读取方案修订采纳结果失败。",
+      "en-US": "Could not read the Definition revision result."
+    }
+  },
+  "definitionReviewSettlement": {
+    "code": 40508,
+    "domain": "change",
+    "scenario": "definitionReviewSettlement",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "完整方案结算未能完成。",
+      "en-US": "Definition Review settlement did not complete."
+    }
+  },
+  "nodeRuntimeProbeFailed": {
+    "code": 90810,
+    "domain": "system",
+    "scenario": "nodeRuntimeProbeFailed",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "Node 运行时探测失败。",
+      "en-US": "Node runtime probe failed."
+    }
+  },
+  "gitOperationFailed": {
+    "code": 90901,
+    "domain": "system",
+    "scenario": "gitOperationFailed",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "Git 操作未完成，请查看原始诊断。",
+      "en-US": "The Git operation did not complete. Inspect its original diagnostic."
+    }
+  },
+  "gitBasisChanged": {
+    "code": 90902,
+    "domain": "system",
+    "scenario": "gitBasisChanged",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "Git 材料依据已变化，请重新观察。",
+      "en-US": "Git material has changed. Read the current observation."
+    }
+  },
+  "gitExtensionUnsupported": {
+    "code": 90903,
+    "domain": "system",
+    "scenario": "gitExtensionUnsupported",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "当前 Git 扩展无法在受支持边界内执行。",
+      "en-US": "The configured Git extension cannot run within the supported boundary."
+    }
+  },
+  "gitOperationPending": {
+    "code": 90904,
+    "domain": "system",
+    "scenario": "gitOperationPending",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "Git 操作现场尚未结束。",
+      "en-US": "The Git operation remains pending."
+    }
+  },
+  "gitOperationTimedOut": {
+    "code": 90905,
+    "domain": "system",
+    "scenario": "gitOperationTimedOut",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "Git 操作等待或执行已超时。",
+      "en-US": "The Git operation wait or execution timed out."
+    }
+  },
+  "gitOperationCancelled": {
+    "code": 90906,
+    "domain": "system",
+    "scenario": "gitOperationCancelled",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "Git 请求已取消，已发生效果仍需核对。",
+      "en-US": "The Git request was cancelled; any existing effect still requires verification."
+    }
+  },
+  "projectOrchestration": {
+    "code": 40601,
+    "domain": "change",
+    "scenario": "projectOrchestration",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "项目托管未能继续。",
+      "en-US": "Project orchestration could not continue."
+    }
+  },
+  "get_orchestration": {
+    "code": 40602,
+    "domain": "change",
+    "scenario": "get_orchestration",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "无法读取本项目托管状态。",
+      "en-US": "Unable to read project orchestration state."
+    }
+  },
+  "set_change_prepared": {
+    "code": 40603,
+    "domain": "change",
+    "scenario": "set_change_prepared",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "无法保存方案准备标记。",
+      "en-US": "Unable to save the prepared marker."
+    }
+  },
+  "control_orchestration": {
+    "code": 40604,
+    "domain": "change",
+    "scenario": "control_orchestration",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "项目托管操作未能完成。",
+      "en-US": "The project orchestration operation could not complete."
+    }
+  },
+  "get_managed_card_markers": {
+    "code": 40605,
+    "domain": "change",
+    "scenario": "get_managed_card_markers",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "无法读取卡片的托管标记。",
+      "en-US": "Unable to read managed card markers."
+    }
+  },
+  "get_work_round_projection": {
+    "code": 40701,
+    "domain": "change",
+    "scenario": "get_work_round_projection",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "无法读取工作轮次状态。",
+      "en-US": "Unable to read WorkRound state."
+    }
+  },
+  "set_work_round_playback": {
+    "code": 40702,
+    "domain": "change",
+    "scenario": "set_work_round_playback",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "工作轮次控制请求未能完成。",
+      "en-US": "The WorkRound control request could not complete."
+    }
+  },
+  "get_work_round_blockers": {
+    "code": 40703,
+    "domain": "change",
+    "scenario": "get_work_round_blockers",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "无法读取工作轮次的阻塞项。",
+      "en-US": "Unable to read WorkRound blockers."
+    }
+  },
+  "decide_work_round_blocker": {
+    "code": 40704,
+    "domain": "change",
+    "scenario": "decide_work_round_blocker",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "无法保存工作轮次阻塞决定。",
+      "en-US": "Unable to save the WorkRound blocker decision."
+    }
+  }
+}

@@ -1,0 +1,58 @@
+@use "../../styles/mixins";
+
+.change-activity {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--color-accent-readable);
+  min-width: 0;
+}
+
+.change-activity--attention { color: var(--color-warning); }
+.change-activity__mark { width: 16px; height: 16px; flex: none; }
+.change-activity--running .change-activity__mark path {
+  fill: currentColor;
+  animation: change-peak-breathe 2s ease-in-out infinite;
+}
+.change-activity--running .change-activity__mark path + path { animation-delay: 0.5s; }
+.change-activity__dots { display: inline-flex; width: 1.2em; margin-left: calc(-1 * var(--space-1)); }
+.change-activity__dots span { width: 0.4em; }
+.change-activity__dots span:nth-child(2) { animation: change-second-dot 1.8s steps(1, end) infinite; }
+.change-activity__dots span:nth-child(3) { animation: change-third-dot 1.8s steps(1, end) infinite; }
+.change-activity-stack { display: grid; gap: var(--space-1); }
+.change-activity__secondary { color: var(--color-text-muted); font-size: var(--font-size-body); padding-left: calc(var(--space-4) + var(--space-1)); }
+.board-card .change-activity-stack { margin-top: var(--space-2); }
+
+@keyframes change-peak-breathe { 0%, 100% { opacity: 0.45; } 50% { opacity: 1; } }
+@keyframes change-second-dot { 0%, 32% { opacity: 0; } 33%, 100% { opacity: 1; } }
+@keyframes change-third-dot { 0%, 65% { opacity: 0; } 66%, 100% { opacity: 1; } }
+
+.execution-workspace__attention { border-left: 2px solid var(--color-warning); padding: var(--space-3); }
+.change-review { display: grid; gap: var(--space-3); }
+.change-review__comment { display: grid; gap: var(--space-2); }
+.change-review__comment textarea { width: 100%; resize: vertical; }
+
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-reduced-motion="false"]) {
+  .change-activity--running .change-activity__mark path,
+  .change-activity__dots span { animation: none; opacity: 1; }
+  }
+}
+
+.board-card__blocker-entry {
+  @include mixins.focus-ring;
+  display: block;
+  min-width: 0;
+  margin-inline: var(--space-3);
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  background: transparent;
+  text-align: start;
+  cursor: pointer;
+}
+
+.board-card__blocker-entry:hover .change-activity--attention { text-decoration: underline; }
+
+.board-card-shell[data-blocker-attention]:not(.change-identity--linked, .board-card-shell--session-drop) {
+  border-color: color-mix(in srgb, var(--color-warning) 55%, var(--color-border));
+}

@@ -1,0 +1,98 @@
+use super::*;
+use crate::resource_owner::{self, CloseMode, ResourceContext, ResourcePhase, ResourceScope};
+
+pub(crate) fn scope(root: &Path, binding: &AttemptServiceBinding) -> ResourceScope {
+    let directory = run_directory(root, binding);
+    ResourceScope {
+        record_path: directory.join("resource-owner.json"),
+        run_directory: directory,
+        workspace: binding.worktree_path.clone(),
+        project_id: binding.project_id.as_str().into(),
+        attempt_id: binding.attempt_id.as_str().into(),
+        service_id: binding.service_id.as_str().into(),
+        runtime_revision: binding.runtime_revision,
+        orchestration_directory: binding.orchestration_directory.clone(),
+        run_generation: binding
+            .attempt_id
+            .as_str()
+            .starts_with("test:")
+            .then(|| binding.attempt_id.as_str().to_owned()),
+    }
+}
+
+pub(super) fn context(
+    root: &Path,
+    binding: &AttemptServiceBinding,
+    start: bool,
+) -> Result<ResourceContext, ErrorInput> {
+    let scope = scope(root, binding);
+    let ticket = if start {
+        resource_owner::prepare(scope)?
+    } else {
+        resource_owner::ticket_for_scope(&scope)?
+    };
+    resource_owner::observe(&ticket)?;
+    Ok(ResourceContext {
+        resource_host_path: std::env::current_exe().map_err(ErrorInput::from)?,
+        resource_ticket: ticket,
+    })
+}
+
+pub(crate) fn close(
+    root: &Path,
+    binding: &AttemptServiceBinding,
+    force: bool,
+) -> Result<bool, ErrorInput> {
+    close_scope_resources(&scope(root, binding), force)
+}
+
+pub(crate) fn close_scope_resources(
+    scope: &ResourceScope,
+    force: bool,
+) -> Result<bool, ErrorInput> {
+    let directory = &scope.run_directory;
+    if resource_owner::inspect(&directory)?.is_none() {
+        if !directory.join("service.json").exists()
+            && !directory.join("process.json").exists()
+            && !directory.join("resource-owners").exists()
+        {
+            resource_owner::cleanup_unpublished_scope(scope)?;
+            return Ok(true);
+        }
+        return Err(
+            "Preview resource ownership requires storage preparation; the original run is retained"
+                .into(),
+        );
+    }
+    resource_owner::stop(
+        &resource_owner::ticket_for_scope(scope)?,
+        if force {
+            CloseMode::Explicit
+        } else {
+            CloseMode::Normal
+        },
+    )
+}
+
+pub(crate) fn unavailable_projection(
+    root: &Path,
+    binding: &AttemptServiceBinding,
+    error: ErrorInput,
+) -> Result<Value, ErrorInput> {
+    let view = resource_owner::observe(&resource_owner::ticket_for_scope(&scope(root, binding))?)?;
+    let state = match view.phase {
+        ResourcePhase::Stopped => "stopped",
+        ResourcePhase::Prepared => "starting",
+        ResourcePhase::Spawned if view.members.is_empty() => "stopping",
+        ResourcePhase::Spawned => match binding.state {
+            sdable_core::runtime::ServiceRuntimeState::Ready => "ready",
+            sdable_core::runtime::ServiceRuntimeState::Stopping => "stopping",
+            _ => "starting",
+        },
+    };
+    Ok(json!({"state": state, "endpoint": binding.endpoint,
+        "nativeSurfaceRef": binding.resource_ref, "observations": binding.observations,
+        "materialError": error.as_error().to_string(),
+        "materialDiagnostic": crate::response::diagnostic("previewIntegrationProtocol", error),
+        "resourceState": view, "bundleAvailable": false}))
+}

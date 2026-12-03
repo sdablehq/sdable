@@ -1,0 +1,50 @@
+{
+  "name": "sdable-workspace",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "packageManager": "pnpm@11.5.0",
+  "scripts": {
+    "setup": "pnpm install --frozen-lockfile && cargo fetch --locked --target aarch64-apple-darwin && pnpm --filter @sdable/desktop prepare:runtime",
+    "dev": "node tooling/build/src/application-build-context.ts run pnpm --filter @sdable/desktop dev",
+    "build": "node tooling/build/src/application-build-context.ts sequence pnpm typecheck --then pnpm --filter @sdable/desktop build",
+    "build:preview:web": "node tooling/build/src/application-build-context.ts run pnpm --filter @sdable/preview-web build",
+    "build:preview:tauri": "node tooling/build/src/application-build-context.ts run pnpm --filter @sdable/preview-tauri build",
+    "build:shared": "tsc -b packages/node-operations packages/service-runtime packages/preview-contracts",
+    "preview": "pnpm --filter @sdable/desktop preview",
+    "check": "node quality/run-test-plan.ts",
+    "check:release": "node quality/run-test-plan.ts full",
+    "test:fast": "node quality/run-test-plan.ts fast",
+    "test:full": "node quality/run-test-plan.ts full",
+    "release:check": "node scripts/check-release-framework.ts check",
+    "release:export": "node scripts/export-public-source.ts",
+    "release:impact": "node scripts/check-release-framework.ts impact",
+    "release:mark": "node scripts/check-release-framework.ts mark",
+    "tauri": "node tooling/build/src/application-build-context.ts run pnpm --filter @sdable/desktop tauri",
+    "package": "node tooling/build/src/application-build-context.ts run pnpm --filter @sdable/desktop package",
+    "package:app": "node tooling/build/src/application-build-context.ts run pnpm --filter @sdable/desktop package:app",
+    "package:app:debug": "node tooling/build/src/application-build-context.ts run pnpm --filter @sdable/desktop package:app:debug",
+    "package:dmg": "node tooling/build/src/application-build-context.ts run pnpm --filter @sdable/desktop package:dmg",
+    "package:preview:web": "node tooling/build/src/application-build-context.ts run pnpm --filter @sdable/preview-web package",
+    "package:preview:tauri": "node tooling/build/src/application-build-context.ts run pnpm --filter @sdable/preview-tauri package",
+    "package:preview": "node tooling/build/src/application-build-context.ts run pnpm --filter @sdable/preview-web --filter @sdable/preview-tauri package",
+    "local-delivery:prepare": "node tooling/build/src/prepare-local-delivery.ts --env test prepare",
+    "local-delivery:registry": "node tooling/build/src/prepare-local-delivery.ts --env test registry",
+    "quality:setup": "node quality/tools/setup.ts",
+    "quality:workbench": "node quality/workbench/server.ts",
+    "quality:benchmark": "node quality/runner/benchmark.ts",
+    "lint:comments": "node quality/comment-policy.ts",
+    "bench:agent-cold-start": "node scripts/bench-agent-cold-start.ts",
+    "summarize:agent-timing": "node scripts/summarize-agent-timing.ts",
+    "typecheck": "node tooling/build/src/generate-diagnostic-types.ts --check && node apps/desktop/scripts/generate-tool-types.ts && tsc -b --pretty false",
+    "release:pr": "node scripts/check-release-framework.ts release-pr",
+    "test:vitest": "pnpm --filter @sdable/quality test:vitest"
+  },
+  "devDependencies": {
+    "typescript": "7.0.2",
+    "@types/node": "24.19.0"
+  },
+  "engines": {
+    "node": ">=24.0.0"
+  }
+}

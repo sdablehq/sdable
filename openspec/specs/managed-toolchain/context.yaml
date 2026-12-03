@@ -1,0 +1,8 @@
+name: 托管工具链
+owns: 按固定来源准备工具并交付能够核对身份与完整性的可调用资源。
+boundary: 调用方解释命令结果并处理业务恢复，进程 owner 监督和回收进程。
+outgoing:
+  - to: execution-workspace
+    contract: 执行入口消费已验证的工具材料及其身份。
+  - to: spec-catalog
+    contract: 提供固定版本的 OpenSpec CLI，规范目录通过它读取 Current Spec 的官方投影。

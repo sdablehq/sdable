@@ -1,0 +1,8 @@
+name: 验收证据
+owns: 保存观察原件的引用、逐需求绑定、正式复核及 Gate 结论，封存精确 Candidate，并说明原依据是否适用及原因。
+boundary: Change Authority 提交 Ready、Human Accept 及效果恢复。采集、会话执行、Git 写入和界面状态分别由其生产者管理。
+outgoing:
+  - to: change-lifecycle
+    contract: 为指定 Change 和 Attempt 提供精确 Candidate、固定复核与限制、当前适用性及具体失效原因。
+  - to: persistence
+    contract: 保存观察、绑定、正式复核、Gate 和 Candidate 的精确身份，关联命令与结果按原提交边界回读。

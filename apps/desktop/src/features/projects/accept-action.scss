@@ -1,0 +1,21 @@
+.ready-lifecycle-actions { display: inline-flex; gap: 6px; }
+.accept-action { display: inline-flex; align-items: center; flex-wrap: nowrap; gap: 6px; white-space: nowrap; }
+.accept-action__trigger { display: inline-flex; border-radius: var(--radius-control); }
+.accept-action__trigger:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+
+.accept-action__checks-popup { max-width: min(560px, calc(100vw - 32px)); white-space: normal; max-height: min(560px, calc((100dvh - var(--anchor-height, 32px)) / 2 - 16px)); box-sizing: border-box; overflow-y: auto; }
+.accept-action__checks-popup > p { margin: 0 0 6px; }
+
+.accept-action__positioner { z-index: 1000; }
+.accept-action__checks-popup { width: min(560px, calc(100vw - 32px)); padding: 14px; background: var(--color-surface); color: var(--color-text); border: 1px solid var(--color-border); border-radius: var(--radius-control); box-shadow: 0 8px 28px #0003; overflow-wrap: anywhere; }
+.accept-action__checks-popup header { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.accept-action__checks-popup header > strong { flex: 1; }
+.accept-action__checks-popup footer { margin-top: 12px; }
+.accept-action__checks-popup pre, .accept-action__checks-popup code { white-space: pre-wrap; overflow-wrap: anywhere; }
+.accept-action__checks-popup dd { margin-inline-start: 12px; }
+.accept-action__checks-popup textarea { width: 100%; min-height: 120px; }
+.accept-action__observations { margin-top: 12px; }
+.accept-action__observations summary { cursor: pointer; }
+
+.accept-action__checks-popup .status-list__detail { flex-basis: 100%; }
+.accept-action__checks-popup .status-list__detail > div { min-width: 0; }

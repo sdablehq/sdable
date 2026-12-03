@@ -1,0 +1,161 @@
+<div id="intent-expand" aria-label="Agent 意图配置交互示意">
+<style>
+#intent-expand{--paper:light-dark(#fff,#202123);--canvas:light-dark(#fafafa,#1c1d20);--ink:light-dark(#292b32,#eaeaf0);--muted:light-dark(#747782,#a3a5b0);--line:light-dark(#e8e8ed,#36373f);--soft:light-dark(#f4f4f7,#292a32);--accent:light-dark(#6961b0,#b5adeb);--tint:light-dark(#f0eef9,#302d43);--danger:light-dark(#bb514c,#ed9991);background:var(--paper);color:var(--ink);font:13px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;border:1px solid var(--line);border-radius:10px}
+#intent-expand *{box-sizing:border-box}
+#intent-expand [hidden]{display:none!important}
+#intent-expand button,#intent-expand select,#intent-expand textarea{font:inherit;color:inherit}
+#intent-expand header{padding:22px 25px 17px;display:flex;justify-content:space-between;align-items:center}
+#intent-expand h2{font-size:17px;font-weight:500;margin:0}
+#intent-expand small{font-size:11px;color:var(--muted)}
+#intent-expand .defaults{margin:0 25px 22px;padding-left:14px;border-left:2px solid var(--accent);border-radius:1px}
+#intent-expand .default-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+#intent-expand .link{border:0;background:transparent;padding:5px 0;color:var(--muted);font-size:12px}
+#intent-expand .tier{display:flex;align-items:center;gap:5px;flex-wrap:wrap;padding:6px 0}
+#intent-expand .tier-no{font-size:11px;color:var(--muted);width:38px;flex:none}
+#intent-expand select{border:0;background:transparent;border-radius:7px;padding:5px 6px;height:28px;max-width:100%;font-size:12px}
+#intent-expand select:hover{background:var(--soft)}
+#intent-expand .remove,#intent-expand .close-icon{display:grid;place-items:center;width:28px;height:28px;border:0;background:transparent;border-radius:7px;color:var(--muted);flex:none}
+#intent-expand .remove{margin-left:auto}
+#intent-expand .remove:hover,#intent-expand .close-icon:hover{background:var(--soft)}
+#intent-expand .remove:disabled{opacity:.3}
+#intent-expand .warn{border:1px solid var(--danger);border-radius:50%;width:18px;height:18px;display:inline-grid;place-items:center;color:var(--danger);font-size:12px;background:var(--paper);margin-left:5px}
+#intent-expand .body{border-top:1px solid var(--line);position:relative;min-height:520px;background:var(--canvas);border-radius:0 0 10px 10px;overflow:hidden}
+#intent-expand .map{padding:22px 25px 25px;min-width:0;width:100%;transition:width 320ms cubic-bezier(.22,1,.36,1),padding 320ms cubic-bezier(.22,1,.36,1)}
+#intent-expand .group{font-size:11px;color:var(--muted);margin:0 0 10px}
+#intent-expand .change-label{margin-top:22px}
+#intent-expand .node-wrap{position:relative}
+#intent-expand .node{position:relative;display:flex;align-items:center;gap:18px;text-align:left;width:100%;padding:15px 17px;border:0;border-radius:6px;background:var(--paper)}
+#intent-expand .node.inherit:before{content:"";position:absolute;left:0;top:12px;bottom:12px;width:2px;background:var(--accent);border-radius:2px}
+#intent-expand .title{font-weight:500;min-width:72px}
+#intent-expand .summary{color:var(--muted);font-size:12px;flex:1;overflow-wrap:anywhere}
+#intent-expand .source{color:var(--accent);font-size:11px;margin-left:auto}
+#intent-expand .node:hover,#intent-expand .node[aria-pressed=true]{background:var(--soft)}
+#intent-expand[data-related=true] .node.inherit{background:var(--tint)}
+#intent-expand[data-related=true] .defaults{background:var(--tint)}
+#intent-expand .connector{height:18px;margin-left:24px;border-left:1px solid var(--line)}
+#intent-expand .hover{display:none;position:absolute;z-index:5;left:12px;right:12px;bottom:calc(100% + 7px);background:var(--paper);border:1px solid var(--line);box-shadow:0 5px 18px color-mix(in srgb,var(--ink) 9%,transparent);border-radius:7px;padding:12px 14px;pointer-events:none;font-size:12px}
+#intent-expand .node-wrap:hover .hover,#intent-expand .node-wrap:focus-within .hover{display:block}
+#intent-expand .hover-result{margin:5px 0;color:var(--ink)}
+#intent-expand .hover-note{font-size:11px;color:var(--muted)}
+#intent-expand .editor{position:absolute;inset:0 0 0 auto;width:calc(100% - 137px);padding:22px 24px 26px;border-left:1px solid var(--line);background:var(--paper);min-width:0;border-bottom-right-radius:10px;transform:translateX(100%);visibility:hidden;transition:transform 320ms cubic-bezier(.22,1,.36,1),visibility 320ms}
+#intent-expand .editor-head{display:flex;align-items:center;gap:10px;margin-bottom:21px}
+#intent-expand h3{font-size:15px;font-weight:500;margin:0}
+#intent-expand .inherit-control{display:flex;align-items:center;gap:8px;font-size:12px;margin-bottom:15px}
+#intent-expand input{accent-color:var(--accent)}
+#intent-expand .choices{display:flex;gap:6px;flex-wrap:wrap;min-height:34px;margin-bottom:22px}
+#intent-expand .inherited-note{font-size:12px;color:var(--muted);padding:4px 0}
+#intent-expand .prompt-label{display:flex;align-items:center;justify-content:space-between;margin-bottom:9px;font-size:12px}
+#intent-expand textarea{width:100%;min-height:240px;resize:vertical;border:1px solid var(--line);border-radius:6px;background:var(--canvas);padding:14px;font-size:13px;line-height:1.9}
+#intent-expand textarea:disabled{color:var(--muted)}
+#intent-expand .trigger{margin-top:15px;color:var(--muted);font-size:11px}
+#intent-expand[data-open=true] .editor{transform:translateX(0);visibility:visible}
+#intent-expand[data-open=true] .map{padding:22px 10px;width:137px}
+#intent-expand[data-open=true] .group{padding-left:10px}
+#intent-expand[data-open=true] .node{padding:13px 10px}
+#intent-expand[data-open=true] .summary,#intent-expand[data-open=true] .source{display:none}
+#intent-expand[data-open=true] .node[aria-pressed=true]{background:var(--tint)}
+#intent-expand[data-open=true] .hover{display:none}
+#intent-expand[data-open=true] .connector{margin-left:19px}
+#intent-expand .outside{position:relative;border-top:1px solid var(--line);padding:16px 25px;display:flex;align-items:center;gap:20px}
+#intent-expand .action{border:1px solid var(--line);background:var(--paper);padding:6px 12px;border-radius:6px}
+#intent-expand .outside .hover{left:25px;right:25px;bottom:calc(100% - 8px)}
+#intent-expand .action-wrap:hover .hover,#intent-expand .action-wrap:focus-within .hover,#intent-expand .action-wrap[data-peek=true] .hover{display:block}
+@media(prefers-reduced-motion:reduce){#intent-expand .map,#intent-expand .editor{transition:none}}
+@media(max-width:520px){#intent-expand header{padding:18px}#intent-expand .defaults{margin:0 18px 18px}#intent-expand .tier{gap:4px}#intent-expand .tier-no{width:100%}#intent-expand .map{padding:18px}#intent-expand .node{flex-wrap:wrap;gap:6px 12px}#intent-expand .summary{flex-basis:100%;order:3}#intent-expand[data-open=true] .map{width:100px;padding:22px 5px}#intent-expand .editor{width:calc(100% - 100px);padding:20px 12px}#intent-expand textarea{min-height:220px}#intent-expand .body{min-height:600px}}
+</style>
+<header><h2>Agent 意图</h2><small>设置 · 示意</small></header>
+<section class="defaults" aria-label="default 配置">
+<div class="default-head"><span>default</span></div>
+<div id="ie-tiers"></div>
+<button class="link cursor-interaction" id="ie-add">+ 添加下一档</button>
+</section>
+<div class="body">
+<section class="map" aria-label="意图概览">
+<div class="group">项目会话</div><div id="ie-discuss"></div>
+<div class="group change-label">Change</div><div id="ie-change"></div>
+</section>
+<section class="editor" id="ie-editor" inert aria-label="意图编辑">
+<div class="editor-head"><button class="close-icon cursor-interaction" id="ie-close" aria-label="向右收起编辑区"><i data-lucide="panel-right-close" aria-hidden="true"></i></button><h3 id="ie-title">执行实现</h3></div>
+<label class="inherit-control"><input type="checkbox" id="ie-inherit">使用 default</label>
+<div class="choices" id="ie-choices"></div>
+<label class="prompt-label" for="ie-prompt"><span>Prompt</span><small id="ie-readonly"></small></label>
+<textarea id="ie-prompt" spellcheck="false"></textarea>
+<div class="trigger" id="ie-trigger"></div>
+</section>
+</div>
+<div class="outside"><small>Change · 操作按钮示意</small><div class="action-wrap"><button class="action cursor-interaction" id="ie-action" aria-describedby="ie-action-hover">Define</button><div class="hover" role="tooltip" id="ie-action-hover"></div></div></div>
+<script>
+(() => {
+ const root=document.getElementById('intent-expand');
+ const q=s=>root.querySelector(s);
+ const presets={Codex:{models:['gpt-5.5','gpt-5.6-sol'],reason:['high','xhigh'],speed:['Fast','Standard']},Claude:{models:['sonnet-4.6','opus-4.6'],reason:['high','medium'],speed:[]}};
+ let tiers=[{agent:'Codex',model:'gpt-5.5',reason:'high',speed:'Fast',unavailable:true},{agent:'Claude',model:'sonnet-4.6',reason:'high',speed:''}];
+ const nodes={
+  discuss:{title:'讨论',inherit:true,prompt:'帮助 Human 澄清问题与意图。\n不虚构 Requirement、Spec 或证据。',trigger:'Project / Specs / Principles / Reachability 会话'},
+  draft:{title:'定义变更',inherit:true,prompt:'澄清变更范围、约束与验收条件。\n仅在 Human 显式确认后物化 Definition。',trigger:'Change 会话 / Define'},
+  execute:{title:'执行实现',inherit:false,agent:'Codex',model:'gpt-5.5',reason:'xhigh',speed:'Fast',prompt:'在托管工作区实现冻结的 Definition。\n\n遵循已确认的约束，保持实现、Spec 与 coverage 一致。\n完成验证后，提交与当前基础一致的 Evidence。',trigger:'Approve & Run · continue · rerun'},
+  review:{title:'证明复核',inherit:false,agent:'Claude',model:'sonnet-4.6',reason:'high',speed:'',prompt:'对 Host 绑定的证明快照逐条给出结论与理由。\n\n依据既定 POLICY 判断，不放宽授权条件。',trigger:'Host · Evidence review'}
+ };
+ let selected='execute',expanded=false;
+ const design={availability:'first-unavailable'};
+ const available=i=>Boolean(tiers[i].agent&&tiers[i].model&&tiers[i].reason)&&(design.availability==='all-available'||(design.availability==='first-unavailable'&&!tiers[i].unavailable));
+ const resolved=()=>tiers.find((_,i)=>available(i));
+ const summary=c=>[c.agent,c.model,c.reason,c.speed].filter(Boolean).join(' · ');
+ function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text)e.textContent=text;return e;}
+ function save(){window.openai?.setWidgetState?.({modelContent:{selectedIntent:selected,expanded,availability:design.availability},privateContent:{tiers,nodes}}).catch(()=>{});}
+ function selectors(config,container,onChange){
+  const p=presets[config.agent];
+  const fields=[['agent','选择 Agent',Object.keys(presets)]];
+  if(p)fields.push(['model','选择模型',p.models],['reason','推理强度',p.reason]);
+  if(p?.speed.length)fields.push(['speed','速度',p.speed]);
+  for(const [key,label,options] of fields){
+   const select=el('select','cursor-interaction');select.setAttribute('aria-label',label);
+   const placeholder=el('option','',label);placeholder.value='';placeholder.disabled=true;select.append(placeholder);
+   for(const option of options){const o=el('option','',option);o.value=option;select.append(o);}select.value=config[key]||'';
+   select.addEventListener('change',()=>{config[key]=select.value;if(key==='agent'){config.model='';config.reason='';config.speed='';}onChange();save();});container.append(select);
+  }
+ }
+ function renderTiers(){
+  q('#ie-tiers').replaceChildren();
+  tiers.forEach((tier,i)=>{const row=el('div','tier');row.append(el('span','tier-no',String(i+1).padStart(2,'0')));selectors(tier,row,render);
+   if(tier.agent&&tier.model&&tier.reason&&!available(i)){const warn=el('span','warn','!');warn.setAttribute('aria-label','当前不可用：连接检测失败');row.append(warn);}
+   const remove=el('button','remove cursor-interaction');remove.setAttribute('aria-label','移除第 '+(i+1)+' 档');remove.innerHTML='<i data-lucide="x" aria-hidden="true"></i>';remove.disabled=tiers.length===1;remove.addEventListener('click',()=>{tiers.splice(i,1);render();save();});row.append(remove);q('#ie-tiers').append(row);
+  });
+ }
+ function related(value){root.dataset.related=String(value);}
+ function card(id){
+  const n=nodes[id],wrap=el('div','node-wrap'),button=el('button','node cursor-interaction'+(n.inherit?' inherit':''));button.dataset.node=id;
+  button.setAttribute('aria-pressed',String(expanded&&selected===id));button.setAttribute('aria-expanded',String(expanded&&selected===id));
+  button.append(el('span','title',n.title));
+  if(n.inherit)button.append(el('span','source','使用 default'));else button.append(el('span','summary',summary(n)));
+  button.addEventListener('click',()=>{selected=id;expanded=true;related(false);render();save();});wrap.append(button);
+  if(n.inherit){
+   wrap.addEventListener('mouseenter',()=>related(true));wrap.addEventListener('mouseleave',()=>related(false));wrap.addEventListener('focusin',()=>related(true));wrap.addEventListener('focusout',()=>related(false));
+  }return wrap;
+ }
+ function render(){
+  root.dataset.open=String(expanded);renderTiers();q('#ie-discuss').replaceChildren(card('discuss'));q('#ie-change').replaceChildren();
+  ['draft','execute','review'].forEach((id,i)=>{if(i)q('#ie-change').append(el('div','connector'));q('#ie-change').append(card(id));});
+  q('#ie-editor').inert=!expanded;
+  const n=nodes[selected];q('#ie-title').textContent=n.title;q('#ie-inherit').checked=n.inherit;q('#ie-choices').replaceChildren();
+  if(n.inherit)q('#ie-choices').append(el('span','inherited-note','跟随 default 的可用配置'));else selectors(n,q('#ie-choices'),render);
+  q('#ie-prompt').value=n.prompt;q('#ie-prompt').disabled=selected==='review';q('#ie-readonly').textContent=selected==='review'?'只读':'';q('#ie-trigger').textContent=n.trigger;
+  const effective=nodes.draft.inherit?resolved():nodes.draft;const hover=q('#ie-action-hover');hover.replaceChildren(el('small','','定义变更'),el('div','hover-result',effective?summary(effective):'无可用配置，无法启动'));
+  if(globalThis.lucide)lucide.createIcons({attrs:{width:15,height:15}});
+ }
+ q('#ie-add').addEventListener('click',()=>{tiers.push({agent:'',model:'',reason:'',speed:''});render();save();});
+ q('#ie-action').addEventListener('click',()=>{const wrap=q('.action-wrap');wrap.dataset.peek=String(wrap.dataset.peek!=='true');});
+ q('#ie-close').addEventListener('click',()=>{expanded=false;render();q('[data-node="'+selected+'"]').focus();save();});
+ q('#ie-inherit').addEventListener('change',e=>{const n=nodes[selected];n.inherit=e.target.checked;if(!n.inherit&&!n.agent)Object.assign(n,{...tiers[0]});render();save();});
+ q('#ie-prompt').addEventListener('input',e=>{nodes[selected].prompt=e.target.value;save();});
+ q('.defaults').addEventListener('mouseenter',()=>related(true));q('.defaults').addEventListener('mouseleave',()=>related(false));
+ q('.defaults').addEventListener('focusin',()=>related(true));q('.defaults').addEventListener('focusout',()=>related(false));
+ function restore(s){if(nodes[s?.modelContent?.selectedIntent])selected=s.modelContent.selectedIntent;if(typeof s?.modelContent?.expanded==='boolean')expanded=s.modelContent.expanded;if(['first-unavailable','all-available','none'].includes(s?.modelContent?.availability))design.availability=s.modelContent.availability;
+  if(Array.isArray(s?.privateContent?.tiers)&&s.privateContent.tiers.length&&s.privateContent.tiers.every(t=>!t.agent||presets[t.agent]))tiers=s.privateContent.tiers;
+  for(const id of Object.keys(nodes)){const n=s?.privateContent?.nodes?.[id];if(n&&typeof n.prompt==='string'&&(!n.agent||presets[n.agent]))Object.assign(nodes[id],n);}render();}
+ restore(window.openai?.widgetState);
+ window.addEventListener('openai:set_globals',e=>{if(e.detail?.globals?.widgetState)restore(e.detail.globals.widgetState);});
+ if(globalThis.Tweak){const t=new Tweak({container:root,onChange:()=>{render();save();}});t.addSelect(design,'availability',{label:'模拟检测结果',options:[{label:'首档不可用，顺延',value:'first-unavailable'},{label:'全部可用',value:'all-available'},{label:'全部不可用',value:'none'}]});}
+})();
+</script>
+</div>

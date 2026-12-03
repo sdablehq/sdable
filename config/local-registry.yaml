@@ -1,0 +1,26 @@
+# Explicit foreground test service. No uplink and no package proxy rules.
+# Storage is relative to this file; it is not an App/User configuration store.
+storage: ../.runtime/local-delivery/registry/storage
+auth:
+  htpasswd:
+    file: ../.runtime/local-delivery/registry/htpasswd
+uplinks: {}
+# npm sends base64-encoded tarballs, including upstream Codex platform binaries.
+max_body_size: 256mb
+packages:
+  '@*/*':
+    access: $all
+    publish: $authenticated
+    unpublish: $authenticated
+  '**':
+    access: $all
+    publish: $authenticated
+    unpublish: $authenticated
+publish:
+  allow_offline: true
+web:
+  enable: false
+log:
+  type: stdout
+  format: pretty
+  level: warn

@@ -1,0 +1,13 @@
+.panel {
+  display: grid;
+  width: min(820px, 100%);
+  align-content: start;
+  gap: var(--space-4);
+  padding-bottom: 42px;
+}
+
+.version {
+  color: var(--color-text-muted);
+  font-family: var(--font-family-mono);
+  font-variant-numeric: tabular-nums;
+}

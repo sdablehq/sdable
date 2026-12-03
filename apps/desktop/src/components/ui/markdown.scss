@@ -1,0 +1,93 @@
+.assistant-markdown :is(h1, h2, h3, h4, p) {
+  text-wrap: wrap;
+}
+
+.markdown-content :is(ul, ol).contains-task-list {
+  padding-inline-start: 0;
+
+  > li:not(.task-list-item) { margin-inline-start: 1.5em; }
+}
+
+.markdown-table {
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.markdown-table__sizer {
+  width: max-content;
+  min-width: 100%;
+}
+
+.markdown-table table {
+  width: max-content;
+  min-width: 100%;
+}
+
+.markdown-table__cell {
+  max-width: var(--markdown-table-cell-max-width, 18em);
+  overflow-wrap: anywhere;
+}
+
+.assistant-markdown .markdown-table table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.assistant-markdown .markdown-table :is(th, td) {
+  padding-block: var(--space-2);
+  padding-inline: 0 var(--space-3);
+  text-align: start;
+  vertical-align: top;
+}
+
+.assistant-markdown .markdown-table th {
+  border-bottom: 1px solid var(--color-border);
+  font-weight: var(--font-weight-semibold);
+}
+
+.assistant-markdown .markdown-table tbody tr:not(:last-child) td {
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+
+.assistant-markdown .markdown-table :is(th, td):last-child {
+  padding-inline-end: 0;
+}
+
+.assistant-markdown .markdown-table :is(th, td)[align="center"] { text-align: center; }
+.assistant-markdown .markdown-table :is(th, td)[align="right"] { text-align: right; }
+.assistant-markdown .markdown-table :is(th, td)[align="left"] { text-align: left; }
+
+.markdown-table img {
+  max-width: 100%;
+}
+
+.markdown-table:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.markdown-content li.task-list-item {
+  position: relative;
+  display: list-item;
+  list-style: none;
+  padding: 0;
+  padding-inline-start: calc(1em + var(--space-2));
+
+  > p:first-child { margin-block-start: 0; }
+
+  > input[type="checkbox"],
+  > p:first-child > input[type="checkbox"] {
+    position: absolute;
+    inset-inline-start: 0;
+    inset-block-start: .25em;
+    appearance: auto;
+    width: 1em;
+    height: 1em;
+    margin: 0;
+    padding: 0;
+    border: initial;
+    border-radius: initial;
+    background: initial;
+  }
+}

@@ -1,0 +1,21 @@
+.document-tabs {
+    display: flex;
+    gap: var(--space-5);
+    overflow-x: auto;
+    border-bottom: 1px solid var(--color-border-subtle);
+
+    button {
+      flex: 0 0 auto;
+      padding: var(--space-2) 0 10px;
+      border: 0;
+      border-bottom: 2px solid transparent;
+      background: transparent;
+      color: var(--color-text-muted);
+      font: inherit;
+      cursor: pointer;
+
+      &[aria-selected="true"] { color: var(--color-text); border-bottom-color: currentColor; }
+      &:hover { color: var(--color-text); }
+      &:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+    }
+  }

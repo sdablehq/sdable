@@ -1,0 +1,78 @@
+{
+  "observedRuntime": "codex 0.158.0-alpha.2.1",
+  "observedConnector": "@agentclientprotocol/codex-acp 1.12.0",
+  "conclusion": "An earlier structured automatic context-preparation marker is observable through rawResponseItem/completed. The installed connector does not request raw events and ignores this notification type. The formal contextCompaction item is forwarded promptly.",
+  "evidence": {
+    "preparation": {
+      "at": 1791021755985,
+      "boundary": "app-server",
+      "method": "rawResponseItem/completed",
+      "itemType": "message",
+      "itemId": "msg_01a10137-2e4c-7631-acfc-98f6348bdf30",
+      "role": "developer",
+      "contentItemKinds": [
+        "compaction.auto_fallback_prompt"
+      ],
+      "threadId": "01a10136-ff9a-7091-8c98-81af91126628",
+      "turnId": "01a10137-008b-7ca1-a8a3-041d87a95b71"
+    },
+    "started": {
+      "at": 1791021767910,
+      "boundary": "app-server",
+      "method": "item/started",
+      "itemType": "contextCompaction",
+      "itemId": "01a10137-5ce3-7330-9b63-a6f755659903",
+      "threadId": "01a10136-ff9a-7091-8c98-81af91126628",
+      "turnId": "01a10137-008b-7ca1-a8a3-041d87a95b71",
+      "startedAtMs": 1791021767907
+    },
+    "completed": {
+      "at": 1791021769038,
+      "boundary": "app-server",
+      "method": "item/completed",
+      "itemType": "contextCompaction",
+      "itemId": "01a10137-5ce3-7330-9b63-a6f755659903",
+      "threadId": "01a10136-ff9a-7091-8c98-81af91126628",
+      "turnId": "01a10137-008b-7ca1-a8a3-041d87a95b71",
+      "completedAtMs": 1791021769036
+    },
+    "acpStarted": {
+      "at": 1791021767911,
+      "boundary": "ACP",
+      "sessionUpdate": "tool_call",
+      "id": "01a10137-5ce3-7330-9b63-a6f755659903",
+      "status": "in_progress",
+      "compaction": true
+    },
+    "acpCompleted": {
+      "at": 1791021769039,
+      "boundary": "ACP",
+      "sessionUpdate": "tool_call_update",
+      "id": "01a10137-5ce3-7330-9b63-a6f755659903",
+      "status": "completed",
+      "compaction": true
+    }
+  },
+  "intervalsMs": {
+    "preparationToFormalStart": 11925,
+    "formalStartToAcpStart": 1,
+    "formalCompletionToAcpCompletion": 1,
+    "formalCompaction": 1128
+  },
+  "probe": {
+    "isolatedSession": true,
+    "rawEventsEnabledOnlyInProbe": true,
+    "automaticDuringTurn": true,
+    "reducedAutoCompactBudget": true,
+    "globalConfigModified": false,
+    "productionSourceModified": false
+  },
+  "boundaries": [
+    "token_budget.reminder only indicates a low context budget and is not a compaction start.",
+    "compaction.auto_fallback_prompt identifies mandatory automatic context preparation; voluntary preparation before this marker is not established.",
+    "The marker is carried by internal structured metadata, not a stable public compaction lifecycle event.",
+    "No user or model text is parsed to infer compaction.",
+    "Raw event content and private note contents are not included in this evidence report.",
+    "Connector integration, identity reconciliation, failure settlement and recovery remain to be designed and verified."
+  ]
+}

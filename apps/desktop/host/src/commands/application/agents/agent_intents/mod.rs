@@ -1,0 +1,490 @@
+use super::*;
+use crate::config_store::ConfigurationView;
+use agents::intents::{
+    AgentIntent, AgentIntentConfiguration, IntentResolution, IntentSelection,
+    IntentSelectionStatus, IntentSettings, SubagentModelPreference,
+};
+use sdable_core::error::ErrorInput;
+use sdable_core::managed_storage::Revision;
+use std::collections::BTreeMap;
+
+const INTENTS: [AgentIntent; 4] = [
+    AgentIntent::Discuss,
+    AgentIntent::Draft,
+    AgentIntent::Execute,
+    AgentIntent::Review,
+];
+
+pub(super) fn require_human_trigger(
+    trigger: sdable_core::session::AgentTrigger,
+) -> Result<(), ErrorInput> {
+    if matches!(trigger.intent(), AgentIntent::Execute | AgentIntent::Review) {
+        return Err("Execution and review must enter through their governed Host actions".into());
+    }
+    Ok(())
+}
+
+pub(super) fn execution_trigger(
+    scene: &str,
+) -> Result<sdable_core::session::AgentTrigger, ErrorInput> {
+    use sdable_core::session::AgentTrigger;
+    match scene {
+        "approveAndRun" => Ok(AgentTrigger::ApproveAndRun),
+        "run" => Ok(AgentTrigger::Run),
+        "rerun" => Ok(AgentTrigger::Rerun),
+        _ => Err("Unknown execution trigger".into()),
+    }
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IntentProjection {
+    configuration: ConfigurationView<AgentIntentConfiguration>,
+    default_statuses: Vec<IntentSelectionStatus>,
+    intent_statuses: BTreeMap<AgentIntent, IntentSelectionStatus>,
+    resolutions: BTreeMap<AgentIntent, IntentResolution>,
+    permission_modes: BTreeMap<String, Vec<agents::AgentPermissionMode>>,
+    trigger_intents: BTreeMap<String, AgentIntent>,
+    retired_prompt_file: bool,
+    connection_error: Option<String>,
+    connection_diagnostic: Option<crate::response::AppResponse>,
+}
+
+pub(super) fn require_capability(
+    configuration: &agents::AgentConfiguration,
+    selection: &IntentSelection,
+    _: AgentIntent,
+) -> Result<(), ErrorInput> {
+    let custom = configuration
+        .custom_agents
+        .iter()
+        .any(|agent| agent.id == selection.agent);
+    if !agents::adapter_chat_capability_implemented(&selection.agent)
+        || crate::agent_runtime::supported_permission_modes_for(&selection.agent, custom).is_empty()
+    {
+        return Err("Agent has no supported governed execution Provider".into());
+    }
+    Ok(())
+}
+
+fn require_selection_permission(
+    configuration: &agents::AgentConfiguration,
+    selection: &IntentSelection,
+) -> Result<(), ErrorInput> {
+    let permission = selection.managed_execution_permission.ok_or_else(|| {
+        ErrorInput::message(format!(
+            "Executable Agent choice {} has no managed execution permission",
+            selection.agent
+        ))
+    })?;
+    let custom = configuration
+        .custom_agents
+        .iter()
+        .any(|agent| agent.id == selection.agent);
+    let supported = crate::agent_runtime::supported_permission_modes_for(&selection.agent, custom);
+    if supported.contains(&permission) {
+        return Ok(());
+    }
+    Err(ErrorInput::message(format!(
+        "Managed execution permission {permission:?} for Agent {} is not supported; supported: {supported:?}",
+        selection.agent
+    )))
+}
+
+pub(super) fn resolve(
+    state: &RegistryState,
+    intent: AgentIntent,
+) -> Result<IntentResolution, ErrorInput> {
+    let connection = state.agent_configuration.verified()?.clone();
+    let current = state.agent_intents.verified()?;
+    let metadata = state
+        .agent_metadata
+        .lock()
+        .map_err(|_| "Agent metadata lock poisoned")?;
+    Ok(current.resolve(intent, &metadata, |selection, intent| {
+        require_capability(&connection, selection, intent)
+    }))
+}
+
+pub(super) struct IntentStart {
+    configuration: ConfigurationView<AgentIntentConfiguration>,
+    candidates: Vec<IntentSelection>,
+    failures: Vec<ErrorInput>,
+}
+
+impl IntentStart {
+    pub(super) fn needs_connection_to_choose(&self) -> bool {
+        self.candidates.len() > 1
+    }
+
+    pub(super) async fn prepare(
+        self,
+        state: &RegistryState,
+        defer_connection: bool,
+    ) -> Result<(IntentSelection, ConfigurationView<AgentIntentConfiguration>), ErrorInput> {
+        let Self {
+            configuration,
+            candidates,
+            mut failures,
+        } = self;
+        for selection in candidates {
+            if defer_connection {
+                return Ok((selection, configuration));
+            }
+            if let Err(error) = prepare_agent_runtime(state, selection.agent.clone()).await {
+                failures.push(error.context(format!("Agent {} was not usable", selection.agent)));
+                continue;
+            }
+            if state.agent_intents.verified()?.view() != configuration {
+                return Err("Agent intent changed during preparation; retry".into());
+            }
+            let metadata = state
+                .agent_metadata
+                .lock()
+                .map_err(|_| "Agent metadata lock poisoned")?;
+            agents::intents::validate_selection(&selection, &metadata)?;
+            return Ok((selection, configuration));
+        }
+        Err(ErrorInput::combined(
+            "No Agent candidate could be prepared",
+            failures,
+        ))
+    }
+}
+
+pub(super) fn start_candidates(
+    state: &RegistryState,
+    intent: AgentIntent,
+    adapter: Option<String>,
+    model: Option<String>,
+    reasoning_effort: Option<String>,
+    service_tier: Option<String>,
+) -> Result<IntentStart, ErrorInput> {
+    let connection = state.agent_configuration.verified()?.clone();
+    let configuration = {
+        let current = state.agent_intents.verified()?;
+        current.validate().map_err(ErrorInput::message)?;
+        current.view()
+    };
+    let metadata = state
+        .agent_metadata
+        .lock()
+        .map_err(|_| "Agent metadata lock poisoned")?;
+    let configured = configuration
+        .intents
+        .get(&intent)
+        .and_then(|settings| settings.selection.clone());
+    let requested = if let Some(agent) = adapter {
+        vec![IntentSelection {
+            model: model.ok_or("Explicit Agent requires an explicit model")?,
+            runtime_fingerprint: metadata.usable_entry(&agent)?.runtime_fingerprint.clone(),
+            agent,
+            reasoning_effort,
+            service_tier,
+            managed_execution_permission: None,
+        }]
+    } else if model.is_some() || reasoning_effort.is_some() || service_tier.is_some() {
+        return Err("Explicit model capabilities require an explicit Agent".into());
+    } else if let Some(selection) = configured {
+        vec![selection]
+    } else {
+        configuration.default_selections.clone()
+    };
+    let mut candidates = Vec::new();
+    let mut failures = Vec::new();
+    for selection in requested {
+        let qualification = agents::intents::validate_selection(&selection, &metadata)
+            .and_then(|_| require_capability(&connection, &selection, intent))
+            .and_then(|_| {
+                if intent == AgentIntent::Execute {
+                    require_selection_permission(&connection, &selection)
+                } else {
+                    Ok(())
+                }
+            });
+        match qualification {
+            Ok(()) => candidates.push(selection),
+            Err(error) => {
+                failures.push(error.context(format!("Agent {} was not usable", selection.agent)));
+            }
+        }
+    }
+    Ok(IntentStart {
+        configuration,
+        candidates,
+        failures,
+    })
+}
+
+pub(super) fn projection(state: &RegistryState) -> Result<IntentProjection, ErrorInput> {
+    let configuration = state.agent_intents.view()?;
+    let connection = state
+        .agent_configuration
+        .verified()
+        .map(|read| read.clone());
+    let connection_error = connection
+        .as_ref()
+        .err()
+        .map(|error| error.as_error().to_string());
+    let connection_diagnostic = connection.as_ref().err().cloned().map(|error| {
+        crate::response::AppResponse::failure(
+            sdable_core::session_context::OutputLocale::EnUs,
+            crate::response::transport_error(
+                sdable_core::error::ErrorScope::named("get_agent_intents"),
+                error,
+            ),
+        )
+    });
+    let retired_prompt_file = state
+        .agent_intents_path
+        .parent()
+        .and_then(|path| path.parent())
+        .is_some_and(|path| path.join("stage-prompts.json").exists());
+    let metadata = state
+        .agent_metadata
+        .lock()
+        .map_err(|_| "Agent metadata lock poisoned")?;
+    let default_statuses = configuration
+        .default_selections
+        .iter()
+        .map(|selection| agents::intents::selection_status(selection, &metadata))
+        .collect();
+    let intent_statuses = configuration
+        .intents
+        .iter()
+        .filter_map(|(intent, settings)| {
+            settings.selection.as_ref().map(|selection| {
+                (
+                    *intent,
+                    agents::intents::selection_status(selection, &metadata),
+                )
+            })
+        })
+        .collect();
+    use sdable_core::session::AgentTrigger::*;
+    let trigger_intents = [
+        ProjectAssistant,
+        ChangesNewSession,
+        ChangeNewSession,
+        RefinePlan,
+        DraftDefinition,
+        ApproveAndRun,
+        Run,
+        Rerun,
+        SpecsNewSession,
+        PrinciplesNewSession,
+        GuideNewSession,
+        SettingsNewSession,
+        EvidenceReview,
+    ]
+    .into_iter()
+    .map(|trigger| {
+        (
+            serde_json::to_value(trigger)
+                .expect("static trigger")
+                .as_str()
+                .expect("trigger name")
+                .into(),
+            trigger.intent(),
+        )
+    })
+    .collect();
+    let resolutions = INTENTS
+        .into_iter()
+        .map(|intent| {
+            (
+                intent,
+                configuration.resolve(intent, &metadata, |selection, intent| match &connection {
+                    Ok(connection) => require_capability(connection, selection, intent),
+                    Err(error) => Err(error.clone()),
+                }),
+            )
+        })
+        .collect::<BTreeMap<_, _>>();
+    let permission_modes = match connection.as_ref() {
+        Ok(connection) => metadata
+            .entries
+            .keys()
+            .map(|agent| {
+                let custom = connection
+                    .custom_agents
+                    .iter()
+                    .any(|candidate| candidate.id == *agent);
+                (
+                    agent.clone(),
+                    crate::agent_runtime::supported_permission_modes_for(agent, custom),
+                )
+            })
+            .collect(),
+        Err(_) => BTreeMap::new(),
+    };
+    Ok(IntentProjection {
+        configuration,
+        default_statuses,
+        intent_statuses,
+        resolutions,
+        permission_modes,
+        trigger_intents,
+        retired_prompt_file,
+        connection_error,
+        connection_diagnostic,
+    })
+}
+
+#[tauri::command(root = "crate")]
+pub fn get_agent_intents(
+    state: State<'_, RegistryState>,
+) -> Result<IntentProjection, crate::response::CommandError> {
+    crate::command_error_scope!("get_agent_intents", { projection(&state) })
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SelectionInput {
+    agent: String,
+    model: String,
+    reasoning_effort: Option<String>,
+    service_tier: Option<String>,
+    managed_execution_permission: Option<agents::AgentPermissionMode>,
+    #[serde(default)]
+    revalidate: bool,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SettingsInput {
+    selection: Option<SelectionInput>,
+    prompt: Option<String>,
+    prefer_subagents: bool,
+    #[serde(default)]
+    reuse_worker: Option<bool>,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConfigurationInput {
+    default_selections: Vec<SelectionInput>,
+    intents: BTreeMap<AgentIntent, SettingsInput>,
+    subagent_model_preference: Option<SubagentModelPreference>,
+}
+
+pub(super) fn save(
+    state: &RegistryState,
+    expected_revision: Revision,
+    input: ConfigurationInput,
+) -> Result<(), ErrorInput> {
+    let mut current = state.agent_intents.lock()?;
+    current.require_revision(&expected_revision)?;
+    let connection = state.agent_configuration.verified()?.clone();
+    let metadata = state
+        .agent_metadata
+        .lock()
+        .map_err(|_| "Agent metadata lock poisoned")?;
+    let materialize = |input: SelectionInput| -> Result<IntentSelection, ErrorInput> {
+        let previous = current
+            .default_selections
+            .iter()
+            .chain(
+                current
+                    .intents
+                    .values()
+                    .filter_map(|settings| settings.selection.as_ref()),
+            )
+            .find(|saved| {
+                saved.agent == input.agent
+                    && saved.model == input.model
+                    && saved.reasoning_effort == input.reasoning_effort
+                    && saved.service_tier == input.service_tier
+                    && saved.managed_execution_permission == input.managed_execution_permission
+            });
+        if !input.revalidate
+            && let Some(previous) = previous
+        {
+            return Ok(previous.clone());
+        }
+        let fingerprint = metadata
+            .usable_entry(&input.agent)?
+            .runtime_fingerprint
+            .clone();
+        let selection = IntentSelection {
+            agent: input.agent,
+            model: input.model,
+            reasoning_effort: input.reasoning_effort,
+            service_tier: input.service_tier,
+            managed_execution_permission: input.managed_execution_permission,
+            runtime_fingerprint: fingerprint,
+        };
+        agents::intents::validate_selection(&selection, &metadata)?;
+        Ok(selection)
+    };
+    let default_selections = input
+        .default_selections
+        .into_iter()
+        .map(&materialize)
+        .collect::<Result<Vec<_>, _>>()?;
+    let intents = input
+        .intents
+        .into_iter()
+        .map(|(intent, input)| {
+            Ok((
+                intent,
+                IntentSettings {
+                    selection: input.selection.map(&materialize).transpose()?,
+                    prompt: input.prompt,
+                    prefer_subagents: input.prefer_subagents,
+                    reuse_worker: (intent == AgentIntent::Execute)
+                        .then(|| input.reuse_worker.unwrap_or(true)),
+                },
+            ))
+        })
+        .collect::<Result<BTreeMap<_, _>, ErrorInput>>()?;
+    let replacement = AgentIntentConfiguration {
+        content_revision: current
+            .content_revision
+            .checked_add(1)
+            .ok_or("Intent content revision exhausted")?,
+        default_selections,
+        intents,
+        subagent_model_preference: input
+            .subagent_model_preference
+            .unwrap_or(current.subagent_model_preference),
+    };
+    replacement
+        .validate()
+        .map_err(sdable_core::error::ErrorInput::message)?;
+    replacement.validate_managed_execution_permissions(|agent| {
+        let custom = connection
+            .custom_agents
+            .iter()
+            .any(|candidate| candidate.id == agent);
+        crate::agent_runtime::supported_permission_modes_for(agent, custom)
+    })?;
+    drop(metadata);
+    current.commit(replacement)
+}
+
+#[tauri::command(root = "crate")]
+pub fn save_agent_intents(
+    state: State<'_, RegistryState>,
+    expected_revision: Revision,
+    configuration: ConfigurationInput,
+) -> Result<IntentProjection, crate::response::CommandError> {
+    crate::command_error_scope!("save_agent_intents", {
+        save(&state, expected_revision, configuration)?;
+        projection(&state)
+    })
+}
+
+pub(super) fn snapshot(
+    state: &RegistryState,
+    session: &sdable_core::session::AgentSession,
+) -> Result<sdable_core::session::IntentPromptSnapshot, ErrorInput> {
+    state
+        .agent_intents
+        .verified()?
+        .turn_snapshot(session)
+        .map_err(ErrorInput::message)
+}
+
+#[cfg(test)]
+mod tests;

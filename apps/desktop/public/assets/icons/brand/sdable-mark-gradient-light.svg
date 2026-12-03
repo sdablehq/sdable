@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="Sdable">
+  <defs>
+    <linearGradient id="sdable-gradient-light" x1="0" y1="220" x2="0" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#075F66"/>
+      <stop offset="1" stop-color="#16A79F"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#sdable-gradient-light)" d="M32 220v-28.5L84 130l24.5 28.88V220H32Z"/>
+  <path fill="url(#sdable-gradient-light)" d="M115.5 156.58 166 64l70 127.5V220H115.5Z"/>
+</svg>

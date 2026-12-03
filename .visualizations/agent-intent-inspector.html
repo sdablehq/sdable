@@ -1,0 +1,143 @@
+<div id="intent-inspector" aria-label="Agent 意图设置示意界面">
+<style>
+#intent-inspector{--surface:light-dark(#ffffff,#202123);--canvas:light-dark(#fafaf9,#1c1d1f);--text:light-dark(#292b30,#ececef);--muted:light-dark(#777b83,#a0a3ad);--rule:light-dark(#e9e9ec,#33353b);--selected:light-dark(#f0f0fb,#2e2e43);--accent:light-dark(#6864bc,#b2adf0);--input:light-dark(#f7f7f8,#27282d);background:var(--surface);color:var(--text);font:13px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;border:1px solid var(--rule);border-radius:10px;overflow:hidden}
+#intent-inspector *{box-sizing:border-box}
+#intent-inspector button,#intent-inspector select,#intent-inspector textarea{font:inherit;color:inherit}
+#intent-inspector .top{padding:23px 25px 20px;display:flex;align-items:center;justify-content:space-between}
+#intent-inspector h2{font-size:17px;font-weight:500;margin:0 0 4px;letter-spacing:-.3px}
+#intent-inspector small{font-size:11px;color:var(--muted)}
+#intent-inspector .subtitle{font-size:12px;color:var(--muted)}
+#intent-inspector .default{border-top:1px solid var(--rule);border-bottom:1px solid var(--rule)}
+#intent-inspector summary{list-style:none;display:flex;align-items:center;gap:12px;padding:14px 25px}
+#intent-inspector summary .value{margin-left:auto;color:var(--muted);font-size:12px}
+#intent-inspector .chevron{color:var(--muted)}
+#intent-inspector details[open] .chevron{transform:rotate(90deg)}
+#intent-inspector .tiers{padding:0 25px 16px;display:grid;grid-template-columns:1fr 1fr;gap:20px}
+#intent-inspector .tier{display:grid;grid-template-columns:65px 1fr;gap:5px;font-size:12px}
+#intent-inspector .tier span:nth-child(odd){color:var(--muted)}
+#intent-inspector .body{display:grid;grid-template-columns:minmax(0,1fr) 290px;min-height:490px}
+#intent-inspector .map{padding:23px 27px 20px;background:var(--canvas);min-width:0}
+#intent-inspector .group{font-size:11px;color:var(--muted);margin-bottom:10px}
+#intent-inspector .node{position:relative;display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:0;border-radius:6px;padding:13px 12px;background:var(--surface);min-width:0}
+#intent-inspector .node:hover{background:var(--input)}
+#intent-inspector .node[aria-pressed=true]{background:var(--selected)}
+#intent-inspector .node[aria-pressed=true]:before{content:"";position:absolute;left:0;top:15px;bottom:15px;width:2px;border-radius:2px;background:var(--accent)}
+#intent-inspector .icon{width:29px;height:29px;flex:none;display:grid;place-items:center;color:var(--muted)}
+#intent-inspector .node[aria-pressed=true] .icon{color:var(--accent)}
+#intent-inspector .node-copy{min-width:0;flex:1}
+#intent-inspector .node-title{font-weight:500;display:block}
+#intent-inspector .node-model{font-size:11px;color:var(--muted);display:block;margin-top:3px;overflow-wrap:anywhere}
+#intent-inspector .source{font-size:10px;color:var(--muted);align-self:flex-start;margin-top:3px}
+#intent-inspector .change-map{margin-top:24px}
+#intent-inspector .connector{height:23px;margin-left:26px;border-left:1px solid var(--rule);position:relative}
+#intent-inspector .connector:after{content:"";position:absolute;bottom:2px;left:-3px;width:5px;height:5px;border-right:1px solid var(--muted);border-bottom:1px solid var(--muted);transform:rotate(45deg)}
+#intent-inspector .return{margin-top:12px;margin-left:18px;display:flex;gap:7px;align-items:center;color:var(--muted);font-size:11px}
+#intent-inspector .inspector{padding:23px 21px;border-left:1px solid var(--rule);min-width:0}
+#intent-inspector .inspector-heading{font-weight:500;font-size:14px}
+#intent-inspector .id{font:11px/1.5 ui-monospace,monospace;color:var(--muted);margin-top:3px}
+#intent-inspector .switch-row{display:flex;align-items:center;justify-content:space-between;margin:24px 0 16px;font-size:12px}
+#intent-inspector input[type=checkbox]{accent-color:var(--accent)}
+#intent-inspector .field{display:grid;grid-template-columns:67px minmax(0,1fr);align-items:center;gap:8px;min-height:37px;font-size:12px}
+#intent-inspector .field>span{color:var(--muted)}
+#intent-inspector select{width:100%;min-width:0;padding:5px 7px;border:0;border-radius:4px;background:var(--input)}
+#intent-inspector select:disabled{opacity:.65}
+#intent-inspector .prompt-label{display:flex;align-items:center;justify-content:space-between;margin:22px 0 9px;font-size:12px}
+#intent-inspector textarea{background:var(--canvas);border:1px solid var(--rule);border-radius:5px;padding:11px;width:100%;min-height:130px;resize:vertical;font-size:12px;line-height:1.8}
+#intent-inspector textarea:disabled{color:var(--muted)}
+#intent-inspector .trigger{margin-top:18px;border-top:1px solid var(--rule);padding-top:13px;font-size:11px;color:var(--muted)}
+#intent-inspector .trigger-value{margin-top:5px;color:var(--text);line-height:1.7}
+#intent-inspector footer{display:flex;justify-content:space-between;gap:10px;padding:10px 25px;border-top:1px solid var(--rule);color:var(--muted);font-size:11px}
+#intent-inspector[data-nodes=flat] .node{background:transparent}
+#intent-inspector[data-nodes=flat] .node[aria-pressed=true]{background:var(--selected)}
+@media(max-width:600px){#intent-inspector .body{grid-template-columns:1fr}#intent-inspector .inspector{border-left:0;border-top:1px solid var(--rule)}#intent-inspector .map{padding:20px}#intent-inspector .tiers{grid-template-columns:1fr}#intent-inspector summary{flex-wrap:wrap}#intent-inspector .top{padding:20px}#intent-inspector textarea{min-height:100px}}
+</style>
+<div class="top"><div><h2>Agent 意图</h2><div class="subtitle">为每一种活动选择合适的 Agent</div></div><small>设置</small></div>
+<details class="default"><summary class="cursor-interaction"><i data-lucide="sliders-horizontal" aria-hidden="true"></i><span>default</span><span class="value">Codex · gpt-5.5 <small> / 2 档</small></span><span class="chevron">›</span></summary><div class="tiers"><div class="tier"><span>第 1 档</span><span>Codex</span><span>模型</span><span>gpt-5.5</span><span>推理强度</span><span>high</span><span>速度</span><span>Fast</span></div><div class="tier"><span>第 2 档</span><span>Claude</span><span>模型</span><span>sonnet-4.6</span><span>推理强度</span><span>high</span></div></div></details>
+<div class="body">
+<section class="map" aria-label="意图关系">
+<div class="group">项目会话</div>
+<button class="node cursor-interaction" data-node="discuss" aria-pressed="false"><span class="icon"><i data-lucide="messages-square" aria-hidden="true"></i></span><span class="node-copy"><span class="node-title">讨论</span><span class="node-model">Codex · gpt-5.5</span></span><span class="source">default</span></button>
+<div class="change-map"><div class="group">Change</div>
+<button class="node cursor-interaction" data-node="draft" aria-pressed="false"><span class="icon"><i data-lucide="file-pen-line" aria-hidden="true"></i></span><span class="node-copy"><span class="node-title">定义变更</span><span class="node-model">Codex · gpt-5.5</span></span><span class="source">default</span></button>
+<div class="connector" aria-hidden="true"></div>
+<button class="node cursor-interaction" data-node="execute" aria-pressed="true"><span class="icon"><i data-lucide="terminal" aria-hidden="true"></i></span><span class="node-copy"><span class="node-title">执行实现</span><span class="node-model">Codex · gpt-5.5</span></span><span class="source">自定义</span></button>
+<div class="connector" aria-hidden="true"></div>
+<button class="node cursor-interaction" data-node="review" aria-pressed="false"><span class="icon"><i data-lucide="scan-line" aria-hidden="true"></i></span><span class="node-copy"><span class="node-title">证明复核</span><span class="node-model">Claude · sonnet-4.6</span></span><span class="source">自定义</span></button>
+<div class="return"><i data-lucide="corner-up-left" aria-hidden="true"></i>Rework</div>
+</div></section>
+<section class="inspector" aria-label="意图属性">
+<div class="inspector-heading" id="ii-heading">执行实现</div><div class="id" id="ii-id">execute</div>
+<label class="switch-row">使用 default<input id="ii-inherit" type="checkbox"></label>
+<label class="field"><span>Agent</span><select id="ii-agent"><option>Codex</option><option>Claude</option></select></label>
+<div class="field"><span>模型</span><span id="ii-model" style="color:var(--text);padding-left:7px">gpt-5.5</span></div>
+<label class="field"><span>推理强度</span><select id="ii-reason"><option>high</option><option>xhigh</option></select></label>
+<label class="field" id="ii-speed-row"><span>速度</span><select id="ii-speed"><option>Fast</option><option>Standard</option></select></label>
+<label class="prompt-label" for="ii-prompt"><span>Prompt</span><small id="ii-lock"></small></label>
+<textarea id="ii-prompt" spellcheck="false"></textarea>
+<div class="trigger">触发方式<div class="trigger-value" id="ii-trigger"></div></div>
+</section>
+</div>
+<footer><span>界面示意 · 配置仅在预览中生效</span><span>4 个意图</span></footer>
+<script>
+(() => {
+  const root = document.getElementById('intent-inspector');
+  const q = selector => root.querySelector(selector);
+  const defaults = {agent:'Codex',reason:'high',speed:'Fast'};
+  const nodes = {
+    discuss:{name:'讨论',inherit:true,...defaults,prompt:'帮助 Human 澄清问题与意图。\n不虚构 Requirement、Spec 或证据。',trigger:'Project / Specs / Principles / Reachability 会话'},
+    draft:{name:'定义变更',inherit:true,...defaults,prompt:'澄清变更范围、约束与验收条件。\n仅在 Human 显式确认后物化 Definition。',trigger:'Change 会话 / Define'},
+    execute:{name:'执行实现',inherit:false,...defaults,reason:'xhigh',prompt:'在托管工作区实现冻结的 Definition。\n完成验证后，提交与当前基础一致的 Evidence。',trigger:'Approve & Run · continue · rerun'},
+    review:{name:'证明复核',inherit:false,...defaults,agent:'Claude',prompt:'对 Host 绑定的证明快照逐条给出结论与理由。\n依据既定 POLICY 判断，不放宽授权条件。',trigger:'Host 发起 Evidence review'}
+  };
+  let selected = 'execute';
+  const design = {nodes:'raised'};
+  const model = agent => agent === 'Codex' ? 'gpt-5.5' : 'sonnet-4.6';
+  const resolved = n => n.inherit ? {...n,...defaults} : n;
+  function save() {
+    if (window.openai?.setWidgetState) window.openai.setWidgetState({modelContent:{selectedIntent:selected},privateContent:{nodes,appearance:design.nodes}}).catch(()=>{});
+  }
+  function render() {
+    root.dataset.nodes = design.nodes;
+    for (const button of root.querySelectorAll('[data-node]')) {
+      const n = nodes[button.dataset.node], r = resolved(n);
+      button.setAttribute('aria-pressed', String(button.dataset.node === selected));
+      button.querySelector('.node-model').textContent = r.agent+' · '+model(r.agent);
+      button.querySelector('.source').textContent = n.inherit ? 'default' : '自定义';
+    }
+    const n = nodes[selected], r = resolved(n);
+    q('#ii-heading').textContent = n.name;
+    q('#ii-id').textContent = selected;
+    q('#ii-inherit').checked = n.inherit;
+    q('#ii-agent').value = r.agent;
+    q('#ii-reason').value = r.reason;
+    q('#ii-speed').value = r.speed;
+    for (const id of ['agent','reason','speed']) q('#ii-'+id).disabled = n.inherit;
+    q('#ii-model').textContent = model(r.agent);
+    q('#ii-speed-row').style.display = r.agent === 'Codex' ? '' : 'none';
+    q('#ii-prompt').value = n.prompt;
+    q('#ii-prompt').disabled = selected === 'review';
+    q('#ii-lock').textContent = selected === 'review' ? '只读' : '';
+    q('#ii-trigger').textContent = n.trigger;
+  }
+  root.querySelectorAll('[data-node]').forEach(b => b.addEventListener('click',()=>{selected=b.dataset.node;render();save();}));
+  q('#ii-inherit').addEventListener('change',e=>{nodes[selected].inherit=e.target.checked;render();save();});
+  for (const key of ['agent','reason','speed']) q('#ii-'+key).addEventListener('change',e=>{nodes[selected][key]=e.target.value;render();save();});
+  q('#ii-prompt').addEventListener('input',e=>{nodes[selected].prompt=e.target.value;save();});
+  function restore(state) {
+    if (nodes[state?.modelContent?.selectedIntent]) selected=state.modelContent.selectedIntent;
+    for (const key of Object.keys(nodes)) {
+      const saved=state?.privateContent?.nodes?.[key];
+      if (saved && typeof saved.prompt==='string' && ['Codex','Claude'].includes(saved.agent)) Object.assign(nodes[key],saved);
+    }
+    if (['raised','flat'].includes(state?.privateContent?.appearance)) design.nodes=state.privateContent.appearance;
+    render();
+  }
+  restore(window.openai?.widgetState);
+  window.addEventListener('openai:set_globals',e=>{if(e.detail?.globals?.widgetState)restore(e.detail.globals.widgetState);});
+  if (globalThis.Tweak) {
+    const tweak=new Tweak({container:root,onChange:()=>{render();save();}});
+    tweak.addSelect(design,'nodes',{label:'节点底色',options:[{label:'轻量面板',value:'raised'},{label:'平面列表',value:'flat'}]});
+  }
+})();
+</script>
+</div>

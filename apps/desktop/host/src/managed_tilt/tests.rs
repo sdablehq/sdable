@@ -1,0 +1,400 @@
+#![cfg(test)]
+#![allow(
+    clippy::disallowed_methods,
+    reason = "Synchronous Rust test entry points explicitly drive awaited owner operations"
+)]
+use super::*;
+use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
+use ed25519_dalek::{Signer, SigningKey};
+
+pub(crate) async fn install_live_asset(root: &Path) -> ManagedTilt {
+    let mut owner = ManagedTilt::from_configuration(
+        root.to_path_buf(),
+        crate::application_configuration::test_preview_configuration(),
+    )
+    .unwrap();
+    owner.delivery_tasks = Some(crate::managed_component_delivery::tests::task_owner().0);
+    owner.source_kind = "test".into();
+    owner.catalog_url = Some(std::env::var("SDABLE_TILT_LIVE_CATALOG").unwrap());
+    assert!(owner.install(use_guard(&owner)).await.unwrap().ready);
+    owner
+}
+
+fn fixture(root: &Path) -> ManagedTilt {
+    fixture_version(root, "0.37.7", b"fixture")
+}
+
+fn fixture_version(root: &Path, version: &str, content: &[u8]) -> ManagedTilt {
+    let archive = root.join("source.tar.gz");
+    let mut builder = tar::Builder::new(flate2::write::GzEncoder::new(
+        fs::File::create(&archive).unwrap(),
+        flate2::Compression::default(),
+    ));
+    for name in ["tilt", "LICENSE", "README.md"] {
+        let mut header = tar::Header::new_gnu();
+        header.set_size(content.len() as u64);
+        header.set_mode(0o755);
+        header.set_cksum();
+        builder.append_data(&mut header, name, content).unwrap();
+    }
+    builder.into_inner().unwrap().finish().unwrap();
+    let signing = SigningKey::from_bytes(&[42; 32]);
+    let mut asset = Asset {
+        schema_version: 1,
+        version: version.into(),
+        platform: "darwin".into(),
+        arch: "aarch64".into(),
+        upstream_url: "https://example.invalid/tilt.tar.gz".into(),
+        url: format!("file://{}", archive.display()),
+        size_bytes: fs::metadata(&archive).unwrap().len(),
+        sha256: format!("{:x}", Sha256::digest(fs::read(&archive).unwrap())),
+        binary_sha256: format!("{:x}", Sha256::digest(content)),
+        entry: "tilt".into(),
+        required_files: vec!["tilt".into(), "LICENSE".into(), "README.md".into()],
+        notices_text: "Fixture notice and upstream source".into(),
+        signature: String::new(),
+    };
+    asset.signature = BASE64.encode(signing.sign(asset.signing_payload().as_bytes()).to_bytes());
+    let catalog = root.join("catalog.json");
+    fs::write(&catalog, serde_json::to_vec(&asset).unwrap()).unwrap();
+    let mut delivery_configuration = crate::application_configuration::test_preview_configuration();
+    delivery_configuration.environment = crate::application_configuration::Environment::Test;
+    delivery_configuration.catalog_url = format!("file://{}", catalog.display());
+    delivery_configuration.public_key = BASE64.encode(signing.verifying_key().as_bytes());
+    ManagedTilt {
+        delivery_configuration,
+        root: root.join("managed"),
+        delivery_tasks: Some(crate::managed_component_delivery::tests::task_owner().0),
+        catalog_url: Some(format!("file://{}", catalog.display())),
+        source_kind: "test".into(),
+        public_key: BASE64.encode(signing.verifying_key().as_bytes()),
+        distribution: Distribution {
+            version: asset.version.clone(),
+            platform: "darwin-arm64".into(),
+            url: asset.upstream_url,
+            archive_sha256: asset.sha256,
+            binary_sha256: asset.binary_sha256,
+        },
+    }
+}
+
+#[test]
+fn signed_asset_installs_reopens_reuses_and_uninstalls_without_app_resources() {
+    tauri::async_runtime::block_on(async {
+        let root = tempfile::tempdir().unwrap();
+        let owner = fixture(root.path());
+        assert!(owner.entry().unwrap().is_none());
+        assert!(!owner.report_status(false, false).await.unwrap().ready);
+        assert!(!owner.root.exists());
+        assert!(owner.install(use_guard(&owner)).await.unwrap().ready);
+        let entry = owner.entry().unwrap().unwrap();
+        let modified = fs::metadata(&entry).unwrap().modified().unwrap();
+        assert!(
+            owner
+                .clone()
+                .install(use_guard(&owner))
+                .await
+                .unwrap()
+                .ready
+        );
+        assert_eq!(fs::metadata(&entry).unwrap().modified().unwrap(), modified);
+        assert!(!owner.uninstall(use_guard(&owner)).await.unwrap().installed);
+        assert!(owner.entry().unwrap().is_none());
+    });
+}
+
+#[test]
+fn failed_download_and_interrupted_staging_cannot_replace_committed_assets() {
+    tauri::async_runtime::block_on(async {
+        let root = tempfile::tempdir().unwrap();
+        let owner = fixture(root.path());
+        fs::create_dir_all(owner.root.join(".staging-interrupted/material")).unwrap();
+        fs::write(root.path().join("source.tar.gz"), b"bad archive").unwrap();
+        assert!(owner.install(use_guard(&owner)).await.is_err());
+        assert!(owner.clone().entry().unwrap().is_none());
+        assert!(!owner.directory().exists());
+    });
+}
+
+#[test]
+fn release_source_does_not_fall_back_and_signature_binds_notices() {
+    tauri::async_runtime::block_on(async {
+        let root = tempfile::tempdir().unwrap();
+        let owner = fixture(root.path());
+        assert!(owner.install(use_guard(&owner)).await.unwrap().ready);
+        let before = fs::read(owner.entry().unwrap().unwrap()).unwrap();
+        let mut release = owner.clone();
+        release.source_kind = "release".into();
+        release.delivery_configuration.environment =
+            crate::application_configuration::Environment::Production;
+        assert!(
+            release
+                .install(use_guard(&release))
+                .await
+                .unwrap_err()
+                .as_error()
+                .to_string()
+                .contains("environment")
+        );
+        let path = root.path().join("catalog.json");
+        let mut asset: Asset = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        asset.notices_text = "changed".into();
+        fs::write(&path, serde_json::to_vec(&asset).unwrap()).unwrap();
+        assert!(
+            owner
+                .install(use_guard(&owner))
+                .await
+                .unwrap_err()
+                .as_error()
+                .to_string()
+                .contains("signature")
+        );
+        assert_eq!(fs::read(owner.entry().unwrap().unwrap()).unwrap(), before);
+    });
+}
+
+#[test]
+#[ignore = "requires the signed real Tilt catalog at SDABLE_TILT_LIVE_CATALOG"]
+fn signed_upstream_asset_installs_and_executes_outside_workspace() {
+    tauri::async_runtime::block_on(async {
+        let root = tempfile::tempdir().unwrap();
+        let mut owner = ManagedTilt::from_configuration(
+            root.path().join("managed"),
+            crate::application_configuration::test_preview_configuration(),
+        )
+        .unwrap();
+        owner.delivery_tasks = Some(crate::managed_component_delivery::tests::task_owner().0);
+        owner.source_kind = "test".into();
+        owner.catalog_url = Some(std::env::var("SDABLE_TILT_LIVE_CATALOG").unwrap());
+        assert!(owner.install(use_guard(&owner)).await.unwrap().ready);
+        let entry = owner.clone().entry().unwrap().unwrap();
+        let output = std::process::Command::new(entry)
+            .arg("version")
+            .current_dir(root.path())
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(String::from_utf8_lossy(&output.stdout).starts_with("v0.37.7,"));
+        assert!(!owner.uninstall(use_guard(&owner)).await.unwrap().ready);
+    });
+}
+
+#[test]
+fn upstream_version_change_keeps_old_asset_and_recovers_by_explicit_retry() {
+    tauri::async_runtime::block_on(async {
+        let root = tempfile::tempdir().unwrap();
+        let old = fixture(root.path());
+        old.install(use_guard(&old)).await.unwrap();
+        let current = fixture_version(root.path(), "0.37.8", b"new upstream bytes");
+        let archive = fs::read(root.path().join("source.tar.gz")).unwrap();
+        fs::write(root.path().join("source.tar.gz"), b"incomplete download").unwrap();
+        assert!(current.install(use_guard(&current)).await.is_err());
+        let status = current.report_status(false, false).await.unwrap();
+        assert!(status.installed && status.update_available && !status.ready);
+        assert_eq!(status.installed_version.as_deref(), Some("0.37.7"));
+        let old_entry = old.clone().entry().unwrap().unwrap();
+        let prior_bytes = fs::read(&old_entry).unwrap();
+        let catalog_path = root.path().join("catalog.json");
+        let valid_catalog = fs::read(&catalog_path).unwrap();
+        let mut cross_environment: Asset = serde_json::from_slice(&valid_catalog).unwrap();
+        cross_environment.url = "https://remote.invalid/tilt.tar.gz".into();
+        fs::write(
+            &catalog_path,
+            serde_json::to_vec(&cross_environment).unwrap(),
+        )
+        .unwrap();
+        assert!(
+            current
+                .install(use_guard(&current))
+                .await
+                .unwrap_err()
+                .as_error()
+                .to_string()
+                .contains("environment")
+        );
+        assert_eq!(fs::read(&old_entry).unwrap(), prior_bytes);
+        assert_eq!(
+            current
+                .report_status(false, false)
+                .await
+                .unwrap()
+                .installed_version
+                .as_deref(),
+            Some("0.37.7")
+        );
+        fs::write(&catalog_path, valid_catalog).unwrap();
+        fs::write(root.path().join("source.tar.gz"), archive).unwrap();
+        assert!(current.install(use_guard(&current)).await.unwrap().ready);
+        assert!(old.clone().entry().unwrap().is_some());
+        assert!(
+            !current
+                .uninstall(use_guard(&current))
+                .await
+                .unwrap()
+                .installed
+        );
+        assert!(old.entry().unwrap().is_none());
+    });
+}
+
+#[test]
+fn interrupted_retirement_reopens_as_pending_and_explicit_uninstall_finishes_cleanup() {
+    tauri::async_runtime::block_on(async {
+        let root = tempfile::tempdir().unwrap();
+        let owner = fixture(root.path());
+        owner.install(use_guard(&owner)).await.unwrap();
+        let retired = owner
+            .root
+            .join(format!(".retired-{}", owner.distribution.archive_sha256));
+        fs::rename(owner.directory(), &retired).unwrap();
+        let reopened = owner.clone();
+        let status = reopened.report_status(false, false).await.unwrap();
+        assert!(!status.installed && !status.ready && status.cleanup_pending);
+        assert!(reopened.entry().unwrap().is_none());
+        let status = reopened.uninstall(use_guard(&reopened)).await.unwrap();
+        assert!(!status.installed && !status.cleanup_pending);
+        assert!(!retired.exists());
+    });
+}
+
+#[test]
+fn owner_failure_keeps_identity_through_command_and_status_projection() {
+    tauri::async_runtime::block_on(async {
+        let root = tempfile::tempdir().unwrap();
+        let mut owner = fixture(root.path());
+        owner.source_kind = "release".into();
+        owner.delivery_configuration.environment =
+            crate::application_configuration::Environment::Production;
+        let error = owner.install(use_guard(&owner)).await.unwrap_err();
+        let typed = error
+            .find_source::<sdable_core::error::ScopedError>()
+            .unwrap()
+            .clone();
+        let diagnostic = crate::response::diagnostic("check_tilt", error.clone());
+        let recovered = crate::response::error_from_response(&diagnostic).unwrap();
+        let response = crate::response::transport_error(
+            sdable_core::error::ErrorScope::named("install_tilt"),
+            error,
+        );
+        assert_eq!(typed.code.get(), 90514);
+        assert_eq!(
+            typed.diagnostic_data()["errorId"],
+            recovered.diagnostic_data()["errorId"]
+        );
+        assert_eq!(
+            typed.diagnostic_data()["errorId"],
+            response.diagnostic_data()["errorId"]
+        );
+    });
+}
+
+#[test]
+fn shared_catalog_resolution_rejects_cross_environment_artifact_urls() {
+    tauri::async_runtime::block_on(async {
+        use crate::application_configuration::Environment;
+        for (catalog, artifact, environment) in [
+            (
+                "file:///fixture/catalog.json",
+                "https://remote.invalid/archive.tar.gz",
+                Environment::Test,
+            ),
+            (
+                "https://release.invalid/catalog.json",
+                "file:///fixture/archive.tar.gz",
+                Environment::Production,
+            ),
+        ] {
+            assert!(
+                delivery::resolve_artifact_url(catalog, artifact, environment)
+                    .unwrap_err()
+                    .as_error()
+                    .to_string()
+                    .contains("environment")
+            );
+        }
+        assert_eq!(
+            delivery::resolve_artifact_url(
+                "file:///fixture/catalog.json",
+                "archive.tar.gz",
+                Environment::Test,
+            )
+            .unwrap(),
+            "file:///fixture/archive.tar.gz"
+        );
+    });
+}
+
+#[test]
+fn async_status_reports_real_read_failure_and_explicit_retry_recovers() {
+    let root = tempfile::tempdir().unwrap();
+    let owner = fixture(root.path());
+    fs::write(&owner.root, b"not a component directory").unwrap();
+    tauri::async_runtime::block_on(async {
+        let (_, failure) = owner.status_observation(false, false).await.unwrap();
+        let failure = failure.unwrap();
+        let typed = failure
+            .find_source::<sdable_core::error::ScopedError>()
+            .unwrap();
+        assert_eq!(typed.code.get(), 90514);
+        fs::remove_file(&owner.root).unwrap();
+        let retried = owner.report_status(false, false).await.unwrap();
+        assert!(!retried.installed && !retried.ready);
+    });
+}
+
+#[allow(
+    clippy::disallowed_methods,
+    reason = "synchronous test root exercises immutable publication through the async owner"
+)]
+#[test]
+fn async_publication_failure_releases_use_lease_and_explicit_retry_installs() {
+    let root = tempfile::tempdir().unwrap();
+    let owner = fixture(root.path());
+    let registry = crate::preview_bundle::PreviewBundleRegistry::from_configuration(
+        root.path().join("bundles"),
+        crate::application_configuration::test_preview_configuration(),
+    );
+    let archive = root.path().join("source.tar.gz");
+    let original = fs::read(&archive).unwrap();
+    fs::write(&archive, b"incomplete download").unwrap();
+    tauri::async_runtime::block_on(async {
+        assert!(
+            owner
+                .install(registry.service_guard(true).unwrap())
+                .await
+                .is_err()
+        );
+        assert!(owner.entry().unwrap().is_none());
+        fs::write(&archive, original).unwrap();
+        assert!(
+            owner
+                .install(registry.service_guard(true).unwrap())
+                .await
+                .unwrap()
+                .ready
+        );
+        assert!(
+            !owner
+                .uninstall(registry.service_guard(true).unwrap())
+                .await
+                .unwrap()
+                .installed
+        );
+    });
+}
+
+fn use_guard(owner: &ManagedTilt) -> crate::preview_bundle::ServiceUseGuard {
+    crate::preview_bundle::PreviewBundleRegistry::from_configuration(
+        owner.root.with_extension("bundle-use"),
+        crate::application_configuration::test_preview_configuration(),
+    )
+    .service_guard(true)
+    .unwrap()
+}
+
+#[path = "cancellation_tests.rs"]
+mod cancellation_tests;

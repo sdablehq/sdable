@@ -1,0 +1,370 @@
+use super::{
+    AgentMetadataCache, AgentModelSelection, AgentRuntimeFingerprint, ModelDiscoveryState,
+};
+use sdable_core::error::ErrorInput;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+pub use sdable_core::session::{AgentIntent, AgentPermissionMode};
+mod subagents;
+pub use subagents::SubagentModelPreference;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IntentSelection {
+    pub agent: String,
+    pub model: String,
+    pub reasoning_effort: Option<String>,
+    pub service_tier: Option<String>,
+    pub managed_execution_permission: Option<AgentPermissionMode>,
+    pub runtime_fingerprint: AgentRuntimeFingerprint,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IntentSettings {
+    pub selection: Option<IntentSelection>,
+    pub prompt: Option<String>,
+    pub prefer_subagents: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reuse_worker: Option<bool>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AgentIntentConfiguration {
+    pub content_revision: u64,
+    pub default_selections: Vec<IntentSelection>,
+    pub intents: BTreeMap<AgentIntent, IntentSettings>,
+    pub subagent_model_preference: SubagentModelPreference,
+}
+
+impl Default for AgentIntentConfiguration {
+    fn default() -> Self {
+        Self {
+            content_revision: 0,
+            default_selections: Vec::new(),
+            intents: BTreeMap::new(),
+            subagent_model_preference: SubagentModelPreference::default(),
+        }
+    }
+}
+
+impl AgentIntentConfiguration {
+    pub fn storage_identity() -> sdable_core::configuration_storage::ConfigurationIdentity {
+        sdable_core::configuration_storage::ConfigurationIdentity::application("app.agent-intents")
+    }
+    pub fn validate_storage(&self) -> Result<(), String> {
+        if self.content_revision == 0
+            && self.default_selections.is_empty()
+            && self.intents.is_empty()
+        {
+            return Ok(());
+        }
+        self.validate()
+    }
+    pub fn validate(&self) -> Result<(), String> {
+        if self.default_selections.is_empty() {
+            return Err("at least one complete default selection is required".into());
+        }
+        if self
+            .intents
+            .get(&AgentIntent::Review)
+            .is_some_and(|value| value.prefer_subagents)
+        {
+            return Err("review delegation is owned by Core and cannot be enabled".into());
+        }
+        for selection in &self.default_selections {
+            validate_selection_fields(selection)?;
+            if selection.managed_execution_permission.is_none() {
+                return Err(
+                    "every default Agent selection must declare its managed execution permission"
+                        .into(),
+                );
+            }
+        }
+        for (intent, settings) in &self.intents {
+            if *intent != AgentIntent::Execute && settings.reuse_worker == Some(true) {
+                return Err("only the Execute settings may reuse the original worker".into());
+            }
+            let Some(selection) = settings.selection.as_ref() else {
+                continue;
+            };
+            validate_selection_fields(selection)?;
+            match (
+                *intent == AgentIntent::Execute,
+                selection.managed_execution_permission,
+            ) {
+                (true, None) => {
+                    return Err(
+                        "the Execute Agent selection must declare its managed execution permission"
+                            .into(),
+                    );
+                }
+                (false, Some(_)) => {
+                    return Err("Discuss, Draft and Review selections must not carry a managed execution permission".into());
+                }
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+
+    pub fn prompt(&self, intent: AgentIntent) -> &str {
+        self.intents
+            .get(&intent)
+            .and_then(|settings| settings.prompt.as_deref())
+            .unwrap_or("")
+    }
+
+    pub fn execute_reuses_worker(&self) -> bool {
+        self.intents
+            .get(&AgentIntent::Execute)
+            .and_then(|settings| settings.reuse_worker)
+            .unwrap_or(true)
+    }
+
+    pub fn turn_snapshot(
+        &self,
+        session: &sdable_core::session::AgentSession,
+    ) -> Result<sdable_core::session::IntentPromptSnapshot, String> {
+        let trigger = session
+            .trigger
+            .ok_or("Historical Session has no intent; open a new Session")?;
+        self.validate()?;
+        let role = crate::agent_runtime::capabilities::for_session(session);
+        Ok(sdable_core::session::IntentPromptSnapshot {
+            intent: trigger.intent(),
+            configuration_revision: self.content_revision,
+            prompt: role.stamp_prompt(&self.turn_prompt(session, &role)),
+            subagent_model_preference: Some(self.subagent_model_preference),
+        })
+    }
+
+    fn turn_prompt(
+        &self,
+        session: &sdable_core::session::AgentSession,
+        role: &crate::agent_runtime::capabilities::SessionRoleContract,
+    ) -> String {
+        let intent = session
+            .trigger
+            .expect("validated activity identity")
+            .intent();
+        let guidance = self.prompt(intent);
+        if intent == AgentIntent::Review {
+            return sdable_core::evidence::review::turn_prompt(guidance);
+        }
+        let mut prompt = guidance.to_owned();
+        if self
+            .intents
+            .get(&intent)
+            .is_some_and(|settings| settings.prefer_subagents)
+            && role.allows(crate::agent_runtime::capabilities::RoleGrant::ManageSubagents)
+            && role.managed_delegation
+        {
+            if !prompt.is_empty() {
+                prompt.push_str("\n\n");
+            }
+            prompt.push_str(subagents::COLLABORATION_GUIDANCE);
+        }
+        prompt
+    }
+
+    pub fn validate_managed_execution_permissions(
+        &self,
+        supported: impl Fn(&str) -> Vec<AgentPermissionMode>,
+    ) -> Result<(), ErrorInput> {
+        for selection in self.executable_selections() {
+            let permission = selection.managed_execution_permission.ok_or_else(|| {
+                ErrorInput::message(format!(
+                    "Executable Agent selection {} has no managed execution permission",
+                    selection.agent
+                ))
+            })?;
+            let modes = supported(&selection.agent);
+            if !modes.contains(&permission) {
+                return Err(ErrorInput::message(format!(
+                    "Managed execution permission {permission:?} for Agent {} is not supported; supported: {modes:?}. Choose a supported permission in Settings and retry.",
+                    selection.agent
+                )));
+            }
+        }
+        Ok(())
+    }
+
+    fn executable_selections(&self) -> impl Iterator<Item = &IntentSelection> {
+        self.default_selections.iter().chain(
+            self.intents
+                .get(&AgentIntent::Execute)
+                .and_then(|settings| settings.selection.as_ref())
+                .into_iter(),
+        )
+    }
+
+    pub fn resolve(
+        &self,
+        intent: AgentIntent,
+        metadata: &AgentMetadataCache,
+        eligible: impl Fn(&IntentSelection, AgentIntent) -> Result<(), ErrorInput>,
+    ) -> IntentResolution {
+        let fail = |reason: String| IntentResolution {
+            intent,
+            revision: self.content_revision,
+            selection: None,
+            display_target: None,
+            failures: vec![reason],
+        };
+        if let Err(reason) = self.validate() {
+            return fail(reason);
+        }
+        let explicit = self
+            .intents
+            .get(&intent)
+            .and_then(|value| value.selection.as_ref());
+        let candidates = explicit
+            .map(std::slice::from_ref)
+            .unwrap_or(&self.default_selections);
+        let mut failures = Vec::new();
+        for candidate in candidates {
+            match validate_selection(candidate, metadata).and_then(|_| eligible(candidate, intent))
+            {
+                Ok(()) => {
+                    return IntentResolution {
+                        intent,
+                        revision: self.content_revision,
+                        selection: Some(candidate.clone()),
+                        display_target: Some(candidate.clone()),
+                        failures,
+                    };
+                }
+                Err(error) => failures.push(format!(
+                    "{}: {error}",
+                    candidate.agent,
+                    error = error.as_error()
+                )),
+            }
+        }
+        IntentResolution {
+            intent,
+            revision: self.content_revision,
+            selection: None,
+            display_target: candidates.first().cloned(),
+            failures,
+        }
+    }
+}
+
+fn validate_selection_fields(selection: &IntentSelection) -> Result<(), String> {
+    if selection.agent.trim().is_empty()
+        || selection.model.trim().is_empty()
+        || selection.runtime_fingerprint.agent != selection.agent
+        || selection.runtime_fingerprint.runtime.trim().is_empty()
+        || selection
+            .reasoning_effort
+            .as_ref()
+            .is_some_and(|value| value.trim().is_empty())
+        || selection
+            .service_tier
+            .as_ref()
+            .is_some_and(|value| value.trim().is_empty())
+    {
+        return Err("Agent intent selection is incomplete".into());
+    }
+    Ok(())
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IntentResolution {
+    pub intent: AgentIntent,
+    pub revision: u64,
+    pub selection: Option<IntentSelection>,
+    pub display_target: Option<IntentSelection>,
+    pub failures: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase", tag = "state")]
+pub enum IntentSelectionStatus {
+    Unknown,
+    Checking,
+    Qualified,
+    Unavailable { reason: String },
+}
+
+pub fn selection_status(
+    selection: &IntentSelection,
+    metadata: &AgentMetadataCache,
+) -> IntentSelectionStatus {
+    if !metadata.entries.contains_key(&selection.agent) {
+        return IntentSelectionStatus::Unknown;
+    }
+    match metadata
+        .model_discovery
+        .get(&selection.agent)
+        .map(|value| &value.state)
+    {
+        Some(ModelDiscoveryState::Loading) => return IntentSelectionStatus::Checking,
+        None | Some(ModelDiscoveryState::Pending) => return IntentSelectionStatus::Unknown,
+        _ => {}
+    }
+    match validate_selection(selection, metadata) {
+        Ok(_) => IntentSelectionStatus::Qualified,
+        Err(reason) => IntentSelectionStatus::Unavailable {
+            reason: reason.as_error().to_string(),
+        },
+    }
+}
+
+pub fn validate_selection(
+    selection: &IntentSelection,
+    metadata: &AgentMetadataCache,
+) -> Result<AgentModelSelection, ErrorInput> {
+    let entry = metadata.usable_entry(&selection.agent)?;
+    if selection.runtime_fingerprint != entry.runtime_fingerprint {
+        return Err(super::tool_rejection(
+            "Agent runtime changed; reselect this configuration",
+        ));
+    }
+    let model = entry
+        .models
+        .iter()
+        .find(|model| model.id == selection.model)
+        .ok_or_else(|| {
+            super::tool_rejection(format!(
+                "model {} is not in the current catalog",
+                selection.model
+            ))
+        })?;
+    match selection.reasoning_effort.as_ref() {
+        Some(value) if !model.supported_reasoning_efforts.contains(value) => {
+            return Err(super::tool_rejection(format!(
+                "model {} does not support reasoning effort {value}",
+                model.id
+            )));
+        }
+        None if !model.supported_reasoning_efforts.is_empty() => {
+            return Err(super::tool_rejection(format!(
+                "model {} requires an explicit reasoning effort",
+                model.id
+            )));
+        }
+        _ => {}
+    }
+    if let Some(value) = selection.service_tier.as_ref()
+        && !model.supported_service_tiers.contains(value)
+    {
+        return Err(super::tool_rejection(format!(
+            "model {} does not support service tier {value}",
+            model.id
+        )));
+    }
+    Ok(AgentModelSelection {
+        model: selection.model.clone(),
+        reasoning_effort: selection.reasoning_effort.clone(),
+        service_tier: selection.service_tier.clone(),
+    })
+}
+
+#[cfg(test)]
+mod tests;

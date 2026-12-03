@@ -1,0 +1,5 @@
+- [x] 梳理现状、明确各 owner、完成条件与失败恢复，提交 OpenSpec 草案审阅。
+- [x] Human 审阅并确定规约。
+- [ ] 实现已确认的差量，保留原 owner 与 Scope。
+- [ ] 执行定向 Scenario、原生 Host 和适用的真实 Agent 验证。
+- [ ] 收束差量与 Current Spec。

@@ -1,0 +1,23 @@
+{
+  "name": "@sdable/connector-catalog",
+  "version": "0.1.2",
+  "license": "Apache-2.0",
+  "files": [
+    "catalog.json",
+    "catalog.schema.json",
+    "LICENSE"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/",
+    "tag": "candidate"
+  },
+  "sdableDelivery": {
+    "id": "connector-catalog",
+    "resources": [
+      "catalog.json",
+      "catalog.schema.json",
+      "LICENSE"
+    ]
+  }
+}

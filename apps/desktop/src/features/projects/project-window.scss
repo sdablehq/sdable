@@ -1,0 +1,17 @@
+@use "../../styles/mixins";
+
+.project-window-error {
+  @include mixins.overlay-surface;
+  position: fixed;
+  z-index: var(--z-dialog-nested);
+  right: var(--space-4);
+  bottom: var(--space-4);
+  left: var(--space-4);
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  max-height: calc(100dvh - 80px);
+  overflow: auto;
+  padding: var(--space-3);
+  .error-projection { flex: 1; min-width: 0; margin: 0; }
+}

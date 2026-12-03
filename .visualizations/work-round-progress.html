@@ -1,0 +1,75 @@
+<style>
+#wr-preview { --wr-paper:light-dark(#fff,#1d2023); --wr-ground:light-dark(#fafafa,#202326); --wr-ink:light-dark(#1f2328,#e7eaed); --wr-quiet:light-dark(#59616b,#b2bbc3); --wr-rule:light-dark(#e6e9eb,#383c41); --wr-done:light-dark(#87929b,#8e9ba3); --wr-teal:light-dark(#0b817a,#55c9c0); --wr-wash:color-mix(in srgb,var(--wr-teal) 8%,var(--wr-paper)); --wr-cell:10px; --wr-gap:3px; --wr-space:8px; padding:16px 8px; color:var(--wr-ink); font:14px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif; }
+#wr-preview * {box-sizing:border-box}
+#wr-preview .window {max-width:640px;margin:auto;background:var(--wr-paper);border:1px solid var(--wr-rule);border-radius:9px;overflow:hidden;}
+#wr-preview header {height:44px;display:flex;align-items:center;gap:9px;padding:0 14px;border-bottom:1px solid var(--wr-rule);font-size:13px;font-weight:600}
+#wr-preview header small {color:var(--wr-quiet);font-weight:400;}
+#wr-preview .body {display:grid;grid-template-columns:max-content minmax(0,1fr);position:relative}
+#wr-preview nav {display:flex;flex-direction:column;gap:var(--wr-space);padding:12px 6px;border-right:1px solid var(--wr-rule);background:var(--wr-ground);}
+#wr-preview .round {display:grid;gap:6px;align-content:center;justify-items:start; min-width:70px;padding:8px;border:0;border-radius:5px;background:transparent;color:var(--wr-quiet);text-align:left;font:inherit;cursor:pointer;}
+#wr-preview .round:hover,#wr-preview .round:focus-visible {background:var(--wr-rule)}
+#wr-preview .round:focus-visible {outline:2px solid var(--wr-teal);outline-offset:1px}
+#wr-preview .round[aria-current] {color:var(--wr-teal);background:var(--wr-wash)}
+#wr-preview .name {display:flex;gap:5px;align-items:center;font-size:12px;line-height:16px;font-variant-numeric:tabular-nums}
+#wr-preview .round[aria-current] .name {font-weight:650}
+#wr-preview .name em {font:12px/1 system-ui;color:var(--wr-quiet)}
+#wr-preview .cells {display:flex;align-items:center;gap:var(--wr-gap);height:7px}
+#wr-preview .cells i {display:block;width:var(--wr-cell);height:4px;border-radius:2px;background:var(--wr-rule)}
+#wr-preview .cells .done {background:var(--wr-done)}
+#wr-preview .round[aria-current] .done {background:color-mix(in srgb,var(--wr-teal) 48%,var(--wr-paper))}
+#wr-preview .cells .now {height:7px;background:var(--wr-teal);animation:wr-soft-pulse 2.6s ease-in-out infinite}
+@keyframes wr-soft-pulse {0%,100%{opacity:1}50%{opacity:.64}}
+@media(prefers-reduced-motion:reduce){#wr-preview .cells .now{animation:none}}
+#wr-preview article {padding:20px clamp(14px,4vw,28px);min-height:235px;}
+#wr-preview article p {margin:6px 0 0;max-width:37em}
+#wr-preview .speaker {color:var(--wr-quiet);font-size:12px;font-weight:550}
+#wr-preview aside {position:absolute;left:84px;top:12px;max-width:calc(100% - 98px);width:210px;padding:12px 14px;background:var(--wr-paper);border:1px solid var(--wr-rule);border-radius:8px;box-shadow:0 4px 18px #0002}
+#wr-preview aside strong {font-size:13px} #wr-preview aside p {margin:6px 0 0}
+#wr-preview aside button {float:right;background:transparent;color:var(--wr-quiet);border:0;cursor:pointer;font-size:16px}
+</style>
+<div id="wr-preview" class="viz-dotted-background">
+<section class="window" aria-label="WorkRound 聊天侧栏效果预览">
+<header><small>Changes</small><small aria-hidden="true">/</small> 会话滚动位置</header>
+<div class="body">
+<nav aria-label="轮次进度">
+<button type="button" class="round" aria-label="第 1 轮，已停止" data-detail="已停止 · 本轮在提交之前结束。"><span class="name">第 1 轮 <em aria-hidden="true">■</em></span><span class="cells" aria-hidden="true"><i class="done"></i><i></i><i></i><i class="done"></i></span></button>
+<button type="button" class="round" aria-label="第 2 轮，复核退回" data-detail="复核退回 · 切回会话后滚动位置丢失。"><span class="name">第 2 轮 <em aria-hidden="true">×</em></span><span class="cells" aria-hidden="true"><i class="done"></i><i class="done"></i><i class="done"></i><i class="done"></i></span></button>
+<button type="button" class="round" aria-current="step" aria-label="第 3 轮，复核中" data-detail="复核中 · 本轮已提交修改。"><span class="name">第 3 轮</span><span class="cells" aria-hidden="true"><i class="done"></i><i class="done"></i><i class="now"></i><i></i></span></button>
+</nav>
+<article aria-label="Reviewer 会话"><span class="speaker">Reviewer</span><p>正在复核长对话，检查切回会话时是否仍停在原来的消息。</p></article>
+<aside hidden aria-label="轮次详情"><button type="button" aria-label="关闭详情">×</button><strong></strong><p></p></aside>
+</div></section></div>
+<script>
+{
+  const root = document.getElementById("wr-preview");
+  const detail = root.querySelector("aside");
+  let opener;
+  function closeDetail() {
+    detail.hidden = true;
+    if (opener) opener.focus();
+  }
+  root.querySelectorAll(".round").forEach(button => button.addEventListener("click", () => {
+    if (!detail.hidden && opener === button) { closeDetail(); return; }
+    opener = button;
+    detail.querySelector("strong").textContent = button.querySelector(".name").firstChild.textContent.trim();
+    detail.querySelector("p").textContent = button.dataset.detail;
+    detail.style.top = button.offsetTop + "px";
+    detail.style.left = (root.querySelector("nav").offsetWidth + 6) + "px";
+    detail.hidden = false;
+    detail.querySelector("button").focus();
+  }));
+  detail.querySelector("button").addEventListener("click", closeDetail);
+  root.addEventListener("keydown", event => { if (event.key === "Escape" && !detail.hidden) closeDetail(); });
+  if (globalThis.Tweak) {
+    const size = { cell:10, gap:3, space:8 };
+    const tweak = new Tweak({container:root.querySelector("nav"), onChange:() => {
+      root.style.setProperty("--wr-cell", size.cell + "px");
+      root.style.setProperty("--wr-gap", size.gap + "px");
+      root.style.setProperty("--wr-space", size.space + "px");
+    }});
+    tweak.addSlider(size,"cell",{label:"格宽",min:7,max:13,unit:"px"});
+    tweak.addSlider(size,"gap",{label:"格间距",min:2,max:5,unit:"px"});
+    tweak.addSlider(size,"space",{label:"轮次间距",min:3,max:14,unit:"px"});
+  }
+}
+</script>

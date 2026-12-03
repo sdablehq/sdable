@@ -1,0 +1,780 @@
+{
+  "configured": {
+    "features": {
+      "context_management": {
+        "experimental_mode": true
+      },
+      "token_budget": {
+        "enabled": true,
+        "use_history_notes_extension": true
+      }
+    },
+    "modelAutoCompactTokenLimit": 2500,
+    "modelAutoCompactTokenLimitScope": "body_after_prefix"
+  },
+  "elapsedMs": 96884,
+  "events": [
+    {
+      "agent": "@sdable/codex-acp",
+      "atMs": 12,
+      "capability": "sdable.dev/codex-context-observation@1",
+      "connectorPackage": "@sdable/codex-acp",
+      "connectorVersion": "1.12.0-sdable.1",
+      "event": "initialize_target",
+      "inheritedLaunchConfigMerged": true
+    },
+    {
+      "atMs": 1342,
+      "event": "initialize_negotiated",
+      "extensionVersion": 1
+    },
+    {
+      "atMs": 9833,
+      "event": "snapshot",
+      "snapshot": {
+        "contextPreparation": null,
+        "parts": [
+          {
+            "activityKind": null,
+            "id": "acp-message:msg_0dc9ba3ca0e427bc016ac24c50862487d084052bd70c29eb6c",
+            "kind": "Text",
+            "status": "Running"
+          }
+        ]
+      },
+      "turn": 0
+    },
+    {
+      "atMs": 12056,
+      "event": "snapshot",
+      "snapshot": {
+        "contextPreparation": null,
+        "parts": [
+          {
+            "activityKind": null,
+            "id": "acp-message:msg_0dc9ba3ca0e427bc016ac24c50862487d084052bd70c29eb6c",
+            "kind": "Text",
+            "status": "Running"
+          },
+          {
+            "activityKind": null,
+            "id": "exec-d7459ae3-e434-4040-acbc-716c65ff4e7a",
+            "kind": "ToolCall",
+            "status": "Running"
+          }
+        ]
+      },
+      "turn": 0
+    },
+    {
+      "atMs": 12058,
+      "event": "snapshot",
+      "snapshot": {
+        "contextPreparation": null,
+        "parts": [
+          {
+            "activityKind": null,
+            "id": "acp-message:msg_0dc9ba3ca0e427bc016ac24c50862487d084052bd70c29eb6c",
+            "kind": "Text",
+            "status": "Running"
+          },
+          {
+            "activityKind": null,
+            "id": "exec-d7459ae3-e434-4040-acbc-716c65ff4e7a",
+            "kind": "ToolCall",
+            "status": "Complete"
+          }
+        ]
+      },
+      "turn": 0
+    },
+    {
+      "atMs": 15194,
+      "event": "snapshot",
+      "snapshot": {
+        "contextPreparation": null,
+        "parts": [
+          {
+            "activityKind": null,
+            "id": "acp-message:msg_0dc9ba3ca0e427bc016ac24c50862487d084052bd70c29eb6c",
+            "kind": "Text",
+            "status": "Running"
+          },
+          {
+            "activityKind": null,
+            "id": "exec-d7459ae3-e434-4040-acbc-716c65ff4e7a",
+            "kind": "ToolCall",
+            "status": "Complete"
+          },
+          {
+            "activityKind": null,
+            "id": "exec-83ec1850-a7ea-4407-85b1-506f50fcf1d2",
+            "kind": "ToolCall",
+            "status": "Running"
+          }
+        ]
+      },
+      "turn": 0
+    },
+    {
+      "atMs": 15195,
+      "event": "snapshot",
+      "snapshot": {
+        "contextPreparation": null,
+        "parts": [
+          {
+            "activityKind": null,
+            "id": "acp-message:msg_0dc9ba3ca0e427bc016ac24c50862487d084052bd70c29eb6c",
+            "kind": "Text",
+            "status": "Running"
+          },
+          {
+            "activityKind": null,
+            "id": "exec-d7459ae3-e434-4040-acbc-716c65ff4e7a",
+            "kind": "ToolCall",
+            "status": "Complete"
+          },
+          {
+            "activityKind": null,
+            "id": "exec-83ec1850-a7ea-4407-85b1-506f50fcf1d2",
+            "kind": "ToolCall",
+            "status": "Complete"
+          }
+        ]
+      },
+      "turn": 0
+    },
+    {
+      "atMs": 15207,
+      "event": "snapshot",
+      "snapshot": {
+        "contextPreparation": "ContextCompaction",
+        "parts": [
+          {
+            "activityKind": null,
+            "id": "acp-message:msg_0dc9ba3ca0e427bc016ac24c50862487d084052bd70c29eb6c",
+            "kind": "Text",
+            "status": "Running"
+          },
+          {
+            "activityKind": null,
+            "id": "exec-d7459ae3-e434-4040-acbc-716c65ff4e7a",
+            "kind": "ToolCall",
+            "status": "Complete"
+          },
+          {
+            "activityKind": null,
+            "id": "exec-83ec1850-a7ea-4407-85b1-506f50fcf1d2",
+            "kind": "ToolCall",
+            "status": "Complete"
+          }
+        ]
+      },
+      "turn": 0
+    },
+    {
+      "atMs": 29723,
+      "event": "snapshot",
+      "snapshot": {
+        "contextPreparation": null,
+        "parts": [
+          {
+            "activityKind": null,
+            "id": "acp-message:msg_0dc9ba3ca0e427bc016ac24c50862487d084052bd70c29eb6c",
+            "kind": "Text",
+            "status": "Running"
+          },
+          {
+            "activityKind": null,
+            "id": "exec-d7459ae3-e434-4040-acbc-716c65ff4e7a",
+            "kind": "ToolCall",
+            "status": "Complete"
+          },
+          {
+            "activityKind": null,
+            "id": "exec-83ec1850-a7ea-4407-85b1-506f50fcf1d2",
+            "kind": "ToolCall",
+            "status": "Complete"
+          },
+          {
+            "activityKind": "ContextCompaction",
+            "id": "01a106fa-684c-7933-9e05-021c429b133e",
+            "kind": "ToolCall",
+            "status": "Running"
+          }
+        ]
+      },
+      "turn": 0
+    },
+    {
+      "atMs": 30867,
+      "event": "snapshot",
+      "snapshot": {
+        "contextPreparation": null,
+        "parts": [
+          {
+            "activityKind": null,
+            "id": "acp-message:msg_0dc9ba3ca0e427bc016ac24c50862487d084052bd70c29eb6c",
+            "kind": "Text",
+            "status": "Running"
+          },
+          {
+            "activityKind": null,
+            "id": "exec-d7459ae3-e434-4040-acbc-716c65ff4e7a",
+            "kind": "ToolCall",
+            "status": "Complete"
+          },
+          {
+            "activityKind": null,
+            "id": "exec-83ec1850-a7ea-4407-85b1-506f50fcf1d2",
+            "kind": "ToolCall",
+            "status": "Complete"
+          },
+          {
+            "activityKind": "ContextCompaction",
+            "id": "01a106fa-684c-7933-9e05-021c429b133e",
+            "kind": "ToolCall",
+            "status": "Complete"
+          }
+        ]
+      },
+      "turn": 0
+    },
+    {
+      "atMs": 40894,
+      "event": "snapshot",
+      "snapshot": {
+        "contextPreparation": null,
+        "parts": [
+          {
+            "activityKind": null,
+            "id": "acp-message:msg_0dc9ba3ca0e427bc016ac24c50862487d084052bd70c29eb6c",
+            "kind": "Text",
+            "status": "Running"
+          },
+          {
+            "activityKind": null,
+            "id": "exec-d7459ae3-e434-4040-acbc-716c65ff4e7a",
+            "kind": "ToolCall",
+            "status": "Complete"
+          },
+          {
+            "activityKind": null,
+            "id": "exec-83ec1850-a7ea-4407-85b1-506f50fcf1d2",
+            "kind": "ToolCall",
+            "status": "Complete"
+          },
+          {
+            "activityKind": "ContextCompaction",
+            "id": "01a106fa-684c-7933-9e05-021c429b133e",
+            "kind": "ToolCall",
+            "status": "Complete"
+          },
+          {
+            "activityKind": null,
+            "id": "acp-reasoning:rs_074cf7f9f4be199f016ac24c6c87ac87d0b13d971f4a631ce7",
+            "kind": "Reasoning",
+            "status": "Running"
+          }
+        ]
+      },
+      "turn": 0
+    },
+    {
+      "atMs": 44063,
+      "event": "snapshot",
+      "snapshot": {
+        "contextPreparation": null,
+        "parts": [
+          {
+            "activityKind": null,
+            "id": "acp-message:msg_0dc9ba3ca0e427bc016ac24c50862487d084052bd70c29eb6c",
+            "kind": "Text",
+            "status": "Running"
+          },
+          {
+            "activityKind": null,
+            "id": "exec-d7459ae3-e434-4040-acbc-716c65ff4e7a",
+            "kind": "ToolCall",
+            "status": "Complete"
+          },
+          {
+            "activityKind": null,
+            "id": "exec-83ec1850-a7ea-4407-85b1-506f50fcf1d2",
+            "kind": "ToolCall",
+            "status": "Complete"
+          },
+          {
+            "activityKind": "ContextCompaction",
+            "id": "01a106fa-684c-7933-9e05-021c429b133e",
+            "kind": "ToolCall",
+            "status": "Complete"
+          },
+          {
+            "activityKind": null,
+            "id": "acp-reasoning:rs_074cf7f9f4be199f016ac24c6c87ac87d0b13d971f4a631ce7",
+            "kind": "Reasoning",
+            "status": "Running"
+          },
+          {
+            "activityKind": null,
+            "id": "acp-message:msg_074cf7f9f4be199f016ac24c72c3c487d0a4651140388afc68",
+            "kind": "Text",
+            "status": "Running"
+          }
+        ]
+      },
+      "turn": 0
+    },
+    {
+      "atMs": 44550,
+      "event": "turn_completed",
+      "interrupted": false,
+      "parts": [
+        {
+          "activityKind": null,
+          "id": "acp-message:msg_0dc9ba3ca0e427bc016ac24c50862487d084052bd70c29eb6c",
+          "kind": "Text",
+          "status": "Complete"
+        },
+        {
+          "activityKind": null,
+          "id": "exec-d7459ae3-e434-4040-acbc-716c65ff4e7a",
+          "kind": "ToolCall",
+          "status": "Complete"
+        },
+        {
+          "activityKind": null,
+          "id": "exec-83ec1850-a7ea-4407-85b1-506f50fcf1d2",
+          "kind": "ToolCall",
+          "status": "Complete"
+        },
+        {
+          "activityKind": "ContextCompaction",
+          "id": "01a106fa-684c-7933-9e05-021c429b133e",
+          "kind": "ToolCall",
+          "status": "Complete"
+        },
+        {
+          "activityKind": null,
+          "id": "acp-reasoning:rs_074cf7f9f4be199f016ac24c6c87ac87d0b13d971f4a631ce7",
+          "kind": "Reasoning",
+          "status": "Complete"
+        },
+        {
+          "activityKind": null,
+          "id": "acp-message:msg_074cf7f9f4be199f016ac24c72c3c487d0a4651140388afc68",
+          "kind": "Text",
+          "status": "Complete"
+        }
+      ],
+      "providerSessionId": "01a106f9-fc37-7501-9adc-22e4ce0ab979",
+      "turn": 0
+    },
+    {
+      "atMs": 44551,
+      "event": "automatic_compaction_verified",
+      "hintClearedAtTurnEnd": true,
+      "hintPrecededFormalPart": true,
+      "nativePart": {
+        "activityKind": "ContextCompaction",
+        "id": "01a106fa-684c-7933-9e05-021c429b133e",
+        "kind": "ToolCall",
+        "status": "Complete"
+      },
+      "nonCompactionToolCallCount": 2,
+      "turn": 0
+    },
+    {
+      "atMs": 44750,
+      "event": "warm_resume_verified",
+      "replayedMessageCount": 2,
+      "restoreMethod": "session/load",
+      "sameAcpProcess": true,
+      "sameProviderSession": true
+    },
+    {
+      "atMs": 47934,
+      "event": "snapshot",
+      "snapshot": {
+        "contextPreparation": null,
+        "parts": [
+          {
+            "activityKind": null,
+            "id": "acp-message:msg_074cf7f9f4be199f016ac24c7698f087d0b40dce59f70776f5",
+            "kind": "Text",
+            "status": "Running"
+          }
+        ]
+      },
+      "turn": 1
+    },
+    {
+      "atMs": 49213,
+      "event": "snapshot",
+      "snapshot": {
+        "contextPreparation": null,
+        "parts": [
+          {
+            "activityKind": null,
+            "id": "acp-message:msg_074cf7f9f4be199f016ac24c7698f087d0b40dce59f70776f5",
+            "kind": "Text",
+            "status": "Running"
+          },
+          {
+            "activityKind": null,
+            "id": "exec-4f3c7b2f-56e7-416e-9492-bff0b099edde",
+            "kind": "ToolCall",
+            "status": "Running"
+          }
+        ]
+      },
+      "turn": 1
+    },
+    {
+      "atMs": 49216,
+      "event": "snapshot",
+      "snapshot": {
+        "contextPreparation": null,
+        "parts": [
+          {
+            "activityKind": null,
+            "id": "acp-message:msg_074cf7f9f4be199f016ac24c7698f087d0b40dce59f70776f5",
+            "kind": "Text",
+            "status": "Running"
+          },
+          {
+            "activityKind": null,
+            "id": "exec-4f3c7b2f-56e7-416e-9492-bff0b099edde",
+            "kind": "ToolCall",
+            "status": "Complete"
+          }
+        ]
+      },
+      "turn": 1
+    },
+    {
+      "atMs": 49224,
+      "event": "snapshot",
+      "snapshot": {
+        "contextPreparation": "ContextCompaction",
+        "parts": [
+          {
+            "activityKind": null,
+            "id": "acp-message:msg_074cf7f9f4be199f016ac24c7698f087d0b40dce59f70776f5",
+            "kind": "Text",
+            "status": "Running"
+          },
+          {
+            "activityKind": null,
+            "id": "exec-4f3c7b2f-56e7-416e-9492-bff0b099edde",
+            "kind": "ToolCall",
+            "status": "Complete"
+          }
+        ]
+      },
+      "turn": 1
+    },
+    {
+      "atMs": 68726,
+      "event": "snapshot",
+      "snapshot": {
+        "contextPreparation": null,
+        "parts": [
+          {
+            "activityKind": null,
+            "id": "acp-message:msg_074cf7f9f4be199f016ac24c7698f087d0b40dce59f70776f5",
+            "kind": "Text",
+            "status": "Running"
+          },
+          {
+            "activityKind": null,
+            "id": "exec-4f3c7b2f-56e7-416e-9492-bff0b099edde",
+            "kind": "ToolCall",
+            "status": "Complete"
+          },
+          {
+            "activityKind": "ContextCompaction",
+            "id": "01a106fb-00a8-7963-b124-1ad545302643",
+            "kind": "ToolCall",
+            "status": "Running"
+          }
+        ]
+      },
+      "turn": 1
+    },
+    {
+      "atMs": 69847,
+      "event": "snapshot",
+      "snapshot": {
+        "contextPreparation": null,
+        "parts": [
+          {
+            "activityKind": null,
+            "id": "acp-message:msg_074cf7f9f4be199f016ac24c7698f087d0b40dce59f70776f5",
+            "kind": "Text",
+            "status": "Running"
+          },
+          {
+            "activityKind": null,
+            "id": "exec-4f3c7b2f-56e7-416e-9492-bff0b099edde",
+            "kind": "ToolCall",
+            "status": "Complete"
+          },
+          {
+            "activityKind": "ContextCompaction",
+            "id": "01a106fb-00a8-7963-b124-1ad545302643",
+            "kind": "ToolCall",
+            "status": "Complete"
+          }
+        ]
+      },
+      "turn": 1
+    },
+    {
+      "atMs": 81819,
+      "event": "snapshot",
+      "snapshot": {
+        "contextPreparation": null,
+        "parts": [
+          {
+            "activityKind": null,
+            "id": "acp-message:msg_074cf7f9f4be199f016ac24c7698f087d0b40dce59f70776f5",
+            "kind": "Text",
+            "status": "Running"
+          },
+          {
+            "activityKind": null,
+            "id": "exec-4f3c7b2f-56e7-416e-9492-bff0b099edde",
+            "kind": "ToolCall",
+            "status": "Complete"
+          },
+          {
+            "activityKind": "ContextCompaction",
+            "id": "01a106fb-00a8-7963-b124-1ad545302643",
+            "kind": "ToolCall",
+            "status": "Complete"
+          },
+          {
+            "activityKind": null,
+            "id": "exec-154b3fd1-9335-4d2a-bdb1-579a5717e199",
+            "kind": "ToolCall",
+            "status": "Running"
+          }
+        ]
+      },
+      "turn": 1
+    },
+    {
+      "atMs": 81820,
+      "event": "snapshot",
+      "snapshot": {
+        "contextPreparation": null,
+        "parts": [
+          {
+            "activityKind": null,
+            "id": "acp-message:msg_074cf7f9f4be199f016ac24c7698f087d0b40dce59f70776f5",
+            "kind": "Text",
+            "status": "Running"
+          },
+          {
+            "activityKind": null,
+            "id": "exec-4f3c7b2f-56e7-416e-9492-bff0b099edde",
+            "kind": "ToolCall",
+            "status": "Complete"
+          },
+          {
+            "activityKind": "ContextCompaction",
+            "id": "01a106fb-00a8-7963-b124-1ad545302643",
+            "kind": "ToolCall",
+            "status": "Complete"
+          },
+          {
+            "activityKind": null,
+            "id": "exec-154b3fd1-9335-4d2a-bdb1-579a5717e199",
+            "kind": "ToolCall",
+            "status": "Complete"
+          }
+        ]
+      },
+      "turn": 1
+    },
+    {
+      "atMs": 83651,
+      "event": "snapshot",
+      "snapshot": {
+        "contextPreparation": null,
+        "parts": [
+          {
+            "activityKind": null,
+            "id": "acp-message:msg_074cf7f9f4be199f016ac24c7698f087d0b40dce59f70776f5",
+            "kind": "Text",
+            "status": "Running"
+          },
+          {
+            "activityKind": null,
+            "id": "exec-4f3c7b2f-56e7-416e-9492-bff0b099edde",
+            "kind": "ToolCall",
+            "status": "Complete"
+          },
+          {
+            "activityKind": "ContextCompaction",
+            "id": "01a106fb-00a8-7963-b124-1ad545302643",
+            "kind": "ToolCall",
+            "status": "Complete"
+          },
+          {
+            "activityKind": null,
+            "id": "exec-154b3fd1-9335-4d2a-bdb1-579a5717e199",
+            "kind": "ToolCall",
+            "status": "Complete"
+          },
+          {
+            "activityKind": null,
+            "id": "acp-message:msg_095c40da20313dfc016ac24c9a5a6887d0af9474bf1c4d4cae",
+            "kind": "Text",
+            "status": "Running"
+          }
+        ]
+      },
+      "turn": 1
+    },
+    {
+      "atMs": 84168,
+      "event": "turn_completed",
+      "interrupted": false,
+      "parts": [
+        {
+          "activityKind": null,
+          "id": "acp-message:msg_074cf7f9f4be199f016ac24c7698f087d0b40dce59f70776f5",
+          "kind": "Text",
+          "status": "Complete"
+        },
+        {
+          "activityKind": null,
+          "id": "exec-4f3c7b2f-56e7-416e-9492-bff0b099edde",
+          "kind": "ToolCall",
+          "status": "Complete"
+        },
+        {
+          "activityKind": "ContextCompaction",
+          "id": "01a106fb-00a8-7963-b124-1ad545302643",
+          "kind": "ToolCall",
+          "status": "Complete"
+        },
+        {
+          "activityKind": null,
+          "id": "exec-154b3fd1-9335-4d2a-bdb1-579a5717e199",
+          "kind": "ToolCall",
+          "status": "Complete"
+        },
+        {
+          "activityKind": null,
+          "id": "acp-message:msg_095c40da20313dfc016ac24c9a5a6887d0af9474bf1c4d4cae",
+          "kind": "Text",
+          "status": "Complete"
+        }
+      ],
+      "providerSessionId": "01a106f9-fc37-7501-9adc-22e4ce0ab979",
+      "turn": 1
+    },
+    {
+      "atMs": 84168,
+      "event": "automatic_compaction_verified",
+      "hintClearedAtTurnEnd": true,
+      "hintPrecededFormalPart": true,
+      "nativePart": {
+        "activityKind": "ContextCompaction",
+        "id": "01a106fb-00a8-7963-b124-1ad545302643",
+        "kind": "ToolCall",
+        "status": "Complete"
+      },
+      "nonCompactionToolCallCount": 2,
+      "turn": 1
+    },
+    {
+      "atMs": 84201,
+      "event": "cold_resume_requested",
+      "providerSessionId": "01a106f9-fc37-7501-9adc-22e4ce0ab979"
+    },
+    {
+      "atMs": 96463,
+      "event": "snapshot",
+      "snapshot": {
+        "contextPreparation": null,
+        "parts": [
+          {
+            "activityKind": null,
+            "id": "acp-reasoning:rs_095c40da20313dfc016ac24ca17a6087d08f1d32e5801cbc45",
+            "kind": "Reasoning",
+            "status": "Running"
+          }
+        ]
+      },
+      "turn": 2
+    },
+    {
+      "atMs": 96494,
+      "event": "snapshot",
+      "snapshot": {
+        "contextPreparation": null,
+        "parts": [
+          {
+            "activityKind": null,
+            "id": "acp-reasoning:rs_095c40da20313dfc016ac24ca17a6087d08f1d32e5801cbc45",
+            "kind": "Reasoning",
+            "status": "Running"
+          },
+          {
+            "activityKind": null,
+            "id": "acp-message:msg_095c40da20313dfc016ac24ca72ef087d08bc1eeda17b7e0e8",
+            "kind": "Text",
+            "status": "Running"
+          }
+        ]
+      },
+      "turn": 2
+    },
+    {
+      "atMs": 96863,
+      "event": "turn_completed",
+      "interrupted": false,
+      "parts": [
+        {
+          "activityKind": null,
+          "id": "acp-reasoning:rs_095c40da20313dfc016ac24ca17a6087d08f1d32e5801cbc45",
+          "kind": "Reasoning",
+          "status": "Complete"
+        },
+        {
+          "activityKind": null,
+          "id": "acp-message:msg_095c40da20313dfc016ac24ca72ef087d08bc1eeda17b7e0e8",
+          "kind": "Text",
+          "status": "Complete"
+        }
+      ],
+      "providerSessionId": "01a106f9-fc37-7501-9adc-22e4ce0ab979",
+      "turn": 2
+    },
+    {
+      "atMs": 96863,
+      "completed": true,
+      "event": "cold_resume_verified",
+      "hintObserved": false,
+      "sameProviderSession": true
+    },
+    {
+      "atMs": 96882,
+      "distinctWarmTurnCompactionPartIds": true,
+      "event": "continuation_verified",
+      "sameProviderSession": true,
+      "turnCount": 3
+    }
+  ],
+  "extension": "sdable.dev/codex-context-observation@1",
+  "failures": [],
+  "finishedAtUnixMs": 1791118503591,
+  "launcherMode": "config-only loader imports the maintained connector unchanged",
+  "scenario": "codex_auto_context_compaction",
+  "startedAtUnixMs": 1791118406707
+}

@@ -1,0 +1,22 @@
+packages:
+  - 'apps/*'
+  - 'previews/*'
+  - 'connectors/*'
+  - 'packages/*'
+  - 'tooling/*'
+  - 'assets/*'
+  - 'third-party/tilt'
+  - 'quality'
+allowBuilds:
+  '@parcel/watcher': true
+  esbuild: true
+packageExtensions:
+  'cmdk@1.1.1':
+    peerDependencies:
+      '@types/react': '*'
+  '@rc-component/pagination@1.5.0':
+    peerDependencies:
+      '@types/react': '*'
+  'react-textarea-autosize@8.5.9':
+    peerDependencies:
+      '@types/react': '*'

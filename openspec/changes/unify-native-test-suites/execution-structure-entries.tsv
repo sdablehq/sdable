@@ -1,0 +1,112 @@
+source	entry	command_or_binding
+.github/workflows/production-build.yml	manifest/CI	静态入口；检查所属源码与命令
+Cargo.toml	manifest/CI	静态入口；检查所属源码与命令
+apps/desktop/host/Cargo.toml	manifest/CI	静态入口；检查所属源码与命令
+crates/sdable-core/Cargo.toml	manifest/CI	静态入口；检查所属源码与命令
+package.json	build	node tooling/build/src/application-build-context.ts sequence pnpm typecheck --then pnpm --filter @sdable/desktop build
+package.json	check	node quality/run-test-plan.ts
+package.json	check:release	node quality/run-test-plan.ts full
+package.json	test:fast	node quality/run-test-plan.ts fast
+package.json	test:full	node quality/run-test-plan.ts full
+package.json	release:check	node scripts/check-release-framework.ts check
+package.json	release:impact	node scripts/check-release-framework.ts impact
+package.json	release:mark	node scripts/check-release-framework.ts mark
+package.json	local-delivery:prepare	node tooling/build/src/prepare-local-delivery.ts --env test prepare
+package.json	local-delivery:registry	node tooling/build/src/prepare-local-delivery.ts --env test registry
+package.json	quality:setup	node quality/tools/setup.ts
+package.json	quality:workbench	node quality/workbench/server.ts
+package.json	quality:benchmark	node quality/runner/benchmark.ts
+package.json	typecheck	node tooling/build/src/generate-diagnostic-types.ts --check && node apps/desktop/scripts/generate-tool-types.ts && tsc -b --pretty false
+package.json	release:pr	node scripts/check-release-framework.ts release-pr
+package.json	test:vitest	pnpm --filter @sdable/quality test:vitest
+previews/tauri/integration/Cargo.toml	manifest/CI	静态入口；检查所属源码与命令
+previews/tauri/package.json	build	node ../../tooling/build/src/application-build-context.ts sequence pnpm run typecheck --then node scripts/stage-preview-tauri.ts
+previews/tauri/package.json	package	node ../../tooling/build/src/application-build-context.ts sequence pnpm run typecheck --then node scripts/package.ts
+previews/tauri/package.json	typecheck	tsc -b tsconfig.node.json
+previews/web/package.json	build	node ../../tooling/build/src/application-build-context.ts sequence pnpm run typecheck --then node scripts/build-preview-web.ts
+previews/web/package.json	package	node ../../tooling/build/src/application-build-context.ts sequence pnpm run typecheck --then node scripts/package.ts
+previews/web/package.json	typecheck	tsc -b tsconfig.node.json
+quality/package.json	check	node run-test-plan.ts
+quality/package.json	typecheck	node typecheck.ts
+quality/package.json	test:vitest	node node_modules/vitest/vitest.mjs run --config vitest.config.ts
+third-party/tilt/package.json	build	node ../../tooling/build/src/application-build-context.ts sequence pnpm run typecheck --then node scripts/stage-tilt.ts
+third-party/tilt/package.json	package	node ../../tooling/build/src/application-build-context.ts sequence pnpm run typecheck --then node scripts/stage-tilt.ts
+third-party/tilt/package.json	typecheck	tsc -b tsconfig.node.json
+quality/catalog/definitions/866dcc59624df3198357e984c4cedc7d8460a643bc338563536368a53c62db6c.json	vitest-node:0	vitest --project=quality --project=apps/desktop --project=previews/web --project=previews/tauri --project=tooling/build --project=packages/service-runtime --project=packages/node-operations --project=third-party/tilt
+quality/catalog/definitions/866dcc59624df3198357e984c4cedc7d8460a643bc338563536368a53c62db6c.json	vitest-browser:0	vitest --project=apps/desktop-browser --project=quality-browser
+quality/catalog/definitions/866dcc59624df3198357e984c4cedc7d8460a643bc338563536368a53c62db6c.json	vitest-ui:0	vitest --project=quality-ui*
+quality/catalog/definitions/866dcc59624df3198357e984c4cedc7d8460a643bc338563536368a53c62db6c.json	typecheck:0	node quality/typecheck.ts
+quality/catalog/definitions/866dcc59624df3198357e984c4cedc7d8460a643bc338563536368a53c62db6c.json	release-framework:0	node scripts/check-release-framework.ts
+quality/catalog/definitions/866dcc59624df3198357e984c4cedc7d8460a643bc338563536368a53c62db6c.json	host-execution-boundaries:0	cargo clippy --locked -p sdable-desktop --lib --no-deps -- -D clippy::disallowed_methods -D unused_must_use -D unfulfilled_lint_expectations
+quality/catalog/definitions/866dcc59624df3198357e984c4cedc7d8460a643bc338563536368a53c62db6c.json	core:0	cargo test --manifest-path crates/sdable-core/Cargo.toml
+quality/catalog/definitions/866dcc59624df3198357e984c4cedc7d8460a643bc338563536368a53c62db6c.json	core:1	cargo test --manifest-path crates/sdable-core/Cargo.toml --doc
+quality/catalog/definitions/866dcc59624df3198357e984c4cedc7d8460a643bc338563536368a53c62db6c.json	core:2	cargo test --manifest-path apps/desktop/host/Cargo.toml --no-default-features
+quality/catalog/definitions/866dcc59624df3198357e984c4cedc7d8460a643bc338563536368a53c62db6c.json	core:3	cargo build --manifest-path apps/desktop/host/Cargo.toml --no-default-features
+quality/catalog/definitions/866dcc59624df3198357e984c4cedc7d8460a643bc338563536368a53c62db6c.json	core:4	cargo test -p sdable-tauri-preview-integration
+quality/catalog/definitions/866dcc59624df3198357e984c4cedc7d8460a643bc338563536368a53c62db6c.json	openspec:0	vitest --project=quality-openspec
+quality/catalog/definitions/866dcc59624df3198357e984c4cedc7d8460a643bc338563536368a53c62db6c.json	frontend-build:0	pnpm --filter @sdable/desktop build
+quality/catalog/definitions/866dcc59624df3198357e984c4cedc7d8460a643bc338563536368a53c62db6c.json	frontend-build:1	node quality/checks/check-quality-boundary.ts --dist apps/desktop/dist
+quality/catalog/definitions/866dcc59624df3198357e984c4cedc7d8460a643bc338563536368a53c62db6c.json	frontend-build:2	node quality/checks/check-bundle-chunks.ts
+quality/catalog/definitions/866dcc59624df3198357e984c4cedc7d8460a643bc338563536368a53c62db6c.json	bundle:0	node quality/checks/check-tauri-bundle.ts
+quality/catalog/definitions/866dcc59624df3198357e984c4cedc7d8460a643bc338563536368a53c62db6c.json	preview-runtime-live:0	vitest --project=quality-preview-protocol
+quality/catalog/definitions/866dcc59624df3198357e984c4cedc7d8460a643bc338563536368a53c62db6c.json	session-runtime-live:0	cargo test --manifest-path apps/desktop/host/Cargo.toml stdio_mcp_host_bridges_tools_to_the_existing_tool_gateway --no-default-features -- --ignored --nocapture
+quality/catalog/definitions/866dcc59624df3198357e984c4cedc7d8460a643bc338563536368a53c62db6c.json	change-history-native:0	cargo test --manifest-path apps/desktop/host/Cargo.toml --lib --no-default-features native_preview::runtime::tests::change_history_native -- --ignored --exact --nocapture
+quality/catalog/definitions/866dcc59624df3198357e984c4cedc7d8460a643bc338563536368a53c62db6c.json	evidence-review-bounded-live:0	cargo test --manifest-path apps/desktop/host/Cargo.toml --lib --no-default-features agent_runtime::evidence_review_submission_live::codex_reviewer_submits_bound_result_through_real_mcp -- --ignored --exact --nocapture
+quality/catalog/definitions/866dcc59624df3198357e984c4cedc7d8460a643bc338563536368a53c62db6c.json	codex-live:0	cargo test --manifest-path apps/desktop/host/Cargo.toml codex_official_acp_completes_a_real_turn --no-default-features -- --ignored --nocapture
+quality/catalog/definitions/866dcc59624df3198357e984c4cedc7d8460a643bc338563536368a53c62db6c.json	codex-live:1	cargo test --manifest-path apps/desktop/host/Cargo.toml agent_runtime::acp_history_live_tests::real_codex_reads_history_after_workspace_cleanup --no-default-features -- --ignored --exact --nocapture
+quality/catalog/definitions/866dcc59624df3198357e984c4cedc7d8460a643bc338563536368a53c62db6c.json	codex-live:2	cargo test --manifest-path apps/desktop/host/Cargo.toml agent_runtime::acp_history_live_tests::real_codex_restart_loads_history_and_continues_bound_session --no-default-features -- --ignored --exact --nocapture
+quality/catalog/definitions/866dcc59624df3198357e984c4cedc7d8460a643bc338563536368a53c62db6c.json	codex-live:3	cargo test --locked --offline --manifest-path apps/desktop/host/Cargo.toml --no-default-features --lib agent_runtime::native_git_live::codex_native_git_commit_conflict_continue_and_explicit_abort_keep_original_session -- --ignored --exact --nocapture
+quality/catalog/definitions/866dcc59624df3198357e984c4cedc7d8460a643bc338563536368a53c62db6c.json	claude-live:0	cargo test --manifest-path apps/desktop/host/Cargo.toml claude_official_acp_completes_a_real_turn --no-default-features -- --ignored --nocapture
+quality/catalog/definitions/866dcc59624df3198357e984c4cedc7d8460a643bc338563536368a53c62db6c.json	cursor-live:0	cargo test --manifest-path apps/desktop/host/Cargo.toml cursor_official_acp_completes_a_real_turn --no-default-features -- --ignored --nocapture
+quality/catalog/definitions/866dcc59624df3198357e984c4cedc7d8460a643bc338563536368a53c62db6c.json	opencode-live:0	cargo test --manifest-path apps/desktop/host/Cargo.toml opencode_official_acp_completes_a_real_turn --no-default-features -- --ignored --nocapture
+quality/catalog/definitions/866dcc59624df3198357e984c4cedc7d8460a643bc338563536368a53c62db6c.json	preview-bundle-upgrade-live:0	cargo test --manifest-path apps/desktop/host/Cargo.toml --lib --no-default-features preview_bundle::live_tests::signed_release_bundles_install_reopen_and_uninstall -- --ignored --exact --nocapture
+quality/catalog/definitions/866dcc59624df3198357e984c4cedc7d8460a643bc338563536368a53c62db6c.json	preview-bundle-upgrade-live:1	cargo test --manifest-path apps/desktop/host/Cargo.toml --lib --no-default-features preview_bundle::live_tests::signed_tauri_release_upgrades_real_old_material_and_preserves_it_on_protocol_failure -- --ignored --exact --nocapture
+quality/catalog/definitions/866dcc59624df3198357e984c4cedc7d8460a643bc338563536368a53c62db6c.json	preview-bundle-upgrade-live:2	cargo test --manifest-path apps/desktop/host/Cargo.toml --lib --no-default-features preview_bundle::live_tests::signed_web_release_upgrades_real_old_material_without_rewriting_history -- --ignored --exact --nocapture
+quality/catalog/definitions/866dcc59624df3198357e984c4cedc7d8460a643bc338563536368a53c62db6c.json	lifecycle-admission-agent-live:0	cargo test --manifest-path apps/desktop/host/Cargo.toml codex_lifecycle_refusal_stays_unexecuted_and_requires_a_new_request_after_resume --no-default-features -- --ignored --nocapture --test-threads=1
+quality/catalog/definitions/866dcc59624df3198357e984c4cedc7d8460a643bc338563536368a53c62db6c.json	lifecycle-guide-native:0	cargo test --manifest-path apps/desktop/host/Cargo.toml --lib --no-default-features native_preview::runtime::tests::lifecycle_guide_native -- --ignored --exact --nocapture
+quality/catalog/definitions/866dcc59624df3198357e984c4cedc7d8460a643bc338563536368a53c62db6c.json	agent-native-facts:0	cargo test --manifest-path apps/desktop/host/Cargo.toml --lib --no-default-features native_preview::runtime::tests::agent_native_facts -- --ignored --exact --nocapture
+quality/vitest.config.ts	直接入口	见源码；不执行
+quality/run-test-plan.ts	直接入口	见源码；不执行
+quality/runner/adapters/vitest-entry.ts	直接入口	见源码；不执行
+quality/runner/benchmark.ts	直接入口	见源码；不执行
+quality/workbench/server.ts	直接入口	见源码；不执行
+quality/cases/contracts/build-cache.vitest.test.ts	原生/脚本入口候选	源码第 55 行；按消费者确认，不执行
+quality/cases/contracts/preview-startup.vitest.test.ts	原生/脚本入口候选	源码第 123 行；按消费者确认，不执行
+quality/cases/runtime/packaged-integration.vitest.test.ts	原生/脚本入口候选	源码第 64 行；按消费者确认，不执行
+quality/cases/runtime/service-bundle/operation.vitest.test.ts	原生/脚本入口候选	源码第 103 行；按消费者确认，不执行
+quality/cases/rust/definition_command_probe.rs	原生/脚本入口候选	源码第 4 行；按消费者确认，不执行
+quality/cases/rust/desktop/agent_runtime/codex_preparation_live_tests.rs	内嵌进程/CLI候选	源码第 40 行；按消费者确认，不执行
+quality/cases/rust/desktop/agent_runtime/host_failure_live_tests.rs	内嵌进程/CLI候选	源码第 119 行；按消费者确认，不执行
+quality/cases/rust/desktop/agent_runtime/lifecycle_admission_live_tests.rs	内嵌进程/CLI候选	源码第 34 行；按消费者确认，不执行
+quality/cases/rust/desktop/agent_runtime/mcp_request_isolation_live_tests.rs	内嵌进程/CLI候选	源码第 97 行；按消费者确认，不执行
+quality/cases/rust/desktop/agent_runtime/opencode_live_tests.rs	内嵌进程/CLI候选	源码第 137 行；按消费者确认，不执行
+quality/cases/rust/desktop/workspace_tilt_tests.rs	内嵌进程/CLI候选	源码第 475 行；按消费者确认，不执行
+quality/cases/rust/native_release_observation_probe.rs	原生/脚本入口候选	源码第 3 行；按消费者确认，不执行
+quality/cases/rust/session_failure_recovery_probe.rs	原生/脚本入口候选	源码第 3 行；按消费者确认，不执行
+quality/cases/rust/stage_tool_admission_probe.rs	原生/脚本入口候选	源码第 4 行；按消费者确认，不执行
+quality/cases/scripts/storage-distribution.vitest.test.ts	原生/脚本入口候选	源码第 56 行；按消费者确认，不执行
+quality/cases/tools/test_convert_guides.py	原生/脚本入口候选	源码第 44 行；按消费者确认，不执行
+quality/checks/check-frozen-change-coverage.ts	原生/脚本入口候选	源码第 15 行；按消费者确认，不执行
+quality/checks/check-quality-boundary.ts	原生/脚本入口候选	源码第 48 行；按消费者确认，不执行
+quality/checks/check-tauri-bundle.ts	原生/脚本入口候选	源码第 4 行；按消费者确认，不执行
+quality/checks/connectorRegistry.ts	原生/脚本入口候选	源码第 122 行；按消费者确认，不执行
+quality/checks/verify-safe-steering-live.ts	原生/脚本入口候选	源码第 10 行；按消费者确认，不执行
+quality/contracts/generate-types.ts	原生/脚本入口候选	源码第 13 行；按消费者确认，不执行
+quality/fixtures/evidence-review-native-fixture.ts	原生/脚本入口候选	源码第 39 行；按消费者确认，不执行
+quality/fixtures/evidence-review-native-producer.rs	原生/脚本入口候选	源码第 31 行；按消费者确认，不执行
+quality/fixtures/fake-tauri-webdriver.ts	原生/脚本入口候选	源码第 3 行；按消费者确认，不执行
+quality/fixtures/generate-session-history.ts	原生/脚本入口候选	源码第 10 行；按消费者确认，不执行
+quality/fixtures/native-directory-picker.swift	原生/脚本入口候选	源码第 4 行；按消费者确认，不执行
+quality/fixtures/preview-agent-indicator-fixture.swift	原生/脚本入口候选	源码第 201 行；按消费者确认，不执行
+quality/fixtures/session-history-producer.rs	原生/脚本入口候选	源码第 12 行；按消费者确认，不执行
+quality/tools/check-storage-compatibility.ts	原生/脚本入口候选	源码第 17 行；按消费者确认，不执行
+quality/tools/convert-authority-description.py	原生/脚本入口候选	源码第 95 行；按消费者确认，不执行
+quality/tools/convert-guides.py	原生/脚本入口候选	源码第 78 行；按消费者确认，不执行
+apps/desktop/host/src/native_preview/acceptance_test_support.rs	native-acceptance-test-support feature → start(app)	native_preview.rs:2–4 #[path] 接入，acceptance_test_support.rs:12 start；启动 Vitest/Node/原生验收
+quality/checks/verify-change-history-native.ts	shebang独立脚本/顶层执行	源码第1行入口；env opt-in与实际消费者见源文件，不执行
+quality/checks/verify-definition-confirmation-native.ts	shebang独立脚本/顶层执行	源码第1行入口；env opt-in与实际消费者见源文件，不执行
+quality/checks/verify-evidence-review-native.ts	shebang独立脚本/顶层执行	源码第1行入口；env opt-in与实际消费者见源文件，不执行
+quality/checks/verify-host-task-failures-native.ts	shebang独立脚本/顶层执行	源码第1行入口；env opt-in与实际消费者见源文件，不执行
+quality/checks/verify-lifecycle-guide-native.ts	shebang独立脚本/顶层执行	源码第1行入口；env opt-in与实际消费者见源文件，不执行
+quality/checks/verify-permissions-native.ts	shebang独立脚本/顶层执行	源码第1行入口；env opt-in与实际消费者见源文件，不执行
+quality/checks/verify-session-queue-native.ts	shebang独立脚本/顶层执行	源码第1行入口；env opt-in与实际消费者见源文件，不执行

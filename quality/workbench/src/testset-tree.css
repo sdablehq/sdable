@@ -1,0 +1,30 @@
+.testset-tree-search { display: grid; gap: 6px; margin: 12px 0; font-size: 12px; }
+.testset-tree-search input { width: 100%; }
+.testset-tree { max-height: min(58vh, 650px); overflow: auto; border: 1px solid #435052; border-radius: 5px; padding: 7px; }
+.testset-tree details { border-bottom: 1px solid #394747; }
+.testset-tree details:last-child { border-bottom: 0; }
+.testset-tree summary { display: flex; align-items: center; gap: 8px; padding: 7px 5px; cursor: pointer; font-size: 12px; }
+.testset-tree summary::marker { color: #91aaa1; }
+.testset-tree summary strong { min-width: 0; overflow-wrap: anywhere; }
+.testset-tree summary small { color: #a2b5ae; white-space: nowrap; }
+.testset-tree summary input { flex: none; }
+.testset-tree-issues { color: #e6bd83; font-size: 11px; overflow-wrap: anywhere; }
+.testset-tree-requirements { margin-left: 20px; border-left: 1px solid #4c5b58; padding-left: 8px; }
+.testset-tree-scenarios { margin-left: 20px; border-left: 1px solid #3c4c49; padding: 2px 0 5px 10px; }
+.testset-tree-scenario { padding: 5px 2px; font-size: 12px; }
+.testset-tree-scenario label { display: inline-flex; align-items: center; gap: 7px; margin-right: 8px; }
+.testset-tree-scenario > details { margin-left: 24px; border: 0; }
+.testset-tree-scenario > details summary { font-size: 11px; color: #a9c8bf; padding: 4px 0; }
+.testset-tree-scenario ul { margin: 2px 0 5px 18px; padding: 0; color: #bac9c3; }
+.testset-tree-scenario li { margin: 3px 0; }
+.testset-tree-scenario li small, .testset-tree-engineering small { color: #91a39d; }
+.testset-tree-engineering { margin: 12px 0; border: 1px solid #435052; border-radius: 5px; padding: 8px; font-size: 12px; }
+.testset-tree-engineering summary { cursor: pointer; }
+.testset-tree-engineering > div { max-height: 180px; overflow: auto; margin-top: 7px; }
+.testset-tree-engineering label { display: flex; align-items: start; gap: 7px; padding: 5px; }
+.testset-tree-engineering label:hover { background: #293735; }
+.testset-tree-engineering input { margin-top: 2px; }
+.testset-tree-engineering small { display: block; font-size: 10px; }
+.testset-tree-delta { color: #e1bd88; font-size: 11px; margin: 8px 0; }
+.testset-tree-delta summary { cursor: pointer; }
+.testset-tree-delta p { overflow-wrap: anywhere; }

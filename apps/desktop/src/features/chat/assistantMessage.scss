@@ -1,0 +1,223 @@
+@use "../../styles/mixins";
+
+.assistant-thread .assistant-reasoning .assistant-markdown {
+  color: var(--chat-secondary-text, var(--color-text-muted));
+}
+
+.assistant-thread .assistant-activity {
+  > summary {
+    justify-content: flex-start;
+
+    .assistant-activity__summary {
+      flex: 0 1 auto;
+    }
+    .assistant-activity__ordinary-roll { gap: var(--space-2); }
+    .disclosure-chevron { margin-inline-start: 0; transform: rotate(-90deg); }
+  }
+
+  &[open] > summary .disclosure-chevron { transform: none; }
+
+  > .assistant-activity__content {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2);
+    margin-inline-start: var(--space-2);
+    border-inline-start: 1px solid var(--color-border-subtle);
+    padding-inline-start: var(--space-4);
+  }
+
+  .assistant-activity__item > :is(summary, .assistant-activity__item-heading) {
+    gap: var(--space-2);
+    color: var(--chat-secondary-text, var(--color-text-muted));
+  }
+
+  .assistant-activity__item > summary:is(:hover, :focus-visible) {
+    color: var(--chat-primary-text, var(--color-text));
+  }
+}
+
+.assistant-thread .assistant-activity__tail {
+  display: block;
+  flex: 1 1 auto;
+  min-width: 0;
+  max-height: calc(1.55em * 5);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  color: var(--chat-secondary-text, var(--color-text-muted));
+  line-height: 1.55;
+  text-align: start;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.assistant-thread .assistant-activity__item--reasoning {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-1);
+}
+
+.assistant-message__user-line {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  align-items: center;
+  justify-content: flex-end;
+  gap: calc(var(--space-8) + var(--space-4));
+}
+
+.assistant-message__user-resend {
+  flex: 0 0 auto;
+}
+
+.assistant-message__user-bubble {
+  position: relative;
+  display: grid;
+  width: fit-content;
+  min-width: 0;
+  max-width: 75%;
+  border-radius: var(--radius-card);
+  background: var(--button-accent-surface-hover);
+  padding: 10px 14px;
+  font-size: var(--chat-body-font-size);
+  text-align: left;
+  overflow-wrap: anywhere;
+
+  &[data-awaiting-transcript] { background: var(--color-surface-muted); }
+  @media (prefers-reduced-motion: no-preference) { transition: background-color 140ms ease-out; }
+}
+
+.assistant-message__user-source { white-space: pre-wrap; }
+
+.assistant-message__user-preview-action {
+  position: absolute;
+  inset-block-start: 10px;
+  inset-inline-end: 100%;
+  display: flex;
+  align-items: center;
+  height: 1lh;
+  padding-inline-end: var(--space-2);
+  opacity: 0;
+  @media (prefers-reduced-motion: no-preference) { transition: opacity 120ms ease; }
+}
+.assistant-message__user-bubble:hover .assistant-message__user-preview-action,
+.assistant-message__user-preview-action:focus-within { opacity: 1; }
+
+.assistant-message__user-content {
+  min-width: 0;
+  > :first-child { margin-top: 0; }
+  > :last-child { margin-bottom: 0; }
+
+  .ant-image {
+    display: block;
+    width: fit-content;
+    max-width: 100%;
+  }
+  .assistant-message__user-sequence > .assistant-message__user-source { margin-block: 0; }
+}
+
+.user-message-disclosure {
+  display: grid;
+  width: fit-content;
+  max-width: 100%;
+  min-width: 0;
+
+  &__toggle {
+    @include mixins.focus-ring;
+    display: flex;
+    width: fit-content;
+    max-width: 100%;
+    min-width: 0;
+    align-items: flex-start;
+    gap: var(--space-2);
+    border: 0;
+    background: transparent;
+    padding: 0;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+  }
+  &__toggle:is(button) { cursor: pointer; }
+  &__toggle:is(button):hover, &__toggle:is(button):focus-visible { color: var(--button-accent-text); }
+  &__mark { display: grid; width: 20px; height: 22px; flex: 0 0 20px; place-items: center; }
+  &__mark img { display: block; width: 19px; height: 19px; }
+  &__title { display: block; min-width: 0; line-height: 1.55; overflow-wrap: anywhere; }
+
+  &__body {
+    display: grid;
+    min-width: 0;
+    contain: inline-size;
+    grid-template-rows: 0fr;
+    opacity: 0;
+    visibility: hidden;
+    transition: grid-template-rows 240ms cubic-bezier(.22, 1, .36, 1), opacity 160ms ease, visibility 0s linear 240ms;
+  }
+  &[data-expanded="true"] > &__body {
+    contain: none;
+    grid-template-rows: 1fr;
+    opacity: 1;
+    visibility: visible;
+    transition: grid-template-rows 240ms cubic-bezier(.22, 1, .36, 1), opacity 160ms ease, visibility 0s;
+  }
+  &__body-inner { min-height: 0; min-width: 0; overflow: hidden; overflow-wrap: anywhere; }
+  &[data-expanded="true"] &__body-inner { padding-top: var(--space-2); }
+  &__body-inner > :first-child { margin-top: 0; }
+  &__body-inner > :last-child { margin-bottom: 0; }
+}
+
+.user-message-questions { display: grid; min-width: 0; gap: var(--space-3); }
+.user-message-questions__pair { display: grid; min-width: 0; gap: var(--space-1); }
+.user-message-questions__question {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.user-message-questions__answer { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.65; }
+
+@media (prefers-reduced-motion: reduce) {
+  .user-message-disclosure__body { transition: none; }
+}
+
+.assistant-turn-time__disclosure {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.assistant-interaction-pill {
+  display: flex;
+  align-items: center;
+  color: var(--color-text-muted);
+}
+
+.assistant-interaction-pill [data-turn-interaction] {
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  padding: var(--space-1) var(--space-2);
+}
+
+.composer-interaction-blocker {
+  padding: var(--space-2);
+}
+
+.assistant-work-round-blocker-pill {
+  background: transparent;
+  color: var(--color-warning);
+  font: inherit;
+  cursor: pointer;
+}
+
+.user-message-disclosure__default,
+.user-message-disclosure__human { white-space: pre-wrap; line-height: 1.6; }
+.user-message-disclosure__default { color: var(--color-text-muted); }
+.user-message-disclosure__divider {
+  margin-block: var(--space-2);
+  border: 0;
+  border-top: 1px solid var(--color-border-subtle);
+}

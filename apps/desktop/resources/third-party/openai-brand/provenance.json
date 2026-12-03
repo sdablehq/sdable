@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "vendor": "OpenAI",
+  "source": "https://openai.com/brand/",
+  "download": "openai-logos.zip, obtained by the maintainer on 2026-09-21 after accepting the OpenAI Marks usage terms",
+  "terms": "OpenAI brand guidelines and Marks usage terms grant a limited, non-exclusive and non-transferable permission: the Marks must not be featured more prominently than Sdable's own marks, guide updates must be followed, and OpenAI may review the use, require changes and terminate the permission.",
+  "contents": "The package contains the OpenAI company marks only - the Blossom and the OpenAI wordmark, each in black and white. It does not contain a Codex product mark.",
+  "notRetained": "The PNG variants and the macOS __MACOSX metadata entries of the download were not retained.",
+  "files": [
+    {
+      "path": "svg/OAI_OpenAI-Blossom_Black.svg",
+      "sha256": "75c1e9fffa5e8c437bec1d67197a73992bca45d166c6ff23215185dea8fae92a"
+    },
+    {
+      "path": "svg/OAI_OpenAI-Blossom_White.svg",
+      "sha256": "01d158767c4eec0e47bd617e67759c33da0accd1438be1a8d29dfdb99ce87285"
+    },
+    {
+      "path": "svg/OAI_OpenAI_Wordmark_Black.svg",
+      "sha256": "6b5116a32769087308e1acee6f5f593e8989addc760f69dd37f59e54a3926d2d"
+    },
+    {
+      "path": "svg/OAI_OpenAI_Wordmark_White.svg",
+      "sha256": "5dcfbca5f600edbd05a25ae0c290d8a197656d3caeb4bdc2e0e25d2508972ada"
+    }
+  ]
+}

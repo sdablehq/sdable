@@ -1,0 +1,7 @@
+.assistant-plan-activity {
+  min-width: 0;
+  padding: 6px 0;
+  > strong { color: var(--color-text-muted); font-size: var(--font-size-label); }
+  > ul { display: grid; gap: 5px; margin: var(--space-2) 0; padding: 0; list-style: none; }
+  > ul > li { overflow-wrap: anywhere; font-size: inherit; line-height: 1.5; }
+}

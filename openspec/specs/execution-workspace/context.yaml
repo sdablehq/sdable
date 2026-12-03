@@ -1,0 +1,6 @@
+name: 执行工作区
+owns: 按精确绑定准备和恢复工作区，执行受托 Git 与命令，协调写入并核验实际资源回收。
+boundary: Change 决定准入、阶段与清理范围；服务和会话各自确认其使用者已退出，工具链提供受管材料。
+outgoing:
+  - to: service-runtime
+    contract: 交付所属 Attempt 的已验证工作区、准备结果与本次服务选择，供运行时确定启动目标。

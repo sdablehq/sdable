@@ -1,0 +1,60 @@
+{
+  "legacySource": "{\n  \"setup_guide\": {\n    \"setupGuideCompleted\": true\n  }\n}\n",
+  "publishedSource": "{\n  \"kind\": \"app.preferences\",\n  \"owner\": {\n    \"type\": \"application\"\n  },\n  \"schemaVersion\": 1,\n  \"revision\": \"d77b92a744f2353388005c99f3d9dd305b7eaef62cb9c696\",\n  \"data\": {\n    \"setup_guide\": {\n      \"setupGuideCompleted\": true\n    }\n  }\n}\n",
+  "upgradePrepared": {
+    "plan": {
+      "path": "source/preferences.json",
+      "kind": "app.preferences",
+      "owner": {
+        "type": "application"
+      },
+      "sourceVersion": "legacy:20260925",
+      "targetVersion": 1,
+      "sourceChecksum": "sha256:3c2d26990f2499bf892073cab7915a1265e43f03b67cdf346622abd51f8842c0",
+      "stepId": "app.preferences.20260925-to-1",
+      "stepChecksum": "",
+      "requestId": "json-upgrade-e2b86f76bfa3d67f877763d13e6c2ac139fd5a9e058146e4dacaa80770185fb5"
+    },
+    "phase": "prepared",
+    "targetChecksum": null,
+    "backupPath": "source/.preferences.json.backup-json-upgrade-e2b86f76bfa3d67f877763d13e6c2ac139fd5a9e058146e4dacaa80770185fb5.json"
+  },
+  "upgradeCompleted": {
+    "plan": {
+      "path": "source/preferences.json",
+      "kind": "app.preferences",
+      "owner": {
+        "type": "application"
+      },
+      "sourceVersion": "legacy:20260925",
+      "targetVersion": 1,
+      "sourceChecksum": "sha256:3c2d26990f2499bf892073cab7915a1265e43f03b67cdf346622abd51f8842c0",
+      "stepId": "app.preferences.20260925-to-1",
+      "stepChecksum": "",
+      "requestId": "json-upgrade-e2b86f76bfa3d67f877763d13e6c2ac139fd5a9e058146e4dacaa80770185fb5"
+    },
+    "phase": "completed",
+    "targetChecksum": "sha256:050ba430a902c1548272d5503d736e9e913cf17f94cd2882fc2671dc9478f73b",
+    "backupPath": "source/.preferences.json.backup-json-upgrade-e2b86f76bfa3d67f877763d13e6c2ac139fd5a9e058146e4dacaa80770185fb5.json"
+  },
+  "restorePublished": {
+    "plan": {
+      "path": "source/preferences.json",
+      "kind": "app.preferences",
+      "owner": {
+        "type": "application"
+      },
+      "targetVersion": 1,
+      "sourceUpgradeRequestId": "json-upgrade-e2b86f76bfa3d67f877763d13e6c2ac139fd5a9e058146e4dacaa80770185fb5",
+      "originalBackupPath": "source/.preferences.json.backup-json-upgrade-e2b86f76bfa3d67f877763d13e6c2ac139fd5a9e058146e4dacaa80770185fb5.json",
+      "originalBackupChecksum": "sha256:3c2d26990f2499bf892073cab7915a1265e43f03b67cdf346622abd51f8842c0",
+      "replaceChecksum": "sha256:050ba430a902c1548272d5503d736e9e913cf17f94cd2882fc2671dc9478f73b",
+      "replaceRevision": "d77b92a744f2353388005c99f3d9dd305b7eaef62cb9c696",
+      "requestId": "json-restore-d9f57a789addc031c1bcf105d9effea69479ea0454af5142a73b09d90c639389"
+    },
+    "phase": "published",
+    "targetChecksum": "sha256:39c87b8250c9be25748d4c8c31f39720b20424fe62e79c4bb3a4912f9b4dcad5",
+    "displacedBackupPath": "source/.preferences.json.displaced-json-restore-d9f57a789addc031c1bcf105d9effea69479ea0454af5142a73b09d90c639389.json"
+  },
+  "restoredSource": "{\n  \"kind\": \"app.preferences\",\n  \"owner\": {\n    \"type\": \"application\"\n  },\n  \"schemaVersion\": 1,\n  \"revision\": \"5926b23b242df846d2540b69984c62ba4e1c663a36e55a00\",\n  \"data\": {\n    \"setup_guide\": {\n      \"setupGuideCompleted\": true\n    }\n  }\n}\n"
+}

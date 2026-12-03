@@ -1,0 +1,107 @@
+{
+  "format": 1,
+  "schemaVersion": 1,
+  "keys": [
+    "schemaVersion",
+    "definitions",
+    "scenarioBasis",
+    "testSets"
+  ],
+  "definitions": "f91094e48a5b91cc333b8195aa48636f26611b89e5e4f3c1473f7e046e2d44cb",
+  "coverage": [
+    {
+      "id": "vitest-node",
+      "hash": "d9ca94815641a61e05dfb133c3628c366529eea7ae29f9b4c1958ec1a4b8c504"
+    },
+    {
+      "id": "vitest-browser",
+      "hash": "de02a7ee7373e75a9ec639362a7f017810ef2a3b1ee4135bbd65c79ce12bc6bf"
+    },
+    {
+      "id": "vitest-ui",
+      "hash": "b5ff4ed72b84a2284fe58d05a56a09d719b2ff23b1e08fd42e7ce3c220c9dfce"
+    },
+    {
+      "id": "typecheck",
+      "hash": "597719ac594f058ea19f41aa42c856373536bef9a75e814d602866bf18fc1deb"
+    },
+    {
+      "id": "release-framework",
+      "hash": "cc18ab17f5e16bee038321d5e9a0a648750726f4550261874332baacbdabc500"
+    },
+    {
+      "id": "host-execution-boundaries",
+      "hash": "e0f55a875bc7de7a4f0304c9a2314b43dde7d0a247a0201d7c17b3c339e2d8d6"
+    },
+    {
+      "id": "core",
+      "hash": "09eccf6116552a180fb8a582afab0f3d833727cff903516b389f913e176311af"
+    },
+    {
+      "id": "openspec",
+      "hash": "7ef03bf0cb1623cd6c9b4d64e91236cc5dc8e5a310370fbd66a62279f4eb07df"
+    },
+    {
+      "id": "frontend-build",
+      "hash": "fd32b0f724f23fe85e67c117e5a724d27e6d6665ed2c5883b2254486130e83c4"
+    },
+    {
+      "id": "bundle",
+      "hash": "fd32b0f724f23fe85e67c117e5a724d27e6d6665ed2c5883b2254486130e83c4"
+    },
+    {
+      "id": "preview-runtime-live",
+      "hash": "49a37a95e07879c5a9287ee1b7ddbc99c67f3fe3d24b4e1390ad5ecb603cccd5"
+    },
+    {
+      "id": "preview-container-live",
+      "hash": "f8f39848ad40cf82ab7132599af3d3c88557636beb6f153c59f635ed6c637681"
+    },
+    {
+      "id": "session-runtime-live",
+      "hash": "87afbd4942431e543495c7d3d5fb4fb2245aadb69a67abbb62b37a8fb87133be"
+    },
+    {
+      "id": "change-history-native",
+      "hash": "52445fedbc5998205ed24e408465ee704f0afc74a17376b31e216d20822bb7b5"
+    },
+    {
+      "id": "evidence-review-bounded-live",
+      "hash": "26c0bfcd32e24dc4e18bb1dcadc032f3c6f50f57d3a26e6140acaa39e673b3a3"
+    },
+    {
+      "id": "codex-live",
+      "hash": "73f080661536c45da781717c0491a8b328736621a068ec767702426cbb12c421"
+    },
+    {
+      "id": "claude-live",
+      "hash": "26c0bfcd32e24dc4e18bb1dcadc032f3c6f50f57d3a26e6140acaa39e673b3a3"
+    },
+    {
+      "id": "cursor-live",
+      "hash": "26c0bfcd32e24dc4e18bb1dcadc032f3c6f50f57d3a26e6140acaa39e673b3a3"
+    },
+    {
+      "id": "opencode-live",
+      "hash": "26c0bfcd32e24dc4e18bb1dcadc032f3c6f50f57d3a26e6140acaa39e673b3a3"
+    },
+    {
+      "id": "preview-bundle-upgrade-live",
+      "hash": "76dce826130377dbe68d817d835eee48f3efd19ddbafe2a7435b91f9e255b106"
+    },
+    {
+      "id": "lifecycle-admission-agent-live",
+      "hash": "3e4b176d924952e2f218fff96a306bac1743c200df0725d4dfffee7ff4133436"
+    },
+    {
+      "id": "lifecycle-guide-native",
+      "hash": "dba6e70f8fb8a805ab75fdbd3cd7cd209aa46bbd4848262fc36db7e6bef7c222"
+    },
+    {
+      "id": "agent-native-facts",
+      "hash": "26c0bfcd32e24dc4e18bb1dcadc032f3c6f50f57d3a26e6140acaa39e673b3a3"
+    }
+  ],
+  "basis": "b5b5077db92ae511c0c2ede6059e13892cddb5a20988a8ab8461729429496baa",
+  "sets": "8f7f782d7c26ac9e30c40191e386eb53678fa74d79e5e1466735fc558254b628"
+}

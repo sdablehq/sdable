@@ -1,0 +1,100 @@
+{
+  "manifestVersion": 1,
+  "formats": [
+    {
+      "currentDataVersion": 1,
+      "kind": "app.layout",
+      "scope": "application",
+      "steps": [],
+      "supportedSources": []
+    },
+    {
+      "currentDataVersion": 1,
+      "kind": "attempt-runtime-removal",
+      "scope": "runtime.projectAttempt",
+      "sourceFixtures": [],
+      "steps": [],
+      "supportedSources": []
+    },
+    {
+      "currentDataVersion": 1,
+      "kind": "preview-bundle-installation",
+      "scope": "application.bundleId",
+      "sourceFixtures": [],
+      "steps": [],
+      "supportedSources": []
+    },
+    {
+      "currentDataVersion": 1,
+      "kind": "preview-resource-process",
+      "scope": "runtime.instanceKey",
+      "sourceFixtures": [],
+      "steps": [],
+      "supportedSources": []
+    },
+    {
+      "currentDataVersion": 1,
+      "kind": "project.activation",
+      "scope": "project",
+      "steps": [],
+      "supportedSources": []
+    },
+    {
+      "currentDataVersion": 1,
+      "kind": "project.authority",
+      "scope": "project",
+      "steps": [],
+      "supportedSources": []
+    },
+    {
+      "currentDataVersion": 1,
+      "kind": "project.guides",
+      "scope": "project",
+      "steps": [],
+      "supportedSources": []
+    },
+    {
+      "currentDataVersion": 1,
+      "kind": "project.layout",
+      "scope": "project",
+      "steps": [],
+      "supportedSources": []
+    },
+    {
+      "currentDataVersion": 1,
+      "kind": "project.principles",
+      "scope": "project",
+      "steps": [],
+      "supportedSources": []
+    },
+    {
+      "currentDataVersion": 1,
+      "kind": "project.runtime",
+      "scope": "project",
+      "steps": [],
+      "supportedSources": []
+    },
+    {
+      "currentDataVersion": 1,
+      "kind": "project.sessions",
+      "scope": "project",
+      "steps": [],
+      "supportedSources": []
+    },
+    {
+      "kind": "runtime.preview-tauri-observation",
+      "scope": "runtime.instanceKey",
+      "currentDataVersion": 1,
+      "supportedSources": [],
+      "steps": []
+    },
+    {
+      "kind": "runtime.service-observation",
+      "scope": "runtime.instanceKey",
+      "currentDataVersion": 1,
+      "supportedSources": [],
+      "steps": []
+    }
+  ],
+  "retirements": []
+}

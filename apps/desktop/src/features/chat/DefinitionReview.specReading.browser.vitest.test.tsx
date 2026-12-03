@@ -1,0 +1,99 @@
+import { afterEach, expect, test } from "vitest";
+import { userEvent } from "vitest/browser";
+import { cleanup, render } from "vitest-browser-react/pure";
+import { DefinitionReview } from "./DefinitionReview";
+import type { DefinitionReview as DefinitionReviewData } from "../../lib/definitionReview";
+import "../../styles/app.scss";
+
+afterEach(async () => { await cleanup(); });
+
+const scenarios = (from: number, to: number, patch?: { number: number; input: string; result: string }) =>
+  Array.from({ length: to - from + 1 }, (_, index) => {
+    const number = from + index;
+    const input = patch?.number === number ? patch.input : "input " + number;
+    const result = patch?.number === number ? patch.result : "result " + number;
+    return `#### Scenario: S${number}\n\n- **WHEN** ${input}\n- **THEN** ${result}`;
+  }).join("\n\n");
+
+const requirementBody = "The reader SHALL show the fixed Current Spec.";
+
+const delta = `## MODIFIED Requirements
+
+### Requirement: Shared reader
+
+${requirementBody}
+
+${scenarios(1, 8, { number: 8, input: "changed input", result: "changed result" })}
+`;
+
+const baseline = `# capability Specification
+
+## Purpose
+
+Read proposals.
+
+## Requirements
+
+### Requirement: Shared reader
+
+${requirementBody}
+
+${scenarios(1, 8)}
+`;
+
+const review = (content: string): DefinitionReviewData => ({
+  version: 1, locale: "zh-CN", description: "目标",
+  documents: { proposal: "提案正文", design: "设计正文", tasks: "任务正文", specs: [{ capability: "capability", content }] },
+});
+
+function specTab() {
+  return [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(tab => tab.textContent === "Specs")!;
+}
+
+async function openSpecs(content = delta, currentSpecs: { capability: string; content: string }[] = [{ capability: "capability", content: baseline }], error?: unknown) {
+  await render(<DefinitionReview review={review(content)} locale="zh-CN" currentSpecs={currentSpecs} currentSpecsError={error} />);
+  await userEvent.click(specTab());
+}
+
+test("one changed Scenario is shown while the other seven remain behind the carried text button", async () => {
+  await openSpecs();
+  const changed = document.querySelector(".definition-spec-reading__requirement")!;
+  expect(changed.querySelectorAll(".definition-spec-reading__scenario h5").length).toBe(1);
+  expect(changed.textContent).toContain("场景：S8");
+  expect(changed.querySelector('.definition-spec-reading__line[data-change="removed"]')?.textContent).toContain("input 8");
+  expect(changed.querySelector('.definition-spec-reading__line[data-change="added"]')?.textContent).toContain("changed input");
+  const carried = [...document.querySelectorAll<HTMLButtonElement>(".definition-spec-reading__carried > button")]
+    .find(button => button.textContent === "查看沿用的 7 个场景")!;
+  expect(carried.getAttribute("aria-expanded")).toBe("false");
+  expect(document.body.textContent).not.toContain("场景：S1");
+  await userEvent.click(carried);
+  expect(carried.getAttribute("aria-expanded")).toBe("true");
+  expect(document.body.textContent).toContain("场景：S1");
+  await userEvent.click(carried);
+  expect(document.body.textContent).not.toContain("场景：S1");
+});
+
+test("a Requirement body change is visible and the full proposal text remains switchable", async () => {
+  const changedBody = `## MODIFIED Requirements\n\n### Requirement: Shared reader\n\nThe reader MUST show the fixed Current Spec and its diff.\n\n${scenarios(1, 8)}`;
+  await openSpecs(changedBody);
+  const requirement = document.querySelector(".definition-spec-reading__requirement")!;
+  expect(requirement.querySelector('.definition-spec-reading__line[data-change="removed"]')?.textContent).toContain("The reader 必须 show the fixed Current Spec.");
+  expect(requirement.querySelector('.definition-spec-reading__line[data-change="added"]')?.textContent).toContain("and its diff");
+  expect(requirement.textContent).toContain("查看沿用的 8 个场景");
+  const toggle = [...document.querySelectorAll<HTMLButtonElement>(".definition-spec-reading__toolbar button")][0]!;
+  expect(toggle.getAttribute("aria-pressed")).toBe("false");
+  await userEvent.click(toggle);
+  expect(toggle.getAttribute("aria-pressed")).toBe("true");
+  expect(document.body.textContent).toContain("查看相对当前 Spec 的差异");
+  expect(document.querySelectorAll(".definition-spec-reading__requirement").length).toBe(1);
+  expect(document.querySelector(".definition-spec-reading__requirement")?.textContent).toContain("场景：S1");
+});
+
+test("a failed fixed Current Spec read keeps the registered proposal text and shows the diagnostic", async () => {
+  await openSpecs(delta, [], new Error("Current Spec commit is unavailable"));
+  expect(document.body.textContent).toContain("无法读取该方案固定的 Current Spec；以下为已登记的提案原文。");
+  expect(document.body.textContent).toContain("Current Spec commit is unavailable");
+  expect(document.body.textContent).toContain("场景：S8");
+  expect(document.querySelector(".definition-spec-reading__toolbar")).toBeNull();
+  expect(document.querySelector(".definition-spec-reading__carried")).toBeNull();
+});

@@ -1,0 +1,8 @@
+name: 服务运行时
+owns: 按服务定义启动和回收实例，提供预览目标和捕获材料。
+boundary: 服务可访问及捕获成功属于运行事实；证据是否适用由证据域判断。
+outgoing:
+  - to: acceptance-evidence
+    contract: 运行观察和 Preview 捕获可作为证据输入。
+  - to: user-interface
+    contract: 发布实例和预览资源的实际状态。

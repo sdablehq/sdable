@@ -1,0 +1,20 @@
+[
+  {
+    "type": "openspec-scenario",
+    "capability": "service-runtime/run-basis",
+    "requirement": "Service 准备与启动使用明确执行环境",
+    "scenario": "Tauri 静态资源完成后再编译"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "service-runtime/run-basis",
+    "requirement": "Service 准备与启动使用明确执行环境",
+    "scenario": "新环境不复用过期准备结论"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "service-runtime/run-basis",
+    "requirement": "Service 准备与启动使用明确执行环境",
+    "scenario": "自定义镜像内执行 Setup 和 Start"
+  }
+]

@@ -1,0 +1,28 @@
+{
+  "delivery": {
+    "tilt": {
+      "catalogUrl": ".runtime/local-delivery/tilt/catalog.json"
+    },
+    "preview": {
+      "catalogUrl": ".runtime/local-delivery/preview/catalog.json"
+    },
+    "publicKeyFile": "packages/preview-contracts/resources/preview-bundle-public-key.txt"
+  },
+  "updater": {
+    "enabled": false
+  },
+  "connectors": {
+    "npmRegistry": "http://127.0.0.1:4873/"
+  },
+  "publishing": {
+    "tilt": {
+      "artifactBaseUrl": ".runtime/local-delivery/tilt/"
+    },
+    "preview": {
+      "artifactBaseUrl": ".runtime/local-delivery/preview/"
+    },
+    "updater": {
+      "artifactBaseUrl": "http://127.0.0.1:43180/updater/"
+    }
+  }
+}

@@ -1,0 +1,4 @@
+.created-change-card {
+  h3 { margin: 0; font-size: var(--font-size-heading); }
+  &__summary { margin: 0; color: var(--color-text-muted); white-space: pre-wrap; }
+}

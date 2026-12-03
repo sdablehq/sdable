@@ -1,0 +1,101 @@
+<div id="sdable-message-layout" aria-label="SDable 预设命令内容组织示意">
+<style>
+#sdable-message-layout{--sd-canvas:light-dark(#fff,#191c1d);--sd-surface:light-dark(#edf5f4,#233330);--sd-ink:light-dark(#243332,#e6eeec);--sd-muted:light-dark(#586e6a,#adbfbb);--sd-rule:light-dark(#d2e2df,#40544f);--sd-hover:light-dark(#e3eeec,#2b3c37);font:14px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:var(--sd-ink)}
+#sdable-message-layout *{box-sizing:border-box}
+#sdable-message-layout .sd-stage{background:var(--sd-canvas);padding:24px;display:grid;gap:26px;border-radius:12px}
+#sdable-message-layout .sd-example{min-width:0}
+#sdable-message-layout .sd-label{color:var(--sd-muted);font-size:12px;margin-bottom:10px}
+#sdable-message-layout .sd-message{width:75%;margin-left:auto;min-width:0;background:var(--sd-surface);border-radius:12px;overflow:hidden}
+#sdable-message-layout .sd-heading{display:flex;align-items:flex-start;gap:8px;width:100%;padding:12px 14px;background:transparent;border:0;text-align:left;color:inherit;font:inherit}
+#sdable-message-layout .sd-heading:hover{background:var(--sd-hover)}
+#sdable-message-layout .sd-heading picture{display:block;flex:0 0 20px;margin-top:1px;height:22px}
+#sdable-message-layout .sd-heading img{display:block;width:20px;height:20px}
+#sdable-message-layout .sd-title{font-weight:500;overflow-wrap:anywhere;min-width:0}
+#sdable-message-layout .sd-content{padding:0 14px 15px;overflow-wrap:anywhere}
+#sdable-message-layout .sd-content[hidden]{display:none}
+#sdable-message-layout .sd-context{font-weight:500;margin:0 0 9px}
+#sdable-message-layout p{margin:0}
+#sdable-message-layout .sd-detail{color:var(--sd-muted)}
+#sdable-message-layout .sd-pair+.sd-pair{margin-top:17px;border-top:1px solid var(--sd-rule);padding-top:15px}
+#sdable-message-layout .sd-question{margin-bottom:7px}
+#sdable-message-layout .sd-answer{display:grid;grid-template-columns:auto minmax(0,1fr);gap:9px}
+#sdable-message-layout .sd-answer-label{color:var(--sd-muted)}
+#sdable-message-layout .sd-answer-value{font-weight:500}
+#sdable-message-layout[data-layout="hanging"] .sd-content{padding-left:42px}
+#sdable-message-layout[data-width="narrow"] .sd-stage{max-width:420px;margin:auto;padding:16px}
+#sdable-message-layout[data-width="narrow"] .sd-message{width:100%}
+@media(max-width:480px){#sdable-message-layout .sd-stage{padding:16px}#sdable-message-layout .sd-message{width:100%}}
+@media(pointer:coarse){#sdable-message-layout .sd-heading{min-height:44px}}
+</style>
+<div class="sd-stage">
+<section class="sd-example" aria-label="长内容命令">
+<div class="sd-label">长内容</div>
+<article class="sd-message">
+<button class="sd-heading cursor-interaction" id="sd-plan-heading" type="button" aria-expanded="true" aria-controls="sd-plan-content">
+<picture aria-hidden="true"><source media="(prefers-color-scheme: dark)" srcset="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNTYgMjU2IiByb2xlPSJpbWciIGFyaWEtbGFiZWw9IlNEYWJsZSI+CiAgPGRlZnM+CiAgICA8bGluZWFyR3JhZGllbnQgaWQ9InNkYWJsZS1ncmFkaWVudC1kYXJrIiB4MT0iMCIgeTE9IjIyMCIgeDI9IjAiIHkyPSI2NCIgZ3JhZGllbnRVbml0cz0idXNlclNwYWNlT25Vc2UiPgogICAgICA8c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiMyOEI4QjQiLz4KICAgICAgPHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjODJFQUQ3Ii8+CiAgICA8L2xpbmVhckdyYWRpZW50PgogIDwvZGVmcz4KICA8cGF0aCBmaWxsPSJ1cmwoI3NkYWJsZS1ncmFkaWVudC1kYXJrKSIgZD0iTTMyIDIyMHYtMjguNUw4NCAxMzBsMjQuNSAyOC44OFYyMjBIMzJaIi8+CiAgPHBhdGggZmlsbD0idXJsKCNzZGFibGUtZ3JhZGllbnQtZGFyaykiIGQ9Ik0xMTUuNSAxNTYuNTggMTY2IDY0bDcwIDEyNy41VjIyMEgxMTUuNVoiLz4KPC9zdmc+Cg=="><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNTYgMjU2IiByb2xlPSJpbWciIGFyaWEtbGFiZWw9IlNEYWJsZSI+CiAgPGRlZnM+CiAgICA8bGluZWFyR3JhZGllbnQgaWQ9InNkYWJsZS1ncmFkaWVudC1saWdodCIgeDE9IjAiIHkxPSIyMjAiIHgyPSIwIiB5Mj0iNjQiIGdyYWRpZW50VW5pdHM9InVzZXJTcGFjZU9uVXNlIj4KICAgICAgPHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjMDc1RjY2Ii8+CiAgICAgIDxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzE2QTc5RiIvPgogICAgPC9saW5lYXJHcmFkaWVudD4KICA8L2RlZnM+CiAgPHBhdGggZmlsbD0idXJsKCNzZGFibGUtZ3JhZGllbnQtbGlnaHQpIiBkPSJNMzIgMjIwdi0yOC41TDg0IDEzMGwyNC41IDI4Ljg4VjIyMEgzMloiLz4KICA8cGF0aCBmaWxsPSJ1cmwoI3NkYWJsZS1ncmFkaWVudC1saWdodCkiIGQ9Ik0xMTUuNSAxNTYuNTggMTY2IDY0bDcwIDEyNy41VjIyMEgxMTUuNVoiLz4KPC9zdmc+Cg==" alt=""></picture>
+<span class="sd-title" id="sd-plan-title">完善方案</span>
+</button>
+<div class="sd-content" id="sd-plan-content" role="region" aria-labelledby="sd-plan-heading">
+<p class="sd-context">调整预设命令的长标题、展开正文与多组问题回答的展示方式</p>
+<p class="sd-detail">明确内容层级、换行方式与折叠规则，形成可供审阅的变更方案。</p>
+</div>
+</article>
+</section>
+<section class="sd-example" aria-label="问题回答记录">
+<div class="sd-label">问题与答案</div>
+<article class="sd-message">
+<button class="sd-heading cursor-interaction" id="sd-answer-heading" type="button" aria-expanded="true" aria-controls="sd-answer-content">
+<picture aria-hidden="true"><source media="(prefers-color-scheme: dark)" srcset="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNTYgMjU2IiByb2xlPSJpbWciIGFyaWEtbGFiZWw9IlNEYWJsZSI+CiAgPGRlZnM+CiAgICA8bGluZWFyR3JhZGllbnQgaWQ9InNkYWJsZS1ncmFkaWVudC1kYXJrIiB4MT0iMCIgeTE9IjIyMCIgeDI9IjAiIHkyPSI2NCIgZ3JhZGllbnRVbml0cz0idXNlclNwYWNlT25Vc2UiPgogICAgICA8c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiMyOEI4QjQiLz4KICAgICAgPHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjODJFQUQ3Ii8+CiAgICA8L2xpbmVhckdyYWRpZW50PgogIDwvZGVmcz4KICA8cGF0aCBmaWxsPSJ1cmwoI3NkYWJsZS1ncmFkaWVudC1kYXJrKSIgZD0iTTMyIDIyMHYtMjguNUw4NCAxMzBsMjQuNSAyOC44OFYyMjBIMzJaIi8+CiAgPHBhdGggZmlsbD0idXJsKCNzZGFibGUtZ3JhZGllbnQtZGFyaykiIGQ9Ik0xMTUuNSAxNTYuNTggMTY2IDY0bDcwIDEyNy41VjIyMEgxMTUuNVoiLz4KPC9zdmc+Cg=="><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNTYgMjU2IiByb2xlPSJpbWciIGFyaWEtbGFiZWw9IlNEYWJsZSI+CiAgPGRlZnM+CiAgICA8bGluZWFyR3JhZGllbnQgaWQ9InNkYWJsZS1ncmFkaWVudC1saWdodCIgeDE9IjAiIHkxPSIyMjAiIHgyPSIwIiB5Mj0iNjQiIGdyYWRpZW50VW5pdHM9InVzZXJTcGFjZU9uVXNlIj4KICAgICAgPHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjMDc1RjY2Ii8+CiAgICAgIDxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzE2QTc5RiIvPgogICAgPC9saW5lYXJHcmFkaWVudD4KICA8L2RlZnM+CiAgPHBhdGggZmlsbD0idXJsKCNzZGFibGUtZ3JhZGllbnQtbGlnaHQpIiBkPSJNMzIgMjIwdi0yOC41TDg0IDEzMGwyNC41IDI4Ljg4VjIyMEgzMloiLz4KICA8cGF0aCBmaWxsPSJ1cmwoI3NkYWJsZS1ncmFkaWVudC1saWdodCkiIGQ9Ik0xMTUuNSAxNTYuNTggMTY2IDY0bDcwIDEyNy41VjIyMEgxMTUuNVoiLz4KPC9zdmc+Cg==" alt=""></picture>
+<span class="sd-title">问题回答</span>
+</button>
+<div class="sd-content" id="sd-answer-content" role="region" aria-labelledby="sd-answer-heading">
+<section class="sd-pair" aria-label="第一个问题和回答">
+<p class="sd-question">标题和内容采用哪种排列方式？</p>
+<div class="sd-answer"><span class="sd-answer-label">回答</span><span class="sd-answer-value">图标与标题放在左上，正文在下方展开。</span></div>
+</section>
+<section class="sd-pair" aria-label="第二个问题和回答">
+<p class="sd-question">当有多个问题，而且回答包含较长的补充说明时，应如何组织？</p>
+<div class="sd-answer"><span class="sd-answer-label">回答</span><span class="sd-answer-value">每个问题紧接自己的回答，按组纵向排列。补充说明留在对应回答中，自然换行。</span></div>
+</section>
+</div>
+</article>
+</section>
+</div>
+<script>
+(() => {
+  const root = document.getElementById('sdable-message-layout');
+  const title = root.querySelector('#sd-plan-title');
+  const state = {layout:'full',width:'regular',longTitle:false,planOpen:true,answerOpen:true};
+  const pairs = [
+    {button:root.querySelector('#sd-plan-heading'),body:root.querySelector('#sd-plan-content'),key:'planOpen'},
+    {button:root.querySelector('#sd-answer-heading'),body:root.querySelector('#sd-answer-content'),key:'answerOpen'}
+  ];
+  function render(){
+    root.dataset.layout=state.layout;
+    root.dataset.width=state.width;
+    title.textContent=state.longTitle?'审阅并完善预设命令中长标题、展开正文以及多组问题回答的内容组织方案':'完善方案';
+    for(const pair of pairs){pair.button.setAttribute('aria-expanded',String(state[pair.key]));pair.body.hidden=!state[pair.key];}
+  }
+  function save(){
+    if(window.openai?.setWidgetState) window.openai.setWidgetState({modelContent:{layout:state.layout,width:state.width,longTitle:state.longTitle},privateContent:{planOpen:state.planOpen,answerOpen:state.answerOpen}}).catch(()=>{});
+  }
+  function restore(saved){
+    const model=saved?.modelContent||{}, view=saved?.privateContent||{};
+    if(['full','hanging'].includes(model.layout))state.layout=model.layout;
+    if(['regular','narrow'].includes(model.width))state.width=model.width;
+    if(typeof model.longTitle==='boolean')state.longTitle=model.longTitle;
+    for(const key of ['planOpen','answerOpen'])if(typeof view[key]==='boolean')state[key]=view[key];
+    render();
+  }
+  for(const pair of pairs)pair.button.addEventListener('click',()=>{state[pair.key]=!state[pair.key];render();save();});
+  restore(window.openai?.widgetState);
+  window.addEventListener('openai:set_globals',event=>{if(event.detail?.globals?.widgetState)restore(event.detail.globals.widgetState);});
+  if(globalThis.Tweak){
+    const tweak=new Tweak({container:root,onChange:()=>{render();save();}});
+    tweak.addSelect(state,'layout',{label:'正文起点',options:[{label:'与容器内边距对齐（建议）',value:'full'},{label:'与标题文字对齐',value:'hanging'}]});
+    tweak.addSelect(state,'width',{label:'阅读宽度',options:[{label:'常规',value:'regular'},{label:'窄窗口',value:'narrow'}]});
+    tweak.addToggle(state,'longTitle',{label:'检验长标题换行'});
+  }
+})();
+</script>
+</div>

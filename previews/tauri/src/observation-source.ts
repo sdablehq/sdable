@@ -1,0 +1,28 @@
+import { existsSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+
+export interface PreviewInstance {
+  runtimeRoot: string;
+  instanceKey: string;
+}
+
+export interface PreviewObservationSource {
+  readonly path: string;
+  readonly instanceKey: string;
+}
+
+export function previewInstanceDirectory(instance: PreviewInstance): string {
+  return join(instance.runtimeRoot, "attempts", instance.instanceKey);
+}
+
+export function previewObservationSource(instance: PreviewInstance): PreviewObservationSource {
+  return { path: join(previewInstanceDirectory(instance), "observation.json"), instanceKey: instance.instanceKey };
+}
+
+export function previewObservationSources(runtimeRoot: string): PreviewObservationSource[] {
+  const attempts = join(runtimeRoot, "attempts");
+  if (!existsSync(attempts)) return [];
+  return readdirSync(attempts, { withFileTypes: true })
+    .filter(entry => entry.isDirectory())
+    .map(entry => previewObservationSource({ runtimeRoot, instanceKey: entry.name }));
+}

@@ -1,0 +1,71 @@
+.sdable-capability-card {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  margin-block: var(--space-4);
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface-muted);
+  color: var(--color-text);
+}
+.sdable-capability-card__header {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-3) 0;
+}
+.sdable-capability-card__header > img { flex: 0 0 22px; }
+.sdable-capability-card__header > strong { min-width: 0; overflow-wrap: anywhere; font-size: var(--font-size-heading-compact); }
+.sdable-capability-card__status { color: var(--color-text-muted); font-size: var(--font-size-label); overflow-wrap: anywhere; }
+.interaction-blocker-card .sdable-capability-card__status { margin-left: auto; }
+.interaction-blocker-card .sdable-capability-card__toggle { margin-left: 0; }
+.interaction-blocker-card:has(.sdable-capability-card__toggle[aria-expanded="false"]) .sdable-capability-card__header { padding-bottom: var(--space-4); }
+.sdable-capability-card[data-status="failed"] .sdable-capability-card__status { color: var(--color-danger); }
+.sdable-capability-card[data-status="needsInput"] .sdable-capability-card__status,
+.chat-outcome[data-status="blocker"] .sdable-capability-card__status { color: var(--color-warning); }
+.sdable-capability-card__toggle {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-1);
+  margin-left: auto;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  padding: var(--space-1);
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: var(--font-size-label);
+  cursor: pointer;
+}
+.sdable-capability-card__toggle:hover { background: var(--color-hover); color: var(--color-text); }
+.sdable-capability-card__toggle:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.sdable-capability-card__body {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-3) var(--space-4);
+  font-size: var(--chat-body-font-size, var(--font-size-body));
+  font-family: var(--font-family-content);
+  font-weight: var(--font-weight-content);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.sdable-capability-card__body:empty { display: none; }
+.sdable-capability-card__details { min-width: 0; overflow-wrap: anywhere; }
+.sdable-capability-card__actions {
+  display: flex;
+  justify-content: flex-end;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 var(--space-3);
+  border-top: 1px solid var(--color-border);
+  padding: var(--space-3) 0 var(--space-4);
+}
+.sdable-capability-card__actions h4 { width: 100%; margin: 0; font-size: var(--font-size-label); }
+.sdable-capability-card__actions .blocker-content__section { display: grid; width: 100%; gap: var(--space-2); justify-items: end; }

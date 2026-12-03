@@ -1,0 +1,7 @@
+name: 发布验证
+owns: 维护可执行测试定义、范围与覆盖的 Catalog revision，冻结 Run 并保存实际结果，核对发行包来源和已执行的发布阶段。
+boundary: 规范目录提供行为地址，各行为 owner 证明自己的 Scenario。上游提供固定工具材料，安装与启动由组件 owner 结算。公开 Registry 或发布目的地的回读决定实际远端状态。
+outgoing:
+  - to: acceptance-evidence
+    contract: 拟从指定 Run 交付有材料依据的验证结果，目前没有自动登记到产品证据的命令。
+    deferred: true

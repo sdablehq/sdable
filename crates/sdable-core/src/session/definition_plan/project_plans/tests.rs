@@ -1,0 +1,244 @@
+#![cfg(test)]
+use super::*;
+use crate::session::{SessionReadScope, SessionSpace, SessionStore};
+
+#[test]
+fn project_versions_and_confirmation_survive_session_handoff() {
+    let directory = tempfile::tempdir().unwrap();
+    let database = directory.path().join("project.sqlite3");
+    let project = ProjectId::from("project:direct-plan-tests".to_owned());
+    let mut sessions = SessionStore::default();
+    let a = sessions
+        .open_global_session(&project, SessionSpace::Changes, "codex".into(), "a".into())
+        .unwrap();
+    let b = sessions
+        .open_global_session(&project, SessionSpace::Changes, "codex".into(), "b".into())
+        .unwrap();
+    SessionStore::create_project_database(&database, &project, &sessions).unwrap();
+    let repo = DefinitionPlanRepository::open(&database, &project).unwrap();
+    let has_plan = |session: &crate::session::AgentSession| {
+        let snapshot = SessionStore::read_project_scope(
+            &database,
+            &project,
+            &SessionReadScope::Family(session.id.clone()),
+        )
+        .unwrap();
+        let available = repo.has_linked_project_plan(session.id.as_str()).unwrap();
+        assert_eq!(
+            available,
+            snapshot.navigation_facts(session).has_definition_history
+        );
+        available
+    };
+    let review = |title: &str| {
+        serde_json::from_value::<DefinitionReviewBundle>(serde_json::json!({
+            "version":1,"locale":"en-US","description":"Exact intent","title":title,
+            "documents":{"proposal":"Proposal","design":"Design","tasks":"Task","specs":[]}
+        }))
+        .unwrap()
+    };
+    let title_a = review("A");
+    let title_b = review("B");
+    let revised = review("A later");
+    let notifications = std::cell::RefCell::new(Vec::new());
+    let write = |request, target, review, material, source_session| {
+        repo.publish_project_submission(
+            ProjectPlanSubmission {
+                request_id: request,
+                target,
+                review,
+                material_commit: material,
+                source_ref: "HEAD",
+                source_session,
+                source_turn: None,
+            },
+            || Ok(()),
+            |_, linked| notifications.borrow_mut().push(linked.to_owned()),
+        )
+    };
+    assert_eq!(
+        repo.reserve_project_submission("a", None, &title_a, "original")
+            .unwrap(),
+        "original"
+    );
+    assert_eq!(
+        repo.reserve_project_submission("a", None, &title_a, "advanced")
+            .unwrap(),
+        "original"
+    );
+    assert!(
+        repo.reserve_project_submission("a", None, &title_b, "advanced")
+            .is_err()
+    );
+    assert!(repo.linked_project_plans(a.id.as_str()).unwrap().is_empty());
+    assert!(!has_plan(&a));
+    assert!(
+        repo.publish_project_submission(
+            ProjectPlanSubmission {
+                request_id: "a",
+                target: None,
+                review: &title_a,
+                material_commit: "original",
+                source_ref: "HEAD",
+                source_session: Some(a.id.as_str()),
+                source_turn: None,
+            },
+            || Err("MCP request cancelled".into()),
+            |_, _| panic!("Rolled-back plan must not publish"),
+        )
+        .is_err()
+    );
+    assert!(repo.linked_project_plans(a.id.as_str()).unwrap().is_empty());
+    assert!(!has_plan(&a));
+    assert!(
+        repo.replay_project_submission("a", None, &title_a)
+            .unwrap()
+            .is_none()
+    );
+    let plan_a = write("a", None, &title_a, "original", Some(a.id.as_str())).unwrap();
+    let plan_b = write("b", None, &title_b, "advanced", Some(a.id.as_str())).unwrap();
+    assert_ne!(plan_a.plan_id, plan_b.plan_id);
+    assert_eq!(repo.linked_project_plans(a.id.as_str()).unwrap().len(), 2);
+    assert!(repo.linked_project_plans(b.id.as_str()).unwrap().is_empty());
+    assert!(has_plan(&a));
+    assert!(!has_plan(&b));
+    assert_eq!(notifications.take(), [a.id.as_str(), a.id.as_str()]);
+    let edit = write(
+        "edit",
+        Some(plan_a.plan_id.as_str()),
+        &revised,
+        "advanced",
+        Some(b.id.as_str()),
+    )
+    .unwrap();
+    assert!(has_plan(&b));
+    let mut recipients = notifications.take();
+    recipients.sort();
+    let mut linked = [a.id.as_str(), b.id.as_str()];
+    linked.sort();
+    assert_eq!(recipients, linked);
+    assert_eq!(
+        repo.linked_project_plans(b.id.as_str()).unwrap()[0]
+            .version
+            .version_id,
+        edit.version_id
+    );
+    assert_eq!(
+        write(
+            "edit",
+            Some(plan_a.plan_id.as_str()),
+            &revised,
+            "advanced",
+            None
+        )
+        .unwrap()
+        .version_id,
+        edit.version_id
+    );
+    assert!(notifications.take().is_empty());
+    assert!(
+        repo.admit_project_plan_confirmation(
+            &plan_a.plan_id,
+            &plan_a.version_id,
+            &plan_a.fingerprint,
+            "old"
+        )
+        .unwrap()
+        .is_none()
+    );
+    for (version, fingerprint) in [
+        ("unknown", edit.fingerprint.as_str()),
+        (edit.version_id.as_str(), "wrong"),
+        (plan_b.version_id.as_str(), plan_b.fingerprint.as_str()),
+    ] {
+        assert!(
+            repo.admit_project_plan_confirmation(&plan_a.plan_id, version, fingerprint, "invalid")
+                .is_err()
+        );
+    }
+    assert!(repo.project_plan_confirmation("invalid").unwrap().is_none());
+    let save = repo
+        .admit_project_plan_confirmation(
+            &plan_a.plan_id,
+            &edit.version_id,
+            &edit.fingerprint,
+            "confirm-first",
+        )
+        .unwrap()
+        .unwrap();
+    let first_change = crate::authority::ChangeId::from("change:first".to_owned());
+    repo.bind_project_plan_confirmation_target("confirm-first", &first_change)
+        .unwrap();
+    assert!(repo.linked_project_plans(b.id.as_str()).unwrap()[0].version_confirmed);
+    assert!(
+        repo.admit_project_plan_confirmation(
+            &plan_a.plan_id,
+            &edit.version_id,
+            &edit.fingerprint,
+            "different-command-for-edit",
+        )
+        .unwrap()
+        .is_none()
+    );
+    let next_review = review("A next");
+    let next = write(
+        "another-edit",
+        Some(plan_a.plan_id.as_str()),
+        &next_review,
+        "next-material",
+        None,
+    )
+    .unwrap();
+    assert!(!repo.linked_project_plans(b.id.as_str()).unwrap()[0].version_confirmed);
+    let second = repo
+        .admit_project_plan_confirmation(
+            &plan_a.plan_id,
+            &next.version_id,
+            &next.fingerprint,
+            "confirm-second",
+        )
+        .unwrap()
+        .unwrap();
+    let second_change = crate::authority::ChangeId::from("change:second".to_owned());
+    repo.bind_project_plan_confirmation_target("confirm-second", &second_change)
+        .unwrap();
+    assert_ne!(second.action_id(), save.action_id());
+    assert!(
+        repo.admit_project_plan_confirmation(
+            &plan_a.plan_id,
+            &next.version_id,
+            &next.fingerprint,
+            "confirm-first",
+        )
+        .is_err()
+    );
+    let replay = repo
+        .admit_project_plan_confirmation(
+            &plan_a.plan_id,
+            &edit.version_id,
+            &edit.fingerprint,
+            "confirm-first",
+        )
+        .unwrap()
+        .unwrap();
+    assert_eq!(replay.action_id(), save.action_id());
+    assert_eq!(replay.change_id, Some(first_change.clone()));
+    drop(repo);
+    let repo = DefinitionPlanRepository::open(&database, &project).unwrap();
+    let confirmations = repo
+        .confirmations_for_project_plan(&plan_a.plan_id)
+        .unwrap();
+    let targets = confirmations
+        .iter()
+        .map(|confirmation| confirmation.change_id.clone())
+        .collect::<Vec<_>>();
+    assert_eq!(targets, vec![Some(first_change), Some(second_change)]);
+    assert_eq!(
+        repo.project_plan_confirmation("confirm-first")
+            .unwrap()
+            .unwrap()
+            .version
+            .version_id,
+        edit.version_id
+    );
+}

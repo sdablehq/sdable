@@ -1,0 +1,456 @@
+[
+  {
+    "type": "engineering-policy",
+    "policy": "provider-contract"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "agent-activity-presentation",
+    "requirement": "Agent conversation presentation projects Provider facts without replacing Sdable authority",
+    "scenario": "Claude and Cursor expose only supported stream facts"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "agent-activity-presentation",
+    "requirement": "Agent conversation presentation projects Provider facts without replacing Sdable authority",
+    "scenario": "Codex phase and review remain Codex scoped"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "agent-activity-presentation",
+    "requirement": "Agent conversation presentation projects Provider facts without replacing Sdable authority",
+    "scenario": "Four Agent histories present the same retained facts"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "agent-activity-presentation",
+    "requirement": "Agent conversation presentation projects Provider facts without replacing Sdable authority",
+    "scenario": "OpenCode task activity uses its reported category"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "agent-activity-presentation",
+    "requirement": "Agent conversation presentation projects Provider facts without replacing Sdable authority",
+    "scenario": "Provider activity surrounds a governed Sdable interaction"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "agent-collaboration/context-materials",
+    "requirement": "Agent 材料读取保持有界且目录变化显式",
+    "scenario": "有效决策与近期错误可读取"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "agent-collaboration/context-materials",
+    "requirement": "Agent 材料读取保持有界且目录变化显式",
+    "scenario": "目录在分页期间变化"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "managed-execution",
+    "requirement": "Change Stop 收束该 Change 的完整执行",
+    "scenario": "停止期间已有启动尚未完成"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "managed-execution",
+    "requirement": "Change Stop 收束该 Change 的完整执行",
+    "scenario": "停止清理失败并重新运行"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "managed-execution",
+    "requirement": "Change Stop 收束该 Change 的完整执行",
+    "scenario": "停止运行中的 Change"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "agent-activity-presentation",
+    "requirement": "Provider activity retains its observed identity through the shared Turn",
+    "scenario": "ACP title differs from actual tool identity"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "agent-activity-presentation",
+    "requirement": "Provider activity retains its observed identity through the shared Turn",
+    "scenario": "Existing Session data requires an explicit offline copy upgrade"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "agent-activity-presentation",
+    "requirement": "Provider activity retains its observed identity through the shared Turn",
+    "scenario": "Tool update settles after a thought or parent update"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "agent-collaboration/context-materials",
+    "requirement": "工具记录的文本预算不存放重复图片编码",
+    "scenario": "原生 Preview 返回大图片"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "agent-collaboration/turn-material-delivery",
+    "requirement": "有效 Human 决策随执行恢复可读",
+    "scenario": "多次停止后恢复"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "change-definition/revisions",
+    "requirement": "修订工具按可选字段及已提交内容形成提案",
+    "scenario": "Agent 提交合法修订"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "change-definition",
+    "requirement": "Human 按精确提案版本确认定义修订",
+    "scenario": "Human 同意精确提案"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "change-definition",
+    "requirement": "Human 按精确提案版本确认定义修订",
+    "scenario": "提案过期或尚有写入"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "change-definition",
+    "requirement": "Running 编辑先形成待处理意图",
+    "scenario": "Human 在执行期间保存编辑"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "change-definition/revisions",
+    "requirement": "Running 编辑先形成待处理意图",
+    "scenario": "连续编辑发生版本冲突"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "ready-acceptance",
+    "requirement": "Ready 回执可在同一 Change 跨执行查询",
+    "scenario": "Stop Run 后查询旧回执"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "ready-acceptance",
+    "requirement": "Ready 回执可在同一 Change 跨执行查询",
+    "scenario": "跨 Change 查询被拒绝"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "trusted-evidence-candidate-gate",
+    "requirement": "Agent 回读图片 Evidence 使用原图附件",
+    "scenario": "图片引用过期或不属于会话范围"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "trusted-evidence-candidate-gate",
+    "requirement": "Agent 回读图片 Evidence 使用原图附件",
+    "scenario": "读取图片材料首段"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "trusted-evidence-candidate-gate",
+    "requirement": "Capture 提交重试保持观察与用途身份",
+    "scenario": "回执传输不确定后重试"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "trusted-evidence-candidate-gate",
+    "requirement": "Evidence 原件以不可变资源持久保存",
+    "scenario": "图片升级中断"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "trusted-evidence-candidate-gate",
+    "requirement": "Evidence 原件以不可变资源持久保存",
+    "scenario": "相同图片来自不同观察"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "trusted-evidence-candidate-gate",
+    "requirement": "Evidence 记录实际提交会话",
+    "scenario": "同一 Change 由后续会话提交"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "trusted-evidence-candidate-gate",
+    "requirement": "Requirement 使用当前选中材料综合复核",
+    "scenario": "内联观察提交重试"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "trusted-evidence-candidate-gate",
+    "requirement": "Requirement 使用当前选中材料综合复核",
+    "scenario": "无关观察不干扰本轮"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "trusted-evidence-candidate-gate",
+    "requirement": "Requirement 使用当前选中材料综合复核",
+    "scenario": "相关材料变化拒绝旧结论"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "trusted-evidence-candidate-gate",
+    "requirement": "Requirement 使用当前选中材料综合复核",
+    "scenario": "重复请求与系统失败"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "acceptance-evidence/review",
+    "requirement": "图片复核以原件附件关联当前绑定",
+    "scenario": "历史或未绑定图片不占用本次审查输入"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "acceptance-evidence/review",
+    "requirement": "图片复核以原件附件关联当前绑定",
+    "scenario": "多张图片与事实共同复核"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "trusted-evidence-candidate-gate",
+    "requirement": "Agent 按 Capture 引用提交原始证明材料",
+    "scenario": "Agent 发现 UI 及先前会话采集材料"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "trusted-evidence-candidate-gate",
+    "requirement": "Agent 按 Capture 引用提交原始证明材料",
+    "scenario": "UI 与 Agent 共享 Capture 注册规则"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "trusted-evidence-candidate-gate",
+    "requirement": "Agent 按 Capture 引用提交原始证明材料",
+    "scenario": "拒绝无效 Capture 引用"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "trusted-evidence-candidate-gate",
+    "requirement": "Agent 按 Capture 引用提交原始证明材料",
+    "scenario": "提交当前 Capture 原件"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "trusted-evidence-candidate-gate",
+    "requirement": "Agent 按 Capture 引用提交原始证明材料",
+    "scenario": "采集期间材料变化"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "service-runtime/control-session",
+    "requirement": "Preview 仅在操作需要时临时取得前台输入",
+    "scenario": "前台操作失去目标或被中断"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "service-runtime/capture",
+    "requirement": "Preview 的截图和操作结果标明实际观察对象",
+    "scenario": "原生捕捉内部失败"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "service-runtime/capture",
+    "requirement": "Preview 的截图和操作结果标明实际观察对象",
+    "scenario": "原生观察明确坐标基准"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "service-runtime/control-session",
+    "requirement": "Preview 仅在操作需要时临时取得前台输入",
+    "scenario": "后台观察或操作可访问控件"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "service-runtime/control-session",
+    "requirement": "Preview 仅在操作需要时临时取得前台输入",
+    "scenario": "快捷键结束后普通点击不继承修饰键"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "service-runtime/control-session",
+    "requirement": "Preview 仅在操作需要时临时取得前台输入",
+    "scenario": "操作需要前台键盘路由"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "service-runtime/control-session",
+    "requirement": "Preview 仅在操作需要时临时取得前台输入",
+    "scenario": "输入完整原生目录文本"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "service-runtime/control-session",
+    "requirement": "Preview 仅在操作需要时临时取得前台输入",
+    "scenario": "连续操作原生弹窗并释放连接"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "ready-acceptance",
+    "requirement": "工作轮次依原角色的 Turn 结果恢复与续作",
+    "scenario": "Host 在复核期间重启"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "ready-acceptance",
+    "requirement": "Ready 以幂等请求受理提交并供独立查询",
+    "scenario": "Ready 复核仍在执行"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "ready-acceptance",
+    "requirement": "Ready 以幂等请求受理提交并供独立查询",
+    "scenario": "重复提交或并发提交"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "service-runtime/service-definition",
+    "requirement": "Service 接入资格独立于 Change 分支",
+    "scenario": "历史通过但本次启动失败"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "service-runtime/service-definition",
+    "requirement": "Service 接入资格独立于 Change 分支",
+    "scenario": "已通过项目从新分支启动 Change"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "service-runtime/service-definition",
+    "requirement": "Service 接入资格独立于 Change 分支",
+    "scenario": "配置或执行基础发生变化"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "service-runtime/capture",
+    "requirement": "临时观察与日志资源有界",
+    "scenario": "长时间操作后保留正式材料"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "service-runtime/capture",
+    "requirement": "原生 Capture 保留目标身份与按需诊断",
+    "scenario": "原生状态读取失败"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "service-runtime/capture",
+    "requirement": "原生 Capture 保留目标身份与按需诊断",
+    "scenario": "采集原生全屏状态"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "service-runtime/capture",
+    "requirement": "原生 Capture 保留目标身份与按需诊断",
+    "scenario": "采集时运行身份随原件传递"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "service-runtime/capture",
+    "requirement": "原生 Capture 保留目标身份与按需诊断",
+    "scenario": "采集途中代次变化或身份读取失败"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "managed-execution",
+    "requirement": "启动工具由 SDable 受管供应",
+    "scenario": "GUI 重启后启动 Preview"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "managed-execution",
+    "requirement": "启动工具由 SDable 受管供应",
+    "scenario": "SDable 自身 Setup 准备完整应用资源"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "managed-execution",
+    "requirement": "启动工具由 SDable 受管供应",
+    "scenario": "Tilt 固定来源与跨 Workspace 缓存"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "managed-execution",
+    "requirement": "启动工具由 SDable 受管供应",
+    "scenario": "工具资源缺失或不匹配"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "managed-execution",
+    "requirement": "启动工具由 SDable 受管供应",
+    "scenario": "干净 Workspace 准备治理工具"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "managed-execution",
+    "requirement": "启动工具由 SDable 受管供应",
+    "scenario": "无 Service 的治理执行"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "managed-execution",
+    "requirement": "启动工具由 SDable 受管供应",
+    "scenario": "项目构建生成自己的 OpenSpec 包"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "scenario-guide-management",
+    "requirement": "场景路径与实际操作能力分层归属",
+    "scenario": "已有路径需要修订"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "scenario-guide-management",
+    "requirement": "场景路径与实际操作能力分层归属",
+    "scenario": "路径修订基于过期版本"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "change-workspace-presentation",
+    "requirement": "执行视图按运行事实与证明归位",
+    "scenario": "Human 查看执行与证明"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "change-workspace-presentation",
+    "requirement": "执行视图按运行事实与证明归位",
+    "scenario": "重启后读取 Requirement 原文"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "managed-execution",
+    "requirement": "步骤预算投影来自实际执行上限",
+    "scenario": "同一 Service 内部阶段共享预算"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "managed-execution",
+    "requirement": "步骤预算投影来自实际执行上限",
+    "scenario": "查看准备与 Service 启动预算"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "workspace-navigation-presentation",
+    "requirement": "显式文本编辑态只交接一次初始焦点",
+    "scenario": "主动移焦与重新进入"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "workspace-navigation-presentation",
+    "requirement": "显式文本编辑态只交接一次初始焦点",
+    "scenario": "从属字段与非文本确认不抢焦点"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "workspace-navigation-presentation",
+    "requirement": "显式文本编辑态只交接一次初始焦点",
+    "scenario": "新增及编辑 Service 子项"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "workspace-navigation-presentation",
+    "requirement": "显式文本编辑态只交接一次初始焦点",
+    "scenario": "显式进入文本输入态"
+  }
+]

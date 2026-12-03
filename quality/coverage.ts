@@ -1,0 +1,16 @@
+export const engineeringPolicies: Readonly<Record<string, string>> = Object.freeze({
+  "catalog-integrity": "The executable catalog and plans remain deterministic and internally valid.",
+  "command-admission": "Native and frontend command surfaces preserve one typed admission contract.",
+  "core-authority": "Core domain invariants remain executable independently of UI projections.",
+  "error-localization": "User-visible failures retain typed diagnostics and localized presentation.",
+  "host-execution-boundaries": "Host Clippy checks enforce configured runtime-entry and unused-result rules on production sources; owner behavior tests prove result handling and recovery.",
+  "native-api-parity": "Frontend desktop calls and registered native commands remain in parity.",
+  "openspec-compatibility": "The packaged OpenSpec runtime remains version-locked and capability-checked.",
+  "product-copy": "Product terminology remains consistent across supported locales and surfaces.",
+  "product-presentation": "Markdown and Change detail projections preserve authoritative content.",
+  "provider-contract": "Authenticated provider adapters complete their supported live protocol.",
+  "release-artifact": "Production builds and packaged resources derive from the governed release boundary.",
+  "release-framework": "Independent release units have consistent versions and explicit source impact.",
+  "source-maintainability": "Complete strict TypeScript checks, source size and unused-symbol policies keep owned modules maintainable.",
+  "visual-contract": "Shared style contracts remain present and structurally valid.",
+});

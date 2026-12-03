@@ -1,0 +1,5 @@
+{
+  "schemaVersion": 1,
+  "change": "release-framework-bootstrap",
+  "unit": "app"
+}

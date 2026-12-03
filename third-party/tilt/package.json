@@ -1,0 +1,18 @@
+{
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "license": "Apache-2.0",
+  "name": "@sdable/tilt-asset",
+  "scripts": {
+    "build": "node ../../tooling/build/src/application-build-context.ts sequence pnpm run typecheck --then node scripts/stage-tilt.ts",
+    "package": "node ../../tooling/build/src/application-build-context.ts sequence pnpm run typecheck --then node scripts/stage-tilt.ts",
+    "typecheck": "tsc -b tsconfig.node.json"
+  },
+  "devDependencies": {
+    "@sdable/build-tools": "workspace:*",
+    "@sdable/node-operations": "workspace:*",
+    "@types/node": "24.19.0",
+    "vitest": "5.0.4"
+  }
+}

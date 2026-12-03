@@ -1,0 +1,14 @@
+name: 规范目录
+owns: 从项目 Current 文件发现和定位文档，以完整能力路径提供官方 Requirement 与 Scenario 投影。
+boundary: 规范目录报告文档查找和语义读取的结果。各行为域维护正文，调用方决定会话准入、方案版本、归档结果或展示。
+outgoing:
+  - to: release-verification
+    contract: Current 的完整能力路径及官方 Requirement 和 Scenario 为覆盖提供规范依据。
+  - to: change-definition
+    contract: 方案准备按文档身份取材，校验按对应的完整能力路径读取官方语义。
+  - to: user-interface
+    contract: Specs 阅读器消费保留文档 key 的只读目录投影。
+  - to: change-lifecycle
+    contract: 对 Current 的修改意图携带文档身份，经 Change owner 创建 Draft。
+  - to: agent-collaboration
+    contract: 绑定 Spec 的会话按完整文档 key 确认目标并读取所选原文。

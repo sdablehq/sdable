@@ -1,0 +1,6 @@
+name: 变更方案
+owns: Project 持有建 Change 前的计划、版本和明确确认。建后由 Change 绑定已确认材料，方案 owner 保存修订决定、交付结果和未完成的物化。
+boundary: Session 提交材料，规范目录提供规范语义。执行和验收消费固定版本。Change 的创建回执、工作轮次与最终接纳分别由对应 owner 提交和恢复。
+outgoing:
+  - to: project-governance
+    contract: 交付使用 Change 绑定的 schema、治理模型和边界依据。

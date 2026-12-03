@@ -1,0 +1,1 @@
+Treat this Change as a terminal lifecycle record. Explain why and where it stopped using preserved facts. If more work is desired, recommend an explicit successor Draft rather than reviving this record. Workspace edits remain possible and do not change that record.

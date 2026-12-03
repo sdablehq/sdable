@@ -1,0 +1,637 @@
+use super::*;
+use std::sync::Weak;
+
+pub(crate) const PROBE_TRANSPORT_CLOSE_TIMEOUT: Duration = Duration::from_secs(2);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PreparationIntent {
+    Probe,
+    Business,
+}
+
+#[derive(Clone)]
+pub(crate) struct PreparedAgentConnection {
+    host: Weak<AcpHost>,
+    transport: Option<Weak<AcpServer>>,
+    generation: u64,
+}
+
+impl PreparedAgentConnection {
+    #[cfg(test)]
+    pub(crate) fn test_placeholder(generation: u64) -> Self {
+        Self {
+            host: Weak::new(),
+            transport: None,
+            generation,
+        }
+    }
+
+    fn owns_transport(&self) -> bool {
+        self.transport.is_some()
+    }
+
+    pub(crate) fn into_borrowed(mut self) -> Self {
+        self.transport = None;
+        self
+    }
+}
+
+pub(crate) fn stale_preparation() -> ErrorInput {
+    agents::tool_rejection("Agent preparation inputs or connection changed; retry explicitly")
+}
+
+fn require_generation(
+    generations: &BTreeMap<String, u64>,
+    adapter: &str,
+    expected: u64,
+) -> Result<(), ErrorInput> {
+    if generations.get(adapter).copied().unwrap_or_default() != expected {
+        return Err(stale_preparation());
+    }
+    Ok(())
+}
+
+impl AgentRuntimeSupervisor {
+    fn preparation_generation(&self, adapter: &str) -> Result<u64, ErrorInput> {
+        Ok(self
+            .preparation_generations
+            .lock()
+            .map_err(|_| "Agent preparation generation lock poisoned")?
+            .get(adapter)
+            .copied()
+            .unwrap_or_default())
+    }
+
+    fn with_preparation_generation<T>(
+        &self,
+        adapter: &str,
+        generation: u64,
+        work: impl FnOnce() -> Result<T, ErrorInput>,
+    ) -> Result<T, ErrorInput> {
+        let generations = self
+            .preparation_generations
+            .lock()
+            .map_err(|_| "Agent preparation generation lock poisoned")?;
+        require_generation(&generations, adapter, generation)?;
+        work()
+    }
+
+    fn publish_preparation_input<T>(
+        &self,
+        adapter: &str,
+        retire_attempt: impl FnOnce(),
+        work: impl FnOnce(&mut bool) -> Result<T, ErrorInput>,
+    ) -> Result<T, ErrorInput> {
+        let mut generations = self
+            .preparation_generations
+            .lock()
+            .map_err(|_| "Agent preparation generation lock poisoned")?;
+        let mut changed = false;
+        let result = work(&mut changed);
+        if changed {
+            self.warmup.cancel(adapter);
+            *generations.entry(adapter.into()).or_default() += 1;
+            let retired = self
+                .acp
+                .lock()
+                .map_err(|_| ErrorInput::message("Agent host lock poisoned"))
+                .map(|mut hosts| {
+                    hosts.remove(adapter);
+                });
+            retire_attempt();
+            if let Err(handling) = retired {
+                return Err(match result {
+                    Err(primary) => {
+                        let scope = sdable_core::error::ErrorScope::named("prepare_agent_target");
+                        let mut primary = scope.capture(primary);
+                        primary.handling_failed(scope.capture(handling));
+                        primary.into()
+                    }
+                    Ok(_) => handling,
+                });
+            }
+        }
+        result
+    }
+
+    pub(super) fn invalidate(&self, adapter: &str, retire_attempt: impl FnOnce()) {
+        if let Ok(mut generations) = self.preparation_generations.lock() {
+            self.warmup.cancel(adapter);
+            *generations.entry(adapter.into()).or_default() += 1;
+            if let Ok(mut hosts) = self.acp.lock() {
+                hosts.remove(adapter);
+            }
+            retire_attempt();
+        }
+    }
+
+    pub(super) fn invalidate_if_generation(
+        &self,
+        adapter: &str,
+        expected: u64,
+        retire_attempt: impl FnOnce(),
+        invalidate_catalog: impl FnOnce() -> Result<(), ErrorInput>,
+    ) -> Result<bool, ErrorInput> {
+        let mut generations = self
+            .preparation_generations
+            .lock()
+            .map_err(|_| "Agent preparation generation lock poisoned")?;
+        if generations.get(adapter).copied().unwrap_or_default() != expected {
+            return Ok(false);
+        }
+        self.warmup.cancel(adapter);
+        *generations.entry(adapter.into()).or_default() += 1;
+        self.acp
+            .lock()
+            .map_err(|_| "Agent host lock poisoned")?
+            .remove(adapter);
+        retire_attempt();
+        invalidate_catalog()?;
+        Ok(true)
+    }
+
+    pub(super) fn prepare(
+        &self,
+        adapter: &str,
+        executable: &Path,
+        api_key: Option<&str>,
+        node: Option<&Path>,
+        agent_script: Option<&Path>,
+        mcp_host_script: Option<&Path>,
+        custom_agent: Option<&agents::CustomAgentDefinition>,
+    ) -> Result<(), ErrorInput> {
+        self.prepare_at_generation_with_intent(
+            adapter,
+            self.preparation_generation(adapter)?,
+            executable,
+            api_key,
+            node,
+            agent_script,
+            mcp_host_script,
+            custom_agent,
+            PreparationIntent::Business,
+        )
+        .map(|_| ())
+    }
+
+    pub(super) fn prepare_at_generation_with_intent(
+        &self,
+        adapter: &str,
+        generation: u64,
+        executable: &Path,
+        api_key: Option<&str>,
+        node: Option<&Path>,
+        agent_script: Option<&Path>,
+        mcp_host_script: Option<&Path>,
+        custom_agent: Option<&agents::CustomAgentDefinition>,
+        intent: PreparationIntent,
+    ) -> Result<PreparedAgentConnection, ErrorInput> {
+        if !agents::adapter_chat_capability_implemented(adapter) {
+            return Err(sdable_core::error::ErrorInput::message(format!(
+                "{adapter} does not provide an ACP runtime profile"
+            )));
+        }
+        let mcp_host_script =
+            mcp_host_script.ok_or_else(|| "Sdable MCP Host resource is unavailable")?;
+        let launch = match adapter {
+            "codex" => codex_acp_launch_config(
+                node.ok_or("Codex connector requires a configured Node executable")?,
+                agent_script.ok_or_else(|| "codex ACP connector is not installed")?,
+                executable,
+                mcp_host_script,
+                api_key,
+            ),
+            "claude" => claude_acp_launch_config(
+                node.ok_or("Claude connector requires a configured Node executable")?,
+                agent_script.ok_or_else(|| "claude ACP connector is not installed")?,
+                executable,
+                executable.parent().unwrap_or(Path::new(".")),
+                mcp_host_script,
+                api_key,
+            ),
+            "cursor" => direct_acp_launch_config(
+                "cursor",
+                "Cursor",
+                AcpProviderId::Cursor,
+                node,
+                executable,
+                mcp_host_script,
+            ),
+            "opencode" => direct_acp_launch_config(
+                "opencode",
+                "OpenCode",
+                AcpProviderId::OpenCode,
+                node,
+                executable,
+                mcp_host_script,
+            ),
+            _ => {
+                let custom = custom_agent
+                    .ok_or_else(|| format!("{adapter} is not a configured Agent integration"))
+                    .map_err(sdable_core::error::ErrorInput::message)?;
+                custom_acp_launch_config(
+                    &custom.id,
+                    &custom.name,
+                    &custom.program,
+                    &custom.args,
+                    &custom.env,
+                    node,
+                    mcp_host_script,
+                )
+            }
+        };
+        let generations = self
+            .preparation_generations
+            .lock()
+            .map_err(|_| "Agent preparation generation lock poisoned")?;
+        require_generation(&generations, adapter, generation)?;
+        let mut hosts = self.acp.lock().map_err(|_| "ACP Host map lock poisoned")?;
+        let needs_start = hosts
+            .get(adapter)
+            .is_none_or(|current| !current.matches(&launch));
+        let host = if needs_start {
+            let host = Arc::new(AcpHost::start_owned(launch, Arc::clone(&self.owners))?);
+            hosts.insert(adapter.to_string(), Arc::clone(&host));
+            host
+        } else {
+            Arc::clone(hosts.get(adapter).expect("matched ACP Host must exist"))
+        };
+        drop(hosts);
+        drop(generations);
+        let mut probe_owner = host.lock_probe_transport_generation()?;
+        let previous_owner = (intent == PreparationIntent::Business)
+            .then(|| std::mem::replace(&mut *probe_owner, None));
+        let initialized = host.acquire_session_server(
+            "",
+            &host.config.default_model,
+            agents::AgentPermissionMode::RequestApproval,
+        );
+        match &initialized {
+            Ok((_, true)) if intent == PreparationIntent::Probe => {
+                *probe_owner = Some(generation);
+            }
+            Err(_) => {
+                if let Some(previous) = previous_owner {
+                    *probe_owner = previous;
+                }
+            }
+            _ => {}
+        }
+        drop(probe_owner);
+        self.with_preparation_generation(adapter, generation, || {
+            let mut hosts = self.acp.lock().map_err(|_| "ACP Host map lock poisoned")?;
+            let current = hosts
+                .get(adapter)
+                .is_some_and(|value| Arc::ptr_eq(value, &host));
+            if !current {
+                return Err(stale_preparation());
+            }
+            let (server, created) = match initialized {
+                Ok(server) => server,
+                Err(error) => {
+                    hosts.remove(adapter);
+                    return Err(error);
+                }
+            };
+            if created && intent == PreparationIntent::Probe {
+                crate::runtime_log::host_diagnostics::record_observation(
+                    "agentProbeTransport",
+                    json!({
+                        "operation": "agentProbeTransport", "phase": "created",
+                        "adapter": adapter, "generation": generation,
+                        "instanceId": server.process.instance_id, "pid": server.process.pid(),
+                    }),
+                );
+            }
+            Ok(PreparedAgentConnection {
+                host: Arc::downgrade(&host),
+                transport: (intent == PreparationIntent::Probe && created)
+                    .then(|| Arc::downgrade(&server)),
+                generation,
+            })
+        })
+    }
+}
+
+impl SessionController {
+    pub(crate) fn publish_preparation_input<T>(
+        &self,
+        adapter: &str,
+        work: impl FnOnce(&mut bool) -> Result<T, ErrorInput>,
+    ) -> Result<T, ErrorInput> {
+        self.runtime.publish_preparation_input(
+            adapter,
+            || {
+                if let Ok(mut attempts) = self.connection_attempts.lock() {
+                    attempts.remove(adapter);
+                }
+            },
+            work,
+        )
+    }
+
+    pub(crate) fn preparation_generation(&self, adapter: &str) -> Result<u64, ErrorInput> {
+        self.runtime.preparation_generation(adapter)
+    }
+
+    pub(crate) fn with_preparation_generation<T>(
+        &self,
+        adapter: &str,
+        generation: u64,
+        work: impl FnOnce() -> Result<T, ErrorInput>,
+    ) -> Result<T, ErrorInput> {
+        self.runtime
+            .with_preparation_generation(adapter, generation, work)
+    }
+
+    pub(crate) fn preparation_is_live(
+        &self,
+        adapter: &str,
+        prepared: &PreparedAgentConnection,
+    ) -> bool {
+        self.runtime
+            .with_preparation_generation(adapter, prepared.generation, || {
+                Ok(self.prepared_host_is_live(adapter, prepared))
+            })
+            .unwrap_or(false)
+    }
+
+    pub(crate) fn preparation_is_current(
+        &self,
+        adapter: &str,
+        prepared: &PreparedAgentConnection,
+    ) -> bool {
+        self.runtime
+            .with_preparation_generation(adapter, prepared.generation, || {
+                Ok(self.prepared_host_is_current(adapter, prepared))
+            })
+            .unwrap_or(false)
+    }
+
+    pub(crate) fn prepared_host_is_current(
+        &self,
+        adapter: &str,
+        prepared: &PreparedAgentConnection,
+    ) -> bool {
+        let Some(host) = prepared.host.upgrade() else {
+            return false;
+        };
+        self.runtime.acp.lock().ok().is_some_and(|hosts| {
+            hosts
+                .get(adapter)
+                .is_some_and(|value| Arc::ptr_eq(value, &host))
+        })
+    }
+
+    pub(crate) fn prepared_host_is_live(
+        &self,
+        adapter: &str,
+        prepared: &PreparedAgentConnection,
+    ) -> bool {
+        self.prepared_host_is_current(adapter, prepared)
+            && prepared.host.upgrade().is_some_and(|host| {
+                host.servers.lock().is_ok_and(|servers| {
+                    servers
+                        .values()
+                        .any(|server| server.is_alive() && server.process.accepts_work())
+                })
+            })
+    }
+
+    pub(crate) fn release_probe_transport(
+        &self,
+        adapter: &str,
+        prepared: &PreparedAgentConnection,
+        deadline: Instant,
+    ) -> Result<bool, ErrorInput> {
+        if !prepared.owns_transport() {
+            return Ok(false);
+        }
+        let Some(host) = prepared.host.upgrade() else {
+            return Ok(false);
+        };
+        self.release_probe_transport_for(
+            adapter,
+            Some((&host, prepared.generation)),
+            prepared.transport.as_ref().and_then(Weak::upgrade),
+            deadline,
+        )
+    }
+
+    pub(crate) fn release_owned_probe_transport(
+        &self,
+        adapter: &str,
+        deadline: Instant,
+    ) -> Result<bool, ErrorInput> {
+        self.release_probe_transport_for(adapter, None, None, deadline)
+    }
+
+    fn release_probe_transport_for(
+        &self,
+        adapter: &str,
+        expected: Option<(&Arc<AcpHost>, u64)>,
+        server: Option<Arc<AcpServer>>,
+        deadline: Instant,
+    ) -> Result<bool, ErrorInput> {
+        let host = self
+            .runtime
+            .acp
+            .lock()
+            .map_err(|_| "ACP Host map lock poisoned")?
+            .get(adapter)
+            .cloned();
+        let Some(host) = host else {
+            return Ok(false);
+        };
+        let generation = match expected {
+            Some((expected_host, generation)) => {
+                if !Arc::ptr_eq(&host, expected_host)
+                    || self.runtime.preparation_generation(adapter)? != generation
+                {
+                    return Ok(false);
+                }
+                generation
+            }
+            None => self.runtime.preparation_generation(adapter)?,
+        };
+        let mut probe_owner = host.lock_probe_transport_generation()?;
+        if *probe_owner != Some(generation) {
+            return Ok(false);
+        }
+        let server = match server {
+            Some(server) => Some(server),
+            None => host
+                .servers
+                .lock()
+                .map_err(|_| "ACP server map lock poisoned")?
+                .get("")
+                .cloned(),
+        };
+        let Some(server) = server else {
+            *probe_owner = None;
+            return Ok(false);
+        };
+        let released = host.close_probe_transport(&server, deadline)?;
+        *probe_owner = None;
+        Ok(released)
+    }
+
+    pub(crate) fn ensure_business_transport(
+        &self,
+        adapter: &str,
+        prepared: &PreparedAgentConnection,
+    ) -> Result<PreparedAgentConnection, ErrorInput> {
+        if self.runtime.preparation_generation(adapter)? != prepared.generation {
+            return Err(stale_preparation());
+        }
+        let Some(host) = prepared.host.upgrade() else {
+            return Err(stale_preparation());
+        };
+        let current = self
+            .runtime
+            .acp
+            .lock()
+            .map_err(|_| "ACP Host map lock poisoned")?
+            .get(adapter)
+            .is_some_and(|value| Arc::ptr_eq(value, &host));
+        if !current {
+            return Err(stale_preparation());
+        }
+        let mut probe_owner = host.lock_probe_transport_generation()?;
+        let previous_owner = std::mem::replace(&mut *probe_owner, None);
+        if let Err(error) = host.acquire_session_server(
+            "",
+            &host.config.default_model,
+            agents::AgentPermissionMode::RequestApproval,
+        ) {
+            *probe_owner = previous_owner;
+            return Err(error);
+        }
+        drop(probe_owner);
+        Ok(PreparedAgentConnection {
+            host: prepared.host.clone(),
+            transport: None,
+            generation: prepared.generation,
+        })
+    }
+
+    #[cfg(any(test, feature = "definition-command-test-support"))]
+    pub(crate) fn prepare_at_generation(
+        &self,
+        adapter: &str,
+        generation: u64,
+        executable: &Path,
+        api_key: Option<&str>,
+        node: Option<&Path>,
+        agent_script: Option<&Path>,
+        mcp_host_script: Option<&Path>,
+        custom_agent: Option<&agents::CustomAgentDefinition>,
+    ) -> Result<PreparedAgentConnection, ErrorInput> {
+        self.prepare_at_generation_with_intent(
+            adapter,
+            generation,
+            executable,
+            api_key,
+            node,
+            agent_script,
+            mcp_host_script,
+            custom_agent,
+            PreparationIntent::Business,
+        )
+    }
+
+    pub(crate) fn prepare_at_generation_with_intent(
+        &self,
+        adapter: &str,
+        generation: u64,
+        executable: &Path,
+        api_key: Option<&str>,
+        node: Option<&Path>,
+        agent_script: Option<&Path>,
+        mcp_host_script: Option<&Path>,
+        custom_agent: Option<&agents::CustomAgentDefinition>,
+        intent: PreparationIntent,
+    ) -> Result<PreparedAgentConnection, ErrorInput> {
+        self.runtime.prepare_at_generation_with_intent(
+            adapter,
+            generation,
+            executable,
+            api_key,
+            node,
+            agent_script,
+            mcp_host_script,
+            custom_agent,
+            intent,
+        )
+    }
+}
+
+impl AcpHost {
+    pub(in crate::agent_runtime) fn lock_probe_transport_generation(
+        &self,
+    ) -> Result<std::sync::MutexGuard<'_, Option<u64>>, ErrorInput> {
+        self.probe_transport_generation
+            .lock()
+            .map_err(|_| "ACP probe transport owner lock poisoned".into())
+    }
+
+    #[cfg(test)]
+    fn set_probe_transport_generation(&self, generation: Option<u64>) -> Result<(), ErrorInput> {
+        *self
+            .probe_transport_generation
+            .lock()
+            .map_err(|_| "ACP probe transport owner lock poisoned")? = generation;
+        Ok(())
+    }
+
+    pub(in crate::agent_runtime) fn close_probe_transport(
+        &self,
+        server: &Arc<AcpServer>,
+        deadline: Instant,
+    ) -> Result<bool, ErrorInput> {
+        let current = self
+            .servers
+            .lock()
+            .map_err(|_| "ACP server map lock poisoned")?
+            .get("")
+            .is_some_and(|value| Arc::ptr_eq(value, server));
+        if !current {
+            return Ok(false);
+        }
+        let timeout = deadline.saturating_duration_since(Instant::now());
+        server
+            .process
+            .request_normal_close_with_timeout(timeout)
+            .map_err(|error| {
+                error.context(format!(
+                    "adapter {} probe transport instance {} PID {} did not release within the close deadline",
+                    self.config.adapter_id,
+                    server.process.instance_id,
+                    server.process.pid()
+                ))
+            })?;
+        let mut servers = self
+            .servers
+            .lock()
+            .map_err(|_| "ACP server map lock poisoned")?;
+        if servers
+            .get("")
+            .is_some_and(|value| Arc::ptr_eq(value, server))
+        {
+            servers.remove("");
+        }
+        drop(servers);
+        crate::runtime_log::host_diagnostics::record_observation(
+            "agentProbeTransport",
+            json!({
+                "operation": "agentProbeTransport", "phase": "released",
+                "adapter": self.config.adapter_id,
+                "instanceId": server.process.instance_id, "pid": server.process.pid(),
+            }),
+        );
+        Ok(true)
+    }
+}
+
+#[cfg(test)]
+mod tests;

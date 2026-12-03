@@ -1,0 +1,45 @@
+{
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "license": "Apache-2.0",
+  "name": "@sdable/preview-web",
+  "scripts": {
+    "build": "node ../../tooling/build/src/application-build-context.ts sequence pnpm run typecheck --then node scripts/build-preview-web.ts",
+    "package": "node ../../tooling/build/src/application-build-context.ts sequence pnpm run typecheck --then node scripts/package.ts",
+    "typecheck": "tsc -b tsconfig.node.json"
+  },
+  "dependencies": {
+    "@playwright/mcp": "0.0.80",
+    "playwright-core": "^1.62.1",
+    "@sdable/service-runtime": "workspace:*",
+    "@sdable/preview-contracts": "workspace:*",
+    "@sdable/node-operations": "workspace:*",
+    "@modelcontextprotocol/sdk": "1.30.0"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.0",
+    "esbuild": "^0.28.2",
+    "@sdable/build-tools": "workspace:*",
+    "vitest": "5.0.4"
+  },
+  "sdableDelivery": {
+    "id": "preview-web",
+    "nativeTargets": [
+      {
+        "kind": "swift",
+        "manifest": "native/Package.swift"
+      },
+      {
+        "kind": "cargo",
+        "manifest": "../../crates/sdable-core/Cargo.toml",
+        "target": "bundle-writer-lock"
+      }
+    ],
+    "resources": [
+      "../../LICENSE",
+      "../../TRADEMARK.md",
+      "../../THIRD_PARTY_NOTICES.md"
+    ]
+  }
+}

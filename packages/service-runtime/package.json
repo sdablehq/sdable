@@ -1,0 +1,24 @@
+{
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "license": "Apache-2.0",
+  "name": "@sdable/service-runtime",
+  "exports": {
+    "./*.mjs": "./src/*.mjs",
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "build": "tsc -b"
+  },
+  "dependencies": {
+    "ajv": "8.20.0",
+    "@sdable/node-operations": "workspace:*",
+    "@sdable/preview-contracts": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.0",
+    "typescript": "7.0.2",
+    "vitest": "5.0.4"
+  }
+}

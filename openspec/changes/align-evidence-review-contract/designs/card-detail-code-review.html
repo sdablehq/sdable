@@ -1,0 +1,233 @@
+<!-- Design proposal, 2026-10-12. Mock data only; no product implementation or acceptance evidence.
+Confirmed: place above Requirement tabs; mount on entering Running, including zero Requirements.
+Proposed: a compact text row with a subtle bottom separator, no surrounding box, leading icon or permanent explanation;
+results use Host codebase + applicability;
+activity uses Session/Turn; never infer a verdict from activity, R totals, Ready or timestamps.
+Reuse EvidenceReviewScope/useEvidenceReview/EvidenceReviewContent; preserve exact review identity.
+Current references: agent-activity-presentation shared review view; change-workspace-presentation
+compact detail organization. Implementation requires an aligned delta and scenario coverage.
+Verify later: Running with no record or R; active/ended reviewer without result; current approved
+with negative R; rejected; historical/unknown; saved result plus transport/read failure; change
+switch and late response; narrow/dark/keyboard; native App and real Agent remain separate.
+-->
+<style>
+#sd-code-review-preview { width:100%; }
+#sd-code-review-preview .sd-preview-label { margin:0 0 12px; color:light-dark(#626770,#abb0b8); font:12px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif; }
+#sd-code-review-preview .sd-preview-stage { padding:20px 12px 24px; }
+#sd-code-review-preview .sd-product {
+  --sd-surface:light-dark(#fff,#202126); --sd-soft:light-dark(#f5f6f8,#292b31);
+  --sd-text:light-dark(#26282e,#ededf0); --sd-muted:light-dark(#666b75,#afb3bd);
+  --sd-line:light-dark(#e2e4e8,#393c44); --sd-good:light-dark(#207649,#79cda0);
+  --sd-bad:light-dark(#b33d45,#f18e95); --sd-warn:light-dark(#986117,#e0b263);
+  --sd-active:light-dark(#4569ae,#9bb9f4); --sd-shadow:light-dark(#0000000c,#00000000);
+  --sd-caption:12px; --sd-body:14px; --sd-heading:18px;
+  position:relative; width:100%; max-width:704px; margin:0 auto; color:var(--sd-text);
+  font:400 var(--sd-body)/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+}
+#sd-code-review-preview .sd-product * { box-sizing:border-box; }
+#sd-code-review-preview .sd-product [hidden] { display:none !important; }
+#sd-code-review-preview .sd-product button { font:inherit; color:inherit; cursor:pointer; }
+#sd-code-review-preview .sd-product button:focus-visible { outline:2px solid var(--sd-active); outline-offset:3px; }
+#sd-code-review-preview .sd-product svg { width:16px; height:16px; flex-shrink:0; }
+#sd-code-review-preview .sd-stage { display:flex; align-items:center; margin:0 18px 20px; color:var(--sd-muted); font-size:var(--sd-caption); }
+#sd-code-review-preview .sd-step { display:flex; align-items:center; gap:7px; white-space:nowrap; }
+#sd-code-review-preview .sd-step::before { content:""; width:7px; height:7px; border:1px solid var(--sd-line); border-radius:50%; background:var(--sd-surface); }
+#sd-code-review-preview .sd-step.is-reached { color:var(--sd-text); }
+#sd-code-review-preview .sd-step.is-reached::before { background:var(--sd-text); border-color:var(--sd-text); }
+#sd-code-review-preview .sd-stage-line { height:1px; background:var(--sd-line); flex:1; margin:0 10px; }
+#sd-code-review-preview .sd-stage-line.is-reached { height:2px; background:var(--sd-text); }
+#sd-code-review-preview .sd-card { background:var(--sd-surface); border:1px solid var(--sd-line); border-radius:12px; box-shadow:0 3px 14px var(--sd-shadow); }
+#sd-code-review-preview .sd-tabs { display:flex; gap:24px; padding:0 24px; border-bottom:1px solid var(--sd-line); }
+#sd-code-review-preview .sd-tabs span { padding:15px 0 13px; color:var(--sd-muted); font-weight:500; white-space:nowrap; }
+#sd-code-review-preview .sd-tabs .is-selected { color:var(--sd-text); border-bottom:3px solid var(--sd-text); margin-bottom:-1px; }
+#sd-code-review-preview .sd-content { padding:14px 24px 24px; }
+#sd-code-review-preview .sd-focus { position:relative; display:flex; gap:12px; flex-wrap:wrap; align-items:center; padding:0 0 12px; min-height:48px; margin-bottom:16px; border-bottom:1px solid color-mix(in srgb,var(--sd-line) 70%,var(--sd-surface)); --sd-tone:var(--sd-muted); }
+#sd-code-review-preview .sd-focus-copy { display:flex; align-items:baseline; flex-wrap:wrap; gap:6px 12px; min-width:0; flex:1; }
+#sd-code-review-preview .sd-focus[data-tone="active"] { --sd-tone:var(--sd-active); }
+#sd-code-review-preview .sd-focus[data-tone="good"] { --sd-tone:var(--sd-good); }
+#sd-code-review-preview .sd-focus[data-tone="bad"] { --sd-tone:var(--sd-bad); }
+#sd-code-review-preview .sd-focus[data-tone="warn"] { --sd-tone:var(--sd-warn); }
+#sd-code-review-preview .sd-focus-label { color:var(--sd-muted); font-size:var(--sd-caption); white-space:nowrap; }
+#sd-code-review-preview .sd-conclusion-line { display:flex; gap:10px; align-items:baseline; flex-wrap:wrap; }
+#sd-code-review-preview .sd-conclusion { color:var(--sd-tone); font-weight:600; font-size:var(--sd-body); line-height:1.5; white-space:nowrap; }
+#sd-code-review-preview .sd-focus[data-tone="neutral"] .sd-conclusion { color:var(--sd-text); }
+#sd-code-review-preview .sd-context { color:var(--sd-muted); font-size:var(--sd-caption); overflow-wrap:anywhere; }
+#sd-code-review-preview .sd-action { display:inline-flex; align-items:center; border:0; padding:6px 0 6px 6px; background:transparent; white-space:nowrap; font-size:var(--sd-caption) !important; }
+#sd-code-review-preview .sd-action span { text-decoration:underline; text-underline-offset:4px; text-decoration-color:var(--sd-line); }
+#sd-code-review-preview .sd-read-note { display:flex; gap:6px; color:var(--sd-warn); font-size:var(--sd-caption); }
+#sd-code-review-preview .sd-read-note button { padding:0; border:0; background:transparent; text-decoration:underline; text-underline-offset:3px; }
+#sd-code-review-preview .sd-requirement-tabs { display:flex; flex-wrap:wrap; gap:8px 24px; margin-bottom:16px; }
+#sd-code-review-preview .sd-requirement-tabs button { display:flex; align-items:center; gap:6px; padding:0 0 9px; border:0; border-bottom:2px solid transparent; background:transparent; white-space:nowrap; }
+#sd-code-review-preview .sd-requirement-tabs button[aria-selected="true"] { border-bottom-color:var(--sd-text); }
+#sd-code-review-preview .sd-badge { display:inline-flex; gap:4px; align-items:center; padding:2px 6px; border-radius:4px; font-size:var(--sd-caption); color:var(--sd-muted); background:color-mix(in srgb,currentColor 9%,var(--sd-surface)); }
+#sd-code-review-preview .sd-badge[data-status="approved"] { color:var(--sd-good); }
+#sd-code-review-preview .sd-badge[data-status="notApproved"] { color:var(--sd-bad); }
+#sd-code-review-preview .sd-badge svg { width:13px; height:13px; }
+#sd-code-review-preview .sd-requirement { border:1px solid var(--sd-line); border-radius:9px; overflow:hidden; }
+#sd-code-review-preview .sd-requirement-head { display:flex; align-items:center; justify-content:space-between; background:var(--sd-soft); padding:9px 14px; color:var(--sd-muted); font-size:var(--sd-caption); }
+#sd-code-review-preview .sd-requirement details { padding:12px 14px; }
+#sd-code-review-preview .sd-requirement details+details { border-top:1px solid var(--sd-line); }
+#sd-code-review-preview .sd-requirement summary { cursor:pointer; font-weight:500; }
+#sd-code-review-preview .sd-requirement p { margin:10px 0 0; }
+#sd-code-review-preview .sd-evidence-copy,#sd-code-review-preview .sd-no-requirements { color:var(--sd-muted); font-size:var(--sd-caption); }
+#sd-code-review-preview .sd-review-popover { position:absolute; z-index:5; right:0; top:calc(100% + 8px); width:min(440px,100%); padding:18px; border:1px solid var(--sd-line); border-radius:10px; background:var(--sd-surface); box-shadow:0 12px 36px light-dark(#0000001f,#00000066); }
+#sd-code-review-preview .sd-review-popover header { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:14px; }
+#sd-code-review-preview .sd-review-popover h3 { font-size:var(--sd-body); font-weight:600; margin:0; }
+#sd-code-review-preview .sd-close { display:flex; align-items:center; justify-content:center; width:28px; height:28px; border:0; border-radius:5px; background:var(--sd-soft); }
+#sd-code-review-preview .sd-review-popover p { margin:8px 0; }
+#sd-code-review-preview .sd-review-meta { color:var(--sd-muted); font-size:var(--sd-caption); }
+#sd-code-review-preview .sd-review-code { color:var(--sd-tone); font-weight:500; }
+#sd-code-review-preview .sd-review-rs { display:flex; flex-wrap:wrap; gap:8px 18px; margin-top:14px; font-size:var(--sd-caption); }
+@media (max-width:540px) {
+  #sd-code-review-preview .sd-preview-stage { padding:18px 4px; }
+  #sd-code-review-preview .sd-tabs { padding:0 14px; gap:18px; }
+  #sd-code-review-preview .sd-content { padding:10px 14px 16px; }
+  #sd-code-review-preview .sd-focus { gap:8px; }
+  #sd-code-review-preview .sd-focus-copy { gap:4px 8px; }
+  #sd-code-review-preview .sd-stage { margin-inline:6px; }
+  #sd-code-review-preview .sd-stage-line { margin-inline:6px; }
+}
+@media (pointer:coarse) {
+  #sd-code-review-preview .sd-product button { min-height:44px; }
+  #sd-code-review-preview .sd-requirement summary { min-height:32px; }
+}
+</style>
+<div id="sd-code-review-preview">
+  <p class="sd-preview-label">设计预览 · 示例状态</p>
+  <div class="viz-dotted-background sd-preview-stage">
+    <div class="sd-product" aria-label="代码复核摘要设计">
+      <div class="sd-stage" aria-label="当前阶段 Running">
+        <span class="sd-step is-reached">Draft</span><span class="sd-stage-line is-reached"></span>
+        <span class="sd-step is-reached">Running</span><span class="sd-stage-line"></span>
+        <span class="sd-step">Ready</span><span class="sd-stage-line"></span><span class="sd-step">Done</span>
+      </div>
+      <section class="sd-card" aria-label="Change 详情">
+        <div class="sd-tabs" aria-label="详情导航"><span>定义</span><span class="is-selected" aria-current="page">需求与验收</span><span>运行</span><span>记录</span></div>
+        <div class="sd-content">
+          <section class="sd-focus" data-tone="neutral" aria-label="代码复核">
+            <div class="sd-focus-copy" role="status" aria-live="polite" aria-atomic="true">
+              <div class="sd-focus-label">代码复核</div>
+              <div class="sd-conclusion-line"><strong class="sd-conclusion">尚未复核</strong></div>
+              <div class="sd-context" hidden></div>
+            </div>
+            <button type="button" class="sd-action" aria-expanded="false" aria-controls="sd-code-review-popover" hidden><span>查看</span></button>
+            <div class="sd-read-note" hidden><span>读取失败</span><button type="button" class="sd-retry" aria-label="重新读取复核状态">重读</button></div>
+            <section id="sd-code-review-popover" class="sd-review-popover" role="dialog" aria-modal="false" aria-label="正式复核详情示例" hidden>
+              <header><h3>代码复核</h3><button type="button" class="sd-close" aria-label="关闭复核详情"><i data-lucide="x" aria-hidden="true"></i></button></header>
+              <p class="sd-review-code"></p><p class="sd-review-meta"></p><p class="sd-review-reason"></p><div class="sd-review-rs"></div>
+            </section>
+          </section>
+          <div class="sd-requirements">
+            <div class="sd-requirement-tabs" role="tablist" aria-label="需求切换">
+              <button type="button" id="sd-r1-tab" role="tab" aria-selected="true" aria-controls="sd-r-panel" data-requirement="r1">需求1 <small class="sd-badge" data-status="unverified"><i data-lucide="circle-dashed" aria-hidden="true"></i>未验证</small></button>
+              <button type="button" id="sd-r2-tab" role="tab" aria-selected="false" aria-controls="sd-r-panel" data-requirement="r2">需求2 <small class="sd-badge" data-status="unverified"><i data-lucide="circle-dashed" aria-hidden="true"></i>未验证</small></button>
+            </div>
+            <section id="sd-r-panel" role="tabpanel" aria-labelledby="sd-r1-tab" class="sd-requirement">
+              <header class="sd-requirement-head"><span class="sd-r-number">01</span><span class="sd-r-state">未验证</span></header>
+              <details open><summary>Content</summary><p class="sd-r-copy">进入 Running 后，详情中持续显示代码复核状态。</p></details>
+              <details open><summary>Evidence</summary><p class="sd-evidence-copy">尚无当前证明材料。</p></details>
+            </section>
+          </div>
+          <p class="sd-no-requirements" hidden>此 Change 没有独立 Requirement。</p>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+<script>
+(() => {
+  const root = document.getElementById('sd-code-review-preview');
+  const product = root.querySelector('.sd-product');
+  const scenes = {
+    running:{label:'刚进入 Running',title:'尚未复核',context:'独立复核完成后，结论将在这里更新。',tone:'neutral',icon:'circle-dashed',action:null,states:['unverified','unverified']},
+    working:{label:'正在复核',title:'正在复核',context:'尚无正式代码结论',tone:'active',icon:'loader-circle',action:'查看复核',states:['unverified','unverified'],reason:'本轮 reviewer 正在工作，尚未提交正式结果。'},
+    incomplete:{label:'复核结束但无结论',title:'尚无结论',context:'本轮复核已结束，未形成正式代码结论',tone:'neutral',icon:'circle-dashed',action:'查看复核',states:['unverified','unverified'],reason:'会话活动已结束，但没有已保存的 Codebase 结论。'},
+    approved:{label:'代码通过，需求仍有缺口',title:'代码通过',context:'适用于当前材料',tone:'good',icon:'circle-check',action:'查看结论',states:['approved','notApproved'],reason:'当前材料中的实现符合已确认范围，未发现需要拒绝的代码问题。需求2仍缺少原生交互观察，保留未通过结论。'},
+    rejected:{label:'代码未通过',title:'代码未通过',context:'适用于当前材料',tone:'bad',icon:'circle-x',action:'查看结论',states:['notApproved','unverified'],reason:'进入 Running 但尚无复核记录时，摘要区域未显示，需要修复这条路径。'},
+    historical:{label:'旧结果不再适用',title:'结论已过期',context:'上轮代码通过 · 不适用于当前材料',tone:'warn',icon:'history',action:'查看历史结论',states:['unverified','unverified'],reason:'上轮代码通过记录仍可阅读；当前材料已有变化，旧结论不代表当前代码通过。'},
+    unknown:{label:'结果适用性未知',title:'适用性待确认',context:'已有代码通过记录 · 当前适用性未知',tone:'neutral',icon:'circle-help',action:'查看已有结论',states:['unverified','unverified'],reason:'已保存的代码结论为通过，但本次读取没有确认它是否适用于当前材料。'},
+    failed:{label:'复核执行失败',title:'复核未完成',context:'本轮执行失败，尚无正式代码结论',tone:'warn',icon:'circle-alert',action:'查看原因',states:['unverified','unverified'],reason:'reviewer 的执行未能完成。这是执行失败，不是正式代码否定。'},
+    unreadable:{label:'复核状态读取失败',title:'暂时无法读取',context:'代码复核状态暂不可用',tone:'warn',icon:'circle-alert',action:'重新读取',states:['unverified','unverified']},
+    retained:{label:'读取失败，已有结果保留',title:'代码通过',context:'上次读取：适用于当前材料',tone:'good',icon:'circle-check',action:'查看已读结论',states:['approved','notApproved'],reason:'保留上次读到的正式代码通过与逐需求结论；本次读取失败，当前适用性尚未重新确认。',readError:true},
+    rereview:{label:'已有结论，新一轮复核中',title:'代码通过',context:'适用于当前材料 · 新一轮复核中',tone:'good',icon:'circle-check',action:'查看结论',states:['approved','notApproved'],reason:'这份已保存的通过结论仍适用于当前材料；新一轮 reviewer 的活动独立显示，不清空已有结论。'}
+  };
+  const statuses = {unverified:{text:'未验证',icon:'circle-dashed'},approved:{text:'已通过',icon:'circle-check'},notApproved:{text:'未通过',icon:'circle-x'}};
+  const state = {scene:'running',hasRequirements:true,requirement:'r1'};
+  const focus = root.querySelector('.sd-focus');
+  const action = root.querySelector('.sd-action');
+  const popover = root.querySelector('.sd-review-popover');
+  let renderKey = '';
+  function applySaved(snapshot) {
+    const model = snapshot?.modelContent;
+    const local = snapshot?.privateContent;
+    if (model && Object.hasOwn(scenes,model.scene)) state.scene = model.scene;
+    if (typeof model?.hasRequirements === 'boolean') state.hasRequirements = model.hasRequirements;
+    if (local?.requirement === 'r1' || local?.requirement === 'r2') state.requirement = local.requirement;
+  }
+  function save() {
+    window.openai?.setWidgetState?.({modelContent:{scene:state.scene,hasRequirements:state.hasRequirements},privateContent:{requirement:state.requirement}})?.catch(() => {});
+  }
+  function close(restoreFocus=false) {
+    popover.hidden=true; action.setAttribute('aria-expanded','false');
+    if (restoreFocus && !action.hidden) action.focus({preventScroll:true});
+  }
+  function render() {
+    if (!Object.hasOwn(scenes,state.scene)) state.scene='running';
+    const scene=scenes[state.scene];
+    const key=state.scene+String(state.hasRequirements);
+    if (renderKey!==key) close();
+    renderKey=key;
+    focus.dataset.tone=scene.tone;
+    root.querySelector('.sd-conclusion').textContent=scene.title;
+    const shortContext={historical:'上轮通过',unknown:'上轮通过',retained:'上次读取',rereview:'新一轮复核中'}[state.scene]||'';
+    root.querySelector('.sd-context').textContent=shortContext;
+    root.querySelector('.sd-context').hidden=!shortContext;
+    action.hidden=!scene.action;
+    action.querySelector('span').textContent=state.scene==='unreadable'?'重读':'查看';
+    action.setAttribute('aria-label',scene.action||'查看复核');
+    root.querySelector('.sd-read-note').hidden=!scene.readError;
+    root.querySelector('.sd-requirements').hidden=!state.hasRequirements;
+    root.querySelector('.sd-no-requirements').hidden=state.hasRequirements;
+    root.querySelectorAll('[data-requirement]').forEach((button,index) => {
+      const status=statuses[scene.states[index]];
+      button.setAttribute('aria-selected',String(button.dataset.requirement===state.requirement));
+      const badge=button.querySelector('.sd-badge'); badge.dataset.status=scene.states[index];
+      badge.innerHTML='<i data-lucide="'+status.icon+'" aria-hidden="true"></i>'+status.text;
+    });
+    const index=state.requirement==='r1'?0:1;
+    root.querySelector('#sd-r-panel').setAttribute('aria-labelledby','sd-'+state.requirement+'-tab');
+    root.querySelector('.sd-r-number').textContent=index===0?'01':'02';
+    root.querySelector('.sd-r-state').textContent=statuses[scene.states[index]].text;
+    root.querySelector('.sd-r-copy').textContent=index===0?'进入 Running 后，详情中持续显示代码复核状态。':'代码结论与需求验收结果分别展示。';
+    root.querySelector('.sd-evidence-copy').textContent=scene.states[index]==='approved'?'已记录当前材料的验证结果。':scene.states[index]==='notApproved'?'仍缺少原生窗口中的交互观察，保留证明缺口。':'尚无当前证明材料。';
+    root.querySelector('.sd-review-code').textContent=scene.title;
+    root.querySelector('.sd-review-meta').textContent=scene.context;
+    root.querySelector('.sd-review-reason').textContent=scene.reason||'尚无正式代码结论。';
+    root.querySelector('.sd-review-rs').textContent=state.hasRequirements?'需求1 · '+statuses[scene.states[0]].text+'　需求2 · '+statuses[scene.states[1]].text:'没有独立 Requirement';
+    globalThis.lucide?.createIcons({attrs:{width:16,height:16}});
+  }
+  action.addEventListener('click',() => {
+    if (state.scene==='unreadable') { state.scene='running'; render(); save(); return; }
+    const opening=popover.hidden; popover.hidden=!opening; action.setAttribute('aria-expanded',String(opening));
+    if (opening) popover.querySelector('.sd-close').focus({preventScroll:true});
+  });
+  root.querySelector('.sd-close').addEventListener('click',() => close(true));
+  root.querySelector('.sd-retry').addEventListener('click',() => {state.scene='approved';render();save();});
+  root.querySelectorAll('[data-requirement]').forEach(button => button.addEventListener('click',() => {state.requirement=button.dataset.requirement;render();save();}));
+  root.addEventListener('keydown',event => {
+    if (event.key==='Escape' && !popover.hidden) {event.preventDefault();close(true);}
+    if (event.target.matches('[data-requirement]') && ['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) {
+      event.preventDefault(); state.requirement=event.key==='Home'?'r1':event.key==='End'?'r2':state.requirement==='r1'?'r2':'r1';
+      render();root.querySelector('[data-requirement="'+state.requirement+'"]').focus();save();
+    }
+  });
+  document.addEventListener('click',event => {if (!popover.hidden && !popover.contains(event.target) && !action.contains(event.target)) close();});
+  applySaved(window.openai?.widgetState); render();
+  window.addEventListener('openai:set_globals',event => {if(event.detail?.globals?.widgetState){applySaved(event.detail.globals.widgetState);render();}});
+  if (globalThis.Tweak) {
+    const tweak=new Tweak({container:product,onChange:() => {render();save();}});
+    tweak.addSelect(state,'scene',{label:'展示状态',options:Object.entries(scenes).map(([value,scene]) => ({label:scene.label,value}))});
+    tweak.addToggle(state,'hasRequirements',{label:'显示需求'});
+  }
+})();
+</script>

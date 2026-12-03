@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "authority": "engineering-only",
+  "zones": {
+    "regression": {
+      "description": "Existing assertion preservation; product meaning comes only from OpenSpec."
+    },
+    "cross-module": {
+      "description": "Formal boundary collaboration and observable failure propagation."
+    },
+    "upgrade-availability": {
+      "description": "Frozen-copy compatibility, startup availability and interruption rehearsal."
+    },
+    "failure-recovery": {
+      "description": "Timeout, cancellation, partial writes, restart and cleanup integrity."
+    },
+    "execution-integrity": {
+      "description": "Catalog, frozen material, result completeness, resource accounting and directory boundaries."
+    }
+  }
+}

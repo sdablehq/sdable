@@ -1,0 +1,10 @@
+name: Agent 协作
+owns: 管理连接、Session、Turn 与父子会话，按执行身份准入工具并结算所属请求和 Turn。
+boundary: 向消费者提供请求交付、执行状态与已结算的 Turn 结果。工具触发的业务提交和恢复归接收命令的领域。
+outgoing:
+  - to: service-runtime
+    contract: 预览工具仅操作当前 Attempt 获准访问的目标。
+  - to: user-interface
+    contract: 对话和活动视图读取 Session 发布的 Turn 进度与结果。
+  - to: change-lifecycle
+    contract: 工具按原调用和轮次提交命令并返回 Change 的真实回执；关闭时交付原 Session 身份、已确认的批次结果及未确认范围。

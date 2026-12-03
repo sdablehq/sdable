@@ -1,0 +1,12 @@
+## Tasks
+- [x] Inspect Current, active deltas, authority boundaries and existing native verification paths.
+- [x] Add this Proposed delta and Scenario coverage before implementation.
+- [x] Reproduce and repair supported native action forwarding, including existing Human `present`, at the Service Bundle entry; verify production entry and worker paths.
+- [x] Extend Host NativeSessions with supervised helper ownership, authoritative Change name, confirmed window identity and stale-result fencing.
+- [x] Implement external native icon, two-row popover and actual-window visibility/geometry tracking without modifying target projects or title bars.
+- [x] Verify disconnect, Turn end, revoke, driver/channel failure, dialog closure/re-observation, process identity loss, helper failure and reconnect through affected Host and Bundle tests.
+- [x] Run strict OpenSpec, Proposed Scenario coverage, Current catalog and affected implementation checks.
+- [x] Verify the build-only runtime compatibility-manifest path projection against a repository-shaped lock and actual Tauri staging; preserve frozen steps, checksums and runtime data.
+- [ ] Observe isolated native windows for geometry, actual icon/popover, minimization, occlusion, visibility recovery and independent connections.
+- [ ] Verify a real Agent through production PreviewSession connect, observe/wait, input and disconnect with native projection evidence.
+- [x] Review the task-only staged diff and create one engineering closeout commit; do not infer Current promotion, publication or Human Accept.

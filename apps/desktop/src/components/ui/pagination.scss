@@ -1,0 +1,24 @@
+@use "../../styles/mixins";
+
+.pagination { font-size: var(--font-size-caption); color: var(--color-text-muted); }
+.pagination .rc-pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 5px; padding: 0; margin: 0; list-style: none; }
+.pagination .rc-pagination li { list-style: none; }
+.pagination .rc-pagination-item, .pagination .rc-pagination-prev, .pagination .rc-pagination-next, .pagination .rc-pagination-jump-prev, .pagination .rc-pagination-jump-next { min-width: 28px; height: 28px; display: grid; place-items: center; border-radius: var(--radius-badge); cursor: pointer; }
+.pagination .rc-pagination-item a { padding: 5px var(--space-2); }
+.pagination .rc-pagination-item-active { background: var(--color-surface-muted); color: var(--color-text); box-shadow: inset 0 0 0 1px var(--color-border); }
+.pagination .rc-pagination-disabled { opacity: .4; cursor: default; }
+.pagination .rc-pagination-item-link { color: inherit; background: transparent; border: 0; cursor: inherit; }
+.pagination .rc-pagination-prev .rc-pagination-item-link::after { content: '‹'; }
+.pagination .rc-pagination-next .rc-pagination-item-link::after { content: '›'; }
+.pagination .rc-pagination-jump-prev::after, .pagination .rc-pagination-jump-next::after { content: '…'; }
+.pagination .rc-pagination-total-text { margin-right: auto; }
+.pagination .rc-pagination-options { display: flex; align-items: center; gap: 10px; }
+.pagination .rc-pagination-options-quick-jumper input { width: 42px; margin: 0 5px; }
+.pagination input, .pagination__size { min-height: 28px; border: 1px solid var(--color-border); border-radius: var(--radius-badge); background: var(--color-surface); color: var(--color-text); font: inherit; }
+.pagination input { outline: none; box-shadow: none; }
+.pagination__size { display: flex; gap: 5px; align-items: center; padding: 3px 7px; }
+.pagination__positioner { z-index: 40; }
+.pagination__options { @include mixins.overlay-surface; padding: var(--space-1); color: var(--color-text); font-size: var(--font-size-caption); }
+.pagination__option { padding: 6px 18px; border-radius: var(--radius-badge); cursor: pointer; }
+.pagination__option[data-highlighted] { background: var(--color-surface-muted); }
+.pagination :focus-visible:not(input, textarea, select) { outline: 2px solid var(--color-text-muted); outline-offset: 2px; }

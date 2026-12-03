@@ -1,0 +1,3249 @@
+{
+  "schemaVersion": 1,
+  "tiltVersion": "0.37.7",
+  "platform": "darwin-arm64",
+  "binarySha256": "2fd7dc09fe33a9ca006c6d69e5c75164367c451dca29a0c7cc426d63660e007b",
+  "sourceRevision": "2b3a4064c6ba84e86c93258c085b498e5364a44b",
+  "sourceArchiveUrl": "https://codeload.github.com/tilt-dev/tilt/tar.gz/2b3a4064c6ba84e86c93258c085b498e5364a44b",
+  "sourceArchiveSha256": "c1cdc16eaad660da4767502b6977893284653e5874132e93a9a36d6646eadac3",
+  "buildInfoSha256": "1b470cf2737759cdbd43e9de1c5344bb75e5d757d71de4a34f34c60f2a611d80",
+  "vendorModulesSha256": "c2023dd0b9a7a0726a7fc577b577a99e5be8068e303316d4d30154cd705a2015",
+  "packages": [
+    {
+      "path": "cel.dev/expr",
+      "version": "v0.25.1",
+      "texts": [
+        {
+          "file": "texts/cfc7749b96f63bd3.txt",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/cel.dev/expr/LICENSE",
+          "originalPath": "vendor/cel.dev/expr/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/MakeNowJust/heredoc",
+      "version": "v1.0.0",
+      "texts": [
+        {
+          "file": "texts/3cf06d7751ecd37a.txt",
+          "sha256": "3cf06d7751ecd37a2822b9fa6ca09510436c0abbfdf3c6261f59c0f0a7f92fe3",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/MakeNowJust/heredoc/LICENSE",
+          "originalPath": "vendor/github.com/MakeNowJust/heredoc/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/NYTimes/gziphandler",
+      "version": "v1.1.1",
+      "texts": [
+        {
+          "file": "texts/2252a5b1e2b1d366.txt",
+          "sha256": "2252a5b1e2b1d3663b53ea77051b8ed065cb9270a3d1174d5d6ead8a2de051b6",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/NYTimes/gziphandler/LICENSE",
+          "originalPath": "vendor/github.com/NYTimes/gziphandler/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/adrg/xdg",
+      "version": "v0.4.0",
+      "texts": [
+        {
+          "file": "texts/fb119fabde05e05b.txt",
+          "sha256": "fb119fabde05e05b70b07f445b3f41863b22326c0ebb5b7bee9f0309112d3640",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/adrg/xdg/LICENSE",
+          "originalPath": "vendor/github.com/adrg/xdg/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/agext/levenshtein",
+      "version": "v1.2.3",
+      "texts": [
+        {
+          "file": "texts/c71d239df91726fc.txt",
+          "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/agext/levenshtein/LICENSE",
+          "originalPath": "vendor/github.com/agext/levenshtein/LICENSE"
+        },
+        {
+          "file": "texts/5f8cebc9aab3ce69.txt",
+          "sha256": "5f8cebc9aab3ce69ade921efb14caec472c34f22566e015df9512111dcacae06",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/agext/levenshtein/NOTICE",
+          "originalPath": "vendor/github.com/agext/levenshtein/NOTICE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/akutz/memconn",
+      "version": "v0.1.0",
+      "texts": [
+        {
+          "file": "texts/db1ed8cccea0d0fb.txt",
+          "sha256": "db1ed8cccea0d0fb5d92b7c59d9aa78a5bbcd047972519c6a21a4416937f2ebf",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/akutz/memconn/LICENSE",
+          "originalPath": "vendor/github.com/akutz/memconn/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/alessio/shellescape",
+      "version": "v1.4.1",
+      "texts": [
+        {
+          "file": "texts/01a4609ac3c7ac0a.txt",
+          "sha256": "01a4609ac3c7ac0a26d65a967c26c0deb146aa01bdcc8531048a70be52695556",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/alessio/shellescape/LICENSE",
+          "originalPath": "vendor/github.com/alessio/shellescape/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/antlr4-go/antlr/v4",
+      "version": "v4.13.1",
+      "texts": [
+        {
+          "file": "texts/683fcd416d83b647.txt",
+          "sha256": "683fcd416d83b64781e229a3c2a598462fbf55c5c9fea54be244766b22c033cf",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/antlr4-go/antlr/v4/LICENSE",
+          "originalPath": "vendor/github.com/antlr4-go/antlr/v4/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/beorn7/perks",
+      "version": "v1.0.1",
+      "texts": [
+        {
+          "file": "texts/0db7c9ebb3717e52.txt",
+          "sha256": "0db7c9ebb3717e526f34f87dd1ee8bc77d36846e29cb0cec9246f7138fbe962b",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/beorn7/perks/LICENSE",
+          "originalPath": "vendor/github.com/beorn7/perks/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/blang/semver",
+      "version": "v3.5.1+incompatible",
+      "texts": [
+        {
+          "file": "texts/895d625d7bae6d50.txt",
+          "sha256": "895d625d7bae6d50064367de0c9f283fbd4565da9cdeb103620fe357d80d52a1",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/blang/semver/LICENSE",
+          "originalPath": "vendor/github.com/blang/semver/LICENSE"
+        },
+        {
+          "file": "texts/895d625d7bae6d50.txt",
+          "sha256": "895d625d7bae6d50064367de0c9f283fbd4565da9cdeb103620fe357d80d52a1",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/blang/semver/v4/LICENSE",
+          "originalPath": "vendor/github.com/blang/semver/v4/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/blang/semver/v4",
+      "version": "v4.0.0",
+      "texts": [
+        {
+          "file": "texts/895d625d7bae6d50.txt",
+          "sha256": "895d625d7bae6d50064367de0c9f283fbd4565da9cdeb103620fe357d80d52a1",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/blang/semver/v4/LICENSE",
+          "originalPath": "vendor/github.com/blang/semver/v4/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/cenkalti/backoff/v5",
+      "version": "v5.0.3",
+      "texts": [
+        {
+          "file": "texts/5c0476add4c38b55.txt",
+          "sha256": "5c0476add4c38b55d0ed5ac11b85e00c38f26e1caee20dfe3ab58190103d1fbc",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/cenkalti/backoff/v5/LICENSE",
+          "originalPath": "vendor/github.com/cenkalti/backoff/v5/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/cespare/xxhash/v2",
+      "version": "v2.3.0",
+      "texts": [
+        {
+          "file": "texts/f566a9f97bacdaf0.txt",
+          "sha256": "f566a9f97bacdaf00d9f21dd991e81dc11201c4e016c86b470799429a1c9a79c",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/cespare/xxhash/v2/LICENSE.txt",
+          "originalPath": "vendor/github.com/cespare/xxhash/v2/LICENSE.txt"
+        }
+      ]
+    },
+    {
+      "path": "github.com/chai2010/gettext-go",
+      "version": "v1.0.2",
+      "texts": [
+        {
+          "file": "texts/b989f3bb73d2e033.txt",
+          "sha256": "b989f3bb73d2e033aa1bf21c5d95818009719e770a506421112e2836fa9e1a14",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/chai2010/gettext-go/LICENSE",
+          "originalPath": "vendor/github.com/chai2010/gettext-go/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/compose-spec/compose-go/v2",
+      "version": "v2.10.1",
+      "texts": [
+        {
+          "file": "texts/0cf8ecf3c6408cd2.txt",
+          "sha256": "0cf8ecf3c6408cd2728532ce55ac3b5daca4f645d3458e3cc0bfb26dbccd2888",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/compose-spec/compose-go/v2/LICENSE",
+          "originalPath": "vendor/github.com/compose-spec/compose-go/v2/LICENSE"
+        },
+        {
+          "file": "texts/b81015606d10bb86.txt",
+          "sha256": "b81015606d10bb8640c2f5bf6d71ecbbad62bb8182a760bf7ef5ae36c52f2d86",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/compose-spec/compose-go/v2/NOTICE",
+          "originalPath": "vendor/github.com/compose-spec/compose-go/v2/NOTICE"
+        },
+        {
+          "file": "texts/9950f69a2f8fe27d.txt",
+          "sha256": "9950f69a2f8fe27dd493c365fe0ff6173edd961dfb76d646a5fa280a40b9395e",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/compose-spec/compose-go/v2/dotenv/LICENSE",
+          "originalPath": "vendor/github.com/compose-spec/compose-go/v2/dotenv/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/containerd/console",
+      "version": "v1.0.5",
+      "texts": [
+        {
+          "file": "texts/4bbe3b885e8cd190.txt",
+          "sha256": "4bbe3b885e8cd1907ab4cf9a41e862e74e24b5422297a4f2fe524e6a30ada2b4",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/containerd/console/LICENSE",
+          "originalPath": "vendor/github.com/containerd/console/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/containerd/containerd/api",
+      "version": "v1.10.0",
+      "texts": [
+        {
+          "file": "texts/4bbe3b885e8cd190.txt",
+          "sha256": "4bbe3b885e8cd1907ab4cf9a41e862e74e24b5422297a4f2fe524e6a30ada2b4",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/containerd/containerd/api/LICENSE",
+          "originalPath": "vendor/github.com/containerd/containerd/api/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/containerd/containerd/v2",
+      "version": "v2.2.1",
+      "texts": [
+        {
+          "file": "texts/4bbe3b885e8cd190.txt",
+          "sha256": "4bbe3b885e8cd1907ab4cf9a41e862e74e24b5422297a4f2fe524e6a30ada2b4",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/containerd/containerd/v2/LICENSE",
+          "originalPath": "vendor/github.com/containerd/containerd/v2/LICENSE"
+        },
+        {
+          "file": "texts/03f0b4bcaecfdb49.txt",
+          "sha256": "03f0b4bcaecfdb491ef5a7d320e2c2adf886c732d34e3fff87d52dbaec64d8c3",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/containerd/containerd/v2/NOTICE",
+          "originalPath": "vendor/github.com/containerd/containerd/v2/NOTICE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/containerd/continuity",
+      "version": "v0.4.5",
+      "texts": [
+        {
+          "file": "texts/4bbe3b885e8cd190.txt",
+          "sha256": "4bbe3b885e8cd1907ab4cf9a41e862e74e24b5422297a4f2fe524e6a30ada2b4",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/containerd/continuity/LICENSE",
+          "originalPath": "vendor/github.com/containerd/continuity/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/containerd/errdefs",
+      "version": "v1.0.0",
+      "texts": [
+        {
+          "file": "texts/4bbe3b885e8cd190.txt",
+          "sha256": "4bbe3b885e8cd1907ab4cf9a41e862e74e24b5422297a4f2fe524e6a30ada2b4",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/containerd/errdefs/LICENSE",
+          "originalPath": "vendor/github.com/containerd/errdefs/LICENSE"
+        },
+        {
+          "file": "texts/4bbe3b885e8cd190.txt",
+          "sha256": "4bbe3b885e8cd1907ab4cf9a41e862e74e24b5422297a4f2fe524e6a30ada2b4",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/containerd/errdefs/pkg/LICENSE",
+          "originalPath": "vendor/github.com/containerd/errdefs/pkg/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/containerd/errdefs/pkg",
+      "version": "v0.3.0",
+      "texts": [
+        {
+          "file": "texts/4bbe3b885e8cd190.txt",
+          "sha256": "4bbe3b885e8cd1907ab4cf9a41e862e74e24b5422297a4f2fe524e6a30ada2b4",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/containerd/errdefs/pkg/LICENSE",
+          "originalPath": "vendor/github.com/containerd/errdefs/pkg/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/containerd/log",
+      "version": "v0.1.0",
+      "texts": [
+        {
+          "file": "texts/4bbe3b885e8cd190.txt",
+          "sha256": "4bbe3b885e8cd1907ab4cf9a41e862e74e24b5422297a4f2fe524e6a30ada2b4",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/containerd/log/LICENSE",
+          "originalPath": "vendor/github.com/containerd/log/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/containerd/platforms",
+      "version": "v1.0.0-rc.2",
+      "texts": [
+        {
+          "file": "texts/4bbe3b885e8cd190.txt",
+          "sha256": "4bbe3b885e8cd1907ab4cf9a41e862e74e24b5422297a4f2fe524e6a30ada2b4",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/containerd/platforms/LICENSE",
+          "originalPath": "vendor/github.com/containerd/platforms/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/containerd/ttrpc",
+      "version": "v1.2.7",
+      "texts": [
+        {
+          "file": "texts/c71d239df91726fc.txt",
+          "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/containerd/ttrpc/LICENSE",
+          "originalPath": "vendor/github.com/containerd/ttrpc/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/containerd/typeurl/v2",
+      "version": "v2.2.3",
+      "texts": [
+        {
+          "file": "texts/4bbe3b885e8cd190.txt",
+          "sha256": "4bbe3b885e8cd1907ab4cf9a41e862e74e24b5422297a4f2fe524e6a30ada2b4",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/containerd/typeurl/v2/LICENSE",
+          "originalPath": "vendor/github.com/containerd/typeurl/v2/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/coreos/go-semver",
+      "version": "v0.3.1",
+      "texts": [
+        {
+          "file": "texts/cfc7749b96f63bd3.txt",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/coreos/go-semver/LICENSE",
+          "originalPath": "vendor/github.com/coreos/go-semver/LICENSE"
+        },
+        {
+          "file": "texts/572b159624f1898b.txt",
+          "sha256": "572b159624f1898b40e9f09c9e4cfb65a595044960982aa95126bc28f7d1e6c0",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/coreos/go-semver/NOTICE",
+          "originalPath": "vendor/github.com/coreos/go-semver/NOTICE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/coreos/go-systemd/v22",
+      "version": "v22.7.0",
+      "texts": [
+        {
+          "file": "texts/73ba74dfaa520b49.txt",
+          "sha256": "73ba74dfaa520b49a401b5d21459a8523a146f3b7518a833eea5efa85130bf68",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/coreos/go-systemd/v22/LICENSE",
+          "originalPath": "vendor/github.com/coreos/go-systemd/v22/LICENSE"
+        },
+        {
+          "file": "texts/572b159624f1898b.txt",
+          "sha256": "572b159624f1898b40e9f09c9e4cfb65a595044960982aa95126bc28f7d1e6c0",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/coreos/go-systemd/v22/NOTICE",
+          "originalPath": "vendor/github.com/coreos/go-systemd/v22/NOTICE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/cpuguy83/go-md2man/v2",
+      "version": "v2.0.7",
+      "texts": [
+        {
+          "file": "texts/a55959c4e3e8917b.txt",
+          "sha256": "a55959c4e3e8917bfa857359bb641115336276a6cc97408fd8197e079fb18470",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/cpuguy83/go-md2man/v2/LICENSE.md",
+          "originalPath": "vendor/github.com/cpuguy83/go-md2man/v2/LICENSE.md"
+        }
+      ]
+    },
+    {
+      "path": "github.com/davecgh/go-spew",
+      "version": "v1.1.2-0.20180830191138-d8f796af33cc",
+      "texts": [
+        {
+          "file": "texts/1b93a317849ee09d.txt",
+          "sha256": "1b93a317849ee09d3d7e4f1d20c2b78ddb230b4becb12d7c224c927b9d470251",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/davecgh/go-spew/LICENSE",
+          "originalPath": "vendor/github.com/davecgh/go-spew/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/denisbrodbeck/machineid",
+      "version": "v1.0.0",
+      "texts": [
+        {
+          "file": "texts/1b50363181266181.txt",
+          "sha256": "1b5036318126618111b864b7707db0bd80cbb6be4fb43b846b4454edf7d0e939",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/denisbrodbeck/machineid/LICENSE.md",
+          "originalPath": "vendor/github.com/denisbrodbeck/machineid/LICENSE.md"
+        }
+      ]
+    },
+    {
+      "path": "github.com/distribution/reference",
+      "version": "v0.6.0",
+      "texts": [
+        {
+          "file": "texts/cb5e8e7e5f4a3988.txt",
+          "sha256": "cb5e8e7e5f4a3988e1063c142c60dc2df75605f4c46515e776e3aca6df976e14",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/distribution/reference/LICENSE",
+          "originalPath": "vendor/github.com/distribution/reference/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/docker/buildx",
+      "version": "v0.32.1",
+      "texts": [
+        {
+          "file": "texts/cfc7749b96f63bd3.txt",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/docker/buildx/LICENSE",
+          "originalPath": "vendor/github.com/docker/buildx/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/docker/cli",
+      "version": "v29.3.0+incompatible",
+      "texts": [
+        {
+          "file": "texts/2d81ea060825006f.txt",
+          "sha256": "2d81ea060825006fc8f3fe28aa5dc0ffeb80faf325b612c955229157b8c10dc0",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/docker/cli/LICENSE",
+          "originalPath": "vendor/github.com/docker/cli/LICENSE"
+        },
+        {
+          "file": "texts/a8c869fbda819afb.txt",
+          "sha256": "a8c869fbda819afb8d80e0ac19bac52e766bc6c19cb38cf94f52d64c4be2aab6",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/docker/cli/NOTICE",
+          "originalPath": "vendor/github.com/docker/cli/NOTICE"
+        },
+        {
+          "file": "texts/ce63850f77649f00.txt",
+          "sha256": "ce63850f77649f00d1394045e2794ffb09a5596beabac51c9548edd958845d7c",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/docker/cli/cli/connhelper/internal/syntax/LICENSE",
+          "originalPath": "vendor/github.com/docker/cli/cli/connhelper/internal/syntax/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/docker/docker-credential-helpers",
+      "version": "v0.9.5",
+      "texts": [
+        {
+          "file": "texts/a6c2a5fdf40879f6.txt",
+          "sha256": "a6c2a5fdf40879f644bdb0da9042f245e7e263237d623264aafcf2470610ad8c",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/docker/docker-credential-helpers/LICENSE",
+          "originalPath": "vendor/github.com/docker/docker-credential-helpers/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/docker/go-connections",
+      "version": "v0.6.0",
+      "texts": [
+        {
+          "file": "texts/ba3065d2f4b11bb4.txt",
+          "sha256": "ba3065d2f4b11bb42a0f7b708b021d1c28fa45d097b3eab3e7db9ab4745040d1",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/docker/go-connections/LICENSE",
+          "originalPath": "vendor/github.com/docker/go-connections/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/docker/go-units",
+      "version": "v0.5.0",
+      "texts": [
+        {
+          "file": "texts/ba3065d2f4b11bb4.txt",
+          "sha256": "ba3065d2f4b11bb42a0f7b708b021d1c28fa45d097b3eab3e7db9ab4745040d1",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/docker/go-units/LICENSE",
+          "originalPath": "vendor/github.com/docker/go-units/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/emicklei/go-restful/v3",
+      "version": "v3.13.0",
+      "replacement": {
+        "path": "github.com/emicklei/go-restful/v3",
+        "version": "v3.9.0"
+      },
+      "texts": [
+        {
+          "file": "texts/bf4c2b4f64abc0b7.txt",
+          "sha256": "bf4c2b4f64abc0b760f62c766f0dd5e735a8f1335d5cf2f83db5db65e01399ab",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/emicklei/go-restful/v3/LICENSE",
+          "originalPath": "vendor/github.com/emicklei/go-restful/v3/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/evanphx/json-patch",
+      "version": "v5.9.11+incompatible",
+      "texts": [
+        {
+          "file": "texts/9cb8ce7ebecf456a.txt",
+          "sha256": "9cb8ce7ebecf456a156e04c999c32b2eeafb3f7d7e05b9435ac8829d6e0bf734",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/evanphx/json-patch/LICENSE",
+          "originalPath": "vendor/github.com/evanphx/json-patch/LICENSE"
+        },
+        {
+          "file": "texts/9cb8ce7ebecf456a.txt",
+          "sha256": "9cb8ce7ebecf456a156e04c999c32b2eeafb3f7d7e05b9435ac8829d6e0bf734",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/evanphx/json-patch/v5/LICENSE",
+          "originalPath": "vendor/github.com/evanphx/json-patch/v5/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/evanphx/json-patch/v5",
+      "version": "v5.9.11",
+      "texts": [
+        {
+          "file": "texts/9cb8ce7ebecf456a.txt",
+          "sha256": "9cb8ce7ebecf456a156e04c999c32b2eeafb3f7d7e05b9435ac8829d6e0bf734",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/evanphx/json-patch/v5/LICENSE",
+          "originalPath": "vendor/github.com/evanphx/json-patch/v5/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/exponent-io/jsonpath",
+      "version": "v0.0.0-20210407135951-1de76d718b3f",
+      "texts": [
+        {
+          "file": "texts/2a2fc20c2cad52ae.txt",
+          "sha256": "2a2fc20c2cad52ae37954a7e8b552e04089b53fb8354f740b7ff183efb02278e",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/exponent-io/jsonpath/LICENSE",
+          "originalPath": "vendor/github.com/exponent-io/jsonpath/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/fatih/camelcase",
+      "version": "v1.0.0",
+      "texts": [
+        {
+          "file": "texts/b2ffbe485b8e503f.txt",
+          "sha256": "b2ffbe485b8e503f07853fbdfa79a51b0d2902f9d44e18d913666b6ddde83b57",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/fatih/camelcase/LICENSE.md",
+          "originalPath": "vendor/github.com/fatih/camelcase/LICENSE.md"
+        }
+      ]
+    },
+    {
+      "path": "github.com/fatih/color",
+      "version": "v1.13.0",
+      "texts": [
+        {
+          "file": "texts/de95ed802d2f90e3.txt",
+          "sha256": "de95ed802d2f90e3c72cb3c9a927cca5f2aec234a3ef1250232db0f8178b2d93",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/fatih/color/LICENSE.md",
+          "originalPath": "vendor/github.com/fatih/color/LICENSE.md"
+        }
+      ]
+    },
+    {
+      "path": "github.com/felixge/httpsnoop",
+      "version": "v1.0.4",
+      "texts": [
+        {
+          "file": "texts/8108e14b5cb2b6bc.txt",
+          "sha256": "8108e14b5cb2b6bcd51583d3849ef0c2b5c4de61758256c20308bc70d1775dbb",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/felixge/httpsnoop/LICENSE.txt",
+          "originalPath": "vendor/github.com/felixge/httpsnoop/LICENSE.txt"
+        }
+      ]
+    },
+    {
+      "path": "github.com/fsnotify/fsevents",
+      "version": "v0.2.0",
+      "texts": [
+        {
+          "file": "texts/dd22e3f1d5d6c418.txt",
+          "sha256": "dd22e3f1d5d6c418ca70c94da95ca5312e6344ff9fe194877ae6d2c8b1dd2f57",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/fsnotify/fsevents/LICENSE",
+          "originalPath": "vendor/github.com/fsnotify/fsevents/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/fsnotify/fsnotify",
+      "version": "v1.10.0",
+      "texts": [
+        {
+          "file": "texts/2dfbe6d2b5eb18b5.txt",
+          "sha256": "2dfbe6d2b5eb18b55148f3805d88648a09e0d17e38428123259afb08c8996e37",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/fsnotify/fsnotify/LICENSE",
+          "originalPath": "vendor/github.com/fsnotify/fsnotify/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/fvbommel/sortorder",
+      "version": "v1.1.0",
+      "texts": [
+        {
+          "file": "texts/6818272dbe7bfdc4.txt",
+          "sha256": "6818272dbe7bfdc4b8ff59aa6b52c191b42a40fca26340a722e1f207bd4c8355",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/fvbommel/sortorder/LICENSE",
+          "originalPath": "vendor/github.com/fvbommel/sortorder/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/fxamacker/cbor/v2",
+      "version": "v2.9.1",
+      "texts": [
+        {
+          "file": "texts/78cad457d5ea7318.txt",
+          "sha256": "78cad457d5ea7318230f3d969d4cdf29cef45524a1fc8ca3a97646da1ad7a841",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/fxamacker/cbor/v2/LICENSE",
+          "originalPath": "vendor/github.com/fxamacker/cbor/v2/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/gdamore/encoding",
+      "version": "v1.0.0",
+      "texts": [
+        {
+          "file": "texts/cfc7749b96f63bd3.txt",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/gdamore/encoding/LICENSE",
+          "originalPath": "vendor/github.com/gdamore/encoding/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/gdamore/tcell",
+      "version": "v1.1.3",
+      "texts": [
+        {
+          "file": "texts/cfc7749b96f63bd3.txt",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/gdamore/tcell/LICENSE",
+          "originalPath": "vendor/github.com/gdamore/tcell/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/go-errors/errors",
+      "version": "v1.4.2",
+      "texts": [
+        {
+          "file": "texts/4c1b2259f160d975.txt",
+          "sha256": "4c1b2259f160d975ec6594b602be5db4e6c0c06afe312ca3cd7cff91b75c7c26",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/go-errors/errors/LICENSE.MIT",
+          "originalPath": "vendor/github.com/go-errors/errors/LICENSE.MIT"
+        }
+      ]
+    },
+    {
+      "path": "github.com/go-logr/logr",
+      "version": "v1.4.3",
+      "texts": [
+        {
+          "file": "texts/b40930bbcf80744c.txt",
+          "sha256": "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/go-logr/logr/LICENSE",
+          "originalPath": "vendor/github.com/go-logr/logr/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/go-logr/stdr",
+      "version": "v1.2.2",
+      "texts": [
+        {
+          "file": "texts/c71d239df91726fc.txt",
+          "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/go-logr/stdr/LICENSE",
+          "originalPath": "vendor/github.com/go-logr/stdr/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/go-openapi/jsonpointer",
+      "version": "v0.23.1",
+      "texts": [
+        {
+          "file": "texts/c71d239df91726fc.txt",
+          "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/go-openapi/jsonpointer/LICENSE",
+          "originalPath": "vendor/github.com/go-openapi/jsonpointer/LICENSE"
+        },
+        {
+          "file": "texts/05b8a1ce6ce54812.txt",
+          "sha256": "05b8a1ce6ce54812980d27a99019687af7e40d6ad2e1ea70c1d537d682a90188",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/go-openapi/jsonpointer/NOTICE",
+          "originalPath": "vendor/github.com/go-openapi/jsonpointer/NOTICE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/go-openapi/jsonreference",
+      "version": "v0.21.5",
+      "texts": [
+        {
+          "file": "texts/cfc7749b96f63bd3.txt",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/go-openapi/jsonreference/LICENSE",
+          "originalPath": "vendor/github.com/go-openapi/jsonreference/LICENSE"
+        },
+        {
+          "file": "texts/9d5bd59fec685963.txt",
+          "sha256": "9d5bd59fec685963e813e1f055ea35f27beff3a371199883cb0f71be3ee21f6a",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/go-openapi/jsonreference/NOTICE",
+          "originalPath": "vendor/github.com/go-openapi/jsonreference/NOTICE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/go-openapi/swag",
+      "version": "v0.26.0",
+      "texts": [
+        {
+          "file": "texts/cfc7749b96f63bd3.txt",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/go-openapi/swag/LICENSE",
+          "originalPath": "vendor/github.com/go-openapi/swag/LICENSE"
+        },
+        {
+          "file": "texts/cfc7749b96f63bd3.txt",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/go-openapi/swag/cmdutils/LICENSE",
+          "originalPath": "vendor/github.com/go-openapi/swag/cmdutils/LICENSE"
+        },
+        {
+          "file": "texts/cfc7749b96f63bd3.txt",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/go-openapi/swag/conv/LICENSE",
+          "originalPath": "vendor/github.com/go-openapi/swag/conv/LICENSE"
+        },
+        {
+          "file": "texts/cfc7749b96f63bd3.txt",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/go-openapi/swag/fileutils/LICENSE",
+          "originalPath": "vendor/github.com/go-openapi/swag/fileutils/LICENSE"
+        },
+        {
+          "file": "texts/cfc7749b96f63bd3.txt",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/go-openapi/swag/jsonname/LICENSE",
+          "originalPath": "vendor/github.com/go-openapi/swag/jsonname/LICENSE"
+        },
+        {
+          "file": "texts/cfc7749b96f63bd3.txt",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/go-openapi/swag/jsonutils/LICENSE",
+          "originalPath": "vendor/github.com/go-openapi/swag/jsonutils/LICENSE"
+        },
+        {
+          "file": "texts/cfc7749b96f63bd3.txt",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/go-openapi/swag/loading/LICENSE",
+          "originalPath": "vendor/github.com/go-openapi/swag/loading/LICENSE"
+        },
+        {
+          "file": "texts/cfc7749b96f63bd3.txt",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/go-openapi/swag/mangling/LICENSE",
+          "originalPath": "vendor/github.com/go-openapi/swag/mangling/LICENSE"
+        },
+        {
+          "file": "texts/cfc7749b96f63bd3.txt",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/go-openapi/swag/netutils/LICENSE",
+          "originalPath": "vendor/github.com/go-openapi/swag/netutils/LICENSE"
+        },
+        {
+          "file": "texts/cfc7749b96f63bd3.txt",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/go-openapi/swag/stringutils/LICENSE",
+          "originalPath": "vendor/github.com/go-openapi/swag/stringutils/LICENSE"
+        },
+        {
+          "file": "texts/cfc7749b96f63bd3.txt",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/go-openapi/swag/typeutils/LICENSE",
+          "originalPath": "vendor/github.com/go-openapi/swag/typeutils/LICENSE"
+        },
+        {
+          "file": "texts/cfc7749b96f63bd3.txt",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/go-openapi/swag/yamlutils/LICENSE",
+          "originalPath": "vendor/github.com/go-openapi/swag/yamlutils/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/go-openapi/swag/cmdutils",
+      "version": "v0.26.0",
+      "texts": [
+        {
+          "file": "texts/cfc7749b96f63bd3.txt",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/go-openapi/swag/cmdutils/LICENSE",
+          "originalPath": "vendor/github.com/go-openapi/swag/cmdutils/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/go-openapi/swag/conv",
+      "version": "v0.26.0",
+      "texts": [
+        {
+          "file": "texts/cfc7749b96f63bd3.txt",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/go-openapi/swag/conv/LICENSE",
+          "originalPath": "vendor/github.com/go-openapi/swag/conv/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/go-openapi/swag/fileutils",
+      "version": "v0.26.0",
+      "texts": [
+        {
+          "file": "texts/cfc7749b96f63bd3.txt",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/go-openapi/swag/fileutils/LICENSE",
+          "originalPath": "vendor/github.com/go-openapi/swag/fileutils/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/go-openapi/swag/jsonname",
+      "version": "v0.26.0",
+      "texts": [
+        {
+          "file": "texts/cfc7749b96f63bd3.txt",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/go-openapi/swag/jsonname/LICENSE",
+          "originalPath": "vendor/github.com/go-openapi/swag/jsonname/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/go-openapi/swag/jsonutils",
+      "version": "v0.26.0",
+      "texts": [
+        {
+          "file": "texts/cfc7749b96f63bd3.txt",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/go-openapi/swag/jsonutils/LICENSE",
+          "originalPath": "vendor/github.com/go-openapi/swag/jsonutils/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/go-openapi/swag/loading",
+      "version": "v0.26.0",
+      "texts": [
+        {
+          "file": "texts/cfc7749b96f63bd3.txt",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/go-openapi/swag/loading/LICENSE",
+          "originalPath": "vendor/github.com/go-openapi/swag/loading/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/go-openapi/swag/mangling",
+      "version": "v0.26.0",
+      "texts": [
+        {
+          "file": "texts/cfc7749b96f63bd3.txt",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/go-openapi/swag/mangling/LICENSE",
+          "originalPath": "vendor/github.com/go-openapi/swag/mangling/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/go-openapi/swag/netutils",
+      "version": "v0.26.0",
+      "texts": [
+        {
+          "file": "texts/cfc7749b96f63bd3.txt",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/go-openapi/swag/netutils/LICENSE",
+          "originalPath": "vendor/github.com/go-openapi/swag/netutils/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/go-openapi/swag/stringutils",
+      "version": "v0.26.0",
+      "texts": [
+        {
+          "file": "texts/cfc7749b96f63bd3.txt",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/go-openapi/swag/stringutils/LICENSE",
+          "originalPath": "vendor/github.com/go-openapi/swag/stringutils/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/go-openapi/swag/typeutils",
+      "version": "v0.26.0",
+      "texts": [
+        {
+          "file": "texts/cfc7749b96f63bd3.txt",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/go-openapi/swag/typeutils/LICENSE",
+          "originalPath": "vendor/github.com/go-openapi/swag/typeutils/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/go-openapi/swag/yamlutils",
+      "version": "v0.26.0",
+      "texts": [
+        {
+          "file": "texts/cfc7749b96f63bd3.txt",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/go-openapi/swag/yamlutils/LICENSE",
+          "originalPath": "vendor/github.com/go-openapi/swag/yamlutils/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/go-viper/mapstructure/v2",
+      "version": "v2.5.0",
+      "texts": [
+        {
+          "file": "texts/22adc4abdece712a.txt",
+          "sha256": "22adc4abdece712a737573672f082fd61ac2b21df878efb87ffcff4354a07f26",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/go-viper/mapstructure/v2/LICENSE",
+          "originalPath": "vendor/github.com/go-viper/mapstructure/v2/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/gofrs/flock",
+      "version": "v0.13.0",
+      "texts": [
+        {
+          "file": "texts/f4c7b0fbdba96601.txt",
+          "sha256": "f4c7b0fbdba9660126feab6388ceed10ff744b2c772a63132f64f9ab2ee5fa29",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/gofrs/flock/LICENSE",
+          "originalPath": "vendor/github.com/gofrs/flock/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/gogo/protobuf",
+      "version": "v1.3.2",
+      "texts": [
+        {
+          "file": "texts/3f571768c0ba2f33.txt",
+          "sha256": "3f571768c0ba2f330e5fee90de89bfe5141f48c1939be8008fa61461c30ca07f",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/gogo/protobuf/LICENSE",
+          "originalPath": "vendor/github.com/gogo/protobuf/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/golang/protobuf",
+      "version": "v1.5.4",
+      "texts": [
+        {
+          "file": "texts/8778a9fc1eaffb03.txt",
+          "sha256": "8778a9fc1eaffb03ab873caae251df2d224f6b5502be8777d3cd573a4dd43903",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/golang/protobuf/LICENSE",
+          "originalPath": "vendor/github.com/golang/protobuf/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/google/btree",
+      "version": "v1.1.3",
+      "texts": [
+        {
+          "file": "texts/cfc7749b96f63bd3.txt",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/google/btree/LICENSE",
+          "originalPath": "vendor/github.com/google/btree/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/google/cel-go",
+      "version": "v0.28.0",
+      "texts": [
+        {
+          "file": "texts/4cdb9af102dfbb0c.txt",
+          "sha256": "4cdb9af102dfbb0ca03d87d6f650a505df098646a4080f4665b389ad9c6caa02",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/google/cel-go/LICENSE",
+          "originalPath": "vendor/github.com/google/cel-go/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/google/gnostic-models",
+      "version": "v0.7.1",
+      "texts": [
+        {
+          "file": "texts/8c6db340475136df.txt",
+          "sha256": "8c6db340475136df3c1201d458fa5755698eace76e510471ecc9d857d6083dac",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/google/gnostic-models/LICENSE",
+          "originalPath": "vendor/github.com/google/gnostic-models/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/google/go-cmp",
+      "version": "v0.7.0",
+      "texts": [
+        {
+          "file": "texts/17b5d209ba8f9684.txt",
+          "sha256": "17b5d209ba8f9684257ecfcff87df6ceda6194143a8fbd074f29727cff6f0c40",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/google/go-cmp/LICENSE",
+          "originalPath": "vendor/github.com/google/go-cmp/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/google/shlex",
+      "version": "v0.0.0-20191202100458-e7afc7fbc510",
+      "texts": [
+        {
+          "file": "texts/cfc7749b96f63bd3.txt",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/google/shlex/COPYING",
+          "originalPath": "vendor/github.com/google/shlex/COPYING"
+        }
+      ]
+    },
+    {
+      "path": "github.com/google/uuid",
+      "version": "v1.6.0",
+      "texts": [
+        {
+          "file": "texts/0a8d61ed3cbfd531.txt",
+          "sha256": "0a8d61ed3cbfd5312326e8126c31ce9c627a283adc99131b56896d29ada04b2d",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/google/uuid/LICENSE",
+          "originalPath": "vendor/github.com/google/uuid/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/google/wire",
+      "version": "v0.6.0",
+      "texts": [
+        {
+          "file": "texts/cfc7749b96f63bd3.txt",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/google/wire/LICENSE",
+          "originalPath": "vendor/github.com/google/wire/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/gorilla/mux",
+      "version": "v1.8.1",
+      "texts": [
+        {
+          "file": "texts/0b77fdea862f869e.txt",
+          "sha256": "0b77fdea862f869ef4f201ac5649bdbd38ccb055c7f6454dffae9e2adb4941c1",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/gorilla/mux/LICENSE",
+          "originalPath": "vendor/github.com/gorilla/mux/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/gorilla/websocket",
+      "version": "v1.5.4-0.20250319132907-e064f32e3674",
+      "texts": [
+        {
+          "file": "texts/2be1b548b0387ca8.txt",
+          "sha256": "2be1b548b0387ca8948e1bb9434e709126904d15f622cc2d0d8e7f186e4d122d",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/gorilla/websocket/LICENSE",
+          "originalPath": "vendor/github.com/gorilla/websocket/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/grpc-ecosystem/go-grpc-middleware/providers/prometheus",
+      "version": "v1.1.0",
+      "texts": [
+        {
+          "file": "texts/332c4f0a1a657a89.txt",
+          "sha256": "332c4f0a1a657a8937ad0caf7a335a31ec72343821481e364d8894f568c8b010",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/grpc-ecosystem/go-grpc-middleware/providers/prometheus/LICENSE",
+          "originalPath": "vendor/github.com/grpc-ecosystem/go-grpc-middleware/providers/prometheus/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/grpc-ecosystem/go-grpc-middleware/v2",
+      "version": "v2.3.3",
+      "texts": [
+        {
+          "file": "texts/8befb41eac649775.txt",
+          "sha256": "8befb41eac649775143c81fddaf84b7d7e1197899d968b8b51cfec405f2ff72f",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/grpc-ecosystem/go-grpc-middleware/v2/COPYRIGHT",
+          "originalPath": "vendor/github.com/grpc-ecosystem/go-grpc-middleware/v2/COPYRIGHT"
+        },
+        {
+          "file": "texts/332c4f0a1a657a89.txt",
+          "sha256": "332c4f0a1a657a8937ad0caf7a335a31ec72343821481e364d8894f568c8b010",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/grpc-ecosystem/go-grpc-middleware/v2/LICENSE",
+          "originalPath": "vendor/github.com/grpc-ecosystem/go-grpc-middleware/v2/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/grpc-ecosystem/grpc-gateway/v2",
+      "version": "v2.29.0",
+      "texts": [
+        {
+          "file": "texts/a15b1d1b168954c9.txt",
+          "sha256": "a15b1d1b168954c92ff7fb1620382418f7c72f4f4d251ee791d1098ad68ab0c4",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/grpc-ecosystem/grpc-gateway/v2/LICENSE",
+          "originalPath": "vendor/github.com/grpc-ecosystem/grpc-gateway/v2/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/hashicorp/errwrap",
+      "version": "v1.1.0",
+      "texts": [
+        {
+          "file": "texts/bef1747eda88b9ed.txt",
+          "sha256": "bef1747eda88b9ed46e94830b0d978c3499dad5dfe38d364971760881901dadd",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/hashicorp/errwrap/LICENSE",
+          "originalPath": "vendor/github.com/hashicorp/errwrap/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/hashicorp/go-cleanhttp",
+      "version": "v0.5.2",
+      "texts": [
+        {
+          "file": "texts/60222c28c1a7f6a9.txt",
+          "sha256": "60222c28c1a7f6a92c7df98e5c5f4459e624e6e285e0b9b94467af5f6ab3343d",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/hashicorp/go-cleanhttp/LICENSE",
+          "originalPath": "vendor/github.com/hashicorp/go-cleanhttp/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/hashicorp/go-multierror",
+      "version": "v1.1.1",
+      "texts": [
+        {
+          "file": "texts/a830016911a348a5.txt",
+          "sha256": "a830016911a348a54e89bd54f2f8b0d8fffdeac20aecfba8e36ebbf38a03f5ff",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/hashicorp/go-multierror/LICENSE",
+          "originalPath": "vendor/github.com/hashicorp/go-multierror/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/in-toto/attestation",
+      "version": "v1.1.2",
+      "texts": [
+        {
+          "file": "texts/b3a6ac899861c2c2.txt",
+          "sha256": "b3a6ac899861c2c28a1abd5c7ea8733fefaed6938d730e099c42671386032aeb",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/in-toto/attestation/LICENSE",
+          "originalPath": "vendor/github.com/in-toto/attestation/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/in-toto/in-toto-golang",
+      "version": "v0.10.0",
+      "texts": [
+        {
+          "file": "texts/b5c26c8a2ad6dd7c.txt",
+          "sha256": "b5c26c8a2ad6dd7cac6646e470a32ee42d23c36124caac4e66c989b6545b2a44",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/in-toto/in-toto-golang/LICENSE",
+          "originalPath": "vendor/github.com/in-toto/in-toto-golang/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/jonboulle/clockwork",
+      "version": "v0.5.0",
+      "texts": [
+        {
+          "file": "texts/a8ad31b1c3f40dca.txt",
+          "sha256": "a8ad31b1c3f40dca5a84119351b8fa8ddc868edd77fad8a8ebf6d8f2d16fa4ae",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/jonboulle/clockwork/LICENSE",
+          "originalPath": "vendor/github.com/jonboulle/clockwork/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/json-iterator/go",
+      "version": "v1.1.12",
+      "texts": [
+        {
+          "file": "texts/3247931083f058b0.txt",
+          "sha256": "3247931083f058b00760a3c32a9ca0962c05e4d562ad2ffcc1753451fa8d4486",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/json-iterator/go/LICENSE",
+          "originalPath": "vendor/github.com/json-iterator/go/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/kballard/go-shellquote",
+      "version": "v0.0.0-20180428030007-95032a82bc51",
+      "texts": [
+        {
+          "file": "texts/3c0dbd7f2068b713.txt",
+          "sha256": "3c0dbd7f2068b713b6784788ffde16a5b91baa86a61a1357e43beb97475a90b3",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/kballard/go-shellquote/LICENSE",
+          "originalPath": "vendor/github.com/kballard/go-shellquote/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/klauspost/compress",
+      "version": "v1.18.4",
+      "texts": [
+        {
+          "file": "texts/0d9e582ee4bff57b.txt",
+          "sha256": "0d9e582ee4bff57bf1189c9e514e6da7ce277f9cd3bc2d488b22fbb39a6d87cf",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/klauspost/compress/LICENSE",
+          "originalPath": "vendor/github.com/klauspost/compress/LICENSE"
+        },
+        {
+          "file": "texts/f69f157b0be75da3.txt",
+          "sha256": "f69f157b0be75da373605dbc8bbf142e8924ee82d8f44f11bcaf351335bf98cf",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/klauspost/compress/internal/snapref/LICENSE",
+          "originalPath": "vendor/github.com/klauspost/compress/internal/snapref/LICENSE"
+        },
+        {
+          "file": "texts/f566a9f97bacdaf0.txt",
+          "sha256": "f566a9f97bacdaf00d9f21dd991e81dc11201c4e016c86b470799429a1c9a79c",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/klauspost/compress/zstd/internal/xxhash/LICENSE.txt",
+          "originalPath": "vendor/github.com/klauspost/compress/zstd/internal/xxhash/LICENSE.txt"
+        }
+      ]
+    },
+    {
+      "path": "github.com/kylelemons/godebug",
+      "version": "v1.1.0",
+      "texts": [
+        {
+          "file": "texts/cfc7749b96f63bd3.txt",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/kylelemons/godebug/LICENSE",
+          "originalPath": "vendor/github.com/kylelemons/godebug/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/liggitt/tabwriter",
+      "version": "v0.0.0-20181228230101-89fcab3d43de",
+      "texts": [
+        {
+          "file": "texts/2d36597f7117c38b.txt",
+          "sha256": "2d36597f7117c38b006835ae7f537487207d8ec407aa9d9980794b2030cbc067",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/liggitt/tabwriter/LICENSE",
+          "originalPath": "vendor/github.com/liggitt/tabwriter/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/looplab/tarjan",
+      "version": "v0.1.0",
+      "texts": [
+        {
+          "file": "texts/73ba74dfaa520b49.txt",
+          "sha256": "73ba74dfaa520b49a401b5d21459a8523a146f3b7518a833eea5efa85130bf68",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/looplab/tarjan/LICENSE",
+          "originalPath": "vendor/github.com/looplab/tarjan/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/lucasb-eyer/go-colorful",
+      "version": "v1.0.2",
+      "texts": [
+        {
+          "file": "texts/1e4cf2a117516ec1.txt",
+          "sha256": "1e4cf2a117516ec1b54041d68ed4f5d331878b04de3386f4790e7b5b9c04e1ec",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/lucasb-eyer/go-colorful/LICENSE",
+          "originalPath": "vendor/github.com/lucasb-eyer/go-colorful/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/mattn/go-colorable",
+      "version": "v0.1.13",
+      "texts": [
+        {
+          "file": "texts/88a2379b3ca34bf5.txt",
+          "sha256": "88a2379b3ca34bf5c57127aff9dcb802bbb60ece0805cdbda65b3bd115f971d9",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/mattn/go-colorable/LICENSE",
+          "originalPath": "vendor/github.com/mattn/go-colorable/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/mattn/go-isatty",
+      "version": "v0.0.17",
+      "texts": [
+        {
+          "file": "texts/08eab1118c80885f.txt",
+          "sha256": "08eab1118c80885fa1fa6a6dd7303f65a379fcb3733e063d20d1bbc2c76e6fa1",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/mattn/go-isatty/LICENSE",
+          "originalPath": "vendor/github.com/mattn/go-isatty/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/mattn/go-runewidth",
+      "version": "v0.0.16",
+      "texts": [
+        {
+          "file": "texts/88a2379b3ca34bf5.txt",
+          "sha256": "88a2379b3ca34bf5c57127aff9dcb802bbb60ece0805cdbda65b3bd115f971d9",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/mattn/go-runewidth/LICENSE",
+          "originalPath": "vendor/github.com/mattn/go-runewidth/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/mattn/go-shellwords",
+      "version": "v1.0.12",
+      "texts": [
+        {
+          "file": "texts/dce57e2906b8ebfc.txt",
+          "sha256": "dce57e2906b8ebfc7a0978105aac3082ddceb8a1f673bec71b9c8dc5df51c5d7",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/mattn/go-shellwords/LICENSE",
+          "originalPath": "vendor/github.com/mattn/go-shellwords/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/mattn/go-tty",
+      "version": "v0.0.4",
+      "texts": [
+        {
+          "file": "texts/19fc696b4c840cc2.txt",
+          "sha256": "19fc696b4c840cc2b50278ddbd537dae85fcb5359dba1f3ac8ec0d78eae14a4b",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/mattn/go-tty/LICENSE",
+          "originalPath": "vendor/github.com/mattn/go-tty/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/mitchellh/go-homedir",
+      "version": "v1.1.0",
+      "texts": [
+        {
+          "file": "texts/22adc4abdece712a.txt",
+          "sha256": "22adc4abdece712a737573672f082fd61ac2b21df878efb87ffcff4354a07f26",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/mitchellh/go-homedir/LICENSE",
+          "originalPath": "vendor/github.com/mitchellh/go-homedir/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/mitchellh/go-wordwrap",
+      "version": "v1.0.1",
+      "texts": [
+        {
+          "file": "texts/3c377fad2e5ae1d7.txt",
+          "sha256": "3c377fad2e5ae1d7081c7c2f16da867a87cca1d1f5f1aa7ed0b8a16bb553142a",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/mitchellh/go-wordwrap/LICENSE.md",
+          "originalPath": "vendor/github.com/mitchellh/go-wordwrap/LICENSE.md"
+        }
+      ]
+    },
+    {
+      "path": "github.com/moby/buildkit",
+      "version": "v0.28.1",
+      "texts": [
+        {
+          "file": "texts/c71d239df91726fc.txt",
+          "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/moby/buildkit/LICENSE",
+          "originalPath": "vendor/github.com/moby/buildkit/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/moby/docker-image-spec",
+      "version": "v1.3.1",
+      "texts": [
+        {
+          "file": "texts/c71d239df91726fc.txt",
+          "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/moby/docker-image-spec/LICENSE",
+          "originalPath": "vendor/github.com/moby/docker-image-spec/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/moby/locker",
+      "version": "v1.0.1",
+      "texts": [
+        {
+          "file": "texts/9b44ae21e39b0ec2.txt",
+          "sha256": "9b44ae21e39b0ec20e89984bfb437d20617236285c051c42d95672babe2dad62",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/moby/locker/LICENSE",
+          "originalPath": "vendor/github.com/moby/locker/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/moby/moby/api",
+      "version": "v1.54.0",
+      "texts": [
+        {
+          "file": "texts/cfc7749b96f63bd3.txt",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/moby/moby/api/LICENSE",
+          "originalPath": "vendor/github.com/moby/moby/api/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/moby/moby/client",
+      "version": "v0.3.0",
+      "texts": [
+        {
+          "file": "texts/cfc7749b96f63bd3.txt",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/moby/moby/client/LICENSE",
+          "originalPath": "vendor/github.com/moby/moby/client/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/moby/patternmatcher",
+      "version": "v0.6.1",
+      "texts": [
+        {
+          "file": "texts/7c87873291f28971.txt",
+          "sha256": "7c87873291f289713ac5df48b1f2010eb6963752bbd6b530416ab99fc37914a8",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/moby/patternmatcher/LICENSE",
+          "originalPath": "vendor/github.com/moby/patternmatcher/LICENSE"
+        },
+        {
+          "file": "texts/7a3adb8e71d95e45.txt",
+          "sha256": "7a3adb8e71d95e4536be8dab1aab2c21eedecf3ee45d2c968d034ee594d7b144",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/moby/patternmatcher/NOTICE",
+          "originalPath": "vendor/github.com/moby/patternmatcher/NOTICE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/moby/spdystream",
+      "version": "v0.5.1",
+      "texts": [
+        {
+          "file": "texts/cfc7749b96f63bd3.txt",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/moby/spdystream/LICENSE",
+          "originalPath": "vendor/github.com/moby/spdystream/LICENSE"
+        },
+        {
+          "file": "texts/45e765737ec9a50b.txt",
+          "sha256": "45e765737ec9a50bedb8420d4d0cae61486d11ea8f5687edfa9b6dfdf57cc54a",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/moby/spdystream/NOTICE",
+          "originalPath": "vendor/github.com/moby/spdystream/NOTICE"
+        },
+        {
+          "file": "texts/2d36597f7117c38b.txt",
+          "sha256": "2d36597f7117c38b006835ae7f537487207d8ec407aa9d9980794b2030cbc067",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/moby/spdystream/spdy/LICENSE",
+          "originalPath": "vendor/github.com/moby/spdystream/spdy/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/moby/sys/atomicwriter",
+      "version": "v0.1.0",
+      "texts": [
+        {
+          "file": "texts/cfc7749b96f63bd3.txt",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/moby/sys/atomicwriter/LICENSE",
+          "originalPath": "vendor/github.com/moby/sys/atomicwriter/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/moby/sys/sequential",
+      "version": "v0.6.0",
+      "texts": [
+        {
+          "file": "texts/cfc7749b96f63bd3.txt",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/moby/sys/sequential/LICENSE",
+          "originalPath": "vendor/github.com/moby/sys/sequential/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/moby/sys/signal",
+      "version": "v0.7.1",
+      "texts": [
+        {
+          "file": "texts/cfc7749b96f63bd3.txt",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/moby/sys/signal/LICENSE",
+          "originalPath": "vendor/github.com/moby/sys/signal/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/moby/term",
+      "version": "v0.5.2",
+      "texts": [
+        {
+          "file": "texts/7c87873291f28971.txt",
+          "sha256": "7c87873291f289713ac5df48b1f2010eb6963752bbd6b530416ab99fc37914a8",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/moby/term/LICENSE",
+          "originalPath": "vendor/github.com/moby/term/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/modern-go/concurrent",
+      "version": "v0.0.0-20180306012644-bacd9c7ef1dd",
+      "texts": [
+        {
+          "file": "texts/c71d239df91726fc.txt",
+          "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/modern-go/concurrent/LICENSE",
+          "originalPath": "vendor/github.com/modern-go/concurrent/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/modern-go/reflect2",
+      "version": "v1.0.3-0.20250322232337-35a7c28c31ee",
+      "texts": [
+        {
+          "file": "texts/c71d239df91726fc.txt",
+          "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/modern-go/reflect2/LICENSE",
+          "originalPath": "vendor/github.com/modern-go/reflect2/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/monochromegane/go-gitignore",
+      "version": "v0.0.0-20200626010858-205db1a8cc00",
+      "texts": [
+        {
+          "file": "texts/5a1094b566b63631.txt",
+          "sha256": "5a1094b566b6363140fd907ec10aa99f1a5b435c318fa1f65ed52a5e80c67029",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/monochromegane/go-gitignore/LICENSE",
+          "originalPath": "vendor/github.com/monochromegane/go-gitignore/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/morikuni/aec",
+      "version": "v1.1.0",
+      "texts": [
+        {
+          "file": "texts/54c5e52725ae21a2.txt",
+          "sha256": "54c5e52725ae21a2a815b875b6000ce5a5c1c5e829b11fb05425235932bf8968",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/morikuni/aec/LICENSE",
+          "originalPath": "vendor/github.com/morikuni/aec/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/munnerz/goautoneg",
+      "version": "v0.0.0-20191010083416-a7dc8b61c822",
+      "texts": [
+        {
+          "file": "texts/aa1376b9bc5dea6f.txt",
+          "sha256": "aa1376b9bc5dea6f30cdefde40c176a254f247d2814d0a9929395138631b2ae0",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/munnerz/goautoneg/LICENSE",
+          "originalPath": "vendor/github.com/munnerz/goautoneg/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/mxk/go-flowrate",
+      "version": "v0.0.0-20140419014527-cca7078d478f",
+      "texts": [
+        {
+          "file": "texts/4e52681a4fd97e49.txt",
+          "sha256": "4e52681a4fd97e49903bdf507822b494d91cf877cf3bf4b78d816da5ee4ce4ce",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/mxk/go-flowrate/LICENSE",
+          "originalPath": "vendor/github.com/mxk/go-flowrate/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/opencontainers/go-digest",
+      "version": "v1.0.0",
+      "texts": [
+        {
+          "file": "texts/aceb55133c41c50c.txt",
+          "sha256": "aceb55133c41c50c2e170c5918e301fe74f592d0f28724bf2f7a7bfdcff1fc5f",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/opencontainers/go-digest/LICENSE",
+          "originalPath": "vendor/github.com/opencontainers/go-digest/LICENSE"
+        },
+        {
+          "file": "texts/a1d1adec3ba691ef.txt",
+          "sha256": "a1d1adec3ba691ef6e377a78bbe9e9e2501f2f4a1723d08857da1ac6564e4fed",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/opencontainers/go-digest/LICENSE.docs",
+          "originalPath": "vendor/github.com/opencontainers/go-digest/LICENSE.docs"
+        }
+      ]
+    },
+    {
+      "path": "github.com/opencontainers/image-spec",
+      "version": "v1.1.1",
+      "texts": [
+        {
+          "file": "texts/b0a3f39513927db3.txt",
+          "sha256": "b0a3f39513927db306adabea11d14c23f079d4febcea241d123a68d1a0d45418",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/opencontainers/image-spec/LICENSE",
+          "originalPath": "vendor/github.com/opencontainers/image-spec/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/pelletier/go-toml/v2",
+      "version": "v2.2.4",
+      "texts": [
+        {
+          "file": "texts/26844e4b53c5adec.txt",
+          "sha256": "26844e4b53c5adec04e557fd7dfef281cc0205a7d355626b1c68b778b99e9e7b",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/pelletier/go-toml/v2/LICENSE",
+          "originalPath": "vendor/github.com/pelletier/go-toml/v2/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/peterbourgon/diskv",
+      "version": "v2.0.1+incompatible",
+      "texts": [
+        {
+          "file": "texts/6c17dd7c73f04de7.txt",
+          "sha256": "6c17dd7c73f04de74ede2ff155f26d8de642e30e14e33bf9ecdb1a7f1662acd9",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/peterbourgon/diskv/LICENSE",
+          "originalPath": "vendor/github.com/peterbourgon/diskv/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/pkg/browser",
+      "version": "v0.0.0-20240102092130-5ac0b6a4141c",
+      "replacement": {
+        "path": "github.com/tilt-dev/browser",
+        "version": "v0.0.1"
+      },
+      "texts": [
+        {
+          "file": "texts/4801bb0c5d70b980.txt",
+          "sha256": "4801bb0c5d70b980b3e1f63d1d2df8d84fec22548e3d73f03a68df1fb808791f",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/pkg/browser/LICENSE",
+          "originalPath": "vendor/github.com/pkg/browser/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/pkg/errors",
+      "version": "v0.9.1",
+      "texts": [
+        {
+          "file": "texts/8d427fd87bc9579e.txt",
+          "sha256": "8d427fd87bc9579ea368fde3d49f9ca22eac857f91a9dec7e3004bdfab7dee86",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/pkg/errors/LICENSE",
+          "originalPath": "vendor/github.com/pkg/errors/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/planetscale/vtprotobuf",
+      "version": "v0.6.1-0.20240319094008-0393e58bdf10",
+      "texts": [
+        {
+          "file": "texts/c108a2604f8958f6.txt",
+          "sha256": "c108a2604f8958f647b56b83b11a31ae85648a77cb9aa0f093c0ab9ffffe2222",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/planetscale/vtprotobuf/LICENSE",
+          "originalPath": "vendor/github.com/planetscale/vtprotobuf/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/pmezard/go-difflib",
+      "version": "v1.0.1-0.20181226105442-5d4384ee4fb2",
+      "texts": [
+        {
+          "file": "texts/2eb550be6801c1ea.txt",
+          "sha256": "2eb550be6801c1ea434feba53bf6d12e7c71c90253e0a9de4a4f46cf88b56477",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/pmezard/go-difflib/LICENSE",
+          "originalPath": "vendor/github.com/pmezard/go-difflib/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/prometheus/client_golang",
+      "version": "v1.23.2",
+      "texts": [
+        {
+          "file": "texts/c71d239df91726fc.txt",
+          "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/prometheus/client_golang/LICENSE",
+          "originalPath": "vendor/github.com/prometheus/client_golang/LICENSE"
+        },
+        {
+          "file": "texts/8548bfb2bc191339.txt",
+          "sha256": "8548bfb2bc1913396df38c548a6ec60b8dbcac3b0800485a40569c8bdd184471",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/prometheus/client_golang/NOTICE",
+          "originalPath": "vendor/github.com/prometheus/client_golang/NOTICE"
+        },
+        {
+          "file": "texts/dfffb9ec737eaba9.txt",
+          "sha256": "dfffb9ec737eaba985243e95a549bd8c3a4d462032cfe603e2a6704c346427b6",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/prometheus/client_golang/internal/github.com/golang/gddo/LICENSE",
+          "originalPath": "vendor/github.com/prometheus/client_golang/internal/github.com/golang/gddo/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/prometheus/client_model",
+      "version": "v0.6.2",
+      "texts": [
+        {
+          "file": "texts/c71d239df91726fc.txt",
+          "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/prometheus/client_model/LICENSE",
+          "originalPath": "vendor/github.com/prometheus/client_model/LICENSE"
+        },
+        {
+          "file": "texts/6c79faa15168885f.txt",
+          "sha256": "6c79faa15168885fb88a316ae0df18f486deafddefdc16826cdc56dfbd421e24",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/prometheus/client_model/NOTICE",
+          "originalPath": "vendor/github.com/prometheus/client_model/NOTICE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/prometheus/common",
+      "version": "v0.67.5",
+      "texts": [
+        {
+          "file": "texts/c71d239df91726fc.txt",
+          "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/prometheus/common/LICENSE",
+          "originalPath": "vendor/github.com/prometheus/common/LICENSE"
+        },
+        {
+          "file": "texts/600244c8052c8c1d.txt",
+          "sha256": "600244c8052c8c1d307043fafacbc83b429c171dd8e08f5a537c0a54014585ee",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/prometheus/common/NOTICE",
+          "originalPath": "vendor/github.com/prometheus/common/NOTICE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/prometheus/procfs",
+      "version": "v0.20.1",
+      "texts": [
+        {
+          "file": "texts/c71d239df91726fc.txt",
+          "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/prometheus/procfs/LICENSE",
+          "originalPath": "vendor/github.com/prometheus/procfs/LICENSE"
+        },
+        {
+          "file": "texts/497fcdb9fae55924.txt",
+          "sha256": "497fcdb9fae55924c12f55f05cbe83a096662e5c591d79b74e4a8f23bab5ffee",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/prometheus/procfs/NOTICE",
+          "originalPath": "vendor/github.com/prometheus/procfs/NOTICE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/rivo/tview",
+      "version": "v0.0.0-20180926100353-bc39bf8d245d",
+      "texts": [
+        {
+          "file": "texts/5d07c44385294d9a.txt",
+          "sha256": "5d07c44385294d9a3c4c88a5708e64798d4af93b22d11b0d0b4950dfd5f500dc",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/rivo/tview/LICENSE.txt",
+          "originalPath": "vendor/github.com/rivo/tview/LICENSE.txt"
+        }
+      ]
+    },
+    {
+      "path": "github.com/rivo/uniseg",
+      "version": "v0.4.7",
+      "texts": [
+        {
+          "file": "texts/a59885f5f0f3b3c0.txt",
+          "sha256": "a59885f5f0f3b3c07cf9444db5fe399b6f0791eac82055f7b85cc65500551039",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/rivo/uniseg/LICENSE.txt",
+          "originalPath": "vendor/github.com/rivo/uniseg/LICENSE.txt"
+        }
+      ]
+    },
+    {
+      "path": "github.com/russross/blackfriday/v2",
+      "version": "v2.1.0",
+      "texts": [
+        {
+          "file": "texts/75e1ca97a84a9da6.txt",
+          "sha256": "75e1ca97a84a9da6051dee0114333388216f2c4a5a028296b882ff3d57274735",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/russross/blackfriday/v2/LICENSE.txt",
+          "originalPath": "vendor/github.com/russross/blackfriday/v2/LICENSE.txt"
+        }
+      ]
+    },
+    {
+      "path": "github.com/santhosh-tekuri/jsonschema/v6",
+      "version": "v6.0.2",
+      "texts": [
+        {
+          "file": "texts/c8858a5a76440bbc.txt",
+          "sha256": "c8858a5a76440bbca484e134cf7df46385d090dd18b2c58e650f939258802e5b",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/santhosh-tekuri/jsonschema/v6/LICENSE",
+          "originalPath": "vendor/github.com/santhosh-tekuri/jsonschema/v6/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/schollz/closestmatch",
+      "version": "v2.1.0+incompatible",
+      "texts": [
+        {
+          "file": "texts/0c27314bc4294775.txt",
+          "sha256": "0c27314bc4294775c1c7768690fa90b1884a3e27b72b92376ee505963f916e8a",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/schollz/closestmatch/LICENSE",
+          "originalPath": "vendor/github.com/schollz/closestmatch/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/secure-systems-lab/go-securesystemslib",
+      "version": "v0.10.0",
+      "texts": [
+        {
+          "file": "texts/cb64503e4772676a.txt",
+          "sha256": "cb64503e4772676abf9c5f67398c14426f7b1346a4d7aa851ad64ff49fbf41e4",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/secure-systems-lab/go-securesystemslib/LICENSE",
+          "originalPath": "vendor/github.com/secure-systems-lab/go-securesystemslib/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/segmentio/encoding",
+      "version": "v0.2.7",
+      "texts": [
+        {
+          "file": "texts/d6d71a1f7dc6539e.txt",
+          "sha256": "d6d71a1f7dc6539e371120cc7af6e3257e55ca79634d473211f217b8965b0f16",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/segmentio/encoding/LICENSE",
+          "originalPath": "vendor/github.com/segmentio/encoding/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/shibumi/go-pathspec",
+      "version": "v1.3.0",
+      "texts": [
+        {
+          "file": "texts/a8ad31b1c3f40dca.txt",
+          "sha256": "a8ad31b1c3f40dca5a84119351b8fa8ddc868edd77fad8a8ebf6d8f2d16fa4ae",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/shibumi/go-pathspec/LICENSE",
+          "originalPath": "vendor/github.com/shibumi/go-pathspec/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/sigstore/sigstore",
+      "version": "v1.10.4",
+      "texts": [
+        {
+          "file": "texts/6622d1d495e7d3a0.txt",
+          "sha256": "6622d1d495e7d3a0e574c65e872f823cecbe585e25708d2223a28db016229119",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/sigstore/sigstore/COPYRIGHT.txt",
+          "originalPath": "vendor/github.com/sigstore/sigstore/COPYRIGHT.txt"
+        },
+        {
+          "file": "texts/cfc7749b96f63bd3.txt",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/sigstore/sigstore/LICENSE",
+          "originalPath": "vendor/github.com/sigstore/sigstore/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/sigstore/sigstore-go",
+      "version": "v1.1.4",
+      "texts": [
+        {
+          "file": "texts/f84abba9ca72acd1.txt",
+          "sha256": "f84abba9ca72acd172bf17b234cb0eff6f0601cd0bf2d9a35364881e778916d3",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/sigstore/sigstore-go/COPYRIGHT.txt",
+          "originalPath": "vendor/github.com/sigstore/sigstore-go/COPYRIGHT.txt"
+        },
+        {
+          "file": "texts/c71d239df91726fc.txt",
+          "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/sigstore/sigstore-go/LICENSE",
+          "originalPath": "vendor/github.com/sigstore/sigstore-go/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/sirupsen/logrus",
+      "version": "v1.9.4",
+      "texts": [
+        {
+          "file": "texts/51a0c9ec7f8b7634.txt",
+          "sha256": "51a0c9ec7f8b7634181b8d4c03e5b5d204ac21d6e72f46c313973424664b2e6b",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/sirupsen/logrus/LICENSE",
+          "originalPath": "vendor/github.com/sirupsen/logrus/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/smacker/go-tree-sitter",
+      "version": "v0.0.0-20220209044044-0d3022e933c3",
+      "texts": [
+        {
+          "file": "texts/3f142cc83e59348b.txt",
+          "sha256": "3f142cc83e59348b0845af29babd2a64fa5083c11a250a0f2fa8d38d62b986b4",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/smacker/go-tree-sitter/LICENSE",
+          "originalPath": "vendor/github.com/smacker/go-tree-sitter/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/spf13/afero",
+      "version": "v1.12.0",
+      "texts": [
+        {
+          "file": "texts/5e3400b93bbb099e.txt",
+          "sha256": "5e3400b93bbb099e83e52bab885e7441750673c21f97988ca3f1240639b63283",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/spf13/afero/LICENSE.txt",
+          "originalPath": "vendor/github.com/spf13/afero/LICENSE.txt"
+        }
+      ]
+    },
+    {
+      "path": "github.com/spf13/cobra",
+      "version": "v1.10.2",
+      "texts": [
+        {
+          "file": "texts/5e3400b93bbb099e.txt",
+          "sha256": "5e3400b93bbb099e83e52bab885e7441750673c21f97988ca3f1240639b63283",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/spf13/cobra/LICENSE.txt",
+          "originalPath": "vendor/github.com/spf13/cobra/LICENSE.txt"
+        }
+      ]
+    },
+    {
+      "path": "github.com/spf13/pflag",
+      "version": "v1.0.10",
+      "texts": [
+        {
+          "file": "texts/b8514c577c1c4b46.txt",
+          "sha256": "b8514c577c1c4b46cee454d5a882b15fa411e72c5bd7f801f241591789fce61a",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/spf13/pflag/LICENSE",
+          "originalPath": "vendor/github.com/spf13/pflag/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/stretchr/testify",
+      "version": "v1.11.1",
+      "texts": [
+        {
+          "file": "texts/f8e536c1c7b69581.txt",
+          "sha256": "f8e536c1c7b695810427095dc85f5f80d44ff7c10535e8a9486cf393e2599189",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/stretchr/testify/LICENSE",
+          "originalPath": "vendor/github.com/stretchr/testify/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/tilt-dev/clusterid",
+      "version": "v0.1.6",
+      "texts": [
+        {
+          "file": "texts/c71d239df91726fc.txt",
+          "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/tilt-dev/clusterid/LICENSE",
+          "originalPath": "vendor/github.com/tilt-dev/clusterid/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/tilt-dev/dockerignore",
+      "version": "v0.1.1",
+      "texts": [
+        {
+          "file": "texts/c71d239df91726fc.txt",
+          "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/tilt-dev/dockerignore/LICENSE",
+          "originalPath": "vendor/github.com/tilt-dev/dockerignore/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/tilt-dev/fsnotify",
+      "version": "v1.4.8-0.20220602155310-fff9c274a375",
+      "texts": [
+        {
+          "file": "texts/daf1770cc70fdaca.txt",
+          "sha256": "daf1770cc70fdaca5fdd6ee52f9a8a68a9ba2041380714e1fb5ab3e349feb566",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/tilt-dev/fsnotify/LICENSE",
+          "originalPath": "vendor/github.com/tilt-dev/fsnotify/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/tilt-dev/go-get",
+      "version": "v0.2.4",
+      "texts": [
+        {
+          "file": "texts/ce45307d86da6c20.txt",
+          "sha256": "ce45307d86da6c2080ed22e3e267c3108ea7326ce608440d70485a021ac380f6",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/tilt-dev/go-get/LICENSE",
+          "originalPath": "vendor/github.com/tilt-dev/go-get/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/tilt-dev/localregistry-go",
+      "version": "v0.0.0-20201021185044-ffc4c827f097",
+      "texts": [
+        {
+          "file": "texts/c71d239df91726fc.txt",
+          "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/tilt-dev/localregistry-go/LICENSE",
+          "originalPath": "vendor/github.com/tilt-dev/localregistry-go/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/tilt-dev/probe",
+      "version": "v0.3.1",
+      "texts": [
+        {
+          "file": "texts/c71d239df91726fc.txt",
+          "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/tilt-dev/probe/LICENSE",
+          "originalPath": "vendor/github.com/tilt-dev/probe/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/tilt-dev/starlark-lsp",
+      "version": "v0.0.0-20230210155543-84c13fe0ff94",
+      "texts": [
+        {
+          "file": "texts/cfc7749b96f63bd3.txt",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/tilt-dev/starlark-lsp/LICENSE",
+          "originalPath": "vendor/github.com/tilt-dev/starlark-lsp/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/tilt-dev/tilt",
+      "version": "(devel)",
+      "texts": [
+        {
+          "file": "texts/c71d239df91726fc.txt",
+          "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/LICENSE",
+          "originalPath": "LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/tilt-dev/tilt-apiserver",
+      "version": "v0.18.0",
+      "texts": [
+        {
+          "file": "texts/c71d239df91726fc.txt",
+          "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/tilt-dev/tilt-apiserver/LICENSE",
+          "originalPath": "vendor/github.com/tilt-dev/tilt-apiserver/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/tilt-dev/wmclient",
+      "version": "v0.0.0-20201109174454-1839d0355fbc",
+      "texts": [
+        {
+          "file": "texts/c71d239df91726fc.txt",
+          "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/tilt-dev/wmclient/LICENSE",
+          "originalPath": "vendor/github.com/tilt-dev/wmclient/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/tonistiigi/dchapes-mode",
+      "version": "v0.0.0-20250318174251-73d941a28323",
+      "texts": [
+        {
+          "file": "texts/4a966008524201c2.txt",
+          "sha256": "4a966008524201c27fef5e35cf58cd78b060c17a6468d11ec0f4c0d7601a4e4c",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/tonistiigi/dchapes-mode/LICENSE",
+          "originalPath": "vendor/github.com/tonistiigi/dchapes-mode/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/tonistiigi/fsutil",
+      "version": "v0.0.0-20251211185533-a2aa163d723f",
+      "texts": [
+        {
+          "file": "texts/5fd05bdc4791a1ca.txt",
+          "sha256": "5fd05bdc4791a1ca9366222f7e26ca631a9d3aa575974900959b9f23cd2eb331",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/tonistiigi/fsutil/LICENSE",
+          "originalPath": "vendor/github.com/tonistiigi/fsutil/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/tonistiigi/go-csvvalue",
+      "version": "v0.0.0-20240814133006-030d3b2625d0",
+      "texts": [
+        {
+          "file": "texts/406aaae58631f6ab.txt",
+          "sha256": "406aaae58631f6ab5428b2890437db692d8403c4f80694cb5740bb897d199ffc",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/tonistiigi/go-csvvalue/LICENSE",
+          "originalPath": "vendor/github.com/tonistiigi/go-csvvalue/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/tonistiigi/units",
+      "version": "v0.0.0-20180711220420-6950e57a87ea",
+      "texts": [
+        {
+          "file": "texts/a747ff93424cdf51.txt",
+          "sha256": "a747ff93424cdf513c4e27338e0ddd0c4c759e44982bc4e642badbe6c72d65a5",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/tonistiigi/units/LICENSE",
+          "originalPath": "vendor/github.com/tonistiigi/units/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/tonistiigi/vt100",
+      "version": "v0.0.0-20240514184818-90bafcd6abab",
+      "texts": [
+        {
+          "file": "texts/08bbafdb8ac1f0c1.txt",
+          "sha256": "08bbafdb8ac1f0c1dc7a6a65e0802ddb0e3632202e30e5e48f57eec48dc0cc2a",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/tonistiigi/vt100/LICENSE",
+          "originalPath": "vendor/github.com/tonistiigi/vt100/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/whilp/git-urls",
+      "version": "v1.0.0",
+      "texts": [
+        {
+          "file": "texts/ecfff135b6c49303.txt",
+          "sha256": "ecfff135b6c49303b78d4b645ae8732a47b27961355b0ad3a3c2e7c7eec3460d",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/whilp/git-urls/LICENSE",
+          "originalPath": "vendor/github.com/whilp/git-urls/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/x448/float16",
+      "version": "v0.8.4",
+      "texts": [
+        {
+          "file": "texts/a555f1194fdac34d.txt",
+          "sha256": "a555f1194fdac34da70fb416968f7e2217b02352c26c1eac2fa45fcb4290ae8d",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/x448/float16/LICENSE",
+          "originalPath": "vendor/github.com/x448/float16/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/xhit/go-str2duration/v2",
+      "version": "v2.1.0",
+      "texts": [
+        {
+          "file": "texts/4214d8afcc3620b7.txt",
+          "sha256": "4214d8afcc3620b7fb7aa9c7695e8f659a90011a830caf0e0c72a385d7d3b2a5",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/xhit/go-str2duration/v2/LICENSE",
+          "originalPath": "vendor/github.com/xhit/go-str2duration/v2/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/xlab/treeprint",
+      "version": "v1.2.0",
+      "texts": [
+        {
+          "file": "texts/52323e7c7c14ed38.txt",
+          "sha256": "52323e7c7c14ed38010ab5879499eb2afd4abcce543750d0c3faf28d83c8d862",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/xlab/treeprint/LICENSE",
+          "originalPath": "vendor/github.com/xlab/treeprint/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "go.etcd.io/etcd/api/v3",
+      "version": "v3.6.11",
+      "texts": [
+        {
+          "file": "texts/cfc7749b96f63bd3.txt",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/go.etcd.io/etcd/api/v3/LICENSE",
+          "originalPath": "vendor/go.etcd.io/etcd/api/v3/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "go.etcd.io/etcd/client/pkg/v3",
+      "version": "v3.6.11",
+      "texts": [
+        {
+          "file": "texts/cfc7749b96f63bd3.txt",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/go.etcd.io/etcd/client/pkg/v3/LICENSE",
+          "originalPath": "vendor/go.etcd.io/etcd/client/pkg/v3/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "go.etcd.io/etcd/client/v3",
+      "version": "v3.6.11",
+      "texts": [
+        {
+          "file": "texts/cfc7749b96f63bd3.txt",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/go.etcd.io/etcd/client/v3/LICENSE",
+          "originalPath": "vendor/go.etcd.io/etcd/client/v3/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "go.lsp.dev/jsonrpc2",
+      "version": "v0.9.0",
+      "texts": [
+        {
+          "file": "texts/83a5dd3bf25b2960.txt",
+          "sha256": "83a5dd3bf25b2960f9303bf03857e5c57c8fdf7d46c7f7e365e4a63f1124992a",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/go.lsp.dev/jsonrpc2/LICENSE",
+          "originalPath": "vendor/go.lsp.dev/jsonrpc2/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "go.lsp.dev/pkg",
+      "version": "v0.0.0-20210323044036-f7deec69b52e",
+      "texts": [
+        {
+          "file": "texts/2068f8f0b153ae34.txt",
+          "sha256": "2068f8f0b153ae34a21b597470dadfc1ffad48d8b23f879d0c2a59cdde299f65",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/go.lsp.dev/pkg/LICENSE",
+          "originalPath": "vendor/go.lsp.dev/pkg/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "go.lsp.dev/protocol",
+      "version": "v0.11.2",
+      "texts": [
+        {
+          "file": "texts/83a5dd3bf25b2960.txt",
+          "sha256": "83a5dd3bf25b2960f9303bf03857e5c57c8fdf7d46c7f7e365e4a63f1124992a",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/go.lsp.dev/protocol/LICENSE",
+          "originalPath": "vendor/go.lsp.dev/protocol/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "go.lsp.dev/uri",
+      "version": "v0.3.0",
+      "texts": [
+        {
+          "file": "texts/83a5dd3bf25b2960.txt",
+          "sha256": "83a5dd3bf25b2960f9303bf03857e5c57c8fdf7d46c7f7e365e4a63f1124992a",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/go.lsp.dev/uri/LICENSE",
+          "originalPath": "vendor/go.lsp.dev/uri/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "go.opentelemetry.io/auto/sdk",
+      "version": "v1.2.1",
+      "texts": [
+        {
+          "file": "texts/c71d239df91726fc.txt",
+          "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/go.opentelemetry.io/auto/sdk/LICENSE",
+          "originalPath": "vendor/go.opentelemetry.io/auto/sdk/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc",
+      "version": "v0.68.0",
+      "texts": [
+        {
+          "file": "texts/1ae07514be1d7bb3.txt",
+          "sha256": "1ae07514be1d7bb33f0698f8d91fb51b8b9fe1463157ec1c72081a49b9bc6f40",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc/LICENSE",
+          "originalPath": "vendor/go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "go.opentelemetry.io/contrib/instrumentation/net/http/httptrace/otelhttptrace",
+      "version": "v0.63.0",
+      "texts": [
+        {
+          "file": "texts/1ae07514be1d7bb3.txt",
+          "sha256": "1ae07514be1d7bb33f0698f8d91fb51b8b9fe1463157ec1c72081a49b9bc6f40",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/go.opentelemetry.io/contrib/instrumentation/net/http/httptrace/otelhttptrace/LICENSE",
+          "originalPath": "vendor/go.opentelemetry.io/contrib/instrumentation/net/http/httptrace/otelhttptrace/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp",
+      "version": "v0.68.0",
+      "texts": [
+        {
+          "file": "texts/1ae07514be1d7bb3.txt",
+          "sha256": "1ae07514be1d7bb33f0698f8d91fb51b8b9fe1463157ec1c72081a49b9bc6f40",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp/LICENSE",
+          "originalPath": "vendor/go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "go.opentelemetry.io/otel",
+      "version": "v1.43.0",
+      "texts": [
+        {
+          "file": "texts/1ae07514be1d7bb3.txt",
+          "sha256": "1ae07514be1d7bb33f0698f8d91fb51b8b9fe1463157ec1c72081a49b9bc6f40",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/go.opentelemetry.io/otel/LICENSE",
+          "originalPath": "vendor/go.opentelemetry.io/otel/LICENSE"
+        },
+        {
+          "file": "texts/1ae07514be1d7bb3.txt",
+          "sha256": "1ae07514be1d7bb33f0698f8d91fb51b8b9fe1463157ec1c72081a49b9bc6f40",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetricgrpc/LICENSE",
+          "originalPath": "vendor/go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetricgrpc/LICENSE"
+        },
+        {
+          "file": "texts/1ae07514be1d7bb3.txt",
+          "sha256": "1ae07514be1d7bb33f0698f8d91fb51b8b9fe1463157ec1c72081a49b9bc6f40",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/go.opentelemetry.io/otel/exporters/otlp/otlptrace/LICENSE",
+          "originalPath": "vendor/go.opentelemetry.io/otel/exporters/otlp/otlptrace/LICENSE"
+        },
+        {
+          "file": "texts/1ae07514be1d7bb3.txt",
+          "sha256": "1ae07514be1d7bb33f0698f8d91fb51b8b9fe1463157ec1c72081a49b9bc6f40",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc/LICENSE",
+          "originalPath": "vendor/go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc/LICENSE"
+        },
+        {
+          "file": "texts/1ae07514be1d7bb3.txt",
+          "sha256": "1ae07514be1d7bb33f0698f8d91fb51b8b9fe1463157ec1c72081a49b9bc6f40",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/go.opentelemetry.io/otel/metric/LICENSE",
+          "originalPath": "vendor/go.opentelemetry.io/otel/metric/LICENSE"
+        },
+        {
+          "file": "texts/1ae07514be1d7bb3.txt",
+          "sha256": "1ae07514be1d7bb33f0698f8d91fb51b8b9fe1463157ec1c72081a49b9bc6f40",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/go.opentelemetry.io/otel/sdk/LICENSE",
+          "originalPath": "vendor/go.opentelemetry.io/otel/sdk/LICENSE"
+        },
+        {
+          "file": "texts/1ae07514be1d7bb3.txt",
+          "sha256": "1ae07514be1d7bb33f0698f8d91fb51b8b9fe1463157ec1c72081a49b9bc6f40",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/go.opentelemetry.io/otel/sdk/metric/LICENSE",
+          "originalPath": "vendor/go.opentelemetry.io/otel/sdk/metric/LICENSE"
+        },
+        {
+          "file": "texts/1ae07514be1d7bb3.txt",
+          "sha256": "1ae07514be1d7bb33f0698f8d91fb51b8b9fe1463157ec1c72081a49b9bc6f40",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/go.opentelemetry.io/otel/trace/LICENSE",
+          "originalPath": "vendor/go.opentelemetry.io/otel/trace/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetricgrpc",
+      "version": "v1.38.0",
+      "texts": [
+        {
+          "file": "texts/1ae07514be1d7bb3.txt",
+          "sha256": "1ae07514be1d7bb33f0698f8d91fb51b8b9fe1463157ec1c72081a49b9bc6f40",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetricgrpc/LICENSE",
+          "originalPath": "vendor/go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetricgrpc/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "go.opentelemetry.io/otel/exporters/otlp/otlptrace",
+      "version": "v1.43.0",
+      "texts": [
+        {
+          "file": "texts/1ae07514be1d7bb3.txt",
+          "sha256": "1ae07514be1d7bb33f0698f8d91fb51b8b9fe1463157ec1c72081a49b9bc6f40",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/go.opentelemetry.io/otel/exporters/otlp/otlptrace/LICENSE",
+          "originalPath": "vendor/go.opentelemetry.io/otel/exporters/otlp/otlptrace/LICENSE"
+        },
+        {
+          "file": "texts/1ae07514be1d7bb3.txt",
+          "sha256": "1ae07514be1d7bb33f0698f8d91fb51b8b9fe1463157ec1c72081a49b9bc6f40",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc/LICENSE",
+          "originalPath": "vendor/go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc",
+      "version": "v1.43.0",
+      "texts": [
+        {
+          "file": "texts/1ae07514be1d7bb3.txt",
+          "sha256": "1ae07514be1d7bb33f0698f8d91fb51b8b9fe1463157ec1c72081a49b9bc6f40",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc/LICENSE",
+          "originalPath": "vendor/go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "go.opentelemetry.io/otel/metric",
+      "version": "v1.43.0",
+      "texts": [
+        {
+          "file": "texts/1ae07514be1d7bb3.txt",
+          "sha256": "1ae07514be1d7bb33f0698f8d91fb51b8b9fe1463157ec1c72081a49b9bc6f40",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/go.opentelemetry.io/otel/metric/LICENSE",
+          "originalPath": "vendor/go.opentelemetry.io/otel/metric/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "go.opentelemetry.io/otel/sdk",
+      "version": "v1.43.0",
+      "texts": [
+        {
+          "file": "texts/1ae07514be1d7bb3.txt",
+          "sha256": "1ae07514be1d7bb33f0698f8d91fb51b8b9fe1463157ec1c72081a49b9bc6f40",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/go.opentelemetry.io/otel/sdk/LICENSE",
+          "originalPath": "vendor/go.opentelemetry.io/otel/sdk/LICENSE"
+        },
+        {
+          "file": "texts/1ae07514be1d7bb3.txt",
+          "sha256": "1ae07514be1d7bb33f0698f8d91fb51b8b9fe1463157ec1c72081a49b9bc6f40",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/go.opentelemetry.io/otel/sdk/metric/LICENSE",
+          "originalPath": "vendor/go.opentelemetry.io/otel/sdk/metric/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "go.opentelemetry.io/otel/sdk/metric",
+      "version": "v1.43.0",
+      "texts": [
+        {
+          "file": "texts/1ae07514be1d7bb3.txt",
+          "sha256": "1ae07514be1d7bb33f0698f8d91fb51b8b9fe1463157ec1c72081a49b9bc6f40",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/go.opentelemetry.io/otel/sdk/metric/LICENSE",
+          "originalPath": "vendor/go.opentelemetry.io/otel/sdk/metric/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "go.opentelemetry.io/otel/trace",
+      "version": "v1.43.0",
+      "texts": [
+        {
+          "file": "texts/1ae07514be1d7bb3.txt",
+          "sha256": "1ae07514be1d7bb33f0698f8d91fb51b8b9fe1463157ec1c72081a49b9bc6f40",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/go.opentelemetry.io/otel/trace/LICENSE",
+          "originalPath": "vendor/go.opentelemetry.io/otel/trace/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "go.opentelemetry.io/proto/otlp",
+      "version": "v1.10.0",
+      "texts": [
+        {
+          "file": "texts/c71d239df91726fc.txt",
+          "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/go.opentelemetry.io/proto/otlp/LICENSE",
+          "originalPath": "vendor/go.opentelemetry.io/proto/otlp/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "go.starlark.net",
+      "version": "v0.0.0-20240510163022-f457c4c2b267",
+      "texts": [
+        {
+          "file": "texts/6a39e0d3cee7249e.txt",
+          "sha256": "6a39e0d3cee7249e7a0d5a16237969f25944335f4b8b36bf1358f55f57cde7d8",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/go.starlark.net/LICENSE",
+          "originalPath": "vendor/go.starlark.net/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "go.uber.org/multierr",
+      "version": "v1.11.0",
+      "texts": [
+        {
+          "file": "texts/dcdabe03bef2382a.txt",
+          "sha256": "dcdabe03bef2382a130640d1c3a4cd5ec42aba1035095c38272fde694eb72405",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/go.uber.org/multierr/LICENSE.txt",
+          "originalPath": "vendor/go.uber.org/multierr/LICENSE.txt"
+        }
+      ]
+    },
+    {
+      "path": "go.uber.org/zap",
+      "version": "v1.28.0",
+      "texts": [
+        {
+          "file": "texts/c2b97b3281be2727.txt",
+          "sha256": "c2b97b3281be272711909076c8402499b4b5a3216196af47a25b1d3674d86152",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/go.uber.org/zap/LICENSE",
+          "originalPath": "vendor/go.uber.org/zap/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "go.yaml.in/yaml/v2",
+      "version": "v2.4.4",
+      "texts": [
+        {
+          "file": "texts/b40930bbcf80744c.txt",
+          "sha256": "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/go.yaml.in/yaml/v2/LICENSE",
+          "originalPath": "vendor/go.yaml.in/yaml/v2/LICENSE"
+        },
+        {
+          "file": "texts/a94710b55e03b528.txt",
+          "sha256": "a94710b55e03b5285f77d048c5ba61bb9d6ee04a06c0eb90e68821e11b0c707a",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/go.yaml.in/yaml/v2/LICENSE.libyaml",
+          "originalPath": "vendor/go.yaml.in/yaml/v2/LICENSE.libyaml"
+        },
+        {
+          "file": "texts/f6c2dd3a67b576ea.txt",
+          "sha256": "f6c2dd3a67b576eafb89b80200b8b1627230bf3821a0c14cb99a22ac19107d00",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/go.yaml.in/yaml/v2/NOTICE",
+          "originalPath": "vendor/go.yaml.in/yaml/v2/NOTICE"
+        }
+      ]
+    },
+    {
+      "path": "go.yaml.in/yaml/v3",
+      "version": "v3.0.4",
+      "texts": [
+        {
+          "file": "texts/d18f6323b71b0b76.txt",
+          "sha256": "d18f6323b71b0b768bb5e9616e36da390fbd39369a81807cca352de4e4e6aa0b",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/go.yaml.in/yaml/v3/LICENSE",
+          "originalPath": "vendor/go.yaml.in/yaml/v3/LICENSE"
+        },
+        {
+          "file": "texts/f6c2dd3a67b576ea.txt",
+          "sha256": "f6c2dd3a67b576eafb89b80200b8b1627230bf3821a0c14cb99a22ac19107d00",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/go.yaml.in/yaml/v3/NOTICE",
+          "originalPath": "vendor/go.yaml.in/yaml/v3/NOTICE"
+        }
+      ]
+    },
+    {
+      "path": "go.yaml.in/yaml/v4",
+      "version": "v4.0.0-rc.3",
+      "texts": [
+        {
+          "file": "texts/4a4e095045f46875.txt",
+          "sha256": "4a4e095045f46875715234a884741acd2b61b88959d6f47a243ae03ef95c4e76",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/go.yaml.in/yaml/v4/LICENSE",
+          "originalPath": "vendor/go.yaml.in/yaml/v4/LICENSE"
+        },
+        {
+          "file": "texts/eaecbd48a908defe.txt",
+          "sha256": "eaecbd48a908defec5acc088247b82d1fc1eb21d5b450348c25429bba42d9001",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/go.yaml.in/yaml/v4/NOTICE",
+          "originalPath": "vendor/go.yaml.in/yaml/v4/NOTICE"
+        }
+      ]
+    },
+    {
+      "path": "golang.org/x/crypto",
+      "version": "v0.54.0",
+      "texts": [
+        {
+          "file": "texts/911f8f5782931320.txt",
+          "sha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/golang.org/x/crypto/LICENSE",
+          "originalPath": "vendor/golang.org/x/crypto/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "golang.org/x/exp",
+      "version": "v0.0.0-20260410095643-746e56fc9e2f",
+      "texts": [
+        {
+          "file": "texts/911f8f5782931320.txt",
+          "sha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/golang.org/x/exp/LICENSE",
+          "originalPath": "vendor/golang.org/x/exp/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "golang.org/x/mod",
+      "version": "v0.37.0",
+      "texts": [
+        {
+          "file": "texts/911f8f5782931320.txt",
+          "sha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/golang.org/x/mod/LICENSE",
+          "originalPath": "vendor/golang.org/x/mod/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "golang.org/x/net",
+      "version": "v0.56.0",
+      "texts": [
+        {
+          "file": "texts/911f8f5782931320.txt",
+          "sha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/golang.org/x/net/LICENSE",
+          "originalPath": "vendor/golang.org/x/net/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "golang.org/x/oauth2",
+      "version": "v0.36.0",
+      "texts": [
+        {
+          "file": "texts/911f8f5782931320.txt",
+          "sha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/golang.org/x/oauth2/LICENSE",
+          "originalPath": "vendor/golang.org/x/oauth2/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "golang.org/x/sync",
+      "version": "v0.22.0",
+      "texts": [
+        {
+          "file": "texts/911f8f5782931320.txt",
+          "sha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/golang.org/x/sync/LICENSE",
+          "originalPath": "vendor/golang.org/x/sync/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "golang.org/x/sys",
+      "version": "v0.47.0",
+      "texts": [
+        {
+          "file": "texts/911f8f5782931320.txt",
+          "sha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/golang.org/x/sys/LICENSE",
+          "originalPath": "vendor/golang.org/x/sys/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "golang.org/x/term",
+      "version": "v0.45.0",
+      "texts": [
+        {
+          "file": "texts/911f8f5782931320.txt",
+          "sha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/golang.org/x/term/LICENSE",
+          "originalPath": "vendor/golang.org/x/term/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "golang.org/x/text",
+      "version": "v0.40.0",
+      "texts": [
+        {
+          "file": "texts/911f8f5782931320.txt",
+          "sha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/golang.org/x/text/LICENSE",
+          "originalPath": "vendor/golang.org/x/text/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "golang.org/x/time",
+      "version": "v0.15.0",
+      "texts": [
+        {
+          "file": "texts/911f8f5782931320.txt",
+          "sha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/golang.org/x/time/LICENSE",
+          "originalPath": "vendor/golang.org/x/time/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "gomodules.xyz/jsonpatch/v2",
+      "version": "v2.5.0",
+      "texts": [
+        {
+          "file": "texts/c6596eb7be8581c1.txt",
+          "sha256": "c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/gomodules.xyz/jsonpatch/v2/LICENSE",
+          "originalPath": "vendor/gomodules.xyz/jsonpatch/v2/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "google.golang.org/genproto/googleapis/api",
+      "version": "v0.0.0-20260427160629-7cedc36a6bc4",
+      "texts": [
+        {
+          "file": "texts/cfc7749b96f63bd3.txt",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/google.golang.org/genproto/googleapis/api/LICENSE",
+          "originalPath": "vendor/google.golang.org/genproto/googleapis/api/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "google.golang.org/genproto/googleapis/rpc",
+      "version": "v0.0.0-20260427160629-7cedc36a6bc4",
+      "texts": [
+        {
+          "file": "texts/cfc7749b96f63bd3.txt",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/google.golang.org/genproto/googleapis/rpc/LICENSE",
+          "originalPath": "vendor/google.golang.org/genproto/googleapis/rpc/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "google.golang.org/grpc",
+      "version": "v1.80.0",
+      "texts": [
+        {
+          "file": "texts/cfc7749b96f63bd3.txt",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/google.golang.org/grpc/LICENSE",
+          "originalPath": "vendor/google.golang.org/grpc/LICENSE"
+        },
+        {
+          "file": "texts/693ff28ec216d511.txt",
+          "sha256": "693ff28ec216d5112ac1bbfe64ef539005867d1c7bd427b57d579683293b947f",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/google.golang.org/grpc/NOTICE.txt",
+          "originalPath": "vendor/google.golang.org/grpc/NOTICE.txt"
+        }
+      ]
+    },
+    {
+      "path": "google.golang.org/protobuf",
+      "version": "v1.36.12-0.20260120151049-f2248ac996af",
+      "texts": [
+        {
+          "file": "texts/4835612df0098ca9.txt",
+          "sha256": "4835612df0098ca95f8e7d9e3bffcb02358d435dbb38057c844c99d7f725eb20",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/google.golang.org/protobuf/LICENSE",
+          "originalPath": "vendor/google.golang.org/protobuf/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "gopkg.in/d4l3k/messagediff.v1",
+      "version": "v1.2.1",
+      "texts": [
+        {
+          "file": "texts/b70f4cc66d94f30c.txt",
+          "sha256": "b70f4cc66d94f30c12618fba5ef230d619802b009ccb14f089dc0bf60d654d5c",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/gopkg.in/d4l3k/messagediff.v1/LICENSE",
+          "originalPath": "vendor/gopkg.in/d4l3k/messagediff.v1/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "gopkg.in/evanphx/json-patch.v4",
+      "version": "v4.13.0",
+      "texts": [
+        {
+          "file": "texts/9cb8ce7ebecf456a.txt",
+          "sha256": "9cb8ce7ebecf456a156e04c999c32b2eeafb3f7d7e05b9435ac8829d6e0bf734",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/gopkg.in/evanphx/json-patch.v4/LICENSE",
+          "originalPath": "vendor/gopkg.in/evanphx/json-patch.v4/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "gopkg.in/inf.v0",
+      "version": "v0.9.1",
+      "texts": [
+        {
+          "file": "texts/050855d9ceedf916.txt",
+          "sha256": "050855d9ceedf916a9e9f30d20c6f61a484448d2c2ed5810934bc8aef43861b4",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/gopkg.in/inf.v0/LICENSE",
+          "originalPath": "vendor/gopkg.in/inf.v0/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "gopkg.in/yaml.v2",
+      "version": "v2.4.0",
+      "texts": [
+        {
+          "file": "texts/b40930bbcf80744c.txt",
+          "sha256": "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/gopkg.in/yaml.v2/LICENSE",
+          "originalPath": "vendor/gopkg.in/yaml.v2/LICENSE"
+        },
+        {
+          "file": "texts/a94710b55e03b528.txt",
+          "sha256": "a94710b55e03b5285f77d048c5ba61bb9d6ee04a06c0eb90e68821e11b0c707a",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/gopkg.in/yaml.v2/LICENSE.libyaml",
+          "originalPath": "vendor/gopkg.in/yaml.v2/LICENSE.libyaml"
+        },
+        {
+          "file": "texts/f6c2dd3a67b576ea.txt",
+          "sha256": "f6c2dd3a67b576eafb89b80200b8b1627230bf3821a0c14cb99a22ac19107d00",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/gopkg.in/yaml.v2/NOTICE",
+          "originalPath": "vendor/gopkg.in/yaml.v2/NOTICE"
+        }
+      ]
+    },
+    {
+      "path": "gopkg.in/yaml.v3",
+      "version": "v3.0.1",
+      "texts": [
+        {
+          "file": "texts/d18f6323b71b0b76.txt",
+          "sha256": "d18f6323b71b0b768bb5e9616e36da390fbd39369a81807cca352de4e4e6aa0b",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/gopkg.in/yaml.v3/LICENSE",
+          "originalPath": "vendor/gopkg.in/yaml.v3/LICENSE"
+        },
+        {
+          "file": "texts/f6c2dd3a67b576ea.txt",
+          "sha256": "f6c2dd3a67b576eafb89b80200b8b1627230bf3821a0c14cb99a22ac19107d00",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/gopkg.in/yaml.v3/NOTICE",
+          "originalPath": "vendor/gopkg.in/yaml.v3/NOTICE"
+        }
+      ]
+    },
+    {
+      "path": "helm.sh/helm/v3",
+      "version": "v3.18.5",
+      "texts": [
+        {
+          "file": "texts/881467e52efeb180.txt",
+          "sha256": "881467e52efeb1807406134b0ec04b1c6f52dc9dc49382713ef9ac4e0cae42f8",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/helm.sh/helm/v3/LICENSE",
+          "originalPath": "vendor/helm.sh/helm/v3/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "k8s.io/api",
+      "version": "v0.36.2",
+      "texts": [
+        {
+          "file": "texts/cfc7749b96f63bd3.txt",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/k8s.io/api/LICENSE",
+          "originalPath": "vendor/k8s.io/api/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "k8s.io/apiextensions-apiserver",
+      "version": "v0.36.0",
+      "texts": [
+        {
+          "file": "texts/cfc7749b96f63bd3.txt",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/k8s.io/apiextensions-apiserver/LICENSE",
+          "originalPath": "vendor/k8s.io/apiextensions-apiserver/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "k8s.io/apimachinery",
+      "version": "v0.36.2",
+      "texts": [
+        {
+          "file": "texts/cfc7749b96f63bd3.txt",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/k8s.io/apimachinery/LICENSE",
+          "originalPath": "vendor/k8s.io/apimachinery/LICENSE"
+        },
+        {
+          "file": "texts/2d36597f7117c38b.txt",
+          "sha256": "2d36597f7117c38b006835ae7f537487207d8ec407aa9d9980794b2030cbc067",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/k8s.io/apimachinery/third_party/forked/golang/LICENSE",
+          "originalPath": "vendor/k8s.io/apimachinery/third_party/forked/golang/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "k8s.io/apiserver",
+      "version": "v0.36.2",
+      "texts": [
+        {
+          "file": "texts/cfc7749b96f63bd3.txt",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/k8s.io/apiserver/LICENSE",
+          "originalPath": "vendor/k8s.io/apiserver/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "k8s.io/cli-runtime",
+      "version": "v0.36.2",
+      "texts": [
+        {
+          "file": "texts/cfc7749b96f63bd3.txt",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/k8s.io/cli-runtime/LICENSE",
+          "originalPath": "vendor/k8s.io/cli-runtime/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "k8s.io/client-go",
+      "version": "v0.36.2",
+      "texts": [
+        {
+          "file": "texts/cfc7749b96f63bd3.txt",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/k8s.io/client-go/LICENSE",
+          "originalPath": "vendor/k8s.io/client-go/LICENSE"
+        },
+        {
+          "file": "texts/2d36597f7117c38b.txt",
+          "sha256": "2d36597f7117c38b006835ae7f537487207d8ec407aa9d9980794b2030cbc067",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/k8s.io/client-go/third_party/forked/golang/LICENSE",
+          "originalPath": "vendor/k8s.io/client-go/third_party/forked/golang/LICENSE"
+        },
+        {
+          "file": "texts/38588bc3264e76b1.txt",
+          "sha256": "38588bc3264e76b10e9f0c9b0fa0a55786dd0dfc1867846dcf6b811c13cb7e53",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/k8s.io/client-go/third_party/forked/httpcache/LICENSE",
+          "originalPath": "vendor/k8s.io/client-go/third_party/forked/httpcache/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "k8s.io/component-base",
+      "version": "v0.36.2",
+      "texts": [
+        {
+          "file": "texts/cfc7749b96f63bd3.txt",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/k8s.io/component-base/LICENSE",
+          "originalPath": "vendor/k8s.io/component-base/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "k8s.io/component-helpers",
+      "version": "v0.36.2",
+      "texts": [
+        {
+          "file": "texts/cfc7749b96f63bd3.txt",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/k8s.io/component-helpers/LICENSE",
+          "originalPath": "vendor/k8s.io/component-helpers/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "k8s.io/klog/v2",
+      "version": "v2.140.0",
+      "texts": [
+        {
+          "file": "texts/73ba74dfaa520b49.txt",
+          "sha256": "73ba74dfaa520b49a401b5d21459a8523a146f3b7518a833eea5efa85130bf68",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/k8s.io/klog/v2/LICENSE",
+          "originalPath": "vendor/k8s.io/klog/v2/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "k8s.io/kube-openapi",
+      "version": "v0.0.0-20260502001324-b7f5293f4787",
+      "texts": [
+        {
+          "file": "texts/cfc7749b96f63bd3.txt",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/k8s.io/kube-openapi/LICENSE",
+          "originalPath": "vendor/k8s.io/kube-openapi/LICENSE"
+        },
+        {
+          "file": "texts/14a34c4db2d21bf9.txt",
+          "sha256": "14a34c4db2d21bf9cf80d028b802cd22fed9bf597a6c2db7ce30ee6ffd04967a",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/k8s.io/kube-openapi/pkg/internal/third_party/go-json-experiment/json/LICENSE",
+          "originalPath": "vendor/k8s.io/kube-openapi/pkg/internal/third_party/go-json-experiment/json/LICENSE"
+        },
+        {
+          "file": "texts/012d0f6caf604aed.txt",
+          "sha256": "012d0f6caf604aedba723982c0d8a28f664ecd957de5131bc22c87a0d36b7115",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/k8s.io/kube-openapi/pkg/internal/third_party/govalidator/LICENSE",
+          "originalPath": "vendor/k8s.io/kube-openapi/pkg/internal/third_party/govalidator/LICENSE"
+        },
+        {
+          "file": "texts/cfc7749b96f63bd3.txt",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/k8s.io/kube-openapi/pkg/validation/errors/LICENSE",
+          "originalPath": "vendor/k8s.io/kube-openapi/pkg/validation/errors/LICENSE"
+        },
+        {
+          "file": "texts/cfc7749b96f63bd3.txt",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/k8s.io/kube-openapi/pkg/validation/spec/LICENSE",
+          "originalPath": "vendor/k8s.io/kube-openapi/pkg/validation/spec/LICENSE"
+        },
+        {
+          "file": "texts/bd0d24eb9e8f2661.txt",
+          "sha256": "bd0d24eb9e8f26613377e396ba59d9713630d9a020ac9258b783b751b7a1289b",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/k8s.io/kube-openapi/pkg/validation/spec/license.go",
+          "originalPath": "vendor/k8s.io/kube-openapi/pkg/validation/spec/license.go"
+        },
+        {
+          "file": "texts/cfc7749b96f63bd3.txt",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/k8s.io/kube-openapi/pkg/validation/strfmt/LICENSE",
+          "originalPath": "vendor/k8s.io/kube-openapi/pkg/validation/strfmt/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "k8s.io/kubectl",
+      "version": "v0.36.2",
+      "texts": [
+        {
+          "file": "texts/b40930bbcf80744c.txt",
+          "sha256": "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/k8s.io/kubectl/LICENSE",
+          "originalPath": "vendor/k8s.io/kubectl/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "k8s.io/streaming",
+      "version": "v0.36.2",
+      "texts": [
+        {
+          "file": "texts/cfc7749b96f63bd3.txt",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/k8s.io/streaming/LICENSE",
+          "originalPath": "vendor/k8s.io/streaming/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "k8s.io/utils",
+      "version": "v0.0.0-20260319190234-28399d86e0b5",
+      "texts": [
+        {
+          "file": "texts/cfc7749b96f63bd3.txt",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/k8s.io/utils/LICENSE",
+          "originalPath": "vendor/k8s.io/utils/LICENSE"
+        },
+        {
+          "file": "texts/dd26a7abddd02e2d.txt",
+          "sha256": "dd26a7abddd02e2d0aba97805b31f248ef7835d9e10da289b22e3b8ab78b324d",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/k8s.io/utils/internal/third_party/forked/golang/LICENSE",
+          "originalPath": "vendor/k8s.io/utils/internal/third_party/forked/golang/LICENSE"
+        },
+        {
+          "file": "texts/dd26a7abddd02e2d.txt",
+          "sha256": "dd26a7abddd02e2d0aba97805b31f248ef7835d9e10da289b22e3b8ab78b324d",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/k8s.io/utils/third_party/forked/golang/LICENSE",
+          "originalPath": "vendor/k8s.io/utils/third_party/forked/golang/LICENSE"
+        },
+        {
+          "file": "texts/58d1e17ffe5109a7.txt",
+          "sha256": "58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/k8s.io/utils/third_party/forked/golang/btree/LICENSE",
+          "originalPath": "vendor/k8s.io/utils/third_party/forked/golang/btree/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "sigs.k8s.io/apiserver-network-proxy/konnectivity-client",
+      "version": "v0.34.0",
+      "texts": [
+        {
+          "file": "texts/b40930bbcf80744c.txt",
+          "sha256": "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/sigs.k8s.io/apiserver-network-proxy/konnectivity-client/LICENSE",
+          "originalPath": "vendor/sigs.k8s.io/apiserver-network-proxy/konnectivity-client/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "sigs.k8s.io/controller-runtime",
+      "version": "v0.24.0",
+      "texts": [
+        {
+          "file": "texts/b40930bbcf80744c.txt",
+          "sha256": "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/sigs.k8s.io/controller-runtime/LICENSE",
+          "originalPath": "vendor/sigs.k8s.io/controller-runtime/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "sigs.k8s.io/json",
+      "version": "v0.0.0-20250730193827-2d320260d730",
+      "texts": [
+        {
+          "file": "texts/ef523ecf6292d4b8.txt",
+          "sha256": "ef523ecf6292d4b80e02e6003dcbaf386e774efe70e8607ad762b1437d1f383b",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/sigs.k8s.io/json/LICENSE",
+          "originalPath": "vendor/sigs.k8s.io/json/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "sigs.k8s.io/kustomize/api",
+      "version": "v0.21.1",
+      "texts": [
+        {
+          "file": "texts/b40930bbcf80744c.txt",
+          "sha256": "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/sigs.k8s.io/kustomize/api/LICENSE",
+          "originalPath": "vendor/sigs.k8s.io/kustomize/api/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "sigs.k8s.io/kustomize/kyaml",
+      "version": "v0.21.1",
+      "texts": [
+        {
+          "file": "texts/b40930bbcf80744c.txt",
+          "sha256": "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/sigs.k8s.io/kustomize/kyaml/LICENSE",
+          "originalPath": "vendor/sigs.k8s.io/kustomize/kyaml/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "sigs.k8s.io/randfill",
+      "version": "v1.0.0",
+      "texts": [
+        {
+          "file": "texts/fafd604c0c068855.txt",
+          "sha256": "fafd604c0c068855ab2ec82d6d962d21fb0d08e13085f01ac4a8463053fa1138",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/sigs.k8s.io/randfill/LICENSE",
+          "originalPath": "vendor/sigs.k8s.io/randfill/LICENSE"
+        },
+        {
+          "file": "texts/69b2d8ca988fc62b.txt",
+          "sha256": "69b2d8ca988fc62b41cd6217562c7804aed88826c393f40512e22e4aaa5ea38f",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/sigs.k8s.io/randfill/NOTICE",
+          "originalPath": "vendor/sigs.k8s.io/randfill/NOTICE"
+        }
+      ]
+    },
+    {
+      "path": "sigs.k8s.io/structured-merge-diff/v6",
+      "version": "v6.4.0",
+      "texts": [
+        {
+          "file": "texts/b40930bbcf80744c.txt",
+          "sha256": "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/sigs.k8s.io/structured-merge-diff/v6/LICENSE",
+          "originalPath": "vendor/sigs.k8s.io/structured-merge-diff/v6/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "sigs.k8s.io/yaml",
+      "version": "v1.6.0",
+      "texts": [
+        {
+          "file": "texts/5dc79da695aea39a.txt",
+          "sha256": "5dc79da695aea39a47245008a168e3f7d461b686da8bec299fd55fee0393cbcc",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/sigs.k8s.io/yaml/LICENSE",
+          "originalPath": "vendor/sigs.k8s.io/yaml/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "Go standard library",
+      "version": "go1.26.3",
+      "texts": [
+        {
+          "file": "texts/911f8f5782931320.txt",
+          "sha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad",
+          "url": "https://raw.githubusercontent.com/golang/go/go1.26.3/LICENSE",
+          "originalPath": "LICENSE"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,97 @@
+{
+  "description": "真实 Codex ACP 合成材料验证摘录；仅包含本次工具类型、调用与结果，不是产品 schema 或治理 receipt。",
+  "sourceCommit": "db6a582c1766ba0c5ae9c9d2123d32bb178d8716",
+  "test": "agent_runtime::live_tests::codex_official_acp_reads_bound_context_material",
+  "sessionId": "01a133c0-1996-7552-a1e7-349bbeedb246",
+  "sessionStartedAt": "2026-10-13T05:33:11.827Z",
+  "runtime": {
+    "provider": "openai",
+    "model": "gpt-6-astra",
+    "cliVersion": "0.162.0-alpha.2",
+    "connector": "@sdable/codex-acp",
+    "connectorVersion": "1.12.0-sdable.1"
+  },
+  "testSummary": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1120 filtered out; finished in 27.20s",
+  "observedReads": {
+    "indexCalls": 1,
+    "materialCalls": 1,
+    "requestedMaterials": 2
+  },
+  "generatedDeclaration": {
+    "timestamp": "2026-10-13T05:33:19.457Z",
+    "callId": "call_32bca8a3e5cb409ab88fcec72c7f8978",
+    "toolName": "mcp__sdable__sdable_read_context_batch",
+    "content": "exec tool declaration:\n```ts\ndeclare const tools: { mcp__sdable__sdable_read_context_batch(args: { ids: Array<string>; operation: \"guides\"; } | {\n  // operation=index only: copy index nextOffset. Omit initially. Forbidden at top level for materials. Never null.\n  offset?: number;\n  operation: \"index\";\n  // operation=index only: copy the index response top-level version for continuation. Omit on first index read. Forbidden for materials; never rename to catalogVersion.\n  version?: string;\n} | {\n  operation: \"materials\";\n  // operation=materials only, required: each item carries its own exact ref and material version from index items, plus optional material offset.\n  requests: Array<{\n  // Material nextOffset in characters; omit initially. Never null.\n  offset?: number;\n  ref: string;\n  // Exact material version returned by index, not catalog version.\n  version: string;\n}>;\n  // For materials only: returned nextRequestIndex; resend the same requests.\n  startIndex?: number;\n}): Promise<CallToolResult>; };\n```"
+  },
+  "calls": [
+    {
+      "timestamp": "2026-10-13T05:33:21.731Z",
+      "callId": "call_9d71d251a9f84b7b9cbfdbecf62d1aa5",
+      "input": "text(await tools.mcp__sdable__sdable_read_context_batch({operation:\"index\"}));\n"
+    },
+    {
+      "timestamp": "2026-10-13T05:33:28.045Z",
+      "callId": "call_3724919caa714911a465e34e1bbade19",
+      "input": "text(await tools.mcp__sdable__sdable_read_context_batch({operation:\"materials\",requests:[{ref:\"material:900ec78d1b0af9851512ce5bd9564d1dd206e9d897678853471792272d4a4018\",version:\"dfc5eaa09cf6b595a048af20e96edb2d4f624b8e6c6d35b05ff3de4e5190d395\"},{ref:\"material:71254b4de1cc921d73823b797df0dea3c34f7f34d98a25607fbb2b67ddde3a2b\",version:\"ffa375cbc1f19e77cdc42120194241f99d1fddd4b0ffdd8baffe56374cbaf89a\"}]}));\n"
+    }
+  ],
+  "materialResponse": {
+    "timestamp": "2026-10-13T05:33:28.097Z",
+    "callId": "call_3724919caa714911a465e34e1bbade19",
+    "structuredContent": {
+      "items": [
+        {
+          "ref": "material:900ec78d1b0af9851512ce5bd9564d1dd206e9d897678853471792272d4a4018",
+          "requestIndex": 0,
+          "result": {
+            "content": "SDABLE_CONTEXT_1791869588540045000_ALPHA",
+            "material": {
+              "characters": 40,
+              "ref": "material:900ec78d1b0af9851512ce5bd9564d1dd206e9d897678853471792272d4a4018",
+              "sources": [
+                {
+                  "key": "alpha",
+                  "kind": "spec",
+                  "path": ""
+                }
+              ],
+              "version": "dfc5eaa09cf6b595a048af20e96edb2d4f624b8e6c6d35b05ff3de4e5190d395"
+            },
+            "nextOffset": null,
+            "offset": 0,
+            "remainingCharacters": 0
+          },
+          "status": "ok"
+        },
+        {
+          "ref": "material:71254b4de1cc921d73823b797df0dea3c34f7f34d98a25607fbb2b67ddde3a2b",
+          "requestIndex": 1,
+          "result": {
+            "content": "SDABLE_CONTEXT_1791869588540045000_BETA",
+            "material": {
+              "characters": 39,
+              "ref": "material:71254b4de1cc921d73823b797df0dea3c34f7f34d98a25607fbb2b67ddde3a2b",
+              "sources": [
+                {
+                  "key": "beta",
+                  "kind": "spec",
+                  "path": ""
+                }
+              ],
+              "version": "ffa375cbc1f19e77cdc42120194241f99d1fddd4b0ffdd8baffe56374cbaf89a"
+            },
+            "nextOffset": null,
+            "offset": 0,
+            "remainingCharacters": 0
+          },
+          "status": "ok"
+        }
+      ],
+      "nextRequestIndex": null
+    }
+  },
+  "finalReply": {
+    "timestamp": "2026-10-13T05:33:34.836Z",
+    "text": "SDABLE_CONTEXT_1791869588540045000_ALPHA SDABLE_CONTEXT_1791869588540045000_BETA"
+  }
+}

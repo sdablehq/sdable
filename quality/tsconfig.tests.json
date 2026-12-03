@@ -1,0 +1,58 @@
+{
+  "extends": "../tsconfig.node-base.json",
+  "compilerOptions": {
+    "types": [
+      "node",
+      "vite/client"
+    ],
+    "lib": [
+      "ES2023",
+      "ES2024.Promise",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "jsx": "react-jsx",
+    "esModuleInterop": true,
+    "erasableSyntaxOnly": false,
+    "paths": {
+      "@desktop/*": [
+        "../apps/desktop/src/*"
+      ]
+    }
+  },
+  "include": [
+    "cases/**/*.ts",
+    "cases/**/*.tsx",
+    "fixtures/**/*.ts",
+    "setup/**/*.ts",
+    "../apps/desktop/src/**/*.test.ts",
+    "../apps/desktop/src/**/*.test.tsx",
+    "../apps/desktop/scripts/**/*.test.ts",
+    "../packages/service-runtime/src/**/*.test.ts",
+    "../packages/node-operations/src/**/*.test.ts",
+    "../previews/tauri/scripts/**/*.test.ts",
+    "../previews/tauri/src/**/*.test.ts",
+    "../previews/web/src/**/*.test.ts",
+    "../connectors/**/*.test.ts",
+    "../tooling/build/src/**/*.test.ts",
+    "../apps/desktop/src/env.d.ts",
+    "../tooling/build/src/**/*.test.ts",
+    "../apps/desktop/sidecars/**/*.test.ts",
+    "runner/**/*.test.ts",
+    "material-inputs/**/*.test.ts",
+    "../third-party/tilt/scripts/**/*.test.ts"
+  ],
+  "references": [
+    {
+      "path": "../packages/node-operations"
+    },
+    {
+      "path": "../packages/service-runtime"
+    },
+    {
+      "path": "../packages/preview-contracts"
+    }
+  ]
+}

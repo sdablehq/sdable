@@ -1,0 +1,129 @@
+#![cfg(test)]
+use super::*;
+
+#[cfg(unix)]
+fn make_executable(path: &Path) {
+    use std::os::unix::fs::PermissionsExt;
+    let mut permissions = std::fs::metadata(path).unwrap().permissions();
+    permissions.set_mode(0o755);
+    std::fs::set_permissions(path, permissions).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn custom_agent_connects_and_runs_a_turn_without_provider_dialects() {
+    let directory = tempfile::tempdir().unwrap();
+    let script = directory.path().join("custom-agent.mjs");
+    let program = directory.path().join("run-agent");
+    let log = directory.path().join("requests.log");
+    std::fs::write(
+        &script,
+        r#"
+import { appendFileSync } from 'node:fs';
+import { createInterface } from 'node:readline';
+const send = value => process.stdout.write(JSON.stringify(value) + '\n');
+createInterface({input:process.stdin}).on('line', line => {
+  const request = JSON.parse(line);
+  appendFileSync(process.env.FAKE_ACP_LOG, request.method + '\n');
+  if (request.method === 'initialize') {
+    send({jsonrpc:'2.0',id:request.id,result:{protocolVersion:1,agentInfo:{name:'CustomAgent',version:'1.0'},agentCapabilities:{}}});
+  } else if (request.method === 'session/new') {
+    send({jsonrpc:'2.0',id:request.id,result:{sessionId:'custom-one'}});
+  } else if (request.method === 'session/prompt') {
+    send({jsonrpc:'2.0',method:'session/update',params:{sessionId:request.params.sessionId,update:{sessionUpdate:'agent_message_chunk',content:{type:'text',text:'hello from custom'}}}});
+    send({jsonrpc:'2.0',id:request.id,result:{stopReason:'end_turn'}});
+  } else if (request.id != null) {
+    send({jsonrpc:'2.0',id:request.id,result:{}});
+  }
+});
+"#,
+    )
+    .unwrap();
+    std::fs::write(
+        &program,
+        format!("#!/bin/sh\nexec node {} \"$@\"\n", script.to_string_lossy()),
+    )
+    .unwrap();
+    make_executable(&program);
+
+    let custom = agents::CustomAgentDefinition {
+        id: "my-agent".into(),
+        name: "My Agent".into(),
+        program: program.clone(),
+        args: Vec::new(),
+        env: [(
+            "FAKE_ACP_LOG".to_string(),
+            log.to_string_lossy().into_owned(),
+        )]
+        .into_iter()
+        .collect(),
+    };
+    let supervisor = AgentRuntimeSupervisor::default();
+    supervisor
+        .prepare(
+            "my-agent",
+            &program,
+            None,
+            Some(Path::new("node")),
+            None,
+            Some(&directory.path().join("mcp-host.mjs")),
+            Some(&custom),
+        )
+        .expect("custom Agent connects through the shared Host");
+    assert!(supervisor.is_connected("my-agent"));
+
+    let (_sender, cancel) = mpsc::channel();
+    let tools: Vec<agents::DynamicTool> = Vec::new();
+    let output = supervisor
+        .run_turn(
+            "custom-session",
+            "my-agent",
+            AgentTurnRequest {
+                image_offsets: &[],
+                elicitation_handler: None,
+                cwd: directory.path(),
+                prompt: "hello",
+                provider_title: None,
+                provider_session_id: None,
+                fork_before_turn_id: None,
+                permission_mode: agents::AgentPermissionMode::RequestApproval,
+                permission_handler: None,
+
+                writable_roots: &[],
+                model: Some(""),
+                reasoning_effort: None,
+                service_tier: None,
+                images: &[],
+                cancel,
+                dynamic_tools: &tools,
+            },
+            || Ok(()),
+            |_| {},
+        )
+        .expect("custom Agent completes a Turn");
+    assert_eq!(output.assistant_message, "hello from custom");
+
+    let requests = std::fs::read_to_string(&log).unwrap();
+    let methods = requests.lines().collect::<Vec<_>>();
+    assert_eq!(
+        methods
+            .iter()
+            .filter(|method| **method == "session/new")
+            .count(),
+        1
+    );
+    assert_eq!(
+        methods
+            .iter()
+            .filter(|method| **method == "session/prompt")
+            .count(),
+        1
+    );
+    assert!(
+        methods
+            .iter()
+            .all(|method| matches!(*method, "initialize" | "session/new" | "session/prompt")),
+        "the custom Agent used only the shared ACP path: {methods:?}"
+    );
+    assert!(!requests.contains("session/set_config_option"));
+}

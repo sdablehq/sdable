@@ -1,0 +1,13 @@
+.change-review-dialog { box-sizing: border-box; width: min(620px, calc(100vw - 24px)); max-height: min(86vh, 780px); overflow: auto; border: 1px solid var(--color-border); border-radius: var(--radius-dialog); background: var(--color-surface); padding: var(--space-5); color: var(--color-text); }
+.change-review-dialog::backdrop { background: color-mix(in srgb, var(--color-overlay) 60%, transparent); }
+.change-review-dialog > header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.change-review-dialog > header h2 { margin: 0; font-size: var(--font-size-title); }
+.change-review-dialog > header .dialog-close-button { position: static; }
+.change-review-dialog > p { color: var(--color-text-muted); }
+.change-review-dialog .change-review__comment { margin-block: var(--space-4); }
+.change-review-dialog__items { margin-block: var(--space-4); border-top: 1px solid var(--color-border); }
+.change-review-dialog__items h3 { font-size: var(--font-size-body); }
+.change-review-dialog__items ul { padding-inline-start: var(--space-4); }
+.change-review-dialog__items li { margin-block: var(--space-2); overflow-wrap: anywhere; }
+.change-review-dialog__items p { margin-block: var(--space-1); white-space: pre-wrap; }
+.change-review-dialog > footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); margin-block-start: var(--space-4); }

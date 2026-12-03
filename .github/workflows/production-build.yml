@@ -1,0 +1,121 @@
+name: Production build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  macos-production-build:
+    name: Build macOS production DMG
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+
+      - name: Set up Node.js and pnpm
+        uses: pnpm/setup@v3
+        with:
+          version: 11.5.0
+          runtime: node@24
+
+      - name: Prepare locked dependencies and runtime
+        run: pnpm setup
+
+      - name: Validate production configuration and signing inputs
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          node --input-type=module <<'NODE'
+          import { resolveApplicationBuildContext } from "./tooling/build/src/application-build-context.ts";
+
+          const { resolved } = await resolveApplicationBuildContext({
+            repositoryRoot: process.cwd(),
+            args: ["--env", "production"],
+          });
+          if (resolved.context.configuration.delivery.preview || resolved.context.configuration.publishing.preview) {
+            throw new Error("First App release must disable Preview delivery and publishing");
+          }
+          const missing = [
+            ["APPLE_CERTIFICATE", process.env.APPLE_CERTIFICATE],
+            ["APPLE_CERTIFICATE_PASSWORD", process.env.APPLE_CERTIFICATE_PASSWORD],
+            ["APPLE_ID", process.env.APPLE_ID],
+            ["APPLE_PASSWORD", process.env.APPLE_PASSWORD],
+            ["APPLE_TEAM_ID", process.env.APPLE_TEAM_ID],
+          ].filter(([, value]) => !value).map(([name]) => name);
+          if (resolved.context.configuration.updater.enabled && !process.env.TAURI_SIGNING_PRIVATE_KEY) {
+            missing.push("TAURI_SIGNING_PRIVATE_KEY");
+          }
+          if (missing.length) {
+            console.error(`Production build inputs are missing: ${missing.join(", ")}`);
+            process.exitCode = 1;
+          } else {
+            console.log("Production configuration and signing inputs validated");
+          }
+          NODE
+
+      - name: Package production DMG
+        env:
+          SDABLE_RELEASE_NOTICES: "1"
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: pnpm package:dmg --env production
+
+      - name: Notarize and staple DMG
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          dmg_files=(target/release/bundle/dmg/*.dmg)
+          if [ "${#dmg_files[@]}" -eq 0 ]; then
+            echo "No DMG produced"
+            exit 1
+          fi
+          for dmg in "${dmg_files[@]}"; do
+            echo "Notarizing $dmg"
+            result=$(xcrun notarytool submit "$dmg" \
+              --apple-id "$APPLE_ID" \
+              --password "$APPLE_PASSWORD" \
+              --team-id "$APPLE_TEAM_ID" \
+              --wait \
+              --output-format json)
+            printf '%s\n' "$result"
+            status=$(printf '%s' "$result" | node -e 'let data = ""; process.stdin.on("data", chunk => data += chunk).on("end", () => process.stdout.write(JSON.parse(data).status ?? ""))')
+            if [ "$status" != "Accepted" ]; then
+              submission=$(printf '%s' "$result" | node -e 'let data = ""; process.stdin.on("data", chunk => data += chunk).on("end", () => process.stdout.write(JSON.parse(data).id ?? ""))')
+              if [ -n "$submission" ]; then
+                xcrun notarytool log "$submission" \
+                  --apple-id "$APPLE_ID" \
+                  --password "$APPLE_PASSWORD" \
+                  --team-id "$APPLE_TEAM_ID" || true
+              fi
+              echo "Notarization failed with status: $status"
+              exit 1
+            fi
+            xcrun stapler staple "$dmg"
+            xcrun stapler validate "$dmg"
+            spctl --assess --type open --context context:primary-signature --verbose=4 "$dmg"
+          done
+
+      - name: Store review artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: sdable-macos-production-dmg-${{ github.run_id }}
+          path: target/release/bundle/dmg/*.dmg
+          if-no-files-found: error
+          retention-days: 7

@@ -1,0 +1,252 @@
+use sdable_core::error::ErrorInput;
+use std::{
+    process::{Command, Output},
+    time::{Duration, Instant},
+};
+
+pub(crate) fn rejected_before_start(error: ErrorInput) -> ErrorInput {
+    let mut failure = sdable_core::error::ErrorScope::named("processTaskFailed").capture(error);
+    failure.context["processStarted"] = false.into();
+    failure.into()
+}
+
+pub(crate) fn confirms_no_start(error: &ErrorInput) -> bool {
+    error
+        .find_source::<sdable_core::error::ScopedError>()
+        .and_then(|error| error.context.get("processStarted"))
+        .and_then(|value| value.as_bool())
+        == Some(false)
+}
+
+#[expect(
+    clippy::disallowed_methods,
+    reason = "Only admitted synchronous process-policy owners enter the existing Host runtime here"
+)]
+pub(crate) fn wait_for_owned_output(
+    output: impl std::future::Future<Output = Result<Output, ErrorInput>>,
+) -> Result<Output, ErrorInput> {
+    tauri::async_runtime::handle().inner().block_on(output)
+}
+
+pub(crate) fn execution_timed_out(
+    label: &str,
+    timeout: Duration,
+    elapsed: Duration,
+    source: Option<tokio::time::error::Elapsed>,
+) -> ErrorInput {
+    let scope = sdable_core::error::ErrorScope::named("processExecutionTimedOut");
+    let detail = format!(
+        "{label} timed out after {} milliseconds",
+        timeout.as_millis()
+    );
+    let mut error = match source {
+        Some(source) => {
+            let mut error = scope.source(source);
+            error.technical_detail = detail;
+            error
+        }
+        None => scope.message(detail),
+    };
+    error.context = serde_json::json!({
+        "stage": label,
+        "timeoutMs": timeout.as_millis() as u64,
+        "elapsedMs": elapsed.as_millis() as u64,
+    });
+    error.into()
+}
+
+mod command_execution;
+
+pub(crate) fn observed_cancellation_signal(result: &Result<Output, ErrorInput>) -> bool {
+    result.as_ref().err().is_some_and(|error| {
+        sdable_core::error::ErrorScope::named("processTaskFailed")
+            .capture(error.clone())
+            .context["observedCancellationSignal"]
+            == true
+    })
+}
+pub(crate) mod effect;
+mod output;
+pub(crate) use command_execution::{
+    command_executor, command_executor_for_cleanup, command_executor_for_request,
+};
+mod tasks;
+pub(crate) use tasks::{report as report_failure, wait_settled as wait_tasks_settled};
+mod ownership;
+use output::run_output_with_timeout;
+pub(crate) use ownership::{
+    ProcessActivityGuard, ProcessReader, active_process_count, active_process_ids, begin_exit,
+    force_owned_child, request_stop, resume_admission, retire_owned_child,
+    retire_owned_child_with_readers, spawn_owned, spawn_owned_for_cleanup, spawn_protocol_owned,
+    start_owned_reader, start_owned_reader_with_settlement, wait_for_idle, wait_owned_child,
+};
+
+pub(crate) async fn output_with_timeout_async(
+    command: Command,
+    timeout: Duration,
+    label: &str,
+) -> Result<Output, ErrorInput> {
+    run_output_with_timeout(command, None, timeout, label, None, false).await
+}
+
+pub(crate) async fn output_with_deadline_async(
+    command: Command,
+    started: Instant,
+    timeout: Duration,
+    label: &str,
+) -> Result<Output, ErrorInput> {
+    output::run_output_with_deadline(command, started, timeout, label).await
+}
+
+pub(crate) async fn output_with_timeout_cleanup_async(
+    command: Command,
+    timeout: Duration,
+    label: &str,
+) -> Result<Output, ErrorInput> {
+    run_output_with_timeout(command, None, timeout, label, None, true).await
+}
+
+pub(crate) async fn output_with_input_async(
+    command: Command,
+    input: Vec<u8>,
+    timeout: Duration,
+    label: &str,
+) -> Result<Output, ErrorInput> {
+    run_output_with_timeout(command, Some(input), timeout, label, None, false).await
+}
+
+pub(crate) async fn output_with_lease_async<L: Send + 'static>(
+    command: Command,
+    input: Option<Vec<u8>>,
+    timeout: Duration,
+    label: &str,
+    lease: L,
+    cleanup: bool,
+) -> Result<Output, ErrorInput> {
+    output::run_output_leased(
+        command,
+        input,
+        timeout,
+        label,
+        None,
+        cleanup,
+        Some(Box::new(lease)),
+    )
+    .await
+}
+
+#[cfg(any(test, feature = "native-acceptance-test-support"))]
+pub(crate) const REGISTERED_START_GATE: &str =
+    "read -r sdable_launch || exit 1\n[ \"$sdable_launch\" = start ] || exit 1\nexec \"$@\"";
+
+#[cfg(any(test, feature = "native-acceptance-test-support"))]
+pub(crate) async fn output_with_registered_start_async(
+    command: Command,
+    register: impl FnOnce(u32) -> Result<(), ErrorInput> + Send + 'static,
+    timeout: Duration,
+    label: &str,
+) -> Result<Output, ErrorInput> {
+    run_output_with_timeout(
+        command,
+        Some(b"start\n".to_vec()),
+        timeout,
+        label,
+        Some(Box::new(register)),
+        false,
+    )
+    .await
+}
+
+#[cfg(test)]
+use output::output_suffix;
+#[cfg(test)]
+use std::{collections::BTreeSet, sync::Mutex};
+#[cfg(test)]
+fn process_ids_from(registry: &Mutex<BTreeSet<u32>>) -> Result<Vec<u32>, ErrorInput> {
+    registry
+        .lock()
+        .map(|pids| pids.iter().copied().collect())
+        .map_err(|_| ErrorInput::from("active process PID lock poisoned"))
+}
+#[cfg(test)]
+#[path = "process/closing_tests.rs"]
+mod closing_tests;
+#[cfg(test)]
+#[path = "../../../../../quality/cases/rust/desktop/control_plane/process/tests.rs"]
+mod tests;
+
+pub(crate) async fn output_for_acceptance<L: Send + 'static>(
+    command: Command,
+    input: Option<Vec<u8>>,
+    started: Instant,
+    timeout: Duration,
+    cancellation: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    lease: L,
+    register: Box<dyn FnOnce(u32) -> Result<(), ErrorInput> + Send>,
+) -> Result<Output, ErrorInput> {
+    output::run_controlled(
+        command,
+        input,
+        started,
+        timeout,
+        cancellation,
+        lease,
+        Some(register),
+    )
+    .await
+}
+
+pub(crate) async fn output_for_git<L: Send + 'static>(
+    command: Command,
+    input: Option<Vec<u8>>,
+    started: Instant,
+    timeout: Duration,
+    cancellation: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    lease: L,
+    register: Box<dyn FnOnce(u32) -> Result<(), ErrorInput> + Send>,
+) -> Result<Output, ErrorInput> {
+    output::run_controlled_git(
+        command,
+        input,
+        started,
+        timeout,
+        cancellation,
+        lease,
+        Some(register),
+    )
+    .await
+}
+
+pub(crate) async fn output_cleanup_controlled<L: Send + 'static>(
+    command: Command,
+    input: Option<Vec<u8>>,
+    started: Instant,
+    timeout: Duration,
+    cancellation: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    lease: L,
+    register: Option<Box<dyn FnOnce(u32) -> Result<(), ErrorInput> + Send>>,
+    observer: std::sync::Arc<dyn sdable_core::command_execution::CommandObserver>,
+    cleanup: bool,
+    observe_stdout: bool,
+) -> Result<Output, ErrorInput> {
+    output::run_observed(
+        command,
+        input,
+        started,
+        timeout,
+        cancellation,
+        lease,
+        register,
+        observer,
+        "observed material command",
+        cleanup,
+        observe_stdout,
+    )
+    .await
+}
+
+#[cfg(test)]
+pub(crate) use ownership::{force_close, request_close};
+
+#[cfg(test)]
+pub(crate) use tasks::finish as finish_tasks;

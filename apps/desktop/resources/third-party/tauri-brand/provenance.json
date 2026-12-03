@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "vendor": "The Tauri Programme within the Commons Conservancy",
+  "source": "https://tauri.app/about/trademark/",
+  "download": "https://tauri.app/assets/logopack.zip",
+  "retrievedAt": "2026-09-22T08:49:38.645876+00:00",
+  "archiveSha256": "6b8a8433b0f1d3dfeb58d86745d84a5aa7c409f7a40681fac3ff51643e758d97",
+  "archiveEntry": "TAURI LOGOPACK/TAURI Colors/TAURI_Glyph_Color.svg",
+  "usage": "Identify the Tauri Preview integration within Sdable; not the Sdable application icon.",
+  "authorizationStatus": "Use selected by the maintainer; permission for this specific logo use has not been confirmed with the rights holder. Attribution is not a license grant.",
+  "modifications": "None. Original SVG bytes retained; rendered with proportional scaling.",
+  "files": [
+    {
+      "path": "TAURI_Glyph_Color.svg",
+      "sha256": "e5d2738bbaa5543c4684001a558dc53165da9b636144827b28db1dcfacf81aa8"
+    }
+  ]
+}

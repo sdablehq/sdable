@@ -1,0 +1,38 @@
+[
+  {
+    "type": "openspec-scenario",
+    "capability": "service-runtime/preview-installation",
+    "requirement": "Preview 安装按独立版本与协议升级",
+    "scenario": "修复候选缺少匹配的 Service 协议材料"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "managed-component-delivery",
+    "requirement": "Preview Bundle 独立版本与发布",
+    "scenario": "单独发布一个 Preview"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "service-runtime/preview-installation",
+    "requirement": "Preview 安装按独立版本与协议升级",
+    "scenario": "旧 Tauri Service 协议通过完整修复版本升级"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "service-runtime/preview-installation",
+    "requirement": "Preview 材料声明拥有必需文件清单",
+    "scenario": "历史安装通过显式新版恢复"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "service-runtime/preview-installation",
+    "requirement": "Preview 材料声明拥有必需文件清单",
+    "scenario": "声明缺失损坏或声明文件不完整"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "managed-component-delivery",
+    "requirement": "Preview 材料声明拥有必需文件清单",
+    "scenario": "打包输入改变后安装和重开使用同一声明"
+  }
+]

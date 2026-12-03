@@ -1,0 +1,3 @@
+schema: spec-driven
+created: 2026-11-23
+goal: Fence execution by the exact Change so one Change stop or cleanup does not block unrelated Changes in the same Project.

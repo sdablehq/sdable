@@ -1,0 +1,20 @@
+[
+  {
+    "id": "fast",
+    "title": "Fast",
+    "description": "初始源码单元、契约与静态检查范围，可编辑。",
+    "scope": {
+      "definitionIds": [
+        "vitest-node",
+        "typecheck",
+        "release-framework"
+      ]
+    }
+  },
+  {
+    "id": "full",
+    "title": "Full",
+    "description": "初始全部行为与工程检查范围，可编辑。",
+    "scope": {}
+  }
+]

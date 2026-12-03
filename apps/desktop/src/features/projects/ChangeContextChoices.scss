@@ -1,0 +1,10 @@
+.change-context-choices { min-width: 0; }
+.change-context-choices__options {
+  display: grid;
+  min-width: 0;
+  max-height: min(20rem, 50vh);
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-gutter: stable;
+  align-content: start;
+}

@@ -1,0 +1,50 @@
+.change-openspec {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--color-border-subtle);
+
+  &__title { display: flex; align-items: center; gap: var(--space-2); margin: 0; font-size: var(--font-size-title); font-weight: 600; }
+  &__title .tooltip-icon { border: 0; border-radius: var(--radius-mark); font-size: var(--font-size-label); }
+  &__body {
+    min-width: 0;
+    padding: 14px var(--space-4);
+    border-radius: var(--radius-control);
+    background: var(--color-surface-muted);
+
+    :is(h1, h2, h3, h4, h5, h6) { margin: 18px 0 6px; font-weight: 600; line-height: 1.4; }
+    :is(h1, h2) { font-size: var(--font-size-heading); }
+    :is(h3, h4) { font-size: 1em; }
+    :is(h5, h6) { font-size: var(--font-size-caption); }
+    :is(.change-openspec__document, .spec-impact-markdown) > :first-child { margin-top: 0; }
+    :is(.change-openspec__document, .spec-impact-markdown) > :last-child { margin-bottom: 0; }
+  }
+  &__spec-document { grid-column: 1 / -1; padding: var(--space-2) 0 0; min-width: 0; }
+  &__document { overflow-wrap: anywhere; }
+  .spec-impact-heading { display: none; }
+  .spec-impact-section { padding: 0; border: 0; gap: 0; }
+  .spec-impact-list { margin: 0; padding: 0; border-top: 0; }
+  .spec-impact-row summary { padding: 6px 0; }
+
+}
+
+.change-openspec.change-openspec--empty {
+  color: var(--color-text-muted);
+  .change-openspec__title { color: var(--color-text-muted); }
+}
+.change-plan-flow {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  padding-block: var(--space-3);
+}
+.change-plan-flow:has(.change-plan-flow__action:not(:disabled):is(:hover, :focus-visible)) {
+  + .change-openspec .change-openspec__title { color: var(--color-accent-readable); animation: openspec-target-pulse 650ms ease-out 1; }
+}
+@keyframes openspec-target-pulse { 50% { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) {
+  .change-plan-flow + .change-openspec .change-openspec__title { animation: none !important; }
+}

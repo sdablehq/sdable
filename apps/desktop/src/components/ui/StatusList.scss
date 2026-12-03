@@ -1,0 +1,68 @@
+.status-list { --status-list-mark-size: 18px; --status-list-row-gap: var(--space-2); display: grid; gap: var(--status-list-row-gap); min-width: 0; margin: 0; padding: 0; list-style: none; }
+.status-list__item { position: relative; display: grid; grid-template-columns: var(--status-list-mark-size) minmax(0, 1fr); gap: var(--space-2); align-items: start; min-width: 0; padding: var(--space-1) 0; --status-list-color: var(--color-text-muted); }
+.status-list__item[data-tone="success"] { --status-list-color: var(--color-success); }
+.status-list__item[data-tone="danger"] { --status-list-color: var(--color-danger); }
+.status-list__mark { display: grid; place-items: center; width: var(--status-list-mark-size); height: var(--status-list-mark-size); color: var(--status-list-color); box-sizing: border-box; }
+.status-list__body { display: grid; min-width: 0; gap: var(--space-half); }
+.status-list__title { min-width: 0; color: var(--color-text); font: inherit; line-height: 1.4; overflow-wrap: anywhere; }
+.status-list__title > strong { font-weight: 500; }
+.status-list__title[data-has-meta="true"] { display: flex; align-items: baseline; gap: var(--space-2); flex-wrap: nowrap; }
+.status-list__title[data-has-meta="true"] > strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.status-list__elapsed { flex: none; white-space: nowrap; font-size: min(var(--font-size-caption), 0.875em); font-weight: 400; font-variant-numeric: tabular-nums; opacity: 0.68; }
+button.status-list__title { width: fit-content; max-width: 100%; border: 0; border-radius: var(--radius-control); padding: 0 var(--space-1); margin-inline-start: calc(-1 * var(--space-1)); background: transparent; text-align: start; cursor: pointer; }
+button.status-list__title:hover, .status-list__item[data-selected="true"] > .status-list__body > button.status-list__title { background: var(--color-hover); }
+button.status-list__title:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.status-list__detail { min-width: 0; color: var(--color-text-muted); font-size: var(--font-size-label); line-height: 1.45; overflow-wrap: anywhere; }
+.status-list[data-variant="progress"] { --status-list-mark-size: 24px; }
+.status-list[data-variant="progress"] > .status-list__item > .status-list__mark { border: 1px solid currentColor; border-radius: var(--radius-round); }
+.status-list[data-variant="progress"] > .status-list__item[data-connects-next="true"]:not(:last-child)::after { content: ""; position: absolute; inset-inline-start: calc(var(--status-list-mark-size) / 2); top: calc(var(--space-1) + var(--status-list-mark-size) + 2px); bottom: calc(-1 * var(--status-list-row-gap) - var(--space-1) + 2px); width: 1px; background: var(--color-border); }
+.status-list[data-density="compact"] { --status-list-row-gap: var(--space-half); }
+.status-list[data-density="compact"] > .status-list__item { padding: var(--space-half) var(--space-1); }
+.status-list[data-density="compact"] > .status-list__item > .status-list__body { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-2); }
+.status-list[data-density="compact"][data-variant="progress"] > .status-list__item[data-connects-next="true"]:not(:last-child)::after { inset-inline-start: calc(var(--space-1) + var(--status-list-mark-size) / 2); top: calc(var(--space-half) + var(--status-list-mark-size) + 2px); bottom: calc(-1 * var(--status-list-row-gap) - var(--space-half) + 2px); }
+
+.status-list-layout { display: grid; min-width: 0; gap: var(--space-2); }
+.status-list[data-orientation="horizontal"] {
+  --status-list-column-gap: var(--space-5);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--status-list-column-gap);
+  overflow: clip;
+  padding: var(--space-1);
+}
+.status-list[data-orientation="horizontal"] > .status-list__item {
+  flex: 0 1 auto;
+  max-width: 100%;
+  align-items: center;
+  padding: 0;
+}
+.status-list[data-orientation="horizontal"] > .status-list__item > .status-list__body { display: grid; }
+.status-list[data-orientation="horizontal"] > .status-list__item > .status-list__body > .status-list__title { margin: 0; padding: 0; }
+.status-list[data-orientation="horizontal"][data-variant="progress"] > .status-list__item[data-connects-next="true"]:not(:last-child)::after { content: none; }
+.status-list[data-orientation="horizontal"][data-variant="progress"] > .status-list__item[data-connects-previous="true"][data-same-row="true"]:not(:first-child)::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: calc(var(--space-1) - var(--status-list-column-gap));
+  top: 50%;
+  width: calc(var(--status-list-column-gap) - var(--space-2));
+  height: 1px;
+  background: var(--color-border);
+}
+.status-list__current-region,
+.status-list__current { min-width: 0; }
+.status-list__current > .disclosure-summary { min-width: 0; color: var(--color-text-muted); font-size: var(--font-size-label); }
+.status-list__current-summary { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.status-list__current-summary > strong { font-weight: 500; }
+.status-list__current-content { margin-top: var(--space-1); color: var(--color-text-muted); font-size: var(--font-size-label); overflow-wrap: anywhere; }
+.status-list__reasons { display: grid; gap: var(--space-half); min-width: 0; margin: 0; color: var(--color-text-muted); font-size: var(--font-size-label); line-height: 1.45; }
+.status-list__reason { min-width: 0; overflow-wrap: anywhere; }
+.status-list__reason > dt { display: inline; font-weight: 500; }
+.status-list__reason > dd { display: inline; margin: 0; margin-inline-start: var(--space-2); }
+
+.status-list__item[data-status="running"] > .status-list__mark > svg { animation: status-list-spin 1s linear infinite; }
+@keyframes status-list-spin { to { transform: rotate(360deg); } }
+html[data-reduced-motion="true"] .status-list__item[data-status="running"] > .status-list__mark > svg { animation: none; }
+@media (prefers-reduced-motion: reduce) { html:not([data-reduced-motion="false"]) .status-list__item[data-status="running"] > .status-list__mark > svg { animation: none; } }
+
+.status-list__title[data-truncate="true"] { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

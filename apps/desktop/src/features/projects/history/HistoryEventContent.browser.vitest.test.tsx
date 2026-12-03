@@ -1,0 +1,65 @@
+import { afterEach, expect, test, vi } from "vitest";
+import { userEvent } from "vitest/browser";
+import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { cleanup as cleanupReact, render as renderReact } from "vitest-browser-react/pure";
+import { ExecutionDecisions } from "../ExecutionDecisions";
+import { settledEvent, settledNode } from "./HistoryEventContent.fixture";
+import { changeFixture } from "../../../../../../quality/fixtures/data/domain-data";
+import { projectScopes } from "../../../lib/desktop";
+
+
+let container: HTMLDivElement | undefined;
+afterEach(async () => {
+  await cleanupReact();
+    container = undefined;
+  clearMocks();
+});
+
+test("主线与原始事件通过真实读取 owner 展示正式 v1 结算正文，失败可原身份重读", async () => {
+  const { projectId, changeId, historyVersion, eventId } = settledEvent;
+  const scope = projectScopes.scope(projectId);
+  const calls: string[] = [];
+  let detailReads = 0;
+  const metadata = { projectId, changeId, historyVersion, completeFromSequence: 1,
+    hasEarlierGap: false, observedLastSequence: settledEvent.sequence, hasRawEvents: true,
+    currentRevision: 1, currentDefinitionRevision: 1, currentCandidateBasis: null,
+    nextCursor: null, endCursor: null };
+  mockIPC((command, args) => {
+    calls.push(command);
+    expect(args).toMatchObject({ projectId, changeId });
+    switch (command) {
+      case "get_change_history_nodes": return { ...metadata, items: [settledNode] };
+      case "get_change_history": return { ...metadata, items: [settledEvent] };
+      case "get_change_history_steps":
+      case "get_change_history_members": return { ...metadata, items: [] };
+      case "get_change_history_detail":
+        expect(args).toEqual({ projectId, changeId, historyVersion, eventId });
+        if (++detailReads === 1) throw new Error("原正文读取失败");
+        return settledEvent;
+      default: throw new Error(`Unexpected command ${command}`);
+    }
+  }, { shouldMockEvents: true });
+  container = document.body.appendChild(document.createElement("div"));
+
+  await renderReact(<ExecutionDecisions change={changeFixture({ id: changeId, projectId, stage: "Running", revision: 1 })} locale="zh-CN" active />, { container: container! });
+  const button = (text: string) => [...container!.querySelectorAll("button")].find(item => item.textContent === text)!;
+  await vi.waitFor(() => expect(button("查看过程与原件")).toBeDefined());
+  await userEvent.click(button("查看过程与原件"));
+  await vi.waitFor(() => expect(button("重试正文")).toBeDefined());
+  expect(container.textContent).toContain("原正文读取失败");
+  await userEvent.click(button("重试正文"));
+  await vi.waitFor(() => expect(container!.querySelector(".execution-decisions__record-body")?.textContent).toContain("仅含结算摘要"));
+  const body = container.querySelector(".execution-decisions__record-body")!;
+  expect(body.textContent).toContain(settledEvent.source.executionId);
+  expect(body.textContent).toContain("completed");
+  expect(container.textContent).not.toContain("原正文读取失败");
+  expect(container.textContent).not.toContain("不支持的历史事件");
+  await userEvent.click(button("原始事件"));
+  await vi.waitFor(() => expect(container!.querySelector(".execution-decisions__raw-event button")).not.toBeNull());
+  await userEvent.click(container.querySelector(".execution-decisions__raw-event button")!);
+  await vi.waitFor(() => expect(container!.querySelector(".execution-decisions__raw-body .execution-decisions__record-body")?.textContent).toBe(body.textContent));
+  expect(detailReads).toBe(2);
+  expect(calls.every(command => command.startsWith("get_change_history"))).toBe(true);
+  await cleanupReact();
+  expect(scope.canRelease()).toBe(true);
+});

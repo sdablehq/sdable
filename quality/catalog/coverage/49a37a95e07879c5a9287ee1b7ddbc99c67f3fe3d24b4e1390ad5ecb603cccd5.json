@@ -1,0 +1,170 @@
+[
+  {
+    "type": "openspec-scenario",
+    "capability": "service-runtime/preview-target",
+    "requirement": "Preview 反映所选 Attempt Service",
+    "scenario": "所选 Service 就绪"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "service-runtime/control-session",
+    "requirement": "Preview 工具通道保持实例隔离",
+    "scenario": "两个 Attempt 的浏览器独立"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "service-runtime/control-session",
+    "requirement": "Preview 工具通道保持实例隔离",
+    "scenario": "公共浏览器工具经过同一控制边界"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "service-runtime/control-session",
+    "requirement": "Preview 工具通道保持实例隔离",
+    "scenario": "原生扩展不具备定向接入能力"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "service-runtime/control-session",
+    "requirement": "Preview 工具通道保持实例隔离",
+    "scenario": "原生输入共享桌面"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "service-runtime/control-session",
+    "requirement": "Preview 工具通道保持实例隔离",
+    "scenario": "本机 Web 仍使用浏览器能力"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "service-runtime/control-session",
+    "requirement": "Preview 工具通道保持实例隔离",
+    "scenario": "浏览器工具产物限定在实例目录"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "service-runtime/control-session",
+    "requirement": "Preview 工具通道保持实例隔离",
+    "scenario": "浏览器驱动失败不重放输入"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "service-runtime/preview-target",
+    "requirement": "Preview 技术接入由 Bundle 实现",
+    "scenario": "Tauri 接入修改绑定已检查材料"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "service-runtime/control-session",
+    "requirement": "Preview 控制会话固定运行目标",
+    "scenario": "唯一 Preview 自动绑定"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "service-runtime/control-session",
+    "requirement": "Preview 控制会话固定运行目标",
+    "scenario": "多 Preview 选择限定在当前 Attempt"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "service-runtime/control-session",
+    "requirement": "Preview 控制会话固定运行目标",
+    "scenario": "实例操作冲突可重试"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "service-runtime/control-session",
+    "requirement": "Preview 控制会话固定运行目标",
+    "scenario": "按调用连接且占用可诊断"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "service-runtime/control-session",
+    "requirement": "Preview 控制会话固定运行目标",
+    "scenario": "控制权释放后拒绝调用"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "service-runtime/control-session",
+    "requirement": "Preview 控制会话固定运行目标",
+    "scenario": "显式断开与重连"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "service-runtime/control-session",
+    "requirement": "Preview 控制会话固定运行目标",
+    "scenario": "运行基础变化拒绝旧会话"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "service-runtime/run-basis",
+    "requirement": "Service 准备与启动使用明确执行环境",
+    "scenario": "Tauri 静态资源完成后再编译"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "service-runtime/run-basis",
+    "requirement": "Service 准备与启动使用明确执行环境",
+    "scenario": "新环境不复用过期准备结论"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "service-runtime/run-basis",
+    "requirement": "Service 准备与启动使用明确执行环境",
+    "scenario": "自定义镜像内执行 Setup 和 Start"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "service-runtime/control-session",
+    "requirement": "原生控制仅使用宿主拥有的 Cua",
+    "scenario": "Agent 工具与实际驱动能力一致"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "service-runtime/control-session",
+    "requirement": "原生控制仅使用宿主拥有的 Cua",
+    "scenario": "Cua 前台动作归还焦点"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "service-runtime/control-session",
+    "requirement": "原生控制仅使用宿主拥有的 Cua",
+    "scenario": "Cua 运行失败后释放并重新观察"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "service-runtime/control-session",
+    "requirement": "原生控制仅使用宿主拥有的 Cua",
+    "scenario": "原生控制连接保留驱动会话"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "service-runtime/control-session",
+    "requirement": "原生控制仅使用宿主拥有的 Cua",
+    "scenario": "原生观察保留静态结果文本"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "service-runtime/control-session",
+    "requirement": "原生控制仅使用宿主拥有的 Cua",
+    "scenario": "原生输入使用唯一新驱动"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "service-runtime/control-session",
+    "requirement": "原生控制仅使用宿主拥有的 Cua",
+    "scenario": "嵌套原生对话框保持实例归属"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "service-runtime/control-session",
+    "requirement": "原生控制仅使用宿主拥有的 Cua",
+    "scenario": "快捷键指向已观察的输入位置"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "service-runtime/control-session",
+    "requirement": "原生控制仅使用宿主拥有的 Cua",
+    "scenario": "未确认动作通过新观察判断效果"
+  }
+]

@@ -1,0 +1,585 @@
+use super::*;
+use sdable_core::authority::DefinitionSpecDocument;
+use sdable_core::error::ErrorInput;
+use sdable_core::session::{ProjectPlanEntry, SessionEvent, SessionId};
+use serde::Serialize;
+use std::path::Path;
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DefinitionMaterialPage {
+    governance_events: Vec<SessionEvent>,
+    definition_plans: Vec<DefinitionPlanMaterial>,
+    governance_read_through_sequence: Option<u64>,
+    definition_save_commands: Vec<serde_json::Value>,
+    definition_save_results: Vec<serde_json::Value>,
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct DefinitionSpecMaterial {
+    capability: String,
+    content: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DefinitionPlanMaterial {
+    plan_id: String,
+    creation_sequence: i64,
+    version_sequence: i64,
+    latest_proposal_event_id: Option<String>,
+    current_proposal_event_id: Option<String>,
+    fingerprint: Option<String>,
+    submission_event_id: Option<String>,
+    source_anchor: Option<sdable_core::session::SessionSourceAnchor>,
+    qualification_basis: Option<String>,
+    current_specs: Vec<DefinitionSpecMaterial>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    current_specs_error: Option<serde_json::Value>,
+    terminal: bool,
+    abandoned: bool,
+    can_abandon: bool,
+    version_confirmed: bool,
+    created_change: Option<serde_json::Value>,
+    diagnostics: Vec<serde_json::Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    review: Option<sdable_core::session::DefinitionReviewBundle>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    review_reason: Option<&'static str>,
+}
+
+pub(crate) fn list_project_plans(
+    state: &RegistryState,
+    session: &sdable_core::session::AgentSession,
+) -> Result<serde_json::Value, ErrorInput> {
+    let repository = super::project_plan_confirmation::repository(state, &session.project_id)?;
+    let plans = repository
+        .linked_project_plans(session.id.as_str())
+        .map_err(ErrorInput::source)?;
+    let entries: Vec<_> = plans
+        .into_iter()
+        .filter(|plan| !plan.abandoned)
+        .map(|plan| {
+            serde_json::json!({
+                "planId": plan.version.plan_id,
+                "versionId": plan.version.version_id,
+                "review": plan.version.review,
+                "verified": plan.version.verified,
+                "terminal": plan.abandoned,
+                "versionConfirmed": plan.version_confirmed,
+            })
+        })
+        .collect();
+    Ok(serde_json::json!({"definitionPlans": entries}))
+}
+
+fn current_specs_failure(error: ErrorInput) -> serde_json::Value {
+    crate::response::diagnostic("internalCommandFailed", error)
+}
+
+fn current_specs_at(
+    git: &crate::git::GitSession,
+    source: &Path,
+    commit: Option<&str>,
+    specs: &[DefinitionSpecDocument],
+) -> (Vec<DefinitionSpecMaterial>, Option<serde_json::Value>) {
+    let Some(commit) = commit else {
+        return (
+            Vec::new(),
+            Some(current_specs_failure(ErrorInput::message(
+                "Definition material commit is unavailable",
+            ))),
+        );
+    };
+    match project_spec_baselines(git, source, commit, specs) {
+        Ok(documents) => (documents, None),
+        Err(error) => (Vec::new(), Some(current_specs_failure(error))),
+    }
+}
+
+fn project_spec_baselines(
+    git: &crate::git::GitSession,
+    source: &Path,
+    commit: &str,
+    specs: &[DefinitionSpecDocument],
+) -> Result<Vec<DefinitionSpecMaterial>, ErrorInput> {
+    let paths: Vec<_> = specs
+        .iter()
+        .map(|spec| format!("openspec/specs/{}/spec.md", spec.capability))
+        .collect();
+    let mut files = git
+        .read_selected_commit_files(source, commit, &paths)
+        .map_err(ErrorInput::source)?;
+    let mut documents = Vec::new();
+    for (spec, path) in specs.iter().zip(paths) {
+        if let Some(bytes) = files.remove(Path::new(&path)) {
+            documents.push(DefinitionSpecMaterial {
+                capability: spec.capability.clone(),
+                content: String::from_utf8(bytes).map_err(ErrorInput::source)?,
+            });
+        }
+    }
+    Ok(documents)
+}
+
+fn read_current_specs(
+    state: &RegistryState,
+    project: &ProjectId,
+    commit: Option<&str>,
+    specs: &[DefinitionSpecDocument],
+) -> (Vec<DefinitionSpecMaterial>, Option<serde_json::Value>) {
+    let source = match registered_project_source(state, project) {
+        Ok(source) => source,
+        Err(error) => return (Vec::new(), Some(current_specs_failure(error))),
+    };
+    state
+        .git
+        .execute_sync(|git| Ok(current_specs_at(git, &source, commit, specs)))
+        .unwrap_or_else(|error| (Vec::new(), Some(current_specs_failure(error))))
+}
+
+fn project_plan_materials(
+    plans: Vec<ProjectPlanEntry>,
+    results: &[serde_json::Value],
+    current_specs: &mut dyn FnMut(
+        Option<&str>,
+        &[DefinitionSpecDocument],
+    ) -> (Vec<DefinitionSpecMaterial>, Option<serde_json::Value>),
+) -> Vec<DefinitionPlanMaterial> {
+    plans
+        .into_iter()
+        .map(|plan| {
+            let version = plan.version;
+            let created = results
+                .iter()
+                .filter(|result| {
+                    result["planId"].as_str() == Some(version.plan_id.as_str())
+                        && result["command"]["proposal"]["eventId"].as_str()
+                            == Some(version.version_id.as_str())
+                })
+                .find_map(|result| {
+                    result
+                        .get("createdChange")
+                        .filter(|value| !value.is_null())
+                        .cloned()
+                });
+            let terminal = plan.abandoned;
+            let (read_specs, specs_error) = if version.review.documents.specs.is_empty() {
+                (Vec::new(), None)
+            } else {
+                current_specs(
+                    version.material_commit.as_deref(),
+                    &version.review.documents.specs,
+                )
+            };
+            DefinitionPlanMaterial {
+                plan_id: version.plan_id,
+                creation_sequence: plan.creation_sequence,
+                version_sequence: version.sequence,
+                latest_proposal_event_id: Some(version.version_id.clone()),
+                current_proposal_event_id: (version.verified
+                    && !terminal
+                    && !plan.version_confirmed)
+                    .then(|| version.version_id.clone()),
+                fingerprint: Some(version.fingerprint),
+                submission_event_id: Some(version.version_id),
+                source_anchor: plan.source_anchor,
+                qualification_basis: version.material_commit,
+                current_specs: read_specs,
+                current_specs_error: specs_error,
+                terminal,
+                abandoned: plan.abandoned,
+                can_abandon: !plan.abandoned && !plan.save_admitted,
+                version_confirmed: plan.version_confirmed,
+                created_change: created,
+                diagnostics: vec![],
+                review: Some(version.review),
+                review_reason: (!version.verified).then_some("unverified-version"),
+            }
+        })
+        .collect()
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DefinitionQualificationState {
+    Eligible,
+    Unavailable,
+    NotApplicable,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DefinitionQualification {
+    proposal_event_id: String,
+    fingerprint: Option<String>,
+    state: DefinitionQualificationState,
+    reason: Option<String>,
+    basis: String,
+    diagnostics: Vec<serde_json::Value>,
+}
+
+fn material_page(
+    state: &RegistryState,
+    session_id: &SessionId,
+) -> Result<DefinitionMaterialPage, ErrorInput> {
+    let session = ensure_registered_session(state, session_id)?;
+    let (governance_events, governance_read_through_sequence) = state
+        .sessions
+        .inspect_session_turn(session_id, |sessions, _| {
+            Ok((
+                super::session_governance_projection::ordinary_governance_events(
+                    sessions, session_id,
+                )?,
+                sessions.latest_anchor_sequence(session_id),
+            ))
+        })?;
+    let mut commands = Vec::new();
+    let mut results = Vec::new();
+    let mut plans = Vec::new();
+    if !session.is_legacy() {
+        let repo = super::project_plan_confirmation::repository(state, &session.project_id)?;
+        plans = repo
+            .linked_project_plans(session.id.as_str())
+            .map_err(ErrorInput::source)?;
+        for linked in &plans {
+            for confirmation in repo
+                .confirmations_for_project_plan(&linked.version.plan_id)
+                .map_err(ErrorInput::source)?
+            {
+                let projection = super::project_plan_confirmation::projection(
+                    state,
+                    &session.project_id,
+                    &confirmation,
+                    sdable_core::session_context::OutputLocale::EnUs,
+                )?;
+                commands.push(projection["command"].clone());
+                results.push(projection);
+            }
+        }
+    }
+    let definition_plans = project_plan_materials(plans, &results, &mut |commit, specs| {
+        read_current_specs(state, &session.project_id, commit, specs)
+    });
+    Ok(DefinitionMaterialPage {
+        definition_plans,
+        governance_events,
+        governance_read_through_sequence,
+        definition_save_commands: commands,
+        definition_save_results: results,
+    })
+}
+
+#[tauri::command(async, root = "crate")]
+pub async fn read_project_plan_entry(
+    state: State<'_, RegistryState>,
+    project_id: String,
+    session_id: String,
+) -> Result<serde_json::Value, crate::response::CommandError> {
+    let app = state.app_handle.clone();
+    crate::command_error_scope!("read_project_plan_entry", async {
+        crate::control_plane::blocking::run("read_project_plan_entry", move || {
+            let state = app.state::<RegistryState>();
+            let project = ProjectId::from(project_id);
+            let session = SessionId::from(session_id);
+            let (revision, _) =
+                state
+                    .session_realtime
+                    .definition_marker(&project, Some(&session), None);
+            let (epoch, _) = state.session_realtime.marker(&project);
+            let entry = state.change.authority.read_owned(&project, |authority| {
+                authority.project_plan_reader_entry(&project, session.as_str()).map_err(ErrorInput::source)
+            })?;
+            let complete = entry.complete && !super::plan_generation::is_generating(&state, &project, &session)?;
+            Ok(serde_json::json!({
+                "epoch": epoch, "sessionRevision": revision, "available": entry.available,
+                "latestVersions": entry.latest_versions, "anchors": entry.anchors, "complete": complete
+            }))
+        })
+        .await
+    })
+}
+
+#[tauri::command(async, root = "crate")]
+pub async fn read_definition_materials(
+    state: State<'_, RegistryState>,
+    session_id: String,
+) -> Result<DefinitionMaterialPage, crate::response::CommandError> {
+    let worker_app = state.app_handle.clone();
+    crate::command_error_scope!("read_definition_materials", async {
+        crate::control_plane::blocking::run("read_definition_materials", move || {
+            let state = worker_app.state::<RegistryState>();
+            material_page(&state, &SessionId::from(session_id))
+        })
+        .await
+    })
+}
+
+fn qualification(
+    state: &RegistryState,
+    project: &ProjectId,
+    version_id: &str,
+) -> Result<DefinitionQualification, ErrorInput> {
+    ensure_registered_project(state, project)?;
+    let repository = super::project_plan_confirmation::repository(state, project)?;
+    let mut result = DefinitionQualification {
+        proposal_event_id: version_id.to_owned(),
+        fingerprint: None,
+        state: DefinitionQualificationState::NotApplicable,
+        reason: Some("proposal-unavailable".into()),
+        basis: String::new(),
+        diagnostics: Vec::new(),
+    };
+    let Some(version) = repository
+        .project_plan_version(version_id)
+        .map_err(ErrorInput::source)?
+    else {
+        return Ok(result);
+    };
+    result.fingerprint = Some(version.fingerprint.clone());
+    result.reason = Some("not-current".into());
+    if !version.verified {
+        return Ok(result);
+    }
+    let Some(current) = repository
+        .eligible_project_plan_confirmation(&version.plan_id, version_id, &version.fingerprint)
+        .map_err(ErrorInput::source)?
+    else {
+        return Ok(result);
+    };
+    let material = current
+        .material_commit
+        .as_deref()
+        .ok_or("Project plan material is unavailable")?;
+    result.basis = material.to_owned();
+    match super::project_plan_confirmation::resolve_target(
+        state,
+        project,
+        &current.review,
+        material,
+    ) {
+        Ok(_) => {
+            result.state = DefinitionQualificationState::Eligible;
+            result.reason = None;
+        }
+        Err(error) => {
+            result.state = DefinitionQualificationState::Unavailable;
+            result.reason = Some("target-conflict".into());
+            result.diagnostics.push(
+                serde_json::to_value(crate::response::AppResponse::from_scoped_result::<(), _>(
+                    sdable_core::error::ErrorScope::named("read_definition_qualification"),
+                    sdable_core::session_context::OutputLocale::EnUs,
+                    Err(error),
+                ))
+                .map_err(ErrorInput::from)?,
+            );
+        }
+    }
+    Ok(result)
+}
+
+#[tauri::command(async, root = "crate")]
+pub async fn read_definition_qualification(
+    state: State<'_, RegistryState>,
+    project_id: String,
+    proposal_event_id: String,
+) -> Result<DefinitionQualification, crate::response::CommandError> {
+    let worker_app = state.app_handle.clone();
+    crate::command_error_scope!("read_definition_qualification", async {
+        crate::control_plane::blocking::run("read_definition_qualification", move || {
+            let state = worker_app.state::<RegistryState>();
+            qualification(&state, &ProjectId::from(project_id), &proposal_event_id)
+        })
+        .await
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::commands::definition_materials::test_git;
+    use sdable_core::authority::{DefinitionDocuments, DefinitionSpecDocument};
+    use sdable_core::session::{DefinitionReviewBundle, ProjectPlanVersion};
+    use std::fs;
+    use std::process::Command;
+
+    fn git(source: &Path, args: &[&str]) -> String {
+        let output = Command::new("git")
+            .arg("-C")
+            .arg(source)
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        String::from_utf8_lossy(&output.stdout).trim().to_owned()
+    }
+
+    fn repository() -> tempfile::TempDir {
+        let root = tempfile::tempdir().unwrap();
+        git(root.path(), &["init", "-q"]);
+        git(root.path(), &["config", "user.name", "Material Read Test"]);
+        git(
+            root.path(),
+            &["config", "user.email", "material-read@example.test"],
+        );
+        root
+    }
+
+    fn write(source: &Path, path: &str, content: &str) {
+        let path = source.join(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, content).unwrap();
+    }
+
+    fn commit(source: &Path) -> String {
+        git(source, &["add", "."]);
+        git(source, &["commit", "-qm", "fixture"]);
+        git(source, &["rev-parse", "HEAD"])
+    }
+
+    fn review(with_specs: bool) -> DefinitionReviewBundle {
+        DefinitionReviewBundle {
+            version: 1,
+            locale: "zh-CN".into(),
+            title: None,
+            destination_ref: None,
+            description: "目标".into(),
+            documents: DefinitionDocuments {
+                proposal: "提案".into(),
+                specs: if with_specs {
+                    vec![DefinitionSpecDocument {
+                        capability: "material".into(),
+                        content: "## ADDED Requirements\n\n### Requirement: Promise\nText.".into(),
+                    }]
+                } else {
+                    Vec::new()
+                },
+                design: "设计".into(),
+                tasks: "任务".into(),
+            },
+        }
+    }
+
+    fn plan(id: &str, commit: Option<&str>, with_specs: bool) -> ProjectPlanEntry {
+        ProjectPlanEntry {
+            version: ProjectPlanVersion {
+                version_id: format!("{id}:v1"),
+                plan_id: id.into(),
+                sequence: 1,
+                fingerprint: format!("{id}:fingerprint"),
+                review: review(with_specs),
+                material_commit: commit.map(str::to_owned),
+                source_ref: commit.map(|_| "HEAD".to_owned()),
+                verified: true,
+            },
+            creation_sequence: 1,
+            abandoned: false,
+            save_admitted: false,
+            version_confirmed: false,
+            source_anchor: None,
+        }
+    }
+
+    #[test]
+    fn current_specs_read_the_fixed_material_commit_and_report_failures() {
+        let root = repository();
+        let source = root.path();
+        write(
+            source,
+            "openspec/specs/material/spec.md",
+            "# Material\nOLD\n",
+        );
+        let unrelated = source.join("openspec/specs/material/unrelated/spec.md");
+        fs::create_dir_all(unrelated.parent().unwrap()).unwrap();
+        fs::write(unrelated, [0xff]).unwrap();
+        let prepared = commit(source);
+        write(
+            source,
+            "openspec/specs/material/spec.md",
+            "# Material\nNEW\n",
+        );
+        commit(source);
+        write(
+            source,
+            "openspec/specs/material/spec.md",
+            "# Material\nDIRTY\n",
+        );
+        let git = test_git();
+        let mut requested = review(true).documents.specs;
+        requested.push(DefinitionSpecDocument {
+            capability: "new/capability".into(),
+            content: String::new(),
+        });
+        let (specs, error) = current_specs_at(&git, source, Some(prepared.as_str()), &requested);
+        assert_eq!(error, None);
+        assert_eq!(
+            specs,
+            vec![DefinitionSpecMaterial {
+                capability: "material".into(),
+                content: "# Material\nOLD\n".into(),
+            }]
+        );
+        let (specs, error) = current_specs_at(&git, source, None, &requested);
+        assert!(specs.is_empty());
+        assert!(error.is_some());
+        let (specs, error) = current_specs_at(
+            &git,
+            source,
+            Some("0000000000000000000000000000000000000000"),
+            &requested,
+        );
+        assert!(specs.is_empty());
+        assert!(error.is_some());
+    }
+
+    #[test]
+    fn baseline_reads_are_per_plan_and_skipped_without_spec_deltas() {
+        let mut requested = Vec::new();
+        let materials = project_plan_materials(
+            vec![
+                plan("A", Some("commit-a"), true),
+                plan("B", Some("commit-b"), true),
+                plan("C", Some("commit-c"), false),
+            ],
+            &[],
+            &mut |commit, specs| {
+                assert_eq!(specs[0].capability, "material");
+                requested.push(commit.map(str::to_owned));
+                match commit {
+                    Some("commit-a") => (
+                        vec![DefinitionSpecMaterial {
+                            capability: "material".into(),
+                            content: "baseline".into(),
+                        }],
+                        None,
+                    ),
+                    _ => (
+                        Vec::new(),
+                        Some(serde_json::json!({"code": 30001, "message": "baseline failed"})),
+                    ),
+                }
+            },
+        );
+        assert_eq!(
+            requested,
+            vec![Some("commit-a".to_owned()), Some("commit-b".to_owned())]
+        );
+        assert_eq!(
+            materials[0].current_specs,
+            vec![DefinitionSpecMaterial {
+                capability: "material".into(),
+                content: "baseline".into(),
+            }]
+        );
+        assert!(materials[0].current_specs_error.is_none());
+        assert!(materials[1].current_specs.is_empty());
+        assert!(materials[1].current_specs_error.is_some());
+        assert!(materials[2].current_specs.is_empty());
+        assert!(materials[2].current_specs_error.is_none());
+    }
+}

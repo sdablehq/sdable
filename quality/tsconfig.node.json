@@ -1,0 +1,10 @@
+{
+  "extends": "../tsconfig.node-base.json",
+  "include": ["**/*.ts", "../scripts/**/*.ts"],
+  "exclude": ["cases/**", "fixtures/**", "setup/**", "workbench/src/**", "**/*.test.ts", "**/*.spec.ts"],
+  "references": [
+    { "path": "../packages/node-operations" },
+    { "path": "../packages/service-runtime" },
+    { "path": "../packages/preview-contracts" }
+  ]
+}

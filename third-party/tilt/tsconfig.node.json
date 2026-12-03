@@ -1,0 +1,19 @@
+{
+  "extends": "../../tsconfig.node-base.json",
+  "include": [
+    "scripts/**/*.ts",
+    "src/**/*.ts"
+  ],
+  "exclude": [
+    "**/*.test.ts"
+  ],
+  "references": [
+    {
+      "path": "../../packages/node-operations"
+    }
+  ],
+  "compilerOptions": {
+    "tsBuildInfoFile": ".runtime/typecheck.tsbuildinfo",
+    "incremental": true
+  }
+}

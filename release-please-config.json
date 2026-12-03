@@ -1,0 +1,72 @@
+{
+  "separate-pull-requests": true,
+  "always-update": true,
+  "draft": true,
+  "force-tag-creation": true,
+  "bump-minor-pre-major": true,
+  "packages": {
+    "apps/desktop": {
+      "release-type": "simple",
+      "component": "app",
+      "include-component-in-tag": false,
+      "initial-version": "0.1.0",
+      "version-file": "version.txt",
+      "extra-files": [
+        {
+          "type": "json",
+          "path": "/apps/desktop/package.json",
+          "jsonpath": "$.version"
+        },
+        {
+          "type": "json",
+          "path": "/apps/desktop/host/tauri.conf.json",
+          "jsonpath": "$.version"
+        },
+        {
+          "type": "toml",
+          "path": "/apps/desktop/host/Cargo.toml",
+          "jsonpath": "$.package.version"
+        }
+      ]
+    },
+    "previews/web": {
+      "release-type": "simple",
+      "component": "preview-web",
+      "initial-version": "0.1.0",
+      "version-file": "version.txt",
+      "extra-files": [
+        {
+          "type": "json",
+          "path": "/previews/web/package.json",
+          "jsonpath": "$.version"
+        }
+      ]
+    },
+    "previews/tauri": {
+      "release-type": "simple",
+      "component": "preview-tauri",
+      "initial-version": "0.1.0",
+      "version-file": "version.txt",
+      "extra-files": [
+        {
+          "type": "json",
+          "path": "/previews/tauri/package.json",
+          "jsonpath": "$.version"
+        }
+      ]
+    },
+    "connectors/catalog": {
+      "release-type": "simple",
+      "component": "connector-catalog",
+      "initial-version": "0.1.0",
+      "version-file": "version.txt",
+      "extra-files": [
+        {
+          "type": "json",
+          "path": "/connectors/catalog/package.json",
+          "jsonpath": "$.version"
+        }
+      ]
+    }
+  }
+}

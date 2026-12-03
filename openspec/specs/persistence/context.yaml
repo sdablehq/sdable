@@ -1,0 +1,4 @@
+name: 持久化
+owns: 拥有应用 SQLite、各 Project SQLite 与独立存储单元的当前正式格式、事务、发布、未来相邻升级及中断后的正式数据回读。
+boundary: 领域提交业务身份、revision 和原命令结果，恢复消费者属于原领域；非当前格式由存储 owner 拒绝并保留原件，不执行历史转换。
+outgoing: []

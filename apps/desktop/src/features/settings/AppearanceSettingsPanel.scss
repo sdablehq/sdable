@@ -1,0 +1,45 @@
+.settings-pane.appearance-settings { height: auto; display: grid; gap: 18px; max-width: 900px; }
+.appearance-settings select, .appearance-settings input:not([type="range"]):not([type="checkbox"]), .appearance-import textarea { min-height: 32px; border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--color-widget); padding: 5px 9px; color: var(--color-text); }
+.appearance-settings :is(button:not(.button-cmp), input[type="checkbox"], input[type="radio"], input[type="range"], input[type="color"]):focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.appearance-settings :is(select, input:not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([type="color"]), textarea) { outline: none; box-shadow: none; }
+.appearance-settings .appearance-mode:hover { background: var(--color-hover); }
+.appearance-modes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4); }
+.appearance-settings .appearance-mode { display: grid; gap: var(--space-2); border: 0; background: transparent; padding: 0; color: var(--color-text); }
+.appearance-mode__sample { display: grid; align-content: center; gap: 10px; min-height: 112px; border: 2px solid var(--color-border); border-radius: var(--radius-card); background: var(--appearance-sample-light); padding: var(--space-4); }
+.appearance-mode__sample--dark { background: var(--appearance-sample-dark); }
+.appearance-mode__sample--system { background: linear-gradient(90deg, var(--appearance-sample-light) 50%, var(--appearance-sample-dark) 50%); }
+.appearance-mode[aria-pressed="true"] .appearance-mode__sample { border-color: var(--color-focus); box-shadow: inset 0 0 0 1px var(--color-focus); }
+.appearance-mode__sample span { height: 7px; width: 85%; border-radius: var(--radius-control); background: var(--appearance-sample-line); }
+.appearance-mode__sample span:first-child { width: 50%; }
+.appearance-settings .settings-row__controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); max-width: 100%; }
+.appearance-settings .settings-row__controls select { max-width: 230px; }
+.appearance-settings .settings-row__controls input[type="color"] { width: 36px; padding: 3px; }
+.appearance-settings .settings-row__controls input[type="range"] { max-width: 180px; accent-color: var(--color-accent); }
+.appearance-settings .settings-row__controls input[role="switch"] { width: 32px; height: 20px; accent-color: var(--color-accent); }
+.appearance-settings .settings-row__controls output { min-width: 3ch; text-align: right; }
+.appearance-value { display: flex; align-items: center; gap: var(--space-2); position: relative; }
+.appearance-value input { width: 110px; }
+.appearance-value input[type="number"] { width: 76px; }
+.appearance-validation { max-width: 260px; color: var(--color-danger); font-size: var(--font-size-caption); }
+.appearance-import { display: grid; gap: 10px; margin-top: var(--space-3); }
+.appearance-import textarea { display: block; width: 100%; min-height: 160px; margin-top: var(--space-2); font-family: var(--font-family-mono); }
+.appearance-import > div { display: flex; gap: var(--space-2); }
+.appearance-preview { overflow: hidden; }
+.appearance-preview .assistant-thread { display: block; min-height: 0; padding: var(--space-2) 0; }
+.appearance-preview .assistant-composer { min-height: 0; }
+.appearance-preview .assistant-composer textarea { min-height: 28px; }
+.appearance-preview pre { margin-bottom: 0; }
+
+.appearance-modes { padding: var(--space-3) 0; }
+
+.appearance-theme-section { display: grid; gap: var(--space-2); }
+.appearance-preview .assistant-thread__viewport { padding: 0; gap: 6px; }
+.appearance-preview .assistant-message { padding: var(--space-1) 0; margin-bottom: 6px; }
+.appearance-preview .assistant-composer { margin-top: 6px; }
+.appearance-settings .appearance-preview .assistant-composer textarea { border: 0; background: transparent; outline: none; box-shadow: none; padding: var(--space-1) 6px; }
+.appearance-settings .appearance-preview .assistant-composer textarea:focus-visible { outline: none; box-shadow: none; }
+
+.appearance-theme-invalid { border: var(--stroke-default) solid var(--color-danger); border-radius: var(--radius-card); background: color-mix(in srgb, var(--color-danger) 8%, var(--color-surface)); padding: var(--space-3); color: var(--color-text); }
+.appearance-theme-invalid > :first-child { margin-top: 0; }
+.appearance-theme-invalid > :last-child { margin-bottom: 0; }
+.appearance-sidebar-note { color: var(--color-text-muted); }

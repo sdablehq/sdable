@@ -1,0 +1,32 @@
+{
+  "files": [],
+  "references": [
+    {
+      "path": "packages/node-operations/tsconfig.json"
+    },
+    {
+      "path": "packages/service-runtime/tsconfig.json"
+    },
+    {
+      "path": "packages/preview-contracts/tsconfig.json"
+    },
+    {
+      "path": "apps/desktop/tsconfig.node.json"
+    },
+    {
+      "path": "previews/web/tsconfig.node.json"
+    },
+    {
+      "path": "previews/tauri/tsconfig.node.json"
+    },
+    {
+      "path": "tooling/build/tsconfig.node.json"
+    },
+    {
+      "path": "third-party/tilt/tsconfig.node.json"
+    },
+    {
+      "path": "apps/desktop/tsconfig.app.json"
+    }
+  ]
+}

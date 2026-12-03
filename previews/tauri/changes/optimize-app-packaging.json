@@ -1,0 +1,5 @@
+{
+  "schemaVersion": 1,
+  "change": "optimize-app-packaging",
+  "unit": "preview-tauri"
+}

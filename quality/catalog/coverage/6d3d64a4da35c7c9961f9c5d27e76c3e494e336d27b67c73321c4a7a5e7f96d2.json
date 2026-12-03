@@ -1,0 +1,48 @@
+[
+  {
+    "type": "engineering-policy",
+    "policy": "release-framework"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "persistence/managed-files",
+    "requirement": "JSON 写入具有唯一归属与明确模式",
+    "scenario": "发现未登记的 JSON writer"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "persistence/versioned-stores",
+    "requirement": "兼容性发布由来源样本与恢复验证支撑",
+    "scenario": "支持来源的测试证据不完整"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "persistence/versioned-stores",
+    "requirement": "持久化数据具有独立版本与明确支持基线",
+    "scenario": "App 更新未改变数据格式"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "persistence/versioned-stores",
+    "requirement": "持久化数据具有独立版本与明确支持基线",
+    "scenario": "仅 payload 语义发生变化"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "persistence/versioned-stores",
+    "requirement": "持久化数据具有独立版本与明确支持基线",
+    "scenario": "相同版本号存在分支布局"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "persistence/versioned-stores",
+    "requirement": "迁移步骤不可变且随拥有格式的发布物交付",
+    "scenario": "发布兼容性能力"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "persistence/versioned-stores",
+    "requirement": "迁移步骤不可变且随拥有格式的发布物交付",
+    "scenario": "已发布步骤被修改或迁移链缺失"
+  }
+]

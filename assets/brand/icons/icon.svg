@@ -1,0 +1,28 @@
+<svg width="560" height="560" viewBox="0 0 560 560" fill="none" overflow="hidden" xmlns="http://www.w3.org/2000/svg">
+  <g id="Sdable App Icon — FINAL macOS Master" filter="url(#app-icon-shadow)">
+    <path d="M152.031 35H407.969C477.422 35 525 82.5781 525 152.031V407.969C525 477.422 477.422 525 407.969 525H152.031C82.5781 525 35 477.422 35 407.969V152.031C35 82.5781 82.5781 35 152.031 35Z" fill="url(#app-icon-plate)"/>
+    <path d="M152.031 35.5469H407.969C476.875 35.5469 524.453 83.125 524.453 152.031V407.969C524.453 476.875 476.875 524.453 407.969 524.453H152.031C83.125 524.453 35.5469 476.875 35.5469 407.969V152.031C35.5469 83.125 83.125 35.5469 152.031 35.5469Z" stroke="white" stroke-opacity="0.9" stroke-width="2"/>
+    <path d="M112.656 382.812V336.055L197.969 235.156L238.164 282.538V382.812H112.656Z" fill="url(#app-icon-mark)"/>
+    <path d="M249.648 278.764L332.5 126.875L447.344 336.055V382.812H249.648V278.764Z" fill="url(#app-icon-mark)"/>
+  </g>
+  <defs>
+    <filter id="app-icon-shadow" x="-34" y="-10" width="628" height="628" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feFlood flood-opacity="0" result="BackgroundImageFix"/>
+      <feColorMatrix in="SourceAlpha" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="hardAlpha"/>
+      <feOffset dy="24"/>
+      <feGaussianBlur stdDeviation="17"/>
+      <feColorMatrix type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.34 0"/>
+      <feBlend mode="normal" in2="BackgroundImageFix" result="appIconShadow"/>
+      <feBlend mode="normal" in="SourceGraphic" in2="appIconShadow" result="shape"/>
+    </filter>
+    <linearGradient id="app-icon-plate" x1="280" y1="35" x2="280" y2="525" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FBFDFD"/>
+      <stop offset="0.56" stop-color="#F2F6F6"/>
+      <stop offset="1" stop-color="#E3EAEA"/>
+    </linearGradient>
+    <linearGradient id="app-icon-mark" x1="280" y1="126.875" x2="280" y2="382.812" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#82EAD7"/>
+      <stop offset="1" stop-color="#28B8B4"/>
+    </linearGradient>
+  </defs>
+</svg>

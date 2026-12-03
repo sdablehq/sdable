@@ -1,0 +1,15 @@
+.subagent-conversation-switch, .subagent-conversation-switch > div { display: grid; min-height: 0; height: 100%; }
+.subagent-conversation-switch > div[hidden] { display: none; }
+.subagent-detail__meta { display: flex; justify-content: space-between; gap: 12px; padding: 12px 24px 4px; color: var(--color-text-muted); font-size: var(--font-size-caption); }
+.subagent-detail__task { margin: 0; padding: 0 24px 12px; border-bottom: 1px solid var(--color-border-subtle); white-space: pre-wrap; }
+.subagent-detail__thread { display: grid; min-height: 0; grid-template-rows: minmax(0, 1fr) auto; }
+.reviewer-continuation { padding: 8px 24px 16px; }
+.reviewer-continuation textarea { width: 100%; min-height: 56px; resize: vertical; background: transparent; color: inherit; border: 0; font: inherit; }
+.subagent-activity { display: flex; width: 100%; align-items: center; gap: 8px; margin: 6px 0; padding: 8px 10px; border: 1px solid var(--color-border-subtle); border-radius: var(--radius-control); background: var(--color-surface); color: var(--color-text); text-align: left; cursor: pointer; }
+.subagent-activity:hover { background: var(--color-hover); }
+.subagent-activity > span:nth-child(2) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.subagent-activity small { color: var(--color-text-muted); }
+.assistant-message__user-bubble--delegated { background: var(--color-surface-muted); border: 1px solid var(--color-border-subtle); }
+.assistant-message__user-bubble--delegated .assistant-message__user-content { display: grid; gap: 4px; }
+.assistant-message__user-bubble--delegated small { color: var(--color-text-muted); }
+.agent-interaction-source { margin: 0 0 8px; color: var(--color-text-muted); font-size: var(--font-size-caption); }

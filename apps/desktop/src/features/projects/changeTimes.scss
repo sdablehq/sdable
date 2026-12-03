@@ -1,0 +1,16 @@
+.change-times {
+  display: block;
+  color: var(--color-text-muted);
+  line-height: 1.5;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.board-card .change-times {
+  margin-top: var(--space-2);
+}
+
+.stage-book__stage .change-times {
+  text-align: center;
+  white-space: normal;
+}

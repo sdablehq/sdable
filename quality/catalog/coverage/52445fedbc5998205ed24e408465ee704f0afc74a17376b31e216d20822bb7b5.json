@@ -1,0 +1,56 @@
+[
+  {
+    "type": "openspec-scenario",
+    "capability": "change-event-history",
+    "requirement": "真实 Agent 路径遵守同一事实合约",
+    "scenario": "真实 Provider 操作后回读"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "project-management",
+    "requirement": "Project 初始化以显式进度建立最小可用状态",
+    "scenario": "Project 初始化失败"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "project-management",
+    "requirement": "Project 初始化以显式进度建立最小可用状态",
+    "scenario": "新 Project 初始化成功"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "project-management",
+    "requirement": "业务激活等待所属数据准备与维护恢复",
+    "scenario": "业务初始化等待准备完成"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "project-management",
+    "requirement": "准备与激活进度由同一生命周期操作投影",
+    "scenario": "正常准备自动完成"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "project-management",
+    "requirement": "打开项目以各自真实完成事实衔接业务激活与首屏读取",
+    "scenario": "当前格式项目一键打开"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "project-management",
+    "requirement": "打开项目以各自真实完成事实衔接业务激活与首屏读取",
+    "scenario": "数据准备完成后继续载入工作台"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "project-management",
+    "requirement": "打开项目以各自真实完成事实衔接业务激活与首屏读取",
+    "scenario": "工作台首屏各列分页完成"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "project-management",
+    "requirement": "准备与激活进度由同一生命周期操作投影",
+    "scenario": "升级步骤由 Host 快照直接投影"
+  }
+]

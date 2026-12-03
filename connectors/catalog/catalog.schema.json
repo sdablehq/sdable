@@ -1,0 +1,141 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "connectors"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "connectors": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "adapter",
+          "package",
+          "version",
+          "entry",
+          "integrity",
+          "releaseNotes",
+          "upstreamVersion",
+          "verifiedAgainst"
+        ],
+        "properties": {
+          "adapter": {
+            "enum": [
+              "codex",
+              "claude"
+            ]
+          },
+          "package": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string",
+            "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?$"
+          },
+          "entry": {
+            "type": "string"
+          },
+          "integrity": {
+            "type": "string",
+            "pattern": "^sha512-[A-Za-z0-9+/]{86}==$"
+          },
+          "releaseNotes": {
+            "type": "string",
+            "minLength": 1
+          },
+          "upstreamVersion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "verifiedAgainst": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "hostVersion",
+                "clientVersion",
+                "capabilities",
+                "evidence"
+              ],
+              "properties": {
+                "hostVersion": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "clientVersion": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "capabilities": {
+                  "type": "array",
+                  "items": {
+                    "enum": [
+                      "steering"
+                    ]
+                  }
+                },
+                "evidence": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "adapter": {
+                  "const": "codex"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "package": {
+                  "const": "@agentclientprotocol/codex-acp"
+                },
+                "entry": {
+                  "const": "node_modules/@agentclientprotocol/codex-acp/dist/index.js"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "adapter": {
+                  "const": "claude"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "package": {
+                  "const": "@agentclientprotocol/claude-agent-acp"
+                },
+                "entry": {
+                  "const": "node_modules/@agentclientprotocol/claude-agent-acp/dist/index.js"
+                }
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

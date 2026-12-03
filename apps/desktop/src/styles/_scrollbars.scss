@@ -1,0 +1,9 @@
+:root,
+:root * {
+  scrollbar-width: none;
+}
+
+:root::-webkit-scrollbar,
+:root *::-webkit-scrollbar {
+  display: none;
+}

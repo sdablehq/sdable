@@ -1,0 +1,16 @@
+name: 应用平台
+owns: 协调本次应用启动、退出和更新，管理本机执行选择、偏好及按环境固化的应用配置。
+boundary: 领域工作和项目数据由原 owner 结算；安装授权由 Human 给出，界面读取应用结果。
+outgoing:
+  - to: project-lifecycle
+    contract: 应用委托项目建立与关闭，消费对应项目和激活轮次的完整回执。
+  - to: user-interface
+    contract: 提供启动、退出、更新和偏好的当前投影、诊断与可用操作。
+  - to: agent-collaboration
+    contract: 委托既有连接、预热与 Turn 收束，消费实际连接和必要保存结果；连接器获取适用的部署配置。
+  - to: service-runtime
+    contract: 服务消费适用的本机运行入口，应用关闭消费 Service 与 Preview 实际资源回执。
+  - to: execution-workspace
+    contract: 请求受管工作停止并消费执行 owner 核实的进程身份、回收结果与剩余责任。
+  - to: persistence
+    contract: 启动使用受限准备与恢复结果，关闭等待必要数据保存及写入权释放。

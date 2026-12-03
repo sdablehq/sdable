@@ -1,0 +1,219 @@
+use crate::resource_owner::ResourceScope;
+use sdable_core::error::ErrorInput;
+use serde_json::Value;
+#[cfg(test)]
+use serde_json::json;
+use std::{
+    io::Read,
+    process::{Child, Command},
+    thread,
+    time::Instant,
+};
+use std::{path::Path, process::Stdio, time::Duration};
+
+pub(crate) struct Runtime {
+    child: Option<Child>,
+    activity: Option<crate::control_plane::process::ProcessActivityGuard>,
+    directory: tempfile::TempDir,
+}
+impl Drop for Runtime {
+    fn drop(&mut self) {
+        if let Some(child) = self.child.as_mut() {
+            child.stdin.take();
+        }
+        if let (Some(mut child), Some(activity)) = (self.child.take(), self.activity.take()) {
+            if !activity.is_closing() {
+                let _ = crate::control_plane::process::wait_owned_child(
+                    &mut child,
+                    Duration::from_secs(2),
+                );
+            }
+            crate::control_plane::process::retire_owned_child(child, activity);
+        }
+    }
+}
+
+fn with_runtime_instance<T>(
+    driver: &Path,
+    resource_scope: Option<&ResourceScope>,
+    operation: impl FnOnce(&Runtime) -> Result<T, ErrorInput>,
+) -> Result<T, ErrorInput> {
+    let runtime = Runtime::launch(driver, None, resource_scope)?;
+    operation(&runtime)
+}
+
+pub(crate) fn with_runtime<T>(
+    driver: &Path,
+    resource_scope: Option<&ResourceScope>,
+    operation: impl FnOnce(&Path) -> Result<T, ErrorInput>,
+) -> Result<T, ErrorInput> {
+    with_runtime_instance(driver, resource_scope, |runtime| {
+        operation(&runtime.socket())
+    })
+}
+
+impl Runtime {
+    #[cfg(test)]
+    pub(crate) fn supervisor_pid(&self) -> u32 {
+        self.child.as_ref().expect("owned native runtime").id()
+    }
+
+    pub(super) fn pid(&self) -> u32 {
+        self.child.as_ref().expect("owned native runtime").id()
+    }
+    pub(crate) fn socket(&self) -> std::path::PathBuf {
+        self.directory.path().join("driver.sock")
+    }
+    #[cfg(feature = "native-acceptance-test-support")]
+    pub(crate) fn start(driver: &Path) -> Result<Self, ErrorInput> {
+        Self::launch(driver, None, None)
+    }
+    pub(crate) fn start_bounded(
+        driver: &Path,
+        manifest: &Value,
+        resource_scope: Option<&ResourceScope>,
+    ) -> Result<Self, ErrorInput> {
+        Self::launch(driver, Some(manifest), resource_scope)
+    }
+    fn launch(
+        driver: &Path,
+        manifest: Option<&Value>,
+        resource_scope: Option<&ResourceScope>,
+    ) -> Result<Self, ErrorInput> {
+        if !driver.is_file() {
+            return Err("Installed Tauri Bundle lacks Cua; upgrade it in Settings".into());
+        }
+        let directory = tempfile::Builder::new()
+            .prefix("sd-cua-")
+            .tempdir_in("/tmp")
+            .map_err(ErrorInput::from)?;
+        let socket = directory.path().join("driver.sock");
+        let diagnostics =
+            std::fs::File::create(directory.path().join("driver.log")).map_err(ErrorInput::from)?;
+        let mut command = match resource_scope {
+            Some(_) => crate::resource_owner::protocol_command(driver.as_os_str()),
+            None => Command::new(driver),
+        };
+        command
+            .args([
+                "serve",
+                "--embedded",
+                "--parent-liveness-stdio",
+                "--host-bundle-id",
+                "com.sdable.desktop",
+                "--socket",
+            ])
+            .arg(&socket)
+            .env("CUA_DRIVER_EMBEDDED", "1")
+            .env("CUA_DRIVER_HOST_BUNDLE_ID", "com.sdable.desktop")
+            .env("CUA_DRIVER_RS_TELEMETRY_ENABLED", "false")
+            .env_remove("CUA_DRIVER_PERMISSION_MODE")
+            .env_remove("CUA_DRIVER_DANGEROUSLY_BYPASS_APPROVALS")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(diagnostics);
+        for key in [
+            "CUA_DRIVER_CAPABILITY_MANIFEST_FILE",
+            "CUA_DRIVER_CAPABILITY_MANIFEST_APPROVED",
+            "CUA_DRIVER_SESSION_POLICY_FILE",
+            "CUA_DRIVER_SESSION_POLICY_APPROVED",
+        ] {
+            command.env_remove(key);
+        }
+        if let Some(manifest) = manifest {
+            let path = directory.path().join("capabilities.json");
+            crate::file_publication::publish_artifact(
+                &path,
+                &serde_json::to_vec(manifest).map_err(ErrorInput::from)?,
+            )?;
+            command
+                .args(["--permission-mode", "bounded", "--capability-manifest"])
+                .arg(path)
+                .arg("--approve-capability-manifest");
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::process::CommandExt;
+            command.process_group(0);
+        }
+        let spawned = match resource_scope {
+            Some(scope) => crate::resource_owner::spawn_protocol(&mut command, scope),
+            None => crate::control_plane::process::spawn_protocol_owned(&mut command),
+        };
+        let (child, activity) = spawned.map_err(|e| {
+            let detail = format!("Could not start Host Cua runtime: {e}", e = e.as_error());
+            e.context(detail)
+        })?;
+        let mut runtime = Runtime {
+            child: Some(child),
+            activity: Some(activity),
+            directory,
+        };
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            if let Some(status) = runtime
+                .child
+                .as_mut()
+                .expect("owned native runtime")
+                .try_wait()
+                .map_err(ErrorInput::from)?
+            {
+                let mut details = String::new();
+                let _ = std::fs::File::open(runtime.directory.path().join("driver.log"))
+                    .map(|file| file.take(8192).read_to_string(&mut details));
+                return Err(sdable_core::error::ErrorInput::message(format!(
+                    "Host Cua runtime exited {status}: {details}"
+                )));
+            }
+            #[cfg(unix)]
+            if std::os::unix::net::UnixStream::connect(&socket).is_ok() {
+                break;
+            }
+            if Instant::now() >= deadline {
+                return Err("Host Cua runtime startup timed out".into());
+            }
+            thread::sleep(Duration::from_millis(25));
+        }
+        Ok(runtime)
+    }
+
+    pub(super) fn notify_close(&mut self) {
+        self.child
+            .as_mut()
+            .expect("owned native runtime")
+            .stdin
+            .take();
+    }
+
+    pub(super) fn begin_close(&self) -> Result<(), ErrorInput> {
+        self.activity
+            .as_ref()
+            .ok_or("Native runtime registration unavailable")?
+            .begin_close()
+    }
+
+    pub(super) fn wait_for_exit(&mut self, timeout: Duration) -> Result<bool, ErrorInput> {
+        crate::control_plane::process::wait_owned_child(
+            self.child
+                .as_mut()
+                .ok_or("Native runtime child unavailable")?,
+            timeout,
+        )
+    }
+
+    pub(super) fn force_for_exit(&mut self, timeout: Duration) -> Result<bool, ErrorInput> {
+        crate::control_plane::process::force_owned_child(
+            self.child
+                .as_mut()
+                .ok_or("Native runtime child unavailable")?,
+            timeout,
+        )
+    }
+}
+
+#[cfg(all(test, unix))]
+#[path = "../../../../../quality/cases/rust/desktop/native_preview/runtime/tests.rs"]
+mod tests;
+
+#[cfg(all(test, unix))]
+mod policy_tests;

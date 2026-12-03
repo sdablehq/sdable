@@ -1,0 +1,483 @@
+#![cfg(test)]
+use super::*;
+use sdable_core::authority::{DefinitionDocuments, DefinitionSpecDocument};
+use std::{fs, path::PathBuf, process::Command};
+
+fn documents(capabilities: &[&str]) -> DefinitionDocuments {
+    DefinitionDocuments {
+        proposal: "## Why\n\nTrial archive.\n".into(),
+        design: "## Decisions\n\nUse the isolated archive.\n".into(),
+        tasks: "## 1. Verify\n\n- [ ] 1.1 Verify.\n".into(),
+        specs: capabilities
+            .iter()
+            .map(|capability| DefinitionSpecDocument {
+                capability: (*capability).into(),
+                content: String::new(),
+            })
+            .collect(),
+    }
+}
+
+fn git(root: &std::path::Path, args: &[&str]) -> String {
+    let result = Command::new("git")
+        .args(args)
+        .current_dir(root)
+        .output()
+        .expect("git runs");
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    String::from_utf8(result.stdout).unwrap().trim().into()
+}
+
+fn runtime() -> (PathBuf, PathBuf) {
+    (
+        PathBuf::from(std::env::var_os("SDABLE_TEST_RESOURCES").expect("SDABLE_TEST_RESOURCES")),
+        PathBuf::from(std::env::var_os("SDABLE_TEST_NODE").expect("SDABLE_TEST_NODE")),
+    )
+}
+
+fn executor() -> std::sync::Arc<dyn CommandExecutor> {
+    crate::control_plane::process::command_executor()
+}
+
+fn repository(with_context: bool) -> (tempfile::TempDir, String) {
+    let root = tempfile::tempdir().expect("test repository");
+    git(root.path(), &["init", "-b", "main"]);
+    git(root.path(), &["config", "user.name", "Trial archive test"]);
+    git(
+        root.path(),
+        &["config", "user.email", "trial-archive@example.invalid"],
+    );
+    fs::write(root.path().join(".gitignore"), ".sdable/\n").unwrap();
+    fs::create_dir_all(root.path().join("openspec/specs/current")).unwrap();
+    fs::write(
+        root.path().join("openspec/config.yaml"),
+        "schema: sdable-schema-v1\n",
+    )
+    .unwrap();
+    fs::write(
+        root.path().join("openspec/specs/current/spec.md"),
+        "# Current\n\n## Purpose\n\nCurrent material for the trial archive.\n\n## Requirements\n\n### Requirement: Base promise\n\nThe system SHALL keep the base promise.\n\n#### Scenario: Base\n\n- **WHEN** the trial runs\n- **THEN** the base promise holds\n",
+    )
+    .unwrap();
+    if with_context {
+        fs::write(
+            root.path().join("openspec/specs/current/context.yaml"),
+            "name: current\nowns: Current material\nboundary: Trial archive test\n",
+        )
+        .unwrap();
+    }
+    git(root.path(), &["add", "openspec", ".gitignore"]);
+    git(root.path(), &["commit", "-m", "base material"]);
+    let commit = git(root.path(), &["rev-parse", "HEAD"]);
+    (root, commit)
+}
+
+fn create_change(
+    executor: &dyn CommandExecutor,
+    root: &std::path::Path,
+    resources: &std::path::Path,
+    node: &std::path::Path,
+    name: &str,
+) {
+    sdable_core::openspec::create_openspec_change(
+        executor,
+        root,
+        resources,
+        Some(node),
+        name,
+        "Trial archive",
+        "Trial archive",
+    )
+    .unwrap();
+}
+
+fn write_change(root: &std::path::Path, name: &str, capability: &str, delta: &str) {
+    let change = root.join("openspec/changes").join(name);
+    fs::create_dir_all(change.join("specs").join(capability)).unwrap();
+    fs::write(
+        change.join("proposal.md"),
+        "## Why\n\nProve the trial archive.\n\n## What Changes\n\n- Change a promise.\n",
+    )
+    .unwrap();
+    fs::write(
+        change.join("design.md"),
+        "## Decisions\n\nUse the trial archive.\n",
+    )
+    .unwrap();
+    fs::write(
+        change.join("tasks.md"),
+        "## 1. Verify\n\n- [ ] 1.1 Verify.\n",
+    )
+    .unwrap();
+    fs::write(change.join("specs").join(capability).join("spec.md"), delta).unwrap();
+}
+
+fn ready_change(name: &str, capabilities: &[&str]) -> ChangeRecord {
+    serde_json::from_value(serde_json::json!({
+        "id": "change:ready-trial",
+        "projectId": "project:ready-trial",
+        "title": "Ready trial",
+        "stage": "Running",
+        "revision": 2,
+        "attemptId": "attempt:ready-trial",
+        "description": "Ready trial",
+        "openSpecChangeName": name,
+        "definitionDocuments": documents(capabilities),
+        "workspace": {"id": "attempt:ready-trial", "state": "active", "baseHead": null}
+    }))
+    .unwrap()
+}
+
+fn trial_index() -> PathBuf {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    std::env::temp_dir().join(format!(
+        "sdable-ready-trial-{}-{}.index",
+        std::process::id(),
+        NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+    ))
+}
+
+fn target_commit(root: &std::path::Path, body: &str) -> String {
+    let target = tempfile::tempdir().unwrap();
+    git(
+        root,
+        &[
+            "worktree",
+            "add",
+            "-b",
+            "target",
+            target.path().to_str().unwrap(),
+            "HEAD",
+        ],
+    );
+    let spec = target.path().join("openspec/specs/current/spec.md");
+    let source = fs::read_to_string(&spec).unwrap();
+    fs::write(&spec, source.replace("keep the base promise", body)).unwrap();
+    git(target.path(), &["add", "openspec"]);
+    git(target.path(), &["commit", "-m", "target material"]);
+    let commit = git(root, &["rev-parse", "target"]);
+    git(
+        root,
+        &["worktree", "remove", target.path().to_str().unwrap()],
+    );
+    commit
+}
+
+#[test]
+fn spec_delta_presence_comes_from_documents_not_a_parallel_switch() {
+    assert!(!has_spec_delta(&documents(&[])));
+    assert!(has_spec_delta(&documents(&["current"])));
+}
+
+#[test]
+fn read_back_requires_the_archived_spec_to_be_present_and_nonempty() {
+    let root = tempfile::tempdir().unwrap();
+    let spec = root.path().join("openspec/specs/current/spec.md");
+    fs::create_dir_all(spec.parent().unwrap()).unwrap();
+    fs::write(&spec, "# Current\n\n### Requirement: Current promise\n").unwrap();
+    read_back_specs(root.path(), &["current".into()]).unwrap();
+
+    fs::write(&spec, "   \n").unwrap();
+    let error = read_back_specs(root.path(), &["current".into()]).unwrap_err();
+    assert!(
+        error.as_error().to_string().contains("empty"),
+        "{}",
+        error.as_error()
+    );
+
+    fs::remove_file(&spec).unwrap();
+    let error = read_back_specs(root.path(), &["current".into()]).unwrap_err();
+    assert!(
+        error.as_error().to_string().contains("missing"),
+        "{}",
+        error.as_error()
+    );
+
+    let error = read_back_specs(root.path(), &["retired/new-thing".into()]).unwrap_err();
+    assert!(
+        error
+            .as_error()
+            .to_string()
+            .contains("openspec/specs/retired/new-thing/spec.md"),
+        "{}",
+        error.as_error()
+    );
+}
+
+#[test]
+#[ignore = "requires packaged OpenSpec runtime and explicit Node"]
+fn trial_archive_reads_the_archived_spec_and_rejects_an_owner_without_context() {
+    let (resources, node) = runtime();
+    let executor = executor();
+    let (root, _) = repository(true);
+    let name = "trial-success";
+    create_change(executor.as_ref(), root.path(), &resources, &node, name);
+    write_change(
+        root.path(),
+        name,
+        "current",
+        "## ADDED Requirements\n\n### Requirement: Current promise\n\nThe system SHALL keep the current promise.\n\n#### Scenario: Current\n\n- **WHEN** the trial runs\n- **THEN** the current promise holds\n",
+    );
+    archive_and_read_back(
+        executor.as_ref(),
+        root.path(),
+        &resources,
+        Some(&node),
+        name,
+        &["current".into()],
+    )
+    .expect("a current capability with a Context declaration archives");
+    let spec = fs::read_to_string(root.path().join("openspec/specs/current/spec.md")).unwrap();
+    assert!(spec.contains("Current promise"), "{spec}");
+    assert!(!root.path().join("openspec/changes").join(name).exists());
+
+    let (retired, _) = repository(true);
+    let name = "trial-retired";
+    create_change(executor.as_ref(), retired.path(), &resources, &node, name);
+    write_change(
+        retired.path(),
+        name,
+        "retired/new-thing",
+        "## ADDED Requirements\n\n### Requirement: Retired promise\n\nThe system SHALL keep the retired promise.\n\n#### Scenario: Retired\n\n- **WHEN** the trial runs\n- **THEN** the retired promise holds\n",
+    );
+    let error = archive_and_read_back(
+        executor.as_ref(),
+        retired.path(),
+        &resources,
+        Some(&node),
+        name,
+        &["retired/new-thing".into()],
+    )
+    .expect_err("a capability without a Context declaration must be rejected");
+    assert!(
+        error.as_error().to_string().contains("retired"),
+        "{}",
+        error.as_error()
+    );
+    assert!(
+        retired
+            .path()
+            .join("openspec/specs/retired/new-thing/spec.md")
+            .exists(),
+        "the trial archive keeps the generated capability path visible in its isolated material"
+    );
+    assert!(!retired.path().join("openspec/changes").join(name).exists());
+}
+
+#[test]
+#[ignore = "requires packaged OpenSpec runtime and explicit Node"]
+fn ready_trial_archives_the_candidate_and_merges_with_the_exact_target() {
+    let (resources, node) = runtime();
+    let executor = executor();
+    let git_session = crate::git::test_session();
+    let (root, base) = repository(true);
+    let name = "ready-trial-success";
+    create_change(executor.as_ref(), root.path(), &resources, &node, name);
+    write_change(
+        root.path(),
+        name,
+        "current",
+        "## ADDED Requirements\n\n### Requirement: Candidate promise\n\nThe system SHALL keep the candidate promise.\n\n#### Scenario: Candidate\n\n- **WHEN** Ready forms\n- **THEN** the candidate promise holds\n",
+    );
+    let change = ready_change(name, &["current"]);
+    let fingerprint = git_session.material_fingerprint(root.path()).unwrap();
+    let index = trial_index();
+    trial_ready(&ReadyTrial {
+        git: &git_session,
+        executor: executor.as_ref(),
+        source: root.path(),
+        workspace: root.path(),
+        change: &change,
+        resource_dir: &resources,
+        node: Some(&node),
+        destination_head: &base,
+        expected_fingerprint: &fingerprint,
+        temporary_index: &index,
+        id: "ready-trial-success",
+    })
+    .expect("the candidate archives and merges with the exact target");
+    let spec = fs::read_to_string(root.path().join("openspec/specs/current/spec.md")).unwrap();
+    assert!(
+        !spec.contains("Candidate promise"),
+        "the trial archive must not change the Candidate workspace: {spec}"
+    );
+    assert!(
+        root.path().join("openspec/changes").join(name).exists(),
+        "the Candidate workspace keeps its active Change"
+    );
+    assert!(
+        !root
+            .path()
+            .join(".sdable/worktree/ready-trial-success")
+            .exists(),
+        "the isolated trial workspace is removed"
+    );
+}
+
+#[test]
+#[ignore = "requires packaged OpenSpec runtime and explicit Node"]
+fn ready_trial_reports_the_conflicting_target_path() {
+    let (resources, node) = runtime();
+    let executor = executor();
+    let git_session = crate::git::test_session();
+    let (root, _) = repository(true);
+    let target = target_commit(root.path(), "keep the target promise");
+    let name = "ready-trial-conflict";
+    create_change(executor.as_ref(), root.path(), &resources, &node, name);
+    write_change(
+        root.path(),
+        name,
+        "current",
+        "## MODIFIED Requirements\n\n### Requirement: Base promise\n\nThe system SHALL keep the candidate promise.\n\n#### Scenario: Base\n\n- **WHEN** the trial runs\n- **THEN** the candidate promise holds\n",
+    );
+    let change = ready_change(name, &["current"]);
+    let fingerprint = git_session.material_fingerprint(root.path()).unwrap();
+    let index = trial_index();
+    let error = trial_ready(&ReadyTrial {
+        git: &git_session,
+        executor: executor.as_ref(),
+        source: root.path(),
+        workspace: root.path(),
+        change: &change,
+        resource_dir: &resources,
+        node: Some(&node),
+        destination_head: &target,
+        expected_fingerprint: &fingerprint,
+        temporary_index: &index,
+        id: "ready-trial-conflict",
+    })
+    .expect_err("the trial merge must report the conflicting target path");
+    let message = error.as_error().to_string();
+    assert!(message.contains("conflict"), "{message}");
+    assert!(
+        message.contains("openspec/specs/current/spec.md"),
+        "{message}"
+    );
+    assert!(
+        !root
+            .path()
+            .join(".sdable/worktree/ready-trial-conflict")
+            .exists(),
+        "a conflicting trial removes its isolated workspace"
+    );
+    assert!(root.path().join("openspec/changes").join(name).exists());
+    // The test uses the source checkout as the Candidate workspace, so the trial worktree is
+    // nested under it. Remove the empty boundary before a second trial, as production keeps the
+    // Candidate workspace and the trial workspace as siblings.
+    let _ = fs::remove_dir_all(root.path().join(".sdable"));
+
+    write_change(
+        root.path(),
+        name,
+        "current",
+        "## ADDED Requirements\n\n### Requirement: Corrected promise\n\nThe system SHALL keep the corrected promise.\n\n#### Scenario: Corrected\n\n- **WHEN** the worker corrects the delta\n- **THEN** the trial archive succeeds\n",
+    );
+    let fingerprint = git_session.material_fingerprint(root.path()).unwrap();
+    trial_ready(&ReadyTrial {
+        git: &git_session,
+        executor: executor.as_ref(),
+        source: root.path(),
+        workspace: root.path(),
+        change: &change,
+        resource_dir: &resources,
+        node: Some(&node),
+        destination_head: &target,
+        expected_fingerprint: &fingerprint,
+        temporary_index: &index,
+        id: "ready-trial-conflict",
+    })
+    .expect("a corrected delta can request Ready again");
+}
+
+#[test]
+#[ignore = "requires packaged OpenSpec runtime and explicit Node"]
+fn ready_trial_accepts_a_non_conflicting_target_advance() {
+    let (resources, node) = runtime();
+    let executor = executor();
+    let git_session = crate::git::test_session();
+    let (root, _) = repository(true);
+    let target = tempfile::tempdir().unwrap();
+    git(
+        root.path(),
+        &[
+            "worktree",
+            "add",
+            "-b",
+            "advanced",
+            target.path().to_str().unwrap(),
+            "HEAD",
+        ],
+    );
+    fs::write(target.path().join("README.md"), "# Advanced target\n").unwrap();
+    git(target.path(), &["add", "README.md"]);
+    git(target.path(), &["commit", "-m", "advance target"]);
+    let destination = git(root.path(), &["rev-parse", "advanced"]);
+    git(
+        root.path(),
+        &["worktree", "remove", target.path().to_str().unwrap()],
+    );
+    let name = "ready-trial-advanced";
+    create_change(executor.as_ref(), root.path(), &resources, &node, name);
+    write_change(
+        root.path(),
+        name,
+        "current",
+        "## ADDED Requirements\n\n### Requirement: Advanced promise\n\nThe system SHALL keep the advanced promise.\n\n#### Scenario: Advanced\n\n- **WHEN** the target advances\n- **THEN** the trial merge stays readable\n",
+    );
+    let change = ready_change(name, &["current"]);
+    let fingerprint = git_session.material_fingerprint(root.path()).unwrap();
+    let index = trial_index();
+    trial_ready(&ReadyTrial {
+        git: &git_session,
+        executor: executor.as_ref(),
+        source: root.path(),
+        workspace: root.path(),
+        change: &change,
+        resource_dir: &resources,
+        node: Some(&node),
+        destination_head: &destination,
+        expected_fingerprint: &fingerprint,
+        temporary_index: &index,
+        id: "ready-trial-advanced",
+    })
+    .expect("a non-conflicting target advance merges and reads back");
+}
+
+#[test]
+#[ignore = "requires packaged OpenSpec runtime and explicit Node"]
+fn ready_trial_is_skipped_without_a_spec_delta() {
+    let (resources, node) = runtime();
+    let executor = executor();
+    let git_session = crate::git::test_session();
+    let (root, base) = repository(true);
+    let name = "ready-trial-no-delta";
+    create_change(executor.as_ref(), root.path(), &resources, &node, name);
+    let change = ready_change(name, &[]);
+    let fingerprint = git_session.material_fingerprint(root.path()).unwrap();
+    let index = trial_index();
+    trial_ready(&ReadyTrial {
+        git: &git_session,
+        executor: executor.as_ref(),
+        source: root.path(),
+        workspace: root.path(),
+        change: &change,
+        resource_dir: &resources,
+        node: Some(&node),
+        destination_head: &base,
+        expected_fingerprint: &fingerprint,
+        temporary_index: &index,
+        id: "ready-trial-no-delta",
+    })
+    .expect("no Spec delta keeps the original path");
+    assert!(
+        !root
+            .path()
+            .join(".sdable/worktree/ready-trial-no-delta")
+            .exists()
+    );
+    assert!(!index.exists());
+}

@@ -1,0 +1,6 @@
+[workspace]
+resolver = "2"
+members = ["crates/sdable-core", "apps/desktop/host", "previews/tauri/integration"]
+
+[workspace.package]
+license = "Apache-2.0"

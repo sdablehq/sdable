@@ -1,0 +1,50 @@
+{
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "license": "Apache-2.0",
+  "name": "@sdable/preview-tauri",
+  "scripts": {
+    "build": "node ../../tooling/build/src/application-build-context.ts sequence pnpm run typecheck --then node scripts/stage-preview-tauri.ts",
+    "package": "node ../../tooling/build/src/application-build-context.ts sequence pnpm run typecheck --then node scripts/package.ts",
+    "typecheck": "tsc -b tsconfig.node.json",
+    "test:native": "swift test --package-path native"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.30.0",
+    "@trycua/cua-driver": "0.28.2",
+    "@sdable/service-runtime": "workspace:*",
+    "@sdable/preview-contracts": "workspace:*",
+    "@sdable/node-operations": "workspace:*",
+    "@sdable/brand": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.0",
+    "@sdable/build-tools": "workspace:*",
+    "vitest": "5.0.4"
+  },
+  "sdableDelivery": {
+    "id": "preview-tauri",
+    "nativeTargets": [
+      {
+        "kind": "cargo",
+        "manifest": "integration/Cargo.toml"
+      },
+      {
+        "kind": "cargo",
+        "manifest": "../../crates/sdable-core/Cargo.toml",
+        "target": "bundle-writer-lock"
+      },
+      {
+        "kind": "swift",
+        "manifest": "native/Package.swift"
+      }
+    ],
+    "resources": [
+      "third-party/cua",
+      "../../LICENSE",
+      "../../TRADEMARK.md",
+      "../../THIRD_PARTY_NOTICES.md"
+    ]
+  }
+}

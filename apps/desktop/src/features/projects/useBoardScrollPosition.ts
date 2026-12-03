@@ -1,0 +1,54 @@
+import { useCallback } from "react";
+import { useWorkspaceOwner } from "../../state/workspace/useWorkspaceStore";
+
+export function useBoardScrollPosition(projectId: string, identity: string, enabled: boolean) {
+  const workspace = useWorkspaceOwner();
+  return useCallback((canvas: HTMLDivElement | null) => {
+    if (!canvas || !enabled) return;
+    const saved = workspace.read(projectId).boardScroll;
+    const target = saved?.identity === identity ? saved : { left: 0, top: 0 };
+    let position = { identity, left: target.left, top: target.top };
+    let restoring = true;
+    let frame = 0;
+    const save = () => {
+      if (!restoring) {
+        position = { identity, left: canvas.scrollLeft, top: canvas.scrollTop };
+        workspace.rememberBoardScroll(projectId, position);
+      }
+    };
+    const stopObserving = () => { resize.disconnect(); content.disconnect(); cancelAnimationFrame(frame); };
+    const restore = () => {
+      canvas.scrollLeft = target.left;
+      canvas.scrollTop = target.top;
+      if (Math.abs(canvas.scrollLeft - target.left) < 1 && Math.abs(canvas.scrollTop - target.top) < 1) {
+        restoring = false;
+        stopObserving();
+      }
+    };
+    const schedule = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(restore); };
+    const resize = new ResizeObserver(schedule);
+    const observeContent = () => {
+      resize.disconnect();
+      resize.observe(canvas);
+      for (const child of canvas.children) resize.observe(child);
+      schedule();
+    };
+    const content = new MutationObserver(observeContent);
+    const takeControl = () => { restoring = false; save(); stopObserving(); };
+    canvas.addEventListener("scroll", save);
+    canvas.addEventListener("wheel", takeControl, { passive: true });
+    canvas.addEventListener("pointerdown", takeControl);
+    canvas.addEventListener("keydown", takeControl);
+    content.observe(canvas, { childList: true });
+    observeContent();
+    restore();
+    return () => {
+      if (!restoring) workspace.rememberBoardScroll(projectId, position);
+      stopObserving();
+      canvas.removeEventListener("scroll", save);
+      canvas.removeEventListener("wheel", takeControl);
+      canvas.removeEventListener("pointerdown", takeControl);
+      canvas.removeEventListener("keydown", takeControl);
+    };
+  }, [workspace, projectId, identity, enabled]);
+}

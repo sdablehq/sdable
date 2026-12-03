@@ -1,0 +1,6 @@
+name: 场景指南
+owns: 管理项目内 Guide 的修订、接受事实和已使用修订的快照。
+boundary: GuideStore 提交修订与使用记录；路径到达、证据有效性和 Change 接纳由各自所属域判断。
+outgoing:
+  - to: agent-collaboration
+    contract: 普通会话按项目获得当前 Accepted 指南的标题目录，并可按 ID 读取可用修订。获授权的管理读取可另查 Draft。

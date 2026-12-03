@@ -1,0 +1,12 @@
+[
+  {
+    "type": "engineering-policy",
+    "policy": "host-execution-boundaries"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "error-reporting",
+    "requirement": "公共结果处理区分生命周期未接纳与故障",
+    "scenario": "未接纳结果穿过公共转换与多入口"
+  }
+]

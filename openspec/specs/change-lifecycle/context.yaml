@@ -1,0 +1,14 @@
+name: 变更生命周期
+owns: Change 身份、阶段、revision、阻塞、清理进度与命令历史；提交 Ready、Accept、Rework 结果。托管任务另持自身名额和请求。
+boundary: 证据 owner 判断 Candidate 与材料的适用性，资源 owner 核验物理效果，Coordinator 决定轮次派发。
+outgoing:
+  - to: change-definition
+    contract: 阶段及命令接纳约束冻结和修订方案的交付。
+  - to: execution-workspace
+    contract: 获准执行的 Change 提供当前身份与 Attempt 关联，效果结果按原请求收口。
+  - to: agent-collaboration
+    contract: 已接纳的操作提供限定作用域及可回读的命令结果。
+  - to: persistence
+    contract: 阶段、事件顺序及命令结果在所属 Project 的持久边界内提交。
+  - to: user-interface
+    contract: Board、详情和操作入口按 Change 身份消费已提交的阶段、资格、历史及结果。

@@ -1,0 +1,48 @@
+[
+  {
+    "type": "openspec-scenario",
+    "capability": "scenario-guide-management",
+    "requirement": "指引目录和按身份批量读取",
+    "scenario": "新上下文按需参考指引"
+  },
+  {
+    "type": "engineering-policy",
+    "policy": "host-execution-boundaries"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "error-reporting",
+    "requirement": "当前运行诊断与历史查询分别决定通知资格",
+    "scenario": "历史查询本身发生新失败"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "error-reporting",
+    "requirement": "当前运行诊断与历史查询分别决定通知资格",
+    "scenario": "重启读取旧进程诊断"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "scenario-guide-management",
+    "requirement": "Project 场景指引读取使用明确范围和唯一入口",
+    "scenario": "新名称读取指定项目指引"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "scenario-guide-management",
+    "requirement": "Project 场景指引读取使用明确范围和唯一入口",
+    "scenario": "旧读取入口不可执行"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "user-interface/workspace-navigation",
+    "requirement": "Project 场景指引页面暂时隐藏且不产生读取",
+    "scenario": "隐藏指引不响应无关项目变化"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "user-interface/workspace-navigation",
+    "requirement": "Project 场景指引页面暂时隐藏且不产生读取",
+    "scenario": "项目导航不提供场景指引入口"
+  }
+]

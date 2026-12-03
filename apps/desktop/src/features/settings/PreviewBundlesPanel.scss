@@ -1,0 +1,43 @@
+@use "../../styles/mixins";
+
+.preview-settings-panel__bundles { display: grid; gap: var(--space-2); }
+.preview-bundles-heading__title { display: flex; align-items: center; gap: var(--space-2); }
+.preview-bundles-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.preview-settings-panel__bundles .preview-bundle-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-half); border: 0; }
+.preview-settings-panel__bundles .preview-bundle-row { min-width: 0; border: 0; border-radius: var(--radius-card); background: transparent; padding: 10px var(--space-3); display: block; }
+.preview-bundle-row:hover { background: var(--color-hover); }
+.preview-bundle-row__summary { display: flex; align-items: center; gap: var(--space-3); }
+.preview-bundle-icon { object-fit: contain; width: 42px; height: 42px; flex: 0 0 42px; color: var(--color-text-muted); }
+.preview-bundle-row__copy { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.preview-bundle-row__copy small { color: var(--color-text-muted); font-size: var(--font-size-caption); }
+.preview-bundle-more { border: 0; border-radius: var(--radius-card); background: var(--color-surface-muted); color: var(--color-text-muted); padding: var(--space-2); cursor: pointer; }
+.preview-bundle-menu { @include mixins.overlay-surface; min-width: 140px; display: grid; padding: 5px; }
+.preview-bundle-menu > div { padding: var(--space-2) var(--space-3); border-radius: var(--radius-control); cursor: pointer; outline: none; }
+.preview-bundle-menu [data-highlighted] { background: var(--color-hover); }
+.preview-bundle-menu [data-disabled] { opacity: .45; cursor: default; }
+.preview-bundle-menu .destructive { color: var(--color-danger); border-top: 1px solid var(--color-border-subtle); }
+@media (max-width: 520px) { .preview-settings-panel__bundles .preview-bundle-list { grid-template-columns: 1fr; } }
+
+.preview-bundle-row__entry { display: flex; align-items: center; gap: 14px; min-width: 0; flex: 1; border: 0; padding: 0; text-align: left; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.preview-bundle-row__entry:focus-visible, .preview-bundle-back:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; border-radius: var(--radius-control); }
+.preview-bundle-row__chevron { color: var(--color-text-muted); font-size: var(--font-size-heading-compact); }
+.preview-bundle-detail { display: grid; gap: 22px; max-width: 850px; }
+.preview-bundle-back { border: 0; padding: var(--space-1) 0; background: transparent; color: var(--color-text-muted); font: inherit; cursor: pointer; }
+.preview-bundle-detail__heading { display: flex; align-items: center; gap: 14px; }
+.preview-bundle-detail__heading h2 { margin: 0; font-size: var(--font-size-heading-compact); }
+.preview-bundle-detail__heading p { margin: var(--space-1) 0 0; font-size: var(--font-size-caption); color: var(--color-text-muted); }
+.preview-bundle-detail__actions { display: flex; gap: var(--space-2); margin-left: auto; }
+.preview-bundle-detail__native .native-preview-permissions { margin-top: 0; }
+.preview-bundle-detail__native > p { margin: 6px 0 0; }
+.preview-settings-panel__bundles [hidden] { display: none; }
+
+.preview-bundle-dependencies { display: grid; gap: var(--space-2); }
+.preview-bundle-dependencies > h2 { margin: 0; }
+.preview-bundle-dependencies .preview-bundle-detail__native { padding: 14px 0; }
+.preview-bundle-dependencies .native-preview-permissions .settings-group__content { border: 0; border-radius: 0; background: transparent; box-shadow: none; padding: 0 0 0 14px; }
+.preview-bundle-dependencies .native-preview-permissions .settings-section-title { font-size: var(--font-size-body); }
+.preview-bundle-dependencies .native-preview-permissions .settings-group__heading { padding-bottom: var(--space-1); }
+
+.preview-bundle-detail__footer { display: flex; justify-content: flex-end; }
+.preview-component-info { max-width: 560px; }
+.preview-component-info p { color: var(--color-text-muted); line-height: 1.6; }

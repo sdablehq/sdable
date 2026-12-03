@@ -1,0 +1,47 @@
+{
+  "change": "unify-human-decision-projection",
+  "mappingIsNotAcceptance": true,
+  "scenarios": [
+    {
+      "source": "openspec/changes/unify-human-decision-projection/specs/agent-conversation-presentation/spec.md",
+      "scenario": "处理修订后原位回读",
+      "tests": [
+        "apps/desktop/src/features/projects/ChangeRuntimeRevision.browser.vitest.test.tsx"
+      ]
+    },
+    {
+      "source": "openspec/changes/unify-human-decision-projection/specs/agent-conversation-presentation/spec.md",
+      "scenario": "自动推进及其他系统消息收起长正文",
+      "tests": [
+        "apps/desktop/src/features/chat/UserMessageDisclosure.browser.vitest.test.tsx"
+      ]
+    },
+    {
+      "source": "openspec/changes/unify-human-decision-projection/specs/managed-execution/spec.md",
+      "scenario": "修订提交后等待精确 Human 决定",
+      "tests": [
+        "crates/sdable-core/src/authority/repository/human_decisions/tests.rs",
+        "apps/desktop/host/src/commands/change/work_round/control/tests.rs",
+        "apps/desktop/host/src/commands/change/definition/definition_confirmation/probe/round_definition_revisions.rs"
+      ]
+    },
+    {
+      "source": "openspec/changes/unify-human-decision-projection/specs/managed-execution/spec.md",
+      "scenario": "决定后重新判断推进条件",
+      "tests": [
+        "crates/sdable-core/src/authority/repository/human_decisions/tests.rs",
+        "apps/desktop/host/src/commands/change/work_round/control/tests.rs",
+        "apps/desktop/host/src/commands/change/definition/definition_confirmation/probe/round_definition_revisions.rs"
+      ]
+    },
+    {
+      "source": "openspec/changes/unify-human-decision-projection/specs/managed-execution/spec.md",
+      "scenario": "自动准入与提案提交并发",
+      "tests": [
+        "crates/sdable-core/src/authority/repository/human_decisions/tests.rs",
+        "crates/sdable-core/src/authority/repository/work_round/tests.rs"
+      ]
+    }
+  ],
+  "verification": "See verification.md for executed commands, results and limitations."
+}

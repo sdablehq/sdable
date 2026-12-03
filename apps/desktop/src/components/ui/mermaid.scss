@@ -1,0 +1,14 @@
+.mermaid-diagram {
+  min-width: 0;
+  max-width: 100%;
+  margin-block: 1em;
+  color: var(--color-text);
+}
+.mermaid-diagram__actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.mermaid-diagram__actions button:focus-visible, .mermaid-diagram__viewport:focus-visible, .mermaid-diagram__source:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+.mermaid-diagram__viewport, .mermaid-diagram__source { max-width: 100%; max-height: 32rem; overflow: auto; }
+.mermaid-diagram__viewport svg { display: block; max-width: none; height: auto; }
+.mermaid-diagram__source { white-space: pre; }

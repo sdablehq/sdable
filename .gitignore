@@ -1,0 +1,29 @@
+.runtime/
+dist/
+node_modules
+target/
+**/.build/
+.playwright-mcp/
+.test-results/
+/quality/catalog/definitions.json.lock
+.pnpm-store/
+# Retired local state; never a runtime storage root.
+.sdable-state/
+*.sqlite
+*.sqlite-*
+.DS_Store
+.env
+.env.*
+!.env.example
+
+/config/environments/test.local.json
+
+# Local developer credentials and verification records; see docs/public/local-development-credentials.md.
+/config/local/
+.vitest/
+
+# Local verification evidence is not part of the published test library.
+/quality/changes/
+/quality/reports/
+
+*.tsbuildinfo

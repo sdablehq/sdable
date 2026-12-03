@@ -1,0 +1,18 @@
+name: 用户界面
+owns: 持有当前项目的路由、可见范围、阅读位置和未提交输入。按用户所选对象发送命令，并将结果投回原视图。
+boundary: 会话、变更阶段、方案、证据、目录和运行结果由各自的生产者发布。视图恢复其阅读位置或草稿，业务命令由接收者恢复。
+outgoing:
+  - to: agent-collaboration
+    contract: 在所选 Session 提交 Markdown、附件、交互回答及带原方案目标的自定义修订意见，按持久队列版本发起撤回或删除。完善方案先打开方向输入，显式发送才向原方案讨论提交。接纳与失败回到原输入。
+  - to: change-lifecycle
+    contract: 文件上的提议修改传递完整文档身份。看板与搜索按当前项目及窗口读取；托付、播放或暂停 WorkRound、停止、验收及返工按所选 Change 和适用依据提交，界面跟随原命令回执。
+  - to: change-definition
+    contract: Human 明确同意后，用原 Project、方案、提案事件和指纹提交保存，按该命令的回执显示受理和读取反馈。
+  - to: acceptance-evidence
+    contract: 查看原件时按 Project、Change、Evidence 请求材料，读取失败在原阅读位置重试。摘要和历史版本来自已发布的材料与核验快照。
+  - to: application-platform
+    contract: 设置将 Human 选择的 Node 路径及本机偏好交给应用配置保存，按各自返回结果展示。Projects 与工作区按当前窗口目标请求原生布局。
+  - to: project-lifecycle
+    contract: Projects 按所选登记身份发起打开、关闭或明确移除，读取本次准备与激活结果。激活后各页面按自己的对象读取和重试。
+  - to: service-runtime
+    contract: 设置按所选项目、服务和配置版本提交编辑或启动测试，读取原操作反馈；查看服务图或历史不发起执行。

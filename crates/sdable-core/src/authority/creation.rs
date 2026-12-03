@@ -1,0 +1,215 @@
+use super::*;
+
+#[derive(Debug, Clone, Default)]
+pub struct CreateChangeInput {
+    pub title: String,
+    pub description: String,
+    pub spec_keys: Vec<String>,
+    pub requirement_keys: Vec<String>,
+    pub principle_keys: Vec<String>,
+    pub destination_ref: Option<String>,
+    pub context_change_ids: Vec<ChangeId>,
+}
+
+impl CreateChangeInput {
+    pub(super) fn validate(&self) -> Result<(), AuthorityError> {
+        if self.title.trim().is_empty() {
+            return Err(AuthorityError::EmptyChangeTitle);
+        }
+        if !self.requirement_keys.is_empty() {
+            return Err(AuthorityError::DraftRequirementsUnsupported);
+        }
+        AuthorityStore::validate_context_capacity(&self.context_change_ids)
+    }
+}
+
+impl AuthorityStore {
+    pub fn create_change(
+        &mut self,
+        project_id: &ProjectId,
+        command_id: CommandId,
+        title: String,
+    ) -> Result<ChangeRecord, AuthorityError> {
+        self.create_change_with_description(
+            project_id,
+            command_id,
+            title,
+            String::new(),
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+            None,
+        )
+    }
+
+    pub fn create_change_with_description(
+        &mut self,
+        project_id: &ProjectId,
+        command_id: CommandId,
+        title: String,
+        description: String,
+        spec_keys: Vec<String>,
+        requirement_keys: Vec<String>,
+        principle_keys: Vec<String>,
+        destination_ref: Option<String>,
+    ) -> Result<ChangeRecord, AuthorityError> {
+        self.create_change_with_context(
+            project_id,
+            command_id,
+            title,
+            description,
+            spec_keys,
+            requirement_keys,
+            principle_keys,
+            destination_ref,
+            Vec::new(),
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn create_change_with_context(
+        &mut self,
+        project_id: &ProjectId,
+        command_id: CommandId,
+        title: String,
+        description: String,
+        spec_keys: Vec<String>,
+        requirement_keys: Vec<String>,
+        principle_keys: Vec<String>,
+        destination_ref: Option<String>,
+        context_change_ids: Vec<ChangeId>,
+    ) -> Result<ChangeRecord, AuthorityError> {
+        self.create_change_input(
+            project_id,
+            command_id,
+            CreateChangeInput {
+                title,
+                description,
+                spec_keys,
+                requirement_keys,
+                principle_keys,
+                destination_ref,
+                context_change_ids,
+            },
+            None,
+        )
+    }
+
+    pub(super) fn creation_payload(
+        &self,
+        project_id: &ProjectId,
+        input: &CreateChangeInput,
+    ) -> Result<String, AuthorityError> {
+        input.validate()?;
+        self.validate_context_changes(project_id, None, input.context_change_ids.clone())?;
+        Ok(Self::creation_payload_value(project_id, input))
+    }
+
+    pub(super) fn creation_payload_value(
+        project_id: &ProjectId,
+        input: &CreateChangeInput,
+    ) -> String {
+        format!(
+            "create|{}|{}|{}|{:?}|{:?}|{:?}|{:?}|{:?}",
+            project_id.as_str(),
+            input.title,
+            input.description,
+            input.spec_keys,
+            input.requirement_keys,
+            input.principle_keys,
+            input.destination_ref,
+            input.context_change_ids
+        )
+    }
+
+    pub(super) fn create_change_input(
+        &mut self,
+        project_id: &ProjectId,
+        command_id: CommandId,
+        input: CreateChangeInput,
+        allocated_id: Option<ChangeId>,
+    ) -> Result<ChangeRecord, AuthorityError> {
+        let payload = self.creation_payload(project_id, &input)?;
+        if let Some(outcome) = self.existing_command(&command_id, &payload)? {
+            return match outcome {
+                CommandOutcome::Change(change) => Ok(change),
+                _ => Err(AuthorityError::DuplicateCommand(command_id)),
+            };
+        }
+        let short_identity = allocated_id.is_some();
+        let change_id =
+            allocated_id.unwrap_or_else(|| ChangeId::from(stable_id("change", &payload)));
+        if let Some(existing) = self.changes.get(&change_id).cloned() {
+            self.record_command(
+                command_id,
+                &payload,
+                CommandOutcome::Change(existing.clone()),
+            );
+            return Ok(existing);
+        }
+        self.ensure_cleanup_identity_unused(&change_id)?;
+        let record = self.new_draft(project_id, change_id.clone(), input, short_identity)?;
+        self.changes.insert(change_id, record.clone());
+        self.record_command(command_id, &payload, CommandOutcome::Change(record.clone()));
+        Ok(record)
+    }
+
+    pub(super) fn new_draft(
+        &self,
+        project_id: &ProjectId,
+        change_id: ChangeId,
+        input: CreateChangeInput,
+        short_identity: bool,
+    ) -> Result<ChangeRecord, AuthorityError> {
+        let now_ms = self.command_time_ms()?;
+        let open_spec_name = open_spec_change_name(&input.title, &change_id);
+        Ok(ChangeRecord {
+            id: change_id.clone(),
+            project_id: project_id.clone(),
+            title: input.title,
+            stage: Stage::Draft,
+            created_at_ms: Some(now_ms),
+            stage_entered_at_ms: Some(now_ms),
+            stage_entry_times: [("Draft".into(), now_ms)].into(),
+            execution_state: ExecutionState::Idle,
+            revision: 0,
+            attempt_id: None,
+            description: input.description,
+            spec_keys: input.spec_keys,
+            spec_impacts: Vec::new(),
+            requirement_keys: input.requirement_keys,
+            requirements: Vec::new(),
+            principle_keys: input.principle_keys,
+            context_change_ids: input.context_change_ids,
+            destination_ref: input.destination_ref,
+            observation: None,
+            frozen_definition: None,
+            candidate_basis: None,
+            open_spec_change_name: Some(open_spec_name),
+            workspace: WorkspaceRecord {
+                id: Some(creation_workspace_id(&change_id, short_identity)),
+                ..WorkspaceRecord::default()
+            },
+            legacy_definition_worktree_path: None,
+            definition_fingerprint: None,
+            definition_documents: None,
+            predecessor_change_id: None,
+            definition_revision: None,
+            definition_edit_revision: 0,
+            review_revision: 0,
+        })
+    }
+}
+
+fn creation_workspace_id(id: &ChangeId, allocated: bool) -> WorkspaceId {
+    if allocated {
+        WorkspaceId::from(format!(
+            "workspace-{}",
+            id.as_str()
+                .strip_prefix("change:")
+                .expect("SQL allocator supplies Change prefix")
+        ))
+    } else {
+        workspace_id(id)
+    }
+}

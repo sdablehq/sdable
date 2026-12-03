@@ -1,0 +1,39 @@
+import { MarkdownLink } from "./MarkdownLink";
+import "./markdown.scss";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import { expandMarkdownDocumentFences } from "../../lib/markdown";
+import { createContext, memo, useContext, useMemo, isValidElement, type ReactElement, type ComponentProps } from "react";
+import type { Components } from "react-markdown";
+import { MermaidDiagram } from "./MermaidDiagram";
+import { MarkdownTable, MarkdownTableCell, MarkdownTableHeaderCell } from "./MarkdownTable";
+
+const GeneratingContext = createContext(false);
+function MarkdownPre({ children, node: _node, ...props }: ComponentProps<"pre"> & { node?: unknown }) {
+  const generating = useContext(GeneratingContext);
+  const child = isValidElement(children) ? children as ReactElement<{ className?: string; children?: unknown }> : null;
+  if (child?.props.className === "language-mermaid" && typeof child.props.children === "string") {
+    return <MermaidDiagram source={child.props.children} generating={generating} />;
+  }
+  return <pre {...props}>{children}</pre>;
+}
+
+const components: Components = {
+  a: MarkdownLink,
+  pre: MarkdownPre,
+  table: MarkdownTable,
+  th: MarkdownTableHeaderCell,
+  td: MarkdownTableCell,
+};
+
+type MarkdownViewProps = {
+  className?: string;
+  content: string;
+  generating?: boolean;
+  preserveSource?: boolean;
+};
+
+export const MarkdownView = memo(function MarkdownView({ className, content, generating = false, preserveSource = false }: MarkdownViewProps) {
+  const markdown = useMemo(() => preserveSource ? content : expandMarkdownDocumentFences(content), [content, preserveSource]);
+  return <GeneratingContext.Provider value={generating}><div className={["markdown-content", className].filter(Boolean).join(" ")}><ReactMarkdown components={components} remarkPlugins={[remarkGfm]}>{markdown}</ReactMarkdown></div></GeneratingContext.Provider>;
+});

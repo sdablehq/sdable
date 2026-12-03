@@ -1,0 +1,1448 @@
+[
+  {
+    "id": "vitest-node",
+    "title": "Vitest node",
+    "layer": "unit",
+    "collection": "unit",
+    "description": "Vitest 原生发现与统一初始化；Scenario 为既有行为关联，套件结果不替代逐场景证据。",
+    "capabilities": [
+      "mechanical"
+    ],
+    "zones": [
+      "regression"
+    ],
+    "implementation": "implemented",
+    "conditions": {
+      "platforms": [],
+      "env": [],
+      "files": []
+    },
+    "parameters": {},
+    "resources": {
+      "cpu": 2,
+      "memoryMb": 2048,
+      "locks": [],
+      "providerSlots": 0,
+      "providerCalls": 0
+    },
+    "timeoutMs": 1200000,
+    "materialInputs": [
+      "tilt",
+      "cargo-nextest"
+    ],
+    "coverage": null,
+    "steps": [
+      {
+        "command": "vitest",
+        "args": [
+          "--project=quality",
+          "--project=apps/desktop",
+          "--project=previews/web",
+          "--project=previews/tauri",
+          "--project=tooling/build",
+          "--project=packages/service-runtime",
+          "--project=packages/node-operations",
+          "--project=third-party/tilt"
+        ],
+        "adapter": "vitest",
+        "expected": {
+          "exitCode": 0
+        },
+        "source": "quality/vitest.config.ts"
+      }
+    ]
+  },
+  {
+    "id": "vitest-browser",
+    "title": "Vitest browser",
+    "layer": "browser",
+    "collection": "browser",
+    "description": "Vitest 原生发现与统一初始化；Scenario 为既有行为关联，套件结果不替代逐场景证据。",
+    "capabilities": [
+      "mechanical"
+    ],
+    "zones": [
+      "regression"
+    ],
+    "implementation": "implemented",
+    "conditions": {
+      "platforms": [],
+      "env": [],
+      "files": []
+    },
+    "parameters": {},
+    "resources": {
+      "cpu": 2,
+      "memoryMb": 2048,
+      "locks": [],
+      "providerSlots": 0,
+      "providerCalls": 0
+    },
+    "timeoutMs": 1200000,
+    "materialInputs": [
+      "browser-chromium"
+    ],
+    "coverage": null,
+    "steps": [
+      {
+        "command": "vitest",
+        "args": [
+          "--project=apps/desktop-browser",
+          "--project=quality-browser"
+        ],
+        "adapter": "vitest",
+        "expected": {
+          "exitCode": 0
+        },
+        "source": "quality/vitest.config.ts"
+      }
+    ]
+  },
+  {
+    "id": "vitest-ui",
+    "title": "Vitest ui",
+    "layer": "browser",
+    "collection": "browser",
+    "description": "Vitest 原生发现与统一初始化；Scenario 为既有行为关联，套件结果不替代逐场景证据。",
+    "capabilities": [
+      "mechanical"
+    ],
+    "zones": [
+      "regression"
+    ],
+    "implementation": "implemented",
+    "conditions": {
+      "platforms": [],
+      "env": [],
+      "files": []
+    },
+    "parameters": {},
+    "resources": {
+      "cpu": 2,
+      "memoryMb": 2048,
+      "locks": [],
+      "providerSlots": 0,
+      "providerCalls": 0
+    },
+    "timeoutMs": 1200000,
+    "materialInputs": [
+      "browser-chromium"
+    ],
+    "coverage": null,
+    "steps": [
+      {
+        "command": "vitest",
+        "args": [
+          "--project=quality-ui*"
+        ],
+        "adapter": "vitest",
+        "expected": {
+          "exitCode": 0
+        },
+        "source": "quality/vitest.config.ts"
+      }
+    ]
+  },
+  {
+    "id": "typecheck",
+    "title": "TypeScript 全仓严格类型检查",
+    "layer": "static-contract",
+    "steps": [
+      {
+        "command": "node",
+        "args": [
+          "quality/typecheck.ts"
+        ],
+        "adapter": "process",
+        "expected": {
+          "exitCode": 0
+        },
+        "source": "quality/typecheck.ts"
+      }
+    ],
+    "coverage": null,
+    "description": "统一检查应用、Node 工具、测试和工作台；拒绝隐式 any、遗漏源码及陈旧生成类型。",
+    "collection": "static-contract",
+    "capabilities": [
+      "mechanical"
+    ],
+    "zones": [
+      "regression"
+    ],
+    "implementation": "implemented",
+    "conditions": {
+      "platforms": [],
+      "env": [],
+      "files": []
+    },
+    "parameters": {},
+    "resources": {
+      "cpu": 1,
+      "memoryMb": 256,
+      "locks": [],
+      "providerSlots": 0,
+      "providerCalls": 0
+    },
+    "timeoutMs": 180000,
+    "materialInputs": []
+  },
+  {
+    "id": "release-framework",
+    "title": "多发布物版本与影响归属",
+    "layer": "static-contract",
+    "steps": [
+      {
+        "command": "node",
+        "args": [
+          "scripts/check-release-framework.ts"
+        ],
+        "adapter": "process",
+        "expected": {
+          "exitCode": 0
+        },
+        "source": "scripts/check-release-framework.ts"
+      }
+    ],
+    "coverage": null,
+    "description": "多发布物版本与影响归属",
+    "collection": "static-contract",
+    "capabilities": [
+      "mechanical"
+    ],
+    "zones": [
+      "regression"
+    ],
+    "implementation": "implemented",
+    "conditions": {
+      "platforms": [],
+      "env": [],
+      "files": []
+    },
+    "parameters": {},
+    "resources": {
+      "cpu": 1,
+      "memoryMb": 256,
+      "locks": [],
+      "providerSlots": 0,
+      "providerCalls": 0
+    },
+    "timeoutMs": 180000,
+    "materialInputs": []
+  },
+  {
+    "id": "host-execution-boundaries",
+    "title": "Host 同步与异步执行边界",
+    "description": "通过唯一 Cargo Clippy 步骤验证生产 Host library 的调用边界、未使用结果与局部例外；测试目标使用原生行为测试。",
+    "layer": "static-contract",
+    "steps": [
+      {
+        "command": "cargo",
+        "args": [
+          "clippy",
+          "--locked",
+          "-p",
+          "sdable-desktop",
+          "--lib",
+          "--no-deps",
+          "--",
+          "-D",
+          "clippy::disallowed_methods",
+          "-D",
+          "unused_must_use",
+          "-D",
+          "unfulfilled_lint_expectations"
+        ],
+        "adapter": "process",
+        "expected": {
+          "exitCode": 0
+        }
+      }
+    ],
+    "coverage": null,
+    "collection": "static-contract",
+    "capabilities": [
+      "mechanical"
+    ],
+    "zones": [
+      "cross-module",
+      "failure-recovery",
+      "regression"
+    ],
+    "implementation": "implemented",
+    "conditions": {
+      "platforms": [],
+      "env": [],
+      "files": []
+    },
+    "parameters": {},
+    "resources": {
+      "cpu": 2,
+      "memoryMb": 2048,
+      "locks": [
+        "shared-build"
+      ],
+      "providerSlots": 0,
+      "providerCalls": 0
+    },
+    "timeoutMs": 1800000,
+    "materialInputs": [
+      "desktop-build"
+    ]
+  },
+  {
+    "id": "core",
+    "title": "本地 Core、Host 与协议验证",
+    "layer": "unit",
+    "steps": [
+      {
+        "command": "cargo",
+        "args": [
+          "test",
+          "--manifest-path",
+          "crates/sdable-core/Cargo.toml"
+        ],
+        "adapter": "cargo-test",
+        "expected": {
+          "exitCode": 0
+        }
+      },
+      {
+        "command": "cargo",
+        "args": [
+          "test",
+          "--manifest-path",
+          "crates/sdable-core/Cargo.toml",
+          "--doc"
+        ],
+        "adapter": "process",
+        "expected": {
+          "exitCode": 0
+        }
+      },
+      {
+        "command": "cargo",
+        "args": [
+          "test",
+          "--manifest-path",
+          "apps/desktop/host/Cargo.toml",
+          "--no-default-features"
+        ],
+        "adapter": "cargo-test",
+        "expected": {
+          "exitCode": 0
+        }
+      },
+      {
+        "command": "cargo",
+        "args": [
+          "build",
+          "--manifest-path",
+          "apps/desktop/host/Cargo.toml",
+          "--no-default-features"
+        ],
+        "adapter": "process",
+        "expected": {
+          "exitCode": 0
+        }
+      },
+      {
+        "command": "cargo",
+        "args": [
+          "test",
+          "-p",
+          "sdable-tauri-preview-integration"
+        ],
+        "adapter": "cargo-test",
+        "expected": {
+          "exitCode": 0
+        }
+      }
+    ],
+    "coverage": null,
+    "description": "完整 Core 与 Host 原生套件各执行一次；nextest 执行用例，Cargo 独立执行文档测试和正常构建。Scenario 关联不代替本轮执行证据。",
+    "collection": "unit",
+    "capabilities": [
+      "mechanical"
+    ],
+    "zones": [
+      "regression"
+    ],
+    "implementation": "implemented",
+    "conditions": {
+      "platforms": [],
+      "env": [],
+      "files": []
+    },
+    "parameters": {},
+    "resources": {
+      "cpu": 1,
+      "memoryMb": 2048,
+      "locks": [
+        "shared-build"
+      ],
+      "providerSlots": 0,
+      "providerCalls": 0
+    },
+    "timeoutMs": 4200000,
+    "materialInputs": [
+      "desktop-build",
+      "resource-host",
+      "cargo-nextest"
+    ]
+  },
+  {
+    "id": "openspec",
+    "title": "OpenSpec 运行包",
+    "layer": "protocol",
+    "steps": [
+      {
+        "command": "vitest",
+        "adapter": "vitest",
+        "args": [
+          "--project=quality-openspec"
+        ],
+        "expected": {
+          "exitCode": 0
+        },
+        "source": "quality/cases/contracts/openspec-bundle.vitest.test.ts"
+      }
+    ],
+    "coverage": null,
+    "description": "OpenSpec 运行包",
+    "collection": "protocol",
+    "capabilities": [
+      "mechanical"
+    ],
+    "zones": [
+      "regression"
+    ],
+    "implementation": "implemented",
+    "conditions": {
+      "platforms": [],
+      "env": [],
+      "files": []
+    },
+    "parameters": {},
+    "resources": {
+      "cpu": 1,
+      "memoryMb": 256,
+      "locks": [],
+      "providerSlots": 0,
+      "providerCalls": 0
+    },
+    "timeoutMs": 180000,
+    "materialInputs": [
+      "openspec-runtime"
+    ]
+  },
+  {
+    "id": "frontend-build",
+    "title": "前端生产构建",
+    "layer": "build",
+    "steps": [
+      {
+        "command": "pnpm",
+        "args": [
+          "--filter",
+          "@sdable/desktop",
+          "build"
+        ],
+        "adapter": "process",
+        "expected": {
+          "exitCode": 0
+        }
+      },
+      {
+        "command": "node",
+        "args": [
+          "quality/checks/check-quality-boundary.ts",
+          "--dist",
+          "apps/desktop/dist"
+        ],
+        "adapter": "process",
+        "expected": {
+          "exitCode": 0
+        },
+        "source": "quality/checks/check-quality-boundary.ts"
+      },
+      {
+        "command": "node",
+        "args": [
+          "quality/checks/check-bundle-chunks.ts"
+        ],
+        "adapter": "process",
+        "expected": {
+          "exitCode": 0
+        },
+        "source": "quality/checks/check-bundle-chunks.ts"
+      }
+    ],
+    "coverage": null,
+    "description": "前端生产构建",
+    "collection": "build",
+    "capabilities": [
+      "mechanical"
+    ],
+    "zones": [
+      "regression"
+    ],
+    "implementation": "implemented",
+    "conditions": {
+      "platforms": [],
+      "env": [],
+      "files": []
+    },
+    "parameters": {},
+    "resources": {
+      "cpu": 1,
+      "memoryMb": 2048,
+      "locks": [
+        "frontend-build",
+        "shared-build"
+      ],
+      "providerSlots": 0,
+      "providerCalls": 0
+    },
+    "timeoutMs": 600000,
+    "materialInputs": []
+  },
+  {
+    "id": "bundle",
+    "title": "应用安装包",
+    "layer": "native",
+    "steps": [
+      {
+        "command": "node",
+        "args": [
+          "quality/checks/check-tauri-bundle.ts"
+        ],
+        "adapter": "process",
+        "expected": {
+          "exitCode": 0
+        },
+        "source": "quality/checks/check-tauri-bundle.ts"
+      }
+    ],
+    "coverage": null,
+    "description": "应用安装包",
+    "collection": "native",
+    "capabilities": [
+      "native"
+    ],
+    "zones": [
+      "regression"
+    ],
+    "implementation": "implemented",
+    "conditions": {
+      "platforms": [
+        "darwin"
+      ],
+      "env": [],
+      "files": []
+    },
+    "parameters": {},
+    "resources": {
+      "cpu": 1,
+      "memoryMb": 2048,
+      "locks": [
+        "desktop-focus"
+      ],
+      "providerSlots": 0,
+      "providerCalls": 0
+    },
+    "timeoutMs": 180000,
+    "materialInputs": [
+      "desktop-app"
+    ]
+  },
+  {
+    "id": "preview-runtime-live",
+    "title": "打包 Preview 浏览器与集成器",
+    "layer": "protocol",
+    "live": false,
+    "steps": [
+      {
+        "command": "vitest",
+        "args": [
+          "--project=quality-preview-protocol"
+        ],
+        "adapter": "vitest",
+        "expected": {
+          "exitCode": 0
+        },
+        "source": "quality/vitest.config.ts"
+      }
+    ],
+    "coverage": null,
+    "description": "执行打包 MCP 浏览器隔离与集成器计划验证；不声称真实容器、原生桌面或 Agent 证明。",
+    "collection": "protocol",
+    "capabilities": [
+      "mechanical"
+    ],
+    "zones": [
+      "cross-module"
+    ],
+    "implementation": "implemented",
+    "conditions": {
+      "platforms": [
+        "darwin"
+      ],
+      "env": [],
+      "files": []
+    },
+    "parameters": {},
+    "resources": {
+      "cpu": 1,
+      "memoryMb": 2048,
+      "locks": [],
+      "providerSlots": 0,
+      "providerCalls": 0
+    },
+    "timeoutMs": 1800000,
+    "materialInputs": [
+      "preview-tauri",
+      "preview-web"
+    ]
+  },
+  {
+    "id": "preview-container-live",
+    "title": "真实容器执行与默认镜像工具链",
+    "layer": "integration",
+    "live": true,
+    "steps": [],
+    "coverage": null,
+    "description": "既有 Catalog 的两个容器 live 选择器在任务基线与当前源码均无实现；历史验收记录不作为本次执行结果。",
+    "collection": "integration",
+    "capabilities": [
+      "mechanical"
+    ],
+    "zones": [
+      "cross-module",
+      "failure-recovery"
+    ],
+    "implementation": "unimplemented",
+    "conditions": {
+      "platforms": [
+        "darwin"
+      ],
+      "env": [],
+      "files": []
+    },
+    "parameters": {},
+    "resources": {
+      "cpu": 1,
+      "memoryMb": 2048,
+      "locks": [],
+      "providerSlots": 0,
+      "providerCalls": 0
+    },
+    "timeoutMs": 1800000,
+    "materialInputs": []
+  },
+  {
+    "id": "session-runtime-live",
+    "title": "会话运行时真实桥接",
+    "layer": "protocol",
+    "live": false,
+    "steps": [
+      {
+        "command": "cargo",
+        "args": [
+          "test",
+          "--manifest-path",
+          "apps/desktop/host/Cargo.toml",
+          "stdio_mcp_host_bridges_tools_to_the_existing_tool_gateway",
+          "--no-default-features",
+          "--",
+          "--ignored",
+          "--nocapture"
+        ],
+        "adapter": "cargo-test",
+        "expected": {
+          "exitCode": 0
+        },
+        "source": "quality/cases/rust/desktop/agent_runtime/mcp_bridge_tests.rs"
+      }
+    ],
+    "coverage": null,
+    "description": "真实 Node stdio、TCP 回调与 Rust ToolGateway 协议验证；保留历史 Definition 身份，不发起模型调用。",
+    "collection": "protocol",
+    "capabilities": [
+      "mechanical"
+    ],
+    "zones": [
+      "cross-module"
+    ],
+    "implementation": "implemented",
+    "conditions": {
+      "platforms": [],
+      "env": [],
+      "files": []
+    },
+    "parameters": {},
+    "resources": {
+      "cpu": 1,
+      "memoryMb": 2048,
+      "locks": [
+        "shared-build"
+      ],
+      "providerSlots": 0,
+      "providerCalls": 0
+    },
+    "timeoutMs": 1800000,
+    "materialInputs": [
+      "desktop-build",
+      "cargo-nextest"
+    ]
+  },
+  {
+    "id": "change-history-native",
+    "title": "隔离原生历史与 Codex ACP 回读及续接",
+    "layer": "provider-live",
+    "live": true,
+    "steps": [
+      {
+        "command": "cargo",
+        "args": [
+          "test",
+          "--manifest-path",
+          "apps/desktop/host/Cargo.toml",
+          "--lib",
+          "--no-default-features",
+          "native_preview::runtime::tests::change_history_native",
+          "--",
+          "--ignored",
+          "--exact",
+          "--nocapture"
+        ],
+        "adapter": "cargo-test",
+        "expected": {
+          "exitCode": 0
+        },
+        "source": "quality/cases/rust/desktop/native_preview/runtime/tests.rs"
+      }
+    ],
+    "coverage": null,
+    "description": "隔离原生历史与 Codex ACP 回读",
+    "collection": "provider-live",
+    "capabilities": [
+      "native",
+      "agent"
+    ],
+    "zones": [
+      "cross-module"
+    ],
+    "implementation": "implemented",
+    "conditions": {
+      "platforms": [
+        "darwin"
+      ],
+      "env": [
+        "SDABLE_CHANGE_HISTORY_NATIVE",
+        "SDABLE_NATIVE_ACCEPTANCE_NODE"
+      ],
+      "files": [
+        "previews/tauri/src/provider.ts",
+        "quality/checks/native-packaged-app.ts",
+        "tooling/build/src/stage-service-bundle.ts"
+      ]
+    },
+    "parameters": {},
+    "resources": {
+      "cpu": 1,
+      "memoryMb": 2048,
+      "locks": [
+        "shared-build",
+        "desktop-focus"
+      ],
+      "providerSlots": 1,
+      "providerCalls": 3
+    },
+    "timeoutMs": 1800000,
+    "materialInputs": [
+      "desktop-build",
+      "native-node",
+      "preview-tauri",
+      "cargo-nextest",
+      "openspec-runtime"
+    ]
+  },
+  {
+    "id": "evidence-review-bounded-live",
+    "title": "独立复核有界检查与集中反馈",
+    "layer": "provider-live",
+    "live": true,
+    "steps": [
+      {
+        "command": "cargo",
+        "args": [
+          "test",
+          "--manifest-path",
+          "apps/desktop/host/Cargo.toml",
+          "--lib",
+          "--no-default-features",
+          "agent_runtime::evidence_review_submission_live::codex_reviewer_submits_bound_result_through_real_mcp",
+          "--",
+          "--ignored",
+          "--exact",
+          "--nocapture"
+        ],
+        "adapter": "cargo-test",
+        "expected": {
+          "exitCode": 0
+        },
+        "source": "quality/cases/rust/desktop/commands/evidence_review_submission_live.rs"
+      }
+    ],
+    "coverage": null,
+    "description": "复用真实 Codex ACP、MCP 正式报送和 SQL 回读，保存多缺陷、正常及缺观察、受阻和历史复审的全部原始结果。结构通过不代表语义通过；新增 delta 的九个 Scenario 及逐项语义核对见 quality/reports/reviewer-bounded-checks.md，不声称原生 App 派发、Ready 或 Human Accept。",
+    "collection": "provider-live",
+    "capabilities": [
+      "agent"
+    ],
+    "zones": [
+      "cross-module",
+      "failure-recovery"
+    ],
+    "implementation": "implemented",
+    "conditions": {
+      "platforms": [
+        "darwin"
+      ],
+      "env": [
+        "SDABLE_CODEX_EXECUTABLE",
+        "SDABLE_CODEX_ACP_CONNECTOR"
+      ],
+      "files": [
+        "quality/cases/rust/desktop/commands/evidence_review_submission_live.rs"
+      ]
+    },
+    "parameters": {},
+    "resources": {
+      "cpu": 1,
+      "memoryMb": 2048,
+      "locks": [
+        "shared-build"
+      ],
+      "providerSlots": 1,
+      "providerCalls": 7
+    },
+    "timeoutMs": 4200000,
+    "materialInputs": [
+      "desktop-build",
+      "codex-tools",
+      "cargo-nextest"
+    ]
+  },
+  {
+    "id": "codex-live",
+    "title": "Codex 已认证真实对话",
+    "layer": "provider-live",
+    "live": true,
+    "steps": [
+      {
+        "command": "cargo",
+        "args": [
+          "test",
+          "--manifest-path",
+          "apps/desktop/host/Cargo.toml",
+          "codex_official_acp_completes_a_real_turn",
+          "--no-default-features",
+          "--",
+          "--ignored",
+          "--nocapture"
+        ],
+        "adapter": "cargo-test",
+        "expected": {
+          "exitCode": 0
+        }
+      },
+      {
+        "command": "cargo",
+        "args": [
+          "test",
+          "--manifest-path",
+          "apps/desktop/host/Cargo.toml",
+          "agent_runtime::acp_history_live_tests::real_codex_reads_history_after_workspace_cleanup",
+          "--no-default-features",
+          "--",
+          "--ignored",
+          "--exact",
+          "--nocapture"
+        ],
+        "adapter": "cargo-test",
+        "expected": {
+          "exitCode": 0
+        },
+        "source": "quality/cases/rust/desktop/agent_runtime/acp_history/live_tests.rs"
+      },
+      {
+        "command": "cargo",
+        "args": [
+          "test",
+          "--manifest-path",
+          "apps/desktop/host/Cargo.toml",
+          "agent_runtime::acp_history_live_tests::real_codex_restart_loads_history_and_continues_bound_session",
+          "--no-default-features",
+          "--",
+          "--ignored",
+          "--exact",
+          "--nocapture"
+        ],
+        "adapter": "cargo-test",
+        "expected": {
+          "exitCode": 0
+        },
+        "source": "quality/cases/rust/desktop/agent_runtime/acp_history/live_tests.rs"
+      },
+      {
+        "command": "cargo",
+        "args": [
+          "test",
+          "--locked",
+          "--offline",
+          "--manifest-path",
+          "apps/desktop/host/Cargo.toml",
+          "--no-default-features",
+          "--lib",
+          "agent_runtime::native_git_live::codex_native_git_commit_conflict_continue_and_explicit_abort_keep_original_session",
+          "--",
+          "--ignored",
+          "--exact",
+          "--nocapture"
+        ],
+        "adapter": "cargo-test",
+        "expected": {
+          "exitCode": 0
+        },
+        "source": "quality/cases/rust/desktop/commands/native_git_live.rs"
+      }
+    ],
+    "coverage": null,
+    "description": "Codex 已认证真实对话与原生 Git commit、冲突 continue、明确 abort 及冷历史；Git live 路径须设置新的隔离证据目录 SDABLE_NATIVE_GIT_LIVE_ROOT。实际运行结果单独记录；未执行的原生 App 和 Provider 路径不声明通过。",
+    "collection": "provider-live",
+    "capabilities": [
+      "agent"
+    ],
+    "zones": [
+      "cross-module"
+    ],
+    "implementation": "implemented",
+    "conditions": {
+      "platforms": [],
+      "env": [
+        "CODEX_HOME",
+        "SDABLE_CODEX_EXECUTABLE",
+        "SDABLE_CODEX_ACP_CONNECTOR"
+      ],
+      "files": []
+    },
+    "parameters": {},
+    "resources": {
+      "cpu": 1,
+      "memoryMb": 2048,
+      "locks": [
+        "shared-build"
+      ],
+      "providerSlots": 1,
+      "providerCalls": 14
+    },
+    "timeoutMs": 1800000,
+    "materialInputs": [
+      "desktop-build",
+      "codex-tools",
+      "cargo-nextest"
+    ]
+  },
+  {
+    "id": "claude-live",
+    "title": "Claude 已认证真实对话",
+    "layer": "provider-live",
+    "live": true,
+    "steps": [
+      {
+        "command": "cargo",
+        "args": [
+          "test",
+          "--manifest-path",
+          "apps/desktop/host/Cargo.toml",
+          "claude_official_acp_completes_a_real_turn",
+          "--no-default-features",
+          "--",
+          "--ignored",
+          "--nocapture"
+        ],
+        "adapter": "cargo-test",
+        "expected": {
+          "exitCode": 0
+        }
+      }
+    ],
+    "coverage": null,
+    "description": "Claude 已认证真实对话",
+    "collection": "provider-live",
+    "capabilities": [
+      "agent"
+    ],
+    "zones": [
+      "cross-module"
+    ],
+    "implementation": "implemented",
+    "conditions": {
+      "platforms": [],
+      "env": [
+        "SDABLE_CLAUDE_EXECUTABLE",
+        "SDABLE_CLAUDE_ACP_CONNECTOR"
+      ],
+      "files": []
+    },
+    "parameters": {},
+    "resources": {
+      "cpu": 1,
+      "memoryMb": 2048,
+      "locks": [
+        "shared-build"
+      ],
+      "providerSlots": 1,
+      "providerCalls": 1
+    },
+    "timeoutMs": 1800000,
+    "materialInputs": [
+      "desktop-build",
+      "claude-tools",
+      "cargo-nextest"
+    ]
+  },
+  {
+    "id": "cursor-live",
+    "title": "Cursor 已认证真实对话",
+    "layer": "provider-live",
+    "live": true,
+    "steps": [
+      {
+        "command": "cargo",
+        "args": [
+          "test",
+          "--manifest-path",
+          "apps/desktop/host/Cargo.toml",
+          "cursor_official_acp_completes_a_real_turn",
+          "--no-default-features",
+          "--",
+          "--ignored",
+          "--nocapture"
+        ],
+        "adapter": "cargo-test",
+        "expected": {
+          "exitCode": 0
+        }
+      }
+    ],
+    "coverage": null,
+    "description": "Cursor 已认证真实对话",
+    "collection": "provider-live",
+    "capabilities": [
+      "agent"
+    ],
+    "zones": [
+      "cross-module"
+    ],
+    "implementation": "implemented",
+    "conditions": {
+      "platforms": [],
+      "env": [
+        "SDABLE_CURSOR_EXECUTABLE"
+      ],
+      "files": []
+    },
+    "parameters": {},
+    "resources": {
+      "cpu": 1,
+      "memoryMb": 2048,
+      "locks": [
+        "shared-build"
+      ],
+      "providerSlots": 1,
+      "providerCalls": 1
+    },
+    "timeoutMs": 1800000,
+    "materialInputs": [
+      "desktop-build",
+      "cursor-tools",
+      "cargo-nextest"
+    ]
+  },
+  {
+    "id": "opencode-live",
+    "title": "OpenCode 已认证真实对话",
+    "layer": "provider-live",
+    "live": true,
+    "steps": [
+      {
+        "command": "cargo",
+        "args": [
+          "test",
+          "--manifest-path",
+          "apps/desktop/host/Cargo.toml",
+          "opencode_official_acp_completes_a_real_turn",
+          "--no-default-features",
+          "--",
+          "--ignored",
+          "--nocapture"
+        ],
+        "adapter": "cargo-test",
+        "expected": {
+          "exitCode": 0
+        }
+      }
+    ],
+    "coverage": null,
+    "description": "OpenCode 已认证真实对话",
+    "collection": "provider-live",
+    "capabilities": [
+      "agent"
+    ],
+    "zones": [
+      "cross-module"
+    ],
+    "implementation": "implemented",
+    "conditions": {
+      "platforms": [],
+      "env": [
+        "SDABLE_OPENCODE_EXECUTABLE",
+        "SDABLE_OPENCODE_MODEL"
+      ],
+      "files": []
+    },
+    "parameters": {},
+    "resources": {
+      "cpu": 1,
+      "memoryMb": 2048,
+      "locks": [
+        "shared-build"
+      ],
+      "providerSlots": 1,
+      "providerCalls": 1
+    },
+    "timeoutMs": 1800000,
+    "materialInputs": [
+      "desktop-build",
+      "opencode-tools",
+      "cargo-nextest"
+    ]
+  },
+  {
+    "id": "preview-bundle-upgrade-live",
+    "title": "签名 Preview 材料与真实旧包升级",
+    "layer": "protocol",
+    "live": true,
+    "steps": [
+      {
+        "command": "cargo",
+        "args": [
+          "test",
+          "--manifest-path",
+          "apps/desktop/host/Cargo.toml",
+          "--lib",
+          "--no-default-features",
+          "preview_bundle::live_tests::signed_release_bundles_install_reopen_and_uninstall",
+          "--",
+          "--ignored",
+          "--exact",
+          "--nocapture"
+        ],
+        "adapter": "cargo-test",
+        "expected": {
+          "exitCode": 0
+        },
+        "source": "quality/cases/rust/desktop/preview_bundle/live_tests.rs"
+      },
+      {
+        "command": "cargo",
+        "args": [
+          "test",
+          "--manifest-path",
+          "apps/desktop/host/Cargo.toml",
+          "--lib",
+          "--no-default-features",
+          "preview_bundle::live_tests::signed_tauri_release_upgrades_real_old_material_and_preserves_it_on_protocol_failure",
+          "--",
+          "--ignored",
+          "--exact",
+          "--nocapture"
+        ],
+        "adapter": "cargo-test",
+        "expected": {
+          "exitCode": 0
+        },
+        "source": "quality/cases/rust/desktop/preview_bundle/live_tests.rs"
+      },
+      {
+        "command": "cargo",
+        "args": [
+          "test",
+          "--manifest-path",
+          "apps/desktop/host/Cargo.toml",
+          "--lib",
+          "--no-default-features",
+          "preview_bundle::live_tests::signed_web_release_upgrades_real_old_material_without_rewriting_history",
+          "--",
+          "--ignored",
+          "--exact",
+          "--nocapture"
+        ],
+        "adapter": "cargo-test",
+        "expected": {
+          "exitCode": 0
+        },
+        "source": "quality/cases/rust/desktop/preview_bundle/live_tests.rs"
+      }
+    ],
+    "coverage": null,
+    "description": "复用真实签名归档的安装、旧 Tauri/Web 升级、失败保留、重开及配置调用。调用前准备签名 Catalog 与真实历史归档；不代表原生 UI 或真实 Agent Service 观察。 此路径只操作临时安装目录和等待完成的配置子进程，不创建原生 App、Cua 或 Preview 会话；能力登记为 mechanical。",
+    "collection": "protocol",
+    "capabilities": [
+      "mechanical"
+    ],
+    "zones": [
+      "upgrade-availability",
+      "failure-recovery"
+    ],
+    "implementation": "implemented",
+    "conditions": {
+      "platforms": [
+        "darwin"
+      ],
+      "env": [
+        "SDABLE_TEST_BUNDLE_CATALOG",
+        "SDABLE_TEST_OLD_TAURI_ARCHIVE",
+        "SDABLE_TEST_OLD_WEB_ARCHIVE"
+      ],
+      "files": []
+    },
+    "parameters": {},
+    "resources": {
+      "cpu": 1,
+      "memoryMb": 2048,
+      "locks": [
+        "shared-build"
+      ],
+      "providerSlots": 0,
+      "providerCalls": 0
+    },
+    "timeoutMs": 1200000,
+    "materialInputs": [
+      "desktop-build",
+      "legacy-preview-archives",
+      "cargo-nextest"
+    ]
+  },
+  {
+    "id": "lifecycle-admission-agent-live",
+    "title": "真实 Agent 生命周期未接纳与明确恢复",
+    "layer": "provider-live",
+    "live": true,
+    "steps": [
+      {
+        "command": "cargo",
+        "args": [
+          "test",
+          "--manifest-path",
+          "apps/desktop/host/Cargo.toml",
+          "codex_lifecycle_refusal_stays_unexecuted_and_requires_a_new_request_after_resume",
+          "--no-default-features",
+          "--",
+          "--ignored",
+          "--nocapture",
+          "--test-threads=1"
+        ],
+        "adapter": "cargo-test",
+        "expected": {
+          "exitCode": 0
+        }
+      }
+    ],
+    "coverage": null,
+    "description": "真实 Codex ACP 经 MCP 调用生产准入 owner，保留未接纳结果且无业务执行；释放 update fence 后只执行明确的新请求。对应 Current 的 A5/B3/R1 映射见 openspec/changes/archive/2026-10-09-separate-lifecycle-refusals-and-hide-guides/coverage.md；不声称 Human 取消退出或原生 App/完整 Guide 工具链已获证据，工具不可见时保持失败。",
+    "collection": "provider-live",
+    "capabilities": [
+      "agent"
+    ],
+    "zones": [
+      "cross-module"
+    ],
+    "implementation": "implemented",
+    "conditions": {
+      "platforms": [],
+      "env": [
+        "SDABLE_CODEX_EXECUTABLE",
+        "SDABLE_CODEX_ACP_CONNECTOR",
+        "SDABLE_LIFECYCLE_LIVE_EVIDENCE"
+      ],
+      "files": []
+    },
+    "parameters": {},
+    "resources": {
+      "cpu": 1,
+      "memoryMb": 2048,
+      "locks": [
+        "shared-build"
+      ],
+      "providerSlots": 1,
+      "providerCalls": 2
+    },
+    "timeoutMs": 1800000,
+    "materialInputs": [
+      "desktop-build",
+      "codex-tools",
+      "cargo-nextest"
+    ]
+  },
+  {
+    "id": "lifecycle-guide-native",
+    "title": "隔离原生 Guide、历史诊断与真实 Agent",
+    "layer": "provider-live",
+    "live": true,
+    "steps": [
+      {
+        "command": "cargo",
+        "args": [
+          "test",
+          "--manifest-path",
+          "apps/desktop/host/Cargo.toml",
+          "--lib",
+          "--no-default-features",
+          "native_preview::runtime::tests::lifecycle_guide_native",
+          "--",
+          "--ignored",
+          "--exact",
+          "--nocapture"
+        ],
+        "adapter": "cargo-test",
+        "expected": {
+          "exitCode": 0
+        },
+        "source": "quality/cases/rust/desktop/native_preview/runtime/tests.rs"
+      }
+    ],
+    "coverage": null,
+    "description": "独立 App 标识与临时 Project，两真实进程保留旧诊断且不重推，核验 Guide 精确项目读取及原生旧入口失效，再执行真实 Agent Guide 目录、Accepted revision 和 Draft 路径。关闭取消区间未验证时保留限制，不声明完整生命周期验收。",
+    "collection": "provider-live",
+    "capabilities": [
+      "native",
+      "agent"
+    ],
+    "zones": [
+      "cross-module"
+    ],
+    "implementation": "implemented",
+    "conditions": {
+      "platforms": [
+        "darwin"
+      ],
+      "env": [
+        "SDABLE_LIFECYCLE_GUIDE_NATIVE",
+        "SDABLE_NATIVE_ACCEPTANCE_NODE"
+      ],
+      "files": [
+        "previews/tauri/src/provider.ts",
+        "quality/checks/native-packaged-app.ts",
+        "quality/checks/verify-lifecycle-guide-native.ts",
+        "quality/checks/lifecycle-guide-agent-live.ts"
+      ]
+    },
+    "parameters": {},
+    "resources": {
+      "cpu": 1,
+      "memoryMb": 2048,
+      "locks": [
+        "shared-build",
+        "desktop-focus"
+      ],
+      "providerSlots": 1,
+      "providerCalls": 1
+    },
+    "timeoutMs": 1800000,
+    "materialInputs": [
+      "desktop-build",
+      "native-node",
+      "preview-tauri",
+      "cargo-nextest",
+      "openspec-runtime"
+    ]
+  },
+  {
+    "id": "agent-native-facts",
+    "title": "隔离原生App与Codex事实、范围读取和交互",
+    "layer": "provider-live",
+    "live": true,
+    "description": "使用当前连接器制品与隔离App、Agent配置验证原生会话事实；不执行其他存储或Git场景。",
+    "collection": "provider-live",
+    "capabilities": [
+      "native",
+      "agent"
+    ],
+    "zones": [
+      "cross-module"
+    ],
+    "implementation": "implemented",
+    "conditions": {
+      "platforms": [
+        "darwin"
+      ],
+      "env": [
+        "SDABLE_AGENT_NATIVE_FACTS",
+        "SDABLE_NATIVE_ACCEPTANCE_NODE",
+        "SDABLE_CODEX_EXECUTABLE",
+        "SDABLE_NATIVE_FACTS_CONNECTOR_RECEIPT"
+      ],
+      "files": [
+        "quality/checks/verify-agent-native-facts.ts",
+        "quality/checks/verify-change-history-native.ts",
+        "quality/checks/native-packaged-app.ts"
+      ]
+    },
+    "parameters": {},
+    "resources": {
+      "cpu": 1,
+      "memoryMb": 2048,
+      "locks": [
+        "shared-build",
+        "desktop-focus"
+      ],
+      "providerSlots": 1,
+      "providerCalls": 5
+    },
+    "timeoutMs": 1800000,
+    "materialInputs": [
+      "desktop-build",
+      "native-node",
+      "preview-tauri",
+      "cargo-nextest",
+      "openspec-runtime",
+      "codex-tools"
+    ],
+    "coverage": null,
+    "steps": [
+      {
+        "command": "cargo",
+        "args": [
+          "test",
+          "--manifest-path",
+          "apps/desktop/host/Cargo.toml",
+          "--lib",
+          "--no-default-features",
+          "native_preview::runtime::tests::agent_native_facts",
+          "--",
+          "--ignored",
+          "--exact",
+          "--nocapture"
+        ],
+        "adapter": "cargo-test",
+        "expected": {
+          "exitCode": 0
+        },
+        "source": "quality/cases/rust/desktop/native_preview/runtime/tests.rs"
+      }
+    ]
+  }
+]

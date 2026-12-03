@@ -1,0 +1,201 @@
+#![cfg(test)]
+use super::*;
+use sdable_core::authority::{ChangeRecord, DefinitionDocuments, definition_documents_fingerprint};
+use std::{fs, path::PathBuf};
+
+fn draft_with_definition(
+    documents: Option<DefinitionDocuments>,
+    fingerprint: Option<String>,
+) -> ChangeRecord {
+    serde_json::from_value(serde_json::json!({
+        "id": "change:first-start",
+        "projectId": "project:first-start",
+        "title": "First start",
+        "stage": "Draft",
+        "revision": 2,
+        "attemptId": null,
+        "description": "Saved goal",
+        "definitionDocuments": documents,
+        "definitionFingerprint": fingerprint,
+        "workspace": {"id": "workspace:first-start", "state": "planned", "baseHead": null}
+    }))
+    .unwrap()
+}
+
+fn documents() -> DefinitionDocuments {
+    DefinitionDocuments {
+        proposal: "proposal".into(),
+        design: "design".into(),
+        specs: Vec::new(),
+        tasks: "tasks".into(),
+    }
+}
+
+#[test]
+fn a_draft_without_a_current_definition_is_refused_before_material_preparation() {
+    let missing = plan_issue_check(&draft_with_definition(None, None))
+        .unwrap()
+        .expect("missing Definition must block");
+    let sdable_core::checks::CheckState::Settled {
+        conclusion: CheckConclusion::Blocked { reason },
+    } = missing.state
+    else {
+        panic!("expected a blocked check: {missing:?}")
+    };
+    assert_eq!(reason.code, "noApplicableDefinition");
+    assert_eq!(
+        missing.id,
+        sdable_core::action::startup::DRAFT_OPENSPEC_CHECK
+    );
+
+    let outdated = plan_issue_check(&draft_with_definition(Some(documents()), None))
+        .unwrap()
+        .expect("outdated Definition must block");
+    let sdable_core::checks::CheckState::Settled {
+        conclusion: CheckConclusion::Blocked { reason },
+    } = outdated.state
+    else {
+        panic!("expected a blocked check: {outdated:?}")
+    };
+    assert_eq!(reason.code, "noApplicableDefinition");
+}
+
+#[test]
+fn a_current_definition_continues_to_the_exact_commit_check_and_a_mismatch_fails() {
+    let documents = documents();
+    let fingerprint = definition_documents_fingerprint(&documents);
+    assert!(
+        plan_issue_check(&draft_with_definition(
+            Some(documents.clone()),
+            Some(fingerprint)
+        ))
+        .unwrap()
+        .is_none()
+    );
+    assert!(
+        plan_issue_check(&draft_with_definition(
+            Some(documents),
+            Some("different-definition".into())
+        ))
+        .is_err()
+    );
+}
+
+#[test]
+fn formal_v1_projects_confirmed_documents_and_checks_the_pinned_context() {
+    use crate::commands::definition_revision::definition_projection_target::tests::{
+        Fixture, documents,
+    };
+
+    let fixture = Fixture::new();
+    let workspace = &fixture.workspace.path;
+    fs::write(
+        workspace.join("openspec/config.yaml"),
+        "schema: sdable-schema-v1\n",
+    )
+    .unwrap();
+    let mut change = fixture.change;
+    change.open_spec_change_name = Some("confirmed-draft".into());
+    let resources = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../.runtime");
+    let node = std::env::split_paths(&std::env::var_os("PATH").unwrap())
+        .map(|dir| dir.join("node"))
+        .find(|path| path.is_file())
+        .unwrap();
+    let executor = crate::control_plane::process::command_executor();
+    let documents = documents();
+    let creation_pin = sdable_core::openspec::formal_package_pin(&resources).unwrap();
+    let prior_resources = tempfile::tempdir().unwrap();
+    let relative = PathBuf::from("openspec/package/schemas/sdable-schema-v1");
+    let prior = prior_resources.path().join(&relative);
+    fs::create_dir_all(prior.join("templates")).unwrap();
+    for file in ["schema.yaml", "governance-model.yaml"] {
+        fs::copy(resources.join(&relative).join(file), prior.join(file)).unwrap();
+    }
+    fs::write(
+        prior.join("templates/tasks.md"),
+        "previous package template",
+    )
+    .unwrap();
+    let prior_pin = sdable_core::openspec::formal_package_pin(prior_resources.path()).unwrap();
+    let root = workspace.join("openspec/changes/confirmed-draft");
+    let error = write_definition_documents(
+        executor.as_ref(),
+        workspace,
+        &resources,
+        Some(&node),
+        &change,
+        &documents,
+        Some(prior_pin.as_bytes()),
+    )
+    .unwrap_err();
+    assert!(
+        error
+            .as_error()
+            .to_string()
+            .contains("Draft creation binding")
+    );
+    assert!(!root.exists());
+    write_definition_documents(
+        executor.as_ref(),
+        workspace,
+        &resources,
+        Some(&node),
+        &change,
+        &documents,
+        Some(creation_pin.as_bytes()),
+    )
+    .unwrap();
+    assert_eq!(
+        fs::read_to_string(root.join("proposal.md")).unwrap(),
+        documents.proposal
+    );
+    let identity = sdable_core::openspec::verify_change_governance(
+        executor.as_ref(),
+        workspace,
+        &resources,
+        Some(&node),
+        "confirmed-draft",
+    )
+    .unwrap()
+    .identity;
+    assert_eq!(identity.version, 1);
+    assert_eq!(identity.model.unwrap().version, 1);
+    let declaration = workspace.join("openspec/specs/tools/context.yaml");
+    fs::create_dir_all(declaration.parent().unwrap()).unwrap();
+    fs::write(
+        declaration,
+        "name: Tools\nowns: deliver CLI\nboundary: reads results\noutgoing: [{to: missing, contract: CLI}]\n",
+    )
+    .unwrap();
+    let error =
+        crate::commands::context_governance::validate_change_local_context(workspace, &root)
+            .unwrap_err();
+    assert!(error.as_error().to_string().contains("tools -> missing"));
+
+    let pin = root.join(sdable_core::openspec::CHANGE_GOVERNANCE_FILE);
+    let retired = fs::read_to_string(&pin).unwrap().replace(
+        &identity.digest,
+        "sha256:ca1186489e99ab5f039a4970cff0a39802d463399a8a3b95b86f474b6cbe70f7",
+    );
+    fs::write(&pin, &retired).unwrap();
+    let replacement = DefinitionDocuments {
+        proposal: "replacement proposal".into(),
+        ..documents.clone()
+    };
+    let error = write_definition_documents(
+        executor.as_ref(),
+        workspace,
+        &resources,
+        Some(&node),
+        &change,
+        &replacement,
+        Some(creation_pin.as_bytes()),
+    )
+    .unwrap_err();
+    assert!(error.as_error().to_string().contains("identity"));
+    assert_eq!(fs::read_to_string(pin).unwrap(), retired);
+    assert_eq!(
+        fs::read_to_string(root.join("proposal.md")).unwrap(),
+        documents.proposal
+    );
+}

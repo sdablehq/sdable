@@ -1,0 +1,77 @@
+.preview-browser {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+
+  &__toolbar, &__tabs {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-2);
+    border-bottom: 1px solid var(--color-border);
+  }
+  &__toolbar input {
+    flex: 1;
+    min-width: 80px;
+    padding: 6px var(--space-2);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-badge);
+    background: var(--color-surface);
+    color: var(--color-text);
+  }
+  &__tabs { overflow-x: auto; }
+  &__tabs button {
+    flex: 0 0 auto;
+    max-width: 220px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    padding: 6px var(--space-2);
+    border: 0;
+    border-bottom: 2px solid transparent;
+    background: transparent;
+    color: var(--color-text-muted);
+    cursor: pointer;
+  }
+  &__tabs button[aria-current="page"] {
+    border-bottom-color: var(--color-focus);
+    color: var(--color-text);
+  }
+  &__stage { position: relative; flex: 1; min-height: 240px; overflow: hidden; background: #fff; }
+  &__surface { width: 100%; height: 100%; touch-action: none; outline: none; }
+  &__surface img { width: 100%; height: 100%; object-fit: contain; pointer-events: none; user-select: none; }
+  &__input-proxy {
+    position: absolute;
+    z-index: 1;
+    width: 2px;
+    height: 20px;
+    padding: 0;
+    border: 0;
+    opacity: .01;
+    pointer-events: none;
+    resize: none;
+  }
+  &__status {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    padding: var(--space-3);
+    text-align: center;
+    background: color-mix(in srgb, var(--color-overlay) 64%, transparent);
+    color: var(--color-overlay-contrast);
+    pointer-events: none;
+  }
+  &__location {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    padding: var(--space-1) var(--space-2);
+    border-top: 1px solid var(--color-border);
+    color: var(--color-text-muted);
+  }
+}

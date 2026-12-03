@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "nextest": {
+    "version": "0.9.146",
+    "platform": "darwin",
+    "archive": "https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-0.9.146/cargo-nextest-0.9.146-universal-apple-darwin.tar.gz",
+    "sha256": "39785160b3c2f6ed9a765049cf4fa79f3b39aa02eb7598a5a0e2a1a0b9ffb9a8"
+  }
+}

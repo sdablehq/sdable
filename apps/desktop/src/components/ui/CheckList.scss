@@ -1,0 +1,8 @@
+.check-list__data { margin: var(--space-2) 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.check-list__dependencies { display: block; margin-top: var(--space-half); }
+.status-list[data-density="compact"] > .status-list__item > .status-list__body > .status-list__detail > .check-list__dependencies { display: inline; margin-inline-start: var(--space-2); }
+.status-list-layout[data-density="compact"] .check-list__dependencies { display: inline; margin-inline-start: var(--space-2); }
+.check-list__error,
+.check-list__error > .disclosure-summary { display: inline; }
+.check-list__error > .disclosure-summary > .disclosure-chevron { display: inline-block; margin-inline-start: var(--space-1); vertical-align: middle; }
+.check-list__error > .error-projection { margin-top: var(--space-1); }

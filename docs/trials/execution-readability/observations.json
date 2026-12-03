@@ -1,0 +1,19 @@
+{
+  "status": "synthetic-comparison-only-not-evidence",
+  "board": [
+    {"operation":"Projects","visit":null,"isFullscreen":false,"window":[1100,720],"screen":[1512,982],"capture":null},
+    {"operation":"enter Board","visit":"v1","isFullscreen":true,"window":[1512,982],"screen":[1512,982],"capture":null},
+    {"operation":"return Projects","visit":"v1-ended","isFullscreen":false,"window":[1100,720],"screen":[1512,982],"capture":null},
+    {"operation":"enter Board again","visit":"v2","isFullscreen":true,"window":[1512,982],"screen":[1512,982],"capture":null}
+  ],
+  "recovery": [
+    {"attempt":"a","state":"failed","reason":"EADDRINUSE"},
+    {"action":"Human resume","attempt":"b","state":"ready"},
+    {"action":"read previous attempt","attempt":"a","state":"failed"}
+  ],
+  "save": [
+    {"before":{"revision":7,"value":"old"},"save":{"revision":8,"value":"new"},"reopen":"new","restart":"not observed"},
+    {"writeError":"EIO","readback":"new unpersisted value","expected":"old persisted value","result":"counterexample"},
+    {"expectedRevision":7,"actualRevision":8,"result":"conflict"}
+  ]
+}

@@ -1,0 +1,27 @@
+.results-tree { margin-top: 20px; }
+.results-tree-heading { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; border-bottom: 1px solid #465351; padding-bottom: 9px; margin-bottom: 8px; }
+.results-tree-heading h3 { margin: 0; font-size: 15px; }
+.results-tree-heading > span:not(.state-tag) { color: #aebdb6; font-size: 11px; }
+.results-tree-branch { border-bottom: 1px solid #3a4946; }
+.results-tree-branch > summary { display: flex; align-items: center; gap: 9px; padding: 9px 5px; cursor: pointer; font-size: 12px; }
+.results-tree-branch > summary strong { min-width: 0; overflow-wrap: anywhere; }
+.results-tree-branch > summary small { color: #a3b4ac; margin-left: auto; white-space: nowrap; }
+.results-tree-branch > summary .state-tag { flex: none; }
+.results-tree-children { border-left: 1px solid #50615a; margin: 0 0 8px 13px; padding-left: 10px; }
+.results-tree-scenario .results-tree-children { border-left-color: #698879; }
+.results-tree-execution .results-tree-children { border-left-color: #4d7168; }
+.results-tree-identity { color: #9eb4ab; overflow-wrap: anywhere; font-size: 11px; margin: 5px 0; }
+.results-tree-reason { color: #dfb48e; font-size: 11px; margin: 5px 0; }
+.results-tree-current-link { border: 0; background: transparent; color: #b5d5cc; padding: 3px 0; font-size: 11px; text-align: left; }
+.results-tree-case { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: center; border-top: 1px solid #34423e; padding: 7px 2px; font-size: 11px; }
+.results-tree-case strong, .results-tree-case small { overflow-wrap: anywhere; }
+.results-tree-case small { color: #a6b6ae; }
+.results-tree-case p { grid-column: 1 / -1; margin: 0; color: #deb899; }
+.run-basis > summary { cursor: pointer; font-size: 12px; font-weight: 600; padding: 13px 0; }
+.run-basis > div { margin: 2px 0 12px; }
+@media (max-width: 800px) {
+  .results-tree-branch > summary { flex-wrap: wrap; }
+  .results-tree-branch > summary small { margin-left: 0; }
+  .results-tree-case { grid-template-columns: minmax(0, 1fr) auto; }
+  .results-tree-case small { grid-column: 1 / -1; }
+}

@@ -1,0 +1,52 @@
+.board-main { position: relative; }
+.board-main:has(> .project-change-list:not([hidden])) { grid-template-rows: auto auto minmax(0, 1fr) 24px; }
+.board-main:has(> .project-change-list:not([hidden]) > .project-change-list__drawer[data-open="true"]) { border-bottom-left-radius: 0; }
+.project-change-list[hidden] { display: none; }
+.project-change-list__drawer {
+  position: absolute; inset: 15% 0 0; z-index: 10;
+  display: flex; flex-direction: column; min-height: 0;
+  background: var(--color-widget); border-top: var(--stroke-default) solid var(--color-border-surface);
+  overflow: hidden; border-radius: var(--radius-card) var(--radius-card) 0 0; box-shadow: var(--shadow-overlay);
+  transform: translateY(calc(100% - 24px));
+  transition: transform 260ms cubic-bezier(.22, 1, .36, 1);
+}
+.project-change-list__drawer[data-open="true"] { transform: translateY(0); }
+.project-change-list__handle-track { display: flex; justify-content: center; flex: 0 0 24px; }
+.project-change-list__trigger { display: grid; place-items: center; width: 64px; height: 24px; padding: 0; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--color-text-muted); cursor: pointer; }
+.project-change-list__trigger:hover { color: var(--color-text); background: var(--color-hover); }
+.project-change-list__trigger span { position: relative; width: 26px; height: 8px; transition: transform 260ms ease; }
+.project-change-list__trigger span::before, .project-change-list__trigger span::after { content: ""; position: absolute; top: 3px; width: 14px; height: 3px; border-radius: var(--radius-mark); background: currentColor; }
+.project-change-list__trigger span::before { left: 0; transform: rotate(-15deg); }
+.project-change-list__trigger span::after { right: 0; transform: rotate(15deg); }
+.project-change-list__drawer[data-open="true"] .project-change-list__trigger span { transform: rotate(180deg); }
+.project-change-list__panel { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.project-change-list__panel[aria-hidden="true"] { visibility: hidden; transition: visibility 0s 260ms; }
+.project-change-list__header { display: flex; justify-content: flex-end; flex: 0 0 auto; padding: var(--space-1) var(--space-5) 14px; }
+.project-change-list__search { display: flex; align-items: center; width: clamp(200px, 32%, 300px); max-width: 100%; height: 32px; border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--color-surface-subtle); }
+.project-change-list__search input { width: 100%; min-width: 0; padding: 0 0 0 10px; border: 0; outline: none; background: transparent; color: var(--color-text); font: inherit; font-size: var(--font-size-caption); }
+.project-change-list__search input::placeholder { color: var(--color-text-muted); }
+.project-change-list__rows { flex: 1; overflow: auto; min-height: 0; overscroll-behavior: contain; }
+.project-change-list__table { width: 100%; min-width: 480px; table-layout: fixed; border-spacing: 0; font-size: var(--font-size-body); text-align: left; }
+.project-change-list__date-column { width: 180px; }
+.project-change-list__stage-column { width: 130px; }
+.project-change-list__table th { position: sticky; top: 0; z-index: 1; height: 36px; padding: 0 var(--space-5); background: var(--color-surface-muted); color: var(--color-text-muted); font-size: var(--font-size-caption); font-weight: 500; border-block: 1px solid var(--color-border); }
+.project-change-list__table th + th::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 1px; background: var(--color-border); }
+.project-change-list__table td { height: 44px; padding: 0 var(--space-5); border-bottom: 1px solid var(--color-border-subtle); }
+.project-change-list__row { cursor: pointer; color: var(--color-text); }
+.project-change-list__row:hover, .project-change-list__row:focus-within { background: var(--color-hover); }
+.project-change-list__title { display: block; width: 100%; padding: 10px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.project-change-list__row time { color: var(--color-text-muted); font-size: var(--font-size-caption); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.project-change-list__stage { --stage-tone: var(--color-text-muted); display: inline-flex; align-items: center; gap: 5px; padding: 3px 7px; border-radius: var(--radius-badge); color: var(--stage-tone); background: color-mix(in srgb, var(--stage-tone) 9%, transparent); font-size: var(--font-size-caption); white-space: nowrap; }
+.project-change-list__stage::before { content: ""; width: 5px; height: 5px; border-radius: var(--radius-round); background: currentColor; }
+.project-change-list__stage[data-stage="Running"], .project-change-list__stage[data-stage="Ready"] { --stage-tone: var(--color-accent-readable); }
+.project-change-list__stage[data-stage="Done"] { --stage-tone: var(--color-success); }
+.project-change-list__table .project-change-list__empty { height: 120px; text-align: center; color: var(--color-text-muted); font-size: var(--font-size-caption); }
+.project-change-list__panel footer { display: flex; justify-content: flex-end; padding: var(--space-3) var(--space-5); border-top: 1px solid var(--color-border); }
+.project-change-list__error { padding: var(--space-2) var(--space-5); }
+.project-change-list button:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .project-change-list__drawer, .project-change-list__trigger span, .project-change-list__panel[aria-hidden="true"] { transition: none; } }
+@media (max-width: 700px) { .project-change-list__date-column { width: 160px; } .project-change-list__stage-column { width: 110px; } .project-change-list__table :is(th, td) { padding-inline: var(--space-3); } }
+
+.project-change-list__loading { display: inline-flex; align-items: center; gap: 8px; }
+.project-change-list__spinner { animation: agent-refresh-spin .8s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .project-change-list__spinner { animation: none; } }

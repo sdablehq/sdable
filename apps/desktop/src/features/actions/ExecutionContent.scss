@@ -1,0 +1,4 @@
+.execution-content { min-width: 0; display: grid; gap: var(--space-3); }
+.execution-content__duration { margin: 0; color: var(--color-text-muted); font-size: var(--font-size-label); }
+.execution-content__outputs ul { display: flex; flex-wrap: wrap; gap: var(--space-1); list-style: none; margin: var(--space-1) 0 0; padding: 0; }
+.execution-content__outputs li { border-radius: var(--radius-badge); background: var(--color-surface-muted); padding: var(--space-1) var(--space-2); }

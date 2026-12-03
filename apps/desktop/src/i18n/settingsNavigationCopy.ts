@@ -1,0 +1,26 @@
+export const settingsNavigationCopy = {
+  "zh-CN": {
+    previewComponentInfo: "组件说明",
+    previewTauriInfo: "用于启动、展示和操作工作区中的 Tauri 应用，沿用全局 Node.js 配置。",
+    previewTauriPermissions: "辅助功能允许读取界面并执行点击、输入等操作；屏幕录制允许读取应用窗口画面。请在系统设置中为当前 Sdable 授权；如果系统要求重新打开应用，请保存工作后重启。",
+    previewTauriScope: "操作仅限当前会话绑定的受管应用。授权不会自动启动或操作应用。",
+    previewWebInfo: "用于启动和展示工作区中的网页服务，并在浏览器中操作页面。沿用全局 Node.js 配置，浏览器运行材料由组件提供。",
+    settingsGeneral: "常规", settingsAppearance: "外观", workspaceSettingsLoading: "正在加载工作区设置…", settingsPreview: "预览", settingsRuntime: "运行环境",
+    previewBack: "返回预览组件", previewDependencies: "运行依赖", previewSharedNode: "使用全局 Node.js 配置",
+    previewOpenRuntime: "查看运行环境", previewOpenDirectory: "打开目录",
+    previewComponentDetails: "组件详情",
+    previewComponentLoading: "正在读取预览组件…", previewComponentEmpty: "暂无预览组件", previewAdvanced: "本地存储",
+  },
+  "en-US": {
+    previewComponentInfo: "About this component",
+    previewTauriInfo: "Starts, displays, and controls Tauri applications in the workspace using the shared Node.js configuration.",
+    previewTauriPermissions: "Accessibility allows reading the interface and performing clicks and input. Screen Recording allows reading application window images. Grant access to this Sdable application in System Settings. Save your work and restart if the system requests it.",
+    previewTauriScope: "Control is limited to the managed application bound to the current session. Granting access does not start or operate an application.",
+    previewWebInfo: "Starts and displays workspace web services and controls their pages in a browser. Uses the shared Node.js configuration; browser runtime files are provided by the component.",
+    settingsGeneral: "General", settingsAppearance: "Appearance", workspaceSettingsLoading: "Loading workspace settings…", settingsPreview: "Preview", settingsRuntime: "Runtime environment",
+    previewBack: "Back to preview components", previewDependencies: "Runtime dependencies", previewSharedNode: "Uses the shared Node.js configuration",
+    previewOpenRuntime: "View runtime environment", previewOpenDirectory: "Open folder",
+    previewComponentDetails: "Component details",
+    previewComponentLoading: "Loading preview components…", previewComponentEmpty: "No preview components", previewAdvanced: "Local storage",
+  },
+} as const;

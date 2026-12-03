@@ -1,0 +1,28 @@
+--- a/dist/core/parsers/change-parser.js
++++ b/dist/core/parsers/change-parser.js
+@@ -2,7 +2,13 @@
+ import { buildCodeFenceMask } from './requirement-text.js';
+ import { parseDeltaSpec, stripClosingSequence } from './requirement-blocks.js';
+ import path from 'path';
+ import { promises as fs } from 'fs';
+ import { discoverSpecFiles } from '../../utils/spec-discovery.js';
++function invalidProposal(message) {
++    return Object.assign(new Error(message), {
++        diagnostic: { severity: 'error', code: 'invalid_proposal', path: 'proposal.md', message },
++    });
++}
++
+ /** A header-only block for a REMOVED entry written in the bullet form. */
+ function removedNameBlock(name) {
+@@ -20,9 +26,9 @@
+         const why = this.findSection(sections, 'Why')?.content || '';
+         const whatChanges = this.findSection(sections, 'What Changes')?.content || '';
+         if (!why) {
+-            throw new Error('Change must have a Why section');
++            throw invalidProposal('Change must have a Why section');
+         }
+         if (!whatChanges) {
+-            throw new Error('Change must have a What Changes section');
++            throw invalidProposal('Change must have a What Changes section');
+         }
+         // Delta spec files that carry a delta section are the only source of

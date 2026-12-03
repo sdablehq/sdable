@@ -1,0 +1,18 @@
+[
+  {
+    "type": "engineering-policy",
+    "policy": "openspec-compatibility"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "change-definition",
+    "requirement": "Definition 使用一套按语言选择的 OpenSpec 文档",
+    "scenario": "中文项目初始化 OpenSpec"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "change-definition",
+    "requirement": "Definition 使用一套按语言选择的 OpenSpec 文档",
+    "scenario": "英文项目初始化 OpenSpec"
+  }
+]

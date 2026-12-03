@@ -1,0 +1,14 @@
+{
+  "delivery": {
+    "connectTimeoutSeconds": 15,
+    "requestTimeoutSeconds": 120
+  },
+  "updater": {
+    "requestTimeoutSeconds": 300
+  },
+  "connectors": {
+    "catalogPackage": "@sdable/connector-catalog",
+    "catalogTag": "stable",
+    "checkIntervalSeconds": 21600
+  }
+}

@@ -1,0 +1,27 @@
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { execute as dispatch } from '@sdable/service-runtime/dispatcher';
+import { runBundleCli } from '@sdable/service-runtime/cli';
+import type { BundleRequest, ServiceAdapter } from '@sdable/service-runtime/request';
+import * as native from './native.ts';
+
+const adapter: ServiceAdapter = {
+  supports: (action, bundleId) => bundleId === 'web' && ['integration', 'probe', 'start', 'query', 'refresh'].includes(action),
+  async execute(request) {
+    if (request.action === 'integration') throw new Error('This Service has no integration planner');
+    if (request.action === 'probe') return { ready: process.platform === 'darwin', error: process.platform === 'darwin' ? null : 'macOS required' };
+    if (request.configuration.execution.kind === 'appleContainer') {
+      const container = await import('./container.ts');
+      return container.execute(request);
+    }
+    if (request.action === 'start') return native.start(request, request.configuration);
+    if (request.action === 'query' || request.action === 'refresh') return native.query(request);
+    throw new Error(`Unsupported Service Bundle action ${request.action}`);
+  },
+};
+
+export function execute(request: BundleRequest, options: { helperPath?: string } = {}): Promise<unknown> {
+  return dispatch(request, adapter, { helperPath: options.helperPath ?? join(dirname(fileURLToPath(import.meta.url)), 'bundle-writer-lock') });
+}
+
+await runBundleCli(import.meta.url, execute);

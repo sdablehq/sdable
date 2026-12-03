@@ -1,0 +1,571 @@
+{
+  "basisCommit": "4af0dc7114f47aed98653d89b0a7b15007fd98c7",
+  "reason": "Removed implementation-shape tests no longer support these associations; original Scenarios and scenarioBasis retained.",
+  "removed": [
+    {
+      "definitionId": "agent-brand",
+      "type": "engineering-policy",
+      "policy": "visual-contract"
+    },
+    {
+      "definitionId": "agent-brand",
+      "type": "openspec-scenario",
+      "capability": "application-visual-system",
+      "requirement": "Agent 品牌标识收敛为唯一的矢量标记",
+      "scenario": "品牌素材边界保持单一权威"
+    },
+    {
+      "definitionId": "agent-brand",
+      "type": "openspec-scenario",
+      "capability": "application-visual-system",
+      "requirement": "Agent 品牌标识收敛为唯一的矢量标记",
+      "scenario": "每个已集成 Agent 都有登记的矢量标记"
+    },
+    {
+      "definitionId": "agent-brand",
+      "type": "openspec-scenario",
+      "capability": "agent-input-presentation",
+      "requirement": "Composer displays the selected Agent brand",
+      "scenario": "Borderless marks cover every integrated Agent"
+    },
+    {
+      "definitionId": "agent-brand",
+      "type": "openspec-scenario",
+      "capability": "agent-input-presentation",
+      "requirement": "Composer displays the selected Agent brand",
+      "scenario": "Clip only the decorative mark"
+    },
+    {
+      "definitionId": "agent-brand",
+      "type": "openspec-scenario",
+      "capability": "agent-input-presentation",
+      "requirement": "Composer displays the selected Agent brand",
+      "scenario": "Recognize the selected Agent while composing"
+    },
+    {
+      "definitionId": "chat-governance",
+      "type": "openspec-scenario",
+      "capability": "agent-conversation",
+      "requirement": "Agent Turn 和权限请求按 Session 隔离",
+      "scenario": "后台 Session 请求权限或完成"
+    },
+    {
+      "definitionId": "chat-governance",
+      "type": "openspec-scenario",
+      "capability": "agent-intent-configuration",
+      "requirement": "Agent 活动通过封闭意图登记准入",
+      "scenario": "Change 讨论和定义选择定义意图"
+    },
+    {
+      "definitionId": "chat-governance",
+      "type": "openspec-scenario",
+      "capability": "agent-intent-configuration",
+      "requirement": "Agent 活动通过封闭意图登记准入",
+      "scenario": "Host 发起证明复核"
+    },
+    {
+      "definitionId": "chat-governance",
+      "type": "openspec-scenario",
+      "capability": "agent-intent-configuration",
+      "requirement": "Agent 活动通过封闭意图登记准入",
+      "scenario": "启动入口遗漏或伪造意图"
+    },
+    {
+      "definitionId": "chat-governance",
+      "type": "openspec-scenario",
+      "capability": "agent-intent-configuration",
+      "requirement": "Agent 活动通过封闭意图登记准入",
+      "scenario": "开始和继续执行选择执行意图"
+    },
+    {
+      "definitionId": "chat-governance",
+      "type": "openspec-scenario",
+      "capability": "agent-intent-configuration",
+      "requirement": "Agent 活动通过封闭意图登记准入",
+      "scenario": "普通会话选择讨论意图"
+    },
+    {
+      "definitionId": "chat-governance",
+      "type": "openspec-scenario",
+      "capability": "workspace-navigation-presentation",
+      "requirement": "Changes 页头提供讨论创建入口",
+      "scenario": "Human 从页头打开创建讨论"
+    },
+    {
+      "definitionId": "chat-governance",
+      "type": "openspec-scenario",
+      "capability": "workspace-navigation-presentation",
+      "requirement": "Changes 页头提供讨论创建入口",
+      "scenario": "Human 重新打开普通 New Session"
+    },
+    {
+      "definitionId": "chat-governance",
+      "type": "openspec-scenario",
+      "capability": "agent-conversation-presentation",
+      "requirement": "Definition 审阅与确认后执行分别呈现",
+      "scenario": "Definition 准备或执行失败"
+    },
+    {
+      "definitionId": "chat-governance",
+      "type": "openspec-scenario",
+      "capability": "agent-conversation-presentation",
+      "requirement": "Definition 审阅与确认后执行分别呈现",
+      "scenario": "方案结束后确认"
+    },
+    {
+      "definitionId": "chat-governance",
+      "type": "openspec-scenario",
+      "capability": "agent-conversation-presentation",
+      "requirement": "Discussion 是统一的用户可见会话概念",
+      "scenario": "Human 在 Change Detail 与讨论之间切换"
+    },
+    {
+      "definitionId": "chat-governance",
+      "type": "openspec-scenario",
+      "capability": "agent-conversation",
+      "requirement": "Session 由不可变的 SessionSpace 和可选 Subject 归属",
+      "scenario": "Human 切换到其他 Chat Space"
+    },
+    {
+      "definitionId": "chat-governance",
+      "type": "openspec-scenario",
+      "capability": "agent-conversation",
+      "requirement": "Session 由不可变的 SessionSpace 和可选 Subject 归属",
+      "scenario": "Human 明确确认旧 Session 属于总体 Chat"
+    },
+    {
+      "definitionId": "chat-governance",
+      "type": "openspec-scenario",
+      "capability": "agent-conversation",
+      "requirement": "Session 由不可变的 SessionSpace 和可选 Subject 归属",
+      "scenario": "从 Space 总体 Chat 创建 Session"
+    },
+    {
+      "definitionId": "chat-governance",
+      "type": "openspec-scenario",
+      "capability": "agent-conversation",
+      "requirement": "Session 由不可变的 SessionSpace 和可选 Subject 归属",
+      "scenario": "从 Subject Chat Space 创建 Session"
+    },
+    {
+      "definitionId": "chat-governance",
+      "type": "openspec-scenario",
+      "capability": "agent-conversation",
+      "requirement": "Session 由不可变的 SessionSpace 和可选 Subject 归属",
+      "scenario": "旧 Session 无法证明固定归属"
+    },
+    {
+      "definitionId": "chat-governance",
+      "type": "openspec-scenario",
+      "capability": "agent-conversation",
+      "requirement": "Session 由不可变的 SessionSpace 和可选 Subject 归属",
+      "scenario": "每个 SessionSpace 打开总体 Chat"
+    },
+    {
+      "definitionId": "chat-governance",
+      "type": "openspec-scenario",
+      "capability": "agent-tool-access",
+      "requirement": "Session 范围内的 Chat 工具保持治理和协作式写入",
+      "scenario": "Principles 或 Reachability Session 请求写入"
+    },
+    {
+      "definitionId": "chat-governance",
+      "type": "openspec-scenario",
+      "capability": "agent-tool-access",
+      "requirement": "Session 范围内的 Chat 工具保持治理和协作式写入",
+      "scenario": "Settings Session 请求写入"
+    },
+    {
+      "definitionId": "chat-governance",
+      "type": "openspec-scenario",
+      "capability": "agent-tool-access",
+      "requirement": "Session 范围内的 Chat 工具保持治理和协作式写入",
+      "scenario": "Subject Session 请求修改另一个 Subject"
+    },
+    {
+      "definitionId": "chat-governance",
+      "type": "openspec-scenario",
+      "capability": "agent-tool-access",
+      "requirement": "Session 范围内的 Chat 工具保持治理和协作式写入",
+      "scenario": "同一 Subject 存在其他活跃 Session"
+    },
+    {
+      "definitionId": "chat-governance",
+      "type": "openspec-scenario",
+      "capability": "agent-conversation-presentation",
+      "requirement": "SessionSpace 的 Chat 只呈现所属会话",
+      "scenario": "所有会话在正文中归档"
+    },
+    {
+      "definitionId": "chat-governance",
+      "type": "openspec-scenario",
+      "capability": "agent-conversation",
+      "requirement": "Turn 继承 Session 的固定范围",
+      "scenario": "Change 已进入另一个 Stage"
+    },
+    {
+      "definitionId": "chat-governance",
+      "type": "openspec-scenario",
+      "capability": "agent-conversation",
+      "requirement": "Turn 继承 Session 的固定范围",
+      "scenario": "Human 在消息中提及其他对象"
+    },
+    {
+      "definitionId": "chat-governance",
+      "type": "openspec-scenario",
+      "capability": "agent-conversation",
+      "requirement": "Turn 继承 Session 的固定范围",
+      "scenario": "Session 连续执行多个 Turn"
+    },
+    {
+      "definitionId": "chat-governance",
+      "type": "openspec-scenario",
+      "capability": "agent-connection",
+      "requirement": "不可用时对话入口与对话面都指向配置",
+      "scenario": "只有当前 Session 的 Agent 不可用"
+    },
+    {
+      "definitionId": "chat-governance",
+      "type": "openspec-scenario",
+      "capability": "agent-connection",
+      "requirement": "不可用时对话入口与对话面都指向配置",
+      "scenario": "没有可用 Agent 时创建 Session 的入口"
+    },
+    {
+      "definitionId": "chat-governance",
+      "type": "openspec-scenario",
+      "capability": "agent-connection",
+      "requirement": "不可用时对话入口与对话面都指向配置",
+      "scenario": "没有可用 Agent 时的图标入口"
+    },
+    {
+      "definitionId": "chat-governance",
+      "type": "openspec-scenario",
+      "capability": "agent-connection",
+      "requirement": "不可用时对话入口与对话面都指向配置",
+      "scenario": "没有可用 Agent 时进入存量对话"
+    },
+    {
+      "definitionId": "chat-governance",
+      "type": "openspec-scenario",
+      "capability": "workspace-navigation-presentation",
+      "requirement": "主展示区按页面与讨论目标互斥打开",
+      "scenario": "Human 切换主导航场景"
+    },
+    {
+      "definitionId": "chat-governance",
+      "type": "openspec-scenario",
+      "capability": "workspace-navigation-presentation",
+      "requirement": "主展示区按页面与讨论目标互斥打开",
+      "scenario": "Human 在总体与 Subject Chat Space 之间切换"
+    },
+    {
+      "definitionId": "chat-governance",
+      "type": "openspec-scenario",
+      "capability": "workspace-navigation-presentation",
+      "requirement": "主展示区按页面与讨论目标互斥打开",
+      "scenario": "Settings 保留 Chat Rail"
+    },
+    {
+      "definitionId": "chat-governance",
+      "type": "openspec-scenario",
+      "capability": "workspace-navigation-presentation",
+      "requirement": "主展示区按页面与讨论目标互斥打开",
+      "scenario": "主导航连接同一个抬升工作区"
+    },
+    {
+      "definitionId": "chat-governance",
+      "type": "openspec-scenario",
+      "capability": "workspace-navigation-presentation",
+      "requirement": "页面导航由单一路由状态决定",
+      "scenario": "从 Settings 返回或打开 Settings Session"
+    },
+    {
+      "definitionId": "chat-governance",
+      "type": "openspec-scenario",
+      "capability": "workspace-navigation-presentation",
+      "requirement": "页面导航由单一路由状态决定",
+      "scenario": "从任意页面配置 Agent"
+    },
+    {
+      "definitionId": "markdown-rendering",
+      "type": "openspec-scenario",
+      "capability": "agent-input-presentation",
+      "requirement": "Composer 支持 Markdown 结构编辑",
+      "scenario": "原生输入、IME 与 Undo 边界"
+    },
+    {
+      "definitionId": "markdown-rendering",
+      "type": "openspec-scenario",
+      "capability": "agent-input-presentation",
+      "requirement": "Composer 支持 Markdown 结构编辑",
+      "scenario": "空列表项退出列表"
+    },
+    {
+      "definitionId": "markdown-rendering",
+      "type": "openspec-scenario",
+      "capability": "agent-input-presentation",
+      "requirement": "Composer 支持 Markdown 结构编辑",
+      "scenario": "粘贴 Markdown 结构"
+    },
+    {
+      "definitionId": "markdown-rendering",
+      "type": "openspec-scenario",
+      "capability": "agent-conversation-presentation",
+      "requirement": "Definition 文档使用稳定页签",
+      "scenario": "Definition 输出中断时保留已到达材料"
+    },
+    {
+      "definitionId": "markdown-rendering",
+      "type": "openspec-scenario",
+      "capability": "agent-conversation-presentation",
+      "requirement": "Definition 文档使用稳定页签",
+      "scenario": "完整方案没有需求"
+    },
+    {
+      "definitionId": "markdown-rendering",
+      "type": "openspec-scenario",
+      "capability": "agent-conversation-presentation",
+      "requirement": "Definition 文档使用稳定页签",
+      "scenario": "总览展示完整材料"
+    },
+    {
+      "definitionId": "markdown-rendering",
+      "type": "openspec-scenario",
+      "capability": "agent-conversation-presentation",
+      "requirement": "Definition 文档使用稳定页签",
+      "scenario": "文档乱序到达"
+    },
+    {
+      "definitionId": "markdown-rendering",
+      "type": "openspec-scenario",
+      "capability": "agent-conversation-presentation",
+      "requirement": "Markdown 外链保留应用界面",
+      "scenario": "打开失败后重试"
+    },
+    {
+      "definitionId": "markdown-rendering",
+      "type": "openspec-scenario",
+      "capability": "agent-conversation-presentation",
+      "requirement": "Markdown 外链保留应用界面",
+      "scenario": "点击参考链接"
+    },
+    {
+      "definitionId": "markdown-rendering",
+      "type": "openspec-scenario",
+      "capability": "agent-conversation-presentation",
+      "requirement": "Markdown 外链保留应用界面",
+      "scenario": "非网页地址"
+    },
+    {
+      "definitionId": "markdown-rendering",
+      "type": "openspec-scenario",
+      "capability": "agent-conversation-presentation",
+      "requirement": "专用确认复用交互面板外壳",
+      "scenario": "确认受理与执行分开呈现"
+    },
+    {
+      "definitionId": "markdown-rendering",
+      "type": "openspec-scenario",
+      "capability": "agent-input-presentation",
+      "requirement": "发送边界使用 Markdown 文本",
+      "scenario": "原生编辑事务不可用"
+    },
+    {
+      "definitionId": "markdown-rendering",
+      "type": "openspec-scenario",
+      "capability": "agent-input-presentation",
+      "requirement": "发送边界使用 Markdown 文本",
+      "scenario": "发送结构化 Markdown 草稿"
+    },
+    {
+      "definitionId": "markdown-rendering",
+      "type": "openspec-scenario",
+      "capability": "agent-conversation-presentation",
+      "requirement": "特殊聊天视图具有共享层次",
+      "scenario": "浅深色查看特殊视图"
+    },
+    {
+      "definitionId": "markdown-rendering",
+      "type": "openspec-scenario",
+      "capability": "agent-input-presentation",
+      "requirement": "输入区面板从 Composer 延伸",
+      "scenario": "专用与通用面板连接输入框"
+    },
+    {
+      "definitionId": "markdown-rendering",
+      "type": "openspec-scenario",
+      "capability": "trusted-evidence-candidate-gate",
+      "requirement": "Human 可按 Requirement 批量接纳当前基础证据",
+      "scenario": "一次接纳多条绑定"
+    },
+    {
+      "definitionId": "markdown-rendering",
+      "type": "openspec-scenario",
+      "capability": "trusted-evidence-candidate-gate",
+      "requirement": "Human 可按 Requirement 批量接纳当前基础证据",
+      "scenario": "批量接纳不改变满足权威"
+    },
+    {
+      "definitionId": "markdown-rendering",
+      "type": "openspec-scenario",
+      "capability": "preview-runtime",
+      "requirement": "Preview 作为可用性已知的可选工具",
+      "scenario": "存在可用 Preview"
+    },
+    {
+      "definitionId": "markdown-rendering",
+      "type": "openspec-scenario",
+      "capability": "preview-runtime",
+      "requirement": "Preview 作为可用性已知的可选工具",
+      "scenario": "没有可用 Preview"
+    },
+    {
+      "definitionId": "about-settings",
+      "type": "openspec-scenario",
+      "capability": "application-appearance",
+      "requirement": "应用与聊天共享外观",
+      "scenario": "Human 预览外观"
+    },
+    {
+      "definitionId": "about-settings",
+      "type": "openspec-scenario",
+      "capability": "application-appearance",
+      "requirement": "聊天内容底部渐隐",
+      "scenario": "内容接近聊天视口下边界"
+    },
+    {
+      "definitionId": "about-settings",
+      "type": "openspec-scenario",
+      "capability": "application-settings",
+      "requirement": "About 投影运行应用版本并保持辅助动作层级",
+      "scenario": "Human 查看 About"
+    },
+    {
+      "definitionId": "about-settings",
+      "type": "openspec-scenario",
+      "capability": "application-settings",
+      "requirement": "About 投影运行应用版本并保持辅助动作层级",
+      "scenario": "Human 重新运行配置向导"
+    },
+    {
+      "definitionId": "about-settings",
+      "type": "openspec-scenario",
+      "capability": "application-settings",
+      "requirement": "About 投影运行应用版本并保持辅助动作层级",
+      "scenario": "运行版本不可读取"
+    },
+    {
+      "definitionId": "about-settings",
+      "type": "openspec-scenario",
+      "capability": "application-settings",
+      "requirement": "Runtime Settings 区分可配置基础与固定工具事实",
+      "scenario": "Human 查看 Runtime Settings"
+    },
+    {
+      "definitionId": "about-settings",
+      "type": "openspec-scenario",
+      "capability": "application-settings",
+      "requirement": "Settings 使用具名分组与统一条目",
+      "scenario": "Agent 连接分区配置"
+    },
+    {
+      "definitionId": "about-settings",
+      "type": "openspec-scenario",
+      "capability": "application-settings",
+      "requirement": "Settings 使用具名分组与统一条目",
+      "scenario": "Human 浏览全部设置页面"
+    },
+    {
+      "definitionId": "about-settings",
+      "type": "openspec-scenario",
+      "capability": "application-settings",
+      "requirement": "Settings 使用具名分组与统一条目",
+      "scenario": "Human 调整外观"
+    },
+    {
+      "definitionId": "about-settings",
+      "type": "openspec-scenario",
+      "capability": "application-settings",
+      "requirement": "Settings 使用具名分组与统一条目",
+      "scenario": "Node 运行时列表"
+    },
+    {
+      "definitionId": "about-settings",
+      "type": "openspec-scenario",
+      "capability": "application-settings",
+      "requirement": "Settings 使用具名分组与统一条目",
+      "scenario": "启动项与预览组件"
+    },
+    {
+      "definitionId": "about-settings",
+      "type": "openspec-scenario",
+      "capability": "application-settings",
+      "requirement": "Settings 使用具名分组与统一条目",
+      "scenario": "工作区导航先于内容加载"
+    },
+    {
+      "definitionId": "about-settings",
+      "type": "openspec-scenario",
+      "capability": "application-settings",
+      "requirement": "Settings 使用具名分组与统一条目",
+      "scenario": "服务调试详情按需打开"
+    },
+    {
+      "definitionId": "about-settings",
+      "type": "openspec-scenario",
+      "capability": "application-settings",
+      "requirement": "Settings 使用具名分组与统一条目",
+      "scenario": "版本与 Agent 标识简洁展示"
+    },
+    {
+      "definitionId": "about-settings",
+      "type": "openspec-scenario",
+      "capability": "application-settings",
+      "requirement": "Settings 使用具名分组与统一条目",
+      "scenario": "紧凑且有界的条目"
+    },
+    {
+      "definitionId": "about-settings",
+      "type": "openspec-scenario",
+      "capability": "application-settings",
+      "requirement": "Settings 使用具名分组与统一条目",
+      "scenario": "认证条目使用统一单元格"
+    },
+    {
+      "definitionId": "about-settings",
+      "type": "openspec-scenario",
+      "capability": "application-settings",
+      "requirement": "Settings 使用具名分组与统一条目",
+      "scenario": "设置按配置归属导航"
+    },
+    {
+      "definitionId": "about-settings",
+      "type": "openspec-scenario",
+      "capability": "application-settings",
+      "requirement": "Settings 内容不重复当前导航标题",
+      "scenario": "Human 切换 Settings 页面"
+    },
+    {
+      "definitionId": "about-settings",
+      "type": "openspec-scenario",
+      "capability": "application-settings",
+      "requirement": "Settings 在应用启动恢复已保存配置的运行状态",
+      "scenario": "已验证 Agent 自动连接"
+    },
+    {
+      "definitionId": "about-settings",
+      "type": "openspec-scenario",
+      "capability": "application-settings",
+      "requirement": "Settings 在应用启动恢复已保存配置的运行状态",
+      "scenario": "检测失败与重复挂载"
+    },
+    {
+      "definitionId": "about-settings",
+      "type": "openspec-scenario",
+      "capability": "application-settings",
+      "requirement": "Settings 在应用启动恢复已保存配置的运行状态",
+      "scenario": "重启显示 Node 选择与候选"
+    }
+  ]
+}

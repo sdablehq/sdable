@@ -1,0 +1,12 @@
+[
+  {
+    "type": "engineering-policy",
+    "policy": "release-artifact"
+  },
+  {
+    "type": "openspec-scenario",
+    "capability": "persistence/versioned-stores",
+    "requirement": "迁移步骤不可变且随拥有格式的发布物交付",
+    "scenario": "发布兼容性能力"
+  }
+]

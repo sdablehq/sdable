@@ -1,0 +1,48 @@
+.session-message-queue { width: 100%; max-width: 760px; max-height: min(40vh, 320px); margin: 0 auto var(--space-2); display: grid; gap: var(--space-1); overflow-y: auto; }
+.session-message-queue[data-empty="true"] { display: none; }
+.session-message-queue__row { display: flex; align-items: flex-start; gap: var(--space-2); padding: 8px 12px; border: 1px solid var(--color-border); border-radius: var(--radius-card); background: var(--color-widget); min-width: 0; }
+.session-message-queue__reader { flex: 1; min-width: 0; }
+.session-message-queue__reader[open] .session-message-queue__content { white-space: pre-wrap; overflow-wrap: anywhere; }
+.session-message-queue__content { flex: 1; min-width: 0; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.session-message-queue__status { flex-shrink: 0; color: var(--color-text-muted); font-size: var(--font-size-label); }
+.session-message-queue__images { flex: none; color: var(--color-text-muted); font-size: var(--font-size-label); }
+.session-message-queue__actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+.session-message-queue__actions > button { flex-shrink: 0; }
+
+.session-message-queue__pause { align-items: center; color: var(--color-text-muted); }
+.session-message-queue__pause-content { flex: 1; min-width: 0; }
+.session-message-queue__pause > button { width: auto; display: inline-flex; align-items: center; gap: var(--space-1); }
+
+@media (max-width: 640px) {
+  .session-message-queue__row { flex-wrap: wrap; }
+  .session-message-queue__actions { margin-left: auto; }
+}
+
+.session-message-queue__failure { display: flex; }
+.session-message-queue__failure > summary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-control);
+  color: var(--color-danger);
+  cursor: pointer;
+  list-style: none;
+}
+.session-message-queue__failure > summary::-webkit-details-marker { display: none; }
+.session-message-queue__failure > summary:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.session-message-queue__failure-detail {
+  position: absolute;
+  inset-inline-end: 0;
+  top: 100%;
+  z-index: 10;
+  width: min(440px, 100%);
+  max-height: 50vh;
+  overflow: auto;
+  background: var(--color-widget);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  padding: var(--space-2);
+  box-shadow: var(--shadow-overlay);
+}
