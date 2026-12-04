@@ -43,7 +43,7 @@ export function inspectNativeBundleResources(executable: string, evidenceRoot: s
   catch (error) { resolutionError = String(error); }
   const openSpecRuntime = inspectManagedOpenSpecRuntime(join(directory, "openspec"));
   const governance = inspectPackagedSdableGovernance(join(directory, "openspec/package/schemas"));
-  const required = ["prompts/manifest.json", "sdable-mcp-host.mjs", "sdable-acp-bridge.mjs", openSpecRuntime.cliEntry, "openspec/package/package.json", "openspec/openspec-bundle.json", "third-party-notices/index.json"];
+  const required = ["prompts/manifest.json", "sdable-mcp-host.mjs", "sdable-acp-bridge.mjs", openSpecRuntime.cliEntry, "openspec/package/package.json", "openspec/openspec-bundle.json", "third-party-notices/index.json", "git/bin/git", "git/libexec/git-core/git"];
   const entries = required.map(relativePath => {
     const path = join(directory, relativePath);
     try { const file = statSync(path); return { relativePath, regularFile: file.isFile(), sizeBytes: file.size }; }

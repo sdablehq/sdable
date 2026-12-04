@@ -81,6 +81,7 @@
       "resources",
       "../../crates/sdable-core/resources/prompts",
       "../../third-party/tilt/distribution.json",
+      "../../third-party/git/distribution.json",
       "../../LICENSE",
       "../../TRADEMARK.md",
       "../../THIRD_PARTY_NOTICES.md"

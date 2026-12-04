@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "version": "2.56.1",
+  "platform": "darwin-arm64",
+  "arch": "aarch64",
+  "minimumMacOS": "11.0",
+  "directory": "git",
+  "entry": "bin/git",
+  "execPath": "libexec/git-core",
+  "templates": "share/git-core/templates",
+  "systemConfig": "etc/gitconfig",
+  "url": "https://github.com/desktop/dugite-native/releases/download/v2.56.1/dugite-native-v2.56.1-238326e-macOS-arm64.tar.gz",
+  "archiveBytes": 63505330,
+  "archiveSha256": "a882ec6882416b57d212a22bac845ae27944f96cf73453a864f6a12c17863a79",
+  "binarySha256": "af6e97b53f239d948114493c8585788dd2a1e32ddcf4191c55962b3c7e66f11f",
+  "license": "GPL-2.0-only",
+  "source": "https://github.com/git/git/tree/v2.56.1",
+  "packagingSource": "https://github.com/desktop/dugite-native/tree/v2.56.1",
+  "licenseTexts": [
+    {
+      "path": "COPYING",
+      "sha256": "5b2198d1645f767585e8a88ac0499b04472164c0d2da22e75ecf97ef443ab32e"
+    },
+    {
+      "path": "LICENSE-dugite-native",
+      "sha256": "db296f2f7f35bca3a174efb0eb392b3b17bd94b341851429a3dff411b1c2fc73"
+    }
+  ],
+  "requiredEntries": [
+    "bin/git",
+    "libexec/git-core/git",
+    "libexec/git-core/git-add",
+    "libexec/git-core/git-commit",
+    "libexec/git-core/git-rev-parse",
+    "libexec/git-core/git-worktree",
+    "share/git-core/templates/description",
+    "etc/gitconfig"
+  ],
+  "excludedEntries": [
+    "libexec/git-core/git-lfs",
+    "libexec/git-core/git-credential-manager",
+    "libexec/git-core/git-credential-manager.deps.json",
+    "libexec/git-core/git-credential-manager.dll",
+    "libexec/git-core/git-credential-manager.runtimeconfig.json"
+  ]
+}

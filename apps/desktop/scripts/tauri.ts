@@ -1,14 +1,17 @@
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import {
   applicationBuildContextFromEnvironment,
   appendTauriConfiguration,
   buildContextEnvironment,
 } from '../../../tooling/build/src/application-build-context.ts';
+import { stageGitRuntimeForApplication } from '../../../tooling/build/src/stage-git-runtime.ts';
+import { installGitRuntime } from '../../../tooling/build/src/install-git-runtime.ts';
 import { debugFrontendEnvironment, debugFrontendOutput } from './frontend-output.ts';
 
 const productRoot = fileURLToPath(new URL('..', import.meta.url));
+const repositoryRoot = fileURLToPath(new URL('../../..', import.meta.url));
 const resolved = applicationBuildContextFromEnvironment();
 const args = appendTauriConfiguration(process.argv.slice(2), resolved.context);
 const separator = args.indexOf('--');
@@ -19,6 +22,12 @@ if (debugBuild) {
   args.splice(options.length, 0, '--config', JSON.stringify({ build: { frontendDist: `../${debugFrontendOutput}` } }));
 }
 if (debugBuild || debugDev) args.splice(1, 0, '--features', 'desktop-automation');
+if (['dev', 'build'].includes(args[0] ?? '')) {
+  const profile = debugBuild || debugDev ? 'debug' : 'release';
+  const targetRoot = resolve(repositoryRoot, process.env.CARGO_TARGET_DIR ?? 'target');
+  await stageGitRuntimeForApplication(repositoryRoot, productRoot);
+  installGitRuntime(join(productRoot, '.runtime', 'git'), join(targetRoot, profile, 'git'));
+}
 const result = spawnSync('pnpm', ['exec', 'tauri', ...args], {
   cwd: productRoot,
   stdio: 'inherit',

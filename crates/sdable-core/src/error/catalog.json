@@ -2499,6 +2499,16 @@
       "en-US": "History Action type conflicts with accepted facts."
     }
   },
+  "managedGitRuntime": {
+    "code": 90522,
+    "domain": "system",
+    "scenario": "managedGitRuntime",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "随应用交付的 Git 资源不可用。",
+      "en-US": "The Git runtime delivered with the application is unavailable."
+    }
+  },
   "managedTilt": {
     "code": 90514,
     "domain": "system",

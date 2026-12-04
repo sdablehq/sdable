@@ -71,6 +71,7 @@ mod resource_owner;
 pub use resource_owner::run_if_requested as run_resource_owner;
 mod i18n;
 mod managed_component_delivery;
+pub mod managed_git;
 mod managed_tilt;
 mod managed_tools;
 mod preview_browser;

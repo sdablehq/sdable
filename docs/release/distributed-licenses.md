@@ -24,8 +24,9 @@ Each product stages its own dependency notices using
 | `THIRD_PARTY_NOTICES.md` | Human-readable notices: license map, Paper Shaders, Agent brand marks, OpenAI brand assets, inventory notes |
 | `npm/@paper-design__shaders-react@0.0.81/` and `npm/@paper-design__shaders@0.0.81/` | Paper Shaders Apache-2.0 LICENSE and NOTICE texts |
 | `npm/`, `cargo/`, `swift/` | One directory per dependency, holding that package's original LICENSE/NOTICE texts |
+| `git/` | Upstream GPL-2.0 text for the bundled Git runtime and the license of the relocatable packaging build |
 | `third-party/` | Supplemental assets and vendor provenance declared by that product, such as App brand notices or Tauri Preview CUA notices |
-| `index.json` | Generated inventory: package, version, declared license, retained text paths, supplemental source URLs and any missing texts |
+| `index.json` | Generated inventory: package, version, declared license, retained text paths, supplemental source URLs and any missing texts; delivered runtimes that are not npm, Cargo or Swift packages appear as `binary` records such as `git` |
 
 ## How to read it
 

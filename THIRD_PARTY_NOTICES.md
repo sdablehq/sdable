@@ -159,7 +159,7 @@ the Apache-2.0 metadata on `sdable-openspec-runtime` covers Sdable's wrapper,
 not OpenSpec or its dependencies.
 
 This file records directly included source and known asset provenance. It is
-not a complete inventory of the npm, Cargo, Swift, Tilt, or browser runtime
+not a complete inventory of the npm, Cargo, Swift, Tilt, Git, or browser runtime
 dependencies. App and Preview Bundle release preparation must verify and
 include their required license texts and notices in the distributed artifacts.
 

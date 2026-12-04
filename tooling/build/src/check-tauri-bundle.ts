@@ -2,17 +2,23 @@ import { inspectNativeExecutable, inspectProductionArtifacts } from "./artifact-
 import { verifyApplicationStorage } from "./storage-distribution.ts";
 import { inspectManagedOpenSpecRuntime } from "./openspec-runtime.ts";
 import { inspectPackagedSdableGovernance } from "./openspec-governance.ts";
+import { inspectGitRuntime, readGitDistribution, verifyCodeSignature } from "./git-runtime.ts";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-export function checkTauriBundle(bundlePath: string) {
+const repositoryRoot = fileURLToPath(new URL("../../..", import.meta.url));
+
+export async function checkTauriBundle(bundlePath: string) {
 const resources = path.join(bundlePath, "Contents", "Resources");
 const requiredFiles = [
   "third-party-notices/index.json",
   "openspec/openspec-bundle.json",
   "openspec/package/package.json",
   "sdable-mcp-host.mjs", "sdable-acp-bridge.mjs",
+  "git/bin/git",
+  "git/libexec/git-core/git",
+  "git/share/git-core/templates/description",
 ];
 
 if (!fs.existsSync(path.join(bundlePath, "Contents", "MacOS", "sdable-desktop"))) {
@@ -28,6 +34,15 @@ for (const relativePath of requiredFiles) {
 
 inspectManagedOpenSpecRuntime(path.join(resources, "openspec"));
 inspectPackagedSdableGovernance(path.join(resources, "openspec/package/schemas"));
+
+const gitDistribution = readGitDistribution(repositoryRoot);
+await inspectGitRuntime(path.join(resources, gitDistribution.directory), {
+  distribution: gitDistribution,
+  verifySignatures: true,
+  verifyMaterialDigest: false,
+});
+inspectGitNotice(path.join(resources, "third-party-notices/index.json"), gitDistribution);
+verifyCodeSignature(bundlePath);
 
 for (const forbidden of ["acp", "codex-connector", "deepseek", "tilt"]) {
   if (fs.existsSync(path.join(resources, forbidden))) {
@@ -62,6 +77,22 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const issues = inspectProductionArtifacts("apps/desktop/dist");
   if (issues.length) throw new Error(issues.join("\n"));
   const bundle = path.resolve(process.argv[2] ?? path.join(process.env.CARGO_TARGET_DIR ?? "target", "release/bundle/macos/Sdable.app"));
-  checkTauriBundle(bundle);
+  await checkTauriBundle(bundle);
   console.log(`Tauri bundle OK: ${bundle}`);
+}
+
+function inspectGitNotice(indexPath: string, distribution: ReturnType<typeof readGitDistribution>) {
+  const index = JSON.parse(fs.readFileSync(indexPath, "utf8")) as {
+    packages?: Array<{ kind?: string; name?: string; version?: string; texts?: string[] }>;
+  };
+  const record = index.packages?.find(item => item.kind === "binary" && item.name === "git");
+  if (!record || record.version !== distribution.version || !record.texts?.length) {
+    throw new Error(`Third-party notices do not record the bundled Git ${distribution.version}`);
+  }
+  for (const text of distribution.licenseTexts) {
+    const relativePath = `git/${text.path}`;
+    if (!record.texts.includes(relativePath) || !fs.existsSync(path.join(path.dirname(indexPath), relativePath))) {
+      throw new Error(`Third-party notices are missing the Git license text ${relativePath}`);
+    }
+  }
 }

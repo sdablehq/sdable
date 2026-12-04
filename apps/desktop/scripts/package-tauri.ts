@@ -1,11 +1,18 @@
 import { spawnSync } from "node:child_process";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
-import { join } from "node:path";
+import { existsSync } from "node:fs";
+import { join, resolve } from "node:path";
 
 const productRoot = fileURLToPath(new URL("..", import.meta.url));
 const repositoryRoot = fileURLToPath(new URL("../../..", import.meta.url));
 import { timeBuildStep } from "../../../tooling/build/src/build-step-timing.ts";
+import {
+  finalizeApplicationBundle,
+  installerImages,
+  patchInstallerImage,
+  resolveProductName,
+} from "../../../tooling/build/src/finalize-app-bundle.ts";
 
 const [mode, ...options] = process.argv.slice(2);
 if (mode !== undefined && mode !== "app" && mode !== "dmg" && mode !== "app-debug") {
@@ -13,7 +20,6 @@ if (mode !== undefined && mode !== "app" && mode !== "dmg" && mode !== "app-debu
   process.exit(2);
 }
 const debug = mode === "app-debug";
-// DMG bundling cleans the intermediate .app; keep both so the bundle check can inspect it.
 const bundle = debug ? "app" : mode === "dmg" ? "app,dmg" : mode;
 
 const tauriEnv = { ...process.env };
@@ -53,4 +59,16 @@ for (const [label, args] of steps) {
   }));
   if (result.error) throw result.error;
   if (result.status !== 0) process.exit(result.status ?? 1);
+  if (label === "Tauri build") {
+    const productName = resolveProductName(repositoryRoot, productRoot, options);
+    const targetRoot = resolve(repositoryRoot, process.env.CARGO_TARGET_DIR ?? "target");
+    const profile = debug ? "debug" : "release";
+    const application = join(targetRoot, profile, "bundle", "macos", `${productName}.app`);
+    if (!existsSync(application)) throw new Error(`Tauri bundle is missing: ${application}`);
+    await timeBuildStep("managed Git", async () =>
+      finalizeApplicationBundle(application, join(productRoot, ".runtime", "git")));
+    for (const image of mode === "app" ? [] : installerImages(targetRoot, profile, productName)) {
+      await timeBuildStep("installer image", async () => patchInstallerImage(image, application, productName));
+    }
+  }
 }

@@ -4,5 +4,5 @@ import path from "node:path";
 const bundle = path.resolve(process.argv[2] ?? (process.env.SDABLE_TEST_FROZEN_SOURCE
   ? productMaterialFromEnvironment("desktop-app").paths["Sdable.app"]!
   : path.join(process.env.CARGO_TARGET_DIR ?? "target", "release/bundle/macos/Sdable.app")));
-checkTauriBundle(bundle);
+await checkTauriBundle(bundle);
 console.log(`Tauri bundle OK: ${bundle}`);
