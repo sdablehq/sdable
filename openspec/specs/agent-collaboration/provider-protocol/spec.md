@@ -129,7 +129,7 @@ Provider 能力 SHALL 从实际来源投影为 Session 执行资格。未声明�
 
 系统 SHALL 让每个 Agent Provider 使用当前认证身份、运行时版本和连接配置边界内最全面的官方读取接口，并将明确声明的模型、推理强度与速度分别映射到统一 catalog。任一维度未被结构化声明时，Host SHALL 保持上游模型标识原样且不推断该维度；该维度缺失 SHALL NOT 清除同一模型已明确声明的其他能力。Provider 返回的扁平 preset 或模型 slug MAY 作为不可分解的模型标识进入选择框，但 SHALL NOT 仅按名称后缀拆分为模型能力。
 
-Cursor 的会话目录 SHALL 使用当前 ACP 连接可执行的模型值与逐模型参数。Host SHALL 在目录发现与会话初始化时声明 Cursor 参数化选择能力，按原生配置项 ID、值和类型应用所选配置。
+Cursor Provider SHALL 在模型菜单按需读取官方模型列表，并在用户选定模型时通过参数化 ACP 会话取得该模型的原生参数。Settings 与 Composer 复用同一映射，保留原生值、类型与配置项身份。
 
 #### Scenario: Cursor 只将速度编码在模型标识中
 
@@ -149,8 +149,8 @@ Cursor 的会话目录 SHALL 使用当前 ACP 连接可执行的模型值与逐�
 
 #### Scenario: 首条消息前选择 Cursor 模型及其档位
 
-- **WHEN** 已认证的 Cursor 运行时返回参数化模型目录
-- **THEN** Host SHALL 按原始模型值发布目录，并为每个模型提供其声明且已接通的推理强度和速度；Composer 与意图设置 SHALL 展示同一目录中的名称和选项。
+- **WHEN** Human 在 Composer 或 Settings 中打开 Cursor 模型菜单，再选定一个模型
+- **THEN** Host SHALL 按上游列表展示模型；选定后展示该模型在 ACP 配置中声明且已接通的推理与速度选项，切换模型后更新档位。
 - **AND** 当运行时只提供扁平 ACP 选项时，Host SHALL 原样提供这些值及其已声明的维度。
 
 #### Scenario: Cursor 切换模型后确认依赖参数

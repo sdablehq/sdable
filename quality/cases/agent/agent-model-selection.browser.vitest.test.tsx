@@ -121,6 +121,48 @@ test("Cursor shows base model names with each model's reasoning and fast options
   ]);
 });
 
+test("on-demand Cursor loads the model list when the menu opens and reports the chosen model", async () => {
+  await mount(new URL(`${url}/?agent=cursor&onDemand=1`, "http://fixture.test").search);
+  const trigger = page.getByRole("button", { name: "Model", exact: true });
+  expect((window as any).modelEvents).toEqual({ opened: 0, chosen: [] });
+  await trigger.click();
+  expect((window as any).modelEvents.opened).toBe(1);
+  const modelRow = page
+    .getBySelector(".agent-model-selection__row")
+    .filter({ hasText: "Model" });
+  await modelRow.element().focus();
+  await (modelRow.element().focus(), userEvent.keyboard("{ArrowRight}"));
+  await page.getByRole("menuitem", { name: "Composer 2.5", exact: true }).click();
+  expect((window as any).modelEvents.chosen).toEqual(["composer-2.5"]);
+  await expect.element(trigger).toHaveTextContent("Composer 2.5");
+});
+
+test("on-demand Cursor tiers arriving after selection update the committed reasoning", async () => {
+  await mount(new URL(`${url}/?agent=cursor&onDemand=1&arrive=1`, "http://fixture.test").search);
+  const trigger = page.getByRole("button", { name: "Model", exact: true });
+  await expect
+    .poll(() => (window as any).selections.at(-1))
+    .toEqual({
+      model: "deepseek-v41-flash-1017",
+      reasoningEffort: "high",
+      serviceTier: null,
+    });
+  await expect
+    .element(trigger)
+    .toHaveTextContent("DeepSeek V4.1 Flash 1017 · high");
+});
+
+test("on-demand Cursor opens before the model list is available", async () => {
+  await mount(new URL(`${url}/?agent=cursor&onDemand=1&models=0`, "http://fixture.test").search);
+  const trigger = page.getByRole("button", { name: "Model", exact: true });
+  expect((trigger.element() as HTMLButtonElement).disabled).toBe(false);
+  await trigger.click();
+  expect((window as any).modelEvents.opened).toBe(1);
+  await expect
+    .element(page.getBySelector(".agent-model-selection__popover"))
+    .toBeVisible();
+});
+
 test("Cursor keeps a model's fast option independent of reasoning", async () => {
   await mount(new URL(`${url}/?agent=cursor`, "http://fixture.test").search);
   const trigger = page.getByRole("button", { name: "Model", exact: true });

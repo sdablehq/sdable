@@ -1,9 +1,9 @@
 import { render } from "vitest-browser-react/pure";
 import type {AgentModelSelectionValue} from "@desktop/components/agent/AgentModelSelection";
 import type {AgentModelOption} from "@desktop/types/session";
-import {useState} from "react";
+import {useEffect, useState} from "react";
 import {AgentModelSelection} from "@desktop/components/agent/AgentModelSelection";
-declare const window: Window & {selections: AgentModelSelectionValue[]};
+declare const window: Window & {selections: AgentModelSelectionValue[]; modelEvents: { opened: number; chosen: string[] }};
 export function mountFixture(container: HTMLElement, search: string) {
 
 const base: Omit<AgentModelOption,"id" | "name"> = {description:null,isDefault:false,inputModalities: ["text"], imageInput: { accepted: false, reason: null },supportedReasoningEfforts:["low","max"],defaultReasoningEffort:"low",supportedServiceTiers:["fast"],defaultServiceTier:null};
@@ -26,11 +26,25 @@ const models: AgentModelOption[] = agent === "opencode" ? [
         ...Array.from({length: Math.max(0, modelCount - 2)}, (_, index) => ({...base,id:`model-${index + 3}`,name:`Model ${index + 3}`})),
       ];
 window.selections = [];
+const onDemand = parameters.get("onDemand") === "1";
+const emptyModels = parameters.get("models") === "0";
+const arrive = parameters.get("arrive") === "1";
+window.modelEvents = { opened: 0, chosen: [] };
 function Harness() {
-        const [selection,setSelection] = useState<AgentModelSelectionValue>(agent === "cursor" ? {model:"grok-4.7",reasoningEffort:"high",serviceTier:"fast"} : {model:agent === "opencode" ? "alpha/shared" : "gpt-6",reasoningEffort:"low",serviceTier:null});
+        const [arrived,setArrived] = useState(!arrive);
+        const [selection,setSelection] = useState<AgentModelSelectionValue>(arrive ? {model:"deepseek-v41-flash-1017",reasoningEffort:null,serviceTier:null} : agent === "cursor" ? {model:"grok-4.7",reasoningEffort:"high",serviceTier:"fast"} : {model:agent === "opencode" ? "alpha/shared" : "gpt-6",reasoningEffort:"low",serviceTier:null});
+        useEffect(() => {
+          if (!arrive) return;
+          const timer = setTimeout(() => setArrived(true), 20);
+          return () => clearTimeout(timer);
+        }, []);
+        const pendingModels = models.map(model => ({...model,supportedReasoningEfforts:[],defaultReasoningEffort:null,supportedServiceTiers:[],defaultServiceTier:null}));
         return <><button>Outside</button><div style={{marginTop:300,marginLeft:300}}>
           <AgentModelSelection variant="composer"
-            models={models}
+            models={emptyModels && onDemand ? undefined : arrive && !arrived ? pendingModels : models}
+            onDemand={onDemand}
+            onOpen={() => { window.modelEvents.opened += 1; }}
+            onChooseModel={modelName => { window.modelEvents.chosen.push(modelName); }}
             {...selection} modelLabel="Model" reasoningEffortLabel="Reasoning" speedLabel="Speed"
             standardSpeedLabel="Standard" fastSpeedLabel="Fast"
             onChange={next => {window.selections.push(next);setSelection(next);}} />

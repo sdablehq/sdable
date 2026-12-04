@@ -99,6 +99,7 @@ impl AgentMetadataCache {
             Some(ModelDiscoveryState::Ready) if self.usable_entry(adapter).is_ok() => {
                 AgentInitializationState::Ready
             }
+            _ if super::uses_on_demand_model_discovery(adapter) => AgentInitializationState::Ready,
             _ => AgentInitializationState::Initializing,
         }
     }
@@ -228,6 +229,15 @@ impl AgentMetadataCache {
                             .unwrap_or_else(|| "Model discovery failed".into()),
                     )
                 })),
+            _ if super::uses_on_demand_model_discovery(adapter)
+                && self
+                    .model_discovery
+                    .get(adapter)
+                    .map(|discovery| &discovery.state)
+                    != Some(&ModelDiscoveryState::AuthenticationRequired) =>
+            {
+                Ok(entry)
+            }
             _ => Err(crate::agents::tool_rejection(format!(
                 "{adapter} model catalog is not ready"
             ))),
@@ -373,6 +383,30 @@ impl AgentMetadataCache {
                 discovery.diagnostic = if clean_auth { None } else { Some(error) };
             }
         }
+        true
+    }
+
+    pub fn record_model_parameters(
+        &mut self,
+        adapter: &str,
+        parameters: &AgentModelOption,
+    ) -> bool {
+        let Some(model) = self.entries.get_mut(adapter).and_then(|entry| {
+            entry
+                .models
+                .iter_mut()
+                .find(|model| model.id == parameters.id)
+        }) else {
+            return false;
+        };
+        model.description = parameters
+            .description
+            .clone()
+            .or_else(|| model.description.take());
+        model.default_reasoning_effort = parameters.default_reasoning_effort.clone();
+        model.supported_reasoning_efforts = parameters.supported_reasoning_efforts.clone();
+        model.default_service_tier = parameters.default_service_tier.clone();
+        model.supported_service_tiers = parameters.supported_service_tiers.clone();
         true
     }
 }

@@ -2,7 +2,7 @@ use super::*;
 use sdable_core::error::ErrorInput;
 
 impl AcpHost {
-    fn projection_digest(&self, session_id: &str) -> Option<String> {
+    pub(in crate::agent_runtime) fn projection_digest(&self, session_id: &str) -> Option<String> {
         let surface = super::mcp_registry::turn_surface(session_id)?;
         Some(
             surface.projection_digest(
@@ -51,7 +51,7 @@ impl AcpHost {
                 self.config.display_name
             )));
         }
-        let existing = self
+        let mut existing = self
             .sessions
             .lock()
             .map_err(|_| {
@@ -68,6 +68,20 @@ impl AcpHost {
                 .is_some_and(|id| id != record.provider_session_id)
         {
             return Err("Bound Provider Session identity changed before the next Turn".into());
+        }
+        if existing.is_some() {
+            self.claim_prepared_draft(session_id, request.permission_mode)?;
+            existing = self
+                .sessions
+                .lock()
+                .map_err(|_| {
+                    ErrorInput::message(format!(
+                        "{} Session lock poisoned",
+                        self.config.display_name
+                    ))
+                })?
+                .get(session_id)
+                .cloned();
         }
         let bridge_needed = !request.dynamic_tools.is_empty();
         if bridge_needed {
@@ -93,12 +107,15 @@ impl AcpHost {
         let mut published_record = None;
         let mut bound_existing_identity = false;
         let result = (|| {
-            if super::mcp_registry::turn_surface(session_id)
-                .is_some_and(|surface| surface.role_identity == capabilities::RoleIdentity::Delegated)
-            {
-                server.initialized_capabilities.require_delegation(&self.config.profile_executable)?;
+            if super::mcp_registry::turn_surface(session_id).is_some_and(|surface| {
+                surface.role_identity == capabilities::RoleIdentity::Delegated
+            }) {
+                server
+                    .initialized_capabilities
+                    .require_delegation(&self.config.profile_executable)?;
             }
-            if !request.images.is_empty() && !server.initialized_capabilities.protocol.prompt_image {
+            if !request.images.is_empty() && !server.initialized_capabilities.protocol.prompt_image
+            {
                 return Err(server.request_failure(
                     sdable_core::error::ErrorInput::message(format!(
                         "{} ACP runtime did not advertise supported image transport",
@@ -139,11 +156,17 @@ impl AcpHost {
             };
             let record = if let Some(record) = existing {
                 let projection_digest = self.projection_digest(session_id);
+                let prepared_draft = record.projection_digest.is_none();
+                let bridge_matches = if prepared_draft && record.mcp_bridged {
+                    true
+                } else {
+                    record.mcp_bridged == bridge_needed
+                };
                 let session_basis_changed = record.cwd != request.cwd
                     || record.permission_mode != request.permission_mode
                     || record.writable_roots != request.writable_roots
-                    || record.mcp_bridged != bridge_needed
-                    || record.projection_digest != projection_digest;
+                    || !bridge_matches
+                    || (!prepared_draft && record.projection_digest != projection_digest);
                 if session_basis_changed || !server_was_prepared {
                     let bridge = bridge_needed
                         .then(|| self.ensure_bridge(session_id))

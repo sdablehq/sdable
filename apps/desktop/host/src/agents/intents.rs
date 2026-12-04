@@ -326,6 +326,12 @@ pub fn validate_selection(
             "Agent runtime changed; reselect this configuration",
         ));
     }
+    let on_demand = super::uses_on_demand_model_discovery(&selection.agent);
+    // An on-demand catalog is not fetched at startup. A saved selection may therefore run
+    // before the list exists; the formal Provider Session reads and confirms it before Prompt.
+    if on_demand && entry.models.is_empty() {
+        return Ok(selection_values(selection));
+    }
     let model = entry
         .models
         .iter()
@@ -337,13 +343,16 @@ pub fn validate_selection(
             ))
         })?;
     match selection.reasoning_effort.as_ref() {
-        Some(value) if !model.supported_reasoning_efforts.contains(value) => {
+        Some(value)
+            if (!on_demand || !model.supported_reasoning_efforts.is_empty())
+                && !model.supported_reasoning_efforts.contains(value) =>
+        {
             return Err(super::tool_rejection(format!(
                 "model {} does not support reasoning effort {value}",
                 model.id
             )));
         }
-        None if !model.supported_reasoning_efforts.is_empty() => {
+        None if !on_demand && !model.supported_reasoning_efforts.is_empty() => {
             return Err(super::tool_rejection(format!(
                 "model {} requires an explicit reasoning effort",
                 model.id
@@ -352,6 +361,7 @@ pub fn validate_selection(
         _ => {}
     }
     if let Some(value) = selection.service_tier.as_ref()
+        && (!on_demand || !model.supported_service_tiers.is_empty())
         && !model.supported_service_tiers.contains(value)
     {
         return Err(super::tool_rejection(format!(
@@ -359,11 +369,15 @@ pub fn validate_selection(
             model.id
         )));
     }
-    Ok(AgentModelSelection {
+    Ok(selection_values(selection))
+}
+
+fn selection_values(selection: &IntentSelection) -> AgentModelSelection {
+    AgentModelSelection {
         model: selection.model.clone(),
         reasoning_effort: selection.reasoning_effort.clone(),
         service_tier: selection.service_tier.clone(),
-    })
+    }
 }
 
 #[cfg(test)]

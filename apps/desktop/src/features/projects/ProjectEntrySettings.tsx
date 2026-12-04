@@ -13,6 +13,7 @@ import { NodeRuntimePanel } from "../settings/NodeRuntimePanel";
 import { WorkspaceSettingsPanel } from "../settings/WorkspaceSettingsPanel";
 import { PreviewBundlesPanel } from "../settings/PreviewBundlesPanel";
 import { ProjectGovernanceSettingsPanel } from "./ProjectGovernanceSettingsPanel";
+import { ensureAgentModels, loadAgentIntentModelParameters } from "../../lib/desktop";
 
 export function ProjectEntrySettings({
   open,
@@ -63,7 +64,9 @@ export function ProjectEntrySettings({
       onUseCodexApp={() => void agentActions.selectCodexAppRuntime()}
       onPreferredAgentsChange={(adapters) => void agentActions.changePreferredAgents(adapters)} t={t}
     />
-    <AgentIntentsPanel state={model.application.intentState} metadata={agentMetadata} locale={locale} t={t} onRetryModels={(adapter) => void agentActions.retryAgentModels(adapter)} /></div>}
+    <AgentIntentsPanel state={model.application.intentState} metadata={agentMetadata} locale={locale} t={t} onRetryModels={(adapter) => void agentActions.retryAgentModels(adapter)}
+      onEnsureModels={(adapter) => ensureAgentModels(adapter).catch(() => {})}
+      onLoadModelParameters={(adapter, modelName) => void loadAgentIntentModelParameters(adapter, modelName).catch(() => {})} /></div>}
     {section === "workspace" && selectedProject && <WorkspaceSettingsPanel previewEnabled={previewEnabled} bundleRevision={settingsBundleRevision} key={selectedProject.id} projectId={selectedProject.id} targetRefs={targetRefOptions} serviceRevision={serviceAssistantRevision} onServiceChange={lifecycleActions.refreshPreviewRuntime} t={t} />}
     {previewEnabled && <div hidden={section !== "preview"}><PreviewBundlesPanel active={section === "preview"} t={t} nodeVersion={runtime?.node.version} onOpenRuntime={() => onSectionChange("runtime")} onBundlesChange={() => setSettingsBundleRevision(value => value + 1)} /></div>}
     {section === "runtime" && <div className="settings-pane settings-pane--runtime"><NodeRuntimePanel historical={model.application.runtimeHistorical} runtime={runtime} refreshing={runtimeRefreshing} busy={runtimeBusy} error={runtimeSettingsError} onRefresh={() => void projectActions.refreshNodeRuntime()} onSelect={(command) => void projectActions.changeNodeRuntime(command)} onChoose={() => void projectActions.pickNodeRuntime()} t={t} /></div>}

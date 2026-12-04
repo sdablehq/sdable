@@ -28,6 +28,7 @@ pub use integration::{
     AgentCredentialKind, AgentIntegrationDefinition, AgentRuntimeOptionDefinition,
     AgentSteeringIntegration, definition as integration_definition, integration_definitions,
     integration_definitions_for, set_authentication_selection, set_runtime_selection,
+    uses_on_demand_model_discovery,
 };
 pub use model_catalog::ModelDiscoveryBudget;
 #[cfg(test)]

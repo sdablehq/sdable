@@ -137,6 +137,9 @@ type AssistantThreadProps = {
   modelError?: string | null;
   initializationState?: import("../../types/session").AgentInitializationState | undefined;
   modelDiscovery?: import("../../types/session").AgentModelDiscovery | undefined;
+  modelOnDemand?: boolean | undefined;
+  onModelMenuOpen?: (() => void) | undefined;
+  onModelChoose?: ((model: string) => void) | undefined;
   retryModelsLabel?: string | undefined;
   onRetryModels?: () => void;
   model?: string;
@@ -175,7 +178,7 @@ type PendingComposerSubmission = ComposerSubmissionSnapshot & { id: string };
 
 
 
-export function AssistantThread({ events: storedEvents, executionFeedback, agentDisplayName, connecting = false, contextPreparation = null, internalRetry = null, governanceEvents = emptyGovernanceEvents, readOnly = false, delegatedParentSessionId, interactionActive, subagentTitles, threadFooter, renderEventCapabilities, insertions = emptyInsertions, historyContent, hideEmptyHistory = false, composerNotice, connectionRequired = false, configureAgentLabel, onConfigureAgent, hasEarlier = false, loadingEarlier = false, earlierError = null, onLoadEarlier, onLoadMessageParts, onCopyMessage, turnError = null, turn = null, turns = emptyTurns, emptyLabel, inputPlaceholder, sendLabel, planLabel, toolRunningLabel, toolCompleteLabel, stopLabel, presentationStateScope, composerIdentity, composerKey, isRunning = false, projectId, sessionId, submissionPending = false, onSend, onCancel, onEdit, editLabel, editCancelLabel, agents, agent, agentLabel, agentBound = false, onAgentChange, models, modelError, initializationState, modelDiscovery, retryModelsLabel, onRetryModels, model = "", modelLabel = "", modelWarning = null, modelSelectionEnabled = false, reasoningEffort = "", reasoningEffortLabel, serviceTier = null, speedLabel, standardSpeedLabel, fastSpeedLabel, permissionModes = emptyPermissionModes, permissionMode, permissionModeLabel, requestApprovalLabel, approveForMeLabel, fullAccessLabel, onPermissionModeChange, onComposerInput, attachmentLabel, removeAttachmentLabel, copyLabel, actionExecutions = emptyActionExecutions, locale, onActionExecutionNext, onInteractionResponseRecorded, renderTurnCapabilities, emptyChangeTitle }: AssistantThreadProps) {
+export function AssistantThread({ events: storedEvents, executionFeedback, agentDisplayName, connecting = false, contextPreparation = null, internalRetry = null, governanceEvents = emptyGovernanceEvents, readOnly = false, delegatedParentSessionId, interactionActive, subagentTitles, threadFooter, renderEventCapabilities, insertions = emptyInsertions, historyContent, hideEmptyHistory = false, composerNotice, connectionRequired = false, configureAgentLabel, onConfigureAgent, hasEarlier = false, loadingEarlier = false, earlierError = null, onLoadEarlier, onLoadMessageParts, onCopyMessage, turnError = null, turn = null, turns = emptyTurns, emptyLabel, inputPlaceholder, sendLabel, planLabel, toolRunningLabel, toolCompleteLabel, stopLabel, presentationStateScope, composerIdentity, composerKey, isRunning = false, projectId, sessionId, submissionPending = false, onSend, onCancel, onEdit, editLabel, editCancelLabel, agents, agent, agentLabel, agentBound = false, onAgentChange, models, modelError, initializationState, modelDiscovery, modelOnDemand, onModelMenuOpen, onModelChoose, retryModelsLabel, onRetryModels, model = "", modelLabel = "", modelWarning = null, modelSelectionEnabled = false, reasoningEffort = "", reasoningEffortLabel, serviceTier = null, speedLabel, standardSpeedLabel, fastSpeedLabel, permissionModes = emptyPermissionModes, permissionMode, permissionModeLabel, requestApprovalLabel, approveForMeLabel, fullAccessLabel, onPermissionModeChange, onComposerInput, attachmentLabel, removeAttachmentLabel, copyLabel, actionExecutions = emptyActionExecutions, locale, onActionExecutionNext, onInteractionResponseRecorded, renderTurnCapabilities, emptyChangeTitle }: AssistantThreadProps) {
 
   const queueTranscript = useQueueTranscript(projectId, sessionId, storedEvents, locale, composerKey, turns, turn);
   const events = queueTranscript.events;
@@ -231,10 +234,12 @@ export function AssistantThread({ events: storedEvents, executionFeedback, agent
     serviceTier: baseSelection.serviceTier,
   };
   const attachmentsEnabled = Boolean(models?.find((option) => option.id === activeInputSelection.model)?.imageInput.accepted);
-  const modelReady = inputSelection
-    ? resolveAgentModelSelection(models, inputSelection.model, inputSelection.reasoningEffort, inputSelection.serviceTier).modelReady
-    : baseSelection.modelReady;
-  const sendReady = modelReady && agentModelAdmission(initializationState, modelDiscovery) && !connectionRequired;
+  const selectedModelId = inputSelection?.model ?? model;
+  const modelReady = (modelOnDemand && Boolean(selectedModelId))
+    || (inputSelection
+      ? resolveAgentModelSelection(models, inputSelection.model, inputSelection.reasoningEffort, inputSelection.serviceTier).modelReady
+      : baseSelection.modelReady);
+  const sendReady = modelReady && agentModelAdmission(initializationState, modelDiscovery, modelOnDemand) && !connectionRequired;
   const editableEventId = !isRunning && onEdit ? editableInterruptedUserEventId(events) : null;
   const planInsertions = useMemo(() => {
     const projectAnchors = definitionReader?.projectAnchors;
@@ -781,6 +786,9 @@ export function AssistantThread({ events: storedEvents, executionFeedback, agent
           models={models}
           initializationState={initializationState}
           modelDiscovery={modelDiscovery}
+          modelOnDemand={modelOnDemand}
+          onModelMenuOpen={onModelMenuOpen}
+          onModelChoose={onModelChoose}
           configureAgentLabel={configureAgentLabel}
           onConfigureAgent={onConfigureAgent}
           connectionRequired={connectionRequired}

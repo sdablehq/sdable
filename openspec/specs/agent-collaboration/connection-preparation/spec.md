@@ -302,7 +302,7 @@ Host SHALL 让同一 Agent、同一有效运行输入的并发准备请求共享
 
 ### Requirement: 预会话能力发现不建立 Conversation Session
 
-系统 SHALL 在 Agent 只有通过 ACP Session 初始化才能返回完整模型能力时，使用独立于 Sdable SessionStore 的临时 discovery session。Discovery SHALL NOT 发送 Prompt、产生 Turn、进入 Chat Rail、写入 Provider 持久化 transcript 或成为 Conversation Session；Host SHALL 在读取结果后关闭 Provider discovery session，并只在当前 App 进程内按 Agent、认证身份与连接配置边界持有目录；每次启动 SHALL 重新发现，SHALL NOT 从磁盘恢复模型目录。首条 Human 消息仍 SHALL 是正式 Sdable Session 与 Provider Conversation Session 的创建入口，正式 Provider Session SHALL 再次校验所选模型能力。
+系统 SHALL 在当前进程按 Agent、认证身份和连接配置持有能力目录。需要 ACP 会话发现能力的 Agent 使用临时 discovery session，完成后关闭；Cursor 的 Composer 草稿可在选定模型时准备原生会话，并将其用于首发。首条 Human 消息接纳时才创建正式 Sdable Session 与 Turn。普通临时发现不发送 Prompt、不进入 Chat Rail、不写 Provider transcript。正式派发按当前会话配置确认选择。
 
 #### Scenario: Human 在首条消息前选择 Claude Code 模型
 
@@ -316,6 +316,19 @@ Host SHALL 让同一 Agent、同一有效运行输入的并发准备请求共享
 - **WHEN** 首条消息建立正式 Provider Session，且其 config options 不再包含 Draft 中选择的模型或能力值
 - **THEN** Host SHALL 在发送 Prompt 前拒绝该不再有效的选择并保留可重试 Draft
 - **AND** SHALL NOT 静默改用另一模型、推理强度或速度
+
+#### Scenario: Composer 草稿复用已准备的 Cursor 会话
+- **WHEN** Human 在 Composer 为草稿选定 Cursor 模型
+- **THEN** Host SHALL 为该草稿准备原生会话并读取所选模型档位；同一草稿改选 Cursor 模型时复用会话。首发接纳后，同一原生会话 SHALL 交给正式对话并用于发送。
+- **AND** 放弃草稿、切换 Agent 或关闭项目时，Host SHALL 收束该草稿尚持有的连接。
+
+#### Scenario: Settings 读取 Cursor 档位后释放资源
+- **WHEN** Human 在 Settings 的 Agent 意图中选定 Cursor 模型
+- **THEN** Host SHALL 在临时会话读取该模型的档位，读取结束即关闭并回收该连接。Settings 以返回的选项完成选择并保存偏好；其后该意图的真实发送使用正式会话确认和应用已保存的值。
+
+#### Scenario: 应用退出时收束 Cursor 档位选择所用连接
+- **WHEN** 在 Composer 或 Settings 档位加载中或加载完成后正常退出 App
+- **THEN** Host SHALL 从进程创建时起跟踪对应资源，包括尚待 session/new 响应的连接；退出时由当前持有方完成原生会话的协商关闭以及连接和进程回收，App 完成正常退出。
 
 ### Requirement: Agent 对话可用性由连接事实与协商结果决定
 
@@ -520,11 +533,11 @@ Host SHALL 依据实际连接和所需协商能力决定是否可路由 Turn。�
 
 ### Requirement: 模型目录由 Host 在应用运行期发现
 
-每次 App 进程启动时，Host SHALL 为已验证的 Conversational Agent 独立发现模型目录，仅在进程内保存。失败不能回退旧磁盘目录。按 Agent 和输入代次去重、失效并拒绝迟到观察；页面挂载不触发发现。
+每次 App 进程启动时，Host SHALL 为已验证且采用启动发现的 Conversational Agent 独立发现模型目录，仅在进程内保存。失败不能回退旧磁盘目录。按 Agent 和输入代次去重、失效并拒绝迟到观察；页面挂载不触发发现。Cursor 在用户选择 Cursor 并打开模型菜单时按需取得模型列表，选定具体模型后读取其档位；已有有效列表在进程内复用。按已保存的意图直接执行时由真实会话读取并确认所选配置。
 
 #### Scenario: 重启自动发现新增模型
 
-- **WHEN** App 进程启动且已有通过配置测试的 Agent
+- **WHEN** App 进程启动且已有通过配置测试且采用启动发现的 Agent
 - **THEN** 系统 SHALL 对通过配置测试的 Agent 后台读取上游当前可见模型；未验证者等测试通过再发现，不阻塞 App 外壳。
 
 #### Scenario: 目录失败在使用位置恢复
@@ -536,7 +549,7 @@ Host SHALL 依据实际连接和所需协商能力决定是否可路由 Turn。�
 
 - **WHEN** Runtime、认证选择或凭据变化，或重新执行配置测试
 - **THEN** Host SHALL 清空旧运行期目录并使进行中的旧发现结果失效
-- **AND** 新配置通过验证后 SHALL 自动发现新目录，旧请求迟到的成功或失败 SHALL 不覆盖新结果
+- **AND** 新配置通过验证后 SHALL 按该 Agent 的启动或按需触发方式取得新目录，旧请求迟到的成功或失败 SHALL 不覆盖新结果
 - **AND** 已保存路由模型与参数 SHALL 保留，执行时 SHALL 根据当前目录拒绝不再支持的选择，不得自动替换
 
 #### Scenario: 启动初始化具有可见阶段和失败终态
@@ -556,7 +569,7 @@ Host SHALL 依据实际连接和所需协商能力决定是否可路由 Turn。�
 #### Scenario: 重新初始化恢复当前 Agent
 
 - **WHEN** Human 在初始化失败的 Agent 使用位置执行重新初始化
-- **THEN** Host SHALL 通过启动发现使用的同一运行期能力进入新一轮初始化中并在完成后投影就绪或失败
+- **THEN** Host SHALL 通过该 Agent 原有的运行期目录入口进入新一轮初始化中并在完成后投影就绪或失败
 - **AND** 同 Agent 的在途请求 SHALL 去重，配置变更淘汰的旧成功或旧失败 SHALL NOT 覆盖当前事实
 - **AND** 重试 SHALL NOT 更改配置测试、已有连接、Session 绑定或重放业务执行，未验证配置 SHALL NOT 借此绕过配置测试
 

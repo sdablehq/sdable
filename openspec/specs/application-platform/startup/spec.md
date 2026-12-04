@@ -49,7 +49,7 @@ Host SHALL 由本次启动操作依实际结果推进 Bootstrapping、Preparing�
 #### Scenario: 启动已验证的会话 Agent
 
 - **WHEN** 应用开放业务，Conversational Agent 已通过配置测试且有可用执行入口
-- **THEN** Host SHALL 在本次启动委托既有连接 owner 尝试一次真实连接与模型发现。未验证配置不触发，不因栏目挂载重复连接，也不创建 Session、发送 Turn、登录、安装或预探测环境。失败保留实际诊断和显式重试入口。
+- **THEN** Host SHALL 在本次启动委托既有连接 owner 尝试一次真实连接；采用启动发现的 Agent 同时读取模型目录。Cursor 模型列表与档位由实际使用触发。未验证配置不触发，不因栏目挂载重复连接，也不创建 Session、发送 Turn、登录、安装或预探测环境。失败保留实际诊断和显式重试入口。
 
 ### Requirement: 启动操作对自身的资源与失败负责
 

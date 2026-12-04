@@ -446,6 +446,7 @@ export interface AgentIntegrationDefinition {
   }>;
   connectionProtocol: null | { kind: "acp"; delivery: "managed" | "native" };
   steering: "nativeBoundary" | "unverified";
+  modelDiscovery?: "startup" | "onDemand";
   refreshAfterLoginFailure?: boolean;
 }
 

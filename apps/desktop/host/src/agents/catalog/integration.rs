@@ -70,6 +70,14 @@ pub enum AgentSteeringIntegration {
     Unverified,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AgentModelDiscoveryMode {
+    #[default]
+    Startup,
+    OnDemand,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentIntegrationDefinition {
@@ -81,7 +89,19 @@ pub struct AgentIntegrationDefinition {
     pub connection_protocol: Option<AgentConnectionProtocolDefinition>,
     pub steering: AgentSteeringIntegration,
     #[serde(default)]
+    pub model_discovery: AgentModelDiscoveryMode,
+    #[serde(default)]
     pub refresh_after_login_failure: bool,
+}
+
+pub fn model_discovery_mode(adapter: &str) -> AgentModelDiscoveryMode {
+    definition(adapter)
+        .map(|definition| definition.model_discovery)
+        .unwrap_or_default()
+}
+
+pub fn uses_on_demand_model_discovery(adapter: &str) -> bool {
+    model_discovery_mode(adapter) == AgentModelDiscoveryMode::OnDemand
 }
 
 impl AgentIntegrationDefinition {
@@ -144,6 +164,7 @@ pub fn integration_definitions() -> Vec<AgentIntegrationDefinition> {
                 ),
             ],
             connection_protocol: acp(AgentConnectionProtocolDelivery::Managed),
+            model_discovery: AgentModelDiscoveryMode::Startup,
             refresh_after_login_failure: false,
             steering: AgentSteeringIntegration::NativeBoundary,
         },
@@ -170,6 +191,7 @@ pub fn integration_definitions() -> Vec<AgentIntegrationDefinition> {
                 ),
             ],
             connection_protocol: acp(AgentConnectionProtocolDelivery::Managed),
+            model_discovery: AgentModelDiscoveryMode::Startup,
             refresh_after_login_failure: false,
             steering: AgentSteeringIntegration::NativeBoundary,
         },
@@ -185,6 +207,7 @@ pub fn integration_definitions() -> Vec<AgentIntegrationDefinition> {
                 AgentAuthenticationInteraction::SecretEditor,
             )],
             connection_protocol: None,
+            model_discovery: AgentModelDiscoveryMode::Startup,
             refresh_after_login_failure: false,
             steering: AgentSteeringIntegration::Unverified,
         },
@@ -200,6 +223,7 @@ pub fn integration_definitions() -> Vec<AgentIntegrationDefinition> {
                 AgentAuthenticationInteraction::ProviderConfiguration,
             )],
             connection_protocol: acp(AgentConnectionProtocolDelivery::Native),
+            model_discovery: AgentModelDiscoveryMode::Startup,
             refresh_after_login_failure: false,
             steering: AgentSteeringIntegration::Unverified,
         },
@@ -215,6 +239,7 @@ pub fn integration_definitions() -> Vec<AgentIntegrationDefinition> {
                 AgentAuthenticationInteraction::ProviderConfiguration,
             )],
             connection_protocol: None,
+            model_discovery: AgentModelDiscoveryMode::Startup,
             refresh_after_login_failure: false,
             steering: AgentSteeringIntegration::Unverified,
         },
@@ -230,6 +255,7 @@ pub fn integration_definitions() -> Vec<AgentIntegrationDefinition> {
                 AgentAuthenticationInteraction::Login,
             )],
             connection_protocol: acp(AgentConnectionProtocolDelivery::Native),
+            model_discovery: AgentModelDiscoveryMode::OnDemand,
             refresh_after_login_failure: true,
             steering: AgentSteeringIntegration::Unverified,
         },
@@ -265,6 +291,7 @@ fn custom_integration_definition(agent: &CustomAgentDefinition) -> AgentIntegrat
             AgentAuthenticationInteraction::ProviderConfiguration,
         )],
         connection_protocol: acp(AgentConnectionProtocolDelivery::Native),
+        model_discovery: AgentModelDiscoveryMode::Startup,
         refresh_after_login_failure: false,
         steering: AgentSteeringIntegration::Unverified,
     }

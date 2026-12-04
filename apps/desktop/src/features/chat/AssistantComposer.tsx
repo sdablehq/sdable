@@ -33,6 +33,9 @@ type AssistantComposerProps = {
   retryModelsLabel?: string | undefined;
   onRetryModels?: (() => void) | undefined;
   models: AgentModelOption[] | undefined;
+  modelOnDemand?: boolean | undefined;
+  onModelMenuOpen?: (() => void) | undefined;
+  onModelChoose?: ((model: string) => void) | undefined;
   model: string;
   reasoningEffort: string;
   reasoningEffortLabel: string;
@@ -62,14 +65,15 @@ type AssistantComposerProps = {
   imageOrderRef?: MutableRefObject<string[]> | undefined;
 };
 
-export function AssistantComposer({ locked = false, inputLabel, inputPlaceholder, sendLabel, stopLabel, attachmentLabel, removeAttachmentLabel, attachmentsEnabled, agentLabel, agents, agent, agentBound, modelLabel, modelWarning, initializationState, modelDiscovery, modelLoadingLabel, modelFailureLabel, modelAuthenticationLabel, retryModelsLabel, onRetryModels, models, model, reasoningEffort, reasoningEffortLabel, serviceTier = null, speedLabel, standardSpeedLabel, fastSpeedLabel, permissionModes = [], permissionMode, permissionModeLabel, requestApprovalLabel, approveForMeLabel, fullAccessLabel, disabled, connectionRequired = false, configureAgentLabel, onConfigureAgent, sending, onStop, draftText, onDraftTextChange, onSubmit, onAgentChange, onSelectionChange, onPermissionModeChange, imageOrderRef }: AssistantComposerProps) {
+export function AssistantComposer({ locked = false, inputLabel, inputPlaceholder, sendLabel, stopLabel, attachmentLabel, removeAttachmentLabel, attachmentsEnabled, agentLabel, agents, agent, agentBound, modelLabel, modelWarning, initializationState, modelDiscovery, modelLoadingLabel, modelFailureLabel, modelAuthenticationLabel, retryModelsLabel, onRetryModels, models, modelOnDemand, onModelMenuOpen, onModelChoose, model, reasoningEffort, reasoningEffortLabel, serviceTier = null, speedLabel, standardSpeedLabel, fastSpeedLabel, permissionModes = [], permissionMode, permissionModeLabel, requestApprovalLabel, approveForMeLabel, fullAccessLabel, disabled, connectionRequired = false, configureAgentLabel, onConfigureAgent, sending, onStop, draftText, onDraftTextChange, onSubmit, onAgentChange, onSelectionChange, onPermissionModeChange, imageOrderRef }: AssistantComposerProps) {
   const aui = useAui();
   const attachments = useAuiState(state => state.composer.attachments);
   const canSend = useAuiState(state => state.composer.canSend);
   const hasAttachments = attachments.length > 0;
   const hasInput = draftText.trim().length > 0 || hasAttachments;
-  const modelReady = resolveAgentModelSelection(models, model, reasoningEffort, serviceTier).modelReady;
-  disabled = disabled || !modelReady || !agentModelAdmission(initializationState, modelDiscovery) || connectionRequired || permissionMode === null || !permissionModes.includes(permissionMode);
+  const modelReady = (modelOnDemand && Boolean(model)) || resolveAgentModelSelection(models, model, reasoningEffort, serviceTier).modelReady;
+  const selectionDisabled = disabled || (!modelOnDemand && !modelReady);
+  disabled = disabled || !modelReady || !agentModelAdmission(initializationState, modelDiscovery, modelOnDemand) || connectionRequired || permissionMode === null || !permissionModes.includes(permissionMode);
   const draftRef = useRef(draftText);
   draftRef.current = draftText;
   const caret = useRef<ComposerCaret>({ blockIndex: 0, localOffset: 0, touched: false });
@@ -162,7 +166,7 @@ export function AssistantComposer({ locked = false, inputLabel, inputPlaceholder
         {connectionRequired ? <ActionButton purpose="manage" type="button" className="assistant-composer__configure" onClick={onConfigureAgent} disabled={!onConfigureAgent}>{configureAgentLabel}</ActionButton> : <>
         {attachmentsEnabled && <ComposerPrimitive.AddAttachment className="assistant-composer__icon-button" aria-label={attachmentLabel} onClick={() => { pendingCaret.current = caretContentOffset(); }}><AttachIcon size={16} aria-hidden="true" /></ComposerPrimitive.AddAttachment>}
         <AgentPermissionSelection supportedModes={permissionModes} value={permissionMode} label={permissionModeLabel} requestApprovalLabel={requestApprovalLabel} approveForMeLabel={approveForMeLabel} fullAccessLabel={fullAccessLabel} onChange={onPermissionModeChange} />
-        <AgentModelSelection initializationState={initializationState} discovery={modelDiscovery} loadingLabel={modelLoadingLabel} failureLabel={modelFailureLabel} authenticationLabel={modelAuthenticationLabel} retryLabel={retryModelsLabel} onRetry={onRetryModels} variant="composer" models={models} model={model} reasoningEffort={reasoningEffort} serviceTier={serviceTier} modelLabel={modelLabel} warning={modelWarning} reasoningEffortLabel={reasoningEffortLabel} speedLabel={speedLabel} standardSpeedLabel={standardSpeedLabel} fastSpeedLabel={fastSpeedLabel} onChange={onSelectionChange} />
+        <AgentModelSelection initializationState={initializationState} discovery={modelDiscovery} loadingLabel={modelLoadingLabel} failureLabel={modelFailureLabel} authenticationLabel={modelAuthenticationLabel} retryLabel={retryModelsLabel} onRetry={onRetryModels} variant="composer" models={models} onDemand={modelOnDemand} onOpen={onModelMenuOpen} onChooseModel={onModelChoose} model={model} reasoningEffort={reasoningEffort} serviceTier={serviceTier} modelLabel={modelLabel} warning={modelWarning} reasoningEffortLabel={reasoningEffortLabel} speedLabel={speedLabel} standardSpeedLabel={standardSpeedLabel} fastSpeedLabel={fastSpeedLabel} disabled={selectionDisabled} onChange={onSelectionChange} />
         </>}
         {sending && !hasInput ? <button type="button" className="assistant-composer__send assistant-composer__stop" aria-label={stopLabel} onClick={onStop}><span aria-hidden="true" /></button>
           : <button type="submit" className="assistant-composer__send" disabled={disabled || !canSend} aria-label={sendLabel}><SendIcon size={16} aria-hidden="true" /></button>}

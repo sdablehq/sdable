@@ -46,6 +46,9 @@ type ComposerAreaProps = {
   models?: AgentModelOption[] | undefined;
   initializationState?: AgentInitializationState | undefined;
   modelDiscovery?: AgentModelDiscovery | undefined;
+  modelOnDemand?: boolean | undefined;
+  onModelMenuOpen?: (() => void) | undefined;
+  onModelChoose?: ((model: string) => void) | undefined;
   configureAgentLabel?: string | undefined;
   onConfigureAgent?: (() => void) | undefined;
   connectionRequired: boolean;
@@ -104,6 +107,7 @@ export function AssistantComposerArea(props: ComposerAreaProps) {
             attachmentsEnabled={props.attachmentsEnabled} imageOrderRef={props.imageOrderRef} agentLabel={props.agentLabel} agents={props.agents}
             agent={props.agent} agentBound={props.agentBound} modelLabel={props.modelLabel}
             modelWarning={props.modelWarning} models={props.models} model={props.activeInputSelection.model}
+            modelOnDemand={props.modelOnDemand} onModelMenuOpen={props.onModelMenuOpen} onModelChoose={props.onModelChoose}
             reasoningEffort={props.activeInputSelection.reasoningEffort ?? ""} reasoningEffortLabel={props.reasoningEffortLabel}
             serviceTier={props.activeInputSelection.serviceTier} speedLabel={props.speedLabel}
             standardSpeedLabel={props.standardSpeedLabel} fastSpeedLabel={props.fastSpeedLabel}

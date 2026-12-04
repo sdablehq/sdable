@@ -729,8 +729,27 @@ export async function getAttemptResourceMetrics(projectId: string, attemptId: st
   return invoke("get_attempt_resource_metrics", { projectId, attemptId });
 }
 
+export async function ensureAgentModels(adapter: string): Promise<void> {
+  return invoke<void>("ensure_agent_models", { adapter });
+}
+
 export async function refreshAgentModels(adapter: string): Promise<void> {
   return invoke<void>("refresh_agent_models", { adapter });
+}
+
+export async function loadAgentIntentModelParameters(adapter: string, model: string): Promise<void> {
+  return invoke<void>("load_agent_intent_model_parameters", { adapter, model });
+}
+
+export async function loadAgentDraftModelParameters(
+  projectId: string,
+  adapter: string,
+  draftId: string,
+  permission: AgentPermissionMode,
+  model: string,
+  options?: { changeId?: string; contextChangeIds?: string[] },
+): Promise<string> {
+  return invoke<string>("load_agent_draft_model_parameters", { projectId, adapter, draftId, permission, model, ...options });
 }
 
 export function reviseRunningDefinition(change: Change, operation: "edit" | "discard" | "approve", expectedRevision: number, description: string | null, commandId: string): Promise<Change> {

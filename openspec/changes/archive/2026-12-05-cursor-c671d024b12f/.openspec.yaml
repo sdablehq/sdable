@@ -1,0 +1,3 @@
+schema: sdable-schema-v1
+created: 2026-12-04
+goal: Cursor 模型与档位按需加载及连接回收

@@ -62,6 +62,69 @@ impl AcpServer {
         self.with_catalog_session(cwd, |_, _| Ok(()))
     }
 
+    pub(super) fn read_model_parameters(
+        &self,
+        cwd: &Path,
+        model: &str,
+        id: &str,
+        name: String,
+        description: Option<String>,
+        is_default: bool,
+    ) -> Result<agents::AgentModelOption, ErrorInput> {
+        let provider = provider_definition(self.provider);
+        let model_config_id = match provider.shared.model_selection {
+            ProviderModelSelection::SessionConfig(config_id) => config_id,
+            _ => {
+                return Err(ErrorInput::message(format!(
+                    "{} ACP provider does not expose session model selection",
+                    self.display_name
+                )));
+            }
+        };
+        self.with_catalog_session(cwd, |session_id, open_result| {
+            let mut current = open_result.clone();
+            if acp_config_option(&current, AcpSessionConfigCategory::Model, model_config_id)
+                .and_then(|option| option.get("currentValue"))
+                .and_then(Value::as_str)
+                != Some(model)
+            {
+                self.set_session_config_option(
+                    session_id,
+                    &mut current,
+                    AcpSessionConfigCategory::Model,
+                    model_config_id,
+                    json!(model),
+                )?;
+            }
+            let configuration = self.session_configuration(session_id)?;
+            Ok(self.model_option_from_session_configuration(
+                id,
+                name,
+                description,
+                is_default,
+                &configuration,
+            ))
+        })
+    }
+
+    pub(super) fn model_option_from_session_configuration(
+        &self,
+        id: &str,
+        name: String,
+        description: Option<String>,
+        is_default: bool,
+        configuration: &Value,
+    ) -> agents::AgentModelOption {
+        model_option_from_config(
+            &provider_definition(self.provider).shared,
+            id,
+            name,
+            description,
+            is_default,
+            configuration,
+        )
+    }
+
     fn with_catalog_session<T>(
         &self,
         cwd: &Path,
@@ -124,59 +187,8 @@ impl AcpServer {
                 )));
             }
         };
-        let model_config = acp_config_option(
-            open_result,
-            AcpSessionConfigCategory::Model,
-            model_config_id,
-        )
-        .ok_or_else(|| format!("{} ACP catalog omitted model options", self.display_name))
-        .map_err(sdable_core::error::ErrorInput::message)?;
-        if model_config.get("type").and_then(Value::as_str) != Some("select") {
-            return Err(sdable_core::error::ErrorInput::message(format!(
-                "{} ACP model config was not a select",
-                self.display_name
-            )));
-        }
-        let initial_model = model_config
-            .get("currentValue")
-            .and_then(Value::as_str)
-            .map(str::to_string);
-        let advertised = model_config
-            .get("options")
-            .and_then(Value::as_array)
-            .ok_or_else(|| format!("{} ACP model config was not a select", self.display_name))
-            .map_err(sdable_core::error::ErrorInput::message)?
-            .iter()
-            .flat_map(|option| {
-                option
-                    .get("options")
-                    .and_then(Value::as_array)
-                    .map(Vec::as_slice)
-                    .unwrap_or_else(|| std::slice::from_ref(option))
-            })
-            .filter_map(|option| {
-                let id = option.get("value")?.as_str()?.to_string();
-                Some((
-                    id.clone(),
-                    option
-                        .get("name")
-                        .and_then(Value::as_str)
-                        .unwrap_or(&id)
-                        .to_string(),
-                    option
-                        .get("description")
-                        .and_then(Value::as_str)
-                        .map(str::to_string),
-                ))
-            })
-            .collect::<Vec<_>>();
-        if advertised.is_empty() {
-            return Err(sdable_core::error::ErrorInput::message(format!(
-                "{} ACP catalog returned no models",
-                self.display_name
-            )));
-        }
-
+        let (initial_model, advertised) =
+            advertised_session_models(open_result, model_config_id, &self.display_name)?;
         let mut current = open_result.clone();
         let mut models = Vec::with_capacity(advertised.len());
         for (id, name, description) in advertised {
@@ -207,21 +219,14 @@ impl AcpServer {
 
     fn discover_cursor_models(
         &self,
-        session_id: &str,
+        _session_id: &str,
         open_result: &Value,
     ) -> Result<Vec<agents::AgentModelOption>, ErrorInput> {
+        let shared = &provider_definition(self.provider).shared;
+        let initial_model = cursor_initial_model(open_result);
         if let Ok(result) = self.request("cursor/list_available_models", json!({}))
             && let Some(entries) = result.get("models").and_then(Value::as_array)
         {
-            let initial_model = open_result
-                .pointer("/models/currentModelId")
-                .and_then(Value::as_str)
-                .or_else(|| {
-                    acp_config_option(open_result, AcpSessionConfigCategory::Model, "model")
-                        .and_then(|option| option.get("currentValue"))
-                        .and_then(Value::as_str)
-                });
-            let shared = &provider_definition(self.provider).shared;
             let models = entries
                 .iter()
                 .filter_map(|entry| {
@@ -231,16 +236,13 @@ impl AcpServer {
                         .and_then(Value::as_str)
                         .unwrap_or(id)
                         .to_string();
-                    let config = json!({
-                        "configOptions": entry.get("configOptions").cloned().unwrap_or_else(|| json!([])),
-                    });
                     Some(model_option_from_config(
                         shared,
                         id,
                         name,
                         None,
                         initial_model == Some(id),
-                        &config,
+                        &json!({}),
                     ))
                 })
                 .collect::<Vec<_>>();
@@ -248,11 +250,93 @@ impl AcpServer {
                 return Ok(models);
             }
         }
-        self.discover_models_from_session(session_id, open_result)
+        let (_, advertised) = advertised_session_models(open_result, "model", &self.display_name)?;
+        Ok(advertised
+            .into_iter()
+            .map(|(id, name, description)| {
+                model_option_from_config(
+                    shared,
+                    &id,
+                    name,
+                    description,
+                    initial_model == Some(id.as_str()),
+                    &json!({}),
+                )
+            })
+            .collect())
     }
 }
 
-fn model_option_from_config(
+fn cursor_initial_model(open_result: &Value) -> Option<&str> {
+    open_result
+        .pointer("/models/currentModelId")
+        .and_then(Value::as_str)
+        .or_else(|| {
+            acp_config_option(open_result, AcpSessionConfigCategory::Model, "model")
+                .and_then(|option| option.get("currentValue"))
+                .and_then(Value::as_str)
+        })
+}
+
+fn advertised_session_models(
+    open_result: &Value,
+    model_config_id: &str,
+    display_name: &str,
+) -> Result<(Option<String>, Vec<(String, String, Option<String>)>), ErrorInput> {
+    let model_config = acp_config_option(
+        open_result,
+        AcpSessionConfigCategory::Model,
+        model_config_id,
+    )
+    .ok_or_else(|| format!("{display_name} ACP catalog omitted model options"))
+    .map_err(ErrorInput::message)?;
+    if model_config.get("type").and_then(Value::as_str) != Some("select") {
+        return Err(ErrorInput::message(format!(
+            "{display_name} ACP model config was not a select"
+        )));
+    }
+    let initial_model = model_config
+        .get("currentValue")
+        .and_then(Value::as_str)
+        .map(str::to_string);
+    let advertised = model_config
+        .get("options")
+        .and_then(Value::as_array)
+        .ok_or_else(|| format!("{display_name} ACP model config was not a select"))
+        .map_err(ErrorInput::message)?
+        .iter()
+        .flat_map(|option| {
+            option
+                .get("options")
+                .and_then(Value::as_array)
+                .map(Vec::as_slice)
+                .unwrap_or_else(|| std::slice::from_ref(option))
+        })
+        .filter_map(|option| {
+            let id = option.get("value")?.as_str()?.to_string();
+            Some((
+                id.clone(),
+                option
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .unwrap_or(&id)
+                    .to_string(),
+                option
+                    .get("description")
+                    .and_then(Value::as_str)
+                    .map(str::to_string),
+            ))
+        })
+        .collect::<Vec<_>>();
+    if advertised.is_empty() {
+        return Err(ErrorInput::message(format!(
+            "{display_name} ACP catalog returned no models"
+        )));
+    }
+    Ok((initial_model, advertised))
+}
+
+pub(super) fn model_option_from_config(
     shared: &SharedProviderExtensions,
     id: &str,
     name: String,

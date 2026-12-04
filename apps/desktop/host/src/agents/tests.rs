@@ -380,7 +380,10 @@ fn pi_provider_probe_uses_structured_available_model_metadata() {
 #[cfg(unix)]
 #[test]
 fn pi_authentication_probe_asks_the_official_rpc_instead_of_reading_credentials() {
-    let temporary_root = tempfile::Builder::new().prefix("sdable-pi-probe-").tempdir().unwrap();
+    let temporary_root = tempfile::Builder::new()
+        .prefix("sdable-pi-probe-")
+        .tempdir()
+        .unwrap();
     let root = temporary_root.path().to_path_buf();
 
     let executable = root.join("fake-pi");
@@ -519,7 +522,10 @@ fn deepseek_uses_the_new_dsh_identity_without_claiming_an_acp_route() {
 
 #[test]
 fn deepseek_runtime_reports_its_version_through_the_declared_command() {
-    let temporary_root = tempfile::Builder::new().prefix("sdable-deepseek-package-").tempdir().unwrap();
+    let temporary_root = tempfile::Builder::new()
+        .prefix("sdable-deepseek-package-")
+        .tempdir()
+        .unwrap();
     let root = temporary_root.path().to_path_buf();
 
     let executable = root.join("dsh");
@@ -549,7 +555,10 @@ fn deepseek_runtime_reports_its_version_through_the_declared_command() {
 #[cfg(unix)]
 #[test]
 fn agent_probe_uses_the_selected_node_for_env_shebangs() {
-    let temporary_root = tempfile::Builder::new().prefix("sdable-agent-node-basis-").tempdir().unwrap();
+    let temporary_root = tempfile::Builder::new()
+        .prefix("sdable-agent-node-basis-")
+        .tempdir()
+        .unwrap();
     let root = temporary_root.path().to_path_buf();
 
     let node = root.join("node");
@@ -574,4 +583,12 @@ fn agent_probe_uses_the_selected_node_for_env_shebangs() {
         "selected-agent"
     );
     temporary_root.close().expect("temporary cleanup");
+}
+
+#[test]
+fn cursor_model_discovery_is_on_demand_while_other_agents_keep_startup_discovery() {
+    assert!(uses_on_demand_model_discovery("cursor"));
+    assert!(!uses_on_demand_model_discovery("claude"));
+    assert!(!uses_on_demand_model_discovery("opencode"));
+    assert!(!uses_on_demand_model_discovery("custom-agent"));
 }

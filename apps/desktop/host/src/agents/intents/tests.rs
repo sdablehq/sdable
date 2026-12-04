@@ -819,3 +819,110 @@ fn resolution_adopts_the_permission_of_the_choice_it_actually_selects() {
         Some(AgentPermissionMode::FullAccess)
     );
 }
+
+fn cursor_catalog(models: Vec<AgentModelOption>) -> AgentMetadataCache {
+    let mut catalog = AgentMetadataCache::default();
+    let choice = selection("cursor");
+    catalog.entries.insert(
+        "cursor".into(),
+        AgentMetadataEntry {
+            adapter: "cursor".into(),
+            runtime_fingerprint: choice.runtime_fingerprint,
+            probe: AgentProbe {
+                id: "cursor".into(),
+                name: "Cursor".into(),
+                runtime_contract: "acp".into(),
+                state: AgentProbeState::Ready,
+                executable_path: Some("/fixture/cursor".into()),
+                version: None,
+                account: None,
+                account_signed_in: true,
+                account_authentication_checked: true,
+                account_authentication_detail: None,
+                api_key_stored: false,
+                authenticated: true,
+                auth_method: None,
+                chat_capable: true,
+                custom_path: true,
+                detail: None,
+            },
+            models,
+            executable_path: "/fixture/cursor".into(),
+            version: "fixture".into(),
+            version_major: None,
+            validated_at_ms: 0,
+        },
+    );
+    catalog
+}
+
+fn cursor_model(reasoning: Vec<&str>, tiers: Vec<&str>) -> AgentModelOption {
+    AgentModelOption {
+        provider_id: None,
+        id: "deepseek-v41-flash-1017".into(),
+        name: "DeepSeek".into(),
+        description: None,
+        is_default: false,
+        input_modalities: vec!["text".into()],
+        image_input: Default::default(),
+        default_reasoning_effort: reasoning.first().map(|value| value.to_string()),
+        supported_reasoning_efforts: reasoning.into_iter().map(str::to_string).collect(),
+        default_service_tier: tiers.first().map(|value| value.to_string()),
+        supported_service_tiers: tiers.into_iter().map(str::to_string).collect(),
+    }
+}
+
+#[test]
+fn on_demand_selection_defers_missing_catalog_and_undeclared_dimensions_to_the_formal_session() {
+    let mut choice = selection("cursor");
+    choice.model = "deepseek-v41-flash-1017".into();
+    choice.reasoning_effort = Some("high".into());
+
+    let empty = cursor_catalog(Vec::new());
+    assert!(
+        validate_selection(&choice, &empty).is_ok(),
+        "an unloaded on-demand catalog must defer to the formal session"
+    );
+
+    let listed = cursor_catalog(vec![cursor_model(Vec::new(), Vec::new())]);
+    assert!(
+        validate_selection(&choice, &listed).is_ok(),
+        "undeclared on-demand dimensions must defer to the formal session"
+    );
+
+    let mut declared = cursor_catalog(vec![cursor_model(vec!["low", "high"], vec!["fast"])]);
+    assert!(
+        validate_selection(&choice, &declared).is_ok(),
+        "a declared and supported tier remains valid"
+    );
+    let mut unsupported = choice.clone();
+    unsupported.reasoning_effort = Some("max".into());
+    assert!(
+        validate_selection(&unsupported, &declared).is_err(),
+        "a declared but unsupported tier is rejected"
+    );
+    let mut unsupported_tier = choice.clone();
+    unsupported_tier.service_tier = Some("turbo".into());
+    assert!(
+        validate_selection(&unsupported_tier, &declared).is_err(),
+        "a declared but unsupported service tier is rejected"
+    );
+    let mut missing = choice.clone();
+    missing.reasoning_effort = None;
+    assert!(
+        validate_selection(&missing, &declared).is_ok(),
+        "a missing tier is confirmed by the formal Cursor session"
+    );
+
+    let mut retired = choice.clone();
+    retired.model = "retired-model".into();
+    assert!(
+        validate_selection(&retired, &declared).is_err(),
+        "a loaded catalog still rejects a model it no longer lists"
+    );
+    declared.entries.get_mut("cursor").unwrap().models.clear();
+    assert!(
+        validate_selection(&retired, &declared).is_ok(),
+        "an unloaded catalog defers any saved model to the formal session"
+    );
+}

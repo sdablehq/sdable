@@ -17,9 +17,9 @@ import "../../styles/agent-intents.scss";
 import { intents, blank, input, saveInput, fromProjection, editSelection, executableIntent, configurationSignature, type Row } from "./agentIntentDraft";
 const subagentPreferences = ["cost", "balanced", "capability"] as const;
 
-type Props = { state: ReturnType<typeof useAgentIntents>; metadata: AgentMetadataCache; locale: Locale; t: Translation; onRetryModels: (agent: string) => void };
+type Props = { state: ReturnType<typeof useAgentIntents>; metadata: AgentMetadataCache; locale: Locale; t: Translation; onRetryModels: (agent: string) => void; onEnsureModels?: (agent: string) => Promise<void> | void; onLoadModelParameters?: (agent: string, model: string) => void };
 
-export function AgentIntentsPanel({ state, metadata, locale, t, onRetryModels }: Props) {
+export function AgentIntentsPanel({ state, metadata, locale, t, onRetryModels, onEnsureModels, onLoadModelParameters }: Props) {
   const copy = agentIntentCopy[locale];
   const [draft, setDraft] = useState<ReturnType<typeof fromProjection> | null>(null);
   const [revision, setRevision] = useState<string | null>(null);
@@ -70,10 +70,11 @@ export function AgentIntentsPanel({ state, metadata, locale, t, onRetryModels }:
   };
   const rowControl = (row: Row, update: (row: Row) => void, executable: boolean, status?: IntentSelectionStatus) => {
     const discovery = row.agent ? metadata.modelDiscovery?.[row.agent] : undefined;
+    const onDemand = Boolean(row.agent && metadata.definitions.some(definition => definition.adapter === row.agent && definition.modelDiscovery === "onDemand"));
     const permissionModes = executable ? permissionModesFor(row) : [];
     return <div className="intent-selection">
     <AgentSelection agents={selectableAgents(metadata)} agent={row.agent} label={copy.selectAgent} allowEmpty disabled={state.saving} onChange={agent => update(editSelection({ ...blank(), key: row.key }, { agent }, metadata.entries[agent]?.runtimeFingerprint))} />
-    {row.agent && <AgentModelSelection variant="composer" preserveEmpty models={metadata.entries[row.agent]?.models ?? []} discovery={discovery ? { ...discovery, diagnostic: metadata.modelDiscoveryDiagnostics?.[row.agent] ?? null } : undefined} model={row.model} reasoningEffort={row.reasoningEffort} serviceTier={row.serviceTier} modelLabel={t.agentModel} reasoningEffortLabel={t.agentReasoningEffort} speedLabel={t.agentSpeed} standardSpeedLabel={t.agentStandardSpeed} fastSpeedLabel={t.agentFastSpeed} loadingLabel={t.agentCatalogLoading} failureLabel={t.agentCatalogFailed} retryLabel={t.retry} onRetry={() => onRetryModels(row.agent)} disabled={state.saving} onChange={value => update(editSelection(row, value, metadata.entries[row.agent]?.runtimeFingerprint))} />}
+    {row.agent && <AgentModelSelection variant="composer" preserveEmpty models={metadata.entries[row.agent]?.models ?? []} discovery={discovery ? { ...discovery, diagnostic: metadata.modelDiscoveryDiagnostics?.[row.agent] ?? null } : undefined} model={row.model} reasoningEffort={row.reasoningEffort} serviceTier={row.serviceTier} modelLabel={t.agentModel} reasoningEffortLabel={t.agentReasoningEffort} speedLabel={t.agentSpeed} standardSpeedLabel={t.agentStandardSpeed} fastSpeedLabel={t.agentFastSpeed} loadingLabel={t.agentCatalogLoading} failureLabel={t.agentCatalogFailed} retryLabel={t.retry} onRetry={() => onRetryModels(row.agent)} onDemand={onDemand} onOpen={() => { const agent = row.agent!; const pending = onEnsureModels?.(agent); if (row.model) { const load = () => onLoadModelParameters?.(agent, row.model!); if (pending) void pending.then(load); else load(); } }} onChooseModel={model => onLoadModelParameters?.(row.agent!, model)} disabled={state.saving} onChange={value => update(editSelection(row, value, metadata.entries[row.agent]?.runtimeFingerprint))} />}
     {executable && row.agent && (permissionModes.length > 0
       ? <AgentPermissionSelection value={row.managedExecutionPermission} supportedModes={permissionModes} label={t.agentPermissionMode} requestApprovalLabel={t.agentPermissionRequestApproval} approveForMeLabel={t.agentPermissionApproveForMe} fullAccessLabel={t.agentPermissionFullAccess} disabled={state.saving} onChange={value => update(editSelection(row, { managedExecutionPermission: value }, row.runtimeFingerprint))} />
       : <p role="status">{copy.managedExecutionPermissionUnavailable}</p>)}

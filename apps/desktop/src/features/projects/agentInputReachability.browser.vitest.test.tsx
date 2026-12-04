@@ -47,19 +47,25 @@ function catalog(connection: "disconnected" | "failed"): AgentMetadataCache {
       agentConnectionLayersFixture({ adapter: "claude", nextAction: "connect", connection: { state: connection, detail: null, version: null }, capability: { state: "ready", detail: null, version: null } })],
   };
 }
-async function harness(metadata: AgentMetadataCache) {
+async function harness(metadata: AgentMetadataCache, draftOverride?: import("./useAgentSessionRuntime").ChatDraft) {
   const workspace = createWorkspaceStore();
   const project = createProjectStore("project");
-  workspace.selectChat("project", { kind: "draft", draft: { instanceId: "draft", sessionSpace: "changes", subject: null, trigger: "changesNewSession", adapter: "codex", model: "a" } });
+  workspace.selectChat("project", { kind: "draft", draft: draftOverride ?? { instanceId: "draft", sessionSpace: "changes", subject: null, trigger: "changesNewSession", adapter: "codex", model: "a" } });
   const setChatSurface = Object.assign((value: Parameters<typeof workspace.selectChat>[1]) => workspace.selectChat("project", value), { current: () => workspace.read("project").chatSurface });
   const pending = () => { const surface = setChatSurface.current(); assert.equal(surface.kind, "draft"); return surface.kind === "draft" ? surface.draft : assert.fail(); };
   localStorage.setItem("sdable.locale", "zh-CN");
   applicationStore.setState(data => ({ agentCatalog: metadata, agentFeedback: { ...data.agentFeedback, operations: {}, connectorChecks: {} } }));
-  const retries: string[] = [], sends: string[] = [], settings: string[] = [];
+  const retries: string[] = [], sends: string[] = [], settings: string[] = [], draftTransports: Record<string, unknown>[] = [];
   mockIPC((command, args) => {
     if (command === "refresh_agent_models") { retries.push(String((args as Record<string, unknown>).adapter)); return null; }
     if (command === "get_agent_catalog") return metadata;
-    if (command === "prepare_changes_draft_transport") return null;
+    if (command === "prepare_changes_draft_transport") {
+      const request = (args as Record<string, unknown>);
+      draftTransports.push(request);
+      return request.enabled === true ? "session:prepared-draft" : null;
+    }
+    if (["ensure_agent_models", "load_agent_intent_model_parameters"].includes(command)) { sends.push(command); return null; }
+    if (command === "load_agent_draft_model_parameters") { sends.push(command); return "session:prepared-draft"; }
     sends.push(command);
     throw new Error(`Unexpected ${command}`);
   });
@@ -97,7 +103,7 @@ async function harness(metadata: AgentMetadataCache) {
       sending: false }), { container: inputContainer });
     return inputContainer;
   }
-  return { agentActions, pending, runtime, thread, composer, sessionActions, retries, sends, settings, workspace };
+  return { agentActions, pending, runtime, thread, composer, sessionActions, retries, sends, settings, draftTransports, workspace };
 }
 
 for (const connection of ["disconnected", "failed"] as const) {
@@ -149,4 +155,49 @@ test("未验证或缺少会话能力的B不会出现在新选择，也不能经�
   }
   assert.deepEqual(h.retries, []);
   assert.deepEqual(h.sends, []);
+});
+
+function cursorOnDemandCatalog(): AgentMetadataCache {
+  const probe = agentProbeFixture({ id: "cursor", name: "Cursor" });
+  const codex = agentProbeFixture({ id: "codex", name: "Codex" });
+  return { configurationRevision: "cursor-config",
+    definitions: [agentDefinitionFixture({ adapter: "cursor", name: "Cursor", mode: "conversational", modelDiscovery: "onDemand" }),
+      agentDefinitionFixture({ adapter: "codex", name: "Codex", mode: "conversational" })],
+    entries: { cursor: agentMetadataEntryFixture({ adapter: "cursor", probe, models: [agentModelFixture({ id: "deepseek-v41-flash-1017", name: "DeepSeek" })] }),
+      codex: agentMetadataEntryFixture({ adapter: "codex", probe: codex, models: [agentModelFixture({ id: "codex-model", name: "Codex model" })] }) },
+    initializationStates: { cursor: "ready", codex: "ready" }, conversationAvailable: { cursor: true, codex: true },
+    permissionModes: { cursor: ["requestApproval", "approveForMe"], codex: ["requestApproval"] },
+    modelDiscovery: { cursor: { state: "pending", detail: null }, codex: { state: "ready", detail: null } },
+    connectionLayers: [agentConnectionLayersFixture({ adapter: "cursor", nextAction: "none" }), agentConnectionLayersFixture({ adapter: "codex", nextAction: "none" })] };
+}
+
+test("非保留草稿选 Cursor 模型时读取临时档位，不准备 Changes 草稿会话", async () => {
+  const metadata = cursorOnDemandCatalog();
+  const h = await harness(metadata, { instanceId: "specs-draft", sessionSpace: "specs", subject: null, trigger: "specsNewSession", adapter: "cursor", model: "deepseek-v41-flash-1017" });
+  const props = await h.thread();
+  props.onModelChoose!("deepseek-v41-flash-1017");
+  await vi.waitFor(() => assert.ok(h.sends.includes("load_agent_intent_model_parameters")));
+  assert.ok(!h.sends.includes("load_agent_draft_model_parameters"));
+});
+
+test("changeNewSession 草稿选 Cursor 模型时准备草稿会话，放弃草稿时释放同一 reservation", async () => {
+  const metadata = cursorOnDemandCatalog();
+  const h = await harness(metadata, { instanceId: "change-draft", sessionSpace: "changes", subject: { kind: "change", changeId: "change-1" }, trigger: "changeNewSession", adapter: "cursor", model: "deepseek-v41-flash-1017" });
+  const props = await h.thread();
+  props.onModelChoose!("deepseek-v41-flash-1017");
+  await vi.waitFor(() => assert.ok(h.sends.includes("load_agent_draft_model_parameters")));
+  assert.ok(!h.sends.includes("load_agent_intent_model_parameters"));
+  h.agentActions.changePendingSessionAgent("codex");
+  assert.equal(h.pending().adapter, "codex");
+  await h.thread();
+  await vi.waitFor(() => assert.ok(h.draftTransports.some(call => call.enabled === false && call.reservation === "session:prepared-draft")), { timeout: 3000 });
+});
+
+test("changesNewSession 草稿选 Cursor 模型时准备可被首发接管的草稿会话", async () => {
+  const metadata = cursorOnDemandCatalog();
+  const h = await harness(metadata, { instanceId: "general-draft", sessionSpace: "changes", subject: null, trigger: "changesNewSession", adapter: "cursor", model: "deepseek-v41-flash-1017" });
+  const props = await h.thread();
+  props.onModelChoose!("deepseek-v41-flash-1017");
+  await vi.waitFor(() => assert.ok(h.sends.includes("load_agent_draft_model_parameters")));
+  assert.ok(!h.sends.includes("load_agent_intent_model_parameters"));
 });

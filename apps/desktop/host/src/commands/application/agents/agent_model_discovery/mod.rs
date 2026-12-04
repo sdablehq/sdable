@@ -4,6 +4,14 @@ use crate::control_plane::task_supervisor::{TaskLifetime, report, report_compone
 use sdable_core::error::{ErrorInput, ErrorScope, ScopedError};
 use std::sync::atomic::Ordering;
 
+mod parameters;
+pub use parameters::{
+    __cmd__load_agent_draft_model_parameters, __cmd__load_agent_intent_model_parameters,
+    __tauri_command_name_load_agent_draft_model_parameters,
+    __tauri_command_name_load_agent_intent_model_parameters, load_agent_draft_model_parameters,
+    load_agent_intent_model_parameters,
+};
+
 pub(super) const CHANGED: &str = "sdable-agent-catalog-changed";
 const SCOPE: ErrorScope = ErrorScope::named("refresh_agent_models");
 type DiscoveryReply = tokio::sync::oneshot::Receiver<Result<(), ScopedError>>;
@@ -70,6 +78,13 @@ fn configured_adapters(app: &tauri::AppHandle) -> Vec<String> {
     }
 }
 
+fn startup_adapters(app: &tauri::AppHandle) -> Vec<String> {
+    configured_adapters(app)
+        .into_iter()
+        .filter(|adapter| !agents::uses_on_demand_model_discovery(adapter))
+        .collect()
+}
+
 pub(super) fn resume_pending(app: &tauri::AppHandle) {
     if !app
         .state::<RegistryState>()
@@ -78,7 +93,7 @@ pub(super) fn resume_pending(app: &tauri::AppHandle) {
     {
         return;
     }
-    for adapter in configured_adapters(app) {
+    for adapter in startup_adapters(app) {
         ensure_discovery(app.clone(), adapter);
     }
 }
@@ -104,7 +119,7 @@ pub fn start_workspace_agent_discovery(
         })?;
         if first_entry {
             let mut launch_error = Ok(());
-            for adapter in configured_adapters(&app) {
+            for adapter in startup_adapters(&app) {
                 let result = launch_discovery(&app, adapter, DiscoveryRequest::Ensure);
                 launch_error = launch_error.and(result.map(|_| ()));
             }
@@ -151,6 +166,9 @@ pub(crate) fn start_connections(app: tauri::AppHandle) {
 }
 
 pub(super) fn ensure_discovery(app: tauri::AppHandle, adapter: String) {
+    if agents::uses_on_demand_model_discovery(&adapter) {
+        return;
+    }
     if app
         .state::<RegistryState>()
         .workspace_agent_discovery_started
@@ -166,6 +184,22 @@ fn report_launch(app: &tauri::AppHandle, adapter: String, request: DiscoveryRequ
             report(app, crate::response::transport_error(SCOPE, error));
         }
     }
+}
+
+#[tauri::command(root = "crate")]
+pub async fn ensure_agent_models(
+    app: tauri::AppHandle,
+    _state: State<'_, RegistryState>,
+    adapter: String,
+) -> Result<(), crate::response::CommandError> {
+    crate::command_error_scope!("ensure_agent_models", ErrorInput, async {
+        if let Some(reply) = launch_discovery(&app, adapter, DiscoveryRequest::Ensure)? {
+            reply
+                .await
+                .map_err(|_| SCOPE.message("Model discovery settlement reply was unavailable"))??;
+        }
+        Ok::<(), ErrorInput>(())
+    })
 }
 
 #[tauri::command(root = "crate")]
@@ -188,6 +222,9 @@ pub(super) async fn confirm_missing_version(
     app: &tauri::AppHandle,
     adapter: &str,
 ) -> Result<(), ErrorInput> {
+    if agents::uses_on_demand_model_discovery(adapter) {
+        return Ok(());
+    }
     let state = app.state::<RegistryState>();
     if state
         .agent_configuration
