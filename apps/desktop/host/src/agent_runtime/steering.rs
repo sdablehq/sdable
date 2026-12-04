@@ -92,13 +92,16 @@ impl SteeringConnection {
         image_offsets: &[usize],
     ) -> Result<SteeringResult, ErrorInput> {
         if content.requires_supplement()
-            && !self
-                .server
-                .supports_capability(ConnectionCapability::TurnSupplement)?
+            && !matches!(
+                super::providers::provider_definition(self.server.provider)
+                    .local
+                    .supplement_delivery(),
+                super::providers::SupplementDelivery::Meta
+            )
         {
             return Ok(SteeringResult::UnsupportedContent);
         }
-        let prompt = content.content_blocks(images, image_offsets)?;
+        let prompt = content.content_blocks(self.server.provider, images, image_offsets)?;
         let mut meta = json!({"steering": {"idleBehavior":"promptRequired"}});
         if let Some(supplement) = content.supplement_meta() {
             for (key, value) in supplement.as_object().into_iter().flatten() {

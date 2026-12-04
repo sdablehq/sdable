@@ -25,7 +25,6 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 const send = value => process.stdout.write(JSON.stringify(value) + '\n');
 const claimKey = 'sdable.com/input-claim';
-const supplementKey = 'sdable.com/turn-supplement';
 let selectedModel = 'model';
 let selectedMode = 'read-only';
 const options = () => [
@@ -35,7 +34,7 @@ const options = () => [
 createInterface({input:process.stdin}).on('line', line => {
   const request = JSON.parse(line);
   if (request.method === 'initialize') {
-    send({jsonrpc:'2.0',id:request.id,result:{protocolVersion:1,agentInfo:{name:'@agentclientprotocol/codex-acp',version:'test'},_meta:{[supplementKey]:{version:1,supported:true}},agentCapabilities:{_meta:{'sdable.com/native-facts':{version:1},'sdable.com/history-read':{version:1,pagination:{version:1,method:'_sdable/read-history'},exactTurn:{version:1}}}}}});
+    send({jsonrpc:'2.0',id:request.id,result:{protocolVersion:1,agentInfo:{name:'@agentclientprotocol/codex-acp',version:'test'},agentCapabilities:{_meta:{'sdable.com/native-facts':{version:1},'sdable.com/history-read':{version:1,pagination:{version:1,method:'_sdable/read-history'},exactTurn:{version:1}}}}}});
   } else if (request.method === 'session/new') {
     send({jsonrpc:'2.0',id:request.id,result:{sessionId:'provider-peer',configOptions:options()}});
   } else if (request.method === 'session/set_config_option') {

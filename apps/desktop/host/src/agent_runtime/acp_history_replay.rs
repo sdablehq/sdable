@@ -113,6 +113,13 @@ pub(super) fn replay_content_text(value: &Value) -> String {
     acp_content_text(value)
 }
 
+fn assistant_only(value: &Value) -> bool {
+    value
+        .pointer("/annotations/audience")
+        .and_then(Value::as_array)
+        .is_some_and(|audience| audience.len() == 1 && audience[0].as_str() == Some("assistant"))
+}
+
 impl ReplayMessages {
     pub(super) fn new(
         connection_capabilities: Arc<Mutex<connection_capabilities::ConnectionCapabilities>>,
@@ -332,8 +339,10 @@ impl ReplayMessages {
                 self.input_match = Some(matched);
             }
             self.user_message_id = id;
-            self.user_content
-                .push(update.get("content").cloned().unwrap_or(Value::Null));
+            let content = update.get("content").cloned().unwrap_or(Value::Null);
+            if !assistant_only(&content) {
+                self.user_content.push(content);
+            }
             if let Some(facts) = source {
                 super::native_facts::apply_facts(
                     &mut self.assistant,

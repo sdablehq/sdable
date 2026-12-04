@@ -126,6 +126,10 @@ Host SHALL 展示原 Provider 返回的内容，凭确切的原生提交关联�
 - **WHEN** 显示历史时当前语言、上下文或旧文本序列化形式不同
 - **THEN** Host SHALL 展示实际返回内容，既有 Core 提交指纹保持有效。
 
+#### Scenario: 回放 Cursor 附加块与用户同名标签
+- **WHEN** Cursor 返回拆块或合并的用户消息，用户正文也可含 `<sdable>` 字样
+- **THEN** Cursor Provider SHALL 根据对应提交及正文边界，仅移除 Sdable 自己发送的附加块和块间分隔，保留用户原文、换行和附件。界面只消费还原后的可见消息。
+
 ### Requirement: Unverifiable historical input is not silently reinterpreted
 新旧历史 SHALL 使用同一读取器，保留 Provider 返回的用户文本。旧内部 prompt 可见，回放不修改原件。
 

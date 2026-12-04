@@ -63,6 +63,9 @@ impl ProviderPermissionMapping for CodexProvider {
 }
 
 impl ProviderLocalHooks for CodexProvider {
+    fn supplement_delivery(&self) -> SupplementDelivery {
+        SupplementDelivery::Meta
+    }
     fn target_connector_version(&self) -> Option<String> {
         let catalog: Value = serde_json::from_str(include_str!(
             "../../../../../../connectors/catalog/catalog.json"

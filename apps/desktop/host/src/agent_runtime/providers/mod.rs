@@ -23,12 +23,20 @@ use super::connection_capabilities::{ConnectionCapabilities, ConnectionCapabilit
 use serde_json::Value;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum AcpProviderId {
+pub(crate) enum AcpProviderId {
     Codex,
     Claude,
     Cursor,
     OpenCode,
     Custom,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum SupplementDelivery {
+    Meta,
+    AssistantBlock,
+    SdableFrame,
+    Unsupported,
 }
 
 pub(super) trait AcpProviderDefinition: Sync {
@@ -45,6 +53,9 @@ pub(super) trait AcpProviderDefinition: Sync {
 }
 
 pub(super) trait ProviderLocalHooks: Sync + model_discovery::ProviderModelDiscovery {
+    fn supplement_delivery(&self) -> SupplementDelivery {
+        SupplementDelivery::Unsupported
+    }
     fn native_facts(
         &self,
         _update: &Value,
@@ -66,6 +77,15 @@ pub(super) trait ProviderLocalHooks: Sync + model_discovery::ProviderModelDiscov
         image_offsets: &[usize],
     ) -> (String, Vec<String>, Vec<usize>) {
         (text, images, image_offsets.to_vec())
+    }
+    fn replayed_user_frame(
+        &self,
+        _blocks: &[Value],
+        _content: String,
+        _images: Vec<String>,
+        _image_offsets: &[usize],
+    ) -> Option<super::sdable_frame::ReplayedUserFrame> {
+        None
     }
     fn tool_metadata<'a>(&self, update: &'a Value) -> (Option<&'a Value>, Option<&'a Value>) {
         (update.get("name"), None)

@@ -107,6 +107,28 @@ fn returned_frame_looking_text_stays_literal() {
 }
 
 #[test]
+fn assistant_only_content_does_not_enter_the_user_message() {
+    let mut replay = ReplayMessages::default();
+    replay
+        .update(
+            &json!({"method":"session/update","params":{"update":{
+                "sessionUpdate":"user_message_chunk","messageId":"a",
+                "content":{"type":"text","text":"hidden context",
+                    "annotations":{"audience":["assistant"]}}
+            }}}),
+            AcpProviderId::OpenCode,
+        )
+        .unwrap();
+    replay
+        .update(&identified_user("user body", "a"), AcpProviderId::OpenCode)
+        .unwrap();
+    let events = replay.finish().unwrap();
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].event.content, "user body");
+    assert_eq!(events[0].user_content.len(), 1);
+}
+
+#[test]
 fn absent_ids_keep_observed_blocks_without_inventing_boundaries() {
     let mut replay = ReplayMessages::default();
     for text in ["first", "second"] {

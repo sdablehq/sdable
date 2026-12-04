@@ -22,6 +22,9 @@ impl AcpProviderDefinition for OpenCodeProvider {
 }
 
 impl ProviderLocalHooks for OpenCodeProvider {
+    fn supplement_delivery(&self) -> SupplementDelivery {
+        SupplementDelivery::AssistantBlock
+    }
     fn idle_close_retention_reason(&self) -> Option<&'static str> {
         None
     }

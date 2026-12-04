@@ -1,3 +1,4 @@
+use super::providers::{AcpProviderId, SupplementDelivery, provider_definition};
 use sdable_core::error::ErrorInput;
 use sdable_core::{
     session::{SessionEventKind, SessionMessageSource},
@@ -42,14 +43,29 @@ impl PreparedAgentInput {
         !self.input.instructions.trim().is_empty() || !is_empty_context(&self.input.context)
     }
 
-    pub(crate) fn supplement_meta(&self) -> Value {
-        let claim = AgentInputClaim {
+    pub(crate) fn supplement_text(&self) -> String {
+        if is_empty_context(&self.input.context) {
+            return self.input.instructions.clone();
+        }
+        format!(
+            "{}\n\n{}",
+            self.input.instructions,
+            serde_json::to_string(&self.input.context).unwrap_or_default()
+        )
+    }
+
+    fn claim(&self) -> AgentInputClaim {
+        AgentInputClaim {
             version: CLAIM_VERSION,
             session_id: self.binding.session_id.clone(),
             turn_id: self.binding.turn_id.clone(),
             user_event_id: self.binding.user_event_id.clone(),
             display: self.display.clone(),
-        };
+        }
+    }
+
+    pub(crate) fn supplement_meta(&self) -> Value {
+        let claim = self.claim();
         let mut meta = json!({ (CLAIM_KEY): claim });
         if self.requires_supplement() {
             meta[SUPPLEMENT_KEY] = json!({
@@ -59,6 +75,82 @@ impl PreparedAgentInput {
             });
         }
         meta
+    }
+
+    fn body_blocks(
+        &self,
+        images: &[String],
+        image_offsets: &[usize],
+    ) -> Result<Vec<Value>, ErrorInput> {
+        let user = self.input.user_message.as_str();
+        if images.is_empty() {
+            return Ok(text_blocks(user));
+        }
+        if image_offsets.is_empty() {
+            let mut blocks = text_blocks(user);
+            for image in images {
+                blocks.push(super::acp_transport::acp_image_content(image)?);
+            }
+            return Ok(blocks);
+        }
+        if image_offsets.len() != images.len() {
+            return Err("Agent input has an incomplete image position list".into());
+        }
+        let segments = sdable_core::session::text_segments(user, image_offsets)
+            .ok_or("Agent input image positions are outside the request text")?;
+        let mut blocks = Vec::with_capacity(segments.len() + images.len());
+        for (index, segment) in segments.into_iter().enumerate() {
+            if !segment.is_empty() {
+                blocks.push(json!({ "type": "text", "text": segment }));
+            }
+            if let Some(image) = images.get(index) {
+                blocks.push(super::acp_transport::acp_image_content(image)?);
+            }
+        }
+        Ok(blocks)
+    }
+
+    fn prompt_blocks(
+        &self,
+        provider: AcpProviderId,
+        images: &[String],
+        image_offsets: &[usize],
+    ) -> Result<Vec<Value>, ErrorInput> {
+        let blocks = self.body_blocks(images, image_offsets)?;
+        if !self.requires_supplement() {
+            return Ok(blocks);
+        }
+        let supplement = self.supplement_text();
+        match provider_definition(provider).local.supplement_delivery() {
+            SupplementDelivery::Meta => Ok(blocks),
+            SupplementDelivery::AssistantBlock => {
+                let mut decorated = Vec::with_capacity(blocks.len() + 1);
+                decorated.push(json!({
+                    "type": "text",
+                    "text": supplement,
+                    "annotations": { "audience": ["assistant"] },
+                }));
+                decorated.extend(blocks);
+                Ok(decorated)
+            }
+            SupplementDelivery::SdableFrame => {
+                let claim = self.claim();
+                let mut decorated = Vec::with_capacity(blocks.len() + 1);
+                decorated.push(super::sdable_frame::supplement_block(
+                    &claim.session_id,
+                    &claim.turn_id,
+                    &claim.user_event_id,
+                    &self.input.user_message,
+                    &supplement,
+                )?);
+                decorated.extend(blocks);
+                Ok(decorated)
+            }
+            SupplementDelivery::Unsupported => Err(
+                "The current Agent connection has no verified native context channel; the input was kept for a supported connection"
+                    .into(),
+            ),
+        }
     }
 }
 
@@ -148,6 +240,7 @@ pub(crate) trait AcpPrompt {
 
     fn content_blocks(
         &self,
+        _provider: AcpProviderId,
         images: &[String],
         image_offsets: &[usize],
     ) -> Result<Vec<Value>, ErrorInput> {
@@ -196,35 +289,11 @@ impl AcpPrompt for PreparedAgentInput {
 
     fn content_blocks(
         &self,
+        provider: AcpProviderId,
         images: &[String],
         image_offsets: &[usize],
     ) -> Result<Vec<Value>, ErrorInput> {
-        let user = self.input.user_message.as_str();
-        if images.is_empty() {
-            return Ok(text_blocks(user));
-        }
-        if image_offsets.is_empty() {
-            let mut blocks = text_blocks(user);
-            for image in images {
-                blocks.push(super::acp_transport::acp_image_content(image)?);
-            }
-            return Ok(blocks);
-        }
-        if image_offsets.len() != images.len() {
-            return Err("Agent input has an incomplete image position list".into());
-        }
-        let segments = sdable_core::session::text_segments(user, image_offsets)
-            .ok_or("Agent input image positions are outside the request text")?;
-        let mut blocks = Vec::with_capacity(segments.len() + images.len());
-        for (index, segment) in segments.into_iter().enumerate() {
-            if !segment.is_empty() {
-                blocks.push(json!({ "type": "text", "text": segment }));
-            }
-            if let Some(image) = images.get(index) {
-                blocks.push(super::acp_transport::acp_image_content(image)?);
-            }
-        }
-        Ok(blocks)
+        self.prompt_blocks(provider, images, image_offsets)
     }
 
     fn requires_supplement(&self) -> bool {
@@ -243,10 +312,11 @@ impl AcpPrompt for &PreparedAgentInput {
 
     fn content_blocks(
         &self,
+        provider: AcpProviderId,
         images: &[String],
         image_offsets: &[usize],
     ) -> Result<Vec<Value>, ErrorInput> {
-        (*self).content_blocks(images, image_offsets)
+        (*self).content_blocks(provider, images, image_offsets)
     }
 
     fn requires_supplement(&self) -> bool {

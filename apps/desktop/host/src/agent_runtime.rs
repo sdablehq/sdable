@@ -56,6 +56,7 @@ mod opencode_live_tests;
 #[cfg(test)]
 mod permission_tests;
 mod providers;
+mod sdable_frame;
 
 use acp_contract::{
     AcpAuthMethod, AcpModelParameterKind, AcpNegotiatedCapabilities, AcpSessionConfigCategory,

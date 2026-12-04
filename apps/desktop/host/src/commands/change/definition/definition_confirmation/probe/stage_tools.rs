@@ -76,8 +76,7 @@ createInterface({input:process.stdin}).on('line', async line => {
  }
  if(request.method==='initialize') result={protocolVersion:1,
   agentInfo:managedPeer ? {name:'@agentclientprotocol/codex-acp',version:'2.6.0'} : {name:'Stage probe',version:'fixture'},
-  agentCapabilities:{loadSession:true},
-  _meta:(nativeContextOnly || reviewPrompts) ? {'sdable.com/turn-supplement':{version:1,supported:true}} : {}};
+  agentCapabilities:{loadSession:true}};
  if(request.method==='_codex/hooks/list') {
    const submit=JSON.parse(process.env.CODEX_CONFIG).hooks.UserPromptSubmit.at(-1).hooks[0];
    result={hooks:[{command:submit.command,enabled:true,trustStatus:'trusted'}]};

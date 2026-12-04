@@ -91,7 +91,6 @@ try {
   const info = await client.request("initialize", initialize); journal.push({ agent: info.agentInfo, steering: info._meta?.steering, history: info.agentCapabilities?._meta?.["sdable.com/history-read"] ?? null });
   assert.equal(info._meta?.steering?.contractVersion, 1);
   assert.equal(info._meta?.steering?.supported, true);
-  assert.equal(info._meta?.[SUPPLEMENT]?.supported, true);
   const created = await client.request("session/new", { cwd: directory, mcpServers: [], ...(provider === "claude" ? { _meta: { claudeCode: { emitRawSDKMessages: [{ type: "result" }], options: { model: "sonnet", tools: mode === "tool" ? ["Bash"] : [], allowedTools: mode === "tool" ? ["Bash"] : [] } } } } : {}) });
   session = created.sessionId;
   const prompt = mode === "tool" ? "Write BEFORE_TOOL, use your built-in shell tool to run sleep 3 (no files), then say DONE unless a later instruction arrives."

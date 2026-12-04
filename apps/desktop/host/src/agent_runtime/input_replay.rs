@@ -10,14 +10,47 @@ use std::collections::{BTreeMap, BTreeSet};
 mod peer_tests;
 
 fn expand_user_text(
-    provider: AcpProviderId,
-    text: String,
-    images: Vec<String>,
-    image_offsets: &[usize],
+    session_id: &SessionId,
+    store: &SessionStore,
+    replay: &ReplayedMessage,
 ) -> (String, Vec<String>, Vec<usize>) {
-    super::providers::provider_definition(provider)
-        .local
-        .expand_replayed_user_text(text, images, image_offsets)
+    let local = super::providers::provider_definition(replay.provider).local;
+    let (text, images, image_offsets) = local.expand_replayed_user_text(
+        replay.event.content.clone(),
+        replay.event.images.clone(),
+        &replay.event.image_offsets,
+    );
+    if let Some(frame) = local.replayed_user_frame(
+        &replay.user_content,
+        text.clone(),
+        images.clone(),
+        &image_offsets,
+    ) && frame_claim_matches(session_id, store, &frame.claim)
+    {
+        return (frame.content, frame.images, frame.image_offsets);
+    }
+    (text, images, image_offsets)
+}
+
+fn frame_claim_matches(
+    session_id: &SessionId,
+    store: &SessionStore,
+    claim: &super::sdable_frame::FrameClaim,
+) -> bool {
+    let turn_id = TurnId::from(claim.turn_id.clone());
+    claim.session_id == session_id.as_str()
+        && store
+            .turn(&turn_id)
+            .is_some_and(|turn| &turn.session_id == session_id)
+        && store
+            .anchor(session_id, &claim.user_event_id)
+            .is_some_and(|anchor| {
+                anchor.turn_id.as_ref() == Some(&turn_id)
+                    && matches!(
+                        anchor.kind,
+                        SessionAnchorKind::UserMessage | SessionAnchorKind::HumanCommand
+                    )
+            })
 }
 
 pub(crate) struct ProjectedHistory {
@@ -460,12 +493,7 @@ fn project_inputs(
             continue;
         }
         let Some(claim) = replay.input_claim.clone() else {
-            let (content, images, image_offsets) = expand_user_text(
-                replay.provider,
-                replay.event.content.clone(),
-                replay.event.images.clone(),
-                &replay.event.image_offsets,
-            );
+            let (content, images, image_offsets) = expand_user_text(session_id, store, &replay);
             let mut message = replay.event.clone();
             message.sequence = projected.len() as u64;
             message.content = content;
@@ -614,12 +642,7 @@ fn project_claimed_input(
         return Err("Agent history input conflicts with its Core user anchor".into());
     }
     verified_event_ids.insert(anchor.event_id.clone());
-    let (content, images, image_offsets) = expand_user_text(
-        replay.provider,
-        replay.event.content.clone(),
-        replay.event.images.clone(),
-        &replay.event.image_offsets,
-    );
+    let (content, images, image_offsets) = expand_user_text(session_id, store, replay);
     let mut event = claim
         .display
         .to_session_event(anchor.event_id, 0, &content, &images);

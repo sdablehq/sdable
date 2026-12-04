@@ -353,19 +353,23 @@ Session SHALL 复用既有持久队列和 Turn 去重。Stop 后旧队列 SHALL 
 - **THEN** 系统 SHALL 按持久消息与 Turn 身份对账，不重放未知结果，不自动恢复旧队列；新消息仍受真实执行占用约束
 
 ### Requirement: Agent input preserves user and Harness source boundaries
-Host SHALL 复用既有 typed Agent input 与 ACP 连接，将一次用户操作作为一次逻辑提交，使处理该输入的首个主回答请求取得对应用户内容和适用的必需指令。SDK 要求分项承载时，可采用多个原生内容项或消息；用户输入、必需指令及其来源仍归属对应提交。会话规则与当轮必需补充分别交付，用户正文不承载 Sdable 帧。Evidence Review 沿用受限 POLICY 与 ReviewInput。首条输入的必需指令 SHALL 只交付一次；同轮后续普通输入沿用自身消息身份。
+Core SHALL 在接纳输入时区分用户正文、附件与 Sdable 指令；Host 按一次逻辑提交交给所选 Provider。Provider SHALL 按其公开接口及指令作用域交付该输入并保留用户身份和顺序。已排队输入使用接纳时快照。Evidence Review 沿用受限 POLICY 与 ReviewInput。首条必需指令只交付一次。
 
 #### Scenario: A normal or governed Turn is sent
 - **WHEN** 派发普通、预设、委派或 Evidence Review 输入
-- **THEN** 原生用户输入 SHALL 保留已接纳的正文与附件，处理本次输入的首个主回答请求 SHALL 收到对应必需指令。
+- **THEN** 原生用户输入 SHALL 保留已接纳的正文与附件，Provider SHALL 通过该版本文档指定的接口在同一次逻辑提交中交付必需指令。
 
 #### Scenario: A later Turn refreshes its context
 - **WHEN** 同会话再次提交相同正文而当轮事实已变，包括恢复后接纳新输入
 - **THEN** 新提交 SHALL 使用本次快照，已排队输入保留其接纳时快照。
 
+#### Scenario: Provider 按其公开入口交付内置上下文
+- **WHEN** 已接纳输入带有 Sdable 内置上下文
+- **THEN** Host SHALL 交给所属 Provider。Codex、Claude Code 复用原生指令与钩子；OpenCode 通过同一 prompt 的 assistant-only 文本块发送；Cursor 通过同一 prompt 的独立 `<sdable>` 文本块发送。公共层 SHALL NOT 要求连接统一声明 TurnSupplement。
+
 #### Scenario: A Provider has no verified native context channel
-- **WHEN** 操作需要当前连接无法交付的补充
-- **THEN** Host SHALL 在派发前说明缺少的能力并保留输入；只需普通内容的操作沿既有准入继续。
+- **WHEN** 操作需要所选 Provider 的公开协议确实无法交付的内容
+- **THEN** Host SHALL 说明缺少的交付能力并保留输入；只需普通内容的操作继续。
 
 #### Scenario: 未接纳的补充不进入下一轮
 - **WHEN** 带补充的输入被明确拒绝，随后同会话发起有效提交
@@ -383,7 +387,7 @@ Host SHALL 复用既有 typed Agent input 与 ACP 连接，将一次用户操作
 
 #### Scenario: SDK 要求拆分一次提交
 - **WHEN** SDK 要求将同一次用户提交拆成多个原生项或消息
-- **THEN** 系统 SHALL 允许该映射并保留用户内容的相对顺序、同一提交的关联以及原有用户身份。处理这次输入的首个主回答请求 SHALL 获得该次必需指令；会话中已生效的指令沿用既有作用域。
+- **THEN** 系统 SHALL 允许该映射并保留用户内容的相对顺序、同一提交的关联以及原有用户身份。Provider SHALL 按公开合约发送该次必需指令；会话中已生效的指令沿用既有作用域。
 - **AND** 用户看到一次提交；SDK 拆项本身 SHALL NOT 触发独立用户操作或将系统指令改写为用户正文。
 
 ### Requirement: 首条 Human 消息与 Session 创建原子进入统一队列

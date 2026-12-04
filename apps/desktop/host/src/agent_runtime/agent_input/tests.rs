@@ -78,6 +78,66 @@ fn supplement_carries_claim_and_required_context_separately() {
 }
 
 #[test]
+fn opencode_receives_the_supplement_as_an_assistant_only_block() {
+    let (input, binding, display) = sample();
+    let prepared = PreparedAgentInput::new(input.clone(), binding, display).unwrap();
+    let blocks = prepared
+        .content_blocks(AcpProviderId::OpenCode, &[], &[])
+        .unwrap();
+    assert_eq!(blocks.len(), 2);
+    assert_eq!(blocks[0]["type"], "text");
+    assert_eq!(blocks[0]["annotations"]["audience"], json!(["assistant"]));
+    assert_eq!(blocks[0]["text"], prepared.supplement_text());
+    assert_eq!(blocks[1]["text"], input.user_message);
+    assert!(!blocks[1]["text"].as_str().unwrap().contains("Harness"));
+}
+
+#[test]
+fn cursor_receives_the_supplement_in_a_leading_sdable_frame() {
+    let (input, binding, display) = sample();
+    let prepared = PreparedAgentInput::new(input.clone(), binding, display).unwrap();
+    let blocks = prepared
+        .content_blocks(AcpProviderId::Cursor, &[], &[])
+        .unwrap();
+    assert_eq!(blocks.len(), 2);
+    let frame = blocks[0]["text"].as_str().unwrap();
+    assert!(frame.starts_with("<sdable>") && frame.ends_with("</sdable>"));
+    assert!(!frame.contains(&input.user_message));
+    assert_eq!(blocks[1]["text"], input.user_message);
+}
+
+#[test]
+fn a_provider_without_a_native_channel_keeps_supplemented_input_undispatched() {
+    let (input, binding, display) = sample();
+    let prepared = PreparedAgentInput::new(input, binding, display.clone()).unwrap();
+    assert!(
+        prepared
+            .content_blocks(AcpProviderId::Custom, &[], &[])
+            .is_err()
+    );
+    let plain = PreparedAgentInput::new(
+        AgentInput {
+            instructions: String::new(),
+            context: json!({}),
+            user_message: "hi".into(),
+        },
+        AgentInputBinding {
+            session_id: "session".into(),
+            turn_id: "turn".into(),
+            user_event_id: "user:turn".into(),
+        },
+        display,
+    )
+    .unwrap();
+    assert_eq!(
+        plain
+            .content_blocks(AcpProviderId::Custom, &[], &[])
+            .unwrap(),
+        vec![json!({"type":"text","text":"hi"})]
+    );
+}
+
+#[test]
 fn visible_body_is_submitted_once_and_preserved_by_the_provider() {
     let (input, binding, display) = sample();
     let prepared = PreparedAgentInput::new(input.clone(), binding, display).unwrap();
@@ -97,7 +157,9 @@ fn image_only_and_predefined_content_remain_projectable() {
     let prepared = PreparedAgentInput::new(input, binding, display.clone()).unwrap();
     assert!(prepared.text_blocks().unwrap().is_empty());
     let images = vec!["data:image/png;base64,aGVsbG8=".to_owned()];
-    let blocks = prepared.content_blocks(&images, &[]).unwrap();
+    let blocks = prepared
+        .content_blocks(AcpProviderId::Codex, &images, &[])
+        .unwrap();
     assert_eq!(blocks.len(), 1);
     assert_eq!(blocks[0]["type"], "image");
     let event = display.to_session_event("user:images".into(), 1, "", &images);
@@ -118,7 +180,7 @@ fn ordered_image_blocks_keep_text_segments_around_each_image() {
         "data:image/png;base64,AQ==".to_owned(),
     ];
     let blocks = prepared
-        .content_blocks(&images, &preview.image_offsets)
+        .content_blocks(AcpProviderId::Codex, &images, &preview.image_offsets)
         .unwrap();
     assert_eq!(blocks.len(), 3);
     assert_eq!(blocks[0]["type"], "image");

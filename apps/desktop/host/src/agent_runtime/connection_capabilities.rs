@@ -5,7 +5,6 @@ use serde::Serialize;
 #[serde(rename_all = "camelCase")]
 pub enum ConnectionCapability {
     Steering,
-    TurnSupplement,
     SessionRestore,
     SessionClose,
     PromptImage,
@@ -28,7 +27,6 @@ pub enum ConnectionCapability {
 
 const ALL: &[ConnectionCapability] = &[
     ConnectionCapability::Steering,
-    ConnectionCapability::TurnSupplement,
     ConnectionCapability::SessionRestore,
     ConnectionCapability::SessionClose,
     ConnectionCapability::PromptImage,
@@ -223,25 +221,6 @@ impl ConnectionCapabilities {
             transport_closed: false,
         };
         let acp = AcpNegotiatedCapabilities::from_initialize(result);
-        let supplement = result
-            .pointer("/_meta")
-            .and_then(|meta| meta.get(super::agent_input::SUPPLEMENT_KEY));
-        let supplement_source = "initialize _meta: sdable.com/turn-supplement v1";
-        if let Some(declaration) = supplement {
-            let supported = declaration.get("version").and_then(Value::as_u64) == Some(1)
-                && declaration.get("supported").and_then(Value::as_bool) == Some(true);
-            matrix.facts.insert(
-                ConnectionCapability::TurnSupplement,
-                if supported {
-                    CapabilityFact::supported(supplement_source)
-                } else {
-                    CapabilityFact::unsupported(
-                        "The current connection has no verified native context channel",
-                        supplement_source,
-                    )
-                },
-            );
-        }
         for (key, supported, source) in [
             (
                 ConnectionCapability::SessionRestore,

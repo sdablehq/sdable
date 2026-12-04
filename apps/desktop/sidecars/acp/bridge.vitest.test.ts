@@ -101,7 +101,7 @@ createInterface({input:process.stdin}).on('line', async line => {
   const peer = new Peer(process.execPath, [fileURLToPath(new URL("./sdable-acp-bridge.ts", import.meta.url)), "claude", entry], process.env, () => {});
   try {
     const initialized = await peer.request("initialize", {});
-    expect(initialized._meta["sdable.com/turn-supplement"]).toEqual({ version: 1, supported: true });
+    expect(initialized._meta["sdable.com/turn-supplement"]).toBeUndefined();
     await peer.request("session/new", { cwd: directory, mcpServers: [] });
     const prompt = await peer.request("session/prompt", { sessionId: "s", prompt: [{ type: "text", text: "user body" }],
       _meta: {

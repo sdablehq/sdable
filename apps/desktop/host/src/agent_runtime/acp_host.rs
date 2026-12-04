@@ -1,5 +1,5 @@
 use super::*;
-use sdable_core::error::{ErrorInput, ErrorScope};
+use sdable_core::error::ErrorInput;
 use std::ffi::OsString;
 mod idle;
 mod lifecycle;
@@ -416,7 +416,8 @@ impl AcpHost {
             _ => None,
         };
         let prompt: &dyn AcpPrompt = full_prompt.as_deref().unwrap_or(&request.prompt);
-        let content = prompt.content_blocks(request.images, request.image_offsets)?;
+        let content =
+            prompt.content_blocks(self.config.provider, request.images, request.image_offsets)?;
         let (sender, receiver) = mpsc::channel();
         server
             .by_session
@@ -475,17 +476,6 @@ impl AcpHost {
                 &record.provider_session_id,
                 &prompt_id.to_string(),
             );
-        if prompt.requires_supplement()
-            && !server.supports_capability(
-                connection_capabilities::ConnectionCapability::TurnSupplement,
-            )?
-        {
-            return Err(agents::AgentTurnFailure::from(ErrorInput::from(
-                ErrorScope::named("agentTransportFailed").message(
-                    "The current Agent connection has no verified native context channel; the input was kept for a supported connection",
-                ),
-            )));
-        }
         let mut prompt_params = json!({
             "sessionId": record.provider_session_id,
             "prompt": content
@@ -507,7 +497,16 @@ impl AcpHost {
             if prompt_params["_meta"].is_null() {
                 prompt_params["_meta"] = json!({});
             }
+            let supplemented = matches!(
+                provider_definition(self.config.provider)
+                    .local
+                    .supplement_delivery(),
+                super::providers::SupplementDelivery::Meta
+            );
             for (key, value) in metadata.as_object().into_iter().flatten() {
+                if key == super::agent_input::SUPPLEMENT_KEY && !supplemented {
+                    continue;
+                }
                 prompt_params["_meta"][key] = value.clone();
             }
         }

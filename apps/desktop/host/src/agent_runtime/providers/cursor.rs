@@ -28,6 +28,23 @@ impl AcpProviderDefinition for CursorProvider {
 }
 
 impl ProviderLocalHooks for CursorProvider {
+    fn supplement_delivery(&self) -> SupplementDelivery {
+        SupplementDelivery::SdableFrame
+    }
+    fn replayed_user_frame(
+        &self,
+        blocks: &[Value],
+        content: String,
+        images: Vec<String>,
+        image_offsets: &[usize],
+    ) -> Option<super::super::sdable_frame::ReplayedUserFrame> {
+        super::super::sdable_frame::decode_replayed_user_frame(
+            blocks,
+            content,
+            images,
+            image_offsets,
+        )
+    }
     fn idle_close_retention_reason(&self) -> Option<&'static str> {
         if cfg!(unix) {
             None

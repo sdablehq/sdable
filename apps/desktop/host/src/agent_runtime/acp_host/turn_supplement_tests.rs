@@ -2,11 +2,11 @@
 use super::*;
 use crate::agent_runtime::{
     AcpPrompt, AgentInputBinding, AgentInputDisplay, AgentTurnRequest, PreparedAgentInput, agents,
-    codex_acp_launch_config,
+    codex_acp_launch_config, custom_acp_launch_config,
 };
 use sdable_core::session::{SessionEventKind, SessionMessageSource};
 use sdable_core::session_context::AgentInput;
-use std::{fs, path::Path, sync::mpsc};
+use std::{collections::BTreeMap, fs, path::Path, sync::mpsc};
 
 fn peer_script(directory: &Path) -> std::path::PathBuf {
     let script = directory.join("turn-supplement-peer.mjs");
@@ -19,9 +19,6 @@ const send = value => process.stdout.write(JSON.stringify(value) + '\n');
 let selectedMode = 'read-only';
 const options = () => [{ id: 'mode', category: 'mode', type: 'select', currentValue: selectedMode,
   options: ['read-only','agent','agent-full-access'].map(value => ({ value, name: value })) }];
-const supplement = process.env.FAKE_SUPPLEMENT === '1'
-  ? { 'sdable.com/turn-supplement': { version: 1, supported: true } }
-  : {};
 createInterface({ input: process.stdin }).on('line', line => {
   const request = JSON.parse(line);
   if (request.method === 'initialize') {
@@ -29,7 +26,6 @@ createInterface({ input: process.stdin }).on('line', line => {
       protocolVersion: 1,
       agentInfo: { name: '@agentclientprotocol/codex-acp', version: 'test' },
       agentCapabilities: { loadSession: true },
-      _meta: supplement,
     } });
   } else if (request.method === 'session/new') {
     send({ jsonrpc: '2.0', id: request.id, result: { sessionId: 'provider-supplement', configOptions: options() } });
@@ -59,7 +55,7 @@ createInterface({ input: process.stdin }).on('line', line => {
     script
 }
 
-fn host(directory: &Path, script: &Path, prompts: &Path, supported: bool) -> AcpHost {
+fn host(directory: &Path, script: &Path, prompts: &Path) -> AcpHost {
     let mut config = codex_acp_launch_config(
         Path::new("node"),
         script,
@@ -73,10 +69,25 @@ fn host(directory: &Path, script: &Path, prompts: &Path, supported: bool) -> Acp
     config
         .environment
         .insert("FAKE_PROMPTS".into(), prompts.as_os_str().to_owned());
-    config.environment.insert(
-        "FAKE_SUPPLEMENT".into(),
-        (if supported { "1" } else { "0" }).into(),
+    AcpHost::start(config).unwrap()
+}
+
+fn custom_host(directory: &Path, script: &Path, prompts: &Path) -> AcpHost {
+    let mut config = custom_acp_launch_config(
+        "custom",
+        "Custom",
+        Path::new("node"),
+        &[],
+        &BTreeMap::new(),
+        None,
+        &directory.join("mcp-host.mjs"),
     );
+    config.args = vec![script.as_os_str().to_owned()];
+    config.current_dir = directory.to_path_buf();
+    config.mcp_launcher = None;
+    config
+        .environment
+        .insert("FAKE_PROMPTS".into(), prompts.as_os_str().to_owned());
     AcpHost::start(config).unwrap()
 }
 
@@ -143,11 +154,11 @@ fn recorded(path: &Path) -> Vec<serde_json::Value> {
 }
 
 #[test]
-fn missing_native_channel_is_refused_before_the_provider_prompt_and_keeps_the_input() {
+fn a_connection_without_a_native_channel_is_refused_before_the_provider_prompt() {
     let directory = tempfile::tempdir().unwrap();
     let script = peer_script(directory.path());
-    let prompts = directory.path().join("prompts.jsonl");
-    let host = host(directory.path(), &script, &prompts, false);
+    let prompts = directory.path().join("unsupported.jsonl");
+    let host = custom_host(directory.path(), &script, &prompts);
     let prepared = input("first", json!({"first":"A"}));
     let failure = run_turn(&host, &prepared).unwrap_err();
     assert!(
@@ -169,28 +180,48 @@ fn missing_native_channel_is_refused_before_the_provider_prompt_and_keeps_the_in
 }
 
 #[test]
-fn a_refused_input_does_not_supply_the_next_valid_submission() {
+fn a_refused_input_does_not_supply_the_next_submission() {
     let directory = tempfile::tempdir().unwrap();
     let script = peer_script(directory.path());
 
-    let rejected_prompts = directory.path().join("rejected.jsonl");
-    let unsupported = host(directory.path(), &script, &rejected_prompts, false);
+    let rejected = directory.path().join("rejected.jsonl");
+    let unsupported = custom_host(directory.path(), &script, &rejected);
     assert!(run_turn(&unsupported, &input("first", json!({"first":"A"}))).is_err());
-    assert!(!rejected_prompts.exists());
+    assert!(!rejected.exists());
 
-    let accepted_prompts = directory.path().join("accepted.jsonl");
-    let supported = host(directory.path(), &script, &accepted_prompts, true);
+    let accepted = directory.path().join("accepted.jsonl");
+    let supported = host(directory.path(), &script, &accepted);
     run_turn(&supported, &input("second", json!({"second":"B"}))).unwrap();
-    let accepted = recorded(&accepted_prompts);
-    assert_eq!(accepted.len(), 1);
-    assert_eq!(
-        accepted[0]["prompt"],
-        json!([{ "type":"text", "text":"second" }])
-    );
-    assert_eq!(accepted[0]["supplement"]["context"], json!({"second":"B"}));
-    let raw = serde_json::to_string(&accepted).unwrap();
+    let recorded = recorded(&accepted);
+    assert_eq!(recorded.len(), 1);
+    assert_eq!(recorded[0]["supplement"]["context"], json!({"second":"B"}));
+    let raw = serde_json::to_string(&recorded).unwrap();
     assert!(!raw.contains("\"first\""));
     assert!(raw.contains("Harness instruction"));
+}
+
+#[test]
+fn codex_receives_the_user_body_separately_and_the_supplement_in_meta() {
+    let directory = tempfile::tempdir().unwrap();
+    let script = peer_script(directory.path());
+    let prompts = directory.path().join("prompts.jsonl");
+    let host = host(directory.path(), &script, &prompts);
+    let prepared = input("first", json!({"first":"A"}));
+    run_turn(&host, &prepared).unwrap();
+    let recorded = recorded(&prompts);
+    assert_eq!(recorded.len(), 1);
+    assert_eq!(
+        recorded[0]["prompt"],
+        json!([{ "type":"text", "text":"first" }]),
+        "the user body is the only user text block"
+    );
+    assert_eq!(recorded[0]["supplement"]["context"], json!({"first":"A"}));
+    assert!(
+        recorded[0]["supplement"]["instructions"]
+            .as_str()
+            .unwrap()
+            .contains("Harness instruction")
+    );
 }
 
 #[test]
@@ -198,7 +229,7 @@ fn each_turn_keeps_only_its_own_supplement_snapshot() {
     let directory = tempfile::tempdir().unwrap();
     let script = peer_script(directory.path());
     let prompts = directory.path().join("prompts.jsonl");
-    let host = host(directory.path(), &script, &prompts, true);
+    let host = host(directory.path(), &script, &prompts);
     run_turn(&host, &input("one", json!({"turn":"one"}))).unwrap();
     run_turn(&host, &input("two", json!({"turn":"two"}))).unwrap();
     let recorded = recorded(&prompts);

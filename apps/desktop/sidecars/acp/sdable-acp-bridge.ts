@@ -254,7 +254,6 @@ async function bridge(provider: string, entry: string, instructionAcceptance: bo
           } else boundarySupported = result._meta?.steering?.supported === true && await supportsClaudeBoundaries(entry);
         } catch (error) { process.stderr.write(`Native boundary capability unavailable: ${String(error)}\n`); }
         result._meta = { ...result._meta,
-          [SUPPLEMENT]: { version: 1, supported: instructionsSupported },
           steering: { supported: boundarySupported && !instructionAcceptance, contractVersion: 1, hostOwnedIdle: true, boundary: "nativeHook", hostCommit: true },
         };
         result.agentCapabilities ??= {};

@@ -55,6 +55,9 @@ impl ProviderPermissionMapping for ClaudeProvider {
 }
 
 impl ProviderLocalHooks for ClaudeProvider {
+    fn supplement_delivery(&self) -> SupplementDelivery {
+        SupplementDelivery::Meta
+    }
     fn idle_close_retention_reason(&self) -> Option<&'static str> {
         None
     }

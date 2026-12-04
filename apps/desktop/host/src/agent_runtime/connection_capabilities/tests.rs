@@ -38,37 +38,6 @@ fn negotiation_keeps_unknown_unsupported_and_failed_separate() {
 }
 
 #[test]
-fn turn_supplement_requires_the_managed_connector_declaration() {
-    let provider = || provider_definition(AcpProviderId::Claude);
-    let missing = ConnectionCapabilities::negotiate(
-        &json!({"agentInfo":{"version":"0.106.0"},"agentCapabilities":{}}),
-        provider(),
-    );
-    assert_eq!(
-        missing.facts[&ConnectionCapability::TurnSupplement].status,
-        CapabilityStatus::Unknown
-    );
-    assert!(!missing.supports(ConnectionCapability::TurnSupplement));
-
-    for (supported, expected) in [
-        (true, CapabilityStatus::Supported),
-        (false, CapabilityStatus::Unsupported),
-    ] {
-        let declared = json!({"agentInfo":{"version":"0.106.0"},"agentCapabilities":{},
-            "_meta":{"sdable.com/turn-supplement":{"version":1,"supported":supported}}});
-        let matrix = ConnectionCapabilities::negotiate(&declared, provider());
-        assert_eq!(
-            matrix.facts[&ConnectionCapability::TurnSupplement].status,
-            expected
-        );
-        assert_eq!(
-            matrix.supports(ConnectionCapability::TurnSupplement),
-            supported
-        );
-    }
-}
-
-#[test]
 fn upstream_codex_target_keeps_private_facts_unavailable() {
     let declared = json!({"agentInfo":{"version":"2.6.0"},"agentCapabilities":{
         "loadSession":true,"sessionCapabilities":{"resume":{}}}});

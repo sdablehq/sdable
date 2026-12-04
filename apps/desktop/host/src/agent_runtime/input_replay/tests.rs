@@ -265,6 +265,91 @@ fn returned_text_is_not_interpreted_as_a_frame_and_has_no_source_without_a_claim
 }
 
 #[test]
+fn cursor_replay_removes_only_its_own_frame_and_keeps_the_user_text() {
+    let mut store = SessionStore::default();
+    let id = session(&mut store, "cursor-frame");
+    claimed(&mut store, &id, "cursor-turn", "request", composer(0));
+    let body = "<sdable>user literal</sdable>\n第二行";
+    let frame = super::super::sdable_frame::frame(
+        id.as_str(),
+        "cursor-turn",
+        "user:cursor-turn",
+        body,
+        "hidden instruction",
+    )
+    .unwrap();
+    let text = format!("{frame}\n{body}");
+    let result = project_replayed_inputs(
+        &id,
+        replay_as(
+            vec![user_chunk(&text, Some("cursor"), None)],
+            AcpProviderId::Cursor,
+        ),
+        &store,
+    )
+    .unwrap();
+    assert_eq!(result.messages.len(), 1);
+    assert_eq!(result.messages[0].content, body);
+}
+
+#[test]
+fn cursor_replay_keeps_a_leading_newline_from_a_separate_chunk() {
+    let mut store = SessionStore::default();
+    let id = session(&mut store, "cursor-separate");
+    claimed(&mut store, &id, "cursor-turn", "request", composer(0));
+    let body = "\n正文";
+    let frame = super::super::sdable_frame::frame(
+        id.as_str(),
+        "cursor-turn",
+        "user:cursor-turn",
+        body,
+        "hidden instruction",
+    )
+    .unwrap();
+    let result = project_replayed_inputs(
+        &id,
+        replay_as(
+            vec![
+                user_chunk(&frame, Some("cursor"), None),
+                user_chunk(body, Some("cursor"), None),
+            ],
+            AcpProviderId::Cursor,
+        ),
+        &store,
+    )
+    .unwrap();
+    assert_eq!(result.messages.len(), 1);
+    assert_eq!(result.messages[0].content, body);
+}
+
+#[test]
+fn cursor_replay_keeps_a_frame_without_a_matching_core_submission() {
+    let mut store = SessionStore::default();
+    let id = session(&mut store, "cursor-unrelated");
+    let body = "user body";
+    let frame = super::super::sdable_frame::frame(
+        id.as_str(),
+        "unknown-turn",
+        "user:unknown",
+        body,
+        "hidden instruction",
+    )
+    .unwrap();
+    let text = format!("{frame}\n{body}");
+    let result = project_replayed_inputs(
+        &id,
+        replay_as(
+            vec![user_chunk(&text, Some("cursor"), None)],
+            AcpProviderId::Cursor,
+        ),
+        &store,
+    )
+    .unwrap();
+    assert_eq!(result.messages.len(), 1);
+    assert_eq!(result.messages[0].content, text);
+}
+
+#[test]
 fn preset_and_image_input_restore_only_verified_core_display() {
     let mut store = SessionStore::default();
     let id = session(&mut store, "preset");
