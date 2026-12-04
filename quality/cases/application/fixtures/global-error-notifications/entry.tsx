@@ -8,7 +8,7 @@ import {PlanConfirmationCard} from "@desktop/features/chat/PlanConfirmationCard"
 import {UserInputPanel} from "@desktop/features/chat/UserInputPanel";
 import {WorkspaceUsage} from "@desktop/features/projects/WorkspaceUsage";
 import {MarkdownLink} from "@desktop/components/ui/MarkdownLink";
-declare const window: Window & {calls:number;rejectActions:boolean;hold:boolean;notify:(id:string,detail?:string)=>void;plain:()=>void;failPending:()=>void;runIndependent:()=>Promise<void>;hideSource:()=>void;navigate:(next:string)=>void;retries:number};
+declare const window: Window & {calls:number;rejectActions:boolean;hold:boolean;notify:(id:string,detail?:string)=>void;breakNotifications:()=>void;plain:()=>void;failPending:()=>void;runIndependent:()=>Promise<void>;hideSource:()=>void;navigate:(next:string)=>void;retries:number};
 export function mountFixture(container: HTMLElement, search: string) {
 
 const params = new URLSearchParams(search);
@@ -20,6 +20,7 @@ window.rejectActions = true;
 window.hold = false;
 const failure = (id:string, detail="Original source detail") => ({code:40001,message:"Operation failed",data:{errorId:id,context:{detail},sources:[{code:"IO",message:"Original cause"}],handlingErrors:[{code:70002,message:"Cleanup failed",data:{token:"abc123456789"}}]}});
 window.notify = (id, detail) => notifyError(failure(id, detail), {locale, title: locale === "en-US" ? "Save changes" : "保存修改"});
+window.breakNotifications = () => notifyError("Notification outlet failure", {locale, title: {} as unknown as string});
 window.plain = () => notifyError("A plain failure", {locale});
 async function submit():Promise<void> {
       const id = "action-" + ++window.calls;
@@ -54,7 +55,7 @@ function App() {
         <section data-testid="answers"><UserInputPanel locale={locale} request={{requestId:"r",sessionId:"s",turnId:"t",questions:[{id:"q",header:"Choice",question:"Pick one",options:[{label:"One",description:"First"},{label:"Two",description:"Second"}]}]}} onRespond={submit} /></section>
         <section data-testid="workspace-usage"><WorkspaceUsage locale={locale} projectId="project" attemptId="attempt" workspacePath="/workspace" /></section>
         <section data-testid="link"><MarkdownLink href="https://example.com/docs">Open documentation</MarkdownLink></section>
-        <dialog ref={dialog} style={{width:300,height:190,overflow:"hidden",transform:"translateY(20px)"}}>
+        <dialog ref={dialog} style={{width:300,height:190,overflow:"hidden"}}>
           <button onClick={() => window.notify("modal")}>Fail in native modal</button>
           <button onClick={() => dialog.current!.close()}>Close native modal</button>
         </dialog>

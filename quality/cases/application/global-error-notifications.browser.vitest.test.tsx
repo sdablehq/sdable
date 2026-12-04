@@ -45,6 +45,11 @@ for (const theme of ["light", "dark"]) {
       .getByRole("button", { name: "关闭错误提示", exact: false })
       .click();
     await expect.poll(() => toast.length).toBe(0);
+    expect(document.activeElement?.closest(".error-notification")).toBeNull();
+    await input.element().focus();
+    await expect.element(input).toHaveFocus();
+    await input.fill("Still editable");
+    await expect.element(input).toHaveValue("Still editable");
   });
 }
 test("actual operations notify once, survive unmount and allow explicit success or a new failure", async () => {
@@ -234,6 +239,50 @@ test("navigation preserves an existing notification while reopening history does
   await expect.poll(() => toast.length).toBe(0);
   expect(await (window as any).calls).toBe(1);
 });
+test("page and notification remain operable without the native Popover API", async () => {
+  const showPopover = Object.getOwnPropertyDescriptor(
+    HTMLElement.prototype,
+    "showPopover",
+  );
+  const hidePopover = Object.getOwnPropertyDescriptor(
+    HTMLElement.prototype,
+    "hidePopover",
+  );
+  Object.defineProperty(HTMLElement.prototype, "showPopover", {
+    configurable: true,
+    value: undefined,
+  });
+  Object.defineProperty(HTMLElement.prototype, "hidePopover", {
+    configurable: true,
+    value: undefined,
+  });
+  try {
+    expect((document.createElement("div") as unknown as { showPopover?: unknown }).showPopover).toBeUndefined();
+    await mount(new URL(url, "http://fixture.test").search);
+    const input = page.getByRole("textbox", {
+      name: "Independent input",
+      exact: false,
+    });
+    await expect.element(input).toBeVisible();
+    await input.fill("Keep this draft");
+    await expect.poll(() => page.getBySelector(".error-notification").length).toBe(0);
+    await flushSync(() => (window as any).notify("without-popover"));
+    const toast = page.getBySelector(".error-notification");
+    await expect.element(toast).toBeVisible();
+    await expect.element(input).toHaveValue("Keep this draft");
+    await toast
+      .getByRole("button", { name: "Dismiss error", exact: false })
+      .click();
+    await expect.poll(() => toast.length).toBe(0);
+    await input.fill("Still editable");
+    await expect.element(input).toHaveValue("Still editable");
+  } finally {
+    if (showPopover)
+      Object.defineProperty(HTMLElement.prototype, "showPopover", showPopover);
+    if (hidePopover)
+      Object.defineProperty(HTMLElement.prototype, "hidePopover", hidePopover);
+  }
+});
 test("native modal permits message interactions and closing it retains the global message", async () => {
   await mount(new URL(url, "http://fixture.test").search);
   await page
@@ -244,6 +293,7 @@ test("native modal permits message interactions and closing it retains the globa
     .click();
   const toast = page.getBySelector(".error-notification");
   await expect.element(toast).toBeVisible();
+  expect(toast.element().closest("dialog:modal")).not.toBeNull();
   await expect
     .poll(async () => (await toast.element().getBoundingClientRect())?.y)
     .toBe(16);
@@ -256,6 +306,7 @@ test("native modal permits message interactions and closing it retains the globa
     .getByRole("button", { name: "Close native modal", exact: true })
     .click();
   await expect.element(page.getBySelector("dialog")).not.toBeVisible();
+  await expect.poll(() => toast.element().closest("dialog:modal") === null).toBe(true);
   await expect.element(toast).toBeVisible();
   await expect
     .poll(async () => (await toast.element().getBoundingClientRect())?.y)
@@ -264,6 +315,63 @@ test("native modal permits message interactions and closing it retains the globa
     .getByRole("button", { name: "Dismiss error", exact: false })
     .click();
   await expect.poll(() => toast.length).toBe(0);
+});
+test("an unclosed message moves into the active modal and remains readable after it closes", async () => {
+  await mount(new URL(url, "http://fixture.test").search);
+  await flushSync(() => (window as any).notify("before-modal"));
+  const toast = page.getBySelector(".error-notification");
+  await expect.element(toast).toBeVisible();
+  expect(toast.element().closest("dialog:modal")).toBeNull();
+  await page
+    .getByRole("button", { name: "Open native modal", exact: false })
+    .click();
+  await expect.poll(() => toast.element().closest("dialog:modal") !== null).toBe(true);
+  await expect.element(toast).toBeVisible();
+  await toast.getByText("View details", { exact: true }).click();
+  await expect
+    .element(toast.getBySelector(".error-projection__detail-body"))
+    .toBeVisible();
+  await toast.getByText("Hide details", { exact: true }).click();
+  await page
+    .getByRole("button", { name: "Close native modal", exact: true })
+    .click();
+  await expect.poll(() => toast.element().closest("dialog:modal") === null).toBe(true);
+  await expect.element(toast).toBeVisible();
+  await toast
+    .getByRole("button", { name: "Dismiss error", exact: false })
+    .click();
+  await expect.poll(() => toast.length).toBe(0);
+  expect(await (window as any).calls).toBe(0);
+  await page
+    .getByTestId("constrained")
+    .getByRole("button", { name: "Confirm and save plan", exact: true })
+    .click();
+  await expect.poll(() => page.getBySelector(".error-notification").length).toBe(1);
+  expect(await (window as any).calls).toBe(1);
+});
+test("notification outlet failure keeps the page mounted and the original failure readable", async () => {
+  await mount(new URL(url, "http://fixture.test").search);
+  await flushSync(() => (window as any).breakNotifications());
+  await expect.element(page.getByTestId("route")).toHaveTextContent("work");
+  await expect
+    .element(
+      page
+        .getByTestId("constrained")
+        .getByRole("button", { name: "Confirm and save plan", exact: true }),
+    )
+    .toBeVisible();
+  await page
+    .getByTestId("constrained")
+    .getByRole("button", { name: "Confirm and save plan", exact: true })
+    .click();
+  await expect
+    .element(page.getByTestId("constrained").getBySelector(".error-projection"))
+    .toBeVisible();
+  await page.getByRole("button", { name: "Toggle history", exact: false }).click();
+  await expect
+    .element(page.getByTestId("history").getBySelector(".error-projection"))
+    .toBeVisible();
+  expect(await (window as any).calls).toBe(1);
 });
 test("history stays local and a new clipboard failure notifies without replacing the original diagnostic", async () => {
   await mount(new URL(url, "http://fixture.test").search);

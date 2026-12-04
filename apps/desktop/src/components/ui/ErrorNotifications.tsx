@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from "react";
+import { Component, useEffect, type ErrorInfo, type ReactNode } from "react";
 import { Toast } from "@base-ui/react/toast";
 import { ErrorProjection } from "./ErrorProjection";
 import { ErrorNotificationPortal } from "./ErrorNotificationPortal";
@@ -6,6 +6,24 @@ import { CancelledIcon, CloseIcon, WarningIcon } from "./icons";
 import { dismissError, errorReporter, type ErrorReport } from "../../lib/errorReporting";
 import { errorPresentation } from "../../lib/errors";
 import "./error-notifications.scss";
+
+type NotificationOutletState = { failed: boolean };
+
+class NotificationOutletBoundary extends Component<{ children: ReactNode }, NotificationOutletState> {
+  override state: NotificationOutletState = { failed: false };
+
+  static getDerivedStateFromError(): NotificationOutletState {
+    return { failed: true };
+  }
+
+  override componentDidCatch(error: Error, info: ErrorInfo) {
+    console.error("Sdable error notification outlet failed", error, info);
+  }
+
+  override render() {
+    return this.state.failed ? null : this.props.children;
+  }
+}
 
 function Messages() {
   const { toasts, add, close } = Toast.useToastManager<ErrorReport>();
@@ -18,7 +36,7 @@ function Messages() {
     });
   }), [add, close]);
   const label = toasts[0]?.data?.locale === "en-US" ? "Notifications" : "消息通知";
-  return <ErrorNotificationPortal visible={toasts.length > 0} label={label}>
+  return <ErrorNotificationPortal label={label}>
     {toasts.map(toast => <Toast.Root key={toast.id} toast={toast} className="error-notification" swipeDirection={[]}>
       <Toast.Content className="error-notification__content">
         {toast.type === "warning"
@@ -36,5 +54,5 @@ function Messages() {
 }
 
 export function ErrorNotifications({ children }: { children: ReactNode }) {
-  return <Toast.Provider timeout={0} limit={3}>{children}<Messages /></Toast.Provider>;
+  return <Toast.Provider timeout={0} limit={3}>{children}<NotificationOutletBoundary><Messages /></NotificationOutletBoundary></Toast.Provider>;
 }

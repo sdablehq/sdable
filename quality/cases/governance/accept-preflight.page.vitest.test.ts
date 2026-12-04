@@ -260,7 +260,7 @@ notificationTest("ordinary click blocker sends no command; changed basis ends vi
   expect(await page.evaluate(()=>(window as any).commands.length)).toBe(0);
   expect(await page.evaluate(()=>(window as any).errors.some((e:any)=>JSON.stringify(e).includes('依据已变化')))).toBe(true);
   expect(await page.evaluate(()=>(window as any).errors.at(-1).code)).toBe(40001);
-  await expect(page.locator('.error-notifications:popover-open')).toContainText('验收依据已变化');
+  await expect(page.locator('.error-notification')).toContainText('验收依据已变化');
 });
 
 test("captured click survives entry departure; unknown command result reads progress without replay", async ({ page }) => {
@@ -318,7 +318,7 @@ notificationTest("a new visible revision rejects the old click instead of silent
   await page.evaluate(() => { const w=window as any;w.resolveCheck('dirty',[],0,2,'new-basis');w.resolveCheck('dirty',[],0,2,'new-basis');w.resolveCheck('clean',[],0,2,'new-basis'); });
   await expect(button(page)).toBeEnabled();
   await expect(button(page)).toHaveAccessibleName('验收');
-  await expect(page.locator('.error-notifications:popover-open')).toContainText('验收依据已变化');
+  await expect(page.locator('.error-notification')).toContainText('验收依据已变化');
 });
 
 
@@ -554,7 +554,7 @@ notificationTest("basis-change fact cannot waive a changed original acceptance b
   await expect(page.locator('dialog')).toHaveCount(0);
   expect(await page.evaluate(()=>(window as any).commands.length)).toBe(0);
   expect(await page.evaluate(()=>(window as any).errors.length)).toBeGreaterThan(0);
-  await expect(page.locator('.error-notifications:popover-open')).toContainText('验收依据已变化');
+  await expect(page.locator('.error-notification')).toContainText('验收依据已变化');
 });
 
 test("a visible revision invalidates an already presented preparation", async ({page}) => {

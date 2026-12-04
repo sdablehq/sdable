@@ -20,7 +20,7 @@
   outline: none;
   pointer-events: none;
 }
-.error-notifications:not(:popover-open) { display: none; }
+.error-notifications-portal { display: contents; }
 
 .error-notification {
   @include mixins.overlay-surface;

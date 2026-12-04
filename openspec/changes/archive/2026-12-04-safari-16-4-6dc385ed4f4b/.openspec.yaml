@@ -1,0 +1,3 @@
+schema: sdable-schema-v1
+created: 2026-12-04
+goal: 全局错误通知恢复 Safari 16.4 兼容基线
