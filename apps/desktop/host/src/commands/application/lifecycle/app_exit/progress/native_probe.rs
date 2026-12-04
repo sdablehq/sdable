@@ -472,7 +472,10 @@ pub fn run() {
     }));
     crate::control_plane::task_supervisor::install(app.handle());
     let application = root.path().join("application");
-    let git = crate::git::Git::new(crate::control_plane::process::command_executor_for_cleanup());
+    let git = crate::git::Git::application(
+        crate::control_plane::process::command_executor_for_cleanup(),
+        resources.clone(),
+    );
     let opened = crate::application_storage::open_application_with_git(
         &application,
         &git,

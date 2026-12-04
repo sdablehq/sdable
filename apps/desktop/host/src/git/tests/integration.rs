@@ -113,6 +113,88 @@ fn matching_human_commit_is_not_reused_as_host_commit() {
 }
 
 #[test]
+fn external_git_commit_in_a_managed_worktree_is_observed_accepted_and_cleaned_up() {
+    let folder = committed_repo();
+    let base = exact_head(folder.path());
+    let id = "attempt-external-commit";
+    let managed = allocate_at_head(folder.path(), id);
+    let branch = workspace_branch(id).unwrap();
+    let reference = format!("refs/heads/{branch}");
+
+    fs::write(managed.path.join("external.txt"), "external\n").unwrap();
+    git(&managed.path, &["add", "external.txt"]);
+    git(
+        &managed.path,
+        &[
+            "-c",
+            "user.name=External Git",
+            "-c",
+            "user.email=external@example.test",
+            "commit",
+            "-m",
+            "external change",
+        ],
+    );
+    let external = exact_head(&managed.path);
+    assert_ne!(external, base);
+
+    let session = test_session();
+    assert_eq!(
+        session.resolve_ref(folder.path(), &reference).unwrap(),
+        external,
+        "Host must observe the commit external Git created"
+    );
+    let listed = String::from_utf8(
+        fixture_output(folder.path(), &["worktree", "list", "--porcelain"])
+            .unwrap()
+            .stdout,
+    )
+    .unwrap();
+    assert!(
+        listed.contains(&managed.path.canonicalize().unwrap().display().to_string()),
+        "external Git must see the Host-created worktree: {listed}"
+    );
+
+    assert!(
+        session
+            .remove_temporary_workspace(folder.path(), id, &base)
+            .is_err(),
+        "cleanup must reject the stale pre-external head"
+    );
+    assert_eq!(
+        fixture_output(folder.path(), &["rev-parse", &reference])
+            .unwrap()
+            .stdout,
+        format!("{external}\n").into_bytes()
+    );
+
+    let message = "feat(external): accept\n\nSdable-Accept: change:external\n";
+    let basis = session
+        .prepare_accept_commit_effect(&managed.path, &base, message)
+        .unwrap();
+    let accepted = session
+        .apply_accept_commit_effect(&managed.path, &basis)
+        .unwrap();
+    assert_eq!(
+        session.resolve_ref(folder.path(), &reference).unwrap(),
+        accepted
+    );
+
+    session
+        .remove_temporary_workspace(folder.path(), id, &accepted)
+        .unwrap();
+    assert!(!managed.path.exists());
+    assert!(session.resolve_ref(folder.path(), &reference).is_err());
+    let listed = String::from_utf8(
+        fixture_output(folder.path(), &["worktree", "list", "--porcelain"])
+            .unwrap()
+            .stdout,
+    )
+    .unwrap();
+    assert!(!listed.contains(&managed.path.display().to_string()));
+}
+
+#[test]
 fn managed_worktree_squash_can_be_fast_forwarded_without_touching_dirty_source() {
     let folder = committed_repo();
     let base = test_session()

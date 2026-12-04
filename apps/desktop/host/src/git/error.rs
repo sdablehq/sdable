@@ -19,6 +19,7 @@ pub enum GitMaterialError {
     ConflictSource(Vec<PathBuf>),
     UnsafeMaterialPath(PathBuf),
     ManagedPathOutsideRoot(PathBuf),
+    RuntimeUnavailable(sdable_core::error::ErrorInput),
     CommandFailed(String),
     ReadFailed(String),
     Caused {
@@ -169,6 +170,9 @@ impl std::fmt::Display for GitMaterialError {
                 "managed worktree path is outside its expected root or redirected: {}",
                 path.display()
             ),
+            Self::RuntimeUnavailable(cause) => {
+                write!(f, "Managed Git is unavailable: {}", cause.as_error())
+            }
             Self::CommandFailed(message) => write!(f, "Git command failed: {message}"),
             Self::ReadFailed(message) => write!(f, "Git material read failed: {message}"),
             Self::Caused { failure, cause } => write!(f, "{failure}: {}", cause.as_error()),
@@ -180,6 +184,7 @@ impl std::error::Error for GitMaterialError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             Self::Caused { cause, .. } => Some(cause.as_error()),
+            Self::RuntimeUnavailable(cause) => Some(cause.as_error()),
             Self::TargetWriteNotIssued(failure) => Some(failure.as_ref()),
             _ => None,
         }

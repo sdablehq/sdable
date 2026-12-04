@@ -315,6 +315,15 @@ fn verify_regular_file(
     Ok(())
 }
 
+pub(crate) fn startup_failure(entry: &Path, error: ErrorInput) -> ErrorInput {
+    runtime_scope()
+        .capture(error.context(format!(
+            "Delivered Git executable could not start at {}",
+            entry.display()
+        )))
+        .into()
+}
+
 fn runtime_scope() -> ErrorScope {
     ErrorScope::named("managedGitRuntime")
 }

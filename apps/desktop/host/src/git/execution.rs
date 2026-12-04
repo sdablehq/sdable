@@ -92,7 +92,9 @@ impl Operation {
             .checked_duration_since(Instant::now())
             .ok_or_else(|| GitMaterialError::TimedOut("operation"))?;
         let timeout = self.command_cap.map_or(timeout, |cap| timeout.min(cap));
-        let mut command = Command::new("git");
+        let runtime = self.runtime()?;
+        let mut command = Command::new(runtime.program());
+        runtime.bind(&mut command);
         for key in [
             "GIT_DIR",
             "GIT_COMMON_DIR",
@@ -155,6 +157,11 @@ impl Operation {
             self.executor.output(command, input, timeout, lease)
         }
         .map_err(|error| {
+            let error = if runtime.managed() && error.find_source::<std::io::Error>().is_some() {
+                crate::managed_git::startup_failure(runtime.program(), error)
+            } else {
+                error
+            };
             owner_failure(
                 self.cleanup_progress
                     .as_ref()

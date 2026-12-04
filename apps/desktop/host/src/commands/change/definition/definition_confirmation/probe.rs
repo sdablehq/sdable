@@ -334,7 +334,10 @@ fn run_probe_at(root: &Path, cases: impl FnOnce(&tauri::AppHandle, &Path, &Path)
         diagnostic_hook(info);
     }));
     assert!(app.manage(crate::startup::StartupDiagnostics::default()));
-    let git = crate::git::Git::new(crate::control_plane::process::command_executor_for_cleanup());
+    let git = crate::git::Git::application(
+        crate::control_plane::process::command_executor_for_cleanup(),
+        resources.clone(),
+    );
     let opened = crate::application_storage::open_application_with_git(
         &application,
         &git,

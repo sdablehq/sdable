@@ -254,7 +254,8 @@ fn execute(
     }
 }
 fn command_purpose(command: &Command) -> &'static str {
-    if command.get_program() == "git" {
+    let program = Path::new(command.get_program());
+    if program.file_name().is_some_and(|name| name == "git") {
         for argument in command.get_args() {
             match argument.to_str() {
                 Some("status") => return "gitStatus",

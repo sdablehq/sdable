@@ -16,7 +16,6 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
 
         .manage(Arc::new(control_plane::exit::ExitCoordinator::default()))
-        .manage(crate::git::Git::new(crate::control_plane::process::command_executor()))
         .manage(startup_preparation::StartupPreparation::default())
         .manage(commands::native_preview::NativePreviewSetup::default())
         .on_window_event(|window, event| {
@@ -41,6 +40,11 @@ pub fn run() {
             }
         })
         .setup(|app| {
+            let resource_root = app.path().resource_dir().unwrap_or_default();
+            app.manage(crate::git::Git::application(
+                crate::control_plane::process::command_executor(),
+                resource_root,
+            ));
             #[cfg(target_os = "macos")]
             crate::macos_quit::install(app.handle().clone())
                 .map_err(|error| sdable_core::error::ErrorScope::named("startupInitializationFailed").capture(error))?;

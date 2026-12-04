@@ -39,6 +39,7 @@ mod operation;
 mod paths;
 mod precondition;
 mod receipt_recovery;
+mod runtime;
 mod synchronization;
 mod temporary_cleanup;
 mod types;
@@ -72,15 +73,29 @@ pub(crate) struct Git {
     executor: Arc<dyn CommandExecutor>,
     provider_resources: Arc<identity::ProviderResources>,
     display: display::DisplaySnapshots,
+    runtime: runtime::GitRuntime,
 }
 
 impl Git {
+    pub(crate) fn application(
+        executor: Arc<dyn CommandExecutor>,
+        resource_root: PathBuf,
+    ) -> Arc<Self> {
+        Self::with_runtime(executor, runtime::GitRuntime::application(resource_root))
+    }
+
+    #[cfg(test)]
     pub(crate) fn new(executor: Arc<dyn CommandExecutor>) -> Arc<Self> {
+        Self::with_runtime(executor, runtime::GitRuntime::test_host_toolchain())
+    }
+
+    fn with_runtime(executor: Arc<dyn CommandExecutor>, runtime: runtime::GitRuntime) -> Arc<Self> {
         Arc::new(Self {
             repositories: coordination::Repositories::default(),
             provider_resources: Arc::default(),
             display: display::DisplaySnapshots::default(),
             executor,
+            runtime,
         })
     }
 
@@ -302,6 +317,8 @@ impl GitSession {
             workspace_write: self.workspace_write.clone(),
             configurations: Default::default(),
             provider_resources: self.git.provider_resources.clone(),
+            runtime: self.git.runtime.clone(),
+            git_command: Arc::new(std::sync::OnceLock::new()),
         }
     }
 
@@ -454,6 +471,8 @@ pub(crate) struct Operation {
     permit: Option<Arc<coordination::RepositoryUse>>,
     workspace_write: Option<Arc<WorkspaceWriteUse>>,
     provider_resources: Arc<identity::ProviderResources>,
+    runtime: runtime::GitRuntime,
+    git_command: Arc<std::sync::OnceLock<runtime::GitCommand>>,
     configurations: Arc<
         std::sync::Mutex<std::collections::BTreeMap<PathBuf, Arc<configuration::Configuration>>>,
     >,
@@ -475,8 +494,18 @@ impl Operation {
             workspace_write: self.workspace_write.clone(),
             configurations: self.configurations.clone(),
             provider_resources: self.provider_resources.clone(),
+            runtime: self.runtime.clone(),
+            git_command: self.git_command.clone(),
         };
         work(&scoped)
+    }
+
+    fn runtime(&self) -> Result<&runtime::GitCommand, GitMaterialError> {
+        if let Some(command) = self.git_command.get() {
+            return Ok(command);
+        }
+        let command = self.runtime.resolve()?;
+        Ok(self.git_command.get_or_init(|| command))
     }
 }
 
