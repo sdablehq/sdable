@@ -58,8 +58,9 @@ mod permission_tests;
 mod providers;
 
 use acp_contract::{
-    AcpAuthMethod, AcpNegotiatedCapabilities, AcpSessionConfigCategory, ProviderModelSelection,
-    acp_config_option, acp_config_request_params,
+    AcpAuthMethod, AcpModelParameterKind, AcpNegotiatedCapabilities, AcpSessionConfigCategory,
+    ProviderModelSelection, SharedProviderExtensions, acp_boolean_value, acp_config_option,
+    acp_config_request_params, acp_model_parameter_option, acp_speed_supported, acp_speed_value,
 };
 use providers::{
     AcpProviderId, ProviderObservationChange, provider_definition, session_title_meta,
@@ -70,11 +71,11 @@ use providers::{
 mod acp_content_live_tests;
 mod acp_history;
 #[cfg(test)]
-#[path = "../../../../quality/cases/rust/desktop/agent_runtime/acp_history/live_tests.rs"]
-mod acp_history_live_tests;
-#[cfg(test)]
 #[path = "../../../../quality/cases/rust/desktop/agent_runtime/acp_history/input_match_live.rs"]
 mod acp_history_input_match_live_tests;
+#[cfg(test)]
+#[path = "../../../../quality/cases/rust/desktop/agent_runtime/acp_history/live_tests.rs"]
+mod acp_history_live_tests;
 mod acp_history_replay;
 mod acp_host;
 mod agent_input;
@@ -215,6 +216,29 @@ impl SessionController {
         )
     }
 
+    pub(crate) fn discover_cursor_models_with_budget(
+        &self,
+        node: Option<&Path>,
+        executable: &Path,
+        current_dir: &Path,
+        budget: agents::ModelDiscoveryBudget,
+    ) -> Result<Vec<agents::AgentModelOption>, ErrorInput> {
+        let config = direct_acp_launch_config(
+            "cursor",
+            "Cursor",
+            AcpProviderId::Cursor,
+            node,
+            executable,
+            &current_dir.join("unused-sdable-mcp-host.mjs"),
+        );
+        self.discover_acp_models_with_budget(
+            &config,
+            current_dir,
+            agents::AgentPermissionMode::RequestApproval,
+            budget,
+        )
+    }
+
     pub(crate) fn discover_custom_models_with_budget(
         &self,
         custom: &agents::CustomAgentDefinition,
@@ -269,6 +293,9 @@ mod codex_preparation_live_tests;
 mod context_mcp_tests;
 #[cfg(test)]
 mod controller_tests;
+#[cfg(all(test, unix))]
+#[path = "../../../../quality/cases/rust/desktop/agent_runtime/cursor_parameterized_live_tests.rs"]
+mod cursor_parameterized_live_tests;
 #[cfg(test)]
 mod cursor_tests;
 #[cfg(test)]

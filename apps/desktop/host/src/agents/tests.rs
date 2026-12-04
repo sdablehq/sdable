@@ -170,19 +170,6 @@ fn completed_login_projects_only_the_native_authentication_option() {
 }
 
 #[test]
-fn cursor_model_catalog_uses_official_ids_and_auto_default_without_placeholder() {
-    let models = parse_cursor_models(
-            "Available models\n\nauto - Auto (current, default)\ngpt-5.6-sol-high - GPT-5.6 Sol 1M High\n\nTip: use --model <id> to switch.\n",
-        ).expect("Cursor models");
-    assert_eq!(models.len(), 2);
-    assert_eq!(models[0].id, "auto");
-    assert_eq!(models[0].name, "Auto");
-    assert!(models[0].is_default);
-    assert_eq!(models[1].id, "gpt-5.6-sol-high");
-    assert!(models.iter().all(|model| model.id != "provider-default"));
-}
-
-#[test]
 fn connection_defaults_have_no_intent_selection() {
     let configuration = AgentConfiguration::default();
     assert!(configuration.runtime_selections.is_empty());

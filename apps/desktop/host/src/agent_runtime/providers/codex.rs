@@ -10,6 +10,7 @@ pub(super) static CODEX: ProviderDefinition = ProviderDefinition {
     shared: SharedProviderExtensions {
         model_selection: ProviderModelSelection::SessionConfig("model"),
         reasoning_config_id: Some("reasoning_effort"),
+        model_parameters_from_session: false,
         service_tier_config_id: Some("fast-mode"),
         session_title_meta_key: Some("sessionTitle"),
         permission_mapping: Some(&CODEX_PROVIDER),

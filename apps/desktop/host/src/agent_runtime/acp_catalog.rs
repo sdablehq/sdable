@@ -23,7 +23,11 @@ impl AcpServer {
             }
         }
         let result = self.with_catalog_session(cwd, |session_id, open_result| {
-            self.discover_models_from_session(session_id, open_result)
+            if self.provider == AcpProviderId::Cursor {
+                self.discover_cursor_models(session_id, open_result)
+            } else {
+                self.discover_models_from_session(session_id, open_result)
+            }
         });
         let source = "ACP session/new model config catalog and negotiated session/close";
         let fact = match &result {
@@ -189,61 +193,114 @@ impl AcpServer {
                     Value::String(id.clone()),
                 )?;
             }
-            let reasoning = provider
-                .shared
-                .reasoning_config_id
-                .and_then(|config_id| {
-                    acp_config_option(&current, AcpSessionConfigCategory::ThoughtLevel, config_id)
-                })
-                .filter(|option| option.get("type").and_then(Value::as_str) == Some("select"));
-            let supported_reasoning_efforts = reasoning
-                .and_then(|option| option.get("options"))
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-                .filter_map(|option| option.get("value").and_then(Value::as_str))
-                .map(str::to_string)
-                .collect::<Vec<_>>();
-            let default_reasoning_effort = reasoning
-                .and_then(|option| option.get("currentValue"))
-                .and_then(Value::as_str)
-                .filter(|value| supported_reasoning_efforts.iter().any(|item| item == value))
-                .map(str::to_string);
-            let fast = provider
-                .shared
-                .service_tier_config_id
-                .and_then(|config_id| {
-                    acp_config_option(&current, AcpSessionConfigCategory::ModelConfig, config_id)
-                })
-                .filter(|option| {
-                    option.get("type").and_then(Value::as_str) == Some("boolean")
-                        && option
-                            .get("currentValue")
-                            .and_then(Value::as_bool)
-                            .is_some()
-                });
-            models.push(agents::AgentModelOption {
-                provider_id: None,
-                id: id.clone(),
+            models.push(model_option_from_config(
+                &provider.shared,
+                &id,
                 name,
                 description,
-                is_default: initial_model.as_deref() == Some(id.as_str()),
-                input_modalities: Vec::new(),
-                image_input: Default::default(),
-                default_reasoning_effort,
-                supported_reasoning_efforts,
-                default_service_tier: fast
-                    .and_then(|option| option.get("currentValue"))
-                    .and_then(Value::as_bool)
-                    .unwrap_or(false)
-                    .then(|| "fast".to_string()),
-                supported_service_tiers: fast
-                    .is_some()
-                    .then(|| vec!["fast".to_string()])
-                    .unwrap_or_default(),
-            });
+                initial_model.as_deref() == Some(id.as_str()),
+                &current,
+            ));
         }
         Ok(models)
+    }
+
+    fn discover_cursor_models(
+        &self,
+        session_id: &str,
+        open_result: &Value,
+    ) -> Result<Vec<agents::AgentModelOption>, ErrorInput> {
+        if let Ok(result) = self.request("cursor/list_available_models", json!({}))
+            && let Some(entries) = result.get("models").and_then(Value::as_array)
+        {
+            let initial_model = open_result
+                .pointer("/models/currentModelId")
+                .and_then(Value::as_str)
+                .or_else(|| {
+                    acp_config_option(open_result, AcpSessionConfigCategory::Model, "model")
+                        .and_then(|option| option.get("currentValue"))
+                        .and_then(Value::as_str)
+                });
+            let shared = &provider_definition(self.provider).shared;
+            let models = entries
+                .iter()
+                .filter_map(|entry| {
+                    let id = entry.get("value").and_then(Value::as_str)?;
+                    let name = entry
+                        .get("name")
+                        .and_then(Value::as_str)
+                        .unwrap_or(id)
+                        .to_string();
+                    let config = json!({
+                        "configOptions": entry.get("configOptions").cloned().unwrap_or_else(|| json!([])),
+                    });
+                    Some(model_option_from_config(
+                        shared,
+                        id,
+                        name,
+                        None,
+                        initial_model == Some(id),
+                        &config,
+                    ))
+                })
+                .collect::<Vec<_>>();
+            if !models.is_empty() {
+                return Ok(models);
+            }
+        }
+        self.discover_models_from_session(session_id, open_result)
+    }
+}
+
+fn model_option_from_config(
+    shared: &SharedProviderExtensions,
+    id: &str,
+    name: String,
+    description: Option<String>,
+    is_default: bool,
+    config: &Value,
+) -> agents::AgentModelOption {
+    let reasoning = acp_model_parameter_option(shared, config, AcpModelParameterKind::Reasoning)
+        .filter(|option| option.get("type").and_then(Value::as_str) == Some("select"));
+    let supported_reasoning_efforts = reasoning
+        .and_then(|option| option.get("options"))
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|option| option.get("value").and_then(Value::as_str))
+        .map(str::to_string)
+        .collect::<Vec<_>>();
+    let default_reasoning_effort = reasoning
+        .and_then(|option| option.get("currentValue"))
+        .and_then(Value::as_str)
+        .filter(|value| supported_reasoning_efforts.iter().any(|item| item == value))
+        .map(str::to_string);
+    let fast =
+        acp_model_parameter_option(shared, config, AcpModelParameterKind::Speed).filter(|option| {
+            option
+                .get("currentValue")
+                .and_then(acp_boolean_value)
+                .is_some()
+        });
+    agents::AgentModelOption {
+        provider_id: None,
+        id: id.to_string(),
+        name,
+        description,
+        is_default,
+        input_modalities: Vec::new(),
+        image_input: Default::default(),
+        default_reasoning_effort,
+        supported_reasoning_efforts,
+        default_service_tier: fast
+            .and_then(|option| option.get("currentValue"))
+            .and_then(acp_boolean_value)
+            .unwrap_or(false)
+            .then(|| "fast".to_string()),
+        supported_service_tiers: fast
+            .filter(|option| acp_speed_supported(option))
+            .map(|_| vec!["fast".to_string()])
+            .unwrap_or_default(),
     }
 }
 

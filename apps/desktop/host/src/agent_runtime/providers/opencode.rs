@@ -6,6 +6,7 @@ pub(super) static OPENCODE: ProviderDefinition = ProviderDefinition {
     shared: SharedProviderExtensions {
         model_selection: ProviderModelSelection::SessionConfig("model"),
         reasoning_config_id: Some("thought_level"),
+        model_parameters_from_session: false,
         service_tier_config_id: None,
         session_title_meta_key: Some("sessionTitle"),
         permission_mapping: Some(&OPENCODE_PROVIDER),
@@ -21,7 +22,9 @@ impl AcpProviderDefinition for OpenCodeProvider {
 }
 
 impl ProviderLocalHooks for OpenCodeProvider {
-    fn idle_close_retention_reason(&self) -> Option<&'static str> { None }
+    fn idle_close_retention_reason(&self) -> Option<&'static str> {
+        None
+    }
 
     fn supports_full_history_replay(&self) -> bool {
         true
@@ -40,7 +43,6 @@ impl ProviderLocalHooks for OpenCodeProvider {
             .cloned()
             .ok_or_else(|| "OpenCode model reset omitted its effort value".into())
     }
-
 }
 
 impl ProviderPermissionMapping for OpenCodeProvider {

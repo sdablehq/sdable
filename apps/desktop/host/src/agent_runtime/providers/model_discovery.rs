@@ -141,7 +141,19 @@ impl ProviderModelDiscovery for ClaudeProvider {
     }
 }
 
-impl ProviderModelDiscovery for CursorProvider {}
+impl ProviderModelDiscovery for CursorProvider {
+    fn discover_models(
+        &self,
+        context: &ModelDiscoveryContext<'_>,
+    ) -> Result<Vec<agents::AgentModelOption>, ErrorInput> {
+        context.sessions.discover_cursor_models_with_budget(
+            context.node,
+            &context.entry.executable_path,
+            context.cwd(),
+            context.budget,
+        )
+    }
+}
 
 impl ProviderModelDiscovery for CustomProvider {
     fn discover_models(

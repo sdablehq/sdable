@@ -354,63 +354,6 @@ fn claude_official_acp_completes_a_real_turn() {
 
 #[cfg(unix)]
 #[test]
-#[ignore = "requires installed Cursor credentials and network access"]
-fn cursor_official_acp_completes_a_real_turn() {
-    let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let executable = PathBuf::from(
-        std::env::var_os("SDABLE_CURSOR_EXECUTABLE")
-            .expect("SDABLE_CURSOR_EXECUTABLE must point to the official Cursor Agent executable"),
-    );
-    assert!(executable.is_file(), "Cursor ACP runtime is unavailable");
-    let temporary_root = tempfile::Builder::new()
-        .prefix("sdable-cursor-acp-live-")
-        .tempdir()
-        .unwrap();
-    let root = temporary_root.path().to_path_buf();
-
-    let config = direct_acp_launch_config(
-        "cursor",
-        "Cursor",
-        AcpProviderId::Cursor,
-        Some(Path::new("node")),
-        &executable,
-        &manifest.join("../.runtime/sdable-mcp-host.mjs"),
-    );
-    let host = AcpHost::start(config).expect("Cursor ACP host");
-    let (_cancel_sender, cancel_receiver) = mpsc::channel();
-    let output = host
-        .run_turn(
-            "cursor-live",
-            AgentTurnRequest {
-                image_offsets: &[],
-                elicitation_handler: None,
-                cwd: &root,
-                prompt: "Reply with exactly SDABLE_CURSOR_ACP_OK and nothing else.",
-                provider_title: Some("Sdable ACP live test"),
-                provider_session_id: None,
-                fork_before_turn_id: None,
-                permission_mode: agents::AgentPermissionMode::RequestApproval,
-                permission_handler: None,
-
-                writable_roots: &[],
-                model: Some("auto"),
-                reasoning_effort: None,
-                service_tier: None,
-                images: &[],
-                cancel: cancel_receiver,
-                dynamic_tools: &[],
-            },
-            &mut || Ok(()),
-            &mut |_| {},
-        )
-        .expect("real Cursor ACP turn");
-    assert_eq!(output.assistant_message.trim(), "SDABLE_CURSOR_ACP_OK");
-    drop(host);
-    temporary_root.close().expect("Cursor live cleanup");
-}
-
-#[cfg(unix)]
-#[test]
 #[ignore = "requires installed OpenCode credentials and network access"]
 fn opencode_official_acp_completes_a_real_turn() {
     let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));

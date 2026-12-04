@@ -8,6 +8,7 @@ pub(super) static CUSTOM: ProviderDefinition = ProviderDefinition {
     shared: SharedProviderExtensions {
         model_selection: ProviderModelSelection::SessionConfig("model"),
         reasoning_config_id: None,
+        model_parameters_from_session: false,
         service_tier_config_id: None,
         session_title_meta_key: Some("sessionTitle"),
         permission_mapping: Some(&CUSTOM_PROVIDER),
@@ -48,5 +49,4 @@ impl ProviderLocalHooks for CustomProvider {
     fn idle_close_retention_reason(&self) -> Option<&'static str> {
         Some("Custom Provider has no verified identity-preserving normal-close contract")
     }
-
 }

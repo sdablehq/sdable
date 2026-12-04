@@ -30,14 +30,14 @@ fn script(contents: &str) -> (tempfile::TempDir, std::path::PathBuf) {
 #[cfg(unix)]
 fn model_discovery_accepts_after_six_seconds_while_version_probe_remains_short() {
     let (_directory, path) = script(
-        "sleep 6.2; if [ \"$1\" = --version ]; then echo fixture; else echo 'model-a - Model A'; fi",
+        "sleep 6.2; if [ \"$1\" = --version ]; then echo fixture; else printf '%s\\n' '{\"id\":1,\"result\":{}}' '{\"id\":2,\"result\":{\"data\":[{\"model\":\"model-a\"}]}}'; fi",
     );
     let started = Instant::now();
-    let models = discover_models_blocking("cursor", &path, Path::new("/bin/sh")).unwrap();
+    let models = discover_models_blocking("codex", &path, Path::new("/bin/sh")).unwrap();
     assert!(!models.is_empty());
     assert!(started.elapsed() > Duration::from_secs(6));
     let short = super::super::super::runtime_identity_for_executable_blocking(
-        "cursor",
+        "codex",
         &path,
         Path::new("/bin/sh"),
     )
@@ -142,52 +142,6 @@ fn codex_model_discovery_keeps_rpc_failures_and_recovers_on_retry() {
     );
     let models = discover_models_blocking("codex", &path, Path::new("/bin/sh")).unwrap();
     assert_eq!(models[0].id, "recovered");
-}
-
-#[test]
-#[cfg(unix)]
-fn cursor_catalog_recognizes_only_observed_authentication_failure() {
-    for (output, expected) in [
-        (
-            "Error: Authentication required. Run 'agent login', pass --api-key/--auth-token, or set CURSOR_API_KEY/CURSOR_AUTH_TOKEN.",
-            true,
-        ),
-        (
-            "Authentication failed: your Cursor credentials or API key are invalid or expired.",
-            true,
-        ),
-        ("Error: network unavailable", false),
-        ("Error: unknown failure", false),
-    ] {
-        let (_directory, path) = script(&format!("printf '%s\\n' \"{output}\" >&2; exit 1"));
-        let error = discover_models_blocking("cursor", &path, Path::new("/bin/sh")).unwrap_err();
-        assert_eq!(
-            crate::agents::authentication_requirement(&error).is_some(),
-            expected
-        );
-        let scoped: ErrorInput = sdable_core::error::ErrorScope::named("refresh_agent_models")
-            .capture(error)
-            .into();
-        assert_eq!(
-            crate::agents::authentication_requirement(&scoped).is_some(),
-            expected
-        );
-        assert!(scoped.as_error().to_string().contains(output));
-    }
-    let (_directory, path) = script("printf '%s\\n' 'model-a - Model A'");
-    let models = discover_models_blocking("cursor", &path, Path::new("/bin/sh")).unwrap();
-    assert_eq!(models[0].id, "model-a");
-}
-
-#[test]
-#[ignore = "Read-only installed Cursor models probe; requires explicit executable and Node paths and an unauthenticated Cursor account"]
-fn live_cursor_catalog_reports_authentication_requirement() {
-    let executable =
-        std::env::var("SDABLE_LIVE_CURSOR_EXECUTABLE").expect("explicit Cursor executable");
-    let node = std::env::var("SDABLE_LIVE_NODE").expect("explicit Node executable");
-    let error =
-        discover_models_blocking("cursor", Path::new(&executable), Path::new(&node)).unwrap_err();
-    assert!(crate::agents::authentication_requirement(&error).is_some());
 }
 
 #[test]

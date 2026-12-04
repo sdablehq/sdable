@@ -16,6 +16,10 @@ const models: AgentModelOption[] = agent === "opencode" ? [
         {...base,id:"gamma/only",name:"Only source",providerId:"gamma"},
         {...base,id:"very-long-provider-identifier-for-a-narrow-window/a-model-name-that-also-runs-long",name:"A model name that also runs long",providerId:"very-long-provider-identifier-for-a-narrow-window"},
         {...base,id:"unscoped-model",name:"Unscoped"},
+      ] : agent === "cursor" ? [
+        {...base,id:"grok-4.7",name:"Grok 4.7",supportedReasoningEfforts:["low","medium","high","xhigh"],defaultReasoningEffort:"high",supportedServiceTiers:["fast"],defaultServiceTier:"fast"},
+        {...base,id:"deepseek-v41-flash-1017",name:"DeepSeek V4.1 Flash 1017",supportedReasoningEfforts:["none","low","medium","high","max"],defaultReasoningEffort:"high",supportedServiceTiers:[],defaultServiceTier:null},
+        {...base,id:"composer-2.5",name:"Composer 2.5",supportedReasoningEfforts:[],defaultReasoningEffort:null,supportedServiceTiers:["fast"],defaultServiceTier:"fast"},
       ] : [
         {...base,id:"gpt-6",name:"GPT-6"},
         {...base,id:"gpt-5.6-luna",name:"Luna"},
@@ -23,7 +27,7 @@ const models: AgentModelOption[] = agent === "opencode" ? [
       ];
 window.selections = [];
 function Harness() {
-        const [selection,setSelection] = useState<AgentModelSelectionValue>({model:agent === "opencode" ? "alpha/shared" : "gpt-6",reasoningEffort:"low",serviceTier:null});
+        const [selection,setSelection] = useState<AgentModelSelectionValue>(agent === "cursor" ? {model:"grok-4.7",reasoningEffort:"high",serviceTier:"fast"} : {model:agent === "opencode" ? "alpha/shared" : "gpt-6",reasoningEffort:"low",serviceTier:null});
         return <><button>Outside</button><div style={{marginTop:300,marginLeft:300}}>
           <AgentModelSelection variant="composer"
             models={models}

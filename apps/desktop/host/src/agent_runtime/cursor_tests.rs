@@ -1,13 +1,16 @@
 #![cfg(test)]
 use super::*;
+use std::fs;
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
-use std::fs;
 
 #[cfg(unix)]
 #[test]
 fn profile_authenticates_after_initialize_before_opening_a_session() {
-    let temporary_root = tempfile::Builder::new().prefix("sdable-cursor-auth-").tempdir().unwrap();
+    let temporary_root = tempfile::Builder::new()
+        .prefix("sdable-cursor-auth-")
+        .tempdir()
+        .unwrap();
     let root = temporary_root.path().to_path_buf();
 
     let cli = root.join("fake-cursor-acp.mjs");
@@ -108,13 +111,470 @@ rl.on('line', (line) => {
     );
     drop(server);
     drop(host);
-    temporary_root.close().expect("temporary Cursor ACP cleanup");
+    temporary_root
+        .close()
+        .expect("temporary Cursor ACP cleanup");
+}
+
+#[cfg(unix)]
+fn cursor_parameterized_fixture(root: &Path) -> (std::path::PathBuf, std::path::PathBuf) {
+    let cli = root.join("fake-cursor-parameterized.mjs");
+    let log = root.join("parameterized.log");
+    fs::write(
+        &cli,
+        r#"#!/usr/bin/env node
+import { appendFileSync } from 'node:fs';
+import { createInterface } from 'node:readline';
+const log = process.env.CURSOR_ACP_LOG;
+const flat = process.env.CURSOR_ACP_FLAT === '1';
+const send = (id, result) => process.stdout.write(JSON.stringify({jsonrpc:'2.0',id,result})+'\n');
+const fail = (id, message) => process.stdout.write(JSON.stringify({jsonrpc:'2.0',id,error:{code:-32000,message}})+'\n');
+const ids = ['default','grok-4.7','gpt-5.4','deepseek-v41-flash-1017','mismatch'];
+const stale = process.env.CURSOR_ACP_STALE === '1';
+const discovered = stale ? [...ids, 'stale-model'] : ids;
+const names = {default:'Auto','grok-4.7':'Grok 4.7','gpt-5.4':'GPT 5.4','deepseek-v41-flash-1017':'DeepSeek V4.1 Flash 1017',mismatch:'Mismatch','stale-model':'Stale model'};
+const defaults = {
+ 'grok-4.7': {context:'256k', reasoning_effort:'high', fast:'true'},
+ 'gpt-5.4': {reasoning:'medium', fast:'false'},
+ 'deepseek-v41-flash-1017': {reasoning_effort:'high'},
+ mismatch: {reasoning_effort:'high', fast:'false'},
+ default: {},
+};
+let model = 'default';
+let values = {};
+const modelOptions = () => flat
+ ? [{value:'default[]',name:'Auto'},{value:'grok-4.7[reasoning_effort=high,fast=true]',name:'grok-4.7'},{value:'gpt-5.6-sol-high-fast',name:'GPT-5.6 Sol High Fast'}]
+ : ids.map(id=>({value:id,name:names[id]}));
+const parametersFor = (target, currentValues) => {
+ const select=(id,name,current,values)=>({id,name,category:id==='fast'||id==='context'?'model_config':'thought_level',type:'select',currentValue:current,options:values.map(value=>({value,name:value}))});
+ if (flat) return [];
+ if (target==='grok-4.7') return [
+  select('context','Context',currentValues.context,['256k','500k']),
+  select('reasoning_effort','Reasoning Effort',currentValues.reasoning_effort,['low','medium','high','xhigh']),
+  select('fast','Fast',currentValues.fast,['false','true']),
+ ];
+ if (target==='gpt-5.4') return [
+  select('reasoning','Reasoning',currentValues.reasoning,['low','medium','high']),
+  select('fast','Fast',currentValues.fast,['false','true']),
+ ];
+ if (target==='deepseek-v41-flash-1017') return [
+  select('reasoning_effort','Reasoning Effort',currentValues.reasoning_effort,['none','low','medium','high','max']),
+ ];
+ if (target==='mismatch') return [
+  select('reasoning_effort','Reasoning Effort',currentValues.reasoning_effort,['low','high']),
+  select('fast','Fast',currentValues.fast,['false','true']),
+ ];
+ return [];
+};
+const parameterOptions = () => parametersFor(model, values);
+const options = () => [
+ {id:'mode',name:'Mode',category:'mode',type:'select',currentValue:'agent',options:[{value:'agent',name:'Agent'},{value:'plan',name:'Plan'}]},
+ {id:'model',name:'Model',category:'model',type:'select',currentValue:flat ? (model==='default'?'default[]':model) : model,options:modelOptions()},
+ ...parameterOptions(),
+];
+const modes = () => ({currentModeId:'agent',availableModes:[{id:'agent',name:'Agent'},{id:'plan',name:'Plan'}]});
+createInterface({input:process.stdin}).on('line',line=>{
+ const r = JSON.parse(line);
+ const entry = {method:r.method};
+ if (r.params && r.params.configId) entry.configId = r.params.configId;
+ if (r.params && 'value' in r.params) entry.value = r.params.value;
+ if (r.params && r.params.type) entry.type = r.params.type;
+ appendFileSync(log, JSON.stringify(entry) + '\n');
+ if (r.method==='initialize') {
+  const picker = r.params?.clientCapabilities?._meta?.parameterizedModelPicker;
+  appendFileSync(log, 'picker:' + String(picker) + '\n');
+  send(r.id,{protocolVersion:1,agentCapabilities:{loadSession:true,sessionCapabilities:{close:{}}},authMethods:[{id:'cursor_login',name:'Cursor Login'}]});
+ } else if (r.method==='authenticate') {
+  send(r.id,{});
+ } else if (r.method==='cursor/list_available_models') {
+  if (process.env.CURSOR_ACP_NO_EXT === '1') return fail(r.id,'Method not found');
+  send(r.id,{models:discovered.map(id=>({value:id,name:names[id],configOptions:parametersFor(id,{...defaults[id]})}))});
+ } else if (r.method==='session/new') {
+  send(r.id,{sessionId:'cursor:catalog',configOptions:options(),models:{currentModelId:model,availableModels:modelOptions()},modes:modes()});
+ } else if (r.method==='session/set_config_option') {
+  if (r.params.configId==='model') {
+   if (!flat && !ids.includes(r.params.value)) return fail(r.id,'invalid model value: '+r.params.value);
+   model = r.params.value;
+   values = {...(defaults[model] || {})};
+  } else if (!flat && !(r.params.configId in values)) {
+   return fail(r.id,'unknown config option: '+r.params.configId);
+  } else if (model!=='mismatch' || r.params.configId!=='fast') {
+   values[r.params.configId] = r.params.value;
+  }
+  send(r.id,{configOptions:options()});
+ } else if (r.method==='session/set_mode') {
+  send(r.id,{});
+ } else if (r.method==='session/close') {
+  send(r.id,{});
+ } else if (r.method==='session/prompt') {
+  appendFileSync(log,'prompt\n');
+  send(r.id,{stopReason:'end_turn'});
+ } else {
+  fail(r.id,'unexpected request: '+r.method);
+ }
+});
+"#,
+    )
+    .expect("fake parameterized Cursor ACP runtime");
+    let mut permissions = fs::metadata(&cli)
+        .expect("Cursor ACP metadata")
+        .permissions();
+    #[cfg(unix)]
+    permissions.set_mode(0o755);
+    fs::set_permissions(&cli, permissions).expect("make Cursor ACP executable");
+    (cli, log)
+}
+
+#[cfg(unix)]
+fn cursor_parameterized_server(
+    cli: &Path,
+    log: &Path,
+    flat: bool,
+    no_extension: bool,
+    stale: bool,
+) -> (tempfile::TempDir, AcpServer) {
+    let config_root = cli.parent().expect("fixture root");
+    let mut config = direct_acp_launch_config(
+        "cursor",
+        "Cursor",
+        AcpProviderId::Cursor,
+        Some(Path::new("node")),
+        cli,
+        &config_root.join("mcp-host.mjs"),
+    );
+    config.mcp_launcher = None;
+    config
+        .environment
+        .insert("CURSOR_ACP_LOG".to_string(), log.as_os_str().to_os_string());
+    if flat {
+        config
+            .environment
+            .insert("CURSOR_ACP_FLAT".to_string(), "1".into());
+    }
+    if no_extension {
+        config
+            .environment
+            .insert("CURSOR_ACP_NO_EXT".to_string(), "1".into());
+    }
+    if stale {
+        config
+            .environment
+            .insert("CURSOR_ACP_STALE".to_string(), "1".into());
+    }
+    let server = AcpServer::start(
+        &config,
+        "default",
+        agents::AgentPermissionMode::RequestApproval,
+    )
+    .expect("start parameterized Cursor ACP");
+    let directory = tempfile::Builder::new()
+        .prefix("cursor-catalog-root-")
+        .tempdir()
+        .expect("catalog cwd");
+    (directory, server)
+}
+
+#[cfg(unix)]
+#[test]
+fn cursor_catalog_uses_parameterized_models_and_per_model_parameters() {
+    let root = tempfile::tempdir().unwrap();
+    let (cli, log) = cursor_parameterized_fixture(root.path());
+    let (directory, server) = cursor_parameterized_server(&cli, &log, false, false, false);
+    let models = server
+        .discover_model_catalog(directory.path())
+        .expect("Cursor parameterized catalog");
+    assert_eq!(
+        models
+            .iter()
+            .map(|model| model.id.as_str())
+            .collect::<Vec<_>>(),
+        [
+            "default",
+            "grok-4.7",
+            "gpt-5.4",
+            "deepseek-v41-flash-1017",
+            "mismatch"
+        ]
+    );
+    let grok = &models[1];
+    assert_eq!(grok.name, "Grok 4.7");
+    assert_eq!(
+        grok.supported_reasoning_efforts,
+        ["low", "medium", "high", "xhigh"]
+    );
+    assert_eq!(grok.default_reasoning_effort.as_deref(), Some("high"));
+    assert_eq!(grok.supported_service_tiers, ["fast"]);
+    assert_eq!(grok.default_service_tier.as_deref(), Some("fast"));
+    let gpt = &models[2];
+    assert_eq!(gpt.supported_reasoning_efforts, ["low", "medium", "high"]);
+    assert_eq!(gpt.default_reasoning_effort.as_deref(), Some("medium"));
+    assert_eq!(gpt.supported_service_tiers, ["fast"]);
+    assert!(gpt.default_service_tier.is_none());
+    let deepseek = &models[3];
+    assert_eq!(
+        deepseek.supported_reasoning_efforts,
+        ["none", "low", "medium", "high", "max"]
+    );
+    assert!(
+        deepseek.supported_service_tiers.is_empty(),
+        "a model without a declared fast option must not infer speed"
+    );
+    assert_eq!(models[0].id, "default");
+    assert!(models[0].is_default);
+    let requests = fs::read_to_string(&log).unwrap();
+    assert!(requests.contains("picker:true"), "{requests}");
+    assert!(
+        requests.contains("cursor/list_available_models"),
+        "the per-model extension must be the primary catalog source: {requests}"
+    );
+    assert!(
+        !requests.contains("session/set_config_option"),
+        "per-model parameters must not require switching the session: {requests}"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn cursor_session_level_catalog_uses_declared_session_options_without_the_extension() {
+    let root = tempfile::tempdir().unwrap();
+    let (cli, log) = cursor_parameterized_fixture(root.path());
+    let (directory, server) = cursor_parameterized_server(&cli, &log, false, true, false);
+    let models = server
+        .discover_model_catalog(directory.path())
+        .expect("Cursor session-level catalog");
+    assert_eq!(
+        models
+            .iter()
+            .map(|model| model.id.as_str())
+            .collect::<Vec<_>>(),
+        [
+            "default",
+            "grok-4.7",
+            "gpt-5.4",
+            "deepseek-v41-flash-1017",
+            "mismatch"
+        ]
+    );
+    let grok = &models[1];
+    assert_eq!(
+        grok.supported_reasoning_efforts,
+        ["low", "medium", "high", "xhigh"]
+    );
+    assert_eq!(grok.default_reasoning_effort.as_deref(), Some("high"));
+    assert_eq!(grok.supported_service_tiers, ["fast"]);
+    assert!(
+        models[3].supported_service_tiers.is_empty(),
+        "session-level projection keeps undeclared speed missing"
+    );
+    let requests = fs::read_to_string(&log).unwrap();
+    assert!(
+        requests.contains("session/set_config_option"),
+        "the session-level fallback reads each model's declared options: {requests}"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn cursor_formal_session_missing_a_discovered_value_fails_before_prompt() {
+    let root = tempfile::tempdir().unwrap();
+    let (cli, log) = cursor_parameterized_fixture(root.path());
+    let (directory, server) = cursor_parameterized_server(&cli, &log, false, false, true);
+    let models = server
+        .discover_model_catalog(directory.path())
+        .expect("Cursor catalog with a stale value");
+    assert!(models.iter().any(|model| model.id == "stale-model"));
+    server
+        .request(
+            "session/new",
+            json!({
+                "cwd": directory.path(),
+                "additionalDirectories": [],
+                "mcpServers": [],
+            }),
+        )
+        .unwrap();
+    fs::write(&log, "").unwrap();
+    let error = server
+        .configure_session("cursor:catalog", "stale-model", None, None)
+        .expect_err("a catalog value missing from the formal session must fail");
+    let failure = sdable_core::error::ErrorScope::named("agentSessionConfigFailed").capture(error);
+    assert!(
+        failure.technical_detail.contains("stale-model"),
+        "{failure:?}"
+    );
+    assert!(!fs::read_to_string(&log).unwrap().contains("prompt"));
+}
+
+#[cfg(unix)]
+#[test]
+fn cursor_flat_options_stay_indivisible_without_inferred_capabilities() {
+    let root = tempfile::tempdir().unwrap();
+    let (cli, log) = cursor_parameterized_fixture(root.path());
+    let (directory, server) = cursor_parameterized_server(&cli, &log, true, true, false);
+    let models = server
+        .discover_model_catalog(directory.path())
+        .expect("Cursor flat catalog");
+    assert_eq!(
+        models
+            .iter()
+            .map(|model| model.id.as_str())
+            .collect::<Vec<_>>(),
+        [
+            "default[]",
+            "grok-4.7[reasoning_effort=high,fast=true]",
+            "gpt-5.6-sol-high-fast"
+        ]
+    );
+    assert!(
+        models
+            .iter()
+            .all(|model| model.supported_reasoning_efforts.is_empty())
+    );
+    assert!(
+        models
+            .iter()
+            .all(|model| model.supported_service_tiers.is_empty())
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn cursor_configuration_applies_model_then_native_parameters() {
+    let root = tempfile::tempdir().unwrap();
+    let (cli, log) = cursor_parameterized_fixture(root.path());
+    let (_directory, server) = cursor_parameterized_server(&cli, &log, false, false, false);
+    server.request("session/new", json!({})).unwrap();
+    fs::write(&log, "").unwrap();
+    server
+        .configure_session("cursor:catalog", "gpt-5.4", Some("low"), Some("fast"))
+        .expect("configure gpt");
+    let entries = |path: &Path| -> Vec<Value> {
+        fs::read_to_string(path)
+            .unwrap()
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect()
+    };
+    let requests = entries(&log);
+    assert_eq!(
+        requests
+            .iter()
+            .map(|entry| (
+                entry["method"].as_str(),
+                entry["configId"].as_str(),
+                entry["value"].as_str()
+            ))
+            .collect::<Vec<_>>(),
+        [
+            (
+                Some("session/set_config_option"),
+                Some("model"),
+                Some("gpt-5.4")
+            ),
+            (
+                Some("session/set_config_option"),
+                Some("reasoning"),
+                Some("low")
+            ),
+            (
+                Some("session/set_config_option"),
+                Some("fast"),
+                Some("true")
+            ),
+            (Some("session/set_mode"), None, None),
+        ]
+    );
+    assert_eq!(
+        requests[2]["value"],
+        Value::String("true".into()),
+        "Cursor's declared fast select keeps its native string type"
+    );
+    assert!(!fs::read_to_string(&log).unwrap().contains("prompt"));
+    server
+        .configure_session("cursor:catalog", "gpt-5.4", Some("low"), Some("fast"))
+        .expect("reuse confirmed configuration");
+    assert_eq!(entries(&log), requests);
+    server
+        .configure_session("cursor:catalog", "grok-4.7", Some("xhigh"), None)
+        .expect("configure grok with standard speed");
+    let switched = entries(&log);
+    assert_eq!(
+        switched[requests.len()..]
+            .iter()
+            .map(|entry| (entry["configId"].as_str(), entry["value"].as_str()))
+            .collect::<Vec<_>>(),
+        [
+            (Some("model"), Some("grok-4.7")),
+            (Some("reasoning_effort"), Some("xhigh")),
+            (Some("fast"), Some("false")),
+            (None, None),
+        ]
+    );
+    server
+        .configure_session(
+            "cursor:catalog",
+            "deepseek-v41-flash-1017",
+            Some("max"),
+            None,
+        )
+        .expect("configure deepseek effort");
+    let deepseek = entries(&log);
+    assert_eq!(
+        deepseek[switched.len()..]
+            .iter()
+            .map(|entry| (entry["configId"].as_str(), entry["value"].as_str()))
+            .collect::<Vec<_>>(),
+        [
+            (Some("model"), Some("deepseek-v41-flash-1017")),
+            (Some("reasoning_effort"), Some("max")),
+            (None, None),
+        ],
+        "a model without a declared fast option receives no speed request"
+    );
+    let before_rejection = entries(&log).len();
+    let error = server
+        .configure_session(
+            "cursor:catalog",
+            "deepseek-v41-flash-1017",
+            Some("max"),
+            Some("fast"),
+        )
+        .expect_err("undeclared speed must fail");
+    let failure = sdable_core::error::ErrorScope::named("agentSessionConfigFailed").capture(error);
+    assert!(
+        failure.technical_detail.contains("service tier"),
+        "{failure:?}"
+    );
+    assert_eq!(entries(&log).len(), before_rejection);
+}
+
+#[cfg(unix)]
+#[test]
+fn cursor_configuration_rejects_an_unconfirmed_native_value_before_prompt() {
+    let root = tempfile::tempdir().unwrap();
+    let (cli, log) = cursor_parameterized_fixture(root.path());
+    let (_directory, server) = cursor_parameterized_server(&cli, &log, false, false, false);
+    server.request("session/new", json!({})).unwrap();
+    fs::write(&log, "").unwrap();
+    let error = server
+        .configure_session("cursor:catalog", "mismatch", Some("high"), Some("fast"))
+        .expect_err("unconfirmed fast value must fail");
+    let failure = sdable_core::error::ErrorScope::named("agentSessionConfigFailed").capture(error);
+    assert!(failure.technical_detail.contains("fast"), "{failure:?}");
+    let requests = fs::read_to_string(&log).unwrap();
+    assert!(!requests.contains("prompt"), "{requests}");
+    server
+        .configure_session("cursor:catalog", "mismatch", Some("high"), None)
+        .expect("reselecting the standard speed confirms the latest configuration");
 }
 
 #[cfg(unix)]
 #[test]
 fn cursor_without_the_required_method_fails_closed_before_opening_a_session() {
-    let temporary_root = tempfile::Builder::new().prefix("sdable-cursor-auth-missing-").tempdir().unwrap();
+    let temporary_root = tempfile::Builder::new()
+        .prefix("sdable-cursor-auth-missing-")
+        .tempdir()
+        .unwrap();
     let root = temporary_root.path().to_path_buf();
 
     let cli = root.join("fake-cursor-acp.mjs");
@@ -164,5 +624,7 @@ createInterface({ input: process.stdin }).on('line', (line) => {
         error = error.as_error()
     );
     drop(host);
-    temporary_root.close().expect("temporary Cursor ACP cleanup");
+    temporary_root
+        .close()
+        .expect("temporary Cursor ACP cleanup");
 }

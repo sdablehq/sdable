@@ -13,6 +13,45 @@ beforeAll(async () => {
 afterAll(() => server?.close());
 const revision = (value: number) => value.toString(16).padStart(48, "0");
 beforeEach<UiFixtures>(async ({ page }) => { await page.goto(url); await expect(page.getByRole("heading", { name: "Agent runtime configuration" })).toBeVisible(); });
+test("Cursor intent rows show the same base models and per-model options", async ({ page }) => {
+  await page.goto(`${url}?agent=cursor`);
+  await expect(page.getByRole("heading", { name: "Agent runtime configuration" })).toBeVisible();
+  const row = page.locator(".agent-intents__default-row").first();
+  const trigger = row.getByRole("button", { name: "Model", exact: true });
+  await expect(trigger).toContainText("Grok 4.7 · high");
+  await expect(
+    row.getByRole("img", { name: "Speed: Fast", exact: false }),
+  ).toBeVisible();
+  await trigger.click();
+  const modelRow = page
+    .locator(".agent-model-selection__row")
+    .filter({ hasText: "Model" });
+  await modelRow.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(
+    page.getByRole("menuitem", { name: "DeepSeek V4.1 Flash 1017", exact: true }),
+  ).toBeVisible();
+  await page
+    .getByRole("menuitem", { name: "DeepSeek V4.1 Flash 1017", exact: true })
+    .click();
+  await expect(trigger).toContainText("DeepSeek V4.1 Flash 1017");
+  await expect(row.getByRole("img", { name: /Speed:/ })).toHaveCount(0);
+  await page.keyboard.press("ArrowLeft");
+  const reasoningRow = page
+    .locator(".agent-model-selection__row")
+    .filter({ hasText: "Reasoning" });
+  await reasoningRow.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(
+    page.getByRole("menuitem", { name: "none", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("menuitem", { name: "max", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("menuitem", { name: "max", exact: true }).click();
+  await expect(trigger).toContainText("DeepSeek V4.1 Flash 1017 · max");
+});
+
 test("empty tiers do not replace the last saved complete default", async ({ page }) => {
   await expect(page.getByRole("img", { name: "Configuration unavailable" })).toBeVisible();
   await page.getByRole("button", { name: "Add configuration", exact: true }).click();

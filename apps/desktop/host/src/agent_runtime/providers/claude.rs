@@ -9,6 +9,7 @@ pub(super) static CLAUDE: ProviderDefinition = ProviderDefinition {
     shared: SharedProviderExtensions {
         model_selection: ProviderModelSelection::SessionConfig("model"),
         reasoning_config_id: Some("effort"),
+        model_parameters_from_session: false,
         service_tier_config_id: Some("fast"),
         session_title_meta_key: Some("sessionTitle"),
         permission_mapping: Some(&CLAUDE_PROVIDER),

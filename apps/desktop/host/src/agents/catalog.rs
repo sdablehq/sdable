@@ -389,10 +389,14 @@ pub trait AgentAdapter: Sync {
 
     fn list_models_blocking(
         &self,
-        executable: &Path,
-        node: Option<&Path>,
-        budget: ModelDiscoveryBudget,
-    ) -> Result<Vec<AgentModelOption>, ErrorInput>;
+        _executable: &Path,
+        _node: Option<&Path>,
+        _budget: ModelDiscoveryBudget,
+    ) -> Result<Vec<AgentModelOption>, ErrorInput> {
+        Err(ErrorInput::message(
+            "Agent has no standalone model query; discover it through its ACP session",
+        ))
+    }
 }
 
 pub(super) struct CodexAdapter;

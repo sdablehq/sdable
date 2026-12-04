@@ -261,41 +261,42 @@ impl AcpServer {
         };
         let model_reset_needed = !default_is_confirmed
             && reasoning_effort.filter(|value| !value.is_empty()).is_none()
-            && provider.shared.reasoning_config_id.is_some_and(|id| {
-                acp_config_option(&current, AcpSessionConfigCategory::ThoughtLevel, id).is_some_and(
-                    |option| {
-                        provider
-                            .local
-                            .default_reasoning_effort(option, false)
-                            .is_err()
-                            && provider
-                                .local
-                                .default_reasoning_effort(option, true)
-                                .is_ok()
-                    },
-                )
+            && acp_model_parameter_option(
+                &provider.shared,
+                &current,
+                AcpModelParameterKind::Reasoning,
+            )
+            .is_some_and(|option| {
+                provider
+                    .local
+                    .default_reasoning_effort(option, false)
+                    .is_err()
+                    && provider
+                        .local
+                        .default_reasoning_effort(option, true)
+                        .is_ok()
             });
         let mut expected = Vec::new();
-        let mut apply = |category,
+        let mut apply = |category: AcpSessionConfigCategory,
                          config_id: &str,
                          value: Value,
+                         force: bool,
                          current: &mut Value|
          -> Result<Option<Value>, ErrorInput> {
-            let option = acp_config_option(current, category, config_id);
-            let unchanged = option.and_then(|option| option.get("currentValue")) == Some(&value)
-                && !(matches!(category, AcpSessionConfigCategory::Model) && model_reset_needed);
-            let id = option
-                .and_then(|option| option.get("id"))
+            let option = acp_config_option(current, category, config_id).ok_or_else(|| {
+                config_error(format!(
+                    "{} ACP did not advertise config {config_id}",
+                    self.display_name
+                ))
+            })?;
+            let unchanged = option.get("currentValue") == Some(&value) && !force;
+            let native_id = option
+                .get("id")
                 .and_then(Value::as_str)
-                .ok_or_else(|| {
-                    config_error(format!(
-                        "{} ACP did not advertise config {config_id}",
-                        self.display_name
-                    ))
-                })?
+                .ok_or_else(|| config_error("ACP config option omitted its id"))?
                 .to_owned();
             let response = if unchanged {
-                validate_acp_config_value(option.expect("config option has an id"), &value)
+                validate_acp_config_value(option, &value)
                     .map_err(|error| ErrorInput::from(CONFIG_SCOPE.capture(error)))?;
                 None
             } else {
@@ -303,11 +304,11 @@ impl AcpServer {
                     session_id,
                     current,
                     category,
-                    config_id,
+                    &native_id,
                     value.clone(),
                 )?)
             };
-            expected.push((id, value));
+            expected.push((native_id, value));
             Ok(response)
         };
         let model_response = if let ProviderModelSelection::SessionConfig(id) =
@@ -318,70 +319,86 @@ impl AcpServer {
                 AcpSessionConfigCategory::Model,
                 id,
                 json!(model),
+                model_reset_needed,
                 &mut current,
             )?
         } else {
             None
         };
-        if let Some(id) = provider.shared.reasoning_config_id {
+        let reasoning_update = {
             let basis = model_response.as_ref().unwrap_or(&current);
-            let option = acp_config_option(basis, AcpSessionConfigCategory::ThoughtLevel, id);
-            if let Some(value) = reasoning_effort.filter(|value| !value.is_empty()) {
-                apply(
-                    AcpSessionConfigCategory::ThoughtLevel,
-                    id,
-                    json!(value),
-                    &mut current,
-                )?;
-            } else if let Some(option) = option {
-                let value = if model_response.is_none() && default_is_confirmed {
-                    option
-                        .get("currentValue")
-                        .cloned()
-                        .ok_or_else(|| config_error("Confirmed effort observation is missing"))?
-                } else {
-                    provider
-                        .local
-                        .default_reasoning_effort(option, model_response.is_some())
-                        .map_err(|error| ErrorInput::from(CONFIG_SCOPE.capture(error)))?
-                };
-                apply(
-                    AcpSessionConfigCategory::ThoughtLevel,
-                    id,
-                    value,
-                    &mut current,
-                )?;
-            } else if acp_config_option(&current, AcpSessionConfigCategory::ThoughtLevel, id)
-                .is_some()
-            {
-                return Err(config_error(
-                    "ACP model reply did not declare the newly observed reasoning default",
-                ));
+            match acp_model_parameter_option(
+                &provider.shared,
+                basis,
+                AcpModelParameterKind::Reasoning,
+            ) {
+                Some(option) => {
+                    let config_id = option
+                        .get("id")
+                        .and_then(Value::as_str)
+                        .ok_or_else(|| config_error("ACP reasoning config option omitted its id"))?
+                        .to_owned();
+                    let value =
+                        if let Some(value) = reasoning_effort.filter(|value| !value.is_empty()) {
+                            json!(value)
+                        } else if model_response.is_none() && default_is_confirmed {
+                            option.get("currentValue").cloned().ok_or_else(|| {
+                                config_error("Confirmed effort observation is missing")
+                            })?
+                        } else {
+                            provider
+                                .local
+                                .default_reasoning_effort(option, model_response.is_some())
+                                .map_err(|error| ErrorInput::from(CONFIG_SCOPE.capture(error)))?
+                        };
+                    Some((config_id, value))
+                }
+                None => None,
             }
+        };
+        if let Some((config_id, value)) = reasoning_update {
+            apply(
+                AcpSessionConfigCategory::ThoughtLevel,
+                &config_id,
+                value,
+                false,
+                &mut current,
+            )?;
         } else if reasoning_effort.is_some() {
             return Err(config_error(
                 "Provider does not implement reasoning effort configuration",
             ));
         }
-        if let Some(id) = provider.shared.service_tier_config_id {
-            if service_tier.is_some_and(|value| value != "fast") {
-                return Err(config_error(
-                    "Provider does not implement the requested service tier",
-                ));
-            }
-            if acp_config_option(&current, AcpSessionConfigCategory::ModelConfig, id).is_some()
-                || model_response.as_ref().is_some_and(|response| {
-                    acp_config_option(response, AcpSessionConfigCategory::ModelConfig, id).is_some()
-                })
-                || service_tier.is_some()
+        if service_tier.is_some_and(|value| value != "fast") {
+            return Err(config_error(
+                "Provider does not implement the requested service tier",
+            ));
+        }
+        let speed_update = {
+            let basis = model_response.as_ref().unwrap_or(&current);
+            match acp_model_parameter_option(&provider.shared, basis, AcpModelParameterKind::Speed)
             {
-                apply(
-                    AcpSessionConfigCategory::ModelConfig,
-                    id,
-                    json!(service_tier == Some("fast")),
-                    &mut current,
-                )?;
+                Some(option) => {
+                    let config_id = option
+                        .get("id")
+                        .and_then(Value::as_str)
+                        .ok_or_else(|| config_error("ACP speed config option omitted its id"))?
+                        .to_owned();
+                    let value = acp_speed_value(option, service_tier == Some("fast"))
+                        .map_err(|error| ErrorInput::from(CONFIG_SCOPE.capture(error)))?;
+                    Some((config_id, value))
+                }
+                None => None,
             }
+        };
+        if let Some((config_id, value)) = speed_update {
+            apply(
+                AcpSessionConfigCategory::ModelConfig,
+                &config_id,
+                value,
+                false,
+                &mut current,
+            )?;
         } else if service_tier.is_some() {
             return Err(config_error(
                 "Provider does not implement service tier configuration",

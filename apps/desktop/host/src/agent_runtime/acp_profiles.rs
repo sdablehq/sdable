@@ -187,7 +187,7 @@ pub(super) fn direct_acp_launch_config(
             BTreeSet::new()
         },
         default_model: match provider {
-            AcpProviderId::Cursor => "auto".to_string(),
+            AcpProviderId::Cursor => "default".to_string(),
             AcpProviderId::OpenCode => String::new(),
             AcpProviderId::Custom => String::new(),
             AcpProviderId::Codex | AcpProviderId::Claude => unreachable!(),

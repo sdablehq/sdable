@@ -1,9 +1,9 @@
 #![cfg(test)]
 use super::*;
 #[cfg(unix)]
-use std::os::unix::fs::PermissionsExt;
-#[cfg(unix)]
 use std::fs;
+#[cfg(unix)]
+use std::os::unix::fs::PermissionsExt;
 
 #[cfg(unix)]
 fn make_executable(path: &Path) {
@@ -14,7 +14,10 @@ fn make_executable(path: &Path) {
 
 #[test]
 fn advertised_auth_methods_are_normalized_and_unadvertised_ones_fail_closed() {
-    let temporary_root = tempfile::Builder::new().prefix("sdable-acp-auth-").tempdir().unwrap();
+    let temporary_root = tempfile::Builder::new()
+        .prefix("sdable-acp-auth-")
+        .tempdir()
+        .unwrap();
     let root = temporary_root.path().to_path_buf();
 
     let cli = root.join("fake-acp.mjs");
@@ -106,7 +109,10 @@ createInterface({ input: process.stdin }).on('line', (line) => {
 #[test]
 fn only_the_negotiated_protocol_version_may_proceed() {
     let start_with_version = |version: Option<i64>| {
-        let temporary_root = tempfile::Builder::new().prefix("sdable-acp-version-").tempdir().unwrap();
+        let temporary_root = tempfile::Builder::new()
+            .prefix("sdable-acp-version-")
+            .tempdir()
+            .unwrap();
         let root = temporary_root.path().to_path_buf();
 
         let cli = root.join("fake-acp.mjs");
@@ -440,7 +446,10 @@ fn acp_permission_allows_only_the_matching_host_owned_sdable_mcp_call_once() {
 
 #[test]
 fn acp_providers_keep_standard_shared_and_local_capabilities_separate() {
-    let temporary_profile_root = tempfile::Builder::new().prefix("sdable-acp-profiles-").tempdir().unwrap();
+    let temporary_profile_root = tempfile::Builder::new()
+        .prefix("sdable-acp-profiles-")
+        .tempdir()
+        .unwrap();
     let profile_root = temporary_profile_root.path().to_path_buf();
 
     let codex = codex_acp_launch_config(
@@ -514,6 +523,19 @@ fn acp_providers_keep_standard_shared_and_local_capabilities_separate() {
     assert_eq!(
         cursor.provider_definition().shared.model_selection,
         ProviderModelSelection::SessionConfig("model")
+    );
+    assert!(
+        cursor
+            .provider_definition()
+            .shared
+            .model_parameters_from_session
+    );
+    assert_eq!(cursor.default_model, "default");
+    assert_eq!(
+        cursor
+            .client_capabilities()
+            .pointer("/_meta/parameterizedModelPicker"),
+        Some(&Value::Bool(true))
     );
     assert!(!cursor.environment.contains_key("CURSOR_API_KEY"));
     assert!(cursor.removed_environment.contains("CURSOR_API_KEY"));
@@ -630,7 +652,10 @@ fn acp_image_transport_preserves_mime_type_and_base64_payload() {
 #[cfg(unix)]
 #[test]
 fn claude_catalog_discovery_is_transient_and_preserves_capabilities_per_model() {
-    let temporary_root = tempfile::Builder::new().prefix("sdable-claude-catalog-").tempdir().unwrap();
+    let temporary_root = tempfile::Builder::new()
+        .prefix("sdable-claude-catalog-")
+        .tempdir()
+        .unwrap();
     let root = temporary_root.path().to_path_buf();
 
     let script = root.join("fake-claude-catalog.mjs");

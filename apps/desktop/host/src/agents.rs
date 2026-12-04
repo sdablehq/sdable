@@ -64,7 +64,7 @@ pub use turn_protocol::*;
 #[cfg(test)]
 use adapters::{
     account_authentication_status_from_probe, parse_claude_authentication_probe,
-    parse_cursor_authentication_probe, parse_cursor_models, parse_opencode_credential_count,
+    parse_cursor_authentication_probe, parse_opencode_credential_count,
     parse_opencode_models, parse_pi_available_providers, pi_authentication_probe_blocking,
 };
 #[cfg(test)]

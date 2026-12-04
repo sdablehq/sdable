@@ -125,6 +125,7 @@ pub(super) struct SharedProviderExtensions {
     pub(super) model_selection: ProviderModelSelection,
     pub(super) reasoning_config_id: Option<&'static str>,
     pub(super) service_tier_config_id: Option<&'static str>,
+    pub(super) model_parameters_from_session: bool,
     pub(super) session_title_meta_key: Option<&'static str>,
     pub(super) permission_mapping: Option<&'static dyn ProviderPermissionMapping>,
 }
@@ -153,18 +154,136 @@ pub(super) fn acp_config_option<'a>(
     category: AcpSessionConfigCategory,
     provider_config_id: &str,
 ) -> Option<&'a Value> {
-    let options = open_result.get("configOptions").and_then(Value::as_array)?;
-    if let Some(option) = options
-        .iter()
-        .find(|option| option.get("id").and_then(Value::as_str) == Some(provider_config_id))
-    {
+    if let Some(option) = acp_config_option_by_id(open_result, provider_config_id) {
         return Some(option);
     }
+    let options = open_result.get("configOptions").and_then(Value::as_array)?;
     let mut category_matches = options.iter().filter(|option| {
         option.get("category").and_then(Value::as_str) == Some(category.wire_value())
     });
     let option = category_matches.next()?;
     category_matches.next().is_none().then_some(option)
+}
+
+pub(super) fn acp_config_option_by_id<'a>(
+    open_result: &'a Value,
+    provider_config_id: &str,
+) -> Option<&'a Value> {
+    open_result
+        .get("configOptions")
+        .and_then(Value::as_array)?
+        .iter()
+        .find(|option| option.get("id").and_then(Value::as_str) == Some(provider_config_id))
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum AcpModelParameterKind {
+    Reasoning,
+    Speed,
+}
+
+pub(super) fn acp_model_parameter_option<'a>(
+    shared: &SharedProviderExtensions,
+    current: &'a Value,
+    kind: AcpModelParameterKind,
+) -> Option<&'a Value> {
+    if !shared.model_parameters_from_session {
+        let (category, config_id) = match kind {
+            AcpModelParameterKind::Reasoning => (
+                AcpSessionConfigCategory::ThoughtLevel,
+                shared.reasoning_config_id?,
+            ),
+            AcpModelParameterKind::Speed => (
+                AcpSessionConfigCategory::ModelConfig,
+                shared.service_tier_config_id?,
+            ),
+        };
+        return acp_config_option(current, category, config_id);
+    }
+    current
+        .get("configOptions")
+        .and_then(Value::as_array)?
+        .iter()
+        .find(|option| match kind {
+            AcpModelParameterKind::Reasoning => {
+                is_config_category(option, AcpSessionConfigCategory::ThoughtLevel)
+                    && option.get("type").and_then(Value::as_str) == Some("select")
+                    && !is_boolean_shaped(option)
+            }
+            AcpModelParameterKind::Speed => {
+                is_config_category(option, AcpSessionConfigCategory::ModelConfig)
+                    && is_boolean_shaped(option)
+            }
+        })
+}
+
+fn is_config_category(option: &Value, category: AcpSessionConfigCategory) -> bool {
+    option.get("category").and_then(Value::as_str) == Some(category.wire_value())
+}
+
+fn is_boolean_shaped(option: &Value) -> bool {
+    match option.get("type").and_then(Value::as_str) {
+        Some("boolean") => true,
+        Some("select") => {
+            let values = option.get("options").and_then(Value::as_array);
+            values.is_some_and(|values| {
+                !values.is_empty()
+                    && values.iter().all(|candidate| {
+                        candidate
+                            .get("value")
+                            .is_some_and(|value| acp_boolean_value(value).is_some())
+                    })
+            })
+        }
+        _ => false,
+    }
+}
+
+pub(super) fn acp_boolean_value(value: &Value) -> Option<bool> {
+    value.as_bool().or_else(|| match value.as_str()? {
+        "true" | "on" => Some(true),
+        "false" | "off" => Some(false),
+        _ => None,
+    })
+}
+
+pub(super) fn acp_speed_value(option: &Value, fast: bool) -> Result<Value, ErrorInput> {
+    let config_id = option
+        .get("id")
+        .and_then(Value::as_str)
+        .ok_or_else(|| "ACP speed config option omitted its id")?;
+    match option.get("type").and_then(Value::as_str) {
+        Some("boolean") => Ok(Value::Bool(fast)),
+        Some("select") => option
+            .get("options")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .find(|candidate| candidate.get("value").and_then(acp_boolean_value) == Some(fast))
+            .and_then(|candidate| candidate.get("value").cloned())
+            .ok_or_else(|| {
+                sdable_core::error::ErrorInput::message(format!(
+                    "ACP speed config {config_id} does not advertise {}",
+                    if fast { "fast" } else { "standard" }
+                ))
+            }),
+        _ => Err(sdable_core::error::ErrorInput::message(format!(
+            "ACP speed config {config_id} uses an unsupported type"
+        ))),
+    }
+}
+
+pub(super) fn acp_speed_supported(option: &Value) -> bool {
+    match option.get("type").and_then(Value::as_str) {
+        Some("boolean") => true,
+        Some("select") => option
+            .get("options")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .any(|candidate| candidate.get("value").and_then(acp_boolean_value) == Some(true)),
+        _ => false,
+    }
 }
 
 pub(super) fn validate_acp_config_value<'a>(

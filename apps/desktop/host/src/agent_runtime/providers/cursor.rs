@@ -7,6 +7,7 @@ pub(super) static CURSOR: ProviderDefinition = ProviderDefinition {
         model_selection: ProviderModelSelection::SessionConfig("model"),
         reasoning_config_id: None,
         service_tier_config_id: None,
+        model_parameters_from_session: true,
         session_title_meta_key: Some("sessionTitle"),
         permission_mapping: Some(&CURSOR_PROVIDER),
     },
@@ -18,17 +19,40 @@ impl AcpProviderDefinition for CursorProvider {
     fn expected_agent_name(&self) -> Option<&'static str> {
         None
     }
+
+    fn client_capabilities(&self) -> Value {
+        let mut capabilities = super::base_client_capabilities();
+        capabilities["_meta"]["parameterizedModelPicker"] = serde_json::json!(true);
+        capabilities
+    }
 }
 
 impl ProviderLocalHooks for CursorProvider {
     fn idle_close_retention_reason(&self) -> Option<&'static str> {
-        if cfg!(unix) { None } else { Some("Cursor normal close is not supported on this platform") }
+        if cfg!(unix) {
+            None
+        } else {
+            Some("Cursor normal close is not supported on this platform")
+        }
     }
 
     fn supports_full_history_replay(&self) -> bool {
         true
     }
 
+    fn default_reasoning_effort(
+        &self,
+        option: &Value,
+        model_was_set: bool,
+    ) -> Result<Value, ErrorInput> {
+        if !model_was_set {
+            return Err("Cursor effort default requires a confirmed model reset".into());
+        }
+        option
+            .get("currentValue")
+            .cloned()
+            .ok_or_else(|| "Cursor model reset omitted its effort value".into())
+    }
 
     fn required_authentication(&self) -> Option<&'static str> {
         Some("cursor_login")

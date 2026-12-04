@@ -369,21 +369,6 @@ pub(super) fn run_probe_blocking(
     tauri::async_runtime::block_on(run_probe(executable, args, node))
 }
 
-pub(super) fn run_model_probe_blocking(
-    executable: &Path,
-    args: &[&str],
-    node: Option<&Path>,
-    budget: ModelDiscoveryBudget,
-) -> Result<Output, ErrorInput> {
-    let mut command = Command::new(executable);
-    command.args(args);
-    if let Some(node) = node {
-        sdable_core::node_runtime::configure_node_runtime_path(&mut command, node)
-            .map_err(sdable_core::error::ErrorInput::message)?;
-    }
-    run_model_command_blocking(command, budget)
-}
-
 #[expect(
     clippy::disallowed_methods,
     reason = "Adapter discovery runs on its existing blocking worker"

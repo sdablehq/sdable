@@ -65,6 +65,92 @@ for (const surface of ["routing", "composer"])
       .toBe(0);
     await expect.element(trigger).toHaveTextContent("Luna · max");
   });
+test("Cursor shows base model names with each model's reasoning and fast options", async () => {
+  await mount(new URL(`${url}/?agent=cursor`, "http://fixture.test").search);
+  const trigger = page.getByRole("button", { name: "Model", exact: true });
+  await expect.element(trigger).toHaveTextContent("Grok 4.7 · high");
+  await expect
+    .element(trigger.getByRole("img", { name: "Speed: Fast", exact: false }))
+    .toBeVisible();
+  await trigger.click();
+  const row = (label: string) =>
+    page.getBySelector(".agent-model-selection__row").filter({ hasText: label });
+  const openRow = async (label: string) => {
+    const item = row(label);
+    await item.element().focus();
+    await (item.element().focus(), userEvent.keyboard("{ArrowRight}"));
+    return item;
+  };
+  await openRow("Model");
+  for (const name of ["Grok 4.7", "DeepSeek V4.1 Flash 1017", "Composer 2.5"])
+    await expect
+      .element(page.getByRole("menuitem", { name, exact: true }))
+      .toBeVisible();
+  await page
+    .getByRole("menuitem", { name: "DeepSeek V4.1 Flash 1017", exact: true })
+    .click();
+  await expect
+    .element(trigger)
+    .toHaveTextContent("DeepSeek V4.1 Flash 1017 · high");
+  await expect
+    .poll(() => trigger.getByRole("img", { name: /Speed:/ }).length)
+    .toBe(0);
+  await userEvent.keyboard("{ArrowLeft}");
+  await openRow("Reasoning");
+  await expect
+    .element(page.getByRole("menuitem", { name: "none", exact: true }))
+    .toBeVisible();
+  await expect
+    .element(page.getByRole("menuitem", { name: "max", exact: true }))
+    .toBeVisible();
+  await page.getByRole("menuitem", { name: "max", exact: true }).click();
+  await expect
+    .element(trigger)
+    .toHaveTextContent("DeepSeek V4.1 Flash 1017 · max");
+  expect(await (window as any).selections).toEqual([
+    {
+      model: "deepseek-v41-flash-1017",
+      reasoningEffort: "high",
+      serviceTier: null,
+    },
+    {
+      model: "deepseek-v41-flash-1017",
+      reasoningEffort: "max",
+      serviceTier: null,
+    },
+  ]);
+});
+
+test("Cursor keeps a model's fast option independent of reasoning", async () => {
+  await mount(new URL(`${url}/?agent=cursor`, "http://fixture.test").search);
+  const trigger = page.getByRole("button", { name: "Model", exact: true });
+  await trigger.click();
+  const modelRow = page
+    .getBySelector(".agent-model-selection__row")
+    .filter({ hasText: "Model" });
+  await modelRow.element().focus();
+  await (modelRow.element().focus(), userEvent.keyboard("{ArrowRight}"));
+  await page.getByRole("menuitem", { name: "Composer 2.5", exact: true }).click();
+  await expect.element(trigger).toHaveTextContent("Composer 2.5");
+  await userEvent.keyboard("{ArrowLeft}");
+  const speedRow = page
+    .getBySelector(".agent-model-selection__row")
+    .filter({ hasText: "Speed" });
+  await speedRow.element().focus();
+  await (speedRow.element().focus(), userEvent.keyboard("{ArrowRight}"));
+  await expect
+    .element(page.getByRole("menuitem", { name: "Standard", exact: true }))
+    .toBeVisible();
+  await page.getByRole("menuitem", { name: "Fast", exact: true }).click();
+  await expect
+    .element(trigger.getByRole("img", { name: "Speed: Fast", exact: false }))
+    .toBeVisible();
+  expect(await (window as any).selections).toEqual([
+    { model: "composer-2.5", reasoningEffort: null, serviceTier: null },
+    { model: "composer-2.5", reasoningEffort: null, serviceTier: "fast" },
+  ]);
+});
+
 test("OpenCode keeps same-name models independent and shows each provider in options and selection", async () => {
   await mount(new URL(`${url}/?agent=opencode`, "http://fixture.test").search);
   const trigger = page.getBySelector(".agent-model-selection__trigger");

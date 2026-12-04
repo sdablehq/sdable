@@ -23,33 +23,7 @@ impl AgentAdapter for ClaudeCodeAdapter {
     }
 }
 
-impl AgentAdapter for CursorAdapter {
-    fn list_models_blocking(
-        &self,
-        executable: &Path,
-        node: Option<&Path>,
-        budget: ModelDiscoveryBudget,
-    ) -> Result<Vec<AgentModelOption>, ErrorInput> {
-        let output = run_model_probe_blocking(executable, &["models"], node, budget)?;
-        let text = output_text(&output);
-        if !output.status.success() {
-            let detail = first_nonempty_line(&text)
-                .unwrap_or_else(|| "Cursor model catalog command failed".to_string());
-            let explicit_authentication = matches!(
-                detail.as_str(),
-                "Error: Authentication required. Run 'agent login', pass --api-key/--auth-token, or set CURSOR_API_KEY/CURSOR_AUTH_TOKEN."
-                    | "Authentication failed: your Cursor credentials or API key are invalid or expired."
-            );
-            let error = ErrorInput::message(detail);
-            return Err(if explicit_authentication {
-                authentication_required(error)
-            } else {
-                error
-            });
-        }
-        parse_cursor_models(&text)
-    }
-}
+impl AgentAdapter for CursorAdapter {}
 
 mod opencode;
 
@@ -321,42 +295,6 @@ pub(super) fn parse_cursor_authentication_probe(
         }),
         checked: true,
     }
-}
-
-pub(super) fn parse_cursor_models(output: &str) -> Result<Vec<AgentModelOption>, ErrorInput> {
-    let models = output
-        .lines()
-        .filter_map(|line| {
-            let line = line.trim();
-            let (id, label) = line.split_once(" - ")?;
-            if id.is_empty() || label.is_empty() {
-                return None;
-            }
-            let is_default = label.contains("default)");
-            let name = label
-                .replace(" (current, default)", "")
-                .replace(" (default, current)", "")
-                .replace(" (default)", "")
-                .replace(" (current)", "");
-            Some(AgentModelOption {
-                provider_id: None,
-                id: id.to_string(),
-                name,
-                description: None,
-                is_default,
-                input_modalities: vec!["text".to_string()],
-                image_input: Default::default(),
-                default_reasoning_effort: None,
-                supported_reasoning_efforts: Vec::new(),
-                default_service_tier: None,
-                supported_service_tiers: Vec::new(),
-            })
-        })
-        .collect::<Vec<_>>();
-    if models.is_empty() {
-        return Err("Cursor `models` returned no parseable account models".into());
-    }
-    Ok(models)
 }
 
 pub(super) fn parse_opencode_models(output: &str) -> Result<Vec<AgentModelOption>, ErrorInput> {
