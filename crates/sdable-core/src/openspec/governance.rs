@@ -46,6 +46,30 @@ pub struct GovernanceAssetIdentity {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SchemaBinding {
+    pub schema: String,
+    pub identity: GovernanceAssetIdentity,
+}
+
+impl SchemaBinding {
+    pub fn from_resolution(resolution: &GovernanceResolution) -> Self {
+        Self {
+            schema: resolution.schema.clone(),
+            identity: resolution.identity.clone(),
+        }
+    }
+
+    pub fn matches(&self, resolution: &GovernanceResolution) -> bool {
+        self.schema == resolution.schema && self.identity == resolution.identity
+    }
+
+    pub fn supports_contexts(&self) -> bool {
+        self.schema == SDABLE_SCHEMA_NAME && is_local_context_model(self.identity.model.as_ref())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GovernanceResolution {
     pub schema: String,
@@ -721,4 +745,41 @@ pub fn valid_schema_name(value: &str) -> bool {
         && !value.starts_with('-')
         && !value.ends_with('-')
         && !value.contains("--")
+}
+
+#[cfg(test)]
+mod binding_tests {
+    use super::*;
+    use crate::openspec::{CONTEXT_GOVERNANCE_MODEL_NAME, CONTEXT_GOVERNANCE_MODEL_VERSION};
+
+    fn resolution(schema: &str, digest: &str, local_model: bool) -> GovernanceResolution {
+        GovernanceResolution {
+            schema: schema.into(),
+            path: PathBuf::from("/schema"),
+            identity: GovernanceAssetIdentity {
+                source: "package".into(),
+                version: 1,
+                digest: digest.into(),
+                model: local_model.then(|| GovernanceModelIdentity {
+                    name: CONTEXT_GOVERNANCE_MODEL_NAME.into(),
+                    version: CONTEXT_GOVERNANCE_MODEL_VERSION,
+                    digest: format!("{digest}:model"),
+                }),
+            },
+            warnings: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn schema_binding_requires_exact_identity_and_local_model_for_contexts() {
+        let sdable = resolution(SDABLE_SCHEMA_NAME, "sha256:a", true);
+        let binding = SchemaBinding::from_resolution(&sdable);
+        assert!(binding.supports_contexts());
+        assert!(binding.matches(&sdable));
+        assert!(!binding.matches(&resolution(SDABLE_SCHEMA_NAME, "sha256:b", true)));
+        assert!(!binding.matches(&resolution(PURE_OPEN_SPEC_SCHEMA, "sha256:a", false)));
+        let official =
+            SchemaBinding::from_resolution(&resolution(PURE_OPEN_SPEC_SCHEMA, "sha256:a", false));
+        assert!(!official.supports_contexts());
+    }
 }

@@ -233,42 +233,45 @@ pub(super) fn load_bound_running_runtime(
 pub(super) const REQUIREMENT_GRANULARITY: &str =
     include_str!("../../../resources/prompts/writing/open-spec/requirement-granularity.md");
 
-pub(super) fn definition_documents_schema() -> serde_json::Value {
+pub(super) fn definition_documents_schema(include_contexts: bool) -> serde_json::Value {
+    let mut properties = serde_json::json!({
+        "proposal": { "type": "string", "minLength": 1 },
+        "specs": {
+            "type": "array",
+            "description": REQUIREMENT_GRANULARITY.trim_end(),
+            "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["capability", "content"],
+                "properties": {
+                    "capability": { "type": "string", "pattern": "^[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*$", "description": "Full OpenSpec capability key, for example collaboration/turn." },
+                    "content": { "type": "string", "minLength": 1 }
+                }
+            }
+        },
+        "design": { "type": "string", "minLength": 1 },
+        "tasks": { "type": "string", "minLength": 1 }
+    });
+    if include_contexts {
+        properties["contexts"] = serde_json::json!({
+            "type": "array",
+            "description": "Complete local Context declarations. Supply the first-level Context id and its full context.yaml text; the Host derives openspec/specs/<context>/context.yaml and validates ownership and relationships in the isolated trial.",
+            "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["context", "content"],
+                "properties": {
+                    "context": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "description": "First-level Context id, for example project-governance." },
+                    "content": { "type": "string", "minLength": 1 }
+                }
+            }
+        });
+    }
     serde_json::json!({
         "type": "object",
         "additionalProperties": false,
         "required": ["proposal", "specs", "design", "tasks"],
-        "properties": {
-            "proposal": { "type": "string", "minLength": 1 },
-            "specs": {
-                "type": "array",
-                "description": REQUIREMENT_GRANULARITY.trim_end(),
-                "items": {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "required": ["capability", "content"],
-                    "properties": {
-                        "capability": { "type": "string", "pattern": "^[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*$", "description": "Full OpenSpec capability key, for example collaboration/turn." },
-                        "content": { "type": "string", "minLength": 1 }
-                    }
-                }
-            },
-            "contexts": {
-                "type": "array",
-                "description": "Complete local Context declarations. Supply the first-level Context id and its full context.yaml text; the Host derives openspec/specs/<context>/context.yaml and validates ownership and relationships in the isolated trial.",
-                "items": {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "required": ["context", "content"],
-                    "properties": {
-                        "context": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "description": "First-level Context id, for example project-governance." },
-                        "content": { "type": "string", "minLength": 1 }
-                    }
-                }
-            },
-            "design": { "type": "string", "minLength": 1 },
-            "tasks": { "type": "string", "minLength": 1 }
-        }
+        "properties": properties
     })
 }
 #[derive(Deserialize)]

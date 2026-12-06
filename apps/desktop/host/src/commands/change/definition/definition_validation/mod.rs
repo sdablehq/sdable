@@ -71,8 +71,8 @@ pub(super) fn spec_impacts(
             let capability = spec.capability.trim();
             let key = format!("{capability}/spec");
             let (kind, title) = if ids.contains(capability) {
-                let file =
-                    OpenSpecCatalog::locate_document(workspace, &key).map_err(ErrorInput::source)?;
+                let file = OpenSpecCatalog::locate_document(workspace, &key)
+                    .map_err(ErrorInput::source)?;
                 let title = file.read_title().map_err(ErrorInput::source)?;
                 (SpecImpactKind::Modified, title)
             } else {
@@ -167,6 +167,7 @@ pub(super) fn validate_revision(
             .documents
             .clone()
             .ok_or("Changed documents are missing")?,
+        schema_binding: None,
     };
     let source_targets = workspace
         .map(|path| {
@@ -207,6 +208,27 @@ pub(super) fn validate_revision(
         &preparation.material_commit,
         source_ref,
         |_git, material, executor| {
+            let change_root = material.join("openspec/changes").join(name);
+            let local_context = if change_root.is_dir() {
+                crate::commands::context_governance::change_uses_local_context(
+                    material,
+                    &change_root,
+                )?
+            } else if pin.is_some() {
+                true
+            } else {
+                matches!(
+                    sdable_core::openspec::project_context_mode(material)
+                        .map_err(ErrorInput::source)?,
+                    sdable_core::openspec::ContextGovernanceMode::Local
+                )
+            };
+            if !local_context && !input.documents.contexts.is_empty() {
+                return Err(rejection_at(
+                    "documents.contexts",
+                    "This Change's fixed workflow does not accept Context declarations; submit proposal, design, tasks and Spec deltas only",
+                ));
+            }
             let validated = super::definition_materials::validate_with_steps(
                 executor,
                 material,

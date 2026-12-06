@@ -8,7 +8,7 @@
 
 ### Requirement: 修订工具按可选字段及已提交内容形成提案
 
-Agent MUST 能通过同一个 MCP 修订能力，为 Draft、Running 或 Ready Change 提议修改标题、Description 和 OpenSpec 文档。三项内容 SHALL 均为可选，但一次提交 MUST 至少包含一项有效内容。未提供的内容 SHALL 保持当前权威值：Draft 使用当前已保存内容，Running／Ready 使用当前已确认内容。提供的标题和 Description SHALL 非空；提供的 OpenSpec SHALL 保持既有完整文档包结构，新增或修改的文档 MUST 在既有固定材料上通过 OpenSpec 校验。系统 SHALL NOT 为仅改标题或省略文档的修订要求 Agent 重传或生成未修改的文档。
+Agent MUST 能通过同一个 MCP 修订能力，为 Draft、Running 或 Ready Change 提议修改标题、Description 和 OpenSpec 文档。三项内容 SHALL 均为可选，但一次提交 MUST 至少包含一项有效内容。未提供的内容 SHALL 保持当前权威值：Draft 使用当前已保存内容，Running／Ready 使用当前已确认内容。提供的标题和 Description SHALL 非空；提供的 OpenSpec SHALL 使用该 Change 固定工作流的完整材料格式，新增或修改的文档 MUST 在既有固定材料上通过 OpenSpec 校验。系统 SHALL NOT 为仅改标题或省略文档的修订要求 Agent 重传或生成未修改的文档。
 
 MCP 工具说明 SHALL 清楚说明可选字段、非空约束、省略含义、上述影响及 Human 确认边界。
 
@@ -54,6 +54,11 @@ MCP 工具说明 SHALL 清楚说明可选字段、非空约束、省略含义、
 
 - **WHEN** Agent 将旧路径的差量改为当前所属能力的 MODIFIED Requirement 并再次提交
 - **THEN** 系统 SHALL 归档结果通过完整 Spec 回读和适用的 Context 校验后登记本次修订，供 Human 审阅。
+
+#### Scenario: 修订固定工作流的 Change
+
+- **WHEN** 项目默认工作流已变，Agent 在绑定既有 Change 的会话准备修订
+- **THEN** 修订工具 SHALL 按 Change 固定身份准备与校验；只有目标为 Project Plan 的编辑才比较 Plan 与当前项目工作流。
 
 ### Requirement: 已建 Change 的修订只绑定准备时的实际基础
 

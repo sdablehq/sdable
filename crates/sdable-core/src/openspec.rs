@@ -30,7 +30,7 @@ pub use context::{
 pub use filesystem::uninstall_project;
 pub use governance::{
     CHANGE_GOVERNANCE_FILE, GovernanceAssetIdentity, GovernanceModelIdentity, GovernanceResolution,
-    ProjectGovernanceMode, ProjectGovernanceSelection, SDABLE_SCHEMA_NAME,
+    ProjectGovernanceMode, ProjectGovernanceSelection, SDABLE_SCHEMA_NAME, SchemaBinding,
     change_governance_binding_digest, change_model_from_bytes, formal_package_pin,
     governance_pin_yaml, governance_selection, is_local_context_model, parse_project_schema,
     project_config_relative_paths, project_context_mode, project_default_schema, read_change_model,

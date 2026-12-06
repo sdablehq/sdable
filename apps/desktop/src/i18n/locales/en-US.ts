@@ -105,6 +105,7 @@ export const enUS = {
     projectSchemaNone: "Not configured",
     updateProjectSchema: "Update schema",
     projectSchemaSaving: "Updating…",
+    projectSchemaSwitchWarning: "Changing {current} to {next}: existing Changes keep their original workflow, and a shared Current may carry semantic differences.",
     selectedFolder: "Selected folder",
     selectedProject: "Current project",
     projectSettings: "Project settings",

@@ -3,14 +3,23 @@ use super::*;
 
 #[test]
 fn project_create_edit_and_change_revision_expose_the_same_specs_guidance() {
-    let revision = input_schema();
+    let revision = input_schema(true);
     let guidance = &revision["properties"]["documents"]["properties"]["specs"]["description"];
     assert!(guidance.as_str().is_some_and(|text| !text.is_empty()));
     for edit in [false, true] {
-        let project = crate::commands::project_plan_submission::input_schema(edit);
+        let project = crate::commands::project_plan_submission::input_schema(edit, true);
         let documents = &project["properties"]["review"]["properties"]["documents"];
         assert_eq!(&documents["properties"]["specs"]["description"], guidance);
     }
+}
+
+#[test]
+fn revision_documents_follow_the_change_fixed_workflow() {
+    let sdable = input_schema(true);
+    assert!(sdable.to_string().contains("\"contexts\""));
+    let official = input_schema(false);
+    assert!(!official.to_string().contains("\"contexts\""));
+    assert!(official.to_string().contains("\"documents\""));
 }
 
 #[test]

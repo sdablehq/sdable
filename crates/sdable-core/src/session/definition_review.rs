@@ -1,4 +1,5 @@
 use crate::authority::{DefinitionContextDocument, DefinitionDocuments, DefinitionSpecDocument};
+use crate::openspec::SchemaBinding;
 use serde::{Deserialize, Deserializer, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -13,6 +14,8 @@ pub struct DefinitionReviewBundle {
     pub description: String,
     #[serde(deserialize_with = "strict_documents")]
     pub documents: DefinitionDocuments,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub schema_binding: Option<SchemaBinding>,
 }
 
 #[derive(Deserialize)]
@@ -147,6 +150,33 @@ pub fn validate_definition_review(review: &DefinitionReviewBundle) -> Result<(),
     validate_definition_review_v1_shape(review)?;
     validate_document_capabilities(&review.documents)?;
     validate_document_contexts(&review.documents)
+}
+
+pub fn validate_documents_for_workflow(
+    documents: &DefinitionDocuments,
+    schema: &str,
+    supports_contexts: bool,
+) -> Result<(), String> {
+    if !supports_contexts && !documents.contexts.is_empty() {
+        return Err(format!(
+            "Workflow {schema} does not accept documents.contexts; submit proposal, design, tasks and Spec deltas only"
+        ));
+    }
+    Ok(())
+}
+
+pub fn validate_definition_review_for_binding(
+    review: &DefinitionReviewBundle,
+) -> Result<(), String> {
+    validate_definition_review(review)?;
+    if let Some(binding) = &review.schema_binding {
+        validate_documents_for_workflow(
+            &review.documents,
+            &binding.schema,
+            binding.supports_contexts(),
+        )?;
+    }
+    Ok(())
 }
 
 pub(crate) fn validate_definition_documents(documents: &DefinitionDocuments) -> Result<(), String> {

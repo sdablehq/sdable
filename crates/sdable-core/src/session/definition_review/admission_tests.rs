@@ -16,6 +16,7 @@ fn proposed_description_preserves_identity_while_ordinary_generation_preserves_i
             tasks: "tasks".into(),
             specs: vec![],
         },
+        schema_binding: None,
     };
     validate_definition_review(&review).unwrap();
     review.validate_existing_identity().unwrap();

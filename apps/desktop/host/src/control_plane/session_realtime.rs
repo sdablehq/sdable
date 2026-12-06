@@ -281,6 +281,35 @@ pub(crate) fn publish_project_plan_view(
     );
 }
 
+pub(crate) fn publish_project_plan_workflow_changed(
+    state: &RegistryState,
+    project: &sdable_core::ProjectId,
+    session: &sdable_core::session::SessionId,
+) {
+    let (session_revision, change_revision) =
+        state
+            .session_realtime
+            .next_definition(project, Some(session), None);
+    let payload = serde_json::to_value(DefinitionMaterialPublication {
+        session_revision,
+        change_revision,
+        cause: DefinitionMaterialCause::ProjectPlanChanged,
+        material_ref: None,
+        plan_version_sequence: None,
+    })
+    .unwrap_or(serde_json::Value::Null);
+    emit(
+        &state.app_handle,
+        &state.session_realtime,
+        SessionRealtimeKind::Definition,
+        project,
+        Some(session),
+        None,
+        None,
+        payload,
+    );
+}
+
 pub(crate) fn publish_change_definition_material(
     state: &RegistryState,
     project: &sdable_core::ProjectId,

@@ -69,7 +69,8 @@ pub(super) fn record_creation_failure(
     material_basis: Option<&str>,
     error: &ErrorInput,
 ) {
-    let primary = sdable_core::error::ErrorScope::named("defineChangeFailed").capture(error.clone());
+    let primary =
+        sdable_core::error::ErrorScope::named("defineChangeFailed").capture(error.clone());
     let diagnostic = crate::response::diagnostic("defineChangeFailed", primary.clone());
     let recorded = state.change.authority.write_owned(project, |authority| {
         authority
@@ -111,12 +112,15 @@ pub(super) fn materialize_retained_body(
         .clone()
         .ok_or("retained Definition body is unavailable")?;
     let (permit, database) = state.sessions.admit_project_continuation(project)?;
-    let receipt_committed = state.change.authority.read_owned(project, |authority| {
-        authority
-            .definition_execution_receipt(action_id, project, &change.id)
-            .map_err(ErrorInput::from)
-    })?
-    .is_some_and(|(_, actionable)| actionable);
+    let receipt_committed = state
+        .change
+        .authority
+        .read_owned(project, |authority| {
+            authority
+                .definition_execution_receipt(action_id, project, &change.id)
+                .map_err(ErrorInput::from)
+        })?
+        .is_some_and(|(_, actionable)| actionable);
     if !receipt_committed {
         let action = state.change.authority.read_owned(project, |authority| {
             authority
@@ -145,6 +149,7 @@ pub(super) fn materialize_retained_body(
         destination_ref: change.destination_ref.clone(),
         description: change.description.clone(),
         documents,
+        schema_binding: None,
     };
     let _recorded = crate::commands::definition_materialization::materialize_retained_definition(
         app,

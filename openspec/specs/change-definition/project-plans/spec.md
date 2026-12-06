@@ -8,9 +8,11 @@
 
 ### Requirement: Project 保留可供确认的方案版本
 
-Project SHALL 以稳定方案身份保存每次成功登记的精确正文、指纹、校验来源和准备材料。当前 Agent 可在获准的工具面一次提交完整方案。创建在 Project 事务成功时才分配并返回方案身份；编辑指定已有 planId，不要求预期旧版本。不同合法请求按 Project 的事务提交顺序追加版本。工具调用的重放依据原请求身份。方案与其后创建的 Draft 分别持有身份。
+Project SHALL 按稳定方案身份保存精确正文、指纹、校验来源和准备材料。获准 Agent 一次提交完整方案。创建事务成功时分配方案身份；编辑指定 planId，无需预期旧版本。合法请求按提交次序追加版本，重放按原请求身份返回。Draft 持有独立身份。
 
-方案 SHALL 支持单独提出创建一级 Context，也支持在同一版本提出归属该 Context 的 Capability。创建、编辑和修订方案时，Agent 可在 documents.contexts 中按一级 Context 标识提交完整局部声明原文，与 specs 一起进入版本正文和指纹。有声明或 Spec 差量时，Host SHALL 在该版本固定提交上隔离试归档，回读受影响的完整 Spec，并按适用模型校验整份候选材料的归属和跨域引用。
+采用正式 Sdable 局部声明工作流的方案 SHALL 支持单独提出创建一级 Context，也支持在同一版本提出归属该 Context 的 Capability。创建、编辑和修订方案时，Agent 可在 documents.contexts 中按一级 Context 标识提交完整局部声明原文，与 specs 一起进入版本正文和指纹。有声明或 Spec 差量时，Host SHALL 在该版本固定提交上隔离试归档，回读受影响的完整 Spec，并按适用模型校验整份候选材料的归属和跨域引用。
+
+版本 SHALL 绑定 schema 身份、完整原文及指纹。编辑先核对工作流身份，再校验正文。
 
 #### Scenario: 提交、重放与修正
 
@@ -55,7 +57,7 @@ Project SHALL 以稳定方案身份保存每次成功登记的精确正文、指
 #### Scenario: 声明或对端缺失
 
 - **WHEN** 新 Spec 缺少所属域声明，或提交的声明引用候选中不存在的对端
-- **THEN** Host SHALL 分别指出缺失的声明路径或具体的声明方与对端；此次提交不产生新版本。
+- **THEN** Host SHALL 在 Agent 收到的原工具回执中分别指出缺失的声明路径或具体的声明方与对端，供修正重提；此次提交不产生新版本。
 
 #### Scenario: 仅声明变化
 
@@ -66,6 +68,26 @@ Project SHALL 以稳定方案身份保存每次成功登记的精确正文、指
 
 - **WHEN** 读取已登记且没有 contexts 字段的方案，或重放其已接纳请求
 - **THEN** Project SHALL 保留原版本、指纹及回执。
+
+#### Scenario: 按工作流提交完整材料
+
+- **WHEN** Agent 在官方或 Sdable 工作流创建或编辑 Plan
+- **THEN** 官方 documents SHALL 接收 proposal、design、tasks、specs；Sdable 增加可选 contexts。已登记版本可回读该工作流要求的全部原文。
+
+#### Scenario: 旧 Plan 与项目选择不同
+
+- **WHEN** 新编辑引用的 Plan 绑定与当前工作流不同，包括两个外部工作流或同名不同摘要
+- **THEN** Host SHALL 返回可区分的 schema 不匹配结果、原身份与当前身份，保留原版。Agent 提示切回匹配身份后修改，或经 Human 请求按新工作流另建 Plan；项目设置保持原值。
+
+#### Scenario: 切换时提交或重放
+
+- **WHEN** 项目切换与首次提交发生竞争，或 Agent 重放已经登记的同一请求
+- **THEN** 以登记准入为界，先登记的版本 SHALL 保留原绑定；切换先成时，持旧准备依据的新写入返回刷新提示。已接纳请求按原身份和内容回读原回执。
+
+#### Scenario: 回读切换前的版本
+
+- **WHEN** 重启后读取已有 Plan，或历史版本缺少可核实的 schema 身份
+- **THEN** 原正文、原指纹及回执 SHALL 可按原格式读取。已有精确证据可确定编辑依据；依据不可确定时返回原因，并可按当前工作流另建方案。
 
 ### Requirement: 首次确认核对人实际看到的版本
 

@@ -250,7 +250,12 @@ fn project_plan_registers_context_declarations_and_appends_versions() {
     let project = ProjectId::from("project:context-plan-tests".to_owned());
     let mut sessions = SessionStore::default();
     let session = sessions
-        .open_global_session(&project, SessionSpace::Changes, "codex".into(), "source".into())
+        .open_global_session(
+            &project,
+            SessionSpace::Changes,
+            "codex".into(),
+            "source".into(),
+        )
         .unwrap();
     SessionStore::create_project_database(&database, &project, &sessions).unwrap();
     let repo = DefinitionPlanRepository::open(&database, &project).unwrap();
@@ -292,7 +297,12 @@ fn project_plan_registers_context_declarations_and_appends_versions() {
         linked[0].version.review.documents.contexts[0].content,
         "name: Initiative plan\nowns: reviews\nboundary: first\n"
     );
-    assert!(linked[0].version.fingerprint.starts_with("definition-review:"));
+    assert!(
+        linked[0]
+            .version
+            .fingerprint
+            .starts_with("definition-review:")
+    );
     assert_eq!(
         repo.replay_project_submission("context-plan:first", None, &first)
             .unwrap()
@@ -302,7 +312,11 @@ fn project_plan_registers_context_declarations_and_appends_versions() {
     );
 
     let edited = review("name: Initiative plan\nowns: reviews\nboundary: second\n");
-    let second = publish("context-plan:second", Some(version.plan_id.as_str()), &edited);
+    let second = publish(
+        "context-plan:second",
+        Some(version.plan_id.as_str()),
+        &edited,
+    );
     assert_eq!(second.plan_id, version.plan_id);
     assert_eq!(second.sequence, 2);
     assert_ne!(second.fingerprint, version.fingerprint);
@@ -318,9 +332,99 @@ fn project_plan_registers_context_declarations_and_appends_versions() {
             Some(version.plan_id.as_str()),
             &edited
         )
-            .unwrap()
-            .unwrap()
-            .version_id,
+        .unwrap()
+        .unwrap()
+        .version_id,
         second.version_id
     );
+}
+
+#[test]
+fn plan_version_binds_schema_identity_while_request_replay_ignores_derived_binding() {
+    let directory = tempfile::tempdir().unwrap();
+    let database = directory.path().join("project.sqlite3");
+    let project = ProjectId::from("project:schema-binding-tests".to_owned());
+    let mut sessions = SessionStore::default();
+    let session = sessions
+        .open_global_session(
+            &project,
+            SessionSpace::Changes,
+            "codex".into(),
+            "binding".into(),
+        )
+        .unwrap();
+    SessionStore::create_project_database(&database, &project, &sessions).unwrap();
+    let repo = DefinitionPlanRepository::open(&database, &project).unwrap();
+    let binding = |schema: &str, digest: &str| {
+        serde_json::json!({
+            "schema": schema,
+            "identity": {"source":"package","version":1,"digest":digest}
+        })
+    };
+    let review = |binding: serde_json::Value| {
+        serde_json::from_value::<DefinitionReviewBundle>(serde_json::json!({
+            "version":1,"locale":"en-US","description":"Exact intent","title":"Bound plan",
+            "schemaBinding": binding,
+            "documents":{"proposal":"Proposal","design":"Design","tasks":"Task","specs":[]}
+        }))
+        .unwrap()
+    };
+    let first = review(binding("sdable-schema-v1", "sha256:first"));
+    let version = repo
+        .publish_project_submission(
+            ProjectPlanSubmission {
+                request_id: "schema-binding:first",
+                target: None,
+                review: &first,
+                material_commit: "commit:first",
+                source_ref: "HEAD",
+                source_session: Some(session.id.as_str()),
+                source_turn: None,
+            },
+            || Ok(()),
+            |_, _| {},
+        )
+        .unwrap();
+    assert_eq!(version.schema_binding, first.schema_binding);
+    let latest = repo
+        .latest_project_plan_version(&version.plan_id)
+        .unwrap()
+        .unwrap();
+    assert_eq!(latest.schema_binding, first.schema_binding);
+
+    let replay = review(binding("sdable-schema-v1", "sha256:later"));
+    let replayed = repo
+        .replay_project_submission("schema-binding:first", None, &replay)
+        .unwrap()
+        .unwrap();
+    assert_eq!(replayed.version_id, version.version_id);
+    assert_eq!(replayed.schema_binding, first.schema_binding);
+
+    assert_eq!(
+        repo.project_plan_linked_sessions().unwrap(),
+        vec![session.id.as_str().to_owned()]
+    );
+}
+
+#[test]
+fn workflow_document_format_rejects_contexts_outside_the_sdable_workflow() {
+    let documents = |contexts: bool| {
+        let mut documents = serde_json::json!({
+            "proposal":"Proposal","design":"Design","tasks":"Task","specs":[]
+        });
+        if contexts {
+            documents["contexts"] = serde_json::json!([
+                {"context":"initiative-plan","content":"name: Plan\n"}
+            ]);
+        }
+        serde_json::from_value::<crate::authority::DefinitionDocuments>(documents).unwrap()
+    };
+    crate::session::validate_documents_for_workflow(&documents(false), "spec-driven", false)
+        .unwrap();
+    let error =
+        crate::session::validate_documents_for_workflow(&documents(true), "spec-driven", false)
+            .unwrap_err();
+    assert!(error.contains("documents.contexts"), "{error}");
+    crate::session::validate_documents_for_workflow(&documents(true), "sdable-schema-v1", true)
+        .unwrap();
 }

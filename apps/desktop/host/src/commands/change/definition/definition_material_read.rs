@@ -157,12 +157,7 @@ fn project_context_baselines(
 ) -> Result<Vec<DefinitionContextMaterial>, ErrorInput> {
     let paths: Vec<_> = contexts
         .iter()
-        .map(|context| {
-            format!(
-                "openspec/specs/{}/context.yaml",
-                context.context.trim()
-            )
-        })
+        .map(|context| format!("openspec/specs/{}/context.yaml", context.context.trim()))
         .collect();
     let mut files = git
         .read_selected_commit_files(source, commit, &paths)
@@ -227,7 +222,8 @@ fn project_plan_materials(
     current_contexts: &mut dyn FnMut(
         Option<&str>,
         &[DefinitionContextDocument],
-    ) -> (Vec<DefinitionContextMaterial>, Option<serde_json::Value>),
+    )
+        -> (Vec<DefinitionContextMaterial>, Option<serde_json::Value>),
 ) -> Vec<DefinitionPlanMaterial> {
     plans
         .into_iter()
@@ -355,9 +351,7 @@ fn material_page(
         plans,
         &results,
         &mut |commit, specs| read_current_specs(state, &session.project_id, commit, specs),
-        &mut |commit, contexts| {
-            read_current_contexts(state, &session.project_id, commit, contexts)
-        },
+        &mut |commit, contexts| read_current_contexts(state, &session.project_id, commit, contexts),
     );
     Ok(DefinitionMaterialPage {
         definition_plans,
@@ -454,6 +448,7 @@ fn qualification(
         state,
         project,
         &current.review,
+        current.schema_binding.as_ref(),
         material,
     ) {
         Ok(_) => {
@@ -560,6 +555,7 @@ mod tests {
                 design: "设计".into(),
                 tasks: "任务".into(),
             },
+            schema_binding: None,
         }
     }
 
@@ -570,6 +566,7 @@ mod tests {
                 plan_id: id.into(),
                 sequence: 1,
                 fingerprint: format!("{id}:fingerprint"),
+                schema_binding: None,
                 review: review(with_specs),
                 material_commit: commit.map(str::to_owned),
                 source_ref: commit.map(|_| "HEAD".to_owned()),
@@ -640,11 +637,23 @@ mod tests {
         let root = repository();
         let source = root.path();
         let declaration = "openspec/specs/existing/context.yaml";
-        write(source, declaration, "name: Existing\nowns: work\nboundary: old\n");
+        write(
+            source,
+            declaration,
+            "name: Existing\nowns: work\nboundary: old\n",
+        );
         let prepared = commit(source);
-        write(source, declaration, "name: Existing\nowns: work\nboundary: newer\n");
+        write(
+            source,
+            declaration,
+            "name: Existing\nowns: work\nboundary: newer\n",
+        );
         commit(source);
-        write(source, declaration, "name: Existing\nowns: work\nboundary: dirty\n");
+        write(
+            source,
+            declaration,
+            "name: Existing\nowns: work\nboundary: dirty\n",
+        );
         let git = test_git();
         let contexts = vec![
             DefinitionContextDocument {
@@ -680,11 +689,10 @@ mod tests {
     #[test]
     fn plan_materials_carry_context_declarations_and_baselines() {
         let mut plan = plan("A", Some("commit-a"), false);
-        plan.version.review.documents.contexts =
-            vec![DefinitionContextDocument {
-                context: "reviews".into(),
-                content: "name: Reviews\nowns: cycles\nboundary: test\n".into(),
-            }];
+        plan.version.review.documents.contexts = vec![DefinitionContextDocument {
+            context: "reviews".into(),
+            content: "name: Reviews\nowns: cycles\nboundary: test\n".into(),
+        }];
         let materials = project_plan_materials(
             vec![plan],
             &[],

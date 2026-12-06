@@ -51,7 +51,7 @@ fn reserve_preparation(
     })
 }
 
-pub(super) fn project_database_path(
+pub(crate) fn project_database_path(
     state: &RegistryState,
     project_id: &ProjectId,
 ) -> Result<PathBuf, ErrorInput> {

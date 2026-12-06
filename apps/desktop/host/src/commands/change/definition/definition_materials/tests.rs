@@ -60,6 +60,7 @@ fn review() -> DefinitionReviewBundle {
                 content: "## MODIFIED Requirements\n\n### Requirement: Target promise\nThe system SHALL display the refined target marker.\n\n#### Scenario: Target marker\n- **WHEN** the user opens the target\n- **THEN** the refined target marker is displayed\n".into(),
             }],
         },
+        schema_binding: None,
     }
 }
 
@@ -270,7 +271,10 @@ fn prepared_instructions_rejection_and_corrected_validation_share_exact_commit()
         fs::copy(specs.join("material/spec.md"), dir.join("spec.md")).unwrap();
     }
     git(root.path(), &["add", "openspec/specs"]);
-    git(root.path(), &["commit", "-m", "include unrelated Current Specs"]);
+    git(
+        root.path(),
+        &["commit", "-m", "include unrelated Current Specs"],
+    );
     let commit = git(root.path(), &["rev-parse", "HEAD"]);
     let context = temporary::MaterialContext {
         on_started: None,
@@ -599,4 +603,41 @@ fn proposal_format_feedback() {
             .iter()
             .any(|source| source["context"]["issues"][0]["code"] == "invalid_proposal")
     );
+}
+
+#[test]
+#[ignore = "requires packaged OpenSpec runtime and explicit Node"]
+fn saved_selection_owns_the_workflow_on_isolated_material() {
+    let resources = PathBuf::from(std::env::var("SDABLE_TEST_RESOURCES").unwrap());
+    let node = PathBuf::from(std::env::var("SDABLE_TEST_NODE").unwrap());
+    let root = tempfile::tempdir().unwrap();
+    fs::create_dir_all(root.path().join("openspec/specs")).unwrap();
+    fs::write(
+        root.path().join("openspec/config.yaml"),
+        "schema: sdable-schema-v1\n",
+    )
+    .unwrap();
+    let resolution = sdable_core::openspec::select_project_schema(
+        crate::control_plane::process::command_executor().as_ref(),
+        root.path(),
+        &resources,
+        Some(&node),
+        "spec-driven",
+    )
+    .unwrap();
+    assert_eq!(resolution.schema, "spec-driven");
+    assert_eq!(resolution.identity.source, "package");
+    assert_eq!(
+        fs::read_to_string(root.path().join("openspec/config.yaml")).unwrap(),
+        "schema: spec-driven\n"
+    );
+    let missing = sdable_core::openspec::select_project_schema(
+        crate::control_plane::process::command_executor().as_ref(),
+        root.path(),
+        &resources,
+        Some(&node),
+        "missing-project-workflow",
+    )
+    .unwrap_err();
+    assert!(!missing.to_string().is_empty());
 }

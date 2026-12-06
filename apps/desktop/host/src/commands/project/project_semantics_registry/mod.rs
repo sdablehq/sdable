@@ -210,21 +210,53 @@ pub async fn configure_project_openspec_schema(
                 .source_path
                 .clone()
         };
+        let previous = sdable_core::openspec::governance_selection(&source_path)
+            .map_err(ErrorInput::source)?
+            .schema;
         let node = selected_node_command(&state)?;
         let resource_dir = state.resource_dir.clone();
-        crate::control_plane::blocking::run("Configure Project OpenSpec schema", move || {
-            sdable_core::openspec::select_project_schema(
-                crate::control_plane::process::command_executor().as_ref(),
-                &source_path,
-                &resource_dir,
-                node.as_deref(),
-                &schema,
-            )
-            .map(sdable_core::openspec::ProjectGovernanceSelection::from)
-            .map_err(ErrorInput::source)
-        })
-        .await
+        let selection =
+            crate::control_plane::blocking::run("Configure Project OpenSpec schema", move || {
+                sdable_core::openspec::select_project_schema(
+                    crate::control_plane::process::command_executor().as_ref(),
+                    &source_path,
+                    &resource_dir,
+                    node.as_deref(),
+                    &schema,
+                )
+                .map(sdable_core::openspec::ProjectGovernanceSelection::from)
+                .map_err(ErrorInput::source)
+            })
+            .await?;
+        if previous != selection.schema {
+            notify_project_plan_workflow_changed(&state, &project_id);
+        }
+        Ok(selection)
     })
+}
+
+fn notify_project_plan_workflow_changed(state: &RegistryState, project: &ProjectId) {
+    let result = (|| -> Result<(), ErrorInput> {
+        let database = super::definition_instructions::project_database_path(state, project)?;
+        let repository = sdable_core::session::DefinitionPlanRepository::open(&database, project)
+            .map_err(ErrorInput::source)?;
+        for session in repository
+            .project_plan_linked_sessions()
+            .map_err(ErrorInput::source)?
+        {
+            crate::control_plane::session_realtime::publish_project_plan_workflow_changed(
+                state,
+                project,
+                &sdable_core::session::SessionId::from(session),
+            );
+        }
+        Ok(())
+    })();
+    if let Err(error) = result {
+        let mut failure =
+            sdable_core::error::ErrorScope::named("projectGovernanceNotification").capture(error);
+        crate::runtime_log::host_diagnostics::record(&mut failure);
+    }
 }
 
 #[tauri::command(root = "crate")]

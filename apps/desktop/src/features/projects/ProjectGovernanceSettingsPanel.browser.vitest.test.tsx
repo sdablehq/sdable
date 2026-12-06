@@ -24,9 +24,35 @@ test("已退役的项目选择可读，显式选择正式 v1 后才保存", asyn
     await expect.element(save).toBeDisabled();
     expect(writes).toEqual([]);
     await screen.getByRole("combobox").selectOptions(screen.getByRole("option", { name: t.projectIntakeSchemaSdable }));
+    const warning = t.projectSchemaSwitchWarning
+      .replace("{current}", "sdable-schema-v3")
+      .replace("{next}", "sdable-schema-v1");
+    await expect.element(screen.getByText(warning, { exact: true })).toBeVisible();
     await save.click();
     await expect.element(screen.getByText("sdable-schema-v1", { exact: true })).toBeVisible();
+    await expect.element(screen.getByText(warning, { exact: true })).not.toBeInTheDocument();
     expect(writes).toEqual([{ projectId: "project-test", schema: "sdable-schema-v1" }]);
+  } finally {
+    await cleanup();
+    clearMocks();
+  }
+});
+
+test("选择未变时不显示切换提醒", async () => {
+  const t = locales["zh-CN"];
+  mockIPC((command) => {
+    if (command === "read_project_openspec_governance") {
+      return { mode: "pure", schema: "spec-driven" };
+    }
+    throw new Error(command);
+  });
+  try {
+    const screen = await render(<ProjectGovernanceSettingsPanel projectId="project-test" t={t} />);
+    await expect.element(screen.getByText("spec-driven", { exact: true })).toBeVisible();
+    const warning = t.projectSchemaSwitchWarning
+      .replace("{current}", "spec-driven")
+      .replace("{next}", "spec-driven");
+    await expect.element(screen.getByText(warning, { exact: true })).not.toBeInTheDocument();
   } finally {
     await cleanup();
     clearMocks();

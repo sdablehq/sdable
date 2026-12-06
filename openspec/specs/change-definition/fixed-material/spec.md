@@ -80,6 +80,11 @@
 - **THEN** Host SHALL 在该 Change 的精确目标提交上完成隔离准备及适用的文档校验，并把真实 Draft 基础交给统一修订流程
 - **AND** 系统 SHALL 不创建 Attempt、伪造冻结 Definition 或借用源检出的未提交内容；缺失目标引用或真实材料故障 SHALL 按原规则拒绝
 
+#### Scenario: 设置选择和隔离材料分别绑定
+
+- **WHEN** Settings 已保存新默认 schema，方案准备所用提交仍记录旧默认值
+- **THEN** Host SHALL 使用已保存选择的精确 schema 身份，在固定提交提供的材料上准备指令、校验和派生。包内资产按绑定读取；项目外部 schema 的定义与模板从固定提交取得并核对摘要。缺失或失配时报告具体材料。
+
 ### Requirement: Change 区分意图与当前适用的方案
 
 Change SHALL 保存自身的 Description 和可选的已确认 OpenSpec。由 Spec 派生的 Requirements 可以为空。方案只消费 Catalog 给出的规范语义。服务选择、截图、执行许可及最终接纳均有各自的决定入口。
@@ -131,3 +136,8 @@ Agent SHALL 在方案 Spec 正文中直接写清要求的标题、作出承诺�
 
 - **WHEN** Agent 准备修订已有 Change 的规格，仅需说明同一承诺在另一条件、异常或恢复时的表现
 - **THEN** 指引 SHALL 要求在原 Requirement 内增加或修改对应 Scenario，保留其他仍适用的场景。
+
+#### Scenario: Sdable 起草指引展示新域和首份能力
+
+- **WHEN** Agent 读取已绑定 Sdable 工作流的方案编写指引
+- **THEN** 指引 SHALL 给出同次提交 contexts 与 specs 的最小示例，说明只改已有域的行为时提交对应 Spec delta 即可。示例仅随 Sdable 起草指引提供。

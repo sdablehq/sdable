@@ -67,6 +67,7 @@ fn review(description: &str) -> DefinitionReviewBundle {
                 content: "## ADDED Requirements\n\n### Requirement: Proposed intent\nThe system SHALL retain the approved intent until confirmation.\n\n#### Scenario: Review intent\n- **WHEN** a new intent is proposed\n- **THEN** the approved intent is retained\n".into(),
             }],
         },
+        schema_binding: None,
     }
 }
 

@@ -105,6 +105,7 @@ export const zhCN = {
     projectSchemaNone: "未配置",
     updateProjectSchema: "更新 schema",
     projectSchemaSaving: "更新中…",
+    projectSchemaSwitchWarning: "从 {current} 切换为 {next}：已有 Change 保留原工作流，共享 Current 可能产生语义差异。",
     selectedFolder: "已选择文件夹",
     selectedProject: "当前项目",
     projectSettings: "项目设置",

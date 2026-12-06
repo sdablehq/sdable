@@ -94,7 +94,11 @@ impl AuthorityRepository {
                     at,
                 )?;
                 action.source_command_id = Some(command_id);
-                if let Some(step) = action.steps.iter_mut().find(|step| step.key == "createDraft") {
+                if let Some(step) = action
+                    .steps
+                    .iter_mut()
+                    .find(|step| step.key == "createDraft")
+                {
                     step.status = ActionStepStatus::Completed;
                     step.started_at_ms = Some(at);
                     step.finished_at_ms = Some(at);
@@ -215,7 +219,11 @@ impl AuthorityRepository {
                 action.result_reason = Some(detail.to_owned());
                 action.result_summary = Some(diagnostic.clone());
                 action.updated_at_ms = at;
-                if let Some(step) = action.steps.iter_mut().find(|step| step.key == "createDraft") {
+                if let Some(step) = action
+                    .steps
+                    .iter_mut()
+                    .find(|step| step.key == "createDraft")
+                {
                     step.status = ActionStepStatus::Failed;
                     step.started_at_ms = Some(at);
                     step.finished_at_ms = Some(at);
@@ -266,7 +274,11 @@ impl AuthorityRepository {
                 action.result_reason = Some(detail.to_owned());
                 action.result_summary = Some(diagnostic.clone());
                 action.updated_at_ms = at;
-                if let Some(step) = action.steps.iter_mut().find(|step| step.key == "createDraft") {
+                if let Some(step) = action
+                    .steps
+                    .iter_mut()
+                    .find(|step| step.key == "createDraft")
+                {
                     step.status = ActionStepStatus::Failed;
                     step.started_at_ms = Some(at);
                     step.finished_at_ms = Some(at);
@@ -400,13 +412,7 @@ mod tests {
         let action_id = ActionExecutionId::from("draft-creation:create".to_owned());
         let described = repository
             .admit_draft_creation_action(
-                &project,
-                &change.id,
-                "create",
-                &action_id,
-                "commit",
-                false,
-                5,
+                &project, &change.id, "create", &action_id, "commit", false, 5,
             )
             .unwrap();
         assert_eq!(described.status, ActionStatus::Completed);
@@ -585,12 +591,11 @@ mod tests {
     fn creation_failure_is_durable_by_command_and_success_replaces_it_under_change_ownership() {
         let dir = tempfile::tempdir().unwrap();
         let project = ProjectId::from("creation-progress".to_owned());
-        let mut repo =
-            crate::authority_storage::AuthorityRepository::create_project(
-                &dir.path().join("authority.sqlite3"),
-                &project,
-            )
-            .unwrap();
+        let mut repo = crate::authority_storage::AuthorityRepository::create_project(
+            &dir.path().join("authority.sqlite3"),
+            &project,
+        )
+        .unwrap();
         let change = repo
             .create_change(
                 &project,
@@ -618,6 +623,7 @@ mod tests {
                 plan_id: "plan".into(),
                 sequence: 1,
                 fingerprint: "fingerprint".into(),
+                schema_binding: None,
                 review,
                 material_commit: Some("material".into()),
                 source_ref: Some("HEAD".into()),

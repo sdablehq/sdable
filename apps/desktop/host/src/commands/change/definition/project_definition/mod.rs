@@ -85,18 +85,39 @@ pub(super) fn create_change_from_chat(
     serde_json::to_value(change).map_err(ErrorInput::from)
 }
 
-pub(crate) fn edit_plan_description() -> &'static str {
-    "Register a new reviewable version of an existing Project plan. Send its planId and the full Definition Review. A plan may declare a new first-level Context and capabilities under it in documents.contexts. Saving a version as a Draft Change requires separate Human confirmation."
+pub(crate) fn edit_plan_description(sdable: bool) -> &'static str {
+    if sdable {
+        "Register a new reviewable version of an existing Project plan. Send its planId and the full Definition Review. It is bound to the Sdable workflow, so documents.contexts may carry a new first-level Context with its complete context.yaml text and capabilities under it. When only an existing domain's behavior changes, submit just that capability's Spec delta and omit unchanged domains. Saving a version as a Draft Change requires separate Human confirmation."
+    } else {
+        "Register a new reviewable version of an existing Project plan. Send its planId and the full Definition Review. It is bound to the official workflow: documents accept proposal, design, tasks and Spec deltas, and do not accept documents.contexts. When only an existing domain's behavior changes, submit just that capability's Spec delta and omit unchanged domains. Saving a version as a Draft Change requires separate Human confirmation."
+    }
 }
 
-pub(crate) fn create_plan_description() -> &'static str {
-    "Register one complete Project plan for Human review. Use this when asked to generate a plan or proposal for review. \
-     Before drafting, look for outcomes the Human could choose to deliver separately. In a Project with fine-grained Specs, \
-     changes spanning several Specs are a cue to look for such outcomes. With broader Specs, examine the behaviors in their Requirements and Scenarios. \
-     Prefer separate plans when each outcome can be accepted once its prerequisites are met and delivering one would still be useful if later work were deferred. \
-     State each plan's outcome, acceptance criteria and prerequisites. Keep implementation steps, failure handling and verification together when they serve one outcome, \
-     even across Specs or modules. Send the full Definition Review and call once per plan. To introduce a first-level Context, include its id and complete context.yaml text in documents.contexts; capabilities under it may travel in the same version. The result includes planId and versionId. \
-     A Draft Change is created only when the Human separately confirms the version."
+pub(crate) fn create_plan_description(sdable: bool) -> &'static str {
+    if sdable {
+        "Register one complete Project plan for Human review. Use this when asked to generate a plan or proposal for review. \
+         Before drafting, look for outcomes the Human could choose to deliver separately. In a Project with fine-grained Specs, \
+         changes spanning several Specs are a cue to look for such outcomes. With broader Specs, examine the behaviors in their Requirements and Scenarios. \
+         Prefer separate plans when each outcome can be accepted once its prerequisites are met and delivering one would still be useful if later work were deferred. \
+         State each plan's outcome, acceptance criteria and prerequisites. Keep implementation steps, failure handling and verification together when they serve one outcome, \
+         even across Specs or modules. Send the full Definition Review and call once per plan. This Project uses the Sdable workflow, so documents accept proposal, design, tasks, Spec deltas and optional Context declarations. \
+         To introduce a first-level Context, include its id and complete context.yaml text in documents.contexts; capabilities under it may travel in the same version. \
+         When only an existing domain's behavior changes, submit just that capability's Spec delta and omit unchanged domains. \
+         Missing declaration or peer references are reported with the concrete declaration path or the named declaration and peer. Example documents fragment:\n\
+         {\"contexts\":[{\"context\":\"initiative-plan\",\"content\":\"name: 专项计划\\nowns: 计划评审\\nboundary: 记录评审意见\\n\"}],\
+         \"specs\":[{\"capability\":\"initiative-plan/reviews\",\"content\":\"## ADDED Requirements\\n\\n### Requirement: 查看评审意见\\n系统 SHALL 展示已保存的评审意见。\\n\\n#### Scenario: 打开已有评审\\n- **WHEN** 用户打开已有评审\\n- **THEN** 展示已保存的意见\\n\"}]}\n\
+         The result includes planId and versionId. A Draft Change is created only when the Human separately confirms the version."
+    } else {
+        "Register one complete Project plan for Human review. Use this when asked to generate a plan or proposal for review. \
+         Before drafting, look for outcomes the Human could choose to deliver separately. In a Project with fine-grained Specs, \
+         changes spanning several Specs are a cue to look for such outcomes. With broader Specs, examine the behaviors in their Requirements and Scenarios. \
+         Prefer separate plans when each outcome can be accepted once its prerequisites are met and delivering one would still be useful if later work were deferred. \
+         State each plan's outcome, acceptance criteria and prerequisites. Keep implementation steps, failure handling and verification together when they serve one outcome, \
+         even across Specs or modules. Send the full Definition Review and call once per plan. This Project uses the official workflow, so documents contain proposal, design, tasks and Spec deltas only; documents.contexts is not accepted. \
+         When only an existing domain's behavior changes, submit just that capability's Spec delta and omit unchanged domains. \
+         Missing declaration or peer references are reported with the concrete declaration path or the named declaration and peer. \
+         The result includes planId and versionId. A Draft Change is created only when the Human separately confirms the version."
+    }
 }
 
 pub(crate) fn creation_description() -> &'static str {

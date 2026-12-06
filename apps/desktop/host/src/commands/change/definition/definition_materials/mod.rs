@@ -207,6 +207,16 @@ pub(super) fn validate_with_steps(
     check_inputs(workspace)?;
     sdable_core::session::validate_definition_review(review)
         .map_err(super::definition_validation::rejection)?;
+    if let Some(binding) = &review.schema_binding {
+        sdable_core::session::validate_documents_for_workflow(
+            &review.documents,
+            &binding.schema,
+            binding.supports_contexts(),
+        )
+        .map_err(|message| {
+            super::definition_validation::rejection_at("documents.contexts", message)
+        })?;
+    }
     for spec in &review.documents.specs {
         super::definition_materialization::safe_capability(&spec.capability)
             .map_err(super::definition_validation::rejection_source)?;

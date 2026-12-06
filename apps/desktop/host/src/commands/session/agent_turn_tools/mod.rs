@@ -228,7 +228,31 @@ pub(super) fn assemble(
         });
     }
     if has(SdableTool::ProposeDefinitionRevision) {
-        super::definition_revision::append_tool(app, session, turn_id, &mut dynamic_tools);
+        let supports_contexts = match session.change_id() {
+            Some(change) => {
+                let source = registered_project_source(state, &session.project_id)?;
+                state
+                    .git
+                    .execute_sync(|git| {
+                        super::context_governance::creation_pin(
+                            git,
+                            &source,
+                            &state.change,
+                            &session.project_id,
+                            Some(change),
+                        )
+                    })?
+                    .is_some()
+            }
+            None => false,
+        };
+        super::definition_revision::append_tool(
+            app,
+            session,
+            turn_id,
+            supports_contexts,
+            &mut dynamic_tools,
+        );
     }
     if has(SdableTool::ReportBlocker) {
         let blocker_app = app.clone();
@@ -524,7 +548,7 @@ pub(super) fn assemble(
         selected,
         output_locale,
         &mut dynamic_tools,
-    );
+    )?;
     if has(SdableTool::CreateChange) {
         let tool_app = app.clone();
         let tool_session = session.clone();

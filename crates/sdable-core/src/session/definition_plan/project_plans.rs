@@ -1,4 +1,5 @@
 use super::*;
+use crate::openspec::SchemaBinding;
 use crate::session::DefinitionReviewBundle;
 use sha2::{Digest, Sha256};
 
@@ -10,6 +11,8 @@ pub struct ProjectPlanVersion {
     pub sequence: i64,
     pub fingerprint: String,
     pub review: DefinitionReviewBundle,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub schema_binding: Option<SchemaBinding>,
     pub material_commit: Option<String>,
     pub source_ref: Option<String>,
     pub verified: bool,
@@ -51,7 +54,7 @@ pub(super) const LINKED_LATEST: &str = "FROM definition_plan_session_links l
 
 pub(super) fn version(row: &rusqlite::Row<'_>) -> rusqlite::Result<ProjectPlanVersion> {
     let raw: String = row.get(4)?;
-    let review = serde_json::from_str(&raw).map_err(|error| {
+    let review: DefinitionReviewBundle = serde_json::from_str(&raw).map_err(|error| {
         rusqlite::Error::FromSqlConversionFailure(4, rusqlite::types::Type::Text, Box::new(error))
     })?;
     Ok(ProjectPlanVersion {
@@ -59,6 +62,7 @@ pub(super) fn version(row: &rusqlite::Row<'_>) -> rusqlite::Result<ProjectPlanVe
         plan_id: row.get(1)?,
         sequence: row.get(2)?,
         fingerprint: row.get(3)?,
+        schema_binding: review.schema_binding.clone(),
         review,
         material_commit: row.get(5)?,
         source_ref: row.get(6)?,
@@ -70,7 +74,9 @@ fn payload_digest(
     target: Option<&str>,
     review: &DefinitionReviewBundle,
 ) -> Result<String, ProjectStorageError> {
-    let payload = serde_json::to_vec(&(target, review)).map_err(fail)?;
+    let mut review = review.clone();
+    review.schema_binding = None;
+    let payload = serde_json::to_vec(&(target, &review)).map_err(fail)?;
     Ok(format!("{:x}", Sha256::digest(payload)))
 }
 
@@ -267,6 +273,7 @@ impl DefinitionPlanRepository {
                 plan_id: plan,
                 sequence,
                 fingerprint,
+                schema_binding: submission.review.schema_binding.clone(),
                 review: submission.review.clone(),
                 material_commit: Some(submission.material_commit.into()),
                 source_ref: Some(submission.source_ref.into()),
@@ -294,6 +301,38 @@ impl DefinitionPlanRepository {
                 .collect::<rusqlite::Result<Vec<_>>>().map_err(fail)?;
             snapshot.commit().map_err(fail)?;
             Ok((terminal, versions))
+        })
+    }
+
+    pub fn latest_project_plan_version(
+        &self,
+        plan: &str,
+    ) -> Result<Option<ProjectPlanVersion>, ProjectStorageError> {
+        self.with_read(|db| {
+            db.query_row(
+                &format!(
+                    "SELECT {COLUMNS} FROM definition_plan_project_versions v
+                     WHERE v.plan_id=?1 AND v.intent='create'
+                     ORDER BY v.sequence DESC LIMIT 1"
+                ),
+                [plan],
+                version,
+            )
+            .optional()
+            .map_err(fail)
+        })
+    }
+
+    pub fn project_plan_linked_sessions(&self) -> Result<Vec<String>, ProjectStorageError> {
+        self.with_read(|db| {
+            db.prepare(
+                "SELECT DISTINCT session_id FROM definition_plan_session_links ORDER BY session_id",
+            )
+            .map_err(fail)?
+            .query_map([], |row| row.get(0))
+            .map_err(fail)?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(fail)
         })
     }
 

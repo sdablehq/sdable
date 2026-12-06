@@ -79,24 +79,38 @@ pub(super) fn confirm(
     locale: sdable_core::session_context::OutputLocale,
 ) -> Result<serde_json::Value, ErrorInput> {
     let repository = repository(state, project)?;
-    let superseded = || serde_json::json!({
-        "kind":"stateChanged", "planId":plan, "proposalEventId":version, "reason":"superseded"
-    });
+    let superseded = || {
+        serde_json::json!({
+            "kind":"stateChanged", "planId":plan, "proposalEventId":version, "reason":"superseded"
+        })
+    };
     let key = owner_key(command_id);
     let owner = loop {
         if let Some(owner) = super::definition_confirmation::SaveOwner::acquire_owned(
-            &state.execution_registry, &state.sessions, project, &key,
+            &state.execution_registry,
+            &state.sessions,
+            project,
+            &key,
         )? {
             break owner;
         }
-        let admission = state.execution_registry.lock().map_err(|_| "execution registry lock poisoned")?
-            .definition_save_owners.get(&(project.clone(), key.clone())).cloned();
+        let admission = state
+            .execution_registry
+            .lock()
+            .map_err(|_| "execution registry lock poisoned")?
+            .definition_save_owners
+            .get(&(project.clone(), key.clone()))
+            .cloned();
         if let Some(admission) = admission {
             admission.wait();
         }
-        if let Some(command) = repository.replay_project_plan_confirmation(plan, version, fingerprint, command_id)
-            .map_err(ErrorInput::source)? {
-            return Ok(serde_json::json!({"kind":"accepted","save":projection(state, project, &command, locale)?}));
+        if let Some(command) = repository
+            .replay_project_plan_confirmation(plan, version, fingerprint, command_id)
+            .map_err(ErrorInput::source)?
+        {
+            return Ok(
+                serde_json::json!({"kind":"accepted","save":projection(state, project, &command, locale)?}),
+            );
         }
     };
     if let Some(command) = repository
@@ -119,7 +133,13 @@ pub(super) fn confirm(
             .material_commit
             .as_deref()
             .ok_or("Project plan material is unavailable")?;
-        resolve_target(state, project, &exact.review, material)?;
+        resolve_target(
+            state,
+            project,
+            &exact.review,
+            exact.schema_binding.as_ref(),
+            material,
+        )?;
     }
     let Some(mut command) = repository
         .admit_project_plan_confirmation(plan, version, fingerprint, command_id)
@@ -178,6 +198,7 @@ pub(super) fn resolve_target(
     state: &RegistryState,
     project: &ProjectId,
     review: &sdable_core::session::DefinitionReviewBundle,
+    binding: Option<&sdable_core::openspec::SchemaBinding>,
     material: &str,
 ) -> Result<(String, bool), ErrorInput> {
     let source = registered_project_source(state, project)?;
@@ -194,7 +215,24 @@ pub(super) fn resolve_target(
             git.resolve_ref(&source, material)
                 .map_err(ErrorInput::source)?;
         }
-        let formal = super::change_draft::check_draft_workflow(git, &source, material)?;
+        let formal = match binding {
+            Some(binding) => {
+                let formal = binding.supports_contexts();
+                if formal {
+                    let current = sdable_core::openspec::formal_package_pin(&state.resource_dir)
+                        .map_err(ErrorInput::source)?;
+                    let expected = sdable_core::openspec::governance_pin_yaml(&binding.identity)
+                        .map_err(ErrorInput::source)?;
+                    if current != expected {
+                        return Err(super::definition_validation::rejection(
+                            "The installed Sdable workflow no longer matches this Plan's saved workflow identity; create a new Plan under the current workflow",
+                        ));
+                    }
+                }
+                formal
+            }
+            None => super::change_draft::check_draft_workflow(git, &source, material)?,
+        };
         Ok((destination, formal))
     })
 }
@@ -229,21 +267,26 @@ fn execute(
         Some(id) => id,
         None => {
             let key = command.creation_command();
-            let existing = state.change.authority.read_owned_continuation(
-                project,
-                permit,
-                |authority| {
-                    authority
-                        .creation_command_receipt(project, &key)
-                        .map_err(ErrorInput::source)
-                },
-            )?;
+            let existing =
+                state
+                    .change
+                    .authority
+                    .read_owned_continuation(project, permit, |authority| {
+                        authority
+                            .creation_command_receipt(project, &key)
+                            .map_err(ErrorInput::source)
+                    })?;
             let created: Result<sdable_core::authority::ChangeRecord, ErrorInput> =
                 if let Some(existing) = existing {
                     Ok(existing)
                 } else {
-                    let (destination, formal) =
-                        resolve_target(state, project, &review, &basis.workspace_head)?;
+                    let (destination, formal) = resolve_target(
+                        state,
+                        project,
+                        &review,
+                        review.schema_binding.as_ref(),
+                        &basis.workspace_head,
+                    )?;
                     let source = registered_project_source(state, project)?;
                     let pin = state.git.execute_sync(|git| {
                         super::change_draft::retain_formal_pin(
@@ -259,10 +302,10 @@ fn execute(
                         .ok_or("Project plan title is missing")?;
                     let material = basis.workspace_head.clone();
                     let description = review.description.clone();
-                    state.change.authority.write_owned_continuation(
-                        project,
-                        permit,
-                        |authority| {
+                    state
+                        .change
+                        .authority
+                        .write_owned_continuation(project, permit, |authority| {
                             match authority
                                 .creation_command_receipt(project, &key)
                                 .map_err(ErrorInput::source)?
@@ -284,8 +327,7 @@ fn execute(
                                     )
                                     .map_err(ErrorInput::source),
                             }
-                        },
-                    )
+                        })
                 };
             match created {
                 Ok(change) => {
@@ -297,8 +339,7 @@ fn execute(
                 }
                 Err(error) => {
                     let mut primary =
-                        sdable_core::error::ErrorScope::named("defineChangeFailed")
-                            .capture(error);
+                        sdable_core::error::ErrorScope::named("defineChangeFailed").capture(error);
                     let diagnostic =
                         crate::response::diagnostic("defineChangeFailed", primary.clone());
                     match state.change.authority.write_owned_continuation(
@@ -352,11 +393,14 @@ fn execute(
     )?
     .is_some()
     {
-        if let Some(action) = state.change.authority.read_owned_continuation(
-            project,
-            permit,
-            |authority| authority.action_execution(project, &action_id),
-        )? {
+        if let Some(action) =
+            state
+                .change
+                .authority
+                .read_owned_continuation(project, permit, |authority| {
+                    authority.action_execution(project, &action_id)
+                })?
+        {
             let _ = app.emit("sdable-action-execution-progress", &action);
         }
         return Ok(());

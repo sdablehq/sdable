@@ -39,6 +39,7 @@ export function ProjectGovernanceSettingsPanel({
   useEffect(() => { void read(); }, [projectId]);
 
   const schema = selectedProjectSchema(mode, externalSchema);
+  const switching = Boolean(selection && schema && schema !== selection.schema);
   async function save() {
     if (!schema || saving) return;
     setSaving(true);
@@ -70,6 +71,9 @@ export function ProjectGovernanceSettingsPanel({
           </select>
         </label>
         {mode === "external" && <input value={externalSchema} onChange={event => setExternalSchema(event.target.value)} placeholder={t.projectIntakeExternalSchemaPlaceholder} aria-label={t.projectIntakeExternalSchemaPlaceholder} disabled={loading || saving} />}
+        {switching && selection && <p className="project-governance-setting__warning" role="status">
+          {t.projectSchemaSwitchWarning.replace("{current}", selection.schema).replace("{next}", schema)}
+        </p>}
       </div>
       <ActionButton purpose="assist" busy={saving} busyLabel={t.projectSchemaSaving} onClick={() => void save()}
         disabled={loading || saving || !selection || !schema || (mode === "external" && !externalSchema.trim())}>

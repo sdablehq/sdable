@@ -116,8 +116,8 @@ pub(super) fn execute_definition_step<T>(
 }
 mod progress;
 mod retained;
-pub(crate) use retained::materialize_retained_definition;
 use progress::SaveSteps;
+pub(crate) use retained::materialize_retained_definition;
 
 pub(super) fn fail_definition(
     app: &tauri::AppHandle,
@@ -343,6 +343,21 @@ pub(super) fn save_definition(
                 &base_ref,
                 &steps,
                 |_git, workspace, executor| {
+                    if let Some(binding) = input.schema_binding.as_ref() {
+                        let resolution = sdable_core::openspec::select_project_schema(
+                            executor,
+                            workspace,
+                            &resource_dir,
+                            selected_node.as_deref(),
+                            &binding.schema,
+                        )
+                        .map_err(ErrorInput::source)?;
+                        if !binding.matches(&resolution) {
+                            return Err(sdable_core::error::ErrorInput::message(
+                                "The Plan's saved workflow identity no longer matches its material; prepare and confirm a new Plan",
+                            ));
+                        }
+                    }
                     super::definition_materials::validate_with_steps(
                         executor,
                         workspace,

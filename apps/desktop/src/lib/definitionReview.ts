@@ -18,6 +18,22 @@ const documentsSchema = z.object({
   tasks: z.string().min(1),
 }).strict();
 
+const governanceModelSchema = z.object({
+  name: z.string().min(1),
+  version: z.number().int().nonnegative(),
+  digest: z.string().min(1),
+}).strict();
+
+const schemaBindingSchema = z.object({
+  schema: z.string().min(1),
+  identity: z.object({
+    source: z.string().min(1),
+    version: z.number().int().positive(),
+    digest: z.string().min(1),
+    model: governanceModelSchema.optional(),
+  }).strict(),
+}).strict();
+
 export const definitionReviewSchema = z.object({
   version: z.literal(1),
   locale: z.enum(["en-US", "zh-CN"]),
@@ -25,6 +41,7 @@ export const definitionReviewSchema = z.object({
   destinationRef: z.string().trim().min(1).optional(),
   description: z.string().min(1),
   documents: documentsSchema,
+  schemaBinding: schemaBindingSchema.optional(),
 }).strict();
 
 export type DefinitionReview = z.infer<typeof definitionReviewSchema>;

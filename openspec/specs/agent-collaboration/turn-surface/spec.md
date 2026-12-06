@@ -186,6 +186,11 @@ Host SHALL 仅向合法 Project/Change 绑定发布实际适用的方案工具�
 - **THEN** Host／Core SHALL 按真实绑定与当前状态拒绝，不通过客户端 Change 引用或工具旧缓存扩大范围
 - **AND** Project 的新建候选和简单创建能力 SHALL 保持原权限，不把新建提交自动转换为修改既有 Change
 
+#### Scenario: 项目工作流类别改变
+
+- **WHEN** 项目治理成功保存不同类别的 schema，下一轮向所属项目会话发布 Plan 创建、编辑工具
+- **THEN** 两工具 SHALL 保留名称，由方案域提供当前类别的说明、入参和提交处理。已看到旧定义的未受理写入收到刷新提示；其他项目的工具面保持原绑定。
+
 ### Requirement: 工具目标和授权依据来自当前 Host 绑定
 
 Host SHALL 从可信的 Session、Turn、Project、Change、Attempt、Workspace 与材料绑定派生目标及授权依据，缺失、冲突或过期时拒绝；调用者不得覆盖这些身份。对外提供可核实的操作描述与实际范围，原生审批与领域命令分别判断。
