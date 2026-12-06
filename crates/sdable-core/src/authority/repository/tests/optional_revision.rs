@@ -8,6 +8,7 @@ use crate::{
 
 fn documents(text: &str) -> DefinitionDocuments {
     DefinitionDocuments {
+        contexts: Vec::new(),
         proposal: text.into(),
         design: "设计".into(),
         tasks: "任务".into(),
@@ -59,6 +60,7 @@ fn fixture(
 
 fn proposal(change: &ChangeRecord, mask: u8) -> DefinitionRevisionProposal {
     DefinitionRevisionProposal {
+        source_context_files: None,
         preparation: Some(DefinitionPreparation::revision_fixture(change)),
         source_document_files: (mask & 4 != 0).then(Default::default),
         projection_metadata: (mask & 4 != 0).then(|| "schema: spec-driven\n".into()),

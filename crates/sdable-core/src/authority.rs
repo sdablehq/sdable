@@ -115,11 +115,20 @@ pub struct DefinitionSpecDocument {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct DefinitionContextDocument {
+    pub context: String,
+    pub content: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct DefinitionDocuments {
     pub proposal: String,
     pub specs: Vec<DefinitionSpecDocument>,
     pub design: String,
     pub tasks: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub contexts: Vec<DefinitionContextDocument>,
 }
 
 pub fn definition_documents_fingerprint(documents: &DefinitionDocuments) -> String {

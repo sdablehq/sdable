@@ -9,6 +9,8 @@ pub struct DefinitionRevisionProposal {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source_document_files: Option<std::collections::BTreeMap<String, String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_context_files: Option<std::collections::BTreeMap<String, String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub projection_metadata: Option<String>,
     pub source_documents_fingerprint: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -102,7 +102,7 @@ pub(super) fn inspect(
                         node.as_deref(),
                         name,
                     )?;
-                    if validation.valid && crate::commands::trial_archive::has_spec_delta(documents)
+                    if validation.valid && crate::commands::trial_archive::has_material_delta(documents)
                     {
                         let capabilities = documents
                             .specs
@@ -116,6 +116,7 @@ pub(super) fn inspect(
                             node.as_deref(),
                             name,
                             &capabilities,
+                            &documents.contexts,
                         )?;
                     }
                     Ok(validation)

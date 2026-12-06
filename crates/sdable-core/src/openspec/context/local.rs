@@ -79,11 +79,20 @@ impl LocalContextMap {
         }
         for (from, context) in &contexts {
             for edge in &context.outgoing {
-                if !contexts.contains_key(&edge.to) || edge.contract.trim().is_empty() {
+                if !contexts.contains_key(&edge.to) {
                     return Err(diagnostic(
                         "contextMapInvalid",
                         format!(
-                            "invalid relationship {from} -> {}: missing endpoint or contract",
+                            "invalid relationship {from} -> {}: missing Context {}; add its declaration",
+                            edge.to, edge.to
+                        ),
+                    ));
+                }
+                if edge.contract.trim().is_empty() {
+                    return Err(diagnostic(
+                        "contextMapInvalid",
+                        format!(
+                            "invalid relationship {from} -> {}: missing contract",
                             edge.to
                         ),
                     ));
@@ -93,9 +102,11 @@ impl LocalContextMap {
         for key in &spec_keys {
             let owner = key.split('/').next().unwrap_or_default();
             if !contexts.contains_key(owner) {
-                return Err(diagnostic(
+                let path = Path::new("openspec/specs").join(owner).join("context.yaml");
+                return Err(path_diagnostic(
                     "contextMapInvalid",
-                    format!("Spec {key} has no Context {owner}"),
+                    format!("Spec {key} has no Context declaration"),
+                    path,
                 ));
             }
         }

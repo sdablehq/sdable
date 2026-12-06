@@ -10,7 +10,7 @@
 
 Project SHALL 以稳定方案身份保存每次成功登记的精确正文、指纹、校验来源和准备材料。当前 Agent 可在获准的工具面一次提交完整方案。创建在 Project 事务成功时才分配并返回方案身份；编辑指定已有 planId，不要求预期旧版本。不同合法请求按 Project 的事务提交顺序追加版本。工具调用的重放依据原请求身份。方案与其后创建的 Draft 分别持有身份。
 
-有 Spec 差量的方案在登记前 SHALL 基于该版本的精确目标提交完成隔离试归档，回读归档后的完整 Spec，并校验适用的 Context 归属。
+方案 SHALL 支持单独提出创建一级 Context，也支持在同一版本提出归属该 Context 的 Capability。创建、编辑和修订方案时，Agent 可在 documents.contexts 中按一级 Context 标识提交完整局部声明原文，与 specs 一起进入版本正文和指纹。有声明或 Spec 差量时，Host SHALL 在该版本固定提交上隔离试归档，回读受影响的完整 Spec，并按适用模型校验整份候选材料的归属和跨域引用。
 
 #### Scenario: 提交、重放与修正
 
@@ -41,6 +41,31 @@ Project SHALL 以稳定方案身份保存每次成功登记的精确正文、指
 
 - **WHEN** 新建或编辑的方案通过 strict，归档结果在已退出 Current 的能力路径生成了缺少 Context 声明的目录
 - **THEN** 系统 SHALL 返回出错路径和归属问题，供 Agent 修正后重新提交。上一个已登记版本仍可使用。
+
+#### Scenario: 单独提出创建新 Context
+
+- **WHEN** 固定基线中尚无该域，Agent 提交有效声明且 Spec 差量为空
+- **THEN** Project SHALL 在预演通过后登记可确认版本；Human 可按该版本看到新增的 Context，审阅其职责、边界、跨域引用及声明原文。
+
+#### Scenario: 在同一方案提出新域和首份行为
+
+- **WHEN** 基线尚无该域，Agent 一次提交有效的局部声明和该域首份 Spec delta
+- **THEN** Project SHALL 在预演通过后登记一个版本；Human SHALL 在同一版本看到本次新增的 Context，并在该域下查看所属 Capability 的完整标识和 Spec delta，同时可查阅声明路径与原文。
+
+#### Scenario: 声明或对端缺失
+
+- **WHEN** 新 Spec 缺少所属域声明，或提交的声明引用候选中不存在的对端
+- **THEN** Host SHALL 分别指出缺失的声明路径或具体的声明方与对端；此次提交不产生新版本。
+
+#### Scenario: 仅声明变化
+
+- **WHEN** Agent 只修改某个域的声明
+- **THEN** Host SHALL 校验该结构变更，Project 将通过校验的声明计入新版本指纹，Human 可按版本读回各自原文。
+
+#### Scenario: 读取和重放已有方案
+
+- **WHEN** 读取已登记且没有 contexts 字段的方案，或重放其已接纳请求
+- **THEN** Project SHALL 保留原版本、指纹及回执。
 
 ### Requirement: 首次确认核对人实际看到的版本
 

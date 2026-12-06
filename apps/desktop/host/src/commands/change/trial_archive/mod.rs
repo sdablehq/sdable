@@ -1,5 +1,5 @@
 use crate::git::{AcceptMergeResult, GitSession};
-use sdable_core::authority::{ChangeRecord, DefinitionDocuments};
+use sdable_core::authority::{ChangeRecord, DefinitionContextDocument, DefinitionDocuments};
 use sdable_core::command_execution::CommandExecutor;
 use sdable_core::error::ErrorInput;
 use sdable_core::git_material::WorkspaceCleanupBasis;
@@ -11,12 +11,44 @@ pub(super) fn has_spec_delta(documents: &DefinitionDocuments) -> bool {
     !documents.specs.is_empty()
 }
 
+pub(super) fn has_context_declaration(documents: &DefinitionDocuments) -> bool {
+    !documents.contexts.is_empty()
+}
+
+pub(super) fn has_material_delta(documents: &DefinitionDocuments) -> bool {
+    has_spec_delta(documents) || has_context_declaration(documents)
+}
+
 fn capabilities(documents: &DefinitionDocuments) -> Vec<String> {
     documents
         .specs
         .iter()
         .map(|spec| spec.capability.trim().to_owned())
         .collect()
+}
+
+pub(crate) fn read_back_contexts(
+    workspace: &Path,
+    contexts: &[DefinitionContextDocument],
+) -> Result<(), ErrorInput> {
+    for context in contexts {
+        let id = context.context.trim();
+        let relative = format!("openspec/specs/{id}/context.yaml");
+        let path = workspace.join(&relative);
+        let content = std::fs::read_to_string(&path).map_err(|error| {
+            crate::agents::tool_rejection_data(
+                format!("Context declaration is missing after trial archive: {relative}"),
+                serde_json::json!({"issues":[{"path":relative,"message":format!("Trial archive did not leave this declaration readable: {error}")}]}),
+            )
+        })?;
+        if content != context.content {
+            return Err(crate::agents::tool_rejection_data(
+                format!("Context declaration differs from the submitted version: {relative}"),
+                serde_json::json!({"issues":[{"path":relative,"message":"Candidate declaration differs from the frozen plan version"}]}),
+            ));
+        }
+    }
+    Ok(())
 }
 
 pub(super) fn archive_and_read_back(
@@ -26,6 +58,7 @@ pub(super) fn archive_and_read_back(
     node: Option<&Path>,
     change_name: &str,
     capabilities: &[String],
+    contexts: &[DefinitionContextDocument],
 ) -> Result<(), ErrorInput> {
     let (_, local) = crate::commands::context_governance::archive_change(
         executor,
@@ -35,10 +68,10 @@ pub(super) fn archive_and_read_back(
         change_name,
     )?;
     read_back_specs(workspace, capabilities)?;
-    if local {
+    if local || !contexts.is_empty() {
         sdable_core::openspec::inspect_local_context_map(workspace).map_err(ErrorInput::source)?;
     }
-    Ok(())
+    read_back_contexts(workspace, contexts)
 }
 
 fn read_back_specs(workspace: &Path, capabilities: &[String]) -> Result<(), ErrorInput> {
@@ -105,7 +138,7 @@ pub(crate) fn trial_ready(context: &ReadyTrial<'_>) -> Result<(), ErrorInput> {
     let Some(documents) = context.change.definition_documents.as_ref() else {
         return Ok(());
     };
-    if !has_spec_delta(documents) {
+    if !has_material_delta(documents) {
         return Ok(());
     }
     let name = context
@@ -161,6 +194,11 @@ pub(crate) fn trial_ready(context: &ReadyTrial<'_>) -> Result<(), ErrorInput> {
             name,
         )?;
         read_back_specs(&preparation.path, &capabilities)?;
+        if local || has_context_declaration(documents) {
+            sdable_core::openspec::inspect_local_context_map(&preparation.path)
+                .map_err(ErrorInput::source)?;
+        }
+        read_back_contexts(&preparation.path, &documents.contexts)?;
         let archived_fingerprint = context
             .git
             .material_fingerprint(&preparation.path)
@@ -209,6 +247,7 @@ pub(crate) fn trial_ready(context: &ReadyTrial<'_>) -> Result<(), ErrorInput> {
             .map_err(ErrorInput::source)?;
         workspace.commit = merged;
         read_back_specs(&preparation.path, &capabilities)?;
+        read_back_contexts(&preparation.path, &documents.contexts)?;
         if local {
             let governance = sdable_core::openspec::verify_archived_change_governance(
                 context.executor,
@@ -221,6 +260,8 @@ pub(crate) fn trial_ready(context: &ReadyTrial<'_>) -> Result<(), ErrorInput> {
             if !governance.uses_local_context() {
                 return Err("The merged material changed the governing Context model".into());
             }
+        }
+        if local || has_context_declaration(documents) {
             sdable_core::openspec::inspect_local_context_map(&preparation.path)
                 .map_err(ErrorInput::source)?;
         }

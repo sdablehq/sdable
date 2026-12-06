@@ -261,6 +261,8 @@ export interface DefinitionPlanRecord {
   reviewReason?: string | null;
   currentSpecs?: { capability: string; content: string }[] | undefined;
   currentSpecsError?: unknown;
+  currentContexts?: { context: string; content: string | null }[] | undefined;
+  currentContextsError?: unknown;
   qualificationStale?: boolean;
   creationSequence: number;
   versionSequence?: number;

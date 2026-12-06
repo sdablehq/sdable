@@ -25,6 +25,7 @@ fn propose_with_command(
                 &change.id,
                 basis.frozen_revision,
                 DefinitionRevisionProposal {
+                    source_context_files: None,
                     title: None,
                     description: Some("Revised scope".into()),
                     documents: None,

@@ -23,6 +23,7 @@ fn fixture() -> (tempfile::TempDir, PathBuf, ChangeRecord, String) {
         .unwrap();
     change.open_spec_change_name = Some("recovered".into());
     let documents = DefinitionDocuments {
+        contexts: Vec::new(),
         proposal: "confirmed proposal\n".into(),
         design: "confirmed design\n".into(),
         tasks: "confirmed tasks\n".into(),
@@ -65,6 +66,39 @@ fn git_rebuild_restores_exact_confirmed_originals_and_partial_projection_can_res
     assert_eq!(
         fs::read_to_string(rebuilt.path.join("code.rs")).unwrap(),
         "approved code\n"
+    );
+}
+
+#[test]
+fn context_declarations_are_restored_idempotently_and_conflicts_are_preserved() {
+    let (temp, _source, mut change, _head) = fixture();
+    let declaration = "name: Reviews\nowns: review cycles\nboundary: restored\n";
+    change
+        .definition_documents
+        .as_mut()
+        .unwrap()
+        .contexts
+        .push(sdable_core::authority::DefinitionContextDocument {
+            context: "reviews".into(),
+            content: declaration.into(),
+        });
+    let workspace = temp.path().join("workspace");
+    fs::create_dir(&workspace).unwrap();
+    restore_contexts(&workspace, &change).unwrap();
+    let path = workspace.join("openspec/specs/reviews/context.yaml");
+    assert_eq!(fs::read_to_string(&path).unwrap(), declaration);
+    restore_contexts(&workspace, &change).unwrap();
+    assert_eq!(fs::read_to_string(&path).unwrap(), declaration);
+    fs::write(&path, "name: Reviews\nowns: edited\nboundary: conflict\n").unwrap();
+    let error = restore_contexts(&workspace, &change).unwrap_err();
+    assert!(
+        error.as_error().to_string().contains("context.yaml"),
+        "{}",
+        error.as_error()
+    );
+    assert_eq!(
+        fs::read_to_string(&path).unwrap(),
+        "name: Reviews\nowns: edited\nboundary: conflict\n"
     );
 }
 

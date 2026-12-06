@@ -5,6 +5,7 @@ use std::{fs, path::PathBuf, process::Command};
 
 fn documents(capabilities: &[&str]) -> DefinitionDocuments {
     DefinitionDocuments {
+        contexts: Vec::new(),
         proposal: "## Why\n\nTrial archive.\n".into(),
         design: "## Decisions\n\nUse the isolated archive.\n".into(),
         tasks: "## 1. Verify\n\n- [ ] 1.1 Verify.\n".into(),
@@ -116,6 +117,30 @@ fn write_change(root: &std::path::Path, name: &str, capability: &str, delta: &st
     fs::write(change.join("specs").join(capability).join("spec.md"), delta).unwrap();
 }
 
+fn write_context_only_change(root: &std::path::Path, name: &str) {
+    let change = root.join("openspec/changes").join(name);
+    fs::create_dir_all(&change).unwrap();
+    fs::write(
+        change.join("proposal.md"),
+        "## Why\n\nDeclare a Context.\n\n## What Changes\n\n- Add a declaration.\n",
+    )
+    .unwrap();
+    fs::write(change.join("design.md"), "## Decisions\n\nDeclare only.\n").unwrap();
+    fs::write(change.join("tasks.md"), "## 1. Verify\n\n- [ ] 1.1 Verify.\n").unwrap();
+    let metadata = change.join(".openspec.yaml");
+    let mut contents = fs::read_to_string(&metadata).unwrap_or_default();
+    if !contents.contains("skip_specs:") {
+        contents.push_str("skip_specs: true\n");
+    }
+    fs::write(metadata, contents).unwrap();
+}
+
+fn write_context_declaration(root: &std::path::Path, id: &str, content: &str) {
+    let path = root.join("openspec/specs").join(id).join("context.yaml");
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, content).unwrap();
+}
+
 fn ready_change(name: &str, capabilities: &[&str]) -> ChangeRecord {
     serde_json::from_value(serde_json::json!({
         "id": "change:ready-trial",
@@ -171,6 +196,48 @@ fn target_commit(root: &std::path::Path, body: &str) -> String {
 fn spec_delta_presence_comes_from_documents_not_a_parallel_switch() {
     assert!(!has_spec_delta(&documents(&[])));
     assert!(has_spec_delta(&documents(&["current"])));
+    assert!(!has_material_delta(&documents(&[])));
+    let mut declared = documents(&[]);
+    declared.contexts.push(
+        sdable_core::authority::DefinitionContextDocument {
+            context: "current".into(),
+            content: "name: current\nowns: output\nboundary: test\n".into(),
+        },
+    );
+    assert!(!has_spec_delta(&declared));
+    assert!(has_material_delta(&declared));
+}
+
+#[test]
+fn read_back_requires_the_submitted_context_declaration() {
+    let root = tempfile::tempdir().unwrap();
+    let declaration = root.path().join("openspec/specs/tools/context.yaml");
+    fs::create_dir_all(declaration.parent().unwrap()).unwrap();
+    fs::write(&declaration, "name: Tools\nowns: work\nboundary: test\n").unwrap();
+    let submitted = vec![sdable_core::authority::DefinitionContextDocument {
+        context: "tools".into(),
+        content: "name: Tools\nowns: work\nboundary: test\n".into(),
+    }];
+    read_back_contexts(root.path(), &submitted).unwrap();
+
+    fs::write(&declaration, "name: Tools\nowns: work\nboundary: changed\n").unwrap();
+    let error = read_back_contexts(root.path(), &submitted).unwrap_err();
+    assert!(
+        error
+            .as_error()
+            .to_string()
+            .contains("openspec/specs/tools/context.yaml"),
+        "{}",
+        error.as_error()
+    );
+
+    fs::remove_file(&declaration).unwrap();
+    let error = read_back_contexts(root.path(), &submitted).unwrap_err();
+    assert!(
+        error.as_error().to_string().contains("missing"),
+        "{}",
+        error.as_error()
+    );
 }
 
 #[test]
@@ -229,6 +296,7 @@ fn trial_archive_reads_the_archived_spec_and_rejects_an_owner_without_context() 
         Some(&node),
         name,
         &["current".into()],
+        &[],
     )
     .expect("a current capability with a Context declaration archives");
     let spec = fs::read_to_string(root.path().join("openspec/specs/current/spec.md")).unwrap();
@@ -251,6 +319,7 @@ fn trial_archive_reads_the_archived_spec_and_rejects_an_owner_without_context() 
         Some(&node),
         name,
         &["retired/new-thing".into()],
+        &[],
     )
     .expect_err("a capability without a Context declaration must be rejected");
     assert!(
@@ -480,4 +549,167 @@ fn ready_trial_is_skipped_without_a_spec_delta() {
             .exists()
     );
     assert!(!index.exists());
+}
+
+#[test]
+#[ignore = "requires packaged OpenSpec runtime and explicit Node"]
+fn ready_trial_publishes_a_context_declaration_without_a_spec_delta() {
+    let (resources, node) = runtime();
+    let executor = executor();
+    let git_session = crate::git::test_session();
+    let (root, base) = repository(true);
+    let name = "ready-trial-context";
+    create_change(executor.as_ref(), root.path(), &resources, &node, name);
+    write_context_only_change(root.path(), name);
+    let declaration = "name: Reviews\nowns: review cycles\nboundary: isolated review material\n";
+    write_context_declaration(root.path(), "reviews", declaration);
+    let mut change = ready_change(name, &[]);
+    change
+        .definition_documents
+        .as_mut()
+        .unwrap()
+        .contexts
+        .push(sdable_core::authority::DefinitionContextDocument {
+            context: "reviews".into(),
+            content: declaration.into(),
+        });
+    let fingerprint = git_session.material_fingerprint(root.path()).unwrap();
+    let index = trial_index();
+    trial_ready(&ReadyTrial {
+        git: &git_session,
+        executor: executor.as_ref(),
+        source: root.path(),
+        workspace: root.path(),
+        change: &change,
+        resource_dir: &resources,
+        node: Some(&node),
+        destination_head: &base,
+        expected_fingerprint: &fingerprint,
+        temporary_index: &index,
+        id: "ready-trial-context",
+    })
+    .expect("a Context-only plan archives, merges and read back its declaration");
+    assert!(
+        root.path().join("openspec/changes").join(name).exists(),
+        "the Candidate workspace keeps its active Change"
+    );
+    assert!(
+        !root
+            .path()
+            .join(".sdable/worktree/ready-trial-context")
+            .exists(),
+        "the isolated trial workspace is removed"
+    );
+}
+
+#[test]
+#[ignore = "requires packaged OpenSpec runtime and explicit Node"]
+fn ready_trial_rejects_a_candidate_declaration_that_differs_from_the_frozen_version() {
+    let (resources, node) = runtime();
+    let executor = executor();
+    let git_session = crate::git::test_session();
+    let (root, base) = repository(true);
+    let name = "ready-trial-context-drift";
+    create_change(executor.as_ref(), root.path(), &resources, &node, name);
+    write_context_only_change(root.path(), name);
+    write_context_declaration(
+        root.path(),
+        "reviews",
+        "name: Reviews\nowns: changed in the workspace\nboundary: drift\n",
+    );
+    let mut change = ready_change(name, &[]);
+    change
+        .definition_documents
+        .as_mut()
+        .unwrap()
+        .contexts
+        .push(sdable_core::authority::DefinitionContextDocument {
+            context: "reviews".into(),
+            content: "name: Reviews\nowns: frozen declaration\nboundary: exact\n".into(),
+        });
+    let fingerprint = git_session.material_fingerprint(root.path()).unwrap();
+    let index = trial_index();
+    let error = trial_ready(&ReadyTrial {
+        git: &git_session,
+        executor: executor.as_ref(),
+        source: root.path(),
+        workspace: root.path(),
+        change: &change,
+        resource_dir: &resources,
+        node: Some(&node),
+        destination_head: &base,
+        expected_fingerprint: &fingerprint,
+        temporary_index: &index,
+        id: "ready-trial-context-drift",
+    })
+    .expect_err("a candidate declaration that differs from the frozen version must be rejected");
+    assert!(
+        error
+            .as_error()
+            .to_string()
+            .contains("openspec/specs/reviews/context.yaml"),
+        "{}",
+        error.as_error()
+    );
+    assert!(
+        !root
+            .path()
+            .join(".sdable/worktree/ready-trial-context-drift")
+            .exists(),
+        "the rejected trial removes its isolated workspace"
+    );
+}
+
+#[test]
+#[ignore = "requires packaged OpenSpec runtime and explicit Node"]
+fn ready_trial_archives_a_new_context_and_its_first_spec_together() {
+    let (resources, node) = runtime();
+    let executor = executor();
+    let git_session = crate::git::test_session();
+    let (root, base) = repository(true);
+    let name = "ready-trial-context-spec";
+    create_change(executor.as_ref(), root.path(), &resources, &node, name);
+    let capability = "initiative-plan/reviews";
+    write_change(
+        root.path(),
+        name,
+        capability,
+        "## ADDED Requirements\n\n### Requirement: Review promise\n\nThe system SHALL review the initiative plan.\n\n#### Scenario: Review\n\n- **WHEN** a review is requested\n- **THEN** the review promise holds\n",
+    );
+    let declaration = "name: Initiative plan\nowns: plan reviews\nboundary: first capability in this Context\n";
+    write_context_declaration(root.path(), "initiative-plan", declaration);
+    let mut change = ready_change(name, &[capability]);
+    change
+        .definition_documents
+        .as_mut()
+        .unwrap()
+        .contexts
+        .push(sdable_core::authority::DefinitionContextDocument {
+            context: "initiative-plan".into(),
+            content: declaration.into(),
+        });
+    let fingerprint = git_session.material_fingerprint(root.path()).unwrap();
+    let index = trial_index();
+    trial_ready(&ReadyTrial {
+        git: &git_session,
+        executor: executor.as_ref(),
+        source: root.path(),
+        workspace: root.path(),
+        change: &change,
+        resource_dir: &resources,
+        node: Some(&node),
+        destination_head: &base,
+        expected_fingerprint: &fingerprint,
+        temporary_index: &index,
+        id: "ready-trial-context-spec",
+    })
+    .expect("a new Context and its first Spec archive in the same trial");
+    assert!(
+        !root
+            .path()
+            .join("openspec/specs/initiative-plan/spec.md")
+            .exists(),
+        "the trial must not change the Candidate workspace"
+    );
+    assert!(root.path().join("openspec/changes").join(name).exists());
 }

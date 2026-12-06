@@ -37,6 +37,7 @@ fn fixture() -> (Fixture, sdable_core::session::SessionInteraction) {
         .unwrap();
     let basis = DefinitionRevisionBasis::from_change(&current).unwrap();
     let proposal = sdable_core::authority::definition_revision::DefinitionRevisionProposal {
+        source_context_files: None,
         title: None,
         review: None,
         source_directory_exists: None,
@@ -414,6 +415,7 @@ fn a_legacy_interaction_keeps_its_proposal_beside_a_same_numbered_plan_version()
         change_id: f.change.clone(),
         locale: "zh-CN".into(),
         proposal: sdable_core::authority::definition_revision::DefinitionRevisionProposal {
+            source_context_files: None,
             preparation: None,
             source_document_files: None,
             projection_metadata: None,
@@ -485,6 +487,7 @@ fn a_pending_plan_supersedes_the_embedded_projection() {
         change_id: f.change.clone(),
         locale: "zh-CN".into(),
         proposal: sdable_core::authority::definition_revision::DefinitionRevisionProposal {
+            source_context_files: None,
             preparation: None,
             source_document_files: None,
             projection_metadata: None,

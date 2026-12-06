@@ -10,6 +10,7 @@ fn content(change: &ChangeId) -> RevisionPlanContent {
         change_id: change.clone(),
         locale: "zh-CN".into(),
         proposal: DefinitionRevisionProposal {
+            source_context_files: None,
             preparation: None,
             source_document_files: None,
             projection_metadata: None,

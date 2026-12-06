@@ -4,7 +4,7 @@ use crate::commands::definition_materials::test_git;
 use crate::git as git_material;
 use sdable_core::{
     ProjectId,
-    authority::{AuthorityStore, CommandId, DefinitionDocuments},
+    authority::{AuthorityStore, CommandId, DefinitionContextDocument, DefinitionDocuments},
 };
 use std::{fs, process::Command};
 
@@ -123,6 +123,7 @@ impl Fixture {
 
 pub(crate) fn documents() -> DefinitionDocuments {
     DefinitionDocuments {
+        contexts: Vec::new(),
         proposal: "confirmed proposal\n".into(),
         design: "confirmed design\n".into(),
         tasks: "confirmed tasks\n".into(),
@@ -416,6 +417,84 @@ fn legacy_approved_projection_without_metadata_preserves_original_files() {
     ).unwrap_err();
     assert!(error.as_error().to_string().contains("validated document metadata"));
     assert_eq!(fs::read_to_string(root.join("proposal.md")).unwrap(), "historical partial projection");
+}
+
+#[test]
+fn revision_projection_creates_a_new_context_declaration() {
+    let fixture = Fixture::new();
+    let workspace = &fixture.workspace.path;
+    let mut proposal = proposal(
+        Some(source_document_files(workspace, &fixture.change).unwrap()),
+        Some(FIXED_METADATA),
+    );
+    let declaration = "name: Reviews\nowns: review cycles\nboundary: new declaration\n";
+    proposal.documents.as_mut().unwrap().contexts = vec![DefinitionContextDocument {
+        context: "reviews".into(),
+        content: declaration.into(),
+    }];
+    proposal.source_context_files = None;
+    super::super::super::definition_documents::project_fixed_documents(
+        &test_git(),
+        workspace,
+        &fixture.change,
+        &proposal,
+    )
+    .unwrap();
+    assert_eq!(
+        fs::read_to_string(workspace.join("openspec/specs/reviews/context.yaml")).unwrap(),
+        declaration
+    );
+}
+
+#[test]
+fn revision_projection_replaces_an_existing_declaration_and_rejects_drift() {
+    let fixture = Fixture::new();
+    let workspace = &fixture.workspace.path;
+    let path = workspace.join("openspec/specs/reviews/context.yaml");
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(&path, "name: Reviews\nowns: old baseline\nboundary: old\n").unwrap();
+    let observed = observe_context_files(workspace).unwrap();
+    let mut proposal = proposal(
+        Some(source_document_files(workspace, &fixture.change).unwrap()),
+        Some(FIXED_METADATA),
+    );
+    let confirmed = "name: Reviews\nowns: confirmed\nboundary: confirmed\n";
+    proposal.documents.as_mut().unwrap().contexts = vec![DefinitionContextDocument {
+        context: "reviews".into(),
+        content: confirmed.into(),
+    }];
+    proposal.source_context_files = Some(observed);
+    super::super::super::definition_documents::project_fixed_documents(
+        &test_git(),
+        workspace,
+        &fixture.change,
+        &proposal,
+    )
+    .unwrap();
+    assert_eq!(fs::read_to_string(&path).unwrap(), confirmed);
+
+    fs::write(&path, "name: Reviews\nowns: external drift\nboundary: drift\n").unwrap();
+    proposal.documents.as_mut().unwrap().contexts[0].content =
+        "name: Reviews\nowns: later confirmed\nboundary: later\n".into();
+    let error = super::super::super::definition_documents::project_fixed_documents(
+        &test_git(),
+        workspace,
+        &fixture.change,
+        &proposal,
+    )
+    .unwrap_err();
+    assert!(
+        error
+            .as_error()
+            .to_string()
+            .contains("openspec/specs/reviews/context.yaml"),
+        "{}",
+        error.as_error()
+    );
+    assert_eq!(
+        fs::read_to_string(&path).unwrap(),
+        "name: Reviews\nowns: external drift\nboundary: drift\n"
+    );
 }
 
 #[test]

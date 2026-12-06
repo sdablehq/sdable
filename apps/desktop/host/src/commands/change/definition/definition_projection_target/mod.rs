@@ -142,6 +142,56 @@ pub(crate) fn source_document_files(
     Ok(observe_targets(workspace, change)?.files)
 }
 
+pub(crate) fn observe_context_files(
+    workspace: &Path,
+) -> Result<BTreeMap<String, String>, ErrorInput> {
+    let specs = workspace.join("openspec/specs");
+    let entries = match std::fs::read_dir(&specs) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(BTreeMap::new()),
+        Err(error) => return Err(error.into()),
+    };
+    let mut files = BTreeMap::new();
+    for entry in entries {
+        let entry = entry.map_err(ErrorInput::from)?;
+        let name = entry.file_name();
+        let Some(id) = name.to_str() else {
+            continue;
+        };
+        if id.starts_with('.') {
+            continue;
+        }
+        let kind = entry.file_type().map_err(ErrorInput::from)?;
+        if kind.is_symlink() {
+            return Err(ErrorInput::message(format!(
+                "Context declaration directory must not be a symlink: {}",
+                entry.path().display()
+            )));
+        }
+        if !kind.is_dir() {
+            continue;
+        }
+        let path = entry.path().join("context.yaml");
+        match std::fs::symlink_metadata(&path) {
+            Ok(metadata) if metadata.is_file() && !metadata.file_type().is_symlink() => {
+                files.insert(
+                    format!("openspec/specs/{id}/context.yaml"),
+                    digest(std::fs::read(&path)?),
+                );
+            }
+            Ok(_) => {
+                return Err(ErrorInput::message(format!(
+                    "Context declaration must be a regular file: {}",
+                    path.display()
+                )));
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error.into()),
+        }
+    }
+    Ok(files)
+}
+
 pub(crate) fn is_spec_path(path: &Path) -> bool {
     let components = path.components().collect::<Vec<_>>();
     components.len() >= 3

@@ -1,5 +1,5 @@
 use super::*;
-use sdable_core::authority::DefinitionSpecDocument;
+use sdable_core::authority::{DefinitionContextDocument, DefinitionSpecDocument};
 use sdable_core::error::ErrorInput;
 use sdable_core::session::{ProjectPlanEntry, SessionEvent, SessionId};
 use serde::Serialize;
@@ -22,6 +22,13 @@ struct DefinitionSpecMaterial {
     content: String,
 }
 
+#[derive(Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct DefinitionContextMaterial {
+    context: String,
+    content: Option<String>,
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DefinitionPlanMaterial {
@@ -37,6 +44,9 @@ pub struct DefinitionPlanMaterial {
     current_specs: Vec<DefinitionSpecMaterial>,
     #[serde(skip_serializing_if = "Option::is_none")]
     current_specs_error: Option<serde_json::Value>,
+    current_contexts: Vec<DefinitionContextMaterial>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    current_contexts_error: Option<serde_json::Value>,
     terminal: bool,
     abandoned: bool,
     can_abandon: bool,
@@ -139,6 +149,74 @@ fn read_current_specs(
         .unwrap_or_else(|error| (Vec::new(), Some(current_specs_failure(error))))
 }
 
+fn project_context_baselines(
+    git: &crate::git::GitSession,
+    source: &Path,
+    commit: &str,
+    contexts: &[DefinitionContextDocument],
+) -> Result<Vec<DefinitionContextMaterial>, ErrorInput> {
+    let paths: Vec<_> = contexts
+        .iter()
+        .map(|context| {
+            format!(
+                "openspec/specs/{}/context.yaml",
+                context.context.trim()
+            )
+        })
+        .collect();
+    let mut files = git
+        .read_selected_commit_files(source, commit, &paths)
+        .map_err(ErrorInput::source)?;
+    let mut documents = Vec::new();
+    for (context, path) in contexts.iter().zip(paths) {
+        documents.push(DefinitionContextMaterial {
+            context: context.context.trim().to_owned(),
+            content: files
+                .remove(Path::new(&path))
+                .map(String::from_utf8)
+                .transpose()
+                .map_err(ErrorInput::source)?,
+        });
+    }
+    Ok(documents)
+}
+
+fn current_contexts_at(
+    git: &crate::git::GitSession,
+    source: &Path,
+    commit: Option<&str>,
+    contexts: &[DefinitionContextDocument],
+) -> (Vec<DefinitionContextMaterial>, Option<serde_json::Value>) {
+    let Some(commit) = commit else {
+        return (
+            Vec::new(),
+            Some(current_specs_failure(ErrorInput::message(
+                "Definition material commit is unavailable",
+            ))),
+        );
+    };
+    match project_context_baselines(git, source, commit, contexts) {
+        Ok(documents) => (documents, None),
+        Err(error) => (Vec::new(), Some(current_specs_failure(error))),
+    }
+}
+
+fn read_current_contexts(
+    state: &RegistryState,
+    project: &ProjectId,
+    commit: Option<&str>,
+    contexts: &[DefinitionContextDocument],
+) -> (Vec<DefinitionContextMaterial>, Option<serde_json::Value>) {
+    let source = match registered_project_source(state, project) {
+        Ok(source) => source,
+        Err(error) => return (Vec::new(), Some(current_specs_failure(error))),
+    };
+    state
+        .git
+        .execute_sync(|git| Ok(current_contexts_at(git, &source, commit, contexts)))
+        .unwrap_or_else(|error| (Vec::new(), Some(current_specs_failure(error))))
+}
+
 fn project_plan_materials(
     plans: Vec<ProjectPlanEntry>,
     results: &[serde_json::Value],
@@ -146,6 +224,10 @@ fn project_plan_materials(
         Option<&str>,
         &[DefinitionSpecDocument],
     ) -> (Vec<DefinitionSpecMaterial>, Option<serde_json::Value>),
+    current_contexts: &mut dyn FnMut(
+        Option<&str>,
+        &[DefinitionContextDocument],
+    ) -> (Vec<DefinitionContextMaterial>, Option<serde_json::Value>),
 ) -> Vec<DefinitionPlanMaterial> {
     plans
         .into_iter()
@@ -173,6 +255,14 @@ fn project_plan_materials(
                     &version.review.documents.specs,
                 )
             };
+            let (read_contexts, contexts_error) = if version.review.documents.contexts.is_empty() {
+                (Vec::new(), None)
+            } else {
+                current_contexts(
+                    version.material_commit.as_deref(),
+                    &version.review.documents.contexts,
+                )
+            };
             DefinitionPlanMaterial {
                 plan_id: version.plan_id,
                 creation_sequence: plan.creation_sequence,
@@ -188,6 +278,8 @@ fn project_plan_materials(
                 qualification_basis: version.material_commit,
                 current_specs: read_specs,
                 current_specs_error: specs_error,
+                current_contexts: read_contexts,
+                current_contexts_error: contexts_error,
                 terminal,
                 abandoned: plan.abandoned,
                 can_abandon: !plan.abandoned && !plan.save_admitted,
@@ -259,9 +351,14 @@ fn material_page(
             }
         }
     }
-    let definition_plans = project_plan_materials(plans, &results, &mut |commit, specs| {
-        read_current_specs(state, &session.project_id, commit, specs)
-    });
+    let definition_plans = project_plan_materials(
+        plans,
+        &results,
+        &mut |commit, specs| read_current_specs(state, &session.project_id, commit, specs),
+        &mut |commit, contexts| {
+            read_current_contexts(state, &session.project_id, commit, contexts)
+        },
+    );
     Ok(DefinitionMaterialPage {
         definition_plans,
         governance_events,
@@ -450,6 +547,7 @@ mod tests {
             destination_ref: None,
             description: "目标".into(),
             documents: DefinitionDocuments {
+                contexts: Vec::new(),
                 proposal: "提案".into(),
                 specs: if with_specs {
                     vec![DefinitionSpecDocument {
@@ -538,6 +636,84 @@ mod tests {
     }
 
     #[test]
+    fn context_baselines_distinguish_new_and_existing_declarations() {
+        let root = repository();
+        let source = root.path();
+        let declaration = "openspec/specs/existing/context.yaml";
+        write(source, declaration, "name: Existing\nowns: work\nboundary: old\n");
+        let prepared = commit(source);
+        write(source, declaration, "name: Existing\nowns: work\nboundary: newer\n");
+        commit(source);
+        write(source, declaration, "name: Existing\nowns: work\nboundary: dirty\n");
+        let git = test_git();
+        let contexts = vec![
+            DefinitionContextDocument {
+                context: "existing".into(),
+                content: "name: Existing\nowns: work\nboundary: submitted\n".into(),
+            },
+            DefinitionContextDocument {
+                context: "new".into(),
+                content: "name: New\nowns: work\nboundary: submitted\n".into(),
+            },
+        ];
+        let (baselines, error) =
+            current_contexts_at(&git, source, Some(prepared.as_str()), &contexts);
+        assert_eq!(error, None);
+        assert_eq!(
+            baselines,
+            vec![
+                DefinitionContextMaterial {
+                    context: "existing".into(),
+                    content: Some("name: Existing\nowns: work\nboundary: old\n".into()),
+                },
+                DefinitionContextMaterial {
+                    context: "new".into(),
+                    content: None,
+                },
+            ]
+        );
+        let (baselines, error) = current_contexts_at(&git, source, None, &contexts);
+        assert!(baselines.is_empty());
+        assert!(error.is_some());
+    }
+
+    #[test]
+    fn plan_materials_carry_context_declarations_and_baselines() {
+        let mut plan = plan("A", Some("commit-a"), false);
+        plan.version.review.documents.contexts =
+            vec![DefinitionContextDocument {
+                context: "reviews".into(),
+                content: "name: Reviews\nowns: cycles\nboundary: test\n".into(),
+            }];
+        let materials = project_plan_materials(
+            vec![plan],
+            &[],
+            &mut |_, _| (Vec::new(), None),
+            &mut |commit, contexts| {
+                assert_eq!(commit, Some("commit-a"));
+                assert_eq!(contexts[0].context, "reviews");
+                (
+                    vec![DefinitionContextMaterial {
+                        context: "reviews".into(),
+                        content: None,
+                    }],
+                    None,
+                )
+            },
+        );
+        let review = materials[0].review.as_ref().unwrap();
+        assert_eq!(review.documents.contexts[0].context, "reviews");
+        assert_eq!(
+            materials[0].current_contexts,
+            vec![DefinitionContextMaterial {
+                context: "reviews".into(),
+                content: None,
+            }]
+        );
+        assert!(materials[0].current_contexts_error.is_none());
+    }
+
+    #[test]
     fn baseline_reads_are_per_plan_and_skipped_without_spec_deltas() {
         let mut requested = Vec::new();
         let materials = project_plan_materials(
@@ -564,6 +740,7 @@ mod tests {
                     ),
                 }
             },
+            &mut |_, _| (Vec::new(), None),
         );
         assert_eq!(
             requested,

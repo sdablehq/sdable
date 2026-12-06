@@ -182,6 +182,7 @@ fn pending_definition_waits_without_overwriting_workround_playback() {
                         &f.change,
                         basis.frozen_revision,
                         DefinitionRevisionProposal {
+                            source_context_files: None,
                             description: Some("Updated delivery scope".into()),
                             preparation: Some(DefinitionPreparation {
                                 turn_id: "turn".to_owned().into(),

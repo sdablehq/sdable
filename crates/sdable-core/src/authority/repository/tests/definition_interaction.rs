@@ -3,6 +3,7 @@ use super::*;
 use crate::authority::definition_revision::DefinitionRevisionProposal;
 fn proposal(change: &ChangeRecord) -> DefinitionRevisionProposal {
     DefinitionRevisionProposal {
+        source_context_files: None,
         title: None,
         review: None,
         source_directory_exists: None,
@@ -14,6 +15,7 @@ fn proposal(change: &ChangeRecord) -> DefinitionRevisionProposal {
         source_documents_fingerprint: "source".into(),
         description: Some(change.description.clone()),
         documents: Some(DefinitionDocuments {
+            contexts: Vec::new(),
             proposal: "proposal".into(),
             design: "design".into(),
             tasks: "tasks".into(),

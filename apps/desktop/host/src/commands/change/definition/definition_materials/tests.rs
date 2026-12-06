@@ -51,6 +51,7 @@ fn review() -> DefinitionReviewBundle {
         version: 1, locale: "en-US".into(), title: None, destination_ref: None,
         description: "Refine the target marker".into(),
         documents: DefinitionDocuments {
+            contexts: Vec::new(),
             proposal: "## Why\n\nClarify the marker.\n\n## What Changes\n\n- Refine the target marker.\n\n## Capabilities\n\n### Modified Capabilities\n- `material`: target marker.\n\n## Impact\n\nThe target material.\n".into(),
             design: "## Context\n\nKeep the fixed target material.\n".into(),
             tasks: "## Tasks\n\n- [ ] Refine the target marker.\n".into(),

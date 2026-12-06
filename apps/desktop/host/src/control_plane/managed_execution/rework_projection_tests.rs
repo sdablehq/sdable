@@ -166,6 +166,7 @@ fn startup_receipts_stay_complete_while_rework_inputs_remain_compact_after_refre
             )
             .unwrap();
         change.definition_documents = Some(DefinitionDocuments {
+            contexts: Vec::new(),
             proposal: long_definition.clone(),
             design: "完整启动方案原件".into(),
             tasks: "已有施工记录".into(),

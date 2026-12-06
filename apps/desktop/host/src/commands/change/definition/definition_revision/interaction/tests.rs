@@ -41,6 +41,7 @@ fn fixture() -> (
         .unwrap();
     let basis = DefinitionRevisionBasis::from_change(&running).unwrap();
     let proposal = sdable_core::authority::definition_revision::DefinitionRevisionProposal {
+        source_context_files: None,
         title: None,
         review: None,
         source_directory_exists: None,
@@ -56,6 +57,7 @@ fn fixture() -> (
         projection_metadata: Some("schema: spec-driven\n".into()),
         description: Some("Proposed description".into()),
         documents: Some(DefinitionDocuments {
+            contexts: Vec::new(),
             proposal: "Proposal".into(),
             design: "Design".into(),
             tasks: "Tasks".into(),
@@ -112,6 +114,7 @@ fn draft_review_uses_saved_basis_and_the_same_confirmation_qualification() {
         .unwrap();
     let basis = DefinitionRevisionBasis::from_change(&draft).unwrap();
     let proposal = sdable_core::authority::definition_revision::DefinitionRevisionProposal {
+        source_context_files: None,
         title: None,
         description: Some("Proposed".into()),
         documents: None,

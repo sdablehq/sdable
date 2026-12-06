@@ -110,6 +110,14 @@ pub(super) fn prepare_material(
             .map_err(ErrorInput::source)?;
         cleanup.commit = Some(commit.clone());
         retain_cleanup(Some(cleanup.clone()))?;
+        let contexts = c
+            .change
+            .definition_documents
+            .as_ref()
+            .map(|documents| documents.contexts.as_slice())
+            .unwrap_or_default();
+        let declares_context = !contexts.is_empty();
+        crate::commands::trial_archive::read_back_contexts(&preparation.path, contexts)?;
         if local {
             let name = c
                 .change
@@ -127,6 +135,8 @@ pub(super) fn prepare_material(
             if !governance.uses_local_context() {
                 return Err("Merged material changed the governing model".into());
             }
+        }
+        if local || declares_context {
             sdable_core::openspec::inspect_local_context_map(&preparation.path)
                 .map_err(ErrorInput::source)?;
         }

@@ -25,7 +25,7 @@ pub use change_operations::*;
 pub use context::{
     CONTEXT_GOVERNANCE_MODEL_NAME, CONTEXT_GOVERNANCE_MODEL_VERSION, ContextDiagnostic,
     ContextGovernanceMode, LocalContextMap, inspect_local_context_map,
-    project_requires_context_governance, verify_change_root,
+    project_requires_context_governance, valid_context_id, verify_change_root,
 };
 pub use filesystem::uninstall_project;
 pub use governance::{

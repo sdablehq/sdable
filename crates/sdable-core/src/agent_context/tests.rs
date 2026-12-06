@@ -163,6 +163,7 @@ fn duplicate_definition_is_indexed_once_and_body_is_read_exactly() {
     let mut facts = facts();
     let content = "设计原文🙂".repeat(5_000);
     facts.change.as_mut().unwrap().definition_documents = Some(DefinitionDocuments {
+        contexts: Vec::new(),
         proposal: content.clone(),
         design: String::new(),
         tasks: String::new(),
@@ -259,6 +260,7 @@ fn recorded_and_edited_documents_stay_distinct_and_requirements_are_lossless() {
             content_fingerprint: "host-only".into(),
         });
     change.definition_documents = Some(DefinitionDocuments {
+        contexts: Vec::new(),
         proposal: "Approved original".into(),
         design: String::new(),
         tasks: String::new(),

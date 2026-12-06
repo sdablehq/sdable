@@ -97,3 +97,44 @@ test("a failed fixed Current Spec read keeps the registered proposal text and sh
   expect(document.querySelector(".definition-spec-reading__toolbar")).toBeNull();
   expect(document.querySelector(".definition-spec-reading__carried")).toBeNull();
 });
+
+test("a new Context declaration shows its path, text, and capabilities under the same version", async () => {
+  const declaration = "name: 提案域\nowns: 审阅材料\nboundary: 只读原文\n";
+  const review: DefinitionReviewData = {
+    version: 1, locale: "zh-CN", description: "目标",
+    documents: {
+      proposal: "提案正文", design: "设计正文", tasks: "任务正文",
+      specs: [{ capability: "initiative-plan/reviews", content: delta }],
+      contexts: [{ context: "initiative-plan", content: declaration }],
+    },
+  };
+  await render(<DefinitionReview review={review} locale="zh-CN"
+    currentContexts={[{ context: "initiative-plan", content: null }]} />);
+  const tab = [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
+    .find(candidate => candidate.textContent === "Context 声明")!;
+  await userEvent.click(tab);
+  expect(document.body.textContent).toContain("initiative-plan");
+  expect(document.body.textContent).toContain("openspec/specs/initiative-plan/context.yaml");
+  expect(document.body.textContent).toContain("本次新增");
+  expect(document.querySelector(".definition-context-reading__yaml")?.textContent).toContain("boundary: 只读原文");
+  expect(document.body.textContent).toContain("initiative-plan/reviews");
+});
+
+test("an unchanged Context declaration is not marked as modified", async () => {
+  const declaration = "name: 提案域\nowns: 审阅材料\nboundary: 只读原文\n";
+  const review: DefinitionReviewData = {
+    version: 1, locale: "zh-CN", description: "目标",
+    documents: {
+      proposal: "提案正文", design: "设计正文", tasks: "任务正文", specs: [],
+      contexts: [{ context: "initiative-plan", content: declaration }],
+    },
+  };
+  await render(<DefinitionReview review={review} locale="zh-CN"
+    currentContexts={[{ context: "initiative-plan", content: declaration }]} />);
+  const tab = [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
+    .find(candidate => candidate.textContent === "Context 声明")!;
+  await userEvent.click(tab);
+  expect(document.body.textContent).not.toContain("本次修改");
+  expect(document.body.textContent).not.toContain("本次新增");
+});
+

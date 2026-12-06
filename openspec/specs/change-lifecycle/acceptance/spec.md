@@ -10,7 +10,7 @@
 
 Change Authority SHALL 在 Running 和当前 Attempt 上消费精确 Candidate、冻结方案、独立 Codebase 正式通过及所属域给出的适用材料与必要 Gate 结果。独立 Codebase 与适用 Gate 通过后，证据域可封存含未验证或未通过 R 的 Candidate。Change 可消费该 Candidate 形成 Ready，并保留原逐项结果、理由与限制供 Human 查看。封存或进入 Ready 均不产生 Accept 授权。
 
-有 Spec 差量时，形成 Ready 前 SHALL 以本次 Candidate 在隔离区归档，将归档结果与目标分支的当前精确提交试合并，回读最终树中的完整 Spec 并校验适用的 Context 归属。
+有局部声明或 Spec 差量时，形成 Ready 前 SHALL 以本次 Candidate 在隔离区归档，将归档结果与目标分支的当前精确提交试合并，回读最终树中受影响的完整 Spec，校验适用的 Context 归属，并核对本方案提交的声明原文。
 
 #### Scenario: 当前 Candidate 和请求完成同一提交
 
@@ -36,6 +36,11 @@ Change Authority SHALL 在 Running 和当前 Attempt 上消费精确 Candidate�
 
 - **WHEN** Worker 提交 Candidate，目标分支在运行期间修改了同一能力
 - **THEN** 系统 SHALL 以双方材料的试合并结果决定本次请求。结果可读且通过适用校验时按原事务形成 Ready；冲突或归属错误时结算本次请求，返回具体路径，保留 Running 和工作区供修正后再次送审。
+
+#### Scenario: 候选声明偏离冻结版本
+
+- **WHEN** 候选或试合并结果中，本方案提交的声明与冻结版本不同，即使两份声明均可通过治理校验
+- **THEN** Host SHALL 返回具体路径，保留 Running 供修订或修正。
 
 ### Requirement: Accept 和 Rework 只接纳原材料上的明确命令
 
@@ -120,3 +125,13 @@ Authority SHALL 持久保存原命令、判断依据、步骤结果、失败及�
 
 - **WHEN** 写入前失败，或目标提交已落地但原回执尚未完成，原命令随后恢复
 - **THEN** Host SHALL 核对原目标、材料及已有回执；条件适用时完成未结算的效果，已发布结果得到识别；材料冲突时保留现场。恢复成功时只有一次目标发布；持续冲突时不增加目标发布
+
+#### Scenario: 发布单独创建的新 Context
+
+- **WHEN** Human 接纳仅创建新 Context 的精确候选
+- **THEN** 回执指向的目标提交 SHALL 包含该域的声明原文和本次 Change 归档，既有行为 Spec 保持原样。
+
+#### Scenario: 发布新域与首份 Spec
+
+- **WHEN** Human 接纳包含新域声明和首份 Spec 的精确候选
+- **THEN** 回执指向的同一目标提交 SHALL 包含经确认的声明原文、由已审阅 delta 归档得到的完整 Spec 和本次 Change 归档。

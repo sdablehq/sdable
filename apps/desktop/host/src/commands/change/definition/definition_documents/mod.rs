@@ -219,7 +219,11 @@ fn write_named_documents_with_steps_and_metadata(
         })?;
         steps.run("writeProposal", || {
             std::fs::write(change_root.join("proposal.md"), &documents.proposal)
-                .map_err(ErrorInput::from)
+                .map_err(ErrorInput::from)?;
+            for context in &documents.contexts {
+                write_context_document(workspace_path, context)?;
+            }
+            Ok(())
         })?;
         for (path, digest) in &observed {
             if !expected.contains_key(path) {
@@ -267,6 +271,18 @@ fn write_named_documents_with_steps_and_metadata(
     })
 }
 
+fn write_context_document(
+    workspace: &std::path::Path,
+    context: &sdable_core::authority::DefinitionContextDocument,
+) -> Result<(), ErrorInput> {
+    let id = super::definition_materialization::safe_context(&context.context)?;
+    let path = workspace
+        .join("openspec/specs")
+        .join(id)
+        .join("context.yaml");
+    fixed_projection::publish_context(workspace, &path, &context.content)
+}
+
 fn complete_validation_metadata(change_root: &std::path::Path) -> Result<(), ErrorInput> {
     use std::io::Write;
     let path = change_root.join(".openspec.yaml");
@@ -287,4 +303,54 @@ fn complete_validation_metadata(change_root: &std::path::Path) -> Result<(), Err
             path.display()
         ))
     })
+}
+
+#[cfg(test)]
+mod context_tests {
+    use super::*;
+
+    fn declaration(id: &str, content: &str) -> sdable_core::authority::DefinitionContextDocument {
+        sdable_core::authority::DefinitionContextDocument {
+            context: id.into(),
+            content: content.into(),
+        }
+    }
+
+    #[test]
+    fn context_declarations_are_derived_under_specs() {
+        let root = tempfile::tempdir().unwrap();
+        write_context_document(
+            root.path(),
+            &declaration("reviews", "name: Reviews\nowns: review cycles\nboundary: test\n"),
+        )
+        .unwrap();
+        assert_eq!(
+            std::fs::read_to_string(
+                root.path()
+                    .join("openspec/specs/reviews/context.yaml")
+            )
+            .unwrap(),
+            "name: Reviews\nowns: review cycles\nboundary: test\n"
+        );
+    }
+
+    #[test]
+    fn context_declarations_reject_unsafe_paths_and_non_regular_targets() {
+        let root = tempfile::tempdir().unwrap();
+        for id in ["../escape", "a/b", "Upper", ""] {
+            let error = write_context_document(root.path(), &declaration(id, "name: X\n"))
+                .unwrap_err();
+            assert!(error.as_error().to_string().contains("Context id"), "{id}");
+        }
+        let directory = root.path().join("openspec/specs/reviews/context.yaml");
+        std::fs::create_dir_all(&directory).unwrap();
+        let error =
+            write_context_document(root.path(), &declaration("reviews", "name: Reviews\n"))
+                .unwrap_err();
+        assert!(
+            error.as_error().to_string().contains("context.yaml"),
+            "{}",
+            error.as_error()
+        );
+    }
 }

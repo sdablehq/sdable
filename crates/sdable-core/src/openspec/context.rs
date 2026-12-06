@@ -50,6 +50,10 @@ pub fn verify_change_root(
     contained_directory(project_root, change_root, "changeGovernanceUnsafePath").map(|_| ())
 }
 
+pub fn valid_context_id(value: &str) -> bool {
+    !value.contains('/') && valid_spec_key(value)
+}
+
 fn valid_spec_key(value: &str) -> bool {
     !value.is_empty()
         && value.split('/').all(|segment| {

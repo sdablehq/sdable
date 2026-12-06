@@ -10,6 +10,7 @@ fn proposed_description_preserves_identity_while_ordinary_generation_preserves_i
         destination_ref: None,
         description: "拟议目标".into(),
         documents: DefinitionDocuments {
+            contexts: Vec::new(),
             proposal: "proposal".into(),
             design: "design".into(),
             tasks: "tasks".into(),

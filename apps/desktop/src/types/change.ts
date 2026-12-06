@@ -42,6 +42,7 @@ export interface DefinitionDocuments {
   design: string;
   specs: { capability: string; content: string }[];
   tasks: string;
+  contexts?: { context: string; content: string }[];
 }
 
 export interface DefinitionRevisionProposal {

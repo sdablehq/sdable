@@ -28,3 +28,23 @@ fn local_declaration_preserves_the_edge_and_identifies_an_unknown_endpoint() {
     let failure = read_local_context_map(project.path(), BTreeSet::new()).unwrap_err();
     assert!(failure.message.contains("tools -> missing"));
 }
+
+#[test]
+fn missing_declaration_reports_the_derived_context_path() {
+    let project = tempfile::tempdir().unwrap();
+    let specs = project.path().join("openspec/specs");
+    fs::create_dir_all(specs.join("catalog")).unwrap();
+    fs::write(
+        specs.join("catalog/context.yaml"),
+        "name: Catalog\nowns: work\nboundary: limits\n",
+    )
+    .unwrap();
+    let failure =
+        read_local_context_map(project.path(), BTreeSet::from(["tools/read".into()])).unwrap_err();
+    assert_eq!(failure.code, "contextMapInvalid");
+    assert_eq!(
+        failure.path.as_deref(),
+        Some(std::path::Path::new("openspec/specs/tools/context.yaml"))
+    );
+    assert!(failure.message.contains("tools/read"), "{}", failure.message);
+}

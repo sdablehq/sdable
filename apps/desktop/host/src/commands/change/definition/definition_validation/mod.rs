@@ -119,6 +119,7 @@ pub(super) fn revision_proposal(
     input.validate().map_err(rejection_source)?;
     Ok(
         sdable_core::authority::definition_revision::DefinitionRevisionProposal {
+            source_context_files: None,
             preparation: Some(preparation.clone()),
             title: input.title,
             description: input.description,
@@ -172,6 +173,9 @@ pub(super) fn validate_revision(
             super::definition_revision::definition_projection_target::observe_targets(path, change)
         })
         .transpose()?;
+    let source_contexts = workspace
+        .map(super::definition_revision::definition_projection_target::observe_context_files)
+        .transpose()?;
     if change.definition_documents.is_some()
         && source_targets
             .as_ref()
@@ -214,7 +218,7 @@ pub(super) fn validate_revision(
                 &super::definition_materials::DirectSteps,
                 pin,
             )?;
-            if super::trial_archive::has_spec_delta(&input.documents) {
+            if super::trial_archive::has_material_delta(&input.documents) {
                 let capabilities = input
                     .documents
                     .specs
@@ -228,6 +232,7 @@ pub(super) fn validate_revision(
                     node,
                     name,
                     &capabilities,
+                    &input.documents.contexts,
                 )?;
             }
             Ok(validated)
@@ -243,11 +248,22 @@ pub(super) fn validate_revision(
             ));
         }
     }
+    if let (Some(workspace), Some(contexts)) = (workspace, source_contexts.as_ref()) {
+        if super::definition_revision::definition_projection_target::observe_context_files(
+            workspace,
+        )? != *contexts
+        {
+            return Err(rejection(
+                "Context declarations changed while validating; read the current plan and retry",
+            ));
+        }
+    }
     proposal.source_documents_fingerprint = source_documents_fingerprint;
     proposal.source_directory_exists = source_targets
         .as_ref()
         .map(|target| target.directory_exists);
     proposal.source_document_files = source_targets.map(|target| target.files);
+    proposal.source_context_files = source_contexts;
     proposal.projection_metadata = Some(validated.projection_metadata);
     proposal.documents = Some(validated.documents);
     proposal.requirements = validated.requirements;

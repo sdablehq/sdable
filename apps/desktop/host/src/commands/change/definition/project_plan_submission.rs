@@ -291,7 +291,7 @@ fn validate_material(
                     review.title.as_deref().unwrap_or("Project plan"),
                     review,
                 )?;
-                if super::trial_archive::has_spec_delta(&review.documents) {
+                if super::trial_archive::has_material_delta(&review.documents) {
                     let capabilities = review
                         .documents
                         .specs
@@ -305,6 +305,7 @@ fn validate_material(
                         node.as_deref(),
                         "definition-plan-review",
                         &capabilities,
+                        &review.documents.contexts,
                     )?;
                 }
                 Ok(validated)

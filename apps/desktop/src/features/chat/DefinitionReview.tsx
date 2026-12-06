@@ -5,12 +5,13 @@ import { locales, type Locale } from "../../i18n/locales";
 import { type DefinitionReview as DefinitionReviewData } from "../../lib/definitionReview";
 import { DefinitionDocumentContent, definitionDocumentLabel, definitionDocumentSections, type DefinitionDocumentSection, type DefinitionSpec } from "../definition/DefinitionDocumentContent";
 import { DefinitionSpecDeltaReading, DefinitionSpecProposal } from "../definition/DefinitionSpecReading";
+import { DefinitionContextsReading, type DefinitionContextBaseline } from "../definition/DefinitionContextReading";
 import type { DefinitionReviewProjection } from "../../types/session";
 import { definitionReviewMuted, definitionReviewStatus } from "./definitionReviewPresentation";
 import { ErrorProjection } from "../../components/ui/ErrorProjection";
 import { toAppResponseError } from "../../lib/errors";
 
-type ReviewSection = "overview" | "description" | DefinitionDocumentSection;
+type ReviewSection = "overview" | "description" | "contexts" | DefinitionDocumentSection;
 
 type DefinitionReviewProps = {
   review: DefinitionReviewData;
@@ -22,19 +23,23 @@ type DefinitionReviewProps = {
   projection?: DefinitionReviewProjection | null | undefined;
   currentSpecs?: readonly DefinitionSpec[] | undefined;
   currentSpecsError?: unknown;
+  currentContexts?: readonly DefinitionContextBaseline[] | undefined;
+  currentContextsError?: unknown;
   hideStatus?: boolean;
 };
 
-export function DefinitionReview({ review, locale, actions, proposalEventId, viewIdentity, projection, currentSpecs, currentSpecsError, hideTitle = false, hideStatus = false }: DefinitionReviewProps) {
+export function DefinitionReview({ review, locale, actions, proposalEventId, viewIdentity, projection, currentSpecs, currentSpecsError, currentContexts, currentContextsError, hideTitle = false, hideStatus = false }: DefinitionReviewProps) {
   const t = locales[locale];
   const languageNotice = review.locale !== locale ? (locale === "zh-CN" ? `方案原语言：${review.locale}；确认使用原方案语言。` : `Original proposal language: ${review.locale}; confirmation uses the original language.`) : undefined;
   const { reading, remember } = useDefinitionReading(viewIdentity);
   const { section, expanded } = reading;
   const selectSection = (value: ReviewSection) => remember({ section: value });
   const expandDetails = (value: boolean) => remember({ expanded: value });
+  const contexts = review.documents.contexts ?? [];
   const tabs = [
     { id: "overview" as const, label: locale === "zh-CN" ? "总览" : "Overview" },
     { id: "description" as const, label: t.definitionReviewDescription },
+    ...(contexts.length > 0 ? [{ id: "contexts" as const, label: t.definitionReviewContexts }] : []),
     ...definitionDocumentSections.map(id => ({ id, label: definitionDocumentLabel(id, t) })),
   ];
 
@@ -59,6 +64,12 @@ export function DefinitionReview({ review, locale, actions, proposalEventId, vie
         {show("description") && <section>
           {overview && <h2>{t.definitionReviewDescription}</h2>}
           <DefinitionDocumentContent content={review.description} locale={locale} kind="description" className="assistant-markdown" />
+        </section>}
+        {show("contexts") && contexts.length > 0 && <section>
+          {overview && <h2>{t.definitionReviewContexts}</h2>}
+          <DefinitionContextsReading contexts={contexts} specs={review.documents.specs}
+            currentContexts={currentContexts} currentContextsError={currentContextsError}
+            locale={locale} emptyMessage={t.definitionReviewContextEmpty} />
         </section>}
         {definitionDocumentSections.map(id => {
           if (!show(id)) return null;

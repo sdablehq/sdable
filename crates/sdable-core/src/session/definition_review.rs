@@ -1,4 +1,4 @@
-use crate::authority::{DefinitionDocuments, DefinitionSpecDocument};
+use crate::authority::{DefinitionContextDocument, DefinitionDocuments, DefinitionSpecDocument};
 use serde::{Deserialize, Deserializer, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -24,9 +24,18 @@ struct StrictSpecDocument {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct StrictContextDocument {
+    context: String,
+    content: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct StrictDocuments {
     proposal: String,
     specs: Vec<StrictSpecDocument>,
+    #[serde(default)]
+    contexts: Vec<StrictContextDocument>,
     design: String,
     tasks: String,
 }
@@ -47,6 +56,14 @@ pub(crate) fn strict_documents<'de, D: Deserializer<'de>>(
             .collect(),
         design: documents.design,
         tasks: documents.tasks,
+        contexts: documents
+            .contexts
+            .into_iter()
+            .map(|context| DefinitionContextDocument {
+                context: context.context,
+                content: context.content,
+            })
+            .collect(),
     })
 }
 
@@ -116,17 +133,26 @@ fn validate_documents_shape(documents: &DefinitionDocuments) -> Result<(), Strin
     {
         return Err("Definition Spec capability and content are required".into());
     }
+    if documents
+        .contexts
+        .iter()
+        .any(|context| context.context.trim().is_empty() || context.content.trim().is_empty())
+    {
+        return Err("Definition Context declaration and content are required".into());
+    }
     Ok(())
 }
 
 pub fn validate_definition_review(review: &DefinitionReviewBundle) -> Result<(), String> {
     validate_definition_review_v1_shape(review)?;
-    validate_document_capabilities(&review.documents)
+    validate_document_capabilities(&review.documents)?;
+    validate_document_contexts(&review.documents)
 }
 
 pub(crate) fn validate_definition_documents(documents: &DefinitionDocuments) -> Result<(), String> {
     validate_documents_shape(documents)?;
-    validate_document_capabilities(documents)
+    validate_document_capabilities(documents)?;
+    validate_document_contexts(documents)
 }
 
 fn validate_document_capabilities(documents: &DefinitionDocuments) -> Result<(), String> {
@@ -137,6 +163,20 @@ fn validate_document_capabilities(documents: &DefinitionDocuments) -> Result<(),
                 "Definition Spec capability is duplicated: {}",
                 spec.capability.trim()
             ));
+        }
+    }
+    Ok(())
+}
+
+fn validate_document_contexts(documents: &DefinitionDocuments) -> Result<(), String> {
+    let mut contexts = std::collections::BTreeSet::new();
+    for context in &documents.contexts {
+        let id = context.context.trim();
+        if !crate::openspec::valid_context_id(id) {
+            return Err(format!("invalid Definition Context id: {id}"));
+        }
+        if !contexts.insert(id) {
+            return Err(format!("Definition Context is duplicated: {id}"));
         }
     }
     Ok(())

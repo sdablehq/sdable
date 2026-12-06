@@ -234,6 +234,7 @@ fn late_definition_command_receipt_does_not_follow_newer_change_state() {
         )
         .expect("edit after old Definition");
     let new_documents = DefinitionDocuments {
+        contexts: Vec::new(),
         proposal: "# New proposal".to_string(),
         specs: Vec::new(),
         design: "# New design".to_string(),

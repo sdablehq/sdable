@@ -107,6 +107,7 @@ fn preparation(f: &Fixture, request: &str) -> DefinitionPreparation {
 
 fn proposal(preparation: DefinitionPreparation, description: &str) -> DefinitionRevisionProposal {
     DefinitionRevisionProposal {
+        source_context_files: None,
         title: None,
         review: None,
         source_directory_exists: None,
@@ -116,6 +117,7 @@ fn proposal(preparation: DefinitionPreparation, description: &str) -> Definition
         source_documents_fingerprint: "observed-target-files".into(),
         description: Some(description.into()),
         documents: Some(DefinitionDocuments {
+            contexts: Vec::new(),
             proposal: "proposal".into(),
             design: "design".into(),
             tasks: "tasks".into(),

@@ -4,7 +4,9 @@ import type { Locale } from "../../i18n/locales.ts";
 
 export function definitionReviewContentIdentity(review: DefinitionReview) {
   return JSON.stringify([review.version, review.locale, review.title ?? null, review.destinationRef ?? null, review.description,
-    review.documents.proposal, review.documents.specs.map(spec => [spec.capability, spec.content]), review.documents.design, review.documents.tasks]);
+    review.documents.proposal, review.documents.specs.map(spec => [spec.capability, spec.content]),
+    (review.documents.contexts ?? []).map(context => [context.context, context.content]),
+    review.documents.design, review.documents.tasks]);
 }
 
 const stateLabels: Record<DefinitionReviewState, [string, string]> = {

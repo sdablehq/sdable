@@ -5,9 +5,15 @@ const specDocumentSchema = z.object({
   content: z.string().min(1),
 }).strict();
 
+const contextDocumentSchema = z.object({
+  context: z.string().min(1),
+  content: z.string().min(1),
+}).strict();
+
 const documentsSchema = z.object({
   proposal: z.string().min(1),
   specs: z.array(specDocumentSchema),
+  contexts: z.array(contextDocumentSchema).optional(),
   design: z.string().min(1),
   tasks: z.string().min(1),
 }).strict();

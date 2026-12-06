@@ -58,6 +58,7 @@ fn review(description: &str) -> DefinitionReviewBundle {
         version: 1, locale: "zh-CN".into(), title: None, destination_ref: None,
         description: description.into(),
         documents: DefinitionDocuments {
+            contexts: Vec::new(),
             proposal: "## Why\n\nReview a revised intent.\n\n## What Changes\n\n- Admit a proposed intent.\n\n## Capabilities\n\n### New Capabilities\n- `admission`: review intent.\n\n## Impact\n\nDefinition admission.\n".into(),
             design: "## Context\n\nKeep the approved intent until confirmation.\n".into(),
             tasks: "## Tasks\n\n- [ ] Review intent.\n".into(),

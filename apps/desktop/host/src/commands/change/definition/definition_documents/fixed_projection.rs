@@ -112,7 +112,11 @@ pub(super) fn publish(
     if observed.as_ref() == Some(expected) {
         return Ok(());
     }
-    if !(observed.is_none() && path.file_name().is_some_and(|name| name == "spec.md")) {
+    if !(observed.is_none()
+        && path
+            .file_name()
+            .is_some_and(|name| name == "spec.md" || name == "context.yaml"))
+    {
         require_basis(path, observed.as_ref(), original)?;
     }
     prepare_parent(workspace, parent, true)?;
@@ -136,6 +140,16 @@ pub(super) fn publish(
         fs::remove_file(&staged)?;
     }
     sync_directory(parent)
+}
+
+pub(super) fn publish_context(
+    workspace: &Path,
+    path: &Path,
+    contents: &str,
+) -> Result<(), ErrorInput> {
+    let expected = target::digest(contents);
+    let original = current_digest(workspace, path)?;
+    publish(workspace, path, contents, original.as_ref(), &expected)
 }
 
 pub(super) fn remove_obsolete(
@@ -255,8 +269,38 @@ fn project_with_steps(
             )
         })?;
     }
+    project_context_declarations(workspace, documents, proposal, steps)?;
     if target::source_document_files(workspace, change)? != expected {
         return Err("Published Definition projection differs from the approved documents".into());
+    }
+    Ok(())
+}
+
+fn project_context_declarations(
+    workspace: &Path,
+    documents: &sdable_core::authority::DefinitionDocuments,
+    proposal: &DefinitionRevisionProposal,
+    steps: &impl definition_materials::DefinitionSteps,
+) -> Result<(), ErrorInput> {
+    let recorded = proposal.source_context_files.as_ref();
+    for context in &documents.contexts {
+        let id = super::super::definition_materialization::safe_context(&context.context)?;
+        let key = format!("openspec/specs/{id}/context.yaml");
+        let path = workspace.join(&key);
+        let expected = target::digest(&context.content);
+        let original = match recorded.and_then(|files| files.get(&key).cloned()) {
+            Some(digest) => Some(digest),
+            None => current_digest(workspace, &path)?,
+        };
+        steps.run(&format!("writeContext:{id}"), || {
+            publish(
+                workspace,
+                &path,
+                &context.content,
+                original.as_ref(),
+                &expected,
+            )
+        })?;
     }
     Ok(())
 }

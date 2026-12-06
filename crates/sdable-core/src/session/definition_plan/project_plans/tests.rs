@@ -242,3 +242,85 @@ fn project_versions_and_confirmation_survive_session_handoff() {
         edit.version_id
     );
 }
+
+#[test]
+fn project_plan_registers_context_declarations_and_appends_versions() {
+    let directory = tempfile::tempdir().unwrap();
+    let database = directory.path().join("context-plans.sqlite3");
+    let project = ProjectId::from("project:context-plan-tests".to_owned());
+    let mut sessions = SessionStore::default();
+    let session = sessions
+        .open_global_session(&project, SessionSpace::Changes, "codex".into(), "source".into())
+        .unwrap();
+    SessionStore::create_project_database(&database, &project, &sessions).unwrap();
+    let repo = DefinitionPlanRepository::open(&database, &project).unwrap();
+    let review = |content: &str| {
+        serde_json::from_value::<DefinitionReviewBundle>(serde_json::json!({
+            "version":1,"locale":"en-US","description":"Declare a Context","title":"Context plan",
+            "documents":{
+                "proposal":"Proposal","design":"Design","tasks":"Task","specs":[],
+                "contexts":[{"context":"initiative-plan","content":content}]
+            }
+        }))
+        .unwrap()
+    };
+    let first = review("name: Initiative plan\nowns: reviews\nboundary: first\n");
+    let publish = |request: &str, target: Option<&str>, review: &DefinitionReviewBundle| {
+        repo.publish_project_submission(
+            ProjectPlanSubmission {
+                request_id: request,
+                target,
+                review,
+                material_commit: "fixed",
+                source_ref: "HEAD",
+                source_session: Some(session.id.as_str()),
+                source_turn: None,
+            },
+            || Ok(()),
+            |_, _| {},
+        )
+        .unwrap()
+    };
+    let version = publish("context-plan:first", None, &first);
+    let linked = repo.linked_project_plans(session.id.as_str()).unwrap();
+    assert_eq!(linked.len(), 1);
+    assert_eq!(
+        linked[0].version.review.documents.contexts[0].context,
+        "initiative-plan"
+    );
+    assert_eq!(
+        linked[0].version.review.documents.contexts[0].content,
+        "name: Initiative plan\nowns: reviews\nboundary: first\n"
+    );
+    assert!(linked[0].version.fingerprint.starts_with("definition-review:"));
+    assert_eq!(
+        repo.replay_project_submission("context-plan:first", None, &first)
+            .unwrap()
+            .unwrap()
+            .version_id,
+        version.version_id
+    );
+
+    let edited = review("name: Initiative plan\nowns: reviews\nboundary: second\n");
+    let second = publish("context-plan:second", Some(version.plan_id.as_str()), &edited);
+    assert_eq!(second.plan_id, version.plan_id);
+    assert_eq!(second.sequence, 2);
+    assert_ne!(second.fingerprint, version.fingerprint);
+    let versions = repo.project_plan_versions(&version.plan_id).unwrap().1;
+    assert_eq!(versions.len(), 2);
+    assert_eq!(
+        versions[1].review.documents.contexts[0].content,
+        "name: Initiative plan\nowns: reviews\nboundary: second\n"
+    );
+    assert_eq!(
+        repo.replay_project_submission(
+            "context-plan:second",
+            Some(version.plan_id.as_str()),
+            &edited
+        )
+            .unwrap()
+            .unwrap()
+            .version_id,
+        second.version_id
+    );
+}

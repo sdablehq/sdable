@@ -249,6 +249,7 @@ export function DefinitionPlanWorkspace({ records = [], identity, locale, render
       {shownRevision ? readOnly ? <section><p>{zh ? "子会话中的修订只供阅读。" : "Revisions in this child conversation are read only."}</p><DefinitionRevisionContent proposal={shownRevision.definitionProposal} locale={locale} hideTitle />{shownRevision.processed && <InteractionHistory request={shownRevision} locale={locale} showDescription={false} />}</section> : <AgentInteractionView reader={revisions} locale={locale} surface="revision" filter={item => item.requestId === shownRevision.requestId} /> : shown ? <DefinitionReview review={shown.review} locale={locale} projection={shown.projection} hideStatus
         proposalEventId={shown.proposalEventId} viewIdentity={`${identity}:${selectedItem?.record.planId ?? "revision"}`} hideTitle
         currentSpecs={shown.currentSpecs} currentSpecsError={shown.currentSpecsError}
+        currentContexts={shown.currentContexts} currentContextsError={shown.currentContextsError}
         actions={renderActions(shown.proposalEventId, shown.review,
           readOnly || shown.readOnly ? "readOnly" : "positioned", selectedItem ? abandonAction(selectedItem.record) : null)} />
         : null}

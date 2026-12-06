@@ -51,6 +51,7 @@ fn running(stage: Stage) -> (AuthorityStore, ChangeRecord) {
 
 fn proposal(change: &ChangeRecord, description: &str) -> DefinitionRevisionProposal {
     DefinitionRevisionProposal {
+        source_context_files: None,
         title: None,
         review: None,
         source_directory_exists: None,
@@ -62,6 +63,7 @@ fn proposal(change: &ChangeRecord, description: &str) -> DefinitionRevisionPropo
         source_documents_fingerprint: "observed-target".into(),
         description: Some(description.into()),
         documents: Some(DefinitionDocuments {
+            contexts: Vec::new(),
             proposal: "Revised proposal".into(),
             design: "Revised design".into(),
             tasks: "Revised tasks".into(),

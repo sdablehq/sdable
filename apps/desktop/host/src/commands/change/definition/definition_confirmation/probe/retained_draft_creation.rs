@@ -24,6 +24,7 @@ fn completed_data(response: crate::response::AppResponse) -> Value {
 
 fn invalid_documents() -> DefinitionDocuments {
     DefinitionDocuments {
+        contexts: Vec::new(),
         proposal: plan().documents.proposal,
         design: plan().documents.design,
         tasks: plan().documents.tasks,

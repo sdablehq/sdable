@@ -211,6 +211,7 @@ fn register_revision(
                             change,
                             basis.frozen_revision,
                             DefinitionRevisionProposal {
+                                source_context_files: None,
                                 preparation: Some(DefinitionPreparation {
                                     turn_id: format!("isolated-proposal:{body}").into(),
                                     request_id: Some(interaction_id.clone()),

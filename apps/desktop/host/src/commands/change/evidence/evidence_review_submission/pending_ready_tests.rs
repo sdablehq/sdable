@@ -95,6 +95,7 @@ fn pending_edit_during_same_ready_request_keeps_original_review_valid() {
     let command = sdable_core::authority::CommandId::from("proposal-during-review".to_string());
     let basis = DefinitionRevisionBasis::from_change(&original).unwrap();
     let proposal = DefinitionRevisionProposal {
+        source_context_files: None,
         preparation: Some(DefinitionPreparation {
             turn_id: "pending-review-turn".to_string().into(),
             request_id: Some("pending-review-preparation".into()),
@@ -323,6 +324,7 @@ fn adopted_description_with_unchanged_requirements_and_material_rejects_old_revi
     let candidate = seal(&mut f, &original, &request);
     let basis = DefinitionRevisionBasis::from_change(&original).unwrap();
     let proposal = DefinitionRevisionProposal {
+        source_context_files: None,
         preparation: Some(DefinitionPreparation {
             turn_id: "fixture-preparation-turn".to_string().into(),
             request_id: Some("fixture-preparation".into()),

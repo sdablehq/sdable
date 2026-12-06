@@ -11,6 +11,8 @@ export type DefinitionPlan = {
   readOnly: boolean;
   currentSpecs?: readonly { capability: string; content: string }[] | undefined;
   currentSpecsError?: unknown;
+  currentContexts?: readonly { context: string; content: string | null }[] | undefined;
+  currentContextsError?: unknown;
   sourceAnchor?: DefinitionPlanRecord["sourceAnchor"];
 };
 
@@ -24,6 +26,7 @@ export function activeDefinitionPlans(records: DefinitionPlanRecord[]) {
           sourceAnchor: record.sourceAnchor, review: record.review, current: record.currentProposalEventId === proposalEventId && !record.terminal,
           readOnly: record.terminal || (record.currentProposalEventId === null && !record.versionConfirmed),
           currentSpecs: record.currentSpecs, currentSpecsError: record.currentSpecsError,
+          currentContexts: record.currentContexts, currentContextsError: record.currentContextsError,
           projection: { state: record.versionConfirmed ? "confirmed" : record.currentProposalEventId ? "validated" : "historical",
             reason: record.reviewReason ?? null, qualificationStale: record.qualificationStale ?? false, diagnostics: record.diagnostics ?? [] } }
       : null;

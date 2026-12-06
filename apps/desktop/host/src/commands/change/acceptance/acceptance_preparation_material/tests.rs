@@ -174,6 +174,7 @@ fn preparation_preserves_original_material_on_success_conflict_and_archive_failu
     );
     let mut archive_change = change.clone();
     archive_change.definition_documents = Some(sdable_core::authority::DefinitionDocuments {
+        contexts: Vec::new(),
         proposal: "materialized".into(),
         specs: vec![],
         design: String::new(),
@@ -274,6 +275,7 @@ fn formal_v1_preparation_archives_original_side_before_merging_target_spec_scena
     )
     .unwrap();
     change.definition_documents = Some(sdable_core::authority::DefinitionDocuments {
+        contexts: Vec::new(),
         proposal: "materialized".into(),
         specs: vec![],
         design: String::new(),
@@ -402,4 +404,279 @@ fn unconfirmed_install_retains_its_original_preparation_instead_of_guessing_clea
     assert!(path.is_dir());
     assert_eq!(immutable_work(&f), original);
     assert_eq!(test_git().resolve_ref(&f.source, "HEAD").unwrap(), parent);
+}
+
+fn prepare_local_context_workspace(f: &QualificationFixture) -> crate::git::VerifiedWorkspace {
+    let workspace = verified_change_workspace(
+        &test_git(),
+        &f.source,
+        &f.controller
+            .authority
+            .read_owned(&f.project, |authority| {
+                authority
+                    .change(&f.project, &f.change)
+                    .map_err(ErrorInput::from)
+            })
+            .unwrap(),
+    )
+    .unwrap();
+    fs::write(
+        f.source.join("openspec/config.yaml"),
+        "schema: sdable-schema-v1\n",
+    )
+    .unwrap();
+    fs::create_dir_all(f.source.join("openspec/specs/example")).unwrap();
+    fs::write(
+        f.source.join("openspec/specs/example/context.yaml"),
+        "name: Example\nowns: identity\nboundary: reads identity\n",
+    )
+    .unwrap();
+    commit(&f.source);
+    git(&workspace.path, &["merge", "--ff-only", "main"]);
+    workspace
+}
+
+fn declaration(id: &str, content: &str) -> sdable_core::authority::DefinitionContextDocument {
+    sdable_core::authority::DefinitionContextDocument {
+        context: id.into(),
+        content: content.into(),
+    }
+}
+
+#[test]
+fn accept_preparation_publishes_a_new_context_with_its_first_spec() {
+    let f = QualificationFixture::new();
+    let workspace = prepare_local_context_workspace(&f);
+    let mut change = f
+        .controller
+        .authority
+        .read_owned(&f.project, |authority| {
+            authority
+                .change(&f.project, &f.change)
+                .map_err(ErrorInput::from)
+        })
+        .unwrap();
+    let resources = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../.runtime");
+    let name = change.open_spec_change_name.as_deref().unwrap();
+    sdable_core::openspec::create_openspec_change(
+        crate::control_plane::process::command_executor().as_ref(),
+        &workspace.path,
+        &resources,
+        Some(&node_command().unwrap()),
+        name,
+        "Declare Context",
+        "Add the first capability",
+    )
+    .unwrap();
+    let delta = workspace.path.join("openspec/changes").join(name);
+    fs::create_dir_all(delta.join("specs/initiative-plan/reviews")).unwrap();
+    fs::write(
+        delta.join("proposal.md"),
+        "## Why\n\nDeclare a Context.\n\n## What Changes\n\nAdd the first capability.\n",
+    )
+    .unwrap();
+    fs::write(delta.join("design.md"), "## Decisions\n\nDeclare and add.\n").unwrap();
+    fs::write(delta.join("tasks.md"), "## 1. Work\n- [x] 1.1 Add\n").unwrap();
+    let spec = "## ADDED Requirements\n\n### Requirement: Review promise\n\nThe system SHALL review the plan.\n\n#### Scenario: Review\n- **WHEN** reviewing\n- **THEN** keep the promise\n";
+    fs::write(delta.join("specs/initiative-plan/reviews/spec.md"), spec).unwrap();
+    let declaration_content =
+        "name: Initiative plan\nowns: plan reviews\nboundary: first capability\n";
+    let declaration_path = workspace
+        .path
+        .join("openspec/specs/initiative-plan/context.yaml");
+    fs::create_dir_all(declaration_path.parent().unwrap()).unwrap();
+    fs::write(&declaration_path, declaration_content).unwrap();
+    change.definition_documents = Some(sdable_core::authority::DefinitionDocuments {
+        contexts: vec![declaration("initiative-plan", declaration_content)],
+        proposal: "## Why\n\nDeclare a Context.\n".into(),
+        specs: vec![sdable_core::authority::DefinitionSpecDocument {
+            capability: "initiative-plan/reviews".into(),
+            content: spec.into(),
+        }],
+        design: "## Decisions\n\nDeclare and add.\n".into(),
+        tasks: "## 1. Work\n- [x] 1.1 Add\n".into(),
+    });
+    let (response, prepared) = run(&f, &change, "accept-context-spec", &resources).unwrap();
+    assert!(response.conflicts.is_empty(), "{:?}", response.conflicts);
+    let prepared = prepared.unwrap();
+    let head = super::super::acceptance_prepared_execution::prepared_commit(
+        &test_git(),
+        &f.source,
+        &prepared.integration,
+    )
+    .unwrap();
+    assert_eq!(
+        git(
+            &f.source,
+            &[
+                "show",
+                &format!("{head}:openspec/specs/initiative-plan/context.yaml")
+            ]
+        ),
+        declaration_content.trim()
+    );
+    let archived = git(
+        &f.source,
+        &[
+            "show",
+            &format!("{head}:openspec/specs/initiative-plan/reviews/spec.md"),
+        ],
+    );
+    assert!(archived.contains("Review promise"), "{archived}");
+    let tree = git(&f.source, &["ls-tree", "-r", "--name-only", &head]);
+    assert!(
+        tree.contains(&format!("openspec/changes/archive/")) && tree.contains(name),
+        "{tree}"
+    );
+    assert!(!tree.contains(&format!("openspec/changes/{name}/")), "{tree}");
+}
+
+#[test]
+fn accept_preparation_publishes_a_context_only_candidate() {
+    let f = QualificationFixture::new();
+    let workspace = prepare_local_context_workspace(&f);
+    let mut change = f
+        .controller
+        .authority
+        .read_owned(&f.project, |authority| {
+            authority
+                .change(&f.project, &f.change)
+                .map_err(ErrorInput::from)
+        })
+        .unwrap();
+    let resources = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../.runtime");
+    let name = change.open_spec_change_name.as_deref().unwrap();
+    sdable_core::openspec::create_openspec_change(
+        crate::control_plane::process::command_executor().as_ref(),
+        &workspace.path,
+        &resources,
+        Some(&node_command().unwrap()),
+        name,
+        "Declare Context",
+        "Declare only",
+    )
+    .unwrap();
+    let delta = workspace.path.join("openspec/changes").join(name);
+    fs::write(
+        delta.join("proposal.md"),
+        "## Why\n\nDeclare a Context.\n\n## What Changes\n\n- Declare only.\n",
+    )
+    .unwrap();
+    fs::write(delta.join("design.md"), "## Decisions\n\nDeclare only.\n").unwrap();
+    fs::write(delta.join("tasks.md"), "## 1. Work\n- [x] 1.1 Declare\n").unwrap();
+    let mut metadata = fs::read_to_string(delta.join(".openspec.yaml")).unwrap();
+    if !metadata.contains("skip_specs:") {
+        metadata.push_str("skip_specs: true\n");
+    }
+    fs::write(delta.join(".openspec.yaml"), metadata).unwrap();
+    let declaration_content =
+        "name: Initiative plan\nowns: plan reviews\nboundary: declaration only\n";
+    let declaration_path = workspace
+        .path
+        .join("openspec/specs/initiative-plan/context.yaml");
+    fs::create_dir_all(declaration_path.parent().unwrap()).unwrap();
+    fs::write(&declaration_path, declaration_content).unwrap();
+    change.definition_documents = Some(sdable_core::authority::DefinitionDocuments {
+        contexts: vec![declaration("initiative-plan", declaration_content)],
+        proposal: "## Why\n\nDeclare a Context.\n".into(),
+        specs: vec![],
+        design: "## Decisions\n\nDeclare only.\n".into(),
+        tasks: "## 1. Work\n- [x] 1.1 Declare\n".into(),
+    });
+    let (response, prepared) = run(&f, &change, "accept-context-only", &resources).unwrap();
+    assert!(response.conflicts.is_empty(), "{:?}", response.conflicts);
+    let prepared = prepared.unwrap();
+    let head = super::super::acceptance_prepared_execution::prepared_commit(
+        &test_git(),
+        &f.source,
+        &prepared.integration,
+    )
+    .unwrap();
+    assert_eq!(
+        git(
+            &f.source,
+            &[
+                "show",
+                &format!("{head}:openspec/specs/initiative-plan/context.yaml")
+            ]
+        ),
+        declaration_content.trim()
+    );
+    let tree = git(&f.source, &["ls-tree", "-r", "--name-only", &head]);
+    assert!(tree.contains(name), "{tree}");
+    assert!(!tree.contains(&format!("openspec/changes/{name}/")), "{tree}");
+    assert!(!tree.contains("openspec/specs/initiative-plan/reviews/spec.md"));
+}
+
+#[test]
+fn accept_preparation_rejects_a_candidate_declaration_that_differs_from_the_frozen_version() {
+    let f = QualificationFixture::new();
+    let workspace = prepare_local_context_workspace(&f);
+    let mut change = f
+        .controller
+        .authority
+        .read_owned(&f.project, |authority| {
+            authority
+                .change(&f.project, &f.change)
+                .map_err(ErrorInput::from)
+        })
+        .unwrap();
+    let resources = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../.runtime");
+    let name = change.open_spec_change_name.as_deref().unwrap();
+    sdable_core::openspec::create_openspec_change(
+        crate::control_plane::process::command_executor().as_ref(),
+        &workspace.path,
+        &resources,
+        Some(&node_command().unwrap()),
+        name,
+        "Declare Context",
+        "Declare only",
+    )
+    .unwrap();
+    let delta = workspace.path.join("openspec/changes").join(name);
+    fs::write(delta.join("proposal.md"), "## Why\n\nDeclare.\n").unwrap();
+    fs::write(delta.join("design.md"), "## Decisions\n\nDeclare.\n").unwrap();
+    fs::write(delta.join("tasks.md"), "## 1. Work\n- [x] 1.1 Declare\n").unwrap();
+    let mut metadata = fs::read_to_string(delta.join(".openspec.yaml")).unwrap();
+    if !metadata.contains("skip_specs:") {
+        metadata.push_str("skip_specs: true\n");
+    }
+    fs::write(delta.join(".openspec.yaml"), metadata).unwrap();
+    let declaration_path = workspace
+        .path
+        .join("openspec/specs/initiative-plan/context.yaml");
+    fs::create_dir_all(declaration_path.parent().unwrap()).unwrap();
+    fs::write(
+        &declaration_path,
+        "name: Initiative plan\nowns: workspace drift\nboundary: drift\n",
+    )
+    .unwrap();
+    change.definition_documents = Some(sdable_core::authority::DefinitionDocuments {
+        contexts: vec![declaration(
+            "initiative-plan",
+            "name: Initiative plan\nowns: frozen declaration\nboundary: exact\n",
+        )],
+        proposal: "## Why\n\nDeclare.\n".into(),
+        specs: vec![],
+        design: "## Decisions\n\nDeclare.\n".into(),
+        tasks: "## 1. Work\n- [x] 1.1 Declare\n".into(),
+    });
+    let error = match run(&f, &change, "accept-context-drift", &resources) {
+        Ok(_) => panic!("a drifted candidate declaration must be rejected"),
+        Err(error) => error,
+    };
+    assert!(
+        error
+            .as_error()
+            .to_string()
+            .contains("openspec/specs/initiative-plan/context.yaml"),
+        "{}",
+        error.as_error()
+    );
+    assert!(
+        !crate::git::workspace_path(&f.source, "accept-context-drift")
+            .unwrap()
+            .exists(),
+        "a rejected preparation removes its isolated workspace"
+    );
 }

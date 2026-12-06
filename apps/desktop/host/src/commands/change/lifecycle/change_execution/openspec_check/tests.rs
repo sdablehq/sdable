@@ -24,6 +24,7 @@ fn draft_with_definition(
 
 fn documents() -> DefinitionDocuments {
     DefinitionDocuments {
+        contexts: Vec::new(),
         proposal: "proposal".into(),
         design: "design".into(),
         specs: Vec::new(),
@@ -179,6 +180,7 @@ fn formal_v1_projects_confirmed_documents_and_checks_the_pinned_context() {
     );
     fs::write(&pin, &retired).unwrap();
     let replacement = DefinitionDocuments {
+        contexts: Vec::new(),
         proposal: "replacement proposal".into(),
         ..documents.clone()
     };

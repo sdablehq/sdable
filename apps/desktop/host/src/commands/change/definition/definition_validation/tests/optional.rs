@@ -224,6 +224,7 @@ fn partial_revision_validates_changed_documents_without_adopting_description() {
     let resources = PathBuf::from(std::env::var("SDABLE_TEST_RESOURCES").unwrap());
     let node = PathBuf::from(std::env::var("SDABLE_TEST_NODE").unwrap());
     let documents = DefinitionDocuments {
+        contexts: Vec::new(),
         proposal: "## Why\n\nRefine the plan.\n\n## What Changes\n\n- Update the plan.\n\n## Capabilities\n\n### New Capabilities\n\nNone.\n\n### Modified Capabilities\n\nNone.\n\n## Impact\n\nPlan only.\n".into(),
         design: "## Context\n\nPlan refinement.\n".into(),
         tasks: "## Work\n\n- [ ] Verify the plan.\n".into(),
@@ -286,6 +287,7 @@ fn draft_document_validation_uses_prepared_material_without_execution_workspace(
     prepared.source_ref = Some("main".into());
     prepared.material_commit = test_git().resolve_ref(&fixture.source, "HEAD").unwrap();
     let documents = DefinitionDocuments {
+        contexts: Vec::new(),
         proposal: "## Why\n\nRefine the plan.\n\n## What Changes\n\n- Update the plan.\n\n## Capabilities\n\n### New Capabilities\n\nNone.\n\n### Modified Capabilities\n\nNone.\n\n## Impact\n\nPlan only.\n".into(),
         design: "## Context\n\nPlan refinement.\n".into(),
         tasks: "## Work\n\n- [ ] Verify the plan.\n".into(),

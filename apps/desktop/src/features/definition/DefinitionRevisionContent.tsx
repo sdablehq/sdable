@@ -9,6 +9,7 @@ import { MarkdownComparisonRegion } from "./DefinitionRevisionComparison";
 import { compareMarkdown, type MarkdownComparison } from "./definitionRevisionDiff";
 import { compareSpecRevision, requirementComparisonChanged } from "./specDeltaPresentation";
 import { DefinitionSpecRevisionReading } from "./DefinitionSpecReading";
+import { DefinitionContextsReading } from "./DefinitionContextReading";
 import "./DefinitionRevisionContent.scss";
 
 const decisionLabels = {
@@ -197,6 +198,11 @@ function RevisionOverview({ proposal, locale, hideTitle, onNavigate }: {
     </section>}
     {documents
       ? <>
+        {documents.contexts && documents.contexts.length > 0 && <section aria-label={locales[locale].definitionReviewContexts}>
+          <h4>{locales[locale].definitionReviewContexts}</h4>
+          <DefinitionContextsReading contexts={documents.contexts} specs={documents.specs}
+            emptyMessage={locales[locale].definitionReviewContextEmpty} locale={locale} />
+        </section>}
         {context
           ? <section aria-label={zh ? "提案说明与影响" : "Proposal rationale and impact"}>
             <h4>{zh ? "提案说明与影响" : "Proposal rationale and impact"}</h4>

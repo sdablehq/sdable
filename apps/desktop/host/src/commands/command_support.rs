@@ -253,6 +253,19 @@ pub(super) fn definition_documents_schema() -> serde_json::Value {
                     }
                 }
             },
+            "contexts": {
+                "type": "array",
+                "description": "Complete local Context declarations. Supply the first-level Context id and its full context.yaml text; the Host derives openspec/specs/<context>/context.yaml and validates ownership and relationships in the isolated trial.",
+                "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["context", "content"],
+                    "properties": {
+                        "context": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "description": "First-level Context id, for example project-governance." },
+                        "content": { "type": "string", "minLength": 1 }
+                    }
+                }
+            },
             "design": { "type": "string", "minLength": 1 },
             "tasks": { "type": "string", "minLength": 1 }
         }

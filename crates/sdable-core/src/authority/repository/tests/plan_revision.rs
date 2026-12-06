@@ -15,6 +15,7 @@ fn proposal(
     description: Option<&str>,
 ) -> DefinitionRevisionProposal {
     DefinitionRevisionProposal {
+        source_context_files: None,
         preparation: Some(DefinitionPreparation {
             turn_id: "prepared-turn".to_owned().into(),
             request_id: Some("prepared-request".into()),
@@ -135,6 +136,7 @@ fn a_title_only_proposal_preserves_documents_across_the_freeze() {
                     "basis".into(),
                     "documents".into(),
                     crate::authority::DefinitionDocuments {
+                        contexts: Vec::new(),
                         proposal: "P".into(),
                         design: "D".into(),
                         tasks: "T".into(),
@@ -253,6 +255,7 @@ fn document_plan_acceptance_releases_exactly_one_workspace_projection() {
     let basis = DefinitionRevisionBasis::from_change(&running).unwrap();
     let mut proposal = proposal(&basis, None, Some("Documented revision"));
     proposal.documents = Some(crate::authority::DefinitionDocuments {
+        contexts: Vec::new(),
         proposal: "P".into(),
         design: "D".into(),
         tasks: "T".into(),
@@ -388,6 +391,7 @@ fn a_historical_legacy_projection_does_not_consume_the_same_numbered_plan_projec
     let legacy_basis = DefinitionRevisionBasis::from_change(&running).unwrap();
     let mut legacy_proposal = proposal(&legacy_basis, None, Some("Legacy documents"));
     legacy_proposal.documents = Some(crate::authority::DefinitionDocuments {
+        contexts: Vec::new(),
         proposal: "P".into(),
         design: "D".into(),
         tasks: "T".into(),
@@ -427,6 +431,7 @@ fn a_historical_legacy_projection_does_not_consume_the_same_numbered_plan_projec
     let basis = DefinitionRevisionBasis::from_change(&current).unwrap();
     let mut proposal = proposal(&basis, None, Some("Plan documents"));
     proposal.documents = Some(crate::authority::DefinitionDocuments {
+        contexts: Vec::new(),
         proposal: "P2".into(),
         design: "D2".into(),
         tasks: "T2".into(),

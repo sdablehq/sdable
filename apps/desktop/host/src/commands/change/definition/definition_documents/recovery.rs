@@ -1,5 +1,5 @@
 use super::super::{
-    definition_materialization::safe_capability,
+    definition_materialization::{safe_capability, safe_context},
     definition_revision::definition_projection_target as target,
 };
 use sdable_core::{authority::ChangeRecord, error::ErrorInput};
@@ -181,7 +181,43 @@ pub(crate) fn restore(
             .and_then(|file| file.sync_all())
             .map_err(ErrorInput::from)?;
     }
+    restore_contexts(workspace, change)?;
     validate_files(workspace, change, &expected, true)
+}
+
+fn restore_contexts(workspace: &Path, change: &ChangeRecord) -> Result<(), ErrorInput> {
+    let Some(documents) = change.definition_documents.as_ref() else {
+        return Ok(());
+    };
+    for context in &documents.contexts {
+        let id = safe_context(&context.context)?;
+        let relative = Path::new("openspec/specs").join(id).join("context.yaml");
+        let destination = workspace.join(&relative);
+        match fs::symlink_metadata(&destination) {
+            Ok(metadata) if metadata.is_file() && !metadata.is_symlink() => {
+                if fs::read(&destination).map_err(ErrorInput::from)? == context.content.as_bytes() {
+                    continue;
+                }
+                return Err(conflict(&destination));
+            }
+            Ok(_) => return Err(conflict(&destination)),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error.into()),
+        }
+        let parent = prepare_parent(workspace, &relative)?;
+        let mut staged = tempfile::NamedTempFile::new_in(&parent).map_err(ErrorInput::from)?;
+        staged
+            .write_all(context.content.as_bytes())
+            .map_err(ErrorInput::from)?;
+        staged.as_file().sync_all().map_err(ErrorInput::from)?;
+        staged
+            .persist_noclobber(&destination)
+            .map_err(|error| ErrorInput::from(error.error))?;
+        fs::File::open(&parent)
+            .and_then(|file| file.sync_all())
+            .map_err(ErrorInput::from)?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]

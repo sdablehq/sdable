@@ -231,6 +231,15 @@ pub(super) fn safe_capability(value: &str) -> Result<&str, ErrorInput> {
     }
     Ok(value)
 }
+pub(super) fn safe_context(value: &str) -> Result<&str, ErrorInput> {
+    let value = value.trim();
+    if !sdable_core::openspec::valid_context_id(value) {
+        return Err(sdable_core::error::ErrorInput::message(format!(
+            "invalid Context id: {value}"
+        )));
+    }
+    Ok(value)
+}
 pub(super) fn set_skip_specs(
     change_root: &std::path::Path,
     skip_specs: bool,
