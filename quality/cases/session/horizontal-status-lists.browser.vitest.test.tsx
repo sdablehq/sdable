@@ -126,11 +126,11 @@ test("failed connection can retry and clears its reason after success", async ()
   await mount("?view=agent&locale=en-US");
   fixture().setAgent("failed");
   await expect
-    .poll(() => summary().getBySelector(".check-list__error").length)
+    .poll(() => summary().getBySelector(".agent-requirement-status--error").length)
     .toBe(1);
   await summary()
     .getByRole("button", {
-      name: locales["en-US"].agentConnectionActionConnect,
+      name: locales["en-US"].retry,
       exact: true,
     })
     .click();
@@ -145,7 +145,7 @@ test("failed connection can retry and clears its reason after success", async ()
   ]);
   fixture().setAgent("connected");
   await expect
-    .poll(() => summary().getBySelector(".status-list__reasons").length)
+    .poll(() => summary().getBySelector(".agent-requirement-status--error").length)
     .toBe(0);
   await expect.poll(() => operation().length).toBe(0);
 });

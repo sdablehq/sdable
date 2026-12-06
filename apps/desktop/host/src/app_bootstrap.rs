@@ -100,6 +100,7 @@ pub fn run() {
             commands::agent_connection::pick_project_folder,
             commands::agent_connection::get_agent_catalog,
             commands::agent_availability::check_agent_runtime,
+            commands::agent_availability::discover_agent_connection_sources,
             commands::agent_model_discovery::ensure_agent_models,
             commands::agent_model_discovery::load_agent_draft_model_parameters,
             commands::agent_model_discovery::load_agent_intent_model_parameters,

@@ -21,6 +21,7 @@ fn same_option_path_replacement_retires_initializing_and_live_hosts_and_can_reco
                 id: "opencode-cli".into(),
                 label: "CLI".into(),
                 available: true,
+                checked: true,
                 version: Some("1.0.0".into()),
                 executable_path: Some(path_a.clone()),
                 detail: None,

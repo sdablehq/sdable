@@ -58,7 +58,7 @@ for (const locale of ["zh-CN", "en-US"] as const) {
       new URL(`${url}?locale=${locale}`, "http://fixture.test").search,
     );
     const retry = page.getByRole("button", {
-      name: t.agentRuntimeRecheck,
+      name: t.agentRuntimeSourceRefresh("App"),
       exact: true,
     });
     await retry.click();
@@ -83,7 +83,7 @@ for (const locale of ["zh-CN", "en-US"] as const) {
     expect(await (window as any).selections).toEqual([]);
     expect(
       await (window as any).calls
-        .filter((call: any) => call.command !== "get_agent_catalog")
+        .filter((call: any) => call.command !== "get_agent_catalog" && call.command !== "discover_agent_connection_sources")
         .map((call: any) => call.command),
     ).toEqual(["check_agent_runtime", "check_agent_runtime"]);
     await page
@@ -109,7 +109,7 @@ for (const locale of ["zh-CN", "en-US"] as const) {
       )
       .toBeEnabled();
     expect(await (window as any).selections).toEqual(["codex-cli"]);
-    expect(await (window as any).calls).toEqual([]);
+    expect(await (window as any).calls.filter((call:any) => call.command !== "discover_agent_connection_sources")).toEqual([]);
     await firstView.unmount();
     firstView.container.remove();
     await mount(
@@ -132,7 +132,7 @@ for (const locale of ["zh-CN", "en-US"] as const) {
     await expect
       .poll(() =>
         (window as any).calls
-          .filter((call: any) => call.command !== "get_agent_catalog")
+          .filter((call: any) => call.command !== "get_agent_catalog" && call.command !== "discover_agent_connection_sources")
           .map((call: any) => call.command),
       )
       .toEqual(["check_agent_runtime"]);

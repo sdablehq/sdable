@@ -21,6 +21,7 @@ fn discovered_entry_commits_and_reopens_without_a_version_requirement() {
             id: "codex-cli".into(),
             label: "CLI".into(),
             available: true,
+            checked: true,
             executable_path: Some("/fixture/codex".into()),
             version: None,
             detail: None,
@@ -48,11 +49,43 @@ fn discovered_entry_commits_and_reopens_without_a_version_requirement() {
 
 #[cfg(unix)]
 #[test]
+fn a_normal_missing_source_settles_without_a_failure_report() {
+    let configuration = agents::AgentConfiguration::default();
+    let option = agents::integration_definition("codex")
+        .unwrap()
+        .runtime_options
+        .into_iter()
+        .find(|option| option.id == "codex-cli")
+        .unwrap();
+    let probe = agents::runtime_option_probe(
+        "codex",
+        &option,
+        None,
+        Ok(None),
+        Some(Path::new("/bin/sh")),
+    );
+    assert!(probe.checked);
+    assert!(!probe.available);
+    assert!(probe.diagnostic.is_none());
+    assert!(probe.detail.is_some());
+    let mut observation = AgentAvailabilityObservation::unknown();
+    observation.options.insert("codex".into(), vec![probe]);
+    let settled = settle_check(Ok(observation), |candidate| {
+        let mut entries = RuntimeEntries::default();
+        entries.record(candidate, &configuration);
+        assert!(entries.entries.is_empty());
+        Ok(())
+    });
+    assert!(settled.is_ok());
+}
+
+#[cfg(unix)]
+#[test]
 fn explicit_check_reports_source_diagnostics_without_revoking_saved_entry() {
     use crate::control_plane::task_supervisor::{TaskLifetime, TaskSupervisor};
     use sdable_core::error::ErrorScope;
     use std::{os::unix::fs::PermissionsExt, sync::Arc, time::Duration};
-    for case in ["missing", "resolution", "version"] {
+    for case in ["resolution", "version"] {
         let root = tempfile::tempdir().unwrap();
         let program = root.path().join("codex");
         std::fs::write(&program, "#!/bin/sh\nprintf 'codex-cli 0.158.0\\n'\n").unwrap();
@@ -347,6 +380,7 @@ fn current_discovery_failure_overrides_readback_without_replacing_execution_inpu
                 id: "opencode-cli".into(),
                 label: "CLI".into(),
                 available: version_failed,
+                checked: true,
                 version: None,
                 executable_path: version_failed.then(|| "/previous/opencode".into()),
                 detail: Some("selected program was not found".into()),
@@ -384,7 +418,7 @@ fn current_discovery_failure_overrides_readback_without_replacing_execution_inpu
             None,
             vec![],
             &AgentNodeAvailability::default(),
-            false,
+            vec![],
             options["opencode"].clone(),
             vec![],
             "provider",

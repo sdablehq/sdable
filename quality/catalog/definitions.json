@@ -15,7 +15,7 @@
     },
     {
       "id": "vitest-browser",
-      "hash": "de02a7ee7373e75a9ec639362a7f017810ef2a3b1ee4135bbd65c79ce12bc6bf"
+      "hash": "ab9db301ac3d688900f31ad2d18695d4b2306793f7e83067d886801ce0e8ee14"
     },
     {
       "id": "vitest-ui",
@@ -35,7 +35,7 @@
     },
     {
       "id": "core",
-      "hash": "09eccf6116552a180fb8a582afab0f3d833727cff903516b389f913e176311af"
+      "hash": "054ec20bb57d9eeff48387aa179bfa1d9fe3249e788571c581ad4deb0618ac19"
     },
     {
       "id": "openspec",

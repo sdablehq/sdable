@@ -490,6 +490,10 @@ export async function checkAgentRuntime(adapter: string, optionId?: string): Pro
   return invoke("check_agent_runtime", { adapter, optionId });
 }
 
+export async function discoverAgentConnectionSources(): Promise<void> {
+  return invoke("discover_agent_connection_sources", undefined, { reportFailure: false });
+}
+
 export async function prepareAgentTarget(adapter: string): Promise<"connected" | "runtimeUnavailable" | "authenticationRequired"> {
   return invoke("prepare_agent_target", { adapter });
 }

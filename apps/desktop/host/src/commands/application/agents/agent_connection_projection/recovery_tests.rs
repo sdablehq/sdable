@@ -26,7 +26,7 @@ fn project(
         detail,
         controller.advertised_auth_methods("opencode"),
         &ready_node(),
-        false,
+        vec![],
         vec![runtime_option("opencode-cli", true)],
         metadata.authentication_inventory("opencode").unwrap(),
         "provider",

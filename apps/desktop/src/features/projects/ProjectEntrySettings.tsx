@@ -63,6 +63,7 @@ export function ProjectEntrySettings({
       onAuthenticationChange={(adapter, authenticationId) => void agentActions.changeAgentAuthentication(adapter, authenticationId)} onUseSystem={(adapter) => void agentActions.resetAgentExecutable(adapter)}
       onUseCodexApp={() => void agentActions.selectCodexAppRuntime()}
       onPreferredAgentsChange={(adapters) => void agentActions.changePreferredAgents(adapters)} t={t}
+      onOpenRuntimeSettings={() => onSectionChange("runtime")}
     />
     <AgentIntentsPanel state={model.application.intentState} metadata={agentMetadata} locale={locale} t={t} onRetryModels={(adapter) => void agentActions.retryAgentModels(adapter)}
       onEnsureModels={(adapter) => ensureAgentModels(adapter).catch(() => {})}

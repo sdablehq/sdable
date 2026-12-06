@@ -537,6 +537,7 @@ export interface AgentRuntimeOptionAvailability {
   id: string;
   label: string;
   available: boolean;
+  checked?: boolean;
   version: string | null;
   detail: string | null;
   diagnostic?: import("./errors.ts").AppResponse | null;
@@ -547,6 +548,8 @@ export interface AgentAvailabilityLayer {
   state: string;
   detail: string | null;
   options: AgentRuntimeOptionAvailability[];
+  checking?: boolean;
+  checkingOptions?: string[];
 }
 
 export interface AgentConnectionMaintenance {

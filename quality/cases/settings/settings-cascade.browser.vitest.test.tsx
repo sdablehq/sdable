@@ -133,25 +133,21 @@ test("connection sections preserve disabled providers and bounded controls align
     )
     .toBeVisible();
   const surface = await scope.element().getBoundingClientRect(),
-    actions = await scope
-      .getBySelector(".agent-connection-actions")
+    table = await scope
+      .getBySelector(".agent-connection-table")
       .element()
       .getBoundingClientRect();
   const status = await scope
     .getBySelector(".agent-connection-actions__status")
     .element()
     .getBoundingClientRect();
-  const table = await scope
-    .getBySelector(".agent-connection-table")
-    .element()
-    .getBoundingClientRect();
-  expect(actions!.y).toBeGreaterThanOrEqual(table!.y + table!.height);
-  expect(
-    surface!.y + surface!.height - actions!.y - actions!.height,
-  ).toBeLessThan(24);
-  expect(surface!.x + surface!.width - status!.x - status!.width).toBeLessThan(
-    24,
+  expect(surface!.y + surface!.height - table!.y - table!.height).toBeLessThan(
+    40,
   );
+  expect(surface!.x + surface!.width - table!.x - table!.width).toBeLessThan(
+    40,
+  );
+  expect(status!.x).toBeGreaterThan(table!.x);
   await expect
     .poll(() =>
       scope
@@ -159,7 +155,7 @@ test("connection sections preserve disabled providers and bounded controls align
         .elements()
         .map((element) => element.textContent?.trim()),
     )
-    .toEqual(["Runtime"]);
+    .toEqual(["Runtime", "Connect"]);
   await expect
     .poll(() =>
       scope
@@ -185,13 +181,13 @@ test("connection sections preserve disabled providers and bounded controls align
   );
   expect(Math.abs(authContent!.y - authLabel!.y)).toBeLessThan(1);
   const runtimeButtons = page
-    .getBySelector(".agent-runtime-inline")
+    .getBySelector(".agent-runtime-cards")
     .getByRole("button", { exact: false })
     .filter({ hasText: /^(CLI|App)$/ });
   await expect.poll(() => runtimeButtons.length).toBe(2);
   expect(
     (await runtimeButtons.first().element().getBoundingClientRect())!.height,
-  ).toBeLessThan(40);
+  ).toBeLessThan(60);
   const account = page.getBySelector(".agent-auth-option").first();
   await expect
     .element(account.getBySelector("strong"))
@@ -328,7 +324,7 @@ test("running Agent locks configuration choices", async () => {
   await mount();
   await flushSync(() => (window as any).lockConfiguration());
   for (const button of await page
-    .getBySelector(".agent-runtime-inline")
+    .getBySelector(".agent-runtime-cards")
     .getByRole("button", { exact: false })
     .filter({ hasText: /^(CLI|App)$/ })
     .all())

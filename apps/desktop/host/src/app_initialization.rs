@@ -69,6 +69,8 @@ fn initialize_with_locations(
     let agent_configuration_path = database.clone();
     let agent_intents_path = database.clone();
     let agent_metadata_path = app_data.join("agent-metadata.json");
+    let agent_connection_first_discovery_path =
+        app_data.join("agent-connection-first-discovery.json");
     let preferences_path = database.clone();
     let preview_shared_root = app_data.join("preview-runtime");
     let principles_path = app_data.join("global-principles.json");
@@ -110,6 +112,15 @@ fn initialize_with_locations(
         &database,
         commands::agent_availability::RuntimeEntries::storage_identity(),
         |_| Ok(()),
+    );
+    let agent_connection_first_discovery = startup::load_or_default(
+        startup_diagnostics,
+        "agentConnectionFirstDiscovery",
+        || {
+            commands::agent_availability::FirstDiscoveryRecord::load(
+                &agent_connection_first_discovery_path,
+            )
+        },
     );
     let preferences = load_settings(
         startup_diagnostics,
@@ -227,6 +238,8 @@ fn initialize_with_locations(
         agent_preparations: Mutex::default(),
         agent_availability_confirmations,
         agent_availability_observation: Mutex::default(),
+        agent_connection_first_discovery: Mutex::new(agent_connection_first_discovery),
+        agent_connection_first_discovery_path,
         agent_availability_refreshing: std::sync::atomic::AtomicBool::new(false),
         agent_availability_generation: std::sync::atomic::AtomicU64::new(0),
         preferences,

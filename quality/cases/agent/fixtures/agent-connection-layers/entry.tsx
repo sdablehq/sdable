@@ -38,7 +38,7 @@ declare const window: Window & {calls:{command:string;args:InvokeArgs|undefined}
       capability:{state:settled ? "ready" : "incomplete",detail:null,version:null},
       nextAction:state === "checking" ? "checking" : state === "node" ? "node" : state === "absent" ? "download" : state === "partial" || state === "guide-unconfigured" ? "install" : state === "update" ? "connect" : live ? "none" : "authenticate",
       maintenance:{action:installState === "updateAvailable" ? "update" : null,detail:null}})];
-    if(state === "source-isolation") layers.push({...layers[0]!,adapter:"claude",install:{state:"ready",version:"1.11.0",detail:null},nextAction:"authenticate",maintenance:{action:null,detail:null}});
+    if(state === "source-isolation") layers.push({...layers[0]!,adapter:"claude",availability:{repair:null,state:"available",detail:null,options:[{id:"claude-cli",label:"CLI",available:true,version:"claude-cli 0.153.4",detail:null}]},install:{state:"ready",version:"1.11.0",detail:null},nextAction:"authenticate",maintenance:{action:null,detail:null}});
     layers.push({...layers[0]!,adapter:"opencode",install:{state:"notRequired",version:null,detail:null},nextAction:"connect",maintenance:{action:null,detail:null}});
     const noop=()=>{};
     window.calls=[];

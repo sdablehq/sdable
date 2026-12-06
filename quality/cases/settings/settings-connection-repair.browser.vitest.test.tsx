@@ -69,7 +69,7 @@ for (const locale of ["zh-CN", "en-US"] as const) {
     await expect
       .element(
         summary.getByRole("button", {
-          name: t.agentConnectionActionConnect,
+          name: t.retry,
           exact: true,
         }),
       )

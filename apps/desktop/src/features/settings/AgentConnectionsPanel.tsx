@@ -1,15 +1,14 @@
 import { OperationStatusDialog } from "../../components/ui/OperationStatusDialog";
 import { runApplicationAgentOperation } from "../../state/application/agentOperations";
 import { refreshAgentCatalog } from "./useApplicationAgents";
-import { checkAgentRuntime } from "../../lib/desktop";
-import { CheckList } from "../../components/ui/CheckList";
+import { checkAgentRuntime, discoverAgentConnectionSources } from "../../lib/desktop";
 import { ProgressSteps } from "../../components/ui/ProgressSteps";
 import { SettingsGroup, SettingsRow } from "./SettingsGroup";
 import { CustomAgentsDialog } from "./CustomAgentsDialog";
 import { Dialog } from "../../components/ui/Dialog";
 import { ErrorCopyButton } from "../../components/ui/ErrorCopyButton";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AddIcon, AppCliIcon, AppIcon, CheckIcon, CliIcon, EditIcon, RefreshIcon, WarningIcon } from "../../components/ui/icons";
+import { AddIcon, AppCliIcon, AppIcon, CheckIcon, CliIcon, EditIcon, RefreshIcon } from "../../components/ui/icons";
 import { ActionButton } from "../../components/ui/ActionButton";
 import { ActionGroup } from "../../components/ui/ActionGroup";
 import { EditDecisionGroup } from "../../components/ui/EditDecisionGroup";
@@ -55,6 +54,7 @@ type AgentConnectionsPanelProps = {
   modelDiscoveryDiagnostics?: Record<string, NonNullable<AgentModelDiscovery["diagnostic"]>> | undefined;
   onRetryModels?: (adapter: string) => void;
   onPreferredAgentsChange: (adapters: string[]) => void;
+  onOpenRuntimeSettings?: () => void;
   t: Translation;
 };
 
@@ -77,7 +77,6 @@ export function AgentConnectionsPanel({
   probes,
   configuration,
   error,
-  observationHistorical = false,
   observationError = null,
   onConnect,
   onRunLogin,
@@ -88,6 +87,7 @@ export function AgentConnectionsPanel({
   onUseSystem,
   onUseCodexApp,
   modelsByAdapter,
+  metadataEntries,
   connectionStatesByAdapter,
   connectionDetailsByAdapter,
   connectionLayers,
@@ -96,6 +96,7 @@ export function AgentConnectionsPanel({
   modelDiscoveryDiagnostics,
   onRetryModels,
   onPreferredAgentsChange,
+  onOpenRuntimeSettings,
   t,
 }: AgentConnectionsPanelProps) {
   const [selected, setSelected] = useState<AdapterId>(initialAdapter ?? "codex");
@@ -153,18 +154,8 @@ export function AgentConnectionsPanel({
   const selectedAuthenticationStatuses = layers?.authentication.options
     ?? authenticationOptions.map((option): AgentAuthenticationOptionStatus => ({ authenticationId: option.id, state: "unchecked", account: null, detail: null }));
   const preferredAgents = configuration?.preferredAgents ?? [];
-  const showEditor = variant === "settings" || preferredAgents.includes(selected);
   const settingsLocked = layers ? agentConnectionLocksSettings(layers) : false;
   const guidance = layers ? connectionGuidance(layers, agentName, t) : null;
-  const stepLabels: Record<string, string> = {
-    node: t.agentStepNode,
-    availability: t.agentStepAvailable,
-    install: t.agentStepInstall,
-    authentication: t.agentAuthentication,
-    connection: t.agentStepConnection,
-    capability: t.agentCheckCapability,
-  };
-
   function applySelection(selection: NonNullable<typeof pendingSelection>) {
     if (selection.kind === "authentication") onAuthenticationChange(selection.adapter, selection.id);
     else if (selection.id === "codex-app") onUseCodexApp();
@@ -199,6 +190,12 @@ export function AgentConnectionsPanel({
     setConfirmingApiKeyRemoval(false);
   }, [selected, selectedAuthenticationId]);
 
+  useEffect(() => {
+    // The Host decides whether this is the first aggregate sweep; repeated
+    // mounts share the same request and completed sweeps are a no-op read.
+    void discoverAgentConnectionSources().catch(() => undefined);
+  }, []);
+
 
 
 
@@ -212,19 +209,57 @@ export function AgentConnectionsPanel({
   const guide = variant === "guide";
   const protocol = definition?.connectionProtocol ?? null;
   const managedConnector = protocol?.delivery === "managed";
-  const showConnectionTable = (definition?.runtimeOptions.length ?? 0) > 0 || authenticationOptions.length > 0 || protocol !== null || definition?.mode === "conversational";
 
   const selectedAuthenticationStatus = selectedAuthenticationStatuses.find((candidate) => candidate.authenticationId === selectedAuthenticationId) ?? null;
   const selectedAuthenticationOption = authenticationOptions.find((candidate) => candidate.id === selectedAuthenticationId) ?? null;
   const apiKeyEditorOpen = selectedAuthenticationOption?.credentialKind === "apiKey"
-    && (editingApiKey || (selectedAuthenticationStatus?.state === "missing" && !apiKeyEditorDismissed));
+    && (editingApiKey || (selectedAuthenticationStatus?.state !== "ready" && !apiKeyEditorDismissed));
 
   const runtimeAvailability = layers?.availability.options ?? [];
-  const selectedRuntimeAvailability = runtimeAvailability.find((option) => option.id === selectedRuntimeId) ?? null;
-  const runtimeObservation = (option: (typeof runtimeAvailability)[number] | null) => {
-    if (!option) return null;
-    if (option.available) return option.version ?? t.agentRuntimePresent;
-    return t.agentRuntimeUnavailable;
+  const runtimeOptions = definition?.runtimeOptions ?? [];
+  const adapterChecking = layers?.availability.state === "checking";
+  const checkingRuntimeOptions = layers?.availability.checkingOptions?.length
+    ? layers.availability.checkingOptions
+    : adapterChecking ? runtimeOptions.map((option) => option.id) : [];
+  const runtimeSourceAvailability = (option: AgentIntegrationDefinition["runtimeOptions"][number]) =>
+    runtimeAvailability.find((candidate) => candidate.id === option.id) ?? null;
+  const statusNotice = layers
+    ? adapterChecking || layers.nextAction === "checking"
+      ? t.agentStepChecking
+      : connectionAction.candidateNotice ?? connectionMaintenance.notice ?? guidance
+    : null;
+  type RuntimeSourceState = "available" | "checking" | "missing" | "failed" | "pending";
+  const runtimeSourceState = (option: AgentIntegrationDefinition["runtimeOptions"][number]): RuntimeSourceState => {
+    const availability = runtimeSourceAvailability(option);
+    if (availability?.available) return "available";
+    if (checkingRuntimeOptions.includes(option.id)) return "checking";
+    if (availability?.diagnostic) return "failed";
+    if (availability?.checked === true) return "missing";
+    // Observations created before the checked projection carried only the
+    // aggregate missing state; treat those as a completed absence.
+    if (availability && availability.checked === undefined && layers?.availability.state === "missing") return "missing";
+    if (availability && availability.checked === undefined && layers?.availability.state === "unavailable") return "failed";
+    return "pending";
+  };
+  const runtimeSourceStatus = (option: AgentIntegrationDefinition["runtimeOptions"][number]) => {
+    const state = runtimeSourceState(option);
+    const availability = runtimeSourceAvailability(option);
+    if (state === "available") return availability?.version ?? t.agentRuntimePresent;
+    if (state === "checking") return t.agentRuntimeSourceChecking(option.label);
+    if (state === "failed") return availability?.detail ?? t.agentRuntimeSourceFailed;
+    if (state === "missing") return t.agentRuntimeSourceNotDetected(option.label);
+    return t.agentRuntimeSourcePending;
+  };
+  const hasAvailableRuntime = runtimeOptions.some((option) => runtimeSourceState(option) === "available");
+  const customConfigured = Boolean(configuration?.customAgents.some((agent) => agent.id === selected));
+  const explicitlyConfigured = Boolean(configuration?.runtimeSelections[selected] || configuration?.authenticationSelections[selected] || metadataEntries[selected] || customConfigured || (layers && layers.connection.state !== "disconnected"));
+  const showConfigurationTable = hasAvailableRuntime || explicitlyConfigured;
+  const authenticationActionsEnabled = Boolean(layers && !["checking", "node", "download", "runtime", "install", "repair"].includes(layers.nextAction));
+  const detectRuntimeSource = (optionId: string) => {
+    void runApplicationAgentOperation(selected, "refreshing", async () => {
+      await checkAgentRuntime(selected, optionId);
+      await refreshAgentCatalog();
+    }).catch(() => undefined);
   };
   const authenticationStatusText = (option: AgentIntegrationDefinition["authenticationOptions"][number], status: AgentAuthenticationOptionStatus | null) => {
     if (!status || status.state === "unchecked") return t.projectionNotChecked;
@@ -235,14 +270,25 @@ export function AgentConnectionsPanel({
   };
 
   const connectorRows = managedConnector && <>
-    <div className="agent-connection-table__row"><div className="agent-connection-table__label">{t.agentStepInstall}</div><div className="agent-connection-table__value">
-      <span>{layers?.install.version ? `v${layers.install.version}` : t.agentConnectorNotInstalled}</span>
-      <ActionButton type="button" purpose="assist" disabled={operationBusy || !connectionAction.canProbeCandidate} onClick={() => void connectionAction.probeCandidate()}>{t.agentConnectionActionRefreshUpdateConnector}</ActionButton>
-      {connectionAction.candidateNotice && <small role="status">{connectionAction.candidateNotice}</small>}
-      {layers?.connectorUpdate?.diagnostic && <ErrorProjection error={layers.connectorUpdate.diagnostic} fallback={t.unknownError} title={t.errorTitle} width="100%" />}
-    </div></div>
+    <div className="agent-connection-table__row agent-connection-table__row--component">
+      <div className="agent-connection-table__label">{t.agentStepInstall}</div>
+      <div className="agent-connection-table__value">
+        <span>{layers?.install.version ? `v${layers.install.version}` : t.agentConnectorNotInstalled}</span>
+        <small className="agent-connection-summary__detail">
+          {t.agentStepNode}: {layers?.node.state === "ready" ? layers.node.version ?? t.agentRuntimePresent : t.agentConnectionStateNode}
+          {layers?.node.detail ? ` — ${layers.node.detail}` : ""}
+        </small>
+        {layers?.connectorUpdate?.diagnostic && <ErrorProjection error={layers.connectorUpdate.diagnostic} fallback={t.unknownError} title={t.errorTitle} width="100%" />}
+        {layers?.install.diagnostic && <ErrorProjection error={layers.install.diagnostic} fallback={t.unknownError} title={t.errorTitle} width="100%" />}
+      </div>
+      <div className="agent-connection-table__actions">
+        <ActionButton type="button" purpose="assist" disabled={operationBusy || !connectionAction.canProbeCandidate} onClick={() => void connectionAction.probeCandidate()}>{layers && ["missing", "repairRequired"].includes(layers.install.state) && !connectionAction.candidate ? t.agentConnectorProbeCandidate : t.agentConnectionActionRefreshUpdateConnector}</ActionButton>
+        {layers && layers.node.state !== "ready" && onOpenRuntimeSettings && <ActionButton type="button" purpose="assist" onClick={onOpenRuntimeSettings}>{t.agentConfigureNode}</ActionButton>}
+      </div>
+    </div>
     {connectionAction.candidate && <div className="agent-connection-table__row" role="group" aria-label={t.agentStepInstall}>
-      <div className="agent-connection-table__label">{t.agentStepInstall}</div><div className="agent-connection-table__value">
+      <div className="agent-connection-table__label">{t.agentStepInstall}</div>
+      <div className="agent-connection-table__value">
         <span className="agent-requirement-status" role="status">{t.agentConnectorCandidateFound(connectionAction.candidate.package, connectionAction.candidate.version)}</span>
         <p className="agent-connection-summary__detail">{connectionAction.candidate.releaseNotes}</p>
         <details><summary>{t.agentConnectorSupportSource}</summary><small>{t.agentConnectorCandidateSource(connectionAction.candidate.source)}</small></details>
@@ -252,11 +298,11 @@ export function AgentConnectionsPanel({
           <small>{t.agentConnectorVerificationRecords}</small>
           {connectionAction.candidate.verifiedAgainst?.length
             ? <ul>{connectionAction.candidate.verifiedAgainst.map((record, index) => <li key={`${record.hostVersion}:${record.clientVersion}:${index}`}>{t.agentConnectorVerificationDetail(record.hostVersion, record.clientVersion, record.capabilities.join(", ") || t.agentConnectorNoCapabilities, record.evidence)}</li>)}</ul>
-            : <span role="status">{t.agentConnectorVerificationUnknown}</span>}
+            : <span>{t.agentConnectorVerificationUnknown}</span>}
         </div>
-        <div className="agent-connection-summary__actions">
-          <ActionButton type="button" purpose="entry" disabled={operationBusy || !connectionAction.canInstallCandidate || connectionMaintenance.busy} onClick={() => void installConnector()}>{connectionAction.busy ? connectionAction.busyLabel : t.agentConnectorInstallCandidate(connectionAction.candidate.version)}</ActionButton>
-        </div>
+      </div>
+      <div className="agent-connection-table__actions">
+        <ActionButton type="button" purpose="entry" disabled={operationBusy || !connectionAction.canInstallCandidate || connectionMaintenance.busy} onClick={() => void installConnector()}>{connectionAction.busy ? connectionAction.busyLabel : t.agentConnectorInstallCandidate(connectionAction.candidate.version)}</ActionButton>
       </div>
     </div>}
   </>;
@@ -282,31 +328,6 @@ export function AgentConnectionsPanel({
       <IconButton className="agent-tab-add" label={t.customAgents} purpose="entry" onClick={() => setCustomDialogOpen(true)}><AddIcon size={15} aria-hidden="true" /></IconButton>
     </nav>}
 
-    {layers && <div className="agent-connection-summary">
-      <CheckList observationLabel={observationHistorical ? t.checksPreviousObservation : undefined} checks={layers.checks} label={t.agentChecks} t={t} orientation="horizontal" density="compact"
-        title={check => stepLabels[check.id] ?? check.title}
-        reason={reason => t.agentCheckReason(reason.code) ?? t.acceptCheckReasonUnavailable} />
-      {!(connectionAction.candidate && ["install", "repair"].includes(layers?.nextAction ?? "")) && (connectionAction.label || connectionAction.lifecycleBusy) && <ActionButton type="button" purpose="assist" disabled={operationBusy || connectionAction.lifecycleBusy} onClick={() => void (connectionAction.canInstallCandidate && ["install", "repair"].includes(layers.nextAction) ? installConnector() : connectionAction.run())}>{connectionAction.lifecycleBusy ? connectionAction.busyLabel : connectionAction.label}</ActionButton>}
-      {installProgress?.adapter === selected && <OperationStatusDialog key={installProgress.identity} identity={installProgress.identity} title={t.agentStepInstall}
-        busy={connectionAction.installing} error={layers.connectorUpdate?.diagnostic} detail={layers.connectorUpdate?.state === "installing" ? layers.connectorUpdate.detail : null}
-        onCancel={() => { void cancelAgentConnectorInstall(selected); }} cancelLabel={t.agentConnectorCancelWait} t={t} />}
-      {connectionAction.installing && !installProgress && <ProgressSteps identity={`agent-install:${selected}`} locale={t === locales["en-US"] ? "en-US" : "zh-CN"}
-        orientation="horizontal" label={t.agentConnectionProgress} className="agent-connection-operation"
-        items={[{ id: "install", status: "running", title: t.agentStepInstall, detail: layers.connectorUpdate?.state === "installing" && layers.connectorUpdate.detail ? layers.connectorUpdate.detail : t.agentConnectorDownloading, statusLabel: t.statusCheckRunning }]} />}
-      {layers.connection.state === "connecting" && <ProgressSteps identity={`agent-connect:${selected}`} locale={t === locales["en-US"] ? "en-US" : "zh-CN"}
-        orientation="horizontal" label={t.agentConnectionProgress} className="agent-connection-operation"
-        items={[{ id: "connection", status: "running", title: t.agentStepConnection, detail: layers.connectorUpdate?.state === "verifying" ? (layers.connectorUpdate.detail ?? t.agentConnectorVerifying) : t.agentConnecting, statusLabel: t.statusCheckRunning }]} />}
-      {}
-      {connectionDiagnostic && (layers.connection.state === "failed" || layers.availability.repair) && <ErrorCopyButton projection={connectionDiagnostic} copyLabel={t.copyConnectionDiagnostic} compact={false} />}
-      {!connectionAction.candidate && (connectionAction.candidateNotice || connectionMaintenance.notice) && <small className="agent-connection-summary__detail" role="status">{connectionAction.candidateNotice ?? connectionMaintenance.notice}</small>}
-      {guidance && <small className="agent-connection-summary__detail" role="status">{guidance}</small>}
-      {layers.nextAction === "node" || layers.availability.state === "unknown"
-        ? <SourceExplanation text={layers.nextAction === "node" ? layers.node.detail : layers.availability.detail}
-            locale={t === locales["en-US"] ? "en-US" : "zh-CN"} /> : null}
-      {}
-      {layers.install.state === "ready" && layers.connection.detail && <ErrorProjection error={layers.connection.detail} summary={t.agentRuntimeUnavailable} fallback={t.unknownError} title={t.errorTitle} width="100%" />}
-    </div>}
-
     {variant === "settings" && (selectedDiscovery?.state === "failed" || selectedDiscovery?.state === "loading") && <AgentModelStatus
       discovery={{ ...selectedDiscovery, diagnostic: modelDiscoveryDiagnostics?.[selected] ?? null }}
       loadingLabel={t.agentCatalogLoading} failureLabel={t.agentCatalogFailed} retryLabel={t.agentReinitialize}
@@ -315,34 +336,54 @@ export function AgentConnectionsPanel({
     <ErrorProjection error={error === observationError ? null : error} fallback={t.unknownError} title={t.errorTitle} />
 
     {awaitingConfiguration && <p className="agent-connection-reading" role="status">{t.agentCatalogReading}</p>}
-    {!showEditor && !awaitingConfiguration && connectorRows && <div className="agent-connection-table">{connectorRows}</div>}
-    {showEditor && !awaitingConfiguration && <div className="agent-console__agent-settings" data-locked={settingsLocked ? "true" : undefined}>
+    {!awaitingConfiguration && definition && <div className="agent-console__agent-settings" data-locked={settingsLocked ? "true" : undefined}>
     <section className="agent-connection-section" aria-label={t.agentConnections}>
-    {showConnectionTable && <div className="agent-connection-table">
-      <div className="agent-connection-table__row"><div className="agent-connection-table__label">{t.agentRuntime}</div><div className="agent-connection-table__value">
-        {}
-        <div className="agent-runtime-inline" aria-label={t.agentRuntime}>
-          {(definition?.runtimeOptions ?? []).map((option) => {
-            const availability = runtimeAvailability.find((candidate) => candidate.id === option.id) ?? null;
-            const active = option.id === selectedRuntimeId;
-            const RuntimeIcon = runtimeIcon(option);
-            return <span key={option.id}><button type="button" className={active ? "active" : ""} data-available={availability?.available ?? false} disabled={operationBusy || layers?.configurationLocked} title={availability?.detail ?? undefined} aria-pressed={active} onClick={() => requestSelection("runtime", option.id, option.label)}><RuntimeIcon size={16} aria-hidden="true" /><strong>{option.label}</strong>{active && <CheckIcon size={13} aria-hidden="true" />}</button>{!configuration?.customAgents.some(custom => custom.id === selected) && <button type="button" disabled={operationBusy} onClick={() => { void runApplicationAgentOperation(selected, "refreshing", async () => { await checkAgentRuntime(selected, option.id); await refreshAgentCatalog(); }).catch(() => undefined); }}>{t === locales["zh-CN"] ? "检测" : "Check"}</button>}</span>;
+    <div className="agent-connection-summary">
+    <div className="agent-connection-table">
+      <div className="agent-connection-table__row">
+        <div className="agent-connection-table__label">{t.agentRuntime}</div>
+        <div className="agent-connection-table__value">
+          {runtimeOptions.length > 0 && <div className="agent-runtime-cards" aria-label={t.agentRuntime}>
+            {runtimeOptions.map((option) => {
+              const active = option.id === selectedRuntimeId;
+              const sourceState = runtimeSourceState(option);
+              const RuntimeIcon = runtimeIcon(option);
+              return <div className="agent-runtime-card" data-active={active} data-state={sourceState} key={option.id}>
+                <button type="button" className="agent-runtime-card__select" aria-pressed={active} disabled={operationBusy || layers?.configurationLocked} title={runtimeSourceAvailability(option)?.detail ?? undefined} onClick={() => requestSelection("runtime", option.id, option.label)}>
+                  <RuntimeIcon size={16} aria-hidden="true" /><strong>{option.label}</strong>{active && <CheckIcon size={13} aria-hidden="true" />}
+                </button>
+                {!customConfigured && <IconButton className="agent-runtime-card__refresh" label={t.agentRuntimeSourceRefresh(option.label)} purpose="assist" disabled={operationBusy} onClick={() => detectRuntimeSource(option.id)}><RefreshIcon size={13} aria-hidden="true" /></IconButton>}
+              </div>;
+            })}
+            {customConfigured && <ActionButton type="button" purpose="assist" disabled={operationBusy} onClick={() => setCustomDialogOpen(true)}>{t.agentOpenConfiguration}</ActionButton>}
+          </div>}
+          {runtimeOptions.map((option) => {
+            const sourceState = runtimeSourceState(option);
+            const availability = runtimeSourceAvailability(option);
+            return <span className="agent-runtime-observation" data-state={sourceState} key={`${option.id}:status`}>
+              <strong>{option.label}</strong><span>{runtimeSourceStatus(option)}</span>
+              {availability?.diagnostic && <ErrorProjection error={availability.diagnostic} compact />}
+            </span>;
           })}
         </div>
-        <span className="agent-requirement-status" title={selectedRuntimeAvailability?.detail ?? undefined}>{runtimeObservation(selectedRuntimeAvailability) ?? t.projectionNotChecked}</span>
-        {selectedRuntimeAvailability?.diagnostic && <ErrorProjection error={selectedRuntimeAvailability.diagnostic} compact />}
-      </div></div>
+        <div className="agent-connection-table__actions">
+          {runtimeOptions.some((option) => runtimeSourceAvailability(option)?.version || runtimeSourceAvailability(option)?.detail) && <details className="agent-runtime-details"><summary>{t.details}</summary>
+            {runtimeOptions.map((option) => <p key={`${option.id}:detail`}><strong>{option.label}</strong>{runtimeSourceAvailability(option)?.version ? ` · ${runtimeSourceAvailability(option)?.version}` : ""}{runtimeSourceAvailability(option)?.detail ? ` · ${runtimeSourceAvailability(option)?.detail}` : ""}</p>)}
+          </details>}
+        </div>
+      </div>
+
+      {showConfigurationTable && <>
       {connectorRows}
       {authenticationOptions.length > 0 && <div className="agent-connection-table__group" inert={settingsLocked || undefined}>
         <div className="agent-connection-table__group-label">{t.agentAuthentication}</div>
         <div className="agent-connection-table__group-content" aria-label={t.agentAuthentication} role="radiogroup">
-          {}
           {authenticationOptions.map((option) => {
             const status = selectedAuthenticationStatuses.find((candidate) => candidate.authenticationId === option.id) ?? null;
             const isSelected = option.id === selectedAuthenticationId;
             return <div className="agent-auth-option" data-selected={isSelected} key={option.id}>
               <label className="agent-auth-option__choice">
-                <input type="checkbox" checked={isSelected} disabled={operationBusy || settingsLocked || layers?.configurationLocked} onChange={() => requestSelection("authentication", option.id, authenticationOptionLabel(option, t))} />
+                {authenticationOptions.length > 1 && <input type="radio" name={`agent-auth-${selected}`} checked={isSelected} disabled={operationBusy || settingsLocked || layers?.configurationLocked} onChange={() => requestSelection("authentication", option.id, authenticationOptionLabel(option, t))} />}
                 <strong title={option.label}>{authenticationOptionLabel(option, t)}</strong>
               </label>
               <div className="agent-auth-option__control">
@@ -357,8 +398,8 @@ export function AgentConnectionsPanel({
                     </div>}
                   </> : refreshingAuthentication === `${selected}:${option.id}` ? <span className="agent-requirement-status agent-requirement-status--loading"><RefreshIcon size={14} aria-hidden="true" />{t.agentAuthenticationLoading}</span> : <div className="agent-auth-option__prepared">
                     <span className={status?.state === "ready" ? "agent-requirement-status agent-requirement-status--ready" : status?.state === "error" ? "agent-requirement-status agent-requirement-status--error" : "agent-requirement-status"} title={status?.detail ?? status?.account ?? undefined}>{status?.state === "ready" && <CheckIcon size={14} aria-hidden="true" />}{status?.detail && status.state === "ready" ? status.detail : authenticationStatusText(option, status)}{status?.state === "error" && <ErrorCopyButton error={status.detail ?? t.agentAuthenticationCheckFailed} />}</span>
-                {isSelected && option.credentialKind === "account" && <IconButton purpose="assist" label={t.agentRefreshAuthentication} onClick={() => { void refreshAccountAuthentication(selected, option.id); }} disabled={operationBusy || refreshingAuthentication === `${selected}:${option.id}`}><RefreshIcon size={14} aria-hidden="true" /></IconButton>}
-                    {isSelected && (option.interaction === "providerConfiguration" || status?.state !== "ready") && <ActionButton purpose="assist" onClick={() => { if (option.interaction === "providerConfiguration") { if (configuration?.customAgents.some(agent => agent.id === selected)) setCustomDialogOpen(true); else onOpenAuthConfiguration(selected); return; } if (option.interaction === "login" && option.credentialKind === "account") void onRunLogin(selected); }} disabled={operationBusy}>{option.interaction === "providerConfiguration" ? t.agentOpenConfiguration : t.agentConnectionActionLogin}</ActionButton>}
+                {isSelected && authenticationActionsEnabled && option.credentialKind === "account" && <IconButton purpose="assist" label={t.agentRefreshAuthentication} onClick={() => { void refreshAccountAuthentication(selected, option.id); }} disabled={operationBusy || refreshingAuthentication === `${selected}:${option.id}`}><RefreshIcon size={14} aria-hidden="true" /></IconButton>}
+                    {isSelected && authenticationActionsEnabled && (option.interaction === "providerConfiguration" || status?.state !== "ready") && <ActionButton purpose="assist" onClick={() => { if (option.interaction === "providerConfiguration") { if (configuration?.customAgents.some(agent => agent.id === selected)) setCustomDialogOpen(true); else onOpenAuthConfiguration(selected); return; } if (option.interaction === "login" && option.credentialKind === "account") void onRunLogin(selected); }} disabled={operationBusy}>{option.interaction === "providerConfiguration" ? t.agentOpenConfiguration : t.agentConnectionActionLogin}</ActionButton>}
                   </div>}
                 {isSelected && definition?.mode === "conversational" && (option.interaction === "providerConfiguration" || option.interaction === "secretEditor") && <ActionButton purpose="assist" onClick={() => onConnect(selected)} disabled={Boolean(operationBusy || settingsLocked || layers?.configurationLocked)}>{t.agentRecheckAfterConfiguration}</ActionButton>}
               </div>
@@ -372,19 +413,37 @@ export function AgentConnectionsPanel({
           </div>}
         </div>
       </div>}
-    </div>}
-
-    {definition?.mode === "configurationOnly" && <div className="agent-capability-note"><strong>{t.agentConfigurationOnly}</strong><span>{t.agentChatAdapterPending(agentName)}</span></div>}
-
-    </section>
-    {}
-    <div className="agent-connection-actions" aria-live="polite">
-      {!layers || layers.install.state === "missing" || layers.install.state === "repairRequired" ? null
-        : selectedConnectionState === "connecting" || selectedOperationBusy ? <span className="agent-connection-actions__status agent-connection-actions__status--loading"><RefreshIcon size={15} aria-hidden="true" />{t.agentConnecting}</span>
-        : agentConnectionUsable(layers) ? <span className="agent-connection-actions__status agent-connection-actions__status--ready"><CheckIcon size={15} aria-hidden="true" />{t.agentReady}</span>
-        : layers.nextAction !== "authenticate" && selectedConnectionState === "failed" ? <span className="agent-connection-actions__status agent-connection-actions__status--error" title={selectedConnectionDetail ?? undefined}><WarningIcon size={15} aria-hidden="true" />{selectedConnectionDetail ?? t.agentTestFailed}<ErrorCopyButton error={selectedConnectionDetail ?? t.agentTestFailed} /></span>
-        : null}
+      <div className="agent-connection-table__row agent-connection-table__row--connection">
+        <div className="agent-connection-table__label">{t.agentStepConnection}</div>
+        <div className="agent-connection-table__value">
+          {layers?.connection.state === "connecting" || selectedOperationBusy ? <span className="agent-connection-actions__status agent-connection-actions__status--loading"><RefreshIcon size={15} aria-hidden="true" />{t.agentConnecting}</span>
+            : agentConnectionUsable(layers) ? <span className="agent-connection-actions__status agent-connection-actions__status--ready"><CheckIcon size={15} aria-hidden="true" />{t.agentReady}</span>
+            : <span className={layers?.connection.state === "failed" ? "agent-requirement-status agent-requirement-status--error" : "agent-requirement-status"}>{layers ? connectionStateLabel(layers, t) : selectedConnectionState === "connected" ? t.agentConnectionStateConnected : t.agentConnectionStateNotReady}</span>}
+          {layers?.connection.state === "failed" && selectedConnectionDetail && layers.install.state !== "missing" && layers.install.state !== "repairRequired" && <span role="alert" className="agent-connection-summary__detail">{selectedConnectionDetail}</span>}
+        </div>
+        <div className="agent-connection-table__actions">
+          {layers?.nextAction === "connect" && <ActionButton type="button" purpose="entry" disabled={operationBusy || settingsLocked} onClick={() => onConnect(selected)}>{layers.connection.state === "failed" ? t.retry : t.agentConnectionActionConnect}</ActionButton>}
+          {connectionDiagnostic && (layers?.connection.state === "failed" || layers?.availability.repair) && <ErrorCopyButton projection={connectionDiagnostic} copyLabel={t.copyConnectionDiagnostic} compact={false} />}
+        </div>
+      </div>
+      </>}
     </div>
+    {statusNotice && <small className="agent-connection-summary__detail" role="status">{statusNotice}</small>}
+    {layers && (layers.nextAction === "node" || layers.availability.state === "unknown")
+      ? <SourceExplanation text={layers.nextAction === "node" ? layers.node.detail : layers.availability.detail}
+          locale={t === locales["en-US"] ? "en-US" : "zh-CN"} /> : null}
+    {installProgress?.adapter === selected && <OperationStatusDialog key={installProgress.identity} identity={installProgress.identity} title={t.agentStepInstall}
+      busy={connectionAction.installing} error={layers?.connectorUpdate?.diagnostic} detail={layers?.connectorUpdate?.state === "installing" ? layers.connectorUpdate.detail : null}
+      onCancel={() => { void cancelAgentConnectorInstall(selected); }} cancelLabel={t.agentConnectorCancelWait} t={t} />}
+    {connectionAction.installing && !installProgress && <ProgressSteps identity={`agent-install:${selected}`} locale={t === locales["en-US"] ? "en-US" : "zh-CN"}
+      orientation="horizontal" label={t.agentConnectionProgress} className="agent-connection-operation"
+      items={[{ id: "install", status: "running", title: t.agentStepInstall, detail: layers?.connectorUpdate?.state === "installing" && layers.connectorUpdate.detail ? layers.connectorUpdate.detail : t.agentConnectorDownloading, statusLabel: t.statusCheckRunning }]} />}
+    {layers?.connection.state === "connecting" && <ProgressSteps identity={`agent-connect:${selected}`} locale={t === locales["en-US"] ? "en-US" : "zh-CN"}
+      orientation="horizontal" label={t.agentConnectionProgress} className="agent-connection-operation"
+      items={[{ id: "connection", status: "running", title: t.agentStepConnection, detail: layers?.connectorUpdate?.state === "verifying" ? (layers.connectorUpdate.detail ?? t.agentConnectorVerifying) : t.agentConnecting, statusLabel: t.statusCheckRunning }]} />}
+    </div>
+    {definition?.mode === "configurationOnly" && <div className="agent-capability-note"><strong>{t.agentConfigurationOnly}</strong><span>{t.agentChatAdapterPending(agentName)}</span></div>}
+    </section>
     </div>}
     </div>
     </section>

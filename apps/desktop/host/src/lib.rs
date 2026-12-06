@@ -139,6 +139,9 @@ pub struct RegistryState {
         crate::config_store::ConfigurationStore<commands::agent_availability::RuntimeEntries>,
     pub(crate) agent_availability_observation:
         Mutex<commands::agent_availability::AgentAvailabilityObservation>,
+    pub(crate) agent_connection_first_discovery:
+        Mutex<commands::agent_availability::FirstDiscoveryRecord>,
+    pub agent_connection_first_discovery_path: PathBuf,
     pub agent_availability_refreshing: std::sync::atomic::AtomicBool,
     pub agent_availability_generation: std::sync::atomic::AtomicU64,
     pub(crate) preferences: ConfigurationStore<sdable_core::preferences::PreferenceStore>,

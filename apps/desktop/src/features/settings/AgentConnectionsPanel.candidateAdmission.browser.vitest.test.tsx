@@ -11,7 +11,7 @@ import { agentConnectionUsable, connectionStateLabel, useAgentConnectionAction, 
 import { applicationStore } from "../../state/application/applicationStore";
 import { locales } from "../../i18n/locales";
 import type { AgentConnectionLayers } from "../../types/session";
-import { agentConnectionLayersFixture, agentConnectorUpdateFixture, agentDefinitionFixture } from "../../../../../quality/fixtures/data/domain-data";
+import { agentConfigurationFixture, agentConnectionLayersFixture, agentConnectorUpdateFixture, agentDefinitionFixture } from "../../../../../quality/fixtures/data/domain-data";
 
 afterEach(async () => { await cleanup(); clearMocks(); });
 
@@ -37,7 +37,7 @@ function readyLayers() {
   });
 }
 function renderPanel(layers: AgentConnectionLayers, onConnect: (adapter: string) => void = () => {}) {
-  return createElement(AgentConnectionsPanel, { probes: [], configuration: null, error: null,
+  return createElement(AgentConnectionsPanel, { probes: [], configuration: agentConfigurationFixture({ runtimeSelections: { codex: "system" } }), error: null,
     definitions: [definition], modelsByAdapter: {}, metadataEntries: {}, connectionStatesByAdapter: {}, connectionDetailsByAdapter: {}, connectionLayers: [layers], t,
     onConnect, onRunLogin: async () => null, onOpenAuthConfiguration() {}, onSaveApiKey: async () => true,
     onRemoveApiKey: async () => true, onAuthenticationChange() {}, onUseSystem() {}, onUseCodexApp() {}, onPreferredAgentsChange() {},
@@ -81,7 +81,7 @@ test("配置资格撤销后Host的Connect投影在生产Panel中可执行，连�
     layers.connection = { state, version: null, detail: state === "failed" ? "initialize failed" : null };
     layers.nextAction = "connect"; harness(layers);
     const connected: string[] = [], view = await render(renderPanel(layers, adapter => connected.push(adapter)));
-    const connect = button(view.container, t.agentConnectionActionConnect);
+    const connect = button(view.container, state === "failed" ? t.retry : t.agentConnectionActionConnect);
     assert.equal(connect.disabled, false); await userEvent.click(connect);
     assert.deepEqual(connected, ["codex"]); await view.unmount();
   }
@@ -132,7 +132,7 @@ test("设置连接动作按声明的认证方式路由账号登录与 Provider �
     const login = vi.fn(async () => null), configure = vi.fn(), view = await render(createElement(AgentConnectionsPanel, { ...renderPanel(layers).props, initialAdapter: adapter,
       definitions: [agentDefinitionFixture({ adapter, name: adapter, mode: "conversational", authenticationOptions: [{ id: "auth", label: "Auth", credentialKind, interaction }] })],
       onRunLogin: login, onOpenAuthConfiguration: configure }));
-    await userEvent.click(button(view.container, t.agentConnectionActionLogin));
+    await userEvent.click(button(view.container, interaction === "login" ? t.agentConnectionActionLogin : t.agentOpenConfiguration));
     assert.equal(login.mock.calls.length, interaction === "login" ? 1 : 0);
     assert.equal(configure.mock.calls.length, interaction === "providerConfiguration" ? 1 : 0); await view.unmount();
   }
@@ -146,8 +146,11 @@ test("Provider 与 API key 配置后可显式准备，目录完成前仍不可�
     const login = vi.fn(async () => null), configure = vi.fn(), connect = vi.fn(), view = await render(createElement(AgentConnectionsPanel, { ...renderPanel(layers).props, initialAdapter: adapter,
       definitions: [{ ...agentDefinitionFixture({ adapter: "codex", name: adapter, mode: "conversational", authenticationOptions: [{ id: "auth", label: "Auth", credentialKind, interaction }] }), adapter }],
       onConnect: connect, onRunLogin: login, onOpenAuthConfiguration: configure }));
-    await userEvent.click(button(view.container, t.agentConnectionActionLogin));
-    assert.equal(login.mock.calls.length, 0); assert.deepEqual(configure.mock.calls, interaction === "providerConfiguration" ? [[adapter]] : []);
+    if (interaction === "providerConfiguration") {
+      await userEvent.click(button(view.container, t.agentOpenConfiguration));
+      assert.deepEqual(configure.mock.calls, [[adapter]]);
+    }
+    assert.equal(login.mock.calls.length, 0);
     if (interaction === "secretEditor") {
       const editor = view.container.querySelector<HTMLInputElement>('input[type="password"]');
       assert.ok(editor, "API key 采用实际内联凭据编辑器");
@@ -161,4 +164,30 @@ test("Provider 与 API key 配置后可显式准备，目录完成前仍不可�
     assert.equal(agentModelAdmission("ready", { state: "loading", detail: null }), false);
     assert.equal(agentModelAdmission("ready", { state: "ready", detail: null }), true); await view.unmount();
   }
+});
+
+test("来源准备区按来源结算缺失与待检测，不提供认证或连接动作", async () => {
+  const layers = agentConnectionLayersFixture({ adapter: "codex", nextAction: "download",
+    install: { state: "missing", detail: null, version: null },
+    availability: { state: "missing", detail: null, repair: null,
+      options: [{ id: "codex-cli", label: "CLI", available: false, checked: true, version: null, detail: "not found through the login shell" }] } });
+  harness(layers);
+  const view = await render(createElement(AgentConnectionsPanel, { probes: [], configuration: agentConfigurationFixture(), error: null,
+    definitions: [agentDefinitionFixture({ adapter: "codex", name: "Codex", mode: "conversational",
+      runtimeOptions: [{ id: "codex-cli", label: "CLI", runtimeContract: "acp" }, { id: "codex-app", label: "App", runtimeContract: "acp" }],
+      connectionProtocol: { kind: "acp", delivery: "managed" } })],
+    modelsByAdapter: {}, metadataEntries: {}, connectionStatesByAdapter: {}, connectionDetailsByAdapter: {}, connectionLayers: [layers], t,
+    onConnect() {}, onRunLogin: async () => null, onOpenAuthConfiguration() {}, onSaveApiKey: async () => true,
+    onRemoveApiKey: async () => true, onAuthenticationChange() {}, onUseSystem() {}, onUseCodexApp() {}, onPreferredAgentsChange() {},
+  } satisfies ComponentProps<typeof AgentConnectionsPanel>));
+  const summary = view.container.querySelector<HTMLElement>(".agent-connection-summary")!;
+  assert.ok(summary, "来源准备区仍可见");
+  assert.match(summary.textContent ?? "", new RegExp(t.agentRuntimeSourceNotDetected("CLI")));
+  assert.match(summary.textContent ?? "", new RegExp(t.agentRuntimeSourcePending));
+  const labels = Array.from(view.container.querySelectorAll("button")).map(element => element.textContent?.trim() ?? element.getAttribute("aria-label"));
+  assert.equal(labels.includes(t.agentConnectionActionLogin), false);
+  assert.equal(labels.includes(t.agentConnectionActionConnect), false);
+  assert.ok(button(view.container, t.agentRuntimeSourceRefresh("CLI")), "缺失来源保留单项复测入口");
+  assert.ok(button(view.container, t.agentRuntimeSourceRefresh("App")), "待检测来源保留检测入口");
+  await view.unmount();
 });

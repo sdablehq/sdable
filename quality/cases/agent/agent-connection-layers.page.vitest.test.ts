@@ -44,7 +44,6 @@ test("Host connector diagnostics retain code and source in copied details", asyn
   });
   const diagnostics=page.locator(".agent-connections .error-projection");
   await expect(diagnostics.first().locator(".error-projection__code")).toHaveText("70043");
-  await page.locator(".check-list__error > summary").first().click();
   await diagnostics.first().getByRole("button",{name:/Copy error details|复制报错信息/}).click();
   await expect.poll(()=>page.evaluate(()=>JSON.parse((window as any).copiedError).diagnosticData)).toContain("connector-install");
   await expect.poll(()=>page.evaluate(()=>JSON.parse((window as any).copiedError).causes[0]?.message)).toBe("Registry package missing");

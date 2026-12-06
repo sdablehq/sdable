@@ -90,6 +90,8 @@ pub(super) struct AgentAvailabilityLayer {
     detail: Option<String>,
     options: Vec<AgentRuntimeOptionProjection>,
     repair: Option<AgentRuntimeRepair>,
+    checking: bool,
+    checking_options: Vec<String>,
 }
 
 #[derive(serde::Serialize)]
@@ -98,6 +100,7 @@ struct AgentRuntimeOptionProjection {
     id: String,
     label: String,
     available: bool,
+    checked: bool,
     version: Option<String>,
     detail: Option<String>,
     diagnostic: Option<crate::response::AppResponse>,
@@ -213,7 +216,7 @@ pub(super) fn project_connection_layers(
     connection_detail: Option<String>,
     methods: Vec<crate::agent_runtime::AgentAdvertisedAuthMethod>,
     node: &super::agent_availability::AgentNodeAvailability,
-    checking: bool,
+    checking_options: Vec<String>,
     runtime_options: Vec<agents::AgentRuntimeOptionProbe>,
     authentication_options: Vec<agents::AgentAuthenticationOptionStatus>,
     selected_authentication: &str,
@@ -303,6 +306,7 @@ pub(super) fn project_connection_layers(
     let selected = runtime_options
         .iter()
         .find(|option| option.id == selected_runtime);
+    let checking = checking_options.iter().any(|option| option == selected_runtime);
     let available = selected.is_some_and(|option| option.available);
     let availability_state = if checking {
         "checking"
@@ -362,6 +366,7 @@ pub(super) fn project_connection_layers(
             id: option.id,
             label: option.label,
             available: option.available,
+            checked: option.checked,
             version: option.version,
             detail: option.detail,
             diagnostic: option.diagnostic.map(|error| {
@@ -380,6 +385,8 @@ pub(super) fn project_connection_layers(
         detail: availability_detail,
         repair: availability_repair,
         options: runtime_options,
+        checking,
+        checking_options,
     };
     AgentConnectionLayers {
         configuration_locked: false,
@@ -503,7 +510,7 @@ pub(super) fn read_agent_connection_layers(
                     .map(|error| error.as_error().to_string()),
                 state.sessions.advertised_auth_methods(&adapter),
                 &observation.node,
-                observation.checking,
+                observation.checking_options(&adapter),
                 observation
                     .options
                     .get(&adapter)

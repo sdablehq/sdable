@@ -1,5 +1,7 @@
 use super::*;
 mod entrypoints;
+mod first_discovery;
+pub(crate) use first_discovery::FirstDiscoveryRecord;
 use crate::control_plane::task_supervisor::TaskOutcome;
 pub(crate) use entrypoints::RuntimeEntries;
 use sdable_core::error::{ErrorInput, ScopedError};
@@ -21,7 +23,8 @@ pub(super) struct AgentNodeAvailability {
 pub(crate) struct AgentAvailabilityObservation {
     pub(super) node: AgentNodeAvailability,
     pub(super) options: BTreeMap<String, Vec<agents::AgentRuntimeOptionProbe>>,
-    pub(super) checking: bool,
+    /// Source keys (`adapter:option`) with a probe currently in flight.
+    pub(super) checking: std::collections::BTreeSet<String>,
 }
 
 impl AgentAvailabilityObservation {
@@ -29,8 +32,24 @@ impl AgentAvailabilityObservation {
         Self {
             node: AgentNodeAvailability::default(),
             options: BTreeMap::new(),
-            checking: false,
+            checking: std::collections::BTreeSet::new(),
         }
+    }
+
+    pub(super) fn checking_source(&self, adapter: &str, option: &str) -> bool {
+        self.checking
+            .contains(&format!("{adapter}:{option}"))
+    }
+
+    pub(super) fn checking_options(&self, adapter: &str) -> Vec<String> {
+        self.checking
+            .iter()
+            .filter_map(|key| {
+                key.strip_prefix(adapter)
+                    .and_then(|rest| rest.strip_prefix(':'))
+                    .map(str::to_string)
+            })
+            .collect()
     }
 }
 
@@ -81,7 +100,7 @@ fn observe_with_inventory(
     AgentAvailabilityObservation {
         node,
         options,
-        checking: false,
+        checking: std::collections::BTreeSet::new(),
     }
 }
 
@@ -186,7 +205,6 @@ pub(super) fn record_runtime_success(
 
 pub(super) async fn observed(state: &RegistryState) -> AgentAvailabilityObservation {
     let mut observation = AgentAvailabilityObservation::unknown();
-    observation.checking = state.agent_availability_refreshing.load(Ordering::SeqCst);
     let read = || -> Result<_, ErrorInput> {
         let configuration = state.agent_configuration.verified()?;
         let node = state.node_runtime_configuration.verified()?;
@@ -198,12 +216,14 @@ pub(super) async fn observed(state: &RegistryState) -> AgentAvailabilityObservat
         Ok((
             checked_node_availability(node.execution_status()),
             project_options(&confirmations, &configuration, &current),
+            current.checking.clone(),
         ))
     };
     match read() {
-        Ok((node, options)) => {
+        Ok((node, options, checking)) => {
             observation.node = node;
             observation.options = options;
+            observation.checking = checking;
         }
         Err(error) => {
             observation.node.detail = Some(error.as_error().to_string());
@@ -286,6 +306,17 @@ fn finish_refresh(
     publish()
 }
 
+fn set_checking(state: &RegistryState, adapter: &str, option: &str, checking: bool) {
+    if let Ok(mut observation) = state.agent_availability_observation.lock() {
+        let key = format!("{adapter}:{option}");
+        if checking {
+            observation.checking.insert(key);
+        } else {
+            observation.checking.remove(&key);
+        }
+    }
+}
+
 fn refresh(state: &RegistryState, adapter: String, option_id: String) -> Result<(), ErrorInput> {
     use crate::control_plane::task_supervisor::{TaskLifetime, supervisor};
     use sdable_core::error::ErrorScope;
@@ -332,8 +363,10 @@ fn refresh(state: &RegistryState, adapter: String, option_id: String) -> Result<
                 let node_configuration = input.node.clone();
                 let adapter = adapter.clone();
                 let option_id = option_id.clone();
+                set_checking(state, &adapter, &option_id, true);
                 let settlement_app = app.clone();
                 let settlement_adapter = adapter.clone();
+                let settlement_option = option_id.clone();
                 receiver
                     .submit(
                         "agentAvailabilityRefresh",
@@ -368,6 +401,12 @@ fn refresh(state: &RegistryState, adapter: String, option_id: String) -> Result<
                         move |outcome| async move {
                             let app = settlement_app;
                             let state = app.state::<RegistryState>();
+                            set_checking(
+                                &state,
+                                &settlement_adapter,
+                                &settlement_option,
+                                false,
+                            );
                             let outcome = outcome.and_then(|result| result);
                             let settled =
                                 finish_refresh(&state.agent_availability_refreshing, || {
@@ -590,6 +629,16 @@ fn selected_runtime_definition(
         );
     }
     Ok(definition)
+}
+
+#[tauri::command(root = "crate")]
+pub async fn discover_agent_connection_sources(
+    app: tauri::AppHandle,
+    state: State<'_, RegistryState>,
+) -> Result<(), crate::response::CommandError> {
+    crate::command_error_scope!("discover_agent_connection_sources", {
+        first_discovery::begin(&app, &state)
+    })
 }
 
 #[tauri::command(root = "crate")]

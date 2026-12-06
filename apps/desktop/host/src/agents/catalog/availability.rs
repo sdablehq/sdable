@@ -7,6 +7,8 @@ pub struct AgentRuntimeOptionProbe {
     pub id: String,
     pub label: String,
     pub available: bool,
+    /// Whether this source was actually observed, or is known from a saved entry.
+    pub checked: bool,
     pub version: Option<String>,
     pub executable_path: Option<PathBuf>,
     pub detail: Option<String>,
@@ -108,6 +110,7 @@ fn runtime_option_probes_with(
                                 id: option.id.clone(),
                                 label: option.label.clone(),
                                 available: false,
+                                checked: true,
                                 version: None,
                                 executable_path: None,
                                 detail: Some(error.technical_detail.clone()),
@@ -150,6 +153,7 @@ pub(crate) fn runtime_option_probe(
         id: option.id.clone(),
         label: option.label.clone(),
         available: false,
+        checked: true,
         version: None,
         executable_path: None,
         detail: None,
@@ -183,14 +187,12 @@ pub(crate) fn runtime_option_probe(
             probe.diagnostic = Some(error);
         }
         Ok(None) => {
-            let error: ErrorInput = ErrorScope::named("refresh_agent_availability")
-                .message(format!(
-                    "{adapter} runtime {} was not found through the login shell",
-                    option.id
-                ))
-                .into();
-            probe.detail = Some(error.as_error().to_string());
-            probe.diagnostic = Some(error);
+            // The login shell completed normally and reported no such command: a
+            // missing source is a successful observation, not a probe failure.
+            probe.detail = Some(format!(
+                "{adapter} runtime {} was not found through the login shell",
+                option.id
+            ));
         }
         Err(error) => {
             let error: ErrorInput = ErrorScope::named("refresh_agent_availability")

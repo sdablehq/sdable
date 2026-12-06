@@ -44,9 +44,10 @@ pub(super) fn project(
     authentication_error: Option<&ErrorInput>,
     attempt: Option<&crate::agent_runtime::AgentConnectionAttemptState>,
 ) -> Vec<CheckItem> {
+    let checking = observation.checking_source(&layers.adapter, &layers.runtime_selection);
     let node = if let Some(error) = &observation.node.diagnostic {
         failure(error)
-    } else if observation.checking {
+    } else if checking {
         pending(
             "runtimeUnobserved",
             "Machine facts have not been observed",
@@ -68,7 +69,7 @@ pub(super) fn project(
         .options
         .iter()
         .find(|option| option.id == layers.runtime_selection);
-    let availability = if observation.checking {
+    let availability = if checking {
         pending(
             "runtimeUnobserved",
             "The selected runtime has not been observed",
