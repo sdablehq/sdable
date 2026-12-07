@@ -4,7 +4,6 @@ use sdable_core::command_execution::CommandExecutor;
 use sdable_core::error::ErrorInput;
 use sdable_core::git_material::WorkspaceCleanupBasis;
 use sdable_core::openspec::OpenSpecCatalog;
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 pub(super) fn has_spec_delta(documents: &DefinitionDocuments) -> bool {
@@ -82,22 +81,22 @@ pub(super) fn archive_and_read_back(
 }
 
 fn read_back_specs(workspace: &Path, capabilities: &[String]) -> Result<(), ErrorInput> {
-    let catalog = OpenSpecCatalog::inventory(workspace).map_err(ErrorInput::source)?;
-    let readable = catalog
-        .specs
-        .iter()
-        .map(|document| (document.key.as_str(), document))
-        .collect::<BTreeMap<_, _>>();
     for capability in capabilities {
         let path = format!("openspec/specs/{capability}/spec.md");
         let key = format!("{capability}/spec");
-        let document = readable.get(key.as_str()).ok_or_else(|| {
-            crate::agents::tool_rejection_data(
-                format!("Archived Spec is missing after trial archive: {path}"),
-                serde_json::json!({"issues":[{"path":path,"message":"Trial archive did not leave this Spec readable"}]}),
-            )
-        })?;
-        if document.raw_source.trim().is_empty() {
+        let document = OpenSpecCatalog::find_document(workspace, &key)
+            .map_err(ErrorInput::source)?
+            .ok_or_else(|| {
+                crate::agents::tool_rejection_data(
+                    format!("Archived Spec is missing after trial archive: {path}"),
+                    serde_json::json!({"issues":[{
+                        "path": path,
+                        "message": "Trial archive did not leave this Spec readable",
+                    }]}),
+                )
+            })?;
+        let source = document.read_source().map_err(ErrorInput::source)?;
+        if source.trim().is_empty() {
             return Err(crate::agents::tool_rejection_data(
                 format!("Archived Spec is empty after trial archive: {path}"),
                 serde_json::json!({"issues":[{"path":path,"message":"Trial archive left this Spec empty"}]}),

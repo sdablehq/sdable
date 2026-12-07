@@ -201,7 +201,7 @@ pub(super) fn running_with_preparation(
             .map_err(sdable_core::error::ErrorInput::source)
         })
         .unwrap();
-    let catalog = sdable_core::openspec::OpenSpecCatalog::inventory(&workspace.path).unwrap();
+    let catalog = sdable_core::openspec::OpenSpecCatalog::read_baseline(&workspace.path).unwrap();
     let basis = sdable_core::principle::basis_fingerprint(&catalog.physical_fingerprint(), &[]);
     let running = state
         .change

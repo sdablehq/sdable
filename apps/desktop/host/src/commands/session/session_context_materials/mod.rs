@@ -1,5 +1,5 @@
 use super::*;
-use sdable_core::{error::ErrorInput, openspec::OpenSpecCatalog, session_context::TurnContextPolicy};
+use sdable_core::{error::ErrorInput, session_context::TurnContextPolicy};
 
 mod scene;
 pub(super) mod specs;
@@ -528,22 +528,7 @@ fn collect_agent_runtime_context(
     if let Some(specs) = prepared_specs {
         semantic_documents.extend_from_slice(specs);
     } else if exact_materials {
-        let catalog = OpenSpecCatalog::inventory(&cwd).map_err(ErrorInput::source)?;
-        for document in &catalog.specs {
-            let selected = change.spec_keys.contains(&document.key)
-                || change
-                    .requirements
-                    .iter()
-                    .any(|requirement| requirement.spec == document.capability_id());
-            if selected {
-                semantic_documents.push(sdable_core::session_context::ContextDocument {
-                    kind: "spec".into(),
-                    key: document.key.clone(),
-                    path: document.path.to_string_lossy().into_owned(),
-                    content: document.raw_source.clone(),
-                });
-            }
-        }
+        semantic_documents.extend(specs::read_change_materials(&cwd, change)?);
     }
     for principle in &principles {
         semantic_documents.push(sdable_core::session_context::ContextDocument {

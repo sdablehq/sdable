@@ -8,7 +8,6 @@ use super::projection::{
     verify_context_digest,
 };
 use crate::command_execution::CommandExecutor;
-use crate::load_sdable_manifest;
 use crate::node_runtime::{
     NodeExecutionBasis, NodeRuntimeConfiguration, NodeRuntimeResolution, NodeRuntimeStatus,
     node_execution_basis, resolve_node_runtime_checked, select_automatic_candidate,
@@ -49,19 +48,11 @@ pub struct SemanticScenario {
 pub struct OpenSpecCatalog {
     pub cli_available: bool,
     pub cli_version: Option<String>,
-    pub managed_by_sdable: bool,
     pub specs_root: PathBuf,
     pub specs: Vec<SemanticDocument>,
 }
 
 impl OpenSpecCatalog {
-    pub fn capability_ids(&self) -> std::collections::BTreeSet<String> {
-        self.specs
-            .iter()
-            .map(|spec| spec.capability_id().to_owned())
-            .collect()
-    }
-
     pub fn semantic_fingerprint(&self) -> String {
         self.catalog_fingerprint(&self.specs_root, true)
     }
@@ -443,67 +434,17 @@ impl std::error::Error for OpenSpecError {
 }
 
 impl OpenSpecCatalog {
-    pub fn inventory(source_path: &Path) -> Result<Self, OpenSpecError> {
+    pub fn read_baseline(source_path: &Path) -> Result<Self, OpenSpecError> {
         if !source_path.is_dir() {
             return Err(OpenSpecError::SourceMissing(source_path.to_path_buf()));
         }
-        let openspec_root = source_path.join("openspec");
-        let specs_root = openspec_root.join("specs");
-        let managed_by_sdable = if crate::project_sdable_path(source_path).is_dir() {
-            load_sdable_manifest(source_path)
-                .map_err(|error| {
-                    OpenSpecError::ReadFailed(error.to_string())
-                        .with_cause(crate::error::ErrorInput::source(error))
-                })?
-                .open_spec
-                .map(|ownership| ownership.initialized_by_sdable)
-                .unwrap_or(false)
-        } else {
-            false
-        };
+        let specs_root = source_path.join("openspec/specs");
         Ok(Self {
             cli_available: false,
             cli_version: None,
-            managed_by_sdable,
-            specs_root: specs_root.clone(),
             specs: scan_documents(source_path, &specs_root)?,
+            specs_root,
         })
-    }
-
-    pub fn list_spec_ids(
-        executor: &dyn CommandExecutor,
-        workspace: &Path,
-        resource_dir: &Path,
-        node: Option<&Path>,
-    ) -> Result<std::collections::BTreeSet<String>, OpenSpecRuntimeError> {
-        #[derive(Deserialize)]
-        struct ListedSpec {
-            id: String,
-        }
-        #[derive(Deserialize)]
-        struct SpecList {
-            specs: Vec<ListedSpec>,
-        }
-
-        let gateway = OpenSpecGateway::for_resource(resource_dir, node)?;
-        let result = gateway.execute_json(
-            executor,
-            workspace,
-            super::gateway::OpenSpecCommand::ListSpecs,
-            std::time::Duration::from_secs(120),
-            Box::new(()),
-        )?;
-        if !result.output.status.success() {
-            return Err(OpenSpecRuntimeError::command_failed(
-                "list --specs",
-                &result.output,
-            ));
-        }
-        let list: SpecList = serde_json::from_value(result.value).map_err(|error| {
-            OpenSpecRuntimeError::ProcessFailed("Invalid OpenSpec spec list".into())
-                .with_cause(crate::error::ErrorInput::source(error))
-        })?;
-        Ok(list.specs.into_iter().map(|spec| spec.id).collect())
     }
 
     pub fn inspect(
@@ -512,14 +453,28 @@ impl OpenSpecCatalog {
         resource_dir: &Path,
         selected_node_command: Option<&Path>,
     ) -> Result<Self, OpenSpecError> {
-        let mut catalog = Self::inventory(source_path)?;
-        if catalog.specs.is_empty() {
-            return Ok(catalog);
+        Self::read_baseline(source_path)?.project(
+            executor,
+            source_path,
+            resource_dir,
+            selected_node_command,
+        )
+    }
+
+    pub fn project(
+        mut self,
+        executor: &dyn CommandExecutor,
+        source_path: &Path,
+        resource_dir: &Path,
+        selected_node_command: Option<&Path>,
+    ) -> Result<Self, OpenSpecError> {
+        if self.specs.is_empty() {
+            return Ok(self);
         }
         let gateway = OpenSpecGateway::for_resource(resource_dir, selected_node_command)
             .map_err(OpenSpecError::runtime)?;
-        project_catalog_documents(executor, source_path, &gateway, &mut catalog)?;
-        Ok(catalog)
+        project_catalog_documents(executor, source_path, &gateway, &mut self)?;
+        Ok(self)
     }
 
     #[cfg(test)]
@@ -529,7 +484,7 @@ impl OpenSpecCatalog {
         node_command: &Path,
         cli_path: &Path,
     ) -> Result<Self, OpenSpecError> {
-        let mut catalog = Self::inventory(source_path)?;
+        let mut catalog = Self::read_baseline(source_path)?;
         if catalog.specs.is_empty() {
             return Ok(catalog);
         }
@@ -600,10 +555,10 @@ fn project_catalog_documents(
         .map_err(OpenSpecError::runtime)?;
         document.requirements = semantic_requirements(requirements);
     }
-    let observed = OpenSpecCatalog::inventory(source_path)?;
+    let observed = OpenSpecCatalog::read_baseline(source_path)?;
     if catalog_snapshot(&observed) != catalog_snapshot(catalog) {
         return Err(OpenSpecError::runtime(OpenSpecRuntimeError::ProcessFailed(
-            "OpenSpec Spec inventory changed during projection".into(),
+            "OpenSpec Spec baseline changed during projection".into(),
         )));
     }
     verify_context_digest(source_path, &context_digest).map_err(OpenSpecError::runtime)?;

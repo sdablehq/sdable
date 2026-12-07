@@ -116,7 +116,7 @@ impl Fixture {
             )
             .unwrap();
         let frozen = basis_fingerprint(
-            &OpenSpecCatalog::inventory(&workspace.path)
+            &OpenSpecCatalog::read_baseline(&workspace.path)
                 .unwrap()
                 .physical_fingerprint(),
             &principles,
@@ -177,7 +177,7 @@ impl Fixture {
     }
     fn current_fingerprint(&self) -> String {
         basis_fingerprint(
-            &OpenSpecCatalog::inventory(&self.workspace.path)
+            &OpenSpecCatalog::read_baseline(&self.workspace.path)
                 .unwrap()
                 .physical_fingerprint(),
             &self

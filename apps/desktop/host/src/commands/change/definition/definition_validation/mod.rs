@@ -61,7 +61,6 @@ pub(super) fn requirement_definitions(
 
 pub(super) fn spec_impacts(
     workspace: &std::path::Path,
-    ids: &std::collections::BTreeSet<String>,
     specs: &[sdable_core::authority::DefinitionSpecDocument],
 ) -> Result<Vec<SpecImpact>, ErrorInput> {
     specs
@@ -69,9 +68,9 @@ pub(super) fn spec_impacts(
         .map(|spec| {
             let capability = spec.capability.trim();
             let key = format!("{capability}/spec");
-            let (kind, title) = if ids.contains(capability) {
-                let file = OpenSpecCatalog::locate_document(workspace, &key)
-                    .map_err(ErrorInput::source)?;
+            let (kind, title) = if let Some(file) =
+                OpenSpecCatalog::find_document(workspace, &key).map_err(ErrorInput::source)?
+            {
                 let title = file.read_title().map_err(ErrorInput::source)?;
                 (SpecImpactKind::Modified, title)
             } else {

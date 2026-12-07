@@ -55,7 +55,7 @@ fn save_preparation_is_observed_before_owner_allocation_and_tail_before_cleanup(
         |_, workspace, _executor| {
             assert_eq!(&*phases.events.borrow(), &["begin:prepareWorkspace"]);
             assert_eq!(git(workspace, &["rev-parse", "HEAD"]), commit);
-            sdable_core::openspec::OpenSpecCatalog::inventory(workspace)
+            sdable_core::openspec::OpenSpecCatalog::read_baseline(workspace)
                 .map_err(ErrorInput::source)?;
             phases.end("prepareWorkspace")?;
             *phases.workspace.borrow_mut() = Some(workspace.to_owned());

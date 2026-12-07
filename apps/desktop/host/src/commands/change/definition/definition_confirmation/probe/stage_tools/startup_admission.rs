@@ -93,7 +93,7 @@ fn stopped_change(state: &RegistryState, fixture: &Fixture, tag: &str) -> Change
         })
         .unwrap();
     let fingerprint = sdable_core::principle::basis_fingerprint(
-        &sdable_core::openspec::OpenSpecCatalog::inventory(&workspace.path)
+        &sdable_core::openspec::OpenSpecCatalog::read_baseline(&workspace.path)
             .unwrap()
             .physical_fingerprint(),
         &[],

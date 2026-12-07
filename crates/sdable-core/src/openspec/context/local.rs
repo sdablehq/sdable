@@ -160,11 +160,9 @@ pub fn inspect_local_context_map(
     root: &Path,
 ) -> Result<LocalContextMap, crate::openspec::OpenSpecRuntimeError> {
     use crate::openspec::{OpenSpecCatalog, OpenSpecRuntimeError};
-    let keys = OpenSpecCatalog::inventory(root)
-        .map_err(|error| {
-            OpenSpecRuntimeError::ReadFailed(error.to_string())
-                .with_cause(crate::error::ErrorInput::source(error))
-        })?
-        .capability_ids();
+    let keys = OpenSpecCatalog::list_spec_ids(root).map_err(|error| {
+        OpenSpecRuntimeError::ReadFailed(error.to_string())
+            .with_cause(crate::error::ErrorInput::source(error))
+    })?;
     read_local_context_map(root, keys).map_err(OpenSpecRuntimeError::Context)
 }

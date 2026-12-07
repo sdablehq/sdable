@@ -129,7 +129,7 @@ fn current_candidate_is_admitted_despite_different_first_frozen_semantics() {
     let frozen = record.frozen_definition.clone().unwrap();
     let workspace = verified_change_workspace(&test_git(), &fixture.source, &record).unwrap();
     let current_semantic = sdable_core::principle::basis_fingerprint(
-        &sdable_core::openspec::OpenSpecCatalog::inventory(&workspace.path)
+        &sdable_core::openspec::OpenSpecCatalog::read_baseline(&workspace.path)
             .unwrap()
             .physical_fingerprint(),
         &[],

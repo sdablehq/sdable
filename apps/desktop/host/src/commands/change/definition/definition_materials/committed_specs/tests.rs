@@ -90,7 +90,7 @@ fn fixed_commit_matches_catalog_despite_dirty_checkout_and_head_advance_without_
         write(source, path, bytes);
     }
     let prepared = commit(source);
-    let expected: Vec<_> = sdable_core::openspec::OpenSpecCatalog::inventory(source)
+    let expected: Vec<_> = sdable_core::openspec::OpenSpecCatalog::read_baseline(source)
         .unwrap()
         .specs
         .into_iter()

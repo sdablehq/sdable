@@ -81,7 +81,7 @@ impl QualificationFixture {
         )
         .unwrap();
         let semantic = sdable_core::principle::basis_fingerprint(
-            &sdable_core::openspec::OpenSpecCatalog::inventory(&workspace.path)
+            &sdable_core::openspec::OpenSpecCatalog::read_baseline(&workspace.path)
                 .unwrap()
                 .physical_fingerprint(),
             &[],

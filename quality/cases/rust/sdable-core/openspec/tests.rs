@@ -56,7 +56,7 @@ fn process_start_failure_keeps_native_cause_through_scope_capture() {
 #[test]
 fn empty_project_has_explicit_empty_spec_collection() {
     let folder = tempfile::tempdir().expect("temp folder");
-    let catalog = OpenSpecCatalog::inventory(folder.path()).expect("inventory");
+    let catalog = OpenSpecCatalog::read_baseline(folder.path()).expect("baseline");
     assert!(catalog.specs.is_empty());
     assert!(!catalog.specs_root.exists());
 }
@@ -204,7 +204,7 @@ fn project_openspec_root_link_is_not_followed() {
     std::os::unix::fs::symlink(external.path(), folder.path().join("openspec"))
         .expect("openspec link");
 
-    let error = OpenSpecCatalog::inventory(folder.path()).expect_err("root link must fail");
+    let error = OpenSpecCatalog::read_baseline(folder.path()).expect_err("root link must fail");
     assert!(error.to_string().contains("OpenSpec root"), "{error}");
 }
 
@@ -324,20 +324,42 @@ printf '{"id":"area/checkout","title":"area/checkout","requirementCount":0,"requ
 #[test]
 fn catalog_directory_lists_keys_and_titles_without_a_managed_runtime() {
     let folder = tempfile::tempdir().expect("temp folder");
-    let spec = folder.path().join("openspec/specs/area/checkout/spec.md");
-    fs::create_dir_all(spec.parent().expect("spec parent")).expect("specs");
-    fs::write(&spec, "# Checkout\n\n### Requirement: Payment\n").expect("spec");
-    fs::write(folder.path().join("openspec/specs/notes.md"), "ignore").expect("text");
+    let root = folder.path().join("openspec/specs");
+    for (capability, title) in [
+        ("area", "Area"),
+        ("area/checkout", "Area checkout"),
+        ("region/checkout", "Region checkout"),
+    ] {
+        let parent = root.join(capability);
+        fs::create_dir_all(&parent).unwrap();
+        fs::write(parent.join("spec.md"), format!("# {title}\n")).unwrap();
+    }
+    fs::create_dir(root.join("notes")).unwrap();
+    fs::write(root.join("notes/overview.md"), "ignore").unwrap();
 
     let directory = OpenSpecCatalog::directory(folder.path()).expect("directory");
 
-    assert_eq!(directory.entries.len(), 1);
-    assert_eq!(directory.entries[0].key, "area/checkout/spec");
-    assert_eq!(directory.entries[0].title, "Checkout");
     assert_eq!(
-        directory.entries[0].path,
-        folder.path().join("openspec/specs/area/checkout/spec.md")
+        directory
+            .entries
+            .iter()
+            .map(|entry| (entry.key.as_str(), entry.title.as_str()))
+            .collect::<Vec<_>>(),
+        [
+            ("area/checkout/spec", "Area checkout"),
+            ("area/spec", "Area"),
+            ("region/checkout/spec", "Region checkout")
+        ]
     );
+    fs::write(root.join("region/checkout/spec.md"), [0xff]).unwrap();
+    assert_eq!(
+        OpenSpecCatalog::list_spec_ids(folder.path())
+            .unwrap()
+            .into_iter()
+            .collect::<Vec<_>>(),
+        ["area", "area/checkout", "region/checkout"]
+    );
+    assert!(OpenSpecCatalog::read_baseline(folder.path()).is_err());
 }
 
 #[test]
@@ -559,7 +581,6 @@ fn semantic_fingerprint_stays_compatible_without_exposing_requirement_keys() {
     let catalog = OpenSpecCatalog {
         cli_available: true,
         cli_version: Some("1.10.0".into()),
-        managed_by_sdable: true,
         specs_root: PathBuf::from("openspec/specs"),
         specs: vec![SemanticDocument {
             path: PathBuf::from("openspec/specs/checkout.md"),
@@ -598,8 +619,8 @@ fn physical_fingerprint_can_compare_equivalent_checkout_roots() {
         .expect("spec");
     }
 
-    let first_catalog = OpenSpecCatalog::inventory(first.path()).expect("first catalog");
-    let second_catalog = OpenSpecCatalog::inventory(second.path()).expect("second catalog");
+    let first_catalog = OpenSpecCatalog::read_baseline(first.path()).expect("first catalog");
+    let second_catalog = OpenSpecCatalog::read_baseline(second.path()).expect("second catalog");
 
     assert_ne!(
         first_catalog.physical_fingerprint(),
@@ -616,7 +637,7 @@ fn physical_fingerprint_can_compare_equivalent_checkout_roots() {
         "# Checkout\n\n## Requirements\n\n### Requirement: Pay\nThe system SHALL reject payment.\n",
     )
     .expect("changed spec");
-    let changed_catalog = OpenSpecCatalog::inventory(second.path()).expect("changed catalog");
+    let changed_catalog = OpenSpecCatalog::read_baseline(second.path()).expect("changed catalog");
     assert_ne!(
         first_catalog.physical_fingerprint(),
         changed_catalog.physical_fingerprint_with_specs_root(&first_catalog.specs_root),
@@ -628,7 +649,7 @@ fn physical_fingerprint_can_compare_equivalent_checkout_roots() {
 fn unavailable_project_is_not_silently_empty() {
     let folder = tempfile::tempdir().expect("temp folder");
     let missing = folder.path().join("gone");
-    let result = OpenSpecCatalog::inventory(&missing);
+    let result = OpenSpecCatalog::read_baseline(&missing);
     assert!(matches!(result, Err(OpenSpecError::SourceMissing(_))));
 }
 

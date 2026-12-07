@@ -40,7 +40,6 @@ pub(super) enum OpenSpecCommand<'a> {
     ShowDeltas {
         change: &'a str,
     },
-    ListSpecs,
     ShowSpec {
         spec: &'a str,
     },
@@ -64,7 +63,6 @@ impl OpenSpecCommand<'_> {
             Self::SchemaWhich { .. } => "schema which",
             Self::SchemaValidate { .. } => "schema validate",
             Self::ShowDeltas { .. } => "show",
-            Self::ListSpecs => "list --specs",
             Self::ShowSpec { .. } => "show",
             Self::Validate { .. } => "validate",
             Self::Archive { .. } => "archive",
@@ -125,9 +123,6 @@ impl OpenSpecCommand<'_> {
                     "--deltas-only",
                     "--no-interactive",
                 ]);
-            }
-            Self::ListSpecs => {
-                process.args(["list", "--specs", "--json"]);
             }
             Self::ShowSpec { spec } => {
                 process.args(["show", spec, "--type", "spec", "--json", "--no-interactive"]);

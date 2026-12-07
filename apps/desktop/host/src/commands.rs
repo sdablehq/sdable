@@ -225,6 +225,8 @@ pub(super) mod intent_agent_session;
 pub(super) mod session_context;
 #[path = "commands/session/session_context_materials/mod.rs"]
 mod session_context_materials;
+#[cfg(test)]
+pub(crate) use session_context_materials::specs::read_change_materials;
 #[path = "commands/session/session_governance_projection/mod.rs"]
 pub(super) mod session_governance_projection;
 #[path = "commands/session/session_history_projection.rs"]

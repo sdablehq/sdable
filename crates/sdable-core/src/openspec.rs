@@ -18,7 +18,9 @@ mod governance;
 mod projection;
 mod runtime_manifest;
 
-pub use catalog_files::{CurrentSpecFile, OpenSpecSpecDirectory, OpenSpecSpecEntry};
+pub use catalog_files::{
+    CurrentSpecFile, CurrentSpecLocation, OpenSpecSpecDirectory, OpenSpecSpecEntry,
+};
 pub use catalog_runtime::*;
 pub use change_materialization::{prepare_pinned_change, verify_draft_pin};
 pub use change_operations::*;

@@ -111,7 +111,7 @@ pub(super) fn current_specs(
     commit: &str,
 ) -> Result<Vec<ContextDocument>, ErrorInput> {
     check_inputs(workspace)?;
-    OpenSpecCatalog::inventory(workspace)
+    OpenSpecCatalog::read_baseline(workspace)
         .map_err(ErrorInput::source)?
         .specs
         .into_iter()
@@ -313,13 +313,7 @@ pub(super) fn validate_with_steps(
     } else {
         external_specs
     };
-    let spec_impacts = if spec_source.is_empty() {
-        Vec::new()
-    } else {
-        let ids = OpenSpecCatalog::list_spec_ids(executor, workspace, resources, node)
-            .map_err(sdable_core::openspec::OpenSpecRuntimeError::into_definition_error)?;
-        super::definition_validation::spec_impacts(workspace, &ids, &spec_source)?
-    };
+    let spec_impacts = super::definition_validation::spec_impacts(workspace, &spec_source)?;
     steps.end("prepareWorkspace")?;
     super::definition_documents::write_validation_documents_with_steps(
         executor,

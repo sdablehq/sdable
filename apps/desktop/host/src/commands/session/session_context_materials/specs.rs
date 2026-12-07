@@ -1,10 +1,11 @@
 use sdable_core::{
+    authority::ChangeRecord,
     error::ErrorInput,
     openspec::{CurrentSpecFile, OpenSpecCatalog},
     session::SessionSubject,
     session_context::ContextDocument,
 };
-use std::path::Path;
+use std::{collections::BTreeSet, path::Path};
 
 pub(in crate::commands) fn require_spec_target(
     source: &Path,
@@ -36,14 +37,9 @@ pub(super) fn read_materials(
     match subject {
         Some(SessionSubject::Spec { key }) => {
             let file = require_spec_target(source, key)?;
-            Ok(vec![ContextDocument {
-                kind: "spec".into(),
-                key: key.clone(),
-                path: file.path.to_string_lossy().into_owned(),
-                content: file.read_source().map_err(ErrorInput::source)?,
-            }])
+            Ok(vec![read_spec_material(key.clone(), file)?])
         }
-        None => Ok(OpenSpecCatalog::inventory(source)
+        None => Ok(OpenSpecCatalog::read_baseline(source)
             .map_err(ErrorInput::source)?
             .specs
             .into_iter()
@@ -56,6 +52,41 @@ pub(super) fn read_materials(
             .collect()),
         Some(_) => Err("bound Spec is unavailable".into()),
     }
+}
+
+pub(crate) fn read_change_materials(
+    source: &Path,
+    change: &ChangeRecord,
+) -> Result<Vec<ContextDocument>, ErrorInput> {
+    let keys: BTreeSet<_> = change
+        .spec_keys
+        .iter()
+        .cloned()
+        .chain(
+            change
+                .requirements
+                .iter()
+                .map(|requirement| format!("{}/spec", requirement.spec)),
+        )
+        .collect();
+    let mut materials = Vec::new();
+    for key in keys {
+        if let Some(file) =
+            OpenSpecCatalog::find_document(source, &key).map_err(ErrorInput::source)?
+        {
+            materials.push(read_spec_material(key, file)?);
+        }
+    }
+    Ok(materials)
+}
+
+fn read_spec_material(key: String, file: CurrentSpecFile) -> Result<ContextDocument, ErrorInput> {
+    Ok(ContextDocument {
+        kind: "spec".into(),
+        key,
+        path: file.path.to_string_lossy().into_owned(),
+        content: file.read_source().map_err(ErrorInput::source)?,
+    })
 }
 
 #[cfg(test)]
@@ -109,5 +140,31 @@ mod tests {
         assert!(require_spec_target(project.path(), "missing/spec").is_err());
         assert!(require_spec_target(project.path(), "../unreadable").is_err());
         assert!(require_spec_target(project.path(), "selected//spec").is_err());
+    }
+
+    #[test]
+    fn change_materials_read_only_linked_current_documents() {
+        let project = tempfile::tempdir().unwrap();
+        std::fs::create_dir(project.path().join(".sdable")).unwrap();
+        for (capability, content) in [("selected", &b"# Selected"[..]), ("unrelated", &[0xff])] {
+            let path = project.path().join("openspec/specs").join(capability);
+            std::fs::create_dir_all(&path).unwrap();
+            std::fs::write(path.join("spec.md"), content).unwrap();
+        }
+        let change = serde_json::from_value(serde_json::json!({
+            "id": "change:specs",
+            "projectId": "project:specs",
+            "title": "Selected specs",
+            "description": "Read selected material.",
+            "stage": "Running",
+            "revision": 2,
+            "specKeys": ["selected/spec", "new/spec"],
+        }))
+        .unwrap();
+
+        let materials = read_change_materials(project.path(), &change).unwrap();
+        assert_eq!(materials.len(), 1);
+        assert_eq!(materials[0].key, "selected/spec");
+        assert_eq!(materials[0].content, "# Selected");
     }
 }

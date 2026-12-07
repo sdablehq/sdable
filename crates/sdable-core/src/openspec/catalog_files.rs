@@ -56,33 +56,85 @@ impl CurrentSpecFile {
     }
 }
 
+pub struct CurrentSpecLocation {
+    pub path: PathBuf,
+    pub key: String,
+}
+
+impl CurrentSpecLocation {
+    pub fn capability_id(&self) -> &str {
+        self.key.strip_suffix("/spec").unwrap_or(&self.key)
+    }
+}
+
 impl OpenSpecCatalog {
     pub fn locate_document(project: &Path, key: &str) -> Result<CurrentSpecFile, OpenSpecError> {
-        let unavailable =
-            || OpenSpecError::ReadFailed(format!("Current Spec is unavailable: {key}"));
-        let capability = key.strip_suffix("/spec").ok_or_else(unavailable)?;
+        Self::find_document(project, key)?
+            .ok_or_else(|| OpenSpecError::ReadFailed(format!("Current Spec is unavailable: {key}")))
+    }
+
+    pub fn find_document(
+        project: &Path,
+        key: &str,
+    ) -> Result<Option<CurrentSpecFile>, OpenSpecError> {
+        let Some(capability) = key.strip_suffix("/spec") else {
+            return Ok(None);
+        };
         let mut directory = project.join("openspec/specs");
         if !specs_directory(project, &directory)? {
-            return Err(unavailable());
+            return Ok(None);
         }
         for segment in capability.split('/') {
             if segment.starts_with('.') {
-                return Err(unavailable());
+                return Ok(None);
             }
-            let entry = exact_entry(&directory, segment)?.ok_or_else(unavailable)?;
+            let Some(entry) = exact_entry(&directory, segment)? else {
+                return Ok(None);
+            };
             directory = entry.path();
             if !entry
                 .file_type()
                 .map_err(|e| read_error(&directory, e))?
                 .is_dir()
             {
-                return Err(unavailable());
+                return Ok(None);
             }
         }
-        let entry = exact_entry(&directory, "spec.md")?.ok_or_else(unavailable)?;
+        let Some(entry) = exact_entry(&directory, "spec.md")? else {
+            return Ok(None);
+        };
         let path = entry.path();
         let kind = entry.file_type().map_err(|e| read_error(&path, e))?;
-        resolve_file(project, path, kind)?.ok_or_else(unavailable)
+        resolve_file(project, path, kind)
+    }
+
+    pub fn locations(project: &Path) -> Result<Vec<CurrentSpecLocation>, OpenSpecError> {
+        if !project.is_dir() {
+            return Err(OpenSpecError::SourceMissing(project.to_path_buf()));
+        }
+        let root = project.join("openspec/specs");
+        let mut locations = Vec::new();
+        if specs_directory(project, &root)? {
+            visit_spec_files(project, &root, &root, &mut |file| {
+                let key = document_key(&file.path, &root)?;
+                locations.push(CurrentSpecLocation {
+                    path: file.path,
+                    key,
+                });
+                Ok(())
+            })?;
+            locations.sort_by(|left, right| left.path.cmp(&right.path));
+        }
+        Ok(locations)
+    }
+
+    pub fn list_spec_ids(
+        project: &Path,
+    ) -> Result<std::collections::BTreeSet<String>, OpenSpecError> {
+        Ok(Self::locations(project)?
+            .into_iter()
+            .map(|location| location.capability_id().to_owned())
+            .collect())
     }
 }
 

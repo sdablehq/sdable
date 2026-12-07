@@ -266,6 +266,10 @@ fn read_back_requires_the_submitted_context_declaration() {
 #[test]
 fn read_back_requires_the_archived_spec_to_be_present_and_nonempty() {
     let root = tempfile::tempdir().unwrap();
+    fs::create_dir(root.path().join(".sdable")).unwrap();
+    let unrelated = root.path().join("openspec/specs/unrelated/spec.md");
+    fs::create_dir_all(unrelated.parent().unwrap()).unwrap();
+    fs::write(unrelated, [0xff]).unwrap();
     let spec = root.path().join("openspec/specs/current/spec.md");
     fs::create_dir_all(spec.parent().unwrap()).unwrap();
     fs::write(&spec, "# Current\n\n### Requirement: Current promise\n").unwrap();

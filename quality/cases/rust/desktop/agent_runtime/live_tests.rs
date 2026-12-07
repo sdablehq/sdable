@@ -450,10 +450,28 @@ fn codex_official_acp_reads_bound_context_material() {
             .as_nanos()
     );
     let expected = format!("{token}_ALPHA {token}_BETA");
+    std::fs::create_dir(root.join(".sdable")).unwrap();
+    for (capability, bytes) in [
+        ("alpha", format!("{token}_ALPHA").into_bytes()),
+        ("beta", format!("{token}_BETA").into_bytes()),
+        ("unrelated", vec![0xff]),
+    ] {
+        let spec = root.join("openspec/specs").join(capability);
+        std::fs::create_dir_all(&spec).unwrap();
+        std::fs::write(spec.join("spec.md"), bytes).unwrap();
+    }
+    let change = serde_json::from_value(json!({
+        "id": "change:live-context",
+        "projectId": "project:live-context",
+        "title": "Read selected Current Specs",
+        "stage": "Running",
+        "revision": 2,
+        "specKeys": ["alpha/spec", "beta/spec", "new/spec"],
+    }))
+    .unwrap();
+    let linked = crate::commands::read_change_materials(&root, &change).unwrap();
     let mut documents: Vec<_> = (0..118).map(|i| json!({"kind":"spec","key":format!("noise-{i:03}"),"path":"","content":format!("irrelevant {i}")})).collect();
-    documents
-        .push(json!({"kind":"spec","key":"alpha","path":"","content":format!("{token}_ALPHA")}));
-    documents.push(json!({"kind":"spec","key":"beta","path":"","content":format!("{token}_BETA")}));
+    documents.extend(linked.into_iter().map(|document| json!(document)));
     let facts: sdable_core::session_context::SessionContextEnvelope = serde_json::from_value(json!({
         "schemaVersion": sdable_core::session_context::SESSION_CONTEXT_SCHEMA_VERSION, "lifecycle": [], "currentStage": null, "currentTask": "Read the material", "sessionSpace": "specs",
         "projectId": "project:live-context", "workspace": root,
@@ -461,7 +479,7 @@ fn codex_official_acp_reads_bound_context_material() {
         "evidence": [], "evidenceBindings": [], "candidates": []
     })).unwrap();
     let assembly = sdable_core::agent_context::AgentContextAssembly::new(&facts).unwrap();
-    let prompt = "Use sdable_read_context_batch to discover the current catalog, then read both materials whose source keys are alpha and beta together. Reply with exactly their original contents in alpha beta order separated by one space. Do not read files or irrelevant material bodies.";
+    let prompt = "Use sdable_read_context_batch to discover the current catalog, then read both materials whose source keys are alpha/spec and beta/spec together. Reply with exactly their original contents in alpha beta order separated by one space. Do not read files or irrelevant material bodies.";
     let calls = Arc::new(AtomicU64::new(0));
     let observed = calls.clone();
     let index_calls = Arc::new(AtomicU64::new(0));

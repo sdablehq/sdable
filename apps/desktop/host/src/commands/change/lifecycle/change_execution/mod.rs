@@ -260,18 +260,19 @@ fn inspect_change_catalog(
     state: &RegistryState,
     workspace: &Path,
 ) -> Result<OpenSpecCatalog, ErrorInput> {
-    let inventory = OpenSpecCatalog::inventory(workspace).map_err(ErrorInput::source)?;
-    if inventory.specs.is_empty() {
-        return Ok(inventory);
+    let baseline = OpenSpecCatalog::read_baseline(workspace).map_err(ErrorInput::source)?;
+    if baseline.specs.is_empty() {
+        return Ok(baseline);
     }
     let node = selected_node_command(state)?;
-    OpenSpecCatalog::inspect(
-        crate::control_plane::process::command_executor().as_ref(),
-        workspace,
-        &state.resource_dir,
-        node.as_deref(),
-    )
-    .map_err(ErrorInput::source)
+    baseline
+        .project(
+            crate::control_plane::process::command_executor().as_ref(),
+            workspace,
+            &state.resource_dir,
+            node.as_deref(),
+        )
+        .map_err(ErrorInput::source)
 }
 
 pub(super) async fn approve_and_run_change_result(

@@ -475,7 +475,7 @@ fn predecessor_change_name(key: &str) -> String {
 }
 
 fn read_snapshot(workspace: &Path) -> Result<BaselineSnapshot, ErrorInput> {
-    let catalog = OpenSpecCatalog::inventory(workspace).map_err(ErrorInput::source)?;
+    let catalog = OpenSpecCatalog::read_baseline(workspace).map_err(ErrorInput::source)?;
     let mut specs = BTreeMap::new();
     for document in catalog.specs {
         let capability = document.capability_id().to_owned();
@@ -531,8 +531,8 @@ fn read_context_paths(workspace: &Path) -> Result<Vec<(String, PathBuf)>, ErrorI
 
 fn write_snapshot(workspace: &Path, snapshot: &BaselineSnapshot) -> Result<(), ErrorInput> {
     let root = workspace.join("openspec/specs");
-    let catalog = OpenSpecCatalog::inventory(workspace).map_err(ErrorInput::source)?;
-    for document in catalog.specs {
+    let locations = OpenSpecCatalog::locations(workspace).map_err(ErrorInput::source)?;
+    for document in locations {
         if snapshot.specs.contains_key(document.capability_id()) {
             continue;
         }

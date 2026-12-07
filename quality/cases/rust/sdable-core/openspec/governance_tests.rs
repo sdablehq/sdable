@@ -203,6 +203,7 @@ fn formal_v1_pins_exact_material_validates_context_and_recovers_archive() {
         "## ADDED Requirements\n\n### Requirement: Read records\n\nThe catalog SHALL read records.\n\n#### Scenario: A record exists\n\n- **WHEN** a record exists\n- **THEN** the catalog returns the record\n",
     )
     .unwrap();
+    fs::remove_file(project.sdable_path.join("manifest.json")).unwrap();
     fs::write(&local, declaration.replace("to: store", "to: missing")).unwrap();
     let error = validate_openspec_change_strict(
         &TestCommandExecutor,
