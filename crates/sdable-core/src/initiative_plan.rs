@@ -3,18 +3,34 @@ use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
+mod accepted;
+mod admission;
 mod ancestors;
 mod baseline;
+mod checks;
 mod drafts;
 mod materials;
 mod members;
 mod repository;
 
+pub use accepted::{
+    Initiative, InitiativeAbandonment, InitiativeAbandonmentResult, InitiativeCleanupItem,
+    InitiativeConfirmation, InitiativeConfirmationMember, InitiativeMember,
+    InitiativeMemberMapping, InitiativeMembershipLink, InitiativeSource, InitiativeUpdate,
+    InitiativeVersion, InitiativeVersionSummary,
+};
+pub use admission::{
+    InitiativeMemberAdmission, InitiativeMemberBasis, admit_plan_member, member_bases, member_basis,
+};
 pub use ancestors::InitiativePlanAncestors;
 pub use baseline::{
     BaselineGraph, BaselineSnapshot, BaselineSpec, InitiativeBaselineConflict,
     InitiativeBaselineContext, InitiativeBaselineMember, InitiativeBaselineSpec,
     InitiativePlanBaseline, baseline_fingerprint, merge_snapshots,
+};
+pub use checks::{
+    InitiativeCheckMemberResult, InitiativeCheckProgress, InitiativeCheckRecord,
+    InitiativeCheckResult,
 };
 pub use drafts::{
     InitiativePlanCreate, InitiativePlanDraft, InitiativePlanDraftSummary, InitiativePlanUpdate,

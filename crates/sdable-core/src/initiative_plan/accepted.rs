@@ -1,0 +1,531 @@
+use super::*;
+use rusqlite::OptionalExtension;
+
+mod graph;
+mod store;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct InitiativeMember {
+    pub change_id: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub depends_on: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InitiativeVersionSummary {
+    pub version_id: String,
+    pub sequence: i64,
+    pub title: String,
+    pub fingerprint: String,
+    pub member_count: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InitiativeVersion {
+    pub version_id: String,
+    pub initiative_id: String,
+    pub sequence: i64,
+    pub title: String,
+    pub description: String,
+    pub fingerprint: String,
+    pub members: Vec<InitiativeMember>,
+    pub draft_version_id: String,
+    pub draft_fingerprint: String,
+}
+
+/// The association a Project plan confirmation can navigate to.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InitiativeMembershipLink {
+    /// `initiative` after group confirmation, or `draft` while this Plan is a pending member.
+    pub kind: String,
+    pub initiative_id: String,
+    pub title: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub version_id: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InitiativeMemberMapping {
+    pub plan_id: String,
+    pub plan_version_id: String,
+    pub change_id: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InitiativeSource {
+    pub initiative_plan_id: String,
+    pub version_id: String,
+    pub fingerprint: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Initiative {
+    pub initiative_id: String,
+    pub creation_sequence: i64,
+    pub title: String,
+    pub description: String,
+    pub abandoned: bool,
+    pub source: InitiativeSource,
+    pub members: Vec<InitiativeMember>,
+    pub versions: Vec<InitiativeVersionSummary>,
+    pub current_version: Option<InitiativeVersion>,
+    pub mappings: Vec<InitiativeMemberMapping>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InitiativeConfirmationMember {
+    pub member_key: String,
+    pub change_id: String,
+}
+
+pub struct InitiativeConfirmation<'a> {
+    pub command_id: &'a str,
+    pub initiative_plan_id: &'a str,
+    pub version_id: &'a str,
+    pub fingerprint: &'a str,
+    pub resolved: &'a [InitiativeConfirmationMember],
+    /// Candidate member keys whose Plan was abandoned and therefore leave the confirmed graph.
+    pub skipped: &'a [String],
+}
+
+pub struct InitiativeUpdate<'a> {
+    pub command_id: &'a str,
+    pub initiative_id: &'a str,
+    pub title: &'a str,
+    pub description: &'a str,
+    pub members: &'a [InitiativeMember],
+}
+
+pub struct InitiativeAbandonment<'a> {
+    pub command_id: &'a str,
+    pub initiative_id: &'a str,
+    pub cleanup: Option<&'a [String]>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InitiativeCleanupItem {
+    pub change_id: String,
+    pub status: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InitiativeAbandonmentResult {
+    pub initiative_id: String,
+    pub abandoned: bool,
+    pub cleanup_requested: bool,
+    pub cleanup: Vec<InitiativeCleanupItem>,
+}
+
+impl InitiativePlanRepository {
+    pub fn confirm_initiative(
+        &self,
+        input: InitiativeConfirmation<'_>,
+    ) -> Result<Initiative, ProjectStorageError> {
+        let digest = drafts::canonical_payload(&serde_json::json!({
+            "kind": "initiative-confirm",
+            "initiativePlanId": input.initiative_plan_id,
+            "versionId": input.version_id,
+            "fingerprint": input.fingerprint,
+            "resolved": input.resolved.iter().map(|item| serde_json::json!({
+                "memberKey": item.member_key,
+                "changeId": item.change_id,
+            })).collect::<Vec<_>>(),
+            "skipped": input.skipped,
+        }))?;
+        self.with_write(|db| {
+            if let Some(stored) = store::receipt(db, input.command_id, "confirm", &digest)? {
+                return Ok(stored);
+            }
+            let draft = drafts::draft_row(db, input.initiative_plan_id)?
+                .ok_or_else(drafts::reject_missing_draft)?;
+            if draft.abandoned {
+                return Err(drafts::reject_terminal());
+            }
+            let version =
+                drafts::read_version(db, input.initiative_plan_id, Some(input.version_id))?
+                    .ok_or_else(|| {
+                        fail(reject(
+                            "The confirmed initiative candidate version is unavailable",
+                            "initiative-version-missing",
+                            "versionId",
+                        ))
+                    })?;
+            if version.fingerprint != input.fingerprint {
+                return Err(fail(reject(
+                    "The confirmed initiative version differs from its registered fingerprint",
+                    "initiative-version-mismatch",
+                    "fingerprint",
+                )));
+            }
+            let target = match &draft.target {
+                InitiativePlanTarget::Create => draft.initiative_id.clone(),
+                InitiativePlanTarget::Revise { initiative_id } => {
+                    let row = store::initiative_row(db, initiative_id)?.ok_or_else(|| {
+                        fail(reject(
+                            "The initiative targeted for revision is unavailable in this Project",
+                            "initiative-target-missing",
+                            "target.initiativeId",
+                        ))
+                    })?;
+                    if row.abandoned {
+                        return Err(fail(reject(
+                            "The initiative targeted for revision is abandoned",
+                            "initiative-terminal",
+                            "target.initiativeId",
+                        )));
+                    }
+                    initiative_id.clone()
+                }
+            };
+            let skip = input
+                .skipped
+                .iter()
+                .cloned()
+                .collect::<std::collections::BTreeSet<_>>();
+            let resolved = graph::resolve_confirmation(
+                db,
+                &self.project,
+                &version.members,
+                input.resolved,
+                &skip,
+            )?;
+            let members = graph::accepted_members(&version.members, &resolved, &skip)?;
+            graph::validate_graph(&members)?;
+            graph::require_membership(db, &target, &members)?;
+            if matches!(draft.target, InitiativePlanTarget::Create)
+                && store::initiative_row(db, &target)?.is_some()
+            {
+                return Err(fail(reject(
+                    "This initiative draft was already confirmed",
+                    "initiative-already-confirmed",
+                    "initiativePlanId",
+                )));
+            }
+            let source = InitiativeSource {
+                initiative_plan_id: input.initiative_plan_id.to_owned(),
+                version_id: version.version_id.clone(),
+                fingerprint: version.fingerprint.clone(),
+            };
+            let source_json = serde_json::to_string(&source).map_err(fail)?;
+            let toggled_create = matches!(draft.target, InitiativePlanTarget::Create);
+            if toggled_create {
+                db.execute(
+                    "INSERT INTO initiatives
+                        (initiative_id,creation_sequence,title,description,abandoned,source_json)
+                     SELECT ?1,coalesce(max(creation_sequence),0)+1,?2,?3,0,?4
+                     FROM initiatives",
+                    (&target, &version.title, &version.description, &source_json),
+                )
+                .map_err(fail)?;
+            } else {
+                db.execute(
+                    "UPDATE initiatives SET title=?2,description=?3 WHERE initiative_id=?1",
+                    (&target, &version.title, &version.description),
+                )
+                .map_err(fail)?;
+            }
+            store::replace_members(db, &target, &members)?;
+            store::replace_mappings(db, &target, &version.members, &resolved, &skip)?;
+            store::insert_initiative_version(db, &target, &version, &members)?;
+            let initiative = store::read_initiative(db, &target)?;
+            let result_json = serde_json::to_string(&initiative).map_err(fail)?;
+            store::insert_receipt(
+                db,
+                input.command_id,
+                &target,
+                "confirm",
+                &digest,
+                &result_json,
+            )?;
+            Ok(initiative)
+        })
+    }
+
+    pub fn read_initiative(&self, initiative: &str) -> Result<Initiative, ProjectStorageError> {
+        self.with_read(|db| store::read_initiative(db, initiative))
+    }
+
+    pub fn confirmed_change_for_plan(
+        &self,
+        plan: &str,
+    ) -> Result<Option<String>, ProjectStorageError> {
+        self.with_read(|db| graph::individual_plan_change(db, plan))
+    }
+
+    /// Returns the accepted initiative this Plan already belongs to, or the active draft whose
+    /// pending review contains it.
+    pub fn membership_for_plan(
+        &self,
+        plan: &str,
+    ) -> Result<Option<InitiativeMembershipLink>, ProjectStorageError> {
+        self.with_read(|db| membership_for_plan(db, plan))
+    }
+
+    pub fn replayed_initiative_command(
+        &self,
+        command_id: &str,
+    ) -> Result<Option<Initiative>, ProjectStorageError> {
+        self.with_read(|db| {
+            let stored: Option<(String, String)> = db
+                .query_row(
+                    "SELECT operation,result_json FROM initiative_command_receipts
+                     WHERE command_id=?1",
+                    [command_id],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )
+                .optional()
+                .map_err(fail)?;
+            match stored {
+                Some((operation, result)) if operation == "confirm" => {
+                    serde_json::from_str(&result).map(Some).map_err(fail)
+                }
+                _ => Ok(None),
+            }
+        })
+    }
+
+    pub fn initiative_for_change(
+        &self,
+        change: &str,
+    ) -> Result<Option<String>, ProjectStorageError> {
+        self.with_read(|db| {
+            db.query_row(
+                "SELECT initiative_id FROM initiative_membership WHERE change_id=?1",
+                [change],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(fail)
+        })
+    }
+
+    pub fn update_initiative(
+        &self,
+        input: InitiativeUpdate<'_>,
+    ) -> Result<Initiative, ProjectStorageError> {
+        let title = validate_title(input.title)?;
+        let digest = drafts::canonical_payload(&serde_json::json!({
+            "kind": "initiative-update",
+            "initiativeId": input.initiative_id,
+            "title": input.title,
+            "description": input.description,
+            "members": input.members,
+        }))?;
+        self.with_write(|db| {
+            if let Some(stored) = store::receipt(db, input.command_id, "update", &digest)? {
+                return Ok(stored);
+            }
+            let row = store::initiative_row(db, input.initiative_id)?.ok_or_else(|| {
+                fail(reject(
+                    "The initiative is unavailable in this Project",
+                    "initiative-missing",
+                    "initiativeId",
+                ))
+            })?;
+            if row.abandoned {
+                return Err(fail(reject(
+                    "The initiative is abandoned",
+                    "initiative-terminal",
+                    "initiativeId",
+                )));
+            }
+            let members = graph::normalize_members(input.members)?;
+            graph::validate_graph(&members)?;
+            graph::resolve_changes(db, &self.project, &members)?;
+            graph::require_membership(db, input.initiative_id, &members)?;
+            db.execute(
+                "UPDATE initiatives SET title=?2,description=?3 WHERE initiative_id=?1",
+                (input.initiative_id, title, input.description),
+            )
+            .map_err(fail)?;
+            store::replace_members(db, input.initiative_id, &members)?;
+            let initiative = store::read_initiative(db, input.initiative_id)?;
+            let result_json = serde_json::to_string(&initiative).map_err(fail)?;
+            store::insert_receipt(
+                db,
+                input.command_id,
+                input.initiative_id,
+                "update",
+                &digest,
+                &result_json,
+            )?;
+            Ok(initiative)
+        })
+    }
+
+    pub fn abandon_initiative(
+        &self,
+        input: InitiativeAbandonment<'_>,
+    ) -> Result<InitiativeAbandonmentResult, ProjectStorageError> {
+        let digest = drafts::canonical_payload(&serde_json::json!({
+            "kind": "initiative-abandon",
+            "initiativeId": input.initiative_id,
+            "cleanup": input.cleanup,
+        }))?;
+        self.with_write(|db| {
+            if let Some(stored) = store::abandonment_receipt(db, input.command_id, &digest)? {
+                return Ok(stored);
+            }
+            let row = store::initiative_row(db, input.initiative_id)?.ok_or_else(|| {
+                fail(reject(
+                    "The initiative is unavailable in this Project",
+                    "initiative-missing",
+                    "initiativeId",
+                ))
+            })?;
+            if row.abandoned {
+                return Err(fail(reject(
+                    "The initiative is abandoned",
+                    "initiative-terminal",
+                    "initiativeId",
+                )));
+            }
+            db.execute(
+                "UPDATE initiatives SET abandoned=1 WHERE initiative_id=?1",
+                [input.initiative_id],
+            )
+            .map_err(fail)?;
+            db.execute(
+                "DELETE FROM initiative_membership WHERE initiative_id=?1",
+                [input.initiative_id],
+            )
+            .map_err(fail)?;
+            let cleanup = match input.cleanup {
+                None => Vec::new(),
+                Some(list) => graph::cleanup_items(db, list)?,
+            };
+            let result = InitiativeAbandonmentResult {
+                initiative_id: input.initiative_id.to_owned(),
+                abandoned: true,
+                cleanup_requested: input.cleanup.is_some(),
+                cleanup,
+            };
+            let result_json = serde_json::to_string(&result).map_err(fail)?;
+            store::insert_receipt(
+                db,
+                input.command_id,
+                input.initiative_id,
+                "abandon",
+                &digest,
+                &result_json,
+            )?;
+            Ok(result)
+        })
+    }
+
+    pub fn record_cleanup_result(
+        &self,
+        command_id: &str,
+        change_id: &str,
+        status: &str,
+        reason: Option<&str>,
+    ) -> Result<InitiativeAbandonmentResult, ProjectStorageError> {
+        if !matches!(status, "deleted" | "retained" | "failed") {
+            return Err(fail(reject(
+                "Unknown initiative cleanup result",
+                "initiative-cleanup-status",
+                "status",
+            )));
+        }
+        self.with_write(|db| {
+            let mut result = store::stored_abandonment(db, command_id)?.ok_or_else(|| {
+                fail(reject(
+                    "The original initiative abandonment is unavailable",
+                    "initiative-abandonment-missing",
+                    "commandId",
+                ))
+            })?;
+            let item = result
+                .cleanup
+                .iter_mut()
+                .find(|item| item.change_id == change_id)
+                .ok_or_else(|| {
+                    fail(reject(
+                        "The Change is not part of the confirmed cleanup list",
+                        "initiative-cleanup-missing",
+                        "changeId",
+                    ))
+                })?;
+            item.status = status.to_owned();
+            item.reason = reason.map(str::to_owned);
+            let result_json = serde_json::to_string(&result).map_err(fail)?;
+            db.execute(
+                "UPDATE initiative_command_receipts SET result_json=?2 WHERE command_id=?1",
+                (command_id, &result_json),
+            )
+            .map_err(fail)?;
+            Ok(result)
+        })
+    }
+
+    pub fn read_abandonment(
+        &self,
+        command_id: &str,
+    ) -> Result<Option<InitiativeAbandonmentResult>, ProjectStorageError> {
+        self.with_read(|db| store::stored_abandonment(db, command_id))
+    }
+}
+
+fn membership_for_plan(
+    db: &Connection,
+    plan: &str,
+) -> Result<Option<InitiativeMembershipLink>, ProjectStorageError> {
+    let accepted: Option<(String, String, Option<String>)> = db
+        .query_row(
+            "SELECT i.initiative_id,i.title,
+                    (SELECT v.version_id FROM initiative_versions v
+                     WHERE v.initiative_id=i.initiative_id
+                     ORDER BY v.sequence DESC LIMIT 1)
+             FROM initiative_member_mappings m
+             JOIN initiatives i ON i.initiative_id=m.initiative_id AND i.abandoned=0
+             WHERE m.plan_id=?1
+             ORDER BY i.creation_sequence DESC LIMIT 1",
+            [plan],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )
+        .optional()
+        .map_err(fail)?;
+    if let Some((initiative_id, title, version_id)) = accepted {
+        return Ok(Some(InitiativeMembershipLink {
+            kind: "initiative".to_owned(),
+            initiative_id,
+            title,
+            version_id,
+        }));
+    }
+    let draft: Option<(String, String, String)> = db
+        .query_row(
+            "SELECT d.initiative_id,v.title,v.version_id
+             FROM initiative_plan_members m
+             JOIN initiative_plan_versions v ON v.version_id=m.version_id
+             JOIN initiative_plan_drafts d ON d.initiative_id=v.initiative_id
+             WHERE m.member_kind='plan' AND m.plan_id=?1 AND d.abandoned=0
+             ORDER BY d.creation_sequence DESC, v.sequence DESC LIMIT 1",
+            [plan],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )
+        .optional()
+        .map_err(fail)?;
+    Ok(draft.map(
+        |(initiative_id, title, version_id)| InitiativeMembershipLink {
+            kind: "draft".to_owned(),
+            initiative_id,
+            title,
+            version_id: Some(version_id),
+        },
+    ))
+}
+
+#[cfg(test)]
+mod tests;

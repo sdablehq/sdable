@@ -9,8 +9,8 @@ use sdable_core::error::{ErrorInput, OperationRejection};
 use sdable_core::initiative_plan::{
     BaselineGraph, BaselineSnapshot, BaselineSpec, InitiativeBaselineConflict,
     InitiativeBaselineContext, InitiativeBaselineMember, InitiativeBaselineSpec,
-    InitiativeMemberMaterial, InitiativeMemberRef, InitiativePlanAncestors, InitiativePlanBaseline,
-    InitiativePlanRepository, baseline_fingerprint, merge_snapshots,
+    InitiativeMemberBasis, InitiativeMemberMaterial, InitiativeMemberRef, InitiativePlanAncestors,
+    InitiativePlanBaseline, InitiativePlanRepository, baseline_fingerprint, merge_snapshots,
 };
 use sdable_core::openspec::OpenSpecCatalog;
 use sdable_core::session::DefinitionReviewBundle;
@@ -32,15 +32,18 @@ struct MemberDeclaration {
     capabilities: BTreeSet<String>,
 }
 
-pub(crate) fn read_baseline(
+struct AncestorInputs {
+    ancestors: InitiativePlanAncestors,
+    graph: BaselineGraph,
+    materials: BTreeMap<String, Option<InitiativeMemberMaterial>>,
+    declarations: BTreeMap<String, MemberDeclaration>,
+}
+
+fn load_ancestor_materials(
     inputs: &BaselineInputs<'_>,
-    initiative_id: &str,
-    direct_predecessors: &[String],
-) -> Result<serde_json::Value, ErrorInput> {
+    ancestors: InitiativePlanAncestors,
+) -> Result<AncestorInputs, ErrorInput> {
     let repository = InitiativePlanRepository::open(inputs.database, inputs.project)
-        .map_err(ErrorInput::source)?;
-    let ancestors = repository
-        .read_predecessors(initiative_id, direct_predecessors)
         .map_err(ErrorInput::source)?;
     let graph = BaselineGraph::new(&ancestors.members);
     let mut materials = BTreeMap::new();
@@ -67,8 +70,40 @@ pub(crate) fn read_baseline(
         }
         materials.insert(key, material);
     }
+    Ok(AncestorInputs {
+        ancestors,
+        graph,
+        materials,
+        declarations,
+    })
+}
+
+fn load_ancestor_inputs(
+    inputs: &BaselineInputs<'_>,
+    initiative_id: &str,
+    direct_predecessors: &[String],
+) -> Result<AncestorInputs, ErrorInput> {
+    let repository = InitiativePlanRepository::open(inputs.database, inputs.project)
+        .map_err(ErrorInput::source)?;
+    let ancestors = repository
+        .read_predecessors(initiative_id, direct_predecessors)
+        .map_err(ErrorInput::source)?;
+    load_ancestor_materials(inputs, ancestors)
+}
+
+fn run_baseline(
+    inputs: &BaselineInputs<'_>,
+    ancestor_inputs: AncestorInputs,
+    direct_predecessors: &[String],
+) -> Result<InitiativePlanBaseline, ErrorInput> {
+    let AncestorInputs {
+        ancestors,
+        graph,
+        materials,
+        declarations,
+    } = ancestor_inputs;
     let request = uuid::Uuid::new_v4().to_string();
-    let owner = format!("initiative-baseline:{initiative_id}:{request}");
+    let owner = format!("initiative-baseline:{}:{request}", ancestors.initiative_id);
     let context = MaterialContext {
         on_started: None,
         project_id: inputs.project,
@@ -95,13 +130,76 @@ pub(crate) fn read_baseline(
             let snapshot = builder.common_baseline(direct_predecessors)?;
             builder.finish(
                 &ancestors,
-                initiative_id,
+                &ancestors.initiative_id,
                 direct_predecessors,
                 &declarations,
                 &snapshot,
             )
         },
     )
+}
+
+pub(crate) fn read_baseline(
+    inputs: &BaselineInputs<'_>,
+    initiative_id: &str,
+    direct_predecessors: &[String],
+) -> Result<serde_json::Value, ErrorInput> {
+    let ancestor_inputs = load_ancestor_inputs(inputs, initiative_id, direct_predecessors)?;
+    let baseline = run_baseline(inputs, ancestor_inputs, direct_predecessors)?;
+    serde_json::to_value(baseline).map_err(ErrorInput::from)
+}
+
+/// Composes exactly the supplied effective member graph. Host checks use this to keep the
+/// requested candidate version and the skipped-member filter in one authoritative graph.
+pub(crate) fn read_baseline_members(
+    inputs: &BaselineInputs<'_>,
+    ancestors: InitiativePlanAncestors,
+) -> Result<serde_json::Value, ErrorInput> {
+    let direct_predecessors = ancestors.direct_predecessors.clone();
+    let ancestor_inputs = load_ancestor_materials(inputs, ancestors)?;
+    let baseline = run_baseline(inputs, ancestor_inputs, &direct_predecessors)?;
+    serde_json::to_value(baseline).map_err(ErrorInput::from)
+}
+
+/// Applies the exact predecessor baseline into an existing isolated workspace and returns the
+/// basis recorded with the member submission.
+pub(crate) fn compose_member_baseline(
+    inputs: &BaselineInputs<'_>,
+    initiative_id: &str,
+    direct_predecessors: &[String],
+    workspace: &Path,
+    executor: &dyn CommandExecutor,
+) -> Result<InitiativeMemberBasis, ErrorInput> {
+    let AncestorInputs {
+        ancestors,
+        graph,
+        materials,
+        declarations,
+    } = load_ancestor_inputs(inputs, initiative_id, direct_predecessors)?;
+    let mut builder = BaselineBuilder::new(
+        &graph,
+        &materials,
+        workspace,
+        executor,
+        inputs.resources,
+        inputs.node,
+    )?;
+    let snapshot = builder.common_baseline(direct_predecessors)?;
+    let baseline = builder.finish(
+        &ancestors,
+        initiative_id,
+        direct_predecessors,
+        &declarations,
+        &snapshot,
+    )?;
+    Ok(InitiativeMemberBasis {
+        initiative_id: baseline.initiative_id,
+        version_id: baseline.version_id,
+        destination_ref: baseline.destination_ref,
+        base_commit: baseline.base_commit,
+        direct_predecessors: baseline.direct_predecessors,
+        fingerprint: baseline.fingerprint,
+    })
 }
 
 fn declared_capabilities(documents: &DefinitionDocuments) -> BTreeSet<String> {
@@ -296,7 +394,7 @@ impl<'a> BaselineBuilder<'a> {
         direct_predecessors: &[String],
         declarations: &BTreeMap<String, MemberDeclaration>,
         snapshot: &BaselineSnapshot,
-    ) -> Result<serde_json::Value, ErrorInput> {
+    ) -> Result<InitiativePlanBaseline, ErrorInput> {
         let mut contexts_used = BTreeSet::new();
         let mut capabilities_used = BTreeSet::new();
         let mut members = Vec::new();
@@ -356,7 +454,7 @@ impl<'a> BaselineBuilder<'a> {
             })
             .collect::<Vec<_>>();
         let fingerprint = baseline_fingerprint(&contexts, &specs).map_err(ErrorInput::source)?;
-        serde_json::to_value(InitiativePlanBaseline {
+        Ok(InitiativePlanBaseline {
             initiative_id: initiative_id.to_owned(),
             version_id: ancestors.version_id.clone(),
             destination_ref: ancestors.destination_ref.clone(),
@@ -367,7 +465,6 @@ impl<'a> BaselineBuilder<'a> {
             specs,
             fingerprint,
         })
-        .map_err(ErrorInput::from)
     }
 }
 

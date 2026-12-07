@@ -120,7 +120,7 @@ pub(super) fn retain_formal_pin(
         .map_err(ErrorInput::source)
 }
 
-pub(super) fn create_change_result(
+pub(crate) fn create_change_result(
     state: &RegistryState,
     project_id: String,
     title: String,

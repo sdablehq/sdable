@@ -208,6 +208,21 @@ impl DefinitionPlanRepository {
         &self,
         submission: ProjectPlanSubmission<'_>,
         before_commit: impl FnOnce() -> Result<(), crate::error::ErrorInput>,
+        publish_bound: impl FnMut(&ProjectPlanVersion, &str),
+    ) -> Result<ProjectPlanVersion, ProjectStorageError> {
+        self.publish_project_submission_with_initiative(
+            submission,
+            None,
+            before_commit,
+            publish_bound,
+        )
+    }
+
+    pub fn publish_project_submission_with_initiative(
+        &self,
+        submission: ProjectPlanSubmission<'_>,
+        admission: Option<crate::initiative_plan::InitiativeMemberAdmission<'_>>,
+        before_commit: impl FnOnce() -> Result<(), crate::error::ErrorInput>,
         mut publish_bound: impl FnMut(&ProjectPlanVersion, &str),
     ) -> Result<ProjectPlanVersion, ProjectStorageError> {
         let digest = payload_digest(submission.target, submission.review)?;
@@ -265,6 +280,17 @@ impl DefinitionPlanRepository {
                 db.execute("INSERT INTO definition_plan_version_sources(request_id,turn_id)
                     SELECT ?1,id FROM turns WHERE id=?2 AND session_id=?3",
                     (submission.request_id,turn.as_str(),session)).map_err(fail)?;
+            }
+            if let Some(admission) = admission {
+                crate::initiative_plan::admit_plan_member(
+                    db,
+                    &self.project,
+                    admission.initiative_plan_id,
+                    &plan,
+                    &id,
+                    admission.direct_predecessors,
+                    admission.basis,
+                )?;
             }
             let sessions = linked_sessions(db, &plan)?;
             before_commit().map_err(fail)?;

@@ -1,0 +1,6 @@
+name: 专项
+owns: 项目库中的专项目标、稳定身份、活动成员归属、当前依赖图和放弃事实。
+boundary: Change 持有阶段和施工记录。专项提供成员关系和经确认的清理范围。
+outgoing:
+  - to: change-lifecycle
+    contract: 经 Human 确认的成员清单按 Change 清理资格逐项执行并回读结果。

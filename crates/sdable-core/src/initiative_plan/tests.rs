@@ -302,6 +302,45 @@ fn ancestors_are_ordered_reachable_and_include_each_exact_version() {
 }
 
 #[test]
+fn predecessor_reading_is_bound_to_the_requested_candidate_version() {
+    let fixture = Fixture::new("predecessor-version");
+    let plan_a = fixture.plan("plan-a", "Plan A");
+    let plan_b = fixture.plan("plan-b", "Plan B");
+    let draft = fixture.create("create", "Goal", &InitiativePlanTarget::Create, &[]);
+    let first = fixture.update("first", &draft.initiative_id, &[plan_member(&plan_a, &[])]);
+    fixture.update(
+        "second",
+        &draft.initiative_id,
+        &[
+            plan_member(&plan_a, &[]),
+            plan_member(&plan_b, &[&plan_a.0]),
+        ],
+    );
+    let exact = fixture
+        .repository
+        .read_predecessors_at(
+            &draft.initiative_id,
+            &first.version_id,
+            std::slice::from_ref(&plan_a.0),
+        )
+        .unwrap();
+    let order = exact.members.iter().map(key).collect::<Vec<_>>();
+    assert_eq!(order, vec![plan_a.0.as_str()]);
+
+    let latest = fixture
+        .repository
+        .read_predecessors(&draft.initiative_id, std::slice::from_ref(&plan_b.0))
+        .unwrap();
+    let order = latest.members.iter().map(key).collect::<Vec<_>>();
+    assert_eq!(order, vec![plan_a.0.as_str(), plan_b.0.as_str()]);
+    let missing = fixture
+        .repository
+        .read_predecessors_at(&draft.initiative_id, "initiative-plan-version:missing", &[])
+        .unwrap_err();
+    assert!(format!("{missing}").contains("version"));
+}
+
+#[test]
 fn pending_can_be_rehearsed_from_its_direct_predecessors() {
     let fixture = Fixture::new("pending-c");
     let plan_a = fixture.plan("plan-a", "Plan A");
@@ -566,8 +605,17 @@ fn schema_records_initiative_entities_and_the_unique_member_constraint() {
         "initiative_plan_drafts",
         "initiative_plan_versions",
         "initiative_plan_members",
+        "initiative_plan_member_bases",
         "initiative_plan_receipts",
         "initiative_plan_session_links",
+        "initiatives",
+        "initiative_members",
+        "initiative_membership",
+        "initiative_versions",
+        "initiative_member_mappings",
+        "initiative_command_receipts",
+        "initiative_checks",
+        "initiative_check_members",
     ] {
         let exists: bool = database
             .query_row(

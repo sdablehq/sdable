@@ -38,7 +38,7 @@ impl InitiativePlanRepository {
         .map_err(fail)
     }
 
-    fn with_write<T>(
+    pub(super) fn with_write<T>(
         &self,
         write: impl FnOnce(&Connection) -> Result<T, ProjectStorageError>,
     ) -> Result<T, ProjectStorageError> {
@@ -305,14 +305,34 @@ impl InitiativePlanRepository {
         initiative: &str,
         direct_predecessors: &[String],
     ) -> Result<InitiativePlanAncestors, ProjectStorageError> {
+        self.read_predecessors_version(initiative, None, direct_predecessors)
+    }
+
+    /// Reads the exact candidate version, so a check of an older version never composes the
+    /// latest graph by accident.
+    pub fn read_predecessors_at(
+        &self,
+        initiative: &str,
+        version_id: &str,
+        direct_predecessors: &[String],
+    ) -> Result<InitiativePlanAncestors, ProjectStorageError> {
+        self.read_predecessors_version(initiative, Some(version_id), direct_predecessors)
+    }
+
+    fn read_predecessors_version(
+        &self,
+        initiative: &str,
+        version_id: Option<&str>,
+        direct_predecessors: &[String],
+    ) -> Result<InitiativePlanAncestors, ProjectStorageError> {
         self.with_read(|db| {
             let draft =
                 drafts::draft_row(db, initiative)?.ok_or_else(drafts::reject_missing_draft)?;
-            let version = drafts::read_version(db, initiative, None)?.ok_or_else(|| {
+            let version = drafts::read_version(db, initiative, version_id)?.ok_or_else(|| {
                 fail(reject(
-                    "The initiative draft has no candidate version",
+                    "The requested initiative candidate version is unavailable",
                     "initiative-version-missing",
-                    "initiativeId",
+                    "versionId",
                 ))
             })?;
             ancestors::resolve_ancestors(

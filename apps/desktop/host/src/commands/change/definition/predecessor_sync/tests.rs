@@ -1,5 +1,8 @@
 #![cfg(test)]
 use super::*;
+use crate::commands::definition_materials::temporary::MaterialContext;
+use crate::commands::definition_materials::{DirectSteps, validate_with_steps};
+use crate::commands::trial_archive::archive_and_read_back;
 use sdable_core::authority::{
     DefinitionContextDocument, DefinitionDocuments, DefinitionSpecDocument,
 };
@@ -409,6 +412,112 @@ fn parallel_requirement_writes_report_the_conflicting_branches() {
     let again_data = again_rejection.data.as_ref().unwrap();
     assert_eq!(again_data["reason"], data["reason"]);
     assert_eq!(again_data["conflicts"], data["conflicts"]);
+}
+
+fn review(title: &str, documents: DefinitionDocuments) -> DefinitionReviewBundle {
+    DefinitionReviewBundle {
+        version: 1,
+        locale: "en-US".to_owned(),
+        title: Some(title.to_owned()),
+        destination_ref: None,
+        description: format!("{title} intent"),
+        documents,
+        schema_binding: None,
+    }
+}
+
+#[test]
+#[ignore = "requires packaged OpenSpec runtime and explicit Node"]
+fn member_baseline_resolves_a_predecessor_requirement_for_the_submission() {
+    let fixture = Fixture::new();
+    let plan_a = fixture.plan(
+        "plan-a",
+        "Plan A",
+        documents(
+            &[(
+                "domain/cap",
+                added("Base promise", "keep the original promise"),
+            )],
+            vec![context_document("domain")],
+        ),
+    );
+    let initiative = fixture.draft("draft-member", &[member(&plan_a, &[])]);
+    let review_b = review(
+        "Plan B",
+        documents(
+            &[(
+                "domain/cap",
+                modified("Base promise", "keep the reviewed promise"),
+            )],
+            Vec::new(),
+        ),
+    );
+    let resources =
+        PathBuf::from(std::env::var("SDABLE_TEST_RESOURCES").expect("SDABLE_TEST_RESOURCES"));
+    let node = PathBuf::from(std::env::var("SDABLE_TEST_NODE").expect("SDABLE_TEST_NODE"));
+    let git = crate::git::test_session();
+    let submit = |predecessors: &[String]| {
+        let request = uuid::Uuid::new_v4().to_string();
+        let owner = format!("member-submission:{request}");
+        let context = MaterialContext {
+            on_started: None,
+            project_id: &fixture.project,
+            change_id: None,
+            database_path: &fixture.database,
+            owner: &owner,
+            request_id: &request,
+        };
+        super::super::definition_materials::temporary::with_material(
+            &git,
+            fixture.root(),
+            &context,
+            &fixture.base,
+            "refs/heads/main",
+            |_git, workspace, executor| {
+                compose_member_baseline(
+                    &BaselineInputs {
+                        git: &git,
+                        source: fixture.root(),
+                        database: &fixture.database,
+                        project: &fixture.project,
+                        resources: &resources,
+                        node: Some(&node),
+                    },
+                    &initiative,
+                    predecessors,
+                    workspace,
+                    executor,
+                )?;
+                validate_with_steps(
+                    executor,
+                    workspace,
+                    &resources,
+                    Some(&node),
+                    "member-submission",
+                    "Plan B",
+                    &review_b,
+                    &DirectSteps,
+                    None,
+                )?;
+                archive_and_read_back(
+                    executor,
+                    workspace,
+                    &resources,
+                    Some(&node),
+                    "member-submission",
+                    &["domain/cap".to_owned()],
+                    &[],
+                )?;
+                Ok(())
+            },
+        )
+    };
+    submit(std::slice::from_ref(&plan_a.0)).unwrap();
+    let error = submit(&[]).unwrap_err();
+    assert!(
+        format!("{error:?}").contains("target spec does not exist"),
+        "{error:?}"
+    );
 }
 
 #[test]

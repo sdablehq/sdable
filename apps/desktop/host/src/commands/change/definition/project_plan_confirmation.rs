@@ -50,8 +50,15 @@ pub(super) fn projection(
             .map_err(ErrorInput::source)
     })?;
     let basis = command.basis().map_err(ErrorInput::source)?;
+    let database = super::definition_instructions::project_database_path(state, project)?;
+    let initiative =
+        sdable_core::initiative_plan::InitiativePlanRepository::open(&database, project)
+            .map_err(ErrorInput::source)?
+            .membership_for_plan(&command.version.plan_id)
+            .map_err(ErrorInput::source)?;
     Ok(serde_json::json!({
         "planId": command.version.plan_id,
+        "initiative": initiative,
         "command": {
             "commandId":command.command_id, "eventId":command.version.version_id,
             "basis":basis, "changeId":command.change_id,
