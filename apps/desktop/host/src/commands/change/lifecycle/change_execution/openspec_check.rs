@@ -2,7 +2,7 @@ use super::*;
 use sdable_core::{
     action::startup::DRAFT_OPENSPEC_CHECK,
     checks::{CheckConclusion, CheckDetail, CheckFailure, CheckItem, CheckReason},
-    openspec::OpenSpecValidationResult,
+    openspec::{OpenSpecRuntimeError, OpenSpecValidationResult},
 };
 
 const TITLE: &str = "OpenSpec 启动检查";
@@ -45,6 +45,7 @@ pub(super) fn inspect(
     destination_ref: &str,
     commit: &str,
     command: &str,
+    initiative_member: bool,
 ) -> Result<CheckItem, startup_execution::StartupFailure> {
     if let Some(check) = plan_issue_check(change)? {
         return Ok(check);
@@ -102,13 +103,11 @@ pub(super) fn inspect(
                         node.as_deref(),
                         name,
                     )?;
-                    if validation.valid && crate::commands::trial_archive::has_material_delta(documents)
+                    if validation.valid
+                        && crate::commands::trial_archive::has_material_delta(documents)
                     {
-                        let capabilities = documents
-                            .specs
-                            .iter()
-                            .map(|spec| spec.capability.trim().to_owned())
-                            .collect::<Vec<_>>();
+                        let capabilities =
+                            crate::commands::trial_archive::spec_capabilities(documents);
                         crate::commands::trial_archive::archive_and_read_back(
                             executor,
                             material,
@@ -124,7 +123,42 @@ pub(super) fn inspect(
             )
         })
     })();
-    observation.map(conclusion).map_err(failed)
+    match observation {
+        Ok(validation) => Ok(conclusion(validation)),
+        Err(error) => {
+            if initiative_member && let Some(check) = archive_revision_block(&error) {
+                return Ok(check);
+            }
+            Err(failed(error))
+        }
+    }
+}
+
+fn archive_revision_block(error: &ErrorInput) -> Option<CheckItem> {
+    if error.has_handling_failure() {
+        return None;
+    }
+    let OpenSpecRuntimeError::CommandFailed { issues, .. } =
+        error.find_source::<OpenSpecRuntimeError>()?
+    else {
+        return None;
+    };
+    if issues.is_empty()
+        || issues
+            .iter()
+            .any(|issue| issue["code"] != "archive_spec_update_failed")
+    {
+        return None;
+    }
+    let mut reason = CheckReason::new("definitionNeedsRevision", "需要修订 Definition");
+    reason.details = vec![CheckDetail::Paths {
+        label: "OpenSpec".to_owned(),
+        paths: issues
+            .iter()
+            .filter_map(|issue| issue["message"].as_str().map(str::to_owned))
+            .collect(),
+    }];
+    Some(settled(CheckConclusion::Blocked { reason }))
 }
 
 fn validate(
@@ -156,6 +190,27 @@ fn conclusion(validation: OpenSpecValidationResult) -> CheckItem {
 
 fn settled(conclusion: CheckConclusion) -> CheckItem {
     crate::check_projection::settled(DRAFT_OPENSPEC_CHECK, TITLE, conclusion)
+}
+
+pub(super) fn initiative_basis_changed() -> CheckItem {
+    settled(CheckConclusion::Blocked {
+        reason: CheckReason::new("initiativeStartChanged", "专项成员的启动依据已变化"),
+    })
+}
+
+pub(super) fn is_initiative_basis_changed(check: &CheckItem) -> bool {
+    matches!(&check.state, sdable_core::checks::CheckState::Settled {
+        conclusion: CheckConclusion::Blocked { reason },
+    } if reason.code == "initiativeStartChanged")
+}
+
+pub(super) fn initiative_target_missing_predecessor() -> CheckItem {
+    settled(CheckConclusion::Blocked {
+        reason: CheckReason::new(
+            "definitionNeedsRevision",
+            "当前目标提交未包含直接前序的合入结果",
+        ),
+    })
 }
 
 pub(super) fn failed(error: ErrorInput) -> startup_execution::StartupFailure {

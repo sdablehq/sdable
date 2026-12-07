@@ -13,6 +13,43 @@ mod human_start;
 mod projection;
 mod read;
 
+fn initiative_start_block(operation: &OrchestrationOperation) -> Option<String> {
+    let checks = operation.result.as_ref()?.get("checks")?.as_array()?;
+    let check = checks.iter().find(|check| check["id"] == crate::action::startup::DRAFT_OPENSPEC_CHECK)?;
+    let conclusion = check.get("state")?.get("conclusion")?;
+    if conclusion["kind"] != "blocked" {
+        return None;
+    }
+    conclusion["reason"]["code"].as_str().map(str::to_owned)
+}
+
+pub(crate) fn withdraw_initiative_authorization(
+    db: &Connection,
+    project: &ProjectId,
+    initiative: &str,
+) -> Result<(), AuthorityError> {
+    OrchestrationRepository::mutate_state(db, project, Scope::Project, |db, state| {
+        let starts = db.prepare(
+            "SELECT s.id FROM orchestration_subscriptions s
+             JOIN orchestration_operations o ON o.id=s.id
+             WHERE s.project_id=?1 AND s.active=1
+               AND json_extract(o.record_json,'$.basis.initiative.initiativeId')=?2",
+        ).map_err(error)?
+            .query_map((project.as_str(), initiative), |row| row.get::<_, String>(0))
+            .map_err(error)?
+            .collect::<Result<std::collections::BTreeSet<_>, _>>()
+            .map_err(error)?;
+        for task in state.subscriptions.iter_mut().filter(|task| task.current() && starts.contains(task.id.as_str())) {
+            task.handed_over = true;
+            if task.active_operation_id.is_none() {
+                task.settle("initiativeAbandoned".to_owned(), false);
+            }
+        }
+        state.rebalance();
+        Ok(())
+    })
+}
+
 pub struct OrchestrationRepository<'a> {
     authority: &'a mut AuthorityRepository,
 }
@@ -180,7 +217,7 @@ impl OrchestrationRepository<'_> {
         command: &str,
         expected: &PreparedDraftCandidate,
         expected_authorization: Option<&Delegation>,
-        basis: serde_json::Value,
+        mut basis: serde_json::Value,
     ) -> Result<Option<AdmittedOperation>, AuthorityError> {
         self.mutate_orchestration(project, Scope::Project, |db, state| {
             state.rebalance();
@@ -210,13 +247,17 @@ impl OrchestrationRepository<'_> {
             if !crate::authority::first_start_qualified(&change) {
                 return Ok(None);
             }
+            if let Some(initiative) = &selected.candidate.initiative {
+                let fields = basis.as_object_mut().ok_or_else(|| error("Start basis must contain its exact commit and revision"))?;
+                fields.insert("initiative".to_owned(), serde_json::to_value(initiative).map_err(error)?);
+                fields.insert("preparedMarkerId".to_owned(), serde_json::Value::String(selected.candidate.marker.operation_id.clone()));
+                fields.insert("initiativeStartKey".to_owned(), serde_json::to_value(selected.candidate.initiative_start_key()?).map_err(error)?);
+            }
             let subscription = OrchestrationSubscription {
                 id: command.into(),
                 project_id: project.clone(),
                 change_id: selected.candidate.id.clone(),
-                source: OrchestrationSource::prepared_marker(
-                    selected.candidate.marker.operation_id,
-                ),
+                source: OrchestrationSource::prepared_marker(selected.candidate.source_key()?),
                 group: Group::Work,
                 waiting_reason: None,
                 acceptance_wait: None,
@@ -278,6 +319,11 @@ impl OrchestrationRepository<'_> {
                 operation.state = state;
                 operation.result = result;
                 let subscription_id = operation.subscription_id.clone();
+                let initiative_block = (state == OperationState::Failed
+                    && operation.basis.get("initiative").is_some()
+                    && operation.kind == OperationKind::Start)
+                    .then(|| initiative_start_block(&operation))
+                    .flatten();
                 let stored = current
                     .operations
                     .iter_mut()
@@ -291,7 +337,9 @@ impl OrchestrationRepository<'_> {
                         .find(|subscription| subscription.id == subscription_id)
                         .ok_or_else(|| error("Original subscription missing"))?;
                     subscription.active_operation_id = None;
-                    if state == OperationState::Failed {
+                    if let Some(reason) = initiative_block {
+                        subscription.settle(reason, false);
+                    } else if state == OperationState::Failed {
                         subscription.waiting_reason = Some("operationFailed".into());
                     }
                 }

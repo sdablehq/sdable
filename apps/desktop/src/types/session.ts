@@ -375,6 +375,8 @@ export interface InitiativeRecord {
   title: string;
   description: string;
   abandoned: boolean;
+  ready: boolean;
+  canSetPrepared: boolean;
   source: { initiativePlanId: string; versionId: string; fingerprint: string };
   members: InitiativeChangeMaterial[];
   versions: InitiativeVersionSummary[];

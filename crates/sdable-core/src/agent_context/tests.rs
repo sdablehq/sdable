@@ -48,6 +48,7 @@ pub(super) fn facts() -> SessionContextEnvelope {
         peer_sessions_omitted: 0,
         context_changes: vec![],
         context_changes_omitted: 0,
+        initiative_goal: None,
         change: Some(change),
         attempt: None,
         change_integrity: None,

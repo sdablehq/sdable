@@ -692,6 +692,7 @@ pub async fn abandon_initiative(
                     .map(|member| ChangeId::from(member.change_id.clone()))
                     .collect::<Vec<_>>();
                 state.publish_change_summaries(&project, &ids);
+                crate::commands::orchestration::wake_candidates(&state, &project);
                 Ok::<_, ErrorInput>(result)
             })
             .await?

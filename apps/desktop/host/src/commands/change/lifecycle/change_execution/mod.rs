@@ -108,6 +108,7 @@ fn prepare_running_basis(
     change: &ChangeRecord,
     execution_commit: &str,
     command_id: &str,
+    initiative: Option<&sdable_core::initiative_plan::InitiativeStartBasis>,
     record: &mut dyn FnMut(
         sdable_core::checks::CheckItem,
     ) -> Result<(), sdable_core::error::ScopedError>,
@@ -126,6 +127,25 @@ fn prepare_running_basis(
         .clone()
         .or(observation.branch)
         .unwrap_or_else(|| "HEAD".to_string());
+    if let Some(initiative) = initiative {
+        let target = state.git.execute_sync(|git| {
+            super::change_draft::resolve_change_ref(git, &source_path, Some(destination_ref.clone()))
+        })?.1;
+        if target != execution_commit {
+            return Ok(ControlFlow::Break(openspec_check::initiative_basis_changed()));
+        }
+        let includes_predecessors = state.git.execute_sync(|git| {
+            for (_, integrated) in &initiative.predecessors {
+                if !git.is_ancestor(&source_path, integrated, execution_commit).map_err(ErrorInput::source)? {
+                    return Ok(false);
+                }
+            }
+            Ok(true)
+        })?;
+        if !includes_predecessors {
+            return Ok(ControlFlow::Break(openspec_check::initiative_target_missing_predecessor()));
+        }
+    }
     state
         .git
         .execute_sync(|git| {
@@ -140,6 +160,7 @@ fn prepare_running_basis(
         &destination_ref,
         execution_commit,
         command_id,
+        initiative.is_some(),
     )?;
     let blocked = matches!(
         check.state,
@@ -312,6 +333,11 @@ pub(super) async fn approve_and_run_change_from(
     let state = app.state::<RegistryState>();
     let project_key = ProjectId::from(project_id.clone());
     let change_key = sdable_core::authority::ChangeId::from(change_id.clone());
+    let initiative = delegated.as_ref()
+        .and_then(|operation| operation.link().basis.get("initiative").cloned())
+        .map(serde_json::from_value::<sdable_core::initiative_plan::InitiativeStartBasis>)
+        .transpose()
+        .map_err(ErrorInput::source)?;
     if let Some(admitted) = delegated.as_ref() {
         let admitted = admitted.clone();
         let validate_app = app.clone();
@@ -319,6 +345,12 @@ pub(super) async fn approve_and_run_change_from(
         let validate_change = change_key.clone();
         let validate_command = command_id.clone();
         let validate_commit = expected_commit.clone();
+        let mut validate_basis = serde_json::json!({"revision":expected_revision,"commit":validate_commit});
+        if let Some(initiative) = &initiative {
+            validate_basis["initiative"] = serde_json::to_value(initiative).map_err(ErrorInput::source)?;
+            validate_basis["preparedMarkerId"] = admitted.link().basis["preparedMarkerId"].clone();
+            validate_basis["initiativeStartKey"] = admitted.link().basis["initiativeStartKey"].clone();
+        }
         control_plane::blocking::run("Delegated Start validation", move || {
             super::orchestration::validate_admitted(
                 &validate_app.state::<RegistryState>(),
@@ -326,7 +358,7 @@ pub(super) async fn approve_and_run_change_from(
                 &validate_project,
                 &validate_change,
                 &validate_command,
-                &serde_json::json!({"revision":expected_revision,"commit":validate_commit}),
+                &validate_basis,
                 sdable_core::orchestration::OperationKind::Start,
             )
         })
@@ -392,23 +424,32 @@ pub(super) async fn approve_and_run_change_from(
         let mut result = crate::response::unwind::future("approveAndRunChange",
             std::panic::AssertUnwindSafe(approve_and_run_change_impl(
                 execution_app.clone(), project_id, change_id.clone(), expected_revision,
-                expected_commit, output_locale, command_id, Arc::clone(&_execution_start), component_use.clone(), execution, &startup,
+                expected_commit, output_locale, command_id, initiative, Arc::clone(&_execution_start), component_use.clone(), execution, &startup,
             ))).await.and_then(|result| result.map_err(|error| error.0));
-        if let Err(error) = &mut result {
-            if !workspace_preexisted {
-                let cleanup_guard = Arc::clone(&_execution_start);
-                let cleanup_components = component_use.clone();
-                let cleanup = control_plane::blocking::run("Unbound Workspace cleanup", move || {
-                    let _execution_start = cleanup_guard;
-                    let _components = cleanup_components;
-                    crate::response::unwind::sync(
-                        "unboundWorkspaceCleanup", std::panic::AssertUnwindSafe(|| {
-                            cleanup_unbound_draft_workspace(&execution_app.state::<RegistryState>(), &project_key, &change_id, &workspace_id, &cleanup_commit, &cleanup_command)
-                        }),
-                    ).map_err(ErrorInput::from).and_then(|result| result)
-                }).await;
-                if let Err(handling) = cleanup {
-                    error.handling_failed(sdable_core::error::ErrorScope::named("errorHandlingFailed").capture(handling));
+        let superseded_initiative = matches!(&result, Ok(ControlFlow::Break(check))
+            if openspec_check::is_initiative_basis_changed(check));
+        if !workspace_preexisted && (result.is_err() || superseded_initiative) {
+            let cleanup_guard = Arc::clone(&_execution_start);
+            let cleanup_components = component_use.clone();
+            let cleanup = control_plane::blocking::run("Unbound Workspace cleanup", move || {
+                let _execution_start = cleanup_guard;
+                let _components = cleanup_components;
+                crate::response::unwind::sync(
+                    "unboundWorkspaceCleanup", std::panic::AssertUnwindSafe(|| {
+                        cleanup_unbound_draft_workspace(&execution_app.state::<RegistryState>(), &project_key, &change_id, &workspace_id, &cleanup_commit, &cleanup_command)
+                    }),
+                ).map_err(ErrorInput::from).and_then(|result| result)
+            }).await;
+            if let Err(handling) = cleanup {
+                let handling = sdable_core::error::ErrorScope::named("errorHandlingFailed").capture(handling);
+                if let Err(error) = &mut result {
+                    error.handling_failed(handling);
+                } else if let Ok(ControlFlow::Break(check)) = &result {
+                    let mut error = sdable_core::error::ErrorScope::named("approveAndRunChange")
+                        .capture(ErrorInput::message("Initiative start basis changed before commit"));
+                    error.context = serde_json::json!({"startupChecks":[check]});
+                    error.handling_failed(handling);
+                    result = Err(error);
                 }
             }
         }
@@ -483,6 +524,7 @@ pub(super) async fn approve_and_run_change_impl(
     expected_commit: String,
     output_locale: sdable_core::session_context::OutputLocale,
     command_id: String,
+    initiative: Option<sdable_core::initiative_plan::InitiativeStartBasis>,
     execution_start: Arc<super::command_support::ProjectExecutionStartGuard>,
     component_use: Option<Arc<crate::preview_bundle::ServiceUseGuard>>,
     execution: &mut control_plane::managed_execution::ManagedExecution<'_>,
@@ -533,6 +575,7 @@ pub(super) async fn approve_and_run_change_impl(
                     &current,
                     expected_commit.trim(),
                     &command_id,
+                    initiative.as_ref(),
                     record,
                 )? {
                     ControlFlow::Continue(prepared) => prepared,
@@ -559,6 +602,18 @@ pub(super) async fn approve_and_run_change_impl(
         );
                 }
                 plan_run_session(&app.state::<RegistryState>(), &mut context, "approveAndRun")?;
+                if initiative.is_some() {
+                    let state = app.state::<RegistryState>();
+                    let source = registered_project_source(&state, &project_key)?;
+                    let (_, actual) = state.git.execute_sync(|git| {
+                        super::change_draft::resolve_change_ref(
+                            git, &source, Some(prepared.destination_ref.clone()),
+                        )
+                    })?;
+                    if actual != prepared.destination_head {
+                        return Ok(ControlFlow::Break(openspec_check::initiative_basis_changed()));
+                    }
+                }
                 let attempt_id =
                     sdable_core::authority::AttemptId::from(format!("attempt:{command_id}"));
                 let running = {
@@ -576,6 +631,11 @@ pub(super) async fn approve_and_run_change_impl(
                                 &[start_command.clone()],
                                 &[],
                             )?;
+                            if let Some(expected) = &initiative
+                                && !transaction.matches_initiative_start(&change_key, expected)?
+                            {
+                                return Ok(None);
+                            }
                             let running = transaction.begin_running_with_basis(
                                 &project_key,
                                 &change_key,
@@ -589,8 +649,11 @@ pub(super) async fn approve_and_run_change_impl(
                                 prepared.effective_principle_keys.clone(),
                             )?;
                             transaction.commit()?;
-                            Ok(running)
+                            Ok(Some(running))
                         })?
+                };
+                let Some(running) = running else {
+                    return Ok(ControlFlow::Break(openspec_check::initiative_basis_changed()));
                 };
                 emit_change_projection_invalidation(&app.state::<RegistryState>(), &project_key);
                 app.state::<RegistryState>()

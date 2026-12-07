@@ -254,6 +254,14 @@ impl std::ops::DerefMut for AuthorityTransaction<'_> {
     }
 }
 impl AuthorityTransaction<'_> {
+    pub fn matches_initiative_start(
+        &self,
+        change: &ChangeId,
+        expected: &crate::initiative_plan::InitiativeStartBasis,
+    ) -> Result<bool, AuthorityError> {
+        Ok(crate::initiative_plan::active_start_basis(&self.tx, change).map_err(error)?.as_ref() == Some(expected))
+    }
+
     pub fn commit(self) -> Result<(), AuthorityError> {
         for (id, before) in &self.before.changes {
             let after = self.after.changes.get(id);

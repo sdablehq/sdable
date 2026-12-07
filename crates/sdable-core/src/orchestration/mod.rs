@@ -3,6 +3,7 @@ use crate::{ProjectId, authority::ChangeId};
 pub use observation::{acceptance_retry_required, observed_waiting_reason};
 use serde::{Deserialize, Serialize};
 mod repository;
+pub(crate) use repository::withdraw_initiative_authorization;
 pub use repository::{AdoptionCandidate, OrchestrationRepository, PreparedDraftCandidate};
 #[cfg(test)]
 mod adoption_tests;

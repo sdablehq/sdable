@@ -97,6 +97,7 @@ fn fixture(bound: bool) -> (AgentSession, SessionContextEnvelope) {
         peer_sessions_omitted: 0,
         context_changes: vec![],
         context_changes_omitted: 0,
+        initiative_goal: None,
         change: bound.then_some(change),
         attempt: bound.then_some(attempt),
         change_integrity: None,

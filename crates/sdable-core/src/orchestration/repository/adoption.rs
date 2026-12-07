@@ -39,6 +39,14 @@ impl OrchestrationRepository<'_> {
             {
                 return Ok(existing);
             }
+            let initiative_member = db.query_row(
+                "SELECT EXISTS(SELECT 1 FROM initiative_membership WHERE change_id=?1)",
+                [change.as_str()],
+                |row| row.get::<_, bool>(0),
+            ).map_err(error)?;
+            if initiative_member {
+                return Err(adoption_rejection("An active initiative member cannot be adopted separately"));
+            }
             if state.backpressure {
                 return Err(adoption_rejection("Orchestration backpressure is active"));
             }

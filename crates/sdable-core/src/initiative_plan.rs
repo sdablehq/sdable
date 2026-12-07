@@ -8,10 +8,13 @@ mod admission;
 mod ancestors;
 mod baseline;
 mod checks;
+mod construction_context;
 mod drafts;
 mod materials;
 mod members;
+pub(crate) mod readiness;
 mod repository;
+mod start;
 mod views;
 
 pub(crate) use accepted::membership_for_plan_in;
@@ -35,6 +38,7 @@ pub use checks::{
     CANVAS_CHECK_PREFIX, InitiativeCheckMemberResult, InitiativeCheckProgress,
     InitiativeCheckRecord, InitiativeCheckResult,
 };
+pub use construction_context::InitiativeConstructionContext;
 pub use drafts::{
     InitiativePlanCreate, InitiativePlanDraft, InitiativePlanDraftSummary, InitiativePlanUpdate,
     InitiativePlanVersion, InitiativePlanVersionSummary,
@@ -44,6 +48,8 @@ pub use members::{
     InitiativeMemberInput, InitiativeMemberRef, InitiativeMemberRequest, InitiativePlanMember,
 };
 pub use repository::InitiativePlanRepository;
+pub use start::InitiativeStartBasis;
+pub(crate) use start::{ReadyInitiative, active_start_basis};
 pub use views::{
     InitiativeChangeMaterial, InitiativeMaterial, InitiativePlanMemberMaterial,
     InitiativePlanProposalMaterial, InitiativePlanSessionMaterials, InitiativePlanVersionMaterial,

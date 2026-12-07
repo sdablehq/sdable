@@ -343,13 +343,13 @@ impl AgentContextAssembly {
         if !facts.available_services.is_empty() {
             initial.insert("services".into(), json!(facts.available_services));
         }
+        if let Some(goal) = &facts.initiative_goal {
+            initial.insert("initiative".into(), json!(goal));
+        }
         if !facts.context_changes.is_empty() || facts.context_changes_omitted > 0 {
             initial.insert(
                 "relatedChanges".into(),
-                json!({"items": facts.context_changes.iter().map(|change| json!({
-                    "changeId": change.change_id, "title": change.title, "stage": change.stage,
-                    "description": change.description, "requirements": change.requirements, "truncated": change.truncated,
-                })).collect::<Vec<_>>(), "omitted": facts.context_changes_omitted}),
+                json!({"items": facts.context_changes, "omitted": facts.context_changes_omitted}),
             );
         }
         if !facts.peer_sessions.is_empty() || facts.peer_sessions_omitted > 0 {

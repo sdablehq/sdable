@@ -66,6 +66,8 @@ const initiative: InitiativeRecord = {
   title: "执行中的专项",
   description: "已确认的专项目标",
   abandoned: false,
+  ready: false,
+  canSetPrepared: true,
   source: { initiativePlanId: "initiative:draft", versionId: "version:one", fingerprint: "initiative-plan:exact" },
   members: [{ changeId: "change:a", dependsOn: [], title: "成员变更", description: "已创建的变更", stage: "Draft" }],
   versions: [{ versionId: "initiative-version:one", sequence: 1, title: "执行中的专项", fingerprint: "fingerprint", memberCount: 1 }],

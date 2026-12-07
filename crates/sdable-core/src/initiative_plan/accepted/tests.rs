@@ -7,6 +7,9 @@ use crate::session::{
 };
 use std::path::{Path, PathBuf};
 
+#[path = "readiness_tests.rs"]
+mod readiness_tests;
+
 struct Fixture {
     _directory: tempfile::TempDir,
     database: PathBuf,

@@ -10,7 +10,8 @@ const member = (id: string, dependsOn: string[] = [], stage = "Draft"): Initiati
 });
 const baseline: InitiativeRecord = {
   initiativeId: "initiative:one", title: "专项 Alpha", description: "专项目标",
-  abandoned: false, source: { initiativePlanId: "initiative:one", versionId: "version:one", fingerprint: "fp" },
+  abandoned: false, ready: false, canSetPrepared: true,
+  source: { initiativePlanId: "initiative:one", versionId: "version:one", fingerprint: "fp" },
   members: [member("B"), member("D", ["B"]), member("E", [], "Running")],
   versions: [], currentVersion: null, mappings: [],
 };
@@ -26,6 +27,27 @@ const checkResult: InitiativeCheckResult = {
 };
 
 afterEach(clearMocks);
+
+test("整项准备操作使用 Core 回读值并可清除全部准备标记", async () => {
+  let stored = baseline;
+  const prepare = vi.fn((payload: unknown) => {
+    expect(payload).toMatchObject({ projectId: "p", initiativeId: baseline.initiativeId, commandId: expect.any(String) });
+    stored = { ...stored, ready: (payload as { marked: boolean }).marked };
+  });
+  mockIPC((command, payload) => {
+    if (command === "read_initiative_canvas") return stored;
+    if (command === "set_initiative_prepared") return prepare(payload);
+    if (command === "check_initiative_canvas") return null;
+    throw new Error(command);
+  });
+  await render(<InitiativeWorkspace projectId="p" initiativeId={baseline.initiativeId} locale="zh-CN" open onClose={() => {}} />);
+  await expect.element(page.getByRole("status").filter({ hasText: "专项未准备" })).toBeVisible();
+  await userEvent.click(page.getByRole("button", { name: "全部标为已准备" }));
+  await expect.element(page.getByRole("status").filter({ hasText: "专项已准备" })).toBeVisible();
+  await userEvent.click(page.getByRole("button", { name: "清除全部准备标记" }));
+  await expect.element(page.getByRole("status").filter({ hasText: "专项未准备" })).toBeVisible();
+  expect(prepare.mock.calls.map(([payload]) => (payload as { marked: boolean }).marked)).toEqual([true, false]);
+});
 
 async function replaceEdge() {
   await userEvent.click(page.getByRole("button", { name: "移出 B" }));

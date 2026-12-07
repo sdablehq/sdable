@@ -1,6 +1,7 @@
 use super::*;
 use sdable_core::{error::ErrorInput, session_context::TurnContextPolicy};
 
+mod related;
 mod scene;
 pub(super) mod specs;
 
@@ -282,45 +283,38 @@ fn collect_agent_runtime_context(
         Default::default()
     };
     let source_path = owner.source_path(&session.project_id)?;
-    let (context_change_set, related_materials) = if session.context_change_ids.is_empty() {
+    let runtime = if let Some(change_id) = &change_id {
+        if read.is_prompt() {
+            owners.change.authority.read_owned(&session.project_id, |authority| {
+                authority.require_registered_workspace_recovery(&session.project_id, change_id)
+            })?;
+        }
+        Some(match runtime {
+            Some(runtime) => runtime,
+            None => owner.change_runtime(&session.project_id, change_id)?,
+        })
+    } else {
+        None
+    };
+    let implementation_execution = runtime.as_ref()
+        .filter(|_| read.turn_policy().is_none_or(TurnContextPolicy::includes_execution))
+        .and_then(|runtime| implementation_for_session(session, runtime));
+    let construction_subject = implementation_execution.as_ref().and(change_id.as_ref());
+    let related::RelatedContext {
+        summary: context_change_set,
+        goal: initiative_goal,
+        materials: related_materials,
+        evidence: related_evidence,
+    } = if session.context_change_ids.is_empty() && construction_subject.is_none() {
         Default::default()
     } else {
-        owners
-        .change
-        .authority
-        .read_owned(&session.project_id, |authority| {
-            let changes = session
-                .context_change_ids
-                .iter()
-                .map(|id| authority.change_by_id(id))
-                .collect::<Result<Vec<_>, _>>()
-                .map_err(ErrorInput::from)?
-                .into_iter()
-                .flatten()
-                .filter(|change| change.project_id == session.project_id)
-                .collect::<Vec<_>>();
-            let summaries = sdable_core::session_context::context_change_summaries(
-                &session.context_change_ids, &changes,
-            );
-            let materials = if !read.is_prompt() {
-                changes.iter().map(|change| {
-                    let content = serde_json::to_string(&serde_json::json!({
-                        "title": change.title, "description": change.description, "stage": change.stage,
-                        "requirements": change.requirements.iter().map(|r| serde_json::json!({
-                            "key": r.id, "spec": r.spec, "content": r.content, "scenarios": r.scenarios,
-                        })).collect::<Vec<_>>(),
-                    })).map_err(ErrorInput::source)?;
-                    Ok(sdable_core::session_context::ContextDocument {
-                        kind: "relatedChange".into(), key: change.id.as_str().to_owned(), path: String::new(), content,
-                    })
-                }).collect::<Result<Vec<_>, ErrorInput>>()?
-            } else {
-                Vec::new()
-            };
-            Ok((summaries, materials))
+        owners.change.authority.read_owned(&session.project_id, |authority| {
+            authority.with_read_snapshot(|snapshot| {
+                related::read(snapshot, session, construction_subject, !read.is_prompt())
+            })
         })?
     };
-    let Some(change_id) = change_id.as_ref() else {
+    let (Some(change_id), Some(runtime)) = (change_id.as_ref(), runtime) else {
         let cwd = session_turn_directory(read.is_prompt(), session, || Ok(source_path.clone()))?;
         let mut semantic_documents = related_materials;
         let current_task = match session_space {
@@ -400,6 +394,7 @@ fn collect_agent_runtime_context(
             peer_sessions_omitted: peer_context.omitted_count,
             context_changes: context_change_set.changes,
             context_changes_omitted: context_change_set.omitted_count,
+            initiative_goal: None,
             change: None,
             attempt: None,
             change_integrity: None,
@@ -414,18 +409,6 @@ fn collect_agent_runtime_context(
             guide_impacts: Vec::new(),
         };
         return Ok((cwd, context));
-    };
-    if read.is_prompt() {
-        owners
-            .change
-            .authority
-            .read_owned(&session.project_id, |authority| {
-                authority.require_registered_workspace_recovery(&session.project_id, change_id)
-            })?;
-    }
-    let runtime = match runtime {
-        Some(runtime) => runtime,
-        None => owner.change_runtime(&session.project_id, change_id)?,
     };
     let change = &runtime.change;
     let attempt = runtime.attempt.clone();
@@ -594,10 +577,6 @@ fn collect_agent_runtime_context(
     let preview_context = (change.stage == sdable_core::authority::Stage::Running
         && read.turn_policy().is_none_or(TurnContextPolicy::includes_execution))
         .then(|| owner.preview_context(change));
-    let implementation_execution = turn_policy
-        .is_none_or(TurnContextPolicy::includes_execution)
-        .then(|| implementation_for_session(session, &runtime))
-        .flatten();
     let context = sdable_core::session_context::SessionContextEnvelope {
         schema_version: sdable_core::session_context::SESSION_CONTEXT_SCHEMA_VERSION,
         output_locale,
@@ -619,13 +598,14 @@ fn collect_agent_runtime_context(
         peer_sessions_omitted: peer_context.omitted_count,
         context_changes: context_change_set.changes,
         context_changes_omitted: context_change_set.omitted_count,
+        initiative_goal,
         change: Some(runtime.change),
         attempt,
         change_integrity: Some(runtime.integrity),
         change_state: Some(runtime.state),
         available_services,
         semantic_documents,
-        evidence: runtime.evidence,
+        evidence: runtime.evidence.into_iter().chain(related_evidence).collect(),
         evidence_bindings: runtime.evidence_bindings,
         candidates: runtime.candidates,
         guide_discovery,

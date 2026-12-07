@@ -40,6 +40,7 @@ export function InitiativeWorkspace({ projectId, initiativeId, locale, initial, 
   const [busy, setBusy] = useState(false);
   const [reviewSave, setReviewSave] = useState(false);
   const [saveId, setSaveId] = useState<string>();
+  const [prepareRequest, setPrepareRequest] = useState<{ marked: boolean; commandId: string }>();
   const [addId, setAddId] = useState("");
   const [showProgress, setShowProgress] = useState(false);
   const [operation, setOperation] = useState<CheckOperation>();
@@ -54,6 +55,23 @@ export function InitiativeWorkspace({ projectId, initiativeId, locale, initial, 
   const changes = record ? graphChanges(record.members, members) : [];
   const args = { projectId, initiativeId };
   const read = () => invoke<InitiativeRecord>("read_initiative_canvas", args, { reportFailure: false });
+  const setPrepared = async (marked: boolean) => {
+    const request = prepareRequest?.marked === marked
+      ? prepareRequest
+      : { marked, commandId: crypto.randomUUID() };
+    setPrepareRequest(request);
+    setBusy(true);
+    setError(null);
+    try {
+      await invoke("set_initiative_prepared", { ...args, ...request }, { reportFailure: false });
+      setRecord(await read());
+      setPrepareRequest(undefined);
+    } catch (reason) {
+      setError(reason);
+    } finally {
+      setBusy(false);
+    }
+  };
   const edit = (next: InitiativeChangeMaterial[]) => {
     setDraft(next);
     setSaveId(undefined);
@@ -110,7 +128,7 @@ export function InitiativeWorkspace({ projectId, initiativeId, locale, initial, 
         members: graphMembers(draft),
         basis: { title: record.title, description: record.description, members: graphMembers(record.members) },
       }, { reportFailure: false });
-      setRecord({ ...record, members: draft });
+      setRecord(await read());
       setDraft(undefined);
       setSaveId(undefined);
       setConflict(undefined);
@@ -191,6 +209,9 @@ export function InitiativeWorkspace({ projectId, initiativeId, locale, initial, 
         {!record && error ? <ActionButton purpose="assist" onClick={() => { setError(null); void read().then(setRecord, setError); }}>{t.changePageRetry}</ActionButton> : null}
         {record && <>
           <p className="initiative-workspace__description">{record.description}</p>
+          {!record.abandoned && <p role="status">{record.ready
+            ? (zh ? "专项已准备" : "Initiative ready")
+            : (zh ? "专项未准备" : "Initiative not ready")}</p>}
           <InitiativeGraph members={members} check={matched} stale={!matched && previouslyChecked} zh={zh} onOpen={onOpenChange ? id => { void Promise.resolve().then(() => onOpenChange(id)).catch(setError); } : undefined}
             onEdit={writable && !busy && !checkRunning ? edit : undefined} />
           {members.length === 0 && <p>{zh ? "此专项暂无成员。" : "This initiative has no members."}</p>}
@@ -199,6 +220,12 @@ export function InitiativeWorkspace({ projectId, initiativeId, locale, initial, 
           </details>}
           {writable && <>
             <div className="initiative-workspace__actions">
+              {record.canSetPrepared && <>
+                <ActionButton purpose="assist" disabled={busy || Boolean(draft)}
+                  onClick={() => void setPrepared(true)}>{zh ? "全部标为已准备" : "Mark all prepared"}</ActionButton>
+                <ActionButton purpose="assist" disabled={busy || Boolean(draft)}
+                  onClick={() => void setPrepared(false)}>{zh ? "清除全部准备标记" : "Clear all preparation marks"}</ActionButton>
+              </>}
               <form onSubmit={event => { event.preventDefault(); void add(); }}>
                 <input aria-label={zh ? "Change 编号" : "Change ID"} placeholder={zh ? "Change 编号" : "Change ID"}
                   value={addId} onChange={event => setAddId(event.target.value)} disabled={busy || checkRunning} />

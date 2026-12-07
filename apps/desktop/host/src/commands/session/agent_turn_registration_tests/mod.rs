@@ -380,6 +380,7 @@ fn session_context_has_workspace_without_dynamic_write_permission() {
         peer_sessions_omitted: 0,
         context_changes: vec![],
         context_changes_omitted: 0,
+        initiative_goal: None,
         change: None,
         attempt: None,
         change_integrity: None,

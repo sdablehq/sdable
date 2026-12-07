@@ -453,6 +453,9 @@ pub(super) fn observe_completed_accept(
     state: &RegistryState,
     progress: &sdable_core::acceptance::AcceptProgress,
 ) {
+    if progress.done {
+        wake_candidates(state, &progress.project_id);
+    }
     if let Some(marker) = MergedMarker::from_completed_accept(progress) {
         publish_card_marker(state, &progress.project_id, CardMarker::Merged(marker));
     }
@@ -487,6 +490,33 @@ pub async fn set_change_prepared(
             publish_card_marker(&state, &project, CardMarker::Prepared(marker.clone()));
             wake_candidates(&state, &project);
             Ok(marker)
+        })
+        .await
+    })
+}
+
+#[tauri::command(async, root = "crate")]
+pub async fn set_initiative_prepared(
+    app: tauri::AppHandle,
+    project_id: String,
+    initiative_id: String,
+    marked: bool,
+    command_id: String,
+) -> Result<(), crate::response::CommandError> {
+    crate::command_error_scope!("set_initiative_prepared", async {
+        crate::control_plane::blocking::run("set_initiative_prepared", move || {
+            let state = app.state::<RegistryState>();
+            let project = ProjectId::from(project_id);
+            ensure_registered_project(&state, &project)?;
+            let markers = state.change.authority.write_owned(&project, |repo| {
+                repo.set_initiative_prepared(&project, &initiative_id, marked, &command_id)
+                    .map_err(ErrorInput::from)
+            })?;
+            for marker in markers {
+                publish_card_marker(&state, &project, CardMarker::Prepared(marker.into()));
+            }
+            wake_candidates(&state, &project);
+            Ok(())
         })
         .await
     })

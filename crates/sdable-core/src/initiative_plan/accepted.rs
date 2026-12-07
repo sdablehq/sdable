@@ -467,6 +467,10 @@ impl InitiativePlanRepository {
                 [input.initiative_id],
             )
             .map_err(fail)?;
+            super::readiness::withdraw_automatic_markers(db, &self.project, input.initiative_id)
+                .map_err(fail)?;
+            crate::orchestration::withdraw_initiative_authorization(db, &self.project, input.initiative_id)
+                .map_err(fail)?;
             db.execute(
                 "DELETE FROM initiative_membership WHERE initiative_id=?1",
                 [input.initiative_id],

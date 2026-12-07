@@ -30,6 +30,46 @@ pub struct ContextChangeSummary {
     pub description: String,
     pub requirements: Vec<String>,
     pub truncated: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sources: Vec<ContextChangeSource>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub evidence: Vec<ContextEvidenceEntry>,
+    #[serde(default, skip_serializing_if = "is_zero_count")]
+    pub evidence_omitted: usize,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ContextChangeSource {
+    Manual,
+    Initiative,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ContextEvidenceEntry {
+    pub id: String,
+    pub summary: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ContextInitiativeGoal {
+    pub initiative_id: String,
+    pub title: String,
+    pub description: String,
+    pub truncated: bool,
+}
+
+impl ContextInitiativeGoal {
+    pub fn new(initiative_id: String, title: String, description: &str) -> Self {
+        let (description, truncated) = truncate_chars(description, CONTEXT_CHANGE_DESCRIPTION_CHARS);
+        Self { initiative_id, title, description, truncated }
+    }
+}
+
+fn is_zero_count(count: &usize) -> bool {
+    *count == 0
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -83,6 +123,9 @@ pub fn context_change_summaries(ids: &[ChangeId], available: &[ChangeRecord]) ->
                 truncated: description_truncated
                     || requirement_truncated
                     || omitted_requirements > 0,
+                sources: Vec::new(),
+                evidence: Vec::new(),
+                evidence_omitted: 0,
             })
         })
         .collect();
@@ -332,6 +375,8 @@ pub struct SessionContextEnvelope {
     pub context_changes: Vec<ContextChangeSummary>,
     #[serde(default)]
     pub context_changes_omitted: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub initiative_goal: Option<ContextInitiativeGoal>,
     pub change: Option<ChangeRecord>,
     pub attempt: Option<AttemptRecord>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

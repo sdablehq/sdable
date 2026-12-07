@@ -302,6 +302,7 @@ pub fn run() {
             commands::orchestration::list_orchestration_adoption_candidates,
             commands::orchestration::get_managed_card_markers,
             commands::orchestration::set_change_prepared,
+            commands::orchestration::set_initiative_prepared,
             commands::orchestration::control_orchestration,
             commands::work_round::playback::set_work_round_playback,
             commands::work_round::playback::get_work_round_play_route,

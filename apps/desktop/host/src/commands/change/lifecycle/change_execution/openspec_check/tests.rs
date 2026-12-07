@@ -34,6 +34,31 @@ fn documents() -> DefinitionDocuments {
 }
 
 #[test]
+fn initiative_archive_update_refusal_blocks_only_the_member() {
+    let archive_failure = |code| {
+        ErrorInput::source(OpenSpecRuntimeError::CommandFailed {
+            detail: "Archive rejected".into(),
+            issues: vec![
+                serde_json::json!({"code": code, "message": "Missing target Requirement"}),
+            ],
+        })
+    };
+    let refused = archive_failure("archive_spec_update_failed");
+    let check = archive_revision_block(&refused).unwrap();
+    assert!(
+        matches!(check.state, sdable_core::checks::CheckState::Settled {
+        conclusion: CheckConclusion::Blocked { reason },
+    } if reason.code == "definitionNeedsRevision")
+    );
+    assert!(archive_revision_block(&archive_failure("archive_unknown")).is_none());
+    let cleanup_failed = ErrorInput::combined(
+        "Trial archive cleanup failed",
+        vec![refused, ErrorInput::message("cleanup")],
+    );
+    assert!(archive_revision_block(&cleanup_failed).is_none());
+}
+
+#[test]
 fn a_draft_without_a_current_definition_is_refused_before_material_preparation() {
     let missing = plan_issue_check(&draft_with_definition(None, None))
         .unwrap()

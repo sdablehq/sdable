@@ -56,6 +56,8 @@ pub struct InitiativeMaterial {
     pub title: String,
     pub description: String,
     pub abandoned: bool,
+    pub ready: bool,
+    pub can_set_prepared: bool,
     pub source: InitiativeSource,
     pub members: Vec<InitiativeChangeMaterial>,
     pub versions: Vec<InitiativeVersionSummary>,
@@ -201,6 +203,7 @@ fn initiative_material(
     initiative_id: &str,
 ) -> Result<InitiativeMaterial, ProjectStorageError> {
     let initiative = super::accepted::read_initiative_in(db, initiative_id)?;
+    let readiness = super::readiness::members(db, initiative_id).map_err(fail)?;
     let members = initiative
         .members
         .iter()
@@ -211,6 +214,8 @@ fn initiative_material(
         title: initiative.title,
         description: initiative.description,
         abandoned: initiative.abandoned,
+        ready: super::readiness::ready(&readiness),
+        can_set_prepared: readiness.iter().any(|member| member.editable),
         source: initiative.source,
         members,
         versions: initiative.versions,
