@@ -9,6 +9,8 @@ use std::path::{Path, PathBuf};
 
 #[path = "readiness_tests.rs"]
 mod readiness_tests;
+#[path = "delete_tests.rs"]
+mod delete_tests;
 
 struct Fixture {
     _directory: tempfile::TempDir,

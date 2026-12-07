@@ -157,6 +157,118 @@ fn outdated_preview(state: &RegistryState, change: &ChangeRecord, path: &Path) -
     scope.run_directory
 }
 
+fn confirm_membership(
+    fixture: &Fixture,
+    target: &ChangeId,
+    successor: &ChangeId,
+) -> sdable_core::initiative_plan::Initiative {
+    use sdable_core::initiative_plan::{
+        InitiativeConfirmation, InitiativeConfirmationMember, InitiativeMemberInput,
+        InitiativeMemberRequest, InitiativePlanCreate, InitiativePlanRepository,
+        InitiativePlanTarget,
+    };
+    let repository =
+        InitiativePlanRepository::open(&fixture.database, &fixture.project.id).unwrap();
+    let member = |id: &ChangeId, depends_on| InitiativeMemberRequest {
+        member: InitiativeMemberInput::Change {
+            change_id: id.as_str().to_owned(),
+        },
+        depends_on,
+    };
+    let draft = repository
+        .create_draft(InitiativePlanCreate {
+            request_id: "delete-membership:draft",
+            title: "Delete membership probe",
+            description: "The remaining member depends directly on the deleted member",
+            target: &InitiativePlanTarget::Create,
+            destination_ref: "main",
+            base_commit: &fixture.commit,
+            members: &[
+                member(target, vec![]),
+                member(successor, vec![target.as_str().to_owned()]),
+            ],
+            source_session: None,
+        })
+        .unwrap();
+    let version = draft.current.as_ref().unwrap();
+    repository
+        .confirm_initiative(InitiativeConfirmation {
+            command_id: "delete-membership:confirm",
+            initiative_plan_id: &draft.initiative_id,
+            version_id: &version.version_id,
+            fingerprint: &version.fingerprint,
+            resolved: &[target, successor].map(|id| InitiativeConfirmationMember {
+                member_key: id.as_str().to_owned(),
+                change_id: id.as_str().to_owned(),
+            }),
+            skipped: &[],
+        })
+        .unwrap()
+}
+
+pub(super) fn membership(app: &tauri::AppHandle, root: &Path, _node: &Path) {
+    crate::control_plane::task_supervisor::install(app);
+    let state = app.state::<RegistryState>();
+    let fixture = Fixture::new(&state, root);
+    let project = &fixture.project.id;
+    let change = create_running(&state, &fixture, "Delete initiative member");
+    let peer = create_running(&state, &fixture, "Retain successor");
+    let initiative = confirm_membership(&fixture, &change.id, &peer.id);
+    let response = invoke(app, project, &change.id, change.revision);
+    assert_eq!(response.code, crate::i18n::CODE_OK, "{response:?}");
+    let key =
+        CleanupProgress::request_key(project, &change.id, change.revision, CleanupKind::Delete);
+    let (retired, progress) = change_and_progress(&state, project, &change.id, &key);
+    assert_eq!(retired.stage, Stage::Cancelled);
+    assert!(progress.result.is_some());
+    let initiatives =
+        sdable_core::initiative_plan::InitiativePlanRepository::open(&fixture.database, project)
+            .unwrap();
+    let after = initiatives
+        .read_initiative(&initiative.initiative_id)
+        .unwrap();
+    assert_eq!(after.members.len(), 1);
+    assert_eq!(after.members[0].change_id, peer.id.as_str());
+    assert!(after.members[0].depends_on.is_empty());
+    assert_eq!(after.versions, initiative.versions);
+    assert_eq!(after.current_version, initiative.current_version);
+    let membership = initiatives
+        .initiative_for_change(change.id.as_str())
+        .unwrap();
+    assert_eq!(membership, None);
+    print_record(
+        "delete_unlinked_initiative",
+        json!({"stage":retired.stage,"membership":membership,"members":after.members,
+            "retainedVersion":after.current_version}),
+    );
+
+    let independent = create_running(&state, &fixture, "Delete without initiative");
+    assert_eq!(
+        initiatives
+            .initiative_for_change(independent.id.as_str())
+            .unwrap(),
+        None
+    );
+    let response = invoke(app, project, &independent.id, independent.revision);
+    assert_eq!(response.code, crate::i18n::CODE_OK, "{response:?}");
+    let key = CleanupProgress::request_key(
+        project,
+        &independent.id,
+        independent.revision,
+        CleanupKind::Delete,
+    );
+    let (retired, progress) = change_and_progress(&state, project, &independent.id, &key);
+    assert_eq!(retired.stage, Stage::Cancelled);
+    assert!(progress.result.is_some());
+    assert_eq!(
+        initiatives
+            .read_initiative(&initiative.initiative_id)
+            .unwrap(),
+        after
+    );
+    print_record("delete_without_initiative", json!({"stage":retired.stage}));
+}
+
 pub(super) fn delete(app: &tauri::AppHandle, root: &Path, _node: &Path) {
     crate::control_plane::task_supervisor::install(app);
     let state = app.state::<RegistryState>();

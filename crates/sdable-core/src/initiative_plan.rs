@@ -17,7 +17,7 @@ mod repository;
 mod start;
 mod views;
 
-pub(crate) use accepted::membership_for_plan_in;
+pub(crate) use accepted::{membership_for_plan_in, unlink_cancelled_member};
 pub use accepted::{
     Initiative, InitiativeAbandonment, InitiativeAbandonmentResult, InitiativeCleanupItem,
     InitiativeConfirmation, InitiativeConfirmationMember, InitiativeEditBasis, InitiativeMember,

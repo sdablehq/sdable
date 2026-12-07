@@ -12,6 +12,19 @@ pub(super) struct InitiativeRow {
     pub(super) source: InitiativeSource,
 }
 
+pub(super) fn initiative_for_change(
+    db: &Connection,
+    change: &str,
+) -> Result<Option<String>, ProjectStorageError> {
+    db.query_row(
+        "SELECT initiative_id FROM initiative_membership WHERE change_id=?1",
+        [change],
+        |row| row.get(0),
+    )
+    .optional()
+    .map_err(fail)
+}
+
 pub(super) fn replace_members(
     db: &Connection,
     initiative: &str,

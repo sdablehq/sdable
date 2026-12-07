@@ -268,6 +268,7 @@ pub fn run_change_delete() {
         match phase.to_str() {
             Some("delete") => run_probe_at(&root, change_delete::delete),
             Some("reopen") => run_probe_at(&root, change_delete::reopen),
+            Some("membership") => run_probe_at(&root, change_delete::membership),
             _ => panic!("unknown Delete probe phase"),
         }
         return;

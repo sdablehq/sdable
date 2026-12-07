@@ -5,6 +5,21 @@ use rusqlite::OptionalExtension;
 mod graph;
 mod store;
 
+pub(crate) fn unlink_cancelled_member(
+    db: &Connection,
+    change: &str,
+) -> Result<(), ProjectStorageError> {
+    let Some(initiative) = store::initiative_for_change(db, change)? else {
+        return Ok(());
+    };
+    let mut members = store::read_members(db, &initiative)?;
+    members.retain(|member| member.change_id != change);
+    for member in &mut members {
+        member.depends_on.retain(|dependency| dependency != change);
+    }
+    store::replace_members(db, &initiative, &members)
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct InitiativeMember {
@@ -315,15 +330,7 @@ impl InitiativePlanRepository {
         &self,
         change: &str,
     ) -> Result<Option<String>, ProjectStorageError> {
-        self.with_read(|db| {
-            db.query_row(
-                "SELECT initiative_id FROM initiative_membership WHERE change_id=?1",
-                [change],
-                |row| row.get(0),
-            )
-            .optional()
-            .map_err(fail)
-        })
+        self.with_read(|db| store::initiative_for_change(db, change))
     }
 
     pub fn update_initiative(

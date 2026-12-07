@@ -265,9 +265,14 @@ impl AuthorityTransaction<'_> {
     pub fn commit(self) -> Result<(), AuthorityError> {
         for (id, before) in &self.before.changes {
             let after = self.after.changes.get(id);
-            if after.is_none_or(|after| {
+            let cancelled = after.is_some_and(|after| {
                 after.stage == Stage::Cancelled && before.stage != Stage::Cancelled
-            }) {
+            });
+            if cancelled {
+                crate::initiative_plan::unlink_cancelled_member(&self.tx, id.as_str())
+                    .map_err(error)?;
+            }
+            if cancelled || after.is_none() {
                 crate::work_storage::delete_change(&self.tx, &self.project, id).map_err(error)?;
             } else if let Some(after) = after
                 && before.stage == Stage::Draft
