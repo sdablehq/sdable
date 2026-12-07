@@ -221,6 +221,7 @@ pub fn run() {
             commands::initiative_plan::read_initiative_plan_draft,
             commands::initiative_plan::list_initiative_plan_drafts,
             commands::initiative_plan::read_initiative_plan_predecessors,
+            commands::initiative_plan::read_initiative_plan_baseline,
             commands::initiative_plan::abandon_initiative_plan_draft,
             commands::definition_material_read::read_definition_qualification,
             commands::session_message_queue::revise_session_message,

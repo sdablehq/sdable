@@ -24,7 +24,7 @@ impl InitiativePlanRepository {
         })
     }
 
-    fn with_read<T>(
+    pub(super) fn with_read<T>(
         &self,
         read: impl FnOnce(&Connection) -> Result<T, ProjectStorageError>,
     ) -> Result<T, ProjectStorageError> {

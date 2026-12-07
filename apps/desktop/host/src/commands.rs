@@ -159,6 +159,8 @@ pub(super) mod execution_and_acceptance;
 pub(super) mod implement_change_execution;
 #[path = "commands/change/definition/plan_generation/mod.rs"]
 pub(crate) mod plan_generation;
+#[path = "commands/change/definition/predecessor_sync/mod.rs"]
+pub(crate) mod predecessor_sync;
 #[path = "commands/change/definition/project_definition/mod.rs"]
 pub(crate) mod project_definition;
 #[path = "commands/change/definition/project_plan_confirmation.rs"]

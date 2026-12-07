@@ -212,6 +212,42 @@ pub async fn read_initiative_plan_predecessors(
 }
 
 #[tauri::command(async, root = "crate")]
+pub async fn read_initiative_plan_baseline(
+    state: State<'_, RegistryState>,
+    project_id: String,
+    initiative_id: String,
+    direct_predecessors: Vec<String>,
+) -> Result<serde_json::Value, crate::response::CommandError> {
+    let app = state.app_handle.clone();
+    crate::command_error_scope!("read_initiative_plan_baseline", async {
+        crate::control_plane::blocking::run("read_initiative_plan_baseline", move || {
+            let state = app.state::<RegistryState>();
+            let project = ProjectId::from(project_id);
+            ensure_registered_project(&state, &project)?;
+            let database = super::definition_instructions::project_database_path(&state, &project)?;
+            let source = super::workspace_resolution::registered_project_source(&state, &project)?;
+            let node = super::workspace_resolution::selected_node_command(&state)?;
+            let resources = state.resource_dir.clone();
+            state.git.execute_sync(|git| {
+                super::predecessor_sync::read_baseline(
+                    &super::predecessor_sync::BaselineInputs {
+                        git,
+                        source: &source,
+                        database: &database,
+                        project: &project,
+                        resources: &resources,
+                        node: node.as_deref(),
+                    },
+                    &initiative_id,
+                    &direct_predecessors,
+                )
+            })
+        })
+        .await
+    })
+}
+
+#[tauri::command(async, root = "crate")]
 pub async fn abandon_initiative_plan_draft(
     state: State<'_, RegistryState>,
     project_id: String,

@@ -4,15 +4,23 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
 mod ancestors;
+mod baseline;
 mod drafts;
+mod materials;
 mod members;
 mod repository;
 
 pub use ancestors::InitiativePlanAncestors;
+pub use baseline::{
+    BaselineGraph, BaselineSnapshot, BaselineSpec, InitiativeBaselineConflict,
+    InitiativeBaselineContext, InitiativeBaselineMember, InitiativeBaselineSpec,
+    InitiativePlanBaseline, baseline_fingerprint, merge_snapshots,
+};
 pub use drafts::{
     InitiativePlanCreate, InitiativePlanDraft, InitiativePlanDraftSummary, InitiativePlanUpdate,
     InitiativePlanVersion, InitiativePlanVersionSummary,
 };
+pub use materials::InitiativeMemberMaterial;
 pub use members::{
     InitiativeMemberInput, InitiativeMemberRef, InitiativeMemberRequest, InitiativePlanMember,
 };

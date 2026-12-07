@@ -1,0 +1,8 @@
+schema:
+  source: package
+  version: 1
+  digest: sha256:e44d8e9f029ca823724dfa943f8e708f48ac14bf9bb330d64f3c41529bcbca9d
+model:
+  name: sdable-governance-model
+  version: 1
+  digest: sha256:7480653127325740d5d5a91b7615a0724b7090fb9327734c121dae1f6140df66
