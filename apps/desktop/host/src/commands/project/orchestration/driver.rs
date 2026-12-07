@@ -25,7 +25,11 @@ fn command_failure(error: crate::response::CommandError) -> ErrorInput {
     }
 }
 
-pub(super) async fn drive(app: tauri::AppHandle, project: ProjectId) -> Result<(), ErrorInput> {
+pub(super) async fn drive(
+    app: tauri::AppHandle,
+    project: ProjectId,
+    activation: u64,
+) -> Result<(), ErrorInput> {
     let mut queue_changed = false;
     loop {
         let state = app.state::<RegistryState>();
@@ -44,7 +48,9 @@ pub(super) async fn drive(app: tauri::AppHandle, project: ProjectId) -> Result<(
                 .orchestration_drivers
                 .lock()
                 .map_err(|_| "Orchestration driver lock poisoned")?;
-            let slot = slots.entry(project.clone()).or_default();
+            let Some(slot) = activation_slot(&mut slots, &project, activation) else {
+                return Ok(());
+            };
             (
                 std::mem::take(&mut slot.dirty) || queue_changed,
                 std::mem::take(&mut slot.candidates_dirty),
@@ -78,7 +84,9 @@ pub(super) async fn drive(app: tauri::AppHandle, project: ProjectId) -> Result<(
                     .orchestration_drivers
                     .lock()
                     .map_err(|_| "Orchestration driver lock poisoned")?;
-                let slot = slots.entry(project.clone()).or_default();
+                let Some(slot) = activation_slot(&mut slots, &project, activation) else {
+                    return Ok(());
+                };
                 slot.observed.retain(|task_id, _| {
                     snapshot
                         .subscriptions
@@ -92,24 +100,17 @@ pub(super) async fn drive(app: tauri::AppHandle, project: ProjectId) -> Result<(
             }
             snapshot
         };
-        {
+        let automatic_allowed = {
             let mut slots = state
                 .orchestration_drivers
                 .lock()
                 .map_err(|_| "Orchestration driver lock poisoned")?;
-            observation::invalidate_changed_observations(
-                &s,
-                &changed,
-                &mut slots.entry(project.clone()).or_default().observed,
-            );
-        }
-        let automatic_allowed = !s.configuration.paused
-            && !state
-                .orchestration_drivers
-                .lock()
-                .map_err(|_| "Orchestration driver lock poisoned")?
-                .get(&project)
-                .is_some_and(|slot| slot.failure.is_some());
+            let Some(slot) = activation_slot(&mut slots, &project, activation) else {
+                return Ok(());
+            };
+            observation::invalidate_changed_observations(&s, &changed, &mut slot.observed);
+            !slot.paused
+        };
         let admission_allowed =
             automatic_allowed && s.configuration.valid_authorization().is_some();
         let mut progressed = false;
@@ -246,6 +247,7 @@ pub(super) async fn drive(app: tauri::AppHandle, project: ProjectId) -> Result<(
                             reconcile_preparation(
                                 state,
                                 &write_project,
+                                activation,
                                 &write_task,
                                 &write_link,
                                 accepted,
@@ -356,11 +358,13 @@ pub(super) async fn drive(app: tauri::AppHandle, project: ProjectId) -> Result<(
                             start_worker(
                                 &app,
                                 &project,
+                                activation,
                                 WorkerKey::Start(worker_id.clone()),
                                 async move {
                                     approve_prepared_draft(
                                         worker_app,
                                         worker_project,
+                                        activation,
                                         worker_id,
                                         restored,
                                     )
@@ -438,7 +442,10 @@ pub(super) async fn drive(app: tauri::AppHandle, project: ProjectId) -> Result<(
                 .orchestration_drivers
                 .lock()
                 .map_err(|_| "Orchestration driver lock poisoned")?;
-            slots.entry(project.clone()).or_default().ready = ready.clone();
+            let Some(slot) = activation_slot(&mut slots, &project, activation) else {
+                return Ok(());
+            };
+            slot.ready = ready.clone();
         }
         if admission_allowed
             && relevant
@@ -467,7 +474,9 @@ pub(super) async fn drive(app: tauri::AppHandle, project: ProjectId) -> Result<(
                     .orchestration_drivers
                     .lock()
                     .map_err(|_| "Orchestration driver lock poisoned")?;
-                let slot = slots.entry(project.clone()).or_default();
+                let Some(slot) = activation_slot(&mut slots, &project, activation) else {
+                    return Ok(());
+                };
                 observation::next_ready_observation(&s, &ready, &mut slot.observed, &shared)?
             };
             if let Some(task) = task {
@@ -476,9 +485,15 @@ pub(super) async fn drive(app: tauri::AppHandle, project: ProjectId) -> Result<(
                 let worker_project = project.clone();
                 let worker_task = task.clone();
                 let worker_operations = s.operations.clone();
-                start_worker(&app, &project, key, async move {
-                    dispatch_accept(worker_app, worker_project, worker_task, worker_operations)
-                        .await
+                start_worker(&app, &project, activation, key, async move {
+                    dispatch_accept(
+                        worker_app,
+                        worker_project,
+                        activation,
+                        worker_task,
+                        worker_operations,
+                    )
+                    .await
                 })?;
                 progressed = true;
             }
@@ -497,17 +512,19 @@ pub(super) async fn drive(app: tauri::AppHandle, project: ProjectId) -> Result<(
                     let worker_project = project.clone();
                     let id = command(&state);
                     let key = WorkerKey::Start(id.clone());
-                    start_worker(&app, &project, key, async move {
+                    start_worker(&app, &project, activation, key, async move {
                         let admitted = admission::admit_prepared_draft(
                             &worker_app,
                             worker_project.clone(),
+                            activation,
                             id.clone(),
                             prepared,
                         )
                         .await?;
                         if let Some(op) = admitted {
                             publish(&worker_app.state::<RegistryState>(), &worker_project);
-                            approve_prepared_draft(worker_app, worker_project, id, op).await?;
+                            approve_prepared_draft(worker_app, worker_project, activation, id, op)
+                                .await?;
                         }
                         Ok(())
                     })?;
@@ -520,6 +537,7 @@ pub(super) async fn drive(app: tauri::AppHandle, project: ProjectId) -> Result<(
             .lock()
             .map_err(|_| "Orchestration driver lock poisoned")?
             .get(&project)
+            .filter(|slot| slot.activation == activation)
             .is_some_and(|s| s.dirty || s.candidates_dirty || !s.changed.is_empty());
         queue_changed = progressed;
         if !dirty && !progressed {
@@ -531,6 +549,7 @@ pub(super) async fn drive(app: tauri::AppHandle, project: ProjectId) -> Result<(
                 .lock()
                 .map_err(|_| "Orchestration driver lock poisoned")?
                 .get(&project)
+                .filter(|slot| slot.activation == activation)
                 .map(|slot| std::sync::Arc::clone(&slot.wake));
             if let Some(wake) = wake {
                 wake.notified().await;
@@ -545,6 +564,7 @@ pub(super) async fn drive(app: tauri::AppHandle, project: ProjectId) -> Result<(
 async fn approve_prepared_draft(
     app: tauri::AppHandle,
     project: ProjectId,
+    activation: u64,
     id: String,
     op: AdmittedOperation,
 ) -> Result<(), ErrorInput> {
@@ -564,19 +584,28 @@ async fn approve_prepared_draft(
     );
     let mut last_unready: Option<super::startup_execution::ComponentsUnready> = None;
     loop {
-        let (stage, unsettled, project_playing) =
-            state.change.authority.read_owned(&project, |repository| {
-                let current = repository.change(&project, op.change())?;
-                let snapshot = repository
-                    .orchestration_read()
-                    .orchestration_snapshot(&project)?;
-                let unsettled = snapshot
-                    .operations
-                    .iter()
-                    .find(|operation| operation.id == id)
-                    .is_some_and(|operation| operation.state.unsettled());
-                Ok((current.stage, unsettled, !snapshot.configuration.paused))
-            })?;
+        let project_playing = {
+            let mut slots = state
+                .orchestration_drivers
+                .lock()
+                .map_err(|_| "Orchestration driver lock poisoned")?;
+            let Some(slot) = activation_slot(&mut slots, &project, activation) else {
+                return Ok(());
+            };
+            !slot.paused
+        };
+        let (stage, unsettled) = state.change.authority.read_owned(&project, |repository| {
+            let current = repository.change(&project, op.change())?;
+            let snapshot = repository
+                .orchestration_read()
+                .orchestration_snapshot(&project)?;
+            let unsettled = snapshot
+                .operations
+                .iter()
+                .find(|operation| operation.id == id)
+                .is_some_and(|operation| operation.state.unsettled());
+            Ok((current.stage, unsettled))
+        })?;
         if !unsettled {
             crate::commands::work_round::executor_wait::forget_orchestration_wait(
                 &state,

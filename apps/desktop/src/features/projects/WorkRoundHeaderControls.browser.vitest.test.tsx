@@ -180,7 +180,7 @@ test("托管暂停、阻塞或接管均不阻止 Header 提交 Change play，状
   let historyReads = 0;
   const calls: { projectId: string; changeId: string; playing: boolean; commandId: string }[] = [];
   mockIPC((command, args) => {
-    if (command === "get_orchestration") return { snapshot: { configuration: { projectId, paused: true, pauseReason: "humanPaused", revision: 1, workLimit: 2, blockedLimit: 2, authorization: null }, tasks: [{ id: "task", changeId: "change", group: "blocked", waitingReason: "humanDecision", operation: null, lastOperation: null, handedOver: true, acceptanceWait: null, humanStart: null }], requests: [], markers: [], backpressure: false, humanStartCount: 0 }, failure: null, merged: [] };
+    if (command === "get_orchestration") return { snapshot: { configuration: { projectId, revision: 1, workLimit: 2, blockedLimit: 2, authorization: null }, tasks: [{ id: "task", changeId: "change", group: "blocked", waitingReason: "humanDecision", operation: null, lastOperation: null, handedOver: true, acceptanceWait: null, humanStart: null }], requests: [], markers: [], backpressure: false, humanStartCount: 0 }, paused: true, failure: null, merged: [] };
     if (command === "get_work_round_control") { reads++; return projection(playing, playing ? null : "humanPaused"); }
     if (command === "get_work_round_projection") { historyReads++; return { round: null, history: [] }; }
     if (command === "set_work_round_playback") {

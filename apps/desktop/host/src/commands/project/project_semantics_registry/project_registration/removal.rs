@@ -20,9 +20,6 @@ pub(crate) async fn resume_under_fence(
     project: Option<&Project>,
     receipt: &RemovalReceipt,
 ) -> Result<(), AppError> {
-    if read_original(&state.project_removals, receipt)?.phase == RemovalPhase::Completed {
-        return Ok(());
-    }
     state
         .execution_registry
         .lock()
@@ -225,7 +222,11 @@ async fn advance_existing<
 ) -> Result<(), AppError> {
     let mut receipt = read_original(removals, original)?;
     if receipt.phase == RemovalPhase::Completed {
-        return Ok(());
+        // The original request already committed the terminal receipt. A retry
+        // owns only the remaining closeout: release the handed-off lease and
+        // clear the removing marker. Data deletion and unregistration stay
+        // once-only.
+        return finish();
     }
     let id = receipt.project_id.clone();
     let registered = registry_owner

@@ -355,7 +355,6 @@ fn grouping_follows_persisted_round_control_across_gaps_and_reopen() {
         assert_eq!(snapshot.blocked_count(), 0);
         assert_eq!(snapshot.subscriptions.len(), 1);
         assert_eq!(snapshot.subscriptions[0].waiting_reason, None);
-        assert!(!snapshot.configuration.paused);
         assert!(!snapshot.subscriptions[0].handed_over);
     }
     repository

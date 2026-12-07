@@ -90,9 +90,10 @@ mockIPC(async (command, args) => {
   if (command === "get_managed_card_markers") return { prepared: [], merged: [] };
   if (command === "get_orchestration") return {
     snapshot: {
-      configuration: { projectId, revision: 0, paused: true, pauseReason: "initial", workLimit: 2, blockedLimit: 2, authorization: null },
+      configuration: { projectId, revision: 0, workLimit: 2, blockedLimit: 2, authorization: null },
       tasks: [], humanStartCount: 0, backpressure: false,
     },
+    paused: true,
     failure: null,
   };
   if (command === "get_change_query_matches") {

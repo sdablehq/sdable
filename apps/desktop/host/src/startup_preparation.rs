@@ -516,8 +516,10 @@ pub(crate) fn retry_project_preparation(
             .projects()
             .iter()
             .find(|project| project.id == project_id)
-            .cloned()
-            .ok_or("Project is not registered")?;
+            .cloned();
+        let Some(project) = project else {
+            return StartupPreparation::retry_unregistered_removal(app.clone(), &project_id);
+        };
         let owner = app.state::<StartupPreparation>();
         if let Some(close) = owner.project_close_view(&state.execution_registry, &project_id)?
             && close.state == project_closing::CloseState::Failed

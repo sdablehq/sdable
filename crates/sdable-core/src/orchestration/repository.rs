@@ -100,26 +100,11 @@ impl OrchestrationRepository<'_> {
             )
             .map_err(error)?;
             s.configuration.authorization = Some(authorization);
-            s.configuration.paused = false;
-            s.configuration.pause_reason.clear();
-            Ok(())
-        })
-    }
-    pub fn pause_orchestration(
-        &mut self,
-        project: &ProjectId,
-        reason: &str,
-    ) -> Result<(), AuthorityError> {
-        self.mutate_orchestration(project, Scope::Configuration, |_, s| {
-            s.configuration.paused = true;
-            s.configuration.pause_reason = reason.into();
             Ok(())
         })
     }
     pub fn prepare_after_restart(&mut self, project: &ProjectId) -> Result<(), AuthorityError> {
         self.mutate_orchestration(project, Scope::Project, |_, snapshot| {
-            snapshot.configuration.paused = true;
-            snapshot.configuration.pause_reason = "restart".into();
             for subscription in &mut snapshot.subscriptions {
                 if let Some(id) = &subscription.active_operation_id
                     && snapshot.operations.iter().any(|operation| {
@@ -377,9 +362,6 @@ impl OrchestrationRepository<'_> {
         basis: serde_json::Value,
     ) -> Result<Option<AdmittedOperation>, AuthorityError> {
         self.mutate_orchestration(project, Scope::Subscription(subscription_id), |_, s| {
-            if s.configuration.paused {
-                return Ok(None);
-            }
             let Some(authorization) = s.configuration.valid_authorization().cloned() else {
                 return Ok(None);
             };

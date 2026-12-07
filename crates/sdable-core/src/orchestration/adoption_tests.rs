@@ -151,7 +151,7 @@ fn draft_done_and_cancelled_targets_are_not_adoptable() {
 }
 
 #[test]
-fn manual_adoption_while_paused_does_not_grant_or_start_automatic_execution() {
+fn manual_adoption_without_delegation_does_not_grant_or_start_automatic_execution() {
     let (_dir, mut repo, project) = repository();
     let change = draft(&mut repo, &project, "paused-ready");
     set_stage(&repo, &project, &change.id, Stage::Ready);
@@ -167,7 +167,6 @@ fn manual_adoption_while_paused_does_not_grant_or_start_automatic_execution() {
             .unwrap()
     };
     let snapshot = read(&repo);
-    assert!(snapshot.configuration.paused);
     assert!(snapshot.configuration.authorization.is_none());
     assert_eq!(snapshot.work_count(), 1);
     assert_eq!(snapshot.subscriptions, [subscription.clone()]);

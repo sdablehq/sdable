@@ -27,7 +27,7 @@ type Fixture = Omit<Projection, "snapshot"> & {
   snapshot: Projection["snapshot"] & { markers: { changeId: string; marked: boolean; revision: number }[] };
   merged: { changeId: string; commandId: string }[];
 };
-function projection(projectId: string): Fixture {return {snapshot:{configuration:{projectId,revision:0,paused:true,pauseReason:"initial",workLimit:2,blockedLimit:2,authorization:null},tasks:[],requests:[],markers:[],backpressure:false,humanStartCount:0},failure:null,merged:[]};}
+function projection(projectId: string): Fixture {return {snapshot:{configuration:{projectId,revision:0,workLimit:2,blockedLimit:2,authorization:null},tasks:[],requests:[],markers:[],backpressure:false,humanStartCount:0},paused:true,failure:null,merged:[]};}
 function checkbox(index=0){return container!.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')[index]!;}
 test("双入口保持权威旧值，忙碌时只保存一次，成功后同步，失败后仍可重试", async()=>{
  const projectId=crypto.randomUUID();const change={id:"change",projectId,revision:1,stage:"Draft" as const};const value=projection(projectId);let save:((v:unknown)=>void)|undefined;let reject=false;let calls=0;
@@ -183,7 +183,7 @@ test("Draft 卡片勾选框与按钮紧凑同行，中英文大字号与失败�
 function resolvedColor(value:string){const probe=document.createElement("span");probe.style.color=value;document.body.append(probe);const color=getComputedStyle(probe).color;probe.remove();return color;}
 test("页面读取不启动托管，play 直接提交且不显示确认面，pause 回读实际状态",async()=>{
  const projectId=crypto.randomUUID();const value=projection(projectId);const operations:string[]=[];
- mockIPC((command,args)=>{if(command==="get_orchestration")return structuredClone(value);if(command==="get_projection_invalidation_revision")return 0;if(command==="control_orchestration"){const operation=(args as {operation:string}).operation;operations.push(operation);value.snapshot.configuration.paused=operation!=="play";return null;}return 1;});
+ mockIPC((command,args)=>{if(command==="get_orchestration")return structuredClone(value);if(command==="get_projection_invalidation_revision")return 0;if(command==="control_orchestration"){const operation=(args as {operation:string}).operation;operations.push(operation);value.paused=operation!=="play";return null;}return 1;});
  await mount(<OrchestrationControls projectId={projectId} onOpenChange={()=>{}}/>);
  await expect.poll(()=>container!.querySelector<HTMLButtonElement>('button[aria-label="开启或恢复本项目托管"]')!.disabled).toBe(false);expect(operations).toEqual([]);
  expect(container!.querySelector(".orchestration-control__waves")).toBeNull();
@@ -199,7 +199,7 @@ test("页面读取不启动托管，play 直接提交且不显示确认面，pau
 });
 test("托管卡片按运行状态着色，暂停为中性灰，浅色和深色下图标、文字与焦点可读", async () => {
  const projectId=crypto.randomUUID();const value=projection(projectId);
- mockIPC((command,args)=>{if(command==="get_orchestration")return structuredClone(value);if(command==="get_projection_invalidation_revision")return 0;if(command==="control_orchestration"){value.snapshot.configuration.paused=(args as {operation:string}).operation!=="play";return null;}return 1;});
+ mockIPC((command,args)=>{if(command==="get_orchestration")return structuredClone(value);if(command==="get_projection_invalidation_revision")return 0;if(command==="control_orchestration"){value.paused=(args as {operation:string}).operation!=="play";return null;}return 1;});
  await mount(<OrchestrationControls projectId={projectId} onOpenChange={()=>{}}/>);
  const control=()=>container!.querySelector<HTMLElement>(".orchestration-control")!;
  const icon=()=>control().querySelector<SVGElement>(".orchestration-control__header > svg")!;
@@ -467,7 +467,7 @@ test("标题失败保留任务，刷新回读真实标题及原验收处理入�
   modes.push(summaryOnly);
   if(!summaryOnly)return structuredClone(value);
   const {configuration,tasks,backpressure,humanStartCount}=value.snapshot;
-  return {snapshot:{configuration,tasks:tasks.map(({changeId,group,handedOver})=>({changeId,group,handedOver})),backpressure,humanStartCount},failure:value.failure};
+  return {snapshot:{configuration,tasks:tasks.map(({changeId,group,handedOver})=>({changeId,group,handedOver})),backpressure,humanStartCount},paused:value.paused,failure:value.failure};
  });
  await mount(<OrchestrationControls projectId={projectId} onOpenChange={id=>{opened.push(id);}}/>);await expect.poll(()=>container!.textContent).toContain("阻塞 1/2");
  expect(modes).toEqual([true]);
@@ -522,7 +522,7 @@ test("减少动态效果时可查看任务并通过 Escape 返回焦点",async()
  const reducedMotion=matchMedia("(prefers-reduced-motion: reduce)").matches;
  try {
  const projectId=crypto.randomUUID(),value=projection(projectId);
- value.snapshot.configuration.paused=false;
+ value.paused=false;
  value.snapshot.tasks=Array.from({length:18},(_,i)=>({id:`task-${i}`,changeId:`change-${i}`,group:"work" as const,waitingReason:null,operation:null,lastOperation:null,handedOver:false,settledReason:null,acceptanceWait:null,humanStart:null}));
  value.snapshot.tasks[0]!.waitingReason="humanDecision";
  value.titles=Object.fromEntries(value.snapshot.tasks.map(task=>[task.changeId,{title:"很长的真实任务标题".repeat(8),error:null,stage:"Running",canRetryAcceptance:false,humanStartPaused:false}]));
@@ -546,7 +546,7 @@ test("减少动态效果时可查看任务并通过 Escape 返回焦点",async()
  expect(document.querySelector(".orchestration-task__status")!.textContent).toBe("等待人工决定");
  document.documentElement.setAttribute("data-theme","dark");document.documentElement.style.setProperty("--appearance-ui-size","20px");
  expect(document.querySelectorAll('.orchestration-task').length).toBe(18);
- value.failure="真实托管驱动失败";await emit("sdable-orchestration-updated", projectId);await expect.poll(()=>container!.querySelector('.orchestration-control')!.getAttribute('data-running')).toBe("false");expect(container!.querySelector(".orchestration-control__waves")).toBeNull();
+ value.paused=true;value.failure="真实托管驱动失败";await emit("sdable-orchestration-updated", projectId);await expect.poll(()=>container!.querySelector('.orchestration-control')!.getAttribute('data-running')).toBe("false");expect(container!.querySelector(".orchestration-control__waves")).toBeNull();
  await userEvent.keyboard("{Escape}");await expect.poll(()=>document.querySelector('dialog')).toBeNull();expect(document.activeElement?.getAttribute('aria-label')).toBe("编辑托管模式");
  } finally {
    await cdp().send("Emulation.setEmulatedMedia",{features:[{name:"prefers-reduced-motion",value:reducedMotion?"reduce":"no-preference"}]});

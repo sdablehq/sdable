@@ -28,6 +28,63 @@ fn blocked(repo: &mut AuthorityRepository, p: &ProjectId) -> ChangeId {
         .unwrap();
     c.id
 }
+fn stored_configuration(repo: &AuthorityRepository, project: &ProjectId) -> serde_json::Value {
+    let raw: String = repo
+        .db
+        .query_row(
+            "SELECT record_json FROM orchestration_projects WHERE project_id=?1",
+            [project.as_str()],
+            |row| row.get(0),
+        )
+        .unwrap();
+    serde_json::from_str(&raw).unwrap()
+}
+
+fn assert_no_instance_pause(record: &serde_json::Value) {
+    assert!(record.get("paused").is_none());
+    assert!(record.get("pauseReason").is_none());
+}
+
+#[test]
+fn persisted_configuration_never_contains_instance_pause_fields() {
+    let (directory, mut repo, project) = repository();
+    let change = blocked(&mut repo, &project);
+    assert_no_instance_pause(&stored_configuration(&repo, &project));
+
+    let operation = repo
+        .orchestration()
+        .begin_human_start(&project, &change, "human-play", 1, "explicit play")
+        .unwrap()
+        .unwrap();
+    repo.orchestration()
+        .settle_orchestration_operation(&project, &operation.id, OperationState::Succeeded, None)
+        .unwrap();
+    assert_no_instance_pause(&stored_configuration(&repo, &project));
+
+    let revision = repo
+        .orchestration_read()
+        .orchestration_snapshot(&project)
+        .unwrap()
+        .configuration
+        .revision;
+    repo.orchestration()
+        .configure_orchestration(&project, revision, 1, 2)
+        .unwrap();
+    repo.orchestration()
+        .update_orchestration_subscription(&project, "subscription", None, None, false)
+        .unwrap();
+    assert_no_instance_pause(&stored_configuration(&repo, &project));
+
+    drop(repo);
+    let mut repo =
+        AuthorityRepository::open_project(&directory.path().join("project.sqlite"), &project)
+            .unwrap();
+    repo.orchestration()
+        .prepare_after_restart(&project)
+        .unwrap();
+    assert_no_instance_pause(&stored_configuration(&repo, &project));
+}
+
 #[test]
 fn human_start_is_idempotent_independent_capacity_and_preserves_wait() {
     let (_dir, mut repo, p) = repository();
@@ -40,9 +97,6 @@ fn human_start_is_idempotent_independent_capacity_and_preserves_wait() {
         .authorization
         .unwrap()
         .id;
-    repo.orchestration()
-        .pause_orchestration(&p, "human")
-        .unwrap();
     let op = repo
         .orchestration()
         .begin_human_start(&p, &c, "play", 10, "explicit play")

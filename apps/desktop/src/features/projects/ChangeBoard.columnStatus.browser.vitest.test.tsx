@@ -94,8 +94,8 @@ async function mount(view: ChangeBoardView, boardRange: typeof range = range, is
     if (command === "get_managed_card_markers") return { prepared: [], merged: [] };
     if (command === "get_orchestration") return {
       snapshot: { configuration: { projectId: String((payload as { projectId?: string }).projectId), revision: 0,
-        paused: true, pauseReason: "initial", workLimit: 2, blockedLimit: 2, authorization: null },
-      tasks: [], requests: [], markers: [], backpressure: false }, failure: null, merged: [],
+        workLimit: 2, blockedLimit: 2, authorization: null },
+      tasks: [], requests: [], markers: [], backpressure: false }, paused: true, failure: null, merged: [],
     };
     if (command === "get_projection_invalidation_revision") return 0;
     throw new Error(`Unexpected card IPC: ${command}`);

@@ -75,10 +75,7 @@ impl OrchestrationSnapshot {
     }
 
     pub(super) fn prepared_authorization(&self) -> Option<&Delegation> {
-        if self.configuration.paused
-            || self.backpressure
-            || self.work_count() >= self.configuration.work_limit as usize
-        {
+        if self.backpressure || self.work_count() >= self.configuration.work_limit as usize {
             return None;
         }
         self.configuration.valid_authorization()

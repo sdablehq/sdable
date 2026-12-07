@@ -6,7 +6,7 @@ use crate::{
 use sdable_core::session::DefinitionPlanRepository;
 use std::{future::Future, time::Duration};
 
-fn drive<F: Future>(app: &tauri::AppHandle, future: F) -> F::Output {
+pub(super) fn drive<F: Future>(app: &tauri::AppHandle, future: F) -> F::Output {
     let owner = supervisor(app).unwrap();
     tauri::async_runtime::block_on(async {
         tokio::pin!(future);

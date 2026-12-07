@@ -2,7 +2,7 @@ use super::*;
 use crate::commands::project_semantics_registry::project_registration::removal;
 use crate::control_plane::task_supervisor::TaskOutcome;
 use crate::control_plane::task_supervisor::{TaskLifetime, supervisor};
-use sdable_core::project_storage::RemovalReceipt;
+use sdable_core::project_storage::{RemovalPhase, RemovalReceipt};
 
 const PROJECT_RECOVERY_SCOPE: sdable_core::error::ErrorScope =
     sdable_core::error::ErrorScope::named("startupOperationFailed");
@@ -133,31 +133,53 @@ impl StartupPreparation {
 
     fn start_removal(
         app: tauri::AppHandle,
-        project: Project,
+        project: Option<Project>,
         receipt: RemovalReceipt,
         retry: bool,
     ) -> Result<PreparationSnapshot, ErrorInput> {
         let state = app.state::<RegistryState>();
         let owner = app.state::<StartupPreparation>();
+        let id = &receipt.project_id;
         state.exit_coordinator.admit(|| {
-            Self::require_project_start_available(&state.execution_registry, &project.id)?;
-            if owner.admit_removal(&state.execution_registry, &project, &receipt, retry)? {
+            Self::require_project_start_available(&state.execution_registry, id)?;
+            let admitted = if let Some(project) = &project {
+                owner.admit_removal(&state.execution_registry, project, &receipt, retry)?
+            } else {
+                let mut projects = owner
+                    .projects
+                    .lock()
+                    .map_err(|_| "project preparation state lock poisoned")?;
+                let snapshot = projects
+                    .get_mut(id)
+                    .filter(|snapshot| {
+                        snapshot.request_id == receipt.request_id && snapshot.phase == "Remove"
+                    })
+                    .ok_or("Original removal preparation is unavailable")?;
+                if snapshot.status == "blocked" {
+                    snapshot.status = "preparing";
+                    snapshot.error = None;
+                    snapshot.finished_at_ms = None;
+                    snapshot.revision += 1;
+                    true
+                } else {
+                    false
+                }
+            };
+            if admitted {
                 owner.active.fetch_add(1, Ordering::AcqRel);
                 if let Err(error) = Self::launch_removal(&app, project.clone(), receipt.clone()) {
                     owner.active.fetch_sub(1, Ordering::AcqRel);
                     let failure = PROJECT_SCOPE.capture(error);
-                    if let Some(snapshot) = owner.finish_removal(
-                        &project.id,
-                        &receipt.request_id,
-                        Some(failure.clone()),
-                    )? {
+                    if let Some(snapshot) =
+                        owner.finish_removal(id, &receipt.request_id, Some(failure.clone()))?
+                    {
                         let _ = app.emit(EVENT, snapshot);
                     }
                     return Err(failure.into());
                 }
             }
             let snapshot = owner
-                .project(&project.id)
+                .project(id)
                 .map_err(ErrorInput::message)?
                 .ok_or("project removal preparation disappeared")?;
             let _ = app.emit(EVENT, snapshot.clone());
@@ -165,18 +187,50 @@ impl StartupPreparation {
         })
     }
 
+    pub(super) fn retry_unregistered_removal(
+        app: tauri::AppHandle,
+        id: &ProjectId,
+    ) -> Result<PreparationSnapshot, ErrorInput> {
+        let state = app.state::<RegistryState>();
+        let snapshot = app
+            .state::<StartupPreparation>()
+            .project(id)
+            .map_err(ErrorInput::message)?
+            .filter(|snapshot| matches!(snapshot.phase.as_str(), "Remove" | "Removed"))
+            .ok_or("Project is not registered")?;
+        let receipt = state
+            .project_removals
+            .lock()
+            .map_err(|_| "Project removal lock poisoned")?
+            .receipt(id, &snapshot.request_id)
+            .map_err(ErrorInput::source)?
+            .filter(|receipt| {
+                matches!(
+                    receipt.phase,
+                    RemovalPhase::DataRemoved | RemovalPhase::Completed
+                )
+            })
+            .ok_or("Original removal receipt is unavailable")?;
+        if snapshot.status == "removed" {
+            return Ok(snapshot);
+        }
+        Self::start_removal(app.clone(), None, receipt, true)
+    }
+
     fn launch_removal(
         app: &tauri::AppHandle,
-        project: Project,
+        project: Option<Project>,
         receipt: RemovalReceipt,
     ) -> Result<(), ErrorInput> {
         let receiver = supervisor(app)?;
         let state = app.state::<RegistryState>();
-        let guard =
-            crate::commands::command_support::begin_project_execution_stop(&state, &project.id)?;
+        let guard = crate::commands::command_support::begin_project_execution_stop(
+            &state,
+            &receipt.project_id,
+        )?;
         let work_app = app.clone();
         let settle_app = app.clone();
-        let id = project.id.clone();
+        let id = receipt.project_id.clone();
         let work_receipt = receipt.clone();
         receiver
             .submit(
@@ -189,7 +243,7 @@ impl StartupPreparation {
                         removal::resume_under_fence(
                             &work_app,
                             &state,
-                            Some(&project),
+                            project.as_ref(),
                             &work_receipt,
                         )
                         .await,
@@ -343,7 +397,7 @@ impl StartupPreparation {
                                 .find(|project| project.id == receipt.project_id)
                                 .cloned();
                             let resumed = if let Some(project) = project {
-                                Self::start_removal(app.clone(), project, receipt, false)
+                                Self::start_removal(app.clone(), Some(project), receipt, false)
                                     .map(|_| ())
                                     .map_err(|error| PROJECT_SCOPE.capture(error))
                             } else {
@@ -386,7 +440,7 @@ impl StartupPreparation {
             .pending(&id)
             .map_err(ErrorInput::from)?;
         if let Some(receipt) = pending {
-            return Self::start_removal(app.clone(), project, receipt, retry);
+            return Self::start_removal(app.clone(), Some(project), receipt, retry);
         }
         let launch = state.exit_coordinator.admit(|| {
             Self::require_project_start_available(&state.execution_registry, &id)?;

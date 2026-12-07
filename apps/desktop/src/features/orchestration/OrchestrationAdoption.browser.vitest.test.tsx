@@ -36,12 +36,11 @@ let container: HTMLDivElement | undefined;
 afterEach(async () => { await cleanupReact();  clearMocks();  });
 async function mount(node: React.ReactNode) { container = document.createElement("div"); document.body.append(container);  await renderReact(<Tooltip.Provider>{node}</Tooltip.Provider>, { container: container! }); }
 function projection(projectId: string): Projection {
-  return { snapshot: { configuration: { projectId, revision: 0, paused: true, pauseReason: "initial", workLimit: 2, blockedLimit: 2, authorization: null }, tasks: [], requests: [], backpressure: false, humanStartCount: 0 }, failure: null, titles: {} };
+  return { snapshot: { configuration: { projectId, revision: 0, workLimit: 2, blockedLimit: 2, authorization: null }, tasks: [], requests: [], backpressure: false, humanStartCount: 0 }, paused: true, failure: null, titles: {} };
 }
 function enabled(projectId: string): Projection {
   const value = projection(projectId);
-  value.snapshot.configuration.paused = false;
-  value.snapshot.configuration.pauseReason = "";
+  value.paused = false;
   value.snapshot.configuration.authorization = { policy: POLICY };
   return value;
 }

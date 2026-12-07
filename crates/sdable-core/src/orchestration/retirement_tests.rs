@@ -55,8 +55,6 @@ fn project_open_retires_legacy_links_without_rewriting_original_operations() {
                 .unwrap()
         };
         let snapshot = read_snapshot(&repo);
-        assert!(snapshot.configuration.paused);
-        assert_eq!(snapshot.configuration.pause_reason, "restart");
         let legacy = snapshot
             .subscriptions
             .iter()

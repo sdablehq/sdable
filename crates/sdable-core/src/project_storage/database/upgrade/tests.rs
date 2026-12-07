@@ -37,10 +37,15 @@ fn each_real_source_preserves_business_data_and_reopens_without_reapplying() {
         assert_eq!(version(&intermediate).unwrap(), INITIATIVE_STEP.to);
         migrate(&mut intermediate, &project, &INITIATIVE_STEP).unwrap();
         migrate(&mut intermediate, &project, &INITIATIVE_VIEW_SOURCE_STEP).unwrap();
+        assert_eq!(
+            version(&intermediate).unwrap(),
+            INITIATIVE_VIEW_SOURCE_STEP.to
+        );
+        migrate(&mut intermediate, &project, &INITIATIVE_VIEW_SOURCE_STEP).unwrap();
+        migrate(&mut intermediate, &project, &ORCHESTRATION_STEP).unwrap();
         drop(intermediate);
-        let mut reopened = ProjectDatabase::open(&path, &project).unwrap();
-        assert_eq!(version(&reopened).unwrap(), INITIATIVE_VIEW_SOURCE_STEP.to);
-        migrate(&mut reopened, &project, &INITIATIVE_VIEW_SOURCE_STEP).unwrap();
+        let reopened = ProjectDatabase::open(&path, &project).unwrap();
+        assert_eq!(version(&reopened).unwrap(), ORCHESTRATION_STEP.to);
         assert_eq!(
             reopened
                 .query_row(
@@ -82,7 +87,7 @@ fn view_source_step_rolls_back_to_version_two_and_preserves_existing_data_on_ret
     migrate(&mut db, &project, &INITIATIVE_VIEW_SOURCE_STEP).unwrap();
     drop(db);
 
-    let mut db = ProjectDatabase::open(&path, &project).unwrap();
+    let mut db = Connection::open(&path).unwrap();
     assert_eq!(version(&db).unwrap(), INITIATIVE_VIEW_SOURCE_STEP.to);
     assert_eq!(
         db.query_row(
@@ -136,4 +141,121 @@ fn incomplete_or_altered_source_never_receives_target_version() {
         assert_eq!(version(&db).unwrap(), INITIATIVE_STEP.from);
         assert_eq!(layout(&db).unwrap(), before);
     }
+}
+
+fn source_v3(directory: &Path) -> (std::path::PathBuf, ProjectId, Connection) {
+    let (path, project, mut db) = historical(directory, &[]);
+    migrate(&mut db, &project, &INITIATIVE_STEP).unwrap();
+    migrate(&mut db, &project, &INITIATIVE_VIEW_SOURCE_STEP).unwrap();
+    (path, project, db)
+}
+
+fn v3_orchestration(project: &ProjectId) -> serde_json::Value {
+    serde_json::json!({
+        "projectId": project,
+        "revision": 11,
+        "paused": false,
+        "pauseReason": "",
+        "workLimit": 3,
+        "blockedLimit": 0,
+        "authorization": {
+            "id": "human-play",
+            "policy": crate::orchestration::POLICY,
+            "grantedAtMs": 42
+        }
+    })
+}
+
+fn insert_orchestration(db: &Connection, project: &ProjectId, record: &serde_json::Value) {
+    db.execute(
+        "INSERT INTO orchestration_projects VALUES (?1, ?2)",
+        (project.as_str(), record.to_string()),
+    )
+    .unwrap();
+}
+
+fn orchestration_record(db: &Connection) -> serde_json::Value {
+    let json: String = db
+        .query_row(
+            "SELECT record_json FROM orchestration_projects",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    serde_json::from_str(&json).unwrap()
+}
+
+#[test]
+fn v3_upgrade_keeps_delegation_and_revision_and_does_not_reapply_after_reopen() {
+    let dir = tempfile::tempdir().unwrap();
+    let (path, project, mut db) = source_v3(dir.path());
+    let mut expected = v3_orchestration(&project);
+    insert_orchestration(&db, &project, &expected);
+    let fields = expected.as_object_mut().unwrap();
+    fields.remove("paused");
+    fields.remove("pauseReason");
+
+    migrate(&mut db, &project, &ORCHESTRATION_STEP).unwrap();
+    drop(db);
+    let mut reopened = ProjectDatabase::open(&path, &project).unwrap();
+    assert_eq!(version(&reopened).unwrap(), ORCHESTRATION_STEP.to);
+    assert_eq!(orchestration_record(&reopened), expected);
+    let restored = crate::authority_storage::AuthorityRepository::open_project(&path, &project)
+        .unwrap()
+        .orchestration_read()
+        .orchestration_snapshot(&project)
+        .unwrap()
+        .configuration;
+    assert_eq!(restored.valid_authorization().unwrap().id, "human-play");
+    assert_eq!(restored.revision, 11);
+
+    migrate(&mut reopened, &project, &ORCHESTRATION_STEP).unwrap();
+    assert_eq!(orchestration_record(&reopened), expected);
+}
+
+#[test]
+fn v3_upgrade_without_configuration_only_changes_the_layout_version() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_, project, mut db) = source_v3(dir.path());
+    migrate(&mut db, &project, &ORCHESTRATION_STEP).unwrap();
+    assert_eq!(version(&db).unwrap(), ORCHESTRATION_STEP.to);
+    let count: i64 = db
+        .query_row("SELECT count(*) FROM orchestration_projects", [], |row| {
+            row.get(0)
+        })
+        .unwrap();
+    assert_eq!(count, 0);
+}
+
+#[test]
+fn v3_failed_update_keeps_data_and_version_and_can_retry() {
+    let dir = tempfile::tempdir().unwrap();
+    let (path, project, mut db) = source_v3(dir.path());
+    let original = v3_orchestration(&project);
+    insert_orchestration(&db, &project, &original);
+    db.execute_batch(
+        "CREATE TEMP TRIGGER reject_upgrade AFTER UPDATE ON main.orchestration_projects
+         BEGIN SELECT RAISE(ABORT, 'upgrade rejected'); END;",
+    )
+    .unwrap();
+    let error = migrate(&mut db, &project, &ORCHESTRATION_STEP).unwrap_err();
+    assert!(error.to_string().contains("upgrade rejected"));
+    drop(db);
+    let mut db = Connection::open(&path).unwrap();
+    assert_eq!(orchestration_record(&db), original);
+    assert_eq!(version(&db).unwrap(), ORCHESTRATION_STEP.from);
+    migrate(&mut db, &project, &ORCHESTRATION_STEP).unwrap();
+    assert_eq!(version(&db).unwrap(), ORCHESTRATION_STEP.to);
+}
+
+#[test]
+fn v3_upgrade_rejects_unregistered_payload_before_write() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_, project, mut db) = source_v3(dir.path());
+    let mut original = v3_orchestration(&project);
+    original.as_object_mut().unwrap().remove("pauseReason");
+    insert_orchestration(&db, &project, &original);
+    assert!(migrate(&mut db, &project, &ORCHESTRATION_STEP).is_err());
+    assert_eq!(orchestration_record(&db), original);
+    assert_eq!(version(&db).unwrap(), ORCHESTRATION_STEP.from);
 }

@@ -35,8 +35,6 @@ impl Delegation {
 pub struct ProjectOrchestration {
     pub project_id: ProjectId,
     pub revision: u64,
-    pub paused: bool,
-    pub pause_reason: String,
     pub work_limit: u32,
     pub blocked_limit: u32,
     pub authorization: Option<Delegation>,
@@ -46,8 +44,6 @@ impl ProjectOrchestration {
         Self {
             project_id,
             revision: 0,
-            paused: true,
-            pause_reason: "initial".into(),
             work_limit: 2,
             blocked_limit: 2,
             authorization: None,

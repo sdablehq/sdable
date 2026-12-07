@@ -7,20 +7,32 @@ fn original_project_copy_reopens_through_host_preserving_every_source_table() {
     let source = std::path::PathBuf::from(std::env::var_os("SDABLE_PROJECT_UPGRADE_COPY").unwrap());
     let original = Connection::open_with_flags(&source, OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
     let root = tempfile::tempdir().unwrap();
+    let source_version = upgrade::version(&original).unwrap();
     let (project, paths) = open_source_copy(root.path(), &original);
     let db = sdable_core::project_storage::ProjectDatabase::open_read(&paths.database, &project.id)
         .unwrap();
+    assert_eq!(
+        upgrade::version(&db).unwrap() as i64,
+        sdable_core::project_storage::PROJECT_LAYOUT_VERSION
+    );
     db.execute("ATTACH DATABASE ?1 AS previous", [source.to_str().unwrap()])
         .unwrap();
     let tables = db.prepare("SELECT name FROM previous.sqlite_schema WHERE type='table' AND name NOT GLOB 'sqlite_*'").unwrap()
         .query_map([], |r| r.get::<_,String>(0)).unwrap().collect::<rusqlite::Result<Vec<_>>>().unwrap();
     for table in tables {
         let quoted = format!(r#""{}""#, table.replace('"', "\"\""));
+        let previous = if table == "orchestration_projects"
+            && source_version < upgrade::ORCHESTRATION_STEP.to
+        {
+            "SELECT project_id, json_remove(record_json, '$.paused', '$.pauseReason') FROM previous.orchestration_projects".to_owned()
+        } else {
+            format!("SELECT * FROM previous.{quoted}")
+        };
         let sql = format!(
             "SELECT
             (SELECT count(*) FROM main.{quoted}) = (SELECT count(*) FROM previous.{quoted})
-            AND NOT EXISTS(SELECT * FROM main.{quoted} EXCEPT SELECT * FROM previous.{quoted})
-            AND NOT EXISTS(SELECT * FROM previous.{quoted} EXCEPT SELECT * FROM main.{quoted})"
+            AND NOT EXISTS(SELECT * FROM main.{quoted} EXCEPT {previous})
+            AND NOT EXISTS({previous} EXCEPT SELECT * FROM main.{quoted})"
         );
         assert!(
             db.query_row(&sql, [], |r| r.get::<_, bool>(0)).unwrap(),

@@ -51,17 +51,17 @@ impl StorageUpgradePackage for Package<'_> {
         phase("Backup".into())?;
         let staged = tempfile::Builder::new()
             .prefix(".project-upgrade-")
-            .tempfile_in(&self.paths.management_root)
+            .tempfile_in(&self.paths.root)
             .map_err(|e| PREPARATION_SCOPE.source(e))?;
         crate::application_storage::backup_database(&self.reader()?, staged.path())?;
-        let backup = self.paths.management_root.join(format!(
+        let backup = self.paths.root.join(format!(
             "project-before-upgrade-{}.sqlite3",
             uuid::Uuid::new_v4()
         ));
         staged
             .persist_noclobber(&backup)
             .map_err(|e| PREPARATION_SCOPE.source(e))?;
-        std::fs::File::open(&self.paths.management_root)
+        std::fs::File::open(&self.paths.root)
             .and_then(|dir| dir.sync_all())
             .map_err(|e| PREPARATION_SCOPE.source(e))?;
         phase("Convert".into())?;
@@ -155,9 +155,10 @@ mod tests {
             finished.steps[1].id,
             upgrade::INITIATIVE_VIEW_SOURCE_STEP.id
         );
-        assert_eq!(finished.committed_version.as_deref(), Some("3"));
+        assert_eq!(finished.steps[2].id, upgrade::ORCHESTRATION_STEP.id);
+        assert_eq!(finished.committed_version.as_deref(), Some("4"));
         let backups = || {
-            std::fs::read_dir(&paths.management_root)
+            std::fs::read_dir(&paths.root)
                 .unwrap()
                 .flatten()
                 .map(|file| file.path())
@@ -171,7 +172,7 @@ mod tests {
                 .collect::<std::collections::BTreeSet<_>>()
         };
         let backup = backups();
-        assert_eq!(backup.len(), 2);
+        assert_eq!(backup.len(), 3);
         assert_eq!(
             backup
                 .iter()
@@ -192,7 +193,8 @@ mod tests {
                 .collect::<std::collections::BTreeSet<_>>(),
             [
                 upgrade::INITIATIVE_STEP.from,
-                upgrade::INITIATIVE_VIEW_SOURCE_STEP.from
+                upgrade::INITIATIVE_VIEW_SOURCE_STEP.from,
+                upgrade::ORCHESTRATION_STEP.from,
             ]
             .into()
         );

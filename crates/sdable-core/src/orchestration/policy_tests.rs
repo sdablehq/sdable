@@ -40,12 +40,11 @@ fn play_requires_the_formal_policy_identity() {
             .is_err()
     );
     let configuration = configuration(&repo, &project);
-    assert!(configuration.paused);
     assert!(configuration.authorization.is_none());
 }
 
 #[test]
-fn reopen_with_a_stale_authorization_keeps_pause_and_never_admits_automatic_work() {
+fn reopen_with_a_stale_authorization_never_admits_automatic_work() {
     let (directory, mut repo, project) = repository();
     let managed = draft(&mut repo, &project, "managed");
     repo.set_change_prepared(&project, &managed.id, 0, true, "managed-mark")
@@ -74,8 +73,6 @@ fn reopen_with_a_stale_authorization_keeps_pause_and_never_admits_automatic_work
         .orchestration_read()
         .orchestration_snapshot(&project)
         .unwrap();
-    assert!(snapshot.configuration.paused);
-    assert_eq!(snapshot.configuration.pause_reason, "restart");
     assert_eq!(
         snapshot
             .configuration
@@ -145,7 +142,6 @@ fn stale_saved_authorization_blocks_acceptance_admission_without_pausing() {
         .orchestration_read()
         .orchestration_snapshot(&project)
         .unwrap();
-    assert!(!before.configuration.paused);
     assert!(
         repo.orchestration()
             .admit_orchestration_operation(
@@ -163,7 +159,6 @@ fn stale_saved_authorization_blocks_acceptance_admission_without_pausing() {
         .orchestration_snapshot(&project)
         .unwrap();
     assert_eq!(after.operations, before.operations);
-    assert!(!after.configuration.paused);
     assert_eq!(
         after
             .configuration

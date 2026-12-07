@@ -52,29 +52,69 @@ pub(super) fn operation_for_recovery(
     })
 }
 
-pub(super) fn set_worker_in_flight(
-    state: &RegistryState,
+fn finish_worker(
+    slots: &Mutex<BTreeMap<ProjectId, DriverSlot>>,
     project: &ProjectId,
+    activation: u64,
     key: &WorkerKey,
-    active: bool,
-) {
-    if let Ok(mut slots) = state.orchestration_drivers.lock() {
-        let slot = slots.entry(project.clone()).or_default();
-        if active {
-            slot.in_flight.insert(key.clone());
-        } else {
-            slot.in_flight.remove(key);
+    failure: Option<&ScopedError>,
+) -> bool {
+    if let Ok(mut slots) = slots.lock()
+        && let Some(slot) = activation_slot(&mut slots, project, activation)
+    {
+        if let Some(error) = failure {
+            slot.fail(error.clone());
         }
+        slot.in_flight.remove(key);
+        true
+    } else {
+        false
     }
+}
+
+fn claim_in(
+    slots: &Mutex<BTreeMap<ProjectId, DriverSlot>>,
+    project: &ProjectId,
+    activation: u64,
+    key: &WorkerKey,
+) -> Result<bool, ErrorInput> {
+    let mut slots = slots
+        .lock()
+        .map_err(|_| "Orchestration driver lock poisoned")?;
+    Ok(activation_slot(&mut slots, project, activation)
+        .is_some_and(|slot| !slot.paused && slot.in_flight.insert(key.clone())))
+}
+
+pub(super) fn admit_automatic<T>(
+    slots: &Mutex<BTreeMap<ProjectId, DriverSlot>>,
+    project: &ProjectId,
+    activation: u64,
+    admit: impl FnOnce() -> Result<Option<T>, ErrorInput>,
+) -> Result<Option<T>, ErrorInput> {
+    let mut slots = slots
+        .lock()
+        .map_err(|_| "Orchestration driver lock poisoned")?;
+    if activation_slot(&mut slots, project, activation).is_none_or(|slot| slot.paused) {
+        return Ok(None);
+    }
+    admit()
 }
 
 pub(super) fn start_worker(
     app: &tauri::AppHandle,
     project: &ProjectId,
+    activation: u64,
     key: WorkerKey,
     work: impl std::future::Future<Output = Result<(), ErrorInput>> + Send + 'static,
 ) -> Result<(), ErrorInput> {
-    set_worker_in_flight(&app.state::<RegistryState>(), project, &key, true);
+    if !claim_in(
+        &app.state::<RegistryState>().orchestration_drivers,
+        project,
+        activation,
+        &key,
+    )? {
+        return Ok(());
+    }
     let settle_app = app.clone();
     let settle_project = project.clone();
     let settle_key = key.clone();
@@ -90,32 +130,35 @@ pub(super) fn start_worker(
             },
             move |result| async move {
                 let state = settle_app.state::<RegistryState>();
-                set_worker_in_flight(&state, &settle_project, &settle_key, false);
-                if let Err(error) = &result {
-                    let fence_app = settle_app.clone();
-                    let fence_project = settle_project.clone();
-                    let fence_error = error.clone();
-                    let _ = crate::control_plane::blocking::run(
-                        "Orchestration failure fence",
-                        move || {
-                            let state = fence_app.state::<RegistryState>();
-                            super::super::retain_failure(
-                                &state,
-                                &fence_project,
-                                fence_error.into(),
-                            );
-                            Ok(())
-                        },
-                    )
-                    .await;
+                let failure = match &result {
+                    Ok(Ok(())) => None,
+                    Ok(Err(error)) | Err(error) => Some(error),
+                };
+                if finish_worker(
+                    &state.orchestration_drivers,
+                    &settle_project,
+                    activation,
+                    &settle_key,
+                    failure,
+                ) {
+                    if failure.is_some() {
+                        publish(&state, &settle_project);
+                    }
+                    wake(&state, &settle_project);
                 }
-                wake(&state, &settle_project);
-                Ok(())
+                result?
             },
         )
     });
     if let Err(error) = submitted {
-        set_worker_in_flight(&app.state::<RegistryState>(), project, &key, false);
+        finish_worker(
+            &app.state::<RegistryState>().orchestration_drivers,
+            project,
+            activation,
+            &key,
+            Some(&error),
+        );
+        publish(&app.state::<RegistryState>(), project);
         return Err(ErrorInput::from(error));
     }
     Ok(())
@@ -124,6 +167,7 @@ pub(super) fn start_worker(
 pub(super) async fn dispatch_accept(
     app: tauri::AppHandle,
     project: ProjectId,
+    activation: u64,
     task: OrchestrationSubscription,
     operations: Vec<sdable_core::orchestration::OrchestrationOperation>,
 ) -> Result<(), ErrorInput> {
@@ -204,6 +248,7 @@ pub(super) async fn dispatch_accept(
                         reconcile_preparation(
                             state,
                             &write_project,
+                            activation,
                             &write_task,
                             &write_prior,
                             false,
@@ -228,14 +273,21 @@ pub(super) async fn dispatch_accept(
                         .change
                         .authority
                         .write_owned(&write_project, |repository| {
-                            super::boundary::admit_acceptance_operation(
-                                &crate::commands::work_round::CoordinatorRead::new(state),
-                                repository,
+                            admit_automatic(
+                                &state.orchestration_drivers,
                                 &write_project,
-                                &write_task,
-                                &write_id,
-                                OperationKind::PrepareAccept,
-                                basis,
+                                activation,
+                                || {
+                                    super::boundary::admit_acceptance_operation(
+                                        &crate::commands::work_round::CoordinatorRead::new(state),
+                                        repository,
+                                        &write_project,
+                                        &write_task,
+                                        &write_id,
+                                        OperationKind::PrepareAccept,
+                                        basis,
+                                    )
+                                },
                             )
                         })
                 })
@@ -269,6 +321,7 @@ pub(super) async fn dispatch_accept(
                         reconcile_preparation(
                             state,
                             &write_project,
+                            activation,
                             &write_task,
                             write_operation.operation(),
                             false,
@@ -300,7 +353,9 @@ pub(super) async fn dispatch_accept(
                                     .change
                                     .authority
                                     .write_owned(&write_project, |repository| {
-                                        super::boundary::admit_acceptance_operation(&crate::commands::work_round::CoordinatorRead::new(state), repository, &write_project, &write_task, &write_id, OperationKind::Accept, basis_json)
+                                        admit_automatic(&state.orchestration_drivers, &write_project, activation, || {
+                                            super::boundary::admit_acceptance_operation(&crate::commands::work_round::CoordinatorRead::new(state), repository, &write_project, &write_task, &write_id, OperationKind::Accept, basis_json)
+                                        })
                                     })
                             },
                         )
@@ -346,6 +401,133 @@ pub(super) async fn dispatch_accept(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod instance_tests {
+    use super::*;
+    use crate::commands::orchestration::{
+        reset_instance, set_slots_paused, slot_activation, slots_paused,
+    };
+
+    fn project() -> ProjectId {
+        ProjectId::from("instance".to_owned())
+    }
+
+    #[test]
+    fn activation_defaults_paused_and_close_resets_the_switch() {
+        let slots = Mutex::new(BTreeMap::new());
+        let project = project();
+        assert!(slots_paused(&slots, &project).unwrap());
+        set_slots_paused(&slots, &project, false).unwrap();
+        assert!(!slots_paused(&slots, &project).unwrap());
+        reset_instance(&slots, &project);
+        assert!(slots_paused(&slots, &project).unwrap());
+    }
+
+    #[test]
+    fn pause_and_automatic_claim_share_one_admission_boundary() {
+        let slots = Mutex::new(BTreeMap::new());
+        let project = project();
+        set_slots_paused(&slots, &project, false).unwrap();
+        let claimed = WorkerKey::Start("first".into());
+        let activation = slot_activation(&slots, &project).unwrap().unwrap();
+        assert!(claim_in(&slots, &project, activation, &claimed).unwrap());
+        assert!(!claim_in(&slots, &project, activation, &claimed).unwrap());
+        set_slots_paused(&slots, &project, true).unwrap();
+        assert!(
+            !claim_in(
+                &slots,
+                &project,
+                activation,
+                &WorkerKey::Start("second".into())
+            )
+            .unwrap(),
+            "pause after a claim stops later automatic claims"
+        );
+        assert!(
+            slots
+                .lock()
+                .unwrap()
+                .get(&project)
+                .unwrap()
+                .in_flight
+                .contains(&claimed),
+            "an admitted claim continues to settle under its original owner"
+        );
+    }
+
+    #[test]
+    fn pause_after_worker_claim_prevents_new_durable_admission() {
+        let slots = Mutex::new(BTreeMap::new());
+        let project = project();
+        set_slots_paused(&slots, &project, false).unwrap();
+        let activation = slot_activation(&slots, &project).unwrap().unwrap();
+        let worker = WorkerKey::Start("candidate".into());
+        assert!(claim_in(&slots, &project, activation, &worker).unwrap());
+        set_slots_paused(&slots, &project, true).unwrap();
+
+        assert_eq!(
+            admit_automatic(&slots, &project, activation, || Ok(Some("would write"))).unwrap(),
+            None
+        );
+        assert!(finish_worker(&slots, &project, activation, &worker, None));
+    }
+
+    #[test]
+    fn a_replaced_activation_does_not_receive_late_callbacks() {
+        let slots = Mutex::new(BTreeMap::new());
+        let project = project();
+        let key = WorkerKey::Start("original-operation".into());
+        set_slots_paused(&slots, &project, false).unwrap();
+        let first = slot_activation(&slots, &project).unwrap().unwrap();
+        reset_instance(&slots, &project);
+        set_slots_paused(&slots, &project, false).unwrap();
+        let second = slot_activation(&slots, &project).unwrap().unwrap();
+        assert!(claim_in(&slots, &project, second, &key).unwrap());
+        let failure = ErrorScope::named("projectOrchestration").message("late failure");
+        assert!(!claim_in(&slots, &project, first, &key).unwrap());
+        assert!(!finish_worker(
+            &slots,
+            &project,
+            first,
+            &key,
+            Some(&failure)
+        ));
+
+        let mut slots = slots.lock().unwrap();
+        let slot = activation_slot(&mut slots, &project, second).unwrap();
+        assert!(!slot.paused);
+        assert!(slot.failure.is_none());
+        assert!(slot.in_flight.contains(&key));
+    }
+
+    #[test]
+    fn worker_failure_pauses_before_releasing_the_claim() {
+        let slots = Mutex::new(BTreeMap::new());
+        let project = project();
+        let key = WorkerKey::Start("original-operation".into());
+        set_slots_paused(&slots, &project, false).unwrap();
+        let activation = slot_activation(&slots, &project).unwrap().unwrap();
+        assert!(claim_in(&slots, &project, activation, &key).unwrap());
+        let failure = ErrorScope::named("projectOrchestration").message("worker failure");
+        assert!(finish_worker(
+            &slots,
+            &project,
+            activation,
+            &key,
+            Some(&failure)
+        ));
+
+        let mut slots = slots.lock().unwrap();
+        let slot = activation_slot(&mut slots, &project, activation).unwrap();
+        assert!(slot.paused);
+        assert!(!slot.in_flight.contains(&key));
+        assert_eq!(
+            slot.failure.as_ref().unwrap().error_id(),
+            failure.error_id()
+        );
+    }
 }
 
 #[cfg(test)]

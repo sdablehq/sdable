@@ -184,15 +184,10 @@ fn input() -> QueuedMessageInput {
 }
 
 #[test]
-fn continuation_uses_source_queue_when_managed_full_paused_or_handed_over() {
-    for mode in ["full", "paused", "handed-over"] {
+fn continuation_uses_source_queue_when_managed_full_or_handed_over() {
+    for mode in ["full", "handed-over"] {
         let mut f = Fixture::new();
-        if mode == "paused" {
-            f.repo
-                .orchestration()
-                .pause_orchestration(&f.project, "human")
-                .unwrap();
-        } else if mode == "handed-over" {
+        if mode == "handed-over" {
             f.repo
                 .orchestration()
                 .handover_orchestration(&f.project, &f.change)

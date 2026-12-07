@@ -44,7 +44,7 @@ async function mountBoard(width: number, uiSize: number, humanStartCount = 0) {
   hooks.owners.set("P", createProjectStore("P"));
   hooks.cache = new ChangeQueryRequests(async () => ({ items: [], matchedCount: 0, totalCount: 0, nextCursor: null, version: "layout" }), project => hooks.owners.get(project)!);
   mockIPC((command) => {
-    if (command === "get_orchestration") return { snapshot: { configuration: { projectId: "P", revision: 0, paused: true, pauseReason: "initial", workLimit: 2, blockedLimit: 2, authorization: null }, tasks: humanStartCount ? [{ id: "task", changeId: "change", group: "blocked", waitingReason: "humanDecision", handedOver: false, humanStart: { id: "human-play", kind: "humanStart", state: "accepted", source: { kind: "human", commandId: "human-play", startedAtMs: 1, reason: "blockedChangePlay" }, result: null } }] : [], requests: [], markers: [], backpressure: false, humanStartCount }, failure: null, merged: [] };
+    if (command === "get_orchestration") return { snapshot: { configuration: { projectId: "P", revision: 0, workLimit: 2, blockedLimit: 2, authorization: null }, tasks: humanStartCount ? [{ id: "task", changeId: "change", group: "blocked", waitingReason: "humanDecision", handedOver: false, humanStart: { id: "human-play", kind: "humanStart", state: "accepted", source: { kind: "human", commandId: "human-play", startedAtMs: 1, reason: "blockedChangePlay" }, result: null } }] : [], requests: [], markers: [], backpressure: false, humanStartCount }, paused: true, failure: null, merged: [] };
     if (command === "get_projection_invalidation_revision") return 0;
     return 0;
   }, { shouldMockEvents: true });

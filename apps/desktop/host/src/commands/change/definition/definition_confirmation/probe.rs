@@ -9,6 +9,10 @@ use serde_json::{Value, json};
 use std::{fs, path::Path};
 use tauri::Listener;
 
+#[path = "probe/orchestration_agent.rs"]
+mod orchestration_agent;
+#[path = "probe/orchestration_closeout.rs"]
+mod orchestration_closeout;
 #[path = "probe/plan_material_exit.rs"]
 mod plan_material_exit;
 #[path = "probe/project_close.rs"]
@@ -134,6 +138,17 @@ pub fn run_round_progress() {
 
 pub fn run_project_close_turn_journal() {
     project_close::run();
+}
+
+pub fn run_orchestration_agent() {
+    run_probe(|app, root, _| orchestration_agent::run(app, root));
+}
+
+pub fn run_orchestration_closeout() {
+    let mode = std::env::args()
+        .nth(2)
+        .expect("orchestration closeout mode");
+    run_probe(|app, root, _| orchestration_closeout::run(app, root, &mode));
 }
 
 pub fn run_plan_material_exit(retry: bool) {

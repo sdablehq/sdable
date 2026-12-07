@@ -67,8 +67,8 @@ function ProjectOrchestrationControls({ projectId, onOpenChange, adoptionDrag, o
   const humanStarts = value?.snapshot.humanStartCount;
   const compactCounts = humanStarts != null && humanStarts > 0;
   const blocked = tasks.filter(task => !task.handedOver && task.group === "blocked").length;
-  const paused = (configuration?.paused ?? true) || value?.failure != null || configuration?.pauseReason === "failure";
-  const active = !paused && !value?.failure && configuration?.pauseReason !== "failure";
+  const paused = value?.paused ?? true;
+  const active = !paused;
   const pending = busy.has("control");
   const candidate = adoptionDrag ?? null;
   const blockedReason = candidate ? adoptionBlockReason(candidate, value) : null;

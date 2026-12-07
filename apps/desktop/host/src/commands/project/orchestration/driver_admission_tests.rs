@@ -423,7 +423,7 @@ fn settle_receipt(
 fn restart_keeps_an_unstarted_delegated_start_recoverable() {
     let (fixture, _, _) = fixture();
     let start = record_start(&fixture, "start");
-    let (lifecycle, operation, active, paused) = fixture
+    let (lifecycle, operation, active) = fixture
         .controller
         .authority
         .write_owned(&fixture.project, |repository| {
@@ -449,7 +449,7 @@ fn restart_keeps_an_unstarted_delegated_start_recoverable() {
                 .iter()
                 .find(|subscription| subscription.id == start.subscription_id)
                 .and_then(|subscription| subscription.active_operation_id.clone());
-            Ok::<_, ErrorInput>((lifecycle, operation, active, snapshot.configuration.paused))
+            Ok::<_, ErrorInput>((lifecycle, operation, active))
         })
         .unwrap();
     assert_eq!(lifecycle.stage, sdable_core::authority::Stage::Draft);
@@ -459,10 +459,6 @@ fn restart_keeps_an_unstarted_delegated_start_recoverable() {
         "a Start that never dispatched must stay unsettled so it can be rebuilt"
     );
     assert_eq!(active.as_deref(), Some(start.id.as_str()));
-    assert!(
-        paused,
-        "restart pauses the Coordinator until the Human explicitly plays"
-    );
     let restored =
         AdmittedOperation::restore(fixture.project.clone(), fixture.change.clone(), operation);
     assert_eq!(restored.operation().id, start.id);

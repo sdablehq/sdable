@@ -121,8 +121,11 @@ pub(super) fn run(app: &tauri::AppHandle, root: &Path, node: &Path) {
         .change
         .authority
         .read_owned(project, |repo| {
+            assert!(!crate::commands::orchestration::instance_paused(
+                state.inner(),
+                project,
+            )?);
             let snapshot = repo.orchestration_read().orchestration_snapshot(project)?;
-            assert!(!snapshot.configuration.paused);
             let task = snapshot.current_subscription(change).unwrap();
             assert_eq!(task.group, Group::Blocked);
             Ok(task.waiting_reason.clone())

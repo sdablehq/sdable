@@ -5,6 +5,7 @@ use tauri::Manager;
 pub(super) fn reconcile_preparation(
     state: &RegistryState,
     project: &ProjectId,
+    activation: u64,
     task: &OrchestrationSubscription,
     link: &OrchestrationOperation,
     executing: bool,
@@ -34,7 +35,7 @@ pub(super) fn reconcile_preparation(
             .orchestration_drivers
             .lock()
             .map_err(|_| "Orchestration driver lock poisoned")?;
-        if let Some(slot) = slots.get_mut(project) {
+        if let Some(slot) = activation_slot(&mut slots, project, activation) {
             slot.observed.remove(&task.id);
         }
     }
@@ -62,6 +63,7 @@ pub(super) async fn observe_prepared_draft(
 pub(super) async fn admit_prepared_draft(
     app: &tauri::AppHandle,
     project: ProjectId,
+    activation: u64,
     id: String,
     prepared: PreparedDraftCandidate,
 ) -> Result<Option<AdmittedOperation>, ErrorInput> {
@@ -85,10 +87,17 @@ pub(super) async fn admit_prepared_draft(
             .change
             .authority
             .write_owned(&write_project, |repository| {
-                repository
-                    .orchestration()
-                    .admit_next_prepared_with_basis(&write_project, &id, &prepared, basis)
-                    .map_err(ErrorInput::from)
+                super::worker::admit_automatic(
+                    &state.orchestration_drivers,
+                    &write_project,
+                    activation,
+                    || {
+                        repository
+                            .orchestration()
+                            .admit_next_prepared_with_basis(&write_project, &id, &prepared, basis)
+                            .map_err(ErrorInput::from)
+                    },
+                )
             })
     })
     .await

@@ -1,6 +1,8 @@
 use super::*;
 use std::sync::OnceLock;
 
+mod orchestration;
+
 #[derive(Clone, Copy, serde::Serialize)]
 pub struct ProjectLayoutStep {
     pub id: &'static str,
@@ -28,7 +30,19 @@ pub const INITIATIVE_VIEW_SOURCE_STEP: ProjectLayoutStep = ProjectLayoutStep {
     convert: add_view_sources,
 };
 
-pub const STEPS: &[ProjectLayoutStep] = &[INITIATIVE_STEP, INITIATIVE_VIEW_SOURCE_STEP];
+pub const ORCHESTRATION_STEP: ProjectLayoutStep = ProjectLayoutStep {
+    id: "project.layout.3-to-4",
+    from: 3,
+    to: 4,
+    inspect_source: orchestration::inspect_v3,
+    convert: orchestration::remove_pause_fields,
+};
+
+pub const STEPS: &[ProjectLayoutStep] = &[
+    INITIATIVE_STEP,
+    INITIATIVE_VIEW_SOURCE_STEP,
+    ORCHESTRATION_STEP,
+];
 
 pub fn step_from(version: i64) -> Option<&'static ProjectLayoutStep> {
     STEPS.iter().find(|step| i64::from(step.from) == version)
@@ -64,8 +78,8 @@ fn layout(db: &Connection) -> Result<Layout> {
         .map_err(failure)
 }
 
-fn registered_layouts() -> Result<&'static [Layout; 3]> {
-    static REGISTERED: OnceLock<Result<[Layout; 3]>> = OnceLock::new();
+fn registered_layouts() -> Result<&'static [Layout; 4]> {
+    static REGISTERED: OnceLock<Result<[Layout; 4]>> = OnceLock::new();
     REGISTERED
         .get_or_init(|| {
             let db = Connection::open_in_memory().map_err(failure)?;
@@ -74,7 +88,9 @@ fn registered_layouts() -> Result<&'static [Layout; 3]> {
             db.execute_batch(INITIATIVE_DRAFTS).map_err(failure)?;
             let drafts = layout(&db)?;
             db.execute_batch(INITIATIVE_CONFIRMATION).map_err(failure)?;
-            Ok([published, drafts, layout(&db)?])
+            let confirmation = layout(&db)?;
+            db.execute_batch(INITIATIVE_VIEW_SOURCES).map_err(failure)?;
+            Ok([published, drafts, confirmation, layout(&db)?])
         })
         .as_ref()
         .map_err(Clone::clone)
@@ -83,7 +99,7 @@ fn registered_layouts() -> Result<&'static [Layout; 3]> {
 fn identify(db: &Connection, project: &ProjectId, version: u32) -> Result<SourceLayout> {
     validate_owner(db, project)?;
     let actual = layout(db)?;
-    let [published, drafts, complete] = registered_layouts()?;
+    let [published, drafts, complete, _] = registered_layouts()?;
     let source = if &actual == published {
         SourceLayout::Published
     } else if &actual == drafts {
@@ -95,13 +111,18 @@ fn identify(db: &Connection, project: &ProjectId, version: u32) -> Result<Source
             "Unregistered Project layout at data version {version}"
         )));
     };
+    validate_configurations(db, project)?;
+    Ok(source)
+}
+
+fn validate_configurations(db: &Connection, project: &ProjectId) -> Result<()> {
     for kind in ["project.runtime", "project.principles", "project.guides"] {
         let identity =
             crate::configuration_storage::ConfigurationIdentity::project(kind, project.as_str());
         crate::configuration_storage::read_value(db, &identity)
             .map_err(ProjectStorageError::invalid_input)?;
     }
-    Ok(source)
+    Ok(())
 }
 
 pub fn version(db: &Connection) -> Result<u32> {
@@ -113,7 +134,8 @@ pub fn inspect(db: &Connection, project: &ProjectId, stored: u32) -> Result<()> 
     if let Some(step) = step_from(i64::from(stored)) {
         (step.inspect_source)(db, project)
     } else {
-        ProjectDatabase::verify(db, project)
+        ProjectDatabase::verify(db, project)?;
+        orchestration::inspect_current(db, project)
     }
 }
 

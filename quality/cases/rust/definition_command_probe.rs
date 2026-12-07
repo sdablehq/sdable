@@ -41,6 +41,10 @@ fn main() {
         sdable_desktop_lib::definition_command_probe::run_work_round_start();
     } else if std::env::args().any(|arg| arg == "--retained-draft-creation") {
         sdable_desktop_lib::definition_command_probe::run_retained_draft_creation();
+    } else if std::env::args().any(|arg| arg == "--orchestration-agent") {
+        sdable_desktop_lib::definition_command_probe::run_orchestration_agent();
+    } else if std::env::args().any(|arg| arg == "--orchestration-closeout") {
+        sdable_desktop_lib::definition_command_probe::run_orchestration_closeout();
     } else if std::env::args().any(|arg| arg == "--plan-material-exit") {
         sdable_desktop_lib::definition_command_probe::run_plan_material_exit(false);
     } else if std::env::args().any(|arg| arg == "--plan-material-exit-retry") {

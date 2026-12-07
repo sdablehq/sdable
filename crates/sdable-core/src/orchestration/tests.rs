@@ -246,9 +246,6 @@ fn unknown_keeps_capacity_restart_pauses_and_handover_cannot_revive_marker() {
             .work_count(),
         1
     );
-    repo.orchestration()
-        .pause_orchestration(&p, "restart")
-        .unwrap();
     drop(repo);
     let mut repo =
         AuthorityRepository::open_project(&dir.path().join("project.sqlite"), &p).unwrap();
@@ -256,7 +253,6 @@ fn unknown_keeps_capacity_restart_pauses_and_handover_cannot_revive_marker() {
         .orchestration_read()
         .orchestration_snapshot(&p)
         .unwrap();
-    assert!(s.configuration.paused);
     assert_eq!(s.work_count(), 1);
     repo.orchestration()
         .handover_orchestration(&p, &c.id)

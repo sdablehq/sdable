@@ -94,7 +94,7 @@ fn external_basis_can_commit_session_facts_before_reservation() {
 
 #[test]
 fn changed_change_marker_delegation_or_capacity_never_uses_the_old_observation() {
-    for scenario in ["change", "marker", "delegation", "pause", "capacity"] {
+    for scenario in ["change", "marker", "delegation", "capacity"] {
         let (directory, mut repository, project, change, marker) = fixture();
         let path = directory.path().join("project.sqlite3");
         let calls = AtomicUsize::new(0);
@@ -145,10 +145,6 @@ fn changed_change_marker_delegation_or_capacity_never_uses_the_old_observation()
                             .unwrap();
                     }
                     "delegation" => play(&mut other, &project, "new-human"),
-                    "pause" => other
-                        .orchestration()
-                        .pause_orchestration(&project, "human pause")
-                        .unwrap(),
                     "capacity" => {
                         let revision = other
                             .orchestration_read()
@@ -350,18 +346,6 @@ fn scoped_commands_select_target_rows_and_do_not_rewrite_the_queue() {
     assert_eq!(replay.len(), 1);
     assert!(replay[0].contains("WHERE o.id=?1"));
 
-    let count_before = repo.db.total_changes();
-    repo.orchestration()
-        .pause_orchestration(&project, "Human pause")
-        .unwrap();
-    let pause = take();
-    assert_eq!(repo.db.total_changes() - count_before, 1);
-    assert_eq!(pause.len(), 2);
-    assert!(
-        pause
-            .iter()
-            .all(|sql| sql.contains("orchestration_projects"))
-    );
     repo.db
         .trace_v2(TraceEventCodes::SQLITE_TRACE_PROFILE, None);
 
@@ -371,7 +355,7 @@ fn scoped_commands_select_target_rows_and_do_not_rewrite_the_queue() {
         .unwrap();
     assert_eq!(
         after.configuration.revision,
-        before.configuration.revision + 3
+        before.configuration.revision + 2
     );
     assert_eq!(
         after.operations.iter().find(|entry| entry.id == "accept"),

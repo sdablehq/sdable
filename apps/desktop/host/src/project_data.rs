@@ -587,13 +587,6 @@ fn close_owned(
     project: &ProjectId,
     expected: Option<&Arc<crate::control_plane::project_handle::ProjectLifecycle>>,
 ) -> Result<Option<ActiveProjectData>, AppError> {
-    if let Err(error) = state.change.authority.write_owned(project, |repo| {
-        repo.orchestration()
-            .pause_orchestration(project, "projectClosed")
-            .map_err(ErrorInput::from)
-    }) {
-        crate::commands::orchestration::retain_failure(state, project, error);
-    }
     close_storage(&state.project_data, project, expected)?;
     state.git.forget_all_display();
     settle_close_failures([

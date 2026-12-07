@@ -51,9 +51,6 @@ fn project_policy_pause_blocked_takeover_and_settlement_never_gate_workrounds() 
         .write_owned(&fixture.project, |repository| {
             repository
                 .orchestration()
-                .pause_orchestration(&fixture.project, "human")?;
-            repository
-                .orchestration()
                 .update_orchestration_subscription(
                     &fixture.project,
                     &task,
@@ -64,7 +61,6 @@ fn project_policy_pause_blocked_takeover_and_settlement_never_gate_workrounds() 
             let snapshot = repository
                 .orchestration_read()
                 .orchestration_snapshot(&fixture.project)?;
-            assert!(snapshot.configuration.paused);
             assert_eq!(snapshot.subscriptions[0].group, Group::Blocked);
             Ok(())
         })

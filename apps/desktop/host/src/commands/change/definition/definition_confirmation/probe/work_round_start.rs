@@ -240,7 +240,6 @@ pub(super) fn running_with_preparation(
                         false,
                     )?;
                 }
-                repo.orchestration().pause_orchestration(project, "human")?;
             }
             repo.begin_running_with_basis(
                 project,

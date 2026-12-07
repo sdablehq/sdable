@@ -357,4 +357,69 @@ fn data_removed_tail_preserves_git_responsibility_without_reopening_data() {
     assert!(!project.management_path.join("data").exists());
 }
 
+#[test]
+fn completed_receipt_retry_only_runs_the_remaining_closeout() {
+    let fixture = IntakeFixture::new();
+    let project = fixture.register(true).unwrap();
+    let receipt = fixture
+        .removals
+        .lock()
+        .unwrap()
+        .begin(&project, "completed-retry")
+        .unwrap();
+    let error = tauri::async_runtime::block_on(advance_existing::<(), _, _>(
+        &fixture.git,
+        &fixture.registry,
+        &fixture.removals,
+        &fixture.managed(),
+        Some(&project),
+        &receipt,
+        || async { Ok(()) },
+        || async { Ok(stopped()) },
+        |_| Ok(None),
+        || Err(REMOVAL_SCOPE.message("release interrupted")),
+    ))
+    .unwrap_err();
+    assert_eq!(error.technical_detail, "release interrupted");
+    assert!(
+        completed_and_unregistered(
+            &fixture.registry,
+            &fixture.removals,
+            &project.id,
+            &receipt.request_id
+        )
+        .unwrap()
+    );
+    assert!(!project.management_path.join("data").exists());
+
+    let released = Cell::new(false);
+    tauri::async_runtime::block_on(advance_existing::<(), _, _>(
+        &fixture.git,
+        &fixture.registry,
+        &fixture.removals,
+        &fixture.managed(),
+        None,
+        &receipt,
+        || async { Err(REMOVAL_SCOPE.message("prepare must not rerun")) },
+        || async { Err(REMOVAL_SCOPE.message("stop must not rerun")) },
+        |_| Err(REMOVAL_SCOPE.message("close must not rerun")),
+        || {
+            released.set(true);
+            Ok(())
+        },
+    ))
+    .unwrap();
+    assert!(released.get());
+    assert!(
+        completed_and_unregistered(
+            &fixture.registry,
+            &fixture.removals,
+            &project.id,
+            &receipt.request_id
+        )
+        .unwrap()
+    );
+    assert!(!project.management_path.join("data").exists());
+}
+
 mod writer_drain;

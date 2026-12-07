@@ -20,8 +20,14 @@ enum WorkerKey {
     HumanPlay(sdable_core::authority::ChangeId),
 }
 
-#[derive(Default)]
+static NEXT_ACTIVATION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
+fn next_activation() -> u64 {
+    NEXT_ACTIVATION.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
+
 pub(crate) struct DriverSlot {
+    activation: u64,
     active: bool,
     dirty: bool,
     candidates_dirty: bool,
@@ -32,6 +38,117 @@ pub(crate) struct DriverSlot {
     observed: BTreeMap<String, String>,
     in_flight: BTreeSet<WorkerKey>,
     wake: std::sync::Arc<tokio::sync::Notify>,
+    paused: bool,
+}
+impl DriverSlot {
+    fn fail(&mut self, error: ScopedError) {
+        self.paused = true;
+        self.failure = Some(error);
+    }
+}
+
+impl Default for DriverSlot {
+    fn default() -> Self {
+        Self {
+            activation: next_activation(),
+            active: false,
+            dirty: false,
+            candidates_dirty: false,
+            changed: BTreeSet::new(),
+            queue: None,
+            ready: BTreeMap::new(),
+            failure: None,
+            observed: BTreeMap::new(),
+            in_flight: BTreeSet::new(),
+            wake: std::sync::Arc::new(tokio::sync::Notify::new()),
+            paused: true,
+        }
+    }
+}
+#[cfg(any(test, feature = "definition-command-test-support"))]
+fn slots_paused(
+    slots: &std::sync::Mutex<BTreeMap<ProjectId, DriverSlot>>,
+    project: &ProjectId,
+) -> Result<bool, ErrorInput> {
+    Ok(slots
+        .lock()
+        .map_err(|_| "Orchestration driver lock poisoned")?
+        .get(project)
+        .is_none_or(|slot| slot.paused))
+}
+#[cfg(feature = "definition-command-test-support")]
+pub(crate) fn instance_paused(
+    state: &RegistryState,
+    project: &ProjectId,
+) -> Result<bool, ErrorInput> {
+    slots_paused(&state.orchestration_drivers, project)
+}
+#[cfg(test)]
+fn slot_activation(
+    slots: &std::sync::Mutex<BTreeMap<ProjectId, DriverSlot>>,
+    project: &ProjectId,
+) -> Result<Option<u64>, ErrorInput> {
+    Ok(slots
+        .lock()
+        .map_err(|_| "Orchestration driver lock poisoned")?
+        .get(project)
+        .map(|slot| slot.activation))
+}
+fn activation_slot<'a>(
+    slots: &'a mut BTreeMap<ProjectId, DriverSlot>,
+    project: &ProjectId,
+    activation: u64,
+) -> Option<&'a mut DriverSlot> {
+    slots
+        .get_mut(project)
+        .filter(|slot| slot.activation == activation)
+}
+
+#[cfg(test)]
+fn set_slots_paused(
+    slots: &std::sync::Mutex<BTreeMap<ProjectId, DriverSlot>>,
+    project: &ProjectId,
+    paused: bool,
+) -> Result<(), ErrorInput> {
+    slots
+        .lock()
+        .map_err(|_| "Orchestration driver lock poisoned")?
+        .entry(project.clone())
+        .or_default()
+        .paused = paused;
+    Ok(())
+}
+fn instance_activation(state: &RegistryState, project: &ProjectId) -> Result<u64, ErrorInput> {
+    Ok(state
+        .orchestration_drivers
+        .lock()
+        .map_err(|_| "Orchestration driver lock poisoned")?
+        .entry(project.clone())
+        .or_default()
+        .activation)
+}
+fn set_instance_state(
+    state: &RegistryState,
+    project: &ProjectId,
+    activation: u64,
+    paused: bool,
+    clear_failure: bool,
+) {
+    if let Ok(mut slots) = state.orchestration_drivers.lock()
+        && let Some(slot) = activation_slot(&mut slots, project, activation)
+    {
+        slot.paused = paused;
+        if clear_failure {
+            slot.failure = None;
+        }
+    }
+}
+fn reset_instance(slots: &std::sync::Mutex<BTreeMap<ProjectId, DriverSlot>>, project: &ProjectId) {
+    if let Ok(mut slots) = slots.lock()
+        && let Some(slot) = slots.remove(project)
+    {
+        slot.wake.notify_one();
+    }
 }
 fn now() -> Result<u64, ErrorInput> {
     Ok(std::time::SystemTime::now()
@@ -100,6 +217,7 @@ pub(super) fn validate_admitted(
 pub struct Projection {
     snapshot: OrchestrationProjection,
     failure: Option<serde_json::Value>,
+    paused: bool,
     titles: BTreeMap<String, TaskTitle>,
 }
 #[derive(serde::Serialize)]
@@ -168,6 +286,7 @@ pub enum OrchestrationRead {
     Summary {
         snapshot: OrchestrationSummary,
         failure: Option<serde_json::Value>,
+        paused: bool,
     },
     Detail(Projection),
 }
@@ -189,9 +308,11 @@ pub async fn get_orchestration(
                         .orchestration_summary(&project)
                         .map_err(ErrorInput::from)
                 })?;
+                let (paused, failure) = instance_status(&state, &project)?;
                 Ok(OrchestrationRead::Summary {
                     snapshot,
-                    failure: orchestration_failure(&state, &project)?,
+                    failure,
+                    paused,
                 })
             } else {
                 Ok(OrchestrationRead::Detail(read_orchestration(
@@ -234,24 +355,29 @@ fn read_orchestration(
             Ok((snapshot, titles))
         })
     })?;
+    let (paused, failure) = instance_status(state, project)?;
     Ok(Projection {
         snapshot,
-        failure: orchestration_failure(state, project)?,
+        failure,
+        paused,
         titles,
     })
 }
 
-fn orchestration_failure(
+fn instance_status(
     state: &RegistryState,
     project: &ProjectId,
-) -> Result<Option<serde_json::Value>, ErrorInput> {
-    let failure = state
-        .orchestration_drivers
-        .lock()
-        .map_err(|_| "Orchestration driver lock poisoned")?
-        .get(project)
-        .and_then(|slot| slot.failure.clone());
-    Ok(failure.map(error_value).transpose()?)
+) -> Result<(bool, Option<serde_json::Value>), ErrorInput> {
+    let (paused, failure) = {
+        let slots = state
+            .orchestration_drivers
+            .lock()
+            .map_err(|_| "Orchestration driver lock poisoned")?;
+        slots
+            .get(project)
+            .map_or((true, None), |slot| (slot.paused, slot.failure.clone()))
+    };
+    Ok((paused, failure.map(error_value).transpose()?))
 }
 
 #[derive(serde::Serialize)]
@@ -408,70 +534,67 @@ fn control_orchestration_inner(
 ) -> Result<Option<OrchestrationSubscription>, ErrorInput> {
     let project = ProjectId::from(project_id);
     ensure_registered_project(state, &project)?;
+    let activation = instance_activation(state, &project)?;
     let mut adopted = None;
-    state
-        .change
-        .authority
-        .write_owned(&project, |repo| -> Result<(), ErrorInput> {
-            match operation.as_str() {
-                "play" => {
-                    repo.orchestration()
-                        .play_orchestration(
-                            &project,
-                            expected_revision,
-                            Delegation {
-                                id: command(state),
-                                policy: policy.ok_or("Confirm the displayed delegation policy")?,
-                                granted_at_ms: now()?,
-                            },
-                        )
-                        .map_err(ErrorInput::from)?;
-                }
-                "pause" => {
-                    repo.orchestration()
-                        .pause_orchestration(&project, "human")
-                        .map_err(ErrorInput::from)?;
-                }
-                "configure" => {
-                    repo.orchestration()
-                        .configure_orchestration(
-                            &project,
-                            expected_revision,
-                            work_limit.ok_or("Work capacity required")?,
-                            blocked_limit.ok_or("Blocked capacity required")?,
-                        )
-                        .map_err(ErrorInput::from)?;
-                }
-                "handover" => {
-                    repo.orchestration()
-                        .handover_orchestration(
-                            &project,
-                            &change_id.clone().ok_or("Change required")?.into(),
-                        )
-                        .map_err(ErrorInput::from)?;
-                }
-                "adopt" => {
-                    adopted = Some(
+    if operation == "pause" {
+        set_instance_state(state, &project, activation, true, false);
+    } else {
+        state
+            .change
+            .authority
+            .write_owned(&project, |repo| -> Result<(), ErrorInput> {
+                match operation.as_str() {
+                    "play" => {
                         repo.orchestration()
-                            .adopt_orchestration_change(
+                            .play_orchestration(
+                                &project,
+                                expected_revision,
+                                Delegation {
+                                    id: command(state),
+                                    policy: policy
+                                        .ok_or("Confirm the displayed delegation policy")?,
+                                    granted_at_ms: now()?,
+                                },
+                            )
+                            .map_err(ErrorInput::from)?;
+                    }
+                    "configure" => {
+                        repo.orchestration()
+                            .configure_orchestration(
+                                &project,
+                                expected_revision,
+                                work_limit.ok_or("Work capacity required")?,
+                                blocked_limit.ok_or("Blocked capacity required")?,
+                            )
+                            .map_err(ErrorInput::from)?;
+                    }
+                    "handover" => {
+                        repo.orchestration()
+                            .handover_orchestration(
                                 &project,
                                 &change_id.clone().ok_or("Change required")?.into(),
-                                &command(state),
-                                now()?,
                             )
-                            .map_err(ErrorInput::from)?,
-                    )
+                            .map_err(ErrorInput::from)?;
+                    }
+                    "adopt" => {
+                        adopted = Some(
+                            repo.orchestration()
+                                .adopt_orchestration_change(
+                                    &project,
+                                    &change_id.clone().ok_or("Change required")?.into(),
+                                    &command(state),
+                                    now()?,
+                                )
+                                .map_err(ErrorInput::from)?,
+                        )
+                    }
+                    _ => return Err("Unknown orchestration command".into()),
                 }
-                _ => return Err("Unknown orchestration command".into()),
-            }
-            Ok(())
-        })?;
-    if operation == "play" {
-        let mut slots = state
-            .orchestration_drivers
-            .lock()
-            .map_err(|_| "Orchestration driver lock poisoned")?;
-        slots.entry(project.clone()).or_default().failure = None;
+                Ok(())
+            })?;
+        if operation == "play" {
+            set_instance_state(state, &project, activation, false, true);
+        }
     }
     publish(state, &project);
     wake(state, &project);
@@ -515,7 +638,7 @@ fn schedule(state: &RegistryState, project: &ProjectId, demand: Wake<'_>) {
     {
         return;
     }
-    let should_start = match state.orchestration_drivers.lock() {
+    let (should_start, activation) = match state.orchestration_drivers.lock() {
         Ok(mut slots) => {
             let slot = slots.entry(project.clone()).or_default();
             match demand {
@@ -527,14 +650,15 @@ fn schedule(state: &RegistryState, project: &ProjectId, demand: Wake<'_>) {
                 Wake::Pending => {}
             }
             slot.wake.notify_one();
+            let activation = slot.activation;
             if slot.active {
-                false
+                (false, activation)
             } else {
                 slot.active = true;
-                true
+                (true, activation)
             }
         }
-        Err(_) => false,
+        Err(_) => (false, 0),
     };
     if !should_start {
         return;
@@ -549,7 +673,7 @@ fn schedule(state: &RegistryState, project: &ProjectId, demand: Wake<'_>) {
             "Project orchestration",
             control_plane::task_supervisor::TaskLifetime::Work,
             async move {
-                let result = drive(app, project)
+                let result = drive(app, project, activation)
                     .await
                     .map_err(|e| ErrorScope::named("projectOrchestration").capture(e));
                 control_plane::task_supervisor::TaskOutcome::from_scoped_result(result)
@@ -566,7 +690,10 @@ fn schedule(state: &RegistryState, project: &ProjectId, demand: Wake<'_>) {
                         ErrorScope::named("projectOrchestration")
                             .message("Orchestration driver lock poisoned")
                     })?;
-                    let slot = slots.entry(settled_project.clone()).or_default();
+                    let Some(slot) = activation_slot(&mut slots, &settled_project, activation)
+                    else {
+                        return Ok(());
+                    };
                     slot.active = false;
                     record_driver_outcome(slot, failure.as_ref(), transient_backpressure);
                 }
@@ -577,27 +704,6 @@ fn schedule(state: &RegistryState, project: &ProjectId, demand: Wake<'_>) {
                         return Ok(());
                     }
                     publish(&state, &settled_project);
-                    let pause_app = settled_app.clone();
-                    let pause_project = settled_project.clone();
-                    let paused = crate::control_plane::blocking::run(
-                        "Orchestration failure pause",
-                        move || {
-                            let state = pause_app.state::<RegistryState>();
-                            state.change.authority.write_owned(&pause_project, |repo| {
-                                repo.orchestration()
-                                    .pause_orchestration(&pause_project, "failure")
-                                    .map_err(ErrorInput::from)
-                            })
-                        },
-                    )
-                    .await;
-                    paused.map_err(|handling| {
-                        let mut e = e.clone();
-                        e.handling_failed(
-                            ErrorScope::named("errorHandlingFailed").capture(handling),
-                        );
-                        e
-                    })?;
                     return Err(e);
                 }
                 let dirty = state
@@ -608,7 +714,10 @@ fn schedule(state: &RegistryState, project: &ProjectId, demand: Wake<'_>) {
                             .message("Orchestration driver lock poisoned")
                     })?
                     .get(&settled_project)
-                    .is_some_and(|s| s.dirty || s.candidates_dirty || !s.changed.is_empty());
+                    .is_some_and(|s| {
+                        s.activation == activation
+                            && (s.dirty || s.candidates_dirty || !s.changed.is_empty())
+                    });
                 if dirty {
                     schedule(&state, &settled_project, Wake::Pending);
                 }
@@ -617,11 +726,13 @@ fn schedule(state: &RegistryState, project: &ProjectId, demand: Wake<'_>) {
         )
     });
     if let Err(e) = result {
-        if let Ok(mut slots) = state.orchestration_drivers.lock() {
-            let slot = slots.entry(failed_project).or_default();
+        if let Ok(mut slots) = state.orchestration_drivers.lock()
+            && let Some(slot) = activation_slot(&mut slots, &failed_project, activation)
+        {
             slot.active = false;
-            slot.failure = Some(e.clone());
+            slot.fail(e.clone());
         }
+        publish(state, &failed_project);
         control_plane::task_supervisor::report(&state.app_handle, e);
     }
 }
@@ -649,25 +760,19 @@ fn record_driver_outcome(
     if transient_backpressure {
         slot.dirty = true;
     } else if let Some(failure) = failure {
-        slot.failure = Some(failure.clone());
+        slot.fail(failure.clone());
     }
 }
 
 pub(crate) fn project_closed(state: &RegistryState, project: &ProjectId) {
-    if let Ok(mut slots) = state.orchestration_drivers.lock()
-        && let Some(slot) = slots.get_mut(project)
-    {
-        slot.queue = None;
-        slot.ready.clear();
-        slot.wake.notify_one();
-    }
+    reset_instance(&state.orchestration_drivers, project);
 }
 
 pub(crate) fn retain_failure(state: &RegistryState, project: &ProjectId, error: ErrorInput) {
     let error = ErrorScope::named("projectOrchestration").capture(error);
     if let Ok(mut slots) = state.orchestration_drivers.lock() {
         let slot = slots.entry(project.clone()).or_default();
-        slot.failure = Some(error.clone());
+        slot.fail(error.clone());
     }
     control_plane::task_supervisor::report(&state.app_handle, error);
 }

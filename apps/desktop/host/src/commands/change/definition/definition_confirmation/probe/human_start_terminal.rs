@@ -124,13 +124,9 @@ pub(super) fn run(
     state
         .change
         .authority
-        .read_owned(project, |repo| {
+        .read_owned(project, |_repo| {
             assert!(
-                repo
-                    .orchestration_read()
-                    .orchestration_snapshot(project)?
-                    .configuration
-                    .paused,
+                crate::commands::orchestration::instance_paused(state.inner(), project)?,
                 "terminal verification requires paused managed scheduling"
             );
             Ok(())

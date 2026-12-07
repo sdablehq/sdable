@@ -457,7 +457,7 @@ fn replacement_database_rejects_each_authority_write_family() {
 
     assert!(
         repo.orchestration()
-            .pause_orchestration(&p(), "test replacement fence")
+            .configure_orchestration(&p(), 0, 2, 2)
             .is_err()
     );
     let preparation = crate::acceptance::preparation_requests::PreparationRequest {

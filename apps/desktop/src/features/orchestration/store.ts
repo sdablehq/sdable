@@ -19,11 +19,12 @@ export function isCurrentTask(task: Membership) {
 }
 interface Summary {
   snapshot: {
-    configuration: { projectId: string; revision: number; paused: boolean; pauseReason: string; workLimit: number; blockedLimit: number; authorization: { policy: string } | null };
+    configuration: { projectId: string; revision: number; workLimit: number; blockedLimit: number; authorization: { policy: string } | null };
     tasks: Membership[];
     backpressure: boolean;
     humanStartCount: number;
   };
+  paused: boolean;
   failure: unknown;
 }
 export interface Projection extends Summary {
@@ -86,6 +87,7 @@ function compact(value: Projection): Summary {
       backpressure,
       humanStartCount,
     },
+    paused: value.paused,
     failure: value.failure,
   };
 }
