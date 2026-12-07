@@ -6,9 +6,10 @@ import type { StorageFinding } from "../../types/storage";
 const labels = {
   "zh-CN": {
     application: "应用数据", removal: "项目移除回执", registry: "已登记项目", project: "项目",
-    current: "当前格式", missing: "未找到正式数据", unknown: "格式未识别", future: "版本较新",
+    current: "当前格式", upgradeable: "可升级", missing: "未找到正式数据", unknown: "格式未识别", future: "版本较新",
     corrupt: "校验失败", pending: "请求待完成", unavailable: "无法完成检查",
     ready: "此范围无需处理。", empty: "尚无已登记项目。",
+    upgradeProject: "打开项目时会备份数据并升级。",
     missingApp: "首次使用可从正常启动入口创建应用数据。",
     missingProject: "核对项目管理目录和原激活记录，再从项目入口重试。",
     missingRemoval: "核对应用数据库；首次启动会建立移除回执表。",
@@ -26,9 +27,10 @@ const labels = {
   },
   "en-US": {
     application: "Application data", removal: "Project removal receipts", registry: "Registered projects", project: "Project",
-    current: "Current format", missing: "Formal data missing", unknown: "Unrecognized format", future: "Newer version",
+    current: "Current format", upgradeable: "Upgrade available", missing: "Formal data missing", unknown: "Unrecognized format", future: "Newer version",
     corrupt: "Validation failed", pending: "Request pending", unavailable: "Inspection unavailable",
     ready: "No action required for this scope.", empty: "No projects are registered.",
+    upgradeProject: "Open the project to back up and upgrade its data.",
     missingApp: "For first use, start the application normally to create its data.",
     missingProject: "Check the project management directory and original activation record, then retry opening the project.",
     missingRemoval: "Check the application database. First startup creates the removal receipts table.",
@@ -49,6 +51,7 @@ const labels = {
 function nextStep({ status, scope }: StorageFinding, l: typeof labels[Locale]) {
   switch (status) {
     case "current": return scope === "registry" ? l.empty : l.ready;
+    case "upgradeable": return l.upgradeProject;
     case "pending":
       if (scope === "project") return l.settleOriginal;
       return scope === "removal" ? l.resumeRemoval : l.resume;

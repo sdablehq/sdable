@@ -12,6 +12,7 @@ const SCOPE: ErrorScope = ErrorScope::named("projectPreparation");
 #[serde(rename_all = "kebab-case")]
 pub enum CompatibilityClass {
     Current,
+    Upgradeable,
     Future,
     Unknown,
     Corrupt,

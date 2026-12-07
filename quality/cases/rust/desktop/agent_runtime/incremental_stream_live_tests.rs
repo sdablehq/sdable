@@ -15,8 +15,15 @@ fn real_codex_stream_projects_incremental_content_and_committed_turns() {
     let bridge = Path::new(env!("CARGO_MANIFEST_DIR")).join("../.runtime/sdable-mcp-host.mjs");
     assert!(executable.is_file() && connector.is_file() && bridge.is_file());
     let root = tempfile::tempdir().unwrap();
-    let project = ProjectId::from("live-incremental-stream".to_owned());
-    let mut store = SessionStore::default();
+    let old = rusqlite::Connection::open_in_memory().unwrap();
+    old.execute_batch(include_str!("../../../../../crates/sdable-core/src/project_storage/database/upgrade/published_v1.sql")).unwrap();
+    old.execute_batch(include_str!("../../../../../crates/sdable-core/src/project_storage/database/upgrade/published_v1_seed.sql")).unwrap();
+    let (registered, paths) = crate::project_data::open_source_copy(root.path(), &old);
+    let project = registered.id;
+    let path = paths.database;
+    sdable_core::project_storage::activate_project_storage(&path).unwrap();
+    let original = SessionStore::load_project(&path, &project).unwrap();
+    let mut store = original.clone();
     let session = store
         .open_global_session(
             &project,
@@ -25,8 +32,7 @@ fn real_codex_stream_projects_incremental_content_and_committed_turns() {
             "live-open".into(),
         )
         .unwrap();
-    let path = root.path().join("project.sqlite3");
-    SessionStore::create_project_database(&path, &project, &store).unwrap();
+    store.persist_project_delta(&path, &project, &original).unwrap();
     let controller = Arc::new(SessionController::new());
     controller.register(&project, path.clone()).unwrap();
     let turns = Arc::new(Mutex::new(Vec::new()));

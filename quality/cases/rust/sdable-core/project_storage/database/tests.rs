@@ -19,12 +19,11 @@ fn new_project_has_one_verified_database_and_rejects_changed_retry() {
 }
 
 #[test]
-fn formal_v1_baseline_rejects_non_current_layouts_and_preserves_the_file() {
+fn unknown_database_version_is_rejected_and_preserved() {
     let root = tempfile::tempdir().unwrap();
     let project = ProjectId::from("project".to_string());
     let path = root.path().join("project.sqlite3");
     ProjectDatabase::create(&path, &project).unwrap();
-    assert_eq!(PROJECT_LAYOUT_VERSION, 1);
     let db = Connection::open(&path).unwrap();
     db.execute_batch("PRAGMA user_version=63;").unwrap();
     drop(db);

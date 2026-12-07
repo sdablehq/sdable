@@ -2,6 +2,7 @@ pub(crate) mod definition;
 pub(crate) const CURRENT_VERSION: u32 = definition::CURRENT_VERSION;
 mod object_receipts;
 mod persistence;
+pub(crate) use persistence::backup_database;
 mod sources;
 #[cfg(test)]
 mod tests;

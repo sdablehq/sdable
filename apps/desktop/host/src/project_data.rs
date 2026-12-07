@@ -12,6 +12,9 @@ use std::collections::BTreeSet;
 const PREPARATION_SCOPE: ErrorScope = ErrorScope::named("projectPreparation");
 
 mod post_activation_recovery;
+mod upgrade;
+#[cfg(test)]
+pub(crate) use upgrade::copy_tests::open_source_copy;
 pub(crate) use post_activation_recovery::{
     PostActivationRecoveryOutcome, run as run_post_activation_recovery,
 };
@@ -176,7 +179,7 @@ impl OpenedProject {
 }
 
 pub(crate) fn open(project: &sdable_core::Project) -> Result<OpenedProject, AppError> {
-    open_with_phase(project, &mut |_| Ok(()))
+    open_with_phase(project, &mut |_| Ok(()), &mut |_| Ok(()))
 }
 
 pub(crate) fn open_with_phase(
@@ -184,9 +187,12 @@ pub(crate) fn open_with_phase(
     on_phase: &mut dyn FnMut(
         sdable_core::storage_compatibility::PreparationPhase,
     ) -> Result<(), AppError>,
+    on_update: &mut dyn FnMut(
+        crate::storage_upgrade::StorageUpgradeObjectSnapshot,
+    ) -> Result<(), AppError>,
 ) -> Result<OpenedProject, AppError> {
-    sdable_core::storage_compatibility::prepare_project(project, on_phase)?;
     let paths = ProjectDataPaths::for_project(project).map_err(|e| PREPARATION_SCOPE.source(e))?;
+    upgrade::prepare(project, &paths, on_phase, on_update)?;
     paths
         .validate_active()
         .map_err(|e| PREPARATION_SCOPE.source(e))?;

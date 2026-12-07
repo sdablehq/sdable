@@ -56,7 +56,7 @@ pub(super) fn sync(path: &Path) -> Result<()> {
         .map_err(error)
 }
 
-pub(super) fn backup_database(source: &Connection, target: &Path) -> Result<()> {
+pub(crate) fn backup_database(source: &Connection, target: &Path) -> Result<()> {
     source
         .backup(
             rusqlite::MAIN_DB,

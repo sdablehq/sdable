@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 type StorageVersion = string | number;
 export interface StorageMigrationStep {
   id: string;
-  checksum: string;
+  checksum?: string;
   from: StorageVersion;
   to: StorageVersion;
 }
@@ -11,6 +11,7 @@ export interface StorageFormatManifest {
   kind: string;
   scope: string;
   currentDataVersion?: number;
+  databaseKind?: string;
   supportedSources: StorageVersion[];
   steps: StorageMigrationStep[];
   historicalSteps?: StorageMigrationStep[];
@@ -99,6 +100,14 @@ export function validateCompatibilityManifest(
       assert(typeof step.id === "string" && step.id && !steps.has(step.id), "Duplicate or missing migration id");
       assert.notEqual(version(step.from), version(step.to), "Migration must advance its source");
       steps.set(step.id, step);
+    }
+    if (format.databaseKind) {
+      const database = manifest.formats.find(entry => entry.kind === format.databaseKind);
+      assert(database && !database.databaseKind && database.scope === format.scope, "Missing database format owner");
+      assert.equal(currentDataVersion, database.currentDataVersion, "Owned format version diverged");
+      assert.deepEqual(format.supportedSources, database.supportedSources, "Owned format sources diverged");
+      assert.deepEqual(format.steps, [], "Owned format must use its database migration chain");
+      continue;
     }
     for (const source of format.supportedSources) {
       let cursor = version(source); const seen = new Set<string>();

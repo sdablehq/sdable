@@ -699,7 +699,7 @@ fn historical_candidate_versions_read_by_identity() {
 }
 
 #[test]
-fn a_baseline_without_the_initiative_entities_is_rejected_instead_of_migrated() {
+fn an_incomplete_current_database_is_rejected() {
     let fixture = Fixture::new("baseline");
     drop(fixture.repository);
     let database =

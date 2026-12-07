@@ -1,28 +1,22 @@
 #![cfg(test)]
-use super::compatibility_manifest;
-use crate::project_storage::PROJECT_LAYOUT_VERSION;
-use serde_json::json;
+use super::*;
+use crate::project_storage::upgrade;
 
 #[test]
-fn project_formats_publish_only_the_formal_v1_baseline() {
+fn database_formats_publish_the_executable_project_step() {
     let manifest = compatibility_manifest();
-    assert_eq!(manifest["manifestVersion"], 1);
     let formats = manifest["formats"].as_array().unwrap();
-    for kind in [
-        "project.layout",
-        "project.authority",
-        "project.sessions",
-        "project.runtime",
-        "project.principles",
-        "project.guides",
-    ] {
-        let format = formats
-            .iter()
-            .find(|format| format["kind"] == kind)
-            .unwrap_or_else(|| panic!("missing {kind}"));
-        assert_eq!(format["currentDataVersion"], PROJECT_LAYOUT_VERSION);
-        assert_eq!(format["supportedSources"], json!([]));
-        assert_eq!(format["steps"], json!([]));
+    let owner = formats
+        .iter()
+        .find(|f| f["kind"] == "project.layout")
+        .unwrap();
+    assert_eq!(owner["currentDataVersion"], PROJECT_LAYOUT_VERSION);
+    assert_eq!(owner["steps"][0]["id"], upgrade::INITIATIVE_STEP.id);
+    assert_eq!(owner["steps"][0]["from"], upgrade::INITIATIVE_STEP.from);
+    assert_eq!(owner["steps"][0]["to"], upgrade::INITIATIVE_STEP.to);
+    for format in formats.iter().filter(|f| f.get("databaseKind").is_some()) {
+        assert_eq!(format["databaseKind"], owner["kind"]);
+        assert_eq!(format["currentDataVersion"], owner["currentDataVersion"]);
+        assert_eq!(format["supportedSources"], owner["supportedSources"]);
     }
-    assert!(manifest.get("absorbedFormats").is_none());
 }

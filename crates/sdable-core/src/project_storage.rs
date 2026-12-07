@@ -32,7 +32,7 @@ mod filesystem;
 mod publication;
 mod removal;
 mod replacement;
-pub use database::{PROJECT_LAYOUT_VERSION, ProjectDatabase};
+pub use database::{PROJECT_LAYOUT_VERSION, ProjectDatabase, upgrade};
 pub use publication::{
     ACTIVATION_SCHEMA_VERSION, ActivationManifest, PreparedProjectData, PublicationKind,
 };

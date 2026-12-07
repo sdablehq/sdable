@@ -2,7 +2,7 @@ use crate::{
     RegistryState, app_initialization, project_data,
     response::{AppError, CommandError},
     startup,
-    storage_upgrade::{self, StorageUpgradeObjectSnapshot, UpgradeStatus},
+    storage_upgrade::{StorageUpgradeObjectSnapshot, UpgradeStatus},
 };
 use sdable_core::error::{ErrorInput, ErrorScope};
 use sdable_core::managed_storage::Revision;

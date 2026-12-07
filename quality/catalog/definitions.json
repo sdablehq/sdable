@@ -11,7 +11,7 @@
   "coverage": [
     {
       "id": "vitest-node",
-      "hash": "d9ca94815641a61e05dfb133c3628c366529eea7ae29f9b4c1958ec1a4b8c504"
+      "hash": "33fe7a76a91ba7d4595bb6787c045a26a20b15fcc8d41292788c360e58443433"
     },
     {
       "id": "vitest-browser",
@@ -35,7 +35,7 @@
     },
     {
       "id": "core",
-      "hash": "054ec20bb57d9eeff48387aa179bfa1d9fe3249e788571c581ad4deb0618ac19"
+      "hash": "308702ab9aac689e936eb6bde90b9e4e98f2d1ffc98b41b1eafdac572672cced"
     },
     {
       "id": "openspec",
@@ -102,6 +102,6 @@
       "hash": "26c0bfcd32e24dc4e18bb1dcadc032f3c6f50f57d3a26e6140acaa39e673b3a3"
     }
   ],
-  "basis": "b5b5077db92ae511c0c2ede6059e13892cddb5a20988a8ab8461729429496baa",
+  "basis": "5104769ed3818eee9ed2c6b3760cb1a43ed98413d97422124418383eed4b2259",
   "sets": "8f7f782d7c26ac9e30c40191e386eb53678fa74d79e5e1466735fc558254b628"
 }

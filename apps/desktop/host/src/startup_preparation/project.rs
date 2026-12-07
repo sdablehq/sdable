@@ -587,16 +587,17 @@ impl StartupPreparation {
                     if owner.exit_requested.load(Ordering::Acquire) {
                         return Err(PROJECT_SCOPE.message("preparation paused for application exit"));
                     }
+                    owner.publish_project(&app, &id, |snapshot| snapshot.advance(phase_name(phase)));
+                    Ok(())
+                }, &mut |object| {
+                    if owner.exit_requested.load(Ordering::Acquire) {
+                        return Err(PROJECT_SCOPE.message("preparation paused for application exit"));
+                    }
                     owner.publish_project(&app, &id, |snapshot| {
-                        snapshot.advance(phase_name(phase));
-                        if phase == PreparationPhase::Open {
-                            let version = sdable_core::project_storage::PROJECT_LAYOUT_VERSION.to_string();
-                            let mut object = storage_upgrade::StorageUpgradeObjectSnapshot::new(
-                                "project.layout", &version, &version, Some(version.clone()), Vec::new(),
-                            );
-                            object.complete(version);
-                            snapshot.set_object(object);
+                        if let Some(phase) = &object.phase {
+                            snapshot.advance(phase.clone());
                         }
+                        snapshot.set_object(object);
                     });
                     Ok(())
                 });

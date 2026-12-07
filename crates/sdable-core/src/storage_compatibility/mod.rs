@@ -18,6 +18,6 @@ mod project;
 pub(crate) mod project_current;
 mod space;
 pub use manifest::*;
-pub use preparation::{prepare_project, project_preparation_error};
+pub use preparation::project_requires_upgrade;
 pub use project::*;
 pub use space::preflight_storage_space;

@@ -69,7 +69,7 @@ pub(super) fn recover(root: &Path, git: &std::sync::Arc<crate::git::Git>) -> Res
                 sdable_core::error::ErrorScope::named("projectPreparation").capture(cause)
             })?;
     }
-    sdable_core::storage_compatibility::prepare_project(project, &mut |_| Ok(()))?;
+    crate::project_data::open(project)?;
     let _project_owner =
         WriterLease::try_acquire(&project_lease_path(project).map_err(error)?).map_err(error)?;
     let paths = ProjectDataPaths::for_project(project).map_err(error)?;

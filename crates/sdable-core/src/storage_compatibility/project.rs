@@ -81,6 +81,12 @@ pub fn preflight_project(
             CompatibilityClass::Current,
             ProjectDatabase::verify(&db, &project.id).map(|_| "Verified current Project database"),
         )
+    } else if let Some(step) = crate::project_storage::upgrade::step_from(version) {
+        (
+            CompatibilityClass::Upgradeable,
+            crate::project_storage::upgrade::inspect(&db, &project.id, step.from)
+                .map(|_| "Verified registered Project upgrade source"),
+        )
     } else {
         (
             CompatibilityClass::Unknown,

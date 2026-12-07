@@ -1,0 +1,166 @@
+use super::*;
+use std::sync::OnceLock;
+
+#[derive(Clone, Copy, serde::Serialize)]
+pub struct ProjectLayoutStep {
+    pub id: &'static str,
+    pub from: u32,
+    pub to: u32,
+    #[serde(skip)]
+    inspect_source: fn(&Connection, &ProjectId) -> Result<()>,
+    #[serde(skip)]
+    convert: fn(&Connection, &ProjectId) -> Result<()>,
+}
+
+pub const INITIATIVE_STEP: ProjectLayoutStep = ProjectLayoutStep {
+    id: "project.layout.1-to-2",
+    from: 1,
+    to: 2,
+    inspect_source: |db, project| identify(db, project).map(|_| ()),
+    convert: add_initiatives,
+};
+
+pub const STEPS: &[ProjectLayoutStep] = &[INITIATIVE_STEP];
+
+pub fn step_from(version: i64) -> Option<&'static ProjectLayoutStep> {
+    STEPS.iter().find(|step| i64::from(step.from) == version)
+}
+
+pub(super) const INITIATIVE_DRAFTS: &str = include_str!("upgrade/initiative_drafts.sql");
+pub(super) const INITIATIVE_CONFIRMATION: &str =
+    include_str!("upgrade/initiative_confirmation.sql");
+const PUBLISHED: &str = include_str!("upgrade/published_v1.sql");
+
+#[derive(Clone, Copy)]
+enum SourceLayout {
+    Published,
+    Drafts,
+    Complete,
+}
+
+type Layout = Vec<(String, String, String, String)>;
+
+fn layout(db: &Connection) -> Result<Layout> {
+    let mut statement = db.prepare("SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE name NOT GLOB 'sqlite_*' ORDER BY type,name").map_err(failure)?;
+    statement
+        .query_map([], |row| {
+            let name: String = row.get(1)?;
+            let sql: String = row.get(3)?;
+            let definition = super::schema::table_definition_body(&sql, &name).to_owned();
+            Ok((row.get(0)?, name, row.get(2)?, definition))
+        })
+        .map_err(failure)?
+        .collect::<rusqlite::Result<_>>()
+        .map_err(failure)
+}
+
+fn registered_layouts() -> Result<&'static [Layout; 3]> {
+    static REGISTERED: OnceLock<Result<[Layout; 3]>> = OnceLock::new();
+    REGISTERED
+        .get_or_init(|| {
+            let db = Connection::open_in_memory().map_err(failure)?;
+            db.execute_batch(PUBLISHED).map_err(failure)?;
+            let published = layout(&db)?;
+            db.execute_batch(INITIATIVE_DRAFTS).map_err(failure)?;
+            let drafts = layout(&db)?;
+            db.execute_batch(INITIATIVE_CONFIRMATION).map_err(failure)?;
+            Ok([published, drafts, layout(&db)?])
+        })
+        .as_ref()
+        .map_err(Clone::clone)
+}
+
+fn identify(db: &Connection, project: &ProjectId) -> Result<SourceLayout> {
+    validate_owner(db, project)?;
+    let actual = layout(db)?;
+    let [published, drafts, complete] = registered_layouts()?;
+    let source = if &actual == published {
+        SourceLayout::Published
+    } else if &actual == drafts {
+        SourceLayout::Drafts
+    } else if &actual == complete {
+        SourceLayout::Complete
+    } else {
+        return Err(ProjectStorageError::Unsupported(
+            "Unregistered Project layout at data version 1".into(),
+        ));
+    };
+    for kind in ["project.runtime", "project.principles", "project.guides"] {
+        let identity = crate::configuration_storage::ConfigurationIdentity::project(
+            kind,
+            project.as_str(),
+        );
+        crate::configuration_storage::read_value(db, &identity)
+            .map_err(ProjectStorageError::invalid_input)?;
+    }
+    Ok(source)
+}
+
+pub fn version(db: &Connection) -> Result<u32> {
+    db.pragma_query_value(None, "user_version", |r| r.get(0))
+        .map_err(failure)
+}
+
+pub fn inspect(db: &Connection, project: &ProjectId, stored: u32) -> Result<()> {
+    if let Some(step) = step_from(i64::from(stored)) {
+        (step.inspect_source)(db, project)
+    } else {
+        ProjectDatabase::verify(db, project)
+    }
+}
+
+pub(crate) fn recovery_reader(path: &Path, project: &ProjectId) -> Result<Connection> {
+    let db = ProjectDatabase::read_connection(path)?;
+    inspect(&db, project, version(&db)?)?;
+    Ok(db)
+}
+
+pub fn migrate(db: &mut Connection, project: &ProjectId, step: &ProjectLayoutStep) -> Result<()> {
+    db.busy_timeout(Duration::from_secs(5)).map_err(failure)?;
+    db.execute_batch("PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON;")
+        .map_err(failure)?;
+    let tx = db
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(failure)?;
+    let stored = version(&tx)?;
+    if stored == step.to {
+        return inspect(&tx, project, stored);
+    }
+    if stored != step.from {
+        return Err(ProjectStorageError::Conflict(format!(
+            "{} requires database version {}, found {stored}",
+            step.id, step.from
+        )));
+    }
+    (step.convert)(&tx, project)?;
+    tx.pragma_update(None, "user_version", step.to)
+        .map_err(failure)?;
+    inspect(&tx, project, step.to)?;
+    let invalid: bool = tx
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM pragma_foreign_key_check)",
+            [],
+            |row| row.get(0),
+        )
+        .map_err(failure)?;
+    if invalid {
+        return Err(ProjectStorageError::Invalid(
+            "Project upgrade found an invalid foreign key reference".into(),
+        ));
+    }
+    tx.commit().map_err(failure)
+}
+
+fn add_initiatives(tx: &Connection, project: &ProjectId) -> Result<()> {
+    let source = identify(tx, project)?;
+    if matches!(source, SourceLayout::Published) {
+        tx.execute_batch(INITIATIVE_DRAFTS).map_err(failure)?;
+    }
+    if !matches!(source, SourceLayout::Complete) {
+        tx.execute_batch(INITIATIVE_CONFIRMATION).map_err(failure)?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests;

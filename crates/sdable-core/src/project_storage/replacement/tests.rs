@@ -3,7 +3,7 @@
 use super::*;
 use crate::{
     project_storage::tests::{activate, project},
-    storage_compatibility::{CompatibilityClass, preflight_project, prepare_project},
+    storage_compatibility::{CompatibilityClass, preflight_project, project_requires_upgrade},
 };
 
 #[test]
@@ -36,7 +36,7 @@ fn three_pending_phases_survive_preparation_refusal() {
         let bytes = serde_json::to_vec(&receipt).unwrap();
         fs::write(&file, &bytes).unwrap();
         let report = preflight_project(&project).unwrap();
-        let error = prepare_project(&project, &mut |_| Ok(())).unwrap_err();
+        let error = project_requires_upgrade(&project).unwrap_err();
         assert_eq!(report.class, CompatibilityClass::Pending);
         let finding = &report.stores[0];
         let rejected = &error.context["stores"][0];

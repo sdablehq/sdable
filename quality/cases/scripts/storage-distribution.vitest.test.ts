@@ -4,10 +4,11 @@ import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { validateCompatibilityManifest } from "@sdable/build-tools/storage-compatibility";
 import { verifyApplicationStorage } from "../../../tooling/build/src/storage-distribution.ts";
 import { stageWebService } from "../../../previews/web/scripts/composition.ts";
 
-test("staged Web Bundle declares v1 observation storage without the retired import executor", { timeout: 30_000 }, async t => {
+test("staged Web Bundle declares its observation storage without the retired import executor", { timeout: 30_000 }, async t => {
   const root = mkdtempSync(join(tmpdir(), "sdable-web-storage-"));
   t.onTestFinished(() => rmSync(root, { recursive: true, force: true }));
   await stageWebService(root);
@@ -15,14 +16,12 @@ test("staged Web Bundle declares v1 observation storage without the retired impo
   assert.deepEqual(JSON.parse(readFileSync(join(service, "protocol.json"), "utf8")), {
     protocolVersion: 1, resourceProtocolVersion: 1,
   });
-  assert.deepEqual(JSON.parse(readFileSync(join(service, "storage-compatibility.json"), "utf8")), {
-    manifestVersion: 1,
-    formats: [{
-      kind: "runtime.service-observation", scope: "runtime.instanceKey",
-      currentDataVersion: 1, supportedSources: [], steps: [],
-    }],
-  });
-  for (const retired of ["storage-maintenance.mjs", "storage-receipts.mjs", "storage-legacy-v0.mjs", "fixtures"]) {
+  const manifest = validateCompatibilityManifest(
+    JSON.parse(readFileSync(join(service, "storage-compatibility.json"), "utf8")), null,
+  );
+  assert(manifest.formats.some(format =>
+    format.kind === "runtime.service-observation" && format.scope === "runtime.instanceKey"));
+  for (const retired of ["storage-maintenance.mjs", "storage-receipts.mjs", "storage-legacy-v0.mjs"]) {
     assert.equal(existsSync(join(service, retired)), false, retired);
   }
 });

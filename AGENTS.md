@@ -64,9 +64,9 @@ Sdable 的产品行为改动必须使用 OpenSpec 驱动。`openspec/specs/` 是
 
 ## 持久数据版本变更
 
-正式 v1 发布前，可经一次明确的基线纯化收束开发期版本号和样例，只把真实且经验证的来源列入 v1 支持范围；未发布的存量用例不会自动形成长期兼容承诺；开发期声明支持的迁移必须交付实际转换代码，并按下述要求登记和执行逐段单测。此规则不授权自行重编号或删除存量数据。
+正式数据版本一经发布即绑定其持久化格式。改变已持久 SQL 结构、JSON 结构或 payload 语义时，先遵循 [`persistence/versioned-stores` Current Spec](openspec/specs/persistence/versioned-stores/spec.md) 与相关 active Change。所属持久一致性单元必须提升自己的数据版本，并向 `StorageUpgradePackage` 登记唯一、连续的相邻迁移链；Host 通过 `apps/desktop/host/src/storage_upgrade.rs` 串行执行。应用 SQLite 与每个 Project SQLite 的数据库版本覆盖库内全部 SQL schema 和序列化 payload，库内配置与业务聚合不另设正常打开或升级使用的格式版本；业务 revision、命令去重和库外协议版本仍由原 owner 管理。数据库定义统一产生可执行步骤、计划和发布清单。历史对象版本仅在精确来源适配器、旧未决请求和审计中保留。
 
-正式 v1 发布后，改变已持久 SQL 结构、JSON 结构或 payload 语义时，先遵循 [`persistence/versioned-stores` Current Spec](openspec/specs/persistence/versioned-stores/spec.md) 与相关 active Change。所属持久一致性单元必须提升自己的数据版本，并向 `StorageUpgradePackage` 登记唯一、连续的相邻迁移链；Host 通过 `apps/desktop/host/src/storage_upgrade.rs` 串行执行。应用 SQLite 与每个 Project SQLite 的数据库版本覆盖库内全部 SQL schema 和序列化 payload，库内配置与业务聚合不另设正常打开或升级使用的格式版本；业务 revision、命令去重和库外协议版本仍由原 owner 管理。数据库定义统一产生可执行步骤、计划和发布清单。历史对象版本仅在精确来源适配器、旧未决请求和审计中保留。
+涉及 Project SQLite 布局的合并审查须运行 `python3 quality/checks/project-layout.py <目标提交>`，比较目标分支与候选正式建库入口的实际布局。版本相同而布局不同须阻止合并；升版须同时验证从前一正式版本升级、回滚与重开。
 
 每一步必须在同一原子边界提交数据与版本，提交后重新读取验证；进程中断或步骤失败后，只能从最近已提交版本继续。每个登记的数字版本 x→x+1 转换，必须在所属包附近有可执行单元测试：以真实来源格式证明目标版本和业务 payload 不变量、失败时无部分提交，并在适用时证明重启重试不重复执行已提交步骤。逐段覆盖审查依据实际步骤登记与语言原生测试发现，并核对实际执行结果，不维护逐文件测试入口白名单。
 

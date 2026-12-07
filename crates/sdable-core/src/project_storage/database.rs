@@ -4,8 +4,9 @@ use crate::configuration_storage::ConfigurationIdentity;
 use rusqlite::{Connection, OpenFlags, TransactionBehavior};
 use std::{fs, path::Path, time::Duration};
 
-pub const PROJECT_LAYOUT_VERSION: i64 = 1;
+pub const PROJECT_LAYOUT_VERSION: i64 = upgrade::STEPS[upgrade::STEPS.len() - 1].to as i64;
 mod schema;
+pub mod upgrade;
 
 pub struct ProjectDatabase;
 
@@ -21,9 +22,7 @@ impl ProjectDatabase {
         for name in names {
             if matches!(
                 name.as_str(),
-                "project_storage_owner"
-                    | "authority_storage_meta"
-                    | "configuration_values"
+                "project_storage_owner" | "authority_storage_meta" | "configuration_values"
             ) {
                 continue;
             }
@@ -146,11 +145,16 @@ impl ProjectDatabase {
     }
 
     pub fn open_read(path: &Path, project: &ProjectId) -> Result<Connection> {
+        let db = Self::read_connection(path)?;
+        Self::verify(&db, project)?;
+        Ok(db)
+    }
+
+    fn read_connection(path: &Path) -> Result<Connection> {
         Self::validate_database_paths(path)?;
         let db =
             Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(failure)?;
         db.busy_timeout(Duration::from_secs(5)).map_err(failure)?;
-        Self::verify(&db, project)?;
         db.execute_batch("PRAGMA foreign_keys=ON; PRAGMA query_only=ON;")
             .map_err(failure)?;
         Ok(db)

@@ -1,6 +1,6 @@
 import type { AppResponse } from "./errors.ts";
 
-export type StorageStatus = "current" | "missing" | "pending" | "unknown" | "future" | "corrupt";
+export type StorageStatus = "current" | "upgradeable" | "missing" | "pending" | "unknown" | "future" | "corrupt";
 export type StorageFinding = {
   scope: "application" | "removal" | "project" | "registry";
   path: string;

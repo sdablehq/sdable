@@ -97,8 +97,8 @@ fn two_projects_publish_distinct_databases_and_mutable_bytes_remain_valid() {
 }
 
 #[test]
-fn preparation_reopens_v1_with_original_receipt_and_leaves_split_sources_untouched() {
-    use crate::storage_compatibility::{PreparationPhase, prepare_project};
+fn current_project_inspection_preserves_original_receipt_and_split_sources() {
+    use crate::storage_compatibility::project_requires_upgrade;
     use sha2::{Digest, Sha256};
 
     let directory = tempfile::tempdir().unwrap();
@@ -122,24 +122,18 @@ fn preparation_reopens_v1_with_original_receipt_and_leaves_split_sources_untouch
     fs::write(&paths.sessions, b"original Session source").unwrap();
     fs::create_dir(&paths.config).unwrap();
     fs::write(&paths.runtime, b"original runtime source").unwrap();
-    let mut phases = Vec::new();
-    prepare_project(&project, &mut |phase| {
-        phases.push(phase);
-        Ok(())
-    })
-    .unwrap();
-    assert_eq!(phases, [PreparationPhase::Inspect, PreparationPhase::Open]);
+    assert!(!project_requires_upgrade(&project).unwrap());
     assert_eq!(paths.validate_active().unwrap(), activation);
     assert_eq!(fs::read(&receipt_path).unwrap(), original);
     receipt["phase"] = serde_json::json!("sealed");
     let pending = serde_json::to_vec(&receipt).unwrap();
     fs::write(&receipt_path, &pending).unwrap();
-    assert!(prepare_project(&project, &mut |_| Ok(())).is_err());
+    assert!(project_requires_upgrade(&project).is_err());
     assert_eq!(fs::read(&receipt_path).unwrap(), pending);
 
     fs::write(&receipt_path, &original).unwrap();
     fs::rename(&paths.database, directory.path().join("converted-copy")).unwrap();
-    assert!(prepare_project(&project, &mut |_| Ok(())).is_err());
+    assert!(project_requires_upgrade(&project).is_err());
     assert!(!paths.database.exists());
     assert_eq!(
         fs::read(&paths.authority).unwrap(),

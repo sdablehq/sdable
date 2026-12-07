@@ -1,0 +1,23 @@
+name: Project storage compatibility
+
+on:
+  pull_request:
+  merge_group:
+
+permissions:
+  contents: read
+
+jobs:
+  project-layout:
+    name: Project SQLite layout and migration
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - name: Compare actual Project databases
+        env:
+          BASE_COMMIT: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+        run: python3 quality/checks/project-layout.py "$BASE_COMMIT"
+      - name: Verify Project database migrations
+        run: cargo test --locked -p sdable-core --lib project_storage::database::upgrade

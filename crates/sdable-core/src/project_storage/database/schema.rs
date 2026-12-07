@@ -42,7 +42,7 @@ fn objects(db: &Connection) -> Result<Vec<Object>> {
         .map_err(failure)
 }
 
-fn table_definition_body<'a>(sql: &'a str, name: &str) -> &'a str {
+pub(super) fn table_definition_body<'a>(sql: &'a str, name: &str) -> &'a str {
     if let Some((identifier, body)) = sql
         .strip_prefix("CREATE TABLE ")
         .and_then(|declaration| declaration.split_once('('))
@@ -77,7 +77,8 @@ pub(super) fn initialize(db: &Connection) -> Result<()> {
         include_str!("schema/authority.sql"),
         include_str!("schema/session.sql"),
         include_str!("schema/definition_plan.sql"),
-        include_str!("schema/initiative_plan.sql"),
+        super::upgrade::INITIATIVE_DRAFTS,
+        super::upgrade::INITIATIVE_CONFIRMATION,
         include_str!("schema/work.sql"),
     ] {
         db.execute_batch(schema).map_err(failure)?;

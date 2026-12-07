@@ -1,7 +1,4 @@
-use super::{
-    CompatibilityClass, PreparationPhase, ProjectCompatibilityReport, StoreFinding,
-    preflight_project,
-};
+use super::{CompatibilityClass, ProjectCompatibilityReport, StoreFinding, preflight_project};
 use crate::{
     Project,
     error::{ErrorScope, ScopedError},
@@ -43,7 +40,7 @@ impl Error for PreparationRejection {
     }
 }
 
-pub fn project_preparation_error(report: &ProjectCompatibilityReport) -> ScopedError {
+fn project_preparation_error(report: &ProjectCompatibilityReport) -> ScopedError {
     let store = report
         .stores
         .iter()
@@ -62,14 +59,11 @@ pub fn project_preparation_error(report: &ProjectCompatibilityReport) -> ScopedE
     error
 }
 
-pub fn prepare_project(
-    project: &Project,
-    on_phase: &mut dyn FnMut(PreparationPhase) -> Result<(), ScopedError>,
-) -> Result<(), ScopedError> {
-    on_phase(PreparationPhase::Inspect).map_err(|error| SCOPE.propagate(error))?;
+pub fn project_requires_upgrade(project: &Project) -> Result<bool, ScopedError> {
     let report = preflight_project(project).map_err(|error| SCOPE.source(error))?;
-    if report.class != CompatibilityClass::Current {
-        return Err(project_preparation_error(&report));
+    match report.class {
+        CompatibilityClass::Current => Ok(false),
+        CompatibilityClass::Upgradeable => Ok(true),
+        _ => Err(project_preparation_error(&report)),
     }
-    on_phase(PreparationPhase::Open).map_err(|error| SCOPE.propagate(error))
 }
