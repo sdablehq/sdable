@@ -1,7 +1,9 @@
 use super::command_support::DocumentsWorkflow;
 use super::*;
 use sdable_core::error::ErrorInput;
-use sdable_core::initiative_plan::{InitiativeMemberAdmission, InitiativeMemberBasis};
+use sdable_core::initiative_plan::{
+    InitiativeMemberAdmission, InitiativeMemberBasis, InitiativePlanRepository,
+};
 use sdable_core::openspec::SchemaBinding;
 use sdable_core::session::{
     AgentSession, DefinitionPlanRepository, DefinitionReviewBundle, ProjectPlanSubmission,
@@ -10,7 +12,7 @@ use sdable_core::session::{
 
 struct SubmissionInitiative {
     initiative_plan_id: String,
-    direct_predecessors: Vec<String>,
+    depends_on: Vec<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -20,7 +22,7 @@ struct Request {
     review: DefinitionReviewBundle,
     initiative_plan_id: Option<String>,
     #[serde(default)]
-    direct_predecessors: Vec<String>,
+    depends_on: Vec<String>,
 }
 
 fn parse(arguments: serde_json::Value, edit: bool) -> Result<Request, ErrorInput> {
@@ -52,10 +54,10 @@ fn parse(arguments: serde_json::Value, edit: bool) -> Result<Request, ErrorInput
             "initiativePlanId requires a nonempty initiative draft identity",
         ));
     }
-    if request.initiative_plan_id.is_none() && !request.direct_predecessors.is_empty() {
+    if request.initiative_plan_id.is_none() && !request.depends_on.is_empty() {
         return Err(super::definition_validation::rejection_at(
-            "directPredecessors",
-            "directPredecessors requires the initiativePlanId it belongs to",
+            "dependsOn",
+            "dependsOn requires the initiativePlanId it belongs to",
         ));
     }
     Ok(request)
@@ -90,7 +92,7 @@ pub(crate) fn input_schema(edit: bool, workflow: DocumentsWorkflow) -> serde_jso
             serde_json::json!({"type":"string","minLength":1}),
         );
         properties.insert(
-            "directPredecessors".into(),
+            "dependsOn".into(),
             serde_json::json!({"type":"array","items":{"type":"string","minLength":1}}),
         );
     }
@@ -167,12 +169,26 @@ fn require_plan_workflow(
     }
 }
 
-fn receipt(version: ProjectPlanVersion) -> agents::ToolOutcome {
-    agents::ToolOutcome::success(
+fn receipt(
+    version: ProjectPlanVersion,
+    initiative: Option<&str>,
+    database: &std::path::Path,
+    project: &sdable_core::ProjectId,
+) -> Result<agents::ToolOutcome, ErrorInput> {
+    let mut data = serde_json::json!({"planId":version.plan_id,"versionId":version.version_id,
+        "fingerprint":version.fingerprint,"sequence":version.sequence});
+    if let Some(initiative) = initiative {
+        let registration = InitiativePlanRepository::open(database, project)
+            .and_then(|repository| {
+                repository.member_registration(initiative, &version.plan_id, &version.version_id)
+            })
+            .map_err(ErrorInput::source)?;
+        data["initiative"] = serde_json::to_value(registration).map_err(ErrorInput::from)?;
+    }
+    Ok(agents::ToolOutcome::success(
         "Complete plan validated and registered; Human confirmation is separate",
-        serde_json::json!({"planId":version.plan_id,"versionId":version.version_id,
-            "fingerprint":version.fingerprint,"sequence":version.sequence}),
-    )
+        data,
+    ))
 }
 
 pub(super) fn submit(
@@ -210,7 +226,12 @@ pub(super) fn submit(
         .replay_project_submission(id, target, &request.review)
         .map_err(ErrorInput::source)?
     {
-        return Ok(receipt(stored));
+        return receipt(
+            stored,
+            request.initiative_plan_id.as_deref(),
+            &database,
+            &session.project_id,
+        );
     }
     if request.review.locale != locale.key() {
         return Err(super::definition_validation::rejection(
@@ -234,8 +255,38 @@ pub(super) fn submit(
         .as_deref()
         .map(|initiative_plan_id| SubmissionInitiative {
             initiative_plan_id: initiative_plan_id.to_owned(),
-            direct_predecessors: request.direct_predecessors.clone(),
+            depends_on: request.depends_on.clone(),
         });
+    if let Some(item) = &initiative {
+        let repository = InitiativePlanRepository::open(&database, &session.project_id)
+            .map_err(ErrorInput::source)?;
+        let draft = repository
+            .read_draft(&item.initiative_plan_id, None)
+            .map_err(ErrorInput::source)?;
+        let (destination, _) = state.git.execute_sync(|git| {
+            super::change_draft::resolve_change_ref(
+                git,
+                &source,
+                request.review.destination_ref.clone(),
+            )
+        })?;
+        if destination != draft.destination_ref {
+            let message = format!(
+                "This initiative draft targets {}; the member submission targets {destination}. Use the draft's destination branch or declare the member in a draft for that branch.",
+                draft.destination_ref
+            );
+            return Err(agents::tool_rejection_data(
+                message.clone(),
+                serde_json::json!({
+                    "reason": "initiative-target-branch-mismatch",
+                    "initiativeId": item.initiative_plan_id,
+                    "draftDestinationRef": draft.destination_ref,
+                    "submissionDestinationRef": destination,
+                    "issues": [{"path": "review.destinationRef", "message": message}],
+                }),
+            ));
+        }
+    }
     if !initiative_workflow_allowed(workflow, initiative.is_some()) {
         return Err(agents::tool_rejection_data(
             "Initiative member submissions require the Sdable workflow",
@@ -290,7 +341,7 @@ pub(super) fn submit(
     let admission = match (initiative.as_ref(), member_basis.as_ref()) {
         (Some(item), Some(basis)) => Some(InitiativeMemberAdmission {
             initiative_plan_id: &item.initiative_plan_id,
-            direct_predecessors: &item.direct_predecessors,
+            direct_predecessors: &item.depends_on,
             basis,
         }),
         _ => None,
@@ -325,7 +376,12 @@ pub(super) fn submit(
             },
         )
         .map_err(ErrorInput::source)?;
-    Ok(receipt(version))
+    receipt(
+        version,
+        request.initiative_plan_id.as_deref(),
+        &database,
+        &session.project_id,
+    )
 }
 
 pub(super) fn replay(
@@ -356,8 +412,16 @@ pub(super) fn replay(
             request.plan_id.as_deref(),
             &request.review,
         )
-        .map(|record| record.map(receipt))
-        .map_err(ErrorInput::source)
+        .map_err(ErrorInput::source)?
+        .map(|version| {
+            receipt(
+                version,
+                request.initiative_plan_id.as_deref(),
+                &database,
+                &session.project_id,
+            )
+        })
+        .transpose()
 }
 
 #[cfg(test)]
@@ -506,7 +570,7 @@ mod tests {
         let base = serde_json::json!({"review": review_value()});
         assert!(parse(base.clone(), false).is_ok());
         let mut predecessors = base.clone();
-        predecessors["directPredecessors"] = serde_json::json!(["plan:a"]);
+        predecessors["dependsOn"] = serde_json::json!(["plan:a"]);
         let rejection = parse(predecessors, false).unwrap_err();
         assert!(
             format!("{rejection:?}").contains("requires the initiativePlanId"),
@@ -514,17 +578,17 @@ mod tests {
         );
         let mut both = base.clone();
         both["initiativePlanId"] = serde_json::json!("initiative:a");
-        both["directPredecessors"] = serde_json::json!(["plan:a"]);
+        both["dependsOn"] = serde_json::json!(["plan:a"]);
         let request = parse(both, false).unwrap();
         assert_eq!(request.initiative_plan_id.as_deref(), Some("initiative:a"));
-        assert_eq!(request.direct_predecessors, vec!["plan:a"]);
+        assert_eq!(request.depends_on, vec!["plan:a"]);
         let mut blank = base;
         blank["initiativePlanId"] = serde_json::json!(" ");
         assert!(parse(blank, false).is_err());
 
         let sdable = input_schema(false, DocumentsWorkflow::Sdable);
         assert!(sdable["properties"]["initiativePlanId"].is_object());
-        assert!(sdable["properties"]["directPredecessors"].is_object());
+        assert!(sdable["properties"]["dependsOn"].is_object());
         assert!(
             input_schema(false, DocumentsWorkflow::Official)["properties"]
                 .get("initiativePlanId")
@@ -646,7 +710,7 @@ fn validate_material(
                             node: node.as_deref(),
                         },
                         &item.initiative_plan_id,
-                        &item.direct_predecessors,
+                        &item.depends_on,
                         workspace,
                         executor,
                     )?),

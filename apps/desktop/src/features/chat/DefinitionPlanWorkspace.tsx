@@ -18,12 +18,18 @@ import { useAgentInteractions } from "./useAgentInteractions";
 import { AgentInteractionView } from "./AgentInteraction";
 import { InteractionHistory } from "./InteractionContent";
 import { definitionRevisionAnchor } from "./interactionTimeline";
-import type { AgentTurn, DefinitionPlanRecord, SessionEvent } from "../../types/session";
+import type {
+  AgentTurn, DefinitionPlanRecord, InitiativePlanSessionMaterials, SessionEvent,
+} from "../../types/session";
 import type { AgentInteractionRequest } from "../../types/agentInteraction";
+import {
+  InitiativePlanDialogs, InitiativePlanEntries, type InitiativeConfirm, type InitiativeEntry,
+  type OpenedInitiative,
+} from "./InitiativePlanView";
 
 const REVISION_ITEM = "__definition-revision__";
 
-export function DefinitionPlanWorkspace({ records = [], identity, locale, renderActions, status = () => null, materialRead, retainMaterials, retryMaterials, refreshMaterials, onAbandon, revisionSource, currentRevisionNumber, revisionEvents = [], revisionTurns = [], revisionRecovery, readOnly = false, children }: {
+export function DefinitionPlanWorkspace({ records = [], identity, locale, renderActions, status = () => null, materialRead, retainMaterials, retryMaterials, refreshMaterials, onAbandon, revisionSource, currentRevisionNumber, revisionEvents = [], revisionTurns = [], revisionRecovery, readOnly = false, initiativeMaterials, onConfirmInitiative, children }: {
   records?: DefinitionPlanRecord[];
   identity: string; locale: Locale; renderActions: DefinitionActionsRenderer; children: ReactNode;
   revisionSource?: { projectId: string; sessionId: string } | null;
@@ -31,6 +37,8 @@ export function DefinitionPlanWorkspace({ records = [], identity, locale, render
   revisionEvents?: SessionEvent[]; revisionTurns?: AgentTurn[]; revisionRecovery?: ReactNode;
   readOnly?: boolean;
   onAbandon?: ((planId: string) => Promise<unknown>) | undefined;
+  initiativeMaterials?: InitiativePlanSessionMaterials | undefined;
+  onConfirmInitiative?: InitiativeConfirm | undefined;
   status?: (plan: DefinitionPlan) => string | null;
   materialRead?: { loaded: boolean; loading: boolean; error: unknown };
   retainMaterials?: () => () => void;
@@ -41,9 +49,78 @@ export function DefinitionPlanWorkspace({ records = [], identity, locale, render
   const host = useSessionViewHost("definition-plan");
   const zh = locale === "zh-CN";
   const [opened, setOpened] = useState<{ identity: string; planId: string | null; materialId: string | null; fromAnchor?: boolean } | null>(null);
+  const [openedInitiative, setOpenedInitiative] = useState<OpenedInitiative | null>(null);
+  const [initiativeConfirm, setInitiativeConfirm] = useState<{ key: string; busy: boolean; error: unknown } | null>(null);
+  const proposals = initiativeMaterials?.proposals ?? [];
+  const initiatives = initiativeMaterials?.initiatives ?? [];
+  const openInitiativePlan = (initiativeId: string, versionId?: string | null) => {
+    setOpened(null);
+    setOpenedInitiative({ kind: "proposal", initiativeId, versionId: versionId ?? null });
+  };
+  const openInitiative = (initiativeId: string) => {
+    setOpened(null);
+    setOpenedInitiative({ kind: "initiative", initiativeId });
+  };
+  const confirmInitiative: InitiativeConfirm | undefined = onConfirmInitiative
+    ? async input => {
+      const key = `${input.initiativeId}:${input.versionId}`;
+      setInitiativeConfirm({ key, busy: true, error: null });
+      try {
+        const result = await onConfirmInitiative(input);
+        await refreshMaterials?.();
+        setInitiativeConfirm({ key, busy: false, error: null });
+        return result;
+      } catch (error) {
+        setInitiativeConfirm({ key, busy: false, error });
+        throw error;
+      }
+    }
+    : undefined;
   const owner = useWorkspaceOwner();
   const latestVersions = projectEntry?.latestVersions;
   const entryAnchors = projectEntry?.anchors;
+  const initiativeEntries = useMemo(() => {
+    const result: InitiativeEntry[] = [];
+    const seenInitiative = new Set<string>();
+    const seenProposal = new Set<string>();
+    for (const proposal of proposals) {
+      if (proposal.confirmed) continue;
+      const latest = proposal.versions.at(-1);
+      seenProposal.add(`${proposal.initiativeId}:${latest?.versionId ?? ""}`);
+      result.push({
+        kind: "proposal", initiativeId: proposal.initiativeId,
+        title: latest?.title ?? proposal.initiativeId, versionId: latest?.versionId ?? null,
+        submitted: latest?.check?.status === "passed",
+      });
+    }
+    for (const initiative of initiatives) {
+      seenInitiative.add(initiative.initiativeId);
+      result.push({ kind: "initiative", initiativeId: initiative.initiativeId, title: initiative.title });
+    }
+    for (const anchor of projectEntry?.initiativeAnchors ?? []) {
+      const key = `${anchor.initiativeId}:${anchor.versionId}`;
+      if (seenProposal.has(key)) continue;
+      seenProposal.add(key);
+      result.push({ kind: "proposal", initiativeId: anchor.initiativeId, title: anchor.title,
+        versionId: anchor.versionId, submitted: true });
+    }
+    for (const anchor of entryAnchors ?? []) {
+      const membership = anchor.initiative;
+      if (!membership) continue;
+      if (membership.kind === "initiative") {
+        if (seenInitiative.has(membership.initiativeId)) continue;
+        seenInitiative.add(membership.initiativeId);
+        result.push({ kind: "initiative", initiativeId: membership.initiativeId, title: membership.title });
+        continue;
+      }
+      const key = `${membership.initiativeId}:${membership.versionId ?? ""}`;
+      if (seenProposal.has(key)) continue;
+      seenProposal.add(key);
+      result.push({ kind: "proposal", initiativeId: membership.initiativeId,
+        title: membership.title, versionId: membership.versionId ?? null, submitted: false });
+    }
+    return result;
+  }, [proposals, initiatives, projectEntry?.initiativeAnchors, entryAnchors]);
   const hasProjectEntry = !!projectEntry;
   const projectAnchors = useMemo(() => hasProjectEntry ? (entryAnchors ?? []).filter(anchor =>
     !records.some(record => record.planId === anchor.planId && (record.abandoned
@@ -139,7 +216,7 @@ export function DefinitionPlanWorkspace({ records = [], identity, locale, render
     }, 3000);
     return () => window.clearTimeout(timer);
   }, [updated, opened, materialId]);
-  const visible = activeOpened || (!projectEntry && Boolean(host));
+  const visible = activeOpened || (active && !!openedInitiative) || (!projectEntry && Boolean(host));
   useEffect(() => visible ? retainMaterials?.() : undefined, [visible, identity, retainMaterials]);
   const refreshReading = () => { void revisions.refresh(); void refreshMaterials?.(); };
   const choose = (plan: DefinitionPlan) => {
@@ -218,9 +295,17 @@ export function DefinitionPlanWorkspace({ records = [], identity, locale, render
     openProjectAnchor: plan => {
       setOpened({ identity, planId: plan.planId, materialId: plan.proposalEventId,
         fromAnchor: true });
-    }, open, status, revisions: revisionItems, revisionSources, openRevision, ownsRevision, revisionAnchor }}>
+    }, open, status, revisions: revisionItems, revisionSources, openRevision, ownsRevision, revisionAnchor,
+    initiativeAnchors: projectEntry?.initiativeAnchors, initiativeProposals: proposals, initiatives,
+    openInitiativePlan, openInitiative }}>
     {host && projectEntry?.error != null && createPortal(<div role="status"><ErrorProjection error={toAppResponseError(projectEntry.error, locales[locale].unknownError)} locale={locale} /><ActionButton purpose="assist" onClick={projectEntry.retry}>{locales[locale].retry}</ActionButton></div>, host)}
-    {host && showEntry && createPortal(entry, host)}
+    {host && (showEntry || initiativeEntries.length > 0) && createPortal(<>
+      {showEntry && entry}
+      <InitiativePlanEntries entries={initiativeEntries} locale={locale} onOpen={opened => {
+        setOpenedInitiative(opened);
+        void refreshMaterials?.();
+      }} />
+    </>, host)}
     {children}
     {activeOpened && <DefinitionPlanDialog locale={locale} onClose={() => setOpened(null)}
       pendingPlanId={pendingPlanId}
@@ -254,5 +339,9 @@ export function DefinitionPlanWorkspace({ records = [], identity, locale, render
           readOnly || shown.readOnly ? "readOnly" : "positioned", selectedItem ? abandonAction(selectedItem.record) : null)} />
         : null}
     </DefinitionPlanDialog>}
+    {openedInitiative && <InitiativePlanDialogs opened={openedInitiative} proposals={proposals}
+      initiatives={initiatives} locale={locale} onClose={() => setOpenedInitiative(null)}
+      onConfirm={readOnly ? undefined : confirmInitiative}
+      confirmState={openedInitiative.kind === "proposal" ? initiativeConfirm ?? undefined : undefined} />}
   </DefinitionPlanContext.Provider>;
 }

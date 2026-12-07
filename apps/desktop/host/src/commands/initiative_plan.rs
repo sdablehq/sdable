@@ -12,7 +12,16 @@ use std::path::Path;
 #[path = "initiative_plan/checks.rs"]
 mod checks;
 
-fn repository(
+pub(crate) fn evaluate_version(
+    state: &RegistryState,
+    project: &ProjectId,
+    initiative_id: &str,
+    version_id: &str,
+) -> Result<sdable_core::initiative_plan::InitiativeCheckResult, ErrorInput> {
+    checks::evaluate_for_confirmation(state, project, initiative_id, version_id, &[])
+}
+
+pub(crate) fn repository(
     state: &RegistryState,
     project: &ProjectId,
 ) -> Result<InitiativePlanRepository, ErrorInput> {

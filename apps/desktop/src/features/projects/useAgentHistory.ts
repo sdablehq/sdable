@@ -77,6 +77,7 @@ export function useAgentHistory(args: HistoryArgs) {
   const [definitionPlans, setDefinitionPlans] = field("definitionPlans");
   const [definitionSaveResults, setDefinitionSaveResults] = field("definitionSaveResults");
   const [definitionSaveCommands, setDefinitionSaveCommands] = field("definitionSaveCommands");
+  const [initiativeMaterials] = field("initiativeMaterials");
   const [materialRead, setMaterialRead] = field("materialRead");
   const materialsInUse = (session: AgentSession | null | undefined) =>
     hasBoundChange(session) || owner.materialConsumers > 0;
@@ -748,6 +749,7 @@ export function useAgentHistory(args: HistoryArgs) {
     definitionPlans: visibleRoute ? definitionPlans : [],
     definitionSaveCommands: visibleRoute ? definitionSaveCommands : [],
     definitionSaveResults: visibleRoute ? definitionSaveResults : [],
+    initiativeMaterials: visibleRoute ? initiativeMaterials : undefined,
     materialRead, retainMaterials, retryMaterials, refreshMaterials,
     reset: () => { if (!argsRef.current.session) reset(); }, retry, loadEarlier, loadMessageParts, copyMessageText, recordGovernanceEvent };
 }

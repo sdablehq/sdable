@@ -235,6 +235,22 @@ export interface ProjectPlanAnchorSummary {
   title: string | null;
   confirmed: boolean;
   sourceAnchor: { assistantEventId: string; afterPartId: string };
+  initiative?: {
+    kind: "initiative" | "draft";
+    initiativeId: string;
+    title: string;
+    versionId?: string;
+    initiativePlanId: string;
+    initiativePlanVersionId: string;
+  };
+}
+
+export interface InitiativePlanAnchorSummary {
+  initiativeId: string;
+  versionId: string;
+  title: string;
+  fingerprint: string;
+  sourceAnchor: { assistantEventId: string; afterPartId: string };
 }
 
 export interface ProjectPlanEntrySnapshot {
@@ -243,6 +259,7 @@ export interface ProjectPlanEntrySnapshot {
   available: boolean;
   latestVersions: Record<string, number>;
   anchors: ProjectPlanAnchorSummary[];
+  initiativeAnchors?: InitiativePlanAnchorSummary[];
   complete: boolean;
 }
 
@@ -250,6 +267,7 @@ export interface ProjectPlanEntryFact {
   available: boolean;
   latestVersions?: Record<string, number>;
   anchors?: ProjectPlanAnchorSummary[];
+  initiativeAnchors?: InitiativePlanAnchorSummary[];
   complete?: boolean;
   error?: unknown;
 }
@@ -279,12 +297,102 @@ export interface DefinitionPlanRecord {
   diagnostics?: unknown[];
 }
 
+export interface InitiativeCheckMemberResult {
+  memberKey: string;
+  basisFingerprint: string;
+  status: "passed" | "conflict" | "notExecuted";
+  reused: boolean;
+  diagnostics?: unknown[];
+}
+
+export interface InitiativeCheckResult {
+  checkId: string;
+  initiativeId: string;
+  versionId: string;
+  targetCommit: string;
+  destinationRef: string;
+  workflow: string;
+  fingerprint: string;
+  status: "passed" | "conflict";
+  members: InitiativeCheckMemberResult[];
+  progress: { total: number; passed: number; conflict: number; notExecuted: number; reused: number };
+  diagnostics?: unknown[];
+}
+
+export type InitiativeMemberRef =
+  | { kind: "plan"; planId: string; versionId: string }
+  | { kind: "change"; changeId: string; revision: number; definitionFingerprint?: string | null; frozenRevision?: number | null; frozenFingerprint?: string | null; definitionEditRevision: number };
+
+export interface InitiativePlanMemberMaterial {
+  member: InitiativeMemberRef;
+  dependsOn: string[];
+  title: string | null;
+  description: string | null;
+  review?: import("../lib/definitionReview.ts").DefinitionReview | null;
+  changeStage: string | null;
+}
+
+export interface InitiativePlanVersionMaterial {
+  versionId: string;
+  sequence: number;
+  title: string;
+  description: string;
+  fingerprint: string;
+  members: InitiativePlanMemberMaterial[];
+  check: InitiativeCheckResult | null;
+  confirmed: boolean;
+  canConfirm: boolean;
+}
+
+export interface InitiativePlanProposalMaterial {
+  initiativeId: string;
+  versions: InitiativePlanVersionMaterial[];
+  target: { kind: "create" } | { kind: "revise"; initiativeId: string };
+  destinationRef: string;
+  baseCommit: string;
+  confirmed: boolean;
+}
+
+export interface InitiativeVersionSummary {
+  versionId: string;
+  sequence: number;
+  title: string;
+  fingerprint: string;
+  memberCount: number;
+}
+
+export interface InitiativeChangeMaterial {
+  changeId: string;
+  dependsOn: string[];
+  title: string | null;
+  description: string | null;
+  stage: string | null;
+}
+
+export interface InitiativeRecord {
+  initiativeId: string;
+  title: string;
+  description: string;
+  abandoned: boolean;
+  source: { initiativePlanId: string; versionId: string; fingerprint: string };
+  members: InitiativeChangeMaterial[];
+  versions: InitiativeVersionSummary[];
+  currentVersion: { versionId: string; initiativeId: string; sequence: number; title: string; description: string; fingerprint: string; members: { changeId: string; dependsOn: string[] }[]; draftVersionId: string; draftFingerprint: string } | null;
+  mappings: { planId: string; planVersionId: string; changeId: string }[];
+}
+
+export interface InitiativePlanSessionMaterials {
+  proposals: InitiativePlanProposalMaterial[];
+  initiatives: InitiativeRecord[];
+}
+
 export interface DefinitionMaterialPage {
   definitionPlans?: DefinitionPlanRecord[];
   governanceEvents: SessionEvent[];
   governanceReadThroughSequence: number | null;
   definitionSaveCommands: DefinitionSaveCommand[];
   definitionSaveResults: DefinitionSaveResult[];
+  initiativeMaterials?: InitiativePlanSessionMaterials;
 }
 
 export type DefinitionQualificationState = "eligible" | "unavailable" | "notApplicable";
@@ -322,6 +430,7 @@ export interface AgentEventPage {
   governanceReadThroughSequence: number | null;
   definitionSaveCommands: DefinitionSaveCommand[];
   definitionSaveResults: DefinitionSaveResult[];
+  initiativeMaterials?: InitiativePlanSessionMaterials;
 }
 
 export interface AgentTurnEventPage {

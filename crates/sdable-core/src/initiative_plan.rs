@@ -12,7 +12,9 @@ mod drafts;
 mod materials;
 mod members;
 mod repository;
+mod views;
 
+pub(crate) use accepted::membership_for_plan_in;
 pub use accepted::{
     Initiative, InitiativeAbandonment, InitiativeAbandonmentResult, InitiativeCleanupItem,
     InitiativeConfirmation, InitiativeConfirmationMember, InitiativeMember,
@@ -20,7 +22,8 @@ pub use accepted::{
     InitiativeVersion, InitiativeVersionSummary,
 };
 pub use admission::{
-    InitiativeMemberAdmission, InitiativeMemberBasis, admit_plan_member, member_bases, member_basis,
+    InitiativeMemberAdmission, InitiativeMemberBasis, InitiativeMemberRegistration,
+    admit_plan_member, member_bases, member_basis,
 };
 pub use ancestors::InitiativePlanAncestors;
 pub use baseline::{
@@ -41,6 +44,10 @@ pub use members::{
     InitiativeMemberInput, InitiativeMemberRef, InitiativeMemberRequest, InitiativePlanMember,
 };
 pub use repository::InitiativePlanRepository;
+pub use views::{
+    InitiativeChangeMaterial, InitiativeMaterial, InitiativePlanMemberMaterial,
+    InitiativePlanProposalMaterial, InitiativePlanSessionMaterials, InitiativePlanVersionMaterial,
+};
 
 pub(crate) const INITIATIVE_ID_PREFIX: &str = "initiative:";
 

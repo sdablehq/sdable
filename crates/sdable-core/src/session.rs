@@ -1,9 +1,10 @@
 mod definition_plan;
 pub use definition_plan::{
     DefinitionMaterialBasis, DefinitionMaterialGeneration, DefinitionMaterialPhase,
-    DefinitionPlanRepository, ProjectPlanAnchorSummary, ProjectPlanConfirmation, ProjectPlanEntry,
-    ProjectPlanReaderEntry, ProjectPlanSubmission, ProjectPlanVersion, RevisionIntent,
-    RevisionPlanContent, RevisionPlanSubmission, RevisionPlanVersion,
+    DefinitionPlanRepository, InitiativePlanAnchorSummary, ProjectPlanAnchorSummary,
+    ProjectPlanConfirmation, ProjectPlanEntry, ProjectPlanReaderEntry, ProjectPlanSubmission,
+    ProjectPlanVersion, RevisionIntent, RevisionPlanContent, RevisionPlanSubmission,
+    RevisionPlanVersion,
 };
 mod definition_preparation;
 pub use definition_preparation::{
@@ -630,6 +631,8 @@ pub struct SessionStore {
     anchors: BTreeMap<SessionId, Vec<SessionAnchor>>,
     #[serde(skip)]
     plan_sources: BTreeMap<String, native_source::PlanVersionSource>,
+    #[serde(skip)]
+    initiative_sources: BTreeMap<String, native_source::InitiativeVersionSource>,
     #[serde(default)]
     part_categories: BTreeMap<TurnId, Vec<SessionPartCategory>>,
     #[serde(default)]

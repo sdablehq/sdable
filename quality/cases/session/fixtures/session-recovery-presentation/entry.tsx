@@ -148,6 +148,7 @@ function App() {
     chatGovernanceEvents: model.chatGovernanceEvents,
 
     definitionPlans: model.definitionPlans,
+    initiativeMaterials: model.initiativeMaterials,
     definitionSaveCommands: model.definitionSaveCommands,
     definitionMaterialRead: history.materialRead,
     retainDefinitionMaterials: history.retainMaterials,

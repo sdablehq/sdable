@@ -26,6 +26,7 @@ export type HistorySnapshot = {
   definitionPlans: DefinitionPlanRecord[];
   definitionSaveCommands: DefinitionSaveCommand[];
   definitionSaveResults: DefinitionSaveResult[];
+  initiativeMaterials: import("../../types/session").InitiativePlanSessionMaterials;
   materialRead: { loaded: boolean; loading: boolean; error: ApplicationCommandError | null };
 };
 export type SessionTurnRead = { turns: AgentTurn[]; latest: AgentTurn | null; error: unknown; loading?: boolean };
@@ -87,7 +88,9 @@ export function createSessionData(): SessionData {
 export function createHistorySnapshot(): HistorySnapshot {
   return { presentationScope: {}, loadedPages: 0, snapshotGeneration: null, events: [], governanceEvents: [], contextPreparation: null, internalRetry: null, history: null, readError: null,
     beforeCursor: null, hasMore: false, loadingEarlier: false, earlierError: null,
-    definitionPlans: [], definitionSaveCommands: [], definitionSaveResults: [], materialRead: { loaded: false, loading: false, error: null } };
+    definitionPlans: [], definitionSaveCommands: [], definitionSaveResults: [],
+    initiativeMaterials: { proposals: [], initiatives: [] },
+    materialRead: { loaded: false, loading: false, error: null } };
 }
 
 export function updateSessionData(scope: ProjectStore, update: (current: SessionData) => SessionData) {

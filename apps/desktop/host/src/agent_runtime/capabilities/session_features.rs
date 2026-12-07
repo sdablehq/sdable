@@ -27,6 +27,7 @@ impl SessionViewId {
 pub(crate) struct ToolFacts {
     pub verify_candidate_available: bool,
     pub preview_enabled: bool,
+    pub sdable_workflow: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -35,6 +36,7 @@ enum ToolRule {
     Ordinary,
     Chat,
     ChangeDefinition,
+    InitiativePlan,
     ChangesOverview,
     PrincipleProject,
     Principles,
@@ -77,6 +79,7 @@ impl Environment<'_> {
             ToolRule::Ordinary => ordinary && !session.is_legacy(),
             ToolRule::Chat => chat,
             ToolRule::ChangeDefinition => chat && bound && (draft || running_ready),
+            ToolRule::InitiativePlan => chat && self.facts.sdable_workflow,
             ToolRule::ChangesOverview => chat && project_change,
             ToolRule::PrincipleProject => {
                 chat && space == Some(SessionSpace::Principles) && session.subject.is_none()
@@ -160,6 +163,15 @@ const FEATURES: &[SessionFeature] = {
                 (ProposeDefinitionRevision, ChangeDefinition),
             ],
             &[SessionViewId::DefinitionPlan],
+        ),
+        feature(
+            "Initiative",
+            &[
+                (CreateInitiativePlan, InitiativePlan),
+                (LinkInitiativePlanMember, InitiativePlan),
+                (SubmitInitiativePlan, InitiativePlan),
+            ],
+            &[],
         ),
         feature("Change", &[(CreateChange, ChangesOverview)], &[]),
         feature(

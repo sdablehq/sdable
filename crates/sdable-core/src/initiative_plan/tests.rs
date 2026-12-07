@@ -550,6 +550,93 @@ fn abandon_leaves_the_active_list_and_releases_session_occupancy() {
 }
 
 #[test]
+fn session_materials_read_candidate_members_and_their_plan_reviews() {
+    let directory = tempfile::tempdir().unwrap();
+    let database = directory.path().join("materials.sqlite3");
+    let project = ProjectId::from("project:initiative-materials".to_owned());
+    let mut sessions = SessionStore::default();
+    let session = sessions
+        .open_global_session(
+            &project,
+            crate::session::SessionSpace::Changes,
+            "codex".into(),
+            "one".into(),
+        )
+        .unwrap();
+    SessionStore::create_project_database(&database, &project, &sessions).unwrap();
+    let plans = DefinitionPlanRepository::open(&database, &project).unwrap();
+    let review: DefinitionReviewBundle = serde_json::from_value(serde_json::json!({
+        "version": 1,
+        "locale": "zh-CN",
+        "title": "成员方案",
+        "description": "成员方案目标",
+        "documents": {"proposal": "P", "design": "D", "tasks": "T", "specs": []}
+    }))
+    .unwrap();
+    let plan = plans
+        .publish_project_submission(
+            ProjectPlanSubmission {
+                request_id: "materials-plan",
+                target: None,
+                review: &review,
+                material_commit: "commit:fixture",
+                source_ref: "refs/heads/main",
+                source_session: Some(session.id.as_str()),
+                source_turn: None,
+            },
+            || Ok(()),
+            |_, _| {},
+        )
+        .unwrap();
+    let repository = InitiativePlanRepository::open(&database, &project).unwrap();
+    let draft = repository
+        .create_draft(InitiativePlanCreate {
+            request_id: "materials-draft",
+            title: "专项目标",
+            description: "专项说明",
+            target: &InitiativePlanTarget::Create,
+            destination_ref: "refs/heads/main",
+            base_commit: "commit:base",
+            members: &[InitiativeMemberRequest {
+                member: InitiativeMemberInput::Plan {
+                    plan_id: plan.plan_id.clone(),
+                    version_id: plan.version_id.clone(),
+                },
+                depends_on: vec![],
+            }],
+            source_session: Some(session.id.as_str()),
+        })
+        .unwrap();
+    drop(repository);
+    let repository = InitiativePlanRepository::open(&database, &project).unwrap();
+    let recovered = repository
+        .session_draft_versions(session.id.as_str())
+        .unwrap();
+    assert_eq!(recovered, vec![draft.current.clone().unwrap()]);
+    assert!(
+        repository
+            .session_draft_versions("unrelated-session")
+            .unwrap()
+            .is_empty()
+    );
+    let materials = repository.session_materials(session.id.as_str()).unwrap();
+    assert_eq!(materials.proposals.len(), 1);
+    let proposal = &materials.proposals[0];
+    assert_eq!(proposal.initiative_id, draft.initiative_id);
+    assert_eq!(proposal.versions.len(), 1);
+    let version = &proposal.versions[0];
+    assert_eq!(version.title, "专项目标");
+    assert_eq!(version.members.len(), 1);
+    assert_eq!(version.members[0].title.as_deref(), Some("成员方案"));
+    assert_eq!(
+        version.members[0].description.as_deref(),
+        Some("成员方案目标")
+    );
+    assert!(version.members[0].review.is_some());
+    assert!(materials.initiatives.is_empty());
+}
+
+#[test]
 fn revision_target_must_exist_in_the_same_project() {
     let fixture = Fixture::new("revision-target");
     let missing = fixture

@@ -40,6 +40,7 @@ export function projectEntryModelFixture(overrides: Partial<ProjectEntryFixtureM
     chatGovernanceEvents: [],
 
     definitionPlans: [],
+    initiativeMaterials: { proposals: [], initiatives: [] },
     definitionSaveCommands: [],
     definitionMaterialRead: { loaded: true, loading: false, error: null },
     retainDefinitionMaterials: () => () => {},
@@ -360,6 +361,7 @@ export function groupProjectEntryModelFixture(model: ProjectEntryFixtureModel): 
       chatShowHistoricalMaterials: model.chatShowHistoricalMaterials,
 
       definitionPlans: model.definitionPlans,
+      initiativeMaterials: model.initiativeMaterials,
       definitionSaveCommands: model.definitionSaveCommands,
       definitionMaterialRead: model.definitionMaterialRead,
       retainDefinitionMaterials: model.retainDefinitionMaterials,

@@ -19,6 +19,15 @@ pub struct InitiativeMemberAdmission<'a> {
     pub basis: &'a InitiativeMemberBasis,
 }
 
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InitiativeMemberRegistration {
+    pub initiative_plan_id: String,
+    pub initiative_plan_version_id: String,
+    pub direct_predecessors: Vec<InitiativeMemberRef>,
+    pub basis: InitiativeMemberBasis,
+}
+
 /// Appends the submitted Plan as a member of the candidate draft version inside the caller's
 /// transaction, so the Plan version, member edges and check basis commit together.
 pub fn admit_plan_member(
@@ -131,6 +140,48 @@ pub fn member_bases(
 }
 
 impl InitiativePlanRepository {
+    pub fn member_registration(
+        &self,
+        initiative: &str,
+        plan: &str,
+        plan_version: &str,
+    ) -> Result<InitiativeMemberRegistration, ProjectStorageError> {
+        self.with_read(|db| {
+            let (version, raw_basis): (String, String) = db
+                .query_row(
+                    "SELECT v.version_id,b.basis_json
+                 FROM initiative_plan_versions v
+                 JOIN initiative_plan_members m ON m.version_id=v.version_id
+                 JOIN initiative_plan_member_bases b
+                     ON b.version_id=m.version_id AND b.member_key=m.member_key
+                 WHERE v.initiative_id=?1 AND m.plan_id=?2 AND m.plan_version_id=?3
+                 ORDER BY v.sequence LIMIT 1",
+                    (initiative, plan, plan_version),
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )
+                .map_err(fail)?;
+            let basis: InitiativeMemberBasis = serde_json::from_str(&raw_basis).map_err(fail)?;
+            let predecessors = drafts::read_version(db, initiative, Some(&basis.version_id))?
+                .ok_or_else(drafts::reject_missing_draft)?
+                .members
+                .into_iter()
+                .filter(|member| {
+                    basis
+                        .direct_predecessors
+                        .iter()
+                        .any(|key| key == member.member.key())
+                })
+                .map(|member| member.member)
+                .collect();
+            Ok(InitiativeMemberRegistration {
+                initiative_plan_id: initiative.to_owned(),
+                initiative_plan_version_id: version,
+                direct_predecessors: predecessors,
+                basis,
+            })
+        })
+    }
+
     pub fn member_bases(
         &self,
         version_id: &str,

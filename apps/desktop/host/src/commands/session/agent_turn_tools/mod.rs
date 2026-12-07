@@ -4,6 +4,7 @@ use sdable_core::error::ErrorInput;
 mod attribution;
 pub(super) mod context;
 mod definition_plans;
+mod initiative_plans;
 
 const REQUEST_READY_SUBMIT_DESCRIPTION: &str = "Submit Ready for this worker's ImplementChange objective. Submit requires a requestKey, the complete Conventional Commit message for the Change, and a workReport with authorSummary, verification, and unresolvedGaps. A top-level status=continue means preparation needs attention and no request was admitted: follow the instruction, re-verify, and submit again. A receipt with status=working means this worker's Ready for the current work interval was admitted: end the Turn without polling or changing material. The Host starts independent Review after the Turn ends and releases its workspace. Repeating the same key and normalized payload returns the original receipt; changing either is rejected. After admission any needed repair goes to a new worker. To read a saved receipt later, use sdable_read_ready_receipt with requestKey and, when needed, objectiveExecutionId; reading never starts work. Only a saved result.status=ready means Ready. This does not perform Human Accept.";
 const READ_READY_RECEIPT_DESCRIPTION: &str = "Read a durable Ready receipt in this Change with its requestKey and objectiveExecutionId. This never starts, resumes or submits Ready work. A delegated worker must report completion and observations to its parent Session; the parent coordinates a new Change-wide Ready submission. Preserve the receipt identities when querying historical status.";
@@ -174,12 +175,17 @@ pub(super) fn assemble(
     } else {
         false
     };
+    let sdable_workflow = registered_project_source(state, &session.project_id)
+        .ok()
+        .and_then(|source| sdable_core::openspec::governance_selection(&source).ok())
+        .is_some_and(|selection| selection.schema == sdable_core::openspec::SDABLE_SCHEMA_NAME);
     let selected = &agent_runtime::capabilities::resolve_tools(
         session,
         context.current_stage,
         agent_runtime::capabilities::ToolFacts {
             verify_candidate_available,
             preview_enabled: state.application_configuration.preview_enabled(),
+            sdable_workflow,
         },
     )?;
     let has = |tool: SdableTool| selected.iter().any(|name| name.as_str() == tool.as_str());
@@ -630,6 +636,7 @@ pub(super) fn assemble(
                 });
         }
     }
+    initiative_plans::append(app, session, turn_id, selected, &mut dynamic_tools);
     definition_plans::append(
         app,
         session,

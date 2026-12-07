@@ -16,11 +16,19 @@ pub const INITIATIVE_STEP: ProjectLayoutStep = ProjectLayoutStep {
     id: "project.layout.1-to-2",
     from: 1,
     to: 2,
-    inspect_source: |db, project| identify(db, project).map(|_| ()),
+    inspect_source: |db, project| identify(db, project, 1).map(|_| ()),
     convert: add_initiatives,
 };
 
-pub const STEPS: &[ProjectLayoutStep] = &[INITIATIVE_STEP];
+pub const INITIATIVE_VIEW_SOURCE_STEP: ProjectLayoutStep = ProjectLayoutStep {
+    id: "project.layout.2-to-3",
+    from: 2,
+    to: 3,
+    inspect_source: inspect_confirmation_layout,
+    convert: add_view_sources,
+};
+
+pub const STEPS: &[ProjectLayoutStep] = &[INITIATIVE_STEP, INITIATIVE_VIEW_SOURCE_STEP];
 
 pub fn step_from(version: i64) -> Option<&'static ProjectLayoutStep> {
     STEPS.iter().find(|step| i64::from(step.from) == version)
@@ -29,6 +37,8 @@ pub fn step_from(version: i64) -> Option<&'static ProjectLayoutStep> {
 pub(super) const INITIATIVE_DRAFTS: &str = include_str!("upgrade/initiative_drafts.sql");
 pub(super) const INITIATIVE_CONFIRMATION: &str =
     include_str!("upgrade/initiative_confirmation.sql");
+pub(super) const INITIATIVE_VIEW_SOURCES: &str =
+    include_str!("upgrade/initiative_view_sources.sql");
 const PUBLISHED: &str = include_str!("upgrade/published_v1.sql");
 
 #[derive(Clone, Copy)]
@@ -70,7 +80,7 @@ fn registered_layouts() -> Result<&'static [Layout; 3]> {
         .map_err(Clone::clone)
 }
 
-fn identify(db: &Connection, project: &ProjectId) -> Result<SourceLayout> {
+fn identify(db: &Connection, project: &ProjectId, version: u32) -> Result<SourceLayout> {
     validate_owner(db, project)?;
     let actual = layout(db)?;
     let [published, drafts, complete] = registered_layouts()?;
@@ -81,15 +91,13 @@ fn identify(db: &Connection, project: &ProjectId) -> Result<SourceLayout> {
     } else if &actual == complete {
         SourceLayout::Complete
     } else {
-        return Err(ProjectStorageError::Unsupported(
-            "Unregistered Project layout at data version 1".into(),
-        ));
+        return Err(ProjectStorageError::Unsupported(format!(
+            "Unregistered Project layout at data version {version}"
+        )));
     };
     for kind in ["project.runtime", "project.principles", "project.guides"] {
-        let identity = crate::configuration_storage::ConfigurationIdentity::project(
-            kind,
-            project.as_str(),
-        );
+        let identity =
+            crate::configuration_storage::ConfigurationIdentity::project(kind, project.as_str());
         crate::configuration_storage::read_value(db, &identity)
             .map_err(ProjectStorageError::invalid_input)?;
     }
@@ -152,7 +160,7 @@ pub fn migrate(db: &mut Connection, project: &ProjectId, step: &ProjectLayoutSte
 }
 
 fn add_initiatives(tx: &Connection, project: &ProjectId) -> Result<()> {
-    let source = identify(tx, project)?;
+    let source = identify(tx, project, INITIATIVE_STEP.from)?;
     if matches!(source, SourceLayout::Published) {
         tx.execute_batch(INITIATIVE_DRAFTS).map_err(failure)?;
     }
@@ -160,6 +168,23 @@ fn add_initiatives(tx: &Connection, project: &ProjectId) -> Result<()> {
         tx.execute_batch(INITIATIVE_CONFIRMATION).map_err(failure)?;
     }
     Ok(())
+}
+
+fn inspect_confirmation_layout(db: &Connection, project: &ProjectId) -> Result<()> {
+    if matches!(
+        identify(db, project, INITIATIVE_VIEW_SOURCE_STEP.from)?,
+        SourceLayout::Complete
+    ) {
+        return Ok(());
+    }
+    Err(ProjectStorageError::Unsupported(
+        "Unregistered Project layout at data version 2".into(),
+    ))
+}
+
+fn add_view_sources(tx: &Connection, project: &ProjectId) -> Result<()> {
+    inspect_confirmation_layout(tx, project)?;
+    tx.execute_batch(INITIATIVE_VIEW_SOURCES).map_err(failure)
 }
 
 #[cfg(test)]

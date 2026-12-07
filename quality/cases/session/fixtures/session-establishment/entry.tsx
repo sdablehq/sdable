@@ -217,6 +217,7 @@ function App() {
     chatGovernanceEvents: state.conversation.chatGovernanceEvents,
 
     definitionPlans: state.conversation.definitionPlans,
+    initiativeMaterials: state.conversation.initiativeMaterials,
     definitionSaveCommands: state.conversation.definitionSaveCommands,
     definitionMaterialRead: state.conversation.definitionMaterialRead,
     retainDefinitionMaterials: state.conversation.retainDefinitionMaterials,

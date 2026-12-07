@@ -26,7 +26,7 @@ pub(crate) fn resolve_ancestors(
             return Err(fail(reject(
                 "A requested direct predecessor is not a member of the current candidate version",
                 "initiative-member-missing",
-                &format!("directPredecessors[{index}]"),
+                &format!("dependsOn[{index}]"),
             )));
         }
         requested.insert(key.clone());

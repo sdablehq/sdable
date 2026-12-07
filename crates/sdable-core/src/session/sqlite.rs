@@ -9,6 +9,7 @@ use std::time::Duration;
 const CONVERSATION_SCHEMA_VERSION: i64 = 20;
 
 mod change_activity;
+mod initiative_sources;
 mod navigation_summary;
 mod part_categories;
 mod plan_sources;

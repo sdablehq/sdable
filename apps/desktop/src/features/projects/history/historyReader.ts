@@ -279,7 +279,7 @@ export function readerFor(args: HistoryArgs, key: string, route: string | null) 
 }
 
 export type GovernancePage = Pick<AgentEventPage,
-  "definitionPlans" | "governanceEvents" | "governanceReadThroughSequence" | "definitionSaveCommands" | "definitionSaveResults">;
+  "definitionPlans" | "governanceEvents" | "governanceReadThroughSequence" | "definitionSaveCommands" | "definitionSaveResults" | "initiativeMaterials">;
 
 export function withGovernancePage(current: HistorySnapshot, page: GovernancePage): HistorySnapshot {
   return { ...current, governanceEvents: mergeGovernanceEvents(page.governanceEvents.filter(event => !ordinaryGovernance(event)),
@@ -288,6 +288,7 @@ export function withGovernancePage(current: HistorySnapshot, page: GovernancePag
     definitionPlans: page.definitionPlans ?? [],
 
     definitionSaveCommands: page.definitionSaveCommands ?? [], definitionSaveResults: page.definitionSaveResults ?? [],
+    initiativeMaterials: page.initiativeMaterials ?? { proposals: [], initiatives: [] },
     materialRead: { loaded: true, loading: false, error: null } };
 }
 

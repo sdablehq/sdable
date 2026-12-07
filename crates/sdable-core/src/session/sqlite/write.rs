@@ -504,6 +504,7 @@ fn persist_session_rows(
     }
 
     super::plan_sources::persist(transaction, previous, next)?;
+    super::initiative_sources::persist(transaction, previous, next)?;
     super::part_categories::persist(transaction, previous, next, receipt_table)?;
     persist_governance_facts(transaction, previous, next)?;
 

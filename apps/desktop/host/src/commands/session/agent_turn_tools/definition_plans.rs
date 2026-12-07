@@ -74,12 +74,15 @@ pub(super) fn append(
         .iter()
         .any(|name| name.as_str() == SdableTool::ListDefinitionPlans.as_str())
     {
+        let include_initiatives = selected
+            .iter()
+            .any(|name| name.as_str() == SdableTool::CreateInitiativePlan.as_str());
         let app = app.clone();
         let session = session.clone();
         tools.push(agents::DynamicTool {
             name: SdableTool::ListDefinitionPlans.into(),
             effects: agents::ToolEffects::new(true, Some(true), None, Some(false)),
-            description: "List this authenticated Project Session's plans in stable creation order. Each item contains one plan's latest version, complete review, validation state and whether that version has been confirmed. History versions are not separate plans. Abandoned plans are excluded from the active collection. This is read-only.".into(),
+            description: "List this authenticated Project Session's plans in stable creation order. Each item contains one plan's latest version, complete review, validation state and whether that version has been confirmed. With the Initiative feature, initiativeDrafts also contains the Session's current draft versions and their exact members and dependencies. Abandoned plans are excluded from the active collection. This is read-only.".into(),
             input_schema: serde_json::json!({"type":"object","additionalProperties":false,"properties":{}}),
             action_execution_id: None,
             handler: agents::tool_handler(move |arguments| {
@@ -87,7 +90,7 @@ pub(super) fn append(
                     return Err(agents::tool_rejection("list accepts an empty object"));
                 }
                 let state = app.state::<RegistryState>();
-                super::super::definition_material_read::list_project_plans(&state, &session)
+                super::super::definition_material_read::list_project_plans(&state, &session, include_initiatives)
             }),
         });
     }

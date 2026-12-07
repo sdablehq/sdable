@@ -26,6 +26,14 @@ pub(super) struct PlanVersionSource {
     pub anchor: Option<SessionSourceAnchor>,
 }
 
+#[derive(Debug, Clone)]
+pub(super) struct InitiativeVersionSource {
+    pub turn: TurnId,
+    pub initiative_id: String,
+    pub version_id: String,
+    pub anchor: Option<SessionSourceAnchor>,
+}
+
 impl SessionStore {
     pub fn changed_plan_sources<'a>(&'a self, previous: &'a Self) -> impl Iterator<Item = &'a str> {
         self.plan_sources.iter().filter_map(|(id, source)| {
@@ -36,6 +44,21 @@ impl SessionStore {
                 .and_then(|old| old.anchor.as_ref())
                 != Some(anchor))
             .then_some(source.plan_id.as_str())
+        })
+    }
+
+    pub fn changed_initiative_sources<'a>(
+        &'a self,
+        previous: &'a Self,
+    ) -> impl Iterator<Item = (&'a str, &'a str)> {
+        self.initiative_sources.iter().filter_map(|(id, source)| {
+            let anchor = source.anchor.as_ref()?;
+            (previous
+                .initiative_sources
+                .get(id)
+                .and_then(|old| old.anchor.as_ref())
+                != Some(anchor))
+            .then_some((source.initiative_id.as_str(), source.version_id.as_str()))
         })
     }
 
@@ -230,6 +253,7 @@ impl SessionStore {
             .plan_sources
             .get(invocation)
             .map(|source| &source.turn)
+            .or_else(|| self.initiative_sources.get(invocation).map(|source| &source.turn))
             .filter(|turn| {
                 self.turns
                     .get(*turn)
@@ -329,14 +353,22 @@ impl SessionStore {
             .plan_sources
             .get_mut(invocation)
             .filter(|source| &source.turn == core_turn);
+        let initiative = self
+            .initiative_sources
+            .get_mut(invocation)
+            .filter(|source| &source.turn == core_turn);
         if plan
             .as_ref()
             .and_then(|source| source.anchor.as_ref())
             .is_some_and(|old| !anchors_compatible(old, &anchor))
+            || initiative
+                .as_ref()
+                .and_then(|source| source.anchor.as_ref())
+                .is_some_and(|old| !anchors_compatible(old, &anchor))
         {
             return Err(SessionError::EventPayloadMismatch(invocation.to_owned()));
         }
-        if require_match && interactions.is_empty() && plan.is_none() {
+        if require_match && interactions.is_empty() && plan.is_none() && initiative.is_none() {
             return Err(SessionError::InvalidSessionTransition);
         }
         for id in &interactions {
@@ -361,6 +393,10 @@ impl SessionStore {
         }
         let mut changed = false;
         if let Some(source) = plan.filter(|source| source.anchor.is_none()) {
+            source.anchor = Some(anchor.clone());
+            changed = true;
+        }
+        if let Some(source) = initiative.filter(|source| source.anchor.is_none()) {
             source.anchor = Some(anchor.clone());
             changed = true;
         }

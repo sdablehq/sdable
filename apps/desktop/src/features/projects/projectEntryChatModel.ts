@@ -29,6 +29,7 @@ export function projectEntryChatModel(model: ProjectEntryModel): ConversationDat
     chatVisibleGovernanceEvents: model.conversation.chatVisibleGovernanceEvents,
 
     definitionPlans: model.conversation.definitionPlans,
+    initiativeMaterials: model.conversation.initiativeMaterials,
     definitionSaveCommands: model.conversation.definitionSaveCommands,
     definitionMaterialRead: model.conversation.definitionMaterialRead,
     retainDefinitionMaterials: model.conversation.retainDefinitionMaterials,

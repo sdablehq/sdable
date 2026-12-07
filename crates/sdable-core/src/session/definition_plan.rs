@@ -5,7 +5,9 @@ use std::path::{Path, PathBuf};
 mod material;
 mod project_confirmation;
 mod reader_entry;
-pub use reader_entry::{ProjectPlanAnchorSummary, ProjectPlanReaderEntry};
+pub use reader_entry::{
+    InitiativePlanAnchorSummary, ProjectPlanAnchorSummary, ProjectPlanReaderEntry,
+};
 mod project_plans;
 mod repository;
 mod revision_plans;

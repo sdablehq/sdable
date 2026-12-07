@@ -13,6 +13,7 @@ pub struct DefinitionMaterialPage {
     governance_read_through_sequence: Option<u64>,
     definition_save_commands: Vec<serde_json::Value>,
     definition_save_results: Vec<serde_json::Value>,
+    initiative_materials: sdable_core::initiative_plan::InitiativePlanSessionMaterials,
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize)]
@@ -62,6 +63,7 @@ pub struct DefinitionPlanMaterial {
 pub(crate) fn list_project_plans(
     state: &RegistryState,
     session: &sdable_core::session::AgentSession,
+    include_initiatives: bool,
 ) -> Result<serde_json::Value, ErrorInput> {
     let repository = super::project_plan_confirmation::repository(state, &session.project_id)?;
     let plans = repository
@@ -81,7 +83,19 @@ pub(crate) fn list_project_plans(
             })
         })
         .collect();
-    Ok(serde_json::json!({"definitionPlans": entries}))
+    let mut data = serde_json::json!({"definitionPlans": entries});
+    if include_initiatives {
+        let database =
+            super::definition_instructions::project_database_path(state, &session.project_id)?;
+        let versions = sdable_core::initiative_plan::InitiativePlanRepository::open(
+            &database,
+            &session.project_id,
+        )
+        .and_then(|repository| repository.session_draft_versions(session.id.as_str()))
+        .map_err(ErrorInput::source)?;
+        data["initiativeDrafts"] = serde_json::to_value(versions).map_err(ErrorInput::from)?;
+    }
+    Ok(data)
 }
 
 fn current_specs_failure(error: ErrorInput) -> serde_json::Value {
@@ -353,12 +367,22 @@ fn material_page(
         &mut |commit, specs| read_current_specs(state, &session.project_id, commit, specs),
         &mut |commit, contexts| read_current_contexts(state, &session.project_id, commit, contexts),
     );
+    let database =
+        super::definition_instructions::project_database_path(state, &session.project_id)?;
+    let initiative_materials = sdable_core::initiative_plan::InitiativePlanRepository::open(
+        &database,
+        &session.project_id,
+    )
+    .map_err(ErrorInput::source)?
+    .session_materials(session.id.as_str())
+    .map_err(ErrorInput::source)?;
     Ok(DefinitionMaterialPage {
         definition_plans,
         governance_events,
         governance_read_through_sequence,
         definition_save_commands: commands,
         definition_save_results: results,
+        initiative_materials,
     })
 }
 
@@ -380,12 +404,16 @@ pub async fn read_project_plan_entry(
                     .definition_marker(&project, Some(&session), None);
             let (epoch, _) = state.session_realtime.marker(&project);
             let entry = state.change.authority.read_owned(&project, |authority| {
-                authority.project_plan_reader_entry(&project, session.as_str()).map_err(ErrorInput::source)
+                authority
+                    .project_plan_reader_entry(&project, session.as_str())
+                    .map_err(ErrorInput::source)
             })?;
-            let complete = entry.complete && !super::plan_generation::is_generating(&state, &project, &session)?;
+            let complete = entry.complete
+                && !super::plan_generation::is_generating(&state, &project, &session)?;
             Ok(serde_json::json!({
                 "epoch": epoch, "sessionRevision": revision, "available": entry.available,
-                "latestVersions": entry.latest_versions, "anchors": entry.anchors, "complete": complete
+                "latestVersions": entry.latest_versions, "anchors": entry.anchors,
+                "initiativeAnchors": entry.initiative_anchors, "complete": complete
             }))
         })
         .await

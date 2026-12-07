@@ -244,6 +244,26 @@ fn progress(members: &[InitiativeCheckMemberResult]) -> InitiativeCheckProgress 
     }
 }
 
+pub(crate) fn check_for_version(
+    db: &Connection,
+    initiative: &str,
+    version_id: &str,
+) -> Result<Option<InitiativeCheckResult>, ProjectStorageError> {
+    let check_id: Option<String> = db
+        .query_row(
+            "SELECT check_id FROM initiative_checks
+             WHERE initiative_id=?1 AND version_id=?2
+             ORDER BY creation_sequence DESC LIMIT 1",
+            (initiative, version_id),
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(fail)?;
+    check_id
+        .map(|check_id| read_check(db, &check_id))
+        .transpose()
+}
+
 fn read_check(
     db: &Connection,
     check_id: &str,

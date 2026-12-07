@@ -46,7 +46,7 @@ import { InteractionAnchorOwner } from "./presentation/interactionAnchors";
 import { TurnErrorCard } from "../projects/TurnErrorCard";
 import { ErrorProjection } from "../../components/ui/ErrorProjection";
 import { useSessionViewActive } from "./ChatWorkspace";
-import { DefinitionPlanAnchor, DefinitionRevisionAnchor, ProjectPlanAnchor } from "./DefinitionPlanAnchor";
+import { DefinitionPlanAnchor, DefinitionRevisionAnchor, InitiativePlanAnchor, ProjectPlanAnchor } from "./DefinitionPlanAnchor";
 import { useDefinitionPlans } from "./DefinitionPlanContext";
 import { MarkdownView } from "../../components/ui/MarkdownView";
 import { advanceSessionPresentation, type SessionPresentationIndex } from "./presentation/sessionIndex";
@@ -255,6 +255,14 @@ export function AssistantThread({ events: storedEvents, executionFeedback, agent
       }];
     });
   }, [definitionReader?.projectAnchors, definitionReader?.plans, storedEvents, locale]);
+  const initiativeInsertions = useMemo(() => (definitionReader?.initiativeAnchors ?? []).flatMap(anchor => {
+    if (!verifiedPlanPart(storedEvents, anchor.sourceAnchor)) return [];
+    return [{
+      id: "initiative-plan:" + anchor.versionId,
+      anchor: { ...anchor.sourceAnchor, isolateProcess: true },
+      content: <InitiativePlanAnchor anchor={anchor} locale={locale} />,
+    }];
+  }), [definitionReader?.initiativeAnchors, storedEvents, locale]);
   const revisionKey = (definitionReader?.revisions ?? []).map(request => {
     const anchor = definitionReader?.revisionAnchor(request) ?? null;
     return JSON.stringify([request.requestId, request.revision, request.processed, request.definitionProposal?.decision,
@@ -294,8 +302,8 @@ export function AssistantThread({ events: storedEvents, executionFeedback, agent
   const interactionBoundaries = useMemo(() => interactionAnchors.map(({ request, anchor }) => ({
     id: "interaction-status:" + request.requestId, anchor,
   })), [interactionAnchors]);
-  const timelineInsertions = useMemo(() => [...insertions, ...planInsertions, ...revisionInsertions],
-    [insertions, planInsertions, revisionInsertions]);
+  const timelineInsertions = useMemo(() => [...insertions, ...planInsertions, ...initiativeInsertions, ...revisionInsertions],
+    [insertions, planInsertions, initiativeInsertions, revisionInsertions]);
   const insertionById = useMemo(() => new Map(timelineInsertions.map(item => [item.id, item])), [timelineInsertions]);
   const interactionByInsertionId = new Map(interactionInsertions.map(item => [item.id, item.content]));
   const revisionAnchors = useMemo(() => definitionReader?.revisionSources ?? revisionInsertions.map(item => item.anchor),

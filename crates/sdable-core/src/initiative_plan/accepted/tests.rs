@@ -354,6 +354,8 @@ fn plan_confirmation_can_navigate_to_its_pending_or_accepted_initiative() {
     assert_eq!(accepted.kind, "initiative");
     assert_eq!(accepted.initiative_id, group.initiative_id);
     assert!(accepted.version_id.is_some());
+    assert_eq!(accepted.initiative_plan_id, group.initiative_id);
+    assert_eq!(accepted.initiative_plan_version_id, version.version_id);
 
     let unrelated = fixture.plan("plan-other", "Plan Other");
     assert!(

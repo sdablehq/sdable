@@ -3,12 +3,20 @@ import type { DefinitionPlan } from "./definitionPlanHistory";
 import type { MessageAnchor } from "./interactionTimeline";
 import type { AgentInteractionRequest } from "../../types/agentInteraction";
 
-import type { ProjectPlanAnchorSummary } from "../../types/session";
+import type {
+  InitiativePlanAnchorSummary, InitiativePlanProposalMaterial, InitiativeRecord,
+  ProjectPlanAnchorSummary,
+} from "../../types/session";
 
 export type DefinitionPlanReader = {
   plans: DefinitionPlan[];
   projectAnchors?: ProjectPlanAnchorSummary[] | undefined;
   openProjectAnchor?: (plan: ProjectPlanAnchorSummary) => void;
+  initiativeAnchors?: InitiativePlanAnchorSummary[] | undefined;
+  initiativeProposals?: InitiativePlanProposalMaterial[] | undefined;
+  initiatives?: InitiativeRecord[] | undefined;
+  openInitiativePlan?: (initiativeId: string, versionId?: string | null) => void;
+  openInitiative?: (initiativeId: string) => void;
   open: (plan: DefinitionPlan | null) => void;
   status: (plan: DefinitionPlan) => string | null;
   revisions: AgentInteractionRequest[];

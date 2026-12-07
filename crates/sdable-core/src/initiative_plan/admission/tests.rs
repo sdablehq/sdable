@@ -257,6 +257,19 @@ fn member_submission_commits_the_plan_member_and_basis_together() {
         .unwrap();
     assert_eq!(replay.version_id, plan_b.version_id);
     assert_eq!(fixture.current(&initiative).members.len(), 3);
+    let receipt = fixture
+        .initiative()
+        .member_registration(&initiative, &replay.plan_id, &replay.version_id)
+        .unwrap();
+    assert_ne!(receipt.initiative_plan_version_id, latest.version_id);
+    assert_eq!(receipt.basis, basis_b);
+    assert_eq!(
+        receipt.direct_predecessors,
+        vec![InitiativeMemberRef::Plan {
+            plan_id: plan_a.plan_id,
+            version_id: plan_a.version_id,
+        }]
+    );
 }
 
 #[test]

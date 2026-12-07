@@ -245,6 +245,39 @@ fn create_change_has_its_own_feature_and_no_view() {
 }
 
 #[test]
+fn initiative_tools_follow_the_sdable_workflow() {
+    let (parent, _, _) = fixture();
+    let stage = Some(Stage::Running);
+    let sdable = ToolFacts {
+        sdable_workflow: true,
+        ..ToolFacts::default()
+    };
+    let tools = resolve_tools(&parent, stage, sdable).unwrap();
+    for tool in [
+        SdableTool::CreateInitiativePlan,
+        SdableTool::LinkInitiativePlanMember,
+        SdableTool::SubmitInitiativePlan,
+    ] {
+        assert!(has(&tools, tool));
+    }
+    let official = resolve_tools(&parent, stage, ToolFacts::default()).unwrap();
+    for tool in [
+        SdableTool::CreateInitiativePlan,
+        SdableTool::LinkInitiativePlanMember,
+        SdableTool::SubmitInitiativePlan,
+    ] {
+        assert!(!has(&official, tool));
+    }
+    let feature = FEATURES
+        .iter()
+        .find(|feature| feature.name == "Initiative")
+        .unwrap();
+    let members: Vec<_> = feature.tools.iter().map(|(tool, _)| *tool).collect();
+    assert_eq!(members.len(), 3);
+    assert!(feature.views.is_empty());
+}
+
+#[test]
 fn deferred_preview_gates_services_and_preview_together() {
     let (running, _, _) = fixture();
     let enabled = ToolFacts {

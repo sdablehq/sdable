@@ -175,6 +175,13 @@ impl SessionController {
                 ),
             );
         }
+        for (initiative, _version) in next.changed_initiative_sources(store) {
+            self.state_notifications.publish(
+                crate::control_plane::session_realtime::SessionStateChange::project_plan(
+                    &owner, initiative,
+                ),
+            );
+        }
         for request_id in interactions {
             self.publish_interaction(&owner, &request_id);
         }

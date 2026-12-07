@@ -26,7 +26,7 @@ import { useChatReadyBasis } from "../chat/useChatReadyBasis";
 import { useSessionViewActive } from "../chat/ChatWorkspace";
 import { ChatTurnCapabilities } from "../chat/ChatTurnCapabilities";
 import { selectionForTrigger, type AgentTrigger } from "../../types/agentIntent";
-import { abandonDefinitionPlan, ensureAgentModels, isDesktopShellAvailable, loadAgentDraftModelParameters, loadAgentIntentModelParameters, prepareChangesDraftTransport, warmAgentSession } from "../../lib/desktop";
+import { abandonDefinitionPlan, confirmInitiative, ensureAgentModels, isDesktopShellAvailable, loadAgentDraftModelParameters, loadAgentIntentModelParameters, prepareChangesDraftTransport, warmAgentSession } from "../../lib/desktop";
 import { isLegacySession, sessionChangeId } from "../../lib/sessionScope";
 import type { ProjectEntryModel } from "./useProjectEntryModel";
 import type { useProjectEntryAgentActions } from "./useProjectEntryAgentActions";
@@ -76,6 +76,7 @@ export type ConversationData = Pick<ProjectEntryModel["application"],
   | "chatStartError"
   | "chatVisibleGovernanceEvents"
   | "definitionPlans"
+  | "initiativeMaterials"
   | "definitionSaveCommands"
   | "definitionMaterialRead"
   | "retainDefinitionMaterials"
@@ -412,6 +413,10 @@ export function ProjectEntryChatContent({ subsessions, onOpenBlocker, conversati
       revisionEvents: chatEvents,
       revisionTurns: latestAgentTurn && !model.sessionAgentTurns.some(turn => turn.id === latestAgentTurn.id && turn.sessionId === latestAgentTurn.sessionId && turn.eventId === latestAgentTurn.eventId) ? [...model.sessionAgentTurns, latestAgentTurn] : model.sessionAgentTurns,
       identity: composerKey,
+      initiativeMaterials: model.initiativeMaterials,
+      onConfirmInitiative: selectedChatSession
+        ? input => confirmInitiative(selectedChatSession.projectId, input)
+        : undefined,
       materialRead: model.definitionMaterialRead, retainMaterials: model.retainDefinitionMaterials, retryMaterials: model.retryDefinitionMaterials, refreshMaterials: model.refreshDefinitionMaterials,
       locale, renderActions: renderDefinitionActions,
       status: plan => saveObservationFor(plan)?.status ?? null,

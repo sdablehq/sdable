@@ -1,4 +1,4 @@
-import type { ProjectPlanAnchorSummary } from "../../types/session";
+import type { InitiativePlanAnchorSummary, ProjectPlanAnchorSummary } from "../../types/session";
 import type { Locale } from "../../i18n/locales";
 import { ActionButton } from "../../components/ui/ActionButton";
 import { SpecIcon } from "../../components/ui/icons";
@@ -22,10 +22,10 @@ export function DefinitionRevisionAnchor({ request, locale, onOpen }: {
     onOpen={onOpen ?? (() => reader?.openRevision(request))} />;
 }
 
-export function DefinitionPlanPill({ locale, title, status, reference, proposal, onOpen }: {
-  locale: Locale; title?: string | null | undefined; status: string; reference?: string; proposal?: string; onOpen: () => void;
+export function DefinitionPlanPill({ locale, title, status, reference, proposal, label: labelText, onOpen }: {
+  locale: Locale; title?: string | null | undefined; status: string; reference?: string; proposal?: string; label?: string; onOpen: () => void;
 }) {
-  const label = locale === "zh-CN" ? "方案" : "Proposal";
+  const label = labelText ?? (locale === "zh-CN" ? "方案" : "Proposal");
   const accessibleLabel = title ? `${label} · ${title}` : label;
   return <div className="definition-plan-anchor" data-interaction-id={reference} data-proposal-reference={proposal}>
     <ActionButton purpose="assist" className="definition-plan-anchor__button" onClick={onOpen} aria-haspopup="dialog" title={accessibleLabel} aria-label={accessibleLabel}><SpecIcon aria-hidden="true" /><span>{label}</span></ActionButton>
@@ -52,8 +52,29 @@ export function DefinitionCommandAnchor({ command, locale }: { command: Definiti
 
 export function ProjectPlanAnchor({ plan, locale }: { plan: ProjectPlanAnchorSummary; locale: Locale }) {
   const reader = useDefinitionPlans();
-  const state = plan.confirmed ? (locale === "zh-CN" ? "此版本已确认" : "Version confirmed")
+  const grouped = plan.initiative;
+  const state = grouped ? (locale === "zh-CN" ? "属于专项方案" : "In an initiative proposal")
+    : plan.confirmed ? (locale === "zh-CN" ? "此版本已确认" : "Version confirmed")
     : (locale === "zh-CN" ? "已登记" : "Registered");
   return <DefinitionPlanPill locale={locale} title={plan.title} proposal={plan.proposalEventId}
-    status={state} onOpen={() => reader?.openProjectAnchor?.(plan)} />;
+    status={state} onOpen={() => {
+      if (grouped) reader?.openInitiativePlan?.(grouped.initiativePlanId, grouped.initiativePlanVersionId);
+      else reader?.openProjectAnchor?.(plan);
+    }} />;
+}
+
+export function InitiativePlanAnchor({ anchor, locale }: {
+  anchor: InitiativePlanAnchorSummary; locale: Locale;
+}) {
+  const reader = useDefinitionPlans();
+  const label = locale === "zh-CN" ? "专项方案" : "Initiative";
+  const state = locale === "zh-CN" ? "已送审" : "Submitted";
+  return <div className="definition-plan-anchor" data-initiative-plan-reference={anchor.versionId}>
+    <ActionButton purpose="assist" className="definition-plan-anchor__button"
+      onClick={() => reader?.openInitiativePlan?.(anchor.initiativeId, anchor.versionId)}
+      aria-haspopup="dialog" title={`${label} · ${anchor.title}`} aria-label={`${label} · ${anchor.title}`}>
+      <SpecIcon aria-hidden="true" /><span>{label}</span>
+    </ActionButton>
+    <small>{state}</small>
+  </div>;
 }

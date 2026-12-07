@@ -151,7 +151,11 @@ mod tests {
         .unwrap();
         let finished = snapshots.last().unwrap();
         assert_eq!(finished.steps[0].id, upgrade::INITIATIVE_STEP.id);
-        assert_eq!(finished.committed_version.as_deref(), Some("2"));
+        assert_eq!(
+            finished.steps[1].id,
+            upgrade::INITIATIVE_VIEW_SOURCE_STEP.id
+        );
+        assert_eq!(finished.committed_version.as_deref(), Some("3"));
         let backups = || {
             std::fs::read_dir(&paths.management_root)
                 .unwrap()
@@ -164,23 +168,33 @@ mod tests {
                             .to_string_lossy()
                             .starts_with("project-before-upgrade-")
                 })
-                .collect::<Vec<_>>()
+                .collect::<std::collections::BTreeSet<_>>()
         };
         let backup = backups();
-        assert_eq!(backup.len(), 1);
-        let db = Connection::open_with_flags(&backup[0], OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
+        assert_eq!(backup.len(), 2);
         assert_eq!(
-            upgrade::version(&db).unwrap(),
-            upgrade::INITIATIVE_STEP.from
-        );
-        assert_eq!(
-            db.query_row(
-                "SELECT payload_hash FROM session_command_receipts WHERE id='previous'",
-                [],
-                |r| r.get::<_, String>(0)
-            )
-            .unwrap(),
-            "original"
+            backup
+                .iter()
+                .map(|path| {
+                    let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)
+                        .unwrap();
+                    assert_eq!(
+                        db.query_row(
+                            "SELECT payload_hash FROM session_command_receipts WHERE id='previous'",
+                            [],
+                            |r| r.get::<_, String>(0)
+                        )
+                        .unwrap(),
+                        "original"
+                    );
+                    upgrade::version(&db).unwrap()
+                })
+                .collect::<std::collections::BTreeSet<_>>(),
+            [
+                upgrade::INITIATIVE_STEP.from,
+                upgrade::INITIATIVE_VIEW_SOURCE_STEP.from
+            ]
+            .into()
         );
         open(&project).unwrap();
         assert_eq!(backups(), backup);

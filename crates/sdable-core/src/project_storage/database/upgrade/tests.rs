@@ -33,9 +33,14 @@ fn each_real_source_preserves_business_data_and_reopens_without_reapplying() {
         assert_eq!(version(&db).unwrap(), INITIATIVE_STEP.from);
         migrate(&mut db, &project, &INITIATIVE_STEP).unwrap();
         drop(db);
+        let mut intermediate = Connection::open(&path).unwrap();
+        assert_eq!(version(&intermediate).unwrap(), INITIATIVE_STEP.to);
+        migrate(&mut intermediate, &project, &INITIATIVE_STEP).unwrap();
+        migrate(&mut intermediate, &project, &INITIATIVE_VIEW_SOURCE_STEP).unwrap();
+        drop(intermediate);
         let mut reopened = ProjectDatabase::open(&path, &project).unwrap();
-        assert_eq!(version(&reopened).unwrap(), INITIATIVE_STEP.to);
-        migrate(&mut reopened, &project, &INITIATIVE_STEP).unwrap();
+        assert_eq!(version(&reopened).unwrap(), INITIATIVE_VIEW_SOURCE_STEP.to);
+        migrate(&mut reopened, &project, &INITIATIVE_VIEW_SOURCE_STEP).unwrap();
         assert_eq!(
             reopened
                 .query_row(
@@ -50,6 +55,54 @@ fn each_real_source_preserves_business_data_and_reopens_without_reapplying() {
             assert_eq!(reopened.query_row("SELECT destination_ref FROM initiative_plan_drafts WHERE initiative_id='draft'", [], |r| r.get::<_,String>(0)).unwrap(), "main");
         }
     }
+}
+
+#[test]
+fn view_source_step_rolls_back_to_version_two_and_preserves_existing_data_on_retry() {
+    let dir = tempfile::tempdir().unwrap();
+    let (path, project, mut db) =
+        historical(dir.path(), &[INITIATIVE_DRAFTS, INITIATIVE_CONFIRMATION]);
+    migrate(&mut db, &project, &INITIATIVE_STEP).unwrap();
+    db.execute_batch(
+        "INSERT INTO initiative_plan_drafts VALUES ('draft',1,0,'create',NULL,'main','base');
+         PRAGMA foreign_keys=OFF;
+         INSERT INTO initiative_plan_session_links VALUES ('missing','missing');",
+    )
+    .unwrap();
+    let before = layout(&db).unwrap();
+    assert!(migrate(&mut db, &project, &INITIATIVE_VIEW_SOURCE_STEP).is_err());
+    drop(db);
+
+    let mut db = Connection::open(&path).unwrap();
+    assert_eq!(version(&db).unwrap(), INITIATIVE_VIEW_SOURCE_STEP.from);
+    assert_eq!(layout(&db).unwrap(), before);
+    assert!(ProjectDatabase::open(&path, &project).is_err());
+    db.execute_batch("DELETE FROM initiative_plan_session_links")
+        .unwrap();
+    migrate(&mut db, &project, &INITIATIVE_VIEW_SOURCE_STEP).unwrap();
+    drop(db);
+
+    let mut db = ProjectDatabase::open(&path, &project).unwrap();
+    assert_eq!(version(&db).unwrap(), INITIATIVE_VIEW_SOURCE_STEP.to);
+    assert_eq!(
+        db.query_row(
+            "SELECT base_commit FROM initiative_plan_drafts WHERE initiative_id='draft'",
+            [],
+            |row| row.get::<_, String>(0)
+        )
+        .unwrap(),
+        "base"
+    );
+    assert_eq!(
+        db.query_row(
+            "SELECT count(*) FROM initiative_plan_view_sources",
+            [],
+            |row| row.get::<_, i64>(0)
+        )
+        .unwrap(),
+        0
+    );
+    migrate(&mut db, &project, &INITIATIVE_VIEW_SOURCE_STEP).unwrap();
 }
 
 #[test]

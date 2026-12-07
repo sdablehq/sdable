@@ -79,6 +79,7 @@ pub(super) fn initialize(db: &Connection) -> Result<()> {
         include_str!("schema/definition_plan.sql"),
         super::upgrade::INITIATIVE_DRAFTS,
         super::upgrade::INITIATIVE_CONFIRMATION,
+        super::upgrade::INITIATIVE_VIEW_SOURCES,
         include_str!("schema/work.sql"),
     ] {
         db.execute_batch(schema).map_err(failure)?;

@@ -46,6 +46,8 @@ pub struct InitiativeMembershipLink {
     pub title: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub version_id: Option<String>,
+    pub initiative_plan_id: String,
+    pub initiative_plan_version_id: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -477,32 +479,51 @@ impl InitiativePlanRepository {
     }
 }
 
+pub(crate) fn read_initiative_in(
+    db: &Connection,
+    initiative: &str,
+) -> Result<Initiative, ProjectStorageError> {
+    store::read_initiative(db, initiative)
+}
+
+pub(crate) fn membership_for_plan_in(
+    db: &Connection,
+    plan: &str,
+) -> Result<Option<InitiativeMembershipLink>, ProjectStorageError> {
+    membership_for_plan(db, plan)
+}
+
 fn membership_for_plan(
     db: &Connection,
     plan: &str,
 ) -> Result<Option<InitiativeMembershipLink>, ProjectStorageError> {
-    let accepted: Option<(String, String, Option<String>)> = db
+    let accepted = db
         .query_row(
-            "SELECT i.initiative_id,i.title,
-                    (SELECT v.version_id FROM initiative_versions v
-                     WHERE v.initiative_id=i.initiative_id
-                     ORDER BY v.sequence DESC LIMIT 1)
+            "SELECT i.initiative_id,i.title,v.version_id,p.initiative_id,p.version_id
              FROM initiative_member_mappings m
              JOIN initiatives i ON i.initiative_id=m.initiative_id AND i.abandoned=0
+             JOIN initiative_versions v ON v.initiative_id=i.initiative_id
+             JOIN initiative_plan_versions p ON p.version_id=v.draft_version_id
+             JOIN initiative_plan_members n ON n.version_id=p.version_id
+                 AND n.plan_id=m.plan_id AND n.plan_version_id=m.plan_version_id
              WHERE m.plan_id=?1
-             ORDER BY i.creation_sequence DESC LIMIT 1",
+             ORDER BY i.creation_sequence DESC,v.sequence DESC LIMIT 1",
             [plan],
-            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            |row| {
+                Ok(InitiativeMembershipLink {
+                    kind: "initiative".to_owned(),
+                    initiative_id: row.get(0)?,
+                    title: row.get(1)?,
+                    version_id: row.get(2)?,
+                    initiative_plan_id: row.get(3)?,
+                    initiative_plan_version_id: row.get(4)?,
+                })
+            },
         )
         .optional()
         .map_err(fail)?;
-    if let Some((initiative_id, title, version_id)) = accepted {
-        return Ok(Some(InitiativeMembershipLink {
-            kind: "initiative".to_owned(),
-            initiative_id,
-            title,
-            version_id,
-        }));
+    if accepted.is_some() {
+        return Ok(accepted);
     }
     let draft: Option<(String, String, String)> = db
         .query_row(
@@ -520,6 +541,8 @@ fn membership_for_plan(
     Ok(draft.map(
         |(initiative_id, title, version_id)| InitiativeMembershipLink {
             kind: "draft".to_owned(),
+            initiative_plan_id: initiative_id.clone(),
+            initiative_plan_version_id: version_id.clone(),
             initiative_id,
             title,
             version_id: Some(version_id),

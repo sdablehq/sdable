@@ -17,6 +17,15 @@ export async function abandonDefinitionPlan(projectId: string, planId: string): 
   return invoke("abandon_definition_plan", { projectId, planId });
 }
 
+export async function confirmInitiative(projectId: string, input: {
+  initiativeId: string; versionId: string; fingerprint: string; commandId: string;
+}): Promise<unknown> {
+  return invoke("confirm_initiative", {
+    projectId, commandId: input.commandId,
+    initiativePlanId: input.initiativeId, versionId: input.versionId, fingerprint: input.fingerprint,
+  });
+}
+
 export async function readDefinitionQualification(projectId: string, proposalEventId: string): Promise<DefinitionQualification> {
   return invoke<DefinitionQualification>("read_definition_qualification", { projectId, proposalEventId });
 }

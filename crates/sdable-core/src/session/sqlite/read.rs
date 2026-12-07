@@ -204,6 +204,7 @@ fn load_snapshot_body(
         SessionReadScope::Session(_) | SessionReadScope::Turn(_) | SessionReadScope::Project
     ) {
         super::plan_sources::load(connection, &mut store, scope, receipt_table)?;
+        super::initiative_sources::load(connection, &mut store, scope, receipt_table)?;
     }
     super::part_categories::load(connection, &mut store, scope, receipt_table)?;
     if matches!(scope, SessionReadScope::LatestTurn(_)) {

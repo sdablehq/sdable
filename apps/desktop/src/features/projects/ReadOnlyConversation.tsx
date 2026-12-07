@@ -49,6 +49,7 @@ export function ReadOnlyConversation({ session, locale, t, delegation, idleStatu
       revisionEvents: history.events, revisionTurns: visibleTurns, readOnly: true,
       revisionSource: { projectId: session.projectId, sessionId: session.id },
       materialRead: history.materialRead, retainMaterials: history.retainMaterials, retryMaterials: history.retryMaterials, refreshMaterials: history.refreshMaterials,
+      initiativeMaterials: history.initiativeMaterials,
       renderActions: () => <small>{locale === "zh-CN" ? "此会话中的方案记录只供阅读。" : "Proposal records in this conversation are read only."}</small> }}>
       {thread}
     </SessionViews>
