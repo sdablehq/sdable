@@ -1,4 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
+import { userEvent } from "vitest/browser";
 import { flushSync } from "react-dom";
 import { cleanup as cleanupReact, render as renderReact } from "vitest-browser-react/pure";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
@@ -424,4 +425,54 @@ test("Board keeps the attention style while working and opens the exact blocker"
   expect(entry()?.closest("[data-blocker-attention]")).not.toBeNull();
   entry()!.click();
   expect(open).toHaveBeenCalledExactlyOnceWith("card-Running", pendingBlockers);
+});
+
+test("筛选或阶段分散时按连续可见分段显示同一专项短号", async () => {
+  await mount("current");
+  container!.style.width = "420px";
+  const initiative = { initiativeId: "initiative:alpha", number: 12 };
+  for (const read of reads.splice(0, reads.length)) {
+    const original = pageFor(read.query, false);
+    const card = original.items[0]!;
+    const make = (id: string, grouped: boolean) => ({
+      ...card, change: { ...card.change, id, title: id }, ...(grouped ? { initiative } : {}),
+    });
+    read.resolve({
+      ...original,
+      nextCursor: read.query.stage === "Draft" ? "draft-next" : null,
+      items: read.query.stage === "Draft" ? [make("A", true), make("B", true), make("C", false), make("D", true)]
+        : read.query.stage === "Running" ? [make("E", true)] : original.items,
+    });
+  }
+  await vi.waitFor(() => expect(headerLabels()).toEqual([]));
+  const draft = container!.querySelector(".board-column--draft")!;
+  const running = container!.querySelector(".board-column--running")!;
+  expect([...draft.querySelectorAll(".board-card__title")].map(title => title.textContent)).toEqual(["A", "B", "C", "D"]);
+  expect([...draft.querySelectorAll(".board-initiative-card__open")].map(button => button.textContent)).toEqual(["查看专项 #12", "查看专项 #12"]);
+  expect(running.querySelector(".board-initiative-card__open")?.textContent).toBe("查看专项 #12");
+  expect(draft.querySelectorAll(".board-initiative-card[data-last]")).toHaveLength(2);
+  const readInitiative = vi.fn((_payload: unknown) => ({
+    initiativeId: initiative.initiativeId, title: "完整专项", description: "", abandoned: false,
+    members: ["A", "B", "D", "E"].map(id => ({ changeId: id, title: id, dependsOn: [], stage: id === "E" ? "Running" : "Draft" })),
+    source: { initiativePlanId: initiative.initiativeId, versionId: "v", fingerprint: "fp" }, versions: [], mappings: [],
+  }));
+  flushSync(() => draft.querySelector<HTMLButtonElement>(".change-load-more")!.click());
+  await vi.waitFor(() => expect(reads.length).toBe(1));
+  const read = reads.shift()!;
+  expect(read.query.cursor).toBe("draft-next");
+  const page = pageFor(read.query, false);
+  const next = page.items[0]!;
+  read.resolve({ ...page, items: [{ ...next, initiative, change: { ...next.change, id: "F", title: "F" } }] });
+  await vi.waitFor(() => expect(draft.querySelectorAll(".board-initiative-card__open")).toHaveLength(3));
+  expect([...draft.querySelectorAll(".board-card__title")].map(title => title.textContent)).toEqual(["A", "B", "C", "D", "F"]);
+  mockIPC((command, payload) => {
+    if (command === "read_initiative_canvas") return readInitiative(payload);
+    if (command === "check_initiative_canvas") return null;
+    throw new Error(command);
+  }, { shouldMockEvents: true });
+  const entry = draft.querySelector<HTMLButtonElement>(".board-initiative-card__open")!;
+  entry.focus();
+  await userEvent.keyboard("{Enter}");
+  await vi.waitFor(() => expect(document.querySelector("dialog .initiative-graph")?.textContent).toContain("E"));
+  expect(readInitiative).toHaveBeenCalledWith({ projectId: "P", initiativeId: initiative.initiativeId });
 });

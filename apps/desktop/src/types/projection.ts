@@ -202,6 +202,7 @@ export type ChangeSummaryProjection = Omit<ChangeProjection, "attempt" | "change
 export type ChangeRuntimeSummary = Omit<ChangeRuntimeView, "attempt" | "acceptProgress" | "acceptObservation">;
 
 export type BoardCard = {
+  initiative?: { initiativeId: string; number: number };
   change: import("./change.ts").BoardChange;
   workRound?: Pick<WorkRoundListSummary, "playing" | "working" | "awaitingHuman" | "pendingBlockers"> | null;
 };

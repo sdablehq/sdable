@@ -19,6 +19,7 @@ fn summary_with_description(
     description: &str,
 ) -> ChangeCard {
     ChangeCard {
+        initiative: None,
         change: sdable_core::authority::ChangeCardRecord {
             id: id.to_owned().into(),
             project_id: project(),

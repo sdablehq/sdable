@@ -1,6 +1,8 @@
 use super::*;
 use rusqlite::OptionalExtension;
 
+pub const CANVAS_CHECK_PREFIX: &str = "initiative-canvas:";
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InitiativeCheckMemberResult {
@@ -85,8 +87,9 @@ impl InitiativePlanRepository {
             let check_id: Option<String> = db
                 .query_row(
                     "SELECT check_id FROM initiative_checks
-                     WHERE initiative_id=?1 ORDER BY creation_sequence DESC LIMIT 1",
-                    [initiative],
+                     WHERE initiative_id=?1 AND fingerprint NOT GLOB ?2
+                     ORDER BY creation_sequence DESC LIMIT 1",
+                    (initiative, format!("{CANVAS_CHECK_PREFIX}*")),
                     |row| row.get(0),
                 )
                 .optional()
@@ -252,9 +255,9 @@ pub(crate) fn check_for_version(
     let check_id: Option<String> = db
         .query_row(
             "SELECT check_id FROM initiative_checks
-             WHERE initiative_id=?1 AND version_id=?2
+             WHERE initiative_id=?1 AND version_id=?2 AND fingerprint NOT GLOB ?3
              ORDER BY creation_sequence DESC LIMIT 1",
-            (initiative, version_id),
+            (initiative, version_id, format!("{CANVAS_CHECK_PREFIX}*")),
             |row| row.get(0),
         )
         .optional()

@@ -3,8 +3,9 @@ use crate::commands::predecessor_sync::{BaselineInputs, read_baseline_members};
 use crate::git::GitSession;
 use sdable_core::error::OperationRejection;
 use sdable_core::initiative_plan::{
-    BaselineGraph, InitiativeCheckMemberResult, InitiativeCheckRecord, InitiativeCheckResult,
-    InitiativeMemberRef, InitiativePlanAncestors, InitiativePlanMember, InitiativePlanRepository,
+    BaselineGraph, CANVAS_CHECK_PREFIX, InitiativeCheckMemberResult, InitiativeCheckRecord,
+    InitiativeCheckResult, InitiativeMember, InitiativeMemberRef, InitiativePlanAncestors,
+    InitiativePlanMember, InitiativePlanRepository,
 };
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
@@ -77,7 +78,7 @@ fn member_basis(
     ancestors.sort();
     let ancestor_refs = ancestors
         .iter()
-        .filter_map(|ancestor| graph.member(ancestor).map(|item| item.member.clone()))
+        .filter_map(|ancestor| graph.member(ancestor))
         .collect::<Vec<_>>();
     hash(&serde_json::json!({
         "member": member,
@@ -147,34 +148,71 @@ pub(super) fn evaluate_with(
     })?;
     let skip = skip.iter().cloned().collect::<BTreeSet<_>>();
     let members = effective_members(&version.members, &skip)?;
-    let graph = BaselineGraph::new(&members);
-    let all_keys = members
-        .iter()
-        .map(|member| member.member.key().to_owned())
-        .collect::<Vec<_>>();
-    let sinks = graph.maximal(&all_keys);
-    let workflow = sdable_core::openspec::governance_selection(environment.source)
-        .map_err(ErrorInput::source)?
-        .schema;
-    let skipped = skip.iter().cloned().collect::<Vec<_>>();
     let submitted = repository
         .member_bases(&version.version_id)
         .map_err(ErrorInput::source)?;
-    let fingerprint = hash(&serde_json::json!({
-        "initiative": initiative_id,
-        "versionId": version.version_id,
-        "targetCommit": draft.base_commit,
-        "destinationRef": draft.destination_ref,
-        "workflow": workflow,
-        "members": members,
-        "sinks": sinks,
-        "skipped": skipped,
-        "submitted": submitted,
-    }))?;
-    if let Some(existing) = repository
-        .find_check(initiative_id, &fingerprint)
+    evaluate_graph(
+        environment,
+        &repository,
+        InitiativePlanAncestors {
+            initiative_id: initiative_id.to_owned(),
+            version_id: version.version_id,
+            destination_ref: draft.destination_ref,
+            base_commit: draft.base_commit,
+            direct_predecessors: Vec::new(),
+            members,
+        },
+        &submitted,
+        CheckSelection::Plan(skip),
+    )?
+    .ok_or_else(|| ErrorInput::from("The initiative check did not produce a result"))
+}
+
+enum CheckSelection {
+    Plan(BTreeSet<String>),
+    Canvas { read_only: bool },
+}
+
+fn evaluate_graph(
+    environment: &CheckEnvironment<'_>,
+    repository: &InitiativePlanRepository,
+    mut input: InitiativePlanAncestors,
+    submitted: &BTreeMap<String, String>,
+    selection: CheckSelection,
+) -> Result<Option<InitiativeCheckResult>, ErrorInput> {
+    let initiative_id = input.initiative_id.clone();
+    let version_id = input.version_id.clone();
+    let graph = BaselineGraph::new(&input.members);
+    let all_keys = input
+        .members
+        .iter()
+        .map(|member| member.member.key().to_owned())
+        .collect::<Vec<_>>();
+    input.direct_predecessors = graph.maximal(&all_keys);
+    let workflow = sdable_core::openspec::governance_selection(environment.source)
         .map_err(ErrorInput::source)?
-    {
+        .schema;
+    let fingerprint = match &selection {
+        CheckSelection::Plan(skipped) => hash(&serde_json::json!({
+            "initiative": initiative_id,
+            "versionId": version_id,
+            "targetCommit": input.base_commit,
+            "destinationRef": input.destination_ref,
+            "workflow": workflow,
+            "members": input.members,
+            "sinks": input.direct_predecessors,
+            "skipped": skipped,
+            "submitted": submitted,
+        }))?,
+        CheckSelection::Canvas { .. } => {
+            let digest = hash(&serde_json::json!({ "graph": input, "workflow": workflow }))?;
+            format!("{CANVAS_CHECK_PREFIX}{digest}")
+        }
+    };
+    let existing = repository
+        .find_check(&initiative_id, &fingerprint)
+        .map_err(ErrorInput::source)?;
+    if existing.is_some() || matches!(selection, CheckSelection::Canvas { read_only: true }) {
         return Ok(existing);
     }
     let mut bases = BTreeMap::new();
@@ -182,8 +220,8 @@ pub(super) fn evaluate_with(
         if let Some(basis) = member_basis(
             &graph,
             key,
-            &draft.base_commit,
-            &draft.destination_ref,
+            &input.base_commit,
+            &input.destination_ref,
             &workflow,
             submitted.get(key).map(String::as_str),
         )? {
@@ -199,14 +237,7 @@ pub(super) fn evaluate_with(
             resources: environment.resources,
             node: environment.node,
         },
-        InitiativePlanAncestors {
-            initiative_id: initiative_id.to_owned(),
-            version_id: version.version_id.clone(),
-            destination_ref: draft.destination_ref.clone(),
-            base_commit: draft.base_commit.clone(),
-            direct_predecessors: sinks.clone(),
-            members: members.clone(),
-        },
+        input.clone(),
     );
     let (status, conflict_keys, diagnostics, executed) = match outcome {
         Ok(_) => ("passed", BTreeSet::new(), Vec::new(), true),
@@ -253,7 +284,7 @@ pub(super) fn evaluate_with(
             None
         } else {
             repository
-                .matching_member_basis(initiative_id, &basis)
+                .matching_member_basis(&initiative_id, &basis)
                 .map_err(ErrorInput::source)?
         };
         if let Some(stored) = stored {
@@ -280,16 +311,17 @@ pub(super) fn evaluate_with(
     }
     repository
         .record_check(InitiativeCheckRecord {
-            initiative_id,
-            version_id: &version.version_id,
-            target_commit: &draft.base_commit,
-            destination_ref: &draft.destination_ref,
+            initiative_id: &initiative_id,
+            version_id: &version_id,
+            target_commit: &input.base_commit,
+            destination_ref: &input.destination_ref,
             workflow: &workflow,
             fingerprint: &fingerprint,
             status,
             members: &results,
             diagnostics: &diagnostics,
         })
+        .map(Some)
         .map_err(ErrorInput::source)
 }
 
@@ -319,6 +351,68 @@ fn run(
             skip,
         )
     })
+}
+
+pub(super) fn candidate(
+    state: &RegistryState,
+    project: &ProjectId,
+    initiative_id: &str,
+    members: &[InitiativeMember],
+    read_only: bool,
+) -> Result<Option<InitiativeCheckResult>, ErrorInput> {
+    let database = super::super::definition_instructions::project_database_path(state, project)?;
+    let source = super::super::workspace_resolution::registered_project_source(state, project)?;
+    let node = super::super::workspace_resolution::selected_node_command(state)?;
+    state.git.execute_sync(|git| {
+        candidate_with(
+            &CheckEnvironment {
+                git,
+                source: &source,
+                database: &database,
+                project,
+                resources: &state.resource_dir,
+                node: node.as_deref(),
+            },
+            initiative_id,
+            members,
+            read_only,
+        )
+    })
+}
+
+pub(super) fn candidate_with(
+    environment: &CheckEnvironment<'_>,
+    initiative_id: &str,
+    members: &[InitiativeMember],
+    read_only: bool,
+) -> Result<Option<InitiativeCheckResult>, ErrorInput> {
+    let repository = InitiativePlanRepository::open(environment.database, environment.project)
+        .map_err(ErrorInput::source)?;
+    let (origin, members) = repository
+        .resolve_check_candidate(initiative_id, members)
+        .map_err(ErrorInput::source)?;
+    let draft = repository
+        .read_draft(&origin.initiative_plan_id, Some(&origin.version_id))
+        .map_err(ErrorInput::source)?;
+    let (destination_ref, base_commit) = super::resolve_base(
+        environment.git,
+        environment.source,
+        Some(draft.destination_ref),
+    )?;
+    evaluate_graph(
+        environment,
+        &repository,
+        InitiativePlanAncestors {
+            initiative_id: origin.initiative_plan_id,
+            version_id: origin.version_id,
+            destination_ref,
+            base_commit,
+            direct_predecessors: Vec::new(),
+            members,
+        },
+        &BTreeMap::new(),
+        CheckSelection::Canvas { read_only },
+    )
 }
 
 pub(super) fn evaluate(

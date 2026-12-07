@@ -1,3 +1,4 @@
+import { InitiativeWorkspace } from "../initiative/InitiativeWorkspace";
 import { useEffect, useState, type ReactNode } from "react";
 import { ActionButton } from "../../components/ui/ActionButton";
 import { ErrorProjection } from "../../components/ui/ErrorProjection";
@@ -49,19 +50,6 @@ function MemberDetails({ member, locale, identity }: {
     {member.description && <p>{member.description}</p>}
     {member.review && <DefinitionReview review={member.review} locale={locale} hideTitle hideStatus
       viewIdentity={`${identity}:${memberKey(member)}`} />}
-  </details>;
-}
-
-function ChangeMemberDetails({ member, locale }: {
-  member: InitiativeRecord["members"][number]; locale: Locale;
-}) {
-  return <details className="initiative-plan-member" data-initiative-member={member.changeId}>
-    <summary>
-      <span>{member.title ?? member.changeId}</span>
-      {member.stage && <small> · {member.stage}</small>}
-    </summary>
-    {member.dependsOn.length > 0 && <small>{locale === "zh-CN" ? "直接前序：" : "Depends on: "}{member.dependsOn.join("、")}</small>}
-    {member.description && <p>{member.description}</p>}
   </details>;
 }
 
@@ -148,32 +136,11 @@ function ProposalDialog({ proposal, opened, locale, onClose, onConfirm, confirmS
   </DefinitionPlanDialog>;
 }
 
-function InitiativeDialog({ initiative, locale, onClose }: {
-  initiative: InitiativeRecord; locale: Locale; onClose: () => void;
-}) {
-  const zh = locale === "zh-CN";
-  return <DefinitionPlanDialog locale={locale} onClose={onClose} title={initiative.title}>
-    <section className="initiative-plan-version" data-initiative-id={initiative.initiativeId}>
-      <p>{initiative.description}</p>
-      <dl className="initiative-plan-facts">
-        <div><dt>{zh ? "来源方案" : "Source proposal"}</dt><dd><code>{initiative.source.initiativePlanId}</code></dd></div>
-        <div><dt>{zh ? "确认版本" : "Confirmed version"}</dt><dd><code>{initiative.source.versionId}</code></dd></div>
-      </dl>
-      <h4>{zh ? "成员与依赖" : "Members and dependencies"}</h4>
-      {initiative.members.length === 0
-        ? <p role="status">{zh ? "此专项暂无成员。" : "This initiative has no members."}</p>
-        : initiative.members.map(member => <ChangeMemberDetails key={member.changeId} member={member} locale={locale} />)}
-      {initiative.mappings.length > 0 && <>
-        <h4>{zh ? "成员映射" : "Member mappings"}</h4>
-        <ul>{initiative.mappings.map(mapping =>
-          <li key={mapping.planId}><code>{mapping.planId}</code> → <code>{mapping.changeId}</code></li>)}</ul>
-      </>}
-    </section>
-  </DefinitionPlanDialog>;
-}
-
-export function InitiativePlanDialogs({ opened, proposals, initiatives, locale, onClose, onConfirm, confirmState }: {
+export function InitiativePlanDialogs({ opened, proposals, initiatives, locale, onClose, onConfirm, confirmState, projectId, active = true, onOpenMember }: {
   opened: OpenedInitiative | null;
+  projectId?: string | undefined;
+  active?: boolean;
+  onOpenMember?: ((id: string) => void) | undefined;
   proposals: InitiativePlanProposalMaterial[];
   initiatives: InitiativeRecord[];
   locale: Locale;
@@ -184,8 +151,9 @@ export function InitiativePlanDialogs({ opened, proposals, initiatives, locale, 
   if (!opened) return null;
   if (opened.kind === "initiative") {
     const initiative = initiatives.find(item => item.initiativeId === opened.initiativeId);
-    return initiative ? <InitiativeDialog initiative={initiative} locale={locale} onClose={onClose} />
-      : <DefinitionPlanDialog locale={locale} title={opened.initiativeId} onClose={onClose}>
+    return initiative || projectId ? <InitiativeWorkspace initial={initiative} initiativeId={opened.initiativeId} projectId={projectId} locale={locale} onClose={onClose} open={active}
+      onOpenChange={onOpenMember ? id => { onClose(); onOpenMember(id); } : undefined} />
+      : !active ? null : <DefinitionPlanDialog locale={locale} title={opened.initiativeId} onClose={onClose}>
         <p role="status">{locale === "zh-CN" ? "此专项在当前会话中不可读。" : "This initiative is unavailable in this conversation."}</p>
       </DefinitionPlanDialog>;
   }

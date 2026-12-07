@@ -414,6 +414,7 @@ export function ProjectEntryChatContent({ subsessions, onOpenBlocker, conversati
       revisionTurns: latestAgentTurn && !model.sessionAgentTurns.some(turn => turn.id === latestAgentTurn.id && turn.sessionId === latestAgentTurn.sessionId && turn.eventId === latestAgentTurn.eventId) ? [...model.sessionAgentTurns, latestAgentTurn] : model.sessionAgentTurns,
       identity: composerKey,
       initiativeMaterials: model.initiativeMaterials,
+      onOpenInitiativeMember: id => { setSelectedChangeId(id); setWorkspaceView("detail"); },
       onConfirmInitiative: selectedChatSession
         ? input => confirmInitiative(selectedChatSession.projectId, input)
         : undefined,

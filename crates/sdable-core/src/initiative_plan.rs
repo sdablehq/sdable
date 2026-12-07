@@ -17,9 +17,9 @@ mod views;
 pub(crate) use accepted::membership_for_plan_in;
 pub use accepted::{
     Initiative, InitiativeAbandonment, InitiativeAbandonmentResult, InitiativeCleanupItem,
-    InitiativeConfirmation, InitiativeConfirmationMember, InitiativeMember,
+    InitiativeConfirmation, InitiativeConfirmationMember, InitiativeEditBasis, InitiativeMember,
     InitiativeMemberMapping, InitiativeMembershipLink, InitiativeSource, InitiativeUpdate,
-    InitiativeVersion, InitiativeVersionSummary,
+    InitiativeVersion, InitiativeVersionSummary, can_cleanup_member,
 };
 pub use admission::{
     InitiativeMemberAdmission, InitiativeMemberBasis, InitiativeMemberRegistration,
@@ -32,8 +32,8 @@ pub use baseline::{
     InitiativePlanBaseline, baseline_fingerprint, merge_snapshots,
 };
 pub use checks::{
-    InitiativeCheckMemberResult, InitiativeCheckProgress, InitiativeCheckRecord,
-    InitiativeCheckResult,
+    CANVAS_CHECK_PREFIX, InitiativeCheckMemberResult, InitiativeCheckProgress,
+    InitiativeCheckRecord, InitiativeCheckResult,
 };
 pub use drafts::{
     InitiativePlanCreate, InitiativePlanDraft, InitiativePlanDraftSummary, InitiativePlanUpdate,

@@ -46,6 +46,7 @@ pub struct InitiativeChangeMaterial {
     pub title: Option<String>,
     pub description: Option<String>,
     pub stage: Option<String>,
+    pub can_cleanup: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -183,6 +184,9 @@ fn change_material(
         depends_on,
         title: record.as_ref().map(|record| record.title.clone()),
         description: record.as_ref().map(|record| record.description.clone()),
+        can_cleanup: record
+            .as_ref()
+            .is_some_and(|change| can_cleanup_member(change.stage, change.attempt_id.is_some())),
         stage: record
             .as_ref()
             .map(|record| serde_json::to_value(&record.stage))
@@ -276,6 +280,18 @@ impl InitiativePlanRepository {
         session_id: &str,
     ) -> Result<(), ProjectStorageError> {
         self.with_write(|db| link_session(db, initiative_id, session_id))
+    }
+
+    pub fn read_initiative_material(
+        &self,
+        id: &str,
+    ) -> Result<InitiativeMaterial, ProjectStorageError> {
+        self.with_read(|db| {
+            let snapshot = crate::project_storage::read_transaction(db).map_err(fail)?;
+            let material = initiative_material(&snapshot, id)?;
+            snapshot.commit().map_err(fail)?;
+            Ok(material)
+        })
     }
 
     pub fn session_materials(

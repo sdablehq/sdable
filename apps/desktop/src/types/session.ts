@@ -367,6 +367,7 @@ export interface InitiativeChangeMaterial {
   title: string | null;
   description: string | null;
   stage: string | null;
+  canCleanup?: boolean;
 }
 
 export interface InitiativeRecord {

@@ -29,7 +29,7 @@ import {
 
 const REVISION_ITEM = "__definition-revision__";
 
-export function DefinitionPlanWorkspace({ records = [], identity, locale, renderActions, status = () => null, materialRead, retainMaterials, retryMaterials, refreshMaterials, onAbandon, revisionSource, currentRevisionNumber, revisionEvents = [], revisionTurns = [], revisionRecovery, readOnly = false, initiativeMaterials, onConfirmInitiative, children }: {
+export function DefinitionPlanWorkspace({ records = [], identity, locale, renderActions, status = () => null, materialRead, retainMaterials, retryMaterials, refreshMaterials, onAbandon, revisionSource, currentRevisionNumber, revisionEvents = [], revisionTurns = [], revisionRecovery, readOnly = false, initiativeMaterials, onConfirmInitiative, onOpenInitiativeMember, children }: {
   records?: DefinitionPlanRecord[];
   identity: string; locale: Locale; renderActions: DefinitionActionsRenderer; children: ReactNode;
   revisionSource?: { projectId: string; sessionId: string } | null;
@@ -39,6 +39,7 @@ export function DefinitionPlanWorkspace({ records = [], identity, locale, render
   onAbandon?: ((planId: string) => Promise<unknown>) | undefined;
   initiativeMaterials?: InitiativePlanSessionMaterials | undefined;
   onConfirmInitiative?: InitiativeConfirm | undefined;
+  onOpenInitiativeMember?: ((changeId: string) => void) | undefined;
   status?: (plan: DefinitionPlan) => string | null;
   materialRead?: { loaded: boolean; loading: boolean; error: unknown };
   retainMaterials?: () => () => void;
@@ -50,6 +51,7 @@ export function DefinitionPlanWorkspace({ records = [], identity, locale, render
   const zh = locale === "zh-CN";
   const [opened, setOpened] = useState<{ identity: string; planId: string | null; materialId: string | null; fromAnchor?: boolean } | null>(null);
   const [openedInitiative, setOpenedInitiative] = useState<OpenedInitiative | null>(null);
+  const [retainedInitiative, setRetainedInitiative] = useState<Extract<OpenedInitiative, { kind: "initiative" }> | null>(null);
   const [initiativeConfirm, setInitiativeConfirm] = useState<{ key: string; busy: boolean; error: unknown } | null>(null);
   const proposals = initiativeMaterials?.proposals ?? [];
   const initiatives = initiativeMaterials?.initiatives ?? [];
@@ -59,7 +61,9 @@ export function DefinitionPlanWorkspace({ records = [], identity, locale, render
   };
   const openInitiative = (initiativeId: string) => {
     setOpened(null);
-    setOpenedInitiative({ kind: "initiative", initiativeId });
+    const target = { kind: "initiative" as const, initiativeId };
+    setRetainedInitiative(target);
+    setOpenedInitiative(target);
   };
   const confirmInitiative: InitiativeConfirm | undefined = onConfirmInitiative
     ? async input => {
@@ -302,7 +306,8 @@ export function DefinitionPlanWorkspace({ records = [], identity, locale, render
     {host && (showEntry || initiativeEntries.length > 0) && createPortal(<>
       {showEntry && entry}
       <InitiativePlanEntries entries={initiativeEntries} locale={locale} onOpen={opened => {
-        setOpenedInitiative(opened);
+        if (opened.kind === "initiative") openInitiative(opened.initiativeId);
+        else openInitiativePlan(opened.initiativeId, opened.versionId);
         void refreshMaterials?.();
       }} />
     </>, host)}
@@ -339,9 +344,12 @@ export function DefinitionPlanWorkspace({ records = [], identity, locale, render
           readOnly || shown.readOnly ? "readOnly" : "positioned", selectedItem ? abandonAction(selectedItem.record) : null)} />
         : null}
     </DefinitionPlanDialog>}
-    {openedInitiative && <InitiativePlanDialogs opened={openedInitiative} proposals={proposals}
+    {retainedInitiative && <InitiativePlanDialogs key={retainedInitiative.initiativeId}
+      opened={retainedInitiative} active={openedInitiative?.kind === "initiative"} proposals={proposals}
+      initiatives={initiatives} projectId={readOnly ? undefined : revisionSource?.projectId} locale={locale}
+      onOpenMember={onOpenInitiativeMember} onClose={() => setOpenedInitiative(null)} />}
+    {openedInitiative?.kind === "proposal" && <InitiativePlanDialogs opened={openedInitiative} proposals={proposals}
       initiatives={initiatives} locale={locale} onClose={() => setOpenedInitiative(null)}
-      onConfirm={readOnly ? undefined : confirmInitiative}
-      confirmState={openedInitiative.kind === "proposal" ? initiativeConfirm ?? undefined : undefined} />}
+      onConfirm={readOnly ? undefined : confirmInitiative} confirmState={initiativeConfirm ?? undefined} />}
   </DefinitionPlanContext.Provider>;
 }

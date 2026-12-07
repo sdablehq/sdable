@@ -1,16 +1,19 @@
 use super::*;
-use sdable_core::error::ErrorInput;
 use sdable_core::initiative_plan::{
-    InitiativeAbandonment, InitiativeConfirmation, InitiativeConfirmationMember, InitiativeMember,
+    InitiativeAbandonment, InitiativeConfirmation, InitiativeConfirmationMember,
     InitiativeMemberRef, InitiativeMemberRequest, InitiativePlanCreate, InitiativePlanDraft,
     InitiativePlanMember, InitiativePlanRepository, InitiativePlanTarget, InitiativePlanUpdate,
-    InitiativeUpdate,
+    InitiativeUpdate, can_cleanup_member,
 };
 use sdable_core::session::{DefinitionPlanRepository, ProjectPlanVersion};
+use sdable_core::{authority::ChangeId, error::ErrorInput};
 use std::path::Path;
 
 #[path = "initiative_plan/checks.rs"]
 mod checks;
+
+#[path = "initiative_plan/canvas.rs"]
+pub(crate) mod canvas;
 
 pub(crate) fn evaluate_version(
     state: &RegistryState,
@@ -304,38 +307,6 @@ pub async fn read_initiative(
     })
 }
 
-#[tauri::command(async, root = "crate")]
-#[allow(clippy::too_many_arguments)]
-pub async fn update_initiative(
-    state: State<'_, RegistryState>,
-    project_id: String,
-    request_id: String,
-    initiative_id: String,
-    title: String,
-    description: String,
-    members: Vec<InitiativeMember>,
-) -> Result<serde_json::Value, crate::response::CommandError> {
-    let app = state.app_handle.clone();
-    crate::command_error_scope!("update_initiative", async {
-        crate::control_plane::blocking::run("update_initiative", move || {
-            let state = app.state::<RegistryState>();
-            let project = ProjectId::from(project_id);
-            ensure_registered_project(&state, &project)?;
-            let initiative = repository(&state, &project)?
-                .update_initiative(InitiativeUpdate {
-                    command_id: &request_id,
-                    initiative_id: &initiative_id,
-                    title: &title,
-                    description: &description,
-                    members: &members,
-                })
-                .map_err(ErrorInput::source)?;
-            serde_json::to_value(initiative).map_err(ErrorInput::from)
-        })
-        .await
-    })
-}
-
 fn individual_confirmation_conflict(plan: &str, existing: &str) -> ErrorInput {
     agents::tool_rejection_data(
         format!("This Plan member was already confirmed on its own: {plan}"),
@@ -498,7 +469,7 @@ pub(super) fn cleanup_disposition(
 ) -> CleanupDisposition {
     match stage {
         sdable_core::authority::Stage::Cancelled => CleanupDisposition::Deleted,
-        sdable_core::authority::Stage::Draft if !attempt_admitted => CleanupDisposition::Delete,
+        _ if can_cleanup_member(stage, attempt_admitted) => CleanupDisposition::Delete,
         _ => CleanupDisposition::Retained("The Change is not eligible for deletion"),
     }
 }
@@ -566,6 +537,15 @@ fn confirm(
         )?;
         Ok(change.id.as_str().to_owned())
     })?);
+    let previous_members = match &draft.target {
+        InitiativePlanTarget::Create => Vec::new(),
+        InitiativePlanTarget::Revise { initiative_id } => {
+            repository
+                .read_initiative(initiative_id)
+                .map_err(ErrorInput::source)?
+                .members
+        }
+    };
     let initiative = repository
         .confirm_initiative(InitiativeConfirmation {
             command_id,
@@ -576,6 +556,12 @@ fn confirm(
             skipped: &skipped,
         })
         .map_err(ErrorInput::source)?;
+    let changed = previous_members
+        .iter()
+        .chain(&initiative.members)
+        .map(|member| ChangeId::from(member.change_id.clone()))
+        .collect::<Vec<_>>();
+    state.publish_change_summaries(project, &changed);
     serde_json::to_value(initiative).map_err(ErrorInput::from)
 }
 
@@ -689,13 +675,24 @@ pub async fn abandon_initiative(
             let cleanup = cleanup.clone();
             crate::control_plane::blocking::run("abandon_initiative", move || {
                 let state = app.state::<RegistryState>();
-                repository(&state, &project)?
+                let repository = repository(&state, &project)?;
+                let original = repository
+                    .read_initiative(&initiative_id)
+                    .map_err(ErrorInput::source)?;
+                let result = repository
                     .abandon_initiative(InitiativeAbandonment {
                         command_id: &command_id,
                         initiative_id: &initiative_id,
                         cleanup: cleanup.as_deref(),
                     })
-                    .map_err(ErrorInput::source)
+                    .map_err(ErrorInput::source)?;
+                let ids = original
+                    .members
+                    .iter()
+                    .map(|member| ChangeId::from(member.change_id.clone()))
+                    .collect::<Vec<_>>();
+                state.publish_change_summaries(&project, &ids);
+                Ok::<_, ErrorInput>(result)
             })
             .await?
         };
@@ -773,13 +770,32 @@ pub async fn abandon_initiative(
                     .await?;
                 }
                 Err(error) => {
+                    let disposition = app.state::<RegistryState>().change.authority.read_owned(
+                        &project,
+                        |repo| {
+                            let current = repo
+                                .change(&project, &change_id)
+                                .map_err(ErrorInput::from)?;
+                            Ok(cleanup_disposition(
+                                current.stage,
+                                current.attempt_id.is_some(),
+                            ))
+                        },
+                    );
+                    let (status, reason) = match disposition {
+                        Ok(CleanupDisposition::Deleted) => ("deleted", None),
+                        Ok(CleanupDisposition::Retained(reason)) => {
+                            ("retained", Some(reason.to_owned()))
+                        }
+                        _ => ("failed", Some(format!("{error:?}"))),
+                    };
                     record_cleanup(
                         &app,
                         &project,
                         &command_id,
                         &item.change_id,
-                        "failed",
-                        Some(&format!("{error:?}")),
+                        status,
+                        reason.as_deref(),
                     )
                     .await?;
                 }

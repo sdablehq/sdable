@@ -477,6 +477,7 @@ fn an_active_change_belongs_to_only_one_initiative() {
     fixture
         .repository()
         .update_initiative(InitiativeUpdate {
+            basis: None,
             command_id: "first-graph",
             initiative_id: &first.initiative_id,
             title: "First",
@@ -488,6 +489,7 @@ fn an_active_change_belongs_to_only_one_initiative() {
     let conflict = fixture
         .repository()
         .update_initiative(InitiativeUpdate {
+            basis: None,
             command_id: "second-graph",
             initiative_id: &second.initiative_id,
             title: "Second",
@@ -502,6 +504,7 @@ fn an_active_change_belongs_to_only_one_initiative() {
     fixture
         .repository()
         .update_initiative(InitiativeUpdate {
+            basis: None,
             command_id: "first-release",
             initiative_id: &first.initiative_id,
             title: "First",
@@ -519,6 +522,7 @@ fn an_active_change_belongs_to_only_one_initiative() {
     fixture
         .repository()
         .update_initiative(InitiativeUpdate {
+            basis: None,
             command_id: "second-admit",
             initiative_id: &second.initiative_id,
             title: "Second",
@@ -551,6 +555,7 @@ fn concurrent_admission_admits_one_initiative_and_reports_the_existing_one() {
             InitiativePlanRepository::open(&database, &project)
                 .unwrap()
                 .update_initiative(InitiativeUpdate {
+                    basis: None,
                     command_id: command,
                     initiative_id: &initiative,
                     title: "Goal",
@@ -597,6 +602,7 @@ fn graph_edits_validate_endpoints_and_only_change_the_relation() {
     let initiative = fixture
         .repository()
         .update_initiative(InitiativeUpdate {
+            basis: None,
             command_id: "graph",
             initiative_id: &initiative.initiative_id,
             title: "Renamed",
@@ -613,6 +619,7 @@ fn graph_edits_validate_endpoints_and_only_change_the_relation() {
     let missing = fixture
         .repository()
         .update_initiative(InitiativeUpdate {
+            basis: None,
             command_id: "missing",
             initiative_id: &initiative.initiative_id,
             title: "Renamed",
@@ -625,6 +632,7 @@ fn graph_edits_validate_endpoints_and_only_change_the_relation() {
     let cycle = fixture
         .repository()
         .update_initiative(InitiativeUpdate {
+            basis: None,
             command_id: "cycle",
             initiative_id: &initiative.initiative_id,
             title: "Renamed",
@@ -640,6 +648,7 @@ fn graph_edits_validate_endpoints_and_only_change_the_relation() {
     fixture
         .repository()
         .update_initiative(InitiativeUpdate {
+            basis: None,
             command_id: "remove-y",
             initiative_id: &initiative.initiative_id,
             title: "Renamed",
@@ -670,6 +679,7 @@ fn abandoning_without_cleanup_keeps_the_graph_and_releases_ownership() {
     fixture
         .repository()
         .update_initiative(InitiativeUpdate {
+            basis: None,
             command_id: "graph",
             initiative_id: &initiative.initiative_id,
             title: "Goal",
@@ -705,6 +715,7 @@ fn abandoning_without_cleanup_keeps_the_graph_and_releases_ownership() {
     let terminal = fixture
         .repository()
         .update_initiative(InitiativeUpdate {
+            basis: None,
             command_id: "late",
             initiative_id: &initiative.initiative_id,
             title: "Goal",
@@ -752,11 +763,11 @@ fn abandonment_cleanup_reports_eligibility_and_resumes_the_original_request() {
     let fixture = Fixture::new("abandon-cleanup");
     let draft_change = fixture.change("change-draft", "Draft Change");
     let started = fixture.change("change-started", "Started Change");
-    fixture.start(&started);
     let initiative = fixture.confirmed("create");
     fixture
         .repository()
         .update_initiative(InitiativeUpdate {
+            basis: None,
             command_id: "graph",
             initiative_id: &initiative.initiative_id,
             title: "Goal",
@@ -767,10 +778,29 @@ fn abandonment_cleanup_reports_eligibility_and_resumes_the_original_request() {
             ],
         })
         .unwrap();
-    let cleanup = vec![
-        draft_change.as_str().to_owned(),
-        started.as_str().to_owned(),
-    ];
+    let cleanup_candidates = || {
+        fixture
+            .repository()
+            .read_initiative_material(&initiative.initiative_id)
+            .unwrap()
+            .members
+            .into_iter()
+            .filter(|member| member.can_cleanup)
+            .map(|member| member.change_id)
+            .collect::<Vec<_>>()
+    };
+    let cleanup = cleanup_candidates();
+    assert_eq!(cleanup.len(), 2);
+    let draft_index = cleanup
+        .iter()
+        .position(|id| id == draft_change.as_str())
+        .unwrap();
+    let started_index = cleanup
+        .iter()
+        .position(|id| id == started.as_str())
+        .unwrap();
+    fixture.start(&started);
+    assert_eq!(cleanup_candidates(), [draft_change.as_str()]);
     let result = fixture
         .repository()
         .abandon_initiative(InitiativeAbandonment {
@@ -780,15 +810,15 @@ fn abandonment_cleanup_reports_eligibility_and_resumes_the_original_request() {
         })
         .unwrap();
     assert_eq!(result.cleanup.len(), 2);
-    assert_eq!(result.cleanup[0].status, "pending");
-    assert_eq!(result.cleanup[1].status, "retained");
+    assert_eq!(result.cleanup[draft_index].status, "pending");
+    assert_eq!(result.cleanup[started_index].status, "retained");
     assert_eq!(fixture.record(&started).stage, Stage::Running);
 
     let updated = fixture
         .repository()
         .record_cleanup_result("abandon", draft_change.as_str(), "deleted", None)
         .unwrap();
-    assert_eq!(updated.cleanup[0].status, "deleted");
+    assert_eq!(updated.cleanup[draft_index].status, "deleted");
     assert_eq!(
         fixture
             .repository()
@@ -812,3 +842,6 @@ fn abandonment_cleanup_reports_eligibility_and_resumes_the_original_request() {
         .unwrap_err();
     assert!(format!("{unknown}").contains("not part"));
 }
+
+#[path = "canvas_tests.rs"]
+mod canvas_tests;

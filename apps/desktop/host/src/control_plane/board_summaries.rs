@@ -289,7 +289,8 @@ fn read_summaries(
 }
 
 fn published_summary(item: &ChangeCard) -> Published {
-    let change_fingerprint = serde_json::to_string(&item.change).unwrap_or_default();
+    let change_fingerprint =
+        serde_json::to_string(&(&item.change, &item.initiative)).unwrap_or_default();
     let membership = serde_json::to_string(&(
         &item.change.id,
         &item.change.project_id,

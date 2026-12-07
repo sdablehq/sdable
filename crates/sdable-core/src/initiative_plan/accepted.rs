@@ -1,4 +1,5 @@
 use super::*;
+use crate::authority::Stage;
 use rusqlite::OptionalExtension;
 
 mod graph;
@@ -97,12 +98,21 @@ pub struct InitiativeConfirmation<'a> {
     pub skipped: &'a [String],
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InitiativeEditBasis {
+    pub title: String,
+    pub description: String,
+    pub members: Vec<InitiativeMember>,
+}
+
 pub struct InitiativeUpdate<'a> {
     pub command_id: &'a str,
     pub initiative_id: &'a str,
     pub title: &'a str,
     pub description: &'a str,
     pub members: &'a [InitiativeMember],
+    pub basis: Option<&'a InitiativeEditBasis>,
 }
 
 pub struct InitiativeAbandonment<'a> {
@@ -127,6 +137,10 @@ pub struct InitiativeAbandonmentResult {
     pub abandoned: bool,
     pub cleanup_requested: bool,
     pub cleanup: Vec<InitiativeCleanupItem>,
+}
+
+pub fn can_cleanup_member(stage: Stage, attempt_admitted: bool) -> bool {
+    stage == Stage::Draft && !attempt_admitted
 }
 
 impl InitiativePlanRepository {
@@ -317,13 +331,21 @@ impl InitiativePlanRepository {
         input: InitiativeUpdate<'_>,
     ) -> Result<Initiative, ProjectStorageError> {
         let title = validate_title(input.title)?;
-        let digest = drafts::canonical_payload(&serde_json::json!({
+        let mut payload = serde_json::json!({
             "kind": "initiative-update",
             "initiativeId": input.initiative_id,
             "title": input.title,
             "description": input.description,
             "members": input.members,
-        }))?;
+        });
+        if let Some(basis) = input.basis {
+            payload["basis"] = serde_json::json!({
+                "title": basis.title,
+                "description": basis.description,
+                "members": basis.members,
+            });
+        }
+        let digest = drafts::canonical_payload(&payload)?;
         self.with_write(|db| {
             if let Some(stored) = store::receipt(db, input.command_id, "update", &digest)? {
                 return Ok(stored);
@@ -341,6 +363,20 @@ impl InitiativePlanRepository {
                     "initiative-terminal",
                     "initiativeId",
                 )));
+            }
+            if let Some(basis) = input.basis {
+                let members = graph::normalize_members(&basis.members)?;
+                let current = store::read_initiative(db, input.initiative_id)?;
+                if current.title != basis.title
+                    || current.description != basis.description
+                    || current.members != members
+                {
+                    return Err(fail(reject(
+                        "The initiative changed after editing began. Review the current graph before saving.",
+                        "initiative-edit-conflict",
+                        "basis",
+                    )));
+                }
             }
             let members = graph::normalize_members(input.members)?;
             graph::validate_graph(&members)?;
@@ -363,6 +399,39 @@ impl InitiativePlanRepository {
                 &result_json,
             )?;
             Ok(initiative)
+        })
+    }
+
+    pub fn resolve_check_candidate(
+        &self,
+        initiative_id: &str,
+        members: &[InitiativeMember],
+    ) -> Result<(InitiativeSource, Vec<InitiativePlanMember>), ProjectStorageError> {
+        self.with_read(|db| {
+            let snapshot = crate::project_storage::read_transaction(db).map_err(fail)?;
+            let initiative = store::read_initiative(&snapshot, initiative_id)?;
+            if initiative.abandoned {
+                return Err(fail(reject(
+                    "The initiative is abandoned",
+                    "initiative-terminal",
+                    "initiativeId",
+                )));
+            }
+            let members = graph::normalize_members(members)?;
+            graph::validate_graph(&members)?;
+            graph::require_membership(&snapshot, initiative_id, &members)?;
+            let request = members
+                .into_iter()
+                .map(|member| InitiativeMemberRequest {
+                    member: InitiativeMemberInput::Change {
+                        change_id: member.change_id,
+                    },
+                    depends_on: member.depends_on,
+                })
+                .collect::<Vec<_>>();
+            let resolved = super::members::resolve_members(&snapshot, &self.project, &request)?;
+            snapshot.commit().map_err(fail)?;
+            Ok((initiative.source, resolved))
         })
     }
 

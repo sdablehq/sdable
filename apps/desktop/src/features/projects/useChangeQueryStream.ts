@@ -176,7 +176,7 @@ export function useChangeQueryStream(projectId: string, scope: Omit<ChangeListQu
   };
   const retryLoadMore = () => { loadMoreRetryIntent.current = true; setLoadMoreRetry(n => n + 1); };
   return {
-    page, loading, loadingMore, error, updated: updated || stale || showRetained || !!page && (loading || !!error || !states[0]?.page),
+    page, itemPages: displayStates.flatMap(state => state.page ? [state.page.items] : []), loading, loadingMore, error, updated: updated || stale || showRetained || !!page && (loading || !!error || !states[0]?.page),
     hasMore, canLoadMore, loadMoreError, loadMore, retryLoadMore, retry: () => setRetry(n => n + 1),
   };
 }

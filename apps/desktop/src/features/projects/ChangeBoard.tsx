@@ -1,5 +1,7 @@
+import { getChangeProjection } from "../../lib/desktop";
+import { InitiativeWorkspace } from "../initiative/InitiativeWorkspace";
 import { PreparedCheckbox, ManagedMergedBadge, ManagedQueueBadge } from "../orchestration/OrchestrationControls";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { BoardTimeSelection } from "./boardTimeRange";
 import type { BoardCard, PendingWorkRoundBlockers } from "../../types/projection";
 import { useChangeQueryStream } from "./useChangeQueryStream";
@@ -75,6 +77,12 @@ export function ChangeBoard({
   t,
   locale = "zh-CN",
 }: ChangeBoardProps) {
+  const [openedInitiative, setOpenedInitiative] = useState<string | null>(null);
+  const [initiativeOpen, setInitiativeOpen] = useState(false);
+  const openInitiative = (id: string) => {
+    setOpenedInitiative(id);
+    setInitiativeOpen(true);
+  };
   const layoutRef = useBoardWindowMeasurement(view === "current");
   const { value: orchestration } = useOrchestrationSummary(projectId);
   const tasks = orchestration?.snapshot.tasks;
@@ -149,14 +157,25 @@ export function ChangeBoard({
   }
 
   const stages: readonly ChangeStage[] = view === "cancelled" ? ["Cancelled"] : MAIN_STAGES;
-  return <div ref={layoutRef} className={view === "cancelled" ? "board-cancelled-query" : "board-columns"} aria-label={view === "cancelled" ? changeStageLabel("Cancelled") : t.board}>
-    {stages.map((stage) => <BoardStagePage key={`${projectId}:${stage}`} projectId={projectId} stage={stage} range={range} refreshRevision={refreshRevision} label={changeStageLabel(stage)} t={t} renderCard={renderBoardCard} onInitialPage={onInitialPage} />)}
-  </div>;
+  return <><div ref={layoutRef} className={view === "cancelled" ? "board-cancelled-query" : "board-columns"} aria-label={view === "cancelled" ? changeStageLabel("Cancelled") : t.board}>
+    {stages.map((stage) => <BoardStagePage key={`${projectId}:${stage}`} projectId={projectId} stage={stage} range={range} refreshRevision={refreshRevision} label={changeStageLabel(stage)} t={t} renderCard={renderBoardCard} onInitialPage={onInitialPage} onOpenInitiative={openInitiative} locale={locale} />)}
+  </div>
+    {openedInitiative && <InitiativeWorkspace key={`${projectId}:${openedInitiative}`} projectId={projectId}
+      initiativeId={openedInitiative} locale={locale} open={initiativeOpen} onClose={() => setInitiativeOpen(false)}
+      onOpenChange={async id => {
+        const { change } = await getChangeProjection(projectId, id);
+        setInitiativeOpen(false);
+        onSelectChange(id);
+        onOpenChange(change);
+      }} />}
+  </>;
 }
 
-function BoardStagePage({ projectId, stage, range, refreshRevision, label, t, renderCard, onInitialPage }: {
+function BoardStagePage({ projectId, stage, range, refreshRevision, label, t, renderCard, onInitialPage, onOpenInitiative, locale }: {
   projectId: string; stage: ChangeStage; range: BoardTimeSelection; refreshRevision: number; label: string; t: Translation; renderCard: (item: BoardCard) => ReactNode;
   onInitialPage?: ((stage: ChangeStage, error: unknown | null) => void) | undefined;
+  onOpenInitiative: (id: string) => void;
+  locale: Locale;
 }) {
   const column = useRef<HTMLElement>(null);
   const [visible, setVisible] = useState(stage === "Cancelled");
@@ -191,7 +210,23 @@ function BoardStagePage({ projectId, stage, range, refreshRevision, label, t, re
     </div>
     <ChangeColumnFeedback error={query.error} retry={query.retry} t={t} />
     <div className={stage === "Cancelled" ? "board-cancelled-grid" : "board-column__cards"}>
-      {query.page?.items.map(renderCard)}
+      {stage === "Cancelled" ? query.page?.items.map(renderCard) : query.itemPages.flatMap(items => items.map((item, index) => {
+        const initiative = item.initiative;
+        const same = (neighbor?: BoardCard) => Boolean(initiative && neighbor?.initiative?.initiativeId === initiative.initiativeId);
+        const first = Boolean(initiative && !same(items[index - 1]));
+        const last = Boolean(initiative && !same(items[index + 1]));
+        const shortNumber = initiative && `#${initiative.number}`;
+        return <Fragment key={item.change.id}>
+          <div className={initiative ? "board-initiative-card" : undefined} data-first={first || undefined}
+            data-last={last || undefined} data-initiative={initiative?.initiativeId}>
+            {initiative && first && <button type="button" className="board-initiative-card__open"
+              onClick={() => onOpenInitiative(initiative.initiativeId)}>
+              {locale === "zh-CN" ? `查看专项 ${shortNumber}` : `View initiative ${shortNumber}`}
+            </button>}
+            {renderCard(item)}
+          </div>
+        </Fragment>;
+      }))}
     </div>
     <ChangeLoadMore query={query} t={t} />
   </section>;

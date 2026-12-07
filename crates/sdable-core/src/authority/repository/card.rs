@@ -20,9 +20,18 @@ pub struct ChangeCardRecord {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ChangeCard {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub initiative: Option<BoardInitiative>,
     pub change: ChangeCardRecord,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub work_round: Option<WorkRoundCardStatus>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BoardInitiative {
+    initiative_id: String,
+    number: i64,
 }
 
 #[derive(Debug, Default)]
@@ -47,8 +56,10 @@ impl AuthorityRepository {
         let mut query = self.db.prepare(&format!(
             "SELECT changes.id,changes.title,changes.stage,changes.revision,changes.created_at_ms,changes.stage_entered_at_ms,
                 CASE WHEN changes.stage='Draft' THEN {saved_content} ELSE 0 END,
-                CASE WHEN changes.stage='Draft' AND ({current_definition}) THEN 1 ELSE 0 END
+                CASE WHEN changes.stage='Draft' AND ({current_definition}) THEN 1 ELSE 0 END, i.initiative_id, i.creation_sequence
              FROM changes LEFT JOIN change_definitions d ON d.change_id=changes.id
+             LEFT JOIN initiative_membership m ON m.change_id=changes.id
+             LEFT JOIN (SELECT initiative_id, creation_sequence FROM initiatives) i ON i.initiative_id=m.initiative_id
              WHERE changes.id IN ({marks})",
             saved_content = crate::authority::SAVED_CHANGE_CONTENT_SQL,
             current_definition = crate::authority::CURRENT_DEFINITION_SQL,
@@ -58,9 +69,17 @@ impl AuthorityRepository {
         while let Some(row) = rows.next()? {
             let id = ChangeId::from(row.get::<_, String>(0)?);
             let stage = serde_json::from_value(Value::String(row.get(2)?))?;
+            let initiative = match row.get::<_, Option<String>>(8)? {
+                Some(initiative_id) => Some(BoardInitiative {
+                    initiative_id,
+                    number: row.get(9)?,
+                }),
+                None => None,
+            };
             found.insert(
                 id.clone(),
                 ChangeCard {
+                    initiative,
                     change: ChangeCardRecord {
                         id,
                         project_id: project.clone(),

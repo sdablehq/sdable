@@ -1,6 +1,6 @@
 use super::super::*;
 use super::*;
-use crate::authority::{ChangeRecord, Stage};
+use crate::authority::ChangeRecord;
 use rusqlite::OptionalExtension;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -400,7 +400,7 @@ pub(super) fn cleanup_items(
             continue;
         };
         let change: ChangeRecord = serde_json::from_value(record).map_err(fail)?;
-        let eligible = change.stage == Stage::Draft && change.attempt_id.is_none();
+        let eligible = can_cleanup_member(change.stage, change.attempt_id.is_some());
         items.push(InitiativeCleanupItem {
             change_id: change_id.clone(),
             status: if eligible { "pending" } else { "retained" }.to_owned(),
