@@ -24,6 +24,7 @@ mod project;
 mod project_intake_tests;
 pub use project::*;
 pub mod guide;
+pub mod initiative_plan;
 pub mod rework_context;
 pub mod runtime;
 pub mod runtime_instance;

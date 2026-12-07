@@ -17,6 +17,7 @@ fn objects(db: &Connection) -> Result<Vec<Object>> {
                 || table == "turns"
                 || table.starts_with("change_history_node")
                 || table.starts_with("definition_plan")
+                || table.starts_with("initiative_plan")
                 || table == "definition_material_generations"
                 || table == "definition_preparation_reservations"
                 || table == "session_part_categories"
@@ -76,6 +77,7 @@ pub(super) fn initialize(db: &Connection) -> Result<()> {
         include_str!("schema/authority.sql"),
         include_str!("schema/session.sql"),
         include_str!("schema/definition_plan.sql"),
+        include_str!("schema/initiative_plan.sql"),
         include_str!("schema/work.sql"),
     ] {
         db.execute_batch(schema).map_err(failure)?;

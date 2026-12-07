@@ -1,0 +1,6 @@
+name: 专项方案
+owns: 专项草稿及精确版本、目标、基础提交、成员和候选依赖图。
+boundary: 草稿提供可定位的前序材料，成员正文由其 Plan 或 Change 的材料拥有者持有。
+outgoing:
+  - to: change-definition
+    contract: 按身份和版本读取成员正文、结构声明及行为差量。

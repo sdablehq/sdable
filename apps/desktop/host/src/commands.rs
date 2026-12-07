@@ -119,6 +119,8 @@ pub(super) mod change_query;
 pub(super) mod change_review;
 #[path = "commands/change/context_governance.rs"]
 pub(crate) mod context_governance;
+#[path = "commands/initiative_plan.rs"]
+pub(super) mod initiative_plan;
 #[cfg(feature = "definition-command-test-support")]
 #[path = "commands/change/definition/definition_confirmation/probe.rs"]
 pub mod definition_command_probe;
