@@ -117,6 +117,7 @@ fn proposal(preparation: DefinitionPreparation, description: &str) -> Definition
         source_documents_fingerprint: "observed-target-files".into(),
         description: Some(description.into()),
         documents: Some(DefinitionDocuments {
+            files: Vec::new(),
             contexts: Vec::new(),
             proposal: "proposal".into(),
             design: "design".into(),

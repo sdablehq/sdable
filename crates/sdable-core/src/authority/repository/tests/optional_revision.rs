@@ -8,6 +8,7 @@ use crate::{
 
 fn documents(text: &str) -> DefinitionDocuments {
     DefinitionDocuments {
+        files: Vec::new(),
         contexts: Vec::new(),
         proposal: text.into(),
         design: "设计".into(),

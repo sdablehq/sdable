@@ -166,6 +166,7 @@ pub(super) fn running_with_preparation(
                 )
                 .map_err(sdable_core::error::ErrorInput::from)?;
             let documents = sdable_core::authority::DefinitionDocuments {
+                files: Vec::new(),
                 contexts: Vec::new(),
                 proposal: "## Why\n\nProbe".into(),
                 design: "## Context\n\nProbe".into(),

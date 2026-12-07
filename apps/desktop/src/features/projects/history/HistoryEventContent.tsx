@@ -47,9 +47,11 @@ const actor = (value: unknown) => object(value) && (
 function blockers(value: unknown): value is HumanBlocker[] {
   return Array.isArray(value) && value.every(item => object(item) && string(item.title) && string(item.explanation) && string(item.humanAction));
 }
-function definitionDocuments(value: unknown): value is { proposal: string; specs: { capability: string; content: string }[]; design: string; tasks: string } {
+function definitionDocuments(value: unknown): value is { proposal: string; specs: { capability: string; content: string }[]; design: string; tasks: string; files?: { path: string; content: string }[] } {
   return object(value) && string(value.proposal) && string(value.design) && string(value.tasks)
-    && Array.isArray(value.specs) && value.specs.every(item => object(item) && string(item.capability) && string(item.content));
+    && Array.isArray(value.specs) && value.specs.every(item => object(item) && string(item.capability) && string(item.content))
+    && (value.files === undefined || (Array.isArray(value.files)
+      && value.files.every(item => object(item) && string(item.path) && string(item.content))));
 }
 function definitionRevisionProposal(value: unknown): value is DefinitionRevisionProposal {
   if (!object(value) || (value.title === undefined && value.description === undefined && value.documents === undefined)
@@ -94,9 +96,16 @@ function OtherContent({ event, zh }: { event: HistoryEvent; zh: boolean }) {
 function Metadata({ value, omit, zh }: { value: ObjectValue; omit: readonly string[]; zh: boolean }) {
   return <dl className="execution-decisions__fields">{Object.entries(value).filter(([key]) => !omit.includes(key)).map(([key, item]) => <div key={key}><dt>{labels[key]?.[zh ? 0 : 1] ?? key}</dt><dd><OtherField value={item} name={key} zh={zh} /></dd></div>)}</dl>;
 }
-type Documents = { proposal: string; specs: { capability: string; content: string }[]; design: string; tasks: string };
+type Documents = { proposal: string; specs: { capability: string; content: string }[]; design: string; tasks: string; files?: { path: string; content: string }[] };
 function RecordedDocuments({ documents, locale }: { documents: Documents; locale: Locale }) {
   const zh = locale === "zh-CN";
+  if (documents.files?.length) {
+    return <div className="execution-decisions__documents">
+      {documents.files.map(file => <section key={file.path}>
+        <h4>{file.path}</h4><DefinitionDocumentContent content={file.content} locale={locale} />
+      </section>)}
+    </div>;
+  }
   return <div className="execution-decisions__documents">
     <section><h4>{zh ? "提案" : "Proposal"}</h4><DefinitionDocumentContent content={documents.proposal} locale={locale} /></section>
     <section><h4>{zh ? "需求" : "Specs"}</h4><DefinitionSpecsContent specs={documents.specs} locale={locale} emptyMessage={zh ? "Specs 为空" : "No specs"} /></section>

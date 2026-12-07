@@ -63,6 +63,7 @@ fn proposal(change: &ChangeRecord, description: &str) -> DefinitionRevisionPropo
         source_documents_fingerprint: "observed-target".into(),
         description: Some(description.into()),
         documents: Some(DefinitionDocuments {
+            files: Vec::new(),
             contexts: Vec::new(),
             proposal: "Revised proposal".into(),
             design: "Revised design".into(),

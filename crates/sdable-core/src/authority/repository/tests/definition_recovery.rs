@@ -197,6 +197,7 @@ fn edit_after_partial_description_cannot_be_absorbed_by_final_definition_transac
                     "original-head".into(),
                     "original-fingerprint".into(),
                     DefinitionDocuments {
+                        files: Vec::new(),
                         contexts: Vec::new(),
                         proposal: "Old proposal".into(),
                         design: "Old design".into(),
@@ -225,6 +226,7 @@ fn edit_after_partial_description_cannot_be_absorbed_by_final_definition_transac
 fn outdated_definition_documents_survive_sql_commit_and_reopen() {
     let (dir, mut repository, draft) = repo();
     let documents = DefinitionDocuments {
+        files: Vec::new(),
         contexts: Vec::new(),
         proposal: "Previous proposal".into(),
         design: "Previous design".into(),

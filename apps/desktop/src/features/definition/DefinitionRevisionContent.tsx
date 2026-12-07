@@ -21,10 +21,30 @@ export function definitionRevisionDecisionLabel(decision: SavedRevisionDecision 
   return decision == null ? undefined : decisionLabels[locale][decision];
 }
 
-type RevisionSection = "overview" | "description" | DefinitionDocumentSection;
-type RevisionDocumentSection = Exclude<RevisionSection, "overview" | "description">;
+type RevisionSection = "overview" | "description" | DefinitionDocumentSection | `file:${string}`;
+type RevisionDocumentSection = DefinitionDocumentSection;
+type RevisionTextDocumentSection = Exclude<DefinitionDocumentSection, "specs">;
 type RevisionProposal = DefinitionRevisionProposal & Partial<Pick<ReadProposal, "actionable" | "unavailableReason" | "stage" | "resultStage" | "basisStage">>;
 type Layout = "unified" | "split";
+
+const fileSection = (path: string) => `file:${encodeURIComponent(path)}` as const;
+const filePath = (section: `file:${string}`) =>
+  decodeURIComponent(section.slice("file:".length));
+
+function filePaths(proposal: RevisionProposal): string[] {
+  const previous = proposal.review?.previousDocuments?.files ?? [];
+  const current = proposal.documents?.files ?? [];
+  return Array.from(new Set([...previous.map(file => file.path), ...current.map(file => file.path)]));
+}
+
+function changedFilePaths(proposal: RevisionProposal): { path: string; status: "added" | "removed" | "changed" }[] {
+  const previous = new Map((proposal.review?.previousDocuments?.files ?? []).map(file => [file.path, file.content]));
+  const current = new Map((proposal.documents?.files ?? []).map(file => [file.path, file.content]));
+  return filePaths(proposal).flatMap(path => {
+    const status = compareMarkdown(previous.get(path), current.get(path)).status;
+    return status === "same" ? [] : [{ path, status }];
+  });
+}
 
 function isDraftBasis(proposal: RevisionProposal): boolean {
   return proposal.basisStage === "Draft" || proposal.stage === "Draft" || proposal.resultStage === "Draft";
@@ -161,10 +181,12 @@ function RevisionOverview({ proposal, locale, hideTitle, onNavigate }: {
   const { review, documents } = proposal;
   const impact = review?.impact;
   const draftBasis = isDraftBasis(proposal);
-  const context = documents ? proposalContext(documents.proposal) : "";
+  const external = filePaths(proposal).length > 0;
+  const context = documents && !external ? proposalContext(documents.proposal) : "";
   const descriptionLabel = zh ? "描述" : "Description";
-  const specItems = documents && impact?.documentsChanged ? changedSpecItems(proposal) : [];
-  const documentChanges = documents && impact?.documentsChanged
+  const specItems = documents && !external && impact?.documentsChanged ? changedSpecItems(proposal) : [];
+  const fileChanges = external && impact?.documentsChanged ? changedFilePaths(proposal) : [];
+  const documentChanges = documents && !external && impact?.documentsChanged
     ? definitionDocumentSections.filter(section => section === "specs"
       ? specItems.length > 0
       : compareMarkdown(review?.previousDocuments?.[section], documents[section]).status !== "same")
@@ -181,7 +203,16 @@ function RevisionOverview({ proposal, locale, hideTitle, onNavigate }: {
       {!changed && <p role="status">{zh ? "本次无实际修改。" : "No actual changes in this revision."}</p>}
       {impact.descriptionChanged && <ChangeLink label={descriptionLabel}
         action={zh ? "查看描述差异" : "View description changes"} onClick={() => onNavigate("description")} />}
-      {impact.documentsChanged && documents && <section aria-label={zh ? "方案文档改动" : "Plan document changes"}>
+      {external && impact.documentsChanged && <section aria-label={zh ? "方案文件改动" : "Plan file changes"}>
+        <h5>{zh ? "方案文件" : "Plan files"}</h5>
+        {fileChanges.length === 0
+          ? <p>{zh ? "方案文件有更新。" : "The plan files were updated."}</p>
+          : <ul>{fileChanges.map(file => <li key={file.path}>
+            <ChangeLink label={file.path}
+              action={zh ? "查看差异" : "View changes"} onClick={() => onNavigate(fileSection(file.path))} />
+          </li>)}</ul>}
+      </section>}
+      {impact.documentsChanged && documents && !external && <section aria-label={zh ? "方案文档改动" : "Plan document changes"}>
         <h5>{zh ? "方案文档" : "Plan documents"}</h5>
         {documentChanges.length === 0
           ? <p>{zh ? "方案文档有更新。" : "The plan documents were updated."}</p>
@@ -198,17 +229,17 @@ function RevisionOverview({ proposal, locale, hideTitle, onNavigate }: {
     </section>}
     {documents
       ? <>
-        {documents.contexts && documents.contexts.length > 0 && <section aria-label={locales[locale].definitionReviewContexts}>
+        {!external && documents.contexts && documents.contexts.length > 0 && <section aria-label={locales[locale].definitionReviewContexts}>
           <h4>{locales[locale].definitionReviewContexts}</h4>
           <DefinitionContextsReading contexts={documents.contexts} specs={documents.specs}
             emptyMessage={locales[locale].definitionReviewContextEmpty} locale={locale} />
         </section>}
-        {context
+        {!external && (context
           ? <section aria-label={zh ? "提案说明与影响" : "Proposal rationale and impact"}>
             <h4>{zh ? "提案说明与影响" : "Proposal rationale and impact"}</h4>
             <DefinitionDocumentContent content={context} locale={locale} />
           </section>
-          : <p className="muted">{zh ? "可在提案页阅读完整 Proposal。" : "Read the complete Proposal on the Proposal page."}</p>}
+          : <p className="muted">{zh ? "可在提案页阅读完整 Proposal。" : "Read the complete Proposal on the Proposal page."}</p>)}
         {review && !review.previousDocuments && <p className="muted">{zh ? "此前没有保存方案文档。" : "There were no saved plan documents."}</p>}
       </>
       : (!impact || impact.definitionChanged) && <p className="muted">{keepDocumentsMessage(draftBasis, locale)}</p>}
@@ -250,11 +281,18 @@ export function DefinitionRevisionContent({ proposal, locale, hideTitle = false 
   if (!proposal) return <p role="status">{zh ? "无法读取此提案的精确内容，当前不可确认。" : "The exact proposal content is unavailable and cannot be confirmed."}</p>;
   const { review, documents } = proposal;
   const draftBasis = isDraftBasis(proposal);
-  const tabs: { id: RevisionSection; label: string }[] = [
-    { id: "overview", label: zh ? "总览" : "Overview" },
-    { id: "description", label: t.definitionReviewDescription },
-    ...definitionDocumentSections.map(section => ({ id: section, label: definitionDocumentLabel(section, t) })),
-  ];
+  const external = filePaths(proposal).length > 0;
+  const tabs: { id: RevisionSection; label: string }[] = external
+    ? [
+      { id: "overview", label: zh ? "总览" : "Overview" },
+      { id: "description", label: t.definitionReviewDescription },
+      ...filePaths(proposal).map(path => ({ id: fileSection(path), label: path })),
+    ]
+    : [
+      { id: "overview", label: zh ? "总览" : "Overview" },
+      { id: "description", label: t.definitionReviewDescription },
+      ...definitionDocumentSections.map(section => ({ id: section, label: definitionDocumentLabel(section, t) })),
+    ];
   const keep = keepDocumentsMessage(draftBasis, locale);
   return <div className="definition-revision-content">
     {(proposal.unavailableReason || proposal.actionable === false) && <p role="status">{proposal.unavailableReason
@@ -281,17 +319,33 @@ export function DefinitionRevisionContent({ proposal, locale, hideTitle = false 
           </section>)}
       {selected !== "overview" && selected !== "description" && (documents === undefined
         ? <p className="muted">{keep}</p>
-        : review === undefined
-          ? <section className="definition-revision-content__page">
-            <p className="muted" role="status">{unavailableComparisonMessage(locale)}</p>
-            {selected === "specs"
-              ? <DefinitionSpecsContent specs={documents.specs} locale={locale} emptyMessage={t.definitionReviewNoSpecs} />
-              : <DefinitionDocumentContent content={documents[selected]} locale={locale} />}
-          </section>
-          : <section className="definition-revision-content__page">
-            <RevisionDocumentComparison proposal={proposal} section={selected} documents={documents}
-              locale={locale} layout={layout} onLayout={setLayout} />
-          </section>)}
+        : external && selected.startsWith("file:")
+          ? (() => {
+            const path = filePath(selected as `file:${string}`);
+            const previous = review?.previousDocuments?.files?.find(file => file.path === path)?.content;
+            const proposed = documents.files?.find(file => file.path === path)?.content;
+            return review === undefined
+              ? <section className="definition-revision-content__page">
+                <p className="muted" role="status">{unavailableComparisonMessage(locale)}</p>
+                {proposed !== undefined && <DefinitionDocumentContent content={proposed} locale={locale} />}
+              </section>
+              : <section className="definition-revision-content__page">
+                <DocumentComparison proposal={proposal} label={path}
+                  comparison={compareMarkdown(previous, proposed)} proposed={proposed}
+                  locale={locale} layout={layout} onLayout={setLayout} />
+              </section>;
+          })()
+          : review === undefined
+            ? <section className="definition-revision-content__page">
+              <p className="muted" role="status">{unavailableComparisonMessage(locale)}</p>
+              {selected === "specs"
+                ? <DefinitionSpecsContent specs={documents.specs} locale={locale} emptyMessage={t.definitionReviewNoSpecs} />
+                : <DefinitionDocumentContent content={documents[selected as RevisionTextDocumentSection]} locale={locale} />}
+            </section>
+            : <section className="definition-revision-content__page">
+              <RevisionDocumentComparison proposal={proposal} section={selected as RevisionDocumentSection} documents={documents}
+                locale={locale} layout={layout} onLayout={setLayout} />
+            </section>)}
     </DocumentTabs>
   </div>;
 }
@@ -344,7 +398,7 @@ function DocumentComparison({ proposal, label, comparison, proposed, kind = "ope
   proposal: RevisionProposal;
   label: string;
   comparison: MarkdownComparison;
-  proposed: string;
+  proposed: string | undefined;
   kind?: "openSpec" | "description";
   locale: Locale;
   layout: Layout;
@@ -356,7 +410,9 @@ function DocumentComparison({ proposal, label, comparison, proposed, kind = "ope
     <RevisionToolbar showFull={showFull} onToggleFull={() => setShowFull(current => !current)}
       layout={layout} onLayout={onLayout} locale={locale} comparable={!same} />
     {showFull
-      ? <DefinitionDocumentContent content={proposed} locale={locale} kind={kind} className="assistant-markdown" />
+      ? proposed !== undefined
+        ? <DefinitionDocumentContent content={proposed} locale={locale} kind={kind} className="assistant-markdown" />
+        : <p className="muted">{locale === "zh-CN" ? "此文件在本次修订中移除。" : "This file is removed in this revision."}</p>
       : same
         ? <p className="muted">{locale === "zh-CN" ? "本次未修改。" : "No changes in this revision."}</p>
         : <div className="definition-revision-content__changes" data-layout={layout}>

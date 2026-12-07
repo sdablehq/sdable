@@ -2,7 +2,8 @@ use super::*;
 use sdable_core::{
     action::{ActionExecutionId, ActionStatus},
     authority::{
-        ChangeId, CommandId, CreateChangeInput, DefinitionDocuments, DefinitionSpecDocument, RequirementKind, Stage,
+        ChangeId, CommandId, CreateChangeInput, DefinitionDocuments, DefinitionSpecDocument,
+        RequirementKind, Stage,
         cleanup::{CleanupKind, CleanupStep},
     },
     session_context::OutputLocale,
@@ -24,6 +25,7 @@ fn completed_data(response: crate::response::AppResponse) -> Value {
 
 fn invalid_documents() -> DefinitionDocuments {
     DefinitionDocuments {
+            files: Vec::new(),
         contexts: Vec::new(),
         proposal: plan().documents.proposal,
         design: plan().documents.design,
@@ -167,18 +169,36 @@ pub(super) fn run(app: &tauri::AppHandle, root: &Path, _node: &Path) {
     returned.store(true, std::sync::atomic::Ordering::SeqCst);
     let draft: ChangeRecord = serde_json::from_value(data).unwrap();
     let observed = events.lock().unwrap();
-    let first = observed.first().expect("the creation publishes progress before its command returns");
-    assert!(!first.0, "the first creation progress arrives before the command returns");
+    let first = observed
+        .first()
+        .expect("the creation publishes progress before its command returns");
+    assert!(
+        !first.0,
+        "the first creation progress arrives before the command returns"
+    );
     assert_eq!(first.1["changeId"], Value::Null);
     assert_eq!(first.1["status"], "active");
-    assert!(first.1["steps"].as_array().unwrap().iter().any(|step| step["key"] == "createDraft" && step["status"] == "active"));
-    assert!(observed.iter().any(|(_, event)| event["changeId"].as_str() == Some(draft.id.as_str())
-        && event["steps"].as_array().unwrap().iter().any(|step| step["key"] == "createDraft" && step["status"] == "completed")));
+    assert!(
+        first.1["steps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|step| step["key"] == "createDraft" && step["status"] == "active")
+    );
+    assert!(observed.iter().any(|(_, event)| {
+        event["changeId"].as_str() == Some(draft.id.as_str())
+            && event["steps"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|step| step["key"] == "createDraft" && step["status"] == "completed")
+    }));
     drop(observed);
     assert_eq!(draft.stage, Stage::Draft);
     assert_ne!(draft.id, source);
     let expected = sdable_core::authority::definition_documents_fingerprint(&plan().documents);
-    let action_id = sdable_core::action::ActionExecutionId::from(format!("draft-creation:{command}"));
+    let action_id =
+        sdable_core::action::ActionExecutionId::from(format!("draft-creation:{command}"));
     let action = state
         .change
         .authority
@@ -188,8 +208,15 @@ pub(super) fn run(app: &tauri::AppHandle, root: &Path, _node: &Path) {
         })
         .unwrap()
         .unwrap();
-    assert_eq!(action.status, ActionStatus::Completed, "action: {action:#?}");
-    assert!(draft.definition_documents.is_some(), "the copied Draft retains its body");
+    assert_eq!(
+        action.status,
+        ActionStatus::Completed,
+        "action: {action:#?}"
+    );
+    assert!(
+        draft.definition_documents.is_some(),
+        "the copied Draft retains its body"
+    );
     let fresh = state
         .change
         .authority
@@ -198,8 +225,17 @@ pub(super) fn run(app: &tauri::AppHandle, root: &Path, _node: &Path) {
                 .map_err(sdable_core::error::ErrorInput::from)
         })
         .unwrap();
-    assert_eq!(fresh.definition_fingerprint.as_deref(), Some(expected.as_str()), "fresh: {fresh:#?}");
-    assert!(fresh.requirements.iter().any(|requirement| requirement.kind == RequirementKind::OpenSpec));
+    assert_eq!(
+        fresh.definition_fingerprint.as_deref(),
+        Some(expected.as_str()),
+        "fresh: {fresh:#?}"
+    );
+    assert!(
+        fresh
+            .requirements
+            .iter()
+            .any(|requirement| requirement.kind == RequirementKind::OpenSpec)
+    );
     assert!(!fresh.requirement_keys.is_empty());
     let receipt = state
         .change
@@ -210,7 +246,10 @@ pub(super) fn run(app: &tauri::AppHandle, root: &Path, _node: &Path) {
         })
         .unwrap()
         .expect("the retained Definition receipt is readable by its original command");
-    assert_eq!(receipt.0.definition_fingerprint.as_deref(), Some(expected.as_str()));
+    assert_eq!(
+        receipt.0.definition_fingerprint.as_deref(),
+        Some(expected.as_str())
+    );
     assert!(!receipt.0.requirements.is_empty());
     let readback = state
         .change
@@ -319,7 +358,10 @@ pub(super) fn run(app: &tauri::AppHandle, root: &Path, _node: &Path) {
         ),
     ));
     let replayed: ChangeRecord = serde_json::from_value(replayed).unwrap();
-    assert_eq!(replayed.id, form.id, "the same form command replays its Draft");
+    assert_eq!(
+        replayed.id, form.id,
+        "the same form command replays its Draft"
+    );
     let selection = tauri::async_runtime::block_on(
         crate::commands::service_configuration::set_change_runtime_selection(
             app.clone(),
@@ -407,7 +449,11 @@ pub(super) fn run(app: &tauri::AppHandle, root: &Path, _node: &Path) {
         })
         .unwrap()
         .expect("the retried command admits a durable execution");
-    assert_eq!(retried_action.status, ActionStatus::Completed, "{retried_action:#?}");
+    assert_eq!(
+        retried_action.status,
+        ActionStatus::Completed,
+        "{retried_action:#?}"
+    );
     assert_eq!(retried_action.change_id.as_ref(), Some(&retried.id));
     assert!(
         state
@@ -466,7 +512,11 @@ pub(super) fn run(app: &tauri::AppHandle, root: &Path, _node: &Path) {
         })
         .unwrap()
         .expect("the rejection execution is readable");
-    assert_eq!(bad_action.status, ActionStatus::NeedsInput, "{bad_action:#?}");
+    assert_eq!(
+        bad_action.status,
+        ActionStatus::NeedsInput,
+        "{bad_action:#?}"
+    );
     assert!(bad_action.steps.iter().any(|step| step.key == "validate"
         && step.status == sdable_core::action::ActionStepStatus::Failed
         && step.diagnostic.is_some()));
@@ -478,7 +528,10 @@ pub(super) fn run(app: &tauri::AppHandle, root: &Path, _node: &Path) {
                 .map_err(sdable_core::error::ErrorInput::from)
         })
         .unwrap();
-    assert_eq!(bad_source_after.definition_fingerprint.as_deref(), Some(bad_fingerprint.as_str()));
+    assert_eq!(
+        bad_source_after.definition_fingerprint.as_deref(),
+        Some(bad_fingerprint.as_str())
+    );
 
     print_record(
         "retained_draft_creation",

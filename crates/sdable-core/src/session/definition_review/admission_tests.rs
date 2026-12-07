@@ -2,6 +2,103 @@
 use super::*;
 
 #[test]
+fn external_document_files_validate_as_a_complete_set() {
+    fn file(path: &str) -> DefinitionFileDocument {
+        DefinitionFileDocument {
+            path: path.into(),
+            content: "content".into(),
+        }
+    }
+    let bundle = |files: Vec<DefinitionFileDocument>| DefinitionReviewBundle {
+        version: 1,
+        locale: "zh-CN".into(),
+        title: None,
+        destination_ref: None,
+        description: "外部目标".into(),
+        documents: DefinitionDocuments {
+            files,
+            contexts: Vec::new(),
+            proposal: String::new(),
+            design: String::new(),
+            tasks: String::new(),
+            specs: Vec::new(),
+        },
+        schema_binding: None,
+    };
+
+    validate_definition_review(&bundle(vec![
+        file("review.md"),
+        file("specs/admission/spec.md"),
+    ]))
+    .unwrap();
+    validate_documents_for_workflow(
+        &bundle(vec![file("review.md")]).documents,
+        "project-workflow",
+        false,
+    )
+    .unwrap();
+
+    let duplicate = validate_definition_review(&bundle(vec![file("review.md"), file("review.md")]))
+        .unwrap_err();
+    assert!(duplicate.contains("duplicated"), "{duplicate}");
+    let escaping = validate_definition_review(&bundle(vec![file("../outside.md")])).unwrap_err();
+    assert!(
+        escaping.contains("invalid Definition file path"),
+        "{escaping}"
+    );
+    let mixed = validate_definition_review(&DefinitionReviewBundle {
+        version: 1,
+        locale: "zh-CN".into(),
+        title: None,
+        destination_ref: None,
+        description: "外部目标".into(),
+        documents: DefinitionDocuments {
+            files: vec![file("review.md")],
+            contexts: Vec::new(),
+            proposal: "proposal".into(),
+            design: String::new(),
+            tasks: String::new(),
+            specs: Vec::new(),
+        },
+        schema_binding: None,
+    })
+    .unwrap_err();
+    assert!(mixed.contains("cannot be combined"), "{mixed}");
+}
+
+#[test]
+fn workflows_reject_the_document_shape_they_do_not_use() {
+    fn external() -> DefinitionDocuments {
+        DefinitionDocuments {
+            files: vec![DefinitionFileDocument {
+                path: "review.md".into(),
+                content: "review".into(),
+            }],
+            contexts: Vec::new(),
+            proposal: String::new(),
+            design: String::new(),
+            tasks: String::new(),
+            specs: Vec::new(),
+        }
+    }
+    fn official() -> DefinitionDocuments {
+        DefinitionDocuments {
+            files: Vec::new(),
+            contexts: Vec::new(),
+            proposal: "proposal".into(),
+            design: "design".into(),
+            tasks: "tasks".into(),
+            specs: Vec::new(),
+        }
+    }
+
+    validate_documents_for_workflow(&external(), "project-workflow", false).unwrap();
+    validate_documents_for_workflow(&official(), "spec-driven", false).unwrap();
+    assert!(validate_documents_for_workflow(&official(), "project-workflow", false).is_err());
+    assert!(validate_documents_for_workflow(&external(), "spec-driven", false).is_err());
+}
+
+#[test]
 fn proposed_description_preserves_identity_while_ordinary_generation_preserves_intent() {
     let review = DefinitionReviewBundle {
         version: 1,
@@ -10,6 +107,7 @@ fn proposed_description_preserves_identity_while_ordinary_generation_preserves_i
         destination_ref: None,
         description: "拟议目标".into(),
         documents: DefinitionDocuments {
+            files: Vec::new(),
             contexts: Vec::new(),
             proposal: "proposal".into(),
             design: "design".into(),

@@ -5,6 +5,7 @@ use std::{fs, path::PathBuf, process::Command};
 
 fn documents(capabilities: &[&str]) -> DefinitionDocuments {
     DefinitionDocuments {
+        files: Vec::new(),
         contexts: Vec::new(),
         proposal: "## Why\n\nTrial archive.\n".into(),
         design: "## Decisions\n\nUse the isolated archive.\n".into(),
@@ -126,7 +127,11 @@ fn write_context_only_change(root: &std::path::Path, name: &str) {
     )
     .unwrap();
     fs::write(change.join("design.md"), "## Decisions\n\nDeclare only.\n").unwrap();
-    fs::write(change.join("tasks.md"), "## 1. Verify\n\n- [ ] 1.1 Verify.\n").unwrap();
+    fs::write(
+        change.join("tasks.md"),
+        "## 1. Verify\n\n- [ ] 1.1 Verify.\n",
+    )
+    .unwrap();
     let metadata = change.join(".openspec.yaml");
     let mut contents = fs::read_to_string(&metadata).unwrap_or_default();
     if !contents.contains("skip_specs:") {
@@ -198,14 +203,32 @@ fn spec_delta_presence_comes_from_documents_not_a_parallel_switch() {
     assert!(has_spec_delta(&documents(&["current"])));
     assert!(!has_material_delta(&documents(&[])));
     let mut declared = documents(&[]);
-    declared.contexts.push(
-        sdable_core::authority::DefinitionContextDocument {
+    declared
+        .contexts
+        .push(sdable_core::authority::DefinitionContextDocument {
             context: "current".into(),
             content: "name: current\nowns: output\nboundary: test\n".into(),
-        },
-    );
+        });
     assert!(!has_spec_delta(&declared));
     assert!(has_material_delta(&declared));
+
+    let mut external = documents(&[]);
+    external
+        .files
+        .push(sdable_core::authority::DefinitionFileDocument {
+            path: "review.md".into(),
+            content: "review\n".into(),
+        });
+    assert!(!has_spec_delta(&external));
+    assert!(!has_material_delta(&external));
+    external
+        .files
+        .push(sdable_core::authority::DefinitionFileDocument {
+            path: "specs/custom/spec.md".into(),
+            content: "## ADDED Requirements\n".into(),
+        });
+    assert!(has_spec_delta(&external));
+    assert_eq!(spec_capabilities(&external), vec!["custom".to_owned()]);
 }
 
 #[test]
@@ -564,15 +587,12 @@ fn ready_trial_publishes_a_context_declaration_without_a_spec_delta() {
     let declaration = "name: Reviews\nowns: review cycles\nboundary: isolated review material\n";
     write_context_declaration(root.path(), "reviews", declaration);
     let mut change = ready_change(name, &[]);
-    change
-        .definition_documents
-        .as_mut()
-        .unwrap()
-        .contexts
-        .push(sdable_core::authority::DefinitionContextDocument {
+    change.definition_documents.as_mut().unwrap().contexts.push(
+        sdable_core::authority::DefinitionContextDocument {
             context: "reviews".into(),
             content: declaration.into(),
-        });
+        },
+    );
     let fingerprint = git_session.material_fingerprint(root.path()).unwrap();
     let index = trial_index();
     trial_ready(&ReadyTrial {
@@ -618,15 +638,12 @@ fn ready_trial_rejects_a_candidate_declaration_that_differs_from_the_frozen_vers
         "name: Reviews\nowns: changed in the workspace\nboundary: drift\n",
     );
     let mut change = ready_change(name, &[]);
-    change
-        .definition_documents
-        .as_mut()
-        .unwrap()
-        .contexts
-        .push(sdable_core::authority::DefinitionContextDocument {
+    change.definition_documents.as_mut().unwrap().contexts.push(
+        sdable_core::authority::DefinitionContextDocument {
             context: "reviews".into(),
             content: "name: Reviews\nowns: frozen declaration\nboundary: exact\n".into(),
-        });
+        },
+    );
     let fingerprint = git_session.material_fingerprint(root.path()).unwrap();
     let index = trial_index();
     let error = trial_ready(&ReadyTrial {
@@ -676,18 +693,16 @@ fn ready_trial_archives_a_new_context_and_its_first_spec_together() {
         capability,
         "## ADDED Requirements\n\n### Requirement: Review promise\n\nThe system SHALL review the initiative plan.\n\n#### Scenario: Review\n\n- **WHEN** a review is requested\n- **THEN** the review promise holds\n",
     );
-    let declaration = "name: Initiative plan\nowns: plan reviews\nboundary: first capability in this Context\n";
+    let declaration =
+        "name: Initiative plan\nowns: plan reviews\nboundary: first capability in this Context\n";
     write_context_declaration(root.path(), "initiative-plan", declaration);
     let mut change = ready_change(name, &[capability]);
-    change
-        .definition_documents
-        .as_mut()
-        .unwrap()
-        .contexts
-        .push(sdable_core::authority::DefinitionContextDocument {
+    change.definition_documents.as_mut().unwrap().contexts.push(
+        sdable_core::authority::DefinitionContextDocument {
             context: "initiative-plan".into(),
             content: declaration.into(),
-        });
+        },
+    );
     let fingerprint = git_session.material_fingerprint(root.path()).unwrap();
     let index = trial_index();
     trial_ready(&ReadyTrial {

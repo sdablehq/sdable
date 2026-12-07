@@ -50,7 +50,7 @@ Human 确认后的完整 Definition 保存 SHALL 复用原 Host 命令、DefineC
 - **WHEN** 同一完整方案初始化 OpenSpec Change，并写入实际的方案文档，其中可以有零个、一个或多个 capability 的 Spec 差量
 - **THEN** 这些真实工作 SHALL 由同一写入父步骤及其子步骤表示，沿同一受管边界接纳和结算；Specs SHALL 能展开定位实际 capability
 - **AND** 父步骤的开始、结束及失败 SHALL 由其真实责任结算，不创建额外 Action、不要求 Agent 维护层级、不以父步骤完成作为子步骤开始条件
-- **AND** 方案目录初始化与 Proposal、Specs、Design、Tasks 写入 SHALL 归属于同一“写入方案”父步骤，使用现有可选父子节点、受管执行与共享投影。每类文档及实际 capability 的写入 SHALL 可作为真实子步骤定位；父节点 SHALL 不凭子项计数自动完成。没有 Spec 差量时 SHALL 保留真实无差量结果，不虚构文件写入。校验、Requirement 派生、临时材料收束、Core 持久提交和回执结算 SHALL 仍由各自现有 owner 执行，并由所属真实阶段或失败收束诊断保持可观察；不得在后台实际工作期间仅留下已完成前一步和未开始后一步，或以界面计时补齐缺失阶段。
+- **AND** 方案目录初始化与该版本实际产物的写入 SHALL 归属于同一“写入方案”父步骤，使用现有可选父子节点、受管执行与共享投影。每类文档及实际 capability 的写入 SHALL 可作为真实子步骤定位；父节点 SHALL 不凭子项计数自动完成。没有 Spec 差量时 SHALL 保留真实无差量结果，不虚构文件写入。校验、Requirement 派生、临时材料收束、Core 持久提交和回执结算 SHALL 仍由各自现有 owner 执行，并由所属真实阶段或失败收束诊断保持可观察；不得在后台实际工作期间仅留下已完成前一步和未开始后一步，或以界面计时补齐缺失阶段。
 
 #### Scenario: 无 Spec 差量或单个文档写入失败
 
@@ -87,3 +87,8 @@ Human 确认后的完整 Definition 保存 SHALL 复用原 Host 命令、DefineC
 - **WHEN** 系统读取由旧 Definition 生产者实际持久化的平铺计划，或 Human 显式重试其中未完成的原保存
 - **THEN** 系统 SHALL 精确识别该历史计划并保留原步骤、命令、确认与材料身份；恢复 SHALL 复用同一保存实现及已有回执，不重复已提交业务效果
 - **AND** 新命令 SHALL 只生成新的责任层级；历史记录 SHALL 不被改造成虚构的已执行父子计划，未知计划 SHALL 保留原件并报告具体错误
+
+#### Scenario: 交付包含自定义产物的已确认版本
+
+- **WHEN** 已确认方案包含外部工作流声明的 review.md，保存后中断或重启
+- **THEN** Host SHALL 按原版本路径和原文完成 Change 目录物化，并用既有回执恢复同一次操作。普通方案文件随 Change 归档；行为 Spec 和 Sdable 声明沿各自已有发布路径处理。

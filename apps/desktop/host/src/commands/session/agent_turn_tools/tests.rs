@@ -254,3 +254,60 @@ fn split_ready_descriptions_describe_only_their_actual_inputs() {
     assert!(READ_READY_RECEIPT_DESCRIPTION.contains("objectiveExecutionId"));
     assert!(!READ_READY_RECEIPT_DESCRIPTION.contains("operation"));
 }
+
+#[test]
+fn revision_tool_follows_the_change_fixed_workflow_not_the_current_project() {
+    use command_support::DocumentsWorkflow;
+    // An official Change stays official after the Project switches to an
+    // external workflow, so the tool must not advertise documents.files.
+    assert_eq!(
+        revision_documents_workflow(false, Some("spec-driven"), false, true, Some("workflow-a")),
+        DocumentsWorkflow::Official
+    );
+    // Two external workflows keep the same files shape, while the fixed
+    // schema still decides which workflow's guidance applies.
+    assert_eq!(
+        revision_documents_workflow(false, Some("workflow-a"), false, true, Some("workflow-b")),
+        DocumentsWorkflow::External
+    );
+    assert_eq!(
+        revision_documents_workflow(
+            false,
+            Some("sdable-schema-v1"),
+            false,
+            true,
+            Some("workflow-a")
+        ),
+        DocumentsWorkflow::Sdable
+    );
+    // A saved internal Definition stays official when its projection
+    // workspace is unavailable and the Project now selects external.
+    assert_eq!(
+        revision_documents_workflow(false, None, false, true, Some("workflow-a")),
+        DocumentsWorkflow::Official
+    );
+    // Only a Draft with no saved Definition and no OpenSpec change yet is
+    // prepared under the Project's current selection.
+    assert_eq!(
+        revision_documents_workflow(false, None, false, false, Some("workflow-a")),
+        DocumentsWorkflow::External
+    );
+    assert_eq!(
+        revision_documents_workflow(false, None, false, false, Some("spec-driven")),
+        DocumentsWorkflow::Official
+    );
+    // Read failures fall back to the recorded shape, formal pin and current
+    // selection.
+    assert_eq!(
+        revision_documents_workflow(false, None, false, false, None),
+        DocumentsWorkflow::Official
+    );
+    assert_eq!(
+        revision_documents_workflow(true, None, false, false, Some("spec-driven")),
+        DocumentsWorkflow::External
+    );
+    assert_eq!(
+        revision_documents_workflow(false, None, true, false, Some("workflow-a")),
+        DocumentsWorkflow::Sdable
+    );
+}

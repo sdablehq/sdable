@@ -1,6 +1,6 @@
 use super::*;
 use sdable_core::authority::{
-    DefinitionDocuments, RequirementDefinition, RequirementOperation, SpecImpact, SpecImpactKind,
+    RequirementDefinition, RequirementOperation, SpecImpact, SpecImpactKind,
 };
 use sdable_core::error::ErrorInput;
 use sdable_core::openspec::OpenSpecCatalog;
@@ -62,10 +62,9 @@ pub(super) fn requirement_definitions(
 pub(super) fn spec_impacts(
     workspace: &std::path::Path,
     ids: &std::collections::BTreeSet<String>,
-    documents: &DefinitionDocuments,
+    specs: &[sdable_core::authority::DefinitionSpecDocument],
 ) -> Result<Vec<SpecImpact>, ErrorInput> {
-    documents
-        .specs
+    specs
         .iter()
         .map(|spec| {
             let capability = spec.capability.trim();
@@ -241,12 +240,7 @@ pub(super) fn validate_revision(
                 pin,
             )?;
             if super::trial_archive::has_material_delta(&input.documents) {
-                let capabilities = input
-                    .documents
-                    .specs
-                    .iter()
-                    .map(|spec| spec.capability.trim().to_owned())
-                    .collect::<Vec<_>>();
+                let capabilities = super::trial_archive::spec_capabilities(&input.documents);
                 super::trial_archive::archive_and_read_back(
                     executor,
                     material,

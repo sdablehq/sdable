@@ -191,8 +191,10 @@ pub fn validate(steps: &[ActionStep]) -> Result<(), String> {
         return Err("Unknown Definition producer plan; original material retained".into());
     }
     for step in steps.iter().filter(|step| step.parent_key.is_some()) {
-        let valid = if DOCUMENTS.contains(&step.key.as_str()) {
+        let valid = if DOCUMENTS.contains(&step.key.as_str()) || step.key == "writeFiles" {
             step.parent_key.as_deref() == Some("writeDocuments")
+        } else if let Some(index) = step.key.strip_prefix("writeFile:") {
+            step.parent_key.as_deref() == Some("writeFiles") && index.parse::<usize>().is_ok()
         } else {
             step.parent_key.as_deref() == Some("writeSpecs")
                 && step

@@ -78,9 +78,13 @@ fn creation_preview_reports_the_draft_before_any_change_identity() {
         .unwrap();
     assert_eq!(draft.status, ActionStepStatus::Active);
     assert_eq!(draft.started_at_ms, Some(7));
-    assert!(preview.steps.iter().filter(|step| step.key != "createDraft").all(|step| {
-        step.status == ActionStepStatus::Pending
-    }));
+    assert!(
+        preview
+            .steps
+            .iter()
+            .filter(|step| step.key != "createDraft")
+            .all(|step| { step.status == ActionStepStatus::Pending })
+    );
     let description = preview
         .steps
         .iter()
@@ -163,4 +167,35 @@ fn exact_receipt_settles_whole_definition_tree_without_inventing_timing_or_write
             .unwrap()
             .is_empty()
     );
+}
+
+#[test]
+fn external_file_steps_are_recognized_under_the_same_write_parent() {
+    let mut steps = ROOTS
+        .iter()
+        .map(|key| ActionStep {
+            key: (*key).into(),
+            ..Default::default()
+        })
+        .collect::<Vec<_>>();
+    for (key, parent) in [
+        ("createChange", "writeDocuments"),
+        ("writeSpecs", "writeDocuments"),
+        ("writeFiles", "writeDocuments"),
+        ("writeSpec:custom", "writeSpecs"),
+        ("writeFile:0", "writeFiles"),
+    ] {
+        steps.push(ActionStep {
+            key: key.into(),
+            parent_key: Some(parent.into()),
+            ..Default::default()
+        });
+    }
+    validate(&steps).unwrap();
+    steps.push(ActionStep {
+        key: "writeFile:not-an-index".into(),
+        parent_key: Some("writeFiles".into()),
+        ..Default::default()
+    });
+    assert!(validate(&steps).is_err());
 }

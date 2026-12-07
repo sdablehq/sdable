@@ -11,7 +11,7 @@ import { definitionReviewMuted, definitionReviewStatus } from "./definitionRevie
 import { ErrorProjection } from "../../components/ui/ErrorProjection";
 import { toAppResponseError } from "../../lib/errors";
 
-type ReviewSection = "overview" | "description" | "contexts" | DefinitionDocumentSection;
+type ReviewSection = "overview" | "description" | "contexts" | DefinitionDocumentSection | `file:${string}`;
 
 type DefinitionReviewProps = {
   review: DefinitionReviewData;
@@ -36,12 +36,21 @@ export function DefinitionReview({ review, locale, actions, proposalEventId, vie
   const selectSection = (value: ReviewSection) => remember({ section: value });
   const expandDetails = (value: boolean) => remember({ expanded: value });
   const contexts = review.documents.contexts ?? [];
-  const tabs = [
-    { id: "overview" as const, label: locale === "zh-CN" ? "总览" : "Overview" },
-    { id: "description" as const, label: t.definitionReviewDescription },
-    ...(contexts.length > 0 ? [{ id: "contexts" as const, label: t.definitionReviewContexts }] : []),
-    ...definitionDocumentSections.map(id => ({ id, label: definitionDocumentLabel(id, t) })),
-  ];
+  const files = review.documents.files ?? [];
+  const external = files.length > 0;
+  const fileSection = (path: string) => `file:${encodeURIComponent(path)}` as const;
+  const tabs = external
+    ? [
+      { id: "overview" as const, label: locale === "zh-CN" ? "总览" : "Overview" },
+      { id: "description" as const, label: t.definitionReviewDescription },
+      ...files.map(file => ({ id: fileSection(file.path), label: file.path })),
+    ]
+    : [
+      { id: "overview" as const, label: locale === "zh-CN" ? "总览" : "Overview" },
+      { id: "description" as const, label: t.definitionReviewDescription },
+      ...(contexts.length > 0 ? [{ id: "contexts" as const, label: t.definitionReviewContexts }] : []),
+      ...definitionDocumentSections.map(id => ({ id, label: definitionDocumentLabel(id, t) })),
+    ];
 
   const overview = section === "overview";
   const show = (id: typeof section) => overview || section === id;
@@ -71,7 +80,14 @@ export function DefinitionReview({ review, locale, actions, proposalEventId, vie
             currentContexts={currentContexts} currentContextsError={currentContextsError}
             locale={locale} emptyMessage={t.definitionReviewContextEmpty} />
         </section>}
-        {definitionDocumentSections.map(id => {
+        {external ? files.map(file => {
+          const id = fileSection(file.path);
+          if (!show(id)) return null;
+          return <section key={id}>
+            {overview && <h2>{file.path}</h2>}
+            <DefinitionDocumentContent content={file.content} locale={locale} className="assistant-markdown" />
+          </section>;
+        }) : definitionDocumentSections.map(id => {
           if (!show(id)) return null;
           if (id === "specs") {
             const specs = review.documents.specs;

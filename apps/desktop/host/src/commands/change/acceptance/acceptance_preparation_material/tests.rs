@@ -52,7 +52,11 @@ fn node_command() -> Result<PathBuf, ErrorInput> {
     if !output.status.success() {
         return Err("test Node runtime is unavailable".into());
     }
-    Ok(PathBuf::from(String::from_utf8(output.stdout).map_err(ErrorInput::from)?.trim()))
+    Ok(PathBuf::from(
+        String::from_utf8(output.stdout)
+            .map_err(ErrorInput::from)?
+            .trim(),
+    ))
 }
 fn run(
     f: &QualificationFixture,
@@ -64,7 +68,11 @@ fn run(
     let parent = test_git()
         .resolve_ref(&f.source, "HEAD")
         .map_err(ErrorInput::source)?;
-    let node = change.definition_documents.as_ref().map(|_| node_command()).transpose()?;
+    let node = change
+        .definition_documents
+        .as_ref()
+        .map(|_| node_command())
+        .transpose()?;
     prepare_material(
         &PreparationMaterialContext {
             executor: crate::control_plane::process::command_executor().as_ref(),
@@ -174,6 +182,7 @@ fn preparation_preserves_original_material_on_success_conflict_and_archive_failu
     );
     let mut archive_change = change.clone();
     archive_change.definition_documents = Some(sdable_core::authority::DefinitionDocuments {
+        files: Vec::new(),
         contexts: Vec::new(),
         proposal: "materialized".into(),
         specs: vec![],
@@ -275,6 +284,7 @@ fn formal_v1_preparation_archives_original_side_before_merging_target_spec_scena
     )
     .unwrap();
     change.definition_documents = Some(sdable_core::authority::DefinitionDocuments {
+        files: Vec::new(),
         contexts: Vec::new(),
         proposal: "materialized".into(),
         specs: vec![],
@@ -475,7 +485,11 @@ fn accept_preparation_publishes_a_new_context_with_its_first_spec() {
         "## Why\n\nDeclare a Context.\n\n## What Changes\n\nAdd the first capability.\n",
     )
     .unwrap();
-    fs::write(delta.join("design.md"), "## Decisions\n\nDeclare and add.\n").unwrap();
+    fs::write(
+        delta.join("design.md"),
+        "## Decisions\n\nDeclare and add.\n",
+    )
+    .unwrap();
     fs::write(delta.join("tasks.md"), "## 1. Work\n- [x] 1.1 Add\n").unwrap();
     let spec = "## ADDED Requirements\n\n### Requirement: Review promise\n\nThe system SHALL review the plan.\n\n#### Scenario: Review\n- **WHEN** reviewing\n- **THEN** keep the promise\n";
     fs::write(delta.join("specs/initiative-plan/reviews/spec.md"), spec).unwrap();
@@ -487,6 +501,7 @@ fn accept_preparation_publishes_a_new_context_with_its_first_spec() {
     fs::create_dir_all(declaration_path.parent().unwrap()).unwrap();
     fs::write(&declaration_path, declaration_content).unwrap();
     change.definition_documents = Some(sdable_core::authority::DefinitionDocuments {
+        files: Vec::new(),
         contexts: vec![declaration("initiative-plan", declaration_content)],
         proposal: "## Why\n\nDeclare a Context.\n".into(),
         specs: vec![sdable_core::authority::DefinitionSpecDocument {
@@ -528,7 +543,10 @@ fn accept_preparation_publishes_a_new_context_with_its_first_spec() {
         tree.contains(&format!("openspec/changes/archive/")) && tree.contains(name),
         "{tree}"
     );
-    assert!(!tree.contains(&format!("openspec/changes/{name}/")), "{tree}");
+    assert!(
+        !tree.contains(&format!("openspec/changes/{name}/")),
+        "{tree}"
+    );
 }
 
 #[test]
@@ -577,6 +595,7 @@ fn accept_preparation_publishes_a_context_only_candidate() {
     fs::create_dir_all(declaration_path.parent().unwrap()).unwrap();
     fs::write(&declaration_path, declaration_content).unwrap();
     change.definition_documents = Some(sdable_core::authority::DefinitionDocuments {
+        files: Vec::new(),
         contexts: vec![declaration("initiative-plan", declaration_content)],
         proposal: "## Why\n\nDeclare a Context.\n".into(),
         specs: vec![],
@@ -604,7 +623,10 @@ fn accept_preparation_publishes_a_context_only_candidate() {
     );
     let tree = git(&f.source, &["ls-tree", "-r", "--name-only", &head]);
     assert!(tree.contains(name), "{tree}");
-    assert!(!tree.contains(&format!("openspec/changes/{name}/")), "{tree}");
+    assert!(
+        !tree.contains(&format!("openspec/changes/{name}/")),
+        "{tree}"
+    );
     assert!(!tree.contains("openspec/specs/initiative-plan/reviews/spec.md"));
 }
 
@@ -652,6 +674,7 @@ fn accept_preparation_rejects_a_candidate_declaration_that_differs_from_the_froz
     )
     .unwrap();
     change.definition_documents = Some(sdable_core::authority::DefinitionDocuments {
+        files: Vec::new(),
         contexts: vec![declaration(
             "initiative-plan",
             "name: Initiative plan\nowns: frozen declaration\nboundary: exact\n",

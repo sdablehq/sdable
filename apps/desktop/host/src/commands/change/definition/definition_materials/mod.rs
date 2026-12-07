@@ -7,6 +7,7 @@ use sdable_core::session_context::ContextDocument;
 use std::path::Path;
 
 pub(super) mod committed_specs;
+pub(super) mod external_files;
 pub(super) mod temporary;
 
 pub(crate) trait DefinitionSteps {
@@ -193,6 +194,86 @@ pub(super) fn validate(
     )
 }
 
+/// Derive Requirements from an external workflow's declared Spec deltas with
+/// the native OpenSpec parser. The external workflow may declare no
+/// `proposal.md`, and `openspec show` requires one, so parse the same deltas
+/// in a temporary native change instead of depending on the workflow's other
+/// artifacts.
+fn external_requirement_deltas(
+    executor: &dyn CommandExecutor,
+    resources: &Path,
+    node: Option<&Path>,
+    specs: &[sdable_core::authority::DefinitionSpecDocument],
+) -> Result<Vec<sdable_core::openspec::OpenSpecRequirementDelta>, ErrorInput> {
+    if specs.is_empty() {
+        return Ok(Vec::new());
+    }
+    let temp = tempfile::tempdir().map_err(ErrorInput::from)?;
+    let root = temp.path();
+    std::fs::create_dir_all(root.join("openspec/specs")).map_err(ErrorInput::from)?;
+    std::fs::write(root.join("openspec/config.yaml"), "schema: spec-driven\n")
+        .map_err(ErrorInput::from)?;
+    let name = "external-requirements";
+    sdable_core::openspec::create_openspec_change(
+        executor,
+        root,
+        resources,
+        node,
+        name,
+        "External workflow requirements",
+        "External workflow requirements",
+    )
+    .map_err(sdable_core::openspec::OpenSpecRuntimeError::into_definition_error)?;
+    let change_root = root.join("openspec/changes").join(name);
+    std::fs::write(
+        change_root.join("proposal.md"),
+        "## Why\n\nDerive Requirements from declared Spec deltas.\n\n## What Changes\n\n- Read the declared Spec deltas.\n\n## Impact\n\nSpecification material only.\n",
+    )
+    .map_err(ErrorInput::from)?;
+    for spec in specs {
+        let capability = spec.capability.trim();
+        let path = change_root.join("specs").join(capability).join("spec.md");
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).map_err(ErrorInput::from)?;
+        }
+        std::fs::write(&path, &spec.content).map_err(ErrorInput::from)?;
+    }
+    sdable_core::openspec::inspect_openspec_change_requirements(
+        executor, root, resources, node, name,
+    )
+    .map_err(sdable_core::openspec::OpenSpecRuntimeError::into_definition_error)
+}
+
+fn workflow_resolution(
+    executor: &dyn CommandExecutor,
+    workspace: &Path,
+    resources: &Path,
+    node: Option<&Path>,
+    name: &str,
+    review: &DefinitionReviewBundle,
+) -> Result<sdable_core::openspec::GovernanceResolution, ErrorInput> {
+    if let Some(binding) = &review.schema_binding {
+        return sdable_core::openspec::resolve_schema(
+            executor,
+            workspace,
+            resources,
+            node,
+            &binding.schema,
+        )
+        .map_err(sdable_core::openspec::OpenSpecRuntimeError::into_definition_error);
+    }
+    if workspace.join("openspec/changes").join(name).is_dir() {
+        return sdable_core::openspec::verify_change_governance(
+            executor, workspace, resources, node, name,
+        )
+        .map_err(sdable_core::openspec::OpenSpecRuntimeError::into_definition_error);
+    }
+    let selection =
+        sdable_core::openspec::governance_selection(workspace).map_err(ErrorInput::source)?;
+    sdable_core::openspec::resolve_schema(executor, workspace, resources, node, &selection.schema)
+        .map_err(sdable_core::openspec::OpenSpecRuntimeError::into_definition_error)
+}
+
 pub(super) fn validate_with_steps(
     executor: &dyn CommandExecutor,
     workspace: &Path,
@@ -205,28 +286,39 @@ pub(super) fn validate_with_steps(
     pin: Option<&[u8]>,
 ) -> Result<ValidatedDefinition, ErrorInput> {
     check_inputs(workspace)?;
+    let workflow = workflow_resolution(executor, workspace, resources, node, name, review)?;
     sdable_core::session::validate_definition_review(review)
         .map_err(super::definition_validation::rejection)?;
-    if let Some(binding) = &review.schema_binding {
-        sdable_core::session::validate_documents_for_workflow(
-            &review.documents,
-            &binding.schema,
-            binding.supports_contexts(),
-        )
-        .map_err(|message| {
-            super::definition_validation::rejection_at("documents.contexts", message)
-        })?;
-    }
-    for spec in &review.documents.specs {
+    sdable_core::session::validate_documents_for_workflow(
+        &review.documents,
+        &workflow.schema,
+        workflow.uses_local_context(),
+    )
+    .map_err(|message| super::definition_validation::rejection_at("documents", message))?;
+    let external_workflow = sdable_core::openspec::is_external_schema(&workflow.schema);
+    let external_specs = if external_workflow {
+        let artifacts = sdable_core::openspec::read_schema_artifacts(&workflow.path)
+            .map_err(ErrorInput::source)?;
+        external_files::validate_external_files(&review.documents, &artifacts)?;
+        review.documents.file_spec_documents()
+    } else {
+        Vec::new()
+    };
+    for spec in review.documents.specs.iter().chain(external_specs.iter()) {
         super::definition_materialization::safe_capability(&spec.capability)
             .map_err(super::definition_validation::rejection_source)?;
     }
-    let spec_impacts = if review.documents.specs.is_empty() {
+    let spec_source = if external_specs.is_empty() {
+        review.documents.specs.clone()
+    } else {
+        external_specs
+    };
+    let spec_impacts = if spec_source.is_empty() {
         Vec::new()
     } else {
         let ids = OpenSpecCatalog::list_spec_ids(executor, workspace, resources, node)
             .map_err(sdable_core::openspec::OpenSpecRuntimeError::into_definition_error)?;
-        super::definition_validation::spec_impacts(workspace, &ids, &review.documents)?
+        super::definition_validation::spec_impacts(workspace, &ids, &spec_source)?
     };
     steps.end("prepareWorkspace")?;
     super::definition_documents::write_validation_documents_with_steps(
@@ -260,11 +352,15 @@ pub(super) fn validate_with_steps(
         Ok(())
     })?;
     steps.run("projectRequirements", || {
-        let requirements = sdable_core::openspec::inspect_openspec_change_requirements(
-            executor, workspace, resources, node, name,
-        )
-        .map(super::definition_validation::requirement_definitions)
-        .map_err(sdable_core::openspec::OpenSpecRuntimeError::into_requirement_read_error)?;
+        let deltas = if external_workflow {
+            external_requirement_deltas(executor, resources, node, &spec_source)?
+        } else {
+            sdable_core::openspec::inspect_openspec_change_requirements(
+                executor, workspace, resources, node, name,
+            )
+            .map_err(sdable_core::openspec::OpenSpecRuntimeError::into_requirement_read_error)?
+        };
+        let requirements = super::definition_validation::requirement_definitions(deltas);
         Ok(ValidatedDefinition {
             spec_impacts,
             documents: review.documents.clone(),

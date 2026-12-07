@@ -903,6 +903,7 @@ export const enUS = {
       writeSpecs: "Write delta specs",
       writeDesign: "Write design",
       writeTasks: "Write tasks",
+      writeFiles: "Write plan files",
       validate: "Validate plan",
       projectRequirements: "Derive Requirements",
       finish: "Save and finalize",

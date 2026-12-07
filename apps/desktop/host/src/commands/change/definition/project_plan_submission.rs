@@ -1,3 +1,4 @@
+use super::command_support::DocumentsWorkflow;
 use super::*;
 use sdable_core::error::ErrorInput;
 use sdable_core::openspec::SchemaBinding;
@@ -35,7 +36,7 @@ fn parse(arguments: serde_json::Value, edit: bool) -> Result<Request, ErrorInput
     Ok(request)
 }
 
-pub(crate) fn input_schema(edit: bool, sdable: bool) -> serde_json::Value {
+pub(crate) fn input_schema(edit: bool, workflow: DocumentsWorkflow) -> serde_json::Value {
     let review = serde_json::json!({
         "type":"object","additionalProperties":false,
         "required":["version","locale","title","description","documents"],
@@ -45,7 +46,7 @@ pub(crate) fn input_schema(edit: bool, sdable: bool) -> serde_json::Value {
             "title":{"type":"string","minLength":1},
             "destinationRef":{"type":"string","minLength":1},
             "description":{"type":"string","minLength":1},
-            "documents":definition_documents_schema(sdable)
+            "documents":definition_documents_schema(workflow)
         }
     });
     if edit {
@@ -350,18 +351,26 @@ mod tests {
     #[test]
     fn workflow_tools_offer_contexts_only_for_the_sdable_workflow() {
         for edit in [false, true] {
-            let official = input_schema(edit, false);
+            let official = input_schema(edit, DocumentsWorkflow::Official);
             assert!(official.to_string().contains("\"documents\""));
             assert!(!official.to_string().contains("\"contexts\""));
-            let sdable = input_schema(edit, true);
+            let sdable = input_schema(edit, DocumentsWorkflow::Sdable);
             assert!(sdable.to_string().contains("\"contexts\""));
+            let external = input_schema(edit, DocumentsWorkflow::External);
+            assert!(external.to_string().contains("\"files\""));
+            assert!(!external.to_string().contains("\"proposal\""));
         }
-        let sdable = super::super::project_definition::create_plan_description(true);
+        let sdable =
+            super::super::project_definition::create_plan_description(DocumentsWorkflow::Sdable);
         assert!(sdable.contains("initiative-plan"));
         assert!(sdable.contains("complete context.yaml text"));
-        let official = super::super::project_definition::create_plan_description(false);
+        let official =
+            super::super::project_definition::create_plan_description(DocumentsWorkflow::Official);
         assert!(!official.contains("initiative-plan"));
         assert!(official.contains("documents.contexts is not accepted"));
+        let external =
+            super::super::project_definition::create_plan_description(DocumentsWorkflow::External);
+        assert!(external.contains("documents.files"));
     }
 
     #[test]
@@ -381,6 +390,17 @@ mod tests {
         assert!(rejection.contains("sdable-schema-v1"));
         require_plan_workflow(Some("plan:a"), Some(&current), &current).unwrap();
         require_plan_workflow(None, None, &current).unwrap();
+    }
+
+    #[test]
+    fn same_shaped_external_workflows_reject_a_plan_bound_to_the_other() {
+        let first = binding("workflow-a", "sha256:a");
+        let second = binding("workflow-b", "sha256:b");
+        require_plan_workflow(Some("plan:a"), Some(&first), &first).unwrap();
+        let mismatch = require_plan_workflow(Some("plan:a"), Some(&first), &second).unwrap_err();
+        let rejection = mismatch.as_error().to_string();
+        assert!(rejection.contains("workflow-a"));
+        assert!(rejection.contains("workflow-b"));
     }
 
     #[test]
@@ -481,12 +501,8 @@ fn validate_material(
                     &bound_review,
                 )?;
                 if super::trial_archive::has_material_delta(&bound_review.documents) {
-                    let capabilities = bound_review
-                        .documents
-                        .specs
-                        .iter()
-                        .map(|spec| spec.capability.trim().to_owned())
-                        .collect::<Vec<_>>();
+                    let capabilities =
+                        super::trial_archive::spec_capabilities(&bound_review.documents);
                     super::trial_archive::archive_and_read_back(
                         executor,
                         workspace,

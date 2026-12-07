@@ -40,6 +40,7 @@ pub(super) fn qualify(
     change: &crate::authority::ChangeRecord,
 ) -> crate::authority::ChangeRecord {
     let documents = crate::authority::DefinitionDocuments {
+        files: Vec::new(),
         contexts: Vec::new(),
         proposal: format!("{} proposal", change.title),
         design: format!("{} design", change.title),

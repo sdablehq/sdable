@@ -63,6 +63,7 @@ impl DefinitionSteps for Steps<'_> {
 }
 fn writer(steps: &Steps<'_>, root: &std::path::Path, specs: &[&str]) -> Result<(), ErrorInput> {
     let documents = sdable_core::authority::DefinitionDocuments {
+        files: Vec::new(),
         contexts: Vec::new(),
         proposal: "proposal".into(),
         design: "design".into(),

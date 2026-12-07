@@ -903,6 +903,7 @@ export const zhCN = {
       writeSpecs: "写入 delta specs",
       writeDesign: "写入 design",
       writeTasks: "写入 tasks",
+      writeFiles: "写入方案文件",
       validate: "校验方案",
       projectRequirements: "派生 Requirements",
       finish: "保存与收尾",

@@ -3,8 +3,8 @@ use super::*;
 use crate::commands::definition_materials::test_git;
 use sdable_core::{
     ProjectId,
-    authority::{AuthorityStore, CommandId},
-    session::{DefinitionPreparation, DefinitionRevisionInput},
+    authority::{AuthorityStore, CommandId, DefinitionDocuments, DefinitionFileDocument},
+    session::{DefinitionPreparation, DefinitionReviewBundle, DefinitionRevisionInput},
 };
 use std::path::Path;
 
@@ -224,6 +224,7 @@ fn partial_revision_validates_changed_documents_without_adopting_description() {
     let resources = PathBuf::from(std::env::var("SDABLE_TEST_RESOURCES").unwrap());
     let node = PathBuf::from(std::env::var("SDABLE_TEST_NODE").unwrap());
     let documents = DefinitionDocuments {
+            files: Vec::new(),
         contexts: Vec::new(),
         proposal: "## Why\n\nRefine the plan.\n\n## What Changes\n\n- Update the plan.\n\n## Capabilities\n\n### New Capabilities\n\nNone.\n\n### Modified Capabilities\n\nNone.\n\n## Impact\n\nPlan only.\n".into(),
         design: "## Context\n\nPlan refinement.\n".into(),
@@ -287,6 +288,7 @@ fn draft_document_validation_uses_prepared_material_without_execution_workspace(
     prepared.source_ref = Some("main".into());
     prepared.material_commit = test_git().resolve_ref(&fixture.source, "HEAD").unwrap();
     let documents = DefinitionDocuments {
+            files: Vec::new(),
         contexts: Vec::new(),
         proposal: "## Why\n\nRefine the plan.\n\n## What Changes\n\n- Update the plan.\n\n## Capabilities\n\n### New Capabilities\n\nNone.\n\n### Modified Capabilities\n\nNone.\n\n## Impact\n\nPlan only.\n".into(),
         design: "## Context\n\nPlan refinement.\n".into(),
@@ -335,4 +337,146 @@ fn draft_document_validation_uses_prepared_material_without_execution_workspace(
     assert_eq!(validated.documents, Some(documents));
     assert!(validated.source_document_files.is_none());
     assert_eq!(git(&fixture.source, &["status", "--porcelain"]), before);
+}
+
+fn write_external_workflow_project(root: &Path) {
+    use std::fs;
+    fs::create_dir_all(root.join("openspec/schemas/workflow-a/templates")).unwrap();
+    fs::create_dir_all(root.join("openspec/specs")).unwrap();
+    fs::create_dir_all(root.join("openspec/changes")).unwrap();
+    fs::write(root.join("openspec/config.yaml"), "schema: workflow-a\n").unwrap();
+    fs::write(
+        root.join("openspec/schemas/workflow-a/schema.yaml"),
+        "name: workflow-a\nversion: 1\ndescription: External review workflow\nartifacts:\n  - id: review\n    generates: review.md\n    description: Human review notes\n    template: review.md\n    instruction: Write the review.\n    requires: []\n  - id: specs\n    generates: \"specs/**/spec.md\"\n    description: Native behavior deltas\n    template: spec.md\n    instruction: Write native deltas.\n    requires: [review]\n",
+    )
+    .unwrap();
+    fs::write(
+        root.join("openspec/schemas/workflow-a/templates/review.md"),
+        "# Review\n",
+    )
+    .unwrap();
+    fs::write(
+        root.join("openspec/schemas/workflow-a/templates/spec.md"),
+        "## ADDED Requirements\n\n### Requirement: Example\nThe system SHALL work.\n\n#### Scenario: Works\n- **WHEN** used\n- **THEN** works\n",
+    )
+    .unwrap();
+}
+
+fn external_review(files: Vec<DefinitionFileDocument>) -> DefinitionReviewBundle {
+    DefinitionReviewBundle {
+        version: 1,
+        locale: "en-US".into(),
+        title: None,
+        destination_ref: None,
+        description: "External review target".into(),
+        documents: DefinitionDocuments {
+            files,
+            contexts: Vec::new(),
+            proposal: String::new(),
+            design: String::new(),
+            tasks: String::new(),
+            specs: Vec::new(),
+        },
+        schema_binding: None,
+    }
+}
+
+fn file(path: &str, content: &str) -> DefinitionFileDocument {
+    DefinitionFileDocument {
+        path: path.into(),
+        content: content.into(),
+    }
+}
+
+#[test]
+#[ignore = "requires packaged OpenSpec runtime and explicit Node"]
+fn external_workflow_accepts_review_and_reports_invalid_files_and_deltas() {
+    use std::fs;
+    let resources = std::path::PathBuf::from(std::env::var("SDABLE_TEST_RESOURCES").unwrap());
+    let node = std::path::PathBuf::from(std::env::var("SDABLE_TEST_NODE").unwrap());
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    write_external_workflow_project(root);
+    let executor = crate::control_plane::process::command_executor();
+    let validate = |name: &str, files: Vec<DefinitionFileDocument>| {
+        super::super::super::definition_materials::validate(
+            executor.as_ref(),
+            root,
+            &resources,
+            Some(&node),
+            name,
+            "External review",
+            &external_review(files),
+        )
+    };
+    let review = file("review.md", "# Review\n");
+    let valid_spec = file(
+        "specs/custom/spec.md",
+        "## ADDED Requirements\n\n### Requirement: Works\nThe system SHALL work.\n\n#### Scenario: Works\n- **WHEN** used\n- **THEN** works\n",
+    );
+
+    let validated = validate("external-valid", vec![review.clone(), valid_spec.clone()]).unwrap();
+    assert_eq!(validated.requirements.len(), 1);
+    assert_eq!(validated.spec_impacts.len(), 1);
+    assert_eq!(
+        fs::read_to_string(root.join("openspec/changes/external-valid/review.md")).unwrap(),
+        "# Review\n"
+    );
+    assert!(
+        !root
+            .join("openspec/changes/external-valid/design.md")
+            .exists()
+    );
+
+    let validated = validate("external-review-only", vec![review.clone()]).unwrap();
+    assert!(validated.requirements.is_empty());
+    assert!(validated.spec_impacts.is_empty());
+    assert!(validated.projection_metadata.contains("skip_specs: true"));
+
+    let invalid_delta = file(
+        "specs/custom/spec.md",
+        "### Requirement: Broken\nThe system SHALL.\n",
+    );
+    let error = validate(
+        "external-invalid-delta",
+        vec![review.clone(), invalid_delta],
+    )
+    .unwrap_err();
+    let message = error.as_error().to_string();
+    assert!(
+        message.contains("No delta sections") || message.contains("at least one delta"),
+        "{message}"
+    );
+
+    let error = validate("external-missing-review", vec![valid_spec.clone()]).unwrap_err();
+    assert!(error.as_error().to_string().contains("review.md"));
+
+    let error = validate(
+        "external-undeclared",
+        vec![review.clone(), file("notes.md", "notes\n")],
+    )
+    .unwrap_err();
+    let rejection = error
+        .find_source::<sdable_core::error::OperationRejection>()
+        .unwrap();
+    assert_eq!(
+        rejection.data.as_ref().unwrap()["issues"][0]["path"],
+        "notes.md"
+    );
+
+    let error = validate(
+        "external-invalid-capability",
+        vec![
+            review,
+            file("specs/my reviews/spec.md", "## ADDED Requirements\n"),
+        ],
+    )
+    .unwrap_err();
+    let rejection = error
+        .find_source::<sdable_core::error::OperationRejection>()
+        .unwrap();
+    assert_eq!(
+        rejection.data.as_ref().unwrap()["issues"][0]["path"],
+        "specs/my reviews/spec.md"
+    );
 }

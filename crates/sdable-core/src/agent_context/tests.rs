@@ -159,10 +159,51 @@ fn agent_input_preserves_instruction_context_and_user_boundaries() {
 }
 
 #[test]
+fn external_definition_files_are_recorded_by_path_without_empty_builtin_documents() {
+    let mut facts = facts();
+    facts.change.as_mut().unwrap().definition_documents = Some(DefinitionDocuments {
+        files: vec![
+            crate::authority::DefinitionFileDocument {
+                path: "review.md".into(),
+                content: "review body".into(),
+            },
+            crate::authority::DefinitionFileDocument {
+                path: "specs/custom/spec.md".into(),
+                content: "delta body".into(),
+            },
+        ],
+        contexts: Vec::new(),
+        proposal: String::new(),
+        design: String::new(),
+        tasks: String::new(),
+        specs: Vec::new(),
+    });
+    let assembly = AgentContextAssembly::new(&facts).unwrap();
+    let sources = assembly
+        .materials
+        .values()
+        .flat_map(|(entry, _)| entry.sources.iter())
+        .collect::<Vec<_>>();
+    assert!(
+        sources
+            .iter()
+            .any(|source| { source.kind == "recordedDefinition" && source.key == "review.md" })
+    );
+    assert!(sources.iter().any(|source| {
+        source.kind == "recordedDefinition" && source.key == "specs/custom/spec.md"
+    }));
+    assert!(!sources.iter().any(|source| {
+        source.kind == "recordedDefinition"
+            && matches!(source.key.as_str(), "proposal" | "design" | "tasks")
+    }));
+}
+
+#[test]
 fn duplicate_definition_is_indexed_once_and_body_is_read_exactly() {
     let mut facts = facts();
     let content = "设计原文🙂".repeat(5_000);
     facts.change.as_mut().unwrap().definition_documents = Some(DefinitionDocuments {
+        files: Vec::new(),
         contexts: Vec::new(),
         proposal: content.clone(),
         design: String::new(),
@@ -260,6 +301,7 @@ fn recorded_and_edited_documents_stay_distinct_and_requirements_are_lossless() {
             content_fingerprint: "host-only".into(),
         });
     change.definition_documents = Some(DefinitionDocuments {
+        files: Vec::new(),
         contexts: Vec::new(),
         proposal: "Approved original".into(),
         design: String::new(),
@@ -274,7 +316,8 @@ fn recorded_and_edited_documents_stay_distinct_and_requirements_are_lossless() {
     });
     let assembly = AgentContextAssembly::new(&facts).unwrap();
     assert_eq!(assembly.materials.len(), 3);
-    let policy = crate::session_context::TurnContextPolicy::new(crate::session::AgentIntent::Execute);
+    let policy =
+        crate::session_context::TurnContextPolicy::new(crate::session::AgentIntent::Execute);
     let summary = AgentContextAssembly::turn_input(&facts, policy).unwrap();
     assert!(
         summary["change"]["requirements"][0]

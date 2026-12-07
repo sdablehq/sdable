@@ -10,13 +10,35 @@ const contextDocumentSchema = z.object({
   content: z.string().min(1),
 }).strict();
 
-const documentsSchema = z.object({
-  proposal: z.string().min(1),
-  specs: z.array(specDocumentSchema),
-  contexts: z.array(contextDocumentSchema).optional(),
-  design: z.string().min(1),
-  tasks: z.string().min(1),
+const fileDocumentSchema = z.object({
+  path: z.string().min(1),
+  content: z.string().min(1),
 }).strict();
+
+const documentsSchema = z.object({
+  proposal: z.string().default(""),
+  specs: z.array(specDocumentSchema).default([]),
+  contexts: z.array(contextDocumentSchema).optional(),
+  design: z.string().default(""),
+  tasks: z.string().default(""),
+  files: z.array(fileDocumentSchema).optional(),
+}).strict().superRefine((documents, context) => {
+  if (documents.files && documents.files.length > 0) {
+    const hasInternal = documents.proposal.trim() !== "" || documents.design.trim() !== ""
+      || documents.tasks.trim() !== "" || documents.specs.length > 0
+      || (documents.contexts?.length ?? 0) > 0;
+    if (hasInternal) {
+      context.addIssue({ code: "custom", path: ["files"],
+        message: "External workflow files cannot be combined with proposal, design, tasks, Specs or Context declarations" });
+    }
+    return;
+  }
+  for (const field of ["proposal", "design", "tasks"] as const) {
+    if (documents[field].trim() === "") {
+      context.addIssue({ code: "custom", path: [field], message: "This field is required" });
+    }
+  }
+});
 
 const governanceModelSchema = z.object({
   name: z.string().min(1),

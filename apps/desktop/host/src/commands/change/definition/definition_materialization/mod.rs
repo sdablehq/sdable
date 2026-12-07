@@ -506,16 +506,20 @@ pub(super) fn materialize_change_definition(
                 input.locale
             )));
         }
-        sdable_core::session::validate_definition_review(&input)
+        sdable_core::session::validate_definition_review_for_binding(&input)
             .map_err(sdable_core::error::ErrorInput::message)?;
-        if input.description.trim().is_empty()
-            || input.documents.proposal.trim().is_empty()
-            || input.documents.design.trim().is_empty()
-            || input.documents.tasks.trim().is_empty()
-        {
-            return Err("confirmed description, proposal, design, and tasks are required".into());
+        if input.description.trim().is_empty() {
+            return Err("confirmed description is required".into());
         }
-        for spec in &input.documents.specs {
+        if !input.documents.uses_files()
+            && (input.documents.proposal.trim().is_empty()
+                || input.documents.design.trim().is_empty()
+                || input.documents.tasks.trim().is_empty())
+        {
+            return Err("confirmed proposal, design, and tasks are required".into());
+        }
+        let file_specs = input.documents.file_spec_documents();
+        for spec in input.documents.specs.iter().chain(file_specs.iter()) {
             safe_capability(&spec.capability)?;
         }
         let state = app.state::<RegistryState>();

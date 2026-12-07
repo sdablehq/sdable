@@ -1,3 +1,4 @@
+use super::command_support::DocumentsWorkflow;
 use super::*;
 use sdable_core::authority::{ChangeId, CommandId};
 use sdable_core::error::ErrorInput;

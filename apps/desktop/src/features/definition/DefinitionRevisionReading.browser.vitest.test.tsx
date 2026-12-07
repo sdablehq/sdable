@@ -254,3 +254,45 @@ The reader SHALL keep the proposed name.
   expect(requirements.some(node => node.dataset.operation === "added" && node.textContent?.includes("New reader"))).toBe(false);
   expect(requirements.some(node => node.dataset.operation === "modified" && node.textContent?.includes("New reader"))).toBe(true);
 });
+
+test("external revisions read each submitted file by its relative path", async () => {
+  const previousDocuments: DefinitionDocuments = {
+    proposal: "", design: "", tasks: "", specs: [],
+    files: [
+      { path: "review.md", content: "## Review\nOld review content" },
+      { path: "notes.md", content: "## Notes\nRemoved notes" },
+    ],
+  };
+  const documents: DefinitionDocuments = {
+    proposal: "", design: "", tasks: "", specs: [],
+    files: [
+      { path: "review.md", content: "## Review\nNew review content" },
+      { path: "specs/admission/spec.md", content: "## ADDED Requirements\n\n### Requirement: File set" },
+    ],
+  };
+  const external: DefinitionRevisionProposal = {
+    documents,
+    actionable: true, unavailableReason: null,
+    review: {
+      previousDocuments,
+      impact: { titleChanged: false, descriptionChanged: false, documentsChanged: true, definitionChanged: true },
+    },
+  };
+  await render(<DefinitionRevisionContent proposal={external} locale="zh-CN" />);
+  expect([...document.querySelectorAll('[role="tab"]')].map(node => node.textContent))
+    .toEqual(["总览", "描述", "review.md", "notes.md", "specs/admission/spec.md"]);
+
+  await userEvent.click(tab("review.md"));
+  expect(document.querySelector('.definition-comparison__cell[data-change="removed"]')?.textContent)
+    .toContain("Old review content");
+  expect(document.querySelector('.definition-comparison__cell[data-change="added"]')?.textContent)
+    .toContain("New review content");
+
+  await userEvent.click(tab("notes.md"));
+  const removed = document.querySelector('.definition-comparison[data-status="removed"]');
+  expect(removed?.textContent).toContain("Removed notes");
+
+  await userEvent.click(tab("specs/admission/spec.md"));
+  const added = document.querySelector('.definition-comparison[data-status="added"]');
+  expect(added?.textContent).toContain("File set");
+});

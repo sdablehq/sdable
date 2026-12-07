@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 pub(super) fn has_spec_delta(documents: &DefinitionDocuments) -> bool {
-    !documents.specs.is_empty()
+    !documents.specs.is_empty() || !documents.file_spec_documents().is_empty()
 }
 
 pub(super) fn has_context_declaration(documents: &DefinitionDocuments) -> bool {
@@ -19,7 +19,14 @@ pub(super) fn has_material_delta(documents: &DefinitionDocuments) -> bool {
     has_spec_delta(documents) || has_context_declaration(documents)
 }
 
-fn capabilities(documents: &DefinitionDocuments) -> Vec<String> {
+pub(super) fn spec_capabilities(documents: &DefinitionDocuments) -> Vec<String> {
+    if documents.uses_files() {
+        return documents
+            .file_spec_documents()
+            .into_iter()
+            .map(|spec| spec.capability)
+            .collect();
+    }
     documents
         .specs
         .iter()
@@ -146,7 +153,7 @@ pub(crate) fn trial_ready(context: &ReadyTrial<'_>) -> Result<(), ErrorInput> {
         .open_spec_change_name
         .as_deref()
         .ok_or("Change has no OpenSpec identity for its trial archive")?;
-    let capabilities = capabilities(documents);
+    let capabilities = spec_capabilities(documents);
     let snapshot = context
         .git
         .snapshot_accept_material(

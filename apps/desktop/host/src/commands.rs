@@ -119,8 +119,6 @@ pub(super) mod change_query;
 pub(super) mod change_review;
 #[path = "commands/change/context_governance.rs"]
 pub(crate) mod context_governance;
-#[path = "commands/change/trial_archive/mod.rs"]
-pub(crate) mod trial_archive;
 #[cfg(feature = "definition-command-test-support")]
 #[path = "commands/change/definition/definition_confirmation/probe.rs"]
 pub mod definition_command_probe;
@@ -174,6 +172,8 @@ pub(crate) mod ready_synchronization;
 #[cfg(any(test, feature = "definition-command-test-support"))]
 #[path = "commands/change/evidence/review_ready_fixture.rs"]
 pub(crate) mod review_ready_fixture;
+#[path = "commands/change/trial_archive/mod.rs"]
+pub(crate) mod trial_archive;
 #[path = "commands/change/work_round/mod.rs"]
 pub(crate) mod work_round;
 #[path = "commands/change/workspace/workspace_preparation/mod.rs"]
@@ -334,5 +334,5 @@ use session_context::{project_sessions, release_project_agent_transports, runtim
 use workspace_resolution::{
     begin_node_runtime_operation, ensure_workspace_at_commit, node_runtime_configuration,
     registered_project_source, selected_node_command, verified_attempt_workspace,
-    verified_change_workspace,
+    verified_change_workspace, verified_definition_projection_workspace,
 };

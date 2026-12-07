@@ -72,6 +72,7 @@ pub(super) fn run_first_start(app: &tauri::AppHandle, root: &Path, node: &Path) 
                 },
             )?;
             let documents = sdable_core::authority::DefinitionDocuments {
+            files: Vec::new(),
                 contexts: Vec::new(),
                 proposal: "## Why\n\nProbe startup.\n\n## What Changes\n\n- Start the worker.\n\n## Impact\n\nOnly the isolated probe.\n".into(),
                 design: "## Context\n\nProbe.\n\n## Decisions\n\nUse the existing startup path.\n".into(),
@@ -141,17 +142,32 @@ pub(super) fn run_first_start(app: &tauri::AppHandle, root: &Path, node: &Path) 
     assert!(turns(&state, &started.change).iter().any(|turn| {
         turn.session_id == started.session_id && turn.status == AgentTurnStatus::Running
     }));
-    let published = tauri::async_runtime::block_on(crate::commands::work_round::get_work_round_control(
-        app.clone(), project.as_str().into(), draft.id.as_str().into(),
-    ))
-    .unwrap();
+    let published =
+        tauri::async_runtime::block_on(crate::commands::work_round::get_work_round_control(
+            app.clone(),
+            project.as_str().into(),
+            draft.id.as_str().into(),
+        ))
+        .unwrap();
     assert!(published.playing);
     assert_eq!(published.reason, None);
     print_record("first startup playback", &published);
 
     playback(app, &started.change, false, "first-start:pause-for-cleanup");
-    state.sessions.cancel_turn(started.session_id.as_str()).unwrap();
-    assert!(state.sessions.wait_for_sessions_inactive(std::slice::from_ref(&started.session_id), Duration::from_secs(15)).unwrap(), "bounded WorkRound observation timed out");
+    state
+        .sessions
+        .cancel_turn(started.session_id.as_str())
+        .unwrap();
+    assert!(
+        state
+            .sessions
+            .wait_for_sessions_inactive(
+                std::slice::from_ref(&started.session_id),
+                Duration::from_secs(15)
+            )
+            .unwrap(),
+        "bounded WorkRound observation timed out"
+    );
 }
 
 fn prompts(root: &Path) -> usize {
@@ -547,7 +563,13 @@ fn interrupt_paused(app: &tauri::AppHandle, change: &ChangeRecord, worker: &Agen
         "等待已暂停worker中断结算",
         json!({"session":worker.id,"turns":turns(&app.state::<RegistryState>(),change)}),
     );
-    assert!(app.state::<RegistryState>().sessions.wait_for_sessions_inactive(std::slice::from_ref(&worker.id), Duration::from_secs(15)).unwrap(), "bounded WorkRound observation timed out");
+    assert!(
+        app.state::<RegistryState>()
+            .sessions
+            .wait_for_sessions_inactive(std::slice::from_ref(&worker.id), Duration::from_secs(15))
+            .unwrap(),
+        "bounded WorkRound observation timed out"
+    );
     settle(app);
     assert!(
         !control(&app.state::<RegistryState>(), change)

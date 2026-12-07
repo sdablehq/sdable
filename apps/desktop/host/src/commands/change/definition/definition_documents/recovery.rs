@@ -25,6 +25,24 @@ pub(crate) fn confirmed_files(
     {
         return Err("Confirmed Definition originals differ from their recorded fingerprint".into());
     }
+    if documents.uses_files() {
+        let mut files = BTreeMap::new();
+        for file in &documents.files {
+            let path = file.path.trim();
+            if !sdable_core::session::valid_document_file_path(path) {
+                return Err(ErrorInput::message(format!(
+                    "invalid confirmed Definition file path: {path}"
+                )));
+            }
+            if files
+                .insert(path.to_owned(), file.content.clone())
+                .is_some()
+            {
+                return Err("Confirmed Definition contains duplicate file paths".into());
+            }
+        }
+        return Ok(files);
+    }
     let mut files = BTreeMap::from([
         ("proposal.md".into(), documents.proposal.clone()),
         ("design.md".into(), documents.design.clone()),

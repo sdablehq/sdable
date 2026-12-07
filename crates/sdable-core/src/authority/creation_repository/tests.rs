@@ -515,6 +515,7 @@ fn cancelled_plan_creates_independent_drafts_and_replays_after_reopen_and_source
         .update_change(&project(), &source.id, &[], &[], |store| {
             let mut next = store.changes[&source.id].clone();
             let documents = DefinitionDocuments {
+                files: Vec::new(),
                 contexts: Vec::new(),
                 proposal: "Plan".into(),
                 design: "Design".into(),

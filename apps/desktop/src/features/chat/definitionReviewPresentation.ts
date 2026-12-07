@@ -6,6 +6,7 @@ export function definitionReviewContentIdentity(review: DefinitionReview) {
   return JSON.stringify([review.version, review.locale, review.title ?? null, review.destinationRef ?? null, review.description,
     review.documents.proposal, review.documents.specs.map(spec => [spec.capability, spec.content]),
     (review.documents.contexts ?? []).map(context => [context.context, context.content]),
+    (review.documents.files ?? []).map(file => [file.path, file.content]),
     review.documents.design, review.documents.tasks]);
 }
 

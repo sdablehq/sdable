@@ -1,13 +1,13 @@
 use super::*;
 
-fn input_schema(supports_contexts: bool) -> serde_json::Value {
+fn input_schema(workflow: DocumentsWorkflow) -> serde_json::Value {
     serde_json::json!({"type":"object", "additionalProperties":false, "required":["version","locale"],
     "anyOf":[{"required":["title"]},{"required":["description"]},{"required":["documents"]}],
     "properties": {
         "deferred":{"type":"boolean","description":"Present directly as a blocker while independent work continues."},
         "version":{"type":"integer","const":1}, "locale":{"type":"string","enum":["zh-CN","en-US"]},
         "title":{"type":"string","minLength":1}, "description":{"type":"string","minLength":1},
-        "documents":definition_documents_schema(supports_contexts)
+        "documents":definition_documents_schema(workflow)
     }})
 }
 
@@ -50,22 +50,28 @@ pub(crate) fn append_tool(
     app: &tauri::AppHandle,
     session: &sdable_core::session::AgentSession,
     turn: &sdable_core::session::TurnId,
-    supports_contexts: bool,
+    workflow: DocumentsWorkflow,
     tools: &mut Vec<agents::DynamicTool>,
 ) {
     let app = app.clone();
     let session = session.clone();
     let turn = turn.clone();
-    let documents = if supports_contexts {
-        "complete documents (proposal, design, specs and tasks, plus optional Context declarations for this Change's fixed Sdable workflow)"
-    } else {
-        "complete documents (proposal, design, specs and tasks; this Change's fixed workflow does not accept Context declarations)"
+    let documents = match workflow {
+        DocumentsWorkflow::Sdable => {
+            "complete documents (proposal, design, specs and tasks, plus optional Context declarations for this Change's fixed Sdable workflow)"
+        }
+        DocumentsWorkflow::External => {
+            "complete documents.files for this Change's fixed external workflow, each with its declared Change-relative path and full source text (proposal, design, tasks, Specs and Context declarations are not accepted in this shape)"
+        }
+        DocumentsWorkflow::Official => {
+            "complete documents (proposal, design, specs and tasks; this Change's fixed workflow does not accept Context declarations)"
+        }
     };
     tools.push(agents::DynamicTool {
         effects: agents::ToolEffects::new(false, Some(true), None, Some(false)),
         name: agents::SdableTool::ProposeDefinitionRevision.into(),
         description: format!("Propose a revision to this Draft, Running or Ready Change after calling sdable_get_openspec_definition_instructions. Supply at least one of title, description or {documents}; supplied title and description must be nonempty, and null is invalid. Omitted fields retain the current effective values. Read prepared Current Specs for documents; do not resend unchanged documents. The Change keeps its original workflow even when the Project default changed; validation uses that fixed identity, not the current Project selection. Title-only changes preserve Stage and delivery basis. Actual description or document changes keep Draft or Running, and return Ready to Running. Host binds the prepared basis; any material change after preparation requires preparing again. Submission registers a proposal, not Human confirmation; stop writing and await dedicated confirmation."),
-        input_schema: input_schema(supports_contexts),
+        input_schema: input_schema(workflow),
         action_execution_id: None,
         handler: agents::tool_handler(move |arguments| submit(&app, &session, &turn, arguments)),
     });

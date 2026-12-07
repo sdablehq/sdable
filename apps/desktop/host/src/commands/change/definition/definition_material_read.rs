@@ -542,6 +542,7 @@ mod tests {
             destination_ref: None,
             description: "目标".into(),
             documents: DefinitionDocuments {
+                files: Vec::new(),
                 contexts: Vec::new(),
                 proposal: "提案".into(),
                 specs: if with_specs {

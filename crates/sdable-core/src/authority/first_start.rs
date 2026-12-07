@@ -60,6 +60,7 @@ mod tests {
 
     fn documents() -> DefinitionDocuments {
         DefinitionDocuments {
+            files: Vec::new(),
             contexts: Vec::new(),
             proposal: "proposal".into(),
             design: "design".into(),

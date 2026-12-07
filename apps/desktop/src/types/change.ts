@@ -43,6 +43,7 @@ export interface DefinitionDocuments {
   specs: { capability: string; content: string }[];
   tasks: string;
   contexts?: { context: string; content: string }[];
+  files?: { path: string; content: string }[];
 }
 
 export interface DefinitionRevisionProposal {

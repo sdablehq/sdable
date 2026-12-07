@@ -277,6 +277,7 @@ fn committed_definition_receipt_repairs_action_without_recording_definition_agai
     definition.steps.last_mut().unwrap().status = ActionStepStatus::Active;
     actions.put(definition.clone()).unwrap();
     let documents = DefinitionDocuments {
+        files: Vec::new(),
         contexts: Vec::new(),
         proposal: "proposal".into(),
         specs: vec![],

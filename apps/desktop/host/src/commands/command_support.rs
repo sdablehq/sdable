@@ -233,7 +233,54 @@ pub(super) fn load_bound_running_runtime(
 pub(super) const REQUIREMENT_GRANULARITY: &str =
     include_str!("../../../resources/prompts/writing/open-spec/requirement-granularity.md");
 
-pub(super) fn definition_documents_schema(include_contexts: bool) -> serde_json::Value {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum DocumentsWorkflow {
+    Official,
+    Sdable,
+    External,
+}
+
+impl DocumentsWorkflow {
+    pub(super) fn from_schema(schema: &str) -> Self {
+        if schema == sdable_core::openspec::SDABLE_SCHEMA_NAME {
+            Self::Sdable
+        } else if sdable_core::openspec::is_external_schema(schema) {
+            Self::External
+        } else {
+            Self::Official
+        }
+    }
+
+    pub(super) fn supports_contexts(self) -> bool {
+        self == Self::Sdable
+    }
+}
+
+pub(super) fn definition_documents_schema(workflow: DocumentsWorkflow) -> serde_json::Value {
+    if workflow == DocumentsWorkflow::External {
+        return serde_json::json!({
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["files"],
+            "properties": {
+                "files": {
+                    "type": "array",
+                    "minItems": 1,
+                    "description": "Each declared artifact of this Project's external workflow, by its Change-relative path and complete source text. Read the current definition instructions for the workflow's declared paths, required items and writing guidance before submitting.",
+                    "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["path", "content"],
+                        "properties": {
+                            "path": { "type": "string", "minLength": 1, "description": "Change-relative POSIX path declared by the workflow, for example review.md or specs/capability/spec.md." },
+                            "content": { "type": "string", "minLength": 1 }
+                        }
+                    }
+                }
+            }
+        });
+    }
+    let include_contexts = workflow.supports_contexts();
     let mut properties = serde_json::json!({
         "proposal": { "type": "string", "minLength": 1 },
         "specs": {

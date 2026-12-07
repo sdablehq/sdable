@@ -21,7 +21,10 @@ pub use context::{
     read_change_model,
 };
 use schema::SchemaWhichOutput;
-pub use schema::{parse_project_schema, project_context_mode, project_default_schema};
+pub use schema::{
+    SchemaArtifact, parse_project_schema, project_context_mode, project_default_schema,
+    read_schema_artifacts,
+};
 
 pub const SDABLE_SCHEMA_NAME: &str = "sdable-schema-v1";
 pub const PURE_OPEN_SPEC_SCHEMA: &str = "spec-driven";
@@ -264,6 +267,27 @@ pub(super) fn resolve_schema_with_gateway(
             .filter(|issue| issue.level == "warning")
             .collect(),
     })
+}
+
+/// Read the schema a Change was created with. A Change keeps that fixed
+/// identity even after the Project selects another workflow.
+pub fn read_change_schema(
+    project_root: &Path,
+    change_name: &str,
+) -> Result<String, OpenSpecRuntimeError> {
+    let change_name = validate_change_name(change_name)?;
+    let change_root = project_root.join("openspec/changes").join(&change_name);
+    ensure_contained_project_directory(project_root, &change_root, &change_name)?;
+    let metadata = read_change_metadata(&change_root, &change_name)?;
+    metadata
+        .get(serde_yaml::Value::String("schema".into()))
+        .and_then(serde_yaml::Value::as_str)
+        .map(str::to_owned)
+        .ok_or_else(|| {
+            OpenSpecRuntimeError::Governance(format!(
+                "Change {change_name} has no native schema metadata"
+            ))
+        })
 }
 
 pub(super) fn bind_change_governance(
@@ -720,6 +744,10 @@ fn atomic_create(path: &Path, bytes: &[u8]) -> Result<(), OpenSpecRuntimeError> 
     Ok(())
 }
 
+pub fn is_external_schema(schema: &str) -> bool {
+    schema != PURE_OPEN_SPEC_SCHEMA && !schema.starts_with("sdable-")
+}
+
 pub fn require_available_workflow(schema: &str) -> Result<(), OpenSpecRuntimeError> {
     if schema.starts_with("sdable-") && schema != SDABLE_SCHEMA_NAME {
         return Err(OpenSpecRuntimeError::Governance(format!(
@@ -768,6 +796,20 @@ mod binding_tests {
             },
             warnings: Vec::new(),
         }
+    }
+
+    #[test]
+    fn a_change_reads_its_fixed_native_schema() {
+        let root = tempfile::tempdir().unwrap();
+        let change = root.path().join("openspec/changes/custom");
+        std::fs::create_dir_all(&change).unwrap();
+        std::fs::write(change.join(".openspec.yaml"), "schema: workflow-a\n").unwrap();
+        assert_eq!(
+            read_change_schema(root.path(), "custom").unwrap(),
+            "workflow-a"
+        );
+        std::fs::write(change.join(".openspec.yaml"), "goal: no schema\n").unwrap();
+        assert!(read_change_schema(root.path(), "custom").is_err());
     }
 
     #[test]

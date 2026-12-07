@@ -86,9 +86,14 @@ impl Fixture {
             agents::DynamicTool {
                 effects: agents::ToolEffects::new(false, Some(true), None, Some(false)),
                 name: agents::SdableTool::CreateDefinitionPlan.into(),
-                description: (crate::commands::project_definition::create_plan_description(true))
-                    .to_string(),
-                input_schema: crate::commands::project_plan_submission::input_schema(false, true),
+                description: (crate::commands::project_definition::create_plan_description(
+                    crate::commands::command_support::DocumentsWorkflow::Sdable,
+                ))
+                .to_string(),
+                input_schema: crate::commands::project_plan_submission::input_schema(
+                    false,
+                    crate::commands::command_support::DocumentsWorkflow::Sdable,
+                ),
                 action_execution_id: None,
                 handler: agents::tool_handler(move |arguments| {
                     let review: sdable_core::session::DefinitionReviewBundle =

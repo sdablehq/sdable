@@ -121,6 +121,32 @@ fn interaction_read_failure(
     }
 }
 
+fn revision_documents_workflow(
+    uses_files: bool,
+    fixed_schema: Option<&str>,
+    formal: bool,
+    has_saved_documents: bool,
+    current_schema: Option<&str>,
+) -> command_support::DocumentsWorkflow {
+    if let Some(schema) = fixed_schema {
+        return command_support::DocumentsWorkflow::from_schema(schema);
+    }
+    if uses_files {
+        return command_support::DocumentsWorkflow::External;
+    }
+    if formal {
+        return command_support::DocumentsWorkflow::Sdable;
+    }
+    // A saved internal Definition without a formal pin belongs to the official
+    // workflow even when its projection workspace is no longer available.
+    if has_saved_documents {
+        return command_support::DocumentsWorkflow::Official;
+    }
+    current_schema
+        .map(command_support::DocumentsWorkflow::from_schema)
+        .unwrap_or(command_support::DocumentsWorkflow::Official)
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(super) fn assemble(
     app: &tauri::AppHandle,
@@ -228,29 +254,92 @@ pub(super) fn assemble(
         });
     }
     if has(SdableTool::ProposeDefinitionRevision) {
-        let supports_contexts = match session.change_id() {
+        let workflow = match session.change_id() {
             Some(change) => {
+                let record =
+                    state
+                        .change
+                        .authority
+                        .read_owned(&session.project_id, |authority| {
+                            authority
+                                .change(&session.project_id, change)
+                                .map_err(ErrorInput::from)
+                        })?;
+                let uses_files = record
+                    .definition_documents
+                    .as_ref()
+                    .is_some_and(|documents| documents.uses_files());
+                let has_saved_documents = record.definition_documents.is_some();
+                let change_name = record.open_spec_change_name.clone();
                 let source = registered_project_source(state, &session.project_id)?;
-                state
-                    .git
-                    .execute_sync(|git| {
-                        super::context_governance::creation_pin(
-                            git,
-                            &source,
-                            &state.change,
-                            &session.project_id,
-                            Some(change),
-                        )
-                    })?
-                    .is_some()
+                // The fixed identity lives with the Change's definition
+                // projection workspace, not the Project's main checkout.
+                let projection_workspace = if has_saved_documents {
+                    state
+                        .git
+                        .execute_sync(|git| {
+                            verified_definition_projection_workspace(git, &source, &record)
+                        })
+                        .ok()
+                } else {
+                    None
+                };
+                let material_root = projection_workspace
+                    .as_ref()
+                    .map_or(source.as_path(), |workspace| workspace.path.as_path());
+                let change_root_exists = change_name
+                    .as_deref()
+                    .is_some_and(|name| material_root.join("openspec/changes").join(name).is_dir());
+                let fixed_schema = change_name.as_deref().and_then(|name| {
+                    sdable_core::openspec::read_change_schema(material_root, name).ok()
+                });
+                let formal = if fixed_schema.is_none() && !uses_files {
+                    state
+                        .git
+                        .execute_sync(|git| {
+                            super::context_governance::creation_pin(
+                                git,
+                                &source,
+                                &state.change,
+                                &session.project_id,
+                                Some(change),
+                            )
+                        })?
+                        .is_some()
+                } else {
+                    false
+                };
+                // Only a Draft with no saved Definition and no OpenSpec change
+                // yet is prepared under the Project's current selection.
+                let current_schema = if fixed_schema.is_none()
+                    && !uses_files
+                    && !formal
+                    && !has_saved_documents
+                    && !change_root_exists
+                {
+                    Some(
+                        sdable_core::openspec::governance_selection(&source)
+                            .map_err(ErrorInput::source)?
+                            .schema,
+                    )
+                } else {
+                    None
+                };
+                revision_documents_workflow(
+                    uses_files,
+                    fixed_schema.as_deref(),
+                    formal,
+                    has_saved_documents,
+                    current_schema.as_deref(),
+                )
             }
-            None => false,
+            None => command_support::DocumentsWorkflow::Official,
         };
         super::definition_revision::append_tool(
             app,
             session,
             turn_id,
-            supports_contexts,
+            workflow,
             &mut dynamic_tools,
         );
     }

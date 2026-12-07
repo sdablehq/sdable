@@ -23,6 +23,7 @@ fn fixture() -> (tempfile::TempDir, PathBuf, ChangeRecord, String) {
         .unwrap();
     change.open_spec_change_name = Some("recovered".into());
     let documents = DefinitionDocuments {
+        files: Vec::new(),
         contexts: Vec::new(),
         proposal: "confirmed proposal\n".into(),
         design: "confirmed design\n".into(),
@@ -73,15 +74,12 @@ fn git_rebuild_restores_exact_confirmed_originals_and_partial_projection_can_res
 fn context_declarations_are_restored_idempotently_and_conflicts_are_preserved() {
     let (temp, _source, mut change, _head) = fixture();
     let declaration = "name: Reviews\nowns: review cycles\nboundary: restored\n";
-    change
-        .definition_documents
-        .as_mut()
-        .unwrap()
-        .contexts
-        .push(sdable_core::authority::DefinitionContextDocument {
+    change.definition_documents.as_mut().unwrap().contexts.push(
+        sdable_core::authority::DefinitionContextDocument {
             context: "reviews".into(),
             content: declaration.into(),
-        });
+        },
+    );
     let workspace = temp.path().join("workspace");
     fs::create_dir(&workspace).unwrap();
     restore_contexts(&workspace, &change).unwrap();

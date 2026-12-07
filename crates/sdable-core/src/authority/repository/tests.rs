@@ -595,6 +595,7 @@ fn running_definition_description_confirmation_and_projection_survive_sqlite_rel
         source_documents_fingerprint: "source-plan".into(),
         description: Some("Proposed target".into()),
         documents: Some(DefinitionDocuments {
+            files: Vec::new(),
             contexts: Vec::new(),
             proposal: "proposal".into(),
             specs: vec![],
@@ -745,6 +746,7 @@ fn a_new_human_edit_rejects_old_proposals_but_does_not_gate_ready() {
                     source_documents_fingerprint: "source".into(),
                     description: Some(running.description.clone()),
                     documents: Some(DefinitionDocuments {
+                        files: Vec::new(),
                         contexts: Vec::new(),
                         proposal: "proposal".into(),
                         design: "design".into(),

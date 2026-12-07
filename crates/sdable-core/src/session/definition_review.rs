@@ -1,4 +1,6 @@
-use crate::authority::{DefinitionContextDocument, DefinitionDocuments, DefinitionSpecDocument};
+use crate::authority::{
+    DefinitionContextDocument, DefinitionDocuments, DefinitionFileDocument, DefinitionSpecDocument,
+};
 use crate::openspec::SchemaBinding;
 use serde::{Deserialize, Deserializer, Serialize};
 
@@ -34,13 +36,26 @@ struct StrictContextDocument {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct StrictFileDocument {
+    path: String,
+    content: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct StrictDocuments {
+    #[serde(default)]
     proposal: String,
+    #[serde(default)]
     specs: Vec<StrictSpecDocument>,
     #[serde(default)]
     contexts: Vec<StrictContextDocument>,
+    #[serde(default)]
     design: String,
+    #[serde(default)]
     tasks: String,
+    #[serde(default)]
+    files: Vec<StrictFileDocument>,
 }
 
 pub(crate) fn strict_documents<'de, D: Deserializer<'de>>(
@@ -65,6 +80,14 @@ pub(crate) fn strict_documents<'de, D: Deserializer<'de>>(
             .map(|context| DefinitionContextDocument {
                 context: context.context,
                 content: context.content,
+            })
+            .collect(),
+        files: documents
+            .files
+            .into_iter()
+            .map(|file| DefinitionFileDocument {
+                path: file.path,
+                content: file.content,
             })
             .collect(),
     })
@@ -123,6 +146,33 @@ pub(super) fn validate_definition_review_v1_shape(
 }
 
 fn validate_documents_shape(documents: &DefinitionDocuments) -> Result<(), String> {
+    if documents.uses_files() {
+        let has_internal = !documents.proposal.trim().is_empty()
+            || !documents.design.trim().is_empty()
+            || !documents.tasks.trim().is_empty()
+            || !documents.specs.is_empty()
+            || !documents.contexts.is_empty();
+        if has_internal {
+            return Err(
+                "Definition documents.files cannot be combined with proposal, design, tasks, Specs or Context declarations"
+                    .into(),
+            );
+        }
+        let mut paths = std::collections::BTreeSet::new();
+        for file in &documents.files {
+            let path = file.path.trim();
+            if !valid_document_file_path(path) {
+                return Err(format!("invalid Definition file path: {path}"));
+            }
+            if file.content.trim().is_empty() {
+                return Err(format!("Definition file content is required: {path}"));
+            }
+            if !paths.insert(path) {
+                return Err(format!("Definition file path is duplicated: {path}"));
+            }
+        }
+        return Ok(());
+    }
     if documents.proposal.trim().is_empty()
         || documents.design.trim().is_empty()
         || documents.tasks.trim().is_empty()
@@ -146,6 +196,15 @@ fn validate_documents_shape(documents: &DefinitionDocuments) -> Result<(), Strin
     Ok(())
 }
 
+pub fn valid_document_file_path(value: &str) -> bool {
+    !value.is_empty()
+        && !value.starts_with('/')
+        && !value.contains('\\')
+        && value
+            .split('/')
+            .all(|segment| !segment.is_empty() && segment != "." && segment != "..")
+}
+
 pub fn validate_definition_review(review: &DefinitionReviewBundle) -> Result<(), String> {
     validate_definition_review_v1_shape(review)?;
     validate_document_capabilities(&review.documents)?;
@@ -157,6 +216,19 @@ pub fn validate_documents_for_workflow(
     schema: &str,
     supports_contexts: bool,
 ) -> Result<(), String> {
+    if crate::openspec::is_external_schema(schema) {
+        if !documents.uses_files() {
+            return Err(format!(
+                "Workflow {schema} submits documents.files; supply each declared artifact path and its full text"
+            ));
+        }
+        return Ok(());
+    }
+    if documents.uses_files() {
+        return Err(format!(
+            "Workflow {schema} accepts proposal, design, tasks and Spec deltas; documents.files is only for external workflows"
+        ));
+    }
     if !supports_contexts && !documents.contexts.is_empty() {
         return Err(format!(
             "Workflow {schema} does not accept documents.contexts; submit proposal, design, tasks and Spec deltas only"

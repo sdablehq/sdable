@@ -123,6 +123,7 @@ impl Fixture {
 
 pub(crate) fn documents() -> DefinitionDocuments {
     DefinitionDocuments {
+        files: Vec::new(),
         contexts: Vec::new(),
         proposal: "confirmed proposal\n".into(),
         design: "confirmed design\n".into(),
@@ -413,10 +414,22 @@ fn legacy_approved_projection_without_metadata_preserves_original_files() {
     let proposal = proposal(None, None);
     fs::write(root.join("proposal.md"), "historical partial projection").unwrap();
     let error = super::super::super::definition_documents::project_fixed_documents(
-        &test_git(), &fixture.workspace.path, &fixture.change, &proposal,
-    ).unwrap_err();
-    assert!(error.as_error().to_string().contains("validated document metadata"));
-    assert_eq!(fs::read_to_string(root.join("proposal.md")).unwrap(), "historical partial projection");
+        &test_git(),
+        &fixture.workspace.path,
+        &fixture.change,
+        &proposal,
+    )
+    .unwrap_err();
+    assert!(
+        error
+            .as_error()
+            .to_string()
+            .contains("validated document metadata")
+    );
+    assert_eq!(
+        fs::read_to_string(root.join("proposal.md")).unwrap(),
+        "historical partial projection"
+    );
 }
 
 #[test]
@@ -473,7 +486,11 @@ fn revision_projection_replaces_an_existing_declaration_and_rejects_drift() {
     .unwrap();
     assert_eq!(fs::read_to_string(&path).unwrap(), confirmed);
 
-    fs::write(&path, "name: Reviews\nowns: external drift\nboundary: drift\n").unwrap();
+    fs::write(
+        &path,
+        "name: Reviews\nowns: external drift\nboundary: drift\n",
+    )
+    .unwrap();
     proposal.documents.as_mut().unwrap().contexts[0].content =
         "name: Reviews\nowns: later confirmed\nboundary: later\n".into();
     let error = super::super::super::definition_documents::project_fixed_documents(
@@ -753,4 +770,198 @@ fn first_projection_retries_after_real_metadata_or_proposal_write_without_runtim
         );
         check_recovery(workspace, &change, &reloaded).unwrap();
     }
+}
+
+#[test]
+fn external_files_are_written_by_path_and_retried_without_duplicating_effects() {
+    fn external(review: &str, notes: Option<&str>, keep_spec: bool) -> DefinitionDocuments {
+        let mut files = vec![sdable_core::authority::DefinitionFileDocument {
+            path: "review.md".into(),
+            content: review.into(),
+        }];
+        if let Some(notes) = notes {
+            files.push(sdable_core::authority::DefinitionFileDocument {
+                path: "notes.md".into(),
+                content: notes.into(),
+            });
+        }
+        if keep_spec {
+            files.push(sdable_core::authority::DefinitionFileDocument {
+                path: "specs/admission/spec.md".into(),
+                content: "## ADDED Requirements\n\n### Requirement: Custom file\n".into(),
+            });
+        }
+        DefinitionDocuments {
+            files,
+            contexts: Vec::new(),
+            proposal: String::new(),
+            design: String::new(),
+            tasks: String::new(),
+            specs: Vec::new(),
+        }
+    }
+    let metadata = "schema: project-workflow\ncreated: 2026-10-01\ngoal: External projection\n";
+    let fixture = Fixture::new();
+    let workspace = &fixture.workspace.path;
+    let root = workspace.join("openspec/changes/projection");
+    let first = external("review one\n", None, true);
+    super::super::super::definition_documents::write_definition_documents_with_metadata(
+        crate::control_plane::process::command_executor().as_ref(),
+        workspace,
+        fixture._temp.path(),
+        None,
+        &fixture.change,
+        &first,
+        Some(metadata),
+    )
+    .unwrap();
+    assert_eq!(
+        fs::read_to_string(root.join("review.md")).unwrap(),
+        "review one\n"
+    );
+    assert_eq!(
+        fs::read_to_string(root.join("specs/admission/spec.md")).unwrap(),
+        "## ADDED Requirements\n\n### Requirement: Custom file\n"
+    );
+    for removed in ["proposal.md", "design.md", "tasks.md", "specs/old/spec.md"] {
+        assert!(!root.join(removed).exists(), "{removed}");
+    }
+
+    let scene = fs::read(root.join("review.md")).unwrap();
+    super::super::super::definition_documents::write_definition_documents_with_metadata(
+        crate::control_plane::process::command_executor().as_ref(),
+        workspace,
+        fixture._temp.path(),
+        None,
+        &fixture.change,
+        &first,
+        Some(metadata),
+    )
+    .unwrap();
+    assert_eq!(fs::read(root.join("review.md")).unwrap(), scene);
+
+    let second = external("review two\n", Some("new notes\n"), false);
+    super::super::super::definition_documents::write_definition_documents_with_metadata(
+        crate::control_plane::process::command_executor().as_ref(),
+        workspace,
+        fixture._temp.path(),
+        None,
+        &fixture.change,
+        &second,
+        Some(metadata),
+    )
+    .unwrap();
+    assert_eq!(
+        fs::read_to_string(root.join("review.md")).unwrap(),
+        "review two\n"
+    );
+    assert_eq!(
+        fs::read_to_string(root.join("notes.md")).unwrap(),
+        "new notes\n"
+    );
+    assert!(!root.join("specs/admission/spec.md").exists());
+}
+
+#[test]
+fn external_file_deletion_retries_after_interruption_without_recreating_the_file() {
+    fn external(review: &str, note: Option<&str>) -> DefinitionDocuments {
+        let mut files = vec![sdable_core::authority::DefinitionFileDocument {
+            path: "review.md".into(),
+            content: review.into(),
+        }];
+        if let Some(note) = note {
+            files.push(sdable_core::authority::DefinitionFileDocument {
+                path: "notes/a.md".into(),
+                content: note.into(),
+            });
+        }
+        DefinitionDocuments {
+            files,
+            contexts: Vec::new(),
+            proposal: String::new(),
+            design: String::new(),
+            tasks: String::new(),
+            specs: Vec::new(),
+        }
+    }
+    let metadata = "schema: project-workflow\ncreated: 2026-10-01\ngoal: External projection\n";
+    let fixture = Fixture::new();
+    let workspace = &fixture.workspace.path;
+    let root = workspace.join("openspec/changes/projection");
+    let mut change = fixture.change.clone();
+    let first = external("review one\n", Some("note one\n"));
+    change.definition_documents = Some(first.clone());
+    super::super::super::definition_documents::write_definition_documents_with_metadata(
+        crate::control_plane::process::command_executor().as_ref(),
+        workspace,
+        fixture._temp.path(),
+        None,
+        &change,
+        &first,
+        Some(metadata),
+    )
+    .unwrap();
+    assert!(root.join("notes/a.md").is_file());
+    let original = source_document_files(workspace, &change).unwrap();
+    let second = external("review two\n", None);
+    let proposal: sdable_core::authority::definition_revision::DefinitionRevisionProposal =
+        serde_json::from_value(serde_json::json!({
+            "sourceDocumentsFingerprint": "observed-before-approval",
+            "sourceDocumentFiles": original,
+            "projectionMetadata": metadata,
+            "description": "Confirmed projection",
+            "documents": second,
+            "specImpacts": [],
+            "requirements": [],
+        }))
+        .unwrap();
+
+    // Simulate an interruption after the obsolete file was removed.
+    fs::remove_file(root.join("notes/a.md")).unwrap();
+    super::super::super::definition_documents::project_fixed_documents(
+        &test_git(),
+        workspace,
+        &change,
+        &proposal,
+    )
+    .unwrap();
+    assert!(!root.join("notes/a.md").exists());
+    assert_eq!(
+        fs::read_to_string(root.join("review.md")).unwrap(),
+        "review two\n"
+    );
+
+    super::super::super::definition_documents::project_fixed_documents(
+        &test_git(),
+        workspace,
+        &change,
+        &proposal,
+    )
+    .unwrap();
+    assert!(!root.join("notes/a.md").exists());
+    assert_eq!(
+        fs::read_to_string(root.join("review.md")).unwrap(),
+        "review two\n"
+    );
+}
+
+#[test]
+fn the_projection_workspace_owns_the_change_fixed_schema() {
+    let fixture = Fixture::new();
+    let workspace =
+        crate::commands::workspace_resolution::verified_definition_projection_workspace(
+            &test_git(),
+            &fixture.source,
+            &fixture.change,
+        )
+        .unwrap();
+    fs::remove_dir_all(fixture.source.join("openspec/changes/projection")).unwrap();
+    assert!(
+        sdable_core::openspec::read_change_schema(&fixture.source, "projection").is_err(),
+        "the Project main checkout no longer owns the Change"
+    );
+    assert_eq!(
+        sdable_core::openspec::read_change_schema(&workspace.path, "projection").unwrap(),
+        "spec-driven"
+    );
 }

@@ -43,7 +43,10 @@ impl AgentContextAssembly {
         let mut result = Self {
             initial: Value::Null,
             materials: BTreeMap::new(),
-            workspace_material_change: facts.workspace_material_change.as_deref().map(rework::workspace_material_change),
+            workspace_material_change: facts
+                .workspace_material_change
+                .as_deref()
+                .map(rework::workspace_material_change),
             guides: facts
                 .accepted_guide
                 .iter()
@@ -126,29 +129,42 @@ impl AgentContextAssembly {
             .as_ref()
             .and_then(|change| change.definition_documents.as_ref())
         {
-            for (key, content) in [
-                ("proposal", &documents.proposal),
-                ("design", &documents.design),
-                ("tasks", &documents.tasks),
-            ] {
-                result.add(
-                    MaterialSource {
-                        kind: "recordedDefinition".into(),
-                        key: key.into(),
-                        path: String::new(),
-                    },
-                    content.clone(),
-                );
-            }
-            for spec in &documents.specs {
-                result.add(
-                    MaterialSource {
-                        kind: "recordedDefinition".into(),
-                        key: format!("specs/{}", spec.capability),
-                        path: String::new(),
-                    },
-                    spec.content.clone(),
-                );
+            if documents.uses_files() {
+                for file in &documents.files {
+                    result.add(
+                        MaterialSource {
+                            kind: "recordedDefinition".into(),
+                            key: file.path.trim().to_owned(),
+                            path: String::new(),
+                        },
+                        file.content.clone(),
+                    );
+                }
+            } else {
+                for (key, content) in [
+                    ("proposal", &documents.proposal),
+                    ("design", &documents.design),
+                    ("tasks", &documents.tasks),
+                ] {
+                    result.add(
+                        MaterialSource {
+                            kind: "recordedDefinition".into(),
+                            key: key.into(),
+                            path: String::new(),
+                        },
+                        content.clone(),
+                    );
+                }
+                for spec in &documents.specs {
+                    result.add(
+                        MaterialSource {
+                            kind: "recordedDefinition".into(),
+                            key: format!("specs/{}", spec.capability),
+                            path: String::new(),
+                        },
+                        spec.content.clone(),
+                    );
+                }
             }
         }
         if let Some(pending) = facts
@@ -258,7 +274,9 @@ impl AgentContextAssembly {
                 None => false,
             };
         let mut input = Self::project(facts, json!({"available": available}), false)?;
-        if let Some(crate::session_context::GuideDiscovery::Directory(items)) = &facts.guide_discovery {
+        if let Some(crate::session_context::GuideDiscovery::Directory(items)) =
+            &facts.guide_discovery
+        {
             input["guides"] = json!({"items": items});
         }
         Ok(input)

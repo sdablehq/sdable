@@ -218,7 +218,8 @@ fn project_with_steps(
                     preserved_metadata =
                         super::super::definition_materialization::metadata_with_skip_specs(
                             &existing,
-                            documents.specs.is_empty(),
+                            documents.specs.is_empty()
+                                && documents.file_spec_documents().is_empty(),
                         );
                     contents.insert(".openspec.yaml".into(), &preserved_metadata);
                     files.insert(".openspec.yaml".into(), digest.clone());
@@ -246,12 +247,13 @@ fn project_with_steps(
         false,
         contents.keys().chain(original.keys()),
     )?;
-    target::check_recovery_files(original, &expected, &observed)?;
+    let external = documents.uses_files();
+    target::check_recovery_files(original, &expected, &observed, external)?;
     for (relative, digest) in original
         .iter()
         .filter(|(path, _)| !expected.contains_key(*path))
     {
-        if !target::is_spec_path(Path::new(relative)) {
+        if !target::removable_projection_path(relative, external) {
             return Err("Approved Definition contains an unsupported removal target".into());
         }
         steps.run(relative, || {

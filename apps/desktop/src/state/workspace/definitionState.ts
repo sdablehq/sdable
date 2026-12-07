@@ -1,7 +1,7 @@
 import type { DefinitionDocumentSection } from "../../features/definition/DefinitionDocumentContent";
 import type { WorkspaceStore } from "./workspaceStore";
 
-export type DefinitionReadingSection = "overview" | "description" | "contexts" | DefinitionDocumentSection;
+export type DefinitionReadingSection = "overview" | "description" | "contexts" | DefinitionDocumentSection | `file:${string}`;
 export type DefinitionDraft = { content: string; customizing: boolean; revision: number };
 export type DefinitionState = {
   selectedPlans: Record<string, string>;

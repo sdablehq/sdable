@@ -11,8 +11,7 @@ use std::{fs, io};
 
 pub type Revision = u64;
 
-pub(crate) const SAVED_CHANGE_CONTENT_SQL: &str =
-    "trim(description, char(9,10,11,12,13,32,133,160,5760,8192,8193,8194,8195,8196,8197,8198,8199,8200,8201,8202,8232,8233,8239,8287,12288)) <> ''";
+pub(crate) const SAVED_CHANGE_CONTENT_SQL: &str = "trim(description, char(9,10,11,12,13,32,133,160,5760,8192,8193,8194,8195,8196,8197,8198,8199,8200,8201,8202,8232,8233,8239,8287,12288)) <> ''";
 
 pub fn change_has_saved_content(description: &str) -> bool {
     !description.trim().is_empty()
@@ -122,13 +121,69 @@ pub struct DefinitionContextDocument {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct DefinitionFileDocument {
+    pub path: String,
+    pub content: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct DefinitionDocuments {
+    #[serde(default)]
     pub proposal: String,
+    #[serde(default)]
     pub specs: Vec<DefinitionSpecDocument>,
+    #[serde(default)]
     pub design: String,
+    #[serde(default)]
     pub tasks: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub contexts: Vec<DefinitionContextDocument>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub files: Vec<DefinitionFileDocument>,
+}
+
+impl DefinitionDocuments {
+    pub fn uses_files(&self) -> bool {
+        !self.files.is_empty()
+    }
+
+    /// The capability a file path carries when it is a native Spec delta at
+    /// `specs/<capability>/spec.md`. A path with the Spec delta shape but an
+    /// invalid capability returns `None`; callers must not treat it as an
+    /// ordinary file, because that would silently drop the declared delta.
+    pub fn spec_delta_capability(path: &str) -> Option<&str> {
+        let capability = path
+            .trim()
+            .strip_prefix("specs/")?
+            .strip_suffix("/spec.md")?;
+        (!capability.is_empty()
+            && crate::action::definition_plan::valid_capability_path(capability))
+        .then_some(capability)
+    }
+
+    /// Whether a path has the native Spec delta shape, regardless of whether
+    /// its capability is valid.
+    pub fn has_spec_delta_shape(path: &str) -> bool {
+        path.trim()
+            .strip_prefix("specs/")
+            .is_some_and(|path| path.ends_with("/spec.md"))
+    }
+
+    /// Spec deltas carried by external workflow files, located at their native
+    /// `specs/<capability>/spec.md` path.
+    pub fn file_spec_documents(&self) -> Vec<DefinitionSpecDocument> {
+        self.files
+            .iter()
+            .filter_map(|file| {
+                let capability = Self::spec_delta_capability(&file.path)?;
+                Some(DefinitionSpecDocument {
+                    capability: capability.to_owned(),
+                    content: file.content.clone(),
+                })
+            })
+            .collect()
+    }
 }
 
 pub fn definition_documents_fingerprint(documents: &DefinitionDocuments) -> String {
@@ -634,7 +689,9 @@ impl std::fmt::Display for AuthorityError {
                 id.as_str()
             ),
             Self::CleanupConflict {
-                request, diagnostic, ..
+                request,
+                diagnostic,
+                ..
             } => write!(
                 f,
                 "cleanup conflict for {}/{} ({}): {diagnostic}",
@@ -702,16 +759,17 @@ mod creation;
 mod creation_repository;
 pub mod decisions;
 mod repository;
-pub(crate) use repository::human_decisions::WAITING_SQL as HUMAN_DECISION_WAIT_SQL;
-pub use repository::{HumanDecisionItem, HumanDecisionPending, HumanDecisionProjection, HumanDecisionWait};
 pub use creation::CreateChangeInput;
+pub(crate) use repository::human_decisions::WAITING_SQL as HUMAN_DECISION_WAIT_SQL;
 pub use repository::{
-    CommittedTurnReceipt, ActionRecoveryFailure, AuthorityTransaction, ChangeCard, ChangeCardBatch, ChangeCardRecord,
+    ActionRecoveryFailure, AuthorityTransaction, ChangeCard, ChangeCardBatch, ChangeCardRecord,
     ChangeCountProjection, ChangeLifecycleObservation, ChangeListProjection, ChangeListQuery,
-    ChangeListRecord, ChangeQueryPage, ChangeSummaryBatch, ChatReadyBasis,
-    DefinitionRevisionReview, DraftStartBasis, RailChangePage,
-    RecordedProofs, ReviewFacts, ReworkReviewBasis, RoundSubmissionDisplay, WorkRoundHistory,
-    WorkRoundHistoryItem,
+    ChangeListRecord, ChangeQueryPage, ChangeSummaryBatch, ChatReadyBasis, CommittedTurnReceipt,
+    DefinitionRevisionReview, DraftStartBasis, RailChangePage, RecordedProofs, ReviewFacts,
+    ReworkReviewBasis, RoundSubmissionDisplay, WorkRoundHistory, WorkRoundHistoryItem,
+};
+pub use repository::{
+    HumanDecisionItem, HumanDecisionPending, HumanDecisionProjection, HumanDecisionWait,
 };
 mod definition;
 pub mod definition_revision;

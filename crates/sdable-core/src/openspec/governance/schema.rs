@@ -3,7 +3,7 @@ use super::{GovernanceAssetIdentity, GovernanceModelIdentity, SDABLE_SCHEMA_NAME
 use crate::openspec::context::{
     CONTEXT_GOVERNANCE_MODEL_NAME, CONTEXT_GOVERNANCE_MODEL_VERSION, ContextGovernanceMode,
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, HashSet},
@@ -27,6 +27,43 @@ pub(super) struct SchemaWhichOutput {
 struct SchemaDocumentIdentity {
     name: String,
     version: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SchemaArtifact {
+    pub id: String,
+    pub generates: String,
+    #[serde(default)]
+    pub requires: Vec<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct SchemaArtifactsDocument {
+    #[serde(default)]
+    artifacts: Vec<SchemaArtifact>,
+}
+
+pub fn read_schema_artifacts(
+    schema_path: &Path,
+) -> Result<Vec<SchemaArtifact>, OpenSpecRuntimeError> {
+    let bytes = read_contained_schema_file(schema_path, "schema.yaml")?;
+    let document: SchemaArtifactsDocument = serde_yaml::from_slice(&bytes).map_err(|error| {
+        OpenSpecRuntimeError::Governance(format!(
+            "OpenSpec schema artifacts are invalid at {}: {error}",
+            schema_path.display()
+        ))
+        .with_cause(crate::error::ErrorInput::source(error))
+    })?;
+    for artifact in &document.artifacts {
+        if artifact.id.trim().is_empty() || artifact.generates.trim().is_empty() {
+            return Err(OpenSpecRuntimeError::Governance(format!(
+                "OpenSpec schema {} declares an artifact without an id or output path",
+                schema_path.display()
+            )));
+        }
+    }
+    Ok(document.artifacts)
 }
 
 #[derive(Debug, Deserialize)]

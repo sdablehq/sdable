@@ -6,6 +6,7 @@ import type { Change, DefinitionDocuments, DefinitionRevisionProposal } from "..
 import type { AgentInteractionRequest, DefinitionRevisionProposal as ReadProposal } from "../../types/agentInteraction";
 import { locales } from "../../i18n/locales";
 import { DefinitionRevisionContent } from "./DefinitionRevisionContent";
+import { compareMarkdown } from "./definitionRevisionDiff";
 import { InteractionDescription, InteractionHistory } from "../chat/InteractionContent";
 import { DefinitionRevisionPanel } from "../projects/DefinitionRevisionPanel";
 import { HistoryEventContent } from "../projects/history/HistoryEventContent";
@@ -187,4 +188,46 @@ test("definition current mode shows only authoritative content and the Running e
   assert.match(html, /编辑描述/);
   assert.doesNotMatch(html, /definitionProposal|确认采纳/);
 });
+});
+
+describe("external workflow file reading", () => {
+  const previousDocuments: DefinitionDocuments = {
+    proposal: "", design: "", tasks: "", specs: [],
+    files: [
+      { path: "review.md", content: "## Review\nOld review content" },
+      { path: "notes.md", content: "## Notes\nRemoved notes" },
+    ],
+  };
+  const documents: DefinitionDocuments = {
+    proposal: "", design: "", tasks: "", specs: [],
+    files: [
+      { path: "review.md", content: "## Review\nNew review content" },
+      { path: "specs/admission/spec.md", content: "## ADDED Requirements\n\n### Requirement: File set" },
+    ],
+  };
+  const proposal: DefinitionRevisionProposal = {
+    documents,
+    review: {
+      previousDocuments,
+      impact: { titleChanged: false, descriptionChanged: false, documentsChanged: true, definitionChanged: true },
+    },
+  };
+  const renderExternal = () => renderToStaticMarkup(createElement(DefinitionRevisionContent, { proposal, locale: "zh-CN" }));
+
+  test("the reader lists submitted files by relative path instead of the built-in document tabs", () => {
+    const html = renderExternal();
+    for (const path of ["review.md", "notes.md", "specs/admission/spec.md"]) assert.ok(html.includes(path), path);
+    for (const label of [">Proposal<", ">Specs<", ">Design<", ">Tasks<", "提案说明与影响"]) {
+      assert.ok(!html.includes(label), label);
+    }
+    assert.match(html, /方案文件/);
+  });
+
+  test("a file comparison is addressed by the same relative path and shows removed content", () => {
+    const removed = proposal.review!.previousDocuments!.files![1]!;
+    const comparison = compareMarkdown(removed.content, undefined);
+    assert.equal(comparison.status, "removed");
+    assert.equal(comparison.before, removed.content);
+    assert.equal(comparison.proposed, undefined);
+  });
 });

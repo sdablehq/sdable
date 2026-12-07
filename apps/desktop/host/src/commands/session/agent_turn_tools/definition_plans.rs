@@ -15,7 +15,7 @@ pub(super) fn append(
         name.as_str() == SdableTool::CreateDefinitionPlan.as_str()
             || name.as_str() == SdableTool::EditDefinitionPlan.as_str()
     });
-    let (sdable, published_schema) = if publishes_plan_tools {
+    let (workflow, published_schema) = if publishes_plan_tools {
         let source = super::super::registered_project_source(
             &app.state::<RegistryState>(),
             &session.project_id,
@@ -23,11 +23,14 @@ pub(super) fn append(
         let selection =
             sdable_core::openspec::governance_selection(&source).map_err(ErrorInput::source)?;
         (
-            selection.schema == sdable_core::openspec::SDABLE_SCHEMA_NAME,
+            super::super::command_support::DocumentsWorkflow::from_schema(&selection.schema),
             selection.schema,
         )
     } else {
-        (false, String::new())
+        (
+            super::super::command_support::DocumentsWorkflow::Official,
+            String::new(),
+        )
     };
     for (tool, target_required) in [
         (SdableTool::CreateDefinitionPlan, false),
@@ -44,14 +47,14 @@ pub(super) fn append(
             name: tool.into(),
             effects: agents::ToolEffects::new(false, Some(target_required), None, Some(false)),
             description: if target_required {
-                super::super::project_definition::edit_plan_description(sdable)
+                super::super::project_definition::edit_plan_description(workflow)
             } else {
-                super::super::project_definition::create_plan_description(sdable)
+                super::super::project_definition::create_plan_description(workflow)
             }
             .into(),
             input_schema: super::super::project_plan_submission::input_schema(
                 target_required,
-                sdable,
+                workflow,
             ),
             action_execution_id: None,
             handler: agents::tool_handler(move |arguments| {

@@ -102,6 +102,57 @@ pub(crate) struct ObservedTargets {
     pub files: BTreeMap<String, String>,
 }
 
+pub(crate) fn external_documents(change: &ChangeRecord) -> bool {
+    change
+        .definition_documents
+        .as_ref()
+        .is_some_and(|documents| documents.uses_files())
+}
+
+pub(crate) fn document_files(root: &Path) -> Result<BTreeMap<String, String>, ErrorInput> {
+    fn visit(
+        root: &Path,
+        directory: &Path,
+        files: &mut BTreeMap<String, String>,
+    ) -> Result<(), ErrorInput> {
+        for entry in std::fs::read_dir(directory)? {
+            let entry = entry?;
+            if entry.file_name().to_string_lossy().starts_with('.') {
+                continue;
+            }
+            let path = entry.path();
+            let kind = entry.file_type()?;
+            if kind.is_symlink() {
+                return Err(ErrorInput::message(format!(
+                    "Definition target must not be a symlink: {}",
+                    path.display()
+                )));
+            }
+            if kind.is_dir() {
+                visit(root, &path, files)?;
+            } else if kind.is_file() {
+                let relative = path.strip_prefix(root).map_err(ErrorInput::source)?;
+                let key = relative
+                    .to_str()
+                    .ok_or("Definition file path is not UTF-8")?;
+                if key == "README.md" {
+                    continue;
+                }
+                files.insert(
+                    key.replace(std::path::MAIN_SEPARATOR, "/"),
+                    digest(std::fs::read(&path)?),
+                );
+            }
+        }
+        Ok(())
+    }
+    let mut files = BTreeMap::new();
+    if directory_exists_at(root)? {
+        visit(root, root, &mut files)?;
+    }
+    Ok(files)
+}
+
 pub(crate) fn observe_targets(
     workspace: &Path,
     change: &ChangeRecord,
@@ -128,7 +179,11 @@ pub(crate) fn observe_targets(
     ] {
         collect_file(&root.join(file), &root, &mut files)?;
     }
-    files.extend(spec_files(&root)?);
+    if external_documents(change) {
+        files.extend(document_files(&root)?);
+    } else {
+        files.extend(spec_files(&root)?);
+    }
     Ok(ObservedTargets {
         directory_exists,
         files,
@@ -343,8 +398,25 @@ pub(crate) fn document_contents<'a>(
     documents: &'a sdable_core::authority::DefinitionDocuments,
     metadata: &'a str,
 ) -> Result<BTreeMap<String, &'a str>, ErrorInput> {
-    let mut files = BTreeMap::from([
-        (".openspec.yaml".into(), metadata),
+    let mut files = BTreeMap::from([(".openspec.yaml".to_owned(), metadata)]);
+    if documents.uses_files() {
+        for file in &documents.files {
+            let path = file.path.trim();
+            if !sdable_core::session::valid_document_file_path(path) {
+                return Err(ErrorInput::message(format!(
+                    "invalid Definition file path: {path}"
+                )));
+            }
+            if files
+                .insert(path.to_owned(), file.content.as_str())
+                .is_some()
+            {
+                return Err("Duplicate approved Definition document target".into());
+            }
+        }
+        return Ok(files);
+    }
+    files.extend([
         ("proposal.md".into(), documents.proposal.as_str()),
         ("design.md".into(), documents.design.as_str()),
         ("tasks.md".into(), documents.tasks.as_str()),
@@ -381,13 +453,14 @@ pub(crate) fn check_recovery(
         .ok_or("Approved projection documents are missing")?;
     let expected = expected_document_files(documents, metadata)?;
     let current = source_document_files(workspace, change)?;
-    check_recovery_files(original, &expected, &current)
+    check_recovery_files(original, &expected, &current, documents.uses_files())
 }
 
 pub(crate) fn check_recovery_files(
     original: &BTreeMap<String, String>,
     expected: &BTreeMap<String, String>,
     current: &BTreeMap<String, String>,
+    external: bool,
 ) -> Result<(), ErrorInput> {
     for (path, digest) in current {
         if original.get(path) != Some(digest) && expected.get(path) != Some(digest) {
@@ -397,13 +470,30 @@ pub(crate) fn check_recovery_files(
         }
     }
     for path in original.keys() {
-        if !current.contains_key(path) && !is_spec_path(Path::new(path)) {
-            return Err(ErrorInput::message(format!(
-                "Definition projection target was removed outside the approved projection: {path}"
-            )));
+        if current.contains_key(path) || is_spec_path(Path::new(path)) {
+            continue;
         }
+        // An external workflow may approve the removal of an ordinary file.
+        if external && !expected.contains_key(path) && removable_projection_path(path, external) {
+            continue;
+        }
+        return Err(ErrorInput::message(format!(
+            "Definition projection target was removed outside the approved projection: {path}"
+        )));
     }
     Ok(())
+}
+
+/// Whether an approved projection may delete this path. Spec deltas are
+/// replaceable for every workflow; ordinary files only for external
+/// workflows, and never the archive-managed paths.
+pub(crate) fn removable_projection_path(path: &str, external: bool) -> bool {
+    is_spec_path(Path::new(path))
+        || (external
+            && sdable_core::session::valid_document_file_path(path)
+            && path != "README.md"
+            && path != sdable_core::openspec::CHANGE_GOVERNANCE_FILE
+            && path != ".openspec.yaml")
 }
 
 #[cfg(test)]

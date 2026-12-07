@@ -138,3 +138,46 @@ test("an unchanged Context declaration is not marked as modified", async () => {
   expect(document.body.textContent).not.toContain("本次新增");
 });
 
+
+test("an external workflow reads its submitted files by relative path", async () => {
+  const external: DefinitionReviewData = {
+    version: 1, locale: "zh-CN", description: "目标",
+    documents: {
+      proposal: "", design: "", tasks: "", specs: [],
+      files: [
+        { path: "review.md", content: "## Review\nReview text" },
+        { path: "specs/admission/spec.md", content: "## ADDED Requirements\n\n### Requirement: Custom file" },
+      ],
+    },
+  };
+  await render(<DefinitionReview review={external} locale="zh-CN" />);
+  expect([...document.querySelectorAll('[role="tab"]')].map(node => node.textContent))
+    .toEqual(["总览", "描述", "review.md", "specs/admission/spec.md"]);
+  expect(document.body.textContent).toContain("Review text");
+  expect(document.body.textContent).toContain("Custom file");
+  expect(document.querySelector('[role="tab"]')?.textContent).toBe("总览");
+  expect(document.querySelector('[role="tab"]')?.getAttribute("aria-selected")).toBe("true");
+});
+
+test("external workflow file tabs support keyboard navigation", async () => {
+  const external: DefinitionReviewData = {
+    version: 1, locale: "zh-CN", description: "目标",
+    documents: {
+      proposal: "", design: "", tasks: "", specs: [],
+      files: [
+        { path: "review.md", content: "## Review\nReview text" },
+        { path: "specs/admission/spec.md", content: "## ADDED Requirements\n\n### Requirement: Custom file" },
+      ],
+    },
+  };
+  await render(<DefinitionReview review={external} locale="zh-CN" />);
+  const overview = [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
+    .find(node => node.textContent === "总览")!;
+  overview.focus();
+  await userEvent.keyboard("{ArrowRight}");
+  expect([...document.querySelectorAll('[role="tab"]')]
+    .find(node => node.textContent === "描述")?.getAttribute("aria-selected")).toBe("true");
+  await userEvent.keyboard("{ArrowRight}");
+  expect([...document.querySelectorAll('[role="tab"]')]
+    .find(node => node.textContent === "review.md")?.getAttribute("aria-selected")).toBe("true");
+});

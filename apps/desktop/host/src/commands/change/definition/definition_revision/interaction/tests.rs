@@ -57,6 +57,7 @@ fn fixture() -> (
         projection_metadata: Some("schema: spec-driven\n".into()),
         description: Some("Proposed description".into()),
         documents: Some(DefinitionDocuments {
+            files: Vec::new(),
             contexts: Vec::new(),
             proposal: "Proposal".into(),
             design: "Design".into(),

@@ -7,6 +7,7 @@ fn project() -> ProjectId {
 
 fn definition_documents() -> DefinitionDocuments {
     DefinitionDocuments {
+        files: Vec::new(),
         contexts: Vec::new(),
         proposal: "# Proposal".into(),
         specs: Vec::new(),
@@ -17,12 +18,12 @@ fn definition_documents() -> DefinitionDocuments {
 
 #[path = "authority_tests/context_changes.rs"]
 mod context_changes;
-#[path = "authority_tests/material_revision.rs"]
-mod material_revision;
 #[path = "authority_tests/definition_lifecycle.rs"]
 mod definition_lifecycle;
 #[path = "authority_tests/execution_lifecycle.rs"]
 mod execution_lifecycle;
+#[path = "authority_tests/material_revision.rs"]
+mod material_revision;
 #[path = "authority_tests/persistence.rs"]
 mod persistence;
 
