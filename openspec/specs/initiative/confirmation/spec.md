@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change 3-aeb2f5c517ca. Update Purpose after archive.
+规定整组确认如何按用户选定的方案版本创建成员 Draft、关联既有 Change 并保存来源映射，以便重放确认命令时回读同一专项及其成员。
 
 ## Requirements
 

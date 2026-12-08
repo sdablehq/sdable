@@ -265,6 +265,9 @@ impl InitiativePlanRepository {
                 .iter()
                 .cloned()
                 .collect::<std::collections::BTreeSet<_>>();
+            let new_members = creation
+                .as_ref()
+                .map_or(&[][..], |drafts| drafts.member_keys);
             let mut resolved_input = input.resolved.to_vec();
             if let Some(creation) = creation {
                 resolved_input.extend(create_member_drafts(
@@ -281,6 +284,8 @@ impl InitiativePlanRepository {
                 &self.project,
                 &version.members,
                 &resolved_input,
+                &target,
+                new_members,
                 &skip,
             )?;
             let members = graph::accepted_members(&version.members, &resolved, &skip)?;

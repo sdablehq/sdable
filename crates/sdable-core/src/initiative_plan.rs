@@ -30,7 +30,7 @@ pub use admission::{
     InitiativeMemberAdmission, InitiativeMemberBasis, InitiativeMemberRegistration,
     admit_plan_member, member_bases, member_basis,
 };
-pub use ancestors::InitiativePlanAncestors;
+pub use ancestors::{InitiativePlanAncestors, resolve_ancestors};
 pub use baseline::{
     BaselineGraph, BaselineSnapshot, BaselineSpec, InitiativeBaselineConflict,
     InitiativeBaselineContext, InitiativeBaselineMember, InitiativeBaselineSpec,

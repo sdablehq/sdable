@@ -12,6 +12,9 @@ use std::path::Path;
 #[path = "initiative_plan/checks.rs"]
 mod checks;
 
+#[path = "initiative_plan/delivery.rs"]
+mod delivery;
+
 #[path = "initiative_plan/canvas.rs"]
 pub(crate) mod canvas;
 
@@ -494,16 +497,29 @@ fn confirm(
     let database = super::definition_instructions::project_database_path(state, project)?;
     let repository =
         InitiativePlanRepository::open(&database, project).map_err(ErrorInput::source)?;
+    let plans = DefinitionPlanRepository::open(&database, project).map_err(ErrorInput::source)?;
     if let Some(stored) = repository
         .confirmation_receipt(command_id, initiative_plan_id, version_id, fingerprint)
         .map_err(ErrorInput::source)?
     {
+        let delivery = delivery::deliver_members(
+            state,
+            project,
+            &plans,
+            &repository,
+            command_id,
+            initiative_plan_id,
+            version_id,
+            &stored,
+        );
+        publish_review(state, project, initiative_plan_id);
+        delivery?;
         return serde_json::to_value(stored).map_err(ErrorInput::from);
     }
     let (target, version) = repository
         .current_confirmation_candidate(initiative_plan_id, version_id, fingerprint)
         .map_err(ErrorInput::source)?;
-    let plans = DefinitionPlanRepository::open(&database, project).map_err(ErrorInput::source)?;
+
     let (pending, skipped, resolved) = resolve_confirmation_members(
         &repository,
         &plans,
@@ -567,6 +583,16 @@ fn confirm(
             },
         ),
     )?;
+    let delivery = delivery::deliver_members(
+        state,
+        project,
+        &plans,
+        &repository,
+        command_id,
+        initiative_plan_id,
+        version_id,
+        &initiative,
+    );
     let changed = previous_members
         .iter()
         .chain(&initiative.members)
@@ -575,6 +601,7 @@ fn confirm(
     emit_change_projection_invalidation(state, project);
     state.publish_change_summaries(project, &changed);
     publish_review(state, project, initiative_plan_id);
+    delivery?;
     serde_json::to_value(initiative).map_err(ErrorInput::from)
 }
 

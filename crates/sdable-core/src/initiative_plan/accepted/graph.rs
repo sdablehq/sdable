@@ -117,6 +117,8 @@ pub(super) fn resolve_confirmation(
     project: &ProjectId,
     members: &[InitiativePlanMember],
     resolved: &[InitiativeConfirmationMember],
+    target: &str,
+    new_members: &[String],
     skip: &BTreeSet<String>,
 ) -> Result<BTreeMap<String, String>, ProjectStorageError> {
     let mut map = BTreeMap::new();
@@ -179,7 +181,17 @@ pub(super) fn resolve_confirmation(
                         "resolved",
                     )));
                 }
-                if individual_plan_admission(db, plan_id)?.is_some() {
+                if !new_members.contains(plan_id)
+                    && individual_plan_admission(db, plan_id)?.is_some()
+                    && !db
+                        .query_row(
+                            "SELECT EXISTS(SELECT 1 FROM initiative_member_mappings
+                         WHERE initiative_id=?1 AND plan_id=?2 AND change_id=?3)",
+                            (target, plan_id, change),
+                            |row| row.get::<_, bool>(0),
+                        )
+                        .map_err(fail)?
+                {
                     return Err(fail(reject(
                         "This Plan member was already admitted for individual confirmation",
                         "initiative-member-conflict",

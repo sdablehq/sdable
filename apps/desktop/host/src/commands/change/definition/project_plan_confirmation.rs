@@ -162,7 +162,37 @@ pub(super) fn confirm(
     };
     owner.mark_admission_finished();
     publish(state, &repository, project, plan);
-    let execution = execute(app, state, project, &repository, &mut command, &owner);
+    let failure = execute_admitted(app, state, project, &repository, &mut command, &owner, None)?;
+    if let Some(failure) = failure.as_ref() {
+        crate::response::native::remember_failure(failure);
+    }
+    let command = repository
+        .project_plan_confirmation(&command.command_id)
+        .map_err(ErrorInput::source)?
+        .ok_or("Admitted Project plan confirmation is unavailable")?;
+    drop(owner);
+    publish(state, &repository, project, plan);
+    Ok(serde_json::json!({"kind":"accepted","save":projection(state, project, &command, locale)?}))
+}
+
+fn execute_admitted(
+    app: &tauri::AppHandle,
+    state: &RegistryState,
+    project: &ProjectId,
+    repository: &DefinitionPlanRepository,
+    command: &mut ProjectPlanConfirmation,
+    owner: &super::definition_confirmation::SaveOwner,
+    predecessors: Option<sdable_core::initiative_plan::InitiativePlanAncestors>,
+) -> Result<Option<sdable_core::error::ScopedError>, ErrorInput> {
+    let execution = execute(
+        app,
+        state,
+        project,
+        repository,
+        command,
+        owner,
+        predecessors,
+    );
     let mut failure = execution
         .err()
         .map(|error| ErrorScope::named("confirm_definition_review").capture(error));
@@ -176,16 +206,39 @@ pub(super) fn confirm(
         }
         return Err(error);
     }
-    if let Some(failure) = failure.as_ref() {
-        crate::response::native::remember_failure(failure);
-    }
-    let command = repository
-        .project_plan_confirmation(&command.command_id)
-        .map_err(ErrorInput::source)?
-        .ok_or("Admitted Project plan confirmation is unavailable")?;
+    Ok(failure)
+}
+
+pub(super) fn deliver_member(
+    state: &RegistryState,
+    project: &ProjectId,
+    repository: &DefinitionPlanRepository,
+    mut command: ProjectPlanConfirmation,
+    predecessors: Option<sdable_core::initiative_plan::InitiativePlanAncestors>,
+) -> Result<(), ErrorInput> {
+    let key = owner_key(&command.command_id);
+    let owner = super::definition_confirmation::SaveOwner::acquire_owned(
+        &state.execution_registry,
+        &state.sessions,
+        project,
+        &key,
+    )?
+    .ok_or("Plan Definition save is already in progress")?;
+    let failure = execute_admitted(
+        &state.app_handle,
+        state,
+        project,
+        repository,
+        &mut command,
+        &owner,
+        predecessors,
+    )?;
     drop(owner);
-    publish(state, &repository, project, plan);
-    Ok(serde_json::json!({"kind":"accepted","save":projection(state, project, &command, locale)?}))
+    publish(state, repository, project, &command.version.plan_id);
+    match failure {
+        Some(error) => Err(error.into()),
+        None => Ok(()),
+    }
 }
 
 fn publish(
@@ -257,6 +310,7 @@ fn execute(
     repository: &DefinitionPlanRepository,
     command: &mut ProjectPlanConfirmation,
     owner: &super::definition_confirmation::SaveOwner,
+    predecessors: Option<sdable_core::initiative_plan::InitiativePlanAncestors>,
 ) -> Result<(), ErrorInput> {
     let permit = owner.permit()?;
     let database = state.sessions.store_path_continuation(project, permit)?;
@@ -309,12 +363,7 @@ fn execute(
                             formal,
                         )
                     })?;
-                    let title = review
-                        .title
-                        .clone()
-                        .ok_or("Project plan title is missing")?;
                     let material = basis.workspace_head.clone();
-                    let description = review.description.clone();
                     state
                         .change
                         .authority
@@ -324,18 +373,14 @@ fn execute(
                                 .map_err(ErrorInput::source)?
                             {
                                 Some(record) => Ok(record),
-                                None => authority
-                                    .create_change_observed_with_pin(
+                                None => command
+                                    .create_target(
+                                        authority,
                                         project,
-                                        key,
-                                        sdable_core::authority::CreateChangeInput {
-                                            title,
-                                            description,
-                                            destination_ref: Some(destination.clone()),
-                                            ..Default::default()
+                                        &sdable_core::authority::DraftGitObservation {
+                                            ref_name: destination,
+                                            commit: material,
                                         },
-                                        destination,
-                                        material,
                                         pin.as_deref(),
                                     )
                                     .map_err(ErrorInput::source),
@@ -467,6 +512,7 @@ fn execute(
         action.id.as_str(),
         locale,
         serde_json::to_value(&command.version.review).map_err(ErrorInput::source)?,
+        predecessors,
         progress_owner,
         &database,
     )?;

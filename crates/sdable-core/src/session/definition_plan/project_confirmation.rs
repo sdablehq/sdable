@@ -144,6 +144,147 @@ fn confirmation_route(
     )
 }
 
+fn bind_target(
+    db: &Connection,
+    command: &str,
+    change: &ChangeId,
+) -> Result<(), ProjectStorageError> {
+    let affected = db
+        .execute(
+            "UPDATE definition_plan_project_confirmations SET change_id=?1
+                 WHERE command_id=?2 AND (change_id IS NULL OR change_id=?1)",
+            (change.as_str(), command),
+        )
+        .map_err(fail)?;
+    if affected != 1 {
+        return Err(fail(reject_plan(
+            "Plan confirmation target mismatch",
+            "plan-target-mismatch",
+        )));
+    }
+    Ok(())
+}
+
+fn record_confirmation(
+    db: &Connection,
+    command: &str,
+    confirmed: ProjectPlanVersion,
+) -> Result<ProjectPlanConfirmation, ProjectStorageError> {
+    let action_execution_id: crate::action::ActionExecutionId =
+        format!("project-plan-save:{command}").into();
+    db.execute(
+        "INSERT INTO definition_plan_project_confirmations
+         (command_id,plan_id,version_id,action_execution_id) VALUES(?1,?2,?3,?4)",
+        (
+            command,
+            &confirmed.plan_id,
+            &confirmed.version_id,
+            action_execution_id.as_str(),
+        ),
+    )
+    .map_err(fail)?;
+    db.execute(
+        "UPDATE definition_plan_projects SET save_admitted=1 WHERE plan_id=?1",
+        [&confirmed.plan_id],
+    )
+    .map_err(fail)?;
+    Ok(ProjectPlanConfirmation {
+        command_id: command.into(),
+        version: confirmed,
+        action_execution_id,
+        change_id: None,
+        last_error: None,
+    })
+}
+
+impl ProjectPlanConfirmation {
+    fn create_target_in(
+        &self,
+        db: &Connection,
+        project: &ProjectId,
+        observation: &crate::authority::DraftGitObservation,
+        principles: &[String],
+        pin: Option<&str>,
+    ) -> Result<crate::authority::ChangeRecord, ProjectStorageError> {
+        let review = &self.version.review;
+        let title = review
+            .title
+            .as_deref()
+            .filter(|title| !title.trim().is_empty())
+            .ok_or_else(|| fail("Project plan title is missing"))?;
+        crate::authority::create_observed_draft_in(
+            db,
+            project,
+            self.creation_command(),
+            crate::authority::CreateChangeInput {
+                title: title.to_owned(),
+                description: review.description.clone(),
+                destination_ref: Some(observation.ref_name.clone()),
+                principle_keys: principles.to_vec(),
+                ..Default::default()
+            },
+            observation,
+            pin,
+        )
+        .map_err(fail)
+    }
+
+    pub fn create_target(
+        &self,
+        authority: &mut crate::authority_storage::AuthorityRepository,
+        project: &ProjectId,
+        observation: &crate::authority::DraftGitObservation,
+        pin: Option<&str>,
+    ) -> Result<crate::authority::ChangeRecord, ProjectStorageError> {
+        let tx = authority
+            .begin_project_write(project, crate::project_storage::BeginWritePolicy::ORDINARY)
+            .map_err(fail)?;
+        let target = self.create_target_in(&tx, project, observation, &[], pin)?;
+        tx.commit().map_err(fail)?;
+        Ok(target)
+    }
+
+    pub fn member_command(group_command: &str, plan: &str) -> String {
+        format!("initiative-plan-save:{group_command}:{plan}")
+    }
+
+    pub(crate) fn create_member_in(
+        db: &Connection,
+        project: &ProjectId,
+        group_command: &str,
+        plan: &str,
+        version_id: &str,
+        observation: &crate::authority::DraftGitObservation,
+        principles: &[String],
+        pin: Option<&str>,
+    ) -> Result<ChangeId, ProjectStorageError> {
+        let exact = db
+            .query_row(
+                &format!(
+                    "SELECT {COLUMNS} FROM definition_plan_project_versions v
+                JOIN definition_plan_projects p ON p.plan_id=v.plan_id
+                WHERE v.plan_id=?1 AND v.version_id=?2 AND v.intent='create' AND v.verified=1
+                  AND p.abandoned=0 AND p.save_admitted=0"
+                ),
+                (plan, version_id),
+                version,
+            )
+            .optional()
+            .map_err(fail)?
+            .ok_or_else(|| {
+                fail(reject_plan(
+                    "The exact member Plan is no longer available for confirmation",
+                    "initiative-member-conflict",
+                ))
+            })?;
+        let command = Self::member_command(group_command, plan);
+        let admitted = record_confirmation(db, &command, exact)?;
+        let draft = admitted.create_target_in(db, project, observation, principles, pin)?;
+        bind_target(db, &command, &draft.id)?;
+        Ok(draft.id)
+    }
+}
+
 impl DefinitionPlanRepository {
     pub fn replay_project_plan_confirmation(
         &self,
@@ -189,27 +330,8 @@ impl DefinitionPlanRepository {
                     return Ok(ProjectPlanConfirmationRoute::Unavailable);
                 }
             };
-            let action_execution_id: crate::action::ActionExecutionId =
-                format!("project-plan-save:{command}").into();
-            db.execute(
-                "INSERT INTO definition_plan_project_confirmations
-                 (command_id,plan_id,version_id,action_execution_id) VALUES(?1,?2,?3,?4)",
-                (command, plan, version_id, action_execution_id.as_str()),
-            )
-            .map_err(fail)?;
-            db.execute(
-                "UPDATE definition_plan_projects SET save_admitted=1 WHERE plan_id=?1",
-                [plan],
-            )
-            .map_err(fail)?;
             Ok(ProjectPlanConfirmationRoute::Individual(
-                ProjectPlanConfirmation {
-                    command_id: command.into(),
-                    version: confirmed,
-                    action_execution_id,
-                    change_id: None,
-                    last_error: None,
-                },
+                record_confirmation(db, command, confirmed)?,
             ))
         })
     }
@@ -265,22 +387,7 @@ impl DefinitionPlanRepository {
         command: &str,
         change: &ChangeId,
     ) -> Result<(), ProjectStorageError> {
-        self.with_write(|db| {
-            let affected = db
-                .execute(
-                    "UPDATE definition_plan_project_confirmations SET change_id=?1
-                 WHERE command_id=?2 AND (change_id IS NULL OR change_id=?1)",
-                    (change.as_str(), command),
-                )
-                .map_err(fail)?;
-            if affected != 1 {
-                return Err(fail(reject_plan(
-                    "Plan confirmation target mismatch",
-                    "plan-target-mismatch",
-                )));
-            }
-            Ok(())
-        })
+        self.with_write(|db| bind_target(db, command, change))
     }
 
     pub fn record_project_plan_confirmation_error(

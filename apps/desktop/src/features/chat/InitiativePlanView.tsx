@@ -173,6 +173,6 @@ function ConfirmInitiative({ proposal, version, onConfirm, operation, locale }: 
       versionId: version.versionId,
       fingerprint: version.fingerprint,
       commandId: `${proposal.initiativeId}:${version.versionId}`,
-    })}>{locale === "zh-CN" ? (creating ? "创建专项" : "更新专项") : (creating ? "Create initiative" : "Update initiative")}</ActionButton>
+    })}>{version.confirmed ? locales[locale].retry : locale === "zh-CN" ? (creating ? "创建专项" : "更新专项") : (creating ? "Create initiative" : "Update initiative")}</ActionButton>
   </>;
 }

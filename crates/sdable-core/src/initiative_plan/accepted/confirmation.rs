@@ -1,6 +1,5 @@
 use super::*;
-use crate::authority::{CommandId, CreateChangeInput, create_observed_draft_in};
-use crate::session::DefinitionReviewBundle;
+use crate::session::ProjectPlanConfirmation;
 
 pub(super) fn confirmation_digest(
     input: &InitiativeConfirmation<'_>,
@@ -85,42 +84,19 @@ pub(super) fn create_member_drafts(
             else {
                 return Err(missing());
             };
-            let raw: String = db
-                .query_row(
-                    "SELECT v.review_json FROM definition_plan_project_versions v
-             JOIN definition_plan_projects p USING(plan_id)
-             WHERE v.plan_id=?1 AND v.version_id=?2 AND p.abandoned=0",
-                    (plan_id, version_id),
-                    |row| row.get(0),
-                )
-                .optional()
-                .map_err(fail)?
-                .ok_or_else(missing)?;
-            let review: DefinitionReviewBundle = serde_json::from_str(&raw).map_err(fail)?;
-            let title = review
-                .title
-                .as_deref()
-                .map(str::trim)
-                .filter(|title| !title.is_empty())
-                .ok_or_else(missing)?;
-            let draft = create_observed_draft_in(
+            let change = ProjectPlanConfirmation::create_member_in(
                 db,
                 project,
-                CommandId::from(format!("{command}:{key}")),
-                CreateChangeInput {
-                    title: title.to_owned(),
-                    description: review.description.trim().to_owned(),
-                    destination_ref: Some(creation.observation.ref_name.clone()),
-                    principle_keys: creation.principle_keys.to_vec(),
-                    ..Default::default()
-                },
+                command,
+                plan_id,
+                version_id,
                 creation.observation,
+                creation.principle_keys,
                 creation.governance_pin,
-            )
-            .map_err(fail)?;
+            )?;
             Ok(InitiativeConfirmationMember {
                 member_key: key.clone(),
-                change_id: draft.id.as_str().to_owned(),
+                change_id: change.as_str().to_owned(),
             })
         })
         .collect()

@@ -381,12 +381,12 @@ fn initiative_confirmation_after_individual_redirect_keeps_member_receipts_atomi
         )
     };
     let receipt = |command, plan| {
-        authority
-            .creation_outcome(
-                &project,
-                &sdable_core::authority::CommandId::from(format!("{command}:{plan}")),
+        plans
+            .project_plan_confirmation(
+                &sdable_core::session::ProjectPlanConfirmation::member_command(command, plan),
             )
             .unwrap()
+            .and_then(|saved| saved.change_id)
     };
 
     repository
@@ -416,7 +416,7 @@ fn initiative_confirmation_after_individual_redirect_keeps_member_receipts_atomi
     let result = commit("current", &newer, &pending).unwrap();
     let a = receipt("current", &plan_a.0).unwrap();
     let b = receipt("current", &plan_b.0).unwrap();
-    for id in [&a.id, &b.id] {
+    for id in [&a, &b] {
         let saved = authority.change(&project, id).unwrap();
         assert_eq!(saved.observation.as_ref(), Some(&observation));
     }
@@ -424,9 +424,9 @@ fn initiative_confirmation_after_individual_redirect_keeps_member_receipts_atomi
     let member = result
         .members
         .iter()
-        .find(|member| member.change_id == b.id.as_str())
+        .find(|member| member.change_id == b.as_str())
         .unwrap();
-    assert_eq!(member.depends_on, [a.id.as_str()]);
+    assert_eq!(member.depends_on, [a.as_str()]);
     assert_eq!(commit("current", &newer, &pending).unwrap(), result);
     assert!(commit("current", &seen, &pending).is_err());
 }

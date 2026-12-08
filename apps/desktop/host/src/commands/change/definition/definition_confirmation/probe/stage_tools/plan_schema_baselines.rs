@@ -63,21 +63,16 @@ pub(super) fn run(app: &tauri::AppHandle, state: &RegistryState, fixture: &Fixtu
     let mut advances = args.clone();
     advances["review"]["documents"]["specs"] =
         json!([delta("head-only", "MODIFIED", "a replacement marker")]);
-    let error =
-        agents::with_tool_invocation(Some(probe_invocation(&session, "no-head-baseline")), || {
-            (create.handler)(advances)
-        })
-        .unwrap_err();
-    let Some(sdable_core::openspec::OpenSpecRuntimeError::CommandFailed { detail, issues }) =
-        error.find_source()
-    else {
-        panic!("Expected the native archive diagnostic: {error:?}");
-    };
+    let rejected = call(&create, &session, "no-head-baseline", advances);
+    assert!(rejected.is_error, "{}", rejected.message);
     assert!(
-        detail.contains("head-only/marker: target spec does not exist"),
-        "{detail}"
+        rejected
+            .message
+            .contains("head-only/marker: target spec does not exist"),
+        "{}",
+        rejected.message
     );
-    let failure = json!({"message":detail,"issues":issues});
+    let failure = json!({"message":rejected.message,"issues":rejected.data.unwrap()["issues"]});
     let mut unowned = args.clone();
     unowned["review"]["documents"]["specs"] =
         json!([delta("unowned", "ADDED", "an unowned marker")]);
@@ -95,6 +90,7 @@ pub(super) fn run(app: &tauri::AppHandle, state: &RegistryState, fixture: &Fixtu
 
     let add = |domain: &str| {
         let mut input = args.clone();
+        input["review"]["title"] = json!(format!("Add {domain} marker"));
         input["review"]["documents"]["contexts"] = json!([{"context":domain,"content":CONTEXT}]);
         input["review"]["documents"]["specs"] =
             json!([delta(domain, "ADDED", "the original marker")]);
@@ -156,6 +152,75 @@ pub(super) fn run(app: &tauri::AppHandle, state: &RegistryState, fixture: &Fixtu
         assert!(!content.contains("the original marker"), "{content}");
     }
     assert_eq!(archived["baseCommit"], base);
+    let version = initiatives
+        .read_draft(&draft.initiative_id, None)
+        .unwrap()
+        .current
+        .unwrap();
+    let confirm = || {
+        tauri::async_runtime::block_on(crate::commands::initiative_plan::confirm_initiative(
+            app.state(),
+            project.as_str().into(),
+            "confirm-review-markers".into(),
+            draft.initiative_id.clone(),
+            version.version_id.clone(),
+            version.fingerprint.clone(),
+        ))
+    };
+    let database = rusqlite::Connection::open(&fixture.database).unwrap();
+    database
+        .execute_batch(
+            "CREATE TRIGGER fail_member_save BEFORE INSERT ON authority_command_receipts
+         WHEN NEW.command_id LIKE 'materialize-definition:%'
+         BEGIN SELECT RAISE(ABORT, 'interrupted member Definition save'); END;",
+        )
+        .unwrap();
+    let failure_detail = format!("{:?}", confirm().unwrap_err());
+    assert!(
+        failure_detail.contains("interrupted member Definition save"),
+        "{failure_detail}"
+    );
+    let can_retry = || {
+        initiatives
+            .session_materials(session.id.as_str())
+            .unwrap()
+            .proposals
+            .into_iter()
+            .find(|proposal| proposal.initiative_id == draft.initiative_id)
+            .unwrap()
+            .versions
+            .pop()
+            .unwrap()
+            .can_confirm
+    };
+    assert!(can_retry());
+    let admitted = initiatives.read_initiative(&draft.initiative_id).unwrap();
+    database
+        .execute_batch("DROP TRIGGER fail_member_save")
+        .unwrap();
+    let confirmed: sdable_core::initiative_plan::Initiative =
+        serde_json::from_value(confirm().unwrap()).unwrap();
+    assert_eq!(admitted.mappings, confirmed.mappings);
+    assert!(!can_retry());
+    assert_eq!(confirmed.mappings.len(), 3);
+    let authority = AuthorityRepository::open_project(&fixture.database, project).unwrap();
+    for mapping in &confirmed.mappings {
+        let plan = repo
+            .project_plan_version(&mapping.plan_version_id)
+            .unwrap()
+            .unwrap();
+        let change = authority
+            .change(project, &ChangeId::from(mapping.change_id.clone()))
+            .unwrap();
+        assert_eq!(
+            change.definition_documents.as_ref(),
+            Some(&plan.review.documents)
+        );
+    }
+    assert_eq!(
+        confirm().unwrap(),
+        serde_json::to_value(&confirmed).unwrap()
+    );
     print_record(
         "exact_initiative_baselines",
         json!({

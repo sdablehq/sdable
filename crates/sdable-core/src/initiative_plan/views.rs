@@ -61,9 +61,28 @@ pub(crate) fn review_entries(
                 WHERE m.version_id=c.version_id AND l.session_id=?1
             )
         )
+        , pending_delivery AS (
+            SELECT a.identity,v.initiative_id AS plan_id,v.version_id
+            FROM established a
+            JOIN initiative_versions av ON av.version_id=a.version_id
+            JOIN initiative_plan_versions v ON v.version_id=av.draft_version_id
+            WHERE EXISTS (
+                SELECT 1 FROM initiative_command_receipts r
+                JOIN initiative_plan_members m ON m.version_id=v.version_id
+                JOIN definition_plan_project_confirmations pc ON pc.version_id=m.plan_version_id
+                    AND pc.command_id='initiative-plan-save:' || r.command_id || ':' || m.plan_id
+                WHERE r.initiative_id=a.identity AND r.operation='confirm'
+                  AND NOT EXISTS (
+                      SELECT 1 FROM authority_command_receipts saved WHERE saved.domain='authority'
+                      AND saved.command_id='materialize-definition:' || pc.action_execution_id
+                  )
+            )
+        )
         SELECT identity,plan_id,version_id,title,0,position FROM visible_pending
         UNION ALL
-        SELECT a.identity,a.identity,a.version_id,a.title,1,a.position FROM established a
+        SELECT a.identity,coalesce(p.plan_id,a.identity),coalesce(p.version_id,a.version_id),
+               a.title,p.identity IS NULL,a.position FROM established a
+        LEFT JOIN pending_delivery p USING(identity)
         WHERE a.abandoned=0 AND NOT EXISTS(SELECT 1 FROM visible_pending p WHERE p.identity=a.identity)
           AND (EXISTS(SELECT 1 FROM source_links l WHERE l.identity=a.identity)
                OR EXISTS(SELECT 1 FROM member_links l WHERE l.identity=a.identity))
@@ -450,9 +469,16 @@ impl InitiativePlanRepository {
             let mut proposals = Vec::with_capacity(entries.len());
             let mut initiatives = Vec::new();
             for entry in entries {
+                let mut retry_delivery = false;
                 if confirmed(db, &entry.initiative_id)? {
                     let initiative = initiative_material(db, &entry.initiative_id)?;
-                    if let Some(proposal) = established_proposal(db, &initiative)? {
+                    retry_delivery = initiative
+                        .current_version
+                        .as_ref()
+                        .is_some_and(|v| v.draft_version_id == entry.version_id);
+                    if !retry_delivery
+                        && let Some(proposal) = established_proposal(db, &initiative)?
+                    {
                         proposals.push(proposal);
                     }
                     initiatives.push(initiative);
@@ -483,7 +509,7 @@ impl InitiativePlanRepository {
                         fingerprint: version.fingerprint,
                         members,
                         check,
-                        confirmed: false,
+                        confirmed: retry_delivery,
                         can_confirm,
                     });
                 }

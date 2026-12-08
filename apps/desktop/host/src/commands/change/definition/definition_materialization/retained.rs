@@ -46,6 +46,7 @@ pub(crate) fn materialize_retained_definition(
             DefinitionSaveBasis {
                 base_head: base_head.to_owned(),
                 expected_revision: runtime.change.revision,
+                predecessors: None,
             },
         ))
     })();

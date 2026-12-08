@@ -265,6 +265,7 @@ pub(super) fn metadata_with_skip_specs(contents: &str, skip_specs: bool) -> Stri
 pub(super) struct DefinitionSaveBasis {
     pub base_head: String,
     pub expected_revision: u64,
+    predecessors: Option<sdable_core::initiative_plan::InitiativePlanAncestors>,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -357,6 +358,21 @@ pub(super) fn save_definition(
                                 "The Plan's saved workflow identity no longer matches its material; prepare and confirm a new Plan",
                             ));
                         }
+                    }
+                    if let Some(ancestors) = basis.predecessors {
+                        super::predecessor_sync::compose_member_baseline(
+                            &super::predecessor_sync::BaselineInputs {
+                                git: _git,
+                                source: &source_path,
+                                database,
+                                project: project_id,
+                                resources: &resource_dir,
+                                node: selected_node.as_deref(),
+                            },
+                            ancestors,
+                            workspace,
+                            executor,
+                        )?;
                     }
                     super::definition_materials::validate_with_steps(
                         executor,
@@ -488,6 +504,7 @@ pub(super) fn materialize_change_definition(
     action_execution_id: &str,
     output_locale: sdable_core::session_context::OutputLocale,
     arguments: serde_json::Value,
+    predecessors: Option<sdable_core::initiative_plan::InitiativePlanAncestors>,
     owner: control_plane::change::DefinitionProgressOwner<'_>,
     database: &std::path::Path,
 ) -> Result<serde_json::Value, ErrorInput> {
@@ -556,6 +573,7 @@ pub(super) fn materialize_change_definition(
             DefinitionSaveBasis {
                 base_head: definition_read_head,
                 expected_revision: confirmed_basis.change_revision,
+                predecessors,
             },
         ))
     })();

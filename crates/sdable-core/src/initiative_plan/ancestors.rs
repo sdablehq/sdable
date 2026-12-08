@@ -12,7 +12,7 @@ pub struct InitiativePlanAncestors {
     pub members: Vec<InitiativePlanMember>,
 }
 
-pub(crate) fn resolve_ancestors(
+pub fn resolve_ancestors(
     initiative: &str,
     version: &drafts::InitiativePlanVersion,
     destination_ref: &str,
