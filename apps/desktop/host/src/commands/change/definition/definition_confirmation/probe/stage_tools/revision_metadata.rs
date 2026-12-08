@@ -1,6 +1,10 @@
 use super::*;
 
 pub(super) fn run(app: &tauri::AppHandle, root: &Path) {
+    let stop_before_registration =
+        std::env::args_os().any(|arg| arg == "--review-revision-admission");
+    let check_inputs =
+        stop_before_registration || std::env::args_os().any(|arg| arg == "--review-revision");
     let state = app.state::<RegistryState>();
     let source = root.join("source");
     let repository = std::env::var("SDABLE_REVISION_PROBE_REPOSITORY").unwrap();
@@ -23,7 +27,7 @@ pub(super) fn run(app: &tauri::AppHandle, root: &Path) {
     let relative = format!("openspec/changes/{name}");
     let source_change = source.join(&relative);
     assert!(source_change.is_dir());
-    assert!(!source_change.join(".openspec.yaml").exists());
+    assert_eq!(source_change.join(".openspec.yaml").exists(), check_inputs);
     let project = &fixture.project.id;
     let project_session = {
         let mut current = state.sessions.lock(project).unwrap();
@@ -138,8 +142,32 @@ pub(super) fn run(app: &tauri::AppHandle, root: &Path) {
     let mut turn = start_turn(&state, &session, "revision-metadata:turn");
     turn.bind_workspace(&workspace).unwrap();
     let (_, tools) = assemble(app, &session, &mut turn);
+    let mut tools = tools.tools;
+    if stop_before_registration {
+        let entry = tools
+            .iter_mut()
+            .find(|tool| {
+                tool.name.as_str() == agents::SdableTool::ProposeDefinitionRevision.as_str()
+            })
+            .unwrap();
+        let handler = Arc::clone(&entry.handler);
+        let controller = Arc::clone(&state.sessions);
+        let session_id = session.id.clone();
+        entry.handler = Arc::new(move |arguments| {
+            let controller = Arc::clone(&controller);
+            let session_id = session_id.clone();
+            crate::commands::definition_revision::with_plan_publication_checkpoint(
+                move || {
+                    let request = agents::current_tool_request().unwrap();
+                    controller.cancel_turn(session_id.as_str()).unwrap();
+                    assert!(!request.is_cancelled());
+                },
+                || handler(arguments),
+            )
+        });
+    }
     let mut bridge =
-        agent_runtime::revision_probe_bridge::ProbeBridge::new(session.id.as_str(), tools.tools);
+        agent_runtime::revision_probe_bridge::ProbeBridge::new(session.id.as_str(), tools);
     let mut invoke = |tool, id, payload| bridge.call(tool, id, payload);
     let status = |path: &Path| git(path, &["status", "--porcelain=v1", "--untracked-files=all"]);
     let before = (status(&source), status(&workspace));
@@ -158,6 +186,62 @@ pub(super) fn run(app: &tauri::AppHandle, root: &Path) {
         .definition_preparation_binding(turn.turn_id())
         .unwrap();
     assert_eq!(binding.material_commit, material);
+    if stop_before_registration {
+        let rejected = invoke(
+            agents::SdableTool::ProposeDefinitionRevision,
+            "revision-after-preparation-stop",
+            arguments,
+        );
+        assert_eq!(rejected["isError"], true, "{rejected}");
+        assert_eq!(
+            rejected["data"]["reason"], "plan-turn-not-active",
+            "{rejected}"
+        );
+        assert_eq!(rejected["data"]["turnStatus"], "cancelling");
+        assert!(
+            project_plans
+                .revision_plans_for_change(&running.id)
+                .unwrap()
+                .is_empty()
+        );
+        assert!(
+            read_sessions()
+                .interactions_for_change(&running.id)
+                .is_empty()
+        );
+        let successful_receipts: i64 = rusqlite::Connection::open(&fixture.database).unwrap()
+            .query_row("SELECT count(*) FROM definition_plan_project_receipts WHERE request_id=?1 AND version_id IS NOT NULL",
+                ["revision-after-preparation-stop"], |row| row.get(0)).unwrap();
+        assert_eq!(successful_receipts, 0);
+        let authority = AuthorityRepository::open_project(&fixture.database, project).unwrap();
+        assert_eq!(
+            authority
+                .change(project, &running.id)
+                .unwrap()
+                .frozen_definition,
+            running.frozen_definition
+        );
+        assert_eq!((status(&source), status(&workspace)), before);
+        print_record(
+            "revision_stopped_after_preparation_check",
+            json!({
+                "rejection":rejected,"mcpCancelled":false,"revisionPlans":0,"successfulReceipts":successful_receipts,
+                "humanInteractions":0,"frozenDefinitionUnchanged":true,"sourceAndWorkspaceUnchanged":true,
+            }),
+        );
+        return;
+    }
+    if check_inputs {
+        check_revision_inputs(
+            &fixture,
+            &running,
+            &mut invoke,
+            arguments,
+            &before,
+            &workspace,
+        );
+        return;
+    }
 
     let marker_path = "openspec/specs/aaa-target-material-probe/spec.md";
     let marker = source.join(marker_path);
@@ -388,5 +472,108 @@ pub(super) fn run(app: &tauri::AppHandle, root: &Path) {
             "materialCommit":advanced, "previousMaterialCommit":material, "durable":true, "invalidRejected":true,
             "sourceAndExecutionUnchanged":true, "humanConfirmed":false
         }),
+    );
+}
+
+fn check_revision_inputs(
+    fixture: &Fixture,
+    running: &ChangeRecord,
+    invoke: &mut impl FnMut(agents::SdableTool, &'static str, Value) -> Value,
+    arguments: Value,
+    before: &(String, String),
+    workspace: &Path,
+) {
+    let submit = agents::SdableTool::ProposeDefinitionRevision;
+    let mut padded_context = arguments.clone();
+    padded_context["documents"]["contexts"][0]["context"] = json!(" probe ");
+    let mut padded_capability = arguments.clone();
+    padded_capability["documents"]["specs"][0]["capability"] = json!(" probe/probe-alpha ");
+    let mut masked = arguments.clone();
+    let documents = masked["documents"].as_object_mut().unwrap();
+    documents.remove("specs");
+    documents.insert("files".into(), json!([]));
+    let mut rejected = Vec::new();
+    for (id, input, path) in [
+        (
+            "revision-padded-context",
+            padded_context,
+            "documents.contexts[0].context",
+        ),
+        (
+            "revision-padded-capability",
+            padded_capability,
+            "documents.specs[0].capability",
+        ),
+        ("revision-masked-specs", masked, "documents.specs"),
+    ] {
+        let result = invoke(submit, id, input);
+        assert_eq!(result["isError"], true, "{result}");
+        assert_eq!(result["data"]["issues"][0]["path"], path, "{result}");
+        rejected.push(result["data"].clone());
+    }
+    let sessions =
+        || SessionStore::read_project_snapshot(&fixture.database, &fixture.project.id).unwrap();
+    assert!(sessions().interactions_for_change(&running.id).is_empty());
+    let authority =
+        AuthorityRepository::open_project(&fixture.database, &fixture.project.id).unwrap();
+    let plans = sdable_core::session::DefinitionPlanRepository::open(
+        &fixture.database,
+        &fixture.project.id,
+    )
+    .unwrap();
+    assert!(
+        plans
+            .revision_plans_for_change(&running.id)
+            .unwrap()
+            .is_empty()
+    );
+    let result = invoke(submit, "revision-exact-input", arguments.clone());
+    assert_eq!(result["isError"], false, "{result}");
+    let receipt = &result["data"];
+    assert_eq!(receipt["status"], "awaitingHumanConfirmation");
+    assert_eq!(
+        invoke(submit, "revision-exact-input", arguments.clone())["data"],
+        *receipt
+    );
+    assert_eq!(sessions().interactions_for_change(&running.id).len(), 1);
+    let record = authority.change(&fixture.project.id, &running.id).unwrap();
+    assert_eq!(record.frozen_definition, running.frozen_definition);
+    let revision = plans
+        .revision_plan_version(
+            receipt["planId"].as_str().unwrap(),
+            receipt["versionId"].as_str().unwrap(),
+        )
+        .unwrap()
+        .unwrap();
+    assert_eq!(revision.fingerprint, receipt["fingerprint"]);
+    assert_eq!(revision.sequence, receipt["proposalRevision"]);
+    assert_eq!(revision.content.change_id, running.id);
+    assert!(
+        plans
+            .revision_plan_decision(&revision.version_id)
+            .unwrap()
+            .is_none()
+    );
+    let proposal = revision.content.proposal;
+    let documents = json!(proposal.documents.unwrap());
+    assert_eq!(documents, arguments["documents"]);
+    assert_eq!(documents["contexts"][0]["context"], "probe");
+    assert_eq!(documents["specs"][0]["capability"], "probe/probe-alpha");
+    assert!(
+        proposal
+            .projection_metadata
+            .as_deref()
+            .unwrap()
+            .contains("sdable-schema-v1")
+    );
+    let status = |path: &Path| git(path, &["status", "--porcelain=v1", "--untracked-files=all"]);
+    assert_eq!(
+        &(status(&fixture.project.source_path), status(workspace)),
+        before
+    );
+    print_record(
+        "revision_exact_inputs",
+        json!({"rejected":rejected,"receipt":receipt,"storedDocuments":documents,"proposalRevision":revision.sequence,
+            "sourceAndExecutionUnchanged":true,"humanConfirmed":false}),
     );
 }

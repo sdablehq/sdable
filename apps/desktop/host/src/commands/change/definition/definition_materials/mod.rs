@@ -1,7 +1,7 @@
 use sdable_core::authority::{DefinitionDocuments, RequirementDefinition, SpecImpact};
 use sdable_core::command_execution::CommandExecutor;
 use sdable_core::error::ErrorInput;
-use sdable_core::openspec::OpenSpecCatalog;
+use sdable_core::openspec::{OpenSpecCatalog, OpenSpecSchema, PlanMaterialContract};
 use sdable_core::session::DefinitionReviewBundle;
 use sdable_core::session_context::ContextDocument;
 use std::path::Path;
@@ -70,7 +70,7 @@ pub(super) struct ValidatedDefinition {
     pub governance_binding_digest: Option<String>,
 }
 
-fn check_inputs(workspace: &Path) -> Result<(), ErrorInput> {
+pub(super) fn check_inputs(workspace: &Path) -> Result<(), ErrorInput> {
     plain_directory(&workspace.join("openspec"))?;
     for relative in ["openspec/config.yaml", "openspec/schemas", "openspec/specs"] {
         let path = workspace.join(relative);
@@ -172,6 +172,7 @@ pub(super) fn instructions(
     .map_err(sdable_core::openspec::OpenSpecRuntimeError::into_definition_error)
 }
 
+#[cfg(test)]
 pub(super) fn validate(
     executor: &dyn CommandExecutor,
     workspace: &Path,
@@ -268,9 +269,7 @@ fn workflow_resolution(
         )
         .map_err(sdable_core::openspec::OpenSpecRuntimeError::into_definition_error);
     }
-    let selection =
-        sdable_core::openspec::governance_selection(workspace).map_err(ErrorInput::source)?;
-    sdable_core::openspec::resolve_schema(executor, workspace, resources, node, &selection.schema)
+    sdable_core::openspec::resolve_project_schema(executor, workspace, resources, node)
         .map_err(sdable_core::openspec::OpenSpecRuntimeError::into_definition_error)
 }
 
@@ -287,19 +286,47 @@ pub(super) fn validate_with_steps(
 ) -> Result<ValidatedDefinition, ErrorInput> {
     check_inputs(workspace)?;
     let workflow = workflow_resolution(executor, workspace, resources, node, name, review)?;
+    if let Some(binding) = &review.schema_binding
+        && !binding.matches(&workflow)
+    {
+        return Err(super::definition_validation::rejection_at(
+            "review.schemaBinding",
+            "Definition materials do not resolve to their recorded workflow identity",
+        ));
+    }
+    validate_under_workflow(
+        executor,
+        workspace,
+        resources,
+        node,
+        name,
+        title,
+        review,
+        steps,
+        pin,
+        workflow.workflow(),
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn validate_under_workflow(
+    executor: &dyn CommandExecutor,
+    workspace: &Path,
+    resources: &Path,
+    node: Option<&Path>,
+    name: &str,
+    title: &str,
+    review: &DefinitionReviewBundle,
+    steps: &impl DefinitionSteps,
+    pin: Option<&[u8]>,
+    workflow: &OpenSpecSchema,
+) -> Result<ValidatedDefinition, ErrorInput> {
     sdable_core::session::validate_definition_review(review)
         .map_err(super::definition_validation::rejection)?;
-    sdable_core::session::validate_documents_for_workflow(
-        &review.documents,
-        &workflow.schema,
-        workflow.uses_local_context(),
-    )
-    .map_err(|message| super::definition_validation::rejection_at("documents", message))?;
-    let external_workflow = sdable_core::openspec::is_external_schema(&workflow.schema);
-    let external_specs = if external_workflow {
-        let artifacts = sdable_core::openspec::read_schema_artifacts(&workflow.path)
-            .map_err(ErrorInput::source)?;
-        external_files::validate_external_files(&review.documents, &artifacts)?;
+    sdable_core::session::validate_documents_for_contract(&review.documents, workflow)
+        .map_err(|message| super::definition_validation::rejection_at("documents", message))?;
+    let external_specs = if matches!(workflow.materials(), PlanMaterialContract::External(_)) {
+        external_files::validate_external_paths(&review.documents)?;
         review.documents.file_spec_documents()
     } else {
         Vec::new()
@@ -328,6 +355,18 @@ pub(super) fn validate_with_steps(
         pin,
     )?;
     steps.run("validate", || {
+        if let PlanMaterialContract::External(artifacts) = workflow.materials() {
+            let outputs = sdable_core::openspec::resolve_artifact_outputs(
+                executor,
+                workspace,
+                resources,
+                node,
+                &workspace.join("openspec/changes").join(name),
+                artifacts,
+            )
+            .map_err(sdable_core::openspec::OpenSpecRuntimeError::into_definition_error)?;
+            external_files::validate_external_outputs(&review.documents, artifacts, &outputs)?;
+        }
         let validation = sdable_core::openspec::validate_openspec_change_strict(
             executor, workspace, resources, node, name,
         )
@@ -346,7 +385,7 @@ pub(super) fn validate_with_steps(
         Ok(())
     })?;
     steps.run("projectRequirements", || {
-        let deltas = if external_workflow {
+        let deltas = if matches!(workflow.materials(), PlanMaterialContract::External(_)) {
             external_requirement_deltas(executor, resources, node, &spec_source)?
         } else {
             sdable_core::openspec::inspect_openspec_change_requirements(

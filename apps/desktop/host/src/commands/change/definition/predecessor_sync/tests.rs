@@ -483,8 +483,11 @@ fn member_baseline_resolves_a_predecessor_requirement_for_the_submission() {
                         resources: &resources,
                         node: Some(&node),
                     },
-                    &initiative,
-                    predecessors,
+                    InitiativePlanRepository::open(&fixture.database, &fixture.project)
+                        .and_then(|repository| {
+                            repository.read_predecessors(&initiative, predecessors)
+                        })
+                        .map_err(ErrorInput::source)?,
                     workspace,
                     executor,
                 )?;
@@ -508,6 +511,17 @@ fn member_baseline_resolves_a_predecessor_requirement_for_the_submission() {
                     &["domain/cap".to_owned()],
                     &[],
                 )?;
+                let requirement =
+                    std::fs::read_to_string(workspace.join("openspec/specs/domain/cap/spec.md"))
+                        .map_err(ErrorInput::from)?;
+                assert!(
+                    requirement.contains("keep the reviewed promise"),
+                    "{requirement}"
+                );
+                assert!(
+                    !requirement.contains("keep the original promise"),
+                    "{requirement}"
+                );
                 Ok(())
             },
         )

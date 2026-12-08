@@ -15,60 +15,57 @@ pub(super) fn append(
         name.as_str() == SdableTool::CreateDefinitionPlan.as_str()
             || name.as_str() == SdableTool::EditDefinitionPlan.as_str()
     });
-    let (workflow, published_schema) = if publishes_plan_tools {
-        let source = super::super::registered_project_source(
-            &app.state::<RegistryState>(),
-            &session.project_id,
-        )?;
-        let selection =
-            sdable_core::openspec::governance_selection(&source).map_err(ErrorInput::source)?;
-        (
-            super::super::command_support::DocumentsWorkflow::from_schema(&selection.schema),
-            selection.schema,
+    if publishes_plan_tools {
+        let state = app.state::<RegistryState>();
+        let source = super::super::registered_project_source(&state, &session.project_id)?;
+        let node = super::super::selected_node_command(&state)?;
+        let published = sdable_core::openspec::resolve_project_schema(
+            crate::control_plane::process::command_executor().as_ref(),
+            &source,
+            &state.resource_dir,
+            node.as_deref(),
         )
-    } else {
-        (
-            super::super::command_support::DocumentsWorkflow::Official,
-            String::new(),
-        )
-    };
-    for (tool, target_required) in [
-        (SdableTool::CreateDefinitionPlan, false),
-        (SdableTool::EditDefinitionPlan, true),
-    ] {
-        if !selected.iter().any(|name| name.as_str() == tool.as_str()) {
-            continue;
-        }
-        let app = app.clone();
-        let session = session.clone();
-        let turn = turn.clone();
-        let published_schema = published_schema.clone();
-        tools.push(agents::DynamicTool {
-            name: tool.into(),
-            effects: agents::ToolEffects::new(false, Some(target_required), None, Some(false)),
-            description: if target_required {
-                super::super::project_definition::edit_plan_description(workflow)
-            } else {
-                super::super::project_definition::create_plan_description(workflow)
+        .map_err(ErrorInput::source)?;
+        let contract = published.workflow().materials();
+        let workflow = super::super::command_support::DocumentsWorkflow::from_contract(contract);
+        for (tool, target_required) in [
+            (SdableTool::CreateDefinitionPlan, false),
+            (SdableTool::EditDefinitionPlan, true),
+        ] {
+            if !selected.iter().any(|name| name.as_str() == tool.as_str()) {
+                continue;
             }
-            .into(),
-            input_schema: super::super::project_plan_submission::input_schema(
-                target_required,
-                workflow,
-            ),
-            action_execution_id: None,
-            handler: agents::tool_handler(move |arguments| {
-                super::super::project_plan_submission::submit(
-                    &app,
-                    &session,
-                    &turn,
-                    locale,
-                    arguments,
+            let app = app.clone();
+            let session = session.clone();
+            let turn = turn.clone();
+            let published_workflow = published.workflow().clone();
+            tools.push(agents::DynamicTool {
+                name: tool.into(),
+                effects: agents::ToolEffects::new(false, Some(target_required), None, Some(false)),
+                description: if target_required {
+                    super::super::project_definition::edit_plan_description(workflow)
+                } else {
+                    super::super::project_definition::create_plan_description(workflow)
+                }
+                .into(),
+                input_schema: super::super::project_plan_submission::input_schema(
                     target_required,
-                    &published_schema,
-                )
-            }),
-        });
+                    contract,
+                ),
+                action_execution_id: None,
+                handler: agents::tool_handler(move |arguments| {
+                    super::super::project_plan_submission::submit(
+                        &app,
+                        &session,
+                        &turn,
+                        locale,
+                        arguments,
+                        target_required,
+                        &published_workflow,
+                    )
+                }),
+            });
+        }
     }
     if selected
         .iter()

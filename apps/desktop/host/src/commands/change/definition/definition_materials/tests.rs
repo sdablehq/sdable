@@ -626,8 +626,8 @@ fn saved_selection_owns_the_workflow_on_isolated_material() {
         "spec-driven",
     )
     .unwrap();
-    assert_eq!(resolution.schema, "spec-driven");
-    assert_eq!(resolution.identity.source, "package");
+    assert_eq!(resolution.schema(), "spec-driven");
+    assert_eq!(resolution.identity().source, "package");
     assert_eq!(
         fs::read_to_string(root.path().join("openspec/config.yaml")).unwrap(),
         "schema: spec-driven\n"

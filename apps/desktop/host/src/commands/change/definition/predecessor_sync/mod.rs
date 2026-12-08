@@ -165,8 +165,7 @@ pub(crate) fn read_baseline_members(
 /// basis recorded with the member submission.
 pub(crate) fn compose_member_baseline(
     inputs: &BaselineInputs<'_>,
-    initiative_id: &str,
-    direct_predecessors: &[String],
+    ancestors: InitiativePlanAncestors,
     workspace: &Path,
     executor: &dyn CommandExecutor,
 ) -> Result<InitiativeMemberBasis, ErrorInput> {
@@ -175,7 +174,8 @@ pub(crate) fn compose_member_baseline(
         graph,
         materials,
         declarations,
-    } = load_ancestor_inputs(inputs, initiative_id, direct_predecessors)?;
+    } = load_ancestor_materials(inputs, ancestors)?;
+    let direct_predecessors = &ancestors.direct_predecessors;
     let mut builder = BaselineBuilder::new(
         &graph,
         &materials,
@@ -187,11 +187,12 @@ pub(crate) fn compose_member_baseline(
     let snapshot = builder.common_baseline(direct_predecessors)?;
     let baseline = builder.finish(
         &ancestors,
-        initiative_id,
+        &ancestors.initiative_id,
         direct_predecessors,
         &declarations,
         &snapshot,
     )?;
+    write_snapshot(workspace, &snapshot)?;
     Ok(InitiativeMemberBasis {
         initiative_id: baseline.initiative_id,
         version_id: baseline.version_id,
@@ -355,7 +356,7 @@ impl<'a> BaselineBuilder<'a> {
                         "member": member,
                         "schema": binding.schema,
                         "materialIdentity": binding.identity,
-                        "resolvedIdentity": resolution.identity,
+                        "resolvedIdentity": resolution.identity(),
                     }),
                 ));
             }

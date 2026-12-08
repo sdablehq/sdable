@@ -1,6 +1,6 @@
 #![cfg(test)]
 use super::*;
-use crate::session::{SessionReadScope, SessionSpace, SessionStore};
+use crate::session::{AgentTurnStatus, SessionReadScope, SessionSpace, SessionStore, TurnId};
 
 #[test]
 fn project_versions_and_confirmation_survive_session_handoff() {
@@ -14,8 +14,28 @@ fn project_versions_and_confirmation_survive_session_handoff() {
     let b = sessions
         .open_global_session(&project, SessionSpace::Changes, "codex".into(), "b".into())
         .unwrap();
+    let chat_turn = TurnId::from("turn:unregistered-chat".to_owned());
+    sessions
+        .begin_turn(
+            chat_turn.clone(),
+            &a.id,
+            "test-model".into(),
+            None,
+            None,
+            None,
+            "chat input".into(),
+            "chat event".into(),
+            1,
+        )
+        .unwrap();
+    sessions.mark_turn_running(&chat_turn).unwrap();
+    sessions.mark_turn_dispatched(&chat_turn).unwrap();
+    sessions
+        .finish_turn(&chat_turn, AgentTurnStatus::Completed, None, None, 2)
+        .unwrap();
     SessionStore::create_project_database(&database, &project, &sessions).unwrap();
     let repo = DefinitionPlanRepository::open(&database, &project).unwrap();
+    assert!(repo.linked_project_plans(a.id.as_str()).unwrap().is_empty());
     let has_plan = |session: &crate::session::AgentSession| {
         let snapshot = SessionStore::read_project_scope(
             &database,
@@ -57,17 +77,17 @@ fn project_versions_and_confirmation_survive_session_handoff() {
         )
     };
     assert_eq!(
-        repo.reserve_project_submission("a", None, &title_a, "original")
+        repo.reserve_project_submission("a", None, &title_a, None, None, "original")
             .unwrap(),
         "original"
     );
     assert_eq!(
-        repo.reserve_project_submission("a", None, &title_a, "advanced")
+        repo.reserve_project_submission("a", None, &title_a, None, None, "advanced")
             .unwrap(),
         "original"
     );
     assert!(
-        repo.reserve_project_submission("a", None, &title_b, "advanced")
+        repo.reserve_project_submission("a", None, &title_b, None, None, "advanced")
             .is_err()
     );
     assert!(repo.linked_project_plans(a.id.as_str()).unwrap().is_empty());
@@ -91,14 +111,24 @@ fn project_versions_and_confirmation_survive_session_handoff() {
     assert!(repo.linked_project_plans(a.id.as_str()).unwrap().is_empty());
     assert!(!has_plan(&a));
     assert!(
-        repo.replay_project_submission("a", None, &title_a)
+        repo.replay_project_submission("a", None, &title_a, None)
             .unwrap()
             .is_none()
     );
     let plan_a = write("a", None, &title_a, "original", Some(a.id.as_str())).unwrap();
     let plan_b = write("b", None, &title_b, "advanced", Some(a.id.as_str())).unwrap();
     assert_ne!(plan_a.plan_id, plan_b.plan_id);
-    assert_eq!(repo.linked_project_plans(a.id.as_str()).unwrap().len(), 2);
+    let session_entries = repo.linked_project_plans(a.id.as_str()).unwrap();
+    assert_eq!(session_entries.len(), 2);
+    for (entry, published) in session_entries.iter().zip([&plan_a, &plan_b]) {
+        let by_id = repo.project_plan_versions(&published.plan_id).unwrap().1;
+        assert_eq!(by_id.len(), 1);
+        assert_eq!(entry.version.version_id, published.version_id);
+        assert_eq!(
+            serde_json::json!(entry.version),
+            serde_json::json!(by_id[0])
+        );
+    }
     assert!(repo.linked_project_plans(b.id.as_str()).unwrap().is_empty());
     assert!(has_plan(&a));
     assert!(!has_plan(&b));
@@ -304,9 +334,10 @@ fn project_plan_registers_context_declarations_and_appends_versions() {
             .starts_with("definition-review:")
     );
     assert_eq!(
-        repo.replay_project_submission("context-plan:first", None, &first)
+        repo.replay_project_submission("context-plan:first", None, &first, None)
             .unwrap()
             .unwrap()
+            .version
             .version_id,
         version.version_id
     );
@@ -330,10 +361,12 @@ fn project_plan_registers_context_declarations_and_appends_versions() {
         repo.replay_project_submission(
             "context-plan:second",
             Some(version.plan_id.as_str()),
-            &edited
+            &edited,
+            None,
         )
         .unwrap()
         .unwrap()
+        .version
         .version_id,
         second.version_id
     );
@@ -394,11 +427,11 @@ fn plan_version_binds_schema_identity_while_request_replay_ignores_derived_bindi
 
     let replay = review(binding("sdable-schema-v1", "sha256:later"));
     let replayed = repo
-        .replay_project_submission("schema-binding:first", None, &replay)
+        .replay_project_submission("schema-binding:first", None, &replay, None)
         .unwrap()
         .unwrap();
-    assert_eq!(replayed.version_id, version.version_id);
-    assert_eq!(replayed.schema_binding, first.schema_binding);
+    assert_eq!(replayed.version.version_id, version.version_id);
+    assert_eq!(replayed.version.schema_binding, first.schema_binding);
 
     assert_eq!(
         repo.project_plan_linked_sessions().unwrap(),

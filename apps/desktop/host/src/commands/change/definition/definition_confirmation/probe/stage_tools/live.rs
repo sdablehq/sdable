@@ -89,7 +89,7 @@ pub(super) fn run(
     }
 }
 
-fn prepare_codex(state: &RegistryState, node: &Path) {
+pub(super) fn prepare_codex(state: &RegistryState, node: &Path) {
     let executable = PathBuf::from(
         std::env::var_os("SDABLE_CODEX_EXECUTABLE").expect("SDABLE_CODEX_EXECUTABLE is required"),
     );

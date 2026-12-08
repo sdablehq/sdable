@@ -1,9 +1,9 @@
 use crate::git::{AcceptMergeResult, GitSession};
 use sdable_core::authority::{ChangeRecord, DefinitionContextDocument, DefinitionDocuments};
 use sdable_core::command_execution::CommandExecutor;
-use sdable_core::error::ErrorInput;
+use sdable_core::error::{ErrorInput, OperationRejection};
 use sdable_core::git_material::WorkspaceCleanupBasis;
-use sdable_core::openspec::OpenSpecCatalog;
+use sdable_core::openspec::{ContextDiagnostic, OpenSpecCatalog};
 use std::path::{Path, PathBuf};
 
 pub(super) fn has_spec_delta(documents: &DefinitionDocuments) -> bool {
@@ -72,12 +72,26 @@ pub(super) fn archive_and_read_back(
         resource_dir,
         node,
         change_name,
-    )?;
+    )
+    .map_err(context_rejection)?;
     read_back_specs(workspace, capabilities)?;
     if local || !contexts.is_empty() {
-        sdable_core::openspec::inspect_local_context_map(workspace).map_err(ErrorInput::source)?;
+        sdable_core::openspec::inspect_local_context_map(workspace)
+            .map_err(|diagnostic| context_rejection(ErrorInput::source(diagnostic)))?;
     }
     read_back_contexts(workspace, contexts)
+}
+
+fn context_rejection(error: ErrorInput) -> ErrorInput {
+    let Some(data) = error
+        .find_source::<ContextDiagnostic>()
+        .and_then(ContextDiagnostic::definition_rejection_data)
+    else {
+        return error;
+    };
+    let mut rejection = OperationRejection::from_input(error);
+    rejection.data = Some(data);
+    ErrorInput::source(rejection)
 }
 
 fn read_back_specs(workspace: &Path, capabilities: &[String]) -> Result<(), ErrorInput> {

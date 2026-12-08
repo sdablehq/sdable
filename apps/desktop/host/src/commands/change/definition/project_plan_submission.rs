@@ -1,19 +1,24 @@
-use super::command_support::DocumentsWorkflow;
+use super::command_support::{DocumentsWorkflow, definition_input};
 use super::*;
 use sdable_core::error::ErrorInput;
 use sdable_core::initiative_plan::{
-    InitiativeMemberAdmission, InitiativeMemberBasis, InitiativePlanRepository,
+    InitiativeMemberAdmission, InitiativeMemberBasis, InitiativePlanAncestors,
+    InitiativePlanRepository,
 };
-use sdable_core::openspec::SchemaBinding;
+use sdable_core::openspec::{
+    GovernanceResolution, OpenSpecSchema, PlanMaterialContract, SchemaBinding,
+};
 use sdable_core::session::{
-    AgentSession, DefinitionPlanRepository, DefinitionReviewBundle, ProjectPlanSubmission,
-    ProjectPlanVersion, SessionId,
+    AgentSession, DefinitionPlanRepository, DefinitionReviewBundle, ProjectPlanInitiativeRequest,
+    ProjectPlanReplayInput, ProjectPlanSubmission, ProjectPlanVersion, SessionId,
 };
+use sha2::{Digest, Sha256};
+use std::path::Path;
 
-struct SubmissionInitiative {
-    initiative_plan_id: String,
-    depends_on: Vec<String>,
-}
+#[path = "project_plan_submission/history.rs"]
+mod history;
+#[path = "project_plan_submission/input.rs"]
+mod input;
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -25,8 +30,16 @@ struct Request {
     depends_on: Vec<String>,
 }
 
-fn parse(arguments: serde_json::Value, edit: bool) -> Result<Request, ErrorInput> {
-    let request: Request = serde_json::from_value(arguments)
+impl Request {
+    fn initiative(&self) -> Option<ProjectPlanInitiativeRequest<'_>> {
+        self.initiative_plan_id
+            .as_deref()
+            .map(|id| (id, self.depends_on.as_slice()))
+    }
+}
+
+fn parse(arguments: &serde_json::Value, edit: bool) -> Result<Request, ErrorInput> {
+    let request = Request::deserialize(arguments)
         .map_err(|e| super::definition_validation::rejection(e.to_string()))?;
     if request.plan_id.is_some() != edit
         || request
@@ -36,12 +49,6 @@ fn parse(arguments: serde_json::Value, edit: bool) -> Result<Request, ErrorInput
     {
         return Err(super::definition_validation::rejection(
             "Create accepts the complete review; edit also requires a nonempty planId",
-        ));
-    }
-    if request.review.schema_binding.is_some() {
-        return Err(super::definition_validation::rejection_at(
-            "review.schemaBinding",
-            "schemaBinding is derived by the Host from the Project workflow and must not be supplied",
         ));
     }
     if request
@@ -63,7 +70,32 @@ fn parse(arguments: serde_json::Value, edit: bool) -> Result<Request, ErrorInput
     Ok(request)
 }
 
-pub(crate) fn input_schema(edit: bool, workflow: DocumentsWorkflow) -> serde_json::Value {
+pub(crate) fn input_schema(edit: bool, contract: &PlanMaterialContract) -> serde_json::Value {
+    let workflow = DocumentsWorkflow::from_contract(contract);
+    let mut schema = schema_for_workflow(edit, workflow);
+    if let PlanMaterialContract::External(artifacts) = contract {
+        let rules = artifacts
+            .iter()
+            .map(|artifact| {
+                let status = if artifact.required {
+                    "required"
+                } else {
+                    "optional"
+                };
+                format!("{}: {:?} ({status})", artifact.id, artifact.generates)
+            })
+            .collect::<Vec<_>>()
+            .join("; ");
+        schema["properties"]["review"]["properties"]["documents"]["properties"]["files"]["description"] =
+            serde_json::Value::String(format!(
+                "Supply the full source text by Change-relative path, with at least one matching file for each required artifact. Output patterns use OpenSpec matching. Declared artifacts: {rules}."
+            ));
+    }
+    schema
+}
+
+fn schema_for_workflow(edit: bool, workflow: DocumentsWorkflow) -> serde_json::Value {
+    let documents = definition_documents_schema(workflow);
     let review = serde_json::json!({
         "type":"object","additionalProperties":false,
         "required":["version","locale","title","description","documents"],
@@ -73,7 +105,7 @@ pub(crate) fn input_schema(edit: bool, workflow: DocumentsWorkflow) -> serde_jso
             "title":{"type":"string","minLength":1},
             "destinationRef":{"type":"string","minLength":1},
             "description":{"type":"string","minLength":1},
-            "documents":definition_documents_schema(workflow)
+            "documents":documents
         }
     });
     let mut properties = serde_json::Map::new();
@@ -108,65 +140,72 @@ fn initiative_workflow_allowed(workflow: DocumentsWorkflow, has_initiative: bool
     !has_initiative || matches!(workflow, DocumentsWorkflow::Sdable)
 }
 
-fn require_published_workflow(published: &str, current: &str) -> Result<(), ErrorInput> {
+fn require_published_workflow(
+    published: &SchemaBinding,
+    current: &SchemaBinding,
+) -> Result<(), ErrorInput> {
     if published == current {
         return Ok(());
     }
+    Err(workflow_refresh(published, &current.schema, Some(current)))
+}
+
+fn workflow_refresh(
+    published: &SchemaBinding,
+    current_schema: &str,
+    current: Option<&SchemaBinding>,
+) -> ErrorInput {
     let message = format!(
-        "The Project workflow changed to {current} after these Plan tools were published as {published}. Read the current sdable_create_definition_plan and sdable_edit_definition_plan definitions and resubmit. An already admitted request replays its original receipt."
+        "The Project workflow revision changed after these Plan tools were published ({} → {current_schema}). Read the current sdable_create_definition_plan and sdable_edit_definition_plan definitions and resubmit. An already admitted request replays its original receipt.",
+        published.schema,
+    );
+    agents::tool_rejection_data(
+        message.clone(),
+        serde_json::json!({
+            "reason": "plan-workflow-refresh",
+            "publishedSchema": published.schema,
+            "currentSchema": current_schema,
+            "publishedSchemaBinding": published,
+            "currentSchemaBinding": current,
+            "issues": [{"path": "review", "message": message}]
+        }),
+    )
+}
+
+fn current_workflow(
+    state: &RegistryState,
+    source: &std::path::Path,
+    node: Option<&std::path::Path>,
+) -> Result<GovernanceResolution, ErrorInput> {
+    sdable_core::openspec::resolve_project_schema(
+        crate::control_plane::process::command_executor().as_ref(),
+        source,
+        &state.resource_dir,
+        node,
+    )
+    .map_err(ErrorInput::source)
+}
+
+fn require_plan_workflow(
+    stored: &SchemaBinding,
+    current: &SchemaBinding,
+) -> Result<(), ErrorInput> {
+    if stored == current {
+        return Ok(());
+    }
+    let message = format!(
+        "This Plan is bound to {}; the Project now uses {}. Switch the Project back to the matching workflow or create a new Plan under the current workflow. The Plan and the Project setting are unchanged.",
+        stored.schema, current.schema
     );
     Err(agents::tool_rejection_data(
         message.clone(),
         serde_json::json!({
-            "reason": "plan-workflow-refresh",
-            "publishedSchema": published,
-            "currentSchema": current,
-            "issues": [{"path": "review", "message": message}]
+            "reason": "plan-schema-mismatch",
+            "planSchemaBinding": stored,
+            "currentSchemaBinding": current,
+            "issues": [{"path": "planId", "message": message}]
         }),
     ))
-}
-
-fn require_plan_workflow(
-    target: Option<&str>,
-    stored: Option<&SchemaBinding>,
-    current: &SchemaBinding,
-) -> Result<(), ErrorInput> {
-    if target.is_none() {
-        return Ok(());
-    }
-    match stored {
-        None => {
-            let message = format!(
-                "This Plan has no verifiable workflow identity. Read its original versions and create a new Plan under the current workflow {}.",
-                current.schema
-            );
-            Err(agents::tool_rejection_data(
-                message.clone(),
-                serde_json::json!({
-                    "reason": "plan-schema-unverifiable",
-                    "planSchemaBinding": null,
-                    "currentSchemaBinding": current,
-                    "issues": [{"path": "planId", "message": message}]
-                }),
-            ))
-        }
-        Some(stored) if stored == current => Ok(()),
-        Some(stored) => {
-            let message = format!(
-                "This Plan is bound to {}; the Project now uses {}. Switch the Project back to the matching workflow or create a new Plan under the current workflow. The Plan and the Project setting are unchanged.",
-                stored.schema, current.schema
-            );
-            Err(agents::tool_rejection_data(
-                message.clone(),
-                serde_json::json!({
-                    "reason": "plan-schema-mismatch",
-                    "planSchemaBinding": stored,
-                    "currentSchemaBinding": current,
-                    "issues": [{"path": "planId", "message": message}]
-                }),
-            ))
-        }
-    }
 }
 
 fn receipt(
@@ -198,9 +237,14 @@ pub(super) fn submit(
     locale: sdable_core::session_context::OutputLocale,
     arguments: serde_json::Value,
     edit: bool,
-    published_schema: &str,
+    published: &OpenSpecSchema,
 ) -> Result<agents::ToolOutcome, ErrorInput> {
-    let request = parse(arguments, edit)?;
+    let target = arguments
+        .get("planId")
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_owned);
+    let target = target.as_deref().filter(|plan| !plan.trim().is_empty());
+    let digest = raw_request_digest(edit, &arguments)?;
     let invocation = agents::current_tool_invocation().ok_or("Authenticated request missing")?;
     if invocation.session_id != session.id.as_str() {
         return Err("Request Session differs".into());
@@ -221,78 +265,66 @@ pub(super) fn submit(
         .store_path_continuation(&session.project_id, owner.permit()?)?;
     let repo = DefinitionPlanRepository::open(&database, &session.project_id)
         .map_err(ErrorInput::source)?;
-    let target = request.plan_id.as_deref();
-    if let Some(stored) = repo
-        .replay_project_submission(id, target, &request.review)
-        .map_err(ErrorInput::source)?
-    {
+    if let Some(stored) = replay_request(&repo, id, edit, &arguments, &digest)? {
         return receipt(
-            stored,
-            request.initiative_plan_id.as_deref(),
+            stored.version,
+            stored.initiative_plan_id.as_deref(),
             &database,
             &session.project_id,
         );
     }
-    if request.review.locale != locale.key() {
-        return Err(super::definition_validation::rejection(
-            "Definition candidate language differs from the configured output language",
-        ));
-    }
-    if let Some(target) = target {
+    if let Some(target) = target.filter(|_| edit) {
         repo.require_editable_project_plan(target)
             .map_err(ErrorInput::source)?;
         repo.require_create_intent_project_plan(target)
             .map_err(ErrorInput::source)?;
     }
     let source = registered_project_source(&state, &session.project_id)?;
-    let current_schema = sdable_core::openspec::governance_selection(&source)
-        .map_err(ErrorInput::source)?
-        .schema;
-    require_published_workflow(published_schema, &current_schema)?;
-    let workflow = DocumentsWorkflow::from_schema(&current_schema);
-    let initiative = request
-        .initiative_plan_id
-        .as_deref()
-        .map(|initiative_plan_id| SubmissionInitiative {
-            initiative_plan_id: initiative_plan_id.to_owned(),
-            depends_on: request.depends_on.clone(),
-        });
-    if let Some(item) = &initiative {
-        let repository = InitiativePlanRepository::open(&database, &session.project_id)
-            .map_err(ErrorInput::source)?;
-        let draft = repository
-            .read_draft(&item.initiative_plan_id, None)
-            .map_err(ErrorInput::source)?;
-        let (destination, _) = state.git.execute_sync(|git| {
-            super::change_draft::resolve_change_ref(
-                git,
+    let node = selected_node_command(&state)?;
+    let current = current_workflow(&state, &source, node.as_deref())?;
+    let binding = published.binding();
+    require_published_workflow(binding, current.workflow().binding())?;
+    let material_context = super::definition_materials::temporary::MaterialContext {
+        on_started: None,
+        project_id: &session.project_id,
+        change_id: None,
+        database_path: &database,
+        owner: &validation_owner,
+        request_id: id,
+    };
+    if let Some(target) = target.filter(|_| edit) {
+        let version = repo
+            .latest_project_plan_version(target)
+            .map_err(ErrorInput::source)?
+            .ok_or_else(|| {
+                super::definition_validation::rejection_at(
+                    "planId",
+                    "This Plan has no registered version to edit",
+                )
+            })?;
+        let stored = match version.schema_binding.as_ref() {
+            Some(binding) => binding.clone(),
+            None => history::recover_binding(
+                &state,
                 &source,
-                request.review.destination_ref.clone(),
-            )
-        })?;
-        if destination != draft.destination_ref {
-            let message = format!(
-                "This initiative draft targets {}; the member submission targets {destination}. Use the draft's destination branch or declare the member in a draft for that branch.",
-                draft.destination_ref
-            );
-            return Err(agents::tool_rejection_data(
-                message.clone(),
-                serde_json::json!({
-                    "reason": "initiative-target-branch-mismatch",
-                    "initiativeId": item.initiative_plan_id,
-                    "draftDestinationRef": draft.destination_ref,
-                    "submissionDestinationRef": destination,
-                    "issues": [{"path": "review.destinationRef", "message": message}],
-                }),
-            ));
-        }
+                node.as_deref(),
+                &material_context,
+                &version,
+                binding,
+            )?,
+        };
+        require_plan_workflow(&stored, binding)?;
     }
-    if !initiative_workflow_allowed(workflow, initiative.is_some()) {
+    let workflow = DocumentsWorkflow::from_contract(published.materials());
+    let has_initiative = arguments["initiativePlanId"]
+        .as_str()
+        .is_some_and(|id| !id.trim().is_empty());
+    if !initiative_workflow_allowed(workflow, has_initiative) {
         return Err(agents::tool_rejection_data(
             "Initiative member submissions require the Sdable workflow",
             serde_json::json!({
                 "reason": "initiative-workflow-unsupported",
-                "schema": current_schema,
+                "schema": current.schema(),
                 "issues": [{
                     "path": "initiativePlanId",
                     "message": "Only the Sdable workflow keeps initiative drafts",
@@ -300,52 +332,115 @@ pub(super) fn submit(
             }),
         ));
     }
-    let stored_binding = match target {
-        Some(target) => repo
-            .latest_project_plan_version(target)
-            .map_err(ErrorInput::source)?
-            .and_then(|version| version.schema_binding),
-        None => None,
-    };
+    definition_input::validate_shape(&arguments, &schema_for_workflow(edit, workflow), "")?;
+    let request = parse(&arguments, edit)?;
+    definition_input::validate_document_paths(&request.review.documents, "review.documents")?;
+    let target = request.plan_id.as_deref();
+    if request.review.locale != locale.key() {
+        return Err(super::definition_validation::rejection(
+            "Definition candidate language differs from the configured output language",
+        ));
+    }
+    let ancestors = request
+        .initiative()
+        .map(|(initiative, predecessors)| {
+            InitiativePlanRepository::open(&database, &session.project_id)
+                .and_then(|repository| repository.read_predecessors(initiative, predecessors))
+                .map_err(ErrorInput::source)
+        })
+        .transpose()?;
     let _generation = super::plan_generation::observe_submission(&state, session)?;
-    let material = if let Some(original) = repo
-        .project_submission_basis(id, target, &request.review)
-        .map_err(ErrorInput::source)?
-    {
-        original
-    } else {
-        let observed = state.git.execute_sync(|git| {
+    let reserved = repo
+        .project_submission_basis(
+            id,
+            target,
+            &request.review,
+            request.initiative(),
+            Some(&digest),
+        )
+        .map_err(ErrorInput::source)?;
+    let (observed, source_ref) = if let Some(ancestors) = &ancestors {
+        let destination = state.git.execute_sync(|git| {
             super::change_draft::resolve_change_ref(
                 git,
                 &source,
                 request.review.destination_ref.clone(),
-            )?;
-            git.resolve_ref_or_unborn(&source, "HEAD")
-                .map_err(ErrorInput::source)
+            )
+            .map(|(destination, _)| destination)
         })?;
-        repo.reserve_project_submission(id, target, &request.review, &observed)
-            .map_err(ErrorInput::source)?
+        if destination != ancestors.destination_ref {
+            let message = format!(
+                "This initiative draft targets {}; the member submission targets {destination}. Use the draft's destination branch or declare the member in a draft for that branch.",
+                ancestors.destination_ref
+            );
+            return Err(agents::tool_rejection_data(
+                message.clone(),
+                serde_json::json!({
+                    "reason": "initiative-target-branch-mismatch",
+                    "initiativeId": ancestors.initiative_id,
+                    "draftDestinationRef": ancestors.destination_ref,
+                    "submissionDestinationRef": destination,
+                    "issues": [{"path": "review.destinationRef", "message": message}],
+                }),
+            ));
+        }
+        if reserved
+            .as_ref()
+            .is_some_and(|commit| commit != &ancestors.base_commit)
+        {
+            return Err(agents::tool_rejection_data(
+                "The reserved Plan material differs from this initiative's fixed base. Submit a new request.",
+                serde_json::json!({"reason":"initiative-basis-mismatch"}),
+            ));
+        }
+        (ancestors.base_commit.clone(), destination)
+    } else {
+        let observed = if let Some(commit) = &reserved {
+            commit.clone()
+        } else {
+            state.git.execute_sync(|git| {
+                super::change_draft::resolve_change_ref(
+                    git,
+                    &source,
+                    request.review.destination_ref.clone(),
+                )?;
+                git.resolve_ref_or_unborn(&source, "HEAD")
+                    .map_err(ErrorInput::source)
+            })?
+        };
+        (observed, "HEAD".to_owned())
+    };
+    let material = match reserved {
+        Some(commit) => commit,
+        None => repo
+            .reserve_project_submission(
+                id,
+                target,
+                &request.review,
+                request.initiative(),
+                Some(&digest),
+                &observed,
+            )
+            .map_err(ErrorInput::source)?,
     };
     let (review, member_basis) = validate_material(
         &state,
-        session,
-        &validation_owner,
-        id,
+        &source,
+        node.as_deref(),
+        &material_context,
         &material,
         &request.review,
-        target,
-        stored_binding.as_ref(),
-        &current_schema,
-        initiative.as_ref(),
+        published,
+        ancestors,
+        &source_ref,
     )?;
-    let admission = match (initiative.as_ref(), member_basis.as_ref()) {
-        (Some(item), Some(basis)) => Some(InitiativeMemberAdmission {
-            initiative_plan_id: &item.initiative_plan_id,
-            direct_predecessors: &item.depends_on,
+    let admission = member_basis
+        .as_ref()
+        .map(|basis| InitiativeMemberAdmission {
+            initiative_plan_id: &basis.initiative_id,
+            direct_predecessors: &basis.direct_predecessors,
             basis,
-        }),
-        _ => None,
-    };
+        });
 
     let cancellation = agents::current_tool_request();
     let version = repo
@@ -355,12 +450,20 @@ pub(super) fn submit(
                 target,
                 review: &review,
                 material_commit: &material,
-                source_ref: "HEAD",
+                source_ref: &source_ref,
                 source_session: Some(session.id.as_str()),
                 source_turn: Some(turn),
             },
             admission,
+            Some(&digest),
             || {
+                let selection = sdable_core::openspec::governance_selection(&source)
+                    .map_err(ErrorInput::source)?;
+                if selection.schema != binding.schema {
+                    return Err(workflow_refresh(binding, &selection.schema, None));
+                }
+                let observed = current.reread_binding().map_err(ErrorInput::source)?;
+                require_published_workflow(binding, &observed)?;
                 cancellation
                     .as_ref()
                     .map_or(Ok(()), |request| request.check())
@@ -403,25 +506,73 @@ pub(super) fn replay(
     if invocation.session_id != session.id.as_str() {
         return Err("Request Session differs".into());
     }
-    let request = parse(arguments, edit)?;
+    let digest = raw_request_digest(edit, &arguments)?;
     let database = controller.store_path(&session.project_id)?;
-    DefinitionPlanRepository::open(&database, &session.project_id)
-        .map_err(ErrorInput::source)?
-        .replay_project_submission(
-            &invocation.invocation_id,
-            request.plan_id.as_deref(),
-            &request.review,
-        )
-        .map_err(ErrorInput::source)?
-        .map(|version| {
+    let repo = DefinitionPlanRepository::open(&database, &session.project_id)
+        .map_err(ErrorInput::source)?;
+    replay_request(&repo, &invocation.invocation_id, edit, &arguments, &digest)?
+        .map(|stored| {
             receipt(
-                version,
-                request.initiative_plan_id.as_deref(),
+                stored.version,
+                stored.initiative_plan_id.as_deref(),
                 &database,
                 &session.project_id,
             )
         })
         .transpose()
+}
+
+fn raw_request_digest(edit: bool, arguments: &serde_json::Value) -> Result<String, ErrorInput> {
+    let mut canonical = arguments.clone();
+    canonical.sort_all_objects();
+    let raw = serde_json::to_vec(&(edit, canonical)).map_err(ErrorInput::source)?;
+    Ok(format!("{:x}", Sha256::digest(raw)))
+}
+
+fn replay_request(
+    repo: &DefinitionPlanRepository,
+    id: &str,
+    edit: bool,
+    arguments: &serde_json::Value,
+    digest: &str,
+) -> Result<Option<sdable_core::session::ProjectPlanReceipt>, ErrorInput> {
+    repo.replay_project_tool_submission(
+        id,
+        digest,
+        |version| {
+            definition_input::validate_shape(
+                arguments,
+                &schema_for_workflow(edit, input::replay_workflow(version)),
+                "",
+            )
+            .map_err(replay_conflict)
+        },
+        || {
+            let request = parse(arguments, edit).map_err(replay_conflict)?;
+            if request.review.schema_binding.is_some() {
+                return Err(replay_conflict(super::definition_validation::rejection_at(
+                    "review.schemaBinding",
+                    "schemaBinding is derived by the Host from the Project workflow and must not be supplied",
+                )));
+            }
+            Ok(ProjectPlanReplayInput {
+                target: request.plan_id,
+                review: request.review,
+                initiative: request.initiative_plan_id.map(|id| (id, request.depends_on)),
+            })
+        },
+    )
+}
+
+fn replay_conflict(error: ErrorInput) -> ErrorInput {
+    let mut data = error
+        .operation_rejection()
+        .and_then(|source| source.data.clone())
+        .unwrap_or_else(|| serde_json::json!({}));
+    data["reason"] = serde_json::json!("plan-request-mismatch");
+    let mut rejection = sdable_core::error::OperationRejection::from_input(error);
+    rejection.data = Some(data);
+    ErrorInput::source(rejection)
 }
 
 #[cfg(test)]
@@ -494,12 +645,12 @@ mod tests {
     #[test]
     fn workflow_tools_offer_contexts_only_for_the_sdable_workflow() {
         for edit in [false, true] {
-            let official = input_schema(edit, DocumentsWorkflow::Official);
+            let official = input_schema(edit, &PlanMaterialContract::Official);
             assert!(official.to_string().contains("\"documents\""));
             assert!(!official.to_string().contains("\"contexts\""));
-            let sdable = input_schema(edit, DocumentsWorkflow::Sdable);
+            let sdable = input_schema(edit, &PlanMaterialContract::Sdable);
             assert!(sdable.to_string().contains("\"contexts\""));
-            let external = input_schema(edit, DocumentsWorkflow::External);
+            let external = input_schema(edit, &PlanMaterialContract::External(Vec::new()));
             assert!(external.to_string().contains("\"files\""));
             assert!(!external.to_string().contains("\"proposal\""));
         }
@@ -517,30 +668,22 @@ mod tests {
     }
 
     #[test]
-    fn edit_requires_a_verifiable_matching_workflow_identity() {
+    fn edit_requires_a_matching_workflow_identity() {
         let current = binding("sdable-schema-v1", "sha256:sdable");
-        let legacy = require_plan_workflow(Some("plan:a"), None, &current).unwrap_err();
-        assert!(
-            legacy
-                .as_error()
-                .to_string()
-                .contains("no verifiable workflow")
-        );
         let other = binding("spec-driven", "sha256:official");
-        let mismatch = require_plan_workflow(Some("plan:a"), Some(&other), &current).unwrap_err();
+        let mismatch = require_plan_workflow(&other, &current).unwrap_err();
         let rejection = mismatch.as_error().to_string();
         assert!(rejection.contains("spec-driven"));
         assert!(rejection.contains("sdable-schema-v1"));
-        require_plan_workflow(Some("plan:a"), Some(&current), &current).unwrap();
-        require_plan_workflow(None, None, &current).unwrap();
+        require_plan_workflow(&current, &current).unwrap();
     }
 
     #[test]
     fn same_shaped_external_workflows_reject_a_plan_bound_to_the_other() {
         let first = binding("workflow-a", "sha256:a");
         let second = binding("workflow-b", "sha256:b");
-        require_plan_workflow(Some("plan:a"), Some(&first), &first).unwrap();
-        let mismatch = require_plan_workflow(Some("plan:a"), Some(&first), &second).unwrap_err();
+        require_plan_workflow(&first, &first).unwrap();
+        let mismatch = require_plan_workflow(&first, &second).unwrap_err();
         let rejection = mismatch.as_error().to_string();
         assert!(rejection.contains("workflow-a"));
         assert!(rejection.contains("workflow-b"));
@@ -548,10 +691,12 @@ mod tests {
 
     #[test]
     fn unadmitted_writes_from_old_tool_definitions_require_a_refresh() {
-        require_published_workflow("sdable-schema-v1", "sdable-schema-v1").unwrap();
-        let stale = require_published_workflow("sdable-schema-v1", "spec-driven").unwrap_err();
+        let first = binding("workflow-a", "sha256:a");
+        let changed = binding("workflow-a", "sha256:b");
+        require_published_workflow(&first, &first).unwrap();
+        let stale = require_published_workflow(&first, &changed).unwrap_err();
         let rejection = stale.as_error().to_string();
-        assert!(rejection.contains("spec-driven"));
+        assert!(rejection.contains("workflow-a"));
         assert!(rejection.contains("published"));
     }
 
@@ -568,10 +713,10 @@ mod tests {
     #[test]
     fn initiative_member_fields_are_paired_and_sdable_only() {
         let base = serde_json::json!({"review": review_value()});
-        assert!(parse(base.clone(), false).is_ok());
+        assert!(parse(&base, false).is_ok());
         let mut predecessors = base.clone();
         predecessors["dependsOn"] = serde_json::json!(["plan:a"]);
-        let rejection = parse(predecessors, false).unwrap_err();
+        let rejection = parse(&predecessors, false).unwrap_err();
         assert!(
             format!("{rejection:?}").contains("requires the initiativePlanId"),
             "{rejection:?}"
@@ -579,23 +724,23 @@ mod tests {
         let mut both = base.clone();
         both["initiativePlanId"] = serde_json::json!("initiative:a");
         both["dependsOn"] = serde_json::json!(["plan:a"]);
-        let request = parse(both, false).unwrap();
+        let request = parse(&both, false).unwrap();
         assert_eq!(request.initiative_plan_id.as_deref(), Some("initiative:a"));
         assert_eq!(request.depends_on, vec!["plan:a"]);
         let mut blank = base;
         blank["initiativePlanId"] = serde_json::json!(" ");
-        assert!(parse(blank, false).is_err());
+        assert!(parse(&blank, false).is_err());
 
-        let sdable = input_schema(false, DocumentsWorkflow::Sdable);
+        let sdable = input_schema(false, &PlanMaterialContract::Sdable);
         assert!(sdable["properties"]["initiativePlanId"].is_object());
         assert!(sdable["properties"]["dependsOn"].is_object());
         assert!(
-            input_schema(false, DocumentsWorkflow::Official)["properties"]
+            input_schema(false, &PlanMaterialContract::Official)["properties"]
                 .get("initiativePlanId")
                 .is_none()
         );
         assert!(
-            input_schema(false, DocumentsWorkflow::External)["properties"]
+            input_schema(false, &PlanMaterialContract::External(Vec::new()))["properties"]
                 .get("initiativePlanId")
                 .is_none()
         );
@@ -626,107 +771,64 @@ mod tests {
 #[allow(clippy::too_many_arguments)]
 fn validate_material(
     state: &RegistryState,
-    session: &AgentSession,
-    plan_id: &str,
-    request: &str,
+    source: &Path,
+    node: Option<&Path>,
+    context: &super::definition_materials::temporary::MaterialContext<'_>,
     material: &str,
     review: &DefinitionReviewBundle,
-    target: Option<&str>,
-    stored_binding: Option<&SchemaBinding>,
-    selected_schema: &str,
-    initiative: Option<&SubmissionInitiative>,
+    published: &OpenSpecSchema,
+    ancestors: Option<InitiativePlanAncestors>,
+    source_ref: &str,
 ) -> Result<(DefinitionReviewBundle, Option<InitiativeMemberBasis>), ErrorInput> {
-    let source = registered_project_source(state, &session.project_id)?;
-    let node = selected_node_command(state)?;
-    let database =
-        super::definition_instructions::project_database_path(state, &session.project_id)?;
-    let context = super::definition_materials::temporary::MaterialContext {
-        on_started: None,
-        project_id: &session.project_id,
-        change_id: None,
-        database_path: &database,
-        owner: plan_id,
-        request_id: request,
-    };
     state.git.execute_sync(|git| {
         super::definition_materials::temporary::with_material(
             git,
-            &source,
-            &context,
+            source,
+            context,
             material,
-            "HEAD",
+            source_ref,
             |git, workspace, executor| {
-                let historical_schema = (target.is_some() && stored_binding.is_none())
-                    .then(|| sdable_core::openspec::governance_selection(workspace))
-                    .transpose()
-                    .map_err(ErrorInput::source)?
-                    .map(|selection| selection.schema);
+                super::definition_materials::check_inputs(workspace)?;
+                let binding = published.binding();
                 let resolution = sdable_core::openspec::select_project_schema(
                     executor,
                     workspace,
                     &state.resource_dir,
-                    node.as_deref(),
-                    selected_schema,
+                    node,
+                    &binding.schema,
                 )
                 .map_err(ErrorInput::source)?;
-                let binding = SchemaBinding::from_resolution(&resolution);
-                let stored_binding = match (stored_binding, historical_schema) {
-                    (Some(stored), _) => Some(stored.clone()),
-                    (None, Some(schema)) => {
-                        let historical = sdable_core::openspec::resolve_schema(
-                            executor,
-                            workspace,
-                            &state.resource_dir,
-                            node.as_deref(),
-                            &schema,
-                        )
-                        .map_err(|error| {
-                            let message = format!(
-                                "This Plan has no verifiable workflow identity; its material cannot resolve {schema}: {error}"
-                            );
-                            agents::tool_rejection_data(
-                                message.clone(),
-                                serde_json::json!({
-                                    "reason": "plan-schema-unverifiable",
-                                    "planSchemaBinding": null,
-                                    "currentSchemaBinding": &binding,
-                                    "issues": [{"path": "planId", "message": message}]
-                                }),
-                            )
-                        })?;
-                        Some(SchemaBinding::from_resolution(&historical))
-                    }
-                    (None, None) => None,
-                };
-                require_plan_workflow(target, stored_binding.as_ref(), &binding)?;
-                let member_basis = match initiative {
+                require_published_workflow(binding, resolution.workflow().binding())?;
+                let member_basis = match ancestors {
                     Some(item) => Some(super::predecessor_sync::compose_member_baseline(
                         &super::predecessor_sync::BaselineInputs {
                             git,
-                            source: &source,
-                            database: &database,
-                            project: &session.project_id,
+                            source,
+                            database: context.database_path,
+                            project: context.project_id,
                             resources: &state.resource_dir,
-                            node: node.as_deref(),
+                            node,
                         },
-                        &item.initiative_plan_id,
-                        &item.depends_on,
+                        item,
                         workspace,
                         executor,
                     )?),
                     None => None,
                 };
                 let mut bound_review = review.clone();
-                bound_review.schema_binding = Some(binding);
-                super::project_definition::validate_project_review(&bound_review)?;
-                let _validated = super::definition_materials::validate(
+                bound_review.schema_binding = Some(binding.clone());
+                super::project_definition::require_project_review_title(&bound_review)?;
+                let _validated = super::definition_materials::validate_under_workflow(
                     executor,
                     workspace,
                     &state.resource_dir,
-                    node.as_deref(),
+                    node,
                     "definition-plan-review",
                     bound_review.title.as_deref().unwrap_or("Project plan"),
                     &bound_review,
+                    &super::definition_materials::DirectSteps,
+                    None,
+                    published,
                 )?;
                 if super::trial_archive::has_material_delta(&bound_review.documents) {
                     let capabilities =
@@ -735,7 +837,7 @@ fn validate_material(
                         executor,
                         workspace,
                         &state.resource_dir,
-                        node.as_deref(),
+                        node,
                         "definition-plan-review",
                         &capabilities,
                         &bound_review.documents.contexts,

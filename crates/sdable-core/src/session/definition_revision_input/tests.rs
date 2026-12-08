@@ -39,6 +39,10 @@ fn null_types_incomplete_documents_and_removed_fields_are_not_omissions() {
         ),
         (
             "documents",
+            json!({"proposal":"p","design":"d","tasks":"t","files":[]}),
+        ),
+        (
+            "documents",
             json!({"proposal":"p","design":"d","tasks":"t","specs":null}),
         ),
         (

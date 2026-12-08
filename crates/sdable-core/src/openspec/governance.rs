@@ -22,8 +22,8 @@ pub use context::{
 };
 use schema::SchemaWhichOutput;
 pub use schema::{
-    SchemaArtifact, parse_project_schema, project_context_mode, project_default_schema,
-    read_schema_artifacts,
+    GovernanceResolution, OpenSpecSchema, PlanMaterialContract, SchemaArtifact, SchemaBinding,
+    parse_project_schema, project_context_mode, project_default_schema,
 };
 
 pub const SDABLE_SCHEMA_NAME: &str = "sdable-schema-v1";
@@ -46,46 +46,6 @@ pub struct GovernanceAssetIdentity {
     pub digest: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub model: Option<GovernanceModelIdentity>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct SchemaBinding {
-    pub schema: String,
-    pub identity: GovernanceAssetIdentity,
-}
-
-impl SchemaBinding {
-    pub fn from_resolution(resolution: &GovernanceResolution) -> Self {
-        Self {
-            schema: resolution.schema.clone(),
-            identity: resolution.identity.clone(),
-        }
-    }
-
-    pub fn matches(&self, resolution: &GovernanceResolution) -> bool {
-        self.schema == resolution.schema && self.identity == resolution.identity
-    }
-
-    pub fn supports_contexts(&self) -> bool {
-        self.schema == SDABLE_SCHEMA_NAME && is_local_context_model(self.identity.model.as_ref())
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct GovernanceResolution {
-    pub schema: String,
-    pub path: PathBuf,
-    pub identity: GovernanceAssetIdentity,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub warnings: Vec<super::OpenSpecValidationIssue>,
-}
-
-impl GovernanceResolution {
-    pub fn uses_local_context(&self) -> bool {
-        self.schema == SDABLE_SCHEMA_NAME && is_local_context_model(self.identity.model.as_ref())
-    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -157,7 +117,11 @@ impl ProjectGovernanceSelection {
 
 impl From<GovernanceResolution> for ProjectGovernanceSelection {
     fn from(result: GovernanceResolution) -> Self {
-        Self::new(result.schema, result.warnings)
+        Self {
+            schema: result.schema().to_owned(),
+            mode: result.workflow().materials().mode(),
+            warnings: result.warnings,
+        }
     }
 }
 
@@ -200,6 +164,24 @@ pub fn resolve_schema(
 ) -> Result<GovernanceResolution, OpenSpecRuntimeError> {
     let gateway = OpenSpecGateway::for_resource(resource_dir, selected_node_command)?;
     resolve_schema_with_gateway(executor, project_root, &gateway, schema)
+}
+
+pub fn resolve_project_schema(
+    executor: &dyn CommandExecutor,
+    project_root: &Path,
+    resource_dir: &Path,
+    selected_node_command: Option<&Path>,
+) -> Result<GovernanceResolution, OpenSpecRuntimeError> {
+    let schema =
+        project_default_schema(project_root)?.unwrap_or_else(|| PURE_OPEN_SPEC_SCHEMA.into());
+    require_available_workflow(&schema)?;
+    resolve_schema(
+        executor,
+        project_root,
+        resource_dir,
+        selected_node_command,
+        &schema,
+    )
 }
 
 pub(super) fn resolve_schema_with_gateway(
@@ -256,17 +238,18 @@ pub(super) fn resolve_schema_with_gateway(
                 .collect(),
         });
     }
-    let identity = schema::verify_source_and_identity(project_root, gateway, schema, &which)?;
-    Ok(GovernanceResolution {
-        schema: schema.into(),
-        path: which.path,
-        identity,
-        warnings: validate
+    let (workflow, resolved_path) =
+        schema::verify_source_and_identity(project_root, gateway, schema, &which)?;
+    Ok(GovernanceResolution::new(
+        workflow,
+        which.path,
+        resolved_path,
+        validate
             .issues
             .into_iter()
             .filter(|issue| issue.level == "warning")
             .collect(),
-    })
+    ))
 }
 
 /// Read the schema a Change was created with. A Change keeps that fixed
@@ -307,10 +290,10 @@ pub(super) fn bind_change_governance(
                 "Change {change_name} has no native schema metadata"
             ))
         })?;
-    if native_schema != resolution.schema {
+    if native_schema != resolution.schema() {
         return Err(OpenSpecRuntimeError::Governance(format!(
             "Change {change_name} native schema {native_schema} does not match resolved schema {}",
-            resolution.schema
+            resolution.schema()
         )));
     }
     let pin_path = change_root.join(CHANGE_GOVERNANCE_FILE);
@@ -321,7 +304,7 @@ pub(super) fn bind_change_governance(
     }
     atomic_create(
         &pin_path,
-        governance_pin_yaml(&resolution.identity)?.as_bytes(),
+        governance_pin_yaml(resolution.identity())?.as_bytes(),
     )
 }
 
@@ -343,11 +326,11 @@ pub fn formal_package_pin(resources: &Path) -> Result<String, OpenSpecRuntimeErr
     ) {
         return Err(OpenSpecRuntimeError::UnsafeManagedPath(canonical));
     }
-    governance_pin_yaml(&schema::schema_identity(
-        &canonical,
-        "package",
-        SDABLE_SCHEMA_NAME,
-    )?)
+    governance_pin_yaml(
+        &schema::read_resolved_schema(&canonical, "package", SDABLE_SCHEMA_NAME)?
+            .binding()
+            .identity,
+    )
 }
 
 pub fn governance_pin_yaml(
@@ -424,10 +407,10 @@ pub(super) fn verify_change_governance_at_with_gateway(
     })?;
     let resolution = resolve_schema_with_gateway(executor, project_root, gateway, &schema)?;
     if pin.context.is_some()
-        || pin.schema.source != resolution.identity.source
-        || pin.schema.version != resolution.identity.version
-        || pin.schema.digest != resolution.identity.digest
-        || pin.model != resolution.identity.model
+        || pin.schema.source != resolution.identity().source
+        || pin.schema.version != resolution.identity().version
+        || pin.schema.digest != resolution.identity().digest
+        || pin.model.as_ref() != resolution.identity().model.as_ref()
     {
         return Err(OpenSpecRuntimeError::Governance(format!(
             "Change {change_name} governance identity no longer matches its schema"
@@ -778,26 +761,6 @@ pub fn valid_schema_name(value: &str) -> bool {
 #[cfg(test)]
 mod binding_tests {
     use super::*;
-    use crate::openspec::{CONTEXT_GOVERNANCE_MODEL_NAME, CONTEXT_GOVERNANCE_MODEL_VERSION};
-
-    fn resolution(schema: &str, digest: &str, local_model: bool) -> GovernanceResolution {
-        GovernanceResolution {
-            schema: schema.into(),
-            path: PathBuf::from("/schema"),
-            identity: GovernanceAssetIdentity {
-                source: "package".into(),
-                version: 1,
-                digest: digest.into(),
-                model: local_model.then(|| GovernanceModelIdentity {
-                    name: CONTEXT_GOVERNANCE_MODEL_NAME.into(),
-                    version: CONTEXT_GOVERNANCE_MODEL_VERSION,
-                    digest: format!("{digest}:model"),
-                }),
-            },
-            warnings: Vec::new(),
-        }
-    }
-
     #[test]
     fn a_change_reads_its_fixed_native_schema() {
         let root = tempfile::tempdir().unwrap();
@@ -810,18 +773,5 @@ mod binding_tests {
         );
         std::fs::write(change.join(".openspec.yaml"), "goal: no schema\n").unwrap();
         assert!(read_change_schema(root.path(), "custom").is_err());
-    }
-
-    #[test]
-    fn schema_binding_requires_exact_identity_and_local_model_for_contexts() {
-        let sdable = resolution(SDABLE_SCHEMA_NAME, "sha256:a", true);
-        let binding = SchemaBinding::from_resolution(&sdable);
-        assert!(binding.supports_contexts());
-        assert!(binding.matches(&sdable));
-        assert!(!binding.matches(&resolution(SDABLE_SCHEMA_NAME, "sha256:b", true)));
-        assert!(!binding.matches(&resolution(PURE_OPEN_SPEC_SCHEMA, "sha256:a", false)));
-        let official =
-            SchemaBinding::from_resolution(&resolution(PURE_OPEN_SPEC_SCHEMA, "sha256:a", false));
-        assert!(!official.supports_contexts());
     }
 }

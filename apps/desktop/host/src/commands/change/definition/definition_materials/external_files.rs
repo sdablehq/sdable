@@ -8,99 +8,7 @@ const RESERVED_PATHS: [&str; 3] = [
     sdable_core::openspec::CHANGE_GOVERNANCE_FILE,
 ];
 
-fn has_pattern_meta(value: &str) -> bool {
-    value.contains(['*', '?', '[', ']', '{', '}'])
-}
-
-fn required_pattern(artifact: &SchemaArtifact) -> Option<&str> {
-    let generates = artifact.generates.trim();
-    (!has_pattern_meta(generates) && !generates.ends_with('/')).then_some(generates)
-}
-
-fn expand_braces(pattern: &str) -> Vec<String> {
-    let Some(open) = pattern.find('{') else {
-        return vec![pattern.to_owned()];
-    };
-    let Some(close_offset) = pattern[open + 1..].find('}') else {
-        return vec![pattern.to_owned()];
-    };
-    let close = open + 1 + close_offset;
-    let body = &pattern[open + 1..close];
-    if body.contains(['{', '}']) {
-        return vec![pattern.to_owned()];
-    }
-    let prefix = &pattern[..open];
-    let suffix = &pattern[close + 1..];
-    body.split(',')
-        .flat_map(|option| expand_braces(&format!("{prefix}{option}{suffix}")))
-        .collect()
-}
-
-fn segment_matches(pattern: &str, value: &str) -> bool {
-    let pattern = pattern.as_bytes();
-    let value = value.as_bytes();
-    let (mut pattern_index, mut value_index) = (0, 0);
-    let (mut star, mut star_value) = (None, 0);
-    while value_index < value.len() {
-        if pattern_index < pattern.len()
-            && (pattern[pattern_index] == value[value_index] || pattern[pattern_index] == b'?')
-        {
-            pattern_index += 1;
-            value_index += 1;
-        } else if pattern_index < pattern.len() && pattern[pattern_index] == b'*' {
-            star = Some(pattern_index);
-            star_value = value_index;
-            pattern_index += 1;
-        } else if let Some(star) = star {
-            pattern_index = star + 1;
-            star_value += 1;
-            value_index = star_value;
-        } else {
-            return false;
-        }
-    }
-    while pattern_index < pattern.len() && pattern[pattern_index] == b'*' {
-        pattern_index += 1;
-    }
-    pattern_index == pattern.len()
-}
-
-fn pattern_matches(pattern: &str, path: &str) -> bool {
-    if path.is_empty() || path.starts_with('/') || path.split('/').any(|part| part == "..") {
-        return false;
-    }
-    expand_braces(pattern.trim())
-        .iter()
-        .any(|pattern| match_segments(pattern, path))
-}
-
-fn match_segments(pattern: &str, path: &str) -> bool {
-    fn walk(pattern: &[&str], path: &[&str]) -> bool {
-        match pattern.split_first() {
-            None => path.is_empty(),
-            Some((&"**", rest)) => {
-                walk(rest, path) || (!path.is_empty() && walk(pattern, &path[1..]))
-            }
-            Some((segment, rest)) => path.split_first().is_some_and(|(value, remaining)| {
-                segment_matches(segment, value) && walk(rest, remaining)
-            }),
-        }
-    }
-    let pattern = pattern.split('/').collect::<Vec<_>>();
-    let path = path.split('/').collect::<Vec<_>>();
-    walk(&pattern, &path)
-}
-
-fn declared(path: &str, artifacts: &[SchemaArtifact]) -> bool {
-    artifacts
-        .iter()
-        .any(|artifact| pattern_matches(&artifact.generates, path))
-}
-
-pub(super) fn validate_external_files(
-    documents: &DefinitionDocuments,
-    artifacts: &[SchemaArtifact],
-) -> Result<(), ErrorInput> {
+pub(super) fn validate_external_paths(documents: &DefinitionDocuments) -> Result<(), ErrorInput> {
     for file in &documents.files {
         let path = file.path.trim();
         if RESERVED_PATHS.contains(&path) {
@@ -117,33 +25,45 @@ pub(super) fn validate_external_files(
                 "A Spec delta path must be specs/<capability>/spec.md; capability segments accept letters, digits, '-' and '_'",
             ));
         }
-        if !declared(path, artifacts) {
-            return Err(super::super::definition_validation::rejection_at(
-                path,
-                format!(
-                    "The workflow does not declare this path; declared artifacts: {}",
-                    artifacts
-                        .iter()
-                        .map(|artifact| artifact.generates.trim())
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                ),
-            ));
-        }
     }
-    for artifact in artifacts {
-        let Some(required) = required_pattern(artifact) else {
-            continue;
-        };
-        if !documents
-            .files
-            .iter()
-            .any(|file| file.path.trim() == required)
-        {
+    Ok(())
+}
+
+pub(super) fn validate_external_outputs(
+    documents: &DefinitionDocuments,
+    artifacts: &[SchemaArtifact],
+    outputs: &[Vec<String>],
+) -> Result<(), ErrorInput> {
+    let supplied = documents
+        .files
+        .iter()
+        .map(|file| file.path.trim())
+        .collect::<std::collections::BTreeSet<_>>();
+    let declared = outputs
+        .iter()
+        .flatten()
+        .map(String::as_str)
+        .collect::<std::collections::BTreeSet<_>>();
+    if let Some(path) = supplied.difference(&declared).next() {
+        return Err(super::super::definition_validation::rejection_at(
+            path,
+            format!(
+                "The workflow does not declare this path; declared artifacts: {}",
+                artifacts
+                    .iter()
+                    .map(|artifact| artifact.generates.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+        ));
+    }
+    for (artifact, output) in artifacts.iter().zip(outputs) {
+        if artifact.required && !output.iter().any(|path| supplied.contains(path.as_str())) {
+            let required = &artifact.generates;
             return Err(super::super::definition_validation::rejection_at(
                 required,
                 format!(
-                    "The workflow requires its {} artifact at {required}",
+                    "The workflow requires its {} artifact with a file matching {required}",
                     artifact.id.trim()
                 ),
             ));
@@ -156,11 +76,11 @@ pub(super) fn validate_external_files(
 mod tests {
     use super::*;
 
-    fn artifact(id: &str, generates: &str) -> SchemaArtifact {
+    fn artifact(id: &str, generates: &str, required: bool) -> SchemaArtifact {
         SchemaArtifact {
             id: id.into(),
             generates: generates.into(),
-            requires: Vec::new(),
+            required,
         }
     }
 
@@ -171,29 +91,15 @@ mod tests {
         }
     }
 
-    #[test]
-    fn declared_globs_accept_native_spec_deltas() {
-        let artifacts = vec![
-            artifact("proposal", "review.md"),
-            artifact("specs", "specs/**/*.md"),
-        ];
-        let documents = DefinitionDocuments {
-            proposal: String::new(),
-            specs: Vec::new(),
-            design: String::new(),
-            tasks: String::new(),
-            contexts: Vec::new(),
-            files: vec![file("review.md"), file("specs/reviews/spec.md")],
-        };
-        validate_external_files(&documents, &artifacts).unwrap();
-        assert_eq!(documents.file_spec_documents()[0].capability, "reviews");
+    fn outputs(paths: &[&str]) -> Vec<String> {
+        paths.iter().map(|path| (*path).to_owned()).collect()
     }
 
     #[test]
     fn required_artifact_is_enforced_and_omitted_artifacts_are_not_invented() {
         let artifacts = vec![
-            artifact("proposal", "review.md"),
-            artifact("specs", "specs/**/*.md"),
+            artifact("proposal", "review.md", true),
+            artifact("specs", "specs/**/*.md", false),
         ];
         let mut documents = DefinitionDocuments {
             proposal: String::new(),
@@ -203,12 +109,27 @@ mod tests {
             contexts: Vec::new(),
             files: vec![file("review.md")],
         };
-        validate_external_files(&documents, &artifacts).unwrap();
+        validate_external_outputs(
+            &documents,
+            &artifacts,
+            &[outputs(&["review.md"]), outputs(&[])],
+        )
+        .unwrap();
         documents.files = vec![file("specs/admission/spec.md")];
-        let error = validate_external_files(&documents, &artifacts).unwrap_err();
+        let error = validate_external_outputs(
+            &documents,
+            &artifacts,
+            &[outputs(&[]), outputs(&["specs/admission/spec.md"])],
+        )
+        .unwrap_err();
         assert!(error.as_error().to_string().contains("review.md"));
         documents.files = vec![file("review.md"), file("design.md")];
-        let error = validate_external_files(&documents, &artifacts).unwrap_err();
+        let error = validate_external_outputs(
+            &documents,
+            &artifacts,
+            &[outputs(&["review.md"]), outputs(&[])],
+        )
+        .unwrap_err();
         assert!(error.as_error().to_string().contains("does not declare"));
         let rejection = error
             .find_source::<sdable_core::error::OperationRejection>()
@@ -221,7 +142,6 @@ mod tests {
 
     #[test]
     fn managed_paths_cannot_be_supplied_as_workflow_files() {
-        let artifacts = vec![artifact("anything", "**")];
         for path in [
             ".openspec.yaml",
             "README.md",
@@ -235,21 +155,13 @@ mod tests {
                 contexts: Vec::new(),
                 files: vec![file(path)],
             };
-            let error = validate_external_files(&documents, &artifacts).unwrap_err();
+            let error = validate_external_paths(&documents).unwrap_err();
             assert!(error.as_error().to_string().contains("managed"), "{path}");
         }
     }
 
     #[test]
-    fn brace_patterns_expand() {
-        assert!(pattern_matches("docs/{a,b}.md", "docs/a.md"));
-        assert!(pattern_matches("docs/{a,b}.md", "docs/b.md"));
-        assert!(!pattern_matches("docs/{a,b}.md", "docs/c.md"));
-    }
-
-    #[test]
     fn a_declared_spec_delta_with_an_invalid_capability_is_rejected() {
-        let artifacts = vec![artifact("specs", "specs/**/*.md")];
         let documents = DefinitionDocuments {
             proposal: String::new(),
             specs: Vec::new(),
@@ -258,7 +170,7 @@ mod tests {
             contexts: Vec::new(),
             files: vec![file("specs/my reviews/spec.md")],
         };
-        let error = validate_external_files(&documents, &artifacts).unwrap_err();
+        let error = validate_external_paths(&documents).unwrap_err();
         assert!(error.as_error().to_string().contains("Spec delta path"));
         let rejection = error
             .find_source::<sdable_core::error::OperationRejection>()

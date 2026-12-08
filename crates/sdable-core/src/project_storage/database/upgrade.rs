@@ -2,6 +2,7 @@ use super::*;
 use std::sync::OnceLock;
 
 mod orchestration;
+mod plan_request_scope;
 
 #[derive(Clone, Copy, serde::Serialize)]
 pub struct ProjectLayoutStep {
@@ -38,10 +39,42 @@ pub const ORCHESTRATION_STEP: ProjectLayoutStep = ProjectLayoutStep {
     convert: orchestration::remove_pause_fields,
 };
 
+pub const PLAN_REQUEST_SCOPE_STEP: ProjectLayoutStep = ProjectLayoutStep {
+    id: "project.layout.4-to-5",
+    from: 4,
+    to: 5,
+    inspect_source: plan_request_scope::inspect_v4,
+    convert: plan_request_scope::add_request_scope,
+};
+pub(super) const PLAN_REQUEST_SCOPE_COLUMN: &str = include_str!("upgrade/plan_request_scope.sql");
+
+pub const PLAN_RAW_REQUEST_STEP: ProjectLayoutStep = ProjectLayoutStep {
+    id: "project.layout.5-to-6",
+    from: 5,
+    to: 6,
+    inspect_source: inspect_plan_scope_layout,
+    convert: add_plan_raw_request,
+};
+pub(super) const PLAN_RAW_REQUEST_COLUMN: &str = include_str!("upgrade/plan_raw_request.sql");
+
+fn inspect_plan_scope_layout(db: &Connection, project: &ProjectId) -> Result<()> {
+    validate_owner(db, project)?;
+    super::schema::verify_v5(db)?;
+    validate_configurations(db, project)?;
+    orchestration::inspect_current(db, project)
+}
+
+fn add_plan_raw_request(db: &Connection, project: &ProjectId) -> Result<()> {
+    inspect_plan_scope_layout(db, project)?;
+    db.execute_batch(PLAN_RAW_REQUEST_COLUMN).map_err(failure)
+}
+
 pub const STEPS: &[ProjectLayoutStep] = &[
     INITIATIVE_STEP,
     INITIATIVE_VIEW_SOURCE_STEP,
     ORCHESTRATION_STEP,
+    PLAN_REQUEST_SCOPE_STEP,
+    PLAN_RAW_REQUEST_STEP,
 ];
 
 pub fn step_from(version: i64) -> Option<&'static ProjectLayoutStep> {

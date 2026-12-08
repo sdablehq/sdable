@@ -37,6 +37,10 @@ pub(super) enum OpenSpecCommand<'a> {
     SchemaValidate {
         name: &'a str,
     },
+    ArtifactOutputs {
+        change_dir: &'a Path,
+        patterns: &'a str,
+    },
     ShowDeltas {
         change: &'a str,
     },
@@ -62,6 +66,7 @@ impl OpenSpecCommand<'_> {
             Self::Context => "context",
             Self::SchemaWhich { .. } => "schema which",
             Self::SchemaValidate { .. } => "schema validate",
+            Self::ArtifactOutputs { .. } => "resolve artifact outputs",
             Self::ShowDeltas { .. } => "show",
             Self::ShowSpec { .. } => "show",
             Self::Validate { .. } => "validate",
@@ -70,7 +75,10 @@ impl OpenSpecCommand<'_> {
     }
 
     fn reports_json_root(&self) -> bool {
-        !matches!(self, Self::SchemaWhich { .. } | Self::SchemaValidate { .. })
+        !matches!(
+            self,
+            Self::SchemaWhich { .. } | Self::SchemaValidate { .. } | Self::ArtifactOutputs { .. }
+        )
     }
 
     fn append_arguments(&self, process: &mut Command) {
@@ -115,6 +123,7 @@ impl OpenSpecCommand<'_> {
             Self::SchemaValidate { name } => {
                 process.args(["schema", "validate", name, "--json"]);
             }
+            Self::ArtifactOutputs { .. } => {}
             Self::ShowDeltas { change } => {
                 process.args([
                     "show",
@@ -299,8 +308,25 @@ impl OpenSpecGateway {
         inherited: Vec<(OsString, OsString)>,
     ) -> Result<Command, OpenSpecRuntimeError> {
         let mut process = Command::new(&self.node_command);
-        process.arg(&self.cli_path);
-        operation.append_arguments(&mut process);
+        if let OpenSpecCommand::ArtifactOutputs {
+            change_dir,
+            patterns,
+        } = operation
+        {
+            process
+                .args([
+                    "--input-type=module",
+                    "--eval",
+                    include_str!("artifact_outputs.mjs"),
+                    "--",
+                ])
+                .arg(&self.cli_path)
+                .arg(change_dir)
+                .arg(patterns);
+        } else {
+            process.arg(&self.cli_path);
+            operation.append_arguments(&mut process);
+        }
         process.current_dir(exact_command_root(worktree)?);
 
         for (key, _) in inherited {

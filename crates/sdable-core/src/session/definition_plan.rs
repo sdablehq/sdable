@@ -12,7 +12,10 @@ mod project_plans;
 mod repository;
 mod revision_plans;
 pub use project_confirmation::ProjectPlanConfirmation;
-pub use project_plans::{ProjectPlanEntry, ProjectPlanSubmission, ProjectPlanVersion};
+pub use project_plans::{
+    ProjectPlanEntry, ProjectPlanInitiativeRequest, ProjectPlanReceipt, ProjectPlanReplayInput,
+    ProjectPlanSubmission, ProjectPlanVersion,
+};
 pub use repository::DefinitionPlanRepository;
 pub use revision_plans::{
     RevisionIntent, RevisionPlanContent, RevisionPlanSubmission, RevisionPlanVersion,
@@ -30,6 +33,43 @@ fn reject_plan(message: &str, reason: &str) -> crate::error::ErrorInput {
         ),
         source: None,
     })
+}
+
+fn require_plan_turn_admission(
+    db: &Connection,
+    source_session: Option<&str>,
+    source_turn: Option<&super::TurnId>,
+) -> Result<(), ProjectStorageError> {
+    let (Some(session), Some(turn)) = (source_session, source_turn) else {
+        return Ok(());
+    };
+    let status: Option<String> = db
+        .query_row(
+            "SELECT status FROM turns WHERE id=?1 AND session_id=?2",
+            (turn.as_str(), session),
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(fail)?;
+    // An authenticated submission may outlive a deleted source Session.
+    let Some(status) = status else {
+        return Ok(());
+    };
+    let status: super::AgentTurnStatus = serde_json::from_str(&status).map_err(fail)?;
+    if status != super::AgentTurnStatus::Running {
+        return Err(fail(crate::error::ErrorInput::source(
+            crate::error::OperationRejection {
+                message: "The source Turn is no longer active for Plan registration".into(),
+                data: Some(serde_json::json!({
+                    "reason":"plan-turn-not-active",
+                    "turnId":turn,
+                    "turnStatus":status,
+                })),
+                source: None,
+            },
+        )));
+    }
+    Ok(())
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

@@ -6,6 +6,7 @@ use std::{
     path::{Component, Path, PathBuf},
 };
 
+mod artifact_outputs;
 mod catalog_files;
 mod catalog_runtime;
 mod change_materialization;
@@ -18,6 +19,7 @@ mod governance;
 mod projection;
 mod runtime_manifest;
 
+pub use artifact_outputs::resolve_artifact_outputs;
 pub use catalog_files::{
     CurrentSpecFile, CurrentSpecLocation, OpenSpecSpecDirectory, OpenSpecSpecEntry,
 };
@@ -32,13 +34,14 @@ pub use context::{
 pub use filesystem::uninstall_project;
 pub use governance::{
     CHANGE_GOVERNANCE_FILE, GovernanceAssetIdentity, GovernanceModelIdentity, GovernanceResolution,
-    ProjectGovernanceMode, ProjectGovernanceSelection, SDABLE_SCHEMA_NAME, SchemaArtifact,
-    SchemaBinding, change_governance_binding_digest, change_model_from_bytes, formal_package_pin,
-    governance_pin_yaml, governance_selection, is_external_schema, is_local_context_model,
-    parse_project_schema, project_config_relative_paths, project_context_mode,
-    project_default_schema, read_change_model, read_change_schema, read_schema_artifacts,
-    require_available_workflow, resolve_schema, select_committed_project_config,
-    select_project_schema, valid_schema_name, verify_change_governance,
+    OpenSpecSchema, PlanMaterialContract, ProjectGovernanceMode, ProjectGovernanceSelection,
+    SDABLE_SCHEMA_NAME, SchemaArtifact, SchemaBinding, change_governance_binding_digest,
+    change_model_from_bytes, formal_package_pin, governance_pin_yaml, governance_selection,
+    is_external_schema, is_local_context_model, parse_project_schema,
+    project_config_relative_paths, project_context_mode, project_default_schema, read_change_model,
+    read_change_schema, require_available_workflow, resolve_project_schema, resolve_schema,
+    select_committed_project_config, select_project_schema, valid_schema_name,
+    verify_change_governance,
 };
 pub use projection::{OpenSpecRequirement, OpenSpecScenario};
 pub use runtime_manifest::{

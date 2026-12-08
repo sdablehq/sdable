@@ -4,7 +4,7 @@ mod files;
 mod local;
 mod model;
 
-use files::{contained_directory, contained_project_file};
+use files::{contained_directory, optional_project_file};
 pub use local::{LocalContextMap, inspect_local_context_map};
 pub use model::ContextDiagnostic;
 

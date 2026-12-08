@@ -49,6 +49,66 @@ impl Fixture {
 }
 
 #[test]
+fn reserved_and_published_tool_requests_share_the_original_raw_identity() {
+    let fixture = Fixture::open();
+    let repo = &fixture.repo;
+    let request = "raw-request";
+    let original = "a".repeat(64);
+    let changed = "b".repeat(64);
+    repo.reserve_project_submission(
+        request,
+        None,
+        &fixture.review,
+        None,
+        Some(&original),
+        "material",
+    )
+    .unwrap();
+    assert!(
+        repo.project_submission_basis(request, None, &fixture.review, None, Some(&changed))
+            .is_err()
+    );
+    let version = repo
+        .publish_project_submission_with_initiative(
+            fixture.submission(request, None),
+            None,
+            Some(&original),
+            || Ok(()),
+            |_, _| {},
+        )
+        .unwrap();
+    let replayed = repo
+        .replay_project_tool_submission(
+            request,
+            &original,
+            |_| panic!("exact replay"),
+            || panic!("raw receipt"),
+        )
+        .unwrap()
+        .unwrap();
+    assert_eq!(replayed.version.version_id, version.version_id);
+    let rejected = repo
+        .replay_project_tool_submission(request, &changed, |_| Ok(()), || panic!("raw receipt"))
+        .unwrap_err();
+    assert_eq!(
+        rejected
+            .operation_rejection()
+            .unwrap()
+            .data
+            .as_ref()
+            .unwrap()["reason"],
+        "plan-request-mismatch"
+    );
+    assert_eq!(
+        repo.project_plan_versions(&version.plan_id)
+            .unwrap()
+            .1
+            .len(),
+        1
+    );
+}
+
+#[test]
 fn bound_publication_finishes_before_abandon_and_receipt_replay_stays_silent() {
     use std::sync::mpsc;
     let deadline = std::time::Duration::from_secs(5);
@@ -145,7 +205,7 @@ fn recipient_query_failure_rolls_back_edit_and_abandon_before_delivery() {
         .unwrap_err();
     assert!(failed_recipient_read(error));
     assert!(
-        repo.replay_project_submission("edit", Some(&plan.plan_id), &fixture.review)
+        repo.replay_project_submission("edit", Some(&plan.plan_id), &fixture.review, None)
             .unwrap()
             .is_none()
     );
@@ -164,4 +224,114 @@ fn recipient_query_failure_rolls_back_edit_and_abandon_before_delivery() {
         .unwrap();
     assert_eq!(version.sequence, 2);
     assert_eq!(published, vec![(fixture.session.as_str().to_owned(), 2)]);
+}
+
+#[test]
+fn workflow_selection_and_first_plan_write_have_one_admission_order() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::mpsc;
+    use std::time::Duration;
+
+    let fixture = Fixture::open();
+    let repo = &fixture.repo;
+    let switched = &AtomicBool::new(false);
+    let timeout = Duration::from_secs(5);
+
+    std::thread::scope(|scope| {
+        let (inside_commit, entered) = mpsc::channel();
+        let (switch_started, starting) = mpsc::channel();
+        let selector = scope.spawn(move || {
+            entered.recv_timeout(timeout).unwrap();
+            switch_started.send(()).unwrap();
+            repo.order_project_workflow_selection(|| {
+                switched.store(true, Ordering::SeqCst);
+                Ok(())
+            })
+            .unwrap();
+        });
+        let first = repo
+            .publish_project_submission(
+                fixture.submission("admitted-first", None),
+                || {
+                    inside_commit.send(()).unwrap();
+                    starting.recv_timeout(timeout).unwrap();
+                    assert!(!switched.load(Ordering::SeqCst));
+                    Ok(())
+                },
+                |_, _| {},
+            )
+            .unwrap();
+        selector.join().unwrap();
+        assert!(switched.load(Ordering::SeqCst));
+
+        let stale = repo.publish_project_submission(
+            fixture.submission("selection-first", None),
+            || Err(crate::error::ErrorInput::message("stale workflow")),
+            |_, _| panic!("stale submission reached publication"),
+        );
+        assert!(stale.is_err());
+        assert!(
+            repo.replay_project_submission("selection-first", None, &fixture.review, None)
+                .unwrap()
+                .is_none()
+        );
+        let replay = repo
+            .publish_project_submission(
+                fixture.submission("admitted-first", None),
+                || panic!("a replay must skip current workflow admission"),
+                |_, _| {},
+            )
+            .unwrap();
+        assert_eq!(replay.version_id, first.version_id);
+    });
+}
+
+#[test]
+fn two_checked_edits_append_in_registration_order() {
+    let fixture = Fixture::open();
+    let repo = &fixture.repo;
+    let first = repo
+        .publish_project_submission(fixture.submission("initial", None), || Ok(()), |_, _| {})
+        .unwrap();
+    let plan_id = first.plan_id.as_str();
+    let ready = std::sync::Barrier::new(2);
+    let (left, right) = std::thread::scope(|threads| {
+        let edit = |request, title| {
+            let mut review = fixture.review.clone();
+            review.title = Some(title);
+            ready.wait();
+            repo.publish_project_submission(
+                ProjectPlanSubmission {
+                    review: &review,
+                    ..fixture.submission(request, Some(plan_id))
+                },
+                || Ok(()),
+                |_, _| {},
+            )
+            .unwrap()
+        };
+        let left = threads.spawn(move || edit("left", "Left".into()));
+        let right = edit("right", "Right".into());
+        (left.join().unwrap(), right)
+    });
+    let versions = repo.project_plan_versions(plan_id).unwrap().1;
+    assert_eq!(
+        versions
+            .iter()
+            .map(|version| version.sequence)
+            .collect::<Vec<_>>(),
+        vec![1, 2, 3]
+    );
+    for submitted in [left, right] {
+        let stored = &versions[(submitted.sequence - 1) as usize];
+        assert_eq!(stored.version_id, submitted.version_id);
+        assert_eq!(stored.review, submitted.review);
+    }
+    assert_eq!(
+        repo.latest_project_plan_version(plan_id)
+            .unwrap()
+            .unwrap()
+            .version_id,
+        versions[2].version_id
+    );
 }

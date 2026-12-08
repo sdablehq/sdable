@@ -90,11 +90,11 @@ fn formal_v1_pins_exact_material_validates_context_and_recovers_archive() {
         SDABLE_SCHEMA_NAME,
     )
     .expect("select schema");
-    assert_eq!(selected.identity.source, "package");
-    assert_eq!(selected.schema, SDABLE_SCHEMA_NAME);
-    assert_eq!(selected.identity.version, 1);
+    assert_eq!(selected.identity().source, "package");
+    assert_eq!(selected.schema(), SDABLE_SCHEMA_NAME);
+    assert_eq!(selected.identity().version, 1);
     assert!(selected.uses_local_context());
-    let model = selected.identity.model.as_ref().expect("formal model");
+    let model = selected.identity().model.as_ref().expect("formal model");
     assert_eq!(model.name, CONTEXT_GOVERNANCE_MODEL_NAME);
     assert_eq!(model.version, 1);
     let projection = inspect_local_context_map(&project.source_path).unwrap();
@@ -144,7 +144,7 @@ fn formal_v1_pins_exact_material_validates_context_and_recovers_archive() {
         "governed-change",
     )
     .expect("read the exact new binding");
-    assert_eq!(selected.identity, pinned.identity);
+    assert_eq!(selected.identity(), pinned.identity());
 
     for (field, digest) in [
         (
@@ -271,7 +271,7 @@ fn formal_v1_pins_exact_material_validates_context_and_recovers_archive() {
         "governed-change",
     )
     .expect("read the exact archived binding");
-    assert_eq!(archived_resolution.identity, selected.identity);
+    assert_eq!(archived_resolution.identity(), selected.identity());
     let recovered = archive_openspec_change(
         &TestCommandExecutor,
         &project.source_path,
@@ -465,8 +465,8 @@ fn external_project_schema_uses_exact_project_material() {
         "acme-schema",
     )
     .expect("select external schema");
-    assert_eq!(selected.identity.source, "project");
-    assert_eq!(selected.identity.version, 2);
+    assert_eq!(selected.identity().source, "project");
+    assert_eq!(selected.identity().version, 2);
     assert_eq!(
         serde_yaml::from_slice::<serde_yaml::Value>(&fs::read(config).unwrap()).unwrap(),
         serde_yaml::from_str::<serde_yaml::Value>(&original.replace("spec-driven", "acme-schema"))

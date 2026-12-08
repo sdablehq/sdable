@@ -144,6 +144,9 @@ pub struct DefinitionDocuments {
 }
 
 impl DefinitionDocuments {
+    pub const STRUCTURED_REQUIRED_FIELDS: [&str; 4] = ["proposal", "specs", "design", "tasks"];
+    pub const EXTERNAL_REQUIRED_FIELDS: [&str; 1] = ["files"];
+
     pub fn uses_files(&self) -> bool {
         !self.files.is_empty()
     }

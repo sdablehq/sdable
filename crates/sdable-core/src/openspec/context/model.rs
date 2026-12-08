@@ -11,6 +11,22 @@ pub struct ContextDiagnostic {
     pub path: Option<PathBuf>,
 }
 
+impl ContextDiagnostic {
+    pub fn definition_rejection_data(&self) -> Option<serde_json::Value> {
+        if self.code != "contextMapInvalid" {
+            return None;
+        }
+        let path = self
+            .path
+            .as_deref()
+            .unwrap_or_else(|| std::path::Path::new("openspec/specs"));
+        Some(serde_json::json!({
+            "reason": self.code,
+            "issues": [{"path":path,"message":self.message}],
+        }))
+    }
+}
+
 impl std::fmt::Display for ContextDiagnostic {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         if let Some(path) = &self.path {

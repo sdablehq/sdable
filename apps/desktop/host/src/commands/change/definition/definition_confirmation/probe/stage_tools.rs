@@ -10,6 +10,8 @@ const ADAPTER: &str = "stage-probe";
 
 #[path = "stage_tools/live.rs"]
 mod live;
+#[path = "stage_tools/plan_schema.rs"]
+mod plan_schema;
 #[path = "stage_tools/ready_dirty.rs"]
 mod ready_dirty;
 #[path = "stage_tools/ready_handoff.rs"]
@@ -417,8 +419,13 @@ fn readback(fixture: &Fixture, change: &ChangeId, session: &AgentSession) -> Val
 }
 
 pub(super) fn run(app: &tauri::AppHandle, root: &Path, node: &Path) {
-    prepare_peer(app, root, node, None);
     let state = app.state::<RegistryState>();
+    if std::env::args_os().any(|arg| arg == "--plan-schema") {
+        let fixture = Fixture::new(&state, root);
+        plan_schema::run(app, &state, &fixture, node);
+        return;
+    }
+    prepare_peer(app, root, node, None);
     let fixture = Fixture::new(&state, root);
     let blocker_guidance_only =
         std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--blocker-guidance"));

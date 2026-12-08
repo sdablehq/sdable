@@ -1,12 +1,15 @@
 use super::super::{OpenSpecRuntimeError, gateway::OpenSpecGateway};
-use super::{GovernanceAssetIdentity, GovernanceModelIdentity, SDABLE_SCHEMA_NAME};
+use super::{
+    GovernanceAssetIdentity, GovernanceModelIdentity, PURE_OPEN_SPEC_SCHEMA, ProjectGovernanceMode,
+    SDABLE_SCHEMA_NAME, is_local_context_model,
+};
 use crate::openspec::context::{
     CONTEXT_GOVERNANCE_MODEL_NAME, CONTEXT_GOVERNANCE_MODEL_VERSION, ContextGovernanceMode,
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
-    collections::{BTreeMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet},
     fs,
     path::{Path, PathBuf},
 };
@@ -14,6 +17,114 @@ use std::{
 const GOVERNANCE_MODEL_FILE: &str = "governance-model.yaml";
 const DEVELOPMENT_V1_SCHEMA_DIGEST: &str =
     "sha256:ca1186489e99ab5f039a4970cff0a39802d463399a8a3b95b86f474b6cbe70f7";
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SchemaBinding {
+    pub schema: String,
+    pub identity: GovernanceAssetIdentity,
+}
+
+impl SchemaBinding {
+    pub fn matches(&self, resolution: &GovernanceResolution) -> bool {
+        self == resolution.workflow().binding()
+    }
+
+    pub fn supports_contexts(&self) -> bool {
+        self.schema == SDABLE_SCHEMA_NAME && is_local_context_model(self.identity.model.as_ref())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PlanMaterialContract {
+    Official,
+    Sdable,
+    External(Vec<SchemaArtifact>),
+}
+
+impl PlanMaterialContract {
+    pub fn mode(&self) -> ProjectGovernanceMode {
+        match self {
+            Self::Official => ProjectGovernanceMode::Pure,
+            Self::Sdable => ProjectGovernanceMode::Sdable,
+            Self::External(_) => ProjectGovernanceMode::External,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OpenSpecSchema {
+    binding: SchemaBinding,
+    materials: PlanMaterialContract,
+}
+
+impl OpenSpecSchema {
+    pub fn binding(&self) -> &SchemaBinding {
+        &self.binding
+    }
+
+    pub fn materials(&self) -> &PlanMaterialContract {
+        &self.materials
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GovernanceResolution {
+    workflow: OpenSpecSchema,
+    schema_path: PathBuf,
+    resolved_path: PathBuf,
+    pub warnings: Vec<crate::openspec::OpenSpecValidationIssue>,
+}
+
+impl GovernanceResolution {
+    pub(super) fn new(
+        workflow: OpenSpecSchema,
+        schema_path: PathBuf,
+        resolved_path: PathBuf,
+        warnings: Vec<crate::openspec::OpenSpecValidationIssue>,
+    ) -> Self {
+        Self {
+            workflow,
+            schema_path,
+            resolved_path,
+            warnings,
+        }
+    }
+
+    pub fn workflow(&self) -> &OpenSpecSchema {
+        &self.workflow
+    }
+
+    pub fn schema(&self) -> &str {
+        &self.workflow.binding.schema
+    }
+
+    pub fn identity(&self) -> &GovernanceAssetIdentity {
+        &self.workflow.binding.identity
+    }
+
+    pub fn reread_binding(&self) -> Result<SchemaBinding, OpenSpecRuntimeError> {
+        let path = self.schema_path.canonicalize().map_err(|error| {
+            OpenSpecRuntimeError::ReadFailed(format!(
+                "OpenSpec schema path is unreadable at {}: {error}",
+                self.schema_path.display()
+            ))
+            .with_cause(crate::error::ErrorInput::from(error))
+        })?;
+        if path != self.resolved_path {
+            return Err(OpenSpecRuntimeError::Governance(format!(
+                "OpenSpec schema {} moved after resolution",
+                self.schema()
+            )));
+        }
+        let observed = read_resolved_schema(&path, &self.identity().source, self.schema())?;
+        Ok(observed.binding)
+    }
+
+    pub fn uses_local_context(&self) -> bool {
+        matches!(self.workflow.materials, PlanMaterialContract::Sdable)
+    }
+}
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -24,46 +135,65 @@ pub(super) struct SchemaWhichOutput {
 }
 
 #[derive(Debug, Deserialize)]
-struct SchemaDocumentIdentity {
+struct SchemaDocument {
     name: String,
     version: u64,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SchemaArtifact {
-    pub id: String,
-    pub generates: String,
     #[serde(default)]
-    pub requires: Vec<String>,
+    artifacts: Vec<ArtifactDocument>,
+    apply: Option<ApplyPhase>,
 }
 
 #[derive(Debug, Deserialize)]
-struct SchemaArtifactsDocument {
+struct ArtifactDocument {
+    id: String,
+    generates: String,
     #[serde(default)]
-    artifacts: Vec<SchemaArtifact>,
+    requires: Vec<String>,
 }
 
-pub fn read_schema_artifacts(
-    schema_path: &Path,
-) -> Result<Vec<SchemaArtifact>, OpenSpecRuntimeError> {
-    let bytes = read_contained_schema_file(schema_path, "schema.yaml")?;
-    let document: SchemaArtifactsDocument = serde_yaml::from_slice(&bytes).map_err(|error| {
-        OpenSpecRuntimeError::Governance(format!(
-            "OpenSpec schema artifacts are invalid at {}: {error}",
-            schema_path.display()
-        ))
-        .with_cause(crate::error::ErrorInput::source(error))
-    })?;
-    for artifact in &document.artifacts {
-        if artifact.id.trim().is_empty() || artifact.generates.trim().is_empty() {
-            return Err(OpenSpecRuntimeError::Governance(format!(
-                "OpenSpec schema {} declares an artifact without an id or output path",
-                schema_path.display()
-            )));
+#[derive(Debug, Deserialize)]
+struct ApplyPhase {
+    requires: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SchemaArtifact {
+    pub id: String,
+    pub generates: String,
+    pub required: bool,
+}
+
+impl SchemaDocument {
+    fn external_artifacts(&self) -> Vec<SchemaArtifact> {
+        let dependencies = self
+            .artifacts
+            .iter()
+            .map(|artifact| (artifact.id.as_str(), artifact.requires.as_slice()))
+            .collect::<HashMap<_, _>>();
+        let mut pending = match &self.apply {
+            Some(apply) => apply.requires.iter().map(String::as_str).collect(),
+            None => dependencies.keys().copied().collect::<Vec<_>>(),
+        };
+        let mut required = HashSet::new();
+        while let Some(id) = pending.pop() {
+            if required.insert(id) {
+                pending.extend(
+                    dependencies
+                        .get(id)
+                        .into_iter()
+                        .flat_map(|items| items.iter().map(String::as_str)),
+                );
+            }
         }
+        self.artifacts
+            .iter()
+            .map(|artifact| SchemaArtifact {
+                id: artifact.id.clone(),
+                generates: artifact.generates.clone(),
+                required: required.contains(artifact.id.as_str()),
+            })
+            .collect()
     }
-    Ok(document.artifacts)
 }
 
 #[derive(Debug, Deserialize)]
@@ -79,16 +209,17 @@ pub(super) fn verify_source_and_identity(
     gateway: &OpenSpecGateway,
     schema: &str,
     which: &SchemaWhichOutput,
-) -> Result<GovernanceAssetIdentity, OpenSpecRuntimeError> {
-    verify_schema_source(project_root, gateway, schema, which)?;
-    schema_identity(&which.path, &which.source, schema)
+) -> Result<(OpenSpecSchema, PathBuf), OpenSpecRuntimeError> {
+    let resolved_path = verify_schema_source(project_root, gateway, schema, which)?;
+    let workflow = read_resolved_schema(&resolved_path, &which.source, schema)?;
+    Ok((workflow, resolved_path))
 }
 
-pub(super) fn schema_identity(
+pub(super) fn read_resolved_schema(
     schema_path: &Path,
     source: &str,
     schema: &str,
-) -> Result<GovernanceAssetIdentity, OpenSpecRuntimeError> {
+) -> Result<OpenSpecSchema, OpenSpecRuntimeError> {
     let schema_path = schema_path.canonicalize().map_err(|error| {
         OpenSpecRuntimeError::ReadFailed(format!(
             "OpenSpec schema path is unreadable at {}: {error}",
@@ -103,14 +234,13 @@ pub(super) fn schema_identity(
         )));
     }
     let document_bytes = read_contained_schema_file(&schema_path, "schema.yaml")?;
-    let document: SchemaDocumentIdentity =
-        serde_yaml::from_slice(&document_bytes).map_err(|error| {
-            OpenSpecRuntimeError::Governance(format!(
-                "OpenSpec schema identity is invalid at {}: {error}",
-                schema_path.display()
-            ))
-            .with_cause(crate::error::ErrorInput::source(error))
-        })?;
+    let document: SchemaDocument = serde_yaml::from_slice(&document_bytes).map_err(|error| {
+        OpenSpecRuntimeError::Governance(format!(
+            "OpenSpec schema identity is invalid at {}: {error}",
+            schema_path.display()
+        ))
+        .with_cause(crate::error::ErrorInput::source(error))
+    })?;
     if document.name != schema {
         return Err(OpenSpecRuntimeError::Governance(format!(
             "OpenSpec schema directory {schema} declares name {}",
@@ -122,7 +252,7 @@ pub(super) fn schema_identity(
             "OpenSpec schema {schema} declares a non-positive version"
         )));
     }
-    let schema_digest = digest_schema_tree(&schema_path)?;
+    let schema_digest = digest_schema_tree(&schema_path, &document_bytes)?;
     if schema == SDABLE_SCHEMA_NAME && schema_digest == DEVELOPMENT_V1_SCHEMA_DIGEST {
         return Err(OpenSpecRuntimeError::Governance(format!(
             "Development workflow {schema} is unavailable"
@@ -134,11 +264,37 @@ pub(super) fn schema_identity(
             "Sdable schema {schema} requires schema version 1 and its local governance model"
         )));
     }
-    Ok(GovernanceAssetIdentity {
-        source: source.into(),
-        version: document.version,
-        digest: schema_digest,
-        model,
+    let materials = match schema {
+        PURE_OPEN_SPEC_SCHEMA => PlanMaterialContract::Official,
+        SDABLE_SCHEMA_NAME => PlanMaterialContract::Sdable,
+        _ => {
+            for artifact in &document.artifacts {
+                if artifact.id.trim().is_empty() || artifact.generates.trim().is_empty() {
+                    return Err(OpenSpecRuntimeError::Governance(format!(
+                        "OpenSpec schema {schema} declares an artifact without an id or output path"
+                    )));
+                }
+                if artifact.generates.trim() != artifact.generates {
+                    return Err(OpenSpecRuntimeError::Governance(format!(
+                        "OpenSpec schema {schema} is unavailable: artifact {} declares output path {:?} with leading or trailing whitespace",
+                        artifact.id, artifact.generates
+                    )));
+                }
+            }
+            PlanMaterialContract::External(document.external_artifacts())
+        }
+    };
+    Ok(OpenSpecSchema {
+        binding: SchemaBinding {
+            schema: schema.into(),
+            identity: GovernanceAssetIdentity {
+                source: source.into(),
+                version: document.version,
+                digest: schema_digest,
+                model,
+            },
+        },
+        materials,
     })
 }
 
@@ -210,7 +366,7 @@ fn verify_schema_source(
     gateway: &OpenSpecGateway,
     schema: &str,
     which: &SchemaWhichOutput,
-) -> Result<(), OpenSpecRuntimeError> {
+) -> Result<PathBuf, OpenSpecRuntimeError> {
     let expected = if schema == super::PURE_OPEN_SPEC_SCHEMA || schema.starts_with("sdable-") {
         "package"
     } else {
@@ -258,7 +414,7 @@ fn verify_schema_source(
     if !actual.starts_with(&expected_root) {
         return Err(OpenSpecRuntimeError::UnsafeManagedPath(actual));
     }
-    Ok(())
+    Ok(actual)
 }
 
 fn read_contained_schema_file(
@@ -292,16 +448,8 @@ fn read_contained_schema_file_path(
     Ok(canonical)
 }
 
-fn digest_schema_tree(schema_root: &Path) -> Result<String, OpenSpecRuntimeError> {
-    let schema_root = schema_root.canonicalize().map_err(|error| {
-        OpenSpecRuntimeError::ReadFailed(error.to_string())
-            .with_cause(crate::error::ErrorInput::from(error))
-    })?;
+fn digest_schema_tree(schema_root: &Path, document: &[u8]) -> Result<String, OpenSpecRuntimeError> {
     let mut files = BTreeMap::<String, PathBuf>::new();
-    files.insert(
-        "schema.yaml".into(),
-        read_contained_schema_file_path(&schema_root, "schema.yaml")?,
-    );
     let templates = schema_root.join("templates");
     let canonical_templates = templates.canonicalize().map_err(|error| {
         OpenSpecRuntimeError::ReadFailed(format!(
@@ -317,24 +465,32 @@ fn digest_schema_tree(schema_root: &Path) -> Result<String, OpenSpecRuntimeError
     }
     collect_template_files(
         &templates,
-        &schema_root,
+        schema_root,
         &canonical_templates,
         &mut HashSet::new(),
         &mut files,
     )?;
     let mut digest = Sha256::new();
     digest.update(b"sdable-openspec-schema-tree-v1\0");
+    digest_schema_file(&mut digest, "schema.yaml", document);
     for (relative, path) in files {
         let bytes = fs::read(&path).map_err(|error| {
-            OpenSpecRuntimeError::ReadFailed(error.to_string())
-                .with_cause(crate::error::ErrorInput::from(error))
+            OpenSpecRuntimeError::ReadFailed(format!(
+                "OpenSpec schema file is unreadable at {}: {error}",
+                path.display()
+            ))
+            .with_cause(crate::error::ErrorInput::from(error))
         })?;
-        digest.update((relative.len() as u64).to_be_bytes());
-        digest.update(relative.as_bytes());
-        digest.update((bytes.len() as u64).to_be_bytes());
-        digest.update(bytes);
+        digest_schema_file(&mut digest, &relative, &bytes);
     }
     Ok(format!("sha256:{:x}", digest.finalize()))
+}
+
+fn digest_schema_file(digest: &mut Sha256, relative: &str, bytes: &[u8]) {
+    digest.update((relative.len() as u64).to_be_bytes());
+    digest.update(relative.as_bytes());
+    digest.update((bytes.len() as u64).to_be_bytes());
+    digest.update(bytes);
 }
 
 fn collect_template_files(
@@ -451,4 +607,49 @@ pub fn parse_project_schema(
             })
         })
         .transpose()
+}
+
+#[cfg(test)]
+mod binding_tests {
+    use super::*;
+
+    fn resolution(schema: &str, digest: &str, local_model: bool) -> GovernanceResolution {
+        GovernanceResolution {
+            workflow: OpenSpecSchema {
+                binding: SchemaBinding {
+                    schema: schema.into(),
+                    identity: GovernanceAssetIdentity {
+                        source: "package".into(),
+                        version: 1,
+                        digest: digest.into(),
+                        model: local_model.then(|| GovernanceModelIdentity {
+                            name: CONTEXT_GOVERNANCE_MODEL_NAME.into(),
+                            version: CONTEXT_GOVERNANCE_MODEL_VERSION,
+                            digest: format!("{digest}:model"),
+                        }),
+                    },
+                },
+                materials: if local_model {
+                    PlanMaterialContract::Sdable
+                } else {
+                    PlanMaterialContract::Official
+                },
+            },
+            schema_path: PathBuf::from("/schema"),
+            resolved_path: PathBuf::from("/schema"),
+            warnings: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn schema_binding_requires_exact_identity_and_local_model_for_contexts() {
+        let sdable = resolution(SDABLE_SCHEMA_NAME, "sha256:a", true);
+        let binding = sdable.workflow().binding();
+        assert!(binding.supports_contexts());
+        assert!(binding.matches(&sdable));
+        assert!(!binding.matches(&resolution(SDABLE_SCHEMA_NAME, "sha256:b", true)));
+        assert!(!binding.matches(&resolution(PURE_OPEN_SPEC_SCHEMA, "sha256:a", false)));
+        let official = resolution(PURE_OPEN_SPEC_SCHEMA, "sha256:a", false);
+        assert!(!official.workflow().binding().supports_contexts());
+    }
 }

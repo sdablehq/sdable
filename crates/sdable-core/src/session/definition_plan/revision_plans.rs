@@ -172,6 +172,7 @@ impl DefinitionPlanRepository {
                 if let Some(version) = replay(db, submission.request_id, &digest)? {
                     return Ok((version, Vec::new()));
                 }
+                require_plan_turn_admission(db, submission.source_session, submission.source_turn)?;
                 let bound = bind_request(
                     db,
                     submission.request_id,

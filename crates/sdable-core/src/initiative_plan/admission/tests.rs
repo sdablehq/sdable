@@ -105,6 +105,7 @@ impl Fixture {
                 source_turn: None,
             },
             admission,
+            None,
             || Ok(()),
             |_, _| {},
         )
@@ -210,12 +211,33 @@ fn member_submission_commits_the_plan_member_and_basis_together() {
                     "description": "Plan C intent",
                     "documents": {"proposal": "P", "design": "D", "tasks": "T", "specs": []}
                 }))
-                .unwrap()
+                .unwrap(),
+                Some((&initiative, &["plan:missing".to_owned()])),
             )
             .unwrap()
             .is_none()
     );
-    assert_eq!(fixture.current(&initiative).members.len(), 2);
+    assert_eq!(fixture.current(&initiative).version_id, current.version_id);
+    let read_plan_b = || {
+        fixture
+            .plans()
+            .latest_project_plan_version(&plan_b.plan_id)
+            .unwrap()
+            .unwrap()
+    };
+    let assert_original_b = || {
+        let recorded = read_plan_b();
+        assert_eq!(recorded.version_id, plan_b.version_id);
+        assert_eq!(recorded.fingerprint, plan_b.fingerprint);
+        assert_eq!(recorded.review, plan_b.review);
+        let registration = fixture
+            .initiative()
+            .member_registration(&initiative, &plan_b.plan_id, &plan_b.version_id)
+            .unwrap();
+        assert_eq!(registration.initiative_plan_version_id, current.version_id);
+        assert_eq!(registration.basis, basis_b);
+    };
+    assert_original_b();
 
     let retry_basis = basis(
         &initiative,
@@ -243,6 +265,7 @@ fn member_submission_commits_the_plan_member_and_basis_together() {
         .unwrap();
     assert_eq!(bases.len(), 3);
     assert_eq!(bases.get(&plan_c.plan_id), Some(&retry_basis.fingerprint));
+    assert_original_b();
 
     let replay = fixture
         .publish(
@@ -257,6 +280,31 @@ fn member_submission_commits_the_plan_member_and_basis_together() {
         .unwrap();
     assert_eq!(replay.version_id, plan_b.version_id);
     assert_eq!(fixture.current(&initiative).members.len(), 3);
+    let repo = fixture.plans();
+    let replayed = repo
+        .replay_project_submission(
+            "plan-b",
+            None,
+            &plan_b.review,
+            Some((&initiative, std::slice::from_ref(&plan_a.plan_id))),
+        )
+        .unwrap()
+        .unwrap();
+    assert_eq!(replayed.version.version_id, plan_b.version_id);
+    assert_eq!(
+        replayed.initiative_plan_id.as_deref(),
+        Some(initiative.as_str())
+    );
+    for changed in [None, Some((initiative.as_str(), &[][..]))] {
+        let conflict = repo
+            .replay_project_submission("plan-b", None, &plan_b.review, changed)
+            .unwrap_err();
+        assert!(
+            conflict
+                .to_string()
+                .contains("different content, target or initiative parameters")
+        );
+    }
     let receipt = fixture
         .initiative()
         .member_registration(&initiative, &replay.plan_id, &replay.version_id)
@@ -348,4 +396,92 @@ fn resubmitting_a_predecessor_drops_stale_successor_bases() {
         .find(|member| member.member.key() == plan_b.plan_id)
         .unwrap();
     assert_eq!(member_b.depends_on, vec![plan_a.plan_id.clone()]);
+}
+
+#[test]
+fn changed_predecessor_version_rejects_a_checked_edit_without_replacing_its_receipt() {
+    let fixture = Fixture::new();
+    let draft = fixture.draft();
+    let initiative = &draft.initiative_id;
+    let plan_a1 = fixture.publish("first-a", "A1", None).unwrap();
+    let plan_a2 = fixture
+        .publish_edit("second-a", &plan_a1.plan_id, "A2", None)
+        .unwrap();
+    let plan_b = fixture.publish("original-b", "Original B", None).unwrap();
+    let replace_a = |request, a: &crate::session::ProjectPlanVersion| {
+        fixture
+            .initiative()
+            .update_draft(InitiativePlanUpdate {
+                request_id: request,
+                initiative_id: initiative,
+                title: "Initiative",
+                description: "Goal",
+                members: &[InitiativeMemberRequest {
+                    member: InitiativeMemberInput::Plan {
+                        plan_id: a.plan_id.clone(),
+                        version_id: a.version_id.clone(),
+                    },
+                    depends_on: vec![],
+                }],
+            })
+            .unwrap()
+    };
+    let checked = replace_a("choose-a1", &plan_a1);
+    let predecessors = std::slice::from_ref(&plan_a1.plan_id);
+    let old_basis = basis(
+        initiative,
+        &checked.version_id,
+        &[&plan_a1.plan_id],
+        "checked-a1",
+    );
+    let replacement = replace_a("choose-a2", &plan_a2);
+    let attempt = |basis| {
+        fixture.publish_edit(
+            "edit-b",
+            &plan_b.plan_id,
+            "Revised B",
+            Some(InitiativeMemberAdmission {
+                initiative_plan_id: initiative,
+                direct_predecessors: predecessors,
+                basis,
+            }),
+        )
+    };
+    let error = crate::error::ErrorInput::source(attempt(&old_basis).unwrap_err());
+    let rejection = error
+        .find_source::<crate::error::OperationRejection>()
+        .unwrap();
+    assert_eq!(
+        rejection.data.as_ref().unwrap()["reason"],
+        "initiative-basis-stale"
+    );
+    assert_eq!(
+        fixture.current(initiative).version_id,
+        replacement.version_id
+    );
+    let repo = fixture.plans();
+    let visible = repo.project_plan_versions(&plan_b.plan_id).unwrap().1;
+    assert_eq!(visible.len(), 1);
+    assert_eq!(visible[0].version_id, plan_b.version_id);
+    assert_eq!(visible[0].fingerprint, plan_b.fingerprint);
+    let refreshed = basis(
+        initiative,
+        &replacement.version_id,
+        &[&plan_a1.plan_id],
+        "checked-a2",
+    );
+    let edit = attempt(&refreshed).unwrap();
+    assert_eq!(edit.sequence, 2);
+    let receipt = fixture
+        .initiative()
+        .member_registration(initiative, &edit.plan_id, &edit.version_id)
+        .unwrap();
+    assert_eq!(receipt.basis, refreshed);
+    assert_eq!(
+        receipt.direct_predecessors,
+        [InitiativeMemberRef::Plan {
+            plan_id: plan_a2.plan_id,
+            version_id: plan_a2.version_id,
+        }]
+    );
 }

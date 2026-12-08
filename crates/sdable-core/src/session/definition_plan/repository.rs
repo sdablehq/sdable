@@ -49,6 +49,22 @@ impl DefinitionPlanRepository {
         self.with_write_then(write, |_| {})
     }
 
+    pub fn order_project_workflow_selection<T>(
+        &self,
+        select: impl FnOnce() -> Result<T, crate::error::ErrorInput>,
+    ) -> Result<T, ProjectStorageError> {
+        // Selection writes Project config. Share the Plan admission writer until
+        // that atomic file replacement has finished.
+        let _writer = crate::project_storage::begin_write_as_project_expected(
+            &self.path,
+            &self.project,
+            self.database_identity,
+            crate::project_storage::BeginWritePolicy::ORDINARY.for_domain("session"),
+        )
+        .map_err(fail)?;
+        select().map_err(fail)
+    }
+
     pub(super) fn with_write_then<T>(
         &self,
         write: impl FnOnce(&Connection) -> Result<T, ProjectStorageError>,
@@ -65,5 +81,4 @@ impl DefinitionPlanRepository {
         transaction.commit_then(|| publish(&result)).map_err(fail)?;
         Ok(result)
     }
-
 }

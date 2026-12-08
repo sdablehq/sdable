@@ -18,6 +18,20 @@ pub struct ProjectPlanVersion {
     pub verified: bool,
 }
 
+pub type ProjectPlanInitiativeRequest<'a> = (&'a str, &'a [String]);
+
+#[derive(Debug)]
+pub struct ProjectPlanReceipt {
+    pub version: ProjectPlanVersion,
+    pub initiative_plan_id: Option<String>,
+}
+
+pub struct ProjectPlanReplayInput {
+    pub target: Option<String>,
+    pub review: DefinitionReviewBundle,
+    pub initiative: Option<(String, Vec<String>)>,
+}
+
 pub struct ProjectPlanSubmission<'a> {
     pub request_id: &'a str,
     pub target: Option<&'a str>,
@@ -80,63 +94,157 @@ fn payload_digest(
     Ok(format!("{:x}", Sha256::digest(payload)))
 }
 
+struct SubmissionIdentity<'a> {
+    digest: String,
+    initiative: Option<ProjectPlanInitiativeRequest<'a>>,
+    raw_digest: Option<&'a str>,
+}
+
+impl<'a> SubmissionIdentity<'a> {
+    fn new(
+        target: Option<&str>,
+        review: &DefinitionReviewBundle,
+        initiative: Option<ProjectPlanInitiativeRequest<'a>>,
+        raw_digest: Option<&'a str>,
+    ) -> Result<Self, ProjectStorageError> {
+        Ok(Self {
+            digest: payload_digest(target, review)?,
+            initiative,
+            raw_digest,
+        })
+    }
+
+    fn verify(
+        &self,
+        digest: &str,
+        initiative: Option<&str>,
+    ) -> Result<Option<String>, ProjectStorageError> {
+        let stored = recorded_initiative(initiative)?;
+        let recorded = stored
+            .as_ref()
+            .map(|(id, predecessors)| (id.as_str(), predecessors.as_slice()));
+        if self.digest != digest || self.initiative != recorded {
+            return Err(request_mismatch());
+        }
+        Ok(stored.map(|(id, _)| id))
+    }
+
+    fn verify_raw(&self, recorded: Option<&str>) -> Result<(), ProjectStorageError> {
+        if recorded.is_some() && self.raw_digest != recorded {
+            return Err(request_mismatch());
+        }
+        Ok(())
+    }
+}
+
+fn request_mismatch() -> ProjectStorageError {
+    fail(reject_plan(
+        "Plan submission identity already binds different content, target or initiative parameters",
+        "plan-request-mismatch",
+    ))
+}
+
+fn recorded_initiative(
+    value: Option<&str>,
+) -> Result<Option<(String, Vec<String>)>, ProjectStorageError> {
+    let Some(value) = value else {
+        return Err(fail(reject_plan(
+            "The original initiative parameters were not recorded; submit a new request",
+            "plan-request-unverifiable",
+        )));
+    };
+    serde_json::from_str(value).map_err(fail)
+}
+
+struct RecordedSubmission {
+    version: ProjectPlanVersion,
+    digest: String,
+    initiative: Option<String>,
+    raw_digest: Option<String>,
+}
+
+impl RecordedSubmission {
+    fn replay(
+        self,
+        identity: &SubmissionIdentity<'_>,
+    ) -> Result<ProjectPlanReceipt, ProjectStorageError> {
+        identity.verify_raw(self.raw_digest.as_deref())?;
+        let initiative_plan_id = identity.verify(&self.digest, self.initiative.as_deref())?;
+        Ok(ProjectPlanReceipt {
+            version: self.version,
+            initiative_plan_id,
+        })
+    }
+}
+
+fn recorded_submission(
+    db: &Connection,
+    request: &str,
+) -> Result<Option<RecordedSubmission>, ProjectStorageError> {
+    db.query_row(
+        &format!(
+            "SELECT {COLUMNS},r.payload_digest,r.initiative_request,r.raw_payload_digest
+                  FROM definition_plan_project_receipts r
+                  JOIN definition_plan_project_versions v USING(version_id)
+                  WHERE r.request_id=?1 AND v.intent='create'"
+        ),
+        [request],
+        |row| {
+            Ok(RecordedSubmission {
+                version: version(row)?,
+                digest: row.get(8)?,
+                initiative: row.get(9)?,
+                raw_digest: row.get(10)?,
+            })
+        },
+    )
+    .optional()
+    .map_err(fail)
+}
+
 fn replay(
     db: &Connection,
     request: &str,
-    expected_payload: &str,
-) -> Result<Option<ProjectPlanVersion>, ProjectStorageError> {
-    let replay = db
-        .query_row(
-            &format!("SELECT {COLUMNS},r.payload_digest FROM definition_plan_project_receipts r
-                      JOIN definition_plan_project_versions v USING(version_id) WHERE r.request_id=?1"),
-            [request],
-            |row| Ok((version(row)?, row.get::<_, String>(8)?)),
-        )
-        .optional()
-        .map_err(fail)?;
-    match replay {
-        Some((version, digest)) if digest == expected_payload => Ok(Some(version)),
-        Some(_) => Err(fail(reject_plan(
-            "Plan submission identity already binds different content or target",
-            "plan-request-mismatch",
-        ))),
-        None => Ok(None),
-    }
+    identity: &SubmissionIdentity<'_>,
+) -> Result<Option<ProjectPlanReceipt>, ProjectStorageError> {
+    recorded_submission(db, request)?
+        .map(|stored| stored.replay(identity))
+        .transpose()
 }
 
 fn request_basis(
     db: &Connection,
     request: &str,
-    digest: &str,
+    identity: &SubmissionIdentity<'_>,
 ) -> Result<Option<String>, ProjectStorageError> {
-    let recorded: Option<(String,String)> = db.query_row(
-        "SELECT payload_digest,material_commit FROM definition_plan_project_receipts WHERE request_id=?1",
+    let recorded = db.query_row(
+        "SELECT payload_digest,material_commit,initiative_request,raw_payload_digest FROM definition_plan_project_receipts WHERE request_id=?1",
         [request],
-        |row| Ok((row.get(0)?, row.get(1)?)),
+        |row| Ok((row.get::<_,String>(0)?, row.get::<_,String>(1)?, row.get::<_,Option<String>>(2)?, row.get::<_,Option<String>>(3)?)),
     ).optional().map_err(fail)?;
-    match recorded {
-        Some((stored_digest, material)) if stored_digest == digest => Ok(Some(material)),
-        Some(_) => Err(fail(reject_plan(
-            "Plan submission identity already binds different content or target",
-            "plan-request-mismatch",
-        ))),
-        None => Ok(None),
-    }
+    recorded
+        .map(|(digest, material, initiative, raw_digest)| {
+            identity.verify_raw(raw_digest.as_deref())?;
+            identity.verify(&digest, initiative.as_deref())?;
+            Ok(material)
+        })
+        .transpose()
 }
 
 fn bind_request(
     db: &Connection,
     request: &str,
-    digest: &str,
+    identity: &SubmissionIdentity<'_>,
     proposed_material: &str,
 ) -> Result<String, ProjectStorageError> {
-    if let Some(stored) = request_basis(db, request, digest)? {
+    if let Some(stored) = request_basis(db, request, identity)? {
         return Ok(stored);
     }
+    let initiative = serde_json::to_string(&identity.initiative).map_err(fail)?;
     db.execute(
-        "INSERT INTO definition_plan_project_receipts(request_id,payload_digest,material_commit)
-         VALUES(?1,?2,?3)",
-        (request, digest, proposed_material),
+        "INSERT INTO definition_plan_project_receipts(request_id,payload_digest,material_commit,initiative_request,raw_payload_digest)
+         VALUES(?1,?2,?3,?4,?5)",
+        (request, &identity.digest, proposed_material, initiative, identity.raw_digest),
     )
     .map_err(fail)?;
     Ok(proposed_material.to_owned())
@@ -178,9 +286,50 @@ impl DefinitionPlanRepository {
         request: &str,
         target: Option<&str>,
         review: &DefinitionReviewBundle,
-    ) -> Result<Option<ProjectPlanVersion>, ProjectStorageError> {
-        let digest = payload_digest(target, review)?;
-        self.with_read(|db| replay(db, request, &digest))
+        initiative: Option<ProjectPlanInitiativeRequest<'_>>,
+    ) -> Result<Option<ProjectPlanReceipt>, ProjectStorageError> {
+        let identity = SubmissionIdentity::new(target, review, initiative, None)?;
+        self.with_read(|db| replay(db, request, &identity))
+    }
+
+    pub fn replay_project_tool_submission(
+        &self,
+        request: &str,
+        raw_digest: &str,
+        check_shape: impl FnOnce(&ProjectPlanVersion) -> Result<(), crate::error::ErrorInput>,
+        legacy_input: impl FnOnce() -> Result<ProjectPlanReplayInput, crate::error::ErrorInput>,
+    ) -> Result<Option<ProjectPlanReceipt>, crate::error::ErrorInput> {
+        use crate::error::ErrorInput;
+        let Some(stored) = self
+            .with_read(|db| recorded_submission(db, request))
+            .map_err(ErrorInput::source)?
+        else {
+            return Ok(None);
+        };
+        let Some(original) = &stored.raw_digest else {
+            let input = legacy_input()?;
+            let initiative = input
+                .initiative
+                .as_ref()
+                .map(|(id, predecessors)| (id.as_str(), predecessors.as_slice()));
+            let identity =
+                SubmissionIdentity::new(input.target.as_deref(), &input.review, initiative, None)
+                    .map_err(ErrorInput::source)?;
+            return stored
+                .replay(&identity)
+                .map(Some)
+                .map_err(ErrorInput::source);
+        };
+        if original != raw_digest {
+            check_shape(&stored.version)?;
+            return Err(ErrorInput::source(request_mismatch()));
+        }
+        let initiative =
+            recorded_initiative(stored.initiative.as_deref()).map_err(ErrorInput::source)?;
+        Ok(Some(ProjectPlanReceipt {
+            version: stored.version,
+            initiative_plan_id: initiative.map(|(id, _)| id),
+        }))
     }
 
     pub fn project_submission_basis(
@@ -188,9 +337,11 @@ impl DefinitionPlanRepository {
         request: &str,
         target: Option<&str>,
         review: &DefinitionReviewBundle,
+        initiative: Option<ProjectPlanInitiativeRequest<'_>>,
+        raw_digest: Option<&str>,
     ) -> Result<Option<String>, ProjectStorageError> {
-        let digest = payload_digest(target, review)?;
-        self.with_read(|db| request_basis(db, request, &digest))
+        let identity = SubmissionIdentity::new(target, review, initiative, raw_digest)?;
+        self.with_read(|db| request_basis(db, request, &identity))
     }
 
     pub fn reserve_project_submission(
@@ -198,10 +349,12 @@ impl DefinitionPlanRepository {
         request: &str,
         target: Option<&str>,
         review: &DefinitionReviewBundle,
+        initiative: Option<ProjectPlanInitiativeRequest<'_>>,
+        raw_digest: Option<&str>,
         material: &str,
     ) -> Result<String, ProjectStorageError> {
-        let digest = payload_digest(target, review)?;
-        self.with_write(|db| bind_request(db, request, &digest, material))
+        let identity = SubmissionIdentity::new(target, review, initiative, raw_digest)?;
+        self.with_write(|db| bind_request(db, request, &identity, material))
     }
 
     pub fn publish_project_submission(
@@ -213,6 +366,7 @@ impl DefinitionPlanRepository {
         self.publish_project_submission_with_initiative(
             submission,
             None,
+            None,
             before_commit,
             publish_bound,
         )
@@ -222,20 +376,26 @@ impl DefinitionPlanRepository {
         &self,
         submission: ProjectPlanSubmission<'_>,
         admission: Option<crate::initiative_plan::InitiativeMemberAdmission<'_>>,
+        raw_digest: Option<&str>,
         before_commit: impl FnOnce() -> Result<(), crate::error::ErrorInput>,
         mut publish_bound: impl FnMut(&ProjectPlanVersion, &str),
     ) -> Result<ProjectPlanVersion, ProjectStorageError> {
-        let digest = payload_digest(submission.target, submission.review)?;
+        let initiative = admission
+            .as_ref()
+            .map(|item| (item.initiative_plan_id, item.direct_predecessors));
+        let identity =
+            SubmissionIdentity::new(submission.target, submission.review, initiative, raw_digest)?;
         let review_json = serde_json::to_string(submission.review).map_err(fail)?;
         let fingerprint = format!(
             "definition-review:{:x}",
             Sha256::digest(review_json.as_bytes())
         );
         let (version, _) = self.with_write_then(|db| {
-            if let Some(version) = replay(db, submission.request_id, &digest)? {
-                return Ok((version, Vec::new()));
+            if let Some(receipt) = replay(db, submission.request_id, &identity)? {
+                return Ok((receipt.version, Vec::new()));
             }
-            let bound_material = bind_request(db, submission.request_id, &digest, submission.material_commit)?;
+            require_plan_turn_admission(db, submission.source_session, submission.source_turn)?;
+            let bound_material = bind_request(db, submission.request_id, &identity, submission.material_commit)?;
             if bound_material != submission.material_commit {
                 return Err(fail(reject_plan("Plan validation material changed", "plan-material-mismatch")));
             }
@@ -265,8 +425,9 @@ impl DefinitionPlanRepository {
                 (&id,&plan,sequence,&review_json,&fingerprint,submission.material_commit,submission.source_ref),
             ).map_err(fail)?;
             db.execute(
-                "UPDATE definition_plan_project_receipts SET version_id=?1 WHERE request_id=?2",
-                (&id,submission.request_id),
+                "UPDATE definition_plan_project_receipts SET version_id=?1,
+                    raw_payload_digest=coalesce(raw_payload_digest,?3) WHERE request_id=?2",
+                (&id,submission.request_id,raw_digest),
             ).map_err(fail)?;
             if let Some(session) = submission.source_session {
                 db.execute(

@@ -92,7 +92,7 @@ impl Fixture {
                 .to_string(),
                 input_schema: crate::commands::project_plan_submission::input_schema(
                     false,
-                    crate::commands::command_support::DocumentsWorkflow::Sdable,
+                    &sdable_core::openspec::PlanMaterialContract::Sdable,
                 ),
                 action_execution_id: None,
                 handler: agents::tool_handler(move |arguments| {

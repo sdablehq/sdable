@@ -322,7 +322,7 @@ pub struct DefinitionQualification {
     diagnostics: Vec<serde_json::Value>,
 }
 
-fn material_page(
+pub(super) fn material_page(
     state: &RegistryState,
     session_id: &SessionId,
 ) -> Result<DefinitionMaterialPage, ErrorInput> {

@@ -2,7 +2,8 @@ mod definition_plan;
 pub use definition_plan::{
     DefinitionMaterialBasis, DefinitionMaterialGeneration, DefinitionMaterialPhase,
     DefinitionPlanRepository, InitiativePlanAnchorSummary, ProjectPlanAnchorSummary,
-    ProjectPlanConfirmation, ProjectPlanEntry, ProjectPlanReaderEntry, ProjectPlanSubmission,
+    ProjectPlanConfirmation, ProjectPlanEntry, ProjectPlanInitiativeRequest,
+    ProjectPlanReaderEntry, ProjectPlanReceipt, ProjectPlanReplayInput, ProjectPlanSubmission,
     ProjectPlanVersion, RevisionIntent, RevisionPlanContent, RevisionPlanSubmission,
     RevisionPlanVersion,
 };
@@ -710,7 +711,8 @@ mod definition_review;
 mod definition_revision_input;
 pub use definition_review::{
     DefinitionReviewBundle, valid_document_file_path, validate_definition_review,
-    validate_definition_review_for_binding, validate_documents_for_workflow,
+    validate_definition_review_for_binding, validate_documents_for_contract,
+    validate_documents_for_workflow,
 };
 pub use definition_revision_input::DefinitionRevisionInput;
 pub(crate) use definition_revision_input::validate_fields as validate_definition_revision_fields;

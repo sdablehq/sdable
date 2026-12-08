@@ -2,7 +2,7 @@ use crate::{
     authority::DefinitionDocuments,
     error::{ErrorInput, OperationRejection},
 };
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, de::Error as _};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -40,7 +40,30 @@ where
 fn provided_documents<'de, D: Deserializer<'de>>(
     deserializer: D,
 ) -> Result<Option<DefinitionDocuments>, D::Error> {
-    super::definition_review::strict_documents(deserializer).map(Some)
+    let raw = serde_json::Value::deserialize(deserializer)?;
+    let required = if raw.get("files").is_some() {
+        let structured = DefinitionDocuments::STRUCTURED_REQUIRED_FIELDS
+            .iter()
+            .copied()
+            .chain(["contexts"]);
+        if let Some(field) = structured
+            .into_iter()
+            .find(|field| raw.get(*field).is_some())
+        {
+            return Err(D::Error::custom(format!(
+                "documents.files cannot be combined with {field}"
+            )));
+        }
+        DefinitionDocuments::EXTERNAL_REQUIRED_FIELDS.as_slice()
+    } else {
+        DefinitionDocuments::STRUCTURED_REQUIRED_FIELDS.as_slice()
+    };
+    if let Some(field) = required.iter().find(|field| raw.get(**field).is_none()) {
+        return Err(D::Error::missing_field(field));
+    }
+    super::definition_review::strict_documents(raw)
+        .map(Some)
+        .map_err(D::Error::custom)
 }
 
 fn invalid(path: &str, message: &str) -> ErrorInput {

@@ -309,6 +309,13 @@ impl OpenSpecRuntimeError {
         while let Self::Caused { failure: inner, .. } = failure {
             failure = inner;
         }
+        if let Self::Context(diagnostic) = failure
+            && let Some(data) = diagnostic.definition_rejection_data()
+        {
+            let mut rejection = crate::error::OperationRejection::from_source(self);
+            rejection.data = Some(data);
+            return crate::error::ErrorInput::source(rejection);
+        }
         if let Self::CommandFailed { issues, .. } = failure
             && !issues.is_empty()
         {
@@ -381,6 +388,7 @@ impl std::error::Error for OpenSpecRuntimeError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             Self::Caused { cause, .. } => Some(cause.as_error()),
+            Self::Context(diagnostic) => Some(diagnostic),
             _ => None,
         }
     }

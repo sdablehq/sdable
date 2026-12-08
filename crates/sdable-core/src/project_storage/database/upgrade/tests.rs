@@ -43,9 +43,11 @@ fn each_real_source_preserves_business_data_and_reopens_without_reapplying() {
         );
         migrate(&mut intermediate, &project, &INITIATIVE_VIEW_SOURCE_STEP).unwrap();
         migrate(&mut intermediate, &project, &ORCHESTRATION_STEP).unwrap();
+        migrate(&mut intermediate, &project, &PLAN_REQUEST_SCOPE_STEP).unwrap();
+        migrate(&mut intermediate, &project, &PLAN_RAW_REQUEST_STEP).unwrap();
         drop(intermediate);
         let reopened = ProjectDatabase::open(&path, &project).unwrap();
-        assert_eq!(version(&reopened).unwrap(), ORCHESTRATION_STEP.to);
+        assert_eq!(version(&reopened).unwrap(), PLAN_RAW_REQUEST_STEP.to);
         assert_eq!(
             reopened
                 .query_row(
@@ -197,8 +199,15 @@ fn v3_upgrade_keeps_delegation_and_revision_and_does_not_reapply_after_reopen() 
 
     migrate(&mut db, &project, &ORCHESTRATION_STEP).unwrap();
     drop(db);
+    let mut at_v4 = Connection::open(&path).unwrap();
+    assert_eq!(version(&at_v4).unwrap(), ORCHESTRATION_STEP.to);
+    migrate(&mut at_v4, &project, &ORCHESTRATION_STEP).unwrap();
+    assert_eq!(orchestration_record(&at_v4), expected);
+    migrate(&mut at_v4, &project, &PLAN_REQUEST_SCOPE_STEP).unwrap();
+    migrate(&mut at_v4, &project, &PLAN_RAW_REQUEST_STEP).unwrap();
+    drop(at_v4);
     let mut reopened = ProjectDatabase::open(&path, &project).unwrap();
-    assert_eq!(version(&reopened).unwrap(), ORCHESTRATION_STEP.to);
+    assert_eq!(version(&reopened).unwrap(), PLAN_RAW_REQUEST_STEP.to);
     assert_eq!(orchestration_record(&reopened), expected);
     let restored = crate::authority_storage::AuthorityRepository::open_project(&path, &project)
         .unwrap()
@@ -209,7 +218,7 @@ fn v3_upgrade_keeps_delegation_and_revision_and_does_not_reapply_after_reopen() 
     assert_eq!(restored.valid_authorization().unwrap().id, "human-play");
     assert_eq!(restored.revision, 11);
 
-    migrate(&mut reopened, &project, &ORCHESTRATION_STEP).unwrap();
+    migrate(&mut reopened, &project, &PLAN_RAW_REQUEST_STEP).unwrap();
     assert_eq!(orchestration_record(&reopened), expected);
 }
 
@@ -258,4 +267,195 @@ fn v3_upgrade_rejects_unregistered_payload_before_write() {
     assert!(migrate(&mut db, &project, &ORCHESTRATION_STEP).is_err());
     assert_eq!(orchestration_record(&db), original);
     assert_eq!(version(&db).unwrap(), ORCHESTRATION_STEP.from);
+}
+
+#[test]
+fn v4_plan_scope_upgrade_preserves_admitted_identity_and_pending_material_after_retry() {
+    let dir = tempfile::tempdir().unwrap();
+    let (path, project, mut db) = source_v3(dir.path());
+    migrate(&mut db, &project, &ORCHESTRATION_STEP).unwrap();
+    db.execute_batch(
+        "INSERT INTO definition_plan_projects VALUES ('plan-a',1,0,0,NULL),('plan-b',2,0,0,NULL);
+         INSERT INTO definition_plan_project_versions VALUES
+           ('version-a','plan-a',1,'{}','fingerprint-a','base','HEAD',1,'create',NULL),
+           ('version-b','plan-b',1,'{}','fingerprint-b','base','HEAD',1,'create',NULL);
+         INSERT INTO definition_plan_project_receipts VALUES
+           ('a','digest-a','base','version-a'),('b','digest-b','base','version-b'),('pending','pending-digest','pending-base',NULL);
+         INSERT INTO initiative_plan_drafts VALUES ('draft',1,0,'create',NULL,'main','base');
+         INSERT INTO initiative_plan_versions VALUES ('draft-version','draft',1,'Title','Goal','draft-digest');
+         INSERT INTO initiative_plan_members VALUES
+           ('draft-version','plan-b','plan','plan-b','version-b',NULL,NULL,NULL,NULL,NULL,NULL,'[\"plan-a\"]');
+         INSERT INTO initiative_plan_member_bases VALUES ('draft-version','plan-b','{\"directPredecessors\":[\"plan-a\"]}');
+         CREATE TEMP TRIGGER reject_scope_update AFTER UPDATE ON main.definition_plan_project_receipts
+         BEGIN SELECT RAISE(ABORT, 'scope update rejected'); END;",
+    ).unwrap();
+    let error = migrate(&mut db, &project, &PLAN_REQUEST_SCOPE_STEP).unwrap_err();
+    assert!(error.to_string().contains("scope update rejected"));
+    assert_eq!(version(&db).unwrap(), PLAN_REQUEST_SCOPE_STEP.from);
+    plan_request_scope::inspect_v4(&db, &project).unwrap();
+    drop(db);
+
+    let mut db = Connection::open(&path).unwrap();
+    migrate(&mut db, &project, &PLAN_REQUEST_SCOPE_STEP).unwrap();
+    drop(db);
+    let mut db = Connection::open(&path).unwrap();
+    inspect_plan_scope_layout(&db, &project).unwrap();
+    let verify = |db: &Connection| {
+        let rows = db
+            .prepare(
+                "SELECT payload_digest,material_commit,version_id,initiative_request
+                               FROM definition_plan_project_receipts ORDER BY request_id",
+            )
+            .unwrap()
+            .query_map([], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, Option<String>>(2)?,
+                    row.get::<_, Option<String>>(3)?,
+                ))
+            })
+            .unwrap()
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .unwrap();
+        assert_eq!(
+            rows,
+            vec![
+                (
+                    "digest-a".into(),
+                    "base".into(),
+                    Some("version-a".into()),
+                    Some("null".into())
+                ),
+                (
+                    "digest-b".into(),
+                    "base".into(),
+                    Some("version-b".into()),
+                    Some("[\"draft\",[\"plan-a\"]]".into())
+                ),
+                ("pending-digest".into(), "pending-base".into(), None, None),
+            ]
+        );
+        assert_eq!(version(db).unwrap(), PLAN_REQUEST_SCOPE_STEP.to);
+    };
+    verify(&db);
+    migrate(&mut db, &project, &PLAN_REQUEST_SCOPE_STEP).unwrap();
+    verify(&db);
+}
+
+#[test]
+fn v5_upgrade_preserves_legacy_receipts_and_rolls_back_the_column_on_failure() {
+    use crate::session::{
+        DefinitionPlanRepository, DefinitionReviewBundle, ProjectPlanReplayInput,
+    };
+    use sha2::{Digest, Sha256};
+
+    let dir = tempfile::tempdir().unwrap();
+    let (path, project, mut db) = source_v3(dir.path());
+    migrate(&mut db, &project, &ORCHESTRATION_STEP).unwrap();
+    migrate(&mut db, &project, &PLAN_REQUEST_SCOPE_STEP).unwrap();
+    let review: DefinitionReviewBundle = serde_json::from_value(serde_json::json!({
+        "version":1,"locale":"en-US","title":"Legacy Plan","description":"Original review",
+        "documents":{"proposal":"Proposal","design":"Design","tasks":"Tasks","specs":[]}
+    }))
+    .unwrap();
+    let review_json = serde_json::to_string(&review).unwrap();
+    let fingerprint = format!(
+        "definition-review:{:x}",
+        Sha256::digest(review_json.as_bytes())
+    );
+    let digest = format!(
+        "{:x}",
+        Sha256::digest(format!("[null,{review_json}]").as_bytes())
+    );
+    db.execute_batch(
+        "PRAGMA foreign_keys=OFF;
+         INSERT INTO definition_plan_projects VALUES ('plan',1,0,0,NULL);",
+    )
+    .unwrap();
+    db.execute(
+        "INSERT INTO definition_plan_project_versions VALUES ('version','plan',1,?1,?2,'base','HEAD',1,'create',NULL)",
+        (&review_json, &fingerprint),
+    ).unwrap();
+    db.execute(
+        "INSERT INTO definition_plan_project_receipts VALUES
+          ('accepted',?1,'base','version','null'),
+          ('pending',?1,'base',NULL,'null'),
+          ('invalid',?1,'base','missing','null')",
+        [&digest],
+    )
+    .unwrap();
+    let error = migrate(&mut db, &project, &PLAN_RAW_REQUEST_STEP).unwrap_err();
+    assert!(error.to_string().contains("invalid foreign key"));
+    assert_eq!(version(&db).unwrap(), PLAN_REQUEST_SCOPE_STEP.to);
+    inspect_plan_scope_layout(&db, &project).unwrap();
+    drop(db);
+
+    let mut db = Connection::open(&path).unwrap();
+    db.execute(
+        "DELETE FROM definition_plan_project_receipts WHERE request_id='invalid'",
+        [],
+    )
+    .unwrap();
+    migrate(&mut db, &project, &PLAN_RAW_REQUEST_STEP).unwrap();
+    drop(db);
+    let mut db = ProjectDatabase::open(&path, &project).unwrap();
+    let read_receipts = |db: &Connection| {
+        db.prepare("SELECT request_id,payload_digest,material_commit,version_id,initiative_request,raw_payload_digest
+                    FROM definition_plan_project_receipts ORDER BY request_id").unwrap()
+            .query_map([], |row| Ok((
+                row.get::<_,String>(0)?,row.get::<_,String>(1)?,row.get::<_,String>(2)?,
+                row.get::<_,Option<String>>(3)?,row.get::<_,Option<String>>(4)?,row.get::<_,Option<String>>(5)?,
+            ))).unwrap()
+            .collect::<rusqlite::Result<Vec<_>>>().unwrap()
+    };
+    let original = read_receipts(&db);
+    assert_eq!(
+        original,
+        vec![
+            (
+                "accepted".into(),
+                digest.clone(),
+                "base".into(),
+                Some("version".into()),
+                Some("null".into()),
+                None
+            ),
+            (
+                "pending".into(),
+                digest,
+                "base".into(),
+                None,
+                Some("null".into()),
+                None
+            ),
+        ]
+    );
+    assert_eq!(version(&db).unwrap(), PLAN_RAW_REQUEST_STEP.to);
+    migrate(&mut db, &project, &PLAN_RAW_REQUEST_STEP).unwrap();
+    assert_eq!(read_receipts(&db), original);
+    let repo = DefinitionPlanRepository::open(&path, &project).unwrap();
+    let previous = repo
+        .replay_project_tool_submission(
+            "accepted",
+            &"a".repeat(64),
+            |_| panic!("historical receipts use the identity recorded before migration"),
+            || {
+                Ok(ProjectPlanReplayInput {
+                    target: None,
+                    review: review.clone(),
+                    initiative: None,
+                })
+            },
+        )
+        .unwrap()
+        .unwrap();
+    assert_eq!(previous.version.review, review);
+    assert_eq!(previous.version.fingerprint, fingerprint);
+    assert_eq!(
+        repo.project_submission_basis("pending", None, &review, None, Some(&"a".repeat(64)))
+            .unwrap()
+            .as_deref(),
+        Some("base")
+    );
 }

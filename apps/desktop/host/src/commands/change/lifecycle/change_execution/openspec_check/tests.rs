@@ -184,7 +184,8 @@ fn formal_v1_projects_confirmed_documents_and_checks_the_pinned_context() {
         "confirmed-draft",
     )
     .unwrap()
-    .identity;
+    .identity()
+    .clone();
     assert_eq!(identity.version, 1);
     assert_eq!(identity.model.unwrap().version, 1);
     let declaration = workspace.join("openspec/specs/tools/context.yaml");

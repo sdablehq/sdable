@@ -7,12 +7,12 @@ fn review() -> DefinitionReviewBundle {
 }
 
 #[test]
-fn project_definition_requires_a_visible_title_and_exact_confirmed_payload() {
+fn project_definition_requires_a_visible_title() {
     let input = review();
-    validate_project_review(&input).unwrap();
+    require_project_review_title(&input).unwrap();
     let mut changed = input.clone();
     changed.title = None;
-    assert!(validate_project_review(&changed).is_err());
+    assert!(require_project_review_title(&changed).is_err());
 }
 
 #[test]

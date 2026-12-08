@@ -151,6 +151,7 @@ impl MaterialFixture {
                     direct_predecessors: predecessors,
                     basis: &basis,
                 }),
+                None,
                 || Ok(()),
                 |_, _| {},
             )

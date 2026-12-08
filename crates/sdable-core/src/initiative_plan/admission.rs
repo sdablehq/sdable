@@ -57,6 +57,13 @@ pub fn admit_plan_member(
             "initiativeId",
         ))
     })?;
+    if current.version_id != basis.version_id {
+        return Err(fail(reject(
+            "The initiative draft changed during member validation. Read the current draft and retry.",
+            "initiative-basis-stale",
+            "basis.versionId",
+        )));
+    }
     let mut requests = current
         .members
         .iter()

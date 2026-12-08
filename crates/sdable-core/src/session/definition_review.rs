@@ -211,12 +211,40 @@ pub fn validate_definition_review(review: &DefinitionReviewBundle) -> Result<(),
     validate_document_contexts(&review.documents)
 }
 
+pub fn validate_documents_for_contract(
+    documents: &DefinitionDocuments,
+    workflow: &crate::openspec::OpenSpecSchema,
+) -> Result<(), String> {
+    validate_documents_for_mode(
+        documents,
+        &workflow.binding().schema,
+        workflow.materials().mode(),
+    )
+}
+
 pub fn validate_documents_for_workflow(
     documents: &DefinitionDocuments,
     schema: &str,
     supports_contexts: bool,
 ) -> Result<(), String> {
-    if crate::openspec::is_external_schema(schema) {
+    use crate::openspec::ProjectGovernanceMode;
+    let mode = if crate::openspec::is_external_schema(schema) {
+        ProjectGovernanceMode::External
+    } else if supports_contexts {
+        ProjectGovernanceMode::Sdable
+    } else {
+        ProjectGovernanceMode::Pure
+    };
+    validate_documents_for_mode(documents, schema, mode)
+}
+
+fn validate_documents_for_mode(
+    documents: &DefinitionDocuments,
+    schema: &str,
+    mode: crate::openspec::ProjectGovernanceMode,
+) -> Result<(), String> {
+    use crate::openspec::ProjectGovernanceMode;
+    if mode == ProjectGovernanceMode::External {
         if !documents.uses_files() {
             return Err(format!(
                 "Workflow {schema} submits documents.files; supply each declared artifact path and its full text"
@@ -229,7 +257,7 @@ pub fn validate_documents_for_workflow(
             "Workflow {schema} accepts proposal, design, tasks and Spec deltas; documents.files is only for external workflows"
         ));
     }
-    if !supports_contexts && !documents.contexts.is_empty() {
+    if mode != ProjectGovernanceMode::Sdable && !documents.contexts.is_empty() {
         return Err(format!(
             "Workflow {schema} does not accept documents.contexts; submit proposal, design, tasks and Spec deltas only"
         ));

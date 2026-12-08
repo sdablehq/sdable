@@ -1,6 +1,7 @@
 use super::*;
 use sdable_core::error::{ErrorInput, ErrorScope};
 use std::future::Future;
+pub(super) mod definition_input;
 mod execution_admission;
 pub(super) use execution_admission::{
     ProjectExecutionStartGuard, begin_project_execution_start, begin_queued_session_start,
@@ -241,6 +242,15 @@ pub(crate) enum DocumentsWorkflow {
 }
 
 impl DocumentsWorkflow {
+    pub(super) fn from_contract(contract: &sdable_core::openspec::PlanMaterialContract) -> Self {
+        use sdable_core::openspec::PlanMaterialContract;
+        match contract {
+            PlanMaterialContract::Official => Self::Official,
+            PlanMaterialContract::Sdable => Self::Sdable,
+            PlanMaterialContract::External(_) => Self::External,
+        }
+    }
+
     pub(super) fn from_schema(schema: &str) -> Self {
         if schema == sdable_core::openspec::SDABLE_SCHEMA_NAME {
             Self::Sdable
@@ -257,11 +267,13 @@ impl DocumentsWorkflow {
 }
 
 pub(super) fn definition_documents_schema(workflow: DocumentsWorkflow) -> serde_json::Value {
+    use sdable_core::authority::DefinitionDocuments;
+
     if workflow == DocumentsWorkflow::External {
         return serde_json::json!({
             "type": "object",
             "additionalProperties": false,
-            "required": ["files"],
+            "required": DefinitionDocuments::EXTERNAL_REQUIRED_FIELDS,
             "properties": {
                 "files": {
                     "type": "array",
@@ -317,7 +329,7 @@ pub(super) fn definition_documents_schema(workflow: DocumentsWorkflow) -> serde_
     serde_json::json!({
         "type": "object",
         "additionalProperties": false,
-        "required": ["proposal", "specs", "design", "tasks"],
+        "required": DefinitionDocuments::STRUCTURED_REQUIRED_FIELDS,
         "properties": properties
     })
 }

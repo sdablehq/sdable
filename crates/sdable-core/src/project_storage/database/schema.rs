@@ -73,6 +73,18 @@ fn normalize_work_definition(sql: &str) -> String {
 }
 
 pub(super) fn initialize(db: &Connection) -> Result<()> {
+    initialize_v5(db)?;
+    db.execute_batch(super::upgrade::PLAN_RAW_REQUEST_COLUMN)
+        .map_err(failure)
+}
+
+fn initialize_v5(db: &Connection) -> Result<()> {
+    initialize_v4(db)?;
+    db.execute_batch(super::upgrade::PLAN_REQUEST_SCOPE_COLUMN)
+        .map_err(failure)
+}
+
+fn initialize_v4(db: &Connection) -> Result<()> {
     for schema in [
         include_str!("schema/authority.sql"),
         include_str!("schema/session.sql"),
@@ -95,7 +107,7 @@ pub(super) fn initialize(db: &Connection) -> Result<()> {
     Ok(())
 }
 
-fn canonical_database() -> Result<Connection> {
+fn canonical_database(initialize: fn(&Connection) -> Result<()>) -> Result<Connection> {
     let mut db = Connection::open_in_memory().map_err(failure)?;
     bind_new_database_owner(&mut db, &ProjectId::from("canonical-project".to_string()))?;
     initialize(&db)?;
@@ -105,11 +117,33 @@ fn canonical_database() -> Result<Connection> {
 fn expected() -> Result<Vec<Object>> {
     static EXPECTED: OnceLock<Result<Vec<Object>>> = OnceLock::new();
     EXPECTED
-        .get_or_init(|| objects(&canonical_database()?))
+        .get_or_init(|| objects(&canonical_database(initialize)?))
         .clone()
 }
 
+pub(super) fn verify_v4(db: &Connection) -> Result<()> {
+    static EXPECTED_V4: OnceLock<Result<Vec<Object>>> = OnceLock::new();
+    let expected = EXPECTED_V4
+        .get_or_init(|| objects(&canonical_database(initialize_v4)?))
+        .as_ref()
+        .map_err(Clone::clone)?;
+    verify_against(db, expected)
+}
+
+pub(super) fn verify_v5(db: &Connection) -> Result<()> {
+    static EXPECTED_V5: OnceLock<Result<Vec<Object>>> = OnceLock::new();
+    let expected = EXPECTED_V5
+        .get_or_init(|| objects(&canonical_database(initialize_v5)?))
+        .as_ref()
+        .map_err(Clone::clone)?;
+    verify_against(db, expected)
+}
+
 pub(super) fn verify(db: &Connection) -> Result<()> {
+    verify_against(db, &expected()?)
+}
+
+fn verify_against(db: &Connection, expected: &[Object]) -> Result<()> {
     let closing: Option<(String, String)> = db
         .prepare("PRAGMA table_info(change_accept_progress)")
         .map_err(failure)?
@@ -182,7 +216,6 @@ pub(super) fn verify(db: &Connection) -> Result<()> {
         ));
     }
     let actual = objects(db)?;
-    let expected = expected()?;
     if actual != expected {
         let differences = actual
             .iter()

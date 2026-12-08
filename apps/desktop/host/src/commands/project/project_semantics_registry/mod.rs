@@ -215,17 +215,36 @@ pub async fn configure_project_openspec_schema(
             .schema;
         let node = selected_node_command(&state)?;
         let resource_dir = state.resource_dir.clone();
+        let database = state
+            .project_data
+            .lock()
+            .map_err(|_| "Project data lock poisoned")?
+            .get(&project_id)
+            .filter(|project| project.is_active())
+            .map(|project| project.paths.database.clone());
+        let project = project_id.clone();
         let selection =
             crate::control_plane::blocking::run("Configure Project OpenSpec schema", move || {
-                sdable_core::openspec::select_project_schema(
-                    crate::control_plane::process::command_executor().as_ref(),
-                    &source_path,
-                    &resource_dir,
-                    node.as_deref(),
-                    &schema,
-                )
-                .map(sdable_core::openspec::ProjectGovernanceSelection::from)
-                .map_err(ErrorInput::source)
+                let select = || {
+                    sdable_core::openspec::select_project_schema(
+                        crate::control_plane::process::command_executor().as_ref(),
+                        &source_path,
+                        &resource_dir,
+                        node.as_deref(),
+                        &schema,
+                    )
+                    .map(sdable_core::openspec::ProjectGovernanceSelection::from)
+                    .map_err(ErrorInput::source)
+                };
+                match database {
+                    Some(database) => {
+                        sdable_core::session::DefinitionPlanRepository::open(&database, &project)
+                            .map_err(ErrorInput::source)?
+                            .order_project_workflow_selection(select)
+                            .map_err(ErrorInput::source)
+                    }
+                    None => select(),
+                }
             })
             .await?;
         if previous != selection.schema {

@@ -4,13 +4,6 @@ use std::{
     path::{Component, Path, PathBuf},
 };
 
-pub(super) fn contained_project_file(
-    project_root: &Path,
-    relative: &Path,
-) -> Result<PathBuf, ContextDiagnostic> {
-    contained_file(project_root, relative, "contextMapUnsafePath")
-}
-
 pub(super) fn contained_directory(
     root: &Path,
     directory: &Path,
@@ -69,7 +62,11 @@ pub(super) fn contained_directory(
     Ok(canonical)
 }
 
-fn contained_file(root: &Path, relative: &Path, code: &str) -> Result<PathBuf, ContextDiagnostic> {
+pub(super) fn optional_project_file(
+    root: &Path,
+    relative: &Path,
+) -> Result<Option<PathBuf>, ContextDiagnostic> {
+    let code = "contextMapUnsafePath";
     if relative.is_absolute()
         || relative
             .components()
@@ -87,13 +84,21 @@ fn contained_file(root: &Path, relative: &Path, code: &str) -> Result<PathBuf, C
         .canonicalize()
         .map_err(|error| path_diagnostic(code, error.to_string(), root.to_path_buf()))?;
     let mut current = canonical_root.clone();
-    for component in relative.components() {
+    let mut components = relative.components().peekable();
+    while let Some(component) = components.next() {
         let Component::Normal(part) = component else {
             return Err(diagnostic(code, "invalid contained path"));
         };
         current.push(part);
-        let metadata = fs::symlink_metadata(&current)
-            .map_err(|error| path_diagnostic(code, error.to_string(), current.clone()))?;
+        let metadata = match fs::symlink_metadata(&current) {
+            Ok(metadata) => metadata,
+            Err(error)
+                if error.kind() == std::io::ErrorKind::NotFound && components.peek().is_none() =>
+            {
+                return Ok(None);
+            }
+            Err(error) => return Err(path_diagnostic(code, error.to_string(), current)),
+        };
         if metadata.file_type().is_symlink() {
             return Err(path_diagnostic(
                 code,
@@ -114,5 +119,5 @@ fn contained_file(root: &Path, relative: &Path, code: &str) -> Result<PathBuf, C
             canonical,
         ));
     }
-    Ok(canonical)
+    Ok(Some(canonical))
 }

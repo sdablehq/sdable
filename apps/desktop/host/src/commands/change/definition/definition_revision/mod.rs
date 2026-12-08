@@ -13,6 +13,8 @@ mod tools;
 pub(super) use interaction::{
     plan_data_for, process_interaction, proposal_content, withdraw_proposal,
 };
+#[cfg(feature = "definition-command-test-support")]
+pub(crate) use tools::with_plan_publication_checkpoint;
 pub(super) use tools::{append_tool, attach_notices};
 
 fn current(

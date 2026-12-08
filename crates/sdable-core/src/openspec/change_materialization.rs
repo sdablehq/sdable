@@ -111,8 +111,8 @@ pub fn verify_draft_pin(
     resolution: &GovernanceResolution,
     pin: &[u8],
 ) -> Result<(), OpenSpecRuntimeError> {
-    if resolution.schema != SDABLE_SCHEMA_NAME
-        || governance_pin_yaml(&resolution.identity)?.as_bytes() != pin
+    if resolution.schema() != SDABLE_SCHEMA_NAME
+        || governance_pin_yaml(resolution.identity())?.as_bytes() != pin
     {
         return Err(OpenSpecRuntimeError::Governance(
             "Governance identity differs from the Draft creation binding".into(),
@@ -132,12 +132,12 @@ fn create_openspec_change_with_resolution(
 ) -> Result<OpenSpecChangeResult, OpenSpecRuntimeError> {
     let path = worktree_path.join("openspec/changes").join(name);
     if path.is_dir() {
-        if existing_change_matches(&path, name, &resolution.schema, description, goal)? {
+        if existing_change_matches(&path, name, resolution.schema(), description, goal)? {
             verify_change_governance_with_gateway(executor, worktree_path, gateway, name)?;
             return Ok(OpenSpecChangeResult {
                 name: name.to_string(),
                 path,
-                schema: resolution.schema.clone(),
+                schema: resolution.schema().to_owned(),
                 cli_version: None,
             });
         }
@@ -160,7 +160,7 @@ fn create_openspec_change_with_resolution(
             name,
             description: &description,
             goal: &goal,
-            schema: &resolution.schema,
+            schema: resolution.schema(),
         },
         std::time::Duration::from_secs(120),
         Box::new(()),
@@ -178,7 +178,7 @@ fn create_openspec_change_with_resolution(
             ))
             .with_cause(crate::error::ErrorInput::source(error))
         })?;
-    if envelope.change.id != name || envelope.change.schema != resolution.schema {
+    if envelope.change.id != name || envelope.change.schema != resolution.schema() {
         return Err(OpenSpecRuntimeError::ProcessFailed(
             "OpenSpec new change returned an unexpected Change identity or schema".to_string(),
         ));
@@ -208,18 +208,18 @@ fn create_openspec_change_with_resolution(
         )));
     }
     let observed =
-        resolve_schema_with_gateway(executor, worktree_path, gateway, &resolution.schema)?;
-    if observed.identity != resolution.identity {
+        resolve_schema_with_gateway(executor, worktree_path, gateway, resolution.schema())?;
+    if observed.identity() != resolution.identity() {
         return Err(OpenSpecRuntimeError::Governance(format!(
             "OpenSpec schema {} changed while creating Change {name}",
-            resolution.schema
+            resolution.schema()
         )));
     }
     bind_change_governance(worktree_path, name, &observed)?;
     Ok(OpenSpecChangeResult {
         name: name.to_string(),
         path,
-        schema: resolution.schema.clone(),
+        schema: resolution.schema().to_owned(),
         cli_version: Some(gateway.version().to_string()),
     })
 }

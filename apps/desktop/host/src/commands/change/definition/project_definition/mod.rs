@@ -34,9 +34,9 @@ pub(crate) fn admit_project_change_creation(
     Ok(())
 }
 
-pub(super) fn validate_project_review(review: &DefinitionReviewBundle) -> Result<(), ErrorInput> {
-    sdable_core::session::validate_definition_review_for_binding(review)
-        .map_err(definition_validation::rejection)?;
+pub(super) fn require_project_review_title(
+    review: &DefinitionReviewBundle,
+) -> Result<(), ErrorInput> {
     if review
         .title
         .as_ref()
@@ -92,7 +92,7 @@ pub(crate) fn edit_plan_description(workflow: DocumentsWorkflow) -> &'static str
             "Register a new reviewable version of an existing Project plan. Send its planId and the full Definition Review. It is bound to the Sdable workflow, so documents.contexts may carry a new first-level Context with its complete context.yaml text and capabilities under it. When only an existing domain's behavior changes, submit just that capability's Spec delta and omit unchanged domains. When this plan is a member of an initiative draft, also send initiativePlanId and dependsOn; the Host composes their exact predecessor baseline before validating and registering this member. Saving a version as a Draft Change requires separate Human confirmation."
         }
         DocumentsWorkflow::External => {
-            "Register a new reviewable version of an existing Project plan. Send its planId and the full Definition Review. It is bound to this Project's external workflow, so documents.files carries the workflow's declared artifacts by Change-relative path and complete source text; proposal, design, tasks, Specs and Context declarations are not accepted. Read this plan's original versions and the current definition instructions for the workflow's declared paths, required items and writing guidance. Saving a version as a Draft Change requires separate Human confirmation."
+            "Register a new reviewable version of an existing Project plan. Send its planId and the full Definition Review. Use documents.files to provide at least one matching file for every required artifact, plus any optional artifacts you want to include. Supply Change-relative paths and complete source text. Read the original versions and the current workflow's paths, required artifacts and writing guidance. Saving a version as a Draft Change requires separate Human confirmation."
         }
         DocumentsWorkflow::Official => {
             "Register a new reviewable version of an existing Project plan. Send its planId and the full Definition Review. It is bound to the official workflow: documents accept proposal, design, tasks and Spec deltas, and do not accept documents.contexts. When only an existing domain's behavior changes, submit just that capability's Spec delta and omit unchanged domains. Saving a version as a Draft Change requires separate Human confirmation."
@@ -130,7 +130,7 @@ pub(crate) fn create_plan_description(workflow: DocumentsWorkflow) -> &'static s
         DocumentsWorkflow::External => {
             "Register one complete Project plan for Human review. Use this when asked to generate a plan or proposal for review. \
          Before drafting, look for outcomes the Human could choose to deliver separately. Prefer separate plans when each outcome can be accepted once its prerequisites are met and delivering one would still be useful if later work were deferred. \
-         Call sdable_get_openspec_definition_instructions first and follow this Project's external workflow. Send the full Definition Review and call once per plan: documents.files carries each artifact the workflow declares, by Change-relative path and complete source text. proposal, design, tasks, Specs and Context declarations are not accepted in this shape; an artifact the workflow omits, such as design, is not required. \
+         Call sdable_get_openspec_definition_instructions first and follow this Project's external workflow. Send the full Definition Review and call once per plan. Use documents.files to provide at least one matching file for every required artifact, plus any optional artifacts you want to include. Supply Change-relative paths and complete source text. \
          Only artifacts that the workflow declares as Spec deltas can derive OpenSpec Requirements; ordinary files produce no Requirements, and an invalid declared delta returns its parse diagnostic. \
          State each plan's outcome, acceptance criteria and prerequisites. Keep implementation steps, failure handling and verification together when they serve one outcome. \
          The result includes planId and versionId. A Draft Change is created only when the Human separately confirms the version."

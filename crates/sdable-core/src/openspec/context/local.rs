@@ -1,5 +1,5 @@
 use super::{
-    ContextDiagnostic, contained_directory, contained_project_file, diagnostic, path_diagnostic,
+    ContextDiagnostic, contained_directory, diagnostic, optional_project_file, path_diagnostic,
     valid_spec_key,
 };
 use serde::Deserialize;
@@ -121,7 +121,16 @@ pub fn read_local_context_map(
     root: &Path,
     keys: BTreeSet<String>,
 ) -> Result<LocalContextMap, ContextDiagnostic> {
-    let specs = contained_directory(root, &root.join("openspec/specs"), "contextMapUnsafePath")?;
+    let specs_path = root.join("openspec/specs");
+    // Git omits empty directories when it materializes a fixed commit.
+    if keys.is_empty()
+        && fs::symlink_metadata(&specs_path)
+            .is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound)
+    {
+        contained_directory(root, &root.join("openspec"), "contextMapUnsafePath")?;
+        return LocalContextMap::from_material(BTreeMap::new(), keys);
+    }
+    let specs = contained_directory(root, &specs_path, "contextMapUnsafePath")?;
     let read_error =
         |error: std::io::Error| path_diagnostic("contextMapReadFailed", error.to_string(), &specs);
     let mut declarations = BTreeMap::new();
@@ -143,14 +152,18 @@ pub fn read_local_context_map(
             ));
         }
         if kind.is_dir() {
-            let path = contained_project_file(
+            let path = optional_project_file(
                 root,
                 &Path::new("openspec/specs").join(id).join("context.yaml"),
             )?;
-            let bytes = fs::read(&path).map_err(|error| {
-                path_diagnostic("contextMapReadFailed", error.to_string(), path)
-            })?;
-            declarations.insert(id.to_owned(), Some(bytes));
+            let bytes = path
+                .map(|path| {
+                    fs::read(&path).map_err(|error| {
+                        path_diagnostic("contextMapReadFailed", error.to_string(), path)
+                    })
+                })
+                .transpose()?;
+            declarations.insert(id.to_owned(), bytes);
         }
     }
     LocalContextMap::from_material(declarations, keys)

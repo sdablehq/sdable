@@ -7,8 +7,10 @@ fn project_create_edit_and_change_revision_expose_the_same_specs_guidance() {
     let guidance = &revision["properties"]["documents"]["properties"]["specs"]["description"];
     assert!(guidance.as_str().is_some_and(|text| !text.is_empty()));
     for edit in [false, true] {
-        let project =
-            crate::commands::project_plan_submission::input_schema(edit, DocumentsWorkflow::Sdable);
+        let project = crate::commands::project_plan_submission::input_schema(
+            edit,
+            &sdable_core::openspec::PlanMaterialContract::Sdable,
+        );
         let documents = &project["properties"]["review"]["properties"]["documents"];
         assert_eq!(&documents["properties"]["specs"]["description"], guidance);
     }
@@ -41,7 +43,7 @@ fn revision_submission_accepts_all_field_combinations_and_keeps_omissions() {
                 arguments[field] = value;
             }
         }
-        let input = revision_input(arguments).unwrap();
+        let input = revision_input(arguments, DocumentsWorkflow::Sdable).unwrap();
         assert_eq!(input.title.is_some(), mask & 1 != 0);
         assert_eq!(input.description.is_some(), mask & 2 != 0);
         assert_eq!(input.documents.is_some(), mask & 4 != 0);
@@ -66,14 +68,23 @@ fn invalid_revision_fields_return_their_original_paths_without_registering() {
         let mut arguments = serde_json::json!({"version":1,"locale":"en-US","title":"Valid title"});
         arguments[field] = value;
         let outcome = agents::tool_handler(|arguments| {
-            let input = revision_input(arguments)?;
+            let input = revision_input(arguments, DocumentsWorkflow::Sdable)?;
             Ok(serde_json::json!({"title":input.title}))
         })(arguments)
         .unwrap();
         assert!(outcome.is_error);
-        assert_eq!(outcome.data.unwrap()["issues"][0]["path"], field);
+        let path = if field == "documents" && outcome.message == "Required material is missing" {
+            "documents.specs"
+        } else {
+            field
+        };
+        assert_eq!(outcome.data.unwrap()["issues"][0]["path"], path);
     }
-    let error = revision_input(serde_json::json!({"version":1,"locale":"en-US"})).unwrap_err();
+    let error = revision_input(
+        serde_json::json!({"version":1,"locale":"en-US"}),
+        DocumentsWorkflow::Sdable,
+    )
+    .unwrap_err();
     let issues = error
         .find_source::<sdable_core::error::OperationRejection>()
         .unwrap();
@@ -82,11 +93,14 @@ fn invalid_revision_fields_return_their_original_paths_without_registering() {
         "title,description,documents"
     );
     assert!(
-        revision_input(serde_json::json!({
-            "version": 1,
-            "locale": "en-US",
-            "description": "Corrected description"
-        }))
+        revision_input(
+            serde_json::json!({
+                "version": 1,
+                "locale": "en-US",
+                "description": "Corrected description"
+            }),
+            DocumentsWorkflow::Sdable
+        )
         .is_ok(),
         "a corrected submission after a field rejection is accepted"
     );

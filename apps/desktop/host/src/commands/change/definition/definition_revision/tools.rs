@@ -1,5 +1,23 @@
 use super::*;
 
+#[cfg(feature = "definition-command-test-support")]
+thread_local! {
+    static PLAN_PUBLICATION_CHECKPOINT: std::cell::RefCell<Option<Box<dyn FnOnce()>>> = const {
+        std::cell::RefCell::new(None)
+    };
+}
+
+#[cfg(feature = "definition-command-test-support")]
+pub(crate) fn with_plan_publication_checkpoint<T>(
+    checkpoint: impl FnOnce() + 'static,
+    submit: impl FnOnce() -> T,
+) -> T {
+    let previous = PLAN_PUBLICATION_CHECKPOINT.replace(Some(Box::new(checkpoint)));
+    let result = submit();
+    PLAN_PUBLICATION_CHECKPOINT.set(previous);
+    result
+}
+
 fn input_schema(workflow: DocumentsWorkflow) -> serde_json::Value {
     serde_json::json!({"type":"object", "additionalProperties":false, "required":["version","locale"],
     "anyOf":[{"required":["title"]},{"required":["description"]},{"required":["documents"]}],
@@ -13,33 +31,23 @@ fn input_schema(workflow: DocumentsWorkflow) -> serde_json::Value {
 
 fn revision_input(
     arguments: serde_json::Value,
+    workflow: DocumentsWorkflow,
 ) -> Result<sdable_core::session::DefinitionRevisionInput, ErrorInput> {
-    let object = arguments
-        .as_object()
-        .ok_or_else(|| definition_validation::rejection("Definition revision must be an object"))?;
-    for field in ["version", "locale"] {
-        if !object.contains_key(field) {
-            return Err(definition_validation::rejection_at(
-                field,
-                format!("{field} is required"),
-            ));
-        }
-    }
-    for (field, value) in object {
-        let mut field_input = serde_json::json!({"version":1,"locale":"en-US"});
-        field_input[field] = value.clone();
-        serde_json::from_value::<sdable_core::session::DefinitionRevisionInput>(field_input)
-            .map_err(|error| {
-                definition_validation::rejection_at(
-                    field,
-                    format!("Invalid Definition revision: {error}"),
-                )
-            })?;
-    }
+    crate::commands::command_support::definition_input::validate_shape(
+        &arguments,
+        &input_schema(workflow),
+        "",
+    )?;
     let input: sdable_core::session::DefinitionRevisionInput = serde_json::from_value(arguments)
         .map_err(|error| {
             definition_validation::rejection(format!("Invalid Definition revision: {error}"))
         })?;
+    if let Some(documents) = &input.documents {
+        crate::commands::command_support::definition_input::validate_document_paths(
+            documents,
+            "documents",
+        )?;
+    }
     input
         .validate()
         .map_err(definition_validation::rejection_source)?;
@@ -73,7 +81,7 @@ pub(crate) fn append_tool(
         description: format!("Propose a revision to this Draft, Running or Ready Change after calling sdable_get_openspec_definition_instructions. Supply at least one of title, description or {documents}; supplied title and description must be nonempty, and null is invalid. Omitted fields retain the current effective values. Read prepared Current Specs for documents; do not resend unchanged documents. The Change keeps its original workflow even when the Project default changed; validation uses that fixed identity, not the current Project selection. Title-only changes preserve Stage and delivery basis. Actual description or document changes keep Draft or Running, and return Ready to Running. Host binds the prepared basis; any material change after preparation requires preparing again. Submission registers a proposal, not Human confirmation; stop writing and await dedicated confirmation."),
         input_schema: input_schema(workflow),
         action_execution_id: None,
-        handler: agents::tool_handler(move |arguments| submit(&app, &session, &turn, arguments)),
+        handler: agents::tool_handler(move |arguments| submit(&app, &session, &turn, arguments, workflow)),
     });
 }
 
@@ -82,6 +90,7 @@ fn submit(
     session: &sdable_core::session::AgentSession,
     turn: &sdable_core::session::TurnId,
     mut arguments: serde_json::Value,
+    workflow: DocumentsWorkflow,
 ) -> Result<serde_json::Value, ErrorInput> {
     let state = app.state::<RegistryState>();
     let submission_fingerprint = format!(
@@ -159,7 +168,7 @@ fn submit(
         })
         .transpose()?
         .unwrap_or(false);
-    let input = revision_input(arguments)?;
+    let input = revision_input(arguments, workflow)?;
     let locale = input.locale.clone();
     super::super::command_support::require_bound_tool_turn(
         &state,
@@ -246,6 +255,10 @@ fn submit(
             .ensure_definition_revision_preparation(&session.id, turn, &preparation)
             .map_err(definition_validation::rejection_source)
     })?;
+    #[cfg(feature = "definition-command-test-support")]
+    if let Some(checkpoint) = PLAN_PUBLICATION_CHECKPOINT.take() {
+        checkpoint();
+    }
     let cancellation = agents::current_tool_request();
     let version = state
         .change
