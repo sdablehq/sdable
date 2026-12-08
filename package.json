@@ -18,8 +18,7 @@
     "test:full": "node quality/run-test-plan.ts full",
     "release:check": "node scripts/check-release-framework.ts check",
     "release:export": "node scripts/export-public-source.ts",
-    "release:impact": "node scripts/check-release-framework.ts impact",
-    "release:mark": "node scripts/check-release-framework.ts mark",
+    "release:candidate": "node scripts/release-candidate.ts",
     "tauri": "node tooling/build/src/application-build-context.ts run pnpm --filter @sdable/desktop tauri",
     "package": "node tooling/build/src/application-build-context.ts run pnpm --filter @sdable/desktop package",
     "package:app": "node tooling/build/src/application-build-context.ts run pnpm --filter @sdable/desktop package:app",
@@ -37,7 +36,6 @@
     "bench:agent-cold-start": "node scripts/bench-agent-cold-start.ts",
     "summarize:agent-timing": "node scripts/summarize-agent-timing.ts",
     "typecheck": "node tooling/build/src/generate-diagnostic-types.ts --check && node apps/desktop/scripts/generate-tool-types.ts && tsc -b --pretty false",
-    "release:pr": "node scripts/check-release-framework.ts release-pr",
     "test:vitest": "pnpm --filter @sdable/quality test:vitest"
   },
   "devDependencies": {

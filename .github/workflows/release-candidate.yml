@@ -1,0 +1,78 @@
+name: 准备发布
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      product:
+        description: 要准备候选的产品
+        required: true
+        type: choice
+        options:
+          - app
+          - connector-catalog
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-candidate-${{ github.event.pull_request.number || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: Prepare release candidate
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
+
+      - name: Set up Node.js and pnpm
+        uses: pnpm/setup@v3
+        with:
+          version: 11.5.0
+          runtime: node@24
+
+      - name: Install locked dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Prepare or refresh the product candidate
+        env:
+          RELEASE_PLEASE_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+          SDABLE_RELEASE_PRODUCT: ${{ inputs.product }}
+          SDABLE_RELEASE_TARGET_BRANCH: main
+        run: node scripts/release-candidate.ts prepare
+
+  verify:
+    name: Verify release candidate
+    if: github.event_name == 'pull_request' && startsWith(github.event.pull_request.head.ref, 'release-candidate--')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Check out candidate head
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+
+      - name: Set up Node.js and pnpm
+        uses: pnpm/setup@v3
+        with:
+          version: 11.5.0
+          runtime: node@24
+
+      - name: Install locked dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Check version files, changelog and product mirrors
+        run: node scripts/release-candidate.ts verify --product "${GITHUB_HEAD_REF#release-candidate--}"

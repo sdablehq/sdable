@@ -1,8 +1,8 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { baseFile, changedPaths, git, type ChangedPath } from "./git.ts";
+import type { ChangedPath } from "./git.ts";
 import { nativeOwners, type NativeTarget } from "./native.ts";
 
 export const repositoryRoot = resolve(fileURLToPath(new URL("../../../../", import.meta.url)));
@@ -30,7 +30,7 @@ export interface ReleaseFramework {
   native: Map<string, Set<string>>;
   config: ReleaseConfig;
 }
-export interface ReleaseImpact { validationSet: string[]; selectedReleaseSet: string[]; unknown: string[]; causes: Record<string, string[]> }
+export interface ReleaseImpact { validationSet: string[]; unknown: string[]; causes: Record<string, string[]> }
 
 function json<T>(path: string): T { return JSON.parse(readFileSync(path, "utf8")) as T; }
 function slash(path: string): string { return path.split(sep).join("/"); }
@@ -84,7 +84,7 @@ function productFrom(pkg: WorkspacePackage, root: string): ReleaseProduct | unde
   return { id: delivery.id, root: pkg.root, version: pkg.manifest.version, manifest: pkg.manifest, nativeTargets: targets, resources };
 }
 
-export function inspectReleaseFramework(root = repositoryRoot): ReleaseFramework {
+export function inspectReleaseFramework(root = repositoryRoot, options: { readonly native?: boolean } = {}): ReleaseFramework {
   const packages = parsePackages(root, workspaceEntries(root));
   const products = new Map<string, ReleaseProduct>();
   for (const pkg of packages.values()) {
@@ -106,30 +106,22 @@ export function inspectReleaseFramework(root = repositoryRoot): ReleaseFramework
     else if (entry["include-component-in-tag"] === false) throw new Error(`${product.id}: component tag must remain enabled`);
     requireEqual(entry["release-type"], "simple", `${product.id} release type`);
     requireEqual(entry["version-file"], "version.txt", `${product.id} version file`);
-    requireEqual(readFileSync(join(root, product.root, "version.txt"), "utf8").trim(), product.version, `${product.id} version`);
+    requireEqual(readFileSync(join(root, product.root, "version.txt"), "utf8").trim(), product.version, `${product.root}/version.txt version`);
     requireExtra(entry, "json", `/${product.root}/package.json`, "$.version");
     if (product.id === "app") {
       requireExtra(entry, "json", `/${product.root}/host/tauri.conf.json`, "$.version");
       requireExtra(entry, "toml", `/${product.root}/host/Cargo.toml`, "$.package.version");
-      requireEqual(json<{ version: string }>(join(root, product.root, "host/tauri.conf.json")).version, product.version, "App Tauri version");
-      requireEqual(readFileSync(join(root, product.root, "host/Cargo.toml"), "utf8").match(/^version = "([^"]+)"/m)?.[1], product.version, "App Cargo version");
-      requireEqual(readFileSync(join(root, "Cargo.lock"), "utf8").match(/\[\[package\]\]\nname = "sdable-desktop"\nversion = "([^"]+)"/)?.[1], product.version, "App Cargo.lock version");
+      requireEqual(json<{ version: string }>(join(root, product.root, "host/tauri.conf.json")).version, product.version, `${product.root}/host/tauri.conf.json version`);
+      requireEqual(readFileSync(join(root, product.root, "host/Cargo.toml"), "utf8").match(/^version = "([^"]+)"/m)?.[1], product.version, `${product.root}/host/Cargo.toml version`);
+      requireEqual(readFileSync(join(root, "Cargo.lock"), "utf8").match(/\[\[package\]\]\nname = "sdable-desktop"\nversion = "([^"]+)"/)?.[1], product.version, "Cargo.lock version");
     }
     if (!existsSync(join(root, product.root, "CHANGELOG.md"))) throw new Error(`${product.id}: missing changelog`);
     const releaseVersion = releaseManifest[product.root] ?? entry["initial-version"];
-    requireEqual(releaseVersion, product.version, `${product.id} Release Please version`);
-    const changes = join(root, product.root, "changes");
-    if (existsSync(changes)) for (const name of readdirSync(changes)) {
-      if (!/^[a-z0-9][a-z0-9-]{1,79}\.json$/.test(name)) throw new Error(`${product.id}: invalid release intent filename ${name}`);
-      const marker = json<{ schemaVersion: number; unit: string; change: string }>(join(changes, name));
-      if (marker.schemaVersion !== 1 || marker.unit !== product.id || marker.change !== name.slice(0, -5)) {
-        throw new Error(`${product.id}: invalid release intent ${name}`);
-      }
-    }
+    requireEqual(releaseVersion, product.version, `.release-please-manifest.json ${product.root} version`);
   }
   for (const key of Object.keys(config.packages)) if (![...products.values()].some(product => product.root === key)) throw new Error(`Unregistered Release Please root ${key}`);
   for (const key of Object.keys(releaseManifest)) if (!config.packages[key]) throw new Error(`Unregistered Release Please manifest root ${key}`);
-  const native = nativeOwners(root, [...products.values()]);
+  const native = options.native === false ? new Map<string, Set<string>>() : nativeOwners(root, [...products.values()]);
   return { root, packages, products, native, config };
 }
 
@@ -154,8 +146,7 @@ function consumers(name: string, framework: ReleaseFramework): Set<string> {
 function isGovernance(path: string): boolean {
   return /^(docs|openspec|\.codex|\.github)\//.test(path) || /^(README|AGENTS|LICENSE|NOTICE)(\.|$)/.test(path)
     || /^(release-please-config\.json|\.release-please-manifest\.json)$/.test(path)
-    || path === ".gitignore"
-    || /^release\/units\//.test(path);
+    || path === ".gitignore";
 }
 
 function pathOwners(path: string, framework: ReleaseFramework): Set<string> | undefined {
@@ -171,7 +162,7 @@ function pathOwners(path: string, framework: ReleaseFramework): Set<string> | un
     return new Set(framework.products.keys());
   }
   for (const product of framework.products.values()) {
-    if (path === `${product.root}/version.txt` || path === `${product.root}/CHANGELOG.md` || within(path, `${product.root}/changes`)) return new Set();
+    if (path === `${product.root}/version.txt` || path === `${product.root}/CHANGELOG.md`) return new Set();
   }
   let owningPackage: WorkspacePackage | undefined;
   for (const pkg of framework.packages.values()) if (within(path, pkg.root) && (!owningPackage || pkg.root.length > owningPackage.root.length)) owningPackage = pkg;
@@ -183,55 +174,14 @@ function pathOwners(path: string, framework: ReleaseFramework): Set<string> | un
   return undefined;
 }
 
-function selectedProduct(path: string, framework: ReleaseFramework): string | undefined {
-  for (const product of framework.products.values()) if (new RegExp(`^${product.root}/changes/[a-z0-9-]+\\.json$`).test(path)) return product.id;
-  return undefined;
-}
-
-function baselineFramework(root: string, base: string, current: ReleaseFramework): ReleaseFramework | undefined {
-  const paths = git(root, ["ls-tree", "-r", "--name-only", "-z", base, "--"]).toString().split("\0").filter(path => path.endsWith("/package.json"));
-  const packages = new Map<string, WorkspacePackage>();
-  for (const path of paths) {
-    const source = baseFile(root, base, path);
-    if (!source) continue;
-    try {
-      const manifest = JSON.parse(source) as PackageManifest;
-      if (!manifest.name) continue;
-      const pkg = { name: manifest.name, root: dirname(path), manifest, workspaceDependencies: [] as string[] };
-      packages.set(pkg.name, pkg);
-    } catch {  }
-  }
-  if (![...packages.values()].some(pkg => pkg.manifest.sdableDelivery)) return undefined;
-  for (const pkg of packages.values()) {
-    const declared = { ...pkg.manifest.dependencies, ...pkg.manifest.devDependencies, ...pkg.manifest.optionalDependencies };
-    pkg.workspaceDependencies = Object.entries(declared).filter(([name, spec]) => packages.has(name) && spec.startsWith("workspace:")).map(([name]) => name);
-  }
-  const products = new Map<string, ReleaseProduct>();
-  for (const pkg of packages.values()) {
-    const delivery = pkg.manifest.sdableDelivery;
-    if (delivery) products.set(delivery.id, { id: delivery.id, root: pkg.root, version: pkg.manifest.version ?? "", manifest: pkg.manifest, nativeTargets: delivery.nativeTargets ?? [], resources: delivery.resources ?? [] });
-  }
-  const native = new Map([...current.native].map(([path, ids]) => [path, new Set(ids)]));
-  for (const product of products.values()) for (const target of product.nativeTargets) {
-    const path = slash(relative(root, dirname(resolve(root, product.root, target.manifest))));
-    const owners = native.get(path) ?? new Set<string>();
-    owners.add(product.id);
-    native.set(path, owners);
-  }
-  return { root, packages, products, native, config: current.config };
-}
-
 export function deriveReleaseSets(changes: ChangedPath[], framework: ReleaseFramework, baseline?: ReleaseFramework): ReleaseImpact {
   const validation = new Set<string>();
-  const selected = new Set<string>();
   const unknown: string[] = [];
   const causes: Record<string, string[]> = {};
   for (const change of changes) {
     for (const [path, view] of [[change.before, baseline], [change.after, framework]] as const) {
       if (!path) continue;
       if (!view) continue;
-      const chosen = change.after === path ? selectedProduct(path, view) : undefined;
-      if (chosen) selected.add(chosen);
       const owners = pathOwners(path, view);
       if (!owners) { unknown.push(path); continue; }
       for (const id of owners) {
@@ -240,10 +190,5 @@ export function deriveReleaseSets(changes: ChangedPath[], framework: ReleaseFram
       }
     }
   }
-  return { validationSet: [...validation].sort(), selectedReleaseSet: [...selected].sort(), unknown: [...new Set(unknown)].sort(), causes };
-}
-
-export function impactFromGit(root: string, base: string): ReleaseImpact {
-  const framework = inspectReleaseFramework(root);
-  return deriveReleaseSets(changedPaths(root, base), framework, baselineFramework(root, base, framework));
+  return { validationSet: [...validation].sort(), unknown: [...new Set(unknown)].sort(), causes };
 }

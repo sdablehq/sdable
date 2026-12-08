@@ -1,27 +1,46 @@
-import { Manifest, type PullRequest, type ReleasePullRequest } from "release-please";
-import type { ReleaseFramework, ReleaseImpact } from "./framework.ts";
+import { Manifest } from "release-please";
+import { ReleaseCandidateError, type ReleasePleaseCandidate } from "./candidate.ts";
+import type { ReleaseProduct } from "./framework.ts";
 
 export type ReleasePleaseScm = Parameters<typeof Manifest.fromManifest>[0];
 
-export async function runSelectedReleasePlease(
-  framework: ReleaseFramework,
-  impact: ReleaseImpact,
+export async function createReleasePleaseGithub(input: {
+  readonly owner: string;
+  readonly repo: string;
+  readonly defaultBranch: string;
+  readonly token: string;
+}): Promise<ReleasePleaseScm> {
+  const { GitHub } = await import("release-please");
+  return await GitHub.create({
+    owner: input.owner,
+    repo: input.repo,
+    defaultBranch: input.defaultBranch,
+    token: input.token,
+  });
+}
+
+export async function buildReleasePleaseCandidate(
+  product: ReleaseProduct,
   scm: ReleasePleaseScm,
   targetBranch: string,
-  dryRun: boolean,
-): Promise<{ candidates: ReleasePullRequest[]; pullRequests: PullRequest[] }> {
-  if (impact.unknown.length) throw new Error(`Unknown changed input: ${impact.unknown.join(", ")}`);
-  const batches: Array<{ manifest: Manifest; candidates: ReleasePullRequest[] }> = [];
-  for (const id of impact.selectedReleaseSet) {
-    const product = framework.products.get(id);
-    if (!product) throw new Error(`Unknown selected release product: ${id}`);
-    const manifest = await Manifest.fromManifest(scm, targetBranch, undefined, undefined, {}, product.root);
-    const candidates = await manifest.buildPullRequests();
-    batches.push({ manifest, candidates });
+  lastReleaseSha?: string,
+): Promise<ReleasePleaseCandidate | undefined> {
+  const manifest = await Manifest.fromManifest(
+    scm,
+    targetBranch,
+    undefined,
+    undefined,
+    lastReleaseSha ? { lastReleaseSha } : {},
+    product.root,
+  );
+  const candidates = await manifest.buildPullRequests();
+  if (candidates.length > 1) {
+    throw new ReleaseCandidateError("release_please_ambiguous", `${product.id}: Release Please 返回了多个候选`);
   }
-  const pullRequests: PullRequest[] = [];
-  if (!dryRun) for (const { manifest } of batches) {
-    pullRequests.push(...(await manifest.createPullRequests()).filter((pr): pr is PullRequest => pr !== undefined));
-  }
-  return { candidates: batches.flatMap(batch => batch.candidates), pullRequests };
+  const candidate = candidates[0];
+  if (!candidate?.version) return undefined;
+  return {
+    version: candidate.version.toString(),
+    updates: candidate.updates,
+  };
 }

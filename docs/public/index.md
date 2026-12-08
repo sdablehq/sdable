@@ -10,7 +10,7 @@ Sdable 0.1.0 是源码预览版，尚无签名安装包或正式下载。
 - [Change 的 Description 与 OpenSpec](change-definition.md) — 用户意图、具体方案与编辑边界。
 - [Agent 能力](agent-capabilities/index.md) — 能力分类、Agent 映射与支持边界。
 - [测试工作台](testing-workbench.md) — 本地编辑、统一执行与证据边界。
-- [发布单元与发布意图](release-framework.md) — 产品目录、版本核对与发布命令。
+- [发布候选与版本定稿](release-framework.md) — 产品目录、Release PR、版本核对与合并检查。
 - [本机开发凭据](local-development-credentials.md) — 项目内凭据位置、显式使用与验证边界。
 - [对外文档标准](documentation-standard.md) — OKF 格式与 Sdable 写作约定。
 

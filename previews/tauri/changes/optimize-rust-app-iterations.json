@@ -1,5 +1,0 @@
-{
-  "schemaVersion": 1,
-  "change": "optimize-rust-app-iterations",
-  "unit": "preview-tauri"
-}

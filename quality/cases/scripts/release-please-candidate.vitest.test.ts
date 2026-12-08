@@ -1,0 +1,126 @@
+import assert from "node:assert/strict";
+import { test } from "vitest";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { tmpdir } from "node:os";
+import { fileURLToPath } from "node:url";
+import { buildReleasePleaseCandidate, type ReleasePleaseScm } from "../../../tooling/build/src/release/release-please.ts";
+import type { ReleaseProduct } from "../../../tooling/build/src/release/framework.ts";
+import { applyReleaseUpdates, augmentReleasePleaseUpdates } from "../../../tooling/build/src/release/updates.ts";
+
+const sourceRoot = fileURLToPath(new URL("../../../", import.meta.url));
+const baselineSha = "b".repeat(40);
+
+function mockScm(
+  commits: { sha: string; message: string; files: string[] }[],
+  releases: { tagName: string; name: string; sha: string; notes: string }[] = [{ tagName: "v0.1.0", name: "v0.1.0", sha: baselineSha, notes: "" }],
+  tags: { name: string; sha: string }[] = [{ name: "v0.1.0", sha: baselineSha }],
+): ReleasePleaseScm {
+  const read = (path: string) => {
+    const parsedContent = readFileSync(join(sourceRoot, path), "utf8");
+    return { parsedContent, content: Buffer.from(parsedContent).toString("base64"), sha: "f".repeat(40), mode: "100644" };
+  };
+  return {
+    repository: { owner: "sdablehq", repo: "local-release-test", defaultBranch: "main" },
+    async getFileContents(path: string) { return read(path); },
+    async getFileContentsOnBranch(path: string) { return read(path); },
+    async getFileJson<T>(path: string): Promise<T> { return JSON.parse(read(path).parsedContent) as T; },
+    async *releaseIterator() { yield* releases; },
+    async *tagIterator() { yield* tags; },
+    async *mergeCommitIterator() { yield* commits; },
+    async *pullRequestIterator() {},
+    async findFilesByFilename() { return []; },
+    async findFilesByFilenameAndRef() { return []; },
+  } as unknown as ReleasePleaseScm;
+}
+
+function product(): ReleaseProduct {
+  return {
+    id: "app",
+    root: "apps/desktop",
+    version: "0.1.0",
+    manifest: JSON.parse(readFileSync(join(sourceRoot, "apps/desktop/package.json"), "utf8")) as ReleaseProduct["manifest"],
+    nativeTargets: [],
+    resources: [],
+  };
+}
+
+test("Release Please supplies the automatic candidate version, changelog and version files", async () => {
+  const candidate = await buildReleasePleaseCandidate(product(), mockScm([
+    { sha: "c".repeat(40), message: "feat(app): add release candidate flow", files: ["apps/desktop/src/candidate.ts"] },
+  ]), "main");
+  assert.ok(candidate);
+  assert.equal(candidate.version, "0.2.0");
+  const paths = candidate.updates.map(update => update.path).sort();
+  assert.ok(paths.includes("apps/desktop/version.txt"));
+  assert.ok(paths.includes("apps/desktop/CHANGELOG.md"));
+  assert.ok(paths.includes("apps/desktop/package.json"));
+  assert.ok(paths.includes("apps/desktop/host/tauri.conf.json"));
+  assert.ok(paths.includes("apps/desktop/host/Cargo.toml"));
+  assert.ok(paths.includes(".release-please-manifest.json"));
+});
+
+test("Release Please returns no candidate when the product has no releasable changes", async () => {
+  const candidate = await buildReleasePleaseCandidate(product(), mockScm([
+    { sha: "c".repeat(40), message: "fix(shared): release tooling", files: ["tooling/build/src/release/candidate.ts"] },
+  ]), "main");
+  assert.equal(candidate, undefined);
+});
+
+test("automatic updates write every version file before the candidate is opened", async () => {
+  const candidate = await buildReleasePleaseCandidate(product(), mockScm([
+    { sha: "c".repeat(40), message: "feat(app): add release candidate flow", files: ["apps/desktop/src/candidate.ts"] },
+  ]), "main");
+  assert.ok(candidate);
+  const root = mkdtempSync(join(tmpdir(), "sdable-release-updates-"));
+  try {
+    for (const path of [
+      "apps/desktop/version.txt",
+      "apps/desktop/package.json",
+      "apps/desktop/CHANGELOG.md",
+      "apps/desktop/host/tauri.conf.json",
+      "apps/desktop/host/Cargo.toml",
+      "Cargo.lock",
+      ".release-please-manifest.json",
+    ]) {
+      mkdirSync(dirname(join(root, path)), { recursive: true });
+      copyFileSync(join(sourceRoot, path), join(root, path));
+    }
+    applyReleaseUpdates(root, augmentReleasePleaseUpdates(product(), candidate.version, candidate.updates));
+    assert.equal(readFileSync(join(root, "apps/desktop/version.txt"), "utf8").trim(), "0.2.0");
+    assert.equal(JSON.parse(readFileSync(join(root, "apps/desktop/package.json"), "utf8")).version, "0.2.0");
+    assert.equal(JSON.parse(readFileSync(join(root, "apps/desktop/host/tauri.conf.json"), "utf8")).version, "0.2.0");
+    assert.match(readFileSync(join(root, "apps/desktop/host/Cargo.toml"), "utf8"), /^version = "0\.2\.0"$/m);
+    assert.match(readFileSync(join(root, "Cargo.lock"), "utf8"), /name = "sdable-desktop"\nversion = "0\.2\.0"/);
+    assert.match(readFileSync(join(root, "apps/desktop/CHANGELOG.md"), "utf8"), /## \[?0\.2\.0/);
+    assert.equal(JSON.parse(readFileSync(join(root, ".release-please-manifest.json"), "utf8"))["apps/desktop"], "0.2.0");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+function connectorProduct(): ReleaseProduct {
+  return {
+    id: "connector-catalog",
+    root: "connectors/catalog",
+    version: "0.1.2",
+    manifest: JSON.parse(readFileSync(join(sourceRoot, "connectors/catalog/package.json"), "utf8")) as ReleaseProduct["manifest"],
+    nativeTargets: [],
+    resources: [],
+  };
+}
+
+test("a missing product tag uses the audited launch commit as the Release Please range", async () => {
+  const commit = "c".repeat(40);
+  const candidate = await buildReleasePleaseCandidate(connectorProduct(), mockScm([
+    { sha: commit, message: "fix(connector-catalog): update registry", files: ["connectors/catalog/catalog.json"] },
+    { sha: baselineSha, message: "fix(connector-catalog): launch baseline note", files: ["connectors/catalog/version.txt"] },
+  ], [], []), "main", baselineSha);
+  assert.ok(candidate);
+  assert.equal(candidate.version, "0.1.3");
+  const changelogUpdate = candidate.updates.find(update => update.path === "connectors/catalog/CHANGELOG.md");
+  assert.ok(changelogUpdate);
+  const updated = changelogUpdate.updater.updateContent(readFileSync(join(sourceRoot, "connectors/catalog/CHANGELOG.md"), "utf8"));
+  assert.match(updated, /update registry/);
+  assert.doesNotMatch(updated, /launch baseline note/);
+});
