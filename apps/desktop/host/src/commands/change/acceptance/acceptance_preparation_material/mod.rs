@@ -47,21 +47,26 @@ pub(super) fn prepare_material(
         .allocate_ephemeral_worktree_with_basis(c.source, &allocation, None)
         .map_err(ErrorInput::source)?;
     let result = (|| {
-        let local = if c.change.definition_documents.is_some() {
-            let (_, local) = crate::commands::context_governance::archive_change(
-                c.executor,
-                &preparation.path,
-                c.resource_dir,
-                c.node,
-                c.change
+        let archived_workflow = c
+            .change
+            .definition_documents
+            .as_ref()
+            .map(|_| {
+                let name = c
+                    .change
                     .open_spec_change_name
                     .as_deref()
-                    .ok_or("Change has no OpenSpec identity")?,
-            )?;
-            local
-        } else {
-            false
-        };
+                    .ok_or("Change has no OpenSpec identity")?;
+                let (_, workflow) = crate::commands::context_governance::archive_change(
+                    c.executor,
+                    &preparation.path,
+                    c.resource_dir,
+                    c.node,
+                    name,
+                )?;
+                Ok::<_, ErrorInput>((name, workflow))
+            })
+            .transpose()?;
         let archived_fingerprint = git
             .material_fingerprint(&preparation.path)
             .map_err(ErrorInput::source)?;
@@ -116,29 +121,16 @@ pub(super) fn prepare_material(
             .as_ref()
             .map(|documents| documents.contexts.as_slice())
             .unwrap_or_default();
-        let declares_context = !contexts.is_empty();
         crate::commands::trial_archive::read_back_contexts(&preparation.path, contexts)?;
-        if local {
-            let name = c
-                .change
-                .open_spec_change_name
-                .as_deref()
-                .ok_or("Change has no OpenSpec identity")?;
-            let governance = sdable_core::openspec::verify_archived_change_governance(
+        if let Some((name, workflow)) = archived_workflow {
+            crate::commands::context_governance::verify_merged_archive(
                 c.executor,
                 &preparation.path,
                 c.resource_dir,
                 c.node,
                 name,
-            )
-            .map_err(ErrorInput::source)?;
-            if !governance.uses_local_context() {
-                return Err("Merged material changed the governing model".into());
-            }
-        }
-        if local || declares_context {
-            sdable_core::openspec::inspect_local_context_map(&preparation.path)
-                .map_err(ErrorInput::source)?;
+                &workflow,
+            )?;
         }
         validate()?;
         if git

@@ -150,6 +150,35 @@ fn latest_sequence(db: &Connection, plan: &str) -> Result<i64, ProjectStorageErr
 }
 
 impl DefinitionPlanRepository {
+    pub fn first_accepted_revision_with_documents(
+        &self,
+        change: &ChangeId,
+    ) -> Result<Option<RevisionPlanVersion>, ProjectStorageError> {
+        self.with_read(|db| {
+            db.query_row(
+                &format!(
+                    "SELECT {REVISION_COLUMNS} FROM definition_plan_project_versions v
+                     JOIN definition_plan_projects p ON p.plan_id=v.plan_id
+                     JOIN authority_command_receipts a ON a.domain='authority'
+                       AND a.command_id=?2 || p.plan_id || ':' || v.version_id || ':accept'
+                     WHERE p.target_change_id=?1
+                       AND v.intent='revision'
+                       AND json_type(v.revision_json,'$.proposal.documents')='object'
+                       AND json_type(v.revision_json,'$.proposal.projectionMetadata')='text'
+                     ORDER BY a.rowid LIMIT 1"
+                ),
+                (
+                    change.as_str(),
+                    crate::authority_storage::AuthorityRepository::definition_plan_decision_prefix(
+                        change,
+                    ),
+                ),
+                revision_version,
+            )
+            .optional()
+            .map_err(fail)
+        })
+    }
     pub fn replay_revision_submission(
         &self,
         request: &str,

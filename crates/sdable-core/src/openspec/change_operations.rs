@@ -91,6 +91,23 @@ pub fn archive_openspec_change(
     selected_node_command: Option<&Path>,
     name: &str,
 ) -> Result<OpenSpecArchiveResult, OpenSpecRuntimeError> {
+    archive_openspec_change_with_workflow(
+        executor,
+        worktree_path,
+        resource_dir,
+        selected_node_command,
+        name,
+    )
+    .map(|(result, _)| result)
+}
+
+pub fn archive_openspec_change_with_workflow(
+    executor: &dyn CommandExecutor,
+    worktree_path: &Path,
+    resource_dir: &Path,
+    selected_node_command: Option<&Path>,
+    name: &str,
+) -> Result<(OpenSpecArchiveResult, GovernanceResolution), OpenSpecRuntimeError> {
     let name = validate_change_name(name)?;
     if !worktree_path.is_dir() {
         return Err(OpenSpecRuntimeError::SourceMissing(
@@ -99,23 +116,36 @@ pub fn archive_openspec_change(
     }
     let active_path = worktree_path.join("openspec/changes").join(&name);
     let gateway = OpenSpecGateway::for_resource(resource_dir, selected_node_command)?;
-    if !active_path.exists() {
+    if !active_path.try_exists().map_err(|error| {
+        OpenSpecRuntimeError::ReadFailed(error.to_string())
+            .with_cause(crate::error::ErrorInput::from(error))
+    })? {
         if let Some((archive_name, path)) = find_archived_change(worktree_path, &name)? {
-            verify_change_governance_at_with_gateway(
+            let resolution = verify_change_governance_at_with_gateway(
                 executor,
                 worktree_path,
                 &gateway,
                 &path,
                 &archive_name,
             )?;
-            return Ok(OpenSpecArchiveResult {
-                name,
-                archive_name,
-                path,
-                specs_updated: false,
-                already_archived: true,
-                cli_version: None,
-            });
+            super::workflow_material::require(
+                executor,
+                worktree_path,
+                &gateway,
+                &path,
+                &resolution,
+            )?;
+            return Ok((
+                OpenSpecArchiveResult {
+                    name,
+                    archive_name,
+                    path,
+                    specs_updated: false,
+                    already_archived: true,
+                    cli_version: None,
+                },
+                resolution,
+            ));
         }
         return Err(OpenSpecRuntimeError::ProcessFailed(format!(
             "OpenSpec Change does not exist: {}",
@@ -125,18 +155,27 @@ pub fn archive_openspec_change(
 
     let resolution =
         verify_change_governance_with_gateway(executor, worktree_path, &gateway, &name)?;
-    if resolution.uses_local_context() {
+    super::workflow_material::require(
+        executor,
+        worktree_path,
+        &gateway,
+        &active_path,
+        &resolution,
+    )?;
+    let result = archive_openspec_change_with_gateway(executor, worktree_path, &gateway, &name)?;
+    if resolution.uses_local_context() && result.specs_updated {
         super::inspect_local_context_map(worktree_path)?;
     }
-    archive_openspec_change_with_gateway(executor, worktree_path, &gateway, &name)
+    Ok((result, resolution))
 }
 
-pub fn verify_archived_change_governance(
+pub fn verify_archived_change_material(
     executor: &dyn CommandExecutor,
     root: &Path,
     resource_dir: &Path,
     selected_node: Option<&Path>,
     name: &str,
+    expected: Option<&SchemaBinding>,
 ) -> Result<GovernanceResolution, OpenSpecRuntimeError> {
     let name = validate_change_name(name)?;
     let (archived_name, path) = find_archived_change(root, &name)?.ok_or_else(|| {
@@ -156,7 +195,34 @@ pub fn verify_archived_change_governance(
         )));
     }
     let gateway = OpenSpecGateway::for_resource(resource_dir, selected_node)?;
-    verify_change_governance_at_with_gateway(executor, root, &gateway, &path, &archived_name)
+    let resolution =
+        verify_change_governance_at_with_gateway(executor, root, &gateway, &path, &archived_name)?;
+    if expected.is_some_and(|binding| !binding.matches(&resolution)) {
+        return Err(OpenSpecRuntimeError::Governance(format!(
+            "Archived Change {name} has a different fixed schema"
+        )));
+    }
+    super::workflow_material::require(executor, root, &gateway, &path, &resolution)?;
+    Ok(resolution)
+}
+
+pub fn verify_active_change_material(
+    executor: &dyn CommandExecutor,
+    workspace: &Path,
+    resources: &Path,
+    node: Option<&Path>,
+    name: &str,
+) -> Result<(), OpenSpecRuntimeError> {
+    let name = validate_change_name(name)?;
+    let gateway = OpenSpecGateway::for_resource(resources, node)?;
+    let resolution = verify_change_governance_with_gateway(executor, workspace, &gateway, &name)?;
+    super::workflow_material::require(
+        executor,
+        workspace,
+        &gateway,
+        &workspace.join("openspec/changes").join(&name),
+        &resolution,
+    )
 }
 
 pub fn validate_openspec_change(
@@ -192,6 +258,25 @@ pub fn validate_openspec_change_strict(
         true,
     )
 }
+
+pub fn validate_openspec_definition(
+    executor: &dyn CommandExecutor,
+    workspace: &Path,
+    resources: &Path,
+    node: Option<&Path>,
+    name: &str,
+) -> Result<OpenSpecValidationResult, OpenSpecRuntimeError> {
+    validate_change_mode(
+        executor,
+        workspace,
+        resources,
+        node,
+        name,
+        true,
+    )
+    .map(super::workflow_material::reject_archive_blockers)
+}
+
 fn validate_change_mode(
     executor: &dyn CommandExecutor,
     worktree_path: &Path,
@@ -209,8 +294,20 @@ fn validate_change_mode(
     let gateway = OpenSpecGateway::for_resource(resource_dir, selected_node_command)?;
     let resolution =
         verify_change_governance_with_gateway(executor, worktree_path, &gateway, &name)?;
-    if resolution.uses_local_context() {
-        super::inspect_local_context_map(worktree_path)?;
+    let issues = super::workflow_material::inspect(
+        executor,
+        worktree_path,
+        &gateway,
+        &worktree_path.join("openspec/changes").join(&name),
+        &resolution,
+    )?;
+    if !issues.is_empty() {
+        return Ok(OpenSpecValidationResult {
+            name,
+            valid: false,
+            issues,
+            cli_version: Some(gateway.version().to_owned()),
+        });
     }
     validate_change_gateway_mode(executor, worktree_path, &gateway, &name, strict)
 }

@@ -87,6 +87,7 @@ fn writer(steps: &Steps<'_>, root: &std::path::Path, specs: &[&str]) -> Result<(
         &documents,
         steps,
         None,
+        None,
     )
 }
 fn workspace(root: &std::path::Path) -> std::path::PathBuf {

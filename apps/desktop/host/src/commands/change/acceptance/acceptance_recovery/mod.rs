@@ -402,11 +402,16 @@ fn recover_accept_impl(
     let workspace = verified_change_workspace(git, &source_path, &change)?;
     let worktree_id = workspace.id;
     let worktree_path = workspace.path;
+    let archive = super::acceptance_archive::ArchiveWorkspace::read(&state, &change, &progress)?;
+    let (commit_path, managed_branch) = match &archive {
+        Some(archive) => (archive.path(&source_path)?, archive.branch()?),
+        None => (worktree_path.clone(), workspace.branch),
+    };
     super::acceptance_commit_effect::require_known_started_commit(
         &state.change,
         git,
         &progress,
-        &worktree_path,
+        &commit_path,
     )?;
     git.observe_managed_worktree(&worktree_path)
         .map_err(ErrorInput::source)?;
@@ -414,7 +419,6 @@ fn recover_accept_impl(
         let basis = super::acceptance_execution::basis_for_change_with_git(&state, git, &change)?;
         verify_current_input(&state.change, &change, &progress, &basis)
     })?;
-    let managed_branch = workspace.branch;
     let target = match observe_accept_target(git, &source_path, &frozen, &worktree_path, true) {
         Err(reason)
             if reason
@@ -446,15 +450,20 @@ fn recover_accept_impl(
         result => result?,
     };
     let integration_parent = target.integration_parent;
-    archive_observation::verify_interrupted_archive_basis(
-        &progress,
-        &worktree_path,
-        change.open_spec_change_name.as_deref(),
-        || {
-            let basis = super::acceptance_execution::basis_for_change_with_git(&state, git, &change)?;
-            verify_current_input(&state.change, &change, &progress, &basis)
-        },
-    )?;
+    if let Some(archive) = &archive {
+        archive.verify_original(&state, git, &change, &progress)?;
+    } else {
+        archive_observation::verify_interrupted_archive_basis(
+            &progress,
+            &worktree_path,
+            change.open_spec_change_name.as_deref(),
+            || {
+                let basis =
+                    super::acceptance_execution::basis_for_change_with_git(&state, git, &change)?;
+                verify_current_input(&state.change, &change, &progress, &basis)
+            },
+        )?;
+    }
     let archive_already_settled = progress
         .step(sdable_core::acceptance::AcceptStep::ArchiveOpenSpec)
         .is_some_and(|item| item.state == sdable_core::acceptance::AcceptStepState::Completed);
@@ -487,11 +496,11 @@ fn recover_accept_impl(
             .map_err(ErrorInput::from)?;
         super::acceptance_execution::adopt(&lease);
         next.commit().map_err(ErrorInput::from)?;
-        emit_change_projection_invalidation(&state, &project_id);
-        state.publish_change_summaries(&project_id, std::slice::from_ref(&change_id));
         Ok(lease)
         },
     )?;
+    emit_change_projection_invalidation(&state, &project_id);
+    state.publish_change_summaries(&project_id, std::slice::from_ref(&change_id));
     let progress = super::acceptance_execution::lock_authority(
         &state.change,
         &project_id,
@@ -560,12 +569,12 @@ fn recover_accept_impl(
         next.set_accept_progress(retry.clone())
             .map_err(ErrorInput::from)?;
         next.commit().map_err(ErrorInput::from)?;
-        emit_change_projection_invalidation(&state, &project_id);
-        state.publish_change_summaries(&project_id, std::slice::from_ref(&change_id));
         Ok(retry)
         },
     )?;
     super::acceptance_effects::remember_turn_admission(&state, &project_id, &change_id, progress.blocks_new_session_turn())?;
+    emit_change_projection_invalidation(&state, &project_id);
+    state.publish_change_summaries(&project_id, std::slice::from_ref(&change_id));
     let recover_result = (|| {
         if progress
             .step(sdable_core::acceptance::AcceptStep::ArchiveOpenSpec)
@@ -577,48 +586,61 @@ fn recover_accept_impl(
                 )
             })
         {
-            execute_accept_step(
-                &state,
-                &lease,
-                &change_id,
-                sdable_core::acceptance::AcceptStep::ArchiveOpenSpec,
-                || {
-                    crate::commands::context_governance::archive_change(
+            if let Some(archive) = &archive {
+                archive.execute(
+                    &super::acceptance_archive::ArchiveRuntime {
+                        state: &state,
+                        git,
                         executor,
-                        &worktree_path,
-                        &state.resource_dir,
-                        selected_node_command(&state)?.as_deref(),
-                        change
-                            .open_spec_change_name
-                            .as_deref()
-                            .ok_or_else(|| "Change has no OpenSpec identity")?,
-                    )
-                    .map(|(result, _)| result.path.to_string_lossy().into_owned())
-                },
-            )?;
+                        change: &change,
+                        source: &source_path,
+                        candidate: &worktree_path,
+                    },
+                    &lease,
+                )?;
+            } else {
+                execute_accept_step(
+                    &state,
+                    &lease,
+                    &change_id,
+                    sdable_core::acceptance::AcceptStep::ArchiveOpenSpec,
+                    || {
+                        crate::commands::context_governance::archive_change(
+                            executor,
+                            &worktree_path,
+                            &state.resource_dir,
+                            selected_node_command(&state)?.as_deref(),
+                            change
+                                .open_spec_change_name
+                                .as_deref()
+                                .ok_or_else(|| "Change has no OpenSpec identity")?,
+                        )
+                        .map(|(result, _)| result.path.to_string_lossy().into_owned())
+                    },
+                )?;
+            }
         }
         if progress
             .step(sdable_core::acceptance::AcceptStep::CommitWorktree)
             .is_some_and(|item| item.state != sdable_core::acceptance::AcceptStepState::Completed)
         {
-            if archive_already_settled {
+            if let Some(archive) = &archive {
+                archive.verify_sealed(&state, git, &source_path, &change)?;
+            } else if archive_already_settled {
                 let name = change
                     .open_spec_change_name
                     .as_deref()
                     .ok_or("Archived Change has no OpenSpec identity")?;
                 let node = selected_node_command(&state)?;
-                let governance = sdable_core::openspec::verify_archived_change_governance(
+                sdable_core::openspec::verify_archived_change_material(
                     executor,
                     &worktree_path,
                     &state.resource_dir,
                     node.as_deref(),
                     name,
+                    None,
                 )
                 .map_err(ErrorInput::source)?;
-                if governance.uses_local_context() {
-                    sdable_core::openspec::inspect_local_context_map(&worktree_path)
-                        .map_err(ErrorInput::source)?;
-                }
             }
             let message = progress.presented_basis.as_ref()
                 .and_then(|basis| basis.final_commit_message.as_deref())
@@ -628,7 +650,7 @@ fn recover_accept_impl(
                 git,
                 &lease,
                 &change_id,
-                &worktree_path,
+                &commit_path,
                 &integration_parent,
                 message,
                 &command_id,
@@ -639,7 +661,7 @@ fn recover_accept_impl(
                 &change_id,
                 sdable_core::acceptance::AcceptStep::CommitWorktree,
                 || {
-                    git.apply_accept_commit_effect(&worktree_path, &commit_basis)
+                    git.apply_accept_commit_effect(&commit_path, &commit_basis)
                         .map_err(ErrorInput::source)
                 },
             )?;
@@ -714,19 +736,22 @@ fn recover_accept_impl(
                         .step(sdable_core::acceptance::AcceptStep::CommitWorktree)
                         .and_then(|step| step.result.as_deref())
                         .ok_or("Accept cleanup has no original committed Workspace result")?;
-                    super::acceptance_closing::remove_worktree(
+                    let bases = match &archive {
+                        Some(archive) => archive.cleanup_bases(cleanup_commit).to_vec(),
+                        None => vec![sdable_core::git_material::WorkspaceCleanupBasis {
+                            workspace_id: worktree_id.clone(),
+                            common_directory: workspace.common_dir.clone(),
+                            commit: cleanup_commit.into(),
+                        }],
+                    };
+                    super::acceptance_archive::cleanup_worktrees(
                         git,
                         owner,
                         &state,
-                        &project_id,
-                        &change_id,
+                        &change,
                         &source_path,
-                        &worktree_id,
-                        cleanup_commit,
-                        Some(&workspace.common_dir),
-                        "removeChangeWorktree",
+                        &bases,
                     )
-                    .map(|_| worktree_path.to_string_lossy().to_string())
                 },
             )?;
         }

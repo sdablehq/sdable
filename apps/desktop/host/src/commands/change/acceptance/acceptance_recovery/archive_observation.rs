@@ -130,8 +130,8 @@ mod tests {
         set_skip_specs(&created.path, true).unwrap();
 
         let run = || archive_change(executor.as_ref(), workspace, &resources, Some(&node), name);
-        let (original, local) = run().unwrap();
-        assert!(local);
+        let (original, original_workflow) = run().unwrap();
+        assert!(original_workflow.uses_local_context());
         assert!(!original.already_archived);
         let original_pin = fs::read(
             original
@@ -153,8 +153,41 @@ mod tests {
             panic!("the archive moved the original reviewed material")
         })
         .unwrap();
-        let (replay, local) = run().unwrap();
-        assert!(local);
+        fs::write(
+            workspace.join("openspec/config.yaml"),
+            "schema: spec-driven\n",
+        )
+        .unwrap();
+        let declaration = domain.join("context.yaml");
+        let original_declaration = fs::read_to_string(&declaration).unwrap();
+        fs::write(
+            &declaration,
+            format!("{original_declaration}outgoing:\n- to: missing\n  contract: dependency\n"),
+        )
+        .unwrap();
+        let failure = run().unwrap_err();
+        let diagnostic = failure
+            .find_source::<sdable_core::openspec::ContextDiagnostic>()
+            .unwrap();
+        assert!(
+            diagnostic.message.contains("tools -> missing"),
+            "{diagnostic:?}"
+        );
+        let peer = workspace.join("openspec/specs/missing/spec.md");
+        fs::create_dir_all(peer.parent().unwrap()).unwrap();
+        fs::write(&peer, "# Peer capability\n\n## Purpose\n\nRecord a valid peer capability.\n\n## Requirements\n\n### Requirement: Peer marker\n\nThe peer SHALL retain its marker.\n\n#### Scenario: Peer marker\n\n- **WHEN** the peer is read\n- **THEN** its marker is present\n").unwrap();
+        let failure = run().unwrap_err();
+        let diagnostic = failure
+            .find_source::<sdable_core::openspec::ContextDiagnostic>()
+            .unwrap();
+        assert!(
+            diagnostic.message.contains("tools -> missing"),
+            "{diagnostic:?}"
+        );
+        fs::remove_dir_all(peer.parent().unwrap()).unwrap();
+        fs::write(&declaration, original_declaration).unwrap();
+        let (replay, recovered_workflow) = run().unwrap();
+        assert_eq!(recovered_workflow.workflow(), original_workflow.workflow());
         assert!(replay.already_archived);
         assert_eq!(replay.path, original.path);
         assert_eq!(

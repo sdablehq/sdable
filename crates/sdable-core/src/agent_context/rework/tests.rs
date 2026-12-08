@@ -278,30 +278,87 @@ fn changed_git_scene_preserves_exact_context_reads() {
     let mut facts = facts();
     let stable = AgentContextAssembly::new(&facts).unwrap();
     let index = stable.index(0).unwrap();
-    let source = index["items"].as_array().unwrap().iter().find(|item| {
-        item["sources"].as_array().unwrap().iter().any(|source| source["kind"] == "reworkFeedback")
-    }).unwrap();
+    let source = index["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| {
+            item["sources"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|source| source["kind"] == "reworkFeedback")
+        })
+        .unwrap();
     let reference = source["ref"].as_str().unwrap();
     let version = source["version"].as_str().unwrap();
     let original = stable.read(reference, Some(version), 0).unwrap();
 
     facts.workspace_observation = None;
     facts.workspace_material_change = Some("Changed during observation: working material".into());
-    let changing = AgentContextAssembly::new(&facts).unwrap();
-    assert_eq!(changing.initial["rework"]["currentScene"]["gitStatus"], "basisChanged");
+    let mut changing = AgentContextAssembly::new(&facts).unwrap();
+    assert_eq!(
+        changing.initial["rework"]["currentScene"]["gitStatus"],
+        "basisChanged"
+    );
     assert!(changing.initial["rework"]["currentScene"]["git"].is_null());
     let index_during_change = changing.index(0).unwrap();
     assert_eq!(index_during_change["version"], index["version"]);
-    assert_eq!(index_during_change["workspaceMaterialChange"]["reason"], "basisChanged");
+    assert_eq!(
+        index_during_change["workspaceMaterialChange"]["reason"],
+        "basisChanged"
+    );
     let single = changing.read(reference, Some(version), 0).unwrap();
     assert_eq!(single["content"], original["content"]);
     assert_eq!(single["workspaceMaterialChange"]["reason"], "basisChanged");
-    let batch = changing.read_batch(&serde_json::from_value(json!({
-        "operation": "materials", "requests":[{"ref":reference,"version":version}],
-    })).unwrap()).unwrap();
+    let batch = changing
+        .read_batch(
+            &serde_json::from_value(json!({
+                "operation": "materials", "requests":[{"ref":reference,"version":version}],
+            }))
+            .unwrap(),
+        )
+        .unwrap();
     assert_eq!(batch["items"][0]["status"], "ok");
     assert_eq!(batch["items"][0]["result"]["content"], original["content"]);
     assert_eq!(batch["workspaceMaterialChange"]["reason"], "basisChanged");
+    let stale = MaterialReadRequest {
+        reference: reference.into(),
+        version: "stale".into(),
+        offset: 0,
+    };
+    let unprepared = changing
+        .read_batch(&BatchContextRequest::Materials {
+            requests: vec![stale.clone()],
+            start_index: 0,
+        })
+        .unwrap();
+    changing.add_deferred_materials(&[(
+        MaterialSource {
+            kind: "spec".into(),
+            key: "target/spec".into(),
+            path: "git:prepared:openspec/specs/target/spec.md".into(),
+        },
+        crate::agent_context::DeferredMaterialVersion::Opaque("prepared-blob".into()),
+    )]);
+    let prepared = AgentContextAssembly::read_material_batch_with(
+        Some(&changing),
+        &[stale],
+        0,
+        |request| {
+            changing.read_with(
+                &request.reference,
+                Some(&request.version),
+                request.offset,
+                |_| panic!("a stale request must not load the prepared body"),
+            )
+        },
+        |error| (error.as_error().to_string(), None),
+    )
+    .unwrap();
+    assert_eq!(prepared["items"][0]["status"], "error");
+    assert_eq!(prepared, unprepared);
+    println!("{}", json!({"unprepared":unprepared,"prepared":prepared}));
     let recovered = stable.read(reference, Some(version), 0).unwrap();
     assert!(recovered.get("workspaceMaterialChange").is_none());
 }

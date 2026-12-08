@@ -61,7 +61,14 @@ fn pending_control_blocks_actual_projection_until_original_owner_releases_worksp
         )
         .is_err()
     );
-    target::admit_projection(&session, &fixture.source, &fixture.change, false, std::iter::empty()).unwrap();
+    target::admit_projection(
+        &session,
+        &fixture.source,
+        &fixture.change,
+        false,
+        std::iter::empty(),
+    )
+    .unwrap();
     coordinator.release(&common, &owner).unwrap();
     project_fixed_documents(&session, workspace, &fixture.change, &proposal).unwrap();
     assert_eq!(
@@ -106,6 +113,7 @@ fn atomic_prefix_failure_recovers_same_commit_and_preserves_rebase_and_open_orig
         &fixture.change,
         &proposal,
         &FailAfterMetadata,
+        None,
     );
     assert!(
         failed
@@ -187,6 +195,7 @@ fn atomic_first_projection_retries_without_original_directory_or_runtime() {
         &change,
         &proposal,
         &FailAfterMetadata,
+        None,
     );
     assert!(failed.is_err());
     assert_eq!(

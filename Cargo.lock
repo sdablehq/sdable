@@ -3641,6 +3641,7 @@ name = "sdable-core"
 version = "0.1.0"
 dependencies = [
  "libc",
+ "ring",
  "rusqlite",
  "rusqlite_migration",
  "schemars 0.8.22",

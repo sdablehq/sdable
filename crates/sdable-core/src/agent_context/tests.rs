@@ -351,12 +351,15 @@ fn recorded_and_edited_documents_stay_distinct_and_requirements_are_lossless() {
         "Given 原始条件 When 操作 Then 原始结果"
     );
     assert!(!assembly.initial.to_string().contains("host-only"));
-    let originals = assembly
+    let (original, _) = assembly
         .materials
         .values()
         .find(|(entry, _)| entry.sources[0].kind == "recordedDefinition")
         .unwrap();
-    assert_eq!(originals.1, "Approved original");
+    let original = assembly
+        .read(&original.reference, Some(&original.version), 0)
+        .unwrap();
+    assert_eq!(original["content"], "Approved original");
 }
 
 #[test]

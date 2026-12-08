@@ -354,11 +354,10 @@ fn accept_change_impl(
         return Err("Attempt is not bound to the Change Workspace".into());
     }
     let workspace = verified_change_workspace(git, &source_path, &change)?;
-    let worktree_id = workspace.id;
-    let worktree_path = workspace.path;
+    let worktree_path = workspace.path.clone();
     git.observe_managed_worktree(&worktree_path)
         .map_err(ErrorInput::source)?;
-    let managed_branch = workspace.branch;
+    let managed_branch = workspace.branch.clone();
     let archive_openspec = change.definition_documents.is_some();
     let prepared_admission = preparation_id
         .as_deref()
@@ -376,6 +375,9 @@ fn accept_change_impl(
     let integration = prepared_admission
         .as_ref()
         .map(|admission| admission.integration.clone());
+    let archive = (archive_openspec && integration.is_none()).then(|| {
+        super::acceptance_archive::ArchiveWorkspace::new(&change, &command_id, &workspace)
+    });
     if preflight.basis_changes.is_some() && integration.is_none() {
         return Err(ErrorInput::source(crate::git::GitMaterialError::BasisChanged(
             "Target basis changed; review the acceptance material again".into(),
@@ -616,6 +618,10 @@ fn accept_change_impl(
                             .ok_or("Prepared integration is unavailable")?,
                         &final_commit_message,
                     )?
+                } else if step == sdable_core::acceptance::AcceptStep::ArchiveOpenSpec
+                    && let Some(archive) = &archive
+                {
+                    archive.description()?
                 } else {
                     accept_step_description(
                         &project_id,
@@ -668,33 +674,29 @@ fn accept_change_impl(
         );
     }
     let accept_result: Result<bool, AcceptFailure> = (|| {
-        if archive_openspec {
-            execute_accept_step(
-                &state,
-                &lease,
-                &change_id,
-                sdable_core::acceptance::AcceptStep::ArchiveOpenSpec,
-                || {
-                    crate::commands::context_governance::archive_change(
-                        executor,
-                        &worktree_path,
-                        &state.resource_dir,
-                        selected_node_command(&state)?.as_deref(),
-                        change
-                            .open_spec_change_name
-                            .as_deref()
-                            .ok_or_else(|| "Change has no OpenSpec identity")?,
-                    )
-                    .map(|(result, _)| result.path.to_string_lossy().into_owned())
+        let (commit_path, commit_branch) = if let Some(archive) = &archive {
+            archive.execute(
+                &super::acceptance_archive::ArchiveRuntime {
+                    state: &state,
+                    git,
+                    executor,
+                    change: &change,
+                    source: &source_path,
+                    candidate: &worktree_path,
                 },
+                &lease,
             )?;
-        }
+            archive.verify_sealed(&state, git, &source_path, &change)?;
+            (archive.path(&source_path)?, archive.branch()?)
+        } else {
+            (worktree_path.clone(), managed_branch)
+        };
         let commit_basis = super::acceptance_commit_effect::prepare(
             &state,
             git,
             &lease,
             &change_id,
-            &worktree_path,
+            &commit_path,
             &integration_parent,
             &final_commit_message,
             &command_id,
@@ -705,7 +707,7 @@ fn accept_change_impl(
             &change_id,
             sdable_core::acceptance::AcceptStep::CommitWorktree,
             || {
-                git.apply_accept_commit_effect(&worktree_path, &commit_basis)
+                git.apply_accept_commit_effect(&commit_path, &commit_basis)
                     .map_err(ErrorInput::source)
             },
         )?;
@@ -718,7 +720,7 @@ fn accept_change_impl(
                 fast_forward_accept_target(
                     git,
                     &source_path,
-                    &managed_branch,
+                    &commit_branch,
                     &frozen.destination_ref,
                     &integration_parent,
                     &committed_head,
@@ -754,19 +756,22 @@ fn accept_change_impl(
                     &attempt.id,
                     Some(owner),
                 )?;
-                super::acceptance_closing::remove_worktree(
+                let bases = match &archive {
+                    Some(archive) => archive.cleanup_bases(&committed_head).to_vec(),
+                    None => vec![sdable_core::git_material::WorkspaceCleanupBasis {
+                        workspace_id: workspace.id.clone(),
+                        common_directory: workspace.common_dir.clone(),
+                        commit: committed_head.clone(),
+                    }],
+                };
+                super::acceptance_archive::cleanup_worktrees(
                     git,
                     owner,
                     &state,
-                    &project_id,
-                    &change_id,
+                    &change,
                     &source_path,
-                    &worktree_id,
-                    &committed_head,
-                    Some(&workspace.common_dir),
-                    "removeChangeWorktree",
+                    &bases,
                 )
-                .map(|_| worktree_path.to_string_lossy().to_string())
             },
         )?;
         Ok(true)

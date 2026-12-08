@@ -263,12 +263,13 @@ fn formal_v1_pins_exact_material_validates_context_and_recovers_archive() {
             .spec_keys
             .contains("catalog/read")
     );
-    let archived_resolution = verify_archived_change_governance(
+    let archived_resolution = verify_archived_change_material(
         &TestCommandExecutor,
         &project.source_path,
         &resources,
         Some(&node),
         "governed-change",
+        Some(selected.workflow().binding()),
     )
     .expect("read the exact archived binding");
     assert_eq!(archived_resolution.identity(), selected.identity());

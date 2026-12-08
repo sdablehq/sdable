@@ -110,10 +110,14 @@ impl AuthorityRepository {
         action: &str,
     ) -> CommandId {
         format!(
-            "definition-plan-decision:{}:{plan}:{version}:{action}",
-            change.as_str()
+            "{}{plan}:{version}:{action}",
+            Self::definition_plan_decision_prefix(change)
         )
         .into()
+    }
+
+    pub(crate) fn definition_plan_decision_prefix(change: &ChangeId) -> String {
+        format!("definition-plan-decision:{}:", change.as_str())
     }
 
     pub fn definition_plan_decision(

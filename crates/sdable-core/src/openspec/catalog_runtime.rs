@@ -252,6 +252,26 @@ pub enum OpenSpecRuntimeError {
 }
 
 impl OpenSpecRuntimeError {
+    pub fn archive_spec_rejection_data(&self) -> Option<serde_json::Value> {
+        let Self::CommandFailed { issues, .. } = self else {
+            return None;
+        };
+        if issues.is_empty()
+            || !issues.iter().all(|issue| {
+                issue["code"] == "archive_spec_validation_failed" && issue["severity"] == "error"
+            })
+        {
+            return None;
+        }
+        let mut issues = issues.clone();
+        for issue in &mut issues {
+            if issue["path"].is_null() {
+                issue["path"] = "documents.specs".into();
+            }
+        }
+        Some(serde_json::json!({"issues": issues}))
+    }
+
     pub(super) fn command_failed(command: &str, output: &std::process::Output) -> Self {
         #[derive(Deserialize)]
         struct FailureEnvelope {

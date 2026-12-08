@@ -2,7 +2,7 @@ use super::change_name::validate_change_name;
 use super::change_operations::OpenSpecChangeEnvelope;
 use super::gateway::{OpenSpecCommand, OpenSpecGateway};
 use super::governance::{
-    GovernanceResolution, bind_change_governance, resolve_schema_with_gateway,
+    GovernanceResolution, SchemaBinding, bind_change_governance, resolve_schema_with_gateway,
     verify_change_governance_with_gateway,
 };
 use super::*;
@@ -119,6 +119,51 @@ pub fn verify_draft_pin(
         ));
     }
     Ok(())
+}
+
+pub fn prepare_change_for_schema(
+    executor: &dyn CommandExecutor,
+    workspace: &Path,
+    resources: &Path,
+    node: Option<&Path>,
+    name: &str,
+    description: &str,
+    title: &str,
+    binding: &SchemaBinding,
+) -> Result<GovernanceResolution, OpenSpecRuntimeError> {
+    let name = validate_change_name(name)?;
+    let gateway = OpenSpecGateway::for_resource(resources, node)?;
+    let root = workspace.join("openspec/changes").join(&name);
+    let exists = match fs::symlink_metadata(&root) {
+        Ok(_) => true,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
+        Err(error) => {
+            return Err(OpenSpecRuntimeError::ReadFailed(error.to_string())
+                .with_cause(crate::error::ErrorInput::from(error)));
+        }
+    };
+    let resolution = if exists {
+        verify_change_governance_with_gateway(executor, workspace, &gateway, &name)?
+    } else {
+        resolve_schema_with_gateway(executor, workspace, &gateway, &binding.schema)?
+    };
+    if !binding.matches(&resolution) {
+        return Err(OpenSpecRuntimeError::Governance(format!(
+            "Change {name} governance identity differs from its fixed schema"
+        )));
+    }
+    if !exists {
+        create_openspec_change_with_resolution(
+            executor,
+            workspace,
+            &gateway,
+            &resolution,
+            &name,
+            description,
+            title,
+        )?;
+    }
+    Ok(resolution)
 }
 
 fn create_openspec_change_with_resolution(

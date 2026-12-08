@@ -468,6 +468,21 @@ fn abandoned_accept_requires_matching_settled_receipts() {
     };
     assert!(!check(&progress, &receipts));
     let first = progress.steps[0].receipt_id.as_ref().unwrap();
+    let mut archive = crate::acceptance::IsolatedArchiveReceipt {
+        command: progress.command_id.clone(),
+        original: crate::git_material::WorkspaceCleanupBasis {
+            workspace_id: "original".into(),
+            common_directory: std::env::current_dir().unwrap().join(".git"),
+            commit: "head".into(),
+        },
+    };
+    receipts.get_mut(first).unwrap().description = archive.description().unwrap();
+    assert!(!check(&progress, &receipts));
+    archive.command = "other".into();
+    receipts.get_mut(first).unwrap().description = archive.description().unwrap();
+    assert!(check(&progress, &receipts));
+    archive.command = progress.command_id.clone();
+    receipts.get_mut(first).unwrap().description = archive.description().unwrap();
     receipts.get_mut(first).unwrap().state = ReceiptState::Prepared;
     assert!(check(&progress, &receipts));
     receipts.remove(first);

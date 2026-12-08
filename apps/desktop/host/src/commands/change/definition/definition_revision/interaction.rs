@@ -82,15 +82,13 @@ pub(crate) fn proposal_content(
         }
         return authority.with_read_snapshot(|authority| {
             let before = authority.change(&item.project_id, change)?;
-            let mut content = review_content(
+            let mut content = render_plan_review(
                 &before,
-                &reference,
+                version,
+                is_current_version,
                 decision.is_some() || item.result.is_some(),
-                sdable_core::authority::DefinitionRevisionReview {
-                    proposal: version.content.proposal.clone(),
-                },
             )?;
-            if let (Some(content), Some((action, result))) = (content.as_mut(), decision.as_ref()) {
+            if let Some((action, result)) = decision.as_ref() {
                 content["decision"] = serde_json::json!(action);
                 if let Some(result) = result
                     && let Ok(saved) = serde_json::from_str::<serde_json::Value>(result)
@@ -99,25 +97,16 @@ pub(crate) fn proposal_content(
                     content["resultStage"] = stage.clone();
                 }
             }
-            if let Some(content) = content.as_mut() {
-                let eligibility =
-                    eligibility::plan_eligibility(&before, version, is_current_version);
-                content["actionable"] =
-                    serde_json::json!(decision.is_none() && eligibility.actionable);
-                if decision.is_none() {
-                    content["unavailableReason"] = serde_json::json!(eligibility.reason);
-                }
-                content["canContinueDraft"] = serde_json::json!(
-                    before.stage == sdable_core::authority::Stage::Draft
-                        && item.source_session_id.is_some()
-                        && matches!(
-                            &item.result,
-                            Some(sdable_core::session::InteractionResult::Answered { response })
-                                if response["action"] == "accept"
-                        )
-                );
-            }
-            Ok(content)
+            content["canContinueDraft"] = serde_json::json!(
+                before.stage == sdable_core::authority::Stage::Draft
+                    && item.source_session_id.is_some()
+                    && matches!(
+                        &item.result,
+                        Some(sdable_core::session::InteractionResult::Answered { response })
+                            if response["action"] == "accept"
+                    )
+            );
+            Ok(Some(content))
         });
     }
     authority.with_read_snapshot(|authority| {
@@ -171,6 +160,28 @@ pub(super) fn review_content(
     render_review(current, reference.proposal_revision, processed, review).map(Some)
 }
 
+pub(super) fn render_plan_review(
+    current: &ChangeRecord,
+    version: &sdable_core::session::RevisionPlanVersion,
+    is_current_version: bool,
+    processed: bool,
+) -> Result<serde_json::Value, ErrorInput> {
+    let unavailable_reason = if processed {
+        Some(PROCESSED_REVIEW.into())
+    } else {
+        eligibility::plan_unavailable_reason(current, version, is_current_version)
+    };
+    render_review_with_reason(
+        current,
+        unavailable_reason,
+        sdable_core::authority::DefinitionRevisionReview {
+            proposal: version.content.proposal.clone(),
+        },
+    )
+}
+
+const PROCESSED_REVIEW: &str = "此提案已处理；这里只展示原提案与真实处理结果。";
+
 pub(super) fn render_review(
     current: &ChangeRecord,
     revision: u64,
@@ -178,13 +189,21 @@ pub(super) fn render_review(
     review: sdable_core::authority::DefinitionRevisionReview,
 ) -> Result<serde_json::Value, ErrorInput> {
     let unavailable_reason = if processed {
-        Some("此提案已处理；这里只展示原提案与真实处理结果。".to_owned())
+        Some(PROCESSED_REVIEW.into())
     } else {
         current
             .check_definition_revision_confirmation(revision)
             .err()
             .map(|error| error.as_error().to_string())
     };
+    render_review_with_reason(current, unavailable_reason, review)
+}
+
+fn render_review_with_reason(
+    current: &ChangeRecord,
+    unavailable_reason: Option<String>,
+    review: sdable_core::authority::DefinitionRevisionReview,
+) -> Result<serde_json::Value, ErrorInput> {
     let basis_stage = review
         .proposal
         .preparation
@@ -215,7 +234,7 @@ pub(super) fn render_review(
     content["changeId"] = serde_json::json!(current.id);
     content["actionable"] = serde_json::json!(unavailable_reason.is_none());
     content["observedChangeRevision"] = serde_json::json!(current.revision);
-    if !processed && unavailable_reason.is_none() {
+    if unavailable_reason.is_none() {
         content["stage"] = serde_json::json!(current.stage);
     }
     content["unavailableReason"] = serde_json::json!(unavailable_reason);

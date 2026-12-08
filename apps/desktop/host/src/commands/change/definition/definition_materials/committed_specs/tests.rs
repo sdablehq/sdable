@@ -199,15 +199,12 @@ fn invalid_commit_and_invalid_utf8_fail_instead_of_reading_live_material() {
 
 #[cfg(unix)]
 #[test]
-fn rejects_symlinks_through_every_checked_boundary_and_non_markdown_descendants() {
+fn rejects_symlinks_in_spec_roots_and_spec_documents() {
     use std::os::unix::fs::symlink;
     for path in [
         "openspec",
-        "openspec/config.yaml",
-        "openspec/schemas",
         "openspec/specs",
-        "openspec/specs/nested/link.txt",
-        "openspec/schemas/custom/link.txt",
+        "openspec/specs/nested/spec.md",
     ] {
         let root = repository();
         let source = root.path();
@@ -223,6 +220,21 @@ fn rejects_symlinks_through_every_checked_boundary_and_non_markdown_descendants(
         );
         assert!(!source.join(".sdable").exists());
     }
+}
+
+#[cfg(unix)]
+#[test]
+fn prepared_specs_ignore_unrelated_context_and_schema_files() {
+    let root = repository();
+    let source = root.path();
+    write(source, "openspec/specs/tools/spec.md", "# Tools\n");
+    std::os::unix::fs::symlink("missing", source.join("openspec/specs/tools/context.yaml"))
+        .unwrap();
+    std::os::unix::fs::symlink("missing", source.join("openspec/schemas")).unwrap();
+    let material = commit(source);
+    let documents = read(&test_git(), source, &material).unwrap();
+    assert_eq!(documents.len(), 1);
+    assert_eq!(documents[0].key, "tools/spec");
 }
 
 #[test]

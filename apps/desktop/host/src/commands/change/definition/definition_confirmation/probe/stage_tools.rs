@@ -20,6 +20,8 @@ pub(super) mod ready_handoff;
 mod ready_retry;
 #[path = "stage_tools/revision_metadata.rs"]
 mod revision_metadata;
+#[path = "stage_tools/revision_schema.rs"]
+mod revision_schema;
 #[path = "stage_tools/split_tools.rs"]
 mod split_tools;
 #[path = "stage_tools/startup_admission.rs"]
@@ -420,6 +422,10 @@ fn readback(fixture: &Fixture, change: &ChangeId, session: &AgentSession) -> Val
 
 pub(super) fn run(app: &tauri::AppHandle, root: &Path, node: &Path) {
     let state = app.state::<RegistryState>();
+    if std::env::args_os().any(|arg| arg == "--revision-fixed-schema") {
+        revision_schema::run(app, &state, root, node);
+        return;
+    }
     if std::env::args_os().any(|arg| arg == "--plan-schema") {
         let fixture = Fixture::new(&state, root);
         plan_schema::run(app, &state, &fixture, node);

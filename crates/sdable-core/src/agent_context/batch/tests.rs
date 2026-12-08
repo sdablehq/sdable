@@ -189,7 +189,8 @@ fn index_byte_budget_and_item_limit_resume_with_exact_order() {
 
 #[test]
 fn material_offsets_remain_distinct_from_batch_continuation() {
-    let a = assembly(1, &"🙂".repeat(13_000));
+    let body = "🙂".repeat(13_000);
+    let a = assembly(1, &body);
     let mut input = requests(&a);
     let first = a
         .read_batch(&BatchContextRequest::Materials {
@@ -210,7 +211,7 @@ fn material_offsets_remain_distinct_from_batch_continuation() {
         first["items"][0]["result"]["content"].as_str().unwrap(),
         second["items"][0]["result"]["content"].as_str().unwrap()
     );
-    assert_eq!(joined, a.materials[&input[0].reference].1);
+    assert_eq!(joined, format!("0:{body}"));
     assert!(second["items"][0]["result"]["nextOffset"].is_null());
     input[0].reference = "/outside/session/private-file".into();
     let denied = a

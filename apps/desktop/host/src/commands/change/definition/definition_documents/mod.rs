@@ -3,11 +3,13 @@ mod fixed_projection;
 pub(super) mod recovery;
 use super::definition_materialization::set_skip_specs;
 use super::definition_revision::definition_projection_target as target;
+#[cfg(test)]
 pub(super) use fixed_projection::project_fixed_documents;
+pub(super) use fixed_projection::project_scoped_documents;
 
 enum MetadataSource<'a> {
     Projection(Option<&'a str>),
-    IsolatedValidation,
+    IsolatedValidation(Option<&'a [sdable_core::openspec::SchemaArtifact]>),
 }
 
 pub(super) fn write_definition_documents(
@@ -138,6 +140,7 @@ pub(crate) fn write_validation_documents_with_steps(
     documents: &sdable_core::authority::DefinitionDocuments,
     steps: &impl super::definition_materials::DefinitionSteps,
     pin: Option<&[u8]>,
+    artifacts: Option<&[sdable_core::openspec::SchemaArtifact]>,
 ) -> Result<(), ErrorInput> {
     write_named_documents_with_steps_and_metadata(
         executor,
@@ -149,7 +152,7 @@ pub(crate) fn write_validation_documents_with_steps(
         title,
         documents,
         steps,
-        MetadataSource::IsolatedValidation,
+        MetadataSource::IsolatedValidation(artifacts),
         pin,
     )
 }
@@ -167,8 +170,15 @@ fn write_named_documents_with_steps_and_metadata(
     metadata: MetadataSource<'_>,
     pin: Option<&[u8]>,
 ) -> Result<(), ErrorInput> {
-    super::definition_materials::check_plan_inputs(workspace_path, change_name)?;
-    let change_root = workspace_path.join("openspec/changes").join(change_name);
+    let change_root = super::definition_materials::check_plan_root(workspace_path, change_name)?;
+    match metadata {
+        MetadataSource::IsolatedValidation(Some(_)) => {
+            target::declared_files(&change_root, target::MANAGED_FILES)?;
+        }
+        MetadataSource::IsolatedValidation(None) | MetadataSource::Projection(_) => {
+            super::definition_materials::check_plan_inputs(workspace_path, change_name)?;
+        }
+    }
     if documents.uses_files() {
         return write_external_documents_with_steps(
             executor,
@@ -207,7 +217,7 @@ fn write_named_documents_with_steps_and_metadata(
                 std::fs::write(change_root.join(".openspec.yaml"), contents)
                     .map_err(ErrorInput::from)
             }
-            MetadataSource::Projection(None) | MetadataSource::IsolatedValidation => {
+            MetadataSource::Projection(None) | MetadataSource::IsolatedValidation(_) => {
                 if let Some(pin) = pin {
                     sdable_core::openspec::prepare_pinned_change(
                         executor,
@@ -231,7 +241,7 @@ fn write_named_documents_with_steps_and_metadata(
                         title,
                     )
                     .map_err(sdable_core::openspec::OpenSpecRuntimeError::into_definition_error)?;
-                } else if matches!(metadata, MetadataSource::IsolatedValidation) {
+                } else if matches!(metadata, MetadataSource::IsolatedValidation(_)) {
                     complete_validation_metadata(&change_root)?;
                 }
                 set_skip_specs(&change_root, documents.specs.is_empty())
@@ -307,7 +317,19 @@ fn write_external_documents_with_steps(
 ) -> Result<(), ErrorInput> {
     let change_root = workspace_path.join("openspec/changes").join(change_name);
     let expected = target::document_contents(documents, "")?;
-    let observed = target::document_files(&change_root)?;
+    let observed = if let MetadataSource::IsolatedValidation(Some(artifacts)) = metadata {
+        let outputs = target::external_outputs(
+            executor,
+            workspace_path,
+            resource_dir,
+            selected_node,
+            &change_root,
+            artifacts,
+        )?;
+        target::declared_files(&change_root, outputs.iter().flatten().map(String::as_str))?
+    } else {
+        target::document_files(&change_root)?
+    };
     let specs = documents.file_spec_documents();
     steps.group("writeDocuments", || {
         steps.children(
@@ -335,7 +357,7 @@ fn write_external_documents_with_steps(
                 std::fs::write(change_root.join(".openspec.yaml"), contents)
                     .map_err(ErrorInput::from)
             }
-            MetadataSource::Projection(None) | MetadataSource::IsolatedValidation => {
+            MetadataSource::Projection(None) | MetadataSource::IsolatedValidation(_) => {
                 if let Some(pin) = pin {
                     sdable_core::openspec::prepare_pinned_change(
                         executor,
@@ -359,7 +381,7 @@ fn write_external_documents_with_steps(
                         title,
                     )
                     .map_err(sdable_core::openspec::OpenSpecRuntimeError::into_definition_error)?;
-                } else if matches!(metadata, MetadataSource::IsolatedValidation) {
+                } else if matches!(metadata, MetadataSource::IsolatedValidation(_)) {
                     complete_validation_metadata(&change_root)?;
                 }
                 set_skip_specs(&change_root, specs.is_empty())

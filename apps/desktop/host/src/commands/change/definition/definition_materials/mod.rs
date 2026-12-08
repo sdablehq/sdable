@@ -1,8 +1,11 @@
 use sdable_core::authority::{DefinitionDocuments, RequirementDefinition, SpecImpact};
 use sdable_core::command_execution::CommandExecutor;
 use sdable_core::error::ErrorInput;
-use sdable_core::openspec::{OpenSpecCatalog, OpenSpecSchema, PlanMaterialContract};
+#[cfg(test)]
+use sdable_core::openspec::OpenSpecCatalog;
+use sdable_core::openspec::{OpenSpecSchema, PlanMaterialContract};
 use sdable_core::session::DefinitionReviewBundle;
+#[cfg(test)]
 use sdable_core::session_context::ContextDocument;
 use std::path::Path;
 
@@ -96,9 +99,7 @@ fn plain_directory(path: &Path) -> Result<(), ErrorInput> {
 }
 
 pub(super) fn check_plan_inputs(workspace: &Path, name: &str) -> Result<(), ErrorInput> {
-    plain_directory(&workspace.join("openspec"))?;
-    plain_directory(&workspace.join("openspec/changes"))?;
-    let root = workspace.join("openspec/changes").join(name);
+    let root = check_plan_root(workspace, name)?;
     match std::fs::symlink_metadata(&root) {
         Ok(_) => super::definition_validation::regular_tree(&root, workspace, &mut Vec::new()),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
@@ -106,6 +107,18 @@ pub(super) fn check_plan_inputs(workspace: &Path, name: &str) -> Result<(), Erro
     }
 }
 
+pub(super) fn check_plan_root(
+    workspace: &Path,
+    name: &str,
+) -> Result<std::path::PathBuf, ErrorInput> {
+    plain_directory(&workspace.join("openspec"))?;
+    plain_directory(&workspace.join("openspec/changes"))?;
+    let root = workspace.join("openspec/changes").join(name);
+    plain_directory(&root)?;
+    Ok(root)
+}
+
+#[cfg(test)]
 pub(super) fn current_specs(
     workspace: &Path,
     commit: &str,
@@ -139,10 +152,22 @@ pub(super) fn instructions(
     description: &str,
     title: &str,
     pin: Option<&[u8]>,
+    schema: Option<&OpenSpecSchema>,
 ) -> Result<serde_json::Value, ErrorInput> {
-    check_inputs(workspace)?;
-    check_plan_inputs(workspace, name)?;
-    if let Some(pin) = pin {
+    check_plan_root(workspace, name)?;
+    if let Some(schema) = schema {
+        sdable_core::openspec::prepare_change_for_schema(
+            executor,
+            workspace,
+            resources,
+            node,
+            name,
+            description,
+            title,
+            schema.binding(),
+        )
+        .map_err(ErrorInput::source)?;
+    } else if let Some(pin) = pin {
         sdable_core::openspec::prepare_pinned_change(
             executor,
             workspace,
@@ -325,8 +350,18 @@ pub(super) fn validate_under_workflow(
         .map_err(super::definition_validation::rejection)?;
     sdable_core::session::validate_documents_for_contract(&review.documents, workflow)
         .map_err(|message| super::definition_validation::rejection_at("documents", message))?;
-    let external_specs = if matches!(workflow.materials(), PlanMaterialContract::External(_)) {
+    let external_specs = if let PlanMaterialContract::External(artifacts) = workflow.materials() {
         external_files::validate_external_paths(&review.documents)?;
+        let issues = sdable_core::openspec::inspect_external_submission(
+            executor,
+            workspace,
+            resources,
+            node,
+            artifacts,
+            &review.documents.files,
+        )
+        .map_err(ErrorInput::source)?;
+        require_valid_documents(issues)?;
         review.documents.file_spec_documents()
     } else {
         Vec::new()
@@ -353,34 +388,18 @@ pub(super) fn validate_under_workflow(
         &review.documents,
         steps,
         pin,
+        match workflow.materials() {
+            PlanMaterialContract::External(artifacts) => Some(artifacts),
+            _ => None,
+        },
     )?;
     steps.run("validate", || {
-        if let PlanMaterialContract::External(artifacts) = workflow.materials() {
-            let outputs = sdable_core::openspec::resolve_artifact_outputs(
-                executor,
-                workspace,
-                resources,
-                node,
-                &workspace.join("openspec/changes").join(name),
-                artifacts,
-            )
-            .map_err(sdable_core::openspec::OpenSpecRuntimeError::into_definition_error)?;
-            external_files::validate_external_outputs(&review.documents, artifacts, &outputs)?;
-        }
-        let validation = sdable_core::openspec::validate_openspec_change_strict(
+        let validation = sdable_core::openspec::validate_openspec_definition(
             executor, workspace, resources, node, name,
         )
         .map_err(sdable_core::openspec::OpenSpecRuntimeError::into_definition_error)?;
         if !validation.valid {
-            return Err(super::agents::tool_rejection_data(
-                validation
-                    .issues
-                    .iter()
-                    .map(|issue| format!("{}: {}", issue.path, issue.message))
-                    .reduce(|prior, next| prior + "\n" + &next)
-                    .unwrap_or_else(|| "OpenSpec strict validation rejected the Definition".into()),
-                serde_json::json!({"issues": validation.issues}),
-            ));
+            return require_valid_documents(validation.issues);
         }
         Ok(())
     })?;
@@ -412,6 +431,23 @@ pub(super) fn validate_under_workflow(
             .map_err(ErrorInput::source)?,
         })
     })
+}
+
+fn require_valid_documents(
+    issues: Vec<sdable_core::openspec::OpenSpecValidationIssue>,
+) -> Result<(), ErrorInput> {
+    if issues.is_empty() {
+        return Ok(());
+    }
+    let message = issues
+        .iter()
+        .map(|issue| format!("{}: {}", issue.path, issue.message))
+        .collect::<Vec<_>>()
+        .join("\n");
+    Err(super::agents::tool_rejection_data(
+        message,
+        serde_json::json!({"issues": issues}),
+    ))
 }
 
 #[cfg(test)]

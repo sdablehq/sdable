@@ -1,7 +1,7 @@
 use super::*;
 use sdable_core::error::ScopedError;
 
-#[cfg(test)]
+#[cfg(any(test, feature = "definition-command-test-support"))]
 pub(crate) fn bridge_response(session_id: &str, request: &Value) -> Value {
     let (tools, _, report) = mcp_registry::delivery_surface(session_id);
     match bridge_response_for_surface(session_id, request, tools, report).reply {

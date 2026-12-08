@@ -10,7 +10,7 @@ mod lifecycle;
 #[path = "plan_schema_review.rs"]
 mod review;
 
-fn write_external(source: &Path, schema: &str, artifact: &str) {
+pub(super) fn write_external(source: &Path, schema: &str, artifact: &str) {
     let root = source.join("openspec/schemas").join(schema);
     fs::create_dir_all(root.join("templates")).unwrap();
     fs::write(root.join("templates/review.md"), "# Review\n").unwrap();
@@ -35,7 +35,10 @@ fn configure(app: &tauri::AppHandle, project: &ProjectId, schema: &str) {
     assert_eq!(selection.schema, schema);
 }
 
-fn tool(tools: &agent_turn_tools::TurnTools, name: agents::SdableTool) -> agents::DynamicTool {
+pub(super) fn tool(
+    tools: &agent_turn_tools::TurnTools,
+    name: agents::SdableTool,
+) -> agents::DynamicTool {
     tools
         .tools
         .iter()
@@ -44,7 +47,7 @@ fn tool(tools: &agent_turn_tools::TurnTools, name: agents::SdableTool) -> agents
         .clone()
 }
 
-fn call(
+pub(super) fn call(
     tool: &agents::DynamicTool,
     session: &AgentSession,
     invocation: &str,
@@ -68,9 +71,21 @@ fn live_submit(
     session: &AgentSession,
     turn: &TurnId,
     workspace: &Path,
-    mut tool: agents::DynamicTool,
+    tool: agents::DynamicTool,
     arguments: &Value,
 ) -> (String, Value) {
+    let (id, outcome) = live_call(state, session, turn, workspace, tool, arguments);
+    (id, accepted(outcome))
+}
+
+pub(super) fn live_call(
+    state: &RegistryState,
+    session: &AgentSession,
+    turn: &TurnId,
+    workspace: &Path,
+    mut tool: agents::DynamicTool,
+    arguments: &Value,
+) -> (String, agents::ToolOutcome) {
     let observed = Arc::new(Mutex::new(Vec::new()));
     let calls = Arc::clone(&observed);
     let handler = tool.handler.clone();
@@ -116,7 +131,7 @@ fn live_submit(
             elicitation_handler: None,
             cwd: workspace,
             prompt: &prompt,
-            provider_title: Some("Plan schema contract verification"),
+            provider_title: Some("OpenSpec workflow contract verification"),
             provider_session_id: None,
             fork_before_turn_id: None,
             permission_mode: agents::AgentPermissionMode::RequestApproval,
@@ -144,7 +159,7 @@ fn live_submit(
     assert_eq!(calls.len(), 1, "{}", output.assistant_message);
     let (call, outcome) = calls.pop().unwrap();
     assert_eq!(call.session_id, session.id.as_str());
-    (call.invocation_id, accepted(outcome))
+    (call.invocation_id, outcome)
 }
 
 pub(super) fn run(app: &tauri::AppHandle, state: &RegistryState, fixture: &Fixture, node: &Path) {

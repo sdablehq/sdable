@@ -175,7 +175,7 @@ impl AgentContextAssembly {
             })
             .collect::<Vec<_>>();
         let items = entries.iter().take(HANDOFF_INDEX_LIMIT).map(|(entry, content)| {
-            let metadata = serde_json::from_str::<Value>(content).ok();
+            let metadata = content.as_deref().and_then(|content| serde_json::from_str::<Value>(content).ok());
             let mut item = json!(entry);
             item["summary"] = metadata.as_ref().and_then(|v| v.get("summary")).cloned().unwrap_or(Value::Null);
             if let Some(metadata) = metadata {

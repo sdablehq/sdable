@@ -84,18 +84,24 @@ fn plan_context_reads_project_versions_without_chat_material() {
             offset: 0,
         },
     ];
-    let batch = compose_plan_batch(&requests, 0, |item| {
-        let (terminal, versions) = repo
-            .project_plan_versions(&item.reference)
-            .map_err(ErrorInput::source)?;
-        plan_projection(
-            &item.reference,
-            terminal,
-            &versions,
-            Some(&item.version),
-            item.offset,
-        )
-    })
+    let batch = AgentContextAssembly::read_material_batch_with(
+        None,
+        &requests,
+        0,
+        |item| {
+            let (terminal, versions) = repo
+                .project_plan_versions(&item.reference)
+                .map_err(ErrorInput::source)?;
+            plan_projection(
+                &item.reference,
+                terminal,
+                &versions,
+                Some(&item.version),
+                item.offset,
+            )
+        },
+        |error| (error.as_error().to_string(), None),
+    )
     .unwrap();
     assert_eq!(single, batch["items"][0]["result"]);
     assert_eq!(batch["items"][1]["status"], "error");

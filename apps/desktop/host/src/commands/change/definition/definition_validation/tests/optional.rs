@@ -331,6 +331,7 @@ fn draft_document_validation_uses_prepared_material_without_execution_workspace(
         "en-US",
         proposal,
         None,
+        None,
     )
     .unwrap();
     assert_eq!(validated.description.as_deref(), Some("Proposed intent"));

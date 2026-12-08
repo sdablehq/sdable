@@ -281,12 +281,19 @@ pub fn accept_progress_requires_recovery(
                         })
                         .unwrap_or(false)
                 });
+        let archive_description = step == AcceptStep::ArchiveOpenSpec
+            && crate::acceptance::IsolatedArchiveReceipt::from_description(&receipt.description)
+                .ok()
+                .flatten()
+                .is_some_and(|basis| {
+                    basis.command == progress.command_id && basis.original.validate().is_ok()
+                });
         if receipt.project_id != progress.project_id
             || receipt.lease.project_id != progress.project_id
             || receipt.change_id.as_ref() != Some(&progress.change_id)
             || receipt.state != ReceiptState::Failed
             || receipt.result.as_ref() != Some(reason)
-            || (receipt.description != expected && !commit_description)
+            || (receipt.description != expected && !commit_description && !archive_description)
         {
             return Ok(true);
         }

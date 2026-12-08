@@ -11,12 +11,38 @@ pub use batch::{BATCH_TEXT_BYTES, BatchContextRequest, MaterialReadRequest};
 const INDEX_PAGE: usize = 40;
 const CONTENT_PAGE: usize = 12_000;
 
+fn read_rejection(message: impl Into<String>) -> crate::error::ErrorInput {
+    crate::error::ErrorInput::source(crate::error::OperationRejection {
+        message: message.into(),
+        data: None,
+        source: None,
+    })
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MaterialSource {
     pub kind: String,
     pub key: String,
     pub path: String,
+}
+
+#[derive(Debug, Clone)]
+pub enum DeferredMaterialVersion {
+    GitBlob(String),
+    Opaque(String),
+}
+
+impl DeferredMaterialVersion {
+    fn blob_format(&self) -> Option<&'static ring::digest::Algorithm> {
+        match self {
+            Self::GitBlob(object) if object.len() == 40 => {
+                Some(&ring::digest::SHA1_FOR_LEGACY_USE_ONLY)
+            }
+            Self::GitBlob(object) if object.len() == 64 => Some(&ring::digest::SHA256),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -26,13 +52,14 @@ pub struct MaterialEntry {
     pub reference: String,
     pub version: String,
     pub sources: Vec<MaterialSource>,
-    pub characters: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub characters: Option<usize>,
 }
 
 #[derive(Debug)]
 pub struct AgentContextAssembly {
     pub initial: Value,
-    materials: BTreeMap<String, (MaterialEntry, String)>,
+    materials: BTreeMap<String, (MaterialEntry, Option<String>)>,
     current_evidence: BTreeSet<String>,
     guides: BTreeMap<String, crate::guide::GuideRecord>,
     workspace_material_change: Option<Value>,
@@ -369,18 +396,79 @@ impl AgentContextAssembly {
             return;
         }
         let version = format!("{:x}", Sha256::digest(content.as_bytes()));
-        if let Some((entry, _)) = self
-            .materials
-            .values_mut()
-            .find(|(_, text)| text == &content)
+        self.insert_material(source, version, Some(content));
+    }
+
+    pub fn add_deferred_materials(
+        &mut self,
+        documents: &[(MaterialSource, DeferredMaterialVersion)],
+    ) {
+        let inline_blobs = documents
+            .iter()
+            .find_map(|(_, version)| version.blob_format())
+            .map(|format| {
+                self.materials
+                    .iter()
+                    .filter_map(|(reference, (_, content))| {
+                        let content = content.as_ref()?;
+                        let mut hash = ring::digest::Context::new(format);
+                        hash.update(format!("blob {}\0", content.len()).as_bytes());
+                        hash.update(content.as_bytes());
+                        let object = hash
+                            .finish()
+                            .as_ref()
+                            .iter()
+                            .map(|byte| format!("{byte:02x}"))
+                            .collect::<String>();
+                        Some((object, reference.clone()))
+                    })
+                    .collect::<BTreeMap<_, _>>()
+            });
+        for (source, version) in documents {
+            let version = match version {
+                DeferredMaterialVersion::GitBlob(object) => {
+                    if let Some((entry, _)) = inline_blobs
+                        .as_ref()
+                        .and_then(|blobs| blobs.get(object))
+                        .and_then(|reference| self.materials.get_mut(reference))
+                    {
+                        Self::add_material_source(entry, source.clone());
+                        continue;
+                    }
+                    object
+                }
+                DeferredMaterialVersion::Opaque(version) => version,
+            };
+            self.insert_material(source.clone(), version.clone(), None);
+        }
+    }
+
+    fn add_material_source(entry: &mut MaterialEntry, source: MaterialSource) {
+        if !entry.sources.iter().any(|existing| {
+            existing.kind == source.kind
+                && existing.key == source.key
+                && existing.path == source.path
+        }) {
+            entry.sources.push(source);
+        }
+    }
+
+    fn insert_material(
+        &mut self,
+        source: MaterialSource,
+        version: String,
+        content: Option<String>,
+    ) {
+        if let Some((entry, _)) =
+            self.materials
+                .values_mut()
+                .find(|(entry, existing)| match (&content, existing) {
+                    (Some(content), Some(existing)) => content == existing,
+                    (None, None) => version == entry.version,
+                    _ => false,
+                })
         {
-            if !entry.sources.iter().any(|existing| {
-                existing.kind == source.kind
-                    && existing.key == source.key
-                    && existing.path == source.path
-            }) {
-                entry.sources.push(source);
-            }
+            Self::add_material_source(entry, source);
             return;
         }
         let identity = format!("{}:{}:{}", source.kind, source.key, source.path);
@@ -389,7 +477,7 @@ impl AgentContextAssembly {
             reference: reference.clone(),
             version,
             sources: vec![source],
-            characters: content.chars().count(),
+            characters: content.as_ref().map(|content| content.chars().count()),
         };
         self.materials.insert(reference, (entry, content));
     }
@@ -464,18 +552,51 @@ impl AgentContextAssembly {
         version: Option<&str>,
         offset: usize,
     ) -> Result<Value, String> {
+        self.read_with(reference, version, offset, |source| {
+            Err(crate::error::ErrorInput::message(format!(
+                "Deferred material {} has no reader",
+                source.key
+            )))
+        })
+        .map_err(|error| error.as_error().to_string())
+    }
+
+    pub fn read_with(
+        &self,
+        reference: &str,
+        version: Option<&str>,
+        offset: usize,
+        load: impl FnOnce(&MaterialSource) -> Result<String, crate::error::ErrorInput>,
+    ) -> Result<Value, crate::error::ErrorInput> {
         if reference == "index" {
-            return self.read_index(version, offset, INDEX_PAGE);
+            return self
+                .read_index(version, offset, INDEX_PAGE)
+                .map_err(read_rejection);
         }
-        let (entry, content) = self
-            .materials
-            .get(reference)
-            .ok_or("Context material is unavailable in this Session; refresh index")?;
+        let (entry, content) = self.materials.get(reference).ok_or_else(|| {
+            read_rejection("Context material is unavailable in this Session; refresh index")
+        })?;
         if version != Some(entry.version.as_str()) {
-            return Err("Context material version mismatch; refresh index before reading".into());
+            return Err(read_rejection(
+                "Context material version mismatch; refresh index before reading",
+            ));
         }
-        if offset > entry.characters {
-            return Err("Context content offset is out of range".into());
+        let loaded;
+        let content = match content {
+            Some(content) => content,
+            None => {
+                loaded = load(
+                    entry
+                        .sources
+                        .first()
+                        .ok_or("Deferred material has no source")?,
+                )?;
+                &loaded
+            }
+        };
+        let characters = entry.characters.unwrap_or_else(|| content.chars().count());
+        if offset > characters {
+            return Err(read_rejection("Context content offset is out of range"));
         }
         let text = content
             .chars()
@@ -483,9 +604,9 @@ impl AgentContextAssembly {
             .take(CONTENT_PAGE)
             .collect::<String>();
         let end = offset + text.chars().count();
-        Ok(
-            self.with_workspace_material_change(json!({"material": entry, "offset": offset, "content": text, "nextOffset": (end < entry.characters).then_some(end), "remainingCharacters": entry.characters - end})),
-        )
+        let mut material = entry.clone();
+        material.characters = Some(characters);
+        Ok(self.with_workspace_material_change(json!({"material": material, "offset": offset, "content": text, "nextOffset": (end < characters).then_some(end), "remainingCharacters": characters - end})))
     }
 }
 

@@ -73,24 +73,8 @@ fn parse(arguments: &serde_json::Value, edit: bool) -> Result<Request, ErrorInpu
 pub(crate) fn input_schema(edit: bool, contract: &PlanMaterialContract) -> serde_json::Value {
     let workflow = DocumentsWorkflow::from_contract(contract);
     let mut schema = schema_for_workflow(edit, workflow);
-    if let PlanMaterialContract::External(artifacts) = contract {
-        let rules = artifacts
-            .iter()
-            .map(|artifact| {
-                let status = if artifact.required {
-                    "required"
-                } else {
-                    "optional"
-                };
-                format!("{}: {:?} ({status})", artifact.id, artifact.generates)
-            })
-            .collect::<Vec<_>>()
-            .join("; ");
-        schema["properties"]["review"]["properties"]["documents"]["properties"]["files"]["description"] =
-            serde_json::Value::String(format!(
-                "Supply the full source text by Change-relative path, with at least one matching file for each required artifact. Output patterns use OpenSpec matching. Declared artifacts: {rules}."
-            ));
-    }
+    schema["properties"]["review"]["properties"]["documents"] =
+        super::command_support::definition_documents_schema_for_contract(contract);
     schema
 }
 

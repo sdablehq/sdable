@@ -1,4 +1,5 @@
 use super::*;
+use sdable_core::agent_context::{AgentContextAssembly, BatchContextRequest, MaterialReadRequest};
 use sdable_core::error::ErrorInput;
 mod batch;
 pub(crate) use batch::batch_context_tool;
@@ -22,6 +23,12 @@ enum ContextReadRequest {
     Batch(sdable_core::agent_context::BatchContextRequest),
 }
 
+fn describe_material_error(error: ErrorInput) -> (String, Option<serde_json::Value>) {
+    let error = sdable_core::error::ErrorScope::named("agentToolFailed").capture(error);
+    let diagnostic = error.diagnostic_data();
+    (error.technical_detail, Some(diagnostic))
+}
+
 fn read_plan(
     state: &RegistryState,
     project: &sdable_core::ProjectId,
@@ -36,13 +43,7 @@ fn read_plan(
         .revision_plan_versions(reference)
         .map_err(ErrorInput::source)?;
     if !revision_versions.is_empty() {
-        return revision_plan_projection(
-            reference,
-            terminal,
-            &revision_versions,
-            version,
-            offset,
-        );
+        return revision_plan_projection(reference, terminal, &revision_versions, version, offset);
     }
     let (terminal, versions) = repo
         .project_plan_versions(reference)
@@ -113,47 +114,6 @@ fn plan_projection(
     }))
 }
 
-fn compose_plan_batch(
-    requests: &[sdable_core::agent_context::MaterialReadRequest],
-    start_index: usize,
-    mut read: impl FnMut(
-        &sdable_core::agent_context::MaterialReadRequest,
-    ) -> Result<serde_json::Value, ErrorInput>,
-) -> Result<serde_json::Value, ErrorInput> {
-    if requests.is_empty() || requests.len() > 16 || start_index >= requests.len() {
-        return Err(agents::tool_rejection(
-            "Batch context requires 1 to 16 requests and a valid startIndex",
-        ));
-    }
-    let mut items = Vec::new();
-    let mut next = None;
-    for (index, item) in requests.iter().enumerate().skip(start_index) {
-        let value = match read(item) {
-            Ok(value) => {
-                serde_json::json!({"requestIndex":index,"ref":item.reference,"status":"ok","result":value})
-            }
-            Err(error) => {
-                let error = sdable_core::error::ErrorScope::named("agentToolFailed").capture(error);
-                serde_json::json!({"requestIndex":index,"ref":item.reference,"status":"error","error":error.technical_detail,"diagnostic":error.diagnostic_data()})
-            }
-        };
-        if serde_json::to_vec(&items).map_err(ErrorInput::from)?.len()
-            + serde_json::to_vec(&value).map_err(ErrorInput::from)?.len()
-            > sdable_core::agent_context::BATCH_TEXT_BYTES - 1024
-        {
-            if items.is_empty() {
-                return Err(agents::tool_rejection(
-                    "Batch item exceeds the available text budget; use the single reader",
-                ));
-            }
-            next = Some(index);
-            break;
-        }
-        items.push(value);
-    }
-    Ok(serde_json::json!({"items":items,"nextRequestIndex":next}))
-}
-
 pub(super) fn append_context_tool(
     app: &tauri::AppHandle,
     session: &sdable_core::session::AgentSession,
@@ -170,7 +130,10 @@ pub(super) fn append_context_tool(
     let prepared_spec_cache = std::sync::Mutex::new(
         None::<(
             sdable_core::session::DefinitionPreparation,
-            Vec<sdable_core::session_context::ContextDocument>,
+            Vec<(
+                sdable_core::agent_context::MaterialSource,
+                sdable_core::agent_context::DeferredMaterialVersion,
+            )>,
         )>,
     );
     let read = Arc::new(move |request: ContextReadRequest| {
@@ -216,38 +179,46 @@ pub(super) fn append_context_tool(
                 .into());
             }
         }
-        if let ContextReadRequest::Batch(
-            sdable_core::agent_context::BatchContextRequest::Materials {
-                requests,
-                start_index,
-            },
-        ) = &request
+        let read_selected_plan = |item: &MaterialReadRequest| {
+            read_plan(
+                &state,
+                &current.project_id,
+                &item.reference,
+                Some(&item.version),
+                item.offset,
+            )
+        };
+        if let ContextReadRequest::Batch(BatchContextRequest::Materials {
+            requests,
+            start_index,
+        }) = &request
             && requests
                 .iter()
                 .all(|item| item.reference.starts_with("plan:"))
         {
-            return Ok(compose_plan_batch(requests, *start_index, |item| {
-                read_plan(
-                    &state,
-                    &current.project_id,
-                    &item.reference,
-                    Some(&item.version),
-                    item.offset,
-                )
-            })?
-            .into());
+            return AgentContextAssembly::read_material_batch_with(
+                None,
+                requests,
+                *start_index,
+                read_selected_plan,
+                describe_material_error,
+            )
+            .map(Into::into)
+            .map_err(agents::tool_rejection);
         }
         let preparation =
             super::definition_instructions::context_preparation(&state, &current, &bound_turn)?;
         let mut prepared_specs = prepared_spec_cache
             .lock()
             .map_err(|_| "Prepared Definition context lock poisoned")?;
+        let prior_preparation = prepared_specs.as_ref().map(|(prior, _)| prior);
+        let preparation_changed = prior_preparation != preparation.as_ref();
         if let Some(preparation) = preparation {
             if prepared_specs
                 .as_ref()
                 .is_none_or(|(prior, _)| prior != &preparation)
             {
-                let specs = super::definition_instructions::read_prepared_specs(
+                let specs = super::definition_instructions::prepared_spec_directory(
                     &state,
                     &current,
                     &preparation,
@@ -261,9 +232,8 @@ pub(super) fn append_context_tool(
             &state,
             &current,
             locale,
-            prepared_specs.as_ref().map(|(_, specs)| specs.as_slice()),
+            prepared_specs.as_ref().map(|_| &[][..]),
         )?;
-        drop(prepared_specs);
         {
             let sessions = state.sessions.read_session(&current.id)?;
             let _ = super::subagent_communication::append_context(
@@ -298,50 +268,66 @@ pub(super) fn append_context_tool(
         }
         let fingerprint = context_fingerprint(&facts)?;
         let mut cached = cache.lock().map_err(|_| "Context snapshot lock poisoned")?;
-        if cached
-            .as_ref()
-            .is_none_or(|(prior, _)| prior != &fingerprint)
+        if preparation_changed
+            || cached
+                .as_ref()
+                .is_none_or(|(prior, _)| prior != &fingerprint)
         {
-            *cached = Some((
-                fingerprint,
-                sdable_core::agent_context::AgentContextAssembly::new(&facts)
-                    .map_err(sdable_core::error::ErrorInput::message)?,
-            ));
+            let mut assembly = sdable_core::agent_context::AgentContextAssembly::new(&facts)
+                .map_err(ErrorInput::message)?;
+            if let Some((_, directory)) = prepared_specs.as_ref() {
+                assembly.add_deferred_materials(directory);
+            }
+            *cached = Some((fingerprint, assembly));
         }
         let assembly = &cached.as_ref().expect("context snapshot initialized").1;
+        let read_material = |reference: &str, version: Option<&str>, offset: usize| {
+            if let Some((preparation, _)) = prepared_specs.as_ref() {
+                assembly.read_with(reference, version, offset, |source| {
+                    super::definition_instructions::read_prepared_spec(
+                        &state,
+                        &current,
+                        preparation,
+                        &source.key,
+                    )
+                })
+            } else {
+                assembly
+                    .read(reference, version, offset)
+                    .map_err(agents::tool_rejection)
+            }
+        };
         let is_batch = matches!(&request, ContextReadRequest::Batch(_));
         let result = match request {
             ContextReadRequest::Single {
                 reference,
                 version,
                 offset,
-            } => assembly
-                .read(&reference, version.as_deref(), offset)
-                .map_err(agents::tool_rejection)?,
+            } => read_material(&reference, version.as_deref(), offset)?,
             ContextReadRequest::Batch(
                 sdable_core::agent_context::BatchContextRequest::Materials {
                     requests,
                     start_index,
                 },
-            ) if requests
-                .iter()
-                .any(|item| item.reference.starts_with("plan:")) =>
+            ) if prepared_specs.is_some()
+                || requests
+                    .iter()
+                    .any(|item| item.reference.starts_with("plan:")) =>
             {
-                compose_plan_batch(&requests, start_index, |item| {
-                    if item.reference.starts_with("plan:") {
-                        read_plan(
-                            &state,
-                            &current.project_id,
-                            &item.reference,
-                            Some(&item.version),
-                            item.offset,
-                        )
-                    } else {
-                        assembly
-                            .read(&item.reference, Some(&item.version), item.offset)
-                            .map_err(agents::tool_rejection)
-                    }
-                })?
+                AgentContextAssembly::read_material_batch_with(
+                    Some(assembly),
+                    &requests,
+                    start_index,
+                    |item| {
+                        if item.reference.starts_with("plan:") {
+                            read_selected_plan(item)
+                        } else {
+                            read_material(&item.reference, Some(&item.version), item.offset)
+                        }
+                    },
+                    describe_material_error,
+                )
+                .map_err(agents::tool_rejection)?
             }
             ContextReadRequest::Batch(request) => assembly
                 .read_batch(&request)

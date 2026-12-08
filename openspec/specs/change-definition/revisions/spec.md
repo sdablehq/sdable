@@ -8,11 +8,7 @@
 
 ### Requirement: 修订工具按可选字段及已提交内容形成提案
 
-Agent MUST 能通过同一个 MCP 修订能力，为 Draft、Running 或 Ready Change 提议修改标题、Description 和 OpenSpec 文档。三项内容 SHALL 均为可选，但一次提交 MUST 至少包含一项有效内容。未提供的内容 SHALL 保持当前权威值：Draft 使用当前已保存内容，Running／Ready 使用当前已确认内容。提供的标题和 Description SHALL 非空；提供的 OpenSpec SHALL 使用该 Change 固定工作流的完整材料格式，新增或修改的文档 MUST 在既有固定材料上通过 OpenSpec 校验。系统 SHALL NOT 为仅改标题或省略文档的修订要求 Agent 重传或生成未修改的文档。
-
-MCP 工具说明 SHALL 清楚说明可选字段、非空约束、省略含义、上述影响及 Human 确认边界。
-
-修订提交了带 Spec 差量的文档时，Host SHALL 对该次修订的固定材料和目标提交运行相同的隔离试归档。
+Agent SHALL 通过同一 MCP 入口为 Draft、Running 或 Ready Change 提议标题、Description、完整 OpenSpec 中至少一项。标题与 Description 须非空。省略字段沿用已保存的 Draft 或已确认的 Running／Ready 内容。修订工具与提交校验 SHALL 由固定 schema 确定材料及文件观察范围，按既有固定材料校验文档；含 Spec 差量时对目标提交运行隔离试归档。工具说明 SHALL 标明可选字段、非空约束、省略语义、影响与 Human 确认边界。
 
 #### Scenario: Agent 提交合法修订
 
@@ -59,6 +55,16 @@ MCP 工具说明 SHALL 清楚说明可选字段、非空约束、省略含义、
 
 - **WHEN** 项目默认工作流已变，Agent 在绑定既有 Change 的会话准备修订
 - **THEN** 修订工具 SHALL 按 Change 固定身份准备与校验；只有目标为 Project Plan 的编辑才比较 Plan 与当前项目工作流。
+
+#### Scenario: 修订只访问固定工作流材料
+
+- **WHEN** 官方 Change 修订 design 或外部 Change 修订声明的 review.md，工作区含无关且不可读的 Context 声明
+- **THEN** Host SHALL 按固定 schema 选择读取对象并完成校验。
+
+#### Scenario: 固定绑定读取错误
+
+- **WHEN** 修订工具发布或提交时已有绑定读取失败
+- **THEN** Host SHALL 返回绑定读取诊断并保留原依据。
 
 ### Requirement: 已建 Change 的修订只绑定准备时的实际基础
 

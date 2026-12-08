@@ -153,11 +153,51 @@ pub(super) fn step_failure_detail(
     Ok((failure, detail))
 }
 
+#[cfg(feature = "definition-command-test-support")]
+static INTERRUPT_ARCHIVE_SETTLEMENT: std::sync::Mutex<Option<sdable_core::authority::ChangeId>> =
+    std::sync::Mutex::new(None);
+
+#[cfg(feature = "definition-command-test-support")]
+pub(crate) fn interrupt_archive_settlement(change: sdable_core::authority::ChangeId) {
+    *INTERRUPT_ARCHIVE_SETTLEMENT.lock().unwrap() = Some(change);
+}
+
 pub(super) fn execute_accept_step<F, E>(
     state: &RegistryState,
     lease: &sdable_core::authority::WriterLease,
     change_id: &sdable_core::authority::ChangeId,
     step: sdable_core::acceptance::AcceptStep,
+    effect: F,
+) -> Result<String, AcceptFailure>
+where
+    F: FnOnce() -> Result<String, E>,
+    E: Into<sdable_core::error::ErrorInput>,
+{
+    execute_step(state, lease, change_id, step, false, effect)
+}
+
+pub(super) fn execute_isolated_archive(
+    state: &RegistryState,
+    lease: &sdable_core::authority::WriterLease,
+    change_id: &sdable_core::authority::ChangeId,
+    effect: impl FnOnce() -> Result<String, ErrorInput>,
+) -> Result<String, AcceptFailure> {
+    execute_step(
+        state,
+        lease,
+        change_id,
+        sdable_core::acceptance::AcceptStep::ArchiveOpenSpec,
+        true,
+        effect,
+    )
+}
+
+fn execute_step<F, E>(
+    state: &RegistryState,
+    lease: &sdable_core::authority::WriterLease,
+    change_id: &sdable_core::authority::ChangeId,
+    step: sdable_core::acceptance::AcceptStep,
+    replayable: bool,
     effect: F,
 ) -> Result<String, AcceptFailure>
 where
@@ -177,6 +217,16 @@ where
     super::acceptance_execution::publish_progress();
     match effect() {
         Ok(result) => {
+            #[cfg(feature = "definition-command-test-support")]
+            if step == sdable_core::acceptance::AcceptStep::ArchiveOpenSpec {
+                let mut interrupt = INTERRUPT_ARCHIVE_SETTLEMENT
+                    .lock()
+                    .map_err(|_| "Archive test checkpoint lock poisoned")?;
+                if interrupt.as_ref() == Some(change_id) {
+                    interrupt.take();
+                    return Err("Isolated archive checkpoint interrupted before settlement".into());
+                }
+            }
             super::acceptance_execution::settle_step(
                 state,
                 lease,
@@ -192,6 +242,7 @@ where
             super::acceptance_execution::publish_progress();
             Ok(result)
         }
+        Err(error) if replayable => Err(AcceptFailure::from(error.into())),
         Err(error) => {
             let (mut failure, detail) = step_failure_detail(error.into())?;
             let message = failure.0.technical_detail.clone();

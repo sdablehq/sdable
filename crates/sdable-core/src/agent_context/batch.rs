@@ -97,58 +97,82 @@ impl AgentContextAssembly {
             BatchContextRequest::Materials {
                 requests,
                 start_index,
-            } => {
-                if requests.is_empty() || requests.len() > BATCH_MATERIALS {
-                    return Err("Batch context requires 1 to 16 material requests".into());
-                }
-                if *start_index >= requests.len() {
-                    return Err("Batch startIndex is out of range".into());
-                }
-                if requests.iter().any(|r| {
-                    r.reference.is_empty()
-                        || r.reference.len() > 256
-                        || r.version.is_empty()
-                        || r.version.len() > 128
-                }) {
-                    return Err("Batch material ref/version is empty or too long".into());
-                }
-                let mut result = self.with_workspace_material_change(json!({"items":[], "nextRequestIndex":null}));
-                for (index, request) in requests.iter().enumerate().skip(*start_index) {
-                    let item = if request.reference == "index" {
-                        json!({"requestIndex":index, "ref":request.reference, "status":"error", "error":"Use operation=index for the catalog"})
-                    } else {
-                        match self.read(&request.reference, Some(&request.version), request.offset)
-                        {
-                            Ok(value) => {
-                                json!({"requestIndex":index, "ref":request.reference, "status":"ok", "result":value})
-                            }
-                            Err(error) => {
-                                json!({"requestIndex":index, "ref":request.reference, "status":"error", "error":error})
-                            }
+            } => Self::read_material_batch_with(
+                Some(self),
+                requests,
+                *start_index,
+                |request| self.read(&request.reference, Some(&request.version), request.offset),
+                |error| (error, None),
+            ),
+        }
+    }
+
+    pub fn read_material_batch_with<E>(
+        context: Option<&Self>,
+        requests: &[MaterialReadRequest],
+        start_index: usize,
+        mut read: impl FnMut(&MaterialReadRequest) -> Result<Value, E>,
+        mut describe_error: impl FnMut(E) -> (String, Option<Value>),
+    ) -> Result<Value, String> {
+        if requests.is_empty() || requests.len() > BATCH_MATERIALS {
+            return Err("Batch context requires 1 to 16 material requests".into());
+        }
+        if start_index >= requests.len() {
+            return Err("Batch startIndex is out of range".into());
+        }
+        if requests.iter().any(|r| {
+            r.reference.is_empty()
+                || r.reference.len() > 256
+                || r.version.is_empty()
+                || r.version.len() > 128
+        }) {
+            return Err("Batch material ref/version is empty or too long".into());
+        }
+        let mut result = json!({"items":[], "nextRequestIndex":null});
+        if let Some(context) = context {
+            result = context.with_workspace_material_change(result);
+        }
+        for (index, request) in requests.iter().enumerate().skip(start_index) {
+            let item = if request.reference == "index" {
+                json!({"requestIndex":index, "ref":request.reference, "status":"error", "error":"Use operation=index for the catalog"})
+            } else {
+                match read(request) {
+                    Ok(value) => {
+                        json!({"requestIndex":index, "ref":request.reference, "status":"ok", "result":value})
+                    }
+                    Err(error) => {
+                        let (message, diagnostic) = describe_error(error);
+                        let mut item = json!({"requestIndex":index, "ref":request.reference, "status":"error", "error":message});
+                        if let Some(diagnostic) = diagnostic {
+                            item["diagnostic"] = diagnostic;
                         }
-                    };
-                    result["items"]
-                        .as_array_mut()
-                        .expect("batch items")
-                        .push(item);
-                    result["nextRequestIndex"] = if index + 1 < requests.len() {
-                        json!(index + 1)
-                    } else {
-                        Value::Null
-                    };
-                    if result.to_string().len() > BATCH_TEXT_BYTES {
-                        let items = result["items"].as_array_mut().expect("batch items");
-                        items.pop();
-                        if items.is_empty() {
-                            return Err("Context material exceeds batch text budget; use sdable_read_context".into());
-                        }
-                        result["nextRequestIndex"] = json!(index);
-                        break;
+                        item
                     }
                 }
-                Ok(result)
+            };
+            result["items"]
+                .as_array_mut()
+                .expect("batch items")
+                .push(item);
+            result["nextRequestIndex"] = if index + 1 < requests.len() {
+                json!(index + 1)
+            } else {
+                Value::Null
+            };
+            if result.to_string().len() > BATCH_TEXT_BYTES {
+                let items = result["items"].as_array_mut().expect("batch items");
+                items.pop();
+                if items.is_empty() {
+                    return Err(
+                        "Context material exceeds batch text budget; use sdable_read_context"
+                            .into(),
+                    );
+                }
+                result["nextRequestIndex"] = json!(index);
+                break;
             }
         }
+        Ok(result)
     }
 }
 

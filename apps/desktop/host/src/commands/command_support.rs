@@ -266,6 +266,31 @@ impl DocumentsWorkflow {
     }
 }
 
+pub(super) fn definition_documents_schema_for_contract(
+    contract: &sdable_core::openspec::PlanMaterialContract,
+) -> serde_json::Value {
+    use sdable_core::openspec::PlanMaterialContract;
+    let mut schema = definition_documents_schema(DocumentsWorkflow::from_contract(contract));
+    if let PlanMaterialContract::External(artifacts) = contract {
+        let rules = artifacts
+            .iter()
+            .map(|artifact| {
+                let status = if artifact.required {
+                    "required"
+                } else {
+                    "optional"
+                };
+                format!("{}: {:?} ({status})", artifact.id, artifact.generates)
+            })
+            .collect::<Vec<_>>()
+            .join("; ");
+        schema["properties"]["files"]["description"] = serde_json::Value::String(format!(
+            "Supply the full source text by Change-relative path, with at least one matching file for each required artifact. Output patterns use OpenSpec matching. Declared artifacts: {rules}."
+        ));
+    }
+    schema
+}
+
 pub(super) fn definition_documents_schema(workflow: DocumentsWorkflow) -> serde_json::Value {
     use sdable_core::authority::DefinitionDocuments;
 

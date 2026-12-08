@@ -18,18 +18,22 @@ mod gateway;
 mod governance;
 mod projection;
 mod runtime_manifest;
+mod workflow_material;
 
 pub use artifact_outputs::resolve_artifact_outputs;
 pub use catalog_files::{
     CurrentSpecFile, CurrentSpecLocation, OpenSpecSpecDirectory, OpenSpecSpecEntry,
 };
 pub use catalog_runtime::*;
-pub use change_materialization::{prepare_pinned_change, verify_draft_pin};
+pub use change_materialization::{
+    prepare_change_for_schema, prepare_pinned_change, verify_draft_pin,
+};
 pub use change_operations::*;
 pub use context::{
     CONTEXT_GOVERNANCE_MODEL_NAME, CONTEXT_GOVERNANCE_MODEL_VERSION, ContextDiagnostic,
     ContextGovernanceMode, LocalContextMap, inspect_local_context_map,
-    project_requires_context_governance, valid_context_id, verify_change_root,
+    local_context_document_bytes, project_requires_context_governance, valid_context_id,
+    verify_change_root,
 };
 pub use filesystem::uninstall_project;
 pub use governance::{
@@ -48,6 +52,7 @@ pub use runtime_manifest::{
     OpenSpecBundleManifest, digest_runtime_tree, read_runtime_manifest, read_runtime_manifest_file,
     verify_runtime_files, verify_runtime_tree,
 };
+pub use workflow_material::inspect_external_submission;
 
 #[cfg(test)]
 use change_materialization::create_openspec_change_with_paths;

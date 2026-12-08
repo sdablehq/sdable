@@ -13,6 +13,16 @@ pub fn resolve_artifact_outputs(
     artifacts: &[SchemaArtifact],
 ) -> Result<Vec<Vec<String>>, OpenSpecRuntimeError> {
     let gateway = OpenSpecGateway::for_resource(resources, node)?;
+    resolve_artifact_outputs_with_gateway(executor, workspace, &gateway, change_dir, artifacts)
+}
+
+pub(super) fn resolve_artifact_outputs_with_gateway(
+    executor: &dyn CommandExecutor,
+    workspace: &Path,
+    gateway: &OpenSpecGateway,
+    change_dir: &Path,
+    artifacts: &[SchemaArtifact],
+) -> Result<Vec<Vec<String>>, OpenSpecRuntimeError> {
     let patterns = artifacts
         .iter()
         .map(|artifact| artifact.generates.as_str())

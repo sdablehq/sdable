@@ -417,14 +417,6 @@ pub async fn read_definition_revision(
                     Some(_) => "notAdopted",
                     None => "unconfirmed",
                 };
-                let mut proposal = interaction::render_review(
-                    &current,
-                    revision,
-                    decision.is_some(),
-                    sdable_core::authority::DefinitionRevisionReview {
-                        proposal: version.content.proposal.clone(),
-                    },
-                )?;
                 let current_version = plans
                     .eligible_revision_plan_version(
                         &change,
@@ -434,13 +426,9 @@ pub async fn read_definition_revision(
                     )
                     .map_err(ErrorInput::source)?
                     .is_some();
-                let eligibility =
-                    eligibility::plan_eligibility(&current, &version, current_version);
-                let actionable = decision.is_none() && eligibility.actionable;
-                proposal["actionable"] = serde_json::json!(actionable);
-                if decision.is_none() {
-                    proposal["unavailableReason"] = serde_json::json!(eligibility.reason);
-                }
+                let mut proposal = interaction::render_plan_review(
+                    &current, &version, current_version, decision.is_some(),
+                )?;
                 if let Some((_, Some(result))) = &decision
                     && let Ok(saved) = serde_json::from_str::<serde_json::Value>(result)
                     && let Some(stage) = saved.get("stage")

@@ -22,6 +22,24 @@ pub(super) fn resume_integrated_cleanup(
         progress,
         destination_ref,
     )?;
+    let bases =
+        match crate::commands::acceptance_archive::ArchiveWorkspace::read(state, change, progress)?
+        {
+            Some(archive) => archive.cleanup_bases(integrated).to_vec(),
+            None => vec![sdable_core::git_material::WorkspaceCleanupBasis {
+                workspace_id: change
+                    .workspace
+                    .id
+                    .as_ref()
+                    .ok_or("Change Workspace identity is missing")?
+                    .as_str()
+                    .to_owned(),
+                common_directory: git
+                    .git_common_directory(source)
+                    .map_err(ErrorInput::source)?,
+                commit: integrated.to_owned(),
+            }],
+        };
     if progress
         .step(AcceptStep::CleanupWorktree)
         .is_some_and(|step| {
@@ -31,19 +49,9 @@ pub(super) fn resume_integrated_cleanup(
             )
         })
     {
-        let workspace_id = change
-            .workspace
-            .id
-            .as_ref()
-            .ok_or("Change Workspace identity is missing")?;
-        let basis = sdable_core::git_material::WorkspaceCleanupBasis {
-            workspace_id: workspace_id.as_str().to_owned(),
-            common_directory: git
-                .git_common_directory(source)
-                .map_err(ErrorInput::source)?,
-            commit: integrated.to_owned(),
-        };
-        super::acceptance_closing::observe_cleanup_target(git, source, &basis)?;
+        for basis in &bases {
+            super::acceptance_closing::observe_cleanup_target(git, source, basis)?;
+        }
     }
     let lease = super::acceptance_execution::update_authority(
         &state.change,
@@ -90,26 +98,9 @@ pub(super) fn resume_integrated_cleanup(
                         &attempt.id,
                         Some(owner),
                     )?;
-                    let workspace = change
-                        .workspace
-                        .id
-                        .as_ref()
-                        .ok_or("Change Workspace identity is missing")?;
-                    let path = crate::git::workspace_path(source, workspace.as_str())
-                        .map_err(ErrorInput::source)?;
-                    super::acceptance_closing::remove_worktree(
-                        git,
-                        owner,
-                        state,
-                        project,
-                        &change.id,
-                        source,
-                        workspace.as_str(),
-                        integrated,
-                        None,
-                        "removeChangeWorktree",
-                    )?;
-                    Ok::<_, ErrorInput>(path.to_string_lossy().into_owned())
+                    crate::commands::acceptance_archive::cleanup_worktrees(
+                        git, owner, state, change, source, &bases,
+                    )
                 },
             )?;
         }

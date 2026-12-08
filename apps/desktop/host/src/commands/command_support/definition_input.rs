@@ -107,5 +107,8 @@ pub(in crate::commands) fn validate_document_paths(
             ));
         }
     }
+    sdable_core::session::validate_document_file_paths(&documents.files).map_err(
+        |(index, message)| rejection_at(&format!("{path}.files[{index}].path"), message),
+    )?;
     Ok(())
 }

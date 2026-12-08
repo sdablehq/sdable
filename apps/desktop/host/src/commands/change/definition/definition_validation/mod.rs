@@ -144,6 +144,7 @@ pub(super) fn validate_revision(
     locale: &str,
     mut proposal: sdable_core::authority::definition_revision::DefinitionRevisionProposal,
     pin: Option<&[u8]>,
+    schema: Option<&sdable_core::openspec::OpenSpecSchema>,
 ) -> Result<sdable_core::authority::definition_revision::DefinitionRevisionProposal, ErrorInput> {
     if !proposal.impact(change).documents_changed {
         return Ok(proposal);
@@ -167,12 +168,30 @@ pub(super) fn validate_revision(
             .ok_or("Changed documents are missing")?,
         schema_binding: None,
     };
-    let source_targets = workspace
-        .map(|path| {
-            super::definition_revision::definition_projection_target::observe_targets(path, change)
-        })
-        .transpose()?;
+    use super::definition_revision::definition_projection_target as target;
+    use sdable_core::openspec::PlanMaterialContract;
+    let observe_targets = |path: &std::path::Path| {
+        let outputs = match schema.map(|schema| schema.materials()) {
+            Some(PlanMaterialContract::External(artifacts)) => {
+                let root = path.join(target::change_root(path, change)?);
+                let executor = crate::control_plane::process::command_executor();
+                Some(target::external_outputs(
+                    executor.as_ref(),
+                    path,
+                    resource_dir,
+                    node,
+                    &root,
+                    artifacts,
+                )?)
+            }
+            _ => None,
+        };
+        target::observe_targets_in_scope(path, change, outputs.as_deref())
+    };
+    let source_targets = workspace.map(observe_targets).transpose()?;
+    let observes_contexts = schema.is_none_or(|schema| schema.binding().supports_contexts());
     let source_contexts = workspace
+        .filter(|_| observes_contexts)
         .map(super::definition_revision::definition_projection_target::observe_context_files)
         .transpose()?;
     if change.definition_documents.is_some()
@@ -206,38 +225,46 @@ pub(super) fn validate_revision(
         &preparation.material_commit,
         source_ref,
         |_git, material, executor| {
-            let change_root = material.join("openspec/changes").join(name);
-            let local_context = if change_root.is_dir() {
-                crate::commands::context_governance::change_uses_local_context(
+            use super::definition_materials as materials;
+            let title = proposal.title.as_deref().unwrap_or(&change.title);
+            let validated = if let Some(schema) = schema {
+                materials::check_plan_root(material, name)?;
+                sdable_core::openspec::prepare_change_for_schema(
+                    executor,
                     material,
-                    &change_root,
-                )?
-            } else if pin.is_some() {
-                true
-            } else {
-                matches!(
-                    sdable_core::openspec::project_context_mode(material)
-                        .map_err(ErrorInput::source)?,
-                    sdable_core::openspec::ContextGovernanceMode::Local
+                    resource_dir,
+                    node,
+                    name,
+                    &input.description,
+                    title,
+                    schema.binding(),
                 )
+                .map_err(ErrorInput::source)?;
+                materials::validate_under_workflow(
+                    executor,
+                    material,
+                    resource_dir,
+                    node,
+                    name,
+                    title,
+                    &input,
+                    &materials::DirectSteps,
+                    None,
+                    schema,
+                )?
+            } else {
+                materials::validate_with_steps(
+                    executor,
+                    material,
+                    resource_dir,
+                    node,
+                    name,
+                    title,
+                    &input,
+                    &materials::DirectSteps,
+                    pin,
+                )?
             };
-            if !local_context && !input.documents.contexts.is_empty() {
-                return Err(rejection_at(
-                    "documents.contexts",
-                    "This Change's fixed workflow does not accept Context declarations; submit proposal, design, tasks and Spec deltas only",
-                ));
-            }
-            let validated = super::definition_materials::validate_with_steps(
-                executor,
-                material,
-                resource_dir,
-                node,
-                name,
-                proposal.title.as_deref().unwrap_or(&change.title),
-                &input,
-                &super::definition_materials::DirectSteps,
-                pin,
-            )?;
             if super::trial_archive::has_material_delta(&input.documents) {
                 let capabilities = super::trial_archive::spec_capabilities(&input.documents);
                 super::trial_archive::archive_and_read_back(
@@ -254,10 +281,7 @@ pub(super) fn validate_revision(
         },
     )?;
     if let (Some(workspace), Some(targets)) = (workspace, source_targets.as_ref()) {
-        if super::definition_revision::definition_projection_target::observe_targets(
-            workspace, change,
-        )? != *targets
-        {
+        if observe_targets(workspace)? != *targets {
             return Err(rejection(
                 "Definition target directory or files changed while validating; read the current plan and retry",
             ));

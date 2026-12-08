@@ -50,6 +50,7 @@ fn test_validate_revision(
         locale,
         proposal,
         None,
+        None,
     )
 }
 

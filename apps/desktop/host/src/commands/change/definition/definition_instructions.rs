@@ -79,6 +79,7 @@ pub(super) fn inspect(
     description: &str,
     title: &str,
     request: &str,
+    schema: Option<&sdable_core::openspec::OpenSpecSchema>,
 ) -> Result<serde_json::Value, ErrorInput> {
     let project_id = &session.project_id;
     let node = selected_node_command(state)?;
@@ -122,11 +123,10 @@ pub(super) fn inspect(
                 crate::commands::context_governance::creation_pin(
                     _git, source, &state.change, project_id, change_id,
                 )?.as_deref(),
+                schema,
             )?;
-            let specs = super::definition_materials::current_specs(
-                workspace,
-                &preparation.material_commit,
-            )?;
+            let specs = sdable_core::openspec::OpenSpecCatalog::locations(workspace)
+                .map_err(ErrorInput::source)?;
             value["materialCommit"] = serde_json::json!(preparation.material_commit);
             value["currentSpecKeys"] =
                 serde_json::json!(specs.iter().map(|item| &item.key).collect::<Vec<_>>());
@@ -196,6 +196,7 @@ pub(super) fn prepare_revision_instructions(
     let basis = DefinitionRevisionBasis::from_change(&change)
         .map_err(definition_validation::rejection_source)?;
     let source = registered_project_source(&state, &session.project_id)?;
+    let schema = super::context_governance::revision_schema(&state, &source, &change)?;
     let (preparation, existing) = reserve_preparation(
         &state,
         session,
@@ -219,6 +220,7 @@ pub(super) fn prepare_revision_instructions(
         description,
         &change.title,
         &invocation.invocation_id,
+        schema.as_ref(),
     )?;
     value["frozenDefinition"] = serde_json::json!(change.frozen_definition);
     value["definitionDocuments"] = serde_json::json!(change.definition_documents);
@@ -265,17 +267,40 @@ pub(super) fn prepare_revision_instructions(
     Ok(outcome)
 }
 
-pub(super) fn read_prepared_specs(
+pub(super) fn prepared_spec_directory(
     state: &RegistryState,
     session: &AgentSession,
     preparation: &DefinitionPreparation,
-) -> Result<Vec<sdable_core::session_context::ContextDocument>, ErrorInput> {
+) -> Result<
+    Vec<(
+        sdable_core::agent_context::MaterialSource,
+        sdable_core::agent_context::DeferredMaterialVersion,
+    )>,
+    ErrorInput,
+> {
     let source = registered_project_source(state, &session.project_id)?;
     state.git.execute_sync(|git| {
-        super::definition_materials::committed_specs::read(
+        super::definition_materials::committed_specs::directory(
             git,
             &source,
             &preparation.material_commit,
+        )
+    })
+}
+
+pub(super) fn read_prepared_spec(
+    state: &RegistryState,
+    session: &AgentSession,
+    preparation: &DefinitionPreparation,
+    key: &str,
+) -> Result<String, ErrorInput> {
+    let source = registered_project_source(state, &session.project_id)?;
+    state.git.execute_sync(|git| {
+        super::definition_materials::committed_specs::read_key(
+            git,
+            &source,
+            &preparation.material_commit,
+            key,
         )
     })
 }

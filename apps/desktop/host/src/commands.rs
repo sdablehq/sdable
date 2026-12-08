@@ -73,6 +73,8 @@ pub(super) mod setup_guide;
 mod accept_finalization;
 #[path = "commands/change/acceptance/acceptance_and_worktree.rs"]
 pub(super) mod acceptance_and_worktree;
+#[path = "commands/change/acceptance/acceptance_archive.rs"]
+mod acceptance_archive;
 #[path = "commands/change/acceptance/acceptance_closing/mod.rs"]
 mod acceptance_closing;
 #[path = "commands/change/acceptance/acceptance_commit_effect/mod.rs"]

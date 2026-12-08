@@ -3,7 +3,7 @@ use sdable_core::authority::{ChangeRecord, DefinitionContextDocument, Definition
 use sdable_core::command_execution::CommandExecutor;
 use sdable_core::error::{ErrorInput, OperationRejection};
 use sdable_core::git_material::WorkspaceCleanupBasis;
-use sdable_core::openspec::{ContextDiagnostic, OpenSpecCatalog};
+use sdable_core::openspec::{ContextDiagnostic, OpenSpecCatalog, OpenSpecRuntimeError};
 use std::path::{Path, PathBuf};
 
 pub(super) fn has_spec_delta(documents: &DefinitionDocuments) -> bool {
@@ -66,26 +66,27 @@ pub(super) fn archive_and_read_back(
     capabilities: &[String],
     contexts: &[DefinitionContextDocument],
 ) -> Result<(), ErrorInput> {
-    let (_, local) = crate::commands::context_governance::archive_change(
+    crate::commands::context_governance::archive_change(
         executor,
         workspace,
         resource_dir,
         node,
         change_name,
     )
-    .map_err(context_rejection)?;
+    .map_err(archive_rejection)?;
     read_back_specs(workspace, capabilities)?;
-    if local || !contexts.is_empty() {
-        sdable_core::openspec::inspect_local_context_map(workspace)
-            .map_err(|diagnostic| context_rejection(ErrorInput::source(diagnostic)))?;
-    }
     read_back_contexts(workspace, contexts)
 }
 
-fn context_rejection(error: ErrorInput) -> ErrorInput {
+fn archive_rejection(error: ErrorInput) -> ErrorInput {
     let Some(data) = error
         .find_source::<ContextDiagnostic>()
         .and_then(ContextDiagnostic::definition_rejection_data)
+        .or_else(|| {
+            error
+                .find_source::<OpenSpecRuntimeError>()
+                .and_then(OpenSpecRuntimeError::archive_spec_rejection_data)
+        })
     else {
         return error;
     };
@@ -158,14 +159,21 @@ pub(crate) fn trial_ready(context: &ReadyTrial<'_>) -> Result<(), ErrorInput> {
     let Some(documents) = context.change.definition_documents.as_ref() else {
         return Ok(());
     };
-    if !has_material_delta(documents) {
-        return Ok(());
-    }
     let name = context
         .change
         .open_spec_change_name
         .as_deref()
         .ok_or("Change has no OpenSpec identity for its trial archive")?;
+    if !has_material_delta(documents) {
+        return sdable_core::openspec::verify_active_change_material(
+            context.executor,
+            context.workspace,
+            context.resource_dir,
+            context.node,
+            name,
+        )
+        .map_err(ErrorInput::source);
+    }
     let capabilities = spec_capabilities(documents);
     let snapshot = context
         .git
@@ -206,7 +214,7 @@ pub(crate) fn trial_ready(context: &ReadyTrial<'_>) -> Result<(), ErrorInput> {
         }
     };
     let result = (|| -> Result<(), ErrorInput> {
-        let (_, local) = crate::commands::context_governance::archive_change(
+        let (_, workflow) = crate::commands::context_governance::archive_change(
             context.executor,
             &preparation.path,
             context.resource_dir,
@@ -214,10 +222,6 @@ pub(crate) fn trial_ready(context: &ReadyTrial<'_>) -> Result<(), ErrorInput> {
             name,
         )?;
         read_back_specs(&preparation.path, &capabilities)?;
-        if local || has_context_declaration(documents) {
-            sdable_core::openspec::inspect_local_context_map(&preparation.path)
-                .map_err(ErrorInput::source)?;
-        }
         read_back_contexts(&preparation.path, &documents.contexts)?;
         let archived_fingerprint = context
             .git
@@ -268,24 +272,14 @@ pub(crate) fn trial_ready(context: &ReadyTrial<'_>) -> Result<(), ErrorInput> {
         workspace.commit = merged;
         read_back_specs(&preparation.path, &capabilities)?;
         read_back_contexts(&preparation.path, &documents.contexts)?;
-        if local {
-            let governance = sdable_core::openspec::verify_archived_change_governance(
-                context.executor,
-                &preparation.path,
-                context.resource_dir,
-                context.node,
-                name,
-            )
-            .map_err(ErrorInput::source)?;
-            if !governance.uses_local_context() {
-                return Err("The merged material changed the governing Context model".into());
-            }
-        }
-        if local || has_context_declaration(documents) {
-            sdable_core::openspec::inspect_local_context_map(&preparation.path)
-                .map_err(ErrorInput::source)?;
-        }
-        Ok(())
+        crate::commands::context_governance::verify_merged_archive(
+            context.executor,
+            &preparation.path,
+            context.resource_dir,
+            context.node,
+            name,
+            &workflow,
+        )
     })();
     match (result, workspace.remove(context.git, context.source)) {
         (Ok(()), Ok(())) => Ok(()),

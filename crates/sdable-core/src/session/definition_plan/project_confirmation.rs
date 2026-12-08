@@ -221,6 +221,26 @@ impl DefinitionPlanRepository {
         self.with_read(|db| confirmation(db, command))
     }
 
+    pub fn project_plan_confirmation_for_change(
+        &self,
+        change: &ChangeId,
+    ) -> Result<Option<ProjectPlanConfirmation>, ProjectStorageError> {
+        self.with_read(|db| {
+            db.query_row(
+                &format!(
+                    "SELECT {COLUMNS},c.command_id,c.change_id,c.error_json,c.action_execution_id
+                     FROM definition_plan_project_confirmations c
+                     JOIN definition_plan_project_versions v USING(version_id)
+                     WHERE c.change_id=?1"
+                ),
+                [change.as_str()],
+                decode_confirmation,
+            )
+            .optional()
+            .map_err(fail)
+        })
+    }
+
     pub fn confirmations_for_project_plan(
         &self,
         plan: &str,

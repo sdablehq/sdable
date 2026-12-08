@@ -288,15 +288,21 @@ fn consume_projections(
     let creation_pin = state.git.execute_sync(|git| {
         super::context_governance::creation_pin(git, &source, &state.change, project, Some(change))
     })?;
-    if creation_pin.is_some()
-        || change_root
-            .join(sdable_core::openspec::CHANGE_GOVERNANCE_FILE)
-            .try_exists()
-            .map_err(ErrorInput::source)?
+    let node = selected_node_command(state)?;
+    let executor = crate::control_plane::process::command_executor();
+    let observed_binding = revisions.iter().any(|revision| {
+        revision
+            .proposal
+            .as_ref()
+            .and_then(|proposal| proposal.source_document_files.as_ref())
+            .is_some_and(|files| files.contains_key(sdable_core::openspec::CHANGE_GOVERNANCE_FILE))
+    });
+    let schema = if creation_pin.is_some()
+        || observed_binding
+        || super::context_governance::binding_present(&change_root)?
     {
-        let node = selected_node_command(state)?;
         let resolution = sdable_core::openspec::verify_change_governance(
-            crate::control_plane::process::command_executor().as_ref(),
+            executor.as_ref(),
             &workspace.path,
             &state.resource_dir,
             node.as_deref(),
@@ -307,14 +313,36 @@ fn consume_projections(
             sdable_core::openspec::verify_draft_pin(&resolution, &pin)
                 .map_err(ErrorInput::source)?;
         }
-    }
+        Some(resolution)
+    } else {
+        None
+    };
     for revision in &revisions {
         let proposal = revision
             .proposal
             .as_ref()
             .ok_or("Approved Definition proposal is missing")?;
+        let outputs = match schema.as_ref().map(|schema| schema.workflow().materials()) {
+            Some(sdable_core::openspec::PlanMaterialContract::External(artifacts)) => {
+                Some(definition_projection_target::external_outputs(
+                    executor.as_ref(),
+                    &workspace.path,
+                    &state.resource_dir,
+                    node.as_deref(),
+                    &change_root,
+                    artifacts,
+                )?)
+            }
+            _ => None,
+        };
         state.git.execute_sync(|git| {
-            definition_documents::project_fixed_documents(git, &workspace.path, &record, proposal)
+            definition_documents::project_scoped_documents(
+                git,
+                &workspace.path,
+                &record,
+                proposal,
+                outputs.as_deref(),
+            )
         })?;
         super::context_governance::change_uses_local_context(&workspace.path, &change_root)?;
         state.change.authority.write_owned(project, |repository| {

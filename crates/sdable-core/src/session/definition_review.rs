@@ -158,17 +158,11 @@ fn validate_documents_shape(documents: &DefinitionDocuments) -> Result<(), Strin
                     .into(),
             );
         }
-        let mut paths = std::collections::BTreeSet::new();
+        validate_document_file_paths(&documents.files).map_err(|(_, message)| message)?;
         for file in &documents.files {
             let path = file.path.trim();
-            if !valid_document_file_path(path) {
-                return Err(format!("invalid Definition file path: {path}"));
-            }
             if file.content.trim().is_empty() {
                 return Err(format!("Definition file content is required: {path}"));
-            }
-            if !paths.insert(path) {
-                return Err(format!("Definition file path is duplicated: {path}"));
             }
         }
         return Ok(());
@@ -203,6 +197,36 @@ pub fn valid_document_file_path(value: &str) -> bool {
         && value
             .split('/')
             .all(|segment| !segment.is_empty() && segment != "." && segment != "..")
+}
+
+pub fn validate_document_file_paths(
+    files: &[crate::authority::DefinitionFileDocument],
+) -> Result<(), (usize, String)> {
+    let mut paths = std::collections::BTreeSet::new();
+    for (index, file) in files.iter().enumerate() {
+        let path = file.path.trim();
+        if !valid_document_file_path(path) {
+            return Err((index, format!("invalid Definition file path: {path}")));
+        }
+        if !paths.insert(path) {
+            return Err((index, format!("Definition file path is duplicated: {path}")));
+        }
+    }
+    for (index, file) in files.iter().enumerate() {
+        let mut remaining = file.path.trim();
+        while let Some((parent, _)) = remaining.rsplit_once('/') {
+            if paths.contains(parent) {
+                return Err((
+                    index,
+                    format!(
+                        "Definition file path uses another submitted file as a directory: {parent}"
+                    ),
+                ));
+            }
+            remaining = parent;
+        }
+    }
+    Ok(())
 }
 
 pub fn validate_definition_review(review: &DefinitionReviewBundle) -> Result<(), String> {

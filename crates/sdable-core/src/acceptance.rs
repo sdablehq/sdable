@@ -1,5 +1,5 @@
-
 pub mod preparation_requests;
+
 use crate::{
     ProjectId,
     action::{ActionKey, ActionStore, ready_request::ReadyRequestStatus},
@@ -11,6 +11,31 @@ use crate::{
     openspec::OpenSpecRuntimeStatus,
 };
 use serde::{Deserialize, Serialize};
+
+const ISOLATED_ARCHIVE_RECEIPT: &str = "accept-isolated-archive:v1:";
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IsolatedArchiveReceipt {
+    pub command: String,
+    pub original: crate::git_material::WorkspaceCleanupBasis,
+}
+
+impl IsolatedArchiveReceipt {
+    pub fn description(&self) -> Result<String, serde_json::Error> {
+        Ok(format!(
+            "{ISOLATED_ARCHIVE_RECEIPT}{}",
+            serde_json::to_string(self)?
+        ))
+    }
+
+    pub fn from_description(description: &str) -> Result<Option<Self>, serde_json::Error> {
+        description
+            .strip_prefix(ISOLATED_ARCHIVE_RECEIPT)
+            .map(serde_json::from_str)
+            .transpose()
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

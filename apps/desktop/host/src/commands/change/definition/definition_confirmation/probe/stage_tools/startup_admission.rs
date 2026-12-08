@@ -130,30 +130,32 @@ fn stopped_change(state: &RegistryState, fixture: &Fixture, tag: &str) -> Change
     }
 }
 
+pub(super) fn select_peer(state: &RegistryState) {
+    let fingerprint = state
+        .agent_metadata
+        .lock()
+        .unwrap()
+        .entries
+        .get(ADAPTER)
+        .unwrap()
+        .runtime_fingerprint
+        .clone();
+    let mut current = state.agent_intents.lock().unwrap();
+    let mut next = current.clone();
+    next.default_selections = vec![agents::intents::IntentSelection {
+        agent: ADAPTER.into(),
+        model: "isolated-model".into(),
+        reasoning_effort: None,
+        service_tier: None,
+        managed_execution_permission: Some(agents::AgentPermissionMode::RequestApproval),
+        runtime_fingerprint: fingerprint,
+    }];
+    current.commit(next).unwrap();
+}
+
 pub(super) fn run(app: &tauri::AppHandle, fixture: &Fixture) {
     let state = app.state::<RegistryState>();
-    {
-        let fingerprint = state
-            .agent_metadata
-            .lock()
-            .unwrap()
-            .entries
-            .get(ADAPTER)
-            .unwrap()
-            .runtime_fingerprint
-            .clone();
-        let mut current = state.agent_intents.lock().unwrap();
-        let mut next = current.clone();
-        next.default_selections = vec![agents::intents::IntentSelection {
-            agent: ADAPTER.into(),
-            model: "isolated-model".into(),
-            reasoning_effort: None,
-            service_tier: None,
-            managed_execution_permission: Some(agents::AgentPermissionMode::RequestApproval),
-            runtime_fingerprint: fingerprint,
-        }];
-        current.commit(next).unwrap();
-    }
+    select_peer(&state);
     recovery_probe::draft_recovery(app, fixture);
     recovery_probe::resume_without_effects(app, fixture);
     recovery_probe::running_recovery(app, fixture);

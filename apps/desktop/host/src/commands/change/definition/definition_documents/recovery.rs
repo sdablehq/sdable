@@ -161,7 +161,14 @@ pub(crate) fn restore(
     if expected.is_empty() {
         return Ok(());
     }
-    target::admit_projection(git, workspace, change, false, expected.keys())?;
+    target::admit_scoped_projection(
+        git,
+        workspace,
+        change,
+        false,
+        target::external_documents(change),
+        expected.keys(),
+    )?;
     let root = target::change_root(workspace, change)?;
     let pin = sdable_core::openspec::CHANGE_GOVERNANCE_FILE;
     let pin_path = workspace.join(&root).join(pin);

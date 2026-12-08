@@ -7,7 +7,7 @@ mod request;
 mod threads;
 use connection::Connection;
 pub(super) use listener::ProviderMcpListener;
-#[cfg(test)]
+#[cfg(any(test, feature = "definition-command-test-support"))]
 pub(crate) use request::bridge_response;
 use threads::BridgeThreads;
 

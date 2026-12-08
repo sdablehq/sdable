@@ -40,6 +40,7 @@ impl LocalContextMap {
         spec_keys: BTreeSet<String>,
     ) -> Result<Self, ContextDiagnostic> {
         let mut contexts = BTreeMap::new();
+        let mut missing = Vec::new();
         for (id, bytes) in declarations {
             if id.contains('/') || !valid_spec_key(&id) {
                 return Err(diagnostic(
@@ -48,9 +49,10 @@ impl LocalContextMap {
                 ));
             }
             let path = Path::new("openspec/specs").join(&id).join("context.yaml");
-            let bytes = bytes.ok_or_else(|| {
-                path_diagnostic("contextMapInvalid", "missing Context declaration", &path)
-            })?;
+            let Some(bytes) = bytes else {
+                missing.push(path);
+                continue;
+            };
             let mut context: LocalContext = serde_yaml::from_slice(&bytes)
                 .map_err(|error| path_diagnostic("contextMapInvalid", error.to_string(), &path))?;
             if [&context.name, &context.owns, &context.boundary]
@@ -99,6 +101,13 @@ impl LocalContextMap {
                 }
             }
         }
+        if let Some(path) = missing.first() {
+            return Err(path_diagnostic(
+                "contextMapInvalid",
+                "missing Context declaration",
+                path,
+            ));
+        }
         for key in &spec_keys {
             let owner = key.split('/').next().unwrap_or_default();
             if !contexts.contains_key(owner) {
@@ -121,6 +130,14 @@ pub fn read_local_context_map(
     root: &Path,
     keys: BTreeSet<String>,
 ) -> Result<LocalContextMap, ContextDiagnostic> {
+    let declarations = read_context_declarations(root, &keys)?;
+    LocalContextMap::from_material(declarations, keys)
+}
+
+fn read_context_declarations(
+    root: &Path,
+    keys: &BTreeSet<String>,
+) -> Result<BTreeMap<String, Option<Vec<u8>>>, ContextDiagnostic> {
     let specs_path = root.join("openspec/specs");
     // Git omits empty directories when it materializes a fixed commit.
     if keys.is_empty()
@@ -128,9 +145,13 @@ pub fn read_local_context_map(
             .is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound)
     {
         contained_directory(root, &root.join("openspec"), "contextMapUnsafePath")?;
-        return LocalContextMap::from_material(BTreeMap::new(), keys);
+        return Ok(BTreeMap::new());
     }
     let specs = contained_directory(root, &specs_path, "contextMapUnsafePath")?;
+    let owners: BTreeSet<_> = keys
+        .iter()
+        .filter_map(|key| key.split('/').next())
+        .collect();
     let read_error =
         |error: std::io::Error| path_diagnostic("contextMapReadFailed", error.to_string(), &specs);
     let mut declarations = BTreeMap::new();
@@ -163,19 +184,46 @@ pub fn read_local_context_map(
                     })
                 })
                 .transpose()?;
-            declarations.insert(id.to_owned(), bytes);
+            if bytes.is_some() || owners.contains(id) {
+                declarations.insert(id.to_owned(), bytes);
+            }
         }
     }
-    LocalContextMap::from_material(declarations, keys)
+    Ok(declarations)
+}
+
+fn capability_ids(root: &Path) -> Result<BTreeSet<String>, crate::openspec::OpenSpecRuntimeError> {
+    use crate::openspec::{OpenSpecCatalog, OpenSpecRuntimeError};
+    OpenSpecCatalog::list_spec_ids(root).map_err(|error| {
+        OpenSpecRuntimeError::ReadFailed(error.to_string())
+            .with_cause(crate::error::ErrorInput::source(error))
+    })
 }
 
 pub fn inspect_local_context_map(
     root: &Path,
 ) -> Result<LocalContextMap, crate::openspec::OpenSpecRuntimeError> {
-    use crate::openspec::{OpenSpecCatalog, OpenSpecRuntimeError};
-    let keys = OpenSpecCatalog::list_spec_ids(root).map_err(|error| {
-        OpenSpecRuntimeError::ReadFailed(error.to_string())
-            .with_cause(crate::error::ErrorInput::source(error))
-    })?;
+    let keys = capability_ids(root)?;
+    use crate::openspec::OpenSpecRuntimeError;
     read_local_context_map(root, keys).map_err(OpenSpecRuntimeError::Context)
+}
+
+pub fn local_context_document_bytes(
+    root: &Path,
+) -> Result<BTreeMap<String, Vec<u8>>, crate::openspec::OpenSpecRuntimeError> {
+    // An observation of context documents treats a workspace without an OpenSpec
+    // root as having no context material; only a present tree is validated.
+    if fs::symlink_metadata(root.join("openspec"))
+        .is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound)
+    {
+        return Ok(BTreeMap::new());
+    }
+    let declarations = read_context_declarations(root, &capability_ids(root)?)
+        .map_err(crate::openspec::OpenSpecRuntimeError::Context)?;
+    Ok(declarations
+        .into_iter()
+        .filter_map(|(id, bytes)| {
+            bytes.map(|bytes| (format!("openspec/specs/{id}/context.yaml"), bytes))
+        })
+        .collect())
 }

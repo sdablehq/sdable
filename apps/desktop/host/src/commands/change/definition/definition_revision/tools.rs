@@ -1,4 +1,5 @@
 use super::*;
+use sdable_core::openspec::OpenSpecSchema;
 
 #[cfg(feature = "definition-command-test-support")]
 thread_local! {
@@ -56,11 +57,26 @@ fn revision_input(
 
 pub(crate) fn append_tool(
     app: &tauri::AppHandle,
+    state: &RegistryState,
     session: &sdable_core::session::AgentSession,
     turn: &sdable_core::session::TurnId,
-    workflow: DocumentsWorkflow,
     tools: &mut Vec<agents::DynamicTool>,
-) {
+) -> Result<(), ErrorInput> {
+    let id = session.change_id().ok_or("Session has no Change")?;
+    let record = current(state, &session.project_id, id)?;
+    let source = workspace_resolution::registered_project_source(state, &session.project_id)?;
+    let schema = super::super::context_governance::revision_schema(state, &source, &record)?;
+    let workflow = match &schema {
+        Some(schema) => DocumentsWorkflow::from_contract(schema.materials()),
+        None if record
+            .definition_documents
+            .as_ref()
+            .is_some_and(|docs| docs.uses_files()) =>
+        {
+            DocumentsWorkflow::External
+        }
+        None => DocumentsWorkflow::Official,
+    };
     let app = app.clone();
     let session = session.clone();
     let turn = turn.clone();
@@ -75,14 +91,22 @@ pub(crate) fn append_tool(
             "complete documents (proposal, design, specs and tasks; this Change's fixed workflow does not accept Context declarations)"
         }
     };
+    let mut published_schema = input_schema(workflow);
+    if let Some(schema) = schema.as_ref() {
+        published_schema["properties"]["documents"] =
+            super::super::command_support::definition_documents_schema_for_contract(
+                schema.materials(),
+            );
+    }
     tools.push(agents::DynamicTool {
         effects: agents::ToolEffects::new(false, Some(true), None, Some(false)),
         name: agents::SdableTool::ProposeDefinitionRevision.into(),
         description: format!("Propose a revision to this Draft, Running or Ready Change after calling sdable_get_openspec_definition_instructions. Supply at least one of title, description or {documents}; supplied title and description must be nonempty, and null is invalid. Omitted fields retain the current effective values. Read prepared Current Specs for documents; do not resend unchanged documents. The Change keeps its original workflow even when the Project default changed; validation uses that fixed identity, not the current Project selection. Title-only changes preserve Stage and delivery basis. Actual description or document changes keep Draft or Running, and return Ready to Running. Host binds the prepared basis; any material change after preparation requires preparing again. Submission registers a proposal, not Human confirmation; stop writing and await dedicated confirmation."),
-        input_schema: input_schema(workflow),
+        input_schema: published_schema,
         action_execution_id: None,
-        handler: agents::tool_handler(move |arguments| submit(&app, &session, &turn, arguments, workflow)),
+        handler: agents::tool_handler(move |arguments| submit(&app, &session, &turn, arguments, workflow, schema.as_ref())),
     });
+    Ok(())
 }
 
 fn submit(
@@ -91,6 +115,7 @@ fn submit(
     turn: &sdable_core::session::TurnId,
     mut arguments: serde_json::Value,
     workflow: DocumentsWorkflow,
+    schema: Option<&OpenSpecSchema>,
 ) -> Result<serde_json::Value, ErrorInput> {
     let state = app.state::<RegistryState>();
     let submission_fingerprint = format!(
@@ -168,8 +193,6 @@ fn submit(
         })
         .transpose()?
         .unwrap_or(false);
-    let input = revision_input(arguments, workflow)?;
-    let locale = input.locale.clone();
     super::super::command_support::require_bound_tool_turn(
         &state,
         session,
@@ -177,6 +200,15 @@ fn submit(
         "Definition revision",
     )?;
     let change = current(&state, &session.project_id, change_id)?;
+    let source = workspace_resolution::registered_project_source(&state, &session.project_id)?;
+    let observed = super::super::context_governance::revision_schema(&state, &source, &change)?;
+    if observed.as_ref() != schema {
+        return Err(definition_validation::rejection(
+            "The Change workflow changed after the tool was published; prepare again in a new Turn",
+        ));
+    }
+    let input = revision_input(arguments, workflow)?;
+    let locale = input.locale.clone();
     let preparation = {
         let sessions = state.sessions.read_session(&session.id)?;
         let preparation = sessions
@@ -206,7 +238,6 @@ fn submit(
     }
     let proposal = definition_validation::revision_proposal(&preparation, input)?;
     let mut proposal = if proposal.impact(&change).documents_changed {
-        let source = workspace_resolution::registered_project_source(&state, &session.project_id)?;
         let material_context = super::super::definition_materials::temporary::MaterialContext {
             on_started: None,
             project_id: &session.project_id,
@@ -215,13 +246,23 @@ fn submit(
             owner: change.id.as_str(),
             request_id: &invocation.invocation_id,
         };
+        let workspace = if change.workspace.state == sdable_core::authority::WorkspaceState::Active
+        {
+            Some(state.git.execute_sync(|git| {
+                workspace_resolution::verified_definition_projection_workspace(
+                    git, &source, &change,
+                )
+            })?)
+        } else {
+            None
+        };
         state.git.execute_sync(|git| {
             definition_validation::validate_revision(
                 git,
                 &state.resource_dir,
                 selected_node_command(&state)?.as_deref(),
                 &source,
-                None,
+                workspace.as_ref().map(|workspace| workspace.path.as_path()),
                 &change,
                 &material_context,
                 &locale,
@@ -234,6 +275,7 @@ fn submit(
                     Some(&change.id),
                 )?
                 .as_deref(),
+                schema,
             )
         })?
     } else {
@@ -263,7 +305,16 @@ fn submit(
     let version = state
         .change
         .authority
-        .write_owned(&session.project_id, |_repository| {
+        .write_owned(&session.project_id, |repository| {
+            let current = repository.change(&session.project_id, change_id)?;
+            basis
+                .check_current(&current)
+                .map_err(definition_validation::rejection_source)?;
+            if content.proposal.title.is_some() {
+                basis
+                    .check_title(&current)
+                    .map_err(definition_validation::rejection_source)?;
+            }
             plans
                 .publish_revision_submission(
                     sdable_core::session::RevisionPlanSubmission {
@@ -282,7 +333,7 @@ fn submit(
                     },
                     |_, _| {},
                 )
-                .map_err(|error| definition_validation::rejection_source(ErrorInput::source(error)))
+                .map_err(ErrorInput::source)
         })?;
     let display = || -> Result<(), ErrorInput> {
         let reference = agent_runtime::capabilities::DefinitionRevisionArgs {

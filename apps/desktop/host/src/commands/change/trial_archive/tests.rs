@@ -545,7 +545,7 @@ fn ready_trial_accepts_a_non_conflicting_target_advance() {
 
 #[test]
 #[ignore = "requires packaged OpenSpec runtime and explicit Node"]
-fn ready_trial_is_skipped_without_a_spec_delta() {
+fn ready_checks_fixed_governance_without_archiving_when_no_spec_delta() {
     let (resources, node) = runtime();
     let executor = executor();
     let git_session = crate::git::test_session();
@@ -555,7 +555,7 @@ fn ready_trial_is_skipped_without_a_spec_delta() {
     let change = ready_change(name, &[]);
     let fingerprint = git_session.material_fingerprint(root.path()).unwrap();
     let index = trial_index();
-    trial_ready(&ReadyTrial {
+    let trial = ReadyTrial {
         git: &git_session,
         executor: executor.as_ref(),
         source: root.path(),
@@ -567,8 +567,8 @@ fn ready_trial_is_skipped_without_a_spec_delta() {
         expected_fingerprint: &fingerprint,
         temporary_index: &index,
         id: "ready-trial-no-delta",
-    })
-    .expect("no Spec delta keeps the original path");
+    };
+    trial_ready(&trial).expect("no Spec delta needs no archive");
     assert!(
         !root
             .path()
@@ -576,6 +576,31 @@ fn ready_trial_is_skipped_without_a_spec_delta() {
             .exists()
     );
     assert!(!index.exists());
+    fs::write(
+        root.path().join("openspec/config.yaml"),
+        "schema: spec-driven\n",
+    )
+    .unwrap();
+    write_context_declaration(
+        root.path(),
+        "current",
+        "name: Current\nowns: current spec\nboundary: fixture\noutgoing:\n- to: missing\n  contract: dependency\n",
+    );
+    let error = trial_ready(&trial).unwrap_err();
+    let diagnostic = error.find_source::<ContextDiagnostic>().unwrap();
+    assert!(
+        diagnostic.message.contains("current -> missing"),
+        "{diagnostic:?}"
+    );
+    let peer = root.path().join("openspec/specs/missing/spec.md");
+    fs::create_dir_all(peer.parent().unwrap()).unwrap();
+    fs::write(&peer, "# Peer capability\n\n## Purpose\n\nRecord a valid peer capability.\n\n## Requirements\n\n### Requirement: Peer marker\n\nThe peer SHALL retain its marker.\n\n#### Scenario: Peer marker\n\n- **WHEN** the peer is read\n- **THEN** its marker is present\n").unwrap();
+    let error = trial_ready(&trial).unwrap_err();
+    let diagnostic = error.find_source::<ContextDiagnostic>().unwrap();
+    assert!(
+        diagnostic.message.contains("current -> missing"),
+        "{diagnostic:?}"
+    );
 }
 
 #[test]

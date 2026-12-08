@@ -5,6 +5,12 @@ use std::{
     path::{Component, Path, PathBuf},
 };
 
+pub(crate) const MANAGED_FILES: [&str; 2] = [
+    ".openspec.yaml",
+    sdable_core::openspec::CHANGE_GOVERNANCE_FILE,
+];
+pub(crate) const BUILTIN_FILES: [&str; 3] = ["proposal.md", "design.md", "tasks.md"];
+
 pub(crate) fn change_root(workspace: &Path, change: &ChangeRecord) -> Result<PathBuf, ErrorInput> {
     let relative = relative_change_root(change)?;
     let mut path = workspace.to_path_buf();
@@ -39,6 +45,7 @@ pub(crate) fn relative_change_root(change: &ChangeRecord) -> Result<PathBuf, Err
     Ok(Path::new("openspec/changes").join(name))
 }
 
+#[cfg(test)]
 pub(crate) fn admit_projection<'a>(
     git: &crate::git::GitSession,
     workspace: &Path,
@@ -46,16 +53,31 @@ pub(crate) fn admit_projection<'a>(
     legacy_creation: bool,
     document_paths: impl Iterator<Item = &'a String>,
 ) -> Result<(), ErrorInput> {
+    admit_scoped_projection(
+        git,
+        workspace,
+        change,
+        legacy_creation,
+        false,
+        document_paths,
+    )
+}
+
+pub(crate) fn admit_scoped_projection<'a>(
+    git: &crate::git::GitSession,
+    workspace: &Path,
+    change: &ChangeRecord,
+    legacy_creation: bool,
+    external: bool,
+    document_paths: impl Iterator<Item = &'a String>,
+) -> Result<(), ErrorInput> {
     git.ensure_workspace_writer_admission(workspace)
         .map_err(ErrorInput::source)?;
     let root = change_root(workspace, change)?;
-    let mut files = vec![
-        ".openspec.yaml",
-        "proposal.md",
-        "design.md",
-        "tasks.md",
-        sdable_core::openspec::CHANGE_GOVERNANCE_FILE,
-    ];
+    let mut files = MANAGED_FILES.to_vec();
+    if !external {
+        files.extend(BUILTIN_FILES);
+    }
     if legacy_creation && !workspace.join(&root).is_dir() {
         files.push("README.md");
     }
@@ -64,10 +86,10 @@ pub(crate) fn admit_projection<'a>(
         .map(|file| root.join(file))
         .collect::<Vec<_>>();
     targets.extend(document_paths.map(|relative| root.join(relative)));
-    let specs = root.join("specs");
+    let specs = (!external).then(|| root.join("specs"));
     let paths = targets
         .iter()
-        .chain(std::iter::once(&specs))
+        .chain(specs.iter())
         .map(|path| path.to_str().ok_or("Definition target path is not UTF-8"))
         .collect::<Result<Vec<_>, _>>()?;
     let conflicts = git
@@ -79,8 +101,9 @@ pub(crate) fn admit_projection<'a>(
             targets
                 .iter()
                 .any(|target| path == target || target.starts_with(path))
-                || specs.starts_with(path)
-                || path.strip_prefix(&root).is_ok_and(is_spec_path)
+                || specs.as_ref().is_some_and(|specs| {
+                    specs.starts_with(path) || path.strip_prefix(&root).is_ok_and(is_spec_path)
+                })
         })
         .collect::<Vec<_>>();
     if !conflicts.is_empty() {
@@ -157,6 +180,14 @@ pub(crate) fn observe_targets(
     workspace: &Path,
     change: &ChangeRecord,
 ) -> Result<ObservedTargets, ErrorInput> {
+    observe_targets_in_scope(workspace, change, None)
+}
+
+pub(crate) fn observe_targets_in_scope(
+    workspace: &Path,
+    change: &ChangeRecord,
+    external_files: Option<&[Vec<String>]>,
+) -> Result<ObservedTargets, ErrorInput> {
     let root = workspace.join(change_root(workspace, change)?);
     let directory_exists = match std::fs::symlink_metadata(&root) {
         Ok(metadata) if metadata.is_dir() => true,
@@ -170,16 +201,21 @@ pub(crate) fn observe_targets(
         Err(error) => return Err(error.into()),
     };
     let mut files = BTreeMap::new();
-    for file in [
-        ".openspec.yaml",
-        "proposal.md",
-        "design.md",
-        "tasks.md",
-        sdable_core::openspec::CHANGE_GOVERNANCE_FILE,
-    ] {
+    for file in MANAGED_FILES.into_iter().chain(
+        external_files
+            .is_none()
+            .then_some(BUILTIN_FILES)
+            .into_iter()
+            .flatten(),
+    ) {
         collect_file(&root.join(file), &root, &mut files)?;
     }
-    if external_documents(change) {
+    if let Some(external_files) = external_files {
+        files.extend(declared_files(
+            &root,
+            external_files.iter().flatten().map(String::as_str),
+        )?);
+    } else if external_documents(change) {
         files.extend(document_files(&root)?);
     } else {
         files.extend(spec_files(&root)?);
@@ -188,6 +224,52 @@ pub(crate) fn observe_targets(
         directory_exists,
         files,
     })
+}
+
+pub(crate) fn declared_files<'a>(
+    root: &Path,
+    paths: impl IntoIterator<Item = &'a str>,
+) -> Result<BTreeMap<String, String>, ErrorInput> {
+    let mut files = BTreeMap::new();
+    for relative in paths {
+        if !sdable_core::session::valid_document_file_path(relative) {
+            return Err("Invalid external Definition target".into());
+        }
+        if relative == "README.md" {
+            continue;
+        }
+        let path = root.join(relative);
+        let mut directory = root.to_path_buf();
+        for part in Path::new(relative)
+            .parent()
+            .into_iter()
+            .flat_map(Path::components)
+        {
+            directory.push(part);
+            if !directory_exists_at(&directory)? {
+                break;
+            }
+        }
+        collect_file(&path, root, &mut files)?;
+    }
+    Ok(files)
+}
+
+pub(crate) fn external_outputs(
+    executor: &dyn sdable_core::command_execution::CommandExecutor,
+    workspace: &Path,
+    resources: &Path,
+    node: Option<&Path>,
+    root: &Path,
+    artifacts: &[sdable_core::openspec::SchemaArtifact],
+) -> Result<Vec<Vec<String>>, ErrorInput> {
+    if !directory_exists_at(root)? {
+        return Ok(Vec::new());
+    }
+    sdable_core::openspec::resolve_artifact_outputs(
+        executor, workspace, resources, node, root, artifacts,
+    )
+    .map_err(ErrorInput::source)
 }
 
 pub(crate) fn source_document_files(
@@ -200,51 +282,13 @@ pub(crate) fn source_document_files(
 pub(crate) fn observe_context_files(
     workspace: &Path,
 ) -> Result<BTreeMap<String, String>, ErrorInput> {
-    let specs = workspace.join("openspec/specs");
-    let entries = match std::fs::read_dir(&specs) {
-        Ok(entries) => entries,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(BTreeMap::new()),
-        Err(error) => return Err(error.into()),
-    };
-    let mut files = BTreeMap::new();
-    for entry in entries {
-        let entry = entry.map_err(ErrorInput::from)?;
-        let name = entry.file_name();
-        let Some(id) = name.to_str() else {
-            continue;
-        };
-        if id.starts_with('.') {
-            continue;
-        }
-        let kind = entry.file_type().map_err(ErrorInput::from)?;
-        if kind.is_symlink() {
-            return Err(ErrorInput::message(format!(
-                "Context declaration directory must not be a symlink: {}",
-                entry.path().display()
-            )));
-        }
-        if !kind.is_dir() {
-            continue;
-        }
-        let path = entry.path().join("context.yaml");
-        match std::fs::symlink_metadata(&path) {
-            Ok(metadata) if metadata.is_file() && !metadata.file_type().is_symlink() => {
-                files.insert(
-                    format!("openspec/specs/{id}/context.yaml"),
-                    digest(std::fs::read(&path)?),
-                );
-            }
-            Ok(_) => {
-                return Err(ErrorInput::message(format!(
-                    "Context declaration must be a regular file: {}",
-                    path.display()
-                )));
-            }
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => return Err(error.into()),
-        }
-    }
-    Ok(files)
+    Ok(
+        sdable_core::openspec::local_context_document_bytes(workspace)
+            .map_err(ErrorInput::source)?
+            .into_iter()
+            .map(|(path, bytes)| (path, digest(bytes)))
+            .collect(),
+    )
 }
 
 pub(crate) fn is_spec_path(path: &Path) -> bool {

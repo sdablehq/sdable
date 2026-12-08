@@ -143,7 +143,7 @@ pub(crate) use supervisor::ConnectorOccupancy;
 
 pub(crate) use acp_host::ReworkPrompt;
 use acp_host::*;
-#[cfg(test)]
+#[cfg(any(test, feature = "definition-command-test-support"))]
 pub(crate) use acp_mcp_bridge::bridge_response;
 use acp_mcp_bridge::*;
 use acp_profiles::*;

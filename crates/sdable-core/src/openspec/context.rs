@@ -5,7 +5,7 @@ mod local;
 mod model;
 
 use files::{contained_directory, optional_project_file};
-pub use local::{LocalContextMap, inspect_local_context_map};
+pub use local::{LocalContextMap, inspect_local_context_map, local_context_document_bytes};
 pub use model::ContextDiagnostic;
 
 pub const CONTEXT_GOVERNANCE_MODEL_NAME: &str = "sdable-governance-model";

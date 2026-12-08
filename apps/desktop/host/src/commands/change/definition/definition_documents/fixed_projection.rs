@@ -7,11 +7,22 @@ use sdable_core::{
 };
 use std::{fs, io::Write, path::Path};
 
+#[cfg(test)]
 pub(crate) fn project_fixed_documents(
     git: &crate::git::GitSession,
     workspace: &Path,
     change: &ChangeRecord,
     proposal: &DefinitionRevisionProposal,
+) -> Result<(), ErrorInput> {
+    project_scoped_documents(git, workspace, change, proposal, None)
+}
+
+pub(crate) fn project_scoped_documents(
+    git: &crate::git::GitSession,
+    workspace: &Path,
+    change: &ChangeRecord,
+    proposal: &DefinitionRevisionProposal,
+    external_files: Option<&[Vec<String>]>,
 ) -> Result<(), ErrorInput> {
     project_with_steps(
         git,
@@ -19,6 +30,7 @@ pub(crate) fn project_fixed_documents(
         change,
         proposal,
         &definition_materials::DirectSteps,
+        external_files,
     )
 }
 
@@ -184,6 +196,7 @@ fn project_with_steps(
     change: &ChangeRecord,
     proposal: &DefinitionRevisionProposal,
     steps: &impl definition_materials::DefinitionSteps,
+    external_files: Option<&[Vec<String>]>,
 ) -> Result<(), ErrorInput> {
     let metadata = proposal
         .projection_metadata
@@ -194,12 +207,32 @@ fn project_with_steps(
         .as_ref()
         .ok_or("Approved projection documents are missing")?;
     let mut contents = target::document_contents(documents, metadata)?;
-    let observed = target::source_document_files(workspace, change)?;
+    let observed = target::observe_targets_in_scope(workspace, change, external_files)?.files;
     let root = workspace.join(target::change_root(workspace, change)?);
     let host_original;
     let preserved_metadata;
+    let scoped_original;
     let original = if let Some(original) = proposal.source_document_files.as_ref() {
-        original
+        if external_files.is_some() {
+            let previous = proposal
+                .review
+                .as_ref()
+                .and_then(|review| review.previous_documents.as_ref());
+            scoped_original = original
+                .iter()
+                .filter(|(path, _)| {
+                    observed.contains_key(*path)
+                        || contents.contains_key(*path)
+                        || previous.is_some_and(|documents| {
+                            documents.files.iter().any(|file| file.path.trim() == *path)
+                        })
+                })
+                .map(|(path, digest)| (path.clone(), digest.clone()))
+                .collect();
+            &scoped_original
+        } else {
+            original
+        }
     } else if let Some(review) = proposal.review.as_ref() {
         host_original = match review.previous_documents.as_ref() {
             Some(previous) => {
@@ -240,14 +273,15 @@ fn project_with_steps(
     if let Some(digest) = original.get(pin).or_else(|| observed.get(pin)) {
         expected.insert(pin.to_owned(), digest.clone());
     }
-    target::admit_projection(
+    let external = documents.uses_files();
+    target::admit_scoped_projection(
         git,
         workspace,
         change,
         false,
+        external,
         contents.keys().chain(original.keys()),
     )?;
-    let external = documents.uses_files();
     target::check_recovery_files(original, &expected, &observed, external)?;
     for (relative, digest) in original
         .iter()
@@ -272,7 +306,12 @@ fn project_with_steps(
         })?;
     }
     project_context_declarations(workspace, documents, proposal, steps)?;
-    if target::source_document_files(workspace, change)? != expected {
+    let actual = if external_files.is_some() {
+        target::declared_files(&root, expected.keys().map(String::as_str))?
+    } else {
+        target::source_document_files(workspace, change)?
+    };
+    if actual != expected {
         return Err("Published Definition projection differs from the approved documents".into());
     }
     Ok(())

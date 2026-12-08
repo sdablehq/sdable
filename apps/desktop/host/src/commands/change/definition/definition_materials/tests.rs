@@ -301,6 +301,7 @@ fn prepared_instructions_rejection_and_corrected_validation_share_exact_commit()
                 "Refine the target marker",
                 "Marker",
                 None,
+                None,
             )?;
             assert!(instructions["instructions"].is_object());
             current_specs(path, &commit)
@@ -556,6 +557,7 @@ fn proposal_format_feedback() {
         name,
         "Description",
         "Marker",
+        None,
         None,
     )
     .unwrap_err();
