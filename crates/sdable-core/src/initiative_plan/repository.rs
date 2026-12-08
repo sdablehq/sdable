@@ -103,17 +103,6 @@ impl InitiativePlanRepository {
             if let InitiativePlanTarget::Revise { initiative_id } = input.target {
                 review_scope::require_revision_target(db, initiative_id)?;
             }
-            if let Some(session) = input.source_session
-                && let Some(active) = active_draft_for_session(db, session)?
-            {
-                return Err(fail(reject(
-                    &format!(
-                        "This Session already holds active initiative draft {active}; abandon it before creating another"
-                    ),
-                    "initiative-draft-occupied",
-                    "sessionId",
-                )));
-            }
             let members = members::resolve_members(db, &self.project, input.members)?;
             let creation_sequence: i64 = db
                 .query_row(
@@ -370,13 +359,6 @@ impl InitiativePlanRepository {
             Ok(())
         })
     }
-
-    pub fn active_draft_for_session(
-        &self,
-        session: &str,
-    ) -> Result<Option<String>, ProjectStorageError> {
-        self.with_read(|db| active_draft_for_session(db, session))
-    }
 }
 
 fn replay(
@@ -433,20 +415,4 @@ fn replay(
         },
         version,
     )))
-}
-
-fn active_draft_for_session(
-    db: &Connection,
-    session: &str,
-) -> Result<Option<String>, ProjectStorageError> {
-    db.query_row(
-        "SELECT d.initiative_id FROM initiative_plan_session_links l
-         JOIN initiative_plan_drafts d USING(initiative_id)
-         WHERE l.session_id=?1 AND d.abandoned=0
-         ORDER BY d.creation_sequence DESC LIMIT 1",
-        [session],
-        |row| row.get(0),
-    )
-    .optional()
-    .map_err(fail)
 }

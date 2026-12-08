@@ -498,10 +498,10 @@ fn two_admitted_updates_append_adjacent_versions() {
 }
 
 #[test]
-fn abandon_leaves_the_active_list_and_releases_session_occupancy() {
+fn same_session_drafts_stay_independent_through_replay_abandon_and_confirmation() {
     let directory = tempfile::tempdir().unwrap();
     let database = directory.path().join("session.sqlite3");
-    let project = ProjectId::from("project:abandon-session".to_owned());
+    let project = ProjectId::from("project:multi-draft-session".to_owned());
     let mut sessions = SessionStore::default();
     let session = sessions
         .open_global_session(
@@ -512,13 +512,32 @@ fn abandon_leaves_the_active_list_and_releases_session_occupancy() {
         )
         .unwrap();
     SessionStore::create_project_database(&database, &project, &sessions).unwrap();
-    let repository = InitiativePlanRepository::open(&database, &project).unwrap();
-    let create = |request: &str| {
-        repository
+    let change = |command: &str, title: &str| {
+        AuthorityRepository::open_project(&database, &project)
+            .unwrap()
+            .create_change(
+                &project,
+                CommandId::from(command.to_owned()),
+                CreateChangeInput {
+                    title: title.to_owned(),
+                    description: format!("{title} intent"),
+                    destination_ref: Some("refs/heads/main".into()),
+                    ..Default::default()
+                },
+            )
+            .unwrap()
+            .id
+    };
+    let member_a = change("change-a", "Change A");
+    let member_b = change("change-b", "Change B");
+    let member_c = change("change-c", "Change C");
+    let create = |request: &str, title: &str| {
+        InitiativePlanRepository::open(&database, &project)
+            .unwrap()
             .create_draft(InitiativePlanCreate {
                 request_id: request,
-                title: "Goal",
-                description: "Goal",
+                title,
+                description: "Initiative goal",
                 target: &InitiativePlanTarget::Create,
                 destination_ref: "refs/heads/main",
                 base_commit: "commit:base",
@@ -527,26 +546,147 @@ fn abandon_leaves_the_active_list_and_releases_session_occupancy() {
             })
             .unwrap()
     };
-    let draft = create("create");
-    assert_eq!(
+    let draft_a = create("create-a", "Goal A");
+    let draft_b = create("create-b", "Goal B");
+    assert_ne!(draft_a.initiative_id, draft_b.initiative_id);
+
+    let repository = InitiativePlanRepository::open(&database, &project).unwrap();
+    let update = |request: &str, initiative: &str, members: &[InitiativeMemberRequest]| {
         repository
-            .active_draft_for_session(session.id.as_str())
+            .update_draft(InitiativePlanUpdate {
+                request_id: request,
+                initiative_id: initiative,
+                title: "Initiative goal",
+                description: "Initiative goal description",
+                members,
+            })
             .unwrap()
-            .as_deref(),
-        Some(draft.initiative_id.as_str())
+    };
+    let version_a = update(
+        "update-a",
+        &draft_a.initiative_id,
+        &[change_member(&member_a, &[])],
     );
-    assert_eq!(repository.list_drafts().unwrap().len(), 1);
-    repository.abandon_draft(&draft.initiative_id).unwrap();
-    assert!(repository.list_drafts().unwrap().is_empty());
+    let version_b = update(
+        "update-b",
+        &draft_b.initiative_id,
+        &[change_member(&member_b, &[])],
+    );
+
+    let reopened = InitiativePlanRepository::open(&database, &project).unwrap();
+    let read_a = reopened.read_draft(&draft_a.initiative_id, None).unwrap();
+    let read_b = reopened.read_draft(&draft_b.initiative_id, None).unwrap();
     assert_eq!(
-        repository
-            .active_draft_for_session(session.id.as_str())
-            .unwrap(),
-        None
+        read_a.current.as_ref().unwrap().version_id,
+        version_a.version_id
     );
-    repository.abandon_draft(&draft.initiative_id).unwrap();
-    let next = create("create-next");
-    assert_ne!(next.initiative_id, draft.initiative_id);
+    assert_eq!(
+        read_b.current.as_ref().unwrap().version_id,
+        version_b.version_id
+    );
+    assert_eq!(
+        read_a
+            .current
+            .as_ref()
+            .unwrap()
+            .members
+            .iter()
+            .map(key)
+            .collect::<Vec<_>>(),
+        vec![member_a.as_str()]
+    );
+    assert_eq!(
+        read_b
+            .current
+            .as_ref()
+            .unwrap()
+            .members
+            .iter()
+            .map(key)
+            .collect::<Vec<_>>(),
+        vec![member_b.as_str()]
+    );
+
+    let replayed_b = reopened
+        .create_draft(InitiativePlanCreate {
+            request_id: "create-b",
+            title: "Goal B",
+            description: "Initiative goal",
+            target: &InitiativePlanTarget::Create,
+            destination_ref: "refs/heads/main",
+            base_commit: "commit:base",
+            members: &[],
+            source_session: Some(session.id.as_str()),
+        })
+        .unwrap();
+    assert_eq!(replayed_b.initiative_id, draft_b.initiative_id);
+    assert_eq!(
+        replayed_b.current.as_ref().unwrap().version_id,
+        draft_b.current.as_ref().unwrap().version_id
+    );
+    assert_eq!(reopened.list_drafts().unwrap().len(), 2);
+
+    reopened.abandon_draft(&draft_a.initiative_id).unwrap();
+    reopened.abandon_draft(&draft_a.initiative_id).unwrap();
+    let active = reopened.list_drafts().unwrap();
+    assert_eq!(active.len(), 1);
+    assert_eq!(active[0].initiative_id, draft_b.initiative_id);
+    let session_versions = reopened
+        .session_draft_versions(session.id.as_str())
+        .unwrap();
+    assert_eq!(session_versions.len(), 1);
+    assert_eq!(session_versions[0].initiative_id, draft_b.initiative_id);
+
+    let expanded_b = reopened
+        .update_draft(InitiativePlanUpdate {
+            request_id: "update-b-more",
+            initiative_id: &draft_b.initiative_id,
+            title: "Initiative goal",
+            description: "Initiative goal description",
+            members: &[change_member(&member_b, &[]), change_member(&member_c, &[])],
+        })
+        .unwrap();
+    let seen = reopened
+        .read_draft(&draft_b.initiative_id, Some(&expanded_b.version_id))
+        .unwrap()
+        .current
+        .unwrap();
+    let (target, candidate) = reopened
+        .current_confirmation_candidate(&draft_b.initiative_id, &seen.version_id, &seen.fingerprint)
+        .unwrap();
+    assert_eq!(target, InitiativePlanTarget::Create);
+    assert_eq!(candidate.version_id, seen.version_id);
+    let resolved = [
+        InitiativeConfirmationMember {
+            member_key: member_b.as_str().to_owned(),
+            change_id: member_b.as_str().to_owned(),
+        },
+        InitiativeConfirmationMember {
+            member_key: member_c.as_str().to_owned(),
+            change_id: member_c.as_str().to_owned(),
+        },
+    ];
+    let confirmed = reopened
+        .confirm_initiative(InitiativeConfirmation {
+            command_id: "confirm-b",
+            initiative_plan_id: &draft_b.initiative_id,
+            version_id: &seen.version_id,
+            fingerprint: &seen.fingerprint,
+            resolved: &resolved,
+            skipped: &[],
+        })
+        .unwrap();
+    assert_eq!(confirmed.initiative_id, draft_b.initiative_id);
+    assert_eq!(confirmed.source.initiative_plan_id, draft_b.initiative_id);
+    assert_eq!(confirmed.source.version_id, seen.version_id);
+    let confirmed_members = confirmed
+        .members
+        .iter()
+        .map(|member| member.change_id.as_str())
+        .collect::<Vec<_>>();
+    assert!(confirmed_members.contains(&member_b.as_str()));
+    assert!(confirmed_members.contains(&member_c.as_str()));
+    assert!(!confirmed_members.contains(&member_a.as_str()));
 }
 
 #[test]
