@@ -17,7 +17,7 @@ mod definition_decisions;
 mod detail;
 mod evidence_review;
 mod hydrate;
-pub(super) use creation_governance::{creation_governance_object, record_creation_governance};
+pub(super) use creation_governance::record_creation_governance;
 mod implementation;
 mod interactions;
 mod lifecycle;

@@ -68,12 +68,13 @@ fn short_identity_atomic_creation_and_original_response_replay() {
         repo.create_change(&project(), command("one"), changed),
         Err(AuthorityError::CommandPayloadMismatch(_))
     ));
-    let dedup = repo
+    let other = repo
         .create_change(&project(), command("two"), input())
         .unwrap();
-    assert_eq!(dedup.id, created.id);
-    assert_eq!(dedup.title, "Edited");
-    assert_eq!(count(&repo.db, "changes"), 1);
+    assert_ne!(other.id, created.id);
+    assert_ne!(other.workspace.id, created.workspace.id);
+    assert_eq!(other.title, "SQL creation");
+    assert_eq!(count(&repo.db, "changes"), 2);
     assert_eq!(count(&repo.db, "authority_command_receipts"), 2);
     drop(repo);
     let mut reopened = AuthorityRepository::open(&path).unwrap();
@@ -86,7 +87,7 @@ fn short_identity_atomic_creation_and_original_response_replay() {
 }
 
 #[test]
-fn concurrent_connections_commit_one_creation_and_independent_receipts() {
+fn concurrent_distinct_create_commands_commit_independent_drafts_and_receipts() {
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("authority.sqlite3");
     drop(AuthorityRepository::create_project(&path, &project()).unwrap());
@@ -104,9 +105,16 @@ fn concurrent_connections_commit_one_creation_and_independent_receipts() {
         })
         .collect();
     let results: Vec<_> = threads.into_iter().map(|t| t.join().unwrap()).collect();
-    assert!(results.iter().all(|result| result == &results[0]));
+    assert_eq!(
+        results
+            .iter()
+            .map(|result| result.id.clone())
+            .collect::<std::collections::BTreeSet<_>>()
+            .len(),
+        8
+    );
     let repo = AuthorityRepository::open(&path).unwrap();
-    assert_eq!(count(&repo.db, "changes"), 1);
+    assert_eq!(count(&repo.db, "changes"), 8);
     assert_eq!(count(&repo.db, "authority_command_receipts"), 8);
 }
 
@@ -231,12 +239,18 @@ fn late_receipt_failure_rolls_back_parent_children_and_allows_retry() {
 }
 
 #[test]
-fn imported_creation_keys_preserve_live_long_ids() {
+fn imported_long_identity_replays_original_command_without_content_reuse() {
     let temp = tempfile::tempdir().unwrap();
     let mut legacy = AuthorityStore::default();
     let initial = input();
     let old = legacy
-        .create_change_input(&project(), command("old"), initial.clone(), None)
+        .create_change_input(
+            &project(),
+            command("old"),
+            initial.clone(),
+            ChangeId::from(format!("change:{}", "a".repeat(64))),
+            false,
+        )
         .unwrap();
     legacy.changes.get_mut(&old.id).unwrap().stage = Stage::Cancelled;
     let source = temp.path().join("authority.json");
@@ -256,8 +270,9 @@ fn imported_creation_keys_preserve_live_long_ids() {
     let same = repo
         .create_change(&project(), command("new-command"), initial)
         .unwrap();
-    assert_eq!(same.id, old.id);
-    assert_eq!(same.workspace, old.workspace);
+    assert_ne!(same.id, old.id);
+    assert_ne!(same.workspace, old.workspace);
+    assert_eq!(count(&repo.db, "changes"), 2);
     assert_eq!(std::fs::read(&source).unwrap(), original_bytes);
 }
 
@@ -325,7 +340,13 @@ fn completed_local_rework_does_not_leave_context_admission_fenced() {
     let temp = tempfile::tempdir().unwrap();
     let mut store = AuthorityStore::default();
     let change = store
-        .create_change_input(&project(), command("context"), input(), None)
+        .create_change_input(
+            &project(),
+            command("context"),
+            input(),
+            ChangeId::from("change:context".to_string()),
+            false,
+        )
         .unwrap();
     store.changes.get_mut(&change.id).unwrap().stage = Stage::Ready;
     store
@@ -394,7 +415,13 @@ fn sql_creation_preserves_validation_and_rejects_foreign_import() {
     for (n, request) in requests.into_iter().enumerate() {
         let command = command(&format!("invalid-{n}"));
         let expected = AuthorityStore::default()
-            .create_change_input(&project(), command.clone(), request.clone(), None)
+            .create_change_input(
+                &project(),
+                command.clone(),
+                request.clone(),
+                ChangeId::from("change:invalid".to_string()),
+                false,
+            )
             .unwrap_err();
         let actual = repo
             .create_change(&project(), command, request)

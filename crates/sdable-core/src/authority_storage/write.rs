@@ -192,17 +192,8 @@ pub(super) fn record_to(
             let edit_revision = change.definition_edit_revision;
             let review_revision = change.review_revision;
             let value = serde_json::to_value(change).map_err(error)?;
-            let creation_key = key
-                .split_once(':')
-                .filter(|(prefix, suffix)| {
-                    matches!(*prefix, "change" | "change-successor")
-                        && suffix.len() == 64
-                        && suffix.bytes().all(|b| b.is_ascii_hexdigit())
-                })
-                .map(|_| SqlValue::Text(key.to_string()))
-                .unwrap_or(SqlValue::Null);
             if receipt_table == "authority_command_receipts" {
-                insert_project_change(db, &value, creation_key)?;
+                insert_project_change(db, &value)?;
                 db.execute(
                     "UPDATE changes SET definition_edit_revision=?2,review_revision=?3 WHERE id=?1",
                     params![
@@ -213,7 +204,7 @@ pub(super) fn record_to(
                 )
                 .map_err(error)?;
             } else {
-                insert_change(db, &value, creation_key)?;
+                insert_change(db, &value)?;
             }
             value
         }
@@ -428,37 +419,22 @@ pub(super) fn record_to(
 }
 
 #[cfg(any(test, feature = "test-support"))]
-pub(crate) fn insert_change(
-    db: &Connection,
-    value: &Value,
-    creation_key: SqlValue,
-) -> Result<(), AuthorityError> {
+pub(crate) fn insert_change(db: &Connection, value: &Value) -> Result<(), AuthorityError> {
     let mut fields = CHANGE_FIELDS.to_vec();
     fields.push(("project_id", "projectId"));
-    insert_change_with_fields(db, value, creation_key, &fields)
+    insert_change_with_fields(db, value, &fields)
 }
 
-pub(crate) fn insert_project_change(
-    db: &Connection,
-    value: &Value,
-    creation_key: SqlValue,
-) -> Result<(), AuthorityError> {
-    insert_change_with_fields(db, value, creation_key, CHANGE_FIELDS)
+pub(crate) fn insert_project_change(db: &Connection, value: &Value) -> Result<(), AuthorityError> {
+    insert_change_with_fields(db, value, CHANGE_FIELDS)
 }
 
 fn insert_change_with_fields(
     db: &Connection,
     value: &Value,
-    creation_key: SqlValue,
     fields: &[(&str, &str)],
 ) -> Result<(), AuthorityError> {
-    insert(
-        db,
-        "changes",
-        fields,
-        value,
-        &[("creation_key", creation_key)],
-    )?;
+    insert(db, "changes", fields, value, &[])?;
     insert(
         db,
         "change_definitions",

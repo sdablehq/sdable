@@ -1,0 +1,3 @@
+schema: sdable-schema-v1
+created: 2026-12-08
+goal: 移除 Draft 创建时的内容去重

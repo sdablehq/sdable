@@ -45,9 +45,10 @@ fn each_real_source_preserves_business_data_and_reopens_without_reapplying() {
         migrate(&mut intermediate, &project, &ORCHESTRATION_STEP).unwrap();
         migrate(&mut intermediate, &project, &PLAN_REQUEST_SCOPE_STEP).unwrap();
         migrate(&mut intermediate, &project, &PLAN_RAW_REQUEST_STEP).unwrap();
+        migrate(&mut intermediate, &project, &CREATION_KEY_STEP).unwrap();
         drop(intermediate);
         let reopened = ProjectDatabase::open(&path, &project).unwrap();
-        assert_eq!(version(&reopened).unwrap(), PLAN_RAW_REQUEST_STEP.to);
+        assert_eq!(version(&reopened).unwrap(), CREATION_KEY_STEP.to);
         assert_eq!(
             reopened
                 .query_row(
@@ -205,9 +206,10 @@ fn v3_upgrade_keeps_delegation_and_revision_and_does_not_reapply_after_reopen() 
     assert_eq!(orchestration_record(&at_v4), expected);
     migrate(&mut at_v4, &project, &PLAN_REQUEST_SCOPE_STEP).unwrap();
     migrate(&mut at_v4, &project, &PLAN_RAW_REQUEST_STEP).unwrap();
+    migrate(&mut at_v4, &project, &CREATION_KEY_STEP).unwrap();
     drop(at_v4);
     let mut reopened = ProjectDatabase::open(&path, &project).unwrap();
-    assert_eq!(version(&reopened).unwrap(), PLAN_RAW_REQUEST_STEP.to);
+    assert_eq!(version(&reopened).unwrap(), CREATION_KEY_STEP.to);
     assert_eq!(orchestration_record(&reopened), expected);
     let restored = crate::authority_storage::AuthorityRepository::open_project(&path, &project)
         .unwrap()
@@ -218,7 +220,7 @@ fn v3_upgrade_keeps_delegation_and_revision_and_does_not_reapply_after_reopen() 
     assert_eq!(restored.valid_authorization().unwrap().id, "human-play");
     assert_eq!(restored.revision, 11);
 
-    migrate(&mut reopened, &project, &PLAN_RAW_REQUEST_STEP).unwrap();
+    migrate(&mut reopened, &project, &CREATION_KEY_STEP).unwrap();
     assert_eq!(orchestration_record(&reopened), expected);
 }
 
@@ -398,6 +400,7 @@ fn v5_upgrade_preserves_legacy_receipts_and_rolls_back_the_column_on_failure() {
     )
     .unwrap();
     migrate(&mut db, &project, &PLAN_RAW_REQUEST_STEP).unwrap();
+    migrate(&mut db, &project, &CREATION_KEY_STEP).unwrap();
     drop(db);
     let mut db = ProjectDatabase::open(&path, &project).unwrap();
     let read_receipts = |db: &Connection| {
@@ -431,8 +434,8 @@ fn v5_upgrade_preserves_legacy_receipts_and_rolls_back_the_column_on_failure() {
             ),
         ]
     );
-    assert_eq!(version(&db).unwrap(), PLAN_RAW_REQUEST_STEP.to);
-    migrate(&mut db, &project, &PLAN_RAW_REQUEST_STEP).unwrap();
+    assert_eq!(version(&db).unwrap(), CREATION_KEY_STEP.to);
+    migrate(&mut db, &project, &CREATION_KEY_STEP).unwrap();
     assert_eq!(read_receipts(&db), original);
     let repo = DefinitionPlanRepository::open(&path, &project).unwrap();
     let previous = repo
@@ -458,4 +461,252 @@ fn v5_upgrade_preserves_legacy_receipts_and_rolls_back_the_column_on_failure() {
             .as_deref(),
         Some("base")
     );
+}
+
+fn source_v6(directory: &Path) -> (std::path::PathBuf, ProjectId, Connection) {
+    let (path, project, mut db) = historical(directory, &[]);
+    for step in [
+        INITIATIVE_STEP,
+        INITIATIVE_VIEW_SOURCE_STEP,
+        ORCHESTRATION_STEP,
+        PLAN_REQUEST_SCOPE_STEP,
+        PLAN_RAW_REQUEST_STEP,
+    ] {
+        migrate(&mut db, &project, &step).unwrap();
+    }
+    (path, project, db)
+}
+
+fn insert_legacy_change(db: &Connection, id: &str, workspace: &str, creation_key: Option<&str>) {
+    db.execute(
+        "INSERT INTO changes(id,creation_key,title,description,stage,execution_state,revision,
+            stage_entry_times_json,spec_keys_json,principle_keys_json,workspace_id,workspace_state,
+            workspace_revision)
+         VALUES (?1,?2,'Legacy','Preserved','Draft','idle',3,'{\"Draft\":1}','[]','[]',?3,'planned',4)",
+        (id, creation_key, workspace),
+    )
+    .unwrap();
+}
+
+fn change_rows(db: &Connection) -> Vec<(String, String, String, String, String, String, i64)> {
+    db.prepare(
+        "SELECT id,title,description,stage,execution_state,workspace_id,workspace_revision
+         FROM changes ORDER BY id",
+    )
+    .unwrap()
+    .query_map([], |row| {
+        Ok((
+            row.get(0)?,
+            row.get(1)?,
+            row.get(2)?,
+            row.get(3)?,
+            row.get(4)?,
+            row.get(5)?,
+            row.get(6)?,
+        ))
+    })
+    .unwrap()
+    .collect::<rusqlite::Result<Vec<_>>>()
+    .unwrap()
+}
+
+#[test]
+fn creation_key_upgrade_preserves_receipts_objects_workspaces_and_relations() {
+    let dir = tempfile::tempdir().unwrap();
+    let (path, project, mut db) = source_v6(dir.path());
+    insert_legacy_change(
+        &db,
+        "change:111111111111",
+        "workspace-111111111111",
+        Some("legacy-key-1"),
+    );
+    insert_legacy_change(&db, "change:222222222222", "workspace-222222222222", None);
+    db.execute(
+        "INSERT INTO change_definitions VALUES ('change:111111111111','fingerprint',NULL,'[]')",
+        [],
+    )
+    .unwrap();
+    db.execute(
+        "INSERT INTO change_definitions VALUES ('change:222222222222',NULL,NULL,'[]')",
+        [],
+    )
+    .unwrap();
+    db.execute(
+        "INSERT INTO change_requirements VALUES
+          ('req:1','change:111111111111',0,'openSpec','change-lifecycle/commands',
+           'added','Preserved','[]','fingerprint:1')",
+        [],
+    )
+    .unwrap();
+    db.execute(
+        "INSERT INTO change_context_links VALUES ('change:222222222222','change:111111111111',0)",
+        [],
+    )
+    .unwrap();
+    db.execute(
+        "INSERT INTO authority_command_receipts VALUES
+          ('authority','legacy-command','payload-basis','Change','{\"Change\":{\"id\":\"change:111111111111\"}}')",
+        [],
+    )
+    .unwrap();
+    db.execute(
+        "INSERT INTO attempts VALUES ('attempt:1','change:111111111111','main','Bound')",
+        [],
+    )
+    .unwrap();
+    db.execute(
+        "UPDATE changes SET current_attempt_id='attempt:1' WHERE id='change:111111111111'",
+        [],
+    )
+    .unwrap();
+    let before = change_rows(&db);
+    let before_layout = layout(&db).unwrap();
+    assert!(
+        db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM pragma_table_info('changes') WHERE name='creation_key')",
+            [],
+            |row| row.get::<_, bool>(0),
+        )
+        .unwrap()
+    );
+
+    migrate(&mut db, &project, &CREATION_KEY_STEP).unwrap();
+    assert_eq!(version(&db).unwrap(), CREATION_KEY_STEP.to);
+    assert!(
+        !db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM pragma_table_info('changes') WHERE name='creation_key')",
+            [],
+            |row| row.get::<_, bool>(0),
+        )
+        .unwrap()
+    );
+    assert_eq!(change_rows(&db), before);
+    assert_eq!(
+        db.query_row(
+            "SELECT current_attempt_id FROM changes WHERE id='change:111111111111'",
+            [],
+            |row| row.get::<_, Option<String>>(0),
+        )
+        .unwrap()
+        .as_deref(),
+        Some("attempt:1")
+    );
+    assert_eq!(
+        db.query_row(
+            "SELECT change_id FROM attempts WHERE id='attempt:1'",
+            [],
+            |row| row.get::<_, String>(0),
+        )
+        .unwrap(),
+        "change:111111111111"
+    );
+    assert_ne!(layout(&db).unwrap(), before_layout);
+    migrate(&mut db, &project, &CREATION_KEY_STEP).unwrap();
+    assert_eq!(change_rows(&db), before);
+    drop(db);
+
+    let repo =
+        crate::authority_storage::AuthorityRepository::open_project(&path, &project).unwrap();
+    for (id, workspace) in [
+        ("change:111111111111", "workspace-111111111111"),
+        ("change:222222222222", "workspace-222222222222"),
+    ] {
+        let change = repo
+            .change(&project, &crate::authority::ChangeId::from(id.to_string()))
+            .unwrap();
+        assert_eq!(change.title, "Legacy");
+        assert_eq!(change.description, "Preserved");
+        assert_eq!(change.workspace.id.as_ref().unwrap().as_str(), workspace);
+    }
+    let reloaded = repo
+        .change(
+            &project,
+            &crate::authority::ChangeId::from("change:111111111111".to_string()),
+        )
+        .unwrap();
+    assert_eq!(
+        reloaded.attempt_id.as_ref().map(|attempt| attempt.as_str()),
+        Some("attempt:1")
+    );
+    assert_eq!(reloaded.requirements.len(), 1);
+    assert_eq!(reloaded.requirements[0].content, "Preserved");
+    assert_eq!(
+        reloaded.context_change_ids,
+        Vec::<crate::authority::ChangeId>::new()
+    );
+    let context = repo
+        .change(
+            &project,
+            &crate::authority::ChangeId::from("change:222222222222".to_string()),
+        )
+        .unwrap();
+    assert_eq!(
+        context.context_change_ids,
+        vec![crate::authority::ChangeId::from(
+            "change:111111111111".to_string()
+        )]
+    );
+    let receipt: String = repo
+        .db
+        .query_row(
+            "SELECT outcome_json FROM authority_command_receipts WHERE command_id='legacy-command'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert!(receipt.contains("change:111111111111"));
+}
+
+#[test]
+fn creation_key_upgrade_rolls_back_on_invalid_source_and_retries() {
+    let dir = tempfile::tempdir().unwrap();
+    let (path, project, mut db) = source_v6(dir.path());
+    insert_legacy_change(
+        &db,
+        "change:111111111111",
+        "workspace-111111111111",
+        Some("legacy-key"),
+    );
+    db.execute_batch("PRAGMA ignore_check_constraints=ON;")
+        .unwrap();
+    insert_legacy_change(&db, "change:222222222222", "workspace-222222222222", None);
+    db.execute(
+        "UPDATE changes SET stage='Invalid' WHERE id='change:222222222222'",
+        [],
+    )
+    .unwrap();
+    db.execute_batch("PRAGMA ignore_check_constraints=OFF;")
+        .unwrap();
+    let before_layout = layout(&db).unwrap();
+    let before_rows = change_rows(&db);
+
+    assert!(migrate(&mut db, &project, &CREATION_KEY_STEP).is_err());
+    assert_eq!(version(&db).unwrap(), CREATION_KEY_STEP.from);
+    assert_eq!(layout(&db).unwrap(), before_layout);
+    assert_eq!(change_rows(&db), before_rows);
+    assert!(
+        db.pragma_query_value(None, "foreign_keys", |row| row.get::<_, bool>(0))
+            .unwrap()
+    );
+    db.execute("DELETE FROM changes WHERE id='change:222222222222'", [])
+        .unwrap();
+
+    migrate(&mut db, &project, &CREATION_KEY_STEP).unwrap();
+    assert_eq!(version(&db).unwrap(), CREATION_KEY_STEP.to);
+    assert_eq!(change_rows(&db).len(), 1);
+    drop(db);
+    ProjectDatabase::open(&path, &project).unwrap();
+}
+
+#[test]
+fn creation_key_upgrade_rejects_altered_v6_layout_without_writing() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_path, project, mut db) = source_v6(dir.path());
+    db.execute_batch("ALTER TABLE changes ADD COLUMN unrelated TEXT")
+        .unwrap();
+    let before = layout(&db).unwrap();
+    assert!(inspect(&db, &project, CREATION_KEY_STEP.from).is_err());
+    assert!(migrate(&mut db, &project, &CREATION_KEY_STEP).is_err());
+    assert_eq!(version(&db).unwrap(), CREATION_KEY_STEP.from);
+    assert_eq!(layout(&db).unwrap(), before);
 }

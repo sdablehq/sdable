@@ -1,6 +1,6 @@
 use super::*;
 use crate::authority_storage::{AuthorityRepository, error, read, write};
-use rusqlite::{Connection, OptionalExtension, types::Value as SqlValue};
+use rusqlite::{Connection, OptionalExtension};
 
 impl AuthorityRepository {
     pub fn creation_command_receipt(
@@ -145,7 +145,6 @@ impl AuthorityRepository {
             ..Default::default()
         };
         input.validate()?;
-        let key = stable_id("cancelled-plan-draft", command.as_str());
         let id = allocate_change_id(&tx, &mut random_suffix)?;
         let mut draft = scope.new_draft(project, id, input, true)?;
         draft.observation = Some(observation);
@@ -167,7 +166,7 @@ impl AuthorityRepository {
             &payload,
             CommandOutcome::Change(draft.clone()),
         );
-        persist_created(&tx, &scope, &command, &key, &draft, false)?;
+        persist_created(&tx, &scope, &command, &draft)?;
         crate::change_history::append(
             &tx,
             project,
@@ -285,18 +284,9 @@ fn create_change_in(
     if let Some(replay) = replay(db, &command, &payload)? {
         return Ok(replay);
     }
-    let key = stable_id("change", &payload);
-    let (id, exists) = allocate_or_reuse(db, &mut scope, &key, &mut suffix)?;
-    if exists
-        && let Some(original) = repository::creation_governance_object(db, project, &id)?
-        && Some(original.as_str()) != pin
-    {
-        return Err(error(
-            "Existing Draft governance identity differs from the requested workflow",
-        ));
-    }
-    let result = scope.create_change_input(project, command.clone(), input, Some(id))?;
-    persist_created(db, &scope, &command, &key, &result, exists)?;
+    let id = allocate_change_id(db, &mut suffix)?;
+    let result = scope.create_change_input(project, command.clone(), input, id, true)?;
+    persist_created(db, &scope, &command, &result)?;
     let result = if let Some((ref_name, commit)) = observation {
         let current = scope
             .changes
@@ -321,15 +311,13 @@ fn create_change_in(
         result
     };
     db.execute("UPDATE authority_command_receipts SET outcome_json=?1 WHERE domain='authority' AND command_id=?2", (serde_json::to_string(&CommandOutcome::Change(result.clone())).map_err(error)?, command.as_str())).map_err(error)?;
-    if !exists {
-        crate::change_history::append(
-            db,
-            project,
-            &result.id,
-            &[crate::change_history::created_fact(&result, command)],
-        )?;
-        repository::record_creation_governance(db, &result, pin)?;
-    }
+    crate::change_history::append(
+        db,
+        project,
+        &result.id,
+        &[crate::change_history::created_fact(&result, command)],
+    )?;
+    repository::record_creation_governance(db, &result, pin)?;
     Ok(result)
 }
 
@@ -350,26 +338,6 @@ fn cancelled_plan_payload(
 fn random_suffix(db: &Connection) -> Result<String, AuthorityError> {
     db.query_row("SELECT lower(hex(randomblob(6)))", [], |r| r.get(0))
         .map_err(error)
-}
-
-fn allocate_or_reuse(
-    db: &Connection,
-    scope: &mut AuthorityStore,
-    key: &str,
-    suffix: &mut impl FnMut(&Connection) -> Result<String, AuthorityError>,
-) -> Result<(ChangeId, bool), AuthorityError> {
-    let existing: Option<String> = db
-        .query_row("SELECT id FROM changes WHERE creation_key=?1", [key], |r| {
-            r.get(0)
-        })
-        .optional()
-        .map_err(error)?;
-    if let Some(id) = existing {
-        let id = ChangeId::from(id);
-        load_reference(db, scope, &id)?;
-        return Ok((id, true));
-    }
-    Ok((allocate_change_id(db, suffix)?, false))
 }
 
 fn allocate_change_id(
@@ -457,17 +425,9 @@ fn persist_created(
     db: &Connection,
     scope: &AuthorityStore,
     command: &CommandId,
-    key: &str,
     result: &ChangeRecord,
-    exists: bool,
 ) -> Result<(), AuthorityError> {
-    if !exists {
-        write::insert_project_change(
-            db,
-            &serde_json::to_value(result).map_err(error)?,
-            SqlValue::Text(key.into()),
-        )?;
-    }
+    write::insert_project_change(db, &serde_json::to_value(result).map_err(error)?)?;
     db.execute(
         "INSERT INTO authority_command_receipts VALUES ('authority',?1,?2,'Change',?3)",
         (

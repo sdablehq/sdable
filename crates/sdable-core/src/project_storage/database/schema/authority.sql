@@ -9,7 +9,6 @@ CREATE TABLE authority_storage_meta (
 
 CREATE TABLE changes (
     id TEXT PRIMARY KEY NOT NULL,
-    creation_key TEXT UNIQUE,
     title TEXT NOT NULL,
     description TEXT NOT NULL,
     stage TEXT NOT NULL CHECK(stage IN ('Draft','Running','Ready','Done','Cancelled')),

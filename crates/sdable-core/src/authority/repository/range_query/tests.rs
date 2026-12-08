@@ -33,7 +33,6 @@ fn fixture(size: usize) -> (tempfile::TempDir, AuthorityRepository) {
         .map(|column| match column.as_str() {
             "id" => "printf('change:%08d',x)".into(),
             "workspace_id" => "printf('workspace-%08d',x)".into(),
-            "creation_key" => "NULL".into(),
             "stage_entered_at_ms" => "CASE WHEN x%11=0 THEN NULL ELSE 1000+x/3 END".into(),
             "stage" => "'Done'".into(),
             _ => format!("c.{column}"),

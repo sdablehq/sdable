@@ -13,6 +13,8 @@ pub struct ProjectLayoutStep {
     inspect_source: fn(&Connection, &ProjectId) -> Result<()>,
     #[serde(skip)]
     convert: fn(&Connection, &ProjectId) -> Result<()>,
+    #[serde(skip)]
+    rebuilds_tables: bool,
 }
 
 pub const INITIATIVE_STEP: ProjectLayoutStep = ProjectLayoutStep {
@@ -21,6 +23,7 @@ pub const INITIATIVE_STEP: ProjectLayoutStep = ProjectLayoutStep {
     to: 2,
     inspect_source: |db, project| identify(db, project, 1).map(|_| ()),
     convert: add_initiatives,
+    rebuilds_tables: false,
 };
 
 pub const INITIATIVE_VIEW_SOURCE_STEP: ProjectLayoutStep = ProjectLayoutStep {
@@ -29,6 +32,7 @@ pub const INITIATIVE_VIEW_SOURCE_STEP: ProjectLayoutStep = ProjectLayoutStep {
     to: 3,
     inspect_source: inspect_confirmation_layout,
     convert: add_view_sources,
+    rebuilds_tables: false,
 };
 
 pub const ORCHESTRATION_STEP: ProjectLayoutStep = ProjectLayoutStep {
@@ -37,6 +41,7 @@ pub const ORCHESTRATION_STEP: ProjectLayoutStep = ProjectLayoutStep {
     to: 4,
     inspect_source: orchestration::inspect_v3,
     convert: orchestration::remove_pause_fields,
+    rebuilds_tables: false,
 };
 
 pub const PLAN_REQUEST_SCOPE_STEP: ProjectLayoutStep = ProjectLayoutStep {
@@ -45,6 +50,7 @@ pub const PLAN_REQUEST_SCOPE_STEP: ProjectLayoutStep = ProjectLayoutStep {
     to: 5,
     inspect_source: plan_request_scope::inspect_v4,
     convert: plan_request_scope::add_request_scope,
+    rebuilds_tables: false,
 };
 pub(super) const PLAN_REQUEST_SCOPE_COLUMN: &str = include_str!("upgrade/plan_request_scope.sql");
 
@@ -54,8 +60,19 @@ pub const PLAN_RAW_REQUEST_STEP: ProjectLayoutStep = ProjectLayoutStep {
     to: 6,
     inspect_source: inspect_plan_scope_layout,
     convert: add_plan_raw_request,
+    rebuilds_tables: false,
 };
 pub(super) const PLAN_RAW_REQUEST_COLUMN: &str = include_str!("upgrade/plan_raw_request.sql");
+
+pub const CREATION_KEY_STEP: ProjectLayoutStep = ProjectLayoutStep {
+    id: "project.layout.6-to-7",
+    from: 6,
+    to: 7,
+    inspect_source: inspect_creation_key_layout,
+    convert: remove_creation_key,
+    rebuilds_tables: true,
+};
+pub(super) const REMOVE_CREATION_KEY: &str = include_str!("upgrade/remove_creation_key.sql");
 
 fn inspect_plan_scope_layout(db: &Connection, project: &ProjectId) -> Result<()> {
     validate_owner(db, project)?;
@@ -69,12 +86,65 @@ fn add_plan_raw_request(db: &Connection, project: &ProjectId) -> Result<()> {
     db.execute_batch(PLAN_RAW_REQUEST_COLUMN).map_err(failure)
 }
 
+fn inspect_creation_key_layout(db: &Connection, project: &ProjectId) -> Result<()> {
+    validate_owner(db, project)?;
+    validate_configurations(db, project)?;
+    orchestration::inspect_current(db, project)?;
+    let source = layout(db)?;
+    let expected = v6_layout()?;
+    if source == expected {
+        return Ok(());
+    }
+    let differences = source
+        .iter()
+        .filter(|object| !expected.contains(object))
+        .map(|object| format!("unexpected or changed {} {}", object.0, object.1))
+        .chain(
+            expected
+                .iter()
+                .filter(|object| !source.contains(object))
+                .map(|object| format!("missing or changed {} {}", object.0, object.1)),
+        )
+        .collect::<Vec<_>>();
+    Err(ProjectStorageError::Unsupported(format!(
+        "Unregistered Project layout at data version 6: {}",
+        differences.join(", ")
+    )))
+}
+
+fn remove_creation_key(tx: &Connection, project: &ProjectId) -> Result<()> {
+    inspect_creation_key_layout(tx, project)?;
+    tx.execute_batch(REMOVE_CREATION_KEY).map_err(failure)
+}
+
+fn v6_layout() -> Result<Layout> {
+    static V6: OnceLock<Result<Layout>> = OnceLock::new();
+    V6.get_or_init(|| {
+        let db = Connection::open_in_memory().map_err(failure)?;
+        for sql in [
+            PUBLISHED,
+            INITIATIVE_DRAFTS,
+            INITIATIVE_CONFIRMATION,
+            INITIATIVE_VIEW_SOURCES,
+            PLAN_REQUEST_SCOPE_COLUMN,
+            PLAN_RAW_REQUEST_COLUMN,
+        ] {
+            db.execute_batch(sql).map_err(failure)?;
+        }
+        layout(&db)
+    })
+    .as_ref()
+    .map_err(Clone::clone)
+    .cloned()
+}
+
 pub const STEPS: &[ProjectLayoutStep] = &[
     INITIATIVE_STEP,
     INITIATIVE_VIEW_SOURCE_STEP,
     ORCHESTRATION_STEP,
     PLAN_REQUEST_SCOPE_STEP,
     PLAN_RAW_REQUEST_STEP,
+    CREATION_KEY_STEP,
 ];
 
 pub fn step_from(version: i64) -> Option<&'static ProjectLayoutStep> {
@@ -180,8 +250,24 @@ pub(crate) fn recovery_reader(path: &Path, project: &ProjectId) -> Result<Connec
 
 pub fn migrate(db: &mut Connection, project: &ProjectId, step: &ProjectLayoutStep) -> Result<()> {
     db.busy_timeout(Duration::from_secs(5)).map_err(failure)?;
-    db.execute_batch("PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON;")
+    db.execute_batch("PRAGMA synchronous=FULL;")
         .map_err(failure)?;
+    db.pragma_update(None, "foreign_keys", !step.rebuilds_tables)
+        .map_err(failure)?;
+    let result = migrate_in(db, project, step);
+    let restored = db
+        .pragma_update(None, "foreign_keys", true)
+        .map_err(failure);
+    match result {
+        Ok(()) => restored,
+        Err(error) => {
+            let _ = restored;
+            Err(error)
+        }
+    }
+}
+
+fn migrate_in(db: &mut Connection, project: &ProjectId, step: &ProjectLayoutStep) -> Result<()> {
     let tx = db
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(failure)?;

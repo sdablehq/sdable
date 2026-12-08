@@ -79,6 +79,7 @@ impl AuthorityStore {
         destination_ref: Option<String>,
         context_change_ids: Vec<ChangeId>,
     ) -> Result<ChangeRecord, AuthorityError> {
+        let change_id = ChangeId::from(format!("change:{}", uuid::Uuid::new_v4().simple()));
         self.create_change_input(
             project_id,
             command_id,
@@ -91,7 +92,8 @@ impl AuthorityStore {
                 destination_ref,
                 context_change_ids,
             },
-            None,
+            change_id,
+            false,
         )
     }
 
@@ -127,7 +129,8 @@ impl AuthorityStore {
         project_id: &ProjectId,
         command_id: CommandId,
         input: CreateChangeInput,
-        allocated_id: Option<ChangeId>,
+        change_id: ChangeId,
+        short_identity: bool,
     ) -> Result<ChangeRecord, AuthorityError> {
         let payload = self.creation_payload(project_id, &input)?;
         if let Some(outcome) = self.existing_command(&command_id, &payload)? {
@@ -136,9 +139,6 @@ impl AuthorityStore {
                 _ => Err(AuthorityError::DuplicateCommand(command_id)),
             };
         }
-        let short_identity = allocated_id.is_some();
-        let change_id =
-            allocated_id.unwrap_or_else(|| ChangeId::from(stable_id("change", &payload)));
         if let Some(existing) = self.changes.get(&change_id).cloned() {
             self.record_command(
                 command_id,

@@ -25,6 +25,15 @@ fn original_project_copy_reopens_through_host_preserving_every_source_table() {
             && source_version < upgrade::ORCHESTRATION_STEP.to
         {
             "SELECT project_id, json_remove(record_json, '$.paused', '$.pauseReason') FROM previous.orchestration_projects".to_owned()
+        } else if table == "changes" && source_version < upgrade::CREATION_KEY_STEP.to {
+            let columns = original
+                .prepare("SELECT name FROM pragma_table_info('changes') WHERE name <> 'creation_key' ORDER BY cid")
+                .unwrap()
+                .query_map([], |row| row.get::<_, String>(0))
+                .unwrap()
+                .collect::<rusqlite::Result<Vec<_>>>()
+                .unwrap();
+            format!("SELECT {} FROM previous.changes", columns.join(","))
         } else {
             format!("SELECT * FROM previous.{quoted}")
         };

@@ -39,6 +39,3 @@ pub fn compatibility_manifest() -> Value {
     .collect::<Vec<_>>();
     json!({"manifestVersion":1,"owner":"sdable-core","formats":formats})
 }
-
-#[cfg(test)]
-mod tests;

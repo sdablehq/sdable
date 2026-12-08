@@ -62,7 +62,7 @@ fn creation_and_replay_preserve_first_creation() {
             None,
         )
         .unwrap();
-    let same_identity = store
+    let separate = store
         .create_change_with_description(
             &project(),
             CommandId::from("second-command".to_string()),
@@ -74,8 +74,9 @@ fn creation_and_replay_preserve_first_creation() {
             None,
         )
         .unwrap();
-    assert_eq!(same_identity, edited);
-    assert_eq!(times(&same_identity), times(&draft));
+    assert_ne!(separate.id, edited.id);
+    assert_ne!(separate.id, draft.id);
+    assert_eq!(times(&separate), (Some(200), Some(200)));
     let cancelled = store.delete_change(&project(), &draft.id).unwrap();
     assert_eq!(times(&cancelled), (Some(100), Some(200)));
 }

@@ -1,0 +1,95 @@
+CREATE TABLE changes_new (
+    id TEXT PRIMARY KEY NOT NULL,
+    title TEXT NOT NULL,
+    description TEXT NOT NULL,
+    stage TEXT NOT NULL CHECK(stage IN ('Draft','Running','Ready','Done','Cancelled')),
+    execution_state TEXT NOT NULL CHECK(execution_state IN ('idle','active')),
+    revision INTEGER NOT NULL CHECK(revision >= 0),
+    current_attempt_id TEXT,
+    created_at_ms INTEGER CHECK(created_at_ms >= 0),
+    stage_entered_at_ms INTEGER CHECK(stage_entered_at_ms >= 0),
+    stage_entry_times_json TEXT NOT NULL CHECK((json_valid(stage_entry_times_json) AND json_type(stage_entry_times_json)='object')),
+    spec_keys_json TEXT NOT NULL CHECK((json_valid(spec_keys_json) AND json_type(spec_keys_json)='array')),
+    principle_keys_json TEXT NOT NULL CHECK((json_valid(principle_keys_json) AND json_type(principle_keys_json)='array')),
+    destination_ref TEXT,
+    observation_json TEXT CHECK(observation_json IS NULL OR (json_valid(observation_json) AND json_type(observation_json)='object')),
+    frozen_definition_json TEXT CHECK(frozen_definition_json IS NULL OR (json_valid(frozen_definition_json) AND json_type(frozen_definition_json)='object')),
+    candidate_basis TEXT,
+    open_spec_change_name TEXT,
+    workspace_id TEXT NOT NULL,
+    workspace_state TEXT NOT NULL CHECK(workspace_state IN ('planned','active','removed')),
+    workspace_base_ref TEXT,
+    workspace_base_head TEXT,
+    workspace_revision INTEGER NOT NULL CHECK(workspace_revision >= 0),
+    predecessor_change_id TEXT,
+    definition_revision_json TEXT CHECK(definition_revision_json IS NULL OR (json_valid(definition_revision_json) AND json_type(definition_revision_json)='object')),
+    definition_edit_revision INTEGER NOT NULL DEFAULT 0 CHECK(definition_edit_revision >= 0),
+    review_revision INTEGER NOT NULL DEFAULT 0 CHECK(review_revision >= 0),
+    UNIQUE(workspace_id),
+    FOREIGN KEY(current_attempt_id, id) REFERENCES attempts(id, change_id)
+      DEFERRABLE INITIALLY DEFERRED
+) STRICT;
+INSERT INTO changes_new (
+    id,
+    title,
+    description,
+    stage,
+    execution_state,
+    revision,
+    current_attempt_id,
+    created_at_ms,
+    stage_entered_at_ms,
+    stage_entry_times_json,
+    spec_keys_json,
+    principle_keys_json,
+    destination_ref,
+    observation_json,
+    frozen_definition_json,
+    candidate_basis,
+    open_spec_change_name,
+    workspace_id,
+    workspace_state,
+    workspace_base_ref,
+    workspace_base_head,
+    workspace_revision,
+    predecessor_change_id,
+    definition_revision_json,
+    definition_edit_revision,
+    review_revision
+)
+SELECT
+    id,
+    title,
+    description,
+    stage,
+    execution_state,
+    revision,
+    current_attempt_id,
+    created_at_ms,
+    stage_entered_at_ms,
+    stage_entry_times_json,
+    spec_keys_json,
+    principle_keys_json,
+    destination_ref,
+    observation_json,
+    frozen_definition_json,
+    candidate_basis,
+    open_spec_change_name,
+    workspace_id,
+    workspace_state,
+    workspace_base_ref,
+    workspace_base_head,
+    workspace_revision,
+    predecessor_change_id,
+    definition_revision_json,
+    definition_edit_revision,
+    review_revision
+FROM changes;
+DROP TABLE changes;
+ALTER TABLE changes_new RENAME TO changes;
+CREATE INDEX changes_stage ON changes(stage, id);
+CREATE INDEX changes_restart ON changes(execution_state, stage, id);
+CREATE INDEX changes_time ON changes(COALESCE(-stage_entered_at_ms,1), id);
+CREATE INDEX changes_stage_time ON changes(stage, COALESCE(-stage_entered_at_ms,1), id);
+CREATE INDEX changes_active_time ON changes((stage NOT IN ('Done','Cancelled')), COALESCE(-stage_entered_at_ms,1), id);
+CREATE INDEX changes_created ON changes(created_at_ms DESC, id ASC);

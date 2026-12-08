@@ -291,7 +291,8 @@ fn cancelled_plan_uses_fresh_git_basis_and_replays_without_reading_git() {
                     .unwrap()
                     .as_bytes()
             );
-            assert!(fields("another-command", &target).is_err());
+            let another = fields("another-command", &target).unwrap();
+            assert_ne!(another.id, draft.id);
             assert_eq!(fields(schema, &target).unwrap(), draft);
             assert_eq!(
                 crate::commands::context_governance::creation_pin(
