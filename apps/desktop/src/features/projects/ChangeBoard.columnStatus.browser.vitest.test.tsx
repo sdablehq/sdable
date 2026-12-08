@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { userEvent } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { flushSync } from "react-dom";
 import { cleanup as cleanupReact, render as renderReact } from "vitest-browser-react/pure";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
@@ -13,6 +13,7 @@ import { createWorkspaceStore } from "../../state/workspace/workspaceStore";
 import { WorkspaceStoreContext } from "../../state/workspace/useWorkspaceStore";
 import { changeFixture, changeRuntimeFixture } from "../../../../../quality/fixtures/data/domain-data";
 import { locales } from "../../i18n/locales";
+import { blockedAction } from "../../lib/errors";
 import type { ChangeListQuery, ChangeQueryPage } from "../../types/changeQuery";
 import type { BoardChange, ChangeStage } from "../../types/change";
 import type { PendingWorkRoundBlockers } from "../../types/projection";
@@ -87,12 +88,13 @@ async function renderBoard(view: ChangeBoardView, boardRange: typeof range, onOp
   </WorkspaceStoreContext.Provider>, { container: container! });
 }
 
-async function mount(view: ChangeBoardView, boardRange: typeof range = range, isDraftRunnable?: (change: BoardChange) => boolean) {
+async function mount(view: ChangeBoardView, boardRange: typeof range = range, isDraftRunnable?: (change: BoardChange) => boolean, emptyInitiatives: { initiativeId: string; number: number; title: string }[] = []) {
   vi.stubGlobal("IntersectionObserver", undefined);
   hooks.owner = createProjectStore("P");
   installCache();
   mockIPC(async (command, payload) => {
     if (command === "get_managed_card_markers") return { prepared: [], merged: [] };
+    if (command === "read_empty_initiatives") return emptyInitiatives;
     if (command === "get_orchestration") return {
       snapshot: { configuration: { projectId: String((payload as { projectId?: string }).projectId), revision: 0,
         workLimit: 2, blockedLimit: 2, authorization: null },
@@ -473,6 +475,107 @@ test("筛选或阶段分散时按连续可见分段显示同一专项短号", as
   const entry = draft.querySelector<HTMLButtonElement>(".board-initiative-card__open")!;
   entry.focus();
   await userEvent.keyboard("{Enter}");
-  await vi.waitFor(() => expect(document.querySelector("dialog .initiative-graph")?.textContent).toContain("E"));
+  await vi.waitFor(() => expect(document.querySelector("dialog .initiative-canvas")?.textContent).toContain("E"));
   expect(readInitiative).toHaveBeenCalledWith({ projectId: "P", initiativeId: initiative.initiativeId });
+});
+
+function dragStart(target: HTMLElement) {
+  const dataTransfer = new DataTransfer();
+  target.dispatchEvent(new DragEvent("dragstart", { bubbles: true, cancelable: true, dataTransfer }));
+  return dataTransfer;
+}
+
+test("Draft 列按短号显示零成员专项矮框，确认后按完整基准纳入", async () => {
+  await mount("current", range, undefined, [
+    { initiativeId: "initiative:b", number: 12, title: "专项 B" },
+    { initiativeId: "initiative:a", number: 3, title: "专项 A" },
+  ]);
+  await settleRun(false);
+  const draft = container!.querySelector<HTMLElement>(".board-column--draft")!;
+  await vi.waitFor(() => expect([...draft.querySelectorAll(".board-empty-initiative")].map(frame => frame.textContent))
+    .toEqual(["#3专项 A", "#12专项 B"]));
+  const record = {
+    initiativeId: "initiative:a", title: "专项 A", description: "目标", abandoned: false, ready: false, canSetPrepared: true,
+    source: { initiativePlanId: "initiative:a", versionId: "v", fingerprint: "fp" },
+    members: [], versions: [], currentVersion: null, mappings: [],
+  };
+  const update = vi.fn((_payload: unknown) => record);
+  mockIPC((command, payload) => {
+    if (command === "read_initiative_canvas") return record;
+    if (command === "update_initiative") return update(payload);
+    throw new Error(command);
+  }, { shouldMockEvents: true });
+  const dataTransfer = dragStart(draft.querySelector<HTMLElement>(".board-card-shell")!);
+  const frame = draft.querySelector<HTMLElement>(".board-empty-initiative")!;
+  const draftCards = draft.querySelector<HTMLElement>(".board-column__cards")!;
+  await vi.waitFor(() => expect(draftCards.getAttribute("data-initiative-drag")).toBe("include"));
+  frame.dispatchEvent(new DragEvent("dragover", { bubbles: true, cancelable: true, dataTransfer }));
+  await vi.waitFor(() => expect(frame.getAttribute("data-drop-target")).toBe("true"));
+  frame.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer }));
+  const dialog = page.getByRole("dialog", { name: "纳入专项" });
+  await expect.element(dialog.getByText("Existing Draft → 专项 A")).toBeVisible();
+  await userEvent.click(dialog.getByRole("button", { name: "取消" }));
+  expect(update).not.toHaveBeenCalled();
+  frame.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer }));
+  await userEvent.click(page.getByRole("dialog", { name: "纳入专项" }).getByRole("button", { name: "纳入专项" }));
+  await vi.waitFor(() => expect(update).toHaveBeenCalledTimes(1));
+  expect(update).toHaveBeenCalledWith(expect.objectContaining({
+    initiativeId: "initiative:a",
+    members: [{ changeId: "card-Draft", dependsOn: [] }],
+    basis: { title: "专项 A", description: "目标", members: [] },
+  }));
+});
+
+test("移出成员同时清理相连依赖，依据变化时展示当前事实并重新确认", async () => {
+  await mount("current");
+  for (const read of reads.splice(0, reads.length)) {
+    const base = pageFor(read.query, false);
+    const card = base.items[0]!;
+    read.resolve(read.query.stage === "Draft"
+      ? { ...base, items: [{ ...card, initiative: { initiativeId: "initiative:a", number: 3 }, change: { ...card.change, id: "member", title: "Member" } }] }
+      : base);
+  }
+  const draft = container!.querySelector<HTMLElement>(".board-column--draft")!;
+  await vi.waitFor(() => expect(draft.querySelector(".board-initiative-card")).not.toBeNull());
+  const original = {
+    initiativeId: "initiative:a", title: "专项 A", description: "目标", abandoned: false, ready: false, canSetPrepared: true,
+    source: { initiativePlanId: "initiative:a", versionId: "v", fingerprint: "fp" },
+    members: [
+      { changeId: "member", title: "Member", dependsOn: [], stage: "Draft" },
+      { changeId: "other", title: "Other", dependsOn: ["member"], stage: "Draft" },
+    ], versions: [], currentVersion: null, mappings: [],
+  };
+  const current = { ...original, members: [
+    { changeId: "member", title: "Member", dependsOn: [], stage: "Draft" },
+    { changeId: "other", title: "Other", dependsOn: [], stage: "Draft" },
+  ] };
+  const readsDone: unknown[] = [];
+  const update = vi.fn((_payload: unknown) => {
+    if (update.mock.calls.length === 1) throw blockedAction(1, "initiative changed");
+    return original;
+  });
+  mockIPC((command, payload) => {
+    if (command === "read_initiative_canvas") { readsDone.push(command); return readsDone.length === 1 ? original : current; }
+    if (command === "update_initiative") return update(payload);
+    throw new Error(command);
+  }, { shouldMockEvents: true });
+  const dataTransfer = dragStart(draft.querySelector<HTMLElement>(".board-card-shell")!);
+  const cards = draft.querySelector<HTMLElement>(".board-column__cards")!;
+  await vi.waitFor(() => expect(cards.getAttribute("data-initiative-drag")).toBe("remove"));
+  cards.dispatchEvent(new DragEvent("dragover", { bubbles: true, cancelable: true, dataTransfer }));
+  await vi.waitFor(() => expect(cards.getAttribute("data-drop-target")).toBe("true"));
+  cards.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer }));
+  const dialog = page.getByRole("dialog", { name: "移出专项" });
+  await expect.element(dialog.getByText("Member → 专项 A")).toBeVisible();
+  await expect.element(dialog.getByText("移出后将解除该 Change 的相连依赖。")).toBeVisible();
+  await userEvent.click(dialog.getByRole("button", { name: "移出专项" }));
+  await expect.element(dialog.getByText("确认依据已变化", { exact: false })).toBeVisible();
+  await expect.element(dialog.getByText("Other")).toBeVisible();
+  await userEvent.click(dialog.getByRole("button", { name: "移出专项" }));
+  await vi.waitFor(() => expect(update).toHaveBeenCalledTimes(2));
+  expect(update.mock.calls[1]?.[0]).toMatchObject({
+    initiativeId: "initiative:a",
+    members: [{ changeId: "other", dependsOn: [] }],
+    basis: { members: [{ changeId: "member", dependsOn: [] }, { changeId: "other", dependsOn: [] }] },
+  });
 });

@@ -25,9 +25,8 @@
 }
 .confirmation-card.startup-test-dialog { display: flex; flex-direction: column; width: min(880px, calc(100vw - 48px)); max-height: calc(100dvh - 48px); padding: 0; overflow: hidden; }
 .startup-test-dialog {
-  &__header { display: flex; align-items: center; justify-content: space-between; padding: 22px var(--space-6); }
+  &__header { display: flex; align-items: center; justify-content: space-between; padding: 22px var(--space-6); padding-inline-end: 52px; }
   &__header h2 { margin: 0; font-size: var(--font-size-heading-compact); }
-  &__header .dialog-close-button { position: static; }
   &__body { padding: 0 var(--space-6) var(--space-6); overflow: auto; min-height: 150px; }
   &__footer { display: flex; align-items: center; justify-content: flex-end; flex-shrink: 0; gap: 10px; padding: var(--space-4) var(--space-6); background: var(--color-surface-subtle); }
 }

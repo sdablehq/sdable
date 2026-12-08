@@ -383,6 +383,12 @@ export interface InitiativeChangeMaterial {
   canCleanup?: boolean;
 }
 
+export interface EmptyInitiativeSummary {
+  initiativeId: string;
+  number: number;
+  title: string;
+}
+
 export interface InitiativeRecord {
   initiativeId: string;
   title: string;

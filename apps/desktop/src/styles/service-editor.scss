@@ -17,8 +17,7 @@
 .change-service-selector__choice:has(input:disabled):hover { background: transparent; }
 
 .service-dialog { display: flex; flex-direction: column; gap: var(--space-3); width: min(760px, 100%); height: min(820px, calc(100dvh - 48px)); padding: var(--space-4) var(--space-6); overflow: hidden; }
-.service-dialog__toolbar { display: flex; justify-content: space-between; align-items: center; flex-shrink: 0; }
-.service-dialog__toolbar .dialog-close-button { position: static; }
+.service-dialog__toolbar { display: flex; justify-content: space-between; align-items: center; flex-shrink: 0; padding-inline-end: 28px; }
 .service-dialog__scroll { overflow: auto; min-height: 0; scrollbar-gutter: stable; display: block; padding: 0 6px var(--space-2) 0; }
 .service-dialog__scroll > label { display: grid; gap: var(--space-1); margin-bottom: var(--space-3); font-size: var(--font-size-label); font-weight: 600; }
 .service-dialog__scroll > label > input:not([type="checkbox"]) { box-sizing: border-box; width: 100%; min-height: var(--control-height-md); border: 0; border-radius: var(--radius-control); padding: var(--space-2); background: var(--color-surface-muted); color: var(--color-text); font: inherit; font-weight: 400; }

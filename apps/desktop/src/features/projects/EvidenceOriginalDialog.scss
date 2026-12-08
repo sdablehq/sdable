@@ -3,5 +3,5 @@
   color: var(--color-text); border: 1px solid var(--color-border); background: var(--color-surface);
 }
 .evidence-dialog::backdrop { background: color-mix(in srgb, var(--color-overlay) 34%, transparent); }
-.evidence-dialog__heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.evidence-dialog__heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding-inline-end: 32px; }
 .evidence-dialog__heading h3 { margin: 0; font-size: var(--font-size-title); }

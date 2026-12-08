@@ -2,6 +2,26 @@ use super::*;
 use sdable_core::initiative_plan::{InitiativeEditBasis, InitiativeMember};
 
 #[tauri::command(async, root = "crate")]
+pub async fn read_empty_initiatives(
+    state: State<'_, RegistryState>,
+    project_id: String,
+) -> Result<Vec<sdable_core::initiative_plan::EmptyInitiativeSummary>, crate::response::CommandError>
+{
+    let app = state.app_handle.clone();
+    crate::command_error_scope!("read_empty_initiatives", async {
+        crate::control_plane::blocking::run("read_empty_initiatives", move || {
+            let state = app.state::<RegistryState>();
+            let project = ProjectId::from(project_id);
+            ensure_registered_project(&state, &project)?;
+            repository(&state, &project)?
+                .empty_initiatives()
+                .map_err(ErrorInput::source)
+        })
+        .await
+    })
+}
+
+#[tauri::command(async, root = "crate")]
 pub async fn read_initiative_canvas(
     state: State<'_, RegistryState>,
     project_id: String,

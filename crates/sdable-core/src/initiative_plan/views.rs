@@ -151,6 +151,14 @@ pub struct InitiativeChangeMaterial {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct EmptyInitiativeSummary {
+    pub initiative_id: String,
+    pub number: i64,
+    pub title: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct InitiativeMaterial {
     pub initiative_id: String,
     pub title: String,
@@ -285,6 +293,32 @@ fn change_material(
             .map_err(fail)?
             .and_then(|stage| stage.as_str().map(str::to_owned)),
     })
+}
+
+const EMPTY_INITIATIVE_LIMIT: i64 = 100;
+
+fn empty_initiatives(
+    db: &Connection,
+    limit: i64,
+) -> Result<Vec<EmptyInitiativeSummary>, ProjectStorageError> {
+    db.prepare(
+        "SELECT i.initiative_id,i.creation_sequence,i.title
+         FROM initiatives i
+         WHERE i.abandoned=0 AND NOT EXISTS(
+             SELECT 1 FROM initiative_membership m WHERE m.initiative_id=i.initiative_id)
+         ORDER BY i.creation_sequence LIMIT ?1",
+    )
+    .map_err(fail)?
+    .query_map([limit], |row| {
+        Ok(EmptyInitiativeSummary {
+            initiative_id: row.get(0)?,
+            number: row.get(1)?,
+            title: row.get(2)?,
+        })
+    })
+    .map_err(fail)?
+    .collect::<rusqlite::Result<Vec<_>>>()
+    .map_err(fail)
 }
 
 fn initiative_material(
@@ -444,6 +478,10 @@ impl InitiativePlanRepository {
         session_id: &str,
     ) -> Result<(), ProjectStorageError> {
         self.with_write(|db| link_session(db, initiative_id, session_id))
+    }
+
+    pub fn empty_initiatives(&self) -> Result<Vec<EmptyInitiativeSummary>, ProjectStorageError> {
+        self.with_read(|db| empty_initiatives(db, EMPTY_INITIATIVE_LIMIT))
     }
 
     pub fn read_initiative_material(

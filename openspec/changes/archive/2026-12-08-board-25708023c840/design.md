@@ -1,0 +1,8 @@
+## 技术栈与实现顺序
+
+1. **公共弹窗与 Ready**。React、TypeScript、SCSS。以每个弹窗的可见表面为相对定位父级，DialogCloseButton 统一绝对定位，top/right 均为 12px；清理 closebar 占位行、局部 static 和偏移覆盖。标题首行只为右侧图标留宽。由 PreparedCheckbox 抽出原生 checkbox 与现有青色勾形，Change 与专项共享；专项从 record.ready、canSetPrepared 读取状态与资格，调用 set_initiative_prepared，成功后回读，失败沿原命令重试。标题同行放复选框，下面放描述。移除准备状态段落、两枚批量按钮和成员映射展示。
+2. **Board 读取**。Rust Core / Project SQLite 从活动专项与真实归属投影零成员专项摘要（ID、短号、标题），经 Tauri 供 Draft 列独立有界读取。矮框置于 Draft 卡片前，按专项短号升序，独立于 Change 时间筛选与计数；专项有成员但本页或筛选不可见时不生成矮框。点击沿用专项详情入口。普通分段继续使用已有顺序与稳定身份。
+3. **Board 写入**。在 ChangeBoard 复用卡片原生拖放与专项分段边框。无归属卡片落在专项框内表示纳入，已归属卡片落在 Board 列内的非专项区域表示移出；同一专项内、无效落点或取消拖拽均结束手势。已归属成员要更换专项，先确认移出再纳入。托管区继续消费自己的投放事件。落点只确定目标，阶段由 Change 自身决定。确认框展示 Change 与专项标题，按钮「取消 / 纳入专项」或「取消 / 移出专项」；移出时提示将解除相连依赖。由 read_initiative_canvas 取得完整基准，纳入时该 Change 的直接前序为空，移出时清除所有相连边；确认后调用 update_initiative，携带 basis 与 requestId。成功按回执刷新相关列和空专项；冲突回读后重新确认。取消无写入，结果未知沿同一请求恢复。
+4. **画布**。以 @xyflow/react 的受控 nodes/edges、Handle、BaseEdge、EdgeToolbar 替换 InitiativeGraph 的手写 SVG、独立关系清单与节点移除按钮。成员 ID 作为节点 ID，每条 dependsOn 生成一条前序→后继的边。@dagrejs/dagre 设置 rankdir=LR，无前序节点置首列，分叉纵向并列，汇合在其全部前序右侧。右出左入，连接时用 isValidConnection 拒绝自环与回路。边悬停或获焦时显示项目删除图标，移至工具栏仍可点击。节点可打开 Change，只显示标题；外框使用匹配当前依据的检查状态。布局由成员及边推导，持久化沿用成员直接前序。
+5. **检查、保存与放弃**。画布内右上用 IconButton + CheckCircleIcon，可访问名「检查 Spec」。确认标题「检查当前依赖图？」，正文「将按当前连线检查成员的 Spec，包含尚未保存的修改。」，按钮「取消 / 开始检查」。确认调用 check_initiative_canvas；运行中点击回到同一进度，结果按成员给出原因。以 graphChanges 比较候选与保存基准；有差异时将「保存」绝对定位在画布外上方，右边缘对齐，间隔 var(--space-1)。复用差异确认、update_initiative 与并发恢复。底部仅保留右对齐的「放弃专项」，沿用现有清理选择。重建依赖留待独立定义。
+6. **验收路径**。桌面端用普通项目从 Board 完成拖入、取消、移出最后一项、重新打开项目、向矮框拖回；用分叉汇合图实测鼠标和键盘连线、删除、还原、检查、保存与并发冲突。在窄窗、带页签弹窗及进度弹窗核对标题换行、关闭位置和焦点恢复。

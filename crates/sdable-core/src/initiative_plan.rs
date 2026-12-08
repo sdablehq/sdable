@@ -54,9 +54,9 @@ pub use start::InitiativeStartBasis;
 pub(crate) use start::{ReadyInitiative, active_start_basis};
 pub(crate) use views::review_entries;
 pub use views::{
-    InitiativeChangeMaterial, InitiativeMaterial, InitiativePlanMemberMaterial,
-    InitiativePlanProposalMaterial, InitiativePlanSessionMaterials, InitiativePlanVersionMaterial,
-    InitiativeReviewEntry,
+    EmptyInitiativeSummary, InitiativeChangeMaterial, InitiativeMaterial,
+    InitiativePlanMemberMaterial, InitiativePlanProposalMaterial, InitiativePlanSessionMaterials,
+    InitiativePlanVersionMaterial, InitiativeReviewEntry,
 };
 
 pub(crate) const INITIATIVE_ID_PREFIX: &str = "initiative:";

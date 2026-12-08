@@ -1,9 +1,15 @@
-import { getChangeProjection } from "../../lib/desktop";
+import { getChangeProjection, invoke } from "../../lib/desktop";
 import { InitiativeWorkspace } from "../initiative/InitiativeWorkspace";
+import { graphChanges, graphMembers } from "../initiative/initiativeGraphState";
 import { PreparedCheckbox, ManagedMergedBadge, ManagedQueueBadge } from "../orchestration/OrchestrationControls";
-import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import type { BoardTimeSelection } from "./boardTimeRange";
 import type { BoardCard, PendingWorkRoundBlockers } from "../../types/projection";
+import type { InitiativeRecord } from "../../types/session";
+import { useEmptyInitiatives } from "./useEmptyInitiatives";
+import { Dialog } from "../../components/ui/Dialog";
+import { ErrorProjection } from "../../components/ui/ErrorProjection";
+import { commandOutcomeIsUnknown } from "../../lib/errors";
 import { useChangeQueryStream } from "./useChangeQueryStream";
 import { ChangeColumnFeedback } from "./ChangeColumnFeedback";
 import { ChangeLoadMore } from "./ChangeLoadMore";
@@ -27,6 +33,21 @@ import { RefreshIcon, WarningIcon } from "../../components/ui/icons";
 
 
 export type ChangeBoardView = "current" | "cancelled";
+
+type InitiativeDrag = { projectId: string; changeId: string; title: string; initiativeId?: string };
+type MembershipIntent = {
+  kind: "include" | "remove";
+  projectId: string;
+  changeId: string;
+  changeTitle: string;
+  initiativeId: string;
+  initiativeTitle: string;
+  record: InitiativeRecord;
+  requestId: string;
+  conflict: boolean;
+  error: unknown;
+  busy: boolean;
+};
 
 type ChangeBoardProps = {
   view: ChangeBoardView;
@@ -79,9 +100,71 @@ export function ChangeBoard({
 }: ChangeBoardProps) {
   const [openedInitiative, setOpenedInitiative] = useState<string | null>(null);
   const [initiativeOpen, setInitiativeOpen] = useState(false);
+  const [initiativeDrag, setInitiativeDrag] = useState<InitiativeDrag | null>(null);
+  const [membership, setMembership] = useState<MembershipIntent | null>(null);
+  const [membershipError, setMembershipError] = useState<unknown>(null);
+  const [membershipRevision, setMembershipRevision] = useState(0);
+  const membershipTitleId = useId();
   const openInitiative = (id: string) => {
     setOpenedInitiative(id);
     setInitiativeOpen(true);
+  };
+  const beginInitiativeDrag = (item: BoardCard) => setInitiativeDrag({
+    projectId, changeId: item.change.id, title: item.change.title,
+    ...(item.initiative?.initiativeId ? { initiativeId: item.initiative.initiativeId } : {}),
+  });
+  const readInitiative = (initiativeId: string) =>
+    invoke<InitiativeRecord>("read_initiative_canvas", { projectId, initiativeId }, { reportFailure: false });
+  const dropInitiative = async (initiativeId: string) => {
+    const drag = initiativeDrag;
+    if (!drag || drag.initiativeId) return;
+    try {
+      const record = await readInitiative(initiativeId);
+      setMembership({ kind: "include", projectId, changeId: drag.changeId, changeTitle: drag.title,
+        initiativeId, initiativeTitle: record.title, record, requestId: crypto.randomUUID(), conflict: false, error: null, busy: false });
+    } catch (reason) { setMembershipError(reason); }
+  };
+  const dropOutOfInitiative = async () => {
+    const drag = initiativeDrag;
+    if (!drag?.initiativeId) return;
+    try {
+      const record = await readInitiative(drag.initiativeId);
+      setMembership({ kind: "remove", projectId, changeId: drag.changeId, changeTitle: drag.title,
+        initiativeId: drag.initiativeId, initiativeTitle: record.title, record, requestId: crypto.randomUUID(), conflict: false, error: null, busy: false });
+    } catch (reason) { setMembershipError(reason); }
+  };
+  const confirmMembership = async () => {
+    const intent = membership;
+    if (!intent) return;
+    const previous = graphMembers(intent.record.members);
+    const present = previous.some(member => member.changeId === intent.changeId);
+    if (intent.kind === "include" ? present : !present) { setMembership(null); return; }
+    setMembership({ ...intent, busy: true, error: null });
+    const members = intent.kind === "include"
+      ? [...previous, { changeId: intent.changeId, dependsOn: [] }]
+      : previous.filter(member => member.changeId !== intent.changeId)
+        .map(member => ({ ...member, dependsOn: member.dependsOn.filter(id => id !== intent.changeId) }));
+    try {
+      await invoke("update_initiative", { projectId: intent.projectId, requestId: intent.requestId,
+        initiativeId: intent.initiativeId, title: intent.record.title, description: intent.record.description, members,
+        basis: { title: intent.record.title, description: intent.record.description, members: previous } }, { reportFailure: false });
+      setMembership(null);
+      setMembershipRevision(revision => revision + 1);
+    } catch (reason) {
+      if (commandOutcomeIsUnknown(reason)) {
+        setMembership({ ...intent, busy: false, error: reason });
+        return;
+      }
+      let current: InitiativeRecord | null = null;
+      try { current = await readInitiative(intent.initiativeId); } catch { current = null; }
+      if (current && (current.title !== intent.record.title || current.description !== intent.record.description
+        || graphChanges(intent.record.members, current.members).length)) {
+        setMembership({ ...intent, record: current, initiativeTitle: current.title,
+          requestId: crypto.randomUUID(), conflict: true, busy: false, error: null });
+      } else {
+        setMembership({ ...intent, busy: false, error: reason });
+      }
+    }
   };
   const layoutRef = useBoardWindowMeasurement(view === "current");
   const { value: orchestration } = useOrchestrationSummary(projectId);
@@ -107,14 +190,15 @@ export function ChangeBoard({
         data-session-drop-change-id={change.id}
         data-change-identity={identityColor}
         style={changeIdentityStyle(identityColor)}
-        draggable={canDrag || undefined}
-        onDragStart={adoptionStage && onAdoptionDrag ? event => {
+        draggable={view === "current" && !busy || undefined}
+        onDragStart={event => {
           event.stopPropagation();
           event.dataTransfer.effectAllowed = "move";
           event.dataTransfer.setData("text/plain", change.id);
-          onAdoptionDrag({ projectId, changeId: change.id, revision: change.revision, stage: adoptionStage });
-        } : undefined}
-        onDragEnd={canDrag ? () => onAdoptionDrag?.(null) : undefined}
+          beginInitiativeDrag(item);
+          if (adoptionStage && onAdoptionDrag) onAdoptionDrag({ projectId, changeId: change.id, revision: change.revision, stage: adoptionStage });
+        }}
+        onDragEnd={() => { setInitiativeDrag(null); if (canDrag) onAdoptionDrag?.(null); }}
         onMouseEnter={() => onLinkChange?.(change.id)}
         onMouseLeave={() => onLinkChange?.(null)}
         onFocusCapture={() => onLinkChange?.(change.id)}
@@ -158,7 +242,13 @@ export function ChangeBoard({
 
   const stages: readonly ChangeStage[] = view === "cancelled" ? ["Cancelled"] : MAIN_STAGES;
   return <><div ref={layoutRef} className={view === "cancelled" ? "board-cancelled-query" : "board-columns"} aria-label={view === "cancelled" ? changeStageLabel("Cancelled") : t.board}>
-    {stages.map((stage) => <BoardStagePage key={`${projectId}:${stage}`} projectId={projectId} stage={stage} range={range} refreshRevision={refreshRevision} label={changeStageLabel(stage)} t={t} renderCard={renderBoardCard} onInitialPage={onInitialPage} onOpenInitiative={openInitiative} locale={locale} />)}
+    {stages.map((stage) => <BoardStagePage key={`${projectId}:${stage}`} projectId={projectId} stage={stage} range={range}
+      refreshRevision={refreshRevision + membershipRevision} label={changeStageLabel(stage)} t={t} renderCard={renderBoardCard}
+      onInitialPage={onInitialPage} onOpenInitiative={openInitiative} locale={locale}
+      canInclude={view === "current" && Boolean(initiativeDrag && !initiativeDrag.initiativeId)}
+      canRemove={view === "current" && Boolean(initiativeDrag?.initiativeId)}
+      onDropInitiative={id => void dropInitiative(id)}
+      onDropOut={() => void dropOutOfInitiative()} />)}
   </div>
     {openedInitiative && <InitiativeWorkspace key={`${projectId}:${openedInitiative}`} projectId={projectId}
       initiativeId={openedInitiative} locale={locale} open={initiativeOpen} onClose={() => setInitiativeOpen(false)}
@@ -168,17 +258,55 @@ export function ChangeBoard({
         onSelectChange(id);
         onOpenChange(change);
       }} />}
+    {membership && <Dialog className="initiative-confirm" labelledBy={membershipTitleId}
+      onClose={() => { if (!membership.busy) setMembership(null); }}>
+      <div className="confirmation-card">
+        <h2 id={membershipTitleId}>{membership.kind === "include"
+          ? (locale === "zh-CN" ? "纳入专项" : "Add to initiative")
+          : (locale === "zh-CN" ? "移出专项" : "Remove from initiative")}</h2>
+        <p>{membership.changeTitle} → {membership.initiativeTitle}</p>
+        {membership.kind === "remove" && <p>{locale === "zh-CN" ? "移出后将解除该 Change 的相连依赖。" : "Removing it also disconnects its dependencies."}</p>}
+        {membership.conflict && <section role="status" className="initiative-workspace__review">
+          <p>{locale === "zh-CN" ? "确认依据已变化，已更新为当前事实，请重新确认。" : "The basis changed. Current facts are shown below; confirm again."}</p>
+          <ul>{membership.record.members.map(member => <li key={member.changeId}>{member.title ?? member.changeId}</li>)}</ul>
+        </section>}
+        {membership.error != null && <ErrorProjection error={membership.error} fallback={t.unknownError} />}
+        <div className="confirmation-actions">
+          <ActionButton purpose="assist" disabled={membership.busy} onClick={() => setMembership(null)}>{t.cancel}</ActionButton>
+          <ActionButton purpose="advance" busy={membership.busy} onClick={() => void confirmMembership()}>
+            {membership.kind === "include" ? (locale === "zh-CN" ? "纳入专项" : "Add to initiative") : (locale === "zh-CN" ? "移出专项" : "Remove from initiative")}
+          </ActionButton>
+        </div>
+      </div>
+    </Dialog>}
+    {membershipError != null && <Dialog className="initiative-confirm" labelledBy={membershipTitleId} onClose={() => setMembershipError(null)}>
+      <div className="confirmation-card">
+        <h2 id={membershipTitleId}>{locale === "zh-CN" ? "无法读取专项" : "Could not read the initiative"}</h2>
+        <ErrorProjection error={membershipError} fallback={t.unknownError} />
+        <div className="confirmation-actions">
+          <ActionButton purpose="assist" onClick={() => setMembershipError(null)}>{t.close}</ActionButton>
+        </div>
+      </div>
+    </Dialog>}
   </>;
 }
 
-function BoardStagePage({ projectId, stage, range, refreshRevision, label, t, renderCard, onInitialPage, onOpenInitiative, locale }: {
+function BoardStagePage({ projectId, stage, range, refreshRevision, label, t, renderCard, onInitialPage, onOpenInitiative, locale,
+  canInclude, canRemove, onDropInitiative, onDropOut }: {
   projectId: string; stage: ChangeStage; range: BoardTimeSelection; refreshRevision: number; label: string; t: Translation; renderCard: (item: BoardCard) => ReactNode;
   onInitialPage?: ((stage: ChangeStage, error: unknown | null) => void) | undefined;
   onOpenInitiative: (id: string) => void;
   locale: Locale;
+  canInclude: boolean; canRemove: boolean;
+  onDropInitiative: (initiativeId: string) => void;
+  onDropOut: () => void;
 }) {
   const column = useRef<HTMLElement>(null);
   const [visible, setVisible] = useState(stage === "Cancelled");
+  const [overColumn, setOverColumn] = useState(false);
+  const [overInitiative, setOverInitiative] = useState<string | null>(null);
+  const [overEmpty, setOverEmpty] = useState<string | null>(null);
+  const emptyInitiatives = useEmptyInitiatives(projectId, stage === "Draft", refreshRevision);
   useEffect(() => {
     if (visible || !column.current) return;
     if (typeof IntersectionObserver === "undefined") { setVisible(true); return; }
@@ -188,6 +316,9 @@ function BoardStagePage({ projectId, stage, range, refreshRevision, label, t, re
     observer.observe(column.current);
     return () => observer.disconnect();
   }, [visible]);
+  useEffect(() => {
+    if (!canInclude && !canRemove) { setOverColumn(false); setOverInitiative(null); setOverEmpty(null); }
+  }, [canInclude, canRemove]);
   const query = useChangeQueryStream(projectId, { stage, limit: 50 }, range, refreshRevision, visible);
   const recordIdentityColors = useRecordChangeIdentityColors(projectId);
   useEffect(() => {
@@ -209,7 +340,28 @@ function BoardStagePage({ projectId, stage, range, refreshRevision, label, t, re
       </span>
     </div>
     <ChangeColumnFeedback error={query.error} retry={query.retry} t={t} />
-    <div className={stage === "Cancelled" ? "board-cancelled-grid" : "board-column__cards"}>
+    <div className={stage === "Cancelled" ? "board-cancelled-grid" : "board-column__cards"}
+      data-initiative-drag={canInclude ? "include" : canRemove ? "remove" : undefined}
+      data-drop-target={overColumn || undefined}
+      onDragOver={canRemove ? event => { event.preventDefault(); event.dataTransfer.dropEffect = "move"; setOverColumn(true); } : undefined}
+      onDragLeave={canRemove ? event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOverColumn(false); } : undefined}
+      onDrop={canRemove ? event => { event.preventDefault(); setOverColumn(false); onDropOut(); } : undefined}>
+      {stage === "Draft" && emptyInitiatives.map(initiative => <button type="button" key={initiative.initiativeId}
+        className="board-empty-initiative" title={initiative.title}
+        data-drop-target={overEmpty === initiative.initiativeId || undefined}
+        onClick={() => onOpenInitiative(initiative.initiativeId)}
+        onDragOver={canInclude || canRemove ? event => {
+          event.stopPropagation();
+          if (canInclude) { event.preventDefault(); event.dataTransfer.dropEffect = "move"; setOverEmpty(initiative.initiativeId); }
+        } : undefined}
+        onDragLeave={canInclude ? event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOverEmpty(null); } : undefined}
+        onDrop={canInclude || canRemove ? event => {
+          event.stopPropagation();
+          if (canInclude) { event.preventDefault(); setOverEmpty(null); onDropInitiative(initiative.initiativeId); }
+        } : undefined}>
+        <span className="board-empty-initiative__number">#{initiative.number}</span>
+        <span className="board-empty-initiative__title">{initiative.title}</span>
+      </button>)}
       {stage === "Cancelled" ? query.page?.items.map(renderCard) : query.itemPages.flatMap(items => items.map((item, index) => {
         const initiative = item.initiative;
         const same = (neighbor?: BoardCard) => Boolean(initiative && neighbor?.initiative?.initiativeId === initiative.initiativeId);
@@ -218,7 +370,17 @@ function BoardStagePage({ projectId, stage, range, refreshRevision, label, t, re
         const shortNumber = initiative && `#${initiative.number}`;
         return <Fragment key={item.change.id}>
           <div className={initiative ? "board-initiative-card" : undefined} data-first={first || undefined}
-            data-last={last || undefined} data-initiative={initiative?.initiativeId}>
+            data-last={last || undefined} data-initiative={initiative?.initiativeId}
+            data-drop-target={overInitiative === initiative?.initiativeId || undefined}
+            onDragOver={initiative ? event => {
+              event.stopPropagation();
+              if (canInclude) { event.preventDefault(); event.dataTransfer.dropEffect = "move"; setOverInitiative(initiative.initiativeId); }
+            } : undefined}
+            onDragLeave={initiative ? event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOverInitiative(null); } : undefined}
+            onDrop={initiative ? event => {
+              event.stopPropagation();
+              if (canInclude) { event.preventDefault(); setOverInitiative(null); onDropInitiative(initiative.initiativeId); }
+            } : undefined}>
             {initiative && first && <button type="button" className="board-initiative-card__open"
               onClick={() => onOpenInitiative(initiative.initiativeId)}>
               {locale === "zh-CN" ? `查看专项 ${shortNumber}` : `View initiative ${shortNumber}`}

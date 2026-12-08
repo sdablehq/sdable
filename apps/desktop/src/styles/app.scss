@@ -393,6 +393,7 @@ h1, h2, h3, h4, p { text-wrap: pretty; }
 .dialog-layer--modal:not([open]) { display: none; }
 .dialog-layer--modal::backdrop { background: transparent; }
 .dialog-close-button { position: absolute; top: 12px; right: 12px; z-index: 2; }
+:where(.dialog-layer) :where(.confirmation-card, [role="dialog"]) > :where(header, h2, p.eyebrow) { padding-inline-end: 32px; }
 
 .assistant-thread { --chat-body-font-size: var(--font-size-body); display: grid; min-height: 520px; grid-template-rows: minmax(0, 1fr) auto; background: var(--color-surface); }
 .assistant-thread[data-read-only="true"] { grid-template-rows: minmax(0, 1fr); }

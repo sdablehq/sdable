@@ -6,12 +6,12 @@ import { RefreshIcon } from "../../components/ui/icons";
 import { locales, type Locale } from "../../i18n/locales";
 import "./definitionPlanWorkspace.scss";
 
-export function DefinitionPlanDialog({ locale, title, plans, pendingPlanId, refresh, reading = false, onClose, children }: {
+export function DefinitionPlanDialog({ locale, title, titleAction, plans, pendingPlanId, refresh, reading = false, onClose, children }: {
   plans?: { label?: string; id: string | null; detail?: string | null; tabs: { id: string; label: string; disabled: boolean }[]; select: (id: string) => void } | undefined;
   pendingPlanId?: string | null | undefined;
   refresh?: { label: string; onClick: () => void | Promise<unknown> } | undefined;
   reading?: boolean;
-  locale: Locale; title: string; onClose: () => void; children: ReactNode;
+  locale: Locale; title: string; titleAction?: ReactNode; onClose: () => void; children: ReactNode;
 }) {
   const selectedTab = useRef<HTMLButtonElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
@@ -35,6 +35,7 @@ export function DefinitionPlanDialog({ locale, title, plans, pendingPlanId, refr
     <header className="definition-plan-dialog__header">
       <div className="definition-plan-dialog__title">
         <h2 id={titleId}>{title}</h2>
+        {titleAction}
         {plans?.detail && <small>{plans.detail}</small>}
         {plans?.id && refresh && <IconButton purpose="assist" className="definition-plan-dialog__refresh"
           label={refresh.label} busy={readingMaterials} onClick={() => void readAgain()}><RefreshIcon size={14} aria-hidden="true" /></IconButton>}
@@ -46,7 +47,7 @@ export function DefinitionPlanDialog({ locale, title, plans, pendingPlanId, refr
   </>;
   return <Dialog className="definition-plan-dialog" onClose={onClose} labelledBy={titleId} initialFocus={selectedTab}>
     <div className="confirmation-card definition-plan-dialog__surface">
-      <div className="definition-plan-dialog__closebar"><DialogCloseButton label={locales[locale].close} onClick={onClose} /></div>
+      <DialogCloseButton label={locales[locale].close} onClick={onClose} />
       {plans ? <DocumentTabs selectedTabRef={selectedTab} tabs={plans.tabs} value={plans.id} onChange={plans.select}
         label={plans.label ?? (locale === "zh-CN" ? "会话方案" : "Session proposals")}
         tabsClassName="definition-plan-dialog__tabs" className="definition-plan-dialog__panel">

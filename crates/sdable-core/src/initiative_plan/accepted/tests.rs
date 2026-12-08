@@ -842,5 +842,38 @@ fn abandonment_cleanup_reports_eligibility_and_resumes_the_original_request() {
     assert!(format!("{unknown}").contains("not part"));
 }
 
+#[test]
+fn empty_initiatives_are_projected_only_while_true_membership_is_absent() {
+    let fixture = Fixture::new("empty-initiatives");
+    let initiative = fixture.confirmed("empty");
+    let change = fixture.change("member", "Member Change");
+    let summary = EmptyInitiativeSummary {
+        initiative_id: initiative.initiative_id.clone(),
+        number: initiative.creation_sequence,
+        title: "Initiative goal".to_owned(),
+    };
+    assert_eq!(
+        fixture.repository().empty_initiatives().unwrap(),
+        [summary]
+    );
+    for (command, members, expected) in [
+        ("add", vec![accepted(change.as_str(), &[])], 0),
+        ("remove", Vec::new(), 1),
+    ] {
+        fixture
+            .repository()
+            .update_initiative(InitiativeUpdate {
+                basis: None,
+                command_id: command,
+                initiative_id: &initiative.initiative_id,
+                title: "Initiative goal",
+                description: "Initiative goal description",
+                members: &members,
+            })
+            .unwrap();
+        assert_eq!(fixture.repository().empty_initiatives().unwrap().len(), expected);
+    }
+}
+
 #[path = "canvas_tests.rs"]
 mod canvas_tests;

@@ -7,12 +7,6 @@ export function graphMembers(members: InitiativeChangeMaterial[]): GraphMember[]
     .sort((left, right) => left.changeId.localeCompare(right.changeId));
 }
 
-export function removeMember(members: InitiativeChangeMaterial[], id: string) {
-  return members.filter(member => member.changeId !== id).map(member => ({
-    ...member, dependsOn: member.dependsOn.filter(previous => previous !== id),
-  }));
-}
-
 export function graphChanges(before: InitiativeChangeMaterial[], after: InitiativeChangeMaterial[]) {
   const old = new Map(before.map(member => [member.changeId, member]));
   const next = new Map(after.map(member => [member.changeId, member]));

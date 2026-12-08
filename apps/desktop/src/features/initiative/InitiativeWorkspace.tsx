@@ -1,13 +1,17 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import { ActionButton } from "../../components/ui/ActionButton";
 import { Dialog } from "../../components/ui/Dialog";
 import { ErrorProjection } from "../../components/ui/ErrorProjection";
+import { IconButton } from "../../components/ui/IconButton";
+import { CheckCircleIcon } from "../../components/ui/icons";
 import { ProgressDialog } from "../../components/ui/ProgressDialog";
 import { DefinitionPlanDialog } from "../chat/DefinitionPlanDialog";
-import { getChangeProjection, invoke } from "../../lib/desktop";
+import { PreparedMark } from "../orchestration/OrchestrationControls";
+import { orchestrationCopy } from "../orchestration/orchestrationCopy";
+import { invoke } from "../../lib/desktop";
 import { locales, type Locale } from "../../i18n/locales";
 import type { InitiativeChangeMaterial, InitiativeCheckResult, InitiativeRecord } from "../../types/session";
-import { InitiativeGraph } from "./InitiativeGraph";
+import { InitiativeCanvas } from "./InitiativeCanvas";
 import { graphChanges, graphMembers } from "./initiativeGraphState";
 import "./initiative.scss";
 
@@ -29,10 +33,35 @@ type Props = {
   onOpenChange?: ((changeId: string) => void | Promise<void>) | undefined;
 };
 
+function diagnosisText(diagnostics: unknown[] | undefined, zh: boolean): string | null {
+  if (!diagnostics?.length) return null;
+  const first = diagnostics.find(item => item !== null && typeof item === "object");
+  if (first && typeof first === "object") {
+    const record = first as Record<string, unknown>;
+    const reason = typeof record.reason === "string" ? record.reason : null;
+    const message = typeof record.message === "string" ? record.message : null;
+    const reasonLabel = reason === "initiative-predecessor-spec-conflict"
+      ? (zh ? "前序 Spec 冲突" : "Predecessor Spec conflict")
+      : reason === "initiative-check-failed" ? (zh ? "检查未通过" : "Check failed") : reason;
+    if (reasonLabel && message) return `${reasonLabel}：${message}`;
+    if (reasonLabel) return reasonLabel;
+    if (message) return message;
+  }
+  return JSON.stringify(diagnostics);
+}
+
+function memberStatusLabel(status: string, reused: boolean, zh: boolean) {
+  if (status === "passed") return reused ? (zh ? "同依据已通过" : "Passed on matching basis") : (zh ? "已通过" : "Passed");
+  if (status === "conflict") return zh ? "存在冲突" : "Conflict";
+  return zh ? "未执行：前序或材料阻断" : "Not executed: blocked by predecessors or materials";
+}
+
 export function InitiativeWorkspace({ projectId, initiativeId, locale, initial, open, onClose, onOpenChange }: Props) {
   const zh = locale === "zh-CN";
   const t = locales[locale];
   const confirmTitle = useId();
+  const checkConfirmTitle = useId();
+  const checkBodyId = useId();
   const [record, setRecord] = useState(initial);
   const [draft, setDraft] = useState<InitiativeChangeMaterial[]>();
   const [conflict, setConflict] = useState<InitiativeRecord>();
@@ -41,7 +70,6 @@ export function InitiativeWorkspace({ projectId, initiativeId, locale, initial, 
   const [reviewSave, setReviewSave] = useState(false);
   const [saveId, setSaveId] = useState<string>();
   const [prepareRequest, setPrepareRequest] = useState<{ marked: boolean; commandId: string }>();
-  const [addId, setAddId] = useState("");
   const [showProgress, setShowProgress] = useState(false);
   const [operation, setOperation] = useState<CheckOperation>();
   const [matched, setMatched] = useState<InitiativeCheckResult | null>(null);
@@ -49,6 +77,7 @@ export function InitiativeWorkspace({ projectId, initiativeId, locale, initial, 
   const [cleanup, setCleanup] = useState<InitiativeChangeMaterial[]>();
   const [cleanupResult, setCleanupResult] = useState<CleanupResult>();
   const [abandonCommand, setAbandonCommand] = useState<{ id: string; removing: boolean }>();
+  const [confirmCheck, setConfirmCheck] = useState(false);
   const members = draft ?? record?.members ?? [];
   const graphKey = JSON.stringify(graphMembers(members));
   const writable = Boolean(projectId && record && !record.abandoned);
@@ -115,6 +144,10 @@ export function InitiativeWorkspace({ projectId, initiativeId, locale, initial, 
     void invoke<InitiativeCheckResult>("check_initiative_canvas", { ...args, members: graphMembers(members), readOnly: false },
       { reportFailure: false }).then(result => finish(result, null), reason => finish(null, reason));
   };
+  const requestCheck = () => {
+    if (operation && !operation.finished) { setShowProgress(true); return; }
+    setConfirmCheck(true);
+  };
 
   const save = async () => {
     if (!record || !draft) return;
@@ -146,19 +179,6 @@ export function InitiativeWorkspace({ projectId, initiativeId, locale, initial, 
     } finally {
       setBusy(false);
     }
-  };
-
-  const add = async () => {
-    const id = addId.trim();
-    if (!projectId || !id || members.some(member => member.changeId === id)) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const { change } = await getChangeProjection(projectId, id);
-      edit([...members, { changeId: id, dependsOn: [], title: change.title, description: change.description, stage: change.stage }]);
-      setAddId("");
-    } catch (reason) { setError(reason); }
-    finally { setBusy(false); }
   };
 
   const prepareAbandon = async () => {
@@ -199,56 +219,51 @@ export function InitiativeWorkspace({ projectId, initiativeId, locale, initial, 
   const diff = (list: ReturnType<typeof graphChanges>) => <ul>
     {list.map(({ id, previous, current }) => <li key={id}>{names.get(id) ?? id} <span>{dependencies(previous)} → {dependencies(current)}</span></li>)}
   </ul>;
-  const errorView = error ? <div role="alert"><ErrorProjection error={error} fallback={t.unknownError} /></div> : null;
+  const errorView = error ? <div role="alert"><ErrorProjection error={error} fallback={t.unknownError} />
+    {prepareRequest && <ActionButton purpose="assist" disabled={busy} onClick={() => void setPrepared(prepareRequest.marked)}>{t.changePageRetry}</ActionButton>}
+  </div> : null;
+  const preparedLabel = orchestrationCopy[locale].prepared;
+  const titleAction: ReactNode = record && !record.abandoned
+    ? <PreparedMark checked={record.ready} busy={busy}
+        disabled={!record.canSetPrepared || busy || Boolean(draft)}
+        label={preparedLabel} onChange={marked => void setPrepared(marked)} />
+    : undefined;
+  const results = operation?.result;
+  const memberReason = (memberKey: string) => {
+    const member = results?.members.find(item => item.memberKey === memberKey);
+    return diagnosisText(member?.diagnostics, zh) ?? (results?.diagnostics?.length ? diagnosisText(results.diagnostics, zh) : null);
+  };
 
   return <>
-    <DefinitionPlanDialog locale={locale} title={record?.title ?? initiativeId} onClose={onClose}>
+    <DefinitionPlanDialog locale={locale} title={record?.title ?? initiativeId} titleAction={titleAction} onClose={onClose}>
       <div className="initiative-workspace" data-initiative-id={initiativeId}>
         {!record && !error && <p role="status">{t.loading}</p>}
         {!cleanup && errorView}
         {!record && error ? <ActionButton purpose="assist" onClick={() => { setError(null); void read().then(setRecord, setError); }}>{t.changePageRetry}</ActionButton> : null}
         {record && <>
           <p className="initiative-workspace__description">{record.description}</p>
-          {!record.abandoned && <p role="status">{record.ready
-            ? (zh ? "专项已准备" : "Initiative ready")
-            : (zh ? "专项未准备" : "Initiative not ready")}</p>}
-          <InitiativeGraph members={members} check={matched} stale={!matched && previouslyChecked} zh={zh} onOpen={onOpenChange ? id => { void Promise.resolve().then(() => onOpenChange(id)).catch(setError); } : undefined}
-            onEdit={writable && !busy && !checkRunning ? edit : undefined} />
-          {members.length === 0 && <p>{zh ? "此专项暂无成员。" : "This initiative has no members."}</p>}
-          {record.mappings.length > 0 && <details><summary>{zh ? "成员映射" : "Member mappings"}</summary>
-            <ul>{record.mappings.map(mapping => <li key={mapping.planId}><code>{mapping.planId}</code> → <code>{mapping.changeId}</code></li>)}</ul>
-          </details>}
-          {writable && <>
-            <div className="initiative-workspace__actions">
-              {record.canSetPrepared && <>
-                <ActionButton purpose="assist" disabled={busy || Boolean(draft)}
-                  onClick={() => void setPrepared(true)}>{zh ? "全部标为已准备" : "Mark all prepared"}</ActionButton>
-                <ActionButton purpose="assist" disabled={busy || Boolean(draft)}
-                  onClick={() => void setPrepared(false)}>{zh ? "清除全部准备标记" : "Clear all preparation marks"}</ActionButton>
-              </>}
-              <form onSubmit={event => { event.preventDefault(); void add(); }}>
-                <input aria-label={zh ? "Change 编号" : "Change ID"} placeholder={zh ? "Change 编号" : "Change ID"}
-                  value={addId} onChange={event => setAddId(event.target.value)} disabled={busy || checkRunning} />
-                <ActionButton type="submit" purpose="assist" disabled={!addId.trim() || busy || checkRunning}>{zh ? "纳入 Change" : "Add Change"}</ActionButton>
-              </form>
-              <ActionButton purpose="assist" onClick={runCheck} disabled={busy}>
-                {checkRunning ? (zh ? "查看检查进度" : "View check progress") : (zh ? "检查 Spec" : "Check Spec")}
-              </ActionButton>
-              {operation?.finished !== undefined && <ActionButton purpose="assist" onClick={() => setShowProgress(true)}>{zh ? "查看上次检查" : "View last check"}</ActionButton>}
-              <ActionButton purpose="advance" disabled={!changes.length || busy || checkRunning || Boolean(conflict)}
-                onClick={() => setReviewSave(true)}>{zh ? "保存" : "Save"}</ActionButton>
-              <ActionButton purpose="destructive" disabled={busy || checkRunning} onClick={() => void prepareAbandon()}>
-                {zh ? "放弃专项" : "Abandon initiative"}
-              </ActionButton>
-            </div>
-            {conflict && <section role="alert" className="initiative-workspace__review">
-              <p>{zh ? "专项已被其他操作更新，你的编辑已保留。核对当前变化后可继续编辑。" : "The initiative changed. Your edits are preserved. Review the current changes before continuing."}</p>
-              {diff(graphChanges(record.members, conflict.members))}
-              <ActionButton purpose="assist" onClick={() => { setRecord(conflict); setConflict(undefined); setSaveId(undefined); setError(null); }}>
-                {zh ? "以当前图为基准，保留我的候选图" : "Keep my candidate against the current graph"}
-              </ActionButton>
-            </section>}
-          </>}
+          <div className="initiative-canvas-shell">
+            {changes.length > 0 && !conflict && <div className="initiative-canvas-shell__save">
+              <ActionButton purpose="advance" disabled={busy || checkRunning} onClick={() => setReviewSave(true)}>{zh ? "保存" : "Save"}</ActionButton>
+            </div>}
+            <InitiativeCanvas members={members} check={matched} stale={!matched && previouslyChecked} zh={zh}
+              onOpen={onOpenChange ? id => { void Promise.resolve().then(() => onOpenChange(id)).catch(setError); } : undefined}
+              onEdit={writable && !busy && !checkRunning ? edit : undefined}
+              checkAction={<IconButton purpose="assist" label={zh ? "检查 Spec" : "Check Spec"} disabled={busy}
+                onClick={requestCheck}><CheckCircleIcon size={16} aria-hidden="true" /></IconButton>} />
+          </div>
+          {writable && <div className="initiative-workspace__actions">
+            <ActionButton purpose="destructive" disabled={busy || checkRunning} onClick={() => void prepareAbandon()}>
+              {zh ? "放弃专项" : "Abandon initiative"}
+            </ActionButton>
+          </div>}
+          {conflict && <section role="alert" className="initiative-workspace__review">
+            <p>{zh ? "专项已被其他操作更新，你的编辑已保留。核对当前变化后可继续编辑。" : "The initiative changed. Your edits are preserved. Review the current changes before continuing."}</p>
+            {diff(graphChanges(record.members, conflict.members))}
+            <ActionButton purpose="assist" onClick={() => { setRecord(conflict); setConflict(undefined); setSaveId(undefined); setError(null); }}>
+              {zh ? "以当前图为基准，保留我的候选图" : "Keep my candidate against the current graph"}
+            </ActionButton>
+          </section>}
         </>}
       </div>
     </DefinitionPlanDialog>
@@ -261,14 +276,33 @@ export function InitiativeWorkspace({ projectId, initiativeId, locale, initial, 
         </div>
       </div>
     </Dialog>}
+    {confirmCheck && <Dialog className="initiative-confirm" labelledBy={checkConfirmTitle} onClose={() => setConfirmCheck(false)}>
+      <div className="confirmation-card">
+        <h2 id={checkConfirmTitle}>{zh ? "检查当前依赖图？" : "Check the current dependency graph?"}</h2>
+        <p id={checkBodyId}>{zh ? "将按当前连线检查成员的 Spec，包含尚未保存的修改。" : "The members' Specs will be checked against the current connections, including unsaved edits."}</p>
+        <div className="confirmation-actions">
+          <ActionButton purpose="assist" onClick={() => setConfirmCheck(false)}>{t.cancel}</ActionButton>
+          <ActionButton purpose="advance" onClick={() => { setConfirmCheck(false); runCheck(); }}>{zh ? "开始检查" : "Start check"}</ActionButton>
+        </div>
+      </div>
+    </Dialog>}
     {showProgress && operation && <ProgressDialog title={zh ? "专项 Spec 检查" : "Initiative Spec check"}
       context={record?.title} startedAtMs={operation.started} finishedAtMs={operation.finished} busy={checkRunning}
       closeLabel={t.close} onClose={() => setShowProgress(false)}
       status={checkRunning ? (zh ? "正在检查候选依赖图" : "Checking candidate dependencies") : undefined}>
       {operation.error != null && <div role="alert"><ErrorProjection error={operation.error} fallback={t.unknownError} /></div>}
-      {operation.result && <>
-        <p>{zh ? "已通过 / 冲突 / 未执行" : "Passed / conflicts / not executed"} {operation.result.progress.passed} / {operation.result.progress.conflict} / {operation.result.progress.notExecuted}</p>
-        {operation.result.diagnostics?.length ? <pre>{JSON.stringify(operation.result.diagnostics, null, 2)}</pre> : null}
+      {results && <>
+        <p>{zh ? "已通过 / 冲突 / 未执行" : "Passed / conflicts / not executed"} {results.progress.passed} / {results.progress.conflict} / {results.progress.notExecuted}</p>
+        <ul className="initiative-check__members">
+          {results.members.map(member => {
+            const reason = memberReason(member.memberKey);
+            return <li key={member.memberKey} data-status={member.status}>
+              <strong>{names.get(member.memberKey) ?? member.memberKey}</strong>
+              <span>{memberStatusLabel(member.status, member.reused, zh)}</span>
+              {reason && <small>{reason}</small>}
+            </li>;
+          })}
+        </ul>
       </>}
     </ProgressDialog>}
     {cleanup && <Dialog className="initiative-confirm" labelledBy={confirmTitle} onClose={() => { if (!busy && !abandonCommand) { setCleanup(undefined); setCleanupResult(undefined); } }}>

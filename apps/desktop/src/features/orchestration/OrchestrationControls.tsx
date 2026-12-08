@@ -16,6 +16,24 @@ import { orchestrationCopy } from "./orchestrationCopy";
 import type { Locale } from "../../i18n/locales";
 import "./orchestration.css";
 type PreparedPresentation = "board" | "detail";
+export function PreparedMark({ checked, disabled = false, busy = false, label, presentation = "detail", describedBy, onChange }: {
+  checked: boolean;
+  disabled?: boolean;
+  busy?: boolean;
+  label: string;
+  presentation?: PreparedPresentation;
+  describedBy?: string | undefined;
+  onChange: (checked: boolean) => void;
+}) {
+  return <div className={`prepared-control prepared-control--${presentation}`} data-busy={busy || undefined} onClick={event => event.stopPropagation()}>
+    <label className="prepared-control__label">
+      <input className="prepared-control__input" type="checkbox" checked={checked} disabled={disabled} aria-busy={busy || undefined} aria-describedby={describedBy} onChange={event => onChange(event.target.checked)} />
+      <span className="prepared-control__box" aria-hidden="true"><span className="prepared-control__check" /></span>
+      {presentation === "detail" ? <span className="prepared-control__text">{label}</span> : <span className="sr-only">{label}</span>}
+    </label>
+  </div>;
+}
+
 export function PreparedCheckbox({ change, presentation = "detail" }: { change: Pick<ChangeSummary, "projectId" | "id" | "revision" | "stage">; presentation?: PreparedPresentation }) {
   const { marker, busy: isBusy, error } = useCardMarker(change.projectId, "prepared", change.stage === "Draft" ? change.id : null);
   const { locale } = useLocale();
@@ -23,15 +41,12 @@ export function PreparedCheckbox({ change, presentation = "detail" }: { change: 
   const helpId = useId();
   if (change.stage !== "Draft") return null;
   return <>
-    <div className={`prepared-control prepared-control--${presentation}`} data-busy={isBusy || undefined} onClick={event => event.stopPropagation()}>
-      <label className="prepared-control__label">
-        <input className="prepared-control__input" type="checkbox" checked={marker?.kind === "prepared" && marker.marked} disabled={marker === undefined || isBusy} aria-busy={isBusy || undefined} aria-describedby={presentation === "detail" ? helpId : undefined} onChange={e => void setPrepared(change, e.target.checked)} />
-        <span className="prepared-control__box" aria-hidden="true"><span className="prepared-control__check" /></span>
-        {presentation === "detail" ? <span className="prepared-control__text">{copy.prepared}</span> : <span className="sr-only">{copy.prepared}</span>}
-      </label>
-      {presentation === "detail" && <TooltipIcon label={copy.prepared} content={copy.preparedHelp} icon="ⓘ" />}
-      {presentation === "detail" && <span id={helpId} className="sr-only">{copy.preparedHelp}</span>}
-    </div>
+    <PreparedMark checked={marker?.kind === "prepared" && marker.marked}
+      disabled={marker === undefined || isBusy} busy={isBusy} label={copy.prepared}
+      presentation={presentation} describedBy={presentation === "detail" ? helpId : undefined}
+      onChange={checked => void setPrepared(change, checked)} />
+    {presentation === "detail" && <TooltipIcon label={copy.prepared} content={copy.preparedHelp} icon="ⓘ" />}
+    {presentation === "detail" && <span id={helpId} className="sr-only">{copy.preparedHelp}</span>}
     {error != null && <div className="prepared-control__error" role="status"><ErrorProjection compact error={error} locale={locale} fallback={copy.preparedFailed} summary={copy.preparedFailed} /></div>}
   </>;
 }
