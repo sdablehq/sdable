@@ -11,7 +11,7 @@ pub use reader_entry::{
 mod project_plans;
 mod repository;
 mod revision_plans;
-pub use project_confirmation::ProjectPlanConfirmation;
+pub use project_confirmation::{ProjectPlanConfirmation, ProjectPlanConfirmationRoute};
 pub use project_plans::{
     ProjectPlanEntry, ProjectPlanInitiativeRequest, ProjectPlanReceipt, ProjectPlanReplayInput,
     ProjectPlanSubmission, ProjectPlanVersion,

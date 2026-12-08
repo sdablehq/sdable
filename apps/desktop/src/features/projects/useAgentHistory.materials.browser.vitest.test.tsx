@@ -163,7 +163,7 @@ function exactProposal(proposalEventId = "proposal:1") {
       documents: { proposal: "Proposal", design: "Design", tasks: "Tasks", specs: [] } } });
 }
 
-test("exact material renders before qualification and a cached result is marked stale instead of rechecked", async () => {
+test("exact material renders before qualification and a revision publication keeps the prior target qualification marked stale", async () => {
   const h = harness(undefined, true);
   let qualifyCalls = 0;
   let resolveQualification!: (qualification: DefinitionQualification) => void;
@@ -186,11 +186,11 @@ test("exact material renders before qualification and a cached result is marked 
     const settled = await h.render();
     assert.equal(settled.definitionPlans[0]!.review!.description, "exact proposal text");
     assert.equal(settled.definitionPlans[0]!.reviewReason, null);
-    await h.definition(); await h.act(() => {});
+    await h.definition({ cause: "revisionProjection" }); await h.act(() => {});
     h.requests.shift()!({ ...page("material"), definitionPlans: [exactProposal()] });
     await h.act(() => {});
     const cached = await h.render();
-    assert.equal(qualifyCalls, 1, "A cached qualification is not recomputed by a material publication");
+    assert.equal(qualifyCalls, 1, "The revision publication does not requalify the cached project target");
     assert.equal(cached.definitionPlans[0]!.qualificationStale, true);
     assert.equal(cached.definitionPlans[0]!.review!.description, "exact proposal text");
   } finally { await h.dispose(); }

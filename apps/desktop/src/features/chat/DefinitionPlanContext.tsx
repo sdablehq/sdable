@@ -4,19 +4,22 @@ import type { MessageAnchor } from "./interactionTimeline";
 import type { AgentInteractionRequest } from "../../types/agentInteraction";
 
 import type {
-  InitiativePlanAnchorSummary, InitiativePlanProposalMaterial, InitiativeRecord,
+  InitiativePlanAnchorSummary,
   ProjectPlanAnchorSummary,
 } from "../../types/session";
+
+type OpenInitiativePlan = (initiativeId: string, member?: {
+  planId: string;
+  kind: NonNullable<ProjectPlanAnchorSummary["initiative"]>["kind"];
+}) => void;
 
 export type DefinitionPlanReader = {
   plans: DefinitionPlan[];
   projectAnchors?: ProjectPlanAnchorSummary[] | undefined;
   openProjectAnchor?: (plan: ProjectPlanAnchorSummary) => void;
   initiativeAnchors?: InitiativePlanAnchorSummary[] | undefined;
-  initiativeProposals?: InitiativePlanProposalMaterial[] | undefined;
-  initiatives?: InitiativeRecord[] | undefined;
-  openInitiativePlan?: (initiativeId: string, versionId?: string | null) => void;
-  openInitiative?: (initiativeId: string) => void;
+  openInitiativePlan?: OpenInitiativePlan;
+  captureInitiativeRedirect?: (proposalEventId: string) => OpenInitiativePlan | undefined;
   open: (plan: DefinitionPlan | null) => void;
   status: (plan: DefinitionPlan) => string | null;
   revisions: AgentInteractionRequest[];

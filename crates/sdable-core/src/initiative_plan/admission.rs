@@ -47,9 +47,7 @@ pub fn admit_plan_member(
         )));
     }
     let draft = drafts::draft_row(db, initiative)?.ok_or_else(drafts::reject_missing_draft)?;
-    if draft.abandoned {
-        return Err(drafts::reject_terminal());
-    }
+    review_scope::require_editable_target(db, &draft)?;
     let current = drafts::read_version(db, initiative, None)?.ok_or_else(|| {
         fail(reject(
             "The initiative draft has no candidate version",

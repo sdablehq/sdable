@@ -760,6 +760,7 @@ mod accept_finalization;
 pub mod cleanup;
 mod creation;
 mod creation_repository;
+pub(crate) use creation_repository::create_observed_draft_in;
 pub mod decisions;
 mod repository;
 pub use creation::CreateChangeInput;

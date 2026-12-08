@@ -1,6 +1,16 @@
 use super::project_plans::{COLUMNS, plan_abandoned, version};
 use super::*;
-use crate::{authority::ChangeId, session::DefinitionConfirmationBasis};
+use crate::{
+    authority::ChangeId, initiative_plan::InitiativeMembershipLink,
+    session::DefinitionConfirmationBasis,
+};
+
+#[derive(Debug)]
+pub enum ProjectPlanConfirmationRoute<T> {
+    Individual(T),
+    Initiative(InitiativeMembershipLink),
+    Unavailable,
+}
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -99,12 +109,12 @@ fn replay(
     Ok(saved)
 }
 
-fn eligible_version(
+fn confirmation_route(
     db: &Connection,
     plan: &str,
     version_id: &str,
     fingerprint: &str,
-) -> Result<Option<ProjectPlanVersion>, ProjectStorageError> {
+) -> Result<ProjectPlanConfirmationRoute<ProjectPlanVersion>, ProjectStorageError> {
     let abandoned = plan_abandoned(db, plan)?;
     let (exact, available) = db.query_row(
         &format!(
@@ -123,7 +133,15 @@ fn eligible_version(
         "The plan, version and fingerprint do not identify a verified proposal",
         "plan-version-mismatch",
     )))?;
-    Ok((available && !abandoned).then_some(exact))
+    if !available || abandoned {
+        return Ok(ProjectPlanConfirmationRoute::Unavailable);
+    }
+    Ok(
+        match crate::initiative_plan::membership_for_plan_in(db, plan)? {
+            Some(link) => ProjectPlanConfirmationRoute::Initiative(link),
+            None => ProjectPlanConfirmationRoute::Individual(exact),
+        },
+    )
 }
 
 impl DefinitionPlanRepository {
@@ -137,15 +155,15 @@ impl DefinitionPlanRepository {
         self.with_read(|db| replay(db, plan, version_id, fingerprint, command))
     }
 
-    pub fn eligible_project_plan_confirmation(
+    pub fn project_plan_confirmation_route(
         &self,
         plan: &str,
         version_id: &str,
         fingerprint: &str,
-    ) -> Result<Option<ProjectPlanVersion>, ProjectStorageError> {
+    ) -> Result<ProjectPlanConfirmationRoute<ProjectPlanVersion>, ProjectStorageError> {
         self.with_read(|db| {
             let snapshot = crate::project_storage::read_transaction(db).map_err(fail)?;
-            let result = eligible_version(&snapshot, plan, version_id, fingerprint)?;
+            let result = confirmation_route(&snapshot, plan, version_id, fingerprint)?;
             snapshot.commit().map_err(fail)?;
             Ok(result)
         })
@@ -157,13 +175,19 @@ impl DefinitionPlanRepository {
         version_id: &str,
         fingerprint: &str,
         command: &str,
-    ) -> Result<Option<ProjectPlanConfirmation>, ProjectStorageError> {
+    ) -> Result<ProjectPlanConfirmationRoute<ProjectPlanConfirmation>, ProjectStorageError> {
         self.with_write(|db| {
             if let Some(saved) = replay(db, plan, version_id, fingerprint, command)? {
-                return Ok(Some(saved));
+                return Ok(ProjectPlanConfirmationRoute::Individual(saved));
             }
-            let Some(confirmed) = eligible_version(db, plan, version_id, fingerprint)? else {
-                return Ok(None);
+            let confirmed = match confirmation_route(db, plan, version_id, fingerprint)? {
+                ProjectPlanConfirmationRoute::Individual(confirmed) => confirmed,
+                ProjectPlanConfirmationRoute::Initiative(link) => {
+                    return Ok(ProjectPlanConfirmationRoute::Initiative(link));
+                }
+                ProjectPlanConfirmationRoute::Unavailable => {
+                    return Ok(ProjectPlanConfirmationRoute::Unavailable);
+                }
             };
             let action_execution_id: crate::action::ActionExecutionId =
                 format!("project-plan-save:{command}").into();
@@ -178,13 +202,15 @@ impl DefinitionPlanRepository {
                 [plan],
             )
             .map_err(fail)?;
-            Ok(Some(ProjectPlanConfirmation {
-                command_id: command.into(),
-                version: confirmed,
-                action_execution_id,
-                change_id: None,
-                last_error: None,
-            }))
+            Ok(ProjectPlanConfirmationRoute::Individual(
+                ProjectPlanConfirmation {
+                    command_id: command.into(),
+                    version: confirmed,
+                    action_execution_id,
+                    change_id: None,
+                    last_error: None,
+                },
+            ))
         })
     }
 

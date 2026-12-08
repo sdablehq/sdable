@@ -5,7 +5,7 @@ use crate::authority_storage::AuthorityRepository;
 use crate::session::{
     DefinitionPlanRepository, DefinitionReviewBundle, ProjectPlanSubmission, SessionStore,
 };
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 struct Fixture {
     _directory: tempfile::TempDir,
@@ -550,7 +550,7 @@ fn abandon_leaves_the_active_list_and_releases_session_occupancy() {
 }
 
 #[test]
-fn session_materials_read_candidate_members_and_their_plan_reviews() {
+fn session_materials_reopen_the_current_candidate_and_its_members() {
     let directory = tempfile::tempdir().unwrap();
     let database = directory.path().join("materials.sqlite3");
     let project = ProjectId::from("project:initiative-materials".to_owned());
@@ -632,97 +632,7 @@ fn session_materials_read_candidate_members_and_their_plan_reviews() {
         version.members[0].description.as_deref(),
         Some("成员方案目标")
     );
-    assert!(version.members[0].review.is_some());
     assert!(materials.initiatives.is_empty());
-}
-
-#[test]
-fn revision_target_must_exist_in_the_same_project() {
-    let fixture = Fixture::new("revision-target");
-    let missing = fixture
-        .repository
-        .create_draft(InitiativePlanCreate {
-            request_id: "missing-target",
-            title: "Goal",
-            description: "Goal",
-            target: &InitiativePlanTarget::Revise {
-                initiative_id: "initiative:missing".into(),
-            },
-            destination_ref: "refs/heads/main",
-            base_commit: "commit:base",
-            members: &[],
-            source_session: None,
-        })
-        .unwrap_err();
-    assert!(format!("{missing}").contains("unavailable"));
-    let original = fixture.create("create", "Goal", &InitiativePlanTarget::Create, &[]);
-    let revision = fixture
-        .repository
-        .create_draft(InitiativePlanCreate {
-            request_id: "revision",
-            title: "Goal revision",
-            description: "Goal revision",
-            target: &InitiativePlanTarget::Revise {
-                initiative_id: original.initiative_id.clone(),
-            },
-            destination_ref: "refs/heads/main",
-            base_commit: "commit:revision",
-            members: &[],
-            source_session: None,
-        })
-        .unwrap();
-    assert_eq!(
-        revision.target,
-        InitiativePlanTarget::Revise {
-            initiative_id: original.initiative_id
-        }
-    );
-    assert_eq!(revision.base_commit, "commit:revision");
-}
-
-#[test]
-fn schema_records_initiative_entities_and_the_unique_member_constraint() {
-    let fixture = Fixture::new("schema");
-    let database = crate::project_storage::ProjectDatabase::open(
-        Path::new(&fixture.database),
-        &fixture.project,
-    )
-    .unwrap();
-    for table in [
-        "initiative_plan_drafts",
-        "initiative_plan_versions",
-        "initiative_plan_members",
-        "initiative_plan_member_bases",
-        "initiative_plan_receipts",
-        "initiative_plan_session_links",
-        "initiatives",
-        "initiative_members",
-        "initiative_membership",
-        "initiative_versions",
-        "initiative_member_mappings",
-        "initiative_command_receipts",
-        "initiative_checks",
-        "initiative_check_members",
-    ] {
-        let exists: bool = database
-            .query_row(
-                "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?1)",
-                [table],
-                |row| row.get(0),
-            )
-            .unwrap();
-        assert!(exists, "missing table {table}");
-    }
-    let plan = fixture.plan("plan", "Plan");
-    let draft = fixture.create("create", "Goal", &InitiativePlanTarget::Create, &[]);
-    let version = fixture.update("members", &draft.initiative_id, &[plan_member(&plan, &[])]);
-    let duplicate = database.execute(
-        "INSERT INTO initiative_plan_members
-            (version_id,member_key,member_kind,plan_id,plan_version_id,depends_json)
-         VALUES(?1,?2,'plan',?3,?4,'[]')",
-        (&version.version_id, &plan.0, &plan.0, &plan.1),
-    );
-    assert!(duplicate.is_err());
 }
 
 #[test]

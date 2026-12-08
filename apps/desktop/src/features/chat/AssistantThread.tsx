@@ -258,7 +258,7 @@ export function AssistantThread({ events: storedEvents, executionFeedback, agent
   const initiativeInsertions = useMemo(() => (definitionReader?.initiativeAnchors ?? []).flatMap(anchor => {
     if (!verifiedPlanPart(storedEvents, anchor.sourceAnchor)) return [];
     return [{
-      id: "initiative-plan:" + anchor.versionId,
+      id: `initiative-plan:${anchor.requestId}`,
       anchor: { ...anchor.sourceAnchor, isolateProcess: true },
       content: <InitiativePlanAnchor anchor={anchor} locale={locale} />,
     }];

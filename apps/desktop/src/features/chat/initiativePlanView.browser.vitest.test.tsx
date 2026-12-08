@@ -1,203 +1,487 @@
-import { afterEach, expect, test, vi } from "vitest";
-import { userEvent } from "vitest/browser";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { page, userEvent } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react/pure";
 import { useState } from "react";
-import {
-  InitiativePlanDialogs, InitiativePlanEntries, type InitiativeEntry, type OpenedInitiative,
-} from "./InitiativePlanView";
-import { DefinitionPlanContext, type DefinitionPlanReader } from "./DefinitionPlanContext";
-import { InitiativePlanAnchor, ProjectPlanAnchor } from "./DefinitionPlanAnchor";
-import type {
-  InitiativePlanProposalMaterial, InitiativeRecord,
-} from "../../types/session";
+import { WorkspaceStoreContext } from "../../state/workspace/useWorkspaceStore";
+import { createWorkspaceStore } from "../../state/workspace/workspaceStore";
+import { ChatWorkspace } from "./ChatWorkspace";
+import { DefinitionPlanWorkspace } from "./DefinitionPlanWorkspace";
+import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { AssistantThread } from "./AssistantThread";
+import { assistantThreadFixtureProps } from "../../../../../quality/fixtures/data/assistant-thread";
+import { sessionRealtimeSnapshot } from "../../../../../quality/fixtures/data/session-realtime";
+import { agentSessionFixture } from "../../../../../quality/fixtures/data/domain-data";
+import { projectEntryModelFixture } from "../../../../../quality/cases/application/fixtures/project-entry-model";
+import { projectEntryLifecycleActionsFixture, projectEntryProjectActionsFixture } from "../../../../../quality/cases/application/fixtures/project-entry-actions";
+import { ipcArguments } from "../../../../../quality/fixtures/tauri/browser-ipc";
+import { projectScopes } from "../../lib/desktop";
+import { useProjectScope } from "../../state/project/useProjectStore";
+import { planRecord } from "./definitionPlanTestFixtures";
+import { DefinitionReviewActions } from "./DefinitionReviewActions";
+import { applyDefinitionQualification } from "../projects/history/definitionMaterials";
+import { useProjectEntrySessionActions } from "../projects/useProjectEntrySessionActions";
+import type { DefinitionConfirmationResponse, DefinitionPlanRecord, InitiativePlanProposalMaterial, InitiativePlanReading, InitiativeRecord, InitiativeReviewEntry, InitiativePlanAnchorSummary, SessionEvent } from "../../types/session";
+import "../../styles/app.scss";
 
-function reader(overrides: Partial<DefinitionPlanReader> = {}): DefinitionPlanReader {
+async function scopeIPC(command: string) {
+  if (command === "read_session_realtime_snapshot") return sessionRealtimeSnapshot({ sessionId: "s", changeId: null });
+  if (command === "get_agent_interaction" || command === "get_agent_permission_attention") return [];
+  if (command === "list_session_messages") return { messages: [], paused: false, error: null };
+  if (command === "get_projection_invalidation_revision") return 1;
+  throw new Error(command);
+}
+beforeEach(() => mockIPC(scopeIPC, { shouldMockEvents: true }));
+
+afterEach(async () => {
+  delete document.documentElement.dataset.theme;
+  await cleanup();
+  clearMocks();
+});
+
+const baseline = {
+  capability: "reader",
+  content: "## Requirements\n\n### Requirement: Reading\n\nThe old content.\n\n#### Scenario: Same\n\n- **WHEN** Reading\n- **THEN** Show the text.",
+};
+const review: InitiativePlanReading["review"] = {
+  version: 1,
+  locale: "zh-CN",
+  title: "方案甲标题",
+  description: "甲的完整正文",
+  documents: { proposal: "甲的提案", design: "甲的设计", tasks: "甲的任务", specs: [{
+    capability: "reader",
+    content: "## MODIFIED Requirements\n\n### Requirement: Reading\n\nThe new content.\n\n#### Scenario: Same\n\n- **WHEN** Reading\n- **THEN** Show the text.",
+  }] },
+};
+const members = [
+  { member: { kind: "plan" as const, planId: "a", versionId: "va" }, dependsOn: [], title: review.title, description: review.description, changeStage: null },
+  { member: { kind: "plan" as const, planId: "b", versionId: "vb" }, dependsOn: ["a"], title: "方案乙标题", description: "乙的正文", changeStage: null },
+];
+function proposal(initiativeId: string, versionId: string, title: string, target: InitiativePlanProposalMaterial["target"] = { kind: "create" }): InitiativePlanProposalMaterial {
   return {
-    plans: [], revisions: [], open: () => {}, status: () => null,
-    openRevision: () => {}, revisionAnchor: () => null, ownsRevision: () => false,
-    ...overrides,
+    initiativeId, target, destinationRef: "main", baseCommit: "base", confirmed: false,
+    versions: [{ versionId, sequence: 3, title, description: `${title}说明`, fingerprint: versionId,
+      members, check: null, confirmed: false, canConfirm: true }],
   };
 }
-
-afterEach(async () => { await cleanup(); });
-
-const review = {
-  version: 1 as const,
-  locale: "zh-CN" as const,
-  title: "成员方案",
-  description: "成员方案目标",
-  documents: { proposal: "P", design: "D", tasks: "T", specs: [] },
-};
-
-const proposal: InitiativePlanProposalMaterial = {
-  initiativeId: "initiative:draft",
-  target: { kind: "create" },
-  destinationRef: "refs/heads/main",
-  baseCommit: "commit:base",
-  confirmed: false,
-  versions: [{
-    versionId: "version:one",
-    sequence: 1,
-    title: "专项目标",
-    description: "同一专项内的成员按依赖成立",
-    fingerprint: "initiative-plan:exact",
-    members: [{
-      member: { kind: "plan", planId: "plan:a", versionId: "version:a" },
-      dependsOn: [],
-      title: "成员方案",
-      description: "成员方案目标",
-      review,
-      changeStage: null,
-    }],
-    confirmed: false,
-    check: {
-      checkId: "check:one", initiativeId: "initiative:draft", versionId: "version:one",
-      targetCommit: "commit:base", destinationRef: "refs/heads/main", workflow: "sdable-schema-v1",
-      fingerprint: "check:fingerprint", status: "passed",
-      members: [{ memberKey: "plan:a", basisFingerprint: "basis:a", status: "passed", reused: false }],
-      progress: { total: 1, passed: 1, conflict: 0, notExecuted: 0, reused: 0 },
-    },
-    canConfirm: true,
+const alpha = proposal("alpha", "alpha:latest", "最新目标甲");
+const beta = proposal("beta", "beta:latest", "目标乙");
+const messageSource = (event: string) => ({ assistantEventId: event, afterPartId: `${event}:tool` });
+const messages: SessionEvent[] = [
+  ["registration", "sdable_create_initiative_plan", "complete"],
+  ["failed", "sdable_submit_initiative_plan", "error"],
+  ["submission-z", "sdable_submit_initiative_plan", "complete"],
+  ["submission-a", "sdable_submit_initiative_plan", "complete"],
+  ["member", "sdable_create_definition_plan", "complete"],
+].map(([eventId, toolName, status], index) => ({
+  eventId: eventId!, sequence: index + 1, kind: "assistantMessage", content: "",
+  parts: [{
+    id: messageSource(eventId!).afterPartId, kind: "toolCall", text: "",
+    toolName: toolName!, arguments: "{}", argumentsTruncated: false, result: "{}",
+    resultTruncated: false, actionExecutionId: null, status: status === "error" ? "error" : "complete",
   }],
+}));
+const eventAnchors: InitiativePlanAnchorSummary[] = [
+  ["registration", "登记目标"], ["submission-z", "送审目标"], ["submission-a", "再次送审目标"],
+].map(([requestId, title], index) => ({
+  requestId: requestId!, initiativeId: "alpha", versionId: index ? "alpha:old" : "alpha:initial",
+  title: title!, fingerprint: "old", sourceAnchor: messageSource(requestId!),
+  reviewIdentity: "alpha", registered: index === 0,
+}));
+const grouped = {
+  kind: "draft" as const, initiativeId: "alpha", title: "旧标题", versionId: "alpha:old",
+  initiativePlanId: "alpha", initiativePlanVersionId: "alpha:old",
 };
 
-const initiative: InitiativeRecord = {
-  initiativeId: "initiative:accepted",
-  title: "执行中的专项",
-  description: "已确认的专项目标",
-  abandoned: false,
-  ready: false,
-  canSetPrepared: true,
-  source: { initiativePlanId: "initiative:draft", versionId: "version:one", fingerprint: "initiative-plan:exact" },
-  members: [{ changeId: "change:a", dependsOn: [], title: "成员变更", description: "已创建的变更", stage: "Draft" }],
-  versions: [{ versionId: "initiative-version:one", sequence: 1, title: "执行中的专项", fingerprint: "fingerprint", memberCount: 1 }],
-  currentVersion: null,
-  mappings: [{ planId: "plan:a", planVersionId: "version:a", changeId: "change:a" }],
+const formed: InitiativeRecord = {
+  initiativeId: "alpha", title: "成立的专项", description: "专项说明", abandoned: false, ready: false,
+  canSetPrepared: false, source: { initiativePlanId: "alpha", versionId: "alpha:latest", fingerprint: "alpha:latest" },
+  members: [{ changeId: "change:a", dependsOn: [], title: "方案甲标题", description: "甲的完整正文", stage: "Draft" }],
+  versions: [], currentVersion: { versionId: "approved", initiativeId: "alpha", sequence: 1,
+    title: "成立的专项", description: "专项说明", fingerprint: "approved", members: [],
+    draftVersionId: "alpha:latest", draftFingerprint: "alpha:latest" },
+  mappings: [{ planId: "b", planVersionId: "vb", changeId: "change:b" }],
 };
 
-function Harness({ onConfirm, initiatives = [] }: {
-  onConfirm: (input: { initiativeId: string; versionId: string; fingerprint: string; commandId: string }) => Promise<unknown>;
-  initiatives?: InitiativeRecord[];
-}) {
-  const [opened, setOpened] = useState<OpenedInitiative | null>(null);
-  const entries: InitiativeEntry[] = [
-    { kind: "proposal", initiativeId: "initiative:draft", title: "专项目标", versionId: "version:one", submitted: true },
-    ...initiatives.map(initiative => ({ kind: "initiative" as const, initiativeId: initiative.initiativeId, title: initiative.title })),
-  ];
-  return <>
-    <InitiativePlanEntries entries={entries} locale="zh-CN" onOpen={setOpened} />
-    <InitiativePlanDialogs opened={opened} proposals={[proposal]} initiatives={initiatives} locale="zh-CN"
-      onClose={() => setOpened(null)} onConfirm={onConfirm} />
-  </>;
+const approved = proposal("alpha", "approved", formed.title);
+approved.confirmed = true;
+approved.versions = approved.versions.map(version => ({ ...version, confirmed: true, canConfirm: false }));
+
+const reviewSession = agentSessionFixture({ id: "s", projectId: "p", adapter: "codex", status: "connected" });
+
+function IndividualReview({ record }: { record: DefinitionPlanRecord }) {
+  const projectScope = useProjectScope(reviewSession.projectId);
+  const model = projectEntryModelFixture({ projectScope, selectedChatSession: reviewSession,
+    selectedProjectIdRef: { current: reviewSession.projectId }, selectedChatSessionIdRef: { current: reviewSession.id } });
+  const actions = useProjectEntrySessionActions({ ...model, ...projectEntryLifecycleActionsFixture(), ...projectEntryProjectActionsFixture(), getAgentPermissionMode: () => null });
+  return <DefinitionReviewActions proposalEventId={record.latestProposalEventId!} review={record.review!}
+    projectPlan={record} projectId={reviewSession.projectId} sessionId={reviewSession.id} creatingChange
+    commands={[]} actions={[]} results={[]} locale="zh-CN" recoveryFeedback={null}
+    onOpenChange={() => {}} onResume={async () => {}}
+    onSubmit={(plan, proposal, fingerprint, content, approved, target) => actions.submitPlanConfirmation(plan, proposal, fingerprint, content,
+      { model: "", reasoningEffort: null, serviceTier: null }, approved, target)} />;
 }
 
-test("专项入口打开同一版本的成员与整组确认", async () => {
+function Harness({ initialFailure = false, revise = false, empty = false, accepted = false, removed = false, onlyAlpha = false, revisionMembers, candidateMembers, individual,
+  completion = [false, false], confirm = async () => ({}) }: {
+  initialFailure?: boolean;
+  revise?: boolean;
+  empty?: boolean;
+  accepted?: boolean;
+  removed?: boolean;
+  onlyAlpha?: boolean;
+  revisionMembers?: typeof members;
+  candidateMembers?: typeof members;
+  individual?: { qualified: boolean };
+  completion?: boolean[];
+  confirm?: (input: { initiativeId: string; versionId: string; fingerprint: string; commandId: string }) => Promise<unknown>;
+}) {
+  const [owner] = useState(createWorkspaceStore);
+  const [failure, setFailure] = useState(initialFailure);
+  const revision = proposal("revision", "revision:latest", "更新目标甲", { kind: "revise", initiativeId: "alpha" });
+  if (revisionMembers) revision.versions = revision.versions.map(version => ({ ...version,
+    members: revisionMembers, canConfirm: revisionMembers.length > 0 }));
+  const current = revise ? revision
+    : accepted ? approved
+    : empty ? { ...alpha, versions: alpha.versions.map(version => ({ ...version, members: [], canConfirm: false })) }
+    : candidateMembers ? { ...alpha, versions: alpha.versions.map(version => ({
+      ...version, versionId: candidateMembers.length === members.length ? "alpha:readded" : "alpha:removed",
+      fingerprint: candidateMembers.length === members.length ? "alpha:readded" : "alpha:removed",
+      members: candidateMembers, canConfirm: candidateMembers.length > 0,
+    })) } : alpha;
+  const proposals = removed ? (onlyAlpha ? [] : [beta]) : empty || onlyAlpha ? [current] : [current, beta];
+  const reviewed = accepted && revise ? [approved, ...proposals] : proposals;
+  const attribution = accepted ? { ...grouped, kind: "initiative" as const, versionId: "approved" } : grouped;
+  const entries: InitiativeReviewEntry[] = proposals.map((item, index) => ({
+    initiativeId: item.initiativeId === "revision" ? "alpha" : item.initiativeId, initiativePlanId: item.initiativeId,
+    versionId: item.versions[0]!.versionId, title: item.versions[0]!.title, complete: (accepted && !revise && index === 0) || (completion[index] ?? false),
+  }));
+  const planReading: InitiativePlanReading = { review, currentSpecs: failure ? [] : [baseline],
+    currentSpecsError: failure ? "fixed base unavailable" : undefined, currentContexts: [] };
+  const aRecord = planRecord("a", "va", { ...planReading, fingerprint: "a:fp" });
+  const bRecord = planRecord("b", "vb", { ...planReading, fingerprint: "b:fp", review: { ...review, title: "方案乙标题" } });
+  const records = individual?.qualified ? applyDefinitionQualification([aRecord, bRecord], {
+    proposalEventId: "va", state: "initiative", initiative: grouped, basis: "basis", fingerprint: "a:fp", reason: null, diagnostics: [],
+  }, false) : [aRecord, bRecord];
+  return <WorkspaceStoreContext.Provider value={owner}>
+    <ChatWorkspace scope="global" changeContext={null} title="会话" chatLabel="会话" backNavigation={null}
+      viewTabs={null} lifecycle="established" archiveDisabled={false} archiveLabel="归档" sessionViews={["definition-plan"]}
+      projectPlanEntry={{ available: true, initiativeEntries: entries, initiativeAnchors: eventAnchors, retry: () => {},
+        anchors: [{ planId: "b", proposalEventId: "vb", title: "方案乙标题", confirmed: false,
+          sourceAnchor: messageSource("member"), ...(removed ? {} : { initiative: attribution }) }] }}>
+      <DefinitionPlanWorkspace identity="session" locale="zh-CN" onConfirmInitiative={confirm}
+        renderActions={id => individual && <IndividualReview record={records.find(record => record.latestProposalEventId === id)!} />}
+        records={records}
+        initiativeMaterials={{ proposals: reviewed, initiatives: accepted && !removed ? [formed] : [],
+          planReadings: { va: planReading, vb: { ...planReading, review: { ...review, title: "方案乙标题", description: "乙的正文" } } } }}
+        refreshMaterials={async () => setFailure(false)}>
+        <AssistantThread {...assistantThreadFixtureProps({ projectId: "p", sessionId: "s", events: messages })} />
+      </DefinitionPlanWorkspace>
+    </ChatWorkspace>
+  </WorkspaceStoreContext.Provider>;
+}
+
+const dialog = () => page.getByRole("dialog");
+const tab = (name: string) => dialog().getByRole("tab", { name, exact: true });
+const close = () => dialog().getByRole("button", { name: "关闭", exact: true }).click();
+const entry = () => page.elementLocator(document.querySelector<HTMLButtonElement>('.definition-plan-entry button[aria-label^="专项"]')!);
+
+test("专项只有一个固定按钮，按精确结果聚合并在重开时保留专项", async () => {
+  const view = await render(<Harness completion={[true, false]} />);
+  await expect.element(entry()).toBeVisible();
+  expect(entry().element().querySelector(".definition-plan-entry__done")).toBeNull();
+  await entry().click();
+  await tab("专项2").click();
+  await close();
+  await expect.element(entry()).toHaveFocus();
+  await entry().click();
+  await expect.element(tab("专项2")).toHaveAttribute("aria-selected", "true");
+  await close();
+  await view.rerender(<Harness completion={[true, true]} />);
+  expect(entry().element().querySelector(".definition-plan-entry__done")).not.toBeNull();
+  await view.rerender(<Harness revise completion={[false, true]} />);
+  expect(entry().element().querySelector(".definition-plan-entry__done")).toBeNull();
+});
+
+test("登记和旧送审 pill 读同一最新正文，成员入口选中对应方案", async () => {
+  await render(<Harness />);
+  await expect.element(page.getByText("已登记", { exact: true })).toBeVisible();
+  const failed = document.querySelector('[data-turn-output="failed"]');
+  expect(failed).not.toBeNull();
+  expect(failed?.closest(".assistant-message-window__item")?.querySelector(".definition-plan-anchor")).toBeNull();
+  for (const [index, anchor] of eventAnchors.entries()) {
+    const pills = document.querySelectorAll(`[data-interaction-id="${anchor.requestId}"]`);
+    expect(pills).toHaveLength(1);
+    const row = pills[0]?.closest(".assistant-message-window__item");
+    expect(row?.querySelector("[data-turn-output]")?.getAttribute("data-turn-output")).toBe(anchor.requestId);
+    expect(pills[0]?.querySelector("small")?.textContent).toBe(index ? "已送审" : "已登记");
+    const title = anchor.title;
+    await page.getByRole("button", { name: `专项 · ${title}` }).click();
+    await expect.element(dialog().getByRole("heading", { name: "最新目标甲", exact: true })).toBeVisible();
+    await expect.element(tab("专项1")).toHaveAttribute("aria-selected", "true");
+    expect(dialog().element().textContent).not.toMatch(/版本 3|Version 3|此版本已确认/);
+    await close();
+  }
+  await expect.element(page.getByText("属于专项", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "方案 · 方案乙标题" }).click();
+  await expect.element(tab("方案2")).toHaveAttribute("aria-selected", "true");
+  await expect.element(dialog().getByText("直接前序：方案甲标题")).toBeVisible();
+});
+
+test("成员区按 640 CSS px 切换导航，同版 Plan 共享需求差异和刷新", async () => {
+  const view = await render(<Harness initialFailure />);
+  await entry().click();
+  const membersNav = dialog().getByRole("tablist", { name: "专项成员方案" });
+  const region = dialog().element().querySelector<HTMLDivElement>(".initiative-review__members")!;
+  document.documentElement.dataset.theme = "light";
+  region.style.width = "639px";
+  await expect.element(membersNav).toHaveAttribute("aria-orientation", "horizontal");
+  expect(getComputedStyle(membersNav.element()).overflowX).toBe("auto");
+  await tab("方案1").click();
+  await userEvent.keyboard("{ArrowRight}");
+  await expect.element(tab("方案2")).toHaveFocus();
+  document.documentElement.dataset.theme = "dark";
+  region.style.width = "640px";
+  await expect.element(membersNav).toHaveAttribute("aria-orientation", "vertical");
+  await userEvent.keyboard("{ArrowUp}");
+  await expect.element(tab("方案1")).toHaveFocus();
+  await tab("Specs").click();
+  expect(dialog().element().textContent).toContain("fixed base unavailable");
+  await expect.element(dialog().getByText("The new content.", { exact: true })).toBeVisible();
+  await dialog().getByRole("button", { name: "刷新专项材料" }).click();
+  const difference = () => dialog().getByText("The old content.", { exact: true });
+  await expect.element(difference()).toBeVisible();
+  await expect.element(tab("专项1")).toHaveAttribute("aria-selected", "true");
+  await expect.element(tab("方案1")).toHaveAttribute("aria-selected", "true");
+  await expect.element(tab("Specs")).toHaveAttribute("aria-selected", "true");
+  await view.rerender(<Harness initialFailure revise />);
+  await expect.element(dialog().getByRole("heading", { name: "更新目标甲", exact: true })).toBeVisible();
+  await expect.element(tab("Specs")).toHaveAttribute("aria-selected", "true");
+  await close();
+  await page.getByRole("button", { name: "方案 · 方案甲标题" }).click();
+  await tab("Specs").click();
+  await expect.element(difference()).toBeVisible();
+});
+
+test("整组主操作始终绑定所见专项，成员切换不改变命令", async () => {
   const confirm = vi.fn(async () => ({}));
-  const view = await render(<Harness onConfirm={confirm} />);
-  const entry = view.container.querySelector<HTMLButtonElement>('[data-interaction-id="initiative:draft"] button')!;
-  expect(entry.textContent).toContain("专项方案");
-  await userEvent.click(entry);
-  const dialog = document.querySelector("dialog")!;
-  expect(dialog.textContent).toContain("专项目标");
-  expect(dialog.textContent).toContain("整图检查通过");
-  const member = dialog.querySelector<HTMLDetailsElement>('[data-initiative-member="plan:a"]')!;
-  expect(member.querySelector("summary")?.textContent).toContain("成员方案");
-  await userEvent.click(member.querySelector("summary")!);
-  expect(member.open).toBe(true);
-  expect(member.textContent).toContain("成员方案目标");
-  const confirmButton = [...dialog.querySelectorAll("button")]
-    .find(button => button.textContent?.includes("确认整组"))!;
-  await userEvent.click(confirmButton);
-  expect(confirm).toHaveBeenCalledWith({
-    initiativeId: "initiative:draft",
-    versionId: "version:one",
-    fingerprint: "initiative-plan:exact",
-    commandId: "initiative:draft:version:one",
-  });
+  const view = await render(<Harness confirm={confirm} />);
+  await entry().click();
+  await tab("方案2").click();
+  const create = dialog().getByRole("button", { name: "创建专项" });
+  expect(create.element().closest(".initiative-review__members")).toBeNull();
+  await create.click();
+  expect(confirm).toHaveBeenLastCalledWith({ initiativeId: "alpha", versionId: "alpha:latest", fingerprint: "alpha:latest", commandId: "alpha:alpha:latest" });
+  await view.rerender(<Harness revise confirm={confirm} />);
+  await expect.element(tab("方案2")).toHaveAttribute("aria-selected", "true");
+  await dialog().getByRole("button", { name: "更新专项" }).click();
+  expect(confirm).toHaveBeenLastCalledWith({ initiativeId: "revision", versionId: "revision:latest", fingerprint: "revision:latest", commandId: "revision:revision:latest" });
 });
 
-test("已入组的普通方案入口定位专项方案，专属 pill 打开同一版本", async () => {
-  const openInitiativePlan = vi.fn();
-  const openProjectAnchor = vi.fn();
-  const open = vi.fn();
-  const view = await render(<DefinitionPlanContext.Provider value={reader({
-    openInitiativePlan, openProjectAnchor,
-  })}>
-    <ProjectPlanAnchor locale="zh-CN" plan={{
-      planId: "plan:a", proposalEventId: "version:a", title: "成员方案", confirmed: false,
-      sourceAnchor: { assistantEventId: "event", afterPartId: "part" },
-      initiative: {
-        kind: "draft", initiativeId: "initiative:draft", title: "专项目标", versionId: "version:one",
-        initiativePlanId: "initiative:draft", initiativePlanVersionId: "version:one",
-      },
-    }} />
-    <InitiativePlanAnchor locale="zh-CN" anchor={{
-      initiativeId: "initiative:draft", versionId: "version:one", title: "专项目标",
-      fingerprint: "initiative-plan:exact",
-      sourceAnchor: { assistantEventId: "event", afterPartId: "part" },
-    }} />
-  </DefinitionPlanContext.Provider>);
-  await userEvent.click(view.container.querySelectorAll<HTMLButtonElement>(".definition-plan-anchor button")[0]!);
-  expect(openInitiativePlan).toHaveBeenCalledWith("initiative:draft", "version:one");
-  expect(openProjectAnchor).not.toHaveBeenCalled();
-  expect(open).not.toHaveBeenCalled();
-  await userEvent.click(view.container.querySelectorAll<HTMLButtonElement>(".definition-plan-anchor button")[1]!);
-  expect(openInitiativePlan).toHaveBeenLastCalledWith("initiative:draft", "version:one");
+
+test("空专项保留单书签，已成立专项的执行入口打开对应画布", async () => {
+  const view = await render(<Harness empty />);
+  await entry().click();
+  await expect.element(tab("专项1")).toBeVisible();
+  await expect.element(dialog().getByText("尚无成员方案")).toBeVisible();
+  await close();
+  await view.rerender(<Harness accepted />);
+  await entry().click();
+  await dialog().getByRole("button", { name: "打开专项画布" }).click();
+  await expect.element(dialog().getByRole("heading", { name: "成立的专项" })).toBeVisible();
 });
 
-test("已确认专项显示成员阶段与映射", async () => {
-  const view = await render(<Harness onConfirm={async () => ({})} initiatives={[initiative]} />);
-  const entry = view.container.querySelector<HTMLButtonElement>('[data-interaction-id="initiative:accepted"] button')!;
-  expect(entry.textContent).toContain("专项");
-  await userEvent.click(entry);
-  const dialog = document.querySelector("dialog")!;
-  expect(dialog.textContent).toContain("执行中的专项");
-  expect(dialog.textContent).toContain("成员变更");
-  expect(dialog.textContent).toContain("Draft");
-  expect(dialog.textContent).toContain("change:a");
+
+test("失效的历史锚点保留原消息且不跳到其他专项，固定入口选择仍有效的项", async () => {
+  const view = await render(<Harness />);
+  await entry().click();
+  await view.rerender(<Harness removed />);
+  await expect.element(dialog().getByRole("heading", { name: "目标乙" })).toBeVisible();
+  await view.rerender(<Harness />);
+  await expect.element(dialog().getByRole("heading", { name: "目标乙" })).toBeVisible();
+  await close();
+  await expect.element(entry()).toHaveFocus();
+  await entry().click();
+  await expect.element(tab("专项2")).toHaveAttribute("aria-selected", "true");
+  await close();
+  await view.rerender(<Harness removed />);
+  await page.getByRole("button", { name: "专项 · 送审目标" }).click();
+  await expect.element(dialog().getByText("此专项已不可用。")).toBeVisible();
+  expect(dialog().element().textContent).not.toContain("目标乙说明");
+  await close();
+  const removedMember = page.elementLocator(document.querySelector('[data-proposal-reference="vb"]')!);
+  await expect.element(removedMember.getByText("已登记", { exact: true })).toBeVisible();
+  await removedMember.getByRole("button", { name: "方案 · 方案乙标题" }).click();
+  await expect.element(dialog().getByRole("heading", { name: "方案乙标题", exact: true })).toBeVisible();
+  await close();
+  await view.rerender(<Harness removed onlyAlpha />);
+  expect(document.querySelector('.definition-plan-entry button[aria-label^="专项"]')).toBeNull();
 });
 
-test("已确认成组的旧方案打开确切的专项方案版本", async () => {
-  const openInitiativePlan = vi.fn();
-  const openInitiative = vi.fn();
-  const view = await render(<DefinitionPlanContext.Provider value={reader({
-    openInitiativePlan, openInitiative,
-  })}>
-    <ProjectPlanAnchor locale="zh-CN" plan={{
-      planId: "plan:a", proposalEventId: "version:a", title: "成员方案", confirmed: false,
-      sourceAnchor: { assistantEventId: "event", afterPartId: "part" },
-      initiative: {
-        kind: "initiative", initiativeId: "initiative:accepted", title: "执行中的专项",
-        versionId: "initiative-version:one",
-        initiativePlanId: "initiative:revision", initiativePlanVersionId: "version:one",
-      },
-    }} />
-  </DefinitionPlanContext.Provider>);
-  await userEvent.click(view.getByRole("button", { name: "方案 · 成员方案" }));
-  expect(openInitiativePlan).toHaveBeenCalledWith("initiative:revision", "version:one");
-  expect(openInitiative).not.toHaveBeenCalled();
+test("已成立专项的画布和待审修订同时可打开，保留候选独立材料", async () => {
+  await render(<Harness accepted revise />);
+  await entry().click();
+  await expect.element(dialog().getByRole("heading", { name: "更新目标甲" })).toBeVisible();
+  await expect.element(dialog().getByRole("button", { name: "更新专项" })).toBeVisible();
+  await expect.element(dialog().getByText("固定基线", { exact: true })).toBeVisible();
+  await expect.element(dialog().getByText("尚未检查", { exact: true })).toBeVisible();
+  await dialog().getByRole("button", { name: "打开专项画布" }).click();
+  await expect.element(dialog().getByRole("heading", { name: "成立的专项" })).toBeVisible();
 });
 
-test("历史专项方案保持确切版本，未确认的后续版本保有自己的确认动作", async () => {
+
+test("已入组的成员定位已批准版本，固定入口与历史 pill 定位待审修订", async () => {
+  const view = await render(<Harness accepted revise revisionMembers={[]} />);
+  const openMember = () => page.getByRole("button", { name: "方案 · 方案乙标题" }).click();
+  await openMember();
+  await expect.element(dialog().getByRole("heading", { name: "成立的专项" })).toBeVisible();
+  await expect.element(tab("方案2")).toHaveAttribute("aria-selected", "true");
+  await expect.element(dialog().getByText("直接前序：方案甲标题")).toBeVisible();
+  await expect.element(dialog().getByRole("button", { name: "更新专项" })).not.toBeInTheDocument();
+  await close();
+  await view.rerender(<Harness accepted revise revisionMembers={members.slice(0, 1)} />);
+  await openMember();
+  await expect.element(dialog().getByText("直接前序：方案甲标题")).toBeVisible();
+  await close();
+  await entry().click();
+  await expect.element(dialog().getByRole("heading", { name: "更新目标甲" })).toBeVisible();
+  await close();
+  await page.getByRole("button", { name: "专项 · 送审目标" }).click();
+  await expect.element(dialog().getByRole("heading", { name: "更新目标甲" })).toBeVisible();
+  await close();
+  await view.rerender(<Harness accepted removed />);
+  await openMember();
+  await expect.element(dialog().getByRole("heading", { name: "方案乙标题", exact: true })).toBeVisible();
+});
+
+
+test("锚点与固定入口的成员选择在移出和重新加入时保持实际回退项", async () => {
   const confirm = vi.fn(async () => ({}));
-  const historical = { ...proposal.versions[0]!, confirmed: true, canConfirm: false };
-  const newer = {
-    ...proposal.versions[0]!, title: "后续专项目标", versionId: "version:two",
-    sequence: 2, fingerprint: "initiative-plan:newer",
+  const view = await render(<Harness confirm={confirm} />);
+  const removeThenRestore = async () => {
+    await view.rerender(<Harness confirm={confirm} candidateMembers={members.slice(1)} />);
+    await expect.element(dialog().getByRole("heading", { name: "方案乙标题", exact: true })).toBeVisible();
+    await expect.element(tab("方案1")).toHaveAttribute("aria-selected", "true");
+    await expect.element(dialog().getByText("当前专项正文不包含此方案。")).not.toBeInTheDocument();
+    await dialog().getByRole("button", { name: "创建专项", exact: true }).click();
+    expect(confirm).toHaveBeenLastCalledWith(expect.objectContaining({ initiativeId: "alpha", versionId: "alpha:removed" }));
+    await view.rerender(<Harness confirm={confirm} candidateMembers={members} />);
+    await expect.element(tab("方案2")).toHaveAttribute("aria-selected", "true");
+    await expect.element(dialog().getByRole("heading", { name: "方案乙标题", exact: true })).toBeVisible();
+    await expect.element(dialog().getByRole("button", { name: "创建专项", exact: true })).toBeVisible();
+    await close();
+    await view.rerender(<Harness confirm={confirm} />);
   };
-  await render(<InitiativePlanDialogs
-    opened={{ kind: "proposal", initiativeId: proposal.initiativeId, versionId: historical.versionId }}
-    proposals={[{ ...proposal, versions: [historical, newer] }]} initiatives={[]} locale="zh-CN"
-    onClose={() => {}} onConfirm={confirm}
-  />);
-  const dialog = document.querySelector("dialog")!;
-  expect(dialog.querySelector("[data-initiative-version]")?.getAttribute("data-initiative-version")).toBe("version:one");
-  expect(dialog.textContent).not.toContain("确认整组并创建专项");
-  await userEvent.click([...dialog.querySelectorAll("button")].find(button => button.textContent === "版本 2")!);
-  expect(dialog.querySelector("[data-initiative-version]")?.getAttribute("data-initiative-version")).toBe("version:two");
-  await userEvent.click([...dialog.querySelectorAll("button")].find(button => button.textContent === "确认整组并创建专项")!);
-  expect(confirm).toHaveBeenCalledWith({
-    initiativeId: proposal.initiativeId, versionId: "version:two", fingerprint: "initiative-plan:newer",
-    commandId: `${proposal.initiativeId}:version:two`,
-  });
+
+  await page.getByRole("button", { name: "方案 · 方案乙标题" }).click();
+  await expect.element(tab("方案2")).toHaveAttribute("aria-selected", "true");
+  await tab("方案1").click();
+  await removeThenRestore();
+
+  await entry().click();
+  await tab("方案1").click();
+  await removeThenRestore();
+});
+
+test("待审成员从旧单项入口导航，迟到重定向保留新选的专项", async () => {
+  const submit = vi.fn(async (_args: Record<string, unknown>): Promise<DefinitionConfirmationResponse> => ({
+    kind: "initiative", planId: "a", initiative: grouped,
+  }));
+  mockIPC((command, payload) => {
+    if (command === "confirm_definition_review") return submit(ipcArguments(payload));
+    if (command === "get_session_navigation_projection") return { session: reviewSession, sessionViews: ["definition-plan"], eventCount: 0, unreadCount: 0, activeTurn: false };
+    return scopeIPC(command);
+  }, { shouldMockEvents: true });
+  const view = await render(<Harness individual={{ qualified: true }} />);
+  const openPlan = () => page.elementLocator(document.querySelector<HTMLButtonElement>('.definition-plan-entry button[aria-label^="方案"]')!).click();
+  await openPlan();
+  await dialog().getByRole("button", { name: "打开专项", exact: true }).click();
+  await expect.element(tab("方案1")).toHaveAttribute("aria-selected", "true");
+  await expect.element(dialog().getByRole("heading", { name: "最新目标甲", exact: true })).toBeVisible();
+  expect(submit).not.toHaveBeenCalled();
+  await close();
+
+  await view.rerender(<Harness individual={{ qualified: false }} />);
+  await openPlan();
+  await dialog().getByRole("button", { name: "确认并创建", exact: true }).click();
+  await expect.element(tab("方案1")).toHaveAttribute("aria-selected", "true");
+  await expect.element(dialog().getByRole("heading", { name: "最新目标甲", exact: true })).toBeVisible();
+  expect(submit).toHaveBeenCalledTimes(1);
+  expect(submit).toHaveBeenCalledWith(expect.objectContaining({ planId: "a", proposalEventId: "va", fingerprint: "a:fp" }));
+  expect(projectScopes.scope("p").store.getState().sessions.definitionSaves.va).toBeUndefined();
+  expect(document.querySelectorAll("dialog[open]")).toHaveLength(1);
+  await close();
+
+  let reply: (response: DefinitionConfirmationResponse) => void;
+  submit.mockImplementationOnce(() => new Promise(resolve => { reply = resolve; }));
+  await openPlan();
+  await dialog().getByRole("button", { name: "确认并创建", exact: true }).click();
+  await expect.poll(() => reply).toBeTypeOf("function");
+  const progress = page.elementLocator(document.querySelector(".progress-dialog__header")!.closest("dialog")!);
+  await progress.getByRole("button", { name: "关闭", exact: true }).click();
+  await close();
+  await entry().click();
+  await tab("专项2").click();
+  await expect.element(dialog().getByRole("heading", { name: "目标乙", exact: true })).toBeVisible();
+
+  const saves = projectScopes.scope("p").store;
+  reply!({ kind: "initiative", planId: "a", initiative: grouped });
+  await expect.poll(() => saves.getState().sessions.definitionOperations["s:va"]?.busy).toBe(false);
+  expect(saves.getState().sessions.definitionSaves.va).toBeUndefined();
+  await expect.element(tab("专项2")).toHaveAttribute("aria-selected", "true");
+  await expect.element(dialog().getByRole("heading", { name: "目标乙", exact: true })).toBeVisible();
+});
+
+
+test("来源会话的固定入口与旧送审在修订待审时共同更新，成功后恢复完成状态", async () => {
+  const view = await render(<Harness accepted onlyAlpha />);
+  expect(entry().element().querySelector(".definition-plan-entry__done")).not.toBeNull();
+  await view.rerender(<Harness accepted revise onlyAlpha />);
+  expect(entry().element().querySelector(".definition-plan-entry__done")).toBeNull();
+  await entry().click();
+  await expect.element(dialog().getByRole("heading", { name: "更新目标甲", exact: true })).toBeVisible();
+  await close();
+  await page.getByRole("button", { name: "专项 · 送审目标" }).click();
+  await expect.element(dialog().getByRole("heading", { name: "更新目标甲", exact: true })).toBeVisible();
+  await expect.element(dialog().getByRole("button", { name: "更新专项", exact: true })).toBeVisible();
+  await close();
+  await view.rerender(<Harness accepted onlyAlpha />);
+  expect(entry().element().querySelector(".definition-plan-entry__done")).not.toBeNull();
+});
+
+test("方案甲的迟到专项响应保留方案乙正在进行的确认进度", async () => {
+  const replies = { a: Promise.withResolvers<DefinitionConfirmationResponse>(), b: Promise.withResolvers<DefinitionConfirmationResponse>() };
+  const submit = vi.fn((args: Record<string, unknown>) => (args.planId === "a" ? replies.a : replies.b).promise);
+  mockIPC((command, payload) => {
+    if (command === "confirm_definition_review") return submit(ipcArguments(payload));
+    if (command === "get_session_navigation_projection") return { session: reviewSession, sessionViews: ["definition-plan"], eventCount: 0, unreadCount: 0, activeTurn: false };
+    return scopeIPC(command);
+  }, { shouldMockEvents: true });
+  await render(<Harness individual={{ qualified: false }} />);
+  await page.elementLocator(document.querySelector<HTMLButtonElement>('.definition-plan-entry button[aria-label^="方案"]')!).click();
+  const planDialog = page.getByRole("dialog", { name: "方案乙标题" });
+  const progress = () => document.querySelector(".progress-dialog__header")?.closest("dialog");
+  await dialog().getByRole("button", { name: "确认并创建", exact: true }).click();
+  await expect.poll(() => submit.mock.calls.length).toBe(1);
+  await page.elementLocator(progress()!).getByRole("button", { name: "关闭", exact: true }).click();
+  await tab("方案2").click();
+  await planDialog.getByRole("button", { name: "确认并创建", exact: true }).click();
+  await expect.poll(() => submit.mock.calls.length).toBe(2);
+  const scope = projectScopes.scope("p");
+  const secondCommand = scope.store.getState().sessions.definitionSaves.vb?.commandId;
+  expect(submit.mock.calls[1]?.[0]).toMatchObject({ planId: "b", proposalEventId: "vb", fingerprint: "b:fp", commandId: secondCommand });
+  const secondProgress = progress();
+  expect(secondProgress?.open).toBe(true);
+
+  replies.a.resolve({ kind: "initiative", planId: "a", initiative: grouped });
+  await expect.poll(() => scope.store.getState().sessions.definitionOperations["s:va"]?.busy).toBe(false);
+  expect(scope.store.getState().sessions.definitionSaves.va).toBeUndefined();
+  expect(scope.store.getState().sessions.definitionSaves.vb?.commandId).toBe(secondCommand);
+  expect(scope.store.getState().sessions.definitionOperations["s:vb"]?.busy).toBe(true);
+  expect(progress()).toBe(secondProgress);
+  expect(secondProgress?.open).toBe(true);
+
+  replies.b.resolve({ kind: "stateChanged", planId: "b", proposalEventId: "vb", reason: "superseded" });
+  await expect.element(planDialog.getByText("方案状态已更新，本次未保存", { exact: true })).toBeVisible();
+  expect(progress()).toBeUndefined();
+  expect(submit).toHaveBeenCalledTimes(2);
 });

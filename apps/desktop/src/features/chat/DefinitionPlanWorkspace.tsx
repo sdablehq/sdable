@@ -1,7 +1,7 @@
-import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { ActionButton } from "../../components/ui/ActionButton";
-import { CheckIcon } from "../../components/ui/icons";
+import { SessionPlanEntryButton } from "./SessionPlanEntryButton";
 import { DefinitionPlanDialog } from "./DefinitionPlanDialog";
 import { locales, type Locale } from "../../i18n/locales";
 import { DefinitionReview } from "./DefinitionReview";
@@ -9,10 +9,10 @@ import { DefinitionRevisionContent } from "../definition/DefinitionRevisionConte
 import type { DefinitionActionsRenderer } from "./definitionReviewPresentation";
 import { useWorkspaceOwner } from "../../state/workspace/useWorkspaceStore";
 import { rememberDefinitionPlan } from "../../state/workspace/definitionState";
-import { activeDefinitionPlans, definitionPlanEntryState, type DefinitionPlan } from "./definitionPlanHistory";
+import { activeDefinitionPlans, definitionPlanEntryState, sessionPlanEntryState, type DefinitionPlan } from "./definitionPlanHistory";
 import { ErrorProjection } from "../../components/ui/ErrorProjection";
 import { toAppResponseError } from "../../lib/errors";
-import { DefinitionPlanContext } from "./DefinitionPlanContext";
+import { DefinitionPlanContext, type DefinitionPlanReader } from "./DefinitionPlanContext";
 import { useProjectPlanEntryFact, useSessionViewActive, useSessionViewHost } from "./ChatWorkspace";
 import { useAgentInteractions } from "./useAgentInteractions";
 import { AgentInteractionView } from "./AgentInteraction";
@@ -22,10 +22,8 @@ import type {
   AgentTurn, DefinitionPlanRecord, InitiativePlanSessionMaterials, SessionEvent,
 } from "../../types/session";
 import type { AgentInteractionRequest } from "../../types/agentInteraction";
-import {
-  InitiativePlanDialogs, InitiativePlanEntries, type InitiativeConfirm, type InitiativeEntry,
-  type OpenedInitiative,
-} from "./InitiativePlanView";
+import { InitiativeReviewDialog, type InitiativeConfirm } from "./InitiativePlanView";
+import { InitiativeWorkspace } from "../initiative/InitiativeWorkspace";
 
 const REVISION_ITEM = "__definition-revision__";
 
@@ -50,81 +48,48 @@ export function DefinitionPlanWorkspace({ records = [], identity, locale, render
   const host = useSessionViewHost("definition-plan");
   const zh = locale === "zh-CN";
   const [opened, setOpened] = useState<{ identity: string; planId: string | null; materialId: string | null; fromAnchor?: boolean } | null>(null);
-  const [openedInitiative, setOpenedInitiative] = useState<OpenedInitiative | null>(null);
-  const [retainedInitiative, setRetainedInitiative] = useState<Extract<OpenedInitiative, { kind: "initiative" }> | null>(null);
-  const [initiativeConfirm, setInitiativeConfirm] = useState<{ key: string; busy: boolean; error: unknown } | null>(null);
-  const proposals = initiativeMaterials?.proposals ?? [];
-  const initiatives = initiativeMaterials?.initiatives ?? [];
-  const openInitiativePlan = (initiativeId: string, versionId?: string | null) => {
+  const [openedInitiative, setOpenedInitiative] = useState<{
+    identity: string; initiativeId: string | null; memberId?: string | undefined; established?: boolean; fixed?: boolean;
+  } | null>(null);
+  const [canvas, setCanvas] = useState<{ initiativeId: string; open: boolean } | null>(null);
+  const [initiativeConfirm, setInitiativeConfirm] = useState<Record<string, { busy: boolean; error: unknown }>>({});
+  const owner = useWorkspaceOwner();
+  const initiativeSelectionKey = JSON.stringify([identity, "initiatives"]);
+  const initiativeEntries = projectEntry?.initiativeEntries ?? [];
+  const showInitiativeEntry = initiativeEntries.length > 0 || projectEntry?.error != null;
+  const preferredInitiative = owner.store.getState().definition.selectedPlans[initiativeSelectionKey];
+  const readableInitiatives = initiativeEntries.map(entry => ({
+    ...entry,
+    readable: !materialRead?.loaded || !!initiativeMaterials?.proposals.some(proposal =>
+      proposal.initiativeId === entry.initiativePlanId && proposal.versions.some(version => version.versionId === entry.versionId)),
+  }));
+  const reopenInitiative = readableInitiatives.find(entry => entry.readable && entry.initiativeId === preferredInitiative)
+    ?? readableInitiatives.find(entry => entry.readable);
+  const openInitiativePlan: NonNullable<DefinitionPlanReader["openInitiativePlan"]> = (initiativeId, member) => {
+    if (member && !initiativeEntries.some(entry => entry.initiativeId === initiativeId)) projectEntry?.retry();
     setOpened(null);
-    setOpenedInitiative({ kind: "proposal", initiativeId, versionId: versionId ?? null });
+    setOpenedInitiative({ identity, initiativeId, memberId: member?.planId, established: member?.kind === "initiative" });
   };
-  const openInitiative = (initiativeId: string) => {
-    setOpened(null);
-    const target = { kind: "initiative" as const, initiativeId };
-    setRetainedInitiative(target);
-    setOpenedInitiative(target);
-  };
-  const confirmInitiative: InitiativeConfirm | undefined = onConfirmInitiative
+  const confirmInitiative: InitiativeConfirm | undefined = onConfirmInitiative && !readOnly
     ? async input => {
-      const key = `${input.initiativeId}:${input.versionId}`;
-      setInitiativeConfirm({ key, busy: true, error: null });
+      const update = (busy: boolean, error: unknown) =>
+        setInitiativeConfirm(current => ({ ...current, [input.versionId]: { busy, error } }));
+      update(true, null);
+      let result: unknown;
       try {
-        const result = await onConfirmInitiative(input);
-        await refreshMaterials?.();
-        setInitiativeConfirm({ key, busy: false, error: null });
-        return result;
+        result = await onConfirmInitiative(input);
       } catch (error) {
-        setInitiativeConfirm({ key, busy: false, error });
-        throw error;
+        update(false, error);
+        return;
       }
+      await refreshMaterials?.().catch(() => undefined);
+      projectEntry?.retry();
+      update(false, null);
+      return result;
     }
     : undefined;
-  const owner = useWorkspaceOwner();
   const latestVersions = projectEntry?.latestVersions;
   const entryAnchors = projectEntry?.anchors;
-  const initiativeEntries = useMemo(() => {
-    const result: InitiativeEntry[] = [];
-    const seenInitiative = new Set<string>();
-    const seenProposal = new Set<string>();
-    for (const proposal of proposals) {
-      if (proposal.confirmed) continue;
-      const latest = proposal.versions.at(-1);
-      seenProposal.add(`${proposal.initiativeId}:${latest?.versionId ?? ""}`);
-      result.push({
-        kind: "proposal", initiativeId: proposal.initiativeId,
-        title: latest?.title ?? proposal.initiativeId, versionId: latest?.versionId ?? null,
-        submitted: latest?.check?.status === "passed",
-      });
-    }
-    for (const initiative of initiatives) {
-      seenInitiative.add(initiative.initiativeId);
-      result.push({ kind: "initiative", initiativeId: initiative.initiativeId, title: initiative.title });
-    }
-    for (const anchor of projectEntry?.initiativeAnchors ?? []) {
-      const key = `${anchor.initiativeId}:${anchor.versionId}`;
-      if (seenProposal.has(key)) continue;
-      seenProposal.add(key);
-      result.push({ kind: "proposal", initiativeId: anchor.initiativeId, title: anchor.title,
-        versionId: anchor.versionId, submitted: true });
-    }
-    for (const anchor of entryAnchors ?? []) {
-      const membership = anchor.initiative;
-      if (!membership) continue;
-      if (membership.kind === "initiative") {
-        if (seenInitiative.has(membership.initiativeId)) continue;
-        seenInitiative.add(membership.initiativeId);
-        result.push({ kind: "initiative", initiativeId: membership.initiativeId, title: membership.title });
-        continue;
-      }
-      const key = `${membership.initiativeId}:${membership.versionId ?? ""}`;
-      if (seenProposal.has(key)) continue;
-      seenProposal.add(key);
-      result.push({ kind: "proposal", initiativeId: membership.initiativeId,
-        title: membership.title, versionId: membership.versionId ?? null, submitted: false });
-    }
-    return result;
-  }, [proposals, initiatives, projectEntry?.initiativeAnchors, entryAnchors]);
   const hasProjectEntry = !!projectEntry;
   const projectAnchors = useMemo(() => hasProjectEntry ? (entryAnchors ?? []).filter(anchor =>
     !records.some(record => record.planId === anchor.planId && (record.abandoned
@@ -197,6 +162,19 @@ export function DefinitionPlanWorkspace({ records = [], identity, locale, render
   const selectedContent = selectedItem?.content ?? null;
   const shown = activeOpened ? (showingRevision ? null : selectedContent) : null;
   const shownRevision = activeOpened && showingRevision ? currentRevision : null;
+  const redirectSource = useRef<{ proposalEventId: string } | null>(null);
+  const shownProposalEventId = shown?.proposalEventId;
+  useLayoutEffect(() => {
+    redirectSource.current = shownProposalEventId ? { proposalEventId: shownProposalEventId } : null;
+    return () => { redirectSource.current = null; };
+  }, [identity, shownProposalEventId]);
+  const captureInitiativeRedirect: NonNullable<DefinitionPlanReader["captureInitiativeRedirect"]> = proposalEventId => {
+    const source = redirectSource.current;
+    if (source?.proposalEventId !== proposalEventId) return undefined;
+    return (initiativeId, member) => {
+      if (redirectSource.current === source) openInitiativePlan(initiativeId, member);
+    };
+  };
   const revisionTitle = currentRevision?.definitionProposal?.title ?? currentRevision?.definitionProposal?.preparedTitle;
   const defaultTitle = defaultKey === REVISION_ITEM ? revisionTitle
     : collection.find(item => item.record.planId === defaultKey)?.content?.review.title;
@@ -220,7 +198,28 @@ export function DefinitionPlanWorkspace({ records = [], identity, locale, render
     }, 3000);
     return () => window.clearTimeout(timer);
   }, [updated, opened, materialId]);
-  const visible = activeOpened || (active && !!openedInitiative) || (!projectEntry && Boolean(host));
+  const activeInitiative = active && openedInitiative?.identity === identity ? openedInitiative : null;
+  const requestedInitiative = initiativeEntries.find(entry => entry.initiativeId === activeInitiative?.initiativeId);
+  const fixedFallback = activeInitiative?.fixed && !requestedInitiative ? reopenInitiative : undefined;
+  if (activeInitiative?.fixed && !showInitiativeEntry) {
+    setOpenedInitiative(null);
+  } else if (activeInitiative && fixedFallback) {
+    setOpenedInitiative({ ...activeInitiative, initiativeId: fixedFallback.initiativeId });
+  }
+  const establishedInitiative = activeInitiative?.established && requestedInitiative
+    ? initiativeMaterials?.initiatives.find(item => item.initiativeId === activeInitiative.initiativeId)
+    : undefined;
+  const acceptedVersion = establishedInitiative?.currentVersion;
+  const selectedInitiative = activeInitiative?.established
+    ? (establishedInitiative && acceptedVersion ? {
+      initiativeId: establishedInitiative.initiativeId,
+      initiativePlanId: establishedInitiative.initiativeId,
+      versionId: acceptedVersion.versionId,
+      title: establishedInitiative.title,
+      complete: true,
+    } : undefined)
+    : requestedInitiative ?? fixedFallback;
+  const visible = activeOpened || !!activeInitiative || (!projectEntry && Boolean(host));
   useEffect(() => visible ? retainMaterials?.() : undefined, [visible, identity, retainMaterials]);
   const refreshReading = () => { void revisions.refresh(); void refreshMaterials?.(); };
   const choose = (plan: DefinitionPlan) => {
@@ -286,30 +285,36 @@ export function DefinitionPlanWorkspace({ records = [], identity, locale, render
   const pendingPlanId = selectedItem && (versionBehind(selectedItem.record) || (materialRead?.loading ?? false)) ? selectedItem.record.planId : null;
   const tabSelection = showingRevision ? (currentRevision ? REVISION_ITEM : null) : selectedContent ? selectedItem?.record.planId ?? null : null;
   const entry = <div className="definition-plan-entry">
-    <ActionButton purpose="assist" onClick={openCurrent} aria-haspopup="dialog" disabled={!canOpen}
-      title={summaryTitle} aria-label={summaryTitle ? `${zh ? "方案" : "Proposal"} · ${summaryTitle}` : undefined}
-      aria-describedby={showInlineAvailability && availability ? availabilityId : undefined}>
-      {zh ? "方案" : "Proposal"}
-      {entryCreated && <CheckIcon className="definition-plan-entry__done" aria-hidden="true" />}
-    </ActionButton>
+    <SessionPlanEntryButton label={zh ? "方案" : "Proposal"} title={summaryTitle} onOpen={openCurrent}
+      disabled={!canOpen} complete={!!entryCreated}
+      describedBy={showInlineAvailability && availability ? availabilityId : undefined} />
     {showInlineAvailability && availability && <small id={availabilityId} className="sr-only" role="status">{availability}</small>}
     {showInlineAvailability && diagnostics}
   </div>;
+  const initiativeAggregate = sessionPlanEntryState(readableInitiatives);
+  const initiativeError = materialRead?.error ?? projectEntry?.error;
+  const retryInitiative = async () => {
+    projectEntry?.retry();
+    await refreshMaterials?.().catch(() => undefined);
+  };
   return <DefinitionPlanContext.Provider value={{ plans: readablePlans, projectAnchors,
     openProjectAnchor: plan => {
+      setOpenedInitiative(null);
       setOpened({ identity, planId: plan.planId, materialId: plan.proposalEventId,
         fromAnchor: true });
     }, open, status, revisions: revisionItems, revisionSources, openRevision, ownsRevision, revisionAnchor,
-    initiativeAnchors: projectEntry?.initiativeAnchors, initiativeProposals: proposals, initiatives,
-    openInitiativePlan, openInitiative }}>
+    initiativeAnchors: projectEntry?.initiativeAnchors, openInitiativePlan, captureInitiativeRedirect }}>
     {host && projectEntry?.error != null && createPortal(<div role="status"><ErrorProjection error={toAppResponseError(projectEntry.error, locales[locale].unknownError)} locale={locale} /><ActionButton purpose="assist" onClick={projectEntry.retry}>{locales[locale].retry}</ActionButton></div>, host)}
-    {host && (showEntry || initiativeEntries.length > 0) && createPortal(<>
+    {host && (showEntry || showInitiativeEntry) && createPortal(<>
       {showEntry && entry}
-      <InitiativePlanEntries entries={initiativeEntries} locale={locale} onOpen={opened => {
-        if (opened.kind === "initiative") openInitiative(opened.initiativeId);
-        else openInitiativePlan(opened.initiativeId, opened.versionId);
-        void refreshMaterials?.();
-      }} />
+      {showInitiativeEntry && <div className="definition-plan-entry">
+        <SessionPlanEntryButton label={zh ? "专项" : "Initiative"} title={reopenInitiative?.title}
+          complete={initiativeAggregate.complete && initiativeError == null}
+          onOpen={() => {
+            setOpened(null);
+            setOpenedInitiative({ identity, initiativeId: reopenInitiative?.initiativeId ?? null, fixed: true });
+          }} />
+      </div>}
     </>, host)}
     {children}
     {activeOpened && <DefinitionPlanDialog locale={locale} onClose={() => setOpened(null)}
@@ -344,12 +349,32 @@ export function DefinitionPlanWorkspace({ records = [], identity, locale, render
           readOnly || shown.readOnly ? "readOnly" : "positioned", selectedItem ? abandonAction(selectedItem.record) : null)} />
         : null}
     </DefinitionPlanDialog>}
-    {retainedInitiative && <InitiativePlanDialogs key={retainedInitiative.initiativeId}
-      opened={retainedInitiative} active={openedInitiative?.kind === "initiative"} proposals={proposals}
-      initiatives={initiatives} projectId={readOnly ? undefined : revisionSource?.projectId} locale={locale}
-      onOpenMember={onOpenInitiativeMember} onClose={() => setOpenedInitiative(null)} />}
-    {openedInitiative?.kind === "proposal" && <InitiativePlanDialogs opened={openedInitiative} proposals={proposals}
-      initiatives={initiatives} locale={locale} onClose={() => setOpenedInitiative(null)}
-      onConfirm={readOnly ? undefined : confirmInitiative} confirmState={initiativeConfirm ?? undefined} />}
+    {activeInitiative && <InitiativeReviewDialog entries={initiativeEntries} materials={initiativeMaterials}
+      entry={selectedInitiative} selection={activeInitiative} locale={locale} identity={identity}
+      onSelect={initiativeId => {
+        rememberDefinitionPlan(owner, initiativeSelectionKey, initiativeId);
+        setOpenedInitiative({ identity, initiativeId, fixed: true });
+      }}
+      onClose={() => {
+        if (selectedInitiative) {
+          rememberDefinitionPlan(owner, initiativeSelectionKey, selectedInitiative.initiativeId);
+        }
+        setOpenedInitiative(null);
+      }}
+      onConfirm={confirmInitiative} confirmOperations={initiativeConfirm}
+      onOpenCanvas={initiativeId => {
+        rememberDefinitionPlan(owner, initiativeSelectionKey, initiativeId);
+        setOpenedInitiative(null);
+        setCanvas({ initiativeId, open: true });
+      }}
+      error={initiativeError} reading={materialRead?.loading} refresh={retryInitiative} />}
+    {canvas && <InitiativeWorkspace key={canvas.initiativeId}
+      initial={initiativeMaterials?.initiatives.find(item => item.initiativeId === canvas.initiativeId)}
+      initiativeId={canvas.initiativeId} projectId={readOnly ? undefined : revisionSource?.projectId}
+      locale={locale} open={active && canvas.open} onClose={() => setCanvas({ ...canvas, open: false })}
+      onOpenChange={onOpenInitiativeMember ? id => {
+        setCanvas({ ...canvas, open: false });
+        onOpenInitiativeMember(id);
+      } : undefined} />}
   </DefinitionPlanContext.Provider>;
 }

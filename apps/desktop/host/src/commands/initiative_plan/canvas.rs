@@ -56,6 +56,7 @@ pub async fn update_initiative(
                 .map(|member| ChangeId::from(member.change_id.clone()))
                 .collect::<std::collections::BTreeSet<_>>();
             state.publish_change_summaries(&project, &ids.into_iter().collect::<Vec<_>>());
+            super::publish_review(&state, &project, &initiative_id);
             crate::commands::orchestration::wake_candidates(&state, &project);
             serde_json::to_value(initiative).map_err(ErrorInput::from)
         })

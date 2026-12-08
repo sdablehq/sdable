@@ -35,9 +35,12 @@ export function activeDefinitionPlans(records: DefinitionPlanRecord[]) {
 }
 
 export function definitionPlanEntryState(items: ReturnType<typeof activeDefinitionPlans>) {
-  const readable = items.some(item => item.content !== null);
-  return {
-    readable,
-    complete: readable && items.every(item => item.record.createdChange !== null),
-  };
+  return sessionPlanEntryState(items.map(({ content, record }) => ({
+    readable: content !== null, complete: record.createdChange !== null,
+  })));
+}
+
+export function sessionPlanEntryState(items: readonly { readable: boolean; complete: boolean }[]) {
+  const readable = items.some(item => item.readable);
+  return { readable, complete: readable && items.every(item => item.complete) };
 }

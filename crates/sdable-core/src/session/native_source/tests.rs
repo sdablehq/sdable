@@ -583,3 +583,147 @@ fn project_plan_versions_bind_independent_parts_in_one_turn_and_replay_after_reo
         .collect();
     assert_eq!(anchors, ["tool", "second"]);
 }
+
+#[test]
+fn initiative_registration_and_submission_keep_independent_message_sources_after_reopen() {
+    use crate::initiative_plan::{
+        InitiativePlanCreate, InitiativePlanRepository, InitiativePlanTarget, InitiativePlanUpdate,
+    };
+    let (store, session, turn) = fixture();
+    let project = store.session(&session).unwrap().project_id;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("project.sqlite3");
+    SessionStore::create_project_database(&path, &project, &store).unwrap();
+    let repo = InitiativePlanRepository::open(&path, &project).unwrap();
+    let register = |request, title| {
+        repo.create_draft_with_source(
+            InitiativePlanCreate {
+                request_id: request,
+                title,
+                description: "Goal",
+                target: &InitiativePlanTarget::Create,
+                destination_ref: "refs/heads/main",
+                base_commit: "base",
+                members: &[],
+                source_session: Some(session.as_str()),
+            },
+            Some(turn.as_str()),
+        )
+    };
+    assert!(register("failed", "").is_err());
+    let draft = register("register", "Original").unwrap();
+    let initial = draft.current.unwrap();
+    let plans = DefinitionPlanRepository::open(&path, &project).unwrap();
+    let members = ["A", "B"].map(|name| {
+        let review = serde_json::from_value(json!({
+            "version":1, "locale":"en-US", "title":name, "description":name,
+            "documents":{"proposal":"P","design":"D","tasks":"T","specs":[]},
+        }))
+        .unwrap();
+        let version = plans
+            .publish_project_submission(
+                ProjectPlanSubmission {
+                    request_id: name,
+                    target: None,
+                    review: &review,
+                    material_commit: "base",
+                    source_ref: "refs/heads/main",
+                    source_session: Some(session.as_str()),
+                    source_turn: None,
+                },
+                || Ok(()),
+                |_, _| {},
+            )
+            .unwrap();
+        crate::initiative_plan::InitiativeMemberRequest {
+            member: crate::initiative_plan::InitiativeMemberInput::Plan {
+                plan_id: version.plan_id,
+                version_id: version.version_id,
+            },
+            depends_on: vec![],
+        }
+    });
+    let latest = repo
+        .update_draft(InitiativePlanUpdate {
+            request_id: "edit",
+            initiative_id: &draft.initiative_id,
+            title: "Latest",
+            description: "Updated goal",
+            members: &members,
+        })
+        .unwrap();
+    assert_eq!(
+        register("register", "Original").unwrap().current.unwrap(),
+        initial
+    );
+    for request in ["submit:z", "submit:a", "submit:a"] {
+        repo.record_view_source(
+            request,
+            &draft.initiative_id,
+            &latest.version_id,
+            turn.as_str(),
+        )
+        .unwrap();
+    }
+    let read = || {
+        SessionStore::read_project_scope(
+            &path,
+            &project,
+            &SessionReadScope::Session(session.clone()),
+        )
+        .unwrap()
+    };
+    let previous = read();
+    assert_eq!(previous.tool_source_turn(&session, "failed").unwrap(), None);
+    let mut next = previous.clone();
+    let mut message = tool_message();
+    let mut second = message.parts[0].clone();
+    second.id = "second".into();
+    message.parts.push(second);
+    let mut third = message.parts[0].clone();
+    third.id = "third".into();
+    message.parts.push(third);
+    for (request, part) in [
+        ("register", "tool"),
+        ("submit:z", "second"),
+        ("submit:a", "third"),
+    ] {
+        assert!(
+            next.bind_tool_source_to_part(&session, &turn, request, part, &message)
+                .unwrap()
+        );
+    }
+    next.persist_project_delta(&path, &project, &previous)
+        .unwrap();
+    let mut reopened = read();
+    assert!(
+        !reopened
+            .bind_tool_source_to_part(&session, &turn, "register", "tool", &message)
+            .unwrap()
+    );
+
+    let authority =
+        crate::authority_storage::AuthorityRepository::open_project(&path, &project).unwrap();
+    let entry = authority
+        .project_plan_reader_entry(&project, session.as_str())
+        .unwrap();
+    assert_eq!(entry.initiative_entries.len(), 1);
+    assert_eq!(entry.initiative_entries[0].version_id, latest.version_id);
+    assert!(!entry.initiative_entries[0].complete);
+    assert_eq!(entry.initiative_anchors.len(), 3);
+    for (request, registered, version, part) in [
+        ("register", true, initial.version_id, "tool"),
+        ("submit:z", false, latest.version_id.clone(), "second"),
+        ("submit:a", false, latest.version_id, "third"),
+    ] {
+        let anchor = entry
+            .initiative_anchors
+            .iter()
+            .find(|anchor| anchor.request_id == request)
+            .unwrap();
+        assert_eq!(anchor.registered, registered);
+        assert_eq!(anchor.source_anchor.after_part_id, part);
+        assert_eq!(anchor.review_identity, draft.initiative_id);
+        assert_eq!(anchor.version_id, version);
+    }
+}

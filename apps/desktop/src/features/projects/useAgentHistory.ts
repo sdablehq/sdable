@@ -158,7 +158,9 @@ export function useAgentHistory(args: HistoryArgs) {
                 proposalEventId: plan.currentProposalEventId, fingerprint: plan.fingerprint,
                 state: "checking", reason: null, basis: null, diagnostics: [],
               }, true, plan.fingerprint);
-              if (qualify || !cached) checks.push({ proposalEventId: plan.currentProposalEventId, fingerprint: plan.fingerprint, cacheKey });
+              if (qualify || !cached || cached.state === "initiative") {
+                checks.push({ proposalEventId: plan.currentProposalEventId, fingerprint: plan.fingerprint, cacheKey });
+              }
             }
             publish(() => writeGovernancePage({ ...page, definitionPlans: observedPlans }));
             for (const check of checks) requestQualification(session, check.proposalEventId, check.fingerprint, check.cacheKey);

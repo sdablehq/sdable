@@ -101,9 +101,10 @@ fn create_and_update_flow_through_the_host_entry_points() {
         "commit:base",
         &[],
         None,
+        None,
     )
     .unwrap();
-    let initiative = created["initiativeId"].as_str().unwrap().to_owned();
+    let initiative = created.initiative_id.clone();
     let updated = update_draft(
         &database,
         &project,
@@ -163,9 +164,10 @@ fn list_and_abandon_use_the_host_entry_points() {
         "commit:base",
         &[],
         None,
+        None,
     )
     .unwrap();
-    let initiative = created["initiativeId"].as_str().unwrap().to_owned();
+    let initiative = created.initiative_id.clone();
     assert_eq!(
         repository_for(&database, &project)
             .list_drafts()
@@ -287,51 +289,146 @@ fn effective_members_drop_skipped_nodes_and_their_edges() {
 }
 
 #[test]
-fn create_member_drafts_with_creates_one_draft_for_each_new_plan() {
-    use sdable_core::session::{
-        DefinitionPlanRepository, DefinitionReviewBundle, ProjectPlanSubmission,
-    };
+fn initiative_confirmation_after_individual_redirect_keeps_member_receipts_atomic() {
+    use sdable_core::session::ProjectPlanConfirmationRoute;
     let directory = tempfile::tempdir().unwrap();
     let (database, project) = fixture(&directory);
-    let review: DefinitionReviewBundle = serde_json::from_value(serde_json::json!({
-        "version": 1, "locale": "en-US", "title": "Plan A",
-        "description": "Plan A intent",
-        "documents": {"proposal":"P","design":"D","tasks":"T","specs":[]}
-    }))
-    .unwrap();
-    let version = DefinitionPlanRepository::open(&database, &project)
-        .unwrap()
-        .publish_project_submission(
-            ProjectPlanSubmission {
-                request_id: "plan-a",
-                target: None,
-                review: &review,
-                material_commit: "commit:fixture",
-                source_ref: "refs/heads/main",
-                source_session: None,
-                source_turn: None,
-            },
-            || Ok(()),
-            |_, _| {},
-        )
+    let plan_a = plan_version(&database, &project, "plan-a", "Plan A");
+    let plan_b = plan_version(&database, &project, "plan-b", "Plan B");
+    let repository = repository_for(&database, &project);
+    let authority =
+        sdable_core::authority_storage::AuthorityRepository::open_project(&database, &project)
+            .unwrap();
+    let source = committed_repo();
+    let graph_ref = run_git(source.path(), &["symbolic-ref", "HEAD"]);
+    let graph_commit = run_git(source.path(), &["rev-parse", "HEAD"]);
+    let draft = repository
+        .create_draft(InitiativePlanCreate {
+            request_id: "create",
+            title: "Initiative",
+            description: "Two plans",
+            target: &InitiativePlanTarget::Create,
+            destination_ref: &graph_ref,
+            base_commit: &graph_commit,
+            members: &[
+                plan_member(&plan_a, &[]),
+                plan_member(&plan_b, &[&plan_a.0]),
+            ],
+            source_session: None,
+        })
         .unwrap();
-    let pending = vec![PendingInitiativeMember {
-        key: version.plan_id.clone(),
-        plan: version,
-    }];
-    let mut calls = Vec::new();
-    let resolved = create_member_drafts_with(&pending, |key, title, _| {
-        calls.push((key.to_owned(), title));
-        Ok(format!("change:created:{key}"))
-    })
-    .unwrap();
-    assert_eq!(calls.len(), 1);
-    assert_eq!(calls[0].1, "Plan A");
-    assert_eq!(resolved.len(), 1);
-    assert_eq!(
-        resolved[0].change_id,
-        format!("change:created:{}", pending[0].key)
+    let seen = draft.current.unwrap();
+    let plans = DefinitionPlanRepository::open(&database, &project).unwrap();
+    let plan = plans.project_plan_version(&plan_a.1).unwrap().unwrap();
+    let ProjectPlanConfirmationRoute::Initiative(link) = plans
+        .admit_project_plan_confirmation(
+            &plan.plan_id,
+            &plan.version_id,
+            &plan.fingerprint,
+            "old-entry",
+        )
+        .unwrap()
+    else {
+        panic!("expected pending initiative redirect");
+    };
+    assert_eq!(link.initiative_id, draft.initiative_id);
+    assert!(
+        plans
+            .project_plan_confirmation("old-entry")
+            .unwrap()
+            .is_none()
     );
+    let (pending, skipped, resolved) = resolve_confirmation_members(
+        &repository,
+        &plans,
+        &draft.initiative_id,
+        &draft.target,
+        &seen.members,
+    )
+    .unwrap();
+    run_git(source.path(), &["switch", "-c", "member-drafts"]);
+    run_git(
+        source.path(),
+        &["commit", "--allow-empty", "-m", "Advance Draft source"],
+    );
+    let observation = observe_member_draft(&crate::git::test_session(), source.path()).unwrap();
+    assert_eq!(
+        observation.commit,
+        run_git(source.path(), &["rev-parse", "HEAD"])
+    );
+    assert_ne!(observation.commit, draft.base_commit);
+    assert_ne!(observation.ref_name, draft.destination_ref);
+    assert!(observation.ref_name.ends_with("member-drafts"));
+    let commit = |command,
+                  version: &sdable_core::initiative_plan::InitiativePlanVersion,
+                  members: &[String]| {
+        commit_checked_initiative(
+            &repository,
+            InitiativeConfirmation {
+                command_id: command,
+                initiative_plan_id: &draft.initiative_id,
+                version_id: &version.version_id,
+                fingerprint: &version.fingerprint,
+                resolved: &resolved,
+                skipped: &skipped,
+            },
+            Some(InitiativeDraftCreation {
+                member_keys: members,
+                observation: &observation,
+                principle_keys: &[],
+                governance_pin: None,
+            }),
+        )
+    };
+    let receipt = |command, plan| {
+        authority
+            .creation_outcome(
+                &project,
+                &sdable_core::authority::CommandId::from(format!("{command}:{plan}")),
+            )
+            .unwrap()
+    };
+
+    repository
+        .current_confirmation_candidate(&draft.initiative_id, &seen.version_id, &seen.fingerprint)
+        .unwrap();
+    let newer = repository
+        .update_draft(InitiativePlanUpdate {
+            request_id: "publish-after-preflight",
+            initiative_id: &draft.initiative_id,
+            title: "Updated",
+            description: "Two plans",
+            members: &[
+                plan_member(&plan_a, &[]),
+                plan_member(&plan_b, &[&plan_a.0]),
+            ],
+        })
+        .unwrap();
+    assert!(commit("stale", &seen, &pending).is_err());
+    assert!(receipt("stale", &plan_a.0).is_none());
+    assert!(receipt("stale", &plan_b.0).is_none());
+    assert!(repository.read_initiative(&draft.initiative_id).is_err());
+
+    assert!(commit("current", &newer, &pending[..1]).is_err());
+    assert!(receipt("current", &plan_a.0).is_none());
+    assert!(receipt("current", &plan_b.0).is_none());
+    assert!(repository.read_initiative(&draft.initiative_id).is_err());
+    let result = commit("current", &newer, &pending).unwrap();
+    let a = receipt("current", &plan_a.0).unwrap();
+    let b = receipt("current", &plan_b.0).unwrap();
+    for id in [&a.id, &b.id] {
+        let saved = authority.change(&project, id).unwrap();
+        assert_eq!(saved.observation.as_ref(), Some(&observation));
+    }
+    assert_eq!(result.mappings.len(), 2);
+    let member = result
+        .members
+        .iter()
+        .find(|member| member.change_id == b.id.as_str())
+        .unwrap();
+    assert_eq!(member.depends_on, [a.id.as_str()]);
+    assert_eq!(commit("current", &newer, &pending).unwrap(), result);
+    assert!(commit("current", &seen, &pending).is_err());
 }
 
 #[test]
@@ -364,25 +461,25 @@ fn confirmation_resolution_handles_new_plans_abandonment_mappings_and_conflicts(
         ],
     );
     let version = draft.current.clone().unwrap();
-    let (pending, skipped, resolved) =
-        resolve_confirmation_members(&repository, &plans, &draft, &version.members).unwrap();
+    let (pending, skipped, resolved) = resolve_confirmation_members(
+        &repository,
+        &plans,
+        &draft.initiative_id,
+        &draft.target,
+        &version.members,
+    )
+    .unwrap();
     assert_eq!(pending.len(), 1);
-    assert_eq!(pending[0].key, plan_a.0);
+    assert_eq!(pending[0], plan_a.0);
     assert!(skipped.is_empty());
     assert_eq!(resolved.len(), 1);
     assert_eq!(resolved[0].change_id, change_x);
 
-    let mut created = Vec::new();
-    let new_members = create_member_drafts_with(&pending, |key, title, _| {
-        created.push((key.to_owned(), title));
-        Ok(change_a.clone())
-    })
-    .unwrap();
-    assert_eq!(created.len(), 1);
-    assert_eq!(new_members[0].change_id, change_a);
-
     let mut confirmation = resolved.clone();
-    confirmation.extend(new_members);
+    confirmation.push(InitiativeConfirmationMember {
+        member_key: plan_a.0.clone(),
+        change_id: change_a.clone(),
+    });
     repository
         .confirm_initiative(InitiativeConfirmation {
             command_id: "confirm",
@@ -404,9 +501,14 @@ fn confirmation_resolution_handles_new_plans_abandonment_mappings_and_conflicts(
         &[plan_member(&plan_a, &[])],
     );
     let revision_version = revision.current.clone().unwrap();
-    let (pending, skipped, resolved) =
-        resolve_confirmation_members(&repository, &plans, &revision, &revision_version.members)
-            .unwrap();
+    let (pending, skipped, resolved) = resolve_confirmation_members(
+        &repository,
+        &plans,
+        &revision.initiative_id,
+        &revision.target,
+        &revision_version.members,
+    )
+    .unwrap();
     assert!(pending.is_empty());
     assert!(skipped.is_empty());
     assert_eq!(resolved.len(), 1);
@@ -424,7 +526,8 @@ fn confirmation_resolution_handles_new_plans_abandonment_mappings_and_conflicts(
     let (pending, skipped, resolved) = resolve_confirmation_members(
         &repository,
         &plans,
-        &skipped_draft,
+        &skipped_draft.initiative_id,
+        &skipped_draft.target,
         &skipped_version.members,
     )
     .unwrap();
@@ -432,18 +535,19 @@ fn confirmation_resolution_handles_new_plans_abandonment_mappings_and_conflicts(
     assert_eq!(skipped, vec![plan_b.0.clone()]);
     assert!(resolved.is_empty());
 
-    {
-        let database_handle =
-            sdable_core::project_storage::ProjectDatabase::open(&database, &project).unwrap();
-        database_handle
-            .execute(
-                "INSERT INTO definition_plan_project_confirmations
-                    (command_id,plan_id,version_id,action_execution_id,change_id)
-                 VALUES('individual',?1,?2,'action:individual',?3)",
-                (&plan_c.0, &plan_c.1, change_x.as_str()),
-            )
-            .unwrap();
-    }
+    let individual = plans.project_plan_version(&plan_c.1).unwrap().unwrap();
+    let sdable_core::session::ProjectPlanConfirmationRoute::Individual(admission) = plans
+        .admit_project_plan_confirmation(
+            &plan_c.0,
+            &plan_c.1,
+            &individual.fingerprint,
+            "individual",
+        )
+        .unwrap()
+    else {
+        panic!("expected individual confirmation admission");
+    };
+    assert!(admission.change_id.is_none());
     let conflict_draft = make_draft(
         &database,
         &project,
@@ -455,11 +559,12 @@ fn confirmation_resolution_handles_new_plans_abandonment_mappings_and_conflicts(
     let conflict = resolve_confirmation_members(
         &repository,
         &plans,
-        &conflict_draft,
+        &conflict_draft.initiative_id,
+        &conflict_draft.target,
         &conflict_version.members,
     )
     .unwrap_err();
-    assert!(format!("{conflict:?}").contains("already confirmed on its own"));
+    assert!(format!("{conflict:?}").contains("already admitted for individual confirmation"));
 }
 
 fn check_with_status(status: &str) -> sdable_core::initiative_plan::InitiativeCheckResult {

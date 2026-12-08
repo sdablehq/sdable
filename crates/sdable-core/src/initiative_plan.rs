@@ -14,16 +14,18 @@ mod materials;
 mod members;
 pub(crate) mod readiness;
 mod repository;
+mod review_scope;
 mod start;
 mod views;
 
-pub(crate) use accepted::{membership_for_plan_in, unlink_cancelled_member};
 pub use accepted::{
     Initiative, InitiativeAbandonment, InitiativeAbandonmentResult, InitiativeCleanupItem,
-    InitiativeConfirmation, InitiativeConfirmationMember, InitiativeEditBasis, InitiativeMember,
-    InitiativeMemberMapping, InitiativeMembershipLink, InitiativeSource, InitiativeUpdate,
-    InitiativeVersion, InitiativeVersionSummary, can_cleanup_member,
+    InitiativeConfirmation, InitiativeConfirmationMember, InitiativeDraftCreation,
+    InitiativeEditBasis, InitiativeMember, InitiativeMemberMapping, InitiativeMembershipLink,
+    InitiativeSource, InitiativeUpdate, InitiativeVersion, InitiativeVersionSummary,
+    can_cleanup_member,
 };
+pub(crate) use accepted::{membership_for_plan_in, unlink_cancelled_member};
 pub use admission::{
     InitiativeMemberAdmission, InitiativeMemberBasis, InitiativeMemberRegistration,
     admit_plan_member, member_bases, member_basis,
@@ -50,9 +52,11 @@ pub use members::{
 pub use repository::InitiativePlanRepository;
 pub use start::InitiativeStartBasis;
 pub(crate) use start::{ReadyInitiative, active_start_basis};
+pub(crate) use views::review_entries;
 pub use views::{
     InitiativeChangeMaterial, InitiativeMaterial, InitiativePlanMemberMaterial,
     InitiativePlanProposalMaterial, InitiativePlanSessionMaterials, InitiativePlanVersionMaterial,
+    InitiativeReviewEntry,
 };
 
 pub(crate) const INITIATIVE_ID_PREFIX: &str = "initiative:";
@@ -108,15 +112,6 @@ fn validate_title(title: &str) -> Result<&str, ProjectStorageError> {
         )));
     }
     Ok(title)
-}
-
-fn draft_exists(db: &Connection, initiative: &str) -> Result<bool, ProjectStorageError> {
-    db.query_row(
-        "SELECT EXISTS(SELECT 1 FROM initiative_plan_drafts WHERE initiative_id=?1)",
-        [initiative],
-        |row| row.get(0),
-    )
-    .map_err(fail)
 }
 
 pub(crate) fn version_members(

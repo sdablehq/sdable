@@ -245,7 +245,18 @@ export interface ProjectPlanAnchorSummary {
   };
 }
 
+export interface InitiativeReviewEntry {
+  initiativeId: string;
+  initiativePlanId: string;
+  versionId: string;
+  title: string;
+  complete: boolean;
+}
+
 export interface InitiativePlanAnchorSummary {
+  requestId: string;
+  registered: boolean;
+  reviewIdentity: string;
   initiativeId: string;
   versionId: string;
   title: string;
@@ -260,6 +271,7 @@ export interface ProjectPlanEntrySnapshot {
   latestVersions: Record<string, number>;
   anchors: ProjectPlanAnchorSummary[];
   initiativeAnchors?: InitiativePlanAnchorSummary[];
+  initiativeEntries?: InitiativeReviewEntry[];
   complete: boolean;
 }
 
@@ -268,6 +280,7 @@ export interface ProjectPlanEntryFact {
   latestVersions?: Record<string, number>;
   anchors?: ProjectPlanAnchorSummary[];
   initiativeAnchors?: InitiativePlanAnchorSummary[];
+  initiativeEntries?: InitiativeReviewEntry[];
   complete?: boolean;
   error?: unknown;
 }
@@ -282,6 +295,7 @@ export interface DefinitionPlanRecord {
   currentContexts?: { context: string; content: string | null }[] | undefined;
   currentContextsError?: unknown;
   qualificationStale?: boolean;
+  confirmationInitiative?: ProjectPlanAnchorSummary["initiative"];
   creationSequence: number;
   versionSequence?: number;
   latestProposalEventId: string | null;
@@ -328,7 +342,6 @@ export interface InitiativePlanMemberMaterial {
   dependsOn: string[];
   title: string | null;
   description: string | null;
-  review?: import("../lib/definitionReview.ts").DefinitionReview | null;
   changeStage: string | null;
 }
 
@@ -384,7 +397,16 @@ export interface InitiativeRecord {
   mappings: { planId: string; planVersionId: string; changeId: string }[];
 }
 
+export interface InitiativePlanReading {
+  review: import("../lib/definitionReview.ts").DefinitionReview;
+  currentSpecs: NonNullable<DefinitionPlanRecord["currentSpecs"]>;
+  currentSpecsError?: unknown;
+  currentContexts: NonNullable<DefinitionPlanRecord["currentContexts"]>;
+  currentContextsError?: unknown;
+}
+
 export interface InitiativePlanSessionMaterials {
+  planReadings?: Record<string, InitiativePlanReading>;
   proposals: InitiativePlanProposalMaterial[];
   initiatives: InitiativeRecord[];
 }
@@ -398,7 +420,7 @@ export interface DefinitionMaterialPage {
   initiativeMaterials?: InitiativePlanSessionMaterials;
 }
 
-export type DefinitionQualificationState = "eligible" | "unavailable" | "notApplicable";
+export type DefinitionQualificationState = "eligible" | "initiative" | "unavailable" | "notApplicable";
 
 export interface DefinitionQualification {
   proposalEventId: string;
@@ -407,10 +429,12 @@ export interface DefinitionQualification {
   reason: string | null;
   basis: string;
   diagnostics: unknown[];
+  initiative?: ProjectPlanAnchorSummary["initiative"];
 }
 
 export type DefinitionConfirmationResponse =
   | { kind: "accepted"; save: DefinitionSaveResult }
+  | { kind: "initiative"; planId: string; initiative: NonNullable<ProjectPlanAnchorSummary["initiative"]> }
   | { kind: "stateChanged"; planId: string; proposalEventId: string; reason: "modificationRequested" | "superseded" | "targetChanged" };
 
 export interface AgentEventPage {

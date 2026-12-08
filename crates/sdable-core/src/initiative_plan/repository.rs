@@ -58,6 +58,14 @@ impl InitiativePlanRepository {
         &self,
         input: InitiativePlanCreate<'_>,
     ) -> Result<InitiativePlanDraft, ProjectStorageError> {
+        self.create_draft_with_source(input, None)
+    }
+
+    pub fn create_draft_with_source(
+        &self,
+        input: InitiativePlanCreate<'_>,
+        turn_id: Option<&str>,
+    ) -> Result<InitiativePlanDraft, ProjectStorageError> {
         let title = validate_title(input.title)?;
         input.target.validate()?;
         if input.destination_ref.trim().is_empty() {
@@ -84,17 +92,16 @@ impl InitiativePlanRepository {
             "members": drafts::canonical_members(input.members),
         }))?;
         self.with_write(|db| {
-            if let Some((draft, _)) = replay(db, input.request_id, &digest)? {
+            if let Some((draft, version)) = replay(db, input.request_id, &digest)? {
+                if let Some(turn_id) = turn_id {
+                    super::views::record_view_source(
+                        db, input.request_id, &draft.initiative_id, &version.version_id, turn_id,
+                    )?;
+                }
                 return Ok(draft);
             }
-            if let InitiativePlanTarget::Revise { initiative_id } = input.target
-                && !draft_exists(db, initiative_id)?
-            {
-                return Err(fail(reject(
-                    "The initiative targeted for revision is unavailable in this Project",
-                    "initiative-target-missing",
-                    "target.initiativeId",
-                )));
+            if let InitiativePlanTarget::Revise { initiative_id } = input.target {
+                review_scope::require_revision_target(db, initiative_id)?;
             }
             if let Some(session) = input.source_session
                 && let Some(active) = active_draft_for_session(db, session)?
@@ -156,6 +163,11 @@ impl InitiativePlanRepository {
                 )
                 .map_err(fail)?;
             }
+            if let Some(turn_id) = turn_id {
+                super::views::record_view_source(
+                    db, input.request_id, &initiative, &version.version_id, turn_id,
+                )?;
+            }
             let versions = drafts::version_summaries(db, &initiative)?;
             Ok(InitiativePlanDraft {
                 initiative_id: initiative,
@@ -188,9 +200,7 @@ impl InitiativePlanRepository {
             }
             let draft = drafts::draft_row(db, input.initiative_id)?
                 .ok_or_else(drafts::reject_missing_draft)?;
-            if draft.abandoned {
-                return Err(drafts::reject_terminal());
-            }
+            review_scope::require_editable_target(db, &draft)?;
             let members = members::resolve_members(db, &self.project, input.members)?;
             let version = drafts::insert_version(
                 db,

@@ -1,8 +1,9 @@
 use super::*;
 use sdable_core::authority::{DefinitionContextDocument, DefinitionSpecDocument};
 use sdable_core::error::ErrorInput;
-use sdable_core::session::{ProjectPlanEntry, SessionEvent, SessionId};
+use sdable_core::session::{ProjectPlanEntry, ProjectPlanVersion, SessionEvent, SessionId};
 use serde::Serialize;
+use std::collections::BTreeMap;
 use std::path::Path;
 
 #[derive(Debug, Serialize)]
@@ -13,7 +14,23 @@ pub struct DefinitionMaterialPage {
     governance_read_through_sequence: Option<u64>,
     definition_save_commands: Vec<serde_json::Value>,
     definition_save_results: Vec<serde_json::Value>,
-    initiative_materials: sdable_core::initiative_plan::InitiativePlanSessionMaterials,
+    initiative_materials: InitiativeSessionReading,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct InitiativeSessionReading {
+    #[serde(flatten)]
+    materials: sdable_core::initiative_plan::InitiativePlanSessionMaterials,
+    plan_readings: BTreeMap<String, InitiativePlanReading>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct InitiativePlanReading {
+    review: sdable_core::session::DefinitionReviewBundle,
+    #[serde(flatten)]
+    baseline: PlanReadingBaseline,
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize)]
@@ -42,12 +59,8 @@ pub struct DefinitionPlanMaterial {
     submission_event_id: Option<String>,
     source_anchor: Option<sdable_core::session::SessionSourceAnchor>,
     qualification_basis: Option<String>,
-    current_specs: Vec<DefinitionSpecMaterial>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    current_specs_error: Option<serde_json::Value>,
-    current_contexts: Vec<DefinitionContextMaterial>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    current_contexts_error: Option<serde_json::Value>,
+    #[serde(flatten)]
+    baseline: PlanReadingBaseline,
     terminal: bool,
     abandoned: bool,
     can_abandon: bool,
@@ -58,6 +71,53 @@ pub struct DefinitionPlanMaterial {
     review: Option<sdable_core::session::DefinitionReviewBundle>,
     #[serde(skip_serializing_if = "Option::is_none")]
     review_reason: Option<&'static str>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PlanReadingBaseline {
+    current_specs: Vec<DefinitionSpecMaterial>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    current_specs_error: Option<serde_json::Value>,
+    current_contexts: Vec<DefinitionContextMaterial>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    current_contexts_error: Option<serde_json::Value>,
+}
+
+type ReadSpecs<'a> = dyn FnMut(
+        Option<&str>,
+        &[DefinitionSpecDocument],
+    ) -> (Vec<DefinitionSpecMaterial>, Option<serde_json::Value>)
+    + 'a;
+type ReadContexts<'a> = dyn FnMut(
+        Option<&str>,
+        &[DefinitionContextDocument],
+    ) -> (Vec<DefinitionContextMaterial>, Option<serde_json::Value>)
+    + 'a;
+
+fn plan_reading_baseline(
+    version: &ProjectPlanVersion,
+    current_specs: &mut ReadSpecs<'_>,
+    current_contexts: &mut ReadContexts<'_>,
+) -> PlanReadingBaseline {
+    let commit = version.material_commit.as_deref();
+    let documents = &version.review.documents;
+    let (current_specs, current_specs_error) = if documents.specs.is_empty() {
+        (Vec::new(), None)
+    } else {
+        current_specs(commit, &documents.specs)
+    };
+    let (current_contexts, current_contexts_error) = if documents.contexts.is_empty() {
+        (Vec::new(), None)
+    } else {
+        current_contexts(commit, &documents.contexts)
+    };
+    PlanReadingBaseline {
+        current_specs,
+        current_specs_error,
+        current_contexts,
+        current_contexts_error,
+    }
 }
 
 pub(crate) fn list_project_plans(
@@ -229,15 +289,8 @@ fn read_current_contexts(
 fn project_plan_materials(
     plans: Vec<ProjectPlanEntry>,
     results: &[serde_json::Value],
-    current_specs: &mut dyn FnMut(
-        Option<&str>,
-        &[DefinitionSpecDocument],
-    ) -> (Vec<DefinitionSpecMaterial>, Option<serde_json::Value>),
-    current_contexts: &mut dyn FnMut(
-        Option<&str>,
-        &[DefinitionContextDocument],
-    )
-        -> (Vec<DefinitionContextMaterial>, Option<serde_json::Value>),
+    current_specs: &mut ReadSpecs<'_>,
+    current_contexts: &mut ReadContexts<'_>,
 ) -> Vec<DefinitionPlanMaterial> {
     plans
         .into_iter()
@@ -257,22 +310,7 @@ fn project_plan_materials(
                         .cloned()
                 });
             let terminal = plan.abandoned;
-            let (read_specs, specs_error) = if version.review.documents.specs.is_empty() {
-                (Vec::new(), None)
-            } else {
-                current_specs(
-                    version.material_commit.as_deref(),
-                    &version.review.documents.specs,
-                )
-            };
-            let (read_contexts, contexts_error) = if version.review.documents.contexts.is_empty() {
-                (Vec::new(), None)
-            } else {
-                current_contexts(
-                    version.material_commit.as_deref(),
-                    &version.review.documents.contexts,
-                )
-            };
+            let baseline = plan_reading_baseline(&version, current_specs, current_contexts);
             DefinitionPlanMaterial {
                 plan_id: version.plan_id,
                 creation_sequence: plan.creation_sequence,
@@ -286,10 +324,7 @@ fn project_plan_materials(
                 submission_event_id: Some(version.version_id),
                 source_anchor: plan.source_anchor,
                 qualification_basis: version.material_commit,
-                current_specs: read_specs,
-                current_specs_error: specs_error,
-                current_contexts: read_contexts,
-                current_contexts_error: contexts_error,
+                baseline,
                 terminal,
                 abandoned: plan.abandoned,
                 can_abandon: !plan.abandoned && !plan.save_admitted,
@@ -307,6 +342,7 @@ fn project_plan_materials(
 #[serde(rename_all = "camelCase")]
 pub enum DefinitionQualificationState {
     Eligible,
+    Initiative,
     Unavailable,
     NotApplicable,
 }
@@ -320,6 +356,8 @@ pub struct DefinitionQualification {
     reason: Option<String>,
     basis: String,
     diagnostics: Vec<serde_json::Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    initiative: Option<sdable_core::initiative_plan::InitiativeMembershipLink>,
 }
 
 pub(super) fn material_page(
@@ -361,12 +399,13 @@ pub(super) fn material_page(
             }
         }
     }
-    let definition_plans = project_plan_materials(
-        plans,
-        &results,
-        &mut |commit, specs| read_current_specs(state, &session.project_id, commit, specs),
-        &mut |commit, contexts| read_current_contexts(state, &session.project_id, commit, contexts),
-    );
+    let read_specs = &mut |commit: Option<&str>, specs: &[DefinitionSpecDocument]| {
+        read_current_specs(state, &session.project_id, commit, specs)
+    };
+    let read_contexts = &mut |commit: Option<&str>, contexts: &[DefinitionContextDocument]| {
+        read_current_contexts(state, &session.project_id, commit, contexts)
+    };
+    let definition_plans = project_plan_materials(plans, &results, read_specs, read_contexts);
     let database =
         super::definition_instructions::project_database_path(state, &session.project_id)?;
     let initiative_materials = sdable_core::initiative_plan::InitiativePlanRepository::open(
@@ -376,13 +415,50 @@ pub(super) fn material_page(
     .map_err(ErrorInput::source)?
     .session_materials(session.id.as_str())
     .map_err(ErrorInput::source)?;
+    let plan_repo = super::project_plan_confirmation::repository(state, &session.project_id)?;
+    let mut plan_readings = BTreeMap::new();
+    for member in initiative_materials
+        .proposals
+        .iter()
+        .flat_map(|proposal| &proposal.versions)
+        .flat_map(|version| &version.members)
+    {
+        let sdable_core::initiative_plan::InitiativeMemberRef::Plan {
+            plan_id,
+            version_id,
+        } = &member.member
+        else {
+            continue;
+        };
+        if plan_readings.contains_key(version_id) {
+            continue;
+        }
+        let version = plan_repo
+            .project_plan_version(version_id)
+            .map_err(ErrorInput::source)?
+            .filter(|version| version.plan_id == *plan_id)
+            .ok_or_else(|| {
+                ErrorInput::message("The exact initiative member Plan version is unavailable")
+            })?;
+        let baseline = plan_reading_baseline(&version, read_specs, read_contexts);
+        plan_readings.insert(
+            version_id.clone(),
+            InitiativePlanReading {
+                review: version.review,
+                baseline,
+            },
+        );
+    }
     Ok(DefinitionMaterialPage {
         definition_plans,
         governance_events,
         governance_read_through_sequence,
         definition_save_commands: commands,
         definition_save_results: results,
-        initiative_materials,
+        initiative_materials: InitiativeSessionReading {
+            materials: initiative_materials,
+            plan_readings,
+        },
     })
 }
 
@@ -413,7 +489,8 @@ pub async fn read_project_plan_entry(
             Ok(serde_json::json!({
                 "epoch": epoch, "sessionRevision": revision, "available": entry.available,
                 "latestVersions": entry.latest_versions, "anchors": entry.anchors,
-                "initiativeAnchors": entry.initiative_anchors, "complete": complete
+                "initiativeAnchors": entry.initiative_anchors, "initiativeEntries": entry.initiative_entries,
+                "complete": complete
             }))
         })
         .await
@@ -440,6 +517,7 @@ fn qualification(
     project: &ProjectId,
     version_id: &str,
 ) -> Result<DefinitionQualification, ErrorInput> {
+    use sdable_core::session::ProjectPlanConfirmationRoute;
     ensure_registered_project(state, project)?;
     let repository = super::project_plan_confirmation::repository(state, project)?;
     let mut result = DefinitionQualification {
@@ -449,6 +527,7 @@ fn qualification(
         reason: Some("proposal-unavailable".into()),
         basis: String::new(),
         diagnostics: Vec::new(),
+        initiative: None,
     };
     let Some(version) = repository
         .project_plan_version(version_id)
@@ -461,11 +540,18 @@ fn qualification(
     if !version.verified {
         return Ok(result);
     }
-    let Some(current) = repository
-        .eligible_project_plan_confirmation(&version.plan_id, version_id, &version.fingerprint)
+    let current = match repository
+        .project_plan_confirmation_route(&version.plan_id, version_id, &version.fingerprint)
         .map_err(ErrorInput::source)?
-    else {
-        return Ok(result);
+    {
+        ProjectPlanConfirmationRoute::Individual(current) => current,
+        ProjectPlanConfirmationRoute::Initiative(link) => {
+            result.state = DefinitionQualificationState::Initiative;
+            result.reason = None;
+            result.initiative = Some(link);
+            return Ok(result);
+        }
+        ProjectPlanConfirmationRoute::Unavailable => return Ok(result),
     };
     let material = current
         .material_commit
@@ -741,13 +827,13 @@ mod tests {
         let review = materials[0].review.as_ref().unwrap();
         assert_eq!(review.documents.contexts[0].context, "reviews");
         assert_eq!(
-            materials[0].current_contexts,
+            materials[0].baseline.current_contexts,
             vec![DefinitionContextMaterial {
                 context: "reviews".into(),
                 content: None,
             }]
         );
-        assert!(materials[0].current_contexts_error.is_none());
+        assert!(materials[0].baseline.current_contexts_error.is_none());
     }
 
     #[test]
@@ -784,16 +870,16 @@ mod tests {
             vec![Some("commit-a".to_owned()), Some("commit-b".to_owned())]
         );
         assert_eq!(
-            materials[0].current_specs,
+            materials[0].baseline.current_specs,
             vec![DefinitionSpecMaterial {
                 capability: "material".into(),
                 content: "baseline".into(),
             }]
         );
-        assert!(materials[0].current_specs_error.is_none());
-        assert!(materials[1].current_specs.is_empty());
-        assert!(materials[1].current_specs_error.is_some());
-        assert!(materials[2].current_specs.is_empty());
-        assert!(materials[2].current_specs_error.is_none());
+        assert!(materials[0].baseline.current_specs_error.is_none());
+        assert!(materials[1].baseline.current_specs.is_empty());
+        assert!(materials[1].baseline.current_specs_error.is_some());
+        assert!(materials[2].baseline.current_specs.is_empty());
+        assert!(materials[2].baseline.current_specs_error.is_none());
     }
 }

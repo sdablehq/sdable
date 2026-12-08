@@ -179,14 +179,12 @@ pub(super) fn resolve_confirmation(
                         "resolved",
                     )));
                 }
-                if let Some(existing) = individual_plan_change(db, plan_id)? {
-                    if &existing != change {
-                        return Err(fail(reject(
-                            "This Plan member was already confirmed on its own",
-                            "initiative-member-conflict",
-                            "resolved",
-                        )));
-                    }
+                if individual_plan_admission(db, plan_id)?.is_some() {
+                    return Err(fail(reject(
+                        "This Plan member was already admitted for individual confirmation",
+                        "initiative-member-conflict",
+                        "resolved",
+                    )));
                 }
                 require_change(db, project, change, None)?;
             }
@@ -212,13 +210,13 @@ pub(super) fn resolve_confirmation(
     Ok(map)
 }
 
-pub(super) fn individual_plan_change(
+pub(super) fn individual_plan_admission(
     db: &Connection,
     plan: &str,
-) -> Result<Option<String>, ProjectStorageError> {
+) -> Result<Option<Option<String>>, ProjectStorageError> {
     db.query_row(
         "SELECT change_id FROM definition_plan_project_confirmations
-         WHERE plan_id=?1 AND change_id IS NOT NULL ORDER BY rowid LIMIT 1",
+         WHERE plan_id=?1 ORDER BY change_id IS NULL,rowid LIMIT 1",
         [plan],
         |row| row.get(0),
     )

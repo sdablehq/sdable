@@ -190,6 +190,20 @@ fn sql_optional_u64(row: &rusqlite::Row<'_>, index: usize) -> rusqlite::Result<O
         .transpose()
 }
 
+pub(super) fn change_reference(change: &ChangeRecord) -> InitiativeMemberRef {
+    InitiativeMemberRef::Change {
+        change_id: change.id.as_str().to_owned(),
+        revision: change.revision,
+        definition_fingerprint: change.definition_fingerprint.clone(),
+        frozen_revision: change.frozen_definition.as_ref().map(|item| item.revision),
+        frozen_fingerprint: change
+            .frozen_definition
+            .as_ref()
+            .map(|item| item.semantic_fingerprint.clone()),
+        definition_edit_revision: change.definition_edit_revision,
+    }
+}
+
 pub(crate) fn resolve_members(
     db: &Connection,
     project: &ProjectId,
@@ -256,17 +270,7 @@ pub(crate) fn resolve_members(
                         &format!("members[{index}].member"),
                     )));
                 }
-                InitiativeMemberRef::Change {
-                    change_id: change_id.clone(),
-                    revision: change.revision,
-                    definition_fingerprint: change.definition_fingerprint.clone(),
-                    frozen_revision: change.frozen_definition.as_ref().map(|item| item.revision),
-                    frozen_fingerprint: change
-                        .frozen_definition
-                        .as_ref()
-                        .map(|item| item.semantic_fingerprint.clone()),
-                    definition_edit_revision: change.definition_edit_revision,
-                }
+                change_reference(&change)
             }
         };
         if member.key() != key {

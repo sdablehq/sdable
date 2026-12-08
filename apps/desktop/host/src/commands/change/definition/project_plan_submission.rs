@@ -479,6 +479,9 @@ pub(super) fn submit(
             },
         )
         .map_err(ErrorInput::source)?;
+    if let Some(draft) = request.initiative_plan_id.as_deref() {
+        crate::commands::initiative_plan::publish_review(&state, &session.project_id, draft);
+    }
     receipt(
         version,
         request.initiative_plan_id.as_deref(),

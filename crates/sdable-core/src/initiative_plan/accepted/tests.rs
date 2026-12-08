@@ -7,10 +7,13 @@ use crate::session::{
 };
 use std::path::{Path, PathBuf};
 
-#[path = "readiness_tests.rs"]
-mod readiness_tests;
+#[path = "confirmation_tests.rs"]
+mod confirmation_tests;
 #[path = "delete_tests.rs"]
 mod delete_tests;
+
+#[path = "readiness_tests.rs"]
+mod readiness_tests;
 
 struct Fixture {
     _directory: tempfile::TempDir,
@@ -208,96 +211,6 @@ fn accepted(change_id: &str, depends_on: &[&str]) -> InitiativeMember {
 }
 
 #[test]
-fn confirmation_records_members_mappings_and_replays() {
-    let fixture = Fixture::new("confirm");
-    let plan_a = fixture.plan("plan-a", "Plan A");
-    let change_b = fixture.change("change-b", "Change B");
-    let draft = fixture.create(
-        "create",
-        &InitiativePlanTarget::Create,
-        &[
-            plan_member(&plan_a, &[]),
-            change_member(&change_b, &[&plan_a.0]),
-        ],
-    );
-    let created_c = fixture.change("change-c", "Created C");
-    let resolved = vec![
-        (plan_a.0.clone(), created_c.as_str().to_owned()),
-        (change_b.as_str().to_owned(), change_b.as_str().to_owned()),
-    ];
-    let initiative = fixture.confirm("confirm", &draft, &resolved);
-    assert_eq!(initiative.initiative_id, draft.initiative_id);
-    assert!(!initiative.abandoned);
-    assert_eq!(initiative.mappings.len(), 1);
-    assert_eq!(initiative.mappings[0].plan_id, plan_a.0);
-    assert_eq!(
-        initiative.mappings[0].change_id,
-        created_c.as_str().to_owned()
-    );
-    assert_eq!(initiative.versions.len(), 1);
-    let member_b = initiative
-        .members
-        .iter()
-        .find(|member| member.change_id == change_b.as_str())
-        .unwrap();
-    assert_eq!(member_b.depends_on, vec![created_c.as_str().to_owned()]);
-    let current = initiative.current_version.as_ref().unwrap();
-    assert_eq!(current.members, initiative.members);
-    assert_eq!(
-        current.draft_version_id,
-        draft.current.as_ref().unwrap().version_id
-    );
-
-    let replayed = fixture.confirm("confirm", &draft, &resolved);
-    assert_eq!(replayed, initiative);
-    assert_eq!(
-        fixture
-            .repository()
-            .read_initiative(&draft.initiative_id)
-            .unwrap()
-            .versions
-            .len(),
-        1
-    );
-
-    let revision_draft = fixture.create(
-        "revision",
-        &InitiativePlanTarget::Revise {
-            initiative_id: draft.initiative_id.clone(),
-        },
-        &[change_member(&change_b, &[])],
-    );
-    let revised = fixture.confirm(
-        "confirm-revision",
-        &revision_draft,
-        &[(change_b.as_str().to_owned(), change_b.as_str().to_owned())],
-    );
-    assert_eq!(revised.initiative_id, draft.initiative_id);
-    assert_eq!(revised.versions.len(), 2);
-    assert_eq!(revised.members, vec![accepted(change_b.as_str(), &[])]);
-    assert_eq!(fixture.record(&created_c).stage, Stage::Draft);
-
-    let plan_revision = fixture.create(
-        "plan-revision",
-        &InitiativePlanTarget::Revise {
-            initiative_id: draft.initiative_id.clone(),
-        },
-        &[plan_member(&plan_a, &[])],
-    );
-    let remapped = fixture.confirm(
-        "confirm-plan-revision",
-        &plan_revision,
-        &[(plan_a.0.clone(), created_c.as_str().to_owned())],
-    );
-    assert_eq!(remapped.mappings.len(), 1);
-    assert_eq!(
-        remapped.mappings[0].change_id,
-        created_c.as_str().to_owned()
-    );
-    assert_eq!(remapped.members, vec![accepted(created_c.as_str(), &[])]);
-}
-
-#[test]
 fn plan_confirmation_can_navigate_to_its_pending_or_accepted_initiative() {
     let fixture = Fixture::new("navigation");
     let plan = fixture.plan("plan-a", "Plan A");
@@ -436,26 +349,50 @@ fn abandoned_plan_members_leave_the_confirmed_graph() {
 fn individually_confirmed_plan_members_block_group_confirmation() {
     let fixture = Fixture::new("individual-conflict");
     let plan = fixture.plan("plan-a", "Plan A");
-    let draft = fixture.create(
-        "create",
+    use crate::session::ProjectPlanConfirmationRoute;
+    let repository = fixture.repository();
+    let plans = DefinitionPlanRepository::open(&fixture.database, &fixture.project).unwrap();
+    let plan_version = plans.project_plan_version(&plan.1).unwrap().unwrap();
+    let admit = |command| {
+        plans
+            .admit_project_plan_confirmation(&plan.0, &plan.1, &plan_version.fingerprint, command)
+            .unwrap()
+    };
+    let member = plan_member(&plan, &[]);
+    let pending = fixture.create(
+        "pending",
         &InitiativePlanTarget::Create,
-        &[plan_member(&plan, &[])],
+        std::slice::from_ref(&member),
     );
-    let version = draft.current.clone().unwrap();
-    let individual = fixture.change("change-individual", "Individual");
-    {
-        let database =
-            crate::project_storage::ProjectDatabase::open(&fixture.database, &fixture.project)
-                .unwrap();
-        database
-            .execute(
-                "INSERT INTO definition_plan_project_confirmations
-                    (command_id,plan_id,version_id,action_execution_id,change_id)
-                 VALUES('individual',?1,?2,'action:individual',?3)",
-                (&plan.0, &plan.1, individual.as_str()),
-            )
-            .unwrap();
-    }
+    let ProjectPlanConfirmationRoute::Initiative(link) = plans
+        .project_plan_confirmation_route(&plan.0, &plan.1, &plan_version.fingerprint)
+        .unwrap()
+    else {
+        panic!("expected pending initiative from the qualification read");
+    };
+    assert_eq!(link.initiative_id, pending.initiative_id);
+    assert_eq!(link.kind, "draft");
+    let ProjectPlanConfirmationRoute::Initiative(redirect) = admit("blocked") else {
+        panic!("expected pending initiative from the write boundary");
+    };
+    assert_eq!(redirect, link);
+    assert!(
+        plans
+            .project_plan_confirmation("blocked")
+            .unwrap()
+            .is_none()
+    );
+    repository.abandon_draft(&pending.initiative_id).unwrap();
+
+    let individual = || {
+        let ProjectPlanConfirmationRoute::Individual(save) = admit("individual") else {
+            panic!("expected individual confirmation admission");
+        };
+        save
+    };
+    assert!(individual().change_id.is_none());
+    let draft = fixture.create("create", &InitiativePlanTarget::Create, &[member]);
+    let version = draft.current.as_ref().unwrap();
     let grouped = fixture.change("change-grouped", "Grouped");
     let error = fixture
         .repository()
@@ -471,7 +408,64 @@ fn individually_confirmed_plan_members_block_group_confirmation() {
             skipped: &[],
         })
         .unwrap_err();
-    assert!(format!("{error}").contains("already confirmed on its own"));
+    assert!(format!("{error}").contains("already admitted for individual confirmation"));
+    assert!(
+        fixture
+            .repository()
+            .read_initiative(&draft.initiative_id)
+            .is_err()
+    );
+    assert!(individual().change_id.is_none());
+    let bound = fixture.change("change-individual", "Individual");
+    plans
+        .bind_project_plan_confirmation_target("individual", &bound)
+        .unwrap();
+    assert_eq!(individual().change_id, Some(bound));
+}
+
+#[test]
+fn schema_records_initiative_entities_and_the_unique_member_constraint() {
+    let fixture = Fixture::new("schema");
+    let database = crate::project_storage::ProjectDatabase::open(
+        Path::new(&fixture.database),
+        &fixture.project,
+    )
+    .unwrap();
+    for table in [
+        "initiative_plan_drafts",
+        "initiative_plan_versions",
+        "initiative_plan_members",
+        "initiative_plan_member_bases",
+        "initiative_plan_receipts",
+        "initiative_plan_session_links",
+        "initiatives",
+        "initiative_members",
+        "initiative_membership",
+        "initiative_versions",
+        "initiative_member_mappings",
+        "initiative_command_receipts",
+        "initiative_checks",
+        "initiative_check_members",
+    ] {
+        let exists: bool = database
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?1)",
+                [table],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert!(exists, "missing table {table}");
+    }
+    let plan = fixture.plan("plan", "Plan");
+    let draft = fixture.create("create", &InitiativePlanTarget::Create, &[]);
+    let version = fixture.update("members", &draft.initiative_id, &[plan_member(&plan, &[])]);
+    let duplicate = database.execute(
+        "INSERT INTO initiative_plan_members
+            (version_id,member_key,member_kind,plan_id,plan_version_id,depends_json)
+         VALUES(?1,?2,'plan',?3,?4,'[]')",
+        (&version.version_id, &plan.0, &plan.0, &plan.1),
+    );
+    assert!(duplicate.is_err());
 }
 
 #[test]

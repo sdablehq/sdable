@@ -608,8 +608,15 @@ export function useProjectEntrySessionActions(scope: SessionActionScope) {
       if (result.kind === "stateChanged") {
         request.stateChanged = true;
         updateSessionData(scope.projectScope, state => ({ ...state, definitionSaves: { ...state.definitionSaves, [saveKey]: { ...request } } }));
-      } else {
+      } else if (result.kind === "accepted") {
         retainDefinitionSaveResult(scope.projectScope, result.save);
+      } else {
+        updateSessionData(scope.projectScope, state => {
+          if (state.definitionSaves[saveKey] !== request) return state;
+          const definitionSaves = { ...state.definitionSaves };
+          delete definitionSaves[saveKey];
+          return { ...state, definitionSaves };
+        });
       }
     } catch (error) {
       failure = error;

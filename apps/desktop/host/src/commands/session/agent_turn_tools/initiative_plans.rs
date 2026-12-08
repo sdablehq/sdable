@@ -63,7 +63,9 @@ fn invocation_id(session: &sdable_core::session::AgentSession) -> Result<String,
     Ok(invocation.invocation_id)
 }
 
-fn member_request(member: &sdable_core::initiative_plan::InitiativePlanMember) -> InitiativeMemberRequest {
+fn member_request(
+    member: &sdable_core::initiative_plan::InitiativePlanMember,
+) -> InitiativeMemberRequest {
     use sdable_core::initiative_plan::InitiativeMemberRef;
     let input = match &member.member {
         InitiativeMemberRef::Plan {
@@ -86,6 +88,7 @@ fn member_request(member: &sdable_core::initiative_plan::InitiativePlanMember) -
 fn create(
     app: &tauri::AppHandle,
     session: &sdable_core::session::AgentSession,
+    turn: &TurnId,
     arguments: serde_json::Value,
 ) -> Result<agents::ToolOutcome, ErrorInput> {
     let request: CreateRequest = agents::decode_tool_arguments(arguments, "initiative draft")?;
@@ -109,10 +112,12 @@ fn create(
         &base,
         &[],
         Some(session.id.as_str()),
+        Some(turn.as_str()),
     )?;
+    super::super::initiative_plan::publish_review(&state, &project, &draft.initiative_id);
     Ok(agents::ToolOutcome::success(
         "Initiative draft declared; register members before submitting it for review",
-        draft,
+        serde_json::to_value(draft).map_err(ErrorInput::from)?,
     ))
 }
 
@@ -161,6 +166,7 @@ fn link(
     repository
         .link_session(&request.initiative_plan_id, session.id.as_str())
         .map_err(ErrorInput::source)?;
+    super::super::initiative_plan::publish_review(&state, &project, &request.initiative_plan_id);
     let data = serde_json::to_value(&version).map_err(ErrorInput::from)?;
     Ok(agents::ToolOutcome::success(
         "Initiative member linked into a new candidate version",
@@ -230,13 +236,7 @@ fn submit(
             turn.as_str(),
         )
         .map_err(ErrorInput::source)?;
-    crate::control_plane::session_realtime::publish_project_plan_view(
-        &state,
-        &project,
-        &session.id,
-        &request.initiative_plan_id,
-        None,
-    );
+    super::super::initiative_plan::publish_review(&state, &project, &request.initiative_plan_id);
     let data = serde_json::json!({
         "initiativeId": request.initiative_plan_id,
         "versionId": version.version_id,
@@ -325,7 +325,9 @@ pub(super) fn append(
             input_schema,
             action_execution_id: None,
             handler: agents::tool_handler(move |arguments| match tool {
-                SdableTool::CreateInitiativePlan => create(&app, &session, arguments),
+                SdableTool::CreateInitiativePlan => {
+                    create(&app, &session, &handler_turn, arguments)
+                }
                 SdableTool::LinkInitiativePlanMember => link(&app, &session, arguments),
                 _ => submit(&app, &session, &handler_turn, arguments),
             }),

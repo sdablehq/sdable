@@ -166,8 +166,19 @@ fn project_versions_and_confirmation_survive_session_handoff() {
         edit.version_id
     );
     assert!(notifications.take().is_empty());
+    use crate::session::ProjectPlanConfirmationRoute;
+    let admit = |plan, version, fingerprint, command| {
+        repo.admit_project_plan_confirmation(plan, version, fingerprint, command)
+            .map(|route| match route {
+                ProjectPlanConfirmationRoute::Individual(save) => Some(save),
+                ProjectPlanConfirmationRoute::Unavailable => None,
+                ProjectPlanConfirmationRoute::Initiative(link) => {
+                    panic!("unexpected initiative: {link:?}")
+                }
+            })
+    };
     assert!(
-        repo.admit_project_plan_confirmation(
+        admit(
             &plan_a.plan_id,
             &plan_a.version_id,
             &plan_a.fingerprint,
@@ -181,27 +192,23 @@ fn project_versions_and_confirmation_survive_session_handoff() {
         (edit.version_id.as_str(), "wrong"),
         (plan_b.version_id.as_str(), plan_b.fingerprint.as_str()),
     ] {
-        assert!(
-            repo.admit_project_plan_confirmation(&plan_a.plan_id, version, fingerprint, "invalid")
-                .is_err()
-        );
+        assert!(admit(&plan_a.plan_id, version, fingerprint, "invalid").is_err());
     }
     assert!(repo.project_plan_confirmation("invalid").unwrap().is_none());
-    let save = repo
-        .admit_project_plan_confirmation(
-            &plan_a.plan_id,
-            &edit.version_id,
-            &edit.fingerprint,
-            "confirm-first",
-        )
-        .unwrap()
-        .unwrap();
+    let save = admit(
+        &plan_a.plan_id,
+        &edit.version_id,
+        &edit.fingerprint,
+        "confirm-first",
+    )
+    .unwrap()
+    .unwrap();
     let first_change = crate::authority::ChangeId::from("change:first".to_owned());
     repo.bind_project_plan_confirmation_target("confirm-first", &first_change)
         .unwrap();
     assert!(repo.linked_project_plans(b.id.as_str()).unwrap()[0].version_confirmed);
     assert!(
-        repo.admit_project_plan_confirmation(
+        admit(
             &plan_a.plan_id,
             &edit.version_id,
             &edit.fingerprint,
@@ -220,21 +227,20 @@ fn project_versions_and_confirmation_survive_session_handoff() {
     )
     .unwrap();
     assert!(!repo.linked_project_plans(b.id.as_str()).unwrap()[0].version_confirmed);
-    let second = repo
-        .admit_project_plan_confirmation(
-            &plan_a.plan_id,
-            &next.version_id,
-            &next.fingerprint,
-            "confirm-second",
-        )
-        .unwrap()
-        .unwrap();
+    let second = admit(
+        &plan_a.plan_id,
+        &next.version_id,
+        &next.fingerprint,
+        "confirm-second",
+    )
+    .unwrap()
+    .unwrap();
     let second_change = crate::authority::ChangeId::from("change:second".to_owned());
     repo.bind_project_plan_confirmation_target("confirm-second", &second_change)
         .unwrap();
     assert_ne!(second.action_id(), save.action_id());
     assert!(
-        repo.admit_project_plan_confirmation(
+        admit(
             &plan_a.plan_id,
             &next.version_id,
             &next.fingerprint,
@@ -242,15 +248,14 @@ fn project_versions_and_confirmation_survive_session_handoff() {
         )
         .is_err()
     );
-    let replay = repo
-        .admit_project_plan_confirmation(
-            &plan_a.plan_id,
-            &edit.version_id,
-            &edit.fingerprint,
-            "confirm-first",
-        )
-        .unwrap()
-        .unwrap();
+    let replay = admit(
+        &plan_a.plan_id,
+        &edit.version_id,
+        &edit.fingerprint,
+        "confirm-first",
+    )
+    .unwrap()
+    .unwrap();
     assert_eq!(replay.action_id(), save.action_id());
     assert_eq!(replay.change_id, Some(first_change.clone()));
     drop(repo);

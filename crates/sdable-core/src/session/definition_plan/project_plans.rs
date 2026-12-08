@@ -625,6 +625,10 @@ impl DefinitionPlanRepository {
         })
     }
 
+    pub fn project_plan_is_abandoned(&self, plan: &str) -> Result<bool, ProjectStorageError> {
+        self.with_read(|db| plan_abandoned(db, plan))
+    }
+
     pub fn require_editable_project_plan(&self, plan: &str) -> Result<(), ProjectStorageError> {
         self.with_read(|db| {
             if plan_abandoned(db, plan)? {

@@ -13,8 +13,9 @@ export function subscribeHistoryGovernance(project: ProjectStore, owner: History
   const session = owner.argsRef.current.session;
   const onDemandMaterials = !hasBoundChange(session);
   const stops: Array<() => void> = [];
-  const refresh = () => {
+  const refresh = (requalify = false) => {
     if (!active || !owner.users || !historyOwnerCurrent(project, owner)) return;
+    if (requalify) owner.materialQualify = true;
     owner.governanceRevision += 1;
     owner.materialDirty = true;
     if (!owner.materialConsumers && !hasBoundChange(owner.argsRef.current.session)) {
@@ -47,7 +48,7 @@ export function subscribeHistoryGovernance(project: ProjectStore, owner: History
       const bootstrap = initial && !publication && revision === 0;
       initial = false;
       const generationOnly = publication?.cause === "planPreparation" || publication?.cause === "planGeneration";
-      if (!bootstrap && (missed || !generationOnly)) refresh();
+      if (!bootstrap && (missed || !generationOnly)) refresh(missed || publication?.cause === "projectPlanChanged");
     }, reason => recordSubscriptionFailure(project, owner, reason)));
   }
   void install(listen<SessionRealtimeEvent & { payload: DefinitionMaterialPublication | { sessionId: string } }>("sdable-session-realtime", ({ payload }) => {
@@ -64,7 +65,8 @@ export function subscribeHistoryGovernance(project: ProjectStore, owner: History
     } else if (payload.sessionId !== session.id
       && (payload.sessionId !== null || !changeId || payload.changeId !== changeId)) return;
     if (onDemandMaterials) return;
-    refresh();
+    const publication = payload.payload;
+    refresh(!!publication && "cause" in publication && publication.cause === "projectPlanChanged");
   }));
   void install(listen<{ parentSessionId: string; sessionId: string }>("sdable-subagent-updated", ({ payload }) => {
     const session = owner.argsRef.current.session;

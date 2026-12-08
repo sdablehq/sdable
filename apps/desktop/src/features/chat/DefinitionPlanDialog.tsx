@@ -7,7 +7,7 @@ import { locales, type Locale } from "../../i18n/locales";
 import "./definitionPlanWorkspace.scss";
 
 export function DefinitionPlanDialog({ locale, title, plans, pendingPlanId, refresh, reading = false, onClose, children }: {
-  plans?: { id: string | null; detail?: string | null; tabs: { id: string; label: string; disabled: boolean }[]; select: (id: string) => void } | undefined;
+  plans?: { label?: string; id: string | null; detail?: string | null; tabs: { id: string; label: string; disabled: boolean }[]; select: (id: string) => void } | undefined;
   pendingPlanId?: string | null | undefined;
   refresh?: { label: string; onClick: () => void | Promise<unknown> } | undefined;
   reading?: boolean;
@@ -48,7 +48,7 @@ export function DefinitionPlanDialog({ locale, title, plans, pendingPlanId, refr
     <div className="confirmation-card definition-plan-dialog__surface">
       <div className="definition-plan-dialog__closebar"><DialogCloseButton label={locales[locale].close} onClick={onClose} /></div>
       {plans ? <DocumentTabs selectedTabRef={selectedTab} tabs={plans.tabs} value={plans.id} onChange={plans.select}
-        label={locale === "zh-CN" ? "会话方案" : "Session proposals"}
+        label={plans.label ?? (locale === "zh-CN" ? "会话方案" : "Session proposals")}
         tabsClassName="definition-plan-dialog__tabs" className="definition-plan-dialog__panel">
         {body}
       </DocumentTabs> : body}

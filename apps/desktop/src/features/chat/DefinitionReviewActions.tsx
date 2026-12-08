@@ -4,9 +4,10 @@ import { toAppResponseError } from "../../lib/errors";
 import { ActionButton } from "../../components/ui/ActionButton";
 import { useStore } from "zustand";
 import { useProjectScope } from "../../state/project/useProjectStore";
+import { useDefinitionPlans } from "./DefinitionPlanContext";
 import { useDefinitionDraft } from "./useDefinitionState";
 import type { DefinitionReview } from "../../lib/definitionReview";
-import type { DefinitionConfirmationResponse, DefinitionPlanRecord, DefinitionSaveCommand, DefinitionSaveResult, DefinitionReviewProjection } from "../../types/session";
+import type { DefinitionConfirmationResponse, DefinitionPlanRecord, DefinitionSaveCommand, DefinitionSaveResult, DefinitionReviewProjection, ProjectPlanAnchorSummary } from "../../types/session";
 import type { ActionExecution } from "../../types/action";
 import { locales, type Locale } from "../../i18n/locales";
 import { definitionReviewContentIdentity, definitionReviewStatus } from "./definitionReviewPresentation";
@@ -40,6 +41,7 @@ export function DefinitionReviewActions({ proposalEventId, review, placement = "
   const t = locales[locale], zh = locale === "zh-CN";
   const identity = `${projectId}:${sessionId}:${proposalEventId}`;
   const project = useProjectScope(projectId);
+  const reader = useDefinitionPlans();
   const liveExecutions = useStore(project.store, state => state.facts.executions);
   const operation = useStore(project.store, state => state.sessions.definitionOperations[`${sessionId}:${proposalEventId}`]);
   const submission = useStore(project.store, state => state.sessions.definitionSaves[proposalEventId]);
@@ -99,17 +101,38 @@ export function DefinitionReviewActions({ proposalEventId, review, placement = "
   </>;
   const fingerprint = projectPlan.fingerprint;
   const canRequestRevision = !stale && !projectPlan.versionConfirmed && !saves.length && !projectPlan.terminal && !!fingerprint;
-  const canConfirm = canRequestRevision && !projectPlan.reviewReason
+  const canConfirm = canRequestRevision && !projectPlan.confirmationInitiative && !projectPlan.reviewReason
     && projectPlan.currentProposalEventId === proposalEventId;
   const confirmationReason = projectPlan && (projectPlan.reviewReason || projectPlan.qualificationStale || projectPlan.versionConfirmed)
     ? definitionReviewStatus(planProjection(projectPlan), locale) : undefined;
+  const openInitiative = (planId: string, initiative: NonNullable<ProjectPlanAnchorSummary["initiative"]>) => {
+    setProgressOpen(false);
+    reader?.openInitiativePlan?.(initiative.initiativeId, { planId, kind: initiative.kind });
+  };
+  const submit = async (content: string, approved: boolean, exactFingerprint: string) => {
+    const redirect = approved ? reader?.captureInitiativeRedirect?.(proposalEventId) : undefined;
+    const result = await onSubmit(projectPlan.planId, proposalEventId, exactFingerprint, content, approved,
+      approved ? undefined : proposalEventId);
+    if (result?.kind === "initiative") {
+      setProgressOpen(false);
+      redirect?.(result.initiative.initiativeId, { planId: result.planId, kind: result.initiative.kind });
+    }
+    return result;
+  };
+  const initiative = canRequestRevision && reader?.openInitiativePlan ? projectPlan.confirmationInitiative : undefined;
+  if (initiative) return <>
+    {saveContent}{decision}
+    <ActionButton purpose="advance" disabled={projectPlan.qualificationStale} onClick={() => openInitiative(projectPlan.planId, initiative)}>
+      {zh ? "打开专项" : "Open initiative"}
+    </ActionButton>
+  </>;
   const startCreation = (exactFingerprint: string) => {
     if (submitting.current) { setProgressOpen(true); return; }
     const targetProposalEventId = proposalEventId;
     submitting.current = true;
     setSubmitErrorFor(null);
     setProgressOpen(true);
-    void onSubmit(projectPlan.planId, proposalEventId, exactFingerprint, t.planConfirmationApproveMessage, true)
+    void submit(t.planConfirmationApproveMessage, true, exactFingerprint)
       .catch((reason: unknown) => setSubmitErrorFor({ proposalEventId: targetProposalEventId, error: reason }))
       .finally(() => { submitting.current = false; });
   };
@@ -159,6 +182,6 @@ export function DefinitionReviewActions({ proposalEventId, review, placement = "
           ? "调整的接纳结果尚未确认；已保留原稿与提交身份，请重试核对。"
           : "Adjustment admission is unknown; the draft and original request identity are retained. Retry to reconcile."}</p>}
         {revisionNotice}
-      </>} allowApproval={canConfirm} revisionOnly={!canConfirm} onSubmit={(content, approved) => onSubmit(projectPlan.planId, proposalEventId, fingerprint, content, approved, approved ? undefined : proposalEventId)} />}
+      </>} allowApproval={canConfirm} revisionOnly={!canConfirm} onSubmit={(content, approved) => submit(content, approved, fingerprint)} />}
   </>;
 }

@@ -236,70 +236,101 @@ impl AuthorityRepository {
         input: CreateChangeInput,
         observation: Option<(String, String)>,
         pin: Option<&str>,
-        mut suffix: impl FnMut(&Connection) -> Result<String, AuthorityError>,
+        suffix: impl FnMut(&Connection) -> Result<String, AuthorityError>,
     ) -> Result<ChangeRecord, AuthorityError> {
         input.validate()?;
         let tx = self
             .begin_project_write(project, crate::project_storage::BeginWritePolicy::ORDINARY)
             .map_err(error)?;
-        let mut scope = AuthorityStore::default();
-        for id in &input.context_change_ids {
-            load_reference(&tx, &mut scope, id)?;
-        }
-        let payload = scope.creation_payload(project, &input)?;
-        if let Some(replay) = replay(&tx, &command, &payload)? {
-            tx.commit().map_err(error)?;
-            return Ok(replay);
-        }
-        let key = stable_id("change", &payload);
-        let (id, exists) = allocate_or_reuse(&tx, &mut scope, &key, &mut suffix)?;
-        if exists
-            && let Some(original) = repository::creation_governance_object(&tx, project, &id)?
-            && Some(original.as_str()) != pin
-        {
-            return Err(error(
-                "Existing Draft governance identity differs from the requested workflow",
-            ));
-        }
-        let result = scope.create_change_input(project, command.clone(), input, Some(id))?;
-        persist_created(&tx, &scope, &command, &key, &result, exists)?;
-        let result = if let Some((ref_name, commit)) = observation {
-            let current = scope
-                .changes
-                .get(&result.id)
-                .cloned()
-                .ok_or_else(|| AuthorityError::ChangeNotFound(result.id.clone()))?;
-            if current.observation.is_some() {
-                current
-            } else {
-                let observed =
-                    scope.set_draft_observation(project, &result.id, ref_name, commit)?;
-                write::update(
-                    &tx,
-                    "changes",
-                    write::CHANGE_FIELDS,
-                    &serde_json::to_value(&observed).map_err(error)?,
-                    "id",
-                    observed.id.as_str(),
-                )?;
-                observed
-            }
-        } else {
-            result
-        };
-        tx.execute("UPDATE authority_command_receipts SET outcome_json=?1 WHERE domain='authority' AND command_id=?2", (serde_json::to_string(&CommandOutcome::Change(result.clone())).map_err(error)?, command.as_str())).map_err(error)?;
-        if !exists {
-            crate::change_history::append(
-                &tx,
-                project,
-                &result.id,
-                &[crate::change_history::created_fact(&result, command)],
-            )?;
-            repository::record_creation_governance(&tx, &result, pin)?;
-        }
+        let result = create_change_in(&tx, project, command, input, observation, pin, suffix)?;
         tx.commit().map_err(error)?;
         Ok(result)
     }
+}
+
+pub(crate) fn create_observed_draft_in(
+    db: &Connection,
+    project: &ProjectId,
+    command: CommandId,
+    input: CreateChangeInput,
+    observation: &DraftGitObservation,
+    pin: Option<&str>,
+) -> Result<ChangeRecord, AuthorityError> {
+    input.validate()?;
+    create_change_in(
+        db,
+        project,
+        command,
+        input,
+        Some((observation.ref_name.clone(), observation.commit.clone())),
+        pin,
+        random_suffix,
+    )
+}
+
+fn create_change_in(
+    db: &Connection,
+    project: &ProjectId,
+    command: CommandId,
+    input: CreateChangeInput,
+    observation: Option<(String, String)>,
+    pin: Option<&str>,
+    mut suffix: impl FnMut(&Connection) -> Result<String, AuthorityError>,
+) -> Result<ChangeRecord, AuthorityError> {
+    let mut scope = AuthorityStore::default();
+    for id in &input.context_change_ids {
+        load_reference(db, &mut scope, id)?;
+    }
+    let payload = scope.creation_payload(project, &input)?;
+    if let Some(replay) = replay(db, &command, &payload)? {
+        return Ok(replay);
+    }
+    let key = stable_id("change", &payload);
+    let (id, exists) = allocate_or_reuse(db, &mut scope, &key, &mut suffix)?;
+    if exists
+        && let Some(original) = repository::creation_governance_object(db, project, &id)?
+        && Some(original.as_str()) != pin
+    {
+        return Err(error(
+            "Existing Draft governance identity differs from the requested workflow",
+        ));
+    }
+    let result = scope.create_change_input(project, command.clone(), input, Some(id))?;
+    persist_created(db, &scope, &command, &key, &result, exists)?;
+    let result = if let Some((ref_name, commit)) = observation {
+        let current = scope
+            .changes
+            .get(&result.id)
+            .cloned()
+            .ok_or_else(|| AuthorityError::ChangeNotFound(result.id.clone()))?;
+        if current.observation.is_some() {
+            current
+        } else {
+            let observed = scope.set_draft_observation(project, &result.id, ref_name, commit)?;
+            write::update(
+                db,
+                "changes",
+                write::CHANGE_FIELDS,
+                &serde_json::to_value(&observed).map_err(error)?,
+                "id",
+                observed.id.as_str(),
+            )?;
+            observed
+        }
+    } else {
+        result
+    };
+    db.execute("UPDATE authority_command_receipts SET outcome_json=?1 WHERE domain='authority' AND command_id=?2", (serde_json::to_string(&CommandOutcome::Change(result.clone())).map_err(error)?, command.as_str())).map_err(error)?;
+    if !exists {
+        crate::change_history::append(
+            db,
+            project,
+            &result.id,
+            &[crate::change_history::created_fact(&result, command)],
+        )?;
+        repository::record_creation_governance(db, &result, pin)?;
+    }
+    Ok(result)
 }
 
 fn cancelled_plan_payload(

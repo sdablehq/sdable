@@ -110,6 +110,6 @@ export function DefinitionReview({ review, locale, actions, proposalEventId, vie
     {diagnostics.length > 0 && <details open={expanded} onToggle={event => expandDetails(event.currentTarget.open)}>
       <summary>{locale === "zh-CN" ? "诊断" : "Diagnostics"}</summary>{detailContent}
     </details>}
-    {actions && <section className="definition-review__actions" aria-label={t.planConfirmationAria}>{actions}</section>}
+    {actions && <section key={proposalEventId} className="definition-review__actions" aria-label={t.planConfirmationAria}>{actions}</section>}
   </section>;
 }

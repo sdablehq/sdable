@@ -10,12 +10,13 @@ export function applyDefinitionQualification(
   stale: boolean,
   requestedFingerprint = qualification.fingerprint,
 ): DefinitionPlanRecord[] {
-  const reason = qualification.state === "eligible" ? null
+  const reason = qualification.state === "eligible" || qualification.state === "initiative" ? null
     : qualification.state === "checking" ? "qualification-checking"
     : qualification.reason ?? "qualification-unavailable";
   return plans.map(plan => plan.currentProposalEventId === qualification.proposalEventId
     && plan.fingerprint === requestedFingerprint
-    ? { ...plan, reviewReason: reason, qualificationStale: stale, diagnostics: qualification.diagnostics }
+    ? { ...plan, reviewReason: reason, qualificationStale: stale, diagnostics: qualification.diagnostics,
+      confirmationInitiative: "initiative" in qualification ? qualification.initiative : undefined }
     : plan);
 }
 

@@ -97,6 +97,13 @@ pub struct Initiative {
     pub mappings: Vec<InitiativeMemberMapping>,
 }
 
+pub struct InitiativeDraftCreation<'a> {
+    pub member_keys: &'a [String],
+    pub observation: &'a crate::authority::DraftGitObservation,
+    pub principle_keys: &'a [String],
+    pub governance_pin: Option<&'a str>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InitiativeConfirmationMember {
     pub member_key: String,
@@ -158,91 +165,127 @@ pub fn can_cleanup_member(stage: Stage, attempt_admitted: bool) -> bool {
     stage == Stage::Draft && !attempt_admitted
 }
 
+fn confirmation_candidate(
+    db: &Connection,
+    initiative_plan_id: &str,
+    version_id: &str,
+    fingerprint: &str,
+) -> Result<(drafts::DraftRow, InitiativePlanVersion), ProjectStorageError> {
+    let draft =
+        drafts::draft_row(db, initiative_plan_id)?.ok_or_else(drafts::reject_missing_draft)?;
+    review_scope::require_editable_target(db, &draft)?;
+    let identity = match &draft.target {
+        InitiativePlanTarget::Create => &draft.initiative_id,
+        InitiativePlanTarget::Revise { initiative_id } => initiative_id,
+    };
+    let changed = || {
+        fail(reject(
+            "The initiative candidate changed. Read its current version before confirming.",
+            "initiative-version-mismatch",
+            "versionId",
+        ))
+    };
+    let (current_plan, current_version) =
+        review_scope::current_version(db, identity)?.ok_or_else(changed)?;
+    if current_plan != initiative_plan_id || current_version != version_id {
+        return Err(changed());
+    }
+    let version =
+        drafts::read_version(db, initiative_plan_id, Some(version_id))?.ok_or_else(changed)?;
+    if version.fingerprint != fingerprint {
+        return Err(changed());
+    }
+    Ok((draft, version))
+}
+
+#[path = "accepted/confirmation.rs"]
+mod confirmation;
+use confirmation::{confirmation_digest, confirmation_receipt, create_member_drafts};
+
 impl InitiativePlanRepository {
+    pub fn current_confirmation_candidate(
+        &self,
+        initiative_plan_id: &str,
+        version_id: &str,
+        fingerprint: &str,
+    ) -> Result<(InitiativePlanTarget, InitiativePlanVersion), ProjectStorageError> {
+        self.with_read(|db| {
+            confirmation_candidate(db, initiative_plan_id, version_id, fingerprint)
+                .map(|(draft, version)| (draft.target, version))
+        })
+    }
+
     pub fn confirm_initiative(
         &self,
         input: InitiativeConfirmation<'_>,
     ) -> Result<Initiative, ProjectStorageError> {
-        let digest = drafts::canonical_payload(&serde_json::json!({
-            "kind": "initiative-confirm",
-            "initiativePlanId": input.initiative_plan_id,
-            "versionId": input.version_id,
-            "fingerprint": input.fingerprint,
-            "resolved": input.resolved.iter().map(|item| serde_json::json!({
-                "memberKey": item.member_key,
-                "changeId": item.change_id,
-            })).collect::<Vec<_>>(),
-            "skipped": input.skipped,
-        }))?;
+        self.confirm(input, None)
+    }
+
+    pub fn confirm_initiative_with_drafts(
+        &self,
+        input: InitiativeConfirmation<'_>,
+        creation: InitiativeDraftCreation<'_>,
+    ) -> Result<Initiative, ProjectStorageError> {
+        self.confirm(input, Some(creation))
+    }
+
+    fn confirm(
+        &self,
+        input: InitiativeConfirmation<'_>,
+        creation: Option<InitiativeDraftCreation<'_>>,
+    ) -> Result<Initiative, ProjectStorageError> {
         self.with_write(|db| {
-            if let Some(stored) = store::receipt(db, input.command_id, "confirm", &digest)? {
+            if let Some(stored) = confirmation_receipt(
+                db,
+                input.command_id,
+                input.initiative_plan_id,
+                input.version_id,
+                input.fingerprint,
+            )? {
+                if creation.is_none() {
+                    let digest = confirmation_digest(&input, input.resolved)?;
+                    return store::receipt(db, input.command_id, "confirm", &digest)?
+                        .ok_or_else(|| fail("Initiative confirmation receipt disappeared"));
+                }
                 return Ok(stored);
             }
-            let draft = drafts::draft_row(db, input.initiative_plan_id)?
-                .ok_or_else(drafts::reject_missing_draft)?;
-            if draft.abandoned {
-                return Err(drafts::reject_terminal());
-            }
-            let version =
-                drafts::read_version(db, input.initiative_plan_id, Some(input.version_id))?
-                    .ok_or_else(|| {
-                        fail(reject(
-                            "The confirmed initiative candidate version is unavailable",
-                            "initiative-version-missing",
-                            "versionId",
-                        ))
-                    })?;
-            if version.fingerprint != input.fingerprint {
-                return Err(fail(reject(
-                    "The confirmed initiative version differs from its registered fingerprint",
-                    "initiative-version-mismatch",
-                    "fingerprint",
-                )));
-            }
+            let (draft, version) = confirmation_candidate(
+                db,
+                input.initiative_plan_id,
+                input.version_id,
+                input.fingerprint,
+            )?;
             let target = match &draft.target {
                 InitiativePlanTarget::Create => draft.initiative_id.clone(),
-                InitiativePlanTarget::Revise { initiative_id } => {
-                    let row = store::initiative_row(db, initiative_id)?.ok_or_else(|| {
-                        fail(reject(
-                            "The initiative targeted for revision is unavailable in this Project",
-                            "initiative-target-missing",
-                            "target.initiativeId",
-                        ))
-                    })?;
-                    if row.abandoned {
-                        return Err(fail(reject(
-                            "The initiative targeted for revision is abandoned",
-                            "initiative-terminal",
-                            "target.initiativeId",
-                        )));
-                    }
-                    initiative_id.clone()
-                }
+                InitiativePlanTarget::Revise { initiative_id } => initiative_id.clone(),
             };
             let skip = input
                 .skipped
                 .iter()
                 .cloned()
                 .collect::<std::collections::BTreeSet<_>>();
+            let mut resolved_input = input.resolved.to_vec();
+            if let Some(creation) = creation {
+                resolved_input.extend(create_member_drafts(
+                    db,
+                    &self.project,
+                    &version,
+                    input.command_id,
+                    creation,
+                )?);
+            }
+            let digest = confirmation_digest(&input, &resolved_input)?;
             let resolved = graph::resolve_confirmation(
                 db,
                 &self.project,
                 &version.members,
-                input.resolved,
+                &resolved_input,
                 &skip,
             )?;
             let members = graph::accepted_members(&version.members, &resolved, &skip)?;
             graph::validate_graph(&members)?;
             graph::require_membership(db, &target, &members)?;
-            if matches!(draft.target, InitiativePlanTarget::Create)
-                && store::initiative_row(db, &target)?.is_some()
-            {
-                return Err(fail(reject(
-                    "This initiative draft was already confirmed",
-                    "initiative-already-confirmed",
-                    "initiativePlanId",
-                )));
-            }
             let source = InitiativeSource {
                 initiative_plan_id: input.initiative_plan_id.to_owned(),
                 version_id: version.version_id.clone(),
@@ -287,11 +330,11 @@ impl InitiativePlanRepository {
         self.with_read(|db| store::read_initiative(db, initiative))
     }
 
-    pub fn confirmed_change_for_plan(
+    pub fn individual_plan_admission(
         &self,
         plan: &str,
-    ) -> Result<Option<String>, ProjectStorageError> {
-        self.with_read(|db| graph::individual_plan_change(db, plan))
+    ) -> Result<Option<Option<String>>, ProjectStorageError> {
+        self.with_read(|db| graph::individual_plan_admission(db, plan))
     }
 
     /// Returns the accepted initiative this Plan already belongs to, or the active draft whose
@@ -301,6 +344,16 @@ impl InitiativePlanRepository {
         plan: &str,
     ) -> Result<Option<InitiativeMembershipLink>, ProjectStorageError> {
         self.with_read(|db| membership_for_plan(db, plan))
+    }
+
+    pub fn confirmation_receipt(
+        &self,
+        command: &str,
+        plan: &str,
+        version: &str,
+        fingerprint: &str,
+    ) -> Result<Option<Initiative>, ProjectStorageError> {
+        self.with_read(|db| confirmation_receipt(db, command, plan, version, fingerprint))
     }
 
     pub fn replayed_initiative_command(
@@ -476,8 +529,12 @@ impl InitiativePlanRepository {
             .map_err(fail)?;
             super::readiness::withdraw_automatic_markers(db, &self.project, input.initiative_id)
                 .map_err(fail)?;
-            crate::orchestration::withdraw_initiative_authorization(db, &self.project, input.initiative_id)
-                .map_err(fail)?;
+            crate::orchestration::withdraw_initiative_authorization(
+                db,
+                &self.project,
+                input.initiative_id,
+            )
+            .map_err(fail)?;
             db.execute(
                 "DELETE FROM initiative_membership WHERE initiative_id=?1",
                 [input.initiative_id],
@@ -582,10 +639,9 @@ fn membership_for_plan(
             "SELECT i.initiative_id,i.title,v.version_id,p.initiative_id,p.version_id
              FROM initiative_member_mappings m
              JOIN initiatives i ON i.initiative_id=m.initiative_id AND i.abandoned=0
+             JOIN initiative_membership a ON a.initiative_id=m.initiative_id AND a.change_id=m.change_id
              JOIN initiative_versions v ON v.initiative_id=i.initiative_id
              JOIN initiative_plan_versions p ON p.version_id=v.draft_version_id
-             JOIN initiative_plan_members n ON n.version_id=p.version_id
-                 AND n.plan_id=m.plan_id AND n.plan_version_id=m.plan_version_id
              WHERE m.plan_id=?1
              ORDER BY i.creation_sequence DESC,v.sequence DESC LIMIT 1",
             [plan],
@@ -605,29 +661,40 @@ fn membership_for_plan(
     if accepted.is_some() {
         return Ok(accepted);
     }
-    let draft: Option<(String, String, String)> = db
+    let draft: Option<(String, String, String, String)> = db
         .query_row(
-            "SELECT d.initiative_id,v.title,v.version_id
-             FROM initiative_plan_members m
-             JOIN initiative_plan_versions v ON v.version_id=m.version_id
-             JOIN initiative_plan_drafts d ON d.initiative_id=v.initiative_id
-             WHERE m.member_kind='plan' AND m.plan_id=?1 AND d.abandoned=0
-             ORDER BY d.creation_sequence DESC, v.sequence DESC LIMIT 1",
+            &format!(
+                "WITH identities(identity) AS (
+                    SELECT DISTINCT coalesce(d.target_initiative_id,d.initiative_id)
+                    FROM initiative_plan_members m
+                    JOIN initiative_plan_versions v USING(version_id)
+                    JOIN initiative_plan_drafts d USING(initiative_id)
+                    WHERE m.plan_id=?1
+                ), {}
+                SELECT c.identity,c.plan_id,c.title,c.version_id
+                FROM current_candidates c
+                JOIN initiative_plan_members m ON m.version_id=c.version_id
+                JOIN definition_plan_projects p ON p.plan_id=m.plan_id AND p.abandoned=0
+                WHERE m.plan_id=?1 ORDER BY c.position DESC LIMIT 1",
+                review_scope::CURRENT_CANDIDATES,
+            ),
             [plan],
-            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
         )
         .optional()
         .map_err(fail)?;
-    Ok(draft.map(
-        |(initiative_id, title, version_id)| InitiativeMembershipLink {
-            kind: "draft".to_owned(),
-            initiative_plan_id: initiative_id.clone(),
-            initiative_plan_version_id: version_id.clone(),
-            initiative_id,
-            title,
-            version_id: Some(version_id),
-        },
-    ))
+    Ok(
+        draft.map(|(initiative_id, initiative_plan_id, title, version_id)| {
+            InitiativeMembershipLink {
+                kind: "draft".to_owned(),
+                initiative_plan_id,
+                initiative_plan_version_id: version_id.clone(),
+                initiative_id,
+                title,
+                version_id: Some(version_id),
+            }
+        }),
+    )
 }
 
 #[cfg(test)]

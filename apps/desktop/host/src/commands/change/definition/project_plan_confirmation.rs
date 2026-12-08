@@ -91,6 +91,8 @@ pub(super) fn confirm(
             "kind":"stateChanged", "planId":plan, "proposalEventId":version, "reason":"superseded"
         })
     };
+    use sdable_core::session::ProjectPlanConfirmationRoute;
+    let redirect = |initiative| serde_json::json!({ "kind": "initiative", "planId": plan, "initiative": initiative });
     let key = owner_key(command_id);
     let owner = loop {
         if let Some(owner) = super::definition_confirmation::SaveOwner::acquire_owned(
@@ -130,11 +132,13 @@ pub(super) fn confirm(
             );
         }
     } else {
-        let Some(exact) = repository
-            .eligible_project_plan_confirmation(plan, version, fingerprint)
+        let exact = match repository
+            .project_plan_confirmation_route(plan, version, fingerprint)
             .map_err(ErrorInput::source)?
-        else {
-            return Ok(superseded());
+        {
+            ProjectPlanConfirmationRoute::Individual(exact) => exact,
+            ProjectPlanConfirmationRoute::Initiative(link) => return Ok(redirect(link)),
+            ProjectPlanConfirmationRoute::Unavailable => return Ok(superseded()),
         };
         let material = exact
             .material_commit
@@ -148,11 +152,13 @@ pub(super) fn confirm(
             material,
         )?;
     }
-    let Some(mut command) = repository
+    let mut command = match repository
         .admit_project_plan_confirmation(plan, version, fingerprint, command_id)
         .map_err(ErrorInput::source)?
-    else {
-        return Ok(superseded());
+    {
+        ProjectPlanConfirmationRoute::Individual(command) => command,
+        ProjectPlanConfirmationRoute::Initiative(link) => return Ok(redirect(link)),
+        ProjectPlanConfirmationRoute::Unavailable => return Ok(superseded()),
     };
     owner.mark_admission_finished();
     publish(state, &repository, project, plan);

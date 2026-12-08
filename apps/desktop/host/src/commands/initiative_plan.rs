@@ -1,11 +1,11 @@
 use super::*;
 use sdable_core::initiative_plan::{
     InitiativeAbandonment, InitiativeConfirmation, InitiativeConfirmationMember,
-    InitiativeMemberRef, InitiativeMemberRequest, InitiativePlanCreate, InitiativePlanDraft,
-    InitiativePlanMember, InitiativePlanRepository, InitiativePlanTarget, InitiativePlanUpdate,
-    InitiativeUpdate, can_cleanup_member,
+    InitiativeDraftCreation, InitiativeMemberRef, InitiativeMemberRequest, InitiativePlanCreate,
+    InitiativePlanDraft, InitiativePlanMember, InitiativePlanRepository, InitiativePlanTarget,
+    InitiativePlanUpdate, InitiativeUpdate, can_cleanup_member,
 };
-use sdable_core::session::{DefinitionPlanRepository, ProjectPlanVersion};
+use sdable_core::session::DefinitionPlanRepository;
 use sdable_core::{authority::ChangeId, error::ErrorInput};
 use std::path::Path;
 
@@ -32,6 +32,35 @@ pub(crate) fn repository(
     InitiativePlanRepository::open(&database, project).map_err(ErrorInput::source)
 }
 
+pub(crate) fn publish_review(state: &RegistryState, project: &ProjectId, draft: &str) {
+    let sessions = repository(state, project).and_then(|repository| {
+        repository
+            .review_sessions(draft)
+            .map_err(ErrorInput::source)
+    });
+    match sessions {
+        Ok(sessions) => {
+            for session in sessions {
+                crate::control_plane::session_realtime::publish_project_plan_view(
+                    state,
+                    project,
+                    &sdable_core::session::SessionId::from(session),
+                    draft,
+                    None,
+                );
+            }
+        }
+        Err(error) => {
+            let mut failure =
+                sdable_core::error::ErrorScope::named("read_project_plan_entry").capture(error);
+            crate::runtime_log::host_diagnostics::record_component(
+                &mut failure,
+                "initiative_review",
+            );
+        }
+    }
+}
+
 pub(crate) fn resolve_base(
     git: &crate::git::GitSession,
     source: &Path,
@@ -51,22 +80,25 @@ pub(super) fn create_draft(
     base_commit: &str,
     members: &[InitiativeMemberRequest],
     source_session: Option<&str>,
-) -> Result<serde_json::Value, ErrorInput> {
+    source_turn: Option<&str>,
+) -> Result<InitiativePlanDraft, ErrorInput> {
     let repository =
         InitiativePlanRepository::open(database, project).map_err(ErrorInput::source)?;
-    let draft = repository
-        .create_draft(InitiativePlanCreate {
-            request_id,
-            title,
-            description,
-            target,
-            destination_ref,
-            base_commit,
-            members,
-            source_session,
-        })
-        .map_err(ErrorInput::source)?;
-    serde_json::to_value(draft).map_err(ErrorInput::from)
+    repository
+        .create_draft_with_source(
+            InitiativePlanCreate {
+                request_id,
+                title,
+                description,
+                target,
+                destination_ref,
+                base_commit,
+                members,
+                source_session,
+            },
+            source_turn,
+        )
+        .map_err(ErrorInput::source)
 }
 
 pub(super) fn update_draft(
@@ -127,7 +159,12 @@ pub async fn create_initiative_plan_draft(
                 &base,
                 &members.unwrap_or_default(),
                 session_id.as_deref(),
+                None,
             )
+            .and_then(|draft| {
+                publish_review(&state, &project, &draft.initiative_id);
+                serde_json::to_value(draft).map_err(ErrorInput::from)
+            })
         })
         .await
     })
@@ -151,7 +188,7 @@ pub async fn update_initiative_plan_draft(
             let project = ProjectId::from(project_id);
             ensure_registered_project(&state, &project)?;
             let database = super::definition_instructions::project_database_path(&state, &project)?;
-            update_draft(
+            let version = update_draft(
                 &database,
                 &project,
                 &request_id,
@@ -159,7 +196,9 @@ pub async fn update_initiative_plan_draft(
                 &title,
                 &description,
                 &members,
-            )
+            )?;
+            publish_review(&state, &project, &initiative_id);
+            Ok(version)
         })
         .await
     })
@@ -280,6 +319,7 @@ pub async fn abandon_initiative_plan_draft(
             repository(&state, &project)?
                 .abandon_draft(&initiative_id)
                 .map_err(ErrorInput::source)?;
+            publish_review(&state, &project, &initiative_id);
             Ok(serde_json::json!({"kind":"abandoned","initiativeId":initiative_id}))
         })
         .await
@@ -307,16 +347,16 @@ pub async fn read_initiative(
     })
 }
 
-fn individual_confirmation_conflict(plan: &str, existing: &str) -> ErrorInput {
+fn individual_confirmation_conflict(plan: &str, existing: Option<&str>) -> ErrorInput {
     agents::tool_rejection_data(
-        format!("This Plan member was already confirmed on its own: {plan}"),
+        format!("This Plan member was already admitted for individual confirmation: {plan}"),
         serde_json::json!({
             "reason": "initiative-member-conflict",
             "member": plan,
             "existingChangeId": existing,
             "issues": [{
                 "path": "members",
-                "message": "The Plan already produced a Change outside this initiative",
+                "message": "The Plan has an individual confirmation command outside this initiative",
             }],
         }),
     )
@@ -339,32 +379,20 @@ fn member_conflict(member: &str, existing: Option<&str>) -> ErrorInput {
     )
 }
 
-#[derive(Debug)]
-pub(super) struct PendingInitiativeMember {
-    pub key: String,
-    pub plan: ProjectPlanVersion,
-}
-
 /// Resolves one confirmed candidate version into newly created Drafts and existing Change
 /// identities. An abandoned pending Plan leaves the effective graph instead of blocking it.
 pub(super) fn resolve_confirmation_members(
     repository: &InitiativePlanRepository,
     plans: &DefinitionPlanRepository,
-    draft: &InitiativePlanDraft,
+    initiative_plan_id: &str,
+    draft_target: &InitiativePlanTarget,
     members: &[InitiativePlanMember],
-) -> Result<
-    (
-        Vec<PendingInitiativeMember>,
-        Vec<String>,
-        Vec<InitiativeConfirmationMember>,
-    ),
-    ErrorInput,
-> {
-    let target = match &draft.target {
-        InitiativePlanTarget::Create => draft.initiative_id.as_str(),
+) -> Result<(Vec<String>, Vec<String>, Vec<InitiativeConfirmationMember>), ErrorInput> {
+    let target = match draft_target {
+        InitiativePlanTarget::Create => initiative_plan_id,
         InitiativePlanTarget::Revise { initiative_id } => initiative_id.as_str(),
     };
-    let mapped = match &draft.target {
+    let mapped = match draft_target {
         InitiativePlanTarget::Revise { initiative_id } => repository
             .read_initiative(initiative_id)
             .map_err(ErrorInput::source)?
@@ -391,23 +419,26 @@ pub(super) fn resolve_confirmation_members(
                     continue;
                 }
                 if let Some(existing) = repository
-                    .confirmed_change_for_plan(plan_id)
+                    .individual_plan_admission(plan_id)
                     .map_err(ErrorInput::source)?
                 {
-                    return Err(individual_confirmation_conflict(plan_id, &existing));
+                    return Err(individual_confirmation_conflict(
+                        plan_id,
+                        existing.as_deref(),
+                    ));
                 }
-                let plan = plans
+                plans
                     .project_plan_version(version_id)
                     .map_err(ErrorInput::source)?
                     .filter(|plan| &plan.plan_id == plan_id)
                     .ok_or_else(|| member_conflict(plan_id, None))?;
-                if plans.require_editable_project_plan(plan_id).is_err() {
+                if plans
+                    .project_plan_is_abandoned(plan_id)
+                    .map_err(ErrorInput::source)?
+                {
                     skipped.push(member.member.key().to_owned());
                 } else {
-                    pending.push(PendingInitiativeMember {
-                        key: member.member.key().to_owned(),
-                        plan,
-                    });
+                    pending.push(plan_id.clone());
                 }
             }
             InitiativeMemberRef::Change { change_id, .. } => {
@@ -426,28 +457,6 @@ pub(super) fn resolve_confirmation_members(
         }
     }
     Ok((pending, skipped, resolved))
-}
-
-pub(super) fn create_member_drafts_with(
-    pending: &[PendingInitiativeMember],
-    mut create: impl FnMut(&str, String, &ProjectPlanVersion) -> Result<String, ErrorInput>,
-) -> Result<Vec<InitiativeConfirmationMember>, ErrorInput> {
-    let mut resolved = Vec::with_capacity(pending.len());
-    for item in pending {
-        let title = item
-            .plan
-            .review
-            .title
-            .clone()
-            .filter(|title| !title.trim().is_empty())
-            .ok_or_else(|| member_conflict(&item.key, None))?;
-        let change_id = create(&item.key, title, &item.plan)?;
-        resolved.push(InitiativeConfirmationMember {
-            member_key: item.key.clone(),
-            change_id,
-        });
-    }
-    Ok(resolved)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -486,35 +495,22 @@ fn confirm(
     let repository =
         InitiativePlanRepository::open(&database, project).map_err(ErrorInput::source)?;
     if let Some(stored) = repository
-        .replayed_initiative_command(command_id)
+        .confirmation_receipt(command_id, initiative_plan_id, version_id, fingerprint)
         .map_err(ErrorInput::source)?
     {
         return serde_json::to_value(stored).map_err(ErrorInput::from);
     }
-    let draft = repository
-        .read_draft(initiative_plan_id, Some(version_id))
+    let (target, version) = repository
+        .current_confirmation_candidate(initiative_plan_id, version_id, fingerprint)
         .map_err(ErrorInput::source)?;
-    let version = draft.current.clone().ok_or_else(|| {
-        agents::tool_rejection_data(
-            "The confirmed initiative version is unavailable",
-            serde_json::json!({
-                "reason": "initiative-version-missing",
-                "issues": [{"path": "versionId", "message": "Version unavailable"}],
-            }),
-        )
-    })?;
-    if version.fingerprint != fingerprint {
-        return Err(agents::tool_rejection_data(
-            "The confirmed initiative version differs from its registered fingerprint",
-            serde_json::json!({
-                "reason": "initiative-version-mismatch",
-                "issues": [{"path": "fingerprint", "message": "Fingerprint mismatch"}],
-            }),
-        ));
-    }
     let plans = DefinitionPlanRepository::open(&database, project).map_err(ErrorInput::source)?;
-    let (pending, skipped, mut resolved) =
-        resolve_confirmation_members(&repository, &plans, &draft, &version.members)?;
+    let (pending, skipped, resolved) = resolve_confirmation_members(
+        &repository,
+        &plans,
+        initiative_plan_id,
+        &target,
+        &version.members,
+    )?;
     let check = checks::evaluate_for_confirmation(
         state,
         project,
@@ -523,21 +519,27 @@ fn confirm(
         &skipped,
     )?;
     checks::require_passed(&check)?;
-    resolved.extend(create_member_drafts_with(&pending, |key, title, plan| {
-        let change = crate::commands::change_draft::create_change_result(
-            state,
-            project.as_str().to_owned(),
-            title,
-            format!("{command_id}:{key}"),
-            Some(plan.review.description.clone()),
-            None,
-            None,
-            None,
-            None,
-        )?;
-        Ok(change.id.as_str().to_owned())
-    })?);
-    let previous_members = match &draft.target {
+    let draft_basis = if pending.is_empty() {
+        None
+    } else {
+        let source = registered_project_source(state, project)?;
+        let (observation, pin) = state.git.execute_sync(|git| {
+            let observation = observe_member_draft(git, &source)?;
+            let formal =
+                super::change_draft::check_draft_workflow(git, &source, &observation.commit)?;
+            let pin =
+                super::change_draft::retain_formal_pin(git, &source, &state.resource_dir, formal)?;
+            Ok::<_, ErrorInput>((observation, pin))
+        })?;
+        let principles = state
+            .change
+            .behavior
+            .snapshot(project)?
+            .selected_optional_keys(project, &[])
+            .map_err(ErrorInput::message)?;
+        Some((observation, principles, pin))
+    };
+    let previous_members = match &target {
         InitiativePlanTarget::Create => Vec::new(),
         InitiativePlanTarget::Revise { initiative_id } => {
             repository
@@ -546,23 +548,54 @@ fn confirm(
                 .members
         }
     };
-    let initiative = repository
-        .confirm_initiative(InitiativeConfirmation {
+    let initiative = commit_checked_initiative(
+        &repository,
+        InitiativeConfirmation {
             command_id,
             initiative_plan_id,
             version_id,
             fingerprint,
             resolved: &resolved,
             skipped: &skipped,
-        })
-        .map_err(ErrorInput::source)?;
+        },
+        draft_basis.as_ref().map(
+            |(observation, principle_keys, pin)| InitiativeDraftCreation {
+                member_keys: &pending,
+                observation,
+                principle_keys,
+                governance_pin: pin.as_deref(),
+            },
+        ),
+    )?;
     let changed = previous_members
         .iter()
         .chain(&initiative.members)
         .map(|member| ChangeId::from(member.change_id.clone()))
         .collect::<Vec<_>>();
+    emit_change_projection_invalidation(state, project);
     state.publish_change_summaries(project, &changed);
+    publish_review(state, project, initiative_plan_id);
     serde_json::to_value(initiative).map_err(ErrorInput::from)
+}
+
+pub(super) fn commit_checked_initiative(
+    repository: &InitiativePlanRepository,
+    input: InitiativeConfirmation<'_>,
+    creation: Option<InitiativeDraftCreation<'_>>,
+) -> Result<sdable_core::initiative_plan::Initiative, ErrorInput> {
+    match creation {
+        Some(creation) => repository.confirm_initiative_with_drafts(input, creation),
+        None => repository.confirm_initiative(input),
+    }
+    .map_err(ErrorInput::source)
+}
+
+fn observe_member_draft(
+    git: &crate::git::GitSession,
+    source: &Path,
+) -> Result<sdable_core::authority::DraftGitObservation, ErrorInput> {
+    let (ref_name, commit) = super::change_draft::resolve_change_ref(git, source, None)?;
+    Ok(sdable_core::authority::DraftGitObservation { ref_name, commit })
 }
 
 #[tauri::command(async, root = "crate")]
@@ -692,6 +725,7 @@ pub async fn abandon_initiative(
                     .map(|member| ChangeId::from(member.change_id.clone()))
                     .collect::<Vec<_>>();
                 state.publish_change_summaries(&project, &ids);
+                publish_review(&state, &project, &initiative_id);
                 crate::commands::orchestration::wake_candidates(&state, &project);
                 Ok::<_, ErrorInput>(result)
             })

@@ -10,10 +10,11 @@ import { createProjectStore } from "../../state/project/projectStore";
 import { ChatWorkspace } from "../chat/ChatWorkspace";
 import { AssistantThread } from "../chat/AssistantThread";
 import { DefinitionPlanWorkspace } from "../chat/DefinitionPlanWorkspace";
+import type { InitiativeConfirm } from "../chat/InitiativePlanView";
 import { planRecord } from "../chat/definitionPlanTestFixtures";
 import { useAgentHistory } from "./useAgentHistory";
 import { useProjectPlanEntry } from "./useProjectPlanEntry";
-import type { ProjectPlanEntrySnapshot, SessionEvent } from "../../types/session";
+import type { InitiativePlanAnchorSummary, InitiativePlanVersionMaterial, ProjectPlanEntrySnapshot, SessionEvent } from "../../types/session";
 
 afterEach(async () => { await cleanup(); clearMocks(); });
 
@@ -28,6 +29,7 @@ async function sessionReader(holdSnapshot = false, events: SessionEvent[] = []) 
     & Partial<Omit<ProjectPlanEntrySnapshot, "epoch">>) => void> = [];
   const readFailures: Array<(reason: Error) => void> = [];
   const bodies: Array<{ resolve: (value: unknown) => void; reject: (error: Error) => void }> = [];
+  const confirmInitiative = vi.fn(async (_input: Parameters<InitiativeConfirm>[0]) => ({}));
   mockIPC((command, args) => {
     calls.push(command);
     switch (command) {
@@ -60,7 +62,9 @@ async function sessionReader(holdSnapshot = false, events: SessionEvent[] = []) 
     return <ChatWorkspace projectPlanEntry={entry} sessionViews={["definition-plan"]} scope="global" changeContext={null}
       title={id} chatLabel="会话" backNavigation={null} viewTabs={null} lifecycle="established" archiveDisabled={false} archiveLabel="">
       <DefinitionPlanWorkspace identity={id} locale="zh-CN" records={history.definitionPlans} renderActions={(_id, _review, mode) => <span>{mode}</span>}
-        materialRead={history.materialRead} retainMaterials={history.retainMaterials} retryMaterials={history.retryMaterials}>
+        initiativeMaterials={history.initiativeMaterials} materialRead={history.materialRead}
+        retainMaterials={history.retainMaterials} retryMaterials={history.retryMaterials} refreshMaterials={history.refreshMaterials}
+        onConfirmInitiative={confirmInitiative}>
         {events.length > 0 && <AssistantThread {...assistantThreadFixtureProps({ projectId: "project", sessionId: id, events })} />}
       </DefinitionPlanWorkspace>
     </ChatWorkspace>;
@@ -83,7 +87,7 @@ async function sessionReader(holdSnapshot = false, events: SessionEvent[] = []) 
   };
   const view = await render(<Surface id="A" />);
   await vi.waitFor(() => expect(reads).toHaveLength(1));
-  return { notify, entry, dialog, reads, bodies, calls, readFailures, restart, releaseSnapshots, missedAbandon,
+  return { notify, entry, dialog, reads, bodies, calls, readFailures, restart, releaseSnapshots, missedAbandon, confirmInitiative,
     select: (id: string) => view.rerender(<Surface id={id} />) };
 }
 
@@ -361,4 +365,122 @@ test("同会话绑定 B 时保留 A 原位锚点和焦点，锚点直接读取 A
   expect(anchor("b1")).toBe(independent);
   await userEvent.click(independent);
   await vi.waitFor(() => expect(dialog()?.textContent).toContain("B 新绑定方案正文"));
+});
+
+
+test("专项首次读取失败时可以从专项入口重试并由实际读取结果恢复", async () => {
+  const { dialog, reads, readFailures, notify, bodies } = await sessionReader();
+  const initiative = () => [...document.querySelectorAll<HTMLButtonElement>(".definition-plan-entry button")]
+    .find(button => button.textContent?.trim() === "专项") ?? null;
+  expect(initiative()).toBeNull();
+  reads.shift();
+  readFailures.at(-1)!(new Error("专项关联首次读取失败"));
+  await vi.waitFor(() => expect(initiative()).not.toBeNull());
+  await userEvent.click(initiative()!);
+  await vi.waitFor(() => expect(dialog()?.textContent).toContain("专项关联首次读取失败"));
+  await vi.waitFor(() => expect(bodies).toHaveLength(1));
+  const initialBody = bodies.shift()!;
+  await userEvent.click([...dialog()!.querySelectorAll("button")].find(button => button.textContent === "重试")!);
+  await vi.waitFor(() => expect(reads).toHaveLength(1));
+  reads.shift()!({ available: false, sessionRevision: 1, initiativeEntries: [{
+    initiativeId: "i", initiativePlanId: "i", versionId: "v", title: "恢复后的专项", complete: false,
+  }] });
+  initialBody.reject(new Error("首次正文请求迟到失败"));
+  await vi.waitFor(() => expect(bodies).toHaveLength(1));
+  bodies.shift()!.resolve({
+    definitionPlans: [], governanceEvents: [], governanceReadThroughSequence: null,
+    definitionSaveResults: [], definitionSaveCommands: [],
+    initiativeMaterials: { initiatives: [], proposals: [{
+      initiativeId: "i", target: { kind: "create" }, destinationRef: "main", baseCommit: "base", confirmed: false,
+      versions: [{ versionId: "v", title: "恢复后的专项", description: "恢复后的专项正文",
+        sequence: 1, fingerprint: "fp", members: [], check: null, confirmed: false, canConfirm: false }],
+    }] },
+  });
+  await vi.waitFor(() => expect(dialog()?.textContent).toContain("恢复后的专项正文"));
+  expect(dialog()?.textContent).not.toMatch(/专项关联首次读取失败|首次正文请求迟到失败/);
+  await userEvent.keyboard("{Escape}");
+  expect(document.activeElement).toBe(initiative());
+  await userEvent.click(initiative()!);
+  await notify("A", "projectPlanChanged", 2);
+  await vi.waitFor(() => expect(reads).toHaveLength(1));
+  reads.shift()!({ available: false, sessionRevision: 2, initiativeEntries: [] });
+  await vi.waitFor(() => expect(initiative()).toBeNull());
+  expect(dialog()).toBeNull();
+});
+
+test.each(["固定专项按钮", "原登记标记", "旧送审标记"])("%s 等待入口指向的正文，加载期间隐藏缓存旧稿", async source => {
+  const initiativeId = "initiative:a";
+  const event: SessionEvent = {
+    eventId: "assistant", sequence: 1, kind: "assistantMessage", content: "",
+    parts: ["sdable_create_initiative_plan", "sdable_submit_initiative_plan"].map(toolName => ({
+      id: toolName, kind: "toolCall", text: "", toolName, arguments: "{}", argumentsTruncated: false,
+      result: "{}", resultTruncated: false, actionExecutionId: null, status: "complete",
+    })),
+  };
+  const anchors: InitiativePlanAnchorSummary[] = event.parts.map(({ id }, index) => ({
+    requestId: id, initiativeId, reviewIdentity: initiativeId, versionId: "v1", title: index ? "初次送审" : "原登记",
+    registered: index === 0, fingerprint: "fp1", sourceAnchor: { assistantEventId: event.eventId, afterPartId: id },
+  }));
+  const { notify, dialog, reads, bodies, confirmInitiative } = await sessionReader(false, [event]);
+  const fixed = () => document.querySelector<HTMLButtonElement>('.definition-plan-entry button[aria-label^="专项"]');
+  const pill = (anchor: InitiativePlanAnchorSummary) => document.querySelector<HTMLButtonElement>(`[data-interaction-id="${anchor.requestId}"] button`);
+  const title = () => dialog()?.querySelector("h2")?.textContent;
+  const confirm = () => [...(dialog()?.querySelectorAll("button") ?? [])].find(button => button.textContent === "创建专项");
+  const member = (name: string, dependsOn: string[] = []): InitiativePlanVersionMaterial["members"][number] => ({
+    member: { kind: "change", changeId: name }, title: name, description: `${name}正文`, dependsOn, changeStage: "Draft",
+  });
+  const old = { versionId: "v1", sequence: 1, title: "专项旧标题", description: "专项旧说明", fingerprint: "fp1",
+    members: [member("缓存旧成员")], check: null, confirmed: false, canConfirm: true };
+  const latest = { versionId: "v2", sequence: 2, title: "专项新标题", description: "专项新说明", fingerprint: "fp2",
+    members: [member("当前成员甲"), member("新关联成员乙", ["当前成员甲"])], check: null, confirmed: false, canConfirm: true };
+  const publishEntry = (version: InitiativePlanVersionMaterial) => reads.shift()!({
+    available: false, sessionRevision: version.sequence, initiativeAnchors: anchors,
+    initiativeEntries: [{ initiativeId, initiativePlanId: initiativeId, versionId: version.versionId, title: version.title, complete: false }],
+  });
+  const material = (version: InitiativePlanVersionMaterial) => ({
+    definitionPlans: [], governanceEvents: [], governanceReadThroughSequence: null,
+    initiativeMaterials: { initiatives: [], proposals: [{ initiativeId, target: { kind: "create" }, destinationRef: "main",
+      baseCommit: "base", confirmed: false, versions: [version] }] },
+  });
+  publishEntry(old);
+  await vi.waitFor(() => expect(fixed()).toBeTruthy());
+  await userEvent.click(fixed()!);
+  await vi.waitFor(() => expect(bodies).toHaveLength(1));
+  bodies.shift()!.resolve(material(old));
+  await vi.waitFor(() => expect(dialog()?.textContent).toContain("专项旧说明"));
+  await userEvent.keyboard("{Escape}");
+
+  await notify("A", "projectPlanChanged", 2, initiativeId);
+  await vi.waitFor(() => expect(reads).toHaveLength(1));
+  publishEntry(latest);
+  await vi.waitFor(() => expect(fixed()?.getAttribute("aria-label")).toContain(latest.title));
+  expect(bodies).toHaveLength(0);
+  await userEvent.click(source === "固定专项按钮" ? fixed()! : pill(anchors[source === "原登记标记" ? 0 : 1]!)!);
+  await vi.waitFor(() => expect(bodies).toHaveLength(1));
+  expect(title()).toBe(latest.title);
+  expect(dialog()?.textContent).toContain("正在读取专项");
+  expect(dialog()?.textContent).not.toMatch(/专项旧说明|缓存旧成员/);
+  expect(confirm()).toBeUndefined();
+  expect(pill(anchors[0]!)?.parentElement?.textContent).toContain("已登记");
+  expect(pill(anchors[1]!)?.parentElement?.textContent).toContain("已送审");
+
+  if (source === "固定专项按钮") {
+    bodies.shift()!.reject(new Error("当前专项正文读取失败"));
+    await vi.waitFor(() => expect(dialog()?.textContent).toContain("当前专项正文读取失败"));
+    expect(title()).toBe(latest.title);
+    expect(dialog()?.textContent).not.toMatch(/专项旧说明|缓存旧成员/);
+    expect(confirm()).toBeUndefined();
+    await userEvent.click([...dialog()!.querySelectorAll("button")].find(button => button.textContent === "重试")!);
+    await vi.waitFor(() => expect(reads).toHaveLength(1));
+    publishEntry(latest);
+    await vi.waitFor(() => expect(bodies).toHaveLength(1));
+  }
+  bodies.shift()!.resolve(material(latest));
+  await vi.waitFor(() => expect(dialog()?.textContent).toContain("专项新说明"));
+  await userEvent.click([...dialog()!.querySelectorAll("button")].find(button => button.textContent === "方案2")!);
+  expect(dialog()?.textContent).toContain("新关联成员乙正文");
+  expect(dialog()?.textContent).toContain("直接前序：当前成员甲");
+  expect(fixed()?.querySelector(".definition-plan-entry__done")).toBeNull();
+  await userEvent.click(confirm()!);
+  expect(confirmInitiative).toHaveBeenCalledExactlyOnceWith({ initiativeId, versionId: "v2", fingerprint: "fp2", commandId: `${initiativeId}:v2` });
 });

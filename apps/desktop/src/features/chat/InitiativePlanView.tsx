@@ -1,190 +1,178 @@
-import { InitiativeWorkspace } from "../initiative/InitiativeWorkspace";
-import { useEffect, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { ActionButton } from "../../components/ui/ActionButton";
+import { DocumentTabs } from "../../components/ui/DocumentTabs";
 import { ErrorProjection } from "../../components/ui/ErrorProjection";
 import { toAppResponseError } from "../../lib/errors";
 import { locales, type Locale } from "../../i18n/locales";
 import { DefinitionReview } from "./DefinitionReview";
 import { DefinitionPlanDialog } from "./DefinitionPlanDialog";
-import { DefinitionPlanPill } from "./DefinitionPlanAnchor";
 import type {
-  InitiativePlanMemberMaterial, InitiativePlanProposalMaterial, InitiativePlanVersionMaterial,
-  InitiativeRecord,
+  InitiativePlanMemberMaterial, InitiativePlanProposalMaterial, InitiativePlanReading,
+  InitiativePlanSessionMaterials, InitiativePlanVersionMaterial, InitiativeReviewEntry,
 } from "../../types/session";
-
-export type OpenedInitiative =
-  | { kind: "proposal"; initiativeId: string; versionId?: string | null }
-  | { kind: "initiative"; initiativeId: string };
-
-export type InitiativeEntry =
-  | { kind: "proposal"; initiativeId: string; title: string; versionId?: string | null; submitted: boolean }
-  | { kind: "initiative"; initiativeId: string; title: string };
+import "./initiativePlanView.scss";
 
 export type InitiativeConfirm = (input: {
   initiativeId: string; versionId: string; fingerprint: string; commandId: string;
 }) => Promise<unknown>;
 
-function memberKey(member: InitiativePlanMemberMaterial) {
-  return member.member.kind === "plan" ? member.member.planId : member.member.changeId;
+function memberKey({ member }: InitiativePlanMemberMaterial) {
+  return member.kind === "plan" ? member.planId : member.changeId;
 }
 
-function memberTitle(member: InitiativePlanMemberMaterial) {
-  return member.title
-    ?? (member.member.kind === "plan" ? member.member.planId : member.member.changeId);
-}
-
-function dependencyNote(member: InitiativePlanMemberMaterial, locale: Locale) {
-  if (!member.dependsOn.length) return null;
-  return <small>{locale === "zh-CN" ? "直接前序：" : "Depends on: "}{member.dependsOn.join("、")}</small>;
-}
-
-function MemberDetails({ member, locale, identity }: {
-  member: InitiativePlanMemberMaterial; locale: Locale; identity: string;
-}) {
-  return <details className="initiative-plan-member" data-initiative-member={memberKey(member)}>
-    <summary>
-      <span>{memberTitle(member)}</span>
-      {member.changeStage && <small> · {member.changeStage}</small>}
-    </summary>
-    {dependencyNote(member, locale)}
-    {member.description && <p>{member.description}</p>}
-    {member.review && <DefinitionReview review={member.review} locale={locale} hideTitle hideStatus
-      viewIdentity={`${identity}:${memberKey(member)}`} />}
-  </details>;
-}
-
-function VersionBody({ proposal, version, locale, identity, onConfirm, confirmState }: {
-  proposal: InitiativePlanProposalMaterial;
-  version: InitiativePlanVersionMaterial;
+function MemberReader({ member, members, readings, locale, identity }: {
+  member: InitiativePlanMemberMaterial;
+  members: InitiativePlanMemberMaterial[];
+  readings?: Record<string, InitiativePlanReading> | undefined;
   locale: Locale;
   identity: string;
-  onConfirm?: InitiativeConfirm | undefined;
-  confirmState?: { busy: boolean; error: unknown } | undefined;
 }) {
   const zh = locale === "zh-CN";
-  const check = version.check;
-  const checkState = !check ? (zh ? "尚未检查" : "Not checked")
-    : check.status === "passed" ? (zh ? "整图检查通过" : "Whole-graph check passed")
-    : (zh ? "整图检查冲突" : "Whole-graph check conflict");
-  return <section className="initiative-plan-version" data-initiative-version={version.versionId}>
-    <header>
-      <h3>{version.title}</h3>
-      <small>{zh ? `版本 ${version.sequence}` : `Version ${version.sequence}`}</small>
+  const id = memberKey(member);
+  const plan = member.member.kind === "plan" ? member.member : null;
+  const reading = plan ? readings?.[plan.versionId] : undefined;
+  const predecessors = member.dependsOn.map(key => members.find(item => memberKey(item) === key)?.title ?? key);
+  return <>
+    <header className="initiative-review__member-heading">
+      <h3>{member.title ?? id}</h3>
+      {member.changeStage && <small>{member.changeStage}</small>}
+      {predecessors.length > 0 && <small>{zh ? "直接前序：" : "Depends on: "}{predecessors.join(zh ? "、" : ", ")}</small>}
     </header>
-    <p>{version.description}</p>
-    {version.confirmed && <p role="status">{zh ? "此版本已确认。" : "This version is confirmed."}</p>}
-    <dl className="initiative-plan-facts">
-      <div><dt>{zh ? "目标分支" : "Destination"}</dt><dd><code>{proposal.destinationRef}</code></dd></div>
-      <div><dt>{zh ? "固定基线" : "Fixed base"}</dt><dd><code>{proposal.baseCommit}</code></dd></div>
-      <div><dt>{zh ? "检查" : "Check"}</dt><dd>{checkState}</dd></div>
-    </dl>
-    {check && check.status !== "passed" && <ul className="initiative-plan-conflicts">
-      {check.diagnostics?.map((diagnostic, index) =>
-        <li key={index}><ErrorProjection error={toAppResponseError(diagnostic, locales[locale].unknownError)} locale={locale} /></li>)}
-    </ul>}
-    <h4>{zh ? "成员与依赖" : "Members and dependencies"}</h4>
-    {version.members.length === 0
-      ? <p role="status">{zh ? "此版本尚无成员。" : "This version has no members yet."}</p>
-      : version.members.map(member => <MemberDetails key={memberKey(member)} member={member}
-          locale={locale} identity={`${identity}:${version.versionId}`} />)}
-    {version.canConfirm && onConfirm && <div className="initiative-plan-confirm">
-      <ActionButton purpose="assist" disabled={confirmState?.busy}
-        onClick={() => void onConfirm({
-          initiativeId: proposal.initiativeId,
-          versionId: version.versionId,
-          fingerprint: version.fingerprint,
-          commandId: `${proposal.initiativeId}:${version.versionId}`,
-        })}>
-        {zh ? "确认整组并创建专项" : "Confirm the whole group"}
-      </ActionButton>
-      {confirmState?.error != null && <ErrorProjection error={toAppResponseError(confirmState.error, locales[locale].unknownError)} locale={locale} />}
-    </div>}
-  </section>;
+    {reading ? <DefinitionReview {...reading} locale={locale} hideTitle hideStatus
+      viewIdentity={JSON.stringify([identity, id])} />
+      : plan ? <p role="status">{zh ? "此方案正文不可读。" : "This proposal is unavailable."}</p>
+      : member.description && <p>{member.description}</p>}
+  </>;
 }
 
-function ProposalDialog({ proposal, opened, locale, onClose, onConfirm, confirmState }: {
-  proposal: InitiativePlanProposalMaterial;
-  opened: Extract<OpenedInitiative, { kind: "proposal" }>;
+function InitiativeMembers({ version, member, select, readings, locale, identity }: {
+  version: InitiativePlanVersionMaterial;
+  member: InitiativePlanMemberMaterial | undefined;
+  select: (id: string) => void;
+  readings?: Record<string, InitiativePlanReading> | undefined;
   locale: Locale;
+  identity: string;
+}) {
+  const region = useRef<HTMLDivElement>(null);
+  const [vertical, setVertical] = useState(false);
+  const members = version.members;
+  useLayoutEffect(() => {
+    const node = region.current;
+    if (!node) return;
+    const resize = new ResizeObserver(([entry]) => {
+      if (entry) setVertical(entry.contentRect.width >= 640);
+    });
+    resize.observe(node);
+    return () => resize.disconnect();
+  }, []);
+  const zh = locale === "zh-CN";
+  return <div className="initiative-review__members" ref={region} data-orientation={vertical ? "vertical" : "horizontal"}>
+    {member ? <DocumentTabs label={zh ? "专项成员方案" : "Initiative member proposals"}
+      orientation={vertical ? "vertical" : "horizontal"}
+      tabs={members.map((item, index) => ({ id: memberKey(item), label: `${zh ? "方案" : "Proposal "}${index + 1}` }))}
+      value={memberKey(member)} onChange={select} className="initiative-review__member-panel">
+      <MemberReader member={member} members={members} readings={readings} locale={locale} identity={identity} />
+    </DocumentTabs> : <p role="status">{zh ? "尚无成员方案" : "No member proposals yet"}</p>}
+  </div>;
+}
+
+type Selection = { initiativeId: string | null; memberId?: string | undefined };
+type ConfirmOperation = { busy: boolean; error: unknown };
+
+export function InitiativeReviewDialog({ entries, entry, materials, selection, onSelect, locale, identity, onClose,
+  onConfirm, confirmOperations, onOpenCanvas, refresh, reading, error }: {
+  entries: InitiativeReviewEntry[];
+  entry?: InitiativeReviewEntry | undefined;
+  materials?: InitiativePlanSessionMaterials | undefined;
+  selection: Selection;
+  onSelect: (id: string) => void;
+  locale: Locale;
+  identity: string;
   onClose: () => void;
   onConfirm?: InitiativeConfirm | undefined;
-  confirmState?: { busy: boolean; error: unknown } | undefined;
+  confirmOperations: Record<string, ConfirmOperation>;
+  onOpenCanvas: (id: string) => void;
+  refresh?: (() => void | Promise<unknown>) | undefined;
+  reading?: boolean | undefined;
+  error?: unknown;
 }) {
   const zh = locale === "zh-CN";
-  const versions = proposal.versions;
-  const preferred = opened.versionId
-    ? versions.find(version => version.versionId === opened.versionId)
-    : versions.at(-1);
-  const [selected, setSelected] = useState(preferred?.versionId ?? null);
-  useEffect(() => { setSelected(preferred?.versionId ?? null); }, [preferred?.versionId]);
-  const version = versions.find(item => item.versionId === selected) ?? preferred;
-  const tabs = versions.map((item, index) => ({
-    id: item.versionId,
-    label: zh ? `版本 ${index + 1}` : `Version ${index + 1}`,
-    disabled: false,
-  }));
-  return <DefinitionPlanDialog locale={locale} onClose={onClose}
-    title={version?.title ?? proposal.initiativeId}
-    plans={tabs.length > 1 ? { id: selected, detail: proposal.initiativeId, tabs, select: setSelected } : undefined}>
-    {proposal.confirmed && <p role="status">{zh ? "此专项方案已确认。" : "This initiative proposal is confirmed."}</p>}
-    {version
-      ? <VersionBody proposal={proposal} version={version} locale={locale}
-          identity={proposal.initiativeId} onConfirm={onConfirm} confirmState={confirmState} />
-      : <p role="status">{opened.versionId
-        ? (zh ? "此专项方案版本不可读。" : "This initiative proposal version is unavailable.")
-        : (zh ? "此专项方案暂无版本。" : "This initiative proposal has no version.")}</p>}
+  const proposal = entry && materials?.proposals.find(item => item.initiativeId === entry.initiativePlanId
+    && item.versions.some(version => version.versionId === entry.versionId));
+  const version = proposal?.versions.find(item => item.versionId === entry?.versionId);
+  const accepted = materials?.initiatives.find(item => item.initiativeId === entry?.initiativeId);
+  const [members, setMembers] = useState<Record<string, string | null>>({});
+  const saved = entry ? members[entry.initiativeId] : undefined;
+  const anchor = entry && selection.initiativeId === entry.initiativeId ? selection.memberId : undefined;
+  const requested = saved === undefined ? anchor : saved;
+  const matched = version?.members.find(member => memberKey(member) === requested);
+  const member = matched ?? version?.members[0];
+  const memberId = member ? memberKey(member) : null;
+  const memberMissing = !!(version && saved === undefined && anchor && !matched);
+  if (entry && version && !memberMissing && saved !== memberId) {
+    setMembers({ ...members, [entry.initiativeId]: memberId });
+  }
+  const label = zh ? "专项" : "Initiative";
+  const canConfirm = version?.canConfirm && onConfirm;
+  return <DefinitionPlanDialog locale={locale} title={version?.title ?? entry?.title ?? label} onClose={onClose}
+    reading={reading ?? false} pendingPlanId={reading || !version ? entry?.initiativeId : undefined}
+    refresh={refresh ? { label: zh ? "刷新专项材料" : "Refresh initiative materials", onClick: refresh } : undefined}
+    plans={entries.length > 0 ? {
+      label: zh ? "会话专项" : "Session initiatives",
+      id: entry?.initiativeId ?? null,
+      tabs: entries.map((item, index) => ({ id: item.initiativeId, label: `${zh ? "专项" : "Initiative "}${index + 1}`, disabled: false })),
+      select: onSelect,
+    } : undefined}>
+    {error != null && <ErrorProjection error={toAppResponseError(error, locales[locale].unknownError)} locale={locale} />}
+    {version && proposal && entry ? <>
+      {version.description && <p>{version.description}</p>}
+      <dl className="initiative-plan-facts">
+        <div><dt>{zh ? "目标分支" : "Destination"}</dt><dd><code>{proposal.destinationRef}</code></dd></div>
+        <div><dt>{zh ? "固定基线" : "Fixed base"}</dt><dd><code>{proposal.baseCommit}</code></dd></div>
+        <div><dt>{zh ? "检查" : "Check"}</dt><dd>{version.check?.status === "passed"
+          ? (zh ? "整图检查通过" : "Graph check passed")
+          : version.check?.status === "conflict" ? (zh ? "整图检查冲突" : "Graph check conflict")
+            : (zh ? "尚未检查" : "Not checked")}</dd></div>
+      </dl>
+      {version.check?.status === "conflict" && version.check.diagnostics?.map((diagnostic, index) =>
+        <ErrorProjection key={index} error={toAppResponseError(diagnostic, locales[locale].unknownError)} locale={locale} />)}
+      {memberMissing && <p role="status">{zh ? "当前专项正文不包含此方案。" : "The current initiative does not contain this proposal."}</p>}
+      <InitiativeMembers version={version} member={member}
+        select={id => setMembers(previous => ({ ...previous, [entry.initiativeId]: id }))}
+        readings={materials?.planReadings} locale={locale}
+        identity={JSON.stringify([identity, entry.initiativeId])} />
+    </> : <p role="status">{reading ? (zh ? "正在读取专项…" : "Reading initiatives…")
+      : !entry && selection.initiativeId ? (zh ? "此专项已不可用。" : "This initiative is unavailable.")
+        : (zh ? "专项正文不可读。" : "Initiative text unavailable.")}</p>}
+    {entry && (accepted || canConfirm) && <section className="definition-review__actions"
+        aria-label={zh ? "专项操作" : "Initiative actions"}>
+        {accepted && <ActionButton purpose={canConfirm ? "assist" : "advance"} onClick={() => onOpenCanvas(entry.initiativeId)}>
+          {zh ? "打开专项画布" : "Open initiative canvas"}
+        </ActionButton>}
+        {canConfirm && proposal && version && <ConfirmInitiative proposal={proposal} version={version}
+          onConfirm={canConfirm} operation={confirmOperations[version.versionId]} locale={locale} />}
+      </section>}
+    {!version && refresh && <ActionButton purpose="assist" disabled={reading && error == null} onClick={() => void refresh()}>
+      {locales[locale].retry}
+    </ActionButton>}
   </DefinitionPlanDialog>;
 }
 
-export function InitiativePlanDialogs({ opened, proposals, initiatives, locale, onClose, onConfirm, confirmState, projectId, active = true, onOpenMember }: {
-  opened: OpenedInitiative | null;
-  projectId?: string | undefined;
-  active?: boolean;
-  onOpenMember?: ((id: string) => void) | undefined;
-  proposals: InitiativePlanProposalMaterial[];
-  initiatives: InitiativeRecord[];
+function ConfirmInitiative({ proposal, version, onConfirm, operation, locale }: {
+  proposal: InitiativePlanProposalMaterial;
+  version: InitiativePlanVersionMaterial;
+  onConfirm: InitiativeConfirm;
+  operation?: ConfirmOperation | undefined;
   locale: Locale;
-  onClose: () => void;
-  onConfirm?: InitiativeConfirm | undefined;
-  confirmState?: { busy: boolean; error: unknown } | undefined;
 }) {
-  if (!opened) return null;
-  if (opened.kind === "initiative") {
-    const initiative = initiatives.find(item => item.initiativeId === opened.initiativeId);
-    return initiative || projectId ? <InitiativeWorkspace initial={initiative} initiativeId={opened.initiativeId} projectId={projectId} locale={locale} onClose={onClose} open={active}
-      onOpenChange={onOpenMember ? id => { onClose(); onOpenMember(id); } : undefined} />
-      : !active ? null : <DefinitionPlanDialog locale={locale} title={opened.initiativeId} onClose={onClose}>
-        <p role="status">{locale === "zh-CN" ? "此专项在当前会话中不可读。" : "This initiative is unavailable in this conversation."}</p>
-      </DefinitionPlanDialog>;
-  }
-  const proposal = proposals.find(item => item.initiativeId === opened.initiativeId);
-  return proposal
-    ? <ProposalDialog proposal={proposal} opened={opened} locale={locale}
-        onClose={onClose} onConfirm={onConfirm} confirmState={confirmState} />
-    : <DefinitionPlanDialog locale={locale} title={opened.initiativeId} onClose={onClose}>
-      <p role="status">{locale === "zh-CN" ? "此专项方案在当前会话中不可读。" : "This initiative proposal is unavailable in this conversation."}</p>
-    </DefinitionPlanDialog>;
-}
-
-export function InitiativePlanEntries({ entries, locale, onOpen }: {
-  entries: InitiativeEntry[];
-  locale: Locale;
-  onOpen: (opened: OpenedInitiative) => void;
-}): ReactNode {
-  const zh = locale === "zh-CN";
+  const creating = proposal.target.kind === "create";
   return <>
-    {entries.map(entry => entry.kind === "proposal"
-      ? <DefinitionPlanPill key={`proposal:${entry.initiativeId}:${entry.versionId ?? ""}`} locale={locale}
-        label={zh ? "专项方案" : "Initiative"} reference={entry.initiativeId}
-        title={entry.title}
-        status={entry.submitted
-          ? (zh ? "专项方案已送审" : "Initiative submitted")
-          : (zh ? "专项方案草稿" : "Initiative draft")}
-        onOpen={() => onOpen({ kind: "proposal", initiativeId: entry.initiativeId, versionId: entry.versionId ?? null })} />
-      : <DefinitionPlanPill key={`initiative:${entry.initiativeId}`} locale={locale}
-        label={zh ? "专项" : "Initiative"} reference={entry.initiativeId}
-        title={entry.title}
-        status={zh ? "执行专项" : "Active initiative"}
-        onOpen={() => onOpen({ kind: "initiative", initiativeId: entry.initiativeId })} />)}
+    {operation?.error != null && <ErrorProjection error={toAppResponseError(operation.error, locales[locale].unknownError)} locale={locale} />}
+    <ActionButton purpose="advance" disabled={operation?.busy} onClick={() => void onConfirm({
+      initiativeId: proposal.initiativeId,
+      versionId: version.versionId,
+      fingerprint: version.fingerprint,
+      commandId: `${proposal.initiativeId}:${version.versionId}`,
+    })}>{locale === "zh-CN" ? (creating ? "创建专项" : "更新专项") : (creating ? "Create initiative" : "Update initiative")}</ActionButton>
   </>;
 }

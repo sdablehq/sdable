@@ -2,10 +2,10 @@ mod definition_plan;
 pub use definition_plan::{
     DefinitionMaterialBasis, DefinitionMaterialGeneration, DefinitionMaterialPhase,
     DefinitionPlanRepository, InitiativePlanAnchorSummary, ProjectPlanAnchorSummary,
-    ProjectPlanConfirmation, ProjectPlanEntry, ProjectPlanInitiativeRequest,
-    ProjectPlanReaderEntry, ProjectPlanReceipt, ProjectPlanReplayInput, ProjectPlanSubmission,
-    ProjectPlanVersion, RevisionIntent, RevisionPlanContent, RevisionPlanSubmission,
-    RevisionPlanVersion,
+    ProjectPlanConfirmation, ProjectPlanConfirmationRoute, ProjectPlanEntry,
+    ProjectPlanInitiativeRequest, ProjectPlanReaderEntry, ProjectPlanReceipt,
+    ProjectPlanReplayInput, ProjectPlanSubmission, ProjectPlanVersion, RevisionIntent,
+    RevisionPlanContent, RevisionPlanSubmission, RevisionPlanVersion,
 };
 mod definition_preparation;
 pub use definition_preparation::{

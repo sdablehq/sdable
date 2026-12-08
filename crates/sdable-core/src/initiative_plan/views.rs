@@ -2,6 +2,88 @@ use super::*;
 use crate::authority::ChangeRecord;
 use rusqlite::OptionalExtension;
 
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InitiativeReviewEntry {
+    pub initiative_id: String,
+    pub initiative_plan_id: String,
+    pub version_id: String,
+    pub title: String,
+    pub complete: bool,
+}
+
+pub(crate) fn review_entries(
+    db: &Connection,
+    session: &str,
+) -> Result<Vec<InitiativeReviewEntry>, ProjectStorageError> {
+    use super::review_scope::CURRENT_CANDIDATES;
+    db.prepare(&format!(
+        "WITH identities(identity) AS (
+            SELECT coalesce(d.target_initiative_id,d.initiative_id)
+            FROM initiative_plan_session_links l
+            JOIN initiative_plan_drafts d USING(initiative_id)
+            WHERE l.session_id=?1
+            UNION
+            SELECT coalesce(d.target_initiative_id,d.initiative_id)
+            FROM definition_plan_session_links l
+            JOIN initiative_plan_members m ON m.plan_id=l.plan_id
+            JOIN initiative_plan_versions v ON v.version_id=m.version_id
+            JOIN initiative_plan_drafts d ON d.initiative_id=v.initiative_id
+            WHERE l.session_id=?1
+            UNION
+            SELECT m.initiative_id FROM definition_plan_session_links l
+            JOIN initiative_member_mappings m USING(plan_id)
+            JOIN initiative_membership a USING(initiative_id,change_id)
+            WHERE l.session_id=?1
+        ), {CURRENT_CANDIDATES},
+        source_links(identity) AS (
+            SELECT coalesce(d.target_initiative_id,d.initiative_id)
+            FROM initiative_plan_session_links l
+            JOIN initiative_plan_drafts d USING(initiative_id)
+            WHERE l.session_id=?1 AND (d.abandoned=0 OR EXISTS(
+                SELECT 1 FROM initiative_versions av
+                JOIN initiative_plan_versions v ON v.version_id=av.draft_version_id
+                WHERE v.initiative_id=d.initiative_id
+            ))
+        ), member_links(identity) AS (
+            SELECT m.initiative_id FROM initiative_member_mappings m
+            JOIN initiative_membership a USING(initiative_id,change_id)
+            JOIN definition_plan_session_links l USING(plan_id)
+            WHERE l.session_id=?1
+        ), visible_pending AS (
+            SELECT c.* FROM current_candidates c
+            WHERE EXISTS(SELECT 1 FROM source_links l WHERE l.identity=c.identity)
+            OR EXISTS(SELECT 1 FROM member_links l WHERE l.identity=c.identity)
+            OR EXISTS(
+                SELECT 1 FROM initiative_plan_members m
+                JOIN definition_plan_session_links l ON l.plan_id=m.plan_id
+                JOIN definition_plan_projects p ON p.plan_id=l.plan_id AND p.abandoned=0
+                WHERE m.version_id=c.version_id AND l.session_id=?1
+            )
+        )
+        SELECT identity,plan_id,version_id,title,0,position FROM visible_pending
+        UNION ALL
+        SELECT a.identity,a.identity,a.version_id,a.title,1,a.position FROM established a
+        WHERE a.abandoned=0 AND NOT EXISTS(SELECT 1 FROM visible_pending p WHERE p.identity=a.identity)
+          AND (EXISTS(SELECT 1 FROM source_links l WHERE l.identity=a.identity)
+               OR EXISTS(SELECT 1 FROM member_links l WHERE l.identity=a.identity))
+        ORDER BY position"
+    ))
+        .map_err(fail)?
+        .query_map([session], |row| {
+            Ok(InitiativeReviewEntry {
+                initiative_id: row.get(0)?,
+                initiative_plan_id: row.get(1)?,
+                version_id: row.get(2)?,
+                title: row.get(3)?,
+                complete: row.get(4)?,
+            })
+        })
+        .map_err(fail)?
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .map_err(fail)
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InitiativePlanMemberMaterial {
@@ -9,7 +91,6 @@ pub struct InitiativePlanMemberMaterial {
     pub depends_on: Vec<String>,
     pub title: Option<String>,
     pub description: Option<String>,
-    pub review: Option<serde_json::Value>,
     pub change_stage: Option<String>,
 }
 
@@ -115,32 +196,22 @@ fn member_material(
     db: &Connection,
     member: &InitiativePlanMember,
 ) -> Result<InitiativePlanMemberMaterial, ProjectStorageError> {
-    let (title, description, review, change_stage) = match &member.member {
-        InitiativeMemberRef::Plan { version_id, .. } => {
-            let raw: Option<String> = db
+    let (title, description, change_stage) = match &member.member {
+        InitiativeMemberRef::Plan {
+            plan_id,
+            version_id,
+        } => {
+            let (title, description) = db
                 .query_row(
-                    "SELECT review_json FROM definition_plan_project_versions
-                     WHERE version_id=?1",
-                    [version_id],
-                    |row| row.get(0),
+                    "SELECT json_extract(review_json,'$.title'),json_extract(review_json,'$.description')
+                     FROM definition_plan_project_versions WHERE plan_id=?1 AND version_id=?2",
+                    (plan_id, version_id),
+                    |row| Ok((row.get(0)?, row.get(1)?)),
                 )
                 .optional()
-                .map_err(fail)?;
-            let review: Option<serde_json::Value> = raw
-                .map(|raw| serde_json::from_str(&raw))
-                .transpose()
-                .map_err(fail)?;
-            let title = review
-                .as_ref()
-                .and_then(|review| review.get("title"))
-                .and_then(|title| title.as_str())
-                .map(str::to_owned);
-            let description = review
-                .as_ref()
-                .and_then(|review| review.get("description"))
-                .and_then(|description| description.as_str())
-                .map(str::to_owned);
-            (title, description, review, None)
+                .map_err(fail)?
+                .unwrap_or_default();
+            (title, description, None)
         }
         InitiativeMemberRef::Change { change_id, .. } => {
             let record: Option<ChangeRecord> =
@@ -157,7 +228,7 @@ fn member_material(
                 .transpose()
                 .map_err(fail)?
                 .and_then(|stage| stage.as_str().map(str::to_owned));
-            (title, description, None, stage)
+            (title, description, stage)
         }
     };
     Ok(InitiativePlanMemberMaterial {
@@ -165,7 +236,6 @@ fn member_material(
         depends_on: member.depends_on.clone(),
         title,
         description,
-        review,
         change_stage,
     })
 }
@@ -224,13 +294,83 @@ fn initiative_material(
     })
 }
 
-fn confirmed_version(db: &Connection, version_id: &str) -> Result<bool, ProjectStorageError> {
-    db.query_row(
-        "SELECT EXISTS(SELECT 1 FROM initiative_versions WHERE draft_version_id=?1)",
-        [version_id],
-        |row| row.get(0),
-    )
-    .map_err(fail)
+fn established_proposal(
+    db: &Connection,
+    initiative: &InitiativeMaterial,
+) -> Result<Option<InitiativePlanProposalMaterial>, ProjectStorageError> {
+    let Some(version) = &initiative.current_version else {
+        return Ok(None);
+    };
+    let source: String = db
+        .query_row(
+            "SELECT initiative_id FROM initiative_plan_versions WHERE version_id=?1",
+            [&version.draft_version_id],
+            |row| row.get(0),
+        )
+        .map_err(fail)?;
+    let draft = drafts::draft_row(db, &source)?.ok_or_else(drafts::reject_missing_draft)?;
+    let mappings = initiative
+        .mappings
+        .iter()
+        .map(|mapping| (mapping.change_id.as_str(), mapping))
+        .collect::<std::collections::HashMap<_, _>>();
+    let mut members = Vec::new();
+    for change in &initiative.members {
+        let depends_on = change
+            .depends_on
+            .iter()
+            .map(|dependency| {
+                mappings
+                    .get(dependency.as_str())
+                    .map_or(dependency, |mapping| &mapping.plan_id)
+                    .clone()
+            })
+            .collect();
+        if let Some(mapping) = mappings.get(change.change_id.as_str()) {
+            let mut plan = member_material(
+                db,
+                &InitiativePlanMember {
+                    member: InitiativeMemberRef::Plan {
+                        plan_id: mapping.plan_id.clone(),
+                        version_id: mapping.plan_version_id.clone(),
+                    },
+                    depends_on,
+                },
+            )?;
+            plan.change_stage.clone_from(&change.stage);
+            members.push(plan);
+        } else {
+            let record = crate::authority_storage::read::project_change(db, &change.change_id)
+                .map_err(fail)?
+                .ok_or_else(|| fail("The active initiative Change is unavailable"))?;
+            let record: ChangeRecord = serde_json::from_value(record).map_err(fail)?;
+            members.push(InitiativePlanMemberMaterial {
+                member: members::change_reference(&record),
+                depends_on,
+                title: change.title.clone(),
+                description: change.description.clone(),
+                change_stage: change.stage.clone(),
+            });
+        }
+    }
+    Ok(Some(InitiativePlanProposalMaterial {
+        initiative_id: initiative.initiative_id.clone(),
+        versions: vec![InitiativePlanVersionMaterial {
+            version_id: version.version_id.clone(),
+            sequence: version.sequence,
+            title: initiative.title.clone(),
+            description: initiative.description.clone(),
+            fingerprint: version.fingerprint.clone(),
+            members,
+            check: checks::check_for_version(db, &source, &version.draft_version_id)?,
+            confirmed: true,
+            can_confirm: false,
+        }],
+        target: draft.target,
+        destination_ref: draft.destination_ref,
+        base_commit: draft.base_commit,
+        confirmed: true,
+    }))
 }
 
 fn confirmed(db: &Connection, initiative: &str) -> Result<bool, ProjectStorageError> {
@@ -304,81 +444,36 @@ impl InitiativePlanRepository {
         session: &str,
     ) -> Result<InitiativePlanSessionMaterials, ProjectStorageError> {
         self.with_read(|db| {
-            let drafts = db
-                .prepare(
-                    "WITH readable(initiative_id) AS (
-                         SELECT initiative_id FROM initiative_plan_session_links WHERE session_id=?1
-                         UNION
-                         SELECT v.initiative_id FROM definition_plan_session_links l
-                         JOIN initiative_plan_members m ON m.plan_id=l.plan_id
-                         JOIN initiative_plan_versions v ON v.version_id=m.version_id
-                         WHERE l.session_id=?1
-                     )
-                     SELECT d.initiative_id,d.target_kind,d.target_initiative_id,
-                            d.destination_ref,d.base_commit
-                     FROM readable JOIN initiative_plan_drafts d USING(initiative_id)
-                     WHERE d.abandoned=0
-                     ORDER BY d.creation_sequence",
-                )
-                .map_err(fail)?
-                .query_map([session], |row| {
-                    Ok((
-                        row.get::<_, String>(0)?,
-                        row.get::<_, String>(1)?,
-                        row.get::<_, Option<String>>(2)?,
-                        row.get::<_, String>(3)?,
-                        row.get::<_, String>(4)?,
-                    ))
-                })
-                .map_err(fail)?
-                .collect::<rusqlite::Result<Vec<_>>>()
-                .map_err(fail)?;
-            let mut proposals = Vec::with_capacity(drafts.len());
+            let snapshot = crate::project_storage::read_transaction(db).map_err(fail)?;
+            let db = &snapshot;
+            let entries = review_entries(db, session)?;
+            let mut proposals = Vec::with_capacity(entries.len());
             let mut initiatives = Vec::new();
-            let mut seen = std::collections::BTreeSet::new();
-            for (initiative_id, kind, target_id, destination_ref, base_commit) in drafts {
-                let target = match kind.as_str() {
-                    "create" => InitiativePlanTarget::Create,
-                    "revise" => InitiativePlanTarget::Revise {
-                        initiative_id: target_id.ok_or_else(|| {
-                            fail("A revision draft is missing its initiative identity")
-                        })?,
-                    },
-                    other => {
-                        return Err(fail(reject(
-                            &format!("Unknown initiative target {other}"),
-                            "initiative-target-missing",
-                            "target",
-                        )));
+            for entry in entries {
+                if confirmed(db, &entry.initiative_id)? {
+                    let initiative = initiative_material(db, &entry.initiative_id)?;
+                    if let Some(proposal) = established_proposal(db, &initiative)? {
+                        proposals.push(proposal);
                     }
-                };
-                let summaries = drafts::version_summaries(db, &initiative_id)?;
-                let latest = summaries.last().map(|summary| summary.version_id.clone());
-                let confirmed_target = match &target {
-                    InitiativePlanTarget::Create => initiative_id.as_str(),
-                    InitiativePlanTarget::Revise { initiative_id } => initiative_id.as_str(),
-                };
-                let is_confirmed = confirmed(db, confirmed_target)?;
-                if is_confirmed && seen.insert(confirmed_target.to_owned()) {
-                    initiatives.push(initiative_material(db, confirmed_target)?);
+                    initiatives.push(initiative);
                 }
-                let mut versions = Vec::with_capacity(summaries.len());
-                for summary in &summaries {
-                    let Some(version) =
-                        drafts::read_version(db, &initiative_id, Some(&summary.version_id))?
-                    else {
-                        continue;
-                    };
+                if entry.complete {
+                    continue;
+                }
+                let initiative_id = entry.initiative_plan_id;
+                let draft = drafts::draft_row(db, &initiative_id)?
+                    .ok_or_else(drafts::reject_missing_draft)?;
+                let mut versions = Vec::new();
+                if let Some(version) =
+                    drafts::read_version(db, &initiative_id, Some(&entry.version_id))?
+                {
                     let members = version
                         .members
                         .iter()
                         .map(|member| member_material(db, member))
                         .collect::<Result<Vec<_>, _>>()?;
                     let check = checks::check_for_version(db, &initiative_id, &version.version_id)?;
-                    let version_confirmed = confirmed_version(db, &version.version_id)?;
-                    let can_confirm = !version_confirmed
-                        && latest.as_deref() == Some(version.version_id.as_str())
-                        && !version.members.is_empty()
+                    let can_confirm = !version.members.is_empty()
                         && check.as_ref().is_some_and(|check| check.status == "passed");
                     versions.push(InitiativePlanVersionMaterial {
                         version_id: version.version_id,
@@ -388,20 +483,20 @@ impl InitiativePlanRepository {
                         fingerprint: version.fingerprint,
                         members,
                         check,
-                        confirmed: version_confirmed,
+                        confirmed: false,
                         can_confirm,
                     });
                 }
-                let confirmed = versions.last().is_some_and(|version| version.confirmed);
                 proposals.push(InitiativePlanProposalMaterial {
                     initiative_id,
                     versions,
-                    target,
-                    destination_ref,
-                    base_commit,
-                    confirmed,
+                    target: draft.target,
+                    destination_ref: draft.destination_ref,
+                    base_commit: draft.base_commit,
+                    confirmed: false,
                 });
             }
+            snapshot.commit().map_err(fail)?;
             Ok(InitiativePlanSessionMaterials {
                 proposals,
                 initiatives,
