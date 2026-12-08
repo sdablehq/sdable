@@ -3,6 +3,21 @@
 Status: release rehearsal; no public release established. The initial public source
 snapshot targets `sdablehq/sdable`; do not push this repository's history by default.
 
+## App release draft
+
+Merging an App Release PR on `main` triggers `.github/workflows/app-release-draft.yml`.
+It checks out the merge commit, builds the production DMG, notarizes and verifies it,
+uploads the verified bytes to the `v<version>` GitHub Release draft, and reads the
+remote attachment back before reporting it. Ordinary merges start no macOS build.
+The maintainer downloads the attachment, completes the install and real Agent
+acceptance, and publishes the draft manually. A GitHub re-run restores the build
+material saved by the same run, and a manual retry can reference the original run
+id to reuse its saved material instead of rebuilding. Missing attachments are
+retried with the same verified bytes and the draft body is refreshed after the
+attachment is verified. Local tests cover merge selection, draft creation, retry
+and digest verification; real Apple signing, notarization and GitHub draft
+downloads require the release environment.
+
 ## App updates
 
 Settings → About provides a download action and circular progress. After the

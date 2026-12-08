@@ -1,0 +1,183 @@
+name: App release draft
+
+on:
+  pull_request:
+    types: [closed]
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: 已合入 main 的 App Release 合并提交 SHA
+        required: true
+        type: string
+      material-run-id:
+        description: 可选：原运行 ID；提供时复用该次保存的构建材料，不重新构建
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  detect:
+    name: Detect App release merge
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      deliver: ${{ steps.detect.outputs.deliver }}
+      commit: ${{ steps.detect.outputs.commit }}
+    steps:
+      - name: Check out delivery entry
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.base.ref || 'main' }}
+
+      - name: Set up Node.js and pnpm
+        uses: pnpm/setup@v3
+        with:
+          version: 11.5.0
+          runtime: node@24
+
+      - name: Detect App release merge
+        id: detect
+        env:
+          SDABLE_DELIVERY_COMMIT: ${{ inputs.commit }}
+        run: node scripts/release-app.ts detect
+
+  deliver:
+    name: Build and deliver App release draft
+    needs: detect
+    if: needs.detect.outputs.deliver == 'true'
+    runs-on: macos-15
+    timeout-minutes: 90
+    permissions:
+      contents: write
+      actions: read
+    concurrency:
+      group: app-release-draft
+      cancel-in-progress: false
+    steps:
+      - name: Check out merge commit
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.detect.outputs.commit }}
+          fetch-depth: 0
+
+      - name: Set up Node.js and pnpm
+        uses: pnpm/setup@v3
+        with:
+          version: 11.5.0
+          runtime: node@24
+
+      - name: Prepare locked dependencies and runtime
+        run: pnpm setup
+
+      - name: Validate production configuration and signing inputs
+        id: validate
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: node scripts/release-app.ts validate-inputs
+
+      - name: Verify release source
+        id: verify
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin main
+          version=$(node scripts/release-app.ts verify --commit "${{ needs.detect.outputs.commit }}" --contained-in origin/main)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Resolve retained build material
+        id: retained-source
+        env:
+          SDABLE_MATERIAL_RUN_ID: ${{ inputs['material-run-id'] }}
+        run: node scripts/release-app.ts retained-source
+
+      - name: Restore retained build material
+        id: restore
+        if: steps.retained-source.outputs.restore == 'true'
+        continue-on-error: true
+        uses: actions/download-artifact@v7
+        with:
+          pattern: sdable-app-dmg-${{ needs.detect.outputs.commit }}
+          path: .
+          merge-multiple: true
+          run-id: ${{ steps.retained-source.outputs.runId }}
+          github-token: ${{ github.token }}
+
+      - name: Check retained build material
+        id: retained
+        run: |
+          set -euo pipefail
+          if [ -f release/app-dmg/delivery-material.json ] && ls target/release/bundle/dmg/*.dmg >/dev/null 2>&1; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "found=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Package production DMG
+        id: package
+        if: steps.retained.outputs.found != 'true'
+        env:
+          SDABLE_RELEASE_NOTICES: "1"
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: pnpm package:dmg --env production
+
+      - name: Notarize, staple and verify DMG
+        id: notarize
+        if: steps.retained.outputs.found != 'true'
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: node scripts/release-app.ts notarize
+
+      - name: Record digest and build material
+        id: material
+        if: steps.retained.outputs.found != 'true'
+        env:
+          SDABLE_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          node scripts/release-app.ts material \
+            --version "${{ steps.verify.outputs.version }}" \
+            --commit "${{ needs.detect.outputs.commit }}" \
+            --run-url "$SDABLE_RUN_URL" \
+            --output release/app-dmg/delivery-material.json
+
+      - name: Store build material
+        id: store
+        if: steps.retained.outputs.found != 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: sdable-app-dmg-${{ needs.detect.outputs.commit }}
+          path: |
+            target/release/bundle/dmg/*.dmg
+            release/app-dmg/delivery-material.json
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Deliver GitHub Release draft
+        id: deliver
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: node scripts/release-app.ts deliver --material release/app-dmg/delivery-material.json
+
+      - name: Record failure stage
+        if: failure()
+        env:
+          SDABLE_FAILED_STAGE: ${{ steps.validate.outcome == 'failure' && '生产配置与签名输入' || steps.verify.outcome == 'failure' && '提交与版本核对' || steps.retained-source.outcome == 'failure' && '留存材料来源核对' || steps.package.outcome == 'failure' && '生产打包与签名' || steps.notarize.outcome == 'failure' && '公证、staple 与最终包验证' || steps.material.outcome == 'failure' && '摘要与构建材料' || steps.store.outcome == 'failure' && '构建材料留存' || steps.deliver.outcome == 'failure' && '草稿上传与远端回读' || '构建准备' }}
+          SDABLE_DELIVERY_COMMIT: ${{ needs.detect.outputs.commit }}
+          SDABLE_RUN_ID: ${{ steps.retained.outputs.found == 'true' && inputs['material-run-id'] || github.run_id }}
+        run: node scripts/release-app.ts failure

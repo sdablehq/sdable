@@ -62,16 +62,27 @@ function readManifest(root: string): Record<string, string> {
   return parsed;
 }
 
-export function verifyReleaseProduct(root: string, productId: string): CandidateVerification {
+export interface ReleaseProductVerification extends CandidateVerification {
+  readonly version?: string;
+  readonly changelogSection?: string;
+}
+
+export function verifyReleaseProduct(root: string, productId: string): ReleaseProductVerification {
   try {
     const framework: ReleaseFramework = inspectReleaseFramework(root, { native: false });
     const product = framework.products.get(productId);
     if (!product) return { ok: false, failures: [`缺少产品：${productId}`] };
     const changelog = readReleaseFile(root, `${product.root}/CHANGELOG.md`);
-    const failures = extractChangelogSection(changelog, product.version)
+    const changelogSection = extractChangelogSection(changelog, product.version);
+    const failures = changelogSection
       ? []
       : [`${product.root}/CHANGELOG.md: 缺少 ${product.version} 版本段落`];
-    return { ok: failures.length === 0, failures };
+    return {
+      ok: failures.length === 0,
+      failures,
+      version: product.version,
+      ...(changelogSection ? { changelogSection } : {}),
+    };
   } catch (error) {
     return { ok: false, failures: [error instanceof Error ? error.message : String(error)] };
   }

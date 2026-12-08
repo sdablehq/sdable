@@ -226,7 +226,11 @@ test("deferred previews never receive a candidate", async () => {
 test("merge verification names the inconsistent version or changelog file", () => {
   const root = fixtureRepository({ commitAfterTag: false });
   try {
-    assert.deepEqual(verifyReleaseProduct(root, "app"), { ok: true, failures: [] });
+    const healthy = verifyReleaseProduct(root, "app");
+    assert.equal(healthy.ok, true);
+    assert.deepEqual(healthy.failures, []);
+    assert.equal(healthy.version, "0.1.0");
+    assert.match(healthy.changelogSection ?? "", /## 0\.1\.0/);
     write(root, "apps/desktop/version.txt", "9.9.9\n");
     const versionFailure = verifyReleaseProduct(root, "app");
     assert.equal(versionFailure.ok, false);

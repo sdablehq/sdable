@@ -1,12 +1,12 @@
 ---
 type: Development Guide
-title: 发布候选与版本定稿
-description: 说明 GitHub 发布工作流如何为每个已开放产品维护唯一 Release PR，并在合并前核对版本、CHANGELOG 与产品镜像。
+title: 发布候选、版本定稿与 App 草稿交付
+description: 说明 GitHub 发布工作流如何为每个已开放产品维护唯一 Release PR、在合并前核对版本与说明，并在 App 候选合并后交付可验收的安装包草稿。
 tags: [sdable, development, release, github]
 status: stable
 generated:
   by: claude
-  at: "2026-12-08T09:35:09Z"
+  at: "2026-12-08T16:33:04Z"
 sources:
   - id: packages
     resource: ../../release-please-config.json
@@ -23,6 +23,12 @@ sources:
   - id: framework
     resource: ../../tooling/build/src/release/framework.ts
     title: 产品版本和变更影响检查
+  - id: draft
+    resource: ../../tooling/build/src/release/app-release.ts
+    title: App 安装包草稿的提交绑定、摘要校验与重试语义
+  - id: draftWorkflow
+    resource: ../../.github/workflows/app-release-draft.yml
+    title: App 安装包草稿工作流
 ---
 
 # 发布候选与版本定稿
@@ -57,6 +63,14 @@ sources:
 
 维护者直接向候选分支提交版本或说明修订即可定稿。后续自动刷新会合并最新 `main`、保留这些提交，并在正文列出新增范围；版本与说明的取舍以最终候选文件为准。合并前的检查读取最终 `version.txt`、`package.json`、Release Please manifest、CHANGELOG 与产品镜像；App 还包括 `host/tauri.conf.json`、`host/Cargo.toml` 和根 `Cargo.lock`。不一致时检查指出具体文件并阻止合并。[^cli][^framework]
 
+## 合并后的 App 安装包草稿
+
+App Release PR 合入 `main` 后，「App release draft」工作流只在该 PR 的候选分支合并时出包；普通 PR、关闭未合并的 PR、其他产品的候选与直接推送都不会启动 macOS 打包。工作流检出该 PR 的合并提交，核对版本文件、Release Please manifest、CHANGELOG 与产品镜像，再以 production 配置、严格 notices、Developer ID 签名和 updater 关闭状态构建 DMG，并完成公证、staple、`stapler validate` 与 Gatekeeper 检查。[^draftWorkflow]
+
+通过验证的 DMG 原字节计算 SHA-256。工作流先把 DMG 与版本、合并提交、附件名、摘要、运行链接组成构建材料保存为 Actions artifact，再创建或补齐同版本 `v<version>` 的 Release 草稿。草稿正文记录合并提交、定稿说明、附件名、SHA-256 与构建记录；上传后回读远端附件并下载核对字节摘要，Step Summary 给出草稿链接。工作流不会公开 Release，维护者验包后在 Releases 页面点击 Publish release。[^draft]
+
+同版本重试先回读已有 tag、Release 目标提交与附件：相同提交和摘要复用既有结果，缺件用本次验证的同一批字节补传，上传响应未知时以远端回读为准；补齐或复用附件后同步刷新草稿正文。对原合并提交重新运行或 GitHub 重跑时优先复用已保存的构建材料；手动跨运行可指定原运行 ID（`material-run-id`），材料过期或没有留存时才重新构建验证。已公开的 Release、同 tag 不同提交以及同名不同摘要的附件会报告冲突并保留现场，不会覆盖。公证或最终验证失败时停在打包阶段，不创建或上传草稿；修复运行条件后可对原合并提交重新运行工作流重建验证。真实 Apple 签名、公证、GitHub 草稿下载与原生安装验收需要具备发布凭据的环境单独记录。[^draft]
+
 ## 本地核对
 
 ```sh
@@ -75,3 +89,5 @@ pnpm release:candidate verify --product app
 [^cli]: [发布候选命令入口](../../scripts/release-candidate.ts)
 [^workflow]: [发布候选工作流](../../.github/workflows/release-candidate.yml)
 [^framework]: [版本与影响检查实现](../../tooling/build/src/release/framework.ts)
+[^draft]: [App 安装包草稿实现](../../tooling/build/src/release/app-release.ts)
+[^draftWorkflow]: [App 安装包草稿工作流](../../.github/workflows/app-release-draft.yml)
