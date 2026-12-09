@@ -1,44 +1,22 @@
-![Sdable](docs/assets/readme-banner.png)
+<p align="center"><img src="docs/assets/readme-banner.png" alt="Sdable" width="100%"></p>
 
-# Sdable
+<p align="center"><strong>A local workspace for coding agents.</strong></p>
 
-A local workspace for coding agents.
+<p align="center">Connect agents through ACP. Each change runs in its own Git worktree. You review the evidence and decide what to accept.</p>
 
-[简体中文](README.zh-CN.md)
+<p align="center">0.x preview · English / <a href="README.zh-CN.md">简体中文</a></p>
 
-> **Status: 0.1.0 source preview.** Sdable 0.1.0 is available as source only.
-> There is no signed installer or official download yet. Build it from source
-> to try the first-release workflow.
-
-![Example Sdable Board for a note-taking app, with Changes in Draft, Running, Ready, and Done. One running Change needs attention, and two are ready to accept.](docs/assets/readme-board.png)
-
-## What this preview covers
-
-- **Confirmed Change definitions.** Keep the Human intent in the Description and
-  the reviewed OpenSpec material in one Change.
-- **Managed execution.** Run each Change in its own Git worktree with explicit
-  workspace, attempt and recovery boundaries.
-- **Work–review loops.** Hand work between worker and reviewer agent sessions
-  over ACP.
-- **Evidence and explicit Accept.** Bind Evidence to the exact Requirement and
-  candidate basis, form Ready, and leave the final decision to the Human.
-- **Agent choice.** Connect a supported coding agent through the shared ACP
-  path.
-- **No managed Preview in the first release.** The production App disables
-  Preview delivery and publishing; Preview remains test-only material.
+<p align="center"><img src="docs/assets/readme-board.png" alt="Sdable board showing changes to a note-taking app grouped by execution and review status" width="100%"></p>
 
 ## Build from source
 
-The source preview requires macOS on Apple Silicon, Node.js 24 or newer,
-pnpm 11.5.0, a Rust toolchain with edition 2024 support, and the macOS build
-tools. See [0.1.0 source preview and build](docs/public/source-preview.md) for
-the environment, inputs, commands and expected artifacts.
+macOS (Apple Silicon) · Node.js 24+ · pnpm 11.5.0 · Rust with edition 2024 support · Xcode Command Line Tools
 
-## Project
+```sh
+pnpm setup
+pnpm package:app
+```
 
-[Documentation (Chinese)](docs/public/index.md) · [Contributing](CONTRIBUTING.md) ·
-[Security](SECURITY.md) ·
-[Issues](https://github.com/sdablehq/sdable/issues)
+The build produces `target/release/bundle/macos/Sdable.app`. [Build guide (Chinese)](docs/public/source-preview.md)
 
-[Apache-2.0](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md) ·
-[Trademarks](TRADEMARK.md)
+[Documentation (Chinese)](docs/public/index.md) · [Contributing](CONTRIBUTING.md) · [Issues](https://github.com/sdablehq/sdable/issues) · [Apache-2.0](LICENSE)
