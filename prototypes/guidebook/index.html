@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Guidebook · Sdable 本地样页</title>
+<link rel="icon" href="../../assets/brand/icons/32x32.png">
+<link rel="stylesheet" href="guidebook.css">
+</head>
+<body>
+<header><span class="brand"><img src="../../assets/brand/icons/64x64.png" alt="">Sdable</span><span class="divider"></span><span>示例工作区</span><button class="quiet end" id="restart">重新体验</button></header>
+<div class="workspace">
+  <aside><small>工作区</small><p id="navChat">项目聊天</p><p id="navChange">变更</p><p id="navGroup">专项</p></aside>
+  <main><div id="stage"></div></main>
+</div>
+<dialog id="guide" aria-labelledby="guideTitle">
+  <section id="hello" class="hello">
+    <div class="welcome">
+      <img class="app-icon" src="../../assets/brand/icons/128x128.png" alt="">
+      <h1 id="guideTitle" tabindex="-1">欢迎使用<br><span>Sdable</span></h1>
+      <button class="primary" data-view="connection">连接 Agent <span aria-hidden="true">→</span></button>
+    </div>
+    <div class="illustration" aria-label="从聊天生成方案">
+      <div class="sample-stack">
+        <div class="message">我想把任务列表导出成 CSV。</div>
+        <div class="thread"></div>
+        <article class="paper">
+          <small>方案</small><h3>导出任务列表</h3>
+          <hr><small>验收条件</small><p>CSV 包含任务名称和状态。</p>
+        </article>
+      </div>
+    </div>
+  </section>
+  <section id="setup" hidden>
+    <div class="crumb"><span id="connectionStep">连接 Agent</span><i>›</i><span id="intentStep">配置意图</span><small class="end">本地模拟</small></div>
+    <section id="connection">
+      <h2>连接 Agent</h2>
+      <label>Agent<select id="agent"><option>Codex</option><option>Claude Code</option></select></label>
+      <p class="feedback" id="connectionStatus" role="status">使用示例连接体验配置流程。</p>
+      <footer><button class="quiet" data-view="hello">返回</button><button class="primary" id="connect">模拟连接</button></footer>
+    </section>
+    <section id="intents" hidden>
+      <h2>配置意图</h2><p class="description">各阶段默认使用这组配置。</p>
+      <div class="fields"><label>默认 Agent<output id="defaultAgent"></output></label>
+      <label>默认模型<select id="model"><option>标准模型</option><option>快速模型</option></select></label>
+      <label>执行权限<select><option>按需确认</option><option>只读</option></select></label></div>
+      <div id="intentRows"></div>
+      <footer><button class="quiet" data-view="connection">返回</button><button class="primary" id="enter">保存并体验示例</button></footer>
+    </section>
+  </section>
+</dialog>
+<script src="guidebook.js"></script>
+</body>
+</html>
