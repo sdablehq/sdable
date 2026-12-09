@@ -1,5 +1,5 @@
 {
-  "apps/desktop": "0.1.0",
+  "apps/desktop": "0.2.0",
   "previews/tauri": "0.1.0",
   "previews/web": "0.1.0",
   "connectors/catalog": "0.1.2"
