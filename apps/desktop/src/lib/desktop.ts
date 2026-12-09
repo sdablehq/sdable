@@ -20,6 +20,7 @@ import type { GuideDraftInput, GuideRecord, GuideSource } from "../types/guide";
 import { type Locale } from "../i18n/locales.ts";
 import type { StartupDiagnostic } from "../types/startup";
 import type { ApplicationConfiguration } from "../types/applicationConfiguration";
+import type { SetupGuidePreferences } from "../types/preferences";
 import type { AppExitRequest, AppExitResult } from "../types/appExit";
 
 function currentLocale(): Locale {
@@ -51,6 +52,14 @@ export async function getAppExitRequest(): Promise<AppExitRequest | null> {
 
 export function getApplicationConfiguration(): Promise<ApplicationConfiguration> {
   return invoke<ApplicationConfiguration>("get_application_configuration");
+}
+
+export function getSetupGuidePreferences(): Promise<SetupGuidePreferences> {
+  return invoke<SetupGuidePreferences>("get_setup_guide_preferences");
+}
+
+export function setGlobalSetupGuideCompleted(completed: boolean): Promise<SetupGuidePreferences> {
+  return invoke<SetupGuidePreferences>("set_global_setup_guide_completed", { completed });
 }
 
 export async function checkPreviewBundles(): Promise<PreviewBundleStatus[]> {

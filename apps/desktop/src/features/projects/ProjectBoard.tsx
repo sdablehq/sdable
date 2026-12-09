@@ -126,7 +126,7 @@ export function ProjectBoard({
           <nav className="board-nav__links" aria-label={t.board}>
             <details className="board-nav__group" open>
               <DisclosureSummary className="board-nav__section-label"><span>{t.changes}</span></DisclosureSummary>
-              <button type="button" className={`board-nav__link${activeSessionSpace === "changes" && changeBoardView === "current" ? " board-nav__link--active" : ""}`} onClick={() => openChangeBoard("current")}><BoardIcon aria-hidden="true" /><span>{t.board}</span></button>
+              <button type="button" data-guide-anchor="board" className={`board-nav__link${activeSessionSpace === "changes" && changeBoardView === "current" ? " board-nav__link--active" : ""}`} onClick={() => openChangeBoard("current")}><BoardIcon aria-hidden="true" /><span>{t.board}</span></button>
               <button type="button" className={`board-nav__link${activeSessionSpace === "changes" && changeBoardView === "cancelled" ? " board-nav__link--active" : ""}`} onClick={() => openChangeBoard("cancelled")}><CancelledIcon aria-hidden="true" /><span>{changeStageLabel("Cancelled")}</span></button>
             </details>
             <details className="board-nav__group" open>

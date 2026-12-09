@@ -279,7 +279,7 @@ export function ProjectSessionRail(props: ProjectSessionRailProps) {
   const hasChangeGroups = orderedChanges.length > 0;
   const globalSessions = orderedByIds(pageRows.map(row => row.session), sessionOrder.project ?? []);
   const intentsReady = props.intentReady("changesNewSession");
-  const create = <div className="chat-new-session-control">{createSession(intentsReady, props.openNewSession, true, "changesNewSession")}</div>;
+  const create = <div className="chat-new-session-control" data-guide-anchor="new-session">{createSession(intentsReady, props.openNewSession, true, "changesNewSession")}</div>;
   const renderChangeGroup = (change: RailChangeIdentity) => {
     const workRound = workRoundByChangeId.get(change.id) ?? null;
     const boundSessionIds = new Set(workRound?.boundSessionIds ?? []);

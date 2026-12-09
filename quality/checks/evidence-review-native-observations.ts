@@ -5,7 +5,7 @@ import { readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { EvidenceReviewDetail } from "../../apps/desktop/src/types/evidenceReview.ts";
 import type { NativeReviewFixture } from "../fixtures/native/evidence-review-native-fixture.ts";
-import { evaluate } from "./native-webdriver.ts";
+import { evaluate, invoke } from "./native-webdriver.ts";
 
 export interface ReviewNativeUi {
   endpoint: string; id: string; evidenceDirectory: string;
@@ -54,6 +54,7 @@ export async function observeReviewUi(ui: ReviewNativeUi, fixture: NativeReviewF
   const reviewer = fixture.sessions.find(item => item.role === "reviewer")!;
   const worker = fixture.sessions.find(item => item.role === "worker")!;
   const reviewTitles = fixture.sessions.filter(item => item.role !== "worker").map(item => item.title);
+  await invoke(ui.endpoint, ui.id, "set_global_setup_guide_completed", { completed: true });
   await until(ui, "registered temporary Project", `
     const item = [...document.querySelectorAll('.project-item')].find(button => button.querySelector('small')?.textContent === arguments[0]);
     if (!item) return false; item.click(); return true;
