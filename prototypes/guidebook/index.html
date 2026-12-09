@@ -10,7 +10,11 @@
 <body>
 <header><span class="brand"><img src="../../assets/brand/icons/64x64.png" alt="">Sdable</span><span class="divider"></span><span>示例工作区</span><button class="quiet end" id="restart">重新体验</button></header>
 <div class="workspace">
-  <aside><small>工作区</small><p id="navChat">项目聊天</p><p id="navChange">变更</p><p id="navGroup">专项</p></aside>
+  <aside><small>工作区</small><nav aria-label="演练导航">
+    <button data-page="board">变更看板</button>
+    <button data-page="chat">项目聊天</button>
+    <button data-page="initiative">专项</button>
+  </nav></aside>
   <main><div id="stage"></div></main>
 </div>
 <dialog id="guide" aria-labelledby="guideTitle">
@@ -49,6 +53,11 @@
     </section>
   </section>
 </dialog>
+<dialog id="reader" aria-labelledby="readerTitle">
+  <div class="reader-top"><div id="bookmarks" aria-label="选择方案"></div><button id="closeReader" class="quiet" aria-label="关闭阅读器">×</button></div>
+  <section id="readerContent"></section>
+</dialog>
 <script src="guidebook.js"></script>
+<script src="walkthrough.js"></script>
 </body>
 </html>
