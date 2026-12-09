@@ -64,7 +64,6 @@ impl AuthorityRepository {
              LEFT JOIN turns t ON t.id=json_extract(v.revision_json,'$.proposal.preparation.turnId')
              WHERE p.target_change_id=?1 AND p.abandoned=0 AND v.intent='revision'
                AND v.sequence=(SELECT max(x.sequence) FROM definition_plan_project_versions x WHERE x.plan_id=p.plan_id)
-               AND NOT EXISTS(SELECT 1 FROM definition_plan_revision_decisions d WHERE d.version_id=v.version_id)
              ORDER BY v.sequence",
         )?;
         let plan_rows = plan_query.query_map([change.as_str()], |row| {

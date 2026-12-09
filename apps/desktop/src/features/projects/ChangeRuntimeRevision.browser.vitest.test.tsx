@@ -10,6 +10,7 @@ import "../../styles/app.scss";
 import { changeFixture } from "../../../../../quality/fixtures/data/domain-data";
 import { locales } from "../../i18n/locales";
 import type { AgentInteractionRequest } from "../../types/agentInteraction";
+import type { RuntimeWorkRoundBlocker } from "../../lib/workRoundBlockers";
 
 
 let container: HTMLDivElement | undefined;
@@ -21,44 +22,203 @@ afterEach(async () => {
   clearMocks();
 });
 
-test("Runtime owns the pending revision once and leaves other blockers to the shared interaction list", async () => {
-  const revision: AgentInteractionRequest = {
-    requestId: "revision", projectId: "runtime", sessionId: "session", turnId: "turn", revision: 1,
-    processed: false, presentation: "blocker",
-    payload: { kind: "definitionRevision", arguments: { proposalRevision: 2, proposalFingerprint: "proposal", submissionFingerprint: "submission" } },
-    definitionProposal: { description: "Proposed target", actionable: true, unavailableReason: null },
+function revisionRequest(revision: number, title?: string): AgentInteractionRequest {
+  return {
+    requestId: `revision-${revision}`, projectId: "runtime", sessionId: "session", turnId: "turn", revision: 1,
+    processed: false, presentation: "blocker", turnStartedAtMs: 1000,
+    payload: { kind: "definitionRevision", arguments: { proposalRevision: revision, proposalFingerprint: `proposal-${revision}`, submissionFingerprint: `submission-${revision}` } },
+    definitionProposal: { ...(title ? { title } : {}), description: `提议内容 ${revision}`, actionable: true, unavailableReason: null },
   };
-  const blocker: AgentInteractionRequest = {
-    requestId: "blocker", projectId: "runtime", sessionId: "session", turnId: "turn", revision: 1,
-    processed: false, presentation: "blocker",
-    payload: { kind: "url", arguments: {message: "Runtime blocker\n\nBlocked\n\nAct", url: "https://example.com/verify"} },
-  };
+}
+
+function ordinaryInput(): RuntimeWorkRoundBlocker {
+  return { changeId: "change", attemptId: "attempt", roundId: "round", id: "blocker", originTurnId: "turn",
+    content: { title: "需要确认的阻塞", explanation: "阻塞说明", humanAction: "请答复" },
+    revision: 0, decision: null, turnStartedAtMs: 2000, actionable: true };
+}
+
+const panel = (change = changeFixture({ id: "change", projectId: "runtime", stage: "Running", revision: 1 })) =>
+  <ChangeRuntimePanel change={change} runtime={null} services={[]} workspacePath={null}
+    revealingWorkspace={false} onOpenWorkspace={() => {}} t={locales["zh-CN"]} locale="zh-CN" />;
+
+test("运行页用普通事项行承载修订，详情只读且不再出现聊天 pill", async () => {
+  const revision = revisionRequest(2);
+  const blocker = ordinaryInput();
   mockIPC(async (command, args) => {
     if (command === "read_definition_revision") return { proposal: revision.definitionProposal, fingerprint: "original", decision: null, status: "unconfirmed" };
-    if (command === "get_change_human_decisions") return humanDecisionsFixture([], [revision]);
-    if (command === "read_session_realtime_snapshot") return sessionRealtimeSnapshot({ sessionId: (args as {sessionId?: string}).sessionId ?? null, changeId: (args as {changeId?: string}).changeId ?? null, interactions: [revision, blocker, {...blocker, requestId: "processed", processed: true, payload: {kind: "url", arguments: {message: "历史 blocker\n\n旧内容\n\n旧操作", url: "https://example.com/verify"}}}] });
-    if (command === "get_change_interactions" || command === "get_agent_interaction") return [revision, blocker, {...blocker, requestId: "processed", processed: true, payload: {kind: "url", arguments: {message: "历史 blocker\n\n旧内容\n\n旧操作", url: "https://example.com/verify"}}}];
+    if (command === "get_change_human_decisions") return humanDecisionsFixture([blocker], [revision]);
+    if (command === "read_session_realtime_snapshot") return sessionRealtimeSnapshot({ sessionId: (args as {sessionId?: string}).sessionId ?? null, changeId: (args as {changeId?: string}).changeId ?? null, interactions: [] });
+    if (command === "get_change_interactions" || command === "get_agent_interaction") return [];
     if (command === "get_agent_permission_attention") return [];
     if (command === "get_projection_invalidation_revision") return 1;
     throw new Error(`Unexpected IPC: ${command}`);
   }, { shouldMockEvents: true });
-  const t = locales["zh-CN"];
-  const change = changeFixture({ id: "change", projectId: "runtime", stage: "Running", revision: 4, description: "Current description",
-    definitionRevision: { revision: 2, baseFrozenRevision: 1, approved: false,       proposal: { description: "Proposed target", documents: { proposal: "Proposed document", design: "", specs: [], tasks: "" } } } });
   container = document.body.appendChild(document.createElement("div"));
+  await renderReact(panel(), { container: container! });
 
-  (await renderReact(<ChangeRuntimePanel change={change} runtime={null} services={[]} workspacePath={null}
-    revealingWorkspace={false} onOpenWorkspace={() => {}} t={t} locale="zh-CN" />, { container: container! }));
+  await vi.waitFor(() => expect(container!.querySelector(".runtime-revision-item")).toBeTruthy());
+  const items = [...container!.querySelectorAll(".work-round-blockers__items > article.work-round-blocker")];
+  expect(items).toHaveLength(2);
+  expect(items[0]!.textContent).toContain("需要确认的阻塞");
+  expect(items[0]!.textContent).toContain("请答复");
+  expect(items[1]!.textContent).toContain("方案修订 #2");
+  expect(items[1]!.textContent).toContain("待决策");
+  expect(items[1]!.querySelector(":scope > header")).toBeTruthy();
+  expect(items[1]!.querySelector(":scope > details")).toBeNull();
+  expect(items[1]!.querySelector("time")?.dateTime).toBe(new Date(1000).toISOString());
+  expect(container!.querySelectorAll(".definition-plan-anchor")).toHaveLength(0);
+  expect([...items[1]!.querySelectorAll("button")].map(button => button.textContent))
+    .toEqual(["查看修订详情", "确认采纳", "拒绝", "忽略"]);
 
-  await vi.waitFor(() => expect(container!.querySelectorAll(".definition-plan-anchor button")).toHaveLength(1));
-  expect(container!.textContent).not.toContain("Proposed target");
-  await vi.waitFor(() => expect(container!.textContent).toContain("Runtime blocker"));
-  expect([...container.querySelectorAll("button")].some(button => button.textContent?.includes("确认采纳"))).toBe(true);
-  const shared = container.querySelector(".change-runtime-attention");
-  expect(shared?.textContent).toContain("Runtime blocker");
-  expect(shared?.textContent).not.toContain("Definition 修改提案");
-  expect(shared?.textContent).not.toContain("Proposed target");
-  expect(shared?.querySelector('[data-interaction-id="processed"] > details:not([open])')).toBeTruthy();
+  await userEvent.click([...items[1]!.querySelectorAll("button")].find(button => button.textContent === "查看修订详情")!);
+  await vi.waitFor(() => expect(document.querySelector("dialog")).toBeTruthy());
+  const dialog = document.querySelector("dialog")!;
+  expect(dialog.textContent).toContain("提议内容 2");
+  expect([...dialog.querySelectorAll("button")].map(button => button.textContent)).not.toContain("确认采纳");
+  await userEvent.click(dialog.querySelector<HTMLButtonElement>('[aria-label="关闭"]')!);
+  await vi.waitFor(() => expect(document.querySelector("dialog")).toBeNull());
+  expect(container!.querySelectorAll(".definition-plan-anchor")).toHaveLength(0);
+});
+
+test("提交决定后原位折叠可回看，失败保留原行重试", async () => {
+  const revision = revisionRequest(2);
+  let pending = true;
+  let saved: "cancel" | null = null;
+  let attempts = 0;
+  const projection = () => ({
+    waiting: { workRoundBlocker: false, definitionRevision: pending ? 2 : null, definitionPlanId: pending ? "plan" : undefined, definitionVersionId: pending ? "version" : undefined },
+    items: [{ kind: "definitionRevision", proposalRevision: 2, planId: "plan", versionId: "version", pending, turnStartedAtMs: 1000 }],
+  });
+  mockIPC(async (command, args) => {
+    if (command === "get_change_human_decisions") return projection();
+    if (command === "read_definition_revision") return { proposal: revision.definitionProposal, fingerprint: "fingerprint", decision: saved, status: saved ? "notAdopted" : "unconfirmed", planId: "plan", versionId: "version" };
+    if (command === "decide_definition_revision") {
+      attempts++;
+      expect(args).toMatchObject({ projectId: "runtime", changeId: "change", revision: 2, fingerprint: "fingerprint", action: "cancel", planId: "plan", versionId: "version" });
+      if (attempts === 1) throw new Error("决定保存失败");
+      saved = "cancel";
+      pending = false;
+      return changeFixture({ id: "change", projectId: "runtime", stage: "Running", revision: 2 });
+    }
+    if (command === "read_session_realtime_snapshot") return sessionRealtimeSnapshot({ changeId: (args as {changeId?: string}).changeId ?? null, interactions: [] });
+    if (command === "get_change_interactions" || command === "get_agent_interaction") return [];
+    if (command === "get_agent_permission_attention") return [];
+    if (command === "get_projection_invalidation_revision") return 1;
+    throw new Error(`Unexpected IPC: ${command}`);
+  }, { shouldMockEvents: true });
+  container = document.body.appendChild(document.createElement("div"));
+  const mount = async () => { await renderReact(panel(), { container: container! }); };
+  const item = () => container!.querySelector<HTMLElement>(".runtime-revision-item");
+  const button = (label: string) => [...item()!.querySelectorAll("button")].find(button => button.textContent === label)!;
+  await mount();
+  await vi.waitFor(() => expect(item()?.textContent).toContain("确认采纳"));
+
+  await userEvent.click(button("忽略"));
+  await vi.waitFor(() => expect(item()!.textContent).toContain("决定保存失败"));
+  expect(item()!.querySelector(":scope > header")).toBeTruthy();
+  await userEvent.click(button("忽略"));
+  await vi.waitFor(() => expect(item()!.querySelector(":scope > details:not([open])")).toBeTruthy());
+  expect(item()!.textContent).toContain("已忽略");
+  expect(container!.querySelectorAll(".definition-plan-anchor")).toHaveLength(0);
+  expect(attempts).toBe(2);
+
+  await userEvent.click(item()!.querySelector("summary")!);
+  expect(item()!.textContent).toContain("查看修订详情");
+  await userEvent.click(button("查看修订详情"));
+  await vi.waitFor(() => expect(document.querySelector("dialog")?.textContent).toContain("提议内容 2"));
+  await userEvent.click(document.querySelector<HTMLButtonElement>('dialog [aria-label="关闭"]')!);
+  await vi.waitFor(() => expect(document.querySelector("dialog")).toBeNull());
+
+  await cleanupReact();
+  document.body.append(container!);
+  await mount();
+  await vi.waitFor(() => expect(item()?.textContent).toContain("已忽略"));
+  expect(item()!.querySelector(":scope > details:not([open])")).toBeTruthy();
+  expect(item()!.textContent).toContain("方案修订 #2");
+});
+
+test("准备中保留原重试，失败留在原行", async () => {
+  const revision = revisionRequest(2);
+  let status: "projectionPending" | "completed" = "projectionPending";
+  let attempts = 0;
+  mockIPC(async (command, args) => {
+    if (command === "get_change_human_decisions") return {
+      waiting: { workRoundBlocker: false, definitionRevision: null },
+      items: [{ kind: "definitionRevision", proposalRevision: 2, planId: "plan", versionId: "version", pending: false, turnStartedAtMs: 1000 }],
+    };
+    if (command === "read_definition_revision") return { proposal: revision.definitionProposal, fingerprint: "fingerprint", decision: "accept", status, planId: "plan", versionId: "version" };
+    if (command === "decide_definition_revision") {
+      attempts++;
+      expect(args).toMatchObject({ revision: 2, action: "resume", planId: "plan", versionId: "version" });
+      if (attempts === 1) throw new Error("投影失败");
+      status = "completed";
+      return changeFixture({ id: "change", projectId: "runtime", stage: "Running", revision: 2 });
+    }
+    if (command === "read_session_realtime_snapshot") return sessionRealtimeSnapshot({ changeId: (args as {changeId?: string}).changeId ?? null, interactions: [] });
+    if (command === "get_change_interactions" || command === "get_agent_interaction") return [];
+    if (command === "get_agent_permission_attention") return [];
+    if (command === "get_projection_invalidation_revision") return 1;
+    throw new Error(`Unexpected IPC: ${command}`);
+  }, { shouldMockEvents: true });
+  container = document.body.appendChild(document.createElement("div"));
+  await renderReact(panel(), { container: container! });
+  const item = () => container!.querySelector<HTMLElement>(".runtime-revision-item");
+  const retry = () => [...item()!.querySelectorAll("button")].find(button => button.textContent === "完成文档投影")!;
+  await vi.waitFor(() => expect(item()?.textContent).toContain("完成文档投影"));
+  expect(item()!.textContent).toContain("准备中");
+  expect(item()!.querySelector(":scope > details:not([open])")).toBeTruthy();
+  expect(container!.querySelectorAll(".definition-plan-anchor")).toHaveLength(0);
+  await userEvent.click(item()!.querySelector("summary")!);
+  await userEvent.click(retry());
+  await vi.waitFor(() => expect(item()!.textContent).toContain("投影失败"));
+  await userEvent.click(retry());
+  await vi.waitFor(() => expect(item()!.textContent).toContain("已采纳"));
+  expect([...item()!.querySelectorAll("button")].some(button => button.textContent === "完成文档投影")).toBe(false);
+  expect(attempts).toBe(2);
+});
+
+test("同名修订凭修订号区分并打开对应版本", async () => {
+  const two = revisionRequest(2, "同名修订");
+  const three = revisionRequest(3, "同名修订");
+  const reads: Record<string, unknown>[] = [];
+  mockIPC(async (command, args) => {
+    if (command === "get_change_human_decisions") return {
+      waiting: { workRoundBlocker: false, definitionRevision: 3, definitionPlanId: "plan-3", definitionVersionId: "version-3" },
+      items: [
+        { kind: "definitionRevision", proposalRevision: 2, planId: "plan-2", versionId: "version-2", pending: false, turnStartedAtMs: 2000 },
+        { kind: "definitionRevision", proposalRevision: 3, planId: "plan-3", versionId: "version-3", pending: true, turnStartedAtMs: 3000 },
+      ],
+    };
+    if (command === "read_definition_revision") {
+      reads.push(args as Record<string, unknown>);
+      const revision = (args as { revision: number }).revision;
+      return { proposal: (revision === 2 ? two : three).definitionProposal, fingerprint: `fingerprint-${revision}`, decision: null, status: "unconfirmed" };
+    }
+    if (command === "read_session_realtime_snapshot") return sessionRealtimeSnapshot({ changeId: (args as {changeId?: string}).changeId ?? null, interactions: [] });
+    if (command === "get_change_interactions" || command === "get_agent_interaction") return [];
+    if (command === "get_agent_permission_attention") return [];
+    if (command === "get_projection_invalidation_revision") return 1;
+    throw new Error(`Unexpected IPC: ${command}`);
+  }, { shouldMockEvents: true });
+  container = document.body.appendChild(document.createElement("div"));
+  await renderReact(panel(), { container: container! });
+  const item = (revision: number) => [...container!.querySelectorAll<HTMLElement>(".runtime-revision-item")]
+    .find(element => element.textContent?.includes(`#${revision}`))!;
+  await vi.waitFor(() => expect(item(2).textContent).toContain("同名修订 · #2"));
+  await vi.waitFor(() => expect(item(3).textContent).toContain("同名修订 · #3"));
+  expect(reads.map(call => [call.revision, call.planId, call.versionId])).toEqual(
+    expect.arrayContaining([[2, "plan-2", "version-2"], [3, "plan-3", "version-3"]]));
+
+  await userEvent.click(item(2).querySelector("summary")!);
+  await userEvent.click([...item(2).querySelectorAll("button")].find(button => button.textContent === "查看修订详情")!);
+  await vi.waitFor(() => expect(document.querySelector("dialog")?.textContent).toContain("提议内容 2"));
+  expect(document.querySelector("dialog")?.textContent).not.toContain("提议内容 3");
+  await userEvent.click(document.querySelector<HTMLButtonElement>('dialog [aria-label="关闭"]')!);
+  await vi.waitFor(() => expect(document.querySelector("dialog")).toBeNull());
+
+  await userEvent.click([...item(3).querySelectorAll("button")].find(button => button.textContent === "查看修订详情")!);
+  await vi.waitFor(() => expect(document.querySelector("dialog")?.textContent).toContain("提议内容 3"));
+  expect(document.querySelector("dialog")?.textContent).not.toContain("提议内容 2");
 });
 
 test("运行页处理普通阻塞后原位折叠，重新挂载仍可回读", async () => {

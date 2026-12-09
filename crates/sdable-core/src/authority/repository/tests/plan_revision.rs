@@ -623,3 +623,81 @@ fn human_decisions_keep_legacy_and_plan_identity_apart() {
     assert_eq!(json["waiting"]["definitionPlanId"], later.plan_id);
     assert_eq!(json["waiting"]["definitionVersionId"], later.version_id);
 }
+
+#[test]
+fn decided_plan_revision_stays_readable_in_human_decisions() {
+    let (dir, mut repo, draft) = repo();
+    let running = run(&mut repo, &draft);
+    let basis = DefinitionRevisionBasis::from_change(&running).unwrap();
+    let plans =
+        DefinitionPlanRepository::open(&dir.path().join("authority.sqlite3"), &p()).unwrap();
+    let content = RevisionPlanContent {
+        intent: RevisionIntent::Revision,
+        change_id: running.id.clone(),
+        locale: "en-US".into(),
+        proposal: proposal(&basis, None, Some("Plan decision")),
+    };
+    let version = plans
+        .publish_revision_submission(
+            RevisionPlanSubmission {
+                request_id: "decided-plan",
+                request_digest: "decided-digest",
+                content: &content,
+                material_commit: "fixed",
+                source_ref: "main",
+                source_session: None,
+                source_turn: None,
+            },
+            || Ok(()),
+            |_, _| {},
+        )
+        .unwrap();
+    let revision = u64::try_from(version.sequence).unwrap();
+    let item = |projection: &crate::authority::HumanDecisionProjection| {
+        projection.items.iter().find_map(|item| match item {
+            crate::authority::HumanDecisionItem::DefinitionRevision {
+                proposal_revision,
+                plan_id,
+                version_id,
+                pending,
+                ..
+            } if *proposal_revision == revision
+                && plan_id.as_deref() == Some(version.plan_id.as_str())
+                && version_id.as_deref() == Some(version.version_id.as_str()) =>
+            {
+                Some(*pending)
+            }
+            _ => None,
+        })
+    };
+    let before = repo.human_decisions(&p(), &running.id).unwrap();
+    assert_eq!(before.waiting.definition_revision, Some(revision));
+    assert_eq!(item(&before), Some(true));
+
+    apply(
+        &mut repo,
+        &running,
+        revision,
+        Some((&version.plan_id, &version.version_id)),
+        version.content.proposal.clone(),
+    )
+    .unwrap();
+    plans
+        .record_revision_plan_decision(
+            "decided-plan",
+            &version.plan_id,
+            &version.version_id,
+            "accept",
+            Some(&serde_json::json!({"stage": "Running"}).to_string()),
+            |_| {},
+        )
+        .unwrap();
+
+    let after = repo.human_decisions(&p(), &running.id).unwrap();
+    assert!(!after.waiting.is_waiting());
+    assert_eq!(
+        item(&after),
+        Some(false),
+        "a decided plan revision remains as readable history"
+    );
+}

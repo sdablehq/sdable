@@ -24,10 +24,10 @@
 
 ## 运行页修订入口
 
-「处理当前待确认修订」由 `ChangeRuntimeRevision.browser.vitest.test.tsx` 验证。方案正文仅在共享 Dialog 中读取，打开及关闭保持零提交，内外操作提交同一持久提案身份，关闭后焦点回到 pill。聊天方案的精确版本和历史锚点由 `DefinitionPlanAnchorReading.browser.vitest.test.tsx` 与 `definitionRevisionNavigation.browser.vitest.test.tsx` 回归。
+「处理当前待确认修订」由 `ChangeRuntimeRevision.browser.vitest.test.tsx` 验证。方案正文仅在共享 Dialog 中读取，打开及关闭保持零提交，内外操作提交同一持久提案身份，关闭后焦点回到事项行的详情按钮。聊天方案的精确版本和历史锚点由 `DefinitionPlanAnchorReading.browser.vitest.test.tsx` 与 `definitionRevisionNavigation.browser.vitest.test.tsx` 回归。
 
 本版桌面 Chromium 定向回归 21 项通过，包括运行页待确认修订、排队编辑阅读、聊天方案精确版本及历史导航。桌面应用 TypeScript 和 OpenSpec strict 通过。原生验收在工作区 TypeScript 检查处中断，未进入 App。
 
 ## 共享阻塞区
 
-「处理当前待确认修订」继续由 `ChangeRuntimeRevision.browser.vitest.test.tsx` 验证；该用例同时读取 WorkRound 和普通交互，验证修订 pill 属于同一阻塞外框且仍打开精确审阅。
+「处理当前待确认修订」继续由 `ChangeRuntimeRevision.browser.vitest.test.tsx` 验证；该用例同时读取 WorkRound 和普通交互，验证修订事项行属于同一阻塞外框且仍打开精确审阅。
