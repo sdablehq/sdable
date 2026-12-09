@@ -1,4 +1,4 @@
-mod admission;
+pub(super) mod admission;
 pub(super) mod boundary;
 mod human_work;
 pub(super) mod observation;
@@ -13,6 +13,7 @@ pub(super) use observation::has_pending_explicit_input;
 #[cfg(test)]
 use observation::has_queued_session_work;
 use observation::{observed_waiting_reason, read_operation_result};
+pub(super) use worker::start_manual_worker;
 use worker::{
     OperationRecovery, dispatch_accept, operation_for_recovery, start_worker, worker_in_flight,
 };
@@ -340,7 +341,8 @@ pub(super) async fn drive(
                 }
                 if unadmitted && !live {
                     if link.kind == OperationKind::Start {
-                        let dispatch = automatic_allowed
+                        let human = matches!(link.source, OperationSource::Human { .. });
+                        let dispatch = (automatic_allowed || human)
                             && !worker_in_flight(
                                 &state.orchestration_drivers,
                                 &project,
@@ -367,6 +369,7 @@ pub(super) async fn drive(
                                         activation,
                                         worker_id,
                                         restored,
+                                        human,
                                     )
                                     .await
                                 },
@@ -523,8 +526,15 @@ pub(super) async fn drive(
                         .await?;
                         if let Some(op) = admitted {
                             publish(&worker_app.state::<RegistryState>(), &worker_project);
-                            approve_prepared_draft(worker_app, worker_project, activation, id, op)
-                                .await?;
+                            approve_prepared_draft(
+                                worker_app,
+                                worker_project,
+                                activation,
+                                id,
+                                op,
+                                false,
+                            )
+                            .await?;
                         }
                         Ok(())
                     })?;
@@ -561,12 +571,13 @@ pub(super) async fn drive(
     Ok(())
 }
 
-async fn approve_prepared_draft(
+pub(super) async fn approve_prepared_draft(
     app: tauri::AppHandle,
     project: ProjectId,
     activation: u64,
     id: String,
     op: AdmittedOperation,
+    human: bool,
 ) -> Result<(), ErrorInput> {
     let revision = op.link().basis["revision"]
         .as_u64()
@@ -629,12 +640,13 @@ async fn approve_prepared_draft(
             settle_owner(&app, &project, &id, OperationState::Failed, result).await?;
             return Ok(());
         }
-        let allowed = project_playing
-            && crate::commands::work_round::automatic_advance_allowed(
-                &state,
-                &project,
-                op.change(),
-            )?;
+        let allowed = human
+            || (project_playing
+                && crate::commands::work_round::automatic_advance_allowed(
+                    &state,
+                    &project,
+                    op.change(),
+                )?);
         if !allowed {
             notify.notified().await;
             continue;
@@ -647,7 +659,7 @@ async fn approve_prepared_draft(
             commit.clone(),
             sdable_core::session_context::OutputLocale::ZhCn,
             id.clone(),
-            Some(op.clone()),
+            if human { None } else { Some(op.clone()) },
         )
         .await
         {

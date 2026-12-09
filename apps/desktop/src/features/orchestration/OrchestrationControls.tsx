@@ -78,7 +78,7 @@ function ProjectOrchestrationControls({ projectId, onOpenChange, adoptionDrag, o
   const [over, setOver] = useState(false);
   const configuration = value?.snapshot.configuration;
   const tasks = value?.snapshot.tasks ?? [];
-  const working = tasks.filter(task => !task.handedOver && task.group === "work").length;
+  const working = tasks.filter(task => !task.handedOver && task.group === "work" && !task.temporary).length;
   const humanStarts = value?.snapshot.humanStartCount;
   const compactCounts = humanStarts != null && humanStarts > 0;
   const blocked = tasks.filter(task => !task.handedOver && task.group === "blocked").length;

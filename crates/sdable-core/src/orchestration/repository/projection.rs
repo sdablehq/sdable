@@ -37,11 +37,11 @@ pub(super) fn summary(
             SELECT id,change_id,record_json FROM orchestration_subscriptions
             WHERE project_id=?1 AND active=1
          ), human_starts AS (
-            SELECT o.subscription_id,COUNT(*) AS count
+            SELECT DISTINCT o.subscription_id,1 AS count
             FROM orchestration_operations o JOIN active a ON a.id=o.subscription_id
-            WHERE json_extract(o.record_json,'$.kind')='humanStart'
-              AND json_extract(o.record_json,'$.state') IN ('recorded','accepted','unknown')
-            GROUP BY o.subscription_id
+            WHERE json_extract(o.record_json,'$.state') IN ('recorded','accepted','unknown')
+              AND (json_extract(o.record_json,'$.kind')='humanStart'
+                   OR json_extract(o.record_json,'$.basis.temporary')=1)
          )
          SELECT a.change_id,json_extract(a.record_json,'$.group'),
                 json_extract(a.record_json,'$.handedOver'),
@@ -74,6 +74,7 @@ pub(super) fn summary(
             change_id,
             group,
             handed_over,
+            temporary: human_starts > 0,
         });
     }
     let backpressure = has_backpressure(blocked, configuration.blocked_limit, || work_waiting);
@@ -167,10 +168,16 @@ pub(super) fn capacity_occupancy(
     project: &ProjectId,
 ) -> Result<(u32, u32), AuthorityError> {
     db.query_row(
-        "SELECT COUNT(*) FILTER(WHERE json_extract(record_json,'$.group')='work'),
-                COUNT(*) FILTER(WHERE json_extract(record_json,'$.group')='blocked')
-         FROM orchestration_subscriptions
-         WHERE project_id=?1 AND active=1 AND json_extract(record_json,'$.handedOver')=0",
+        "SELECT COUNT(*) FILTER(WHERE json_extract(s.record_json,'$.group')='work'),
+                COUNT(*) FILTER(WHERE json_extract(s.record_json,'$.group')='blocked')
+         FROM orchestration_subscriptions s
+         WHERE s.project_id=?1 AND s.active=1 AND json_extract(s.record_json,'$.handedOver')=0
+           AND NOT EXISTS(
+             SELECT 1 FROM orchestration_operations o
+             WHERE o.subscription_id=s.id
+               AND json_extract(o.record_json,'$.state') IN ('recorded','accepted','unknown')
+               AND json_extract(o.record_json,'$.basis.temporary')=1
+           )",
         [project.as_str()],
         |row| Ok((row.get(0)?, row.get(1)?)),
     )

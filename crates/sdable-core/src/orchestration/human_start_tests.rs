@@ -166,6 +166,8 @@ fn human_start_is_idempotent_independent_capacity_and_preserves_wait() {
         .orchestration_snapshot(&p)
         .unwrap();
     assert_eq!(s.human_start_count(), 1);
+    assert_eq!(s.temporary_count(), 1);
+    assert_eq!(s.projection().human_start_count, 1);
     assert_eq!(s.subscriptions[0].group, Group::Blocked);
     assert_eq!(
         s.subscriptions[0].waiting_reason.as_deref(),
@@ -184,6 +186,8 @@ fn human_start_is_idempotent_independent_capacity_and_preserves_wait() {
         .orchestration_snapshot(&p)
         .unwrap();
     assert_eq!(s.human_start_count(), 0);
+    assert_eq!(s.temporary_count(), 0);
+    assert_eq!(s.projection().human_start_count, 0);
     assert_eq!(s.subscriptions[0].group, Group::Blocked);
     assert_eq!(
         s.subscriptions[0].waiting_reason.as_deref(),

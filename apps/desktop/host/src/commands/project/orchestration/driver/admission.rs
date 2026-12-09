@@ -73,18 +73,17 @@ pub(super) async fn observe_prepared_draft(
     .await
 }
 
-pub(super) async fn admit_prepared_draft(
+/// Resolves the exact commit of one prepared candidate before any admission write.
+pub(crate) async fn resolve_candidate_basis(
     app: &tauri::AppHandle,
     project: ProjectId,
-    activation: u64,
-    id: String,
-    prepared: PreparedDraftCandidate,
-) -> Result<Option<AdmittedOperation>, ErrorInput> {
+    prepared: &PreparedDraftCandidate,
+) -> Result<serde_json::Value, ErrorInput> {
     let git_app = app.clone();
-    let git_project = project.clone();
+    let git_project = project;
     let revision = prepared.revision;
     let reference = prepared.reference.clone();
-    let basis = crate::control_plane::blocking::run("Prepared Draft Git observation", move || {
+    crate::control_plane::blocking::run("Prepared Draft Git observation", move || {
         let state = git_app.state::<RegistryState>();
         let source = registered_project_source(&state, &git_project)?;
         let git = &state.git;
@@ -93,7 +92,17 @@ pub(super) async fn admit_prepared_draft(
         })?;
         Ok(serde_json::json!({"revision":revision,"commit":commit}))
     })
-    .await?;
+    .await
+}
+
+pub(super) async fn admit_prepared_draft(
+    app: &tauri::AppHandle,
+    project: ProjectId,
+    activation: u64,
+    id: String,
+    prepared: PreparedDraftCandidate,
+) -> Result<Option<AdmittedOperation>, ErrorInput> {
+    let basis = resolve_candidate_basis(app, project.clone(), &prepared).await?;
     let write_project = project.clone();
     command_owner(app, "Prepared Draft admission", move |state| {
         state

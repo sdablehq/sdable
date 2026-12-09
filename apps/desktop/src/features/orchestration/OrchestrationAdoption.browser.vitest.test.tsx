@@ -45,7 +45,7 @@ function enabled(projectId: string): Projection {
   return value;
 }
 function task(changeId: string, group: "work" | "blocked" = "work", handedOver = false) {
-  return { id: `task-${changeId}`, changeId, group, waitingReason: null, operation: null, lastOperation: null, handedOver, settledReason: null, acceptanceWait: null, humanStart: null };
+  return { id: `task-${changeId}`, changeId, group, waitingReason: null, operation: null, lastOperation: null, handedOver, settledReason: null, temporary: false, acceptanceWait: null, humanStart: null };
 }
 function change(id: string, stage: AdoptionListItem["stage"], revision: number): AdoptionListItem {
   return { id, title: `${id} 标题`, stage, revision };
@@ -366,42 +366,88 @@ test("没有可托付 Change 时显示空态而不是读取失败", async () => 
   expect(document.querySelector("dialog")!.textContent).not.toContain("可托付 Change 读取失败");
 });
 
-test("等待顺序展示顶层对象并支持手动移出与重新观察", async () => {
+test("项目队列按四区展示，键盘与拖放使用同一移动回执", async () => {
   const projectId = crypto.randomUUID();
   const value = projection(projectId);
   const queue: QueueObject[] = [
-    { kind: "initiative", id: "initiative:queue", title: "等待中的专项", zone: "waiting", waitingPosition: 1, manuallyRemoved: false, members: [] },
-    { kind: "change", id: "change:queue", title: "等待中的 Change", zone: "waiting", waitingPosition: 2, manuallyRemoved: false, members: [] },
+    { kind: "initiative", id: "initiative:queue", title: "等待中的专项", zone: "waiting", waitingPosition: 1, manuallyRemoved: false, advancing: false, members: [] },
+    { kind: "change", id: "change:queue", title: "等待中的 Change", zone: "waiting", waitingPosition: 2, manuallyRemoved: false, advancing: false, members: [] },
+    { kind: "change", id: "pending-change", title: "结算中的 Change", zone: "waiting", waitingPosition: 3, manuallyRemoved: false, advancing: true, members: [] },
+    { kind: "change", id: "outside-change", title: "托管外 Change", zone: "outside", waitingPosition: null, manuallyRemoved: false, advancing: false, members: [] },
+    { kind: "change", id: "outside-second", title: "另一个托管外 Change", zone: "outside", waitingPosition: null, manuallyRemoved: false, advancing: false, members: [] },
+    { kind: "change", id: "working-change", title: "工作中的 Change", zone: "work", waitingPosition: null, manuallyRemoved: false, advancing: false, members: [] },
   ];
-  const calls: Array<{ command: string; args: unknown }> = [];
+  const calls: Array<{ command: string; args: Record<string, unknown> }> = [];
   mockIPC(async (command, args) => {
     if (command === "get_orchestration") return structuredClone(value);
     if (command === "get_managed_card_markers") return { prepared: [], merged: [] };
-    if (command === "remove_orchestration_queue_object") {
-      calls.push({ command, args });
-      queue.splice(0, 1);
-      return null;
+    if (command === "move_orchestration_queue_object" || command === "advance_orchestration_object") {
+      calls.push({ command, args: args as Record<string, unknown> });
+      const id = (args as { id: string }).id;
+      const item = queue.find(object => object.id === id)!;
+      const target = (args as { target?: QueueObject["zone"] }).target;
+      if (command === "advance_orchestration_object") { item.zone = "work"; item.waitingPosition = null; }
+      else if (target) { item.zone = target; item.waitingPosition = target === "waiting" ? 9 : null; }
+      if (command === "move_orchestration_queue_object" && id === "change:queue") {
+        return { queue: structuredClone(queue), admitted: false, anchorMissing: true };
+      }
+      return { queue: structuredClone(queue), admitted: true, anchorMissing: false };
     }
-    if (command === "rebuild_orchestration_queue") {
-      calls.push({ command, args });
-      return null;
-    }
+    if (command === "rebuild_orchestration_queue") { calls.push({ command, args: args as Record<string, unknown> }); return null; }
     return 0;
   }, queue);
   await mount(<OrchestrationControls projectId={projectId} onOpenChange={() => {}} />);
   await openManagement();
-  await expect.poll(() => document.querySelector("dialog")!.textContent).toContain("等待顺序");
   await expect.poll(() => document.querySelector("dialog")!.textContent).toContain("等待中的专项");
+  for (const zone of ["工作", "阻塞", "等待", "托管外"]) expect(document.querySelector("dialog")!.textContent).toContain(zone);
   expect(document.querySelector("dialog")!.textContent).toContain("第 1 位");
-  expect(document.querySelector("dialog")!.textContent).toContain("第 2 位");
+  expect(document.querySelector("dialog")!.textContent).toContain("第 3 位");
 
-  dialogButton("移出等待顺序").click();
-  await expect.poll(() => calls.some(call => call.command === "remove_orchestration_queue_object")).toBe(true);
-  expect(calls.find(call => call.command === "remove_orchestration_queue_object")?.args)
-    .toMatchObject({ projectId, kind: "initiative", id: "initiative:queue" });
-  await expect.poll(() => document.querySelector("dialog")!.textContent).not.toContain("等待中的专项");
-  expect(document.querySelector("dialog")!.textContent).toContain("等待中的 Change");
+  const row = (title: string) => [...document.querySelectorAll<HTMLElement>(".orchestration-queue__item")]
+    .find(item => item.querySelector("strong")?.textContent === title)!;
+  const button = (id: string, label: string) => [...row(id).querySelectorAll<HTMLButtonElement>("button")]
+    .find(entry => entry.textContent === label)!;
 
+  const pending = row("结算中的 Change");
+  expect(pending.draggable).toBe(false);
+  expect(button("结算中的 Change", "现在推进").disabled).toBe(true);
+
+  await expect.poll(() => button("等待中的专项", "后移").disabled).toBe(false);
+  button("等待中的专项", "后移").click();
+  await expect.poll(() => calls.length).toBe(1);
+  expect(calls[0]).toMatchObject({ command: "move_orchestration_queue_object", args: { kind: "initiative", id: "initiative:queue", target: "waiting", anchor: { kind: "change", id: "pending-change" } } });
+
+  await expect.poll(() => button("等待中的专项", "移出托管").disabled).toBe(false);
+  button("等待中的专项", "移出托管").click();
+  await expect.poll(() => calls.length).toBe(2);
+  expect(calls[1]).toMatchObject({ command: "move_orchestration_queue_object", args: { kind: "initiative", id: "initiative:queue", target: "outside", anchor: null } });
+
+  await expect.poll(() => button("另一个托管外 Change", "现在推进").disabled).toBe(false);
+  button("另一个托管外 Change", "现在推进").click();
+  await expect.poll(() => calls.length).toBe(3);
+  expect(calls[2]).toMatchObject({ command: "advance_orchestration_object", args: { kind: "change", id: "outside-second" } });
+
+  await expect.poll(() => row("托管外 Change").draggable).toBe(true);
+  const drag = (type: string, target: Element) => target.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: new DataTransfer() }));
+  drag("dragstart", row("工作中的 Change"));
+  drag("drop", document.querySelector('[data-queue-zone="waiting"]')!);
+  await expect.poll(() => calls.length).toBe(3);
+  drag("dragend", row("工作中的 Change"));
+
+  drag("dragstart", row("托管外 Change"));
+  drag("dragover", document.querySelector('[data-queue-zone="work"]')!);
+  drag("drop", document.querySelector('[data-queue-zone="work"]')!);
+  await expect.poll(() => calls.length).toBe(4);
+  expect(calls[3]!.command).toBe("move_orchestration_queue_object");
+  expect(calls[3]!.args).toMatchObject({ id: "outside-change", target: "work" });
+
+  await expect.poll(() => button("等待中的 Change", "后移").disabled).toBe(false);
+  button("等待中的 Change", "后移").click();
+  await expect.poll(() => calls.length).toBe(5);
+  await expect.poll(() => document.querySelector("dialog")!.textContent).toContain("落点已离开等待顺序");
+
+  await expect.poll(() => dialogButton("重新观察等待顺序").disabled).toBe(false);
   dialogButton("重新观察等待顺序").click();
   await expect.poll(() => calls.some(call => call.command === "rebuild_orchestration_queue")).toBe(true);
+  expect(calls.filter(call => call.args.commandId != null).length).toBe(5);
 });

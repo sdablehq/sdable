@@ -313,7 +313,13 @@ fn four_zone_read_returns_one_row_and_restores_waiting_after_the_last_task_relea
     assert_eq!(initiative.waiting_position, Some(1));
 
     repo.orchestration()
-        .remove_prepared_queue_object(&project, QueueObjectKind::Initiative, "initiative:zones")
+        .move_prepared_queue_object(
+            &project,
+            QueueObjectKind::Initiative,
+            "initiative:zones",
+            QueueMoveTarget::Outside,
+            None,
+        )
         .unwrap();
     let removed = queue(&repo, &project);
     let initiative = find(&removed, QueueObjectKind::Initiative, "initiative:zones").unwrap();
@@ -332,7 +338,13 @@ fn manual_removal_survives_reopen_and_rebuild_preserves_the_other_order() {
     repo.set_change_prepared(&project, &retained.id, 0, true, "mark-retained")
         .unwrap();
     repo.orchestration()
-        .remove_prepared_queue_object(&project, QueueObjectKind::Change, removed.id.as_str())
+        .move_prepared_queue_object(
+            &project,
+            QueueObjectKind::Change,
+            removed.id.as_str(),
+            QueueMoveTarget::Outside,
+            None,
+        )
         .unwrap();
     repo.orchestration()
         .rebuild_prepared_queue(&project)
@@ -482,7 +494,13 @@ fn abandoning_an_initiative_removes_its_waiting_and_manual_references() {
     repo.set_change_prepared(&project, &first.id, 0, true, "mark-first")
         .unwrap();
     repo.orchestration()
-        .remove_prepared_queue_object(&project, QueueObjectKind::Initiative, "initiative:abandon")
+        .move_prepared_queue_object(
+            &project,
+            QueueObjectKind::Initiative,
+            "initiative:abandon",
+            QueueMoveTarget::Outside,
+            None,
+        )
         .unwrap();
     let repository = crate::initiative_plan::InitiativePlanRepository::open(
         &directory.path().join("project.sqlite"),

@@ -27,6 +27,15 @@ impl OrchestrationReadRepository<'_> {
         candidates::adoption_candidates(self.db, project)
     }
 
+    pub fn observe_advance(
+        &self,
+        project: &ProjectId,
+        kind: crate::orchestration::QueueObjectKind,
+        id: &str,
+    ) -> Result<crate::orchestration::AdvanceObservation, AuthorityError> {
+        super::advance::observe_advance(self.db, project, kind, id)
+    }
+
     pub fn orchestration_summary(
         &self,
         project: &ProjectId,

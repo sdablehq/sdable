@@ -11,18 +11,25 @@ export interface HumanStart {
   source: { kind: "human"; commandId: string; startedAtMs: number; reason: string };
   result: unknown;
 }
-export interface Task { id: string; changeId: string; group: "work" | "blocked" | "settled"; waitingReason: string | null; operation: string | null; lastOperation: string | null; handedOver: boolean; settledReason: string | null; humanStart: HumanStart | null; acceptanceWait: AcceptPreflight | null }
+export interface Task { id: string; changeId: string; group: "work" | "blocked" | "settled"; waitingReason: string | null; operation: string | null; lastOperation: string | null; handedOver: boolean; settledReason: string | null; temporary: boolean; humanStart: HumanStart | null; acceptanceWait: AcceptPreflight | null }
 export interface AdoptionCandidate { projectId: string; changeId: string; revision: number; stage: "Running" | "Ready" }
+export type QueueZone = "work" | "blocked" | "waiting" | "outside";
 export interface QueueObject {
   kind: "change" | "initiative";
   id: string;
   title: string | null;
-  zone: "work" | "blocked" | "waiting" | "outside";
+  zone: QueueZone;
   waitingPosition: number | null;
   manuallyRemoved: boolean;
+  advancing: boolean;
   members: { changeId: string; stage: string; group: "work" | "blocked" | "settled" | null }[];
 }
-type Membership = Pick<Task, "changeId" | "group" | "handedOver"> & Partial<Pick<Task, "settledReason">>;
+export interface QueueReceipt {
+  queue: QueueObject[];
+  admitted: boolean;
+  anchorMissing: boolean;
+}
+type Membership = Pick<Task, "changeId" | "group" | "handedOver" | "temporary"> & Partial<Pick<Task, "settledReason">>;
 export function isCurrentTask(task: Membership) {
   return !task.handedOver && task.group !== "settled" && task.settledReason == null;
 }
@@ -92,7 +99,7 @@ function compact(value: Projection): Summary {
   return {
     snapshot: {
       configuration,
-      tasks: tasks.filter(isCurrentTask).map(({ changeId, group, handedOver }) => ({ changeId, group, handedOver })),
+      tasks: tasks.filter(isCurrentTask).map(({ changeId, group, handedOver, temporary }) => ({ changeId, group, handedOver, temporary })),
       backpressure,
       humanStartCount,
     },
@@ -247,8 +254,21 @@ export function control(projectId: string, operation: "play" | "pause" | "config
 export function readOrchestrationQueue(projectId: string) {
   return invoke<QueueObject[]>("get_orchestration_queue", { projectId }, { reportFailure: false });
 }
-export function removeFromOrchestrationQueue(projectId: string, kind: QueueObject["kind"], id: string) {
-  return mutate(projectId, `queue-remove:${id}`, () => invoke("remove_orchestration_queue_object", { projectId, kind, id }));
+export type QueueAnchor = { kind: QueueObject["kind"]; id: string };
+/** Drag and keyboard share this one move command and its authoritative receipt. */
+export function moveQueueObject(
+  projectId: string,
+  kind: QueueObject["kind"],
+  id: string,
+  target: QueueZone,
+  anchor: QueueAnchor | null,
+  commandId: string,
+) {
+  return invoke<QueueReceipt>("move_orchestration_queue_object", { projectId, commandId, kind, id, target, anchor }, { reportFailure: false });
+}
+/** One explicit advance for a top-level Change or Initiative. */
+export function advanceQueueObject(projectId: string, kind: QueueObject["kind"], id: string, commandId: string) {
+  return invoke<QueueReceipt>("advance_orchestration_object", { projectId, commandId, kind, id }, { reportFailure: false });
 }
 export function rebuildOrchestrationQueue(projectId: string) {
   return mutate(projectId, "queue-rebuild", () => invoke("rebuild_orchestration_queue", { projectId }));

@@ -2999,14 +2999,24 @@
       "en-US": "Unable to read the project waiting order."
     }
   },
-  "remove_orchestration_queue_object": {
-    "code": 40607,
+  "move_orchestration_queue_object": {
+    "code": 40609,
     "domain": "change",
-    "scenario": "remove_orchestration_queue_object",
+    "scenario": "move_orchestration_queue_object",
     "recoverable": true,
     "message": {
-      "zh-CN": "无法将对象移出等待顺序。",
-      "en-US": "Unable to remove the object from the waiting order."
+      "zh-CN": "无法按指定落点移动项目队列对象。",
+      "en-US": "Unable to move the project queue object to the requested position."
+    }
+  },
+  "advance_orchestration_object": {
+    "code": 40610,
+    "domain": "change",
+    "scenario": "advance_orchestration_object",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "无法推进指定的托管对象。",
+      "en-US": "Unable to advance the requested managed object."
     }
   },
   "rebuild_orchestration_queue": {

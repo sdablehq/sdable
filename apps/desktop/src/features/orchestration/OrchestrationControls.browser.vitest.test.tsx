@@ -17,7 +17,7 @@ const { prepared: PREPARED_LABEL, preparedHelp: PREPARED_HELP } = orchestrationC
 import { ActionGroup } from "../../components/ui/ActionGroup";
 import { ActionButton } from "../../components/ui/ActionButton";
 function mockIPC(respond: Parameters<typeof installIPC>[0]) {
-  installIPC(respond, { shouldMockEvents: true });
+  installIPC(async (command, args) => command === "get_orchestration_queue" ? [] : respond(command, args), { shouldMockEvents: true });
 }
 
 let container: HTMLDivElement | undefined;
@@ -321,7 +321,7 @@ test("托管角标统一形态并让卡片标题避开角标", async () => {
 
 test("待处理链接读取失败保留任务并显示原读取错误", async()=>{
  const projectId=crypto.randomUUID();const value=projection(projectId);
- value.snapshot.tasks=[{id:"task",changeId:"pending-change",group:"blocked",waitingReason:"humanDecision",operation:null,lastOperation:null,handedOver:false,settledReason:null,acceptanceWait:null,humanStart:null}];
+ value.snapshot.tasks=[{id:"task",changeId:"pending-change",group:"blocked",waitingReason:"humanDecision",operation:null,lastOperation:null,handedOver:false,settledReason:null,temporary:false,acceptanceWait:null,humanStart:null}];
  value.titles={"pending-change":{title:"原任务标题",error:null,stage:"Running",canRetryAcceptance:false,humanStartPaused:false}};
  mockIPC(command=>command==="get_orchestration"?structuredClone(value):command==="list_orchestration_adoption_candidates"?[]:0);
  await mount(<OrchestrationControls projectId={projectId} onOpenChange={async()=>{throw new Error("原 Change 读取失败");}}/>);
@@ -394,7 +394,7 @@ test("容量按设置行展示，改回或取消收起操作，确认后回读",
 });
 test("容量非法、低于占用及保存失败保留草稿；关闭返回焦点且不提交",async()=>{
  const projectId=crypto.randomUUID(),value=projection(projectId);let reject=true;let saves=0;
- value.snapshot.tasks=[{id:"task",changeId:"change",group:"work",waitingReason:null,operation:null,lastOperation:null,handedOver:false,settledReason:null,acceptanceWait:null,humanStart:null},{id:"blocked",changeId:"blocked",group:"blocked",waitingReason:"humanDecision",operation:null,lastOperation:null,handedOver:false,settledReason:null,acceptanceWait:null,humanStart:null}];
+ value.snapshot.tasks=[{id:"task",changeId:"change",group:"work",waitingReason:null,operation:null,lastOperation:null,handedOver:false,settledReason:null,temporary:false,acceptanceWait:null,humanStart:null},{id:"blocked",changeId:"blocked",group:"blocked",waitingReason:"humanDecision",operation:null,lastOperation:null,handedOver:false,settledReason:null,temporary:false,acceptanceWait:null,humanStart:null}];
  value.titles={change:{title:"完整真实标题",error:null,stage:"Running",canRetryAcceptance:false,humanStartPaused:false}};
  mockIPC((command,args)=>{if(command==="get_orchestration")return structuredClone(value);if(command==="list_orchestration_adoption_candidates")return [];if(command==="control_orchestration"){saves++;if(reject)throw new Error("容量保存失败");Object.assign(value.snapshot.configuration,{workLimit:(args as {workLimit:number}).workLimit});return null;}return 0;});
  await mount(<OrchestrationControls projectId={projectId} onOpenChange={()=>{}}/>);await expect.poll(()=>container!.textContent).toContain("工作 1/2");await openManagement();
@@ -454,7 +454,7 @@ test("当前队列读取失败可就地重试，成功后收起重试入口", as
 });
 test("标题失败保留任务，刷新回读真实标题及原验收处理入口",async()=>{
  const projectId=crypto.randomUUID(),value=projection(projectId);
- value.snapshot.tasks=[{id:"task",changeId:"outside-board",group:"blocked",waitingReason:"humanDecision",operation:null,lastOperation:null,handedOver:false,settledReason:null,acceptanceWait:null,humanStart:null}];
+ value.snapshot.tasks=[{id:"task",changeId:"outside-board",group:"blocked",waitingReason:"humanDecision",operation:null,lastOperation:null,handedOver:false,settledReason:null,temporary:false,acceptanceWait:null,humanStart:null}];
  value.titles={"outside-board":{title:null,error:"实际标题读取失败",stage:"Ready",canRetryAcceptance:false,humanStartPaused:false}};
  const modes: boolean[] = [];
  const opened: string[] = [];
@@ -487,7 +487,7 @@ test.each([
 ])("临时名额按超额和暂停显示，结束后保留当前原因，终态退出队列：%s/%s",async(stage, waitingReason, reasonLabel)=>{
  const projectId=crypto.randomUUID(),value=projection(projectId);
  value.snapshot.humanStartCount=1;
- value.snapshot.tasks=[{id:"task",changeId:"change",group:"blocked",waitingReason,operation:null,lastOperation:null,handedOver:false,settledReason:null,acceptanceWait:null,humanStart:{id:"human-play",kind:"humanStart",state:"accepted",source:{kind:"human",commandId:"human-play",startedAtMs:1,reason:"blockedChangePlay"},result:null}}];
+ value.snapshot.tasks=[{id:"task",changeId:"change",group:"blocked",waitingReason,operation:null,lastOperation:null,handedOver:false,settledReason:null,temporary:false,acceptanceWait:null,humanStart:{id:"human-play",kind:"humanStart",state:"accepted",source:{kind:"human",commandId:"human-play",startedAtMs:1,reason:"blockedChangePlay"},result:null}}];
  value.titles={change:{title:"真实任务",error:null,stage:"Running",canRetryAcceptance:false,humanStartPaused:false}};
  mockIPC(command=>command==="get_orchestration"?structuredClone(value):command==="list_orchestration_adoption_candidates"?[]:0);
  await mount(<OrchestrationControls projectId={projectId} onOpenChange={()=>{}}/>);
@@ -523,7 +523,7 @@ test("减少动态效果时可查看任务并通过 Escape 返回焦点",async()
  try {
  const projectId=crypto.randomUUID(),value=projection(projectId);
  value.paused=false;
- value.snapshot.tasks=Array.from({length:18},(_,i)=>({id:`task-${i}`,changeId:`change-${i}`,group:"work" as const,waitingReason:null,operation:null,lastOperation:null,handedOver:false,settledReason:null,acceptanceWait:null,humanStart:null}));
+ value.snapshot.tasks=Array.from({length:18},(_,i)=>({id:`task-${i}`,changeId:`change-${i}`,group:"work" as const,waitingReason:null,operation:null,lastOperation:null,handedOver:false,settledReason:null,temporary:false,acceptanceWait:null,humanStart:null}));
  value.snapshot.tasks[0]!.waitingReason="humanDecision";
  value.titles=Object.fromEntries(value.snapshot.tasks.map(task=>[task.changeId,{title:"很长的真实任务标题".repeat(8),error:null,stage:"Running",canRetryAcceptance:false,humanStartPaused:false}]));
  mockIPC(command=>command==="get_orchestration"?structuredClone(value):command==="list_orchestration_adoption_candidates"?[]:0);
@@ -558,7 +558,7 @@ test("人工恢复后事件回读清除当前等待，旧失败仅保留历史�
   vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
   const projectId = crypto.randomUUID();
   const value = projection(projectId);
-  value.snapshot.tasks = [{ id: "task", changeId: "change", group: "blocked", waitingReason: "operationFailed", operation: null, lastOperation: "start", handedOver: false, settledReason: null, acceptanceWait: null, humanStart: null }];
+  value.snapshot.tasks = [{ id: "task", changeId: "change", group: "blocked", waitingReason: "operationFailed", operation: null, lastOperation: "start", handedOver: false, settledReason: null, temporary: false, acceptanceWait: null, humanStart: null }];
   value.snapshot.requests = [{ id: "start", kind: "start", state: "failed", result: { message: "原启动失败" } }];
   value.titles = { change: { title: "待恢复任务", error: null, stage: "Draft", canRetryAcceptance: false, humanStartPaused: false } };
   value.snapshot.tasks[0]!.acceptanceWait = acceptPreflightFixture({ projectId, changeId: "change", revision: 1, eligible: false, operation: "accept" });
@@ -623,7 +623,7 @@ test("读取期间连续通知合并回读，旧响应不覆盖新事实", async
   await emit("sdable-orchestration-updated", projectId);
   await expect.poll(() => pending != null).toBe(true);
   const old = structuredClone(value);
-  value.snapshot.tasks = [{ id: "task", changeId: "change", group: "work", waitingReason: null, operation: null, lastOperation: null, handedOver: false, settledReason: null, acceptanceWait: null, humanStart: null }];
+  value.snapshot.tasks = [{ id: "task", changeId: "change", group: "work", waitingReason: null, operation: null, lastOperation: null, handedOver: false, settledReason: null, temporary: false, acceptanceWait: null, humanStart: null }];
   value.titles = { change: { title: "最新提交", error: null, stage: "Ready", canRetryAcceptance: true, humanStartPaused: false } };
   for (let index = 0; index < 3; index++) {
     await emit("sdable-orchestration-updated", projectId);

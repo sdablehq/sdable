@@ -16,6 +16,29 @@ impl OrchestrationSnapshot {
             .filter(|o| o.kind == OperationKind::HumanStart && o.state.unsettled())
             .count()
     }
+    /// A manual advance admitted over the normal work limit owns one temporary slot.
+    pub fn holds_temporary_slot(&self, subscription_id: &str) -> bool {
+        self.operations.iter().any(|operation| {
+            operation.subscription_id == subscription_id
+                && operation.state.unsettled()
+                && operation
+                    .basis
+                    .get("temporary")
+                    .and_then(serde_json::Value::as_bool)
+                    == Some(true)
+        })
+    }
+    /// Temporary slots are counted by Change and survive handover until the loop ends.
+    pub fn temporary_count(&self) -> usize {
+        self.subscriptions
+            .iter()
+            .filter(|subscription| {
+                !subscription.settled()
+                    && (self.has_active_human_start(&subscription.id)
+                        || self.holds_temporary_slot(&subscription.id))
+            })
+            .count()
+    }
     pub fn has_active_human_start(&self, subscription_id: &str) -> bool {
         self.operations.iter().any(|o| {
             o.subscription_id == subscription_id
@@ -42,7 +65,11 @@ impl OrchestrationSnapshot {
     pub fn work_count(&self) -> usize {
         self.subscriptions
             .iter()
-            .filter(|subscription| subscription.current() && subscription.group == Group::Work)
+            .filter(|subscription| {
+                subscription.current()
+                    && subscription.group == Group::Work
+                    && !self.holds_temporary_slot(&subscription.id)
+            })
             .count()
     }
     pub fn blocked_count(&self) -> usize {

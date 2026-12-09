@@ -77,12 +77,13 @@ fn claim_in(
     project: &ProjectId,
     activation: u64,
     key: &WorkerKey,
+    allow_paused: bool,
 ) -> Result<bool, ErrorInput> {
     let mut slots = slots
         .lock()
         .map_err(|_| "Orchestration driver lock poisoned")?;
     Ok(activation_slot(&mut slots, project, activation)
-        .is_some_and(|slot| !slot.paused && slot.in_flight.insert(key.clone())))
+        .is_some_and(|slot| (allow_paused || !slot.paused) && slot.in_flight.insert(key.clone())))
 }
 
 pub(super) fn admit_automatic<T>(
@@ -107,11 +108,34 @@ pub(super) fn start_worker(
     key: WorkerKey,
     work: impl std::future::Future<Output = Result<(), ErrorInput>> + Send + 'static,
 ) -> Result<(), ErrorInput> {
+    start_worker_with(app, project, activation, key, false, work)
+}
+
+/// A Human-requested advance owns its claim even while the project is paused.
+pub(crate) fn start_manual_worker(
+    app: &tauri::AppHandle,
+    project: &ProjectId,
+    activation: u64,
+    key: WorkerKey,
+    work: impl std::future::Future<Output = Result<(), ErrorInput>> + Send + 'static,
+) -> Result<(), ErrorInput> {
+    start_worker_with(app, project, activation, key, true, work)
+}
+
+fn start_worker_with(
+    app: &tauri::AppHandle,
+    project: &ProjectId,
+    activation: u64,
+    key: WorkerKey,
+    allow_paused: bool,
+    work: impl std::future::Future<Output = Result<(), ErrorInput>> + Send + 'static,
+) -> Result<(), ErrorInput> {
     if !claim_in(
         &app.state::<RegistryState>().orchestration_drivers,
         project,
         activation,
         &key,
+        allow_paused,
     )? {
         return Ok(());
     }
@@ -432,15 +456,16 @@ mod instance_tests {
         set_slots_paused(&slots, &project, false).unwrap();
         let claimed = WorkerKey::Start("first".into());
         let activation = slot_activation(&slots, &project).unwrap().unwrap();
-        assert!(claim_in(&slots, &project, activation, &claimed).unwrap());
-        assert!(!claim_in(&slots, &project, activation, &claimed).unwrap());
+        assert!(claim_in(&slots, &project, activation, &claimed, false).unwrap());
+        assert!(!claim_in(&slots, &project, activation, &claimed, false).unwrap());
         set_slots_paused(&slots, &project, true).unwrap();
         assert!(
             !claim_in(
                 &slots,
                 &project,
                 activation,
-                &WorkerKey::Start("second".into())
+                &WorkerKey::Start("second".into()),
+                false
             )
             .unwrap(),
             "pause after a claim stops later automatic claims"
@@ -464,7 +489,7 @@ mod instance_tests {
         set_slots_paused(&slots, &project, false).unwrap();
         let activation = slot_activation(&slots, &project).unwrap().unwrap();
         let worker = WorkerKey::Start("candidate".into());
-        assert!(claim_in(&slots, &project, activation, &worker).unwrap());
+        assert!(claim_in(&slots, &project, activation, &worker, false).unwrap());
         set_slots_paused(&slots, &project, true).unwrap();
 
         assert_eq!(
@@ -484,9 +509,9 @@ mod instance_tests {
         reset_instance(&slots, &project);
         set_slots_paused(&slots, &project, false).unwrap();
         let second = slot_activation(&slots, &project).unwrap().unwrap();
-        assert!(claim_in(&slots, &project, second, &key).unwrap());
+        assert!(claim_in(&slots, &project, second, &key, false).unwrap());
         let failure = ErrorScope::named("projectOrchestration").message("late failure");
-        assert!(!claim_in(&slots, &project, first, &key).unwrap());
+        assert!(!claim_in(&slots, &project, first, &key, false).unwrap());
         assert!(!finish_worker(
             &slots,
             &project,
@@ -509,7 +534,7 @@ mod instance_tests {
         let key = WorkerKey::Start("original-operation".into());
         set_slots_paused(&slots, &project, false).unwrap();
         let activation = slot_activation(&slots, &project).unwrap().unwrap();
-        assert!(claim_in(&slots, &project, activation, &key).unwrap());
+        assert!(claim_in(&slots, &project, activation, &key, false).unwrap());
         let failure = ErrorScope::named("projectOrchestration").message("worker failure");
         assert!(finish_worker(
             &slots,

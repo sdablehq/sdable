@@ -19,7 +19,7 @@ pub enum QueueObjectKind {
 }
 
 impl QueueObjectKind {
-    fn as_str(self) -> &'static str {
+    pub(super) fn as_str(self) -> &'static str {
         match self {
             Self::Change => "change",
             Self::Initiative => "initiative",
@@ -46,6 +46,21 @@ pub enum QueueZone {
     Outside,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum QueueMoveTarget {
+    Waiting,
+    Work,
+    Outside,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QueueAnchor {
+    pub kind: QueueObjectKind,
+    pub id: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProjectQueueMember {
@@ -63,24 +78,25 @@ pub struct ProjectQueueObject {
     pub zone: QueueZone,
     pub waiting_position: Option<u64>,
     pub manually_removed: bool,
+    pub advancing: bool,
     pub members: Vec<ProjectQueueMember>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
-struct QueueKey {
-    kind: QueueObjectKind,
-    id: String,
+pub(super) struct QueueKey {
+    pub(super) kind: QueueObjectKind,
+    pub(super) id: String,
 }
 
 impl QueueKey {
-    fn change(id: impl Into<String>) -> Self {
+    pub(super) fn change(id: impl Into<String>) -> Self {
         Self {
             kind: QueueObjectKind::Change,
             id: id.into(),
         }
     }
 
-    fn initiative(id: impl Into<String>) -> Self {
+    pub(super) fn initiative(id: impl Into<String>) -> Self {
         Self {
             kind: QueueObjectKind::Initiative,
             id: id.into(),
@@ -88,7 +104,7 @@ impl QueueKey {
     }
 }
 
-fn parse_stage(value: &str) -> Result<Stage, ErrorInput> {
+pub(super) fn parse_stage(value: &str) -> Result<Stage, ErrorInput> {
     serde_json::from_value(serde_json::Value::String(value.to_owned())).map_err(ErrorInput::source)
 }
 
@@ -96,7 +112,11 @@ fn parse_group(value: &str) -> Result<super::Group, ErrorInput> {
     serde_json::from_value(serde_json::Value::String(value.to_owned())).map_err(ErrorInput::source)
 }
 
-fn delete_waiting(db: &Connection, project: &ProjectId, key: &QueueKey) -> Result<(), ErrorInput> {
+pub(super) fn delete_waiting(
+    db: &Connection,
+    project: &ProjectId,
+    key: &QueueKey,
+) -> Result<(), ErrorInput> {
     db.execute(
         "DELETE FROM orchestration_queue_entries
          WHERE project_id=?1 AND object_kind=?2 AND object_id=?3 AND state='waiting'",
@@ -116,7 +136,7 @@ fn delete_object(db: &Connection, project: &ProjectId, key: &QueueKey) -> Result
     Ok(())
 }
 
-fn is_manually_removed(
+pub(super) fn is_manually_removed(
     db: &Connection,
     project: &ProjectId,
     key: &QueueKey,
@@ -132,7 +152,7 @@ fn is_manually_removed(
     .map_err(ErrorInput::source)
 }
 
-fn waiting_exists(
+pub(super) fn waiting_exists(
     db: &Connection,
     project: &ProjectId,
     key: &QueueKey,
@@ -148,7 +168,11 @@ fn waiting_exists(
     .map_err(ErrorInput::source)
 }
 
-fn append_waiting(db: &Connection, project: &ProjectId, key: &QueueKey) -> Result<(), ErrorInput> {
+pub(super) fn append_waiting(
+    db: &Connection,
+    project: &ProjectId,
+    key: &QueueKey,
+) -> Result<(), ErrorInput> {
     db.execute(
         "INSERT INTO orchestration_queue_entries(project_id,object_kind,object_id,position,state)
          SELECT ?1,?2,?3,COALESCE(MAX(position),0)+1,'waiting'
@@ -199,7 +223,10 @@ fn initiative_has_pending_draft(
     .map_err(ErrorInput::source)
 }
 
-fn active_initiative_exists(db: &Connection, initiative: &str) -> Result<bool, ErrorInput> {
+pub(super) fn active_initiative_exists(
+    db: &Connection,
+    initiative: &str,
+) -> Result<bool, ErrorInput> {
     db.query_row(
         "SELECT EXISTS(
            SELECT 1 FROM initiatives WHERE initiative_id=?1 AND abandoned=0
@@ -365,38 +392,42 @@ fn prune_removed_objects(db: &Connection, project: &ProjectId) -> Result<(), Err
     Ok(())
 }
 
+/// Drops waiting intents whose top-level object no longer exists.
+///
+/// Explicit moves can keep a valid object waiting before it is a readiness
+/// candidate, so reconciliation only removes references that cannot resolve.
+fn prune_waiting_objects(db: &Connection, project: &ProjectId) -> Result<(), ErrorInput> {
+    db.execute(
+        &format!(
+            "DELETE FROM orchestration_queue_entries
+             WHERE project_id=?1 AND state='waiting' AND (
+               (object_kind='change' AND (
+                  object_id NOT IN (
+                    SELECT c.id FROM changes c
+                    WHERE {PROJECT_OWNER}=?1 AND c.stage IN ('Draft','Running','Ready')
+                  )
+                  OR EXISTS(SELECT 1 FROM initiative_membership m WHERE m.change_id=object_id)
+               ))
+               OR (object_kind='initiative' AND object_id NOT IN (
+                 SELECT initiative_id FROM initiatives WHERE abandoned=0
+               ))
+             )"
+        ),
+        [project.as_str()],
+    )
+    .map_err(ErrorInput::source)?;
+    Ok(())
+}
+
 /// Reconciles the persisted waiting list with the Project's current ready objects.
+///
+/// `reconcile` is additive: it appends newly ready candidates without erasing an
+/// explicit move that has not been admitted yet. Eligibility is still enforced
+/// by candidate selection, so a non-ready waiting entry is harmless and visible.
 pub(crate) fn reconcile(db: &Connection, project: &ProjectId) -> Result<(), ErrorInput> {
-    let candidates = candidates(db, project)?;
-    let desired = candidates.iter().cloned().collect::<BTreeSet<_>>();
-    let existing = {
-        let mut statement = db
-            .prepare(
-                "SELECT object_kind,object_id FROM orchestration_queue_entries
-                 WHERE project_id=?1 AND state='waiting'",
-            )
-            .map_err(ErrorInput::source)?;
-        statement
-            .query_map([project.as_str()], |row| {
-                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
-            })
-            .map_err(ErrorInput::source)?
-            .map(|row| {
-                let (kind, id) = row.map_err(ErrorInput::source)?;
-                Ok(QueueKey {
-                    kind: QueueObjectKind::parse(&kind)?,
-                    id,
-                })
-            })
-            .collect::<Result<Vec<_>, ErrorInput>>()?
-    };
-    for key in existing {
-        if !desired.contains(&key) {
-            delete_waiting(db, project, &key)?;
-        }
-    }
+    prune_waiting_objects(db, project)?;
     prune_removed_objects(db, project)?;
-    for key in candidates {
+    for key in candidates(db, project)? {
         ensure_waiting(db, project, &key)?;
     }
     Ok(())
@@ -414,66 +445,6 @@ pub(crate) fn rebuild(db: &Connection, project: &ProjectId) -> Result<(), ErrorI
         ensure_waiting(db, project, &key)?;
     }
     Ok(())
-}
-
-/// Removes an object's waiting intent while keeping its manual exclusion.
-pub(crate) fn remove_object(
-    db: &Connection,
-    project: &ProjectId,
-    kind: QueueObjectKind,
-    id: &str,
-) -> Result<(), ErrorInput> {
-    let key = QueueKey {
-        kind,
-        id: id.to_owned(),
-    };
-    match kind {
-        QueueObjectKind::Change => {
-            let known: bool = db
-                .query_row(
-                    &format!(
-                        "SELECT EXISTS(
-                           SELECT 1 FROM changes
-                           WHERE id=?2 AND {PROJECT_OWNER}=?1
-                             AND stage IN ('Draft','Running','Ready')
-                         )"
-                    ),
-                    (project.as_str(), id),
-                    |row| row.get(0),
-                )
-                .map_err(ErrorInput::source)?;
-            let member: bool = db
-                .query_row(
-                    "SELECT EXISTS(
-                       SELECT 1 FROM initiative_membership WHERE change_id=?1
-                     )",
-                    [id],
-                    |row| row.get(0),
-                )
-                .map_err(ErrorInput::source)?;
-            if !known || member {
-                return Err(ErrorInput::message(
-                    "Only an active top-level Change can be removed from the project queue",
-                ));
-            }
-        }
-        QueueObjectKind::Initiative => {
-            if !active_initiative_exists(db, id)? {
-                return Err(ErrorInput::message(
-                    "Only an active Initiative can be removed from the project queue",
-                ));
-            }
-        }
-    }
-    db.execute(
-        "INSERT INTO orchestration_queue_entries(project_id,object_kind,object_id,position,state)
-         VALUES(?1,?2,?3,0,'removed')
-         ON CONFLICT(project_id,object_kind,object_id)
-         DO UPDATE SET position=0,state='removed'",
-        (project.as_str(), kind.as_str(), id),
-    )
-    .map_err(ErrorInput::source)?;
-    delete_waiting(db, project, &key)
 }
 
 /// Consumes a waiting intent when its operation is admitted in the same transaction.
@@ -523,7 +494,7 @@ pub(crate) fn forget_initiative(
     delete_object(db, project, &QueueKey::initiative(initiative))
 }
 
-fn zone(
+pub(super) fn zone(
     manually_removed: bool,
     waiting_position: Option<u64>,
     members: &[ProjectQueueMember],
@@ -579,6 +550,95 @@ fn queue_entries(
         .collect()
 }
 
+/// Ordered waiting identities, used to apply one explicit insertion or removal.
+pub(super) fn waiting_keys(
+    db: &Connection,
+    project: &ProjectId,
+) -> Result<Vec<QueueKey>, ErrorInput> {
+    let mut statement = db
+        .prepare(
+            "SELECT object_kind,object_id FROM orchestration_queue_entries
+             WHERE project_id=?1 AND state='waiting' ORDER BY position ASC",
+        )
+        .map_err(ErrorInput::source)?;
+    statement
+        .query_map([project.as_str()], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+        })
+        .map_err(ErrorInput::source)?
+        .map(|row| {
+            let (kind, id) = row.map_err(ErrorInput::source)?;
+            Ok(QueueKey {
+                kind: QueueObjectKind::parse(&kind)?,
+                id,
+            })
+        })
+        .collect()
+}
+
+/// Rewrites the whole saved order so insertion and removal keep one dense sequence.
+pub(super) fn write_waiting(
+    db: &Connection,
+    project: &ProjectId,
+    keys: &[QueueKey],
+) -> Result<(), ErrorInput> {
+    db.execute(
+        "DELETE FROM orchestration_queue_entries WHERE project_id=?1 AND state='waiting'",
+        [project.as_str()],
+    )
+    .map_err(ErrorInput::source)?;
+    for (index, key) in keys.iter().enumerate() {
+        db.execute(
+            "INSERT INTO orchestration_queue_entries(project_id,object_kind,object_id,position,state)
+             VALUES(?1,?2,?3,?4,'waiting')",
+            (
+                project.as_str(),
+                key.kind.as_str(),
+                key.id.as_str(),
+                i64::try_from(index + 1).map_err(ErrorInput::source)?,
+            ),
+        )
+        .map_err(ErrorInput::source)?;
+    }
+    Ok(())
+}
+
+pub(super) fn clear_entry(
+    db: &Connection,
+    project: &ProjectId,
+    key: &QueueKey,
+) -> Result<(), ErrorInput> {
+    db.execute(
+        "DELETE FROM orchestration_queue_entries
+         WHERE project_id=?1 AND object_kind=?2 AND object_id=?3",
+        (project.as_str(), key.kind.as_str(), key.id.as_str()),
+    )
+    .map_err(ErrorInput::source)?;
+    Ok(())
+}
+
+/// Member Changes whose manual advance has not settled yet; their objects cannot move.
+pub(super) fn pending_advance_changes(
+    db: &Connection,
+    project: &ProjectId,
+) -> Result<BTreeSet<String>, ErrorInput> {
+    let mut statement = db
+        .prepare(
+            "SELECT DISTINCT s.change_id
+             FROM orchestration_operations o
+             JOIN orchestration_subscriptions s ON s.id=o.subscription_id
+             WHERE s.project_id=?1 AND s.active=1
+               AND json_extract(o.record_json,'$.state') IN ('recorded','accepted','unknown')
+               AND json_extract(o.record_json,'$.basis.manualAdvance')=1",
+        )
+        .map_err(ErrorInput::source)?;
+    statement
+        .query_map([project.as_str()], |row| row.get::<_, String>(0))
+        .map_err(ErrorInput::source)?
+        .collect::<Result<BTreeSet<_>, _>>()
+        .map_err(ErrorInput::source)
+}
+
 fn occupancy(
     db: &Connection,
     project: &ProjectId,
@@ -610,6 +670,7 @@ pub(crate) fn read(
 ) -> Result<Vec<ProjectQueueObject>, ErrorInput> {
     let entries = queue_entries(db, project)?;
     let groups = occupancy(db, project)?;
+    let advancing = pending_advance_changes(db, project)?;
     let mut members_by_initiative: BTreeMap<String, Vec<ProjectQueueMember>> = BTreeMap::new();
     let mut initiatives = Vec::new();
     {
@@ -692,6 +753,7 @@ pub(crate) fn read(
                 change_id: ChangeId::from(id.clone()),
                 stage: parse_stage(&stage)?,
             }];
+            let pending_advance = advancing.contains(id.as_str());
             objects.push(ProjectQueueObject {
                 kind: QueueObjectKind::Change,
                 id,
@@ -699,6 +761,7 @@ pub(crate) fn read(
                 zone: zone(manually_removed, waiting_position, &members),
                 waiting_position,
                 manually_removed,
+                advancing: pending_advance,
                 members,
             });
         }
@@ -712,6 +775,9 @@ pub(crate) fn read(
             .copied()
             .unwrap_or((0, false));
         let waiting_position = (position > 0).then_some(position);
+        let advancing = members
+            .iter()
+            .any(|member| advancing.contains(member.change_id.as_str()));
         objects.push(ProjectQueueObject {
             kind: QueueObjectKind::Initiative,
             id: initiative,
@@ -719,6 +785,7 @@ pub(crate) fn read(
             zone: zone(manually_removed, waiting_position, &members),
             waiting_position,
             manually_removed,
+            advancing,
             members,
         });
     }

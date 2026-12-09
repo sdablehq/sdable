@@ -12,7 +12,9 @@ import { DraftOpenSpecCheck } from "../projects/DraftOpenSpecCheck";
 import { managedDraftOpenSpecCheck } from "../projects/startupChecks";
 import { AcceptanceChecks } from "../projects/AcceptanceChecks";
 import { AcceptanceObservations } from "../projects/AcceptanceObservations";
-import { type Projection, type QueueObject, type Task, adoptionBlockReason, control, isCurrentTask, readOrchestrationQueue, rebuildOrchestrationQueue, refresh, removeFromOrchestrationQueue, useOrchestration } from "./store";
+import { type Projection, type QueueObject, type Task, adoptionBlockReason, control, isCurrentTask, readOrchestrationQueue, rebuildOrchestrationQueue, refresh, useOrchestration } from "./store";
+import { OrchestrationQueueBoard } from "./OrchestrationQueueBoard";
+import { listen } from "../../lib/events";
 
 export type AdoptionListItem = { id: string; title: string; stage: "Running" | "Ready"; revision: number };
 type Adoptable = { loading: boolean; error: unknown; items: AdoptionListItem[] };
@@ -28,8 +30,8 @@ export function OrchestrationDialog({ projectId, onOpenChange, onClose }: {
   const { value, error, readError, busy } = useOrchestration(projectId);
   const configuration = value?.snapshot.configuration;
   const currentTasks = value?.snapshot.tasks.filter(isCurrentTask) ?? [];
-  const workCount = currentTasks.filter(task => task.group === "work").length;
-  const blockedCount = currentTasks.length - workCount;
+  const workCount = currentTasks.filter(task => task.group === "work" && !task.temporary).length;
+  const blockedCount = currentTasks.filter(task => task.group === "blocked").length;
   const [limits, setLimits] = useState<{ workLimit?: string; blockedLimit?: string }>({});
   const workInput = limits.workLimit ?? String(configuration?.workLimit ?? "");
   const blockedInput = limits.blockedLimit ?? String(configuration?.blockedLimit ?? "");
@@ -56,9 +58,6 @@ export function OrchestrationDialog({ projectId, onOpenChange, onClose }: {
   const pending = busy.has("control");
   const managed = new Set(currentTasks.map(task => task.changeId));
   const adoptableItems = adoptable.items.filter(change => !managed.has(change.id));
-  const waitingQueue = queue.items
-    .filter(object => object.zone === "waiting")
-    .sort((left, right) => (left.waitingPosition ?? 0) - (right.waitingPosition ?? 0));
   const rebuildingQueue = busy.has("queue-rebuild");
   const { locale } = useLocale();
   const copy = orchestrationCopy[locale];
@@ -102,14 +101,16 @@ export function OrchestrationDialog({ projectId, onOpenChange, onClose }: {
     });
     return () => { active = false; };
   }, [projectId, queueRevision]);
-  async function removeQueueObject(object: QueueObject) {
-    await removeFromOrchestrationQueue(projectId, object.kind, object.id);
-    setQueueRevision(revision => revision + 1);
-  }
   async function rebuildQueue() {
     await rebuildOrchestrationQueue(projectId);
     setQueueRevision(revision => revision + 1);
   }
+  useEffect(() => {
+    const stop = listen<string>("sdable-orchestration-updated", event => {
+      if (event.payload === projectId) setQueueRevision(revision => revision + 1);
+    });
+    return () => { void stop.then(dispose => dispose(), () => {}); };
+  }, [projectId]);
   async function openChange(id: string) {
     setNavigationError(null);
     try { await onOpenChange(id); } catch (error) { setNavigationError(error); }
@@ -158,24 +159,11 @@ export function OrchestrationDialog({ projectId, onOpenChange, onClose }: {
         {validation && <p id={validationId} role="alert">{validation === "invalid" ? copy.invalid : copy.minimumCapacity(validation.work, validation.blocked)}</p>}
       </form>
       <section className="orchestration-queue" aria-label={copy.queueLabel}>
-        <header className="orchestration-tasks__heading"><h3>{copy.queue}</h3>
-          <ActionButton purpose="manage" type="button" busy={rebuildingQueue} disabled={queue.loading}
-            onClick={() => void rebuildQueue()}>{copy.rebuildQueue}</ActionButton>
-        </header>
-        {queue.loading && waitingQueue.length === 0 ? <p className="orchestration-tasks__empty" role="status">{copy.readingQueue}</p>
-          : queue.error ? <div className="orchestration-adoption__error" role="status"><ErrorProjection compact title={copy.queueFailed} error={queue.error} locale={locale} fallback={copy.queueFailed} summary={copy.queueFailed} /><ActionButton purpose="assist" type="button" disabled={queue.loading} onClick={() => setQueueRevision(revision => revision + 1)}>{copy.retryRead}</ActionButton></div>
-          : waitingQueue.length === 0 ? <p className="orchestration-tasks__empty">{copy.noQueue}</p>
-          : <ul className="orchestration-adoption__list">{waitingQueue.map(object => {
-            const key = `queue-remove:${object.id}`;
-            return <li key={`${object.kind}:${object.id}`} className="orchestration-adoption__item">
-              <div className="orchestration-adoption__identity">
-                <strong title={object.title ?? object.id}>{object.title ?? object.id}</strong>
-                <span className="orchestration-adoption__status">{copy.queuePosition(object.waitingPosition ?? 0)} · {object.kind === "initiative" ? copy.kindInitiative : copy.kindChange}</span>
-              </div>
-              <ActionButton purpose="manage" type="button" busy={busy.has(key)} disabled={busy.has(key)}
-                onClick={() => void removeQueueObject(object)}>{copy.removeFromQueue}</ActionButton>
-            </li>;
-          })}</ul>}
+        <header className="orchestration-tasks__heading"><h3>{copy.queue}</h3></header>
+        <OrchestrationQueueBoard projectId={projectId} queue={queue.items} loading={queue.loading}
+          error={queue.error} onRetry={() => setQueueRevision(revision => revision + 1)}
+          onReceipt={receipt => setQueue(current => ({ ...current, loading: false, error: null, items: receipt.queue }))}
+          rebuilding={rebuildingQueue} onRebuild={() => void rebuildQueue()} locale={locale} />
       </section>
       <section className="orchestration-tasks" aria-label={copy.tasksLabel}>
         <header className="orchestration-tasks__heading"><h3>{copy.tasks}</h3>

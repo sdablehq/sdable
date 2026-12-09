@@ -445,12 +445,12 @@ fn generic_causal_wrapper_keeps_classified_identity_and_context() {
 fn orchestration_queue_command_scopes_are_declared_and_capture_plain_failures() {
     for (scope, code) in [
         ("get_orchestration_queue", 40606),
-        ("remove_orchestration_queue_object", 40607),
         ("rebuild_orchestration_queue", 40608),
+        ("move_orchestration_queue_object", 40609),
+        ("advance_orchestration_object", 40610),
     ] {
-        let captured = ErrorScope::named(scope).capture(crate::error::ErrorInput::message(
-            "queue operation failed",
-        ));
+        let captured = ErrorScope::named(scope)
+            .capture(crate::error::ErrorInput::message("queue operation failed"));
         assert_eq!(captured.code.get(), code, "{scope}");
     }
 }

@@ -7,6 +7,8 @@ use crate::{
 use projection::{Scope, encode, load, prepared_selection, save_changes, snapshot};
 use rusqlite::Connection;
 mod adoption;
+mod advance;
+pub use advance::{AdvanceObservation, AdvanceReceipt};
 mod candidates;
 pub use candidates::{AdoptionCandidate, PreparedDraftCandidate};
 mod human_start;
