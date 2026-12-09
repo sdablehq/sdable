@@ -12,7 +12,7 @@ pub use queue::{
 mod repository;
 pub(crate) use repository::withdraw_initiative_authorization;
 pub use repository::{
-    AdoptionCandidate, AdvanceObservation, AdvanceReceipt, OrchestrationRepository,
+    AdvanceObservation, AdvanceReceipt, OrchestrationRepository,
     PreparedDraftCandidate,
 };
 #[cfg(test)]

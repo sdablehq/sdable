@@ -22,7 +22,7 @@ export interface QueueObject {
   waitingPosition: number | null;
   manuallyRemoved: boolean;
   advancing: boolean;
-  members: { changeId: string; stage: string; group: "work" | "blocked" | "settled" | null }[];
+  members: { changeId: string; title?: string | null; stage: string; group: "work" | "blocked" | "settled" | null }[];
 }
 export interface QueueReceipt {
   queue: QueueObject[];
@@ -236,13 +236,17 @@ async function mutate(projectId: string, key: string, operation: () => Promise<u
   return failure == null && current.state.summaryError == null && current.state.detailError == null;
 }
 
-export function adoptionBlockReason(candidate: AdoptionCandidate, value: Summary | null) {
+function holdsTemporarySlot(task: Summary["snapshot"]["tasks"][number] | Task) {
+  return task.temporary && !("humanStart" in task && task.humanStart);
+}
+export function adoptionBlockReason(candidate: Pick<AdoptionCandidate, "changeId"> & { stage?: string | null }, value: Summary | null) {
+  if (candidate.stage != null && candidate.stage !== "Running" && candidate.stage !== "Ready") return "notEligible" as const;
   if (!value) return "notRead" as const;
   const { configuration, tasks, backpressure } = value.snapshot;
   const current = tasks.filter(isCurrentTask);
   if (current.some(task => task.changeId === candidate.changeId)) return "alreadyManaged" as const;
   if (backpressure) return "backpressure" as const;
-  if (current.filter(task => task.group === "work").length >= configuration.workLimit) return "workFull" as const;
+  if (current.filter(task => task.group === "work" && !holdsTemporarySlot(task)).length >= configuration.workLimit) return "workFull" as const;
   return null;
 }
 export function control(projectId: string, operation: "play" | "pause" | "configure" | "handover" | "adopt", extra: { workLimit?: number; blockedLimit?: number; changeId?: string } = {}) {

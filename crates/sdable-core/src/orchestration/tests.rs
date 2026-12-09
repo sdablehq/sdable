@@ -809,6 +809,49 @@ fn card_markers_read_only_their_requested_ids_and_owner_tables() {
 }
 
 #[test]
+fn merged_markers_survive_reopen_and_keep_the_original_accept_source() {
+    let (directory, mut repo, project) = repository();
+    let delegated = draft(&mut repo, &project, "delegated-done");
+    let human = draft(&mut repo, &project, "human-done");
+    for (change, command, kind) in [
+        (&delegated, "delegated-done", "delegated"),
+        (&human, "human-done", "human"),
+    ] {
+        repo.db
+            .execute(
+                "UPDATE changes SET stage='Done' WHERE id=?1",
+                [change.id.as_str()],
+            )
+            .unwrap();
+        repo.db
+            .execute(
+                "INSERT INTO change_accept_progress
+              (change_id,revision,command_id,failed,done,presented_basis_json,steps_json)
+              VALUES(?1,?2,?3,0,1,?4,'[]')",
+                rusqlite::params![
+                    change.id.as_str(),
+                    i64::try_from(change.revision).unwrap(),
+                    command,
+                    serde_json::json!({"executionSource":{"kind":kind}}).to_string()
+                ],
+            )
+            .unwrap();
+    }
+    drop(repo);
+    let repo = AuthorityRepository::open_project(&directory.path().join("project.sqlite"), &project)
+        .unwrap();
+    assert_eq!(
+        repo.orchestration_read()
+            .merged_markers(&[delegated.id.clone(), human.id])
+            .unwrap(),
+        vec![MergedMarker {
+            change_id: delegated.id,
+            command_id: "delegated-done".into()
+        }]
+    );
+}
+
+#[test]
 fn candidate_reads_filter_by_scope_and_use_one_select_each() {
     use rusqlite::trace::{TraceEvent, TraceEventCodes};
     use std::cell::RefCell;
@@ -855,13 +898,11 @@ fn candidate_reads_filter_by_scope_and_use_one_select_each() {
         .unwrap();
     assert_eq!(admitted.change(), &consumed.id);
 
-    let ready = draft(&mut repo, &project, "ready");
     let active = draft(&mut repo, &project, "active");
     let handed_over = draft(&mut repo, &project, "handed-over");
     let done = draft(&mut repo, &project, "done");
     let cancelled = draft(&mut repo, &project, "cancelled");
     for (change, stage) in [
-        (&ready, "Ready"),
         (&active, "Running"),
         (&handed_over, "Running"),
         (&done, "Done"),
@@ -901,15 +942,6 @@ fn candidate_reads_filter_by_scope_and_use_one_select_each() {
             .id,
         prepared.id,
     );
-    assert_eq!(
-        reader
-            .adoption_candidates(&project)
-            .unwrap()
-            .into_iter()
-            .map(|candidate| candidate.id)
-            .collect::<Vec<_>>(),
-        vec![handed_over.id, ready.id],
-    );
     let summary = reader.orchestration_summary(&project).unwrap();
     repo.db
         .trace_v2(TraceEventCodes::SQLITE_TRACE_PROFILE, None);
@@ -930,10 +962,10 @@ fn candidate_reads_filter_by_scope_and_use_one_select_each() {
         .iter()
         .filter(|sql| sql.starts_with("SELECT") || sql.starts_with("WITH "))
         .collect::<Vec<_>>();
-    assert_eq!(reads.len(), 4);
+    assert_eq!(reads.len(), 3);
     assert!(reads.iter().all(|sql| !sql.contains("session")));
     assert!(
-        reads[2..]
+        reads[1..]
             .iter()
             .all(|sql| !sql.contains("FROM changes") && !sql.contains("work_round"))
     );

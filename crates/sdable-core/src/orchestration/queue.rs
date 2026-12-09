@@ -65,6 +65,7 @@ pub struct QueueAnchor {
 #[serde(rename_all = "camelCase")]
 pub struct ProjectQueueMember {
     pub change_id: ChangeId,
+    pub title: Option<String>,
     pub stage: Stage,
     pub group: Option<super::Group>,
 }
@@ -692,7 +693,7 @@ pub(crate) fn read(
     {
         let mut statement = db
             .prepare(
-                "SELECT m.initiative_id,m.change_id,c.stage
+                "SELECT m.initiative_id,m.change_id,c.stage,c.title
                  FROM initiative_membership m
                  JOIN changes c ON c.id=m.change_id
                  JOIN initiatives i ON i.initiative_id=m.initiative_id AND i.abandoned=0
@@ -705,17 +706,19 @@ pub(crate) fn read(
                     row.get::<_, String>(0)?,
                     row.get::<_, String>(1)?,
                     row.get::<_, String>(2)?,
+                    row.get::<_, String>(3)?,
                 ))
             })
             .map_err(ErrorInput::source)?
         {
-            let (initiative, change, stage) = row.map_err(ErrorInput::source)?;
+            let (initiative, change, stage, title) = row.map_err(ErrorInput::source)?;
             members_by_initiative
                 .entry(initiative)
                 .or_default()
                 .push(ProjectQueueMember {
                     group: groups.get(&change).copied(),
                     change_id: ChangeId::from(change),
+                    title: Some(title),
                     stage: parse_stage(&stage)?,
                 });
         }
@@ -751,6 +754,7 @@ pub(crate) fn read(
             let members = vec![ProjectQueueMember {
                 group: groups.get(&id).copied(),
                 change_id: ChangeId::from(id.clone()),
+                title: Some(title.clone()),
                 stage: parse_stage(&stage)?,
             }];
             let pending_advance = advancing.contains(id.as_str());

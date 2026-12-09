@@ -45,6 +45,7 @@ async function mountBoard(width: number, uiSize: number, humanStartCount = 0) {
   hooks.cache = new ChangeQueryRequests(async () => ({ items: [], matchedCount: 0, totalCount: 0, nextCursor: null, version: "layout" }), project => hooks.owners.get(project)!);
   mockIPC((command) => {
     if (command === "get_orchestration") return { snapshot: { configuration: { projectId: "P", revision: 0, workLimit: 2, blockedLimit: 2, authorization: null }, tasks: humanStartCount ? [{ id: "task", changeId: "change", group: "blocked", waitingReason: "humanDecision", handedOver: false, humanStart: { id: "human-play", kind: "humanStart", state: "accepted", source: { kind: "human", commandId: "human-play", startedAtMs: 1, reason: "blockedChangePlay" }, result: null } }] : [], requests: [], markers: [], backpressure: false, humanStartCount }, paused: true, failure: null, merged: [] };
+    if (command === "read_empty_initiatives") return [];
     if (command === "get_projection_invalidation_revision") return 0;
     return 0;
   }, { shouldMockEvents: true });
@@ -74,10 +75,10 @@ function readGeometry() {
   const blockRect = block.getBoundingClientRect();
   const blockStyle = getComputedStyle(block);
   const header = block.querySelector<HTMLElement>(".orchestration-control__header")!;
-  const title = header.querySelector("strong")!;
+  const title = header.querySelector<HTMLElement>(".orchestration-control__title")!;
   const titleRange = document.createRange();
   titleRange.selectNodeContents(title);
-  const buttons = [...header.querySelectorAll<HTMLButtonElement>("button")].map(button => {
+  const buttons = [...header.querySelectorAll<HTMLButtonElement>(".orchestration-control__actions button")].map(button => {
     const rect = button.getBoundingClientRect();
     return { label: button.getAttribute("aria-label"), left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom };
   });
@@ -111,13 +112,12 @@ function expectAligned(geometry: Awaited<Awaited<ReturnType<typeof mountBoard>>>
 
 function expectButtonsInside(geometry: Awaited<Awaited<ReturnType<typeof mountBoard>>>) {
   const { blockRect, buttons } = geometry;
-  expect(buttons).toHaveLength(2);
+  expect(buttons).toHaveLength(1);
   for (const button of buttons) {
     expect(button.left).toBeGreaterThanOrEqual(blockRect.left);
     expect(button.right).toBeLessThanOrEqual(blockRect.right);
     expect(button.right - button.left).toBeGreaterThanOrEqual(24);
   }
-  expect(buttons[0]!.right).toBeLessThanOrEqual(buttons[1]!.left);
 }
 
 test("默认侧栏中托管块边界取导航图标左边缘的中点，图标与文字对齐导航且按钮完整可见", async () => {
@@ -143,6 +143,5 @@ test.each([16, 20, 24])("字号 %i 时托管块对齐导航且按钮完整可见
 test("人工启动计数区分自动工作和人工启动", async () => {
   const geometry = await mountBoard(1280, 14, 1);
   expect(geometry.countsItems.map(item => item.textContent?.trim())).toEqual(["0/2 +1人工启动", "1/2"]);
-  await expect.element(page.getByRole("group", { name: /自动工作 0\/2.*1 人工启动/ })).toBeVisible();
-  await expect.element(page.getByRole("group", { name: "阻塞 1/2", exact: true })).toBeVisible();
+  await expect.element(page.getByRole("button", { name: /自动工作 0\/2.*1 人工启动.*阻塞 1\/2/ })).toBeVisible();
 });

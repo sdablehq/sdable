@@ -304,7 +304,6 @@ pub fn run() {
             commands::orchestration::queue_commands::move_orchestration_queue_object,
             commands::orchestration::queue_commands::advance_orchestration_object,
             commands::orchestration::rebuild_orchestration_queue,
-            commands::orchestration::list_orchestration_adoption_candidates,
             commands::orchestration::get_managed_card_markers,
             commands::orchestration::set_change_prepared,
             commands::orchestration::set_initiative_prepared,

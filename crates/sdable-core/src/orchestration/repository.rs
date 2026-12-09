@@ -10,7 +10,7 @@ mod adoption;
 mod advance;
 pub use advance::{AdvanceObservation, AdvanceReceipt};
 mod candidates;
-pub use candidates::{AdoptionCandidate, PreparedDraftCandidate};
+pub use candidates::PreparedDraftCandidate;
 mod human_start;
 mod projection;
 mod queue;

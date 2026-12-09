@@ -20,13 +20,6 @@ impl OrchestrationReadRepository<'_> {
         candidates::next_prepared_candidate(self.db, project)
     }
 
-    pub fn adoption_candidates(
-        &self,
-        project: &ProjectId,
-    ) -> Result<Vec<AdoptionCandidate>, AuthorityError> {
-        candidates::adoption_candidates(self.db, project)
-    }
-
     pub fn observe_advance(
         &self,
         project: &ProjectId,

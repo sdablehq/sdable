@@ -214,6 +214,14 @@ fn an_initiative_keeps_its_position_until_no_pending_draft_remains() {
     let initiative = find(&read, QueueObjectKind::Initiative, "initiative:queue").unwrap();
     assert_eq!(initiative.waiting_position, Some(1));
     assert_eq!(initiative.members.len(), 2);
+    assert_eq!(
+        initiative
+            .members
+            .iter()
+            .map(|member| member.title.as_deref())
+            .collect::<Vec<_>>(),
+        [Some("initiative-first"), Some("initiative-second")]
+    );
     assert!(
         read.iter()
             .all(|object| object.kind != QueueObjectKind::Change

@@ -2,7 +2,7 @@ import { HistoricalAcceptDialog } from "../projects/HistoricalAcceptDialog";
 import { TooltipIcon } from "../../components/ui/TooltipIcon";
 import { ActionButton } from "../../components/ui/ActionButton";
 import { IconButton } from "../../components/ui/IconButton";
-import { EditIcon, FlowchartIcon, PauseIcon, PlayIcon } from "../../components/ui/icons";
+import { FlowchartIcon, PauseIcon, PlayIcon } from "../../components/ui/icons";
 import { OrchestrationDialog } from "./OrchestrationDialog";
 import { useId, useState, type DragEvent } from "react";
 import { ErrorProjection } from "../../components/ui/ErrorProjection";
@@ -105,6 +105,7 @@ function ProjectOrchestrationControls({ projectId, onOpenChange, adoptionDrag, o
       aria-label={copy.title}
       data-running={active}
       data-adoption={candidate && over ? (blockedReason ? "forbidden" : "allowed") : undefined}
+      onClick={event => { if (!(event.target as HTMLElement).closest("button")) setEditing(true); }}
       onDragEnter={candidate ? event => { event.preventDefault(); setOver(true); } : undefined}
       onDragOver={candidate ? event => { event.preventDefault(); event.dataTransfer.dropEffect = blockedReason ? "none" : "move"; setOver(true); } : undefined}
       onDragLeave={candidate ? event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOver(false); } : undefined}
@@ -113,21 +114,21 @@ function ProjectOrchestrationControls({ projectId, onOpenChange, adoptionDrag, o
       {active && <div className="orchestration-control__waves" aria-hidden="true" />}
       <div className="orchestration-control__header">
         <FlowchartIcon aria-hidden="true" size={16} />
-        <strong>{copy.title}</strong>
+        <button type="button" className="orchestration-control__title" aria-label={copy.openBoard} onClick={() => setEditing(true)}>{copy.title}</button>
         <div className="orchestration-control__actions">
           <IconButton purpose="assist" label={paused ? copy.resume : copy.pause} disabled={!configuration || pending} onClick={() => void control(projectId, paused ? "play" : "pause")}>
             {paused ? <PlayIcon aria-hidden="true" /> : <PauseIcon aria-hidden="true" />}
           </IconButton>
-          <IconButton purpose="assist" label={copy.edit} onClick={() => setEditing(true)}><EditIcon aria-hidden="true" /></IconButton>
         </div>
       </div>
-      <div className="orchestration-control__counts" data-compact={compactCounts || undefined} title={copy.counts} aria-live="polite">
-        <span role="group" aria-label={workLabel} title={workLabel}>
+      <button type="button" className="orchestration-control__counts" data-compact={compactCounts || undefined} title={copy.counts} aria-live="polite"
+        aria-label={`${workLabel}；${blockedLabel}。${copy.openBoard}`} onClick={() => setEditing(true)}>
+        <span title={workLabel}>
           {compactCounts ? `${workCount} +${humanStarts}${locale === "zh-CN" ? "" : " "}${copy.manual}` : `${copy.work} ${workCount}`}
-        </span><span className="orchestration-control__separator" aria-hidden="true" /><span role="group" aria-label={blockedLabel} title={blockedLabel}>
+        </span><span className="orchestration-control__separator" aria-hidden="true" /><span title={blockedLabel}>
           {compactCounts ? blockedCount : blockedLabel}
         </span>
-      </div>
+      </button>
       {candidate && over && blockedReason && <p className="orchestration-control__adoption" role="status" aria-busy={adopting}>{`⊘ ${copy.cannotDrop} · ${copy[blockedReason]}`}</p>}
     </section>
     {(error != null || value?.failure != null) && <div className="orchestration-control__error"><ErrorProjection compact error={error ?? value?.failure} locale={locale} fallback={copy.failed} /><ActionButton purpose="assist" type="button" onClick={() => setEditing(true)}>{copy.recover}</ActionButton></div>}

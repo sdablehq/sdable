@@ -1,6 +1,6 @@
 use super::*;
 use crate::{
-    authority::{CURRENT_DEFINITION_SQL, SAVED_CHANGE_CONTENT_SQL, Stage},
+    authority::{CURRENT_DEFINITION_SQL, SAVED_CHANGE_CONTENT_SQL},
     authority_storage::read::PROJECT_OWNER,
     initiative_plan::{InitiativeStartBasis, ReadyInitiative, readiness},
 };
@@ -38,15 +38,6 @@ impl PreparedDraftCandidate {
             None => start,
         })
     }
-}
-
-#[derive(Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AdoptionCandidate {
-    pub id: ChangeId,
-    pub title: String,
-    pub stage: Stage,
-    pub revision: u64,
 }
 
 pub(super) enum CandidateScope<'a> {
@@ -174,43 +165,4 @@ pub(super) fn prepared_candidate(
         return Ok(Some(candidate));
     }
     Ok(None)
-}
-
-pub(super) fn adoption_candidates(
-    db: &Connection,
-    project: &ProjectId,
-) -> Result<Vec<AdoptionCandidate>, AuthorityError> {
-    let mut statement = db
-        .prepare(&format!(
-            "SELECT c.id,c.title,c.stage,c.revision FROM changes c
-             WHERE {PROJECT_OWNER}=?1 AND c.stage IN ('Running','Ready')
-               AND NOT EXISTS(SELECT 1 FROM initiative_membership m WHERE m.change_id=c.id)
-               AND NOT EXISTS(
-                   SELECT 1 FROM orchestration_subscriptions s WHERE s.project_id=?1
-                   AND s.change_id=c.id AND s.active=1 AND json_extract(s.record_json,'$.handedOver')=0
-               )
-             ORDER BY c.stage DESC,c.stage_entered_at_ms DESC,c.id ASC"
-        ))
-        .map_err(error)?;
-    let rows = statement
-        .query_map([project.as_str()], |row| {
-            Ok((
-                ChangeId::from(row.get::<_, String>(0)?),
-                row.get(1)?,
-                row.get::<_, String>(2)?,
-                row.get::<_, i64>(3)? as u64,
-            ))
-        })
-        .map_err(error)?;
-    rows.map(|row| {
-        let (id, title, stage, revision) = row.map_err(error)?;
-        let stage = serde_json::from_value(serde_json::Value::String(stage)).map_err(error)?;
-        Ok(AdoptionCandidate {
-            id,
-            title,
-            stage,
-            revision,
-        })
-    })
-    .collect()
 }

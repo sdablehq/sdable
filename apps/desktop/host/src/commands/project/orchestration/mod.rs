@@ -259,26 +259,6 @@ pub async fn rebuild_orchestration_queue(
     })
 }
 
-#[tauri::command(async, root = "crate")]
-pub async fn list_orchestration_adoption_candidates(
-    app: tauri::AppHandle,
-    project_id: String,
-) -> Result<Vec<AdoptionCandidate>, crate::response::CommandError> {
-    crate::command_error_scope!("list_orchestration_adoption_candidates", async {
-        crate::control_plane::blocking::run("Orchestration adoption candidates", move || {
-            let state = app.state::<RegistryState>();
-            let project = ProjectId::from(project_id);
-            ensure_registered_project(&state, &project)?;
-            state.change.authority.read_owned(&project, |repo| {
-                repo.orchestration_read()
-                    .adoption_candidates(&project)
-                    .map_err(ErrorInput::from)
-            })
-        })
-        .await
-    })
-}
-
 #[derive(serde::Serialize)]
 pub struct CardMarkers {
     prepared: Vec<PreparedCardMarker>,
