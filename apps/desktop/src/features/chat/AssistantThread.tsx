@@ -49,6 +49,7 @@ import { useSessionViewActive } from "./ChatWorkspace";
 import { DefinitionPlanAnchor, DefinitionRevisionAnchor, InitiativePlanAnchor, ProjectPlanAnchor } from "./DefinitionPlanAnchor";
 import { useDefinitionPlans } from "./DefinitionPlanContext";
 import { MarkdownView } from "../../components/ui/MarkdownView";
+import { MarkdownReferenceSourceProvider } from "../../components/ui/markdownReferenceSource";
 import { advanceSessionPresentation, type SessionPresentationIndex } from "./presentation/sessionIndex";
 import { TurnTimeBlock, useRunIndicator } from "./AssistantTurnTime";
 import { processRegion } from "./presentation/processRegion";
@@ -581,6 +582,7 @@ export function AssistantThread({ events: storedEvents, executionFeedback, agent
   }, [runtime]);
 
   return (
+    <MarkdownReferenceSourceProvider value={sessionId ? { kind: "session", sessionId } : null}>
     <OriginalTextSources sessionId={sessionId}>
     <AssistantRuntimeProvider runtime={runtime}>
       <ThreadPrimitive.Root className="assistant-thread" data-empty={presentedEvents.length === 0 ? "true" : "false"} data-read-only={readOnly}>
@@ -826,5 +828,6 @@ export function AssistantThread({ events: storedEvents, executionFeedback, agent
       </ThreadPrimitive.Root>
     </AssistantRuntimeProvider>
     </OriginalTextSources>
+    </MarkdownReferenceSourceProvider>
   );
 }

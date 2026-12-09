@@ -64,6 +64,8 @@ pub(super) mod app_exit;
 pub(super) mod app_update;
 #[path = "commands/application/lifecycle/external_url/mod.rs"]
 pub(super) mod external_url;
+#[path = "commands/application/lifecycle/local_document/mod.rs"]
+pub(super) mod local_document;
 #[path = "commands/application/lifecycle/node_runtime/mod.rs"]
 pub(super) mod node_runtime;
 #[path = "commands/application/lifecycle/setup_guide.rs"]

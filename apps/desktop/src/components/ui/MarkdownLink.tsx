@@ -1,14 +1,25 @@
-import { useRef, type ComponentPropsWithoutRef, type MouseEvent } from "react";
+import { useId, useRef, useState, type ComponentPropsWithoutRef, type MouseEvent } from "react";
 import { externalWebUrl, openExternalUrl } from "../../lib/externalUrl";
+import { canOpenLocalDocument, openLocalDocument, type LocalDocumentSource } from "../../lib/localDocument";
+import { useMarkdownReferenceSource } from "./markdownReferenceSource";
+import { useLocale } from "../../i18n";
+import { copyText } from "../../lib/clipboard";
+import type { Translation } from "../../i18n/locales";
+import { CopyIcon, SpecIcon } from "./icons";
 import "./MarkdownLink.scss";
 
 type Props = ComponentPropsWithoutRef<"a">;
 
-type FileReference = { label: string };
+type FileReference = { label: string; path: string; position: string; absolute: boolean };
 
 const scheme = /^[a-zA-Z][a-zA-Z0-9+.-]*:/;
 const fileName = /\.[A-Za-z][A-Za-z0-9]*$/;
 const position = /^(.*?)(?::(\d+)(?::(\d+))?)?$/;
+
+function decodePath(value: string): string {
+  try { return decodeURIComponent(value); }
+  catch { return value; }
+}
 
 function localFileReference(href?: string): FileReference | null {
   if (!href) return null;
@@ -17,38 +28,98 @@ function localFileReference(href?: string): FileReference | null {
   if (scheme.test(href)) return null;
   const match = position.exec(href);
   if (!match) return null;
-  const path = match[1] ?? "";
+  const path = decodePath(match[1] ?? "");
   const segments = path.split("/").filter(Boolean);
   const name = segments.at(-1) ?? "";
-  const explicit = path.startsWith("/") || path.startsWith("./") || path.startsWith("../");
+  const absolute = path.startsWith("/");
+  const explicit = absolute || path.startsWith("./") || path.startsWith("../");
   if (!name || (!explicit && !fileName.test(name))) return null;
   const line = match[2];
   const column = match[3];
   const suffix = line ? `:${line}${column ? `:${column}` : ""}` : "";
-  return { label: `${name}${suffix}` };
+  return { label: `${name}${suffix}`, path, position: suffix, absolute };
 }
 
-function textExpressesLocation(text: string, href: string, label: string) {
+function textExpressesLocation(text: string, target: string, label: string) {
   if (/\s/.test(text)) return false;
-  if (text === href || text === href.replace(/^\.\//, "")) return true;
+  if (text === target || text === target.replace(/^\.\//, "")) return true;
   if (text === label) return true;
   return text.endsWith(`/${label}`);
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function failureReason(error: unknown, t: Translation): string | null {
+  if (!isRecord(error) || !isRecord(error.data) || !isRecord(error.data.context)) return null;
+  const reason = error.data.context.reason;
+  switch (reason) {
+    case "missing": return t.markdownOpenFailureMissing;
+    case "unreadable": return t.markdownOpenFailureUnreadable;
+    case "directory": return t.markdownOpenFailureDirectory;
+    case "unsupported": return t.markdownOpenFailureUnsupported;
+    case "sourceUnavailable": return t.markdownOpenFailureSourceUnavailable;
+    case "launchFailed": return t.markdownOpenFailureLaunch;
+    default: return null;
+  }
+}
+
 export function MarkdownLink({ href, children, title }: Props) {
+  const { t } = useLocale();
   const url = externalWebUrl(href);
+  const referenceSource = useMarkdownReferenceSource();
   const busy = useRef(false);
+  const [failure, setFailure] = useState<unknown>(null);
+  const [copied, setCopied] = useState(false);
+  const targetId = useId();
   if (!url) {
     const file = localFileReference(href);
     if (!file) return <span title={href}>{children}</span>;
+    const reference = file;
+    const target = `${file.path}${file.position}`;
     const text = typeof children === "string" ? children.trim() : null;
-    const merged = text !== null && textExpressesLocation(text, href ?? "", file.label);
+    const merged = text !== null && textExpressesLocation(text, target, file.label);
+    const openable = canOpenLocalDocument(file.path, referenceSource);
+    const source: LocalDocumentSource | undefined = file.absolute ? undefined : referenceSource ?? undefined;
+    async function activate() {
+      if (busy.current) return;
+      busy.current = true;
+      setFailure(null);
+      try { await openLocalDocument(reference.path, source); }
+      catch (error) { setFailure(error); }
+      finally { busy.current = false; }
+    }
+    async function copyPath() {
+      try {
+        await copyText(reference.path);
+        setCopied(true);
+        window.setTimeout(() => setCopied(false), 1500);
+      } catch { }
+    }
+    const copyLabel = copied ? t.markdownCopied : t.markdownCopyPath;
+    const summary = failureReason(failure, t) ?? t.markdownOpenFailureFallback;
     return <span className="markdown-reference">
       {!merged && <>{children} </>}
-      <span className="markdown-reference__file" title={title ? `${title} · ${href}` : href}>
-        <span className="markdown-reference__file-label">{file.label}</span>
-        <span className="sr-only">{` ${href}`}</span>
+      <span className="markdown-reference__file" title={title ? `${title} · ${target}` : target}>
+        {openable
+          ? <button type="button" className="markdown-reference__file-open" onClick={() => void activate()} aria-label={t.markdownOpenFile(file.label)} aria-describedby={targetId} title={target}>
+              <SpecIcon size={13} aria-hidden="true" />
+              <span className="markdown-reference__file-label">{file.label}</span>
+            </button>
+          : <>
+              <SpecIcon size={13} aria-hidden="true" />
+              <span className="markdown-reference__file-label">{file.label}</span>
+            </>}
+        <span id={targetId} className="sr-only">{target}</span>
+        <button type="button" className="markdown-reference__file-copy" onClick={() => void copyPath()} aria-label={copyLabel} title={copyLabel}>
+          <CopyIcon size={13} aria-hidden="true" />
+        </button>
       </span>
+      {failure !== null && <span className="markdown-reference__failure" role="alert">
+        <span>{t.markdownOpenFailed(summary)}</span>
+        {openable && <button type="button" className="markdown-reference__retry" onClick={() => void activate()}>{t.markdownRetryOpen}</button>}
+      </span>}
     </span>;
   }
   async function activate(event: MouseEvent<HTMLAnchorElement>) {

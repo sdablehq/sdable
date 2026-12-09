@@ -429,6 +429,16 @@
       "en-US": "Opening the external URL failed."
     }
   },
+  "open_local_document": {
+    "code": 90523,
+    "domain": "system",
+    "scenario": "open_local_document",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "打开本地文件失败。",
+      "en-US": "Opening the local file failed."
+    }
+  },
   "reveal_node_runtime_directory": {
     "code": 90510,
     "domain": "system",
