@@ -169,6 +169,7 @@ fn rework_first_input_keeps_full_feedback_gaps_and_original_entrances() {
         &facts,
         crate::session::AgentIntent::Execute,
         &prompts,
+        &[],
         "",
         "继续返工",
     )

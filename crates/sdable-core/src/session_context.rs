@@ -11,7 +11,11 @@ use crate::{
     },
 };
 use serde::{Deserialize, Serialize};
-use std::{collections::BTreeMap, fs, path::Path};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fs,
+    path::Path,
+};
 
 pub const SESSION_CONTEXT_SCHEMA_VERSION: u32 = 1;
 pub const PEER_SESSION_CONTEXT_LIMIT: usize = 8;
@@ -398,6 +402,13 @@ pub struct SessionContextEnvelope {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct FeaturePromptManifest {
+    requires: Vec<String>,
+    prompt: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct InternalPromptManifest {
     schema_version: u32,
@@ -406,6 +417,13 @@ struct InternalPromptManifest {
     stage_prompts: BTreeMap<String, String>,
     output_locale_prompts: BTreeMap<String, String>,
     peer_session_coordination_prompt: String,
+    feature_prompts: Vec<FeaturePromptManifest>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct FeaturePrompt {
+    requires: Vec<String>,
+    text: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -415,6 +433,7 @@ pub struct InternalPromptConfiguration {
     stage_prompts: BTreeMap<String, String>,
     output_locale_prompts: BTreeMap<String, String>,
     peer_session_coordination_prompt: String,
+    feature_prompts: Vec<FeaturePrompt>,
 }
 
 impl InternalPromptConfiguration {
@@ -440,6 +459,7 @@ impl InternalPromptConfiguration {
                 root,
                 &manifest.peer_session_coordination_prompt,
             )?,
+            feature_prompts: load_feature_prompts(root, manifest.feature_prompts)?,
         };
         configuration.validate()?;
         Ok(configuration)
@@ -475,7 +495,48 @@ impl InternalPromptConfiguration {
         if self.peer_session_coordination_prompt.trim().is_empty() {
             return Err("internal peer Session coordination prompt cannot be empty".into());
         }
+        let mut declared_sets = BTreeSet::new();
+        for prompt in &self.feature_prompts {
+            if prompt.requires.is_empty() {
+                return Err("internal feature prompt requires at least one SessionFeature".into());
+            }
+            let mut required = prompt.requires.clone();
+            required.sort();
+            required.dedup();
+            if required.len() != prompt.requires.len() {
+                return Err(format!(
+                    "internal feature prompt repeats a SessionFeature: {:?}",
+                    prompt.requires
+                ));
+            }
+            if !declared_sets.insert(required) {
+                return Err(format!(
+                    "internal feature prompts declare the same SessionFeature set twice: {:?}",
+                    prompt.requires
+                ));
+            }
+        }
         Ok(())
+    }
+
+    /// Returns the ordered guidance whose declared SessionFeature set is fully
+    /// available in this Turn. Each declaration contributes at most once.
+    pub fn feature_guidance<'a>(
+        &'a self,
+        available: &[&str],
+    ) -> impl Iterator<Item = &'a str> + 'a {
+        let matched = self
+            .feature_prompts
+            .iter()
+            .filter(|prompt| {
+                prompt
+                    .requires
+                    .iter()
+                    .all(|required| available.contains(&required.as_str()))
+            })
+            .map(|prompt| prompt.text.as_str())
+            .collect::<Vec<_>>();
+        matched.into_iter()
     }
 
     pub fn stage_prompt(&self, stage: Option<Stage>) -> &str {
@@ -510,6 +571,21 @@ fn load_prompt_map(
     paths
         .into_iter()
         .map(|(key, path)| Ok((key, read_prompt_file(root, &path)?)))
+        .collect()
+}
+
+fn load_feature_prompts(
+    root: &Path,
+    declarations: Vec<FeaturePromptManifest>,
+) -> Result<Vec<FeaturePrompt>, String> {
+    declarations
+        .into_iter()
+        .map(|declaration| {
+            Ok(FeaturePrompt {
+                text: read_prompt_file(root, &declaration.prompt)?,
+                requires: declaration.requires,
+            })
+        })
         .collect()
 }
 
@@ -562,6 +638,7 @@ pub fn assemble_agent_input(
     context: &SessionContextEnvelope,
     intent: crate::session::AgentIntent,
     internal: &InternalPromptConfiguration,
+    available_features: &[&str],
     user_template: &str,
     user_message: &str,
 ) -> Result<AgentInput, String> {
@@ -593,6 +670,11 @@ pub fn assemble_agent_input(
     } else if !stage.is_empty() {
         sections.push(format!("Current-stage internal instructions:\n{stage}"));
     }
+    sections.extend(
+        internal
+            .feature_guidance(available_features)
+            .map(str::to_owned),
+    );
     if policy.includes_execution() && context.rework_context.is_some() {
         sections.push("Continue the committed Human Rework from the supplied handoff. Reuse valid completed work, verify unknown results before retrying, and resolve the documented gaps against the current material. Use the exact references for supporting records.".into());
     }

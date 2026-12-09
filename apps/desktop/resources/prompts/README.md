@@ -15,6 +15,7 @@ required prompt is missing.
 - `session/material-reading.md` is injected only when the current Session has
   indexed Sdable materials.
 - `session/stages/` contains the built-in instruction for each durable stage.
+- `session/features/` contains guidance matched to the SessionFeature set published by the current Turn. `manifest.json` declares the required Feature identities and the prompt for each set; a Turn receives each matching prompt once.
 - `session/locales/` controls user-facing output language.
 - `session/peer-coordination.md` provides non-authoritative peer awareness.
 

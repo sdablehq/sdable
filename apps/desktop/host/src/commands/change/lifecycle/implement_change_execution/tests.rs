@@ -178,6 +178,7 @@ fn encoded_objective_context(fixture: &Fixture, session: &AgentSession) -> serde
         &context,
         sdable_core::session::AgentIntent::Execute,
         &prompts,
+        &[],
         "",
         "Continue the current task",
     )

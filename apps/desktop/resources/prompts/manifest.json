@@ -13,5 +13,10 @@
     "en-US": "session/locales/en-US.md",
     "zh-CN": "session/locales/zh-CN.md"
   },
-  "peerSessionCoordinationPrompt": "session/peer-coordination.md"
+  "peerSessionCoordinationPrompt": "session/peer-coordination.md",
+  "featurePrompts": [
+    { "requires": ["Plan"], "prompt": "session/features/plan.md" },
+    { "requires": ["Initiative"], "prompt": "session/features/initiative.md" },
+    { "requires": ["Plan", "Initiative"], "prompt": "session/features/plan-initiative.md" }
+  ]
 }

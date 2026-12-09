@@ -103,23 +103,15 @@ pub(crate) fn edit_plan_description(workflow: DocumentsWorkflow) -> &'static str
 pub(crate) fn create_plan_description(workflow: DocumentsWorkflow) -> &'static str {
     match workflow {
         DocumentsWorkflow::Official => {
-            "Register one complete Project plan for Human review. Use this when asked to generate a plan or proposal for review. \
-         Before drafting, look for outcomes the Human could choose to deliver separately. In a Project with fine-grained Specs, \
-         changes spanning several Specs are a cue to look for such outcomes. With broader Specs, examine the behaviors in their Requirements and Scenarios. \
-         Prefer separate plans when each outcome can be accepted once its prerequisites are met and delivering one would still be useful if later work were deferred. \
-         State each plan's outcome, acceptance criteria and prerequisites. Keep implementation steps, failure handling and verification together when they serve one outcome, \
-         even across Specs or modules. Send the full Definition Review and call once per plan. This Project uses the official workflow, so documents contain proposal, design, tasks and Spec deltas only; documents.contexts is not accepted. \
+            "Register one complete Project plan for Human review. \
+         Send the full Definition Review and call once per plan. This Project uses the official workflow, so documents contain proposal, design, tasks and Spec deltas only; documents.contexts is not accepted. \
          When only an existing domain's behavior changes, submit just that capability's Spec delta and omit unchanged domains. \
          Missing declaration or peer references are reported with the concrete declaration path or the named declaration and peer. \
          The result includes planId and versionId. A Draft Change is created only when the Human separately confirms the version."
         }
         DocumentsWorkflow::Sdable => {
-            "Register one complete Project plan for Human review. Use this when asked to generate a plan or proposal for review. \
-         Before drafting, look for outcomes the Human could choose to deliver separately. In a Project with fine-grained Specs, \
-         changes spanning several Specs are a cue to look for such outcomes. With broader Specs, examine the behaviors in their Requirements and Scenarios. \
-         Prefer separate plans when each outcome can be accepted once its prerequisites are met and delivering one would still be useful if later work were deferred. \
-         State each plan's outcome, acceptance criteria and prerequisites. Keep implementation steps, failure handling and verification together when they serve one outcome, \
-         even across Specs or modules. Send the full Definition Review and call once per plan. This Project uses the Sdable workflow, so documents accept proposal, design, tasks, Spec deltas and optional Context declarations. \
+            "Register one complete Project plan for Human review. \
+         Send the full Definition Review and call once per plan. This Project uses the Sdable workflow, so documents accept proposal, design, tasks, Spec deltas and optional Context declarations. \
          To introduce a first-level Context, include its id and complete context.yaml text in documents.contexts; capabilities under it may travel in the same version. \
          When only an existing domain's behavior changes, submit just that capability's Spec delta and omit unchanged domains. \
          Missing declaration or peer references are reported with the concrete declaration path or the named declaration and peer. When this plan is a member of an initiative draft, also send initiativePlanId and dependsOn; the Host composes their exact predecessor baseline before validating and registering this member. Example documents fragment:\n\
@@ -128,11 +120,9 @@ pub(crate) fn create_plan_description(workflow: DocumentsWorkflow) -> &'static s
          The result includes planId and versionId. A Draft Change is created only when the Human separately confirms the version."
         }
         DocumentsWorkflow::External => {
-            "Register one complete Project plan for Human review. Use this when asked to generate a plan or proposal for review. \
-         Before drafting, look for outcomes the Human could choose to deliver separately. Prefer separate plans when each outcome can be accepted once its prerequisites are met and delivering one would still be useful if later work were deferred. \
+            "Register one complete Project plan for Human review. \
          Call sdable_get_openspec_definition_instructions first and follow this Project's external workflow. Send the full Definition Review and call once per plan. Use documents.files to provide at least one matching file for every required artifact, plus any optional artifacts you want to include. Supply Change-relative paths and complete source text. \
          Only artifacts that the workflow declares as Spec deltas can derive OpenSpec Requirements; ordinary files produce no Requirements, and an invalid declared delta returns its parse diagnostic. \
-         State each plan's outcome, acceptance criteria and prerequisites. Keep implementation steps, failure handling and verification together when they serve one outcome. \
          The result includes planId and versionId. A Draft Change is created only when the Human separately confirms the version."
         }
     }

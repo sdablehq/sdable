@@ -9,7 +9,7 @@ mod catalog;
 mod session_features;
 mod session_profile;
 pub use forms::FormSchema;
-pub(crate) use session_features::{SessionViewId, ToolFacts, resolve_tools, resolve_views};
+pub(crate) use session_features::{SessionViewId, ToolFacts, resolve_surface, resolve_views};
 #[cfg(test)]
 pub(crate) use session_profile::ApprovalPolicy;
 pub(crate) use session_profile::{

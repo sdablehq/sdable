@@ -81,6 +81,7 @@ fn encoded_context(
         facts,
         sdable_core::session::AgentIntent::Execute,
         prompts,
+        &[],
         "",
         "继续局部核实",
     )

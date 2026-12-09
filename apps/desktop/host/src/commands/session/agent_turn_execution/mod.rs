@@ -453,6 +453,7 @@ pub(super) async fn execute_agent_message(
                 active_turn_guard.turn_id(),
             );
             review_report = assembled.review_report_error;
+            let turn_features = assembled.features;
             let dynamic_tools = Arc::new(assembled.tools);
             let surface = Arc::new(agent_runtime::capabilities::TurnSurface::assemble(
                 &role,
@@ -488,6 +489,7 @@ pub(super) async fn execute_agent_message(
                     state.change.behavior.internal_prompts.as_ref().ok_or_else(
                         || "Internal prompts are unavailable because startup recovery is active",
                     )?,
+                    &turn_features,
                     &captured_prompt,
                     &content,
                 )
@@ -518,6 +520,7 @@ pub(super) async fn execute_agent_message(
                 let work_binding = binding.clone();
                 let work_display = display.clone();
                 let work_input = agent_input.clone();
+                let work_features = turn_features.clone();
                 let delegated = context.semantic_documents.iter().filter(|document| {
                     matches!(document.kind.as_str(), "subagentMessages" | "subagentMessage" | "subagentResult")
                 }).cloned().collect::<Vec<_>>();
@@ -539,6 +542,7 @@ pub(super) async fn execute_agent_message(
                             &facts,
                             intent,
                             state.change.behavior.internal_prompts.as_ref().ok_or("Internal prompts are unavailable")?,
+                            &work_features,
                             &captured_prompt,
                             &work_input.user_message,
                         ).map_err(ErrorInput::message)?;

@@ -2,6 +2,64 @@
 use super::*;
 
 #[test]
+fn agent_input_injects_each_matching_feature_prompt_once_and_rebuilds_identically() {
+    let facts = facts();
+    let prompts = InternalPromptConfiguration::load(
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../apps/desktop/resources/prompts/manifest.json"),
+    )
+    .unwrap();
+    let features = ["Plan", "Initiative"];
+    let input = assemble_agent_input(
+        &facts,
+        crate::session::AgentIntent::Discuss,
+        &prompts,
+        &features,
+        "",
+        "hello",
+    )
+    .unwrap();
+    for marker in [
+        "fewest plans",
+        "whole group together",
+        "Name the concrete scenarios",
+    ] {
+        assert_eq!(
+            input.instructions.matches(marker).count(),
+            1,
+            "expected exactly one {marker} section"
+        );
+    }
+    let rebuilt = assemble_agent_input(
+        &facts,
+        crate::session::AgentIntent::Discuss,
+        &prompts,
+        &features,
+        "",
+        "hello",
+    )
+    .unwrap();
+    assert_eq!(rebuilt.instructions, input.instructions);
+    let plan_only = assemble_agent_input(
+        &facts,
+        crate::session::AgentIntent::Discuss,
+        &prompts,
+        &["Plan"],
+        "",
+        "hello",
+    )
+    .unwrap();
+    assert_eq!(plan_only.instructions.matches("fewest plans").count(), 1);
+    assert_eq!(
+        plan_only
+            .instructions
+            .matches("whole group together")
+            .count(),
+        0
+    );
+}
+
+#[test]
 fn agent_context_does_not_authorize_definition_save() {
     let assembly = AgentContextAssembly::new(&facts()).unwrap();
     assert!(assembly.initial.get("definitionConfirmation").is_none());
@@ -77,6 +135,7 @@ fn agent_input_preserves_instruction_context_and_user_boundaries() {
         &facts,
         crate::session::AgentIntent::Discuss,
         &prompts,
+        &[],
         "",
         "hello",
     )
@@ -93,6 +152,7 @@ fn agent_input_preserves_instruction_context_and_user_boundaries() {
         &facts,
         crate::session::AgentIntent::Discuss,
         &prompts,
+        &[],
         "",
         "hello",
     )
@@ -117,6 +177,7 @@ fn agent_input_preserves_instruction_context_and_user_boundaries() {
         &facts,
         crate::session::AgentIntent::Discuss,
         &prompts,
+        &[],
         "",
         "hello",
     )
@@ -142,6 +203,7 @@ fn agent_input_preserves_instruction_context_and_user_boundaries() {
         &facts,
         crate::session::AgentIntent::Discuss,
         &prompts,
+        &[],
         "TEMPLATE_ONLY_<context>",
         user_message,
     )
@@ -271,6 +333,7 @@ fn duplicate_definition_is_indexed_once_and_body_is_read_exactly() {
                 .as_path(),
         )
         .unwrap(),
+        &[],
         "User template exactly",
         "User request exactly",
     )

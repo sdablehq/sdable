@@ -11,6 +11,7 @@ const READ_READY_RECEIPT_DESCRIPTION: &str = "Read a durable Ready receipt in th
 
 pub(super) struct TurnTools {
     pub tools: Vec<agents::DynamicTool>,
+    pub features: Vec<&'static str>,
     pub review_report_error: Option<super::evidence_review_submission::ReportError>,
     pub _preview_session: Option<preview_agent_session::PreviewTurnGuard>,
 }
@@ -153,7 +154,7 @@ pub(super) fn assemble(
         .ok()
         .and_then(|source| sdable_core::openspec::governance_selection(&source).ok())
         .is_some_and(|selection| selection.schema == sdable_core::openspec::SDABLE_SCHEMA_NAME);
-    let selected = &agent_runtime::capabilities::resolve_tools(
+    let resolved = agent_runtime::capabilities::resolve_surface(
         session,
         context.current_stage,
         agent_runtime::capabilities::ToolFacts {
@@ -162,6 +163,7 @@ pub(super) fn assemble(
             sdable_workflow,
         },
     )?;
+    let selected = &resolved.tools;
     let has = |tool: SdableTool| selected.iter().any(|name| name.as_str() == tool.as_str());
     if role.context == ContextSource::EvidenceReview {
         role.require(RoleGrant::SubmitEvidenceReview)?;
@@ -174,6 +176,7 @@ pub(super) fn assemble(
         validate_selected(selected, &tools)?;
         return Ok(TurnTools {
             tools,
+            features: resolved.features,
             review_report_error: Some(report_error),
             _preview_session: None,
         });
@@ -595,6 +598,7 @@ pub(super) fn assemble(
     validate_selected(selected, &dynamic_tools)?;
     Ok(TurnTools {
         tools: dynamic_tools,
+        features: resolved.features,
         review_report_error: None,
         _preview_session: preview_session,
     })
