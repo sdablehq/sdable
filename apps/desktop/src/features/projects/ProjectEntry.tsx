@@ -70,6 +70,7 @@ import { CreateChangeDrawer } from "./CreateChangeDrawer";
 import { ChangeLifecycleActions } from "./ChangeLifecycleActions";
 import { ProjectIntakeDialog } from "./ProjectIntakeDialog";
 import { ProjectEntrySettings } from "./ProjectEntrySettings";
+import { FirstUseGuide } from "./FirstUseGuide";
 import { getChangeNavigationSummary, inspectProjectIntake, presentAttemptPreview, readChangeProjection } from "../../lib/desktop";
 import type { Project, ProjectIntakePlan } from "../../types/project";
 import type { Change, ChangeSummary } from "../../types/change";
@@ -833,6 +834,7 @@ export function ProjectEntry({ selectedProject, onProjectSelected, openingIdenti
         t={t}
       /></EvidenceReviewScope></WorkspaceErrorBoundary>}
     </div>
+    {selectedProject?.available && <FirstUseGuide project={selectedProject} model={model} agentActions={agentActions} projectActions={projectActions} />}
     </AcceptInteractionProvider>
     </AgentIntentPreviewContext.Provider>
   );
