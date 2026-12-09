@@ -2989,6 +2989,36 @@
       "en-US": "Unable to read managed card markers."
     }
   },
+  "get_orchestration_queue": {
+    "code": 40606,
+    "domain": "change",
+    "scenario": "get_orchestration_queue",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "无法读取项目等待顺序。",
+      "en-US": "Unable to read the project waiting order."
+    }
+  },
+  "remove_orchestration_queue_object": {
+    "code": 40607,
+    "domain": "change",
+    "scenario": "remove_orchestration_queue_object",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "无法将对象移出等待顺序。",
+      "en-US": "Unable to remove the object from the waiting order."
+    }
+  },
+  "rebuild_orchestration_queue": {
+    "code": 40608,
+    "domain": "change",
+    "scenario": "rebuild_orchestration_queue",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "无法重新观察项目等待顺序。",
+      "en-US": "Unable to re-observe the project waiting order."
+    }
+  },
   "get_work_round_projection": {
     "code": 40701,
     "domain": "change",

@@ -143,7 +143,10 @@ impl AuthorityRepository {
         } else {
             crate::project_storage::require_writable_change(&tx, project, change.as_str())
                 .map_err(error)?;
-            write_marker(&tx, old, marked, operation_id)?
+            let next = write_marker(&tx, old, marked, operation_id)?;
+            crate::orchestration::queue::observe_change_readiness(&tx, project, change)
+                .map_err(error)?;
+            next
         };
         record_prepared_receipt(&tx, project, operation_id, &payload, &next)?;
         tx.commit().map_err(error)?;
@@ -187,6 +190,10 @@ impl AuthorityRepository {
         {
             let old = marker(&tx, &member.change_id)?;
             changed.push(write_marker(&tx, old, marked, operation)?);
+        }
+        if !changed.is_empty() {
+            crate::orchestration::queue::refresh_initiative(&tx, project, initiative)
+                .map_err(error)?;
         }
         record_prepared_receipt(&tx, project, operation, &payload, &changed)?;
         tx.commit().map_err(error)?;

@@ -12,7 +12,7 @@ import { DraftOpenSpecCheck } from "../projects/DraftOpenSpecCheck";
 import { managedDraftOpenSpecCheck } from "../projects/startupChecks";
 import { AcceptanceChecks } from "../projects/AcceptanceChecks";
 import { AcceptanceObservations } from "../projects/AcceptanceObservations";
-import { type Projection, type Task, adoptionBlockReason, control, isCurrentTask, refresh, useOrchestration } from "./store";
+import { type Projection, type QueueObject, type Task, adoptionBlockReason, control, isCurrentTask, readOrchestrationQueue, rebuildOrchestrationQueue, refresh, removeFromOrchestrationQueue, useOrchestration } from "./store";
 
 export type AdoptionListItem = { id: string; title: string; stage: "Running" | "Ready"; revision: number };
 type Adoptable = { loading: boolean; error: unknown; items: AdoptionListItem[] };
@@ -40,6 +40,8 @@ export function OrchestrationDialog({ projectId, onOpenChange, onClose }: {
   const [validation, setValidation] = useState<"invalid" | { work: number; blocked: number } | null>(null);
   const [navigationError, setNavigationError] = useState<unknown>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [queue, setQueue] = useState<{ loading: boolean; error: unknown; items: QueueObject[] }>({ loading: true, error: null, items: [] });
+  const [queueRevision, setQueueRevision] = useState(0);
   const [showCandidates, setShowCandidates] = useState(false);
   const candidatesId = useId();
   const [adoptable, setAdoptable] = useState<Adoptable>({ loading: true, error: null, items: [] });
@@ -54,6 +56,10 @@ export function OrchestrationDialog({ projectId, onOpenChange, onClose }: {
   const pending = busy.has("control");
   const managed = new Set(currentTasks.map(task => task.changeId));
   const adoptableItems = adoptable.items.filter(change => !managed.has(change.id));
+  const waitingQueue = queue.items
+    .filter(object => object.zone === "waiting")
+    .sort((left, right) => (left.waitingPosition ?? 0) - (right.waitingPosition ?? 0));
+  const rebuildingQueue = busy.has("queue-rebuild");
   const { locale } = useLocale();
   const copy = orchestrationCopy[locale];
   useEffect(() => {
@@ -85,6 +91,24 @@ export function OrchestrationDialog({ projectId, onOpenChange, onClose }: {
   async function reload() {
     setRefreshing(true);
     try { await refresh(projectId); } finally { setRefreshing(false); }
+  }
+  useEffect(() => {
+    let active = true;
+    setQueue(current => ({ ...current, loading: true, error: null }));
+    void readOrchestrationQueue(projectId).then(items => {
+      if (active) setQueue({ loading: false, error: null, items });
+    }).catch(error => {
+      if (active) setQueue({ loading: false, error, items: [] });
+    });
+    return () => { active = false; };
+  }, [projectId, queueRevision]);
+  async function removeQueueObject(object: QueueObject) {
+    await removeFromOrchestrationQueue(projectId, object.kind, object.id);
+    setQueueRevision(revision => revision + 1);
+  }
+  async function rebuildQueue() {
+    await rebuildOrchestrationQueue(projectId);
+    setQueueRevision(revision => revision + 1);
   }
   async function openChange(id: string) {
     setNavigationError(null);
@@ -133,6 +157,26 @@ export function OrchestrationDialog({ projectId, onOpenChange, onClose }: {
         </SettingsRow>
         {validation && <p id={validationId} role="alert">{validation === "invalid" ? copy.invalid : copy.minimumCapacity(validation.work, validation.blocked)}</p>}
       </form>
+      <section className="orchestration-queue" aria-label={copy.queueLabel}>
+        <header className="orchestration-tasks__heading"><h3>{copy.queue}</h3>
+          <ActionButton purpose="manage" type="button" busy={rebuildingQueue} disabled={queue.loading}
+            onClick={() => void rebuildQueue()}>{copy.rebuildQueue}</ActionButton>
+        </header>
+        {queue.loading && waitingQueue.length === 0 ? <p className="orchestration-tasks__empty" role="status">{copy.readingQueue}</p>
+          : queue.error ? <div className="orchestration-adoption__error" role="status"><ErrorProjection compact title={copy.queueFailed} error={queue.error} locale={locale} fallback={copy.queueFailed} summary={copy.queueFailed} /><ActionButton purpose="assist" type="button" disabled={queue.loading} onClick={() => setQueueRevision(revision => revision + 1)}>{copy.retryRead}</ActionButton></div>
+          : waitingQueue.length === 0 ? <p className="orchestration-tasks__empty">{copy.noQueue}</p>
+          : <ul className="orchestration-adoption__list">{waitingQueue.map(object => {
+            const key = `queue-remove:${object.id}`;
+            return <li key={`${object.kind}:${object.id}`} className="orchestration-adoption__item">
+              <div className="orchestration-adoption__identity">
+                <strong title={object.title ?? object.id}>{object.title ?? object.id}</strong>
+                <span className="orchestration-adoption__status">{copy.queuePosition(object.waitingPosition ?? 0)} · {object.kind === "initiative" ? copy.kindInitiative : copy.kindChange}</span>
+              </div>
+              <ActionButton purpose="manage" type="button" busy={busy.has(key)} disabled={busy.has(key)}
+                onClick={() => void removeQueueObject(object)}>{copy.removeFromQueue}</ActionButton>
+            </li>;
+          })}</ul>}
+      </section>
       <section className="orchestration-tasks" aria-label={copy.tasksLabel}>
         <header className="orchestration-tasks__heading"><h3>{copy.tasks}</h3>
           <ActionButton ref={adoptTrigger} type="button" purpose="manage" aria-expanded={showCandidates} aria-controls={candidatesId}

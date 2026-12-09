@@ -1,0 +1,3 @@
+schema: sdable-schema-v1
+created: 2026-12-08
+goal: 保存项目等待队列与手动移出记录

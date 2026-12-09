@@ -37,6 +37,16 @@ impl OrchestrationReadRepository<'_> {
         Ok(value)
     }
 
+    pub fn project_queue(
+        &self,
+        project: &ProjectId,
+    ) -> Result<Vec<crate::orchestration::ProjectQueueObject>, AuthorityError> {
+        let tx = crate::project_storage::read_transaction(self.db).map_err(error)?;
+        let value = crate::orchestration::queue::read(&tx, project).map_err(error)?;
+        tx.commit().map_err(error)?;
+        Ok(value)
+    }
+
     pub fn orchestration_snapshot(
         &self,
         project: &ProjectId,

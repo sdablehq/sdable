@@ -17,10 +17,10 @@ import { WorkspaceStoreContext } from "../../state/workspace/useWorkspaceStore";
 import { locales } from "../../i18n/locales";
 import { changeFixture } from "../../../../../quality/fixtures/data/domain-data";
 import type { ChangeListQuery } from "../../types/changeQuery";
-import type { AdoptionCandidate } from "./store";
+import type { AdoptionCandidate, QueueObject } from "./store";
 
-function mockIPC(respond: Parameters<typeof installIPC>[0]) {
-  installIPC(respond, { shouldMockEvents: true });
+function mockIPC(respond: Parameters<typeof installIPC>[0], queue: QueueObject[] = []) {
+  installIPC(async (command, args) => command === "get_orchestration_queue" ? structuredClone(queue) : respond(command, args), { shouldMockEvents: true });
 }
 vi.mock("../projects/useChangeQueryStream", () => ({
   useChangeQueryStream: (projectId: string, { stage = "Draft" }: ChangeListQuery) => ({
@@ -364,4 +364,44 @@ test("没有可托付 Change 时显示空态而不是读取失败", async () => 
   dialogButton("纳入托管").click();
   await expect.poll(() => document.querySelector("dialog")!.textContent).toContain("没有可托付的 Change");
   expect(document.querySelector("dialog")!.textContent).not.toContain("可托付 Change 读取失败");
+});
+
+test("等待顺序展示顶层对象并支持手动移出与重新观察", async () => {
+  const projectId = crypto.randomUUID();
+  const value = projection(projectId);
+  const queue: QueueObject[] = [
+    { kind: "initiative", id: "initiative:queue", title: "等待中的专项", zone: "waiting", waitingPosition: 1, manuallyRemoved: false, members: [] },
+    { kind: "change", id: "change:queue", title: "等待中的 Change", zone: "waiting", waitingPosition: 2, manuallyRemoved: false, members: [] },
+  ];
+  const calls: Array<{ command: string; args: unknown }> = [];
+  mockIPC(async (command, args) => {
+    if (command === "get_orchestration") return structuredClone(value);
+    if (command === "get_managed_card_markers") return { prepared: [], merged: [] };
+    if (command === "remove_orchestration_queue_object") {
+      calls.push({ command, args });
+      queue.splice(0, 1);
+      return null;
+    }
+    if (command === "rebuild_orchestration_queue") {
+      calls.push({ command, args });
+      return null;
+    }
+    return 0;
+  }, queue);
+  await mount(<OrchestrationControls projectId={projectId} onOpenChange={() => {}} />);
+  await openManagement();
+  await expect.poll(() => document.querySelector("dialog")!.textContent).toContain("等待顺序");
+  await expect.poll(() => document.querySelector("dialog")!.textContent).toContain("等待中的专项");
+  expect(document.querySelector("dialog")!.textContent).toContain("第 1 位");
+  expect(document.querySelector("dialog")!.textContent).toContain("第 2 位");
+
+  dialogButton("移出等待顺序").click();
+  await expect.poll(() => calls.some(call => call.command === "remove_orchestration_queue_object")).toBe(true);
+  expect(calls.find(call => call.command === "remove_orchestration_queue_object")?.args)
+    .toMatchObject({ projectId, kind: "initiative", id: "initiative:queue" });
+  await expect.poll(() => document.querySelector("dialog")!.textContent).not.toContain("等待中的专项");
+  expect(document.querySelector("dialog")!.textContent).toContain("等待中的 Change");
+
+  dialogButton("重新观察等待顺序").click();
+  await expect.poll(() => calls.some(call => call.command === "rebuild_orchestration_queue")).toBe(true);
 });

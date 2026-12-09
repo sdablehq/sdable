@@ -2,6 +2,9 @@ mod observation;
 use crate::{ProjectId, authority::ChangeId};
 pub use observation::{acceptance_retry_required, observed_waiting_reason};
 use serde::{Deserialize, Serialize};
+pub(crate) mod queue;
+pub(crate) use queue::QUEUE_SCHEMA;
+pub use queue::{ProjectQueueMember, ProjectQueueObject, QueueObjectKind, QueueZone};
 mod repository;
 pub(crate) use repository::withdraw_initiative_authorization;
 pub use repository::{AdoptionCandidate, OrchestrationRepository, PreparedDraftCandidate};
@@ -11,6 +14,8 @@ mod adoption_tests;
 mod human_start_tests;
 #[cfg(test)]
 mod policy_tests;
+#[cfg(test)]
+mod queue_tests;
 #[cfg(test)]
 mod retirement_tests;
 mod scheduling;

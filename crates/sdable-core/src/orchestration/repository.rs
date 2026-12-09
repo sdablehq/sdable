@@ -11,6 +11,7 @@ mod candidates;
 pub use candidates::{AdoptionCandidate, PreparedDraftCandidate};
 mod human_start;
 mod projection;
+mod queue;
 mod read;
 
 fn initiative_start_block(operation: &OrchestrationOperation) -> Option<String> {
@@ -253,6 +254,17 @@ impl OrchestrationRepository<'_> {
                 fields.insert("preparedMarkerId".to_owned(), serde_json::Value::String(selected.candidate.marker.operation_id.clone()));
                 fields.insert("initiativeStartKey".to_owned(), serde_json::to_value(selected.candidate.initiative_start_key()?).map_err(error)?);
             }
+            crate::orchestration::queue::consume_admission(
+                db,
+                project,
+                &selected.candidate.id,
+                selected
+                    .candidate
+                    .initiative
+                    .as_ref()
+                    .map(|initiative| initiative.initiative_id.as_str()),
+            )
+            .map_err(error)?;
             let subscription = OrchestrationSubscription {
                 id: command.into(),
                 project_id: project.clone(),

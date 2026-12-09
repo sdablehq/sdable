@@ -63,6 +63,11 @@ pub(super) fn next_prepared_candidate(
              FROM changes c JOIN change_prepared p ON p.change_id=c.id
              JOIN change_definitions d ON d.change_id=c.id
              LEFT JOIN initiative_membership m ON m.change_id=c.id
+             JOIN orchestration_queue_entries q
+               ON q.project_id=?1 AND q.state='waiting'
+              AND ((m.initiative_id IS NULL AND q.object_kind='change' AND q.object_id=c.id)
+                OR (m.initiative_id IS NOT NULL AND q.object_kind='initiative'
+                    AND q.object_id=m.initiative_id))
              WHERE {PROJECT_OWNER}=?1 AND c.stage='Draft' AND p.marked=1
                AND ({SAVED_CHANGE_CONTENT_SQL})
                AND ({CURRENT_DEFINITION_SQL})
@@ -73,7 +78,7 @@ pub(super) fn next_prepared_candidate(
                    SELECT 1 FROM orchestration_subscriptions s WHERE s.project_id=?1
                    AND s.change_id=c.id AND (s.active=1 OR (m.initiative_id IS NULL AND s.source_key=p.operation_id))
                )
-             ORDER BY (SELECT creation_sequence FROM initiatives WHERE initiative_id=m.initiative_id),
+             ORDER BY q.position,
                       c.created_at_ms IS NULL,c.created_at_ms ASC,c.id ASC"
         ),
     ).map_err(error)?;

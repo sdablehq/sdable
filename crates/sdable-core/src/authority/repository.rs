@@ -269,8 +269,12 @@ impl AuthorityTransaction<'_> {
                 after.stage == Stage::Cancelled && before.stage != Stage::Cancelled
             });
             if cancelled {
-                crate::initiative_plan::unlink_cancelled_member(&self.tx, id.as_str())
-                    .map_err(error)?;
+                crate::initiative_plan::unlink_cancelled_member(
+                    &self.tx,
+                    &self.project,
+                    id.as_str(),
+                )
+                .map_err(error)?;
             }
             if cancelled || after.is_none() {
                 crate::work_storage::delete_change(&self.tx, &self.project, id).map_err(error)?;

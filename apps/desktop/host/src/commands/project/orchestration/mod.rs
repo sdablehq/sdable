@@ -325,6 +325,74 @@ pub async fn get_orchestration(
 }
 
 #[tauri::command(async, root = "crate")]
+pub async fn get_orchestration_queue(
+    app: tauri::AppHandle,
+    project_id: String,
+) -> Result<Vec<sdable_core::orchestration::ProjectQueueObject>, crate::response::CommandError> {
+    crate::command_error_scope!("get_orchestration_queue", async {
+        crate::control_plane::blocking::run("get_orchestration_queue", move || {
+            let state = app.state::<RegistryState>();
+            let project = ProjectId::from(project_id);
+            ensure_registered_project(&state, &project)?;
+            state.change.authority.read_owned(&project, |repo| {
+                repo.orchestration_read()
+                    .project_queue(&project)
+                    .map_err(ErrorInput::from)
+            })
+        })
+        .await
+    })
+}
+
+#[tauri::command(async, root = "crate")]
+pub async fn remove_orchestration_queue_object(
+    app: tauri::AppHandle,
+    project_id: String,
+    kind: sdable_core::orchestration::QueueObjectKind,
+    id: String,
+) -> Result<(), crate::response::CommandError> {
+    crate::command_error_scope!("remove_orchestration_queue_object", async {
+        crate::control_plane::blocking::run("remove_orchestration_queue_object", move || {
+            let state = app.state::<RegistryState>();
+            let project = ProjectId::from(project_id);
+            ensure_registered_project(&state, &project)?;
+            state.change.authority.write_owned(&project, |repo| {
+                repo.orchestration()
+                    .remove_prepared_queue_object(&project, kind, &id)
+                    .map_err(ErrorInput::from)
+            })?;
+            publish(&state, &project);
+            wake(&state, &project);
+            Ok(())
+        })
+        .await
+    })
+}
+
+#[tauri::command(async, root = "crate")]
+pub async fn rebuild_orchestration_queue(
+    app: tauri::AppHandle,
+    project_id: String,
+) -> Result<(), crate::response::CommandError> {
+    crate::command_error_scope!("rebuild_orchestration_queue", async {
+        crate::control_plane::blocking::run("rebuild_orchestration_queue", move || {
+            let state = app.state::<RegistryState>();
+            let project = ProjectId::from(project_id);
+            ensure_registered_project(&state, &project)?;
+            state.change.authority.write_owned(&project, |repo| {
+                repo.orchestration()
+                    .rebuild_prepared_queue(&project)
+                    .map_err(ErrorInput::from)
+            })?;
+            publish(&state, &project);
+            wake(&state, &project);
+            Ok(())
+        })
+        .await
+    })
+}
+
+#[tauri::command(async, root = "crate")]
 pub async fn list_orchestration_adoption_candidates(
     app: tauri::AppHandle,
     project_id: String,

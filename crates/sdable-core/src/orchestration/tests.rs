@@ -469,65 +469,6 @@ fn marker_write_failure_rolls_back_and_running_race_rejects_late_checkbox() {
     );
 }
 #[test]
-fn all_project_candidates_sort_real_time_before_unknown_and_zero_blocked_capacity_stops_pulling() {
-    let (_dir, mut repo, p) = repository();
-    let later = draft(&mut repo, &p, "later");
-    let earlier = draft(&mut repo, &p, "earlier");
-    let unknown = draft(&mut repo, &p, "unknown-time");
-    for (c, time, mark) in [
-        (&later, Some(200), "later-mark"),
-        (&earlier, Some(100), "earlier-mark"),
-        (&unknown, None, "unknown-mark"),
-    ] {
-        repo.db
-            .execute(
-                "UPDATE changes SET created_at_ms=?1 WHERE id=?2",
-                (time, c.id.as_str()),
-            )
-            .unwrap();
-        repo.set_change_prepared(&p, &c.id, 0, true, mark).unwrap();
-    }
-    repo.orchestration()
-        .configure_orchestration(&p, 0, 2, 0)
-        .unwrap();
-    enable(&mut repo, &p);
-    let selected = repo
-        .orchestration()
-        .admit_next_prepared(&p, "earliest", |_| Ok(serde_json::json!({})))
-        .unwrap()
-        .unwrap();
-    assert_eq!(selected.change(), &earlier.id);
-    repo.orchestration()
-        .settle_orchestration_operation(&p, "earliest", OperationState::Succeeded, None)
-        .unwrap();
-    repo.orchestration()
-        .update_orchestration_subscription(&p, "earliest", Some("human".into()), None, false)
-        .unwrap();
-    let s = repo
-        .orchestration_read()
-        .orchestration_snapshot(&p)
-        .unwrap();
-    assert_eq!((s.work_count(), s.blocked_count()), (1, 0));
-    assert!(s.backpressure);
-    assert!(
-        repo.orchestration()
-            .admit_next_prepared(&p, "no-pull", |_| panic!(
-                "backpressure must stop new selection"
-            ))
-            .unwrap()
-            .is_none()
-    );
-    repo.orchestration()
-        .update_orchestration_subscription(&p, "earliest", None, Some("done".into()), false)
-        .unwrap();
-    let selected = repo
-        .orchestration()
-        .admit_next_prepared(&p, "later-start", |_| Ok(serde_json::json!({})))
-        .unwrap()
-        .unwrap();
-    assert_eq!(selected.change(), &later.id);
-}
-#[test]
 fn concurrent_project_wakeups_reserve_only_one_available_slot() {
     let (dir, mut repo, p) = repository();
     for id in ["one", "two"] {

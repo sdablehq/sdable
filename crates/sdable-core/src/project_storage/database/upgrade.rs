@@ -3,6 +3,7 @@ use std::sync::OnceLock;
 
 mod orchestration;
 mod plan_request_scope;
+mod queue;
 
 #[derive(Clone, Copy, serde::Serialize)]
 pub struct ProjectLayoutStep {
@@ -73,6 +74,17 @@ pub const CREATION_KEY_STEP: ProjectLayoutStep = ProjectLayoutStep {
     rebuilds_tables: true,
 };
 pub(super) const REMOVE_CREATION_KEY: &str = include_str!("upgrade/remove_creation_key.sql");
+
+pub const PROJECT_QUEUE_STEP: ProjectLayoutStep = ProjectLayoutStep {
+    id: "project.layout.7-to-8",
+    from: 7,
+    to: 8,
+    inspect_source: queue::inspect_v7,
+    convert: queue::add_prepared_queue,
+    rebuilds_tables: false,
+};
+
+pub(super) const QUEUE_LAYOUT: &str = include_str!("upgrade/queue.sql");
 
 fn inspect_plan_scope_layout(db: &Connection, project: &ProjectId) -> Result<()> {
     validate_owner(db, project)?;
@@ -145,6 +157,7 @@ pub const STEPS: &[ProjectLayoutStep] = &[
     PLAN_REQUEST_SCOPE_STEP,
     PLAN_RAW_REQUEST_STEP,
     CREATION_KEY_STEP,
+    PROJECT_QUEUE_STEP,
 ];
 
 pub fn step_from(version: i64) -> Option<&'static ProjectLayoutStep> {

@@ -46,6 +46,19 @@ pub(super) async fn observe_prepared_draft(
     app: &tauri::AppHandle,
     project: ProjectId,
 ) -> Result<Option<PreparedDraftCandidate>, ErrorInput> {
+    let sync_project = project.clone();
+    command_owner(app, "Prepared Draft queue observation", move |state| {
+        state
+            .change
+            .authority
+            .write_owned(&sync_project, |repository| {
+                repository
+                    .orchestration()
+                    .observe_prepared_queue(&sync_project)
+                    .map_err(ErrorInput::from)
+            })
+    })
+    .await?;
     let read_project = project.clone();
     observe(app, "Prepared Draft observation", move |state| {
         Ok(state

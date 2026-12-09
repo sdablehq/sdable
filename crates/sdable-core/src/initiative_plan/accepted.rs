@@ -7,6 +7,7 @@ mod store;
 
 pub(crate) fn unlink_cancelled_member(
     db: &Connection,
+    project: &ProjectId,
     change: &str,
 ) -> Result<(), ProjectStorageError> {
     let Some(initiative) = store::initiative_for_change(db, change)? else {
@@ -17,7 +18,9 @@ pub(crate) fn unlink_cancelled_member(
     for member in &mut members {
         member.depends_on.retain(|dependency| dependency != change);
     }
-    store::replace_members(db, &initiative, &members)
+    store::replace_members(db, &initiative, &members)?;
+    crate::orchestration::queue::refresh_initiative(db, project, &initiative)
+        .map_err(ProjectStorageError::invalid_input)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -315,6 +318,8 @@ impl InitiativePlanRepository {
                 .map_err(fail)?;
             }
             store::replace_members(db, &target, &members)?;
+            crate::orchestration::queue::refresh_initiative(db, &self.project, &target)
+                .map_err(fail)?;
             store::replace_mappings(db, &target, &version.members, &resolved, &skip)?;
             store::insert_initiative_version(db, &target, &version, &members)?;
             let initiative = store::read_initiative(db, &target)?;
@@ -453,6 +458,8 @@ impl InitiativePlanRepository {
             )
             .map_err(fail)?;
             store::replace_members(db, input.initiative_id, &members)?;
+            crate::orchestration::queue::refresh_initiative(db, &self.project, input.initiative_id)
+                .map_err(fail)?;
             let initiative = store::read_initiative(db, input.initiative_id)?;
             let result_json = serde_json::to_string(&initiative).map_err(fail)?;
             store::insert_receipt(
@@ -545,6 +552,8 @@ impl InitiativePlanRepository {
                 [input.initiative_id],
             )
             .map_err(fail)?;
+            crate::orchestration::queue::forget_initiative(db, &self.project, input.initiative_id)
+                .map_err(fail)?;
             let cleanup = match input.cleanup {
                 None => Vec::new(),
                 Some(list) => graph::cleanup_items(db, list)?,

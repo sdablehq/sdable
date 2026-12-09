@@ -13,6 +13,15 @@ export interface HumanStart {
 }
 export interface Task { id: string; changeId: string; group: "work" | "blocked" | "settled"; waitingReason: string | null; operation: string | null; lastOperation: string | null; handedOver: boolean; settledReason: string | null; humanStart: HumanStart | null; acceptanceWait: AcceptPreflight | null }
 export interface AdoptionCandidate { projectId: string; changeId: string; revision: number; stage: "Running" | "Ready" }
+export interface QueueObject {
+  kind: "change" | "initiative";
+  id: string;
+  title: string | null;
+  zone: "work" | "blocked" | "waiting" | "outside";
+  waitingPosition: number | null;
+  manuallyRemoved: boolean;
+  members: { changeId: string; stage: string; group: "work" | "blocked" | "settled" | null }[];
+}
 type Membership = Pick<Task, "changeId" | "group" | "handedOver"> & Partial<Pick<Task, "settledReason">>;
 export function isCurrentTask(task: Membership) {
   return !task.handedOver && task.group !== "settled" && task.settledReason == null;
@@ -234,4 +243,13 @@ export function control(projectId: string, operation: "play" | "pause" | "config
   if (!configuration) return Promise.resolve(false);
   const key = operation === "adopt" ? `adopt:${extra.changeId}` : "control";
   return mutate(projectId, key, () => invoke("control_orchestration", { projectId, operation, expectedRevision: configuration.revision, policy: POLICY, ...extra }));
+}
+export function readOrchestrationQueue(projectId: string) {
+  return invoke<QueueObject[]>("get_orchestration_queue", { projectId }, { reportFailure: false });
+}
+export function removeFromOrchestrationQueue(projectId: string, kind: QueueObject["kind"], id: string) {
+  return mutate(projectId, `queue-remove:${id}`, () => invoke("remove_orchestration_queue_object", { projectId, kind, id }));
+}
+export function rebuildOrchestrationQueue(projectId: string) {
+  return mutate(projectId, "queue-rebuild", () => invoke("rebuild_orchestration_queue", { projectId }));
 }

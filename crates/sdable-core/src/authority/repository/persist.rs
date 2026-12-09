@@ -30,6 +30,7 @@ pub(super) fn delta(
             }
             db.execute("DELETE FROM changes WHERE id=?1", [id.as_str()])
                 .map_err(error)?;
+            crate::orchestration::queue::forget_change(db, &old.project_id, id).map_err(error)?;
         }
         if !after.changes.contains_key(id)
             || (old.stage != Stage::Cancelled && after.changes[id].stage == Stage::Cancelled)
@@ -54,6 +55,10 @@ pub(super) fn delta(
             "id",
             id.as_str(),
         )?;
+        if change.stage != old.stage {
+            crate::orchestration::queue::observe_change_readiness(db, &change.project_id, id)
+                .map_err(error)?;
+        }
         if change.definition_edit_revision != old.definition_edit_revision {
             db.execute(
                 "UPDATE changes SET definition_edit_revision=?1 WHERE id=?2",

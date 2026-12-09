@@ -46,9 +46,10 @@ fn each_real_source_preserves_business_data_and_reopens_without_reapplying() {
         migrate(&mut intermediate, &project, &PLAN_REQUEST_SCOPE_STEP).unwrap();
         migrate(&mut intermediate, &project, &PLAN_RAW_REQUEST_STEP).unwrap();
         migrate(&mut intermediate, &project, &CREATION_KEY_STEP).unwrap();
+        migrate(&mut intermediate, &project, &PROJECT_QUEUE_STEP).unwrap();
         drop(intermediate);
         let reopened = ProjectDatabase::open(&path, &project).unwrap();
-        assert_eq!(version(&reopened).unwrap(), CREATION_KEY_STEP.to);
+        assert_eq!(version(&reopened).unwrap(), PROJECT_QUEUE_STEP.to);
         assert_eq!(
             reopened
                 .query_row(
@@ -207,9 +208,10 @@ fn v3_upgrade_keeps_delegation_and_revision_and_does_not_reapply_after_reopen() 
     migrate(&mut at_v4, &project, &PLAN_REQUEST_SCOPE_STEP).unwrap();
     migrate(&mut at_v4, &project, &PLAN_RAW_REQUEST_STEP).unwrap();
     migrate(&mut at_v4, &project, &CREATION_KEY_STEP).unwrap();
+    migrate(&mut at_v4, &project, &PROJECT_QUEUE_STEP).unwrap();
     drop(at_v4);
     let mut reopened = ProjectDatabase::open(&path, &project).unwrap();
-    assert_eq!(version(&reopened).unwrap(), CREATION_KEY_STEP.to);
+    assert_eq!(version(&reopened).unwrap(), PROJECT_QUEUE_STEP.to);
     assert_eq!(orchestration_record(&reopened), expected);
     let restored = crate::authority_storage::AuthorityRepository::open_project(&path, &project)
         .unwrap()
@@ -220,7 +222,7 @@ fn v3_upgrade_keeps_delegation_and_revision_and_does_not_reapply_after_reopen() 
     assert_eq!(restored.valid_authorization().unwrap().id, "human-play");
     assert_eq!(restored.revision, 11);
 
-    migrate(&mut reopened, &project, &CREATION_KEY_STEP).unwrap();
+    migrate(&mut reopened, &project, &PROJECT_QUEUE_STEP).unwrap();
     assert_eq!(orchestration_record(&reopened), expected);
 }
 
@@ -401,6 +403,7 @@ fn v5_upgrade_preserves_legacy_receipts_and_rolls_back_the_column_on_failure() {
     .unwrap();
     migrate(&mut db, &project, &PLAN_RAW_REQUEST_STEP).unwrap();
     migrate(&mut db, &project, &CREATION_KEY_STEP).unwrap();
+    migrate(&mut db, &project, &PROJECT_QUEUE_STEP).unwrap();
     drop(db);
     let mut db = ProjectDatabase::open(&path, &project).unwrap();
     let read_receipts = |db: &Connection| {
@@ -434,8 +437,8 @@ fn v5_upgrade_preserves_legacy_receipts_and_rolls_back_the_column_on_failure() {
             ),
         ]
     );
-    assert_eq!(version(&db).unwrap(), CREATION_KEY_STEP.to);
-    migrate(&mut db, &project, &CREATION_KEY_STEP).unwrap();
+    assert_eq!(version(&db).unwrap(), PROJECT_QUEUE_STEP.to);
+    migrate(&mut db, &project, &PROJECT_QUEUE_STEP).unwrap();
     assert_eq!(read_receipts(&db), original);
     let repo = DefinitionPlanRepository::open(&path, &project).unwrap();
     let previous = repo
@@ -603,6 +606,7 @@ fn creation_key_upgrade_preserves_receipts_objects_workspaces_and_relations() {
     assert_ne!(layout(&db).unwrap(), before_layout);
     migrate(&mut db, &project, &CREATION_KEY_STEP).unwrap();
     assert_eq!(change_rows(&db), before);
+    migrate(&mut db, &project, &PROJECT_QUEUE_STEP).unwrap();
     drop(db);
 
     let repo =
@@ -694,6 +698,7 @@ fn creation_key_upgrade_rolls_back_on_invalid_source_and_retries() {
     migrate(&mut db, &project, &CREATION_KEY_STEP).unwrap();
     assert_eq!(version(&db).unwrap(), CREATION_KEY_STEP.to);
     assert_eq!(change_rows(&db).len(), 1);
+    migrate(&mut db, &project, &PROJECT_QUEUE_STEP).unwrap();
     drop(db);
     ProjectDatabase::open(&path, &project).unwrap();
 }
@@ -709,4 +714,180 @@ fn creation_key_upgrade_rejects_altered_v6_layout_without_writing() {
     assert!(migrate(&mut db, &project, &CREATION_KEY_STEP).is_err());
     assert_eq!(version(&db).unwrap(), CREATION_KEY_STEP.from);
     assert_eq!(layout(&db).unwrap(), before);
+}
+
+use crate::authority::ChangeId;
+
+fn project_queue_source(
+    name: &str,
+) -> (
+    tempfile::TempDir,
+    std::path::PathBuf,
+    ProjectId,
+    ChangeId,
+    ChangeId,
+) {
+    use crate::authority::{CommandId, CreateChangeInput};
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("project.sqlite3");
+    let project = ProjectId::from(name.to_owned());
+    ProjectDatabase::create(&path, &project).unwrap();
+    let (independent, ready, done, pending) = {
+        let mut repo =
+            crate::authority_storage::AuthorityRepository::open_project(&path, &project).unwrap();
+        let create = |repo: &mut crate::authority_storage::AuthorityRepository, command: &str| {
+            repo.create_change(
+                &project,
+                CommandId::from(command.to_owned()),
+                CreateChangeInput {
+                    title: command.into(),
+                    description: "saved content".into(),
+                    ..Default::default()
+                },
+            )
+            .unwrap()
+        };
+        let independent = create(&mut repo, "independent");
+        let ready = create(&mut repo, "ready-member");
+        let done = create(&mut repo, "running-member");
+        let pending = create(&mut repo, "pending-member");
+        repo.db
+            .execute(
+                "INSERT INTO initiatives
+                   (initiative_id,creation_sequence,title,description,abandoned,source_json)
+                 VALUES('initiative:ready',1,'Ready','',0,'{}'),
+                       ('initiative:not-ready',2,'Not ready','',0,'{}')",
+                [],
+            )
+            .unwrap();
+        for (change, initiative) in [
+            (ready.id.as_str(), "initiative:ready"),
+            (done.id.as_str(), "initiative:ready"),
+            (pending.id.as_str(), "initiative:not-ready"),
+        ] {
+            repo.db
+                .execute(
+                    "INSERT INTO initiative_membership(change_id,initiative_id) VALUES(?1,?2)",
+                    (change, initiative),
+                )
+                .unwrap();
+            repo.db
+                .execute(
+                    "INSERT INTO initiative_members(initiative_id,change_id,depends_json)
+                     VALUES(?1,?2,'[]')",
+                    (initiative, change),
+                )
+                .unwrap();
+        }
+        repo.db
+            .execute(
+                "UPDATE changes SET stage='Running' WHERE id=?1",
+                [done.id.as_str()],
+            )
+            .unwrap();
+        repo.set_change_prepared(&project, &independent.id, 0, true, "mark-independent")
+            .unwrap();
+        repo.set_change_prepared(&project, &ready.id, 0, true, "mark-ready")
+            .unwrap();
+        (independent.id, ready.id, done.id, pending.id)
+    };
+    drop((done, pending));
+    let db = Connection::open(&path).unwrap();
+    db.execute_batch(
+        "DROP TABLE orchestration_queue_entries;
+         PRAGMA user_version=7;",
+    )
+    .unwrap();
+    drop(db);
+    (directory, path, project, independent, ready)
+}
+
+fn project_queue_rows(db: &Connection, project: &ProjectId) -> Vec<(String, String, i64)> {
+    db.prepare(
+        "SELECT object_kind,object_id,position FROM orchestration_queue_entries
+         WHERE project_id=?1 ORDER BY position",
+    )
+    .unwrap()
+    .query_map([project.as_str()], |row| {
+        Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+    })
+    .unwrap()
+    .collect::<rusqlite::Result<Vec<_>>>()
+    .unwrap()
+}
+
+#[test]
+fn project_queue_step_seeds_the_original_order_and_reopens_without_reapplying() {
+    let (_directory, path, project, independent, ready) = project_queue_source("queue-upgrade");
+    let mut db = Connection::open(&path).unwrap();
+    assert_eq!(version(&db).unwrap(), 7);
+    migrate(&mut db, &project, &PROJECT_QUEUE_STEP).unwrap();
+    assert_eq!(version(&db).unwrap(), 8);
+    assert_eq!(
+        project_queue_rows(&db, &project),
+        vec![
+            ("change".into(), independent.as_str().into(), 1),
+            ("initiative".into(), "initiative:ready".into(), 2),
+        ],
+        "independent Drafts precede the first ready Initiative position and unready Initiatives are omitted"
+    );
+    assert!(
+        project_queue_rows(&db, &project)
+            .iter()
+            .all(|(_, id, _)| id != "initiative:not-ready"),
+        "an Initiative with an unmarked Draft is not ready"
+    );
+    drop(db);
+
+    let mut reopened = ProjectDatabase::open(&path, &project).unwrap();
+    assert_eq!(version(&reopened).unwrap(), 8);
+    assert_eq!(
+        project_queue_rows(&reopened, &project),
+        vec![
+            ("change".into(), independent.as_str().into(), 1),
+            ("initiative".into(), "initiative:ready".into(), 2),
+        ]
+    );
+    migrate(&mut reopened, &project, &PROJECT_QUEUE_STEP).unwrap();
+    assert_eq!(project_queue_rows(&reopened, &project).len(), 2);
+    let _ = ready;
+}
+
+#[test]
+fn project_queue_step_rolls_back_the_table_and_entries_on_failure() {
+    let (_directory, path, project, independent, _) = project_queue_source("queue-rollback");
+    let mut db = Connection::open(&path).unwrap();
+    db.execute_batch(
+        "CREATE TEMP TABLE orchestration_queue_entries(x INTEGER);
+         CREATE TEMP TRIGGER fail_queue BEFORE INSERT ON orchestration_queue_entries
+         BEGIN SELECT RAISE(ABORT,'injected queue write failure'); END;",
+    )
+    .unwrap();
+    assert!(migrate(&mut db, &project, &PROJECT_QUEUE_STEP).is_err());
+    assert_eq!(version(&db).unwrap(), 7);
+    let table_exists: bool = db
+        .query_row(
+            "SELECT EXISTS(
+               SELECT 1 FROM sqlite_schema
+               WHERE type='table' AND name='orchestration_queue_entries'
+             )",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert!(
+        !table_exists,
+        "the queue DDL must roll back with the entries"
+    );
+    drop(db);
+
+    let mut retried = Connection::open(&path).unwrap();
+    migrate(&mut retried, &project, &PROJECT_QUEUE_STEP).unwrap();
+    assert_eq!(
+        project_queue_rows(&retried, &project),
+        vec![
+            ("change".into(), independent.as_str().into(), 1),
+            ("initiative".into(), "initiative:ready".into(), 2),
+        ]
+    );
 }

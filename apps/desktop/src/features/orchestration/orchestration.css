@@ -141,6 +141,7 @@ button.managed-corner-badge { transition: background-color var(--motion-control)
 .orchestration-task__actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: var(--space-2); }
 .orchestration-capacity p[role="alert"] { margin: 0; color: var(--color-text); font-size: var(--font-size-caption); }
 .orchestration-tasks { display: grid; gap: var(--space-3); min-width: 0; }
+.orchestration-queue { display: grid; gap: var(--space-2); min-width: 0; }
 .orchestration-adoption { display: grid; gap: var(--space-2); min-width: 0; }
 .orchestration-adoption__list { margin: 0; padding: 0; list-style: none; }
 .orchestration-adoption__item { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) 0; border-top: 1px solid var(--color-border-subtle); }
