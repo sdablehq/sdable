@@ -12,7 +12,7 @@ async function mount() {
   fixtureContainer.id = "root";
   await mountFixture(fixtureContainer);
 }
-test("current R groups its conclusion and evidence; originals open directly and reasoning is disclosed", async () => {
+test("current R groups its conclusion and evidence; the reason reads in one dialog and details stay visible", async () => {
   await mount();
   const current = page.getBySelector("[data-requirement-key=r1]");
   await expect
@@ -24,18 +24,23 @@ test("current R groups its conclusion and evidence; originals open directly and 
       "Only browser tests passed; native and real Agent remain unverified.",
     );
   await expect
-    .element(current.getByText("Full review reason r1", { exact: true }))
-    .not.toBeVisible();
+    .poll(
+      () => current.getByText("Full review reason r1", { exact: true }).length,
+    )
+    .toBe(0);
   await expect
     .element(current.getByText("Full rationale b1", { exact: true }))
-    .not.toBeVisible();
+    .toBeVisible();
   await expect
     .element(current.getByText("Full feedback only b1", { exact: true }))
-    .not.toBeVisible();
+    .toBeVisible();
   expect(await (window as any).calls).toEqual([]);
   await expect
-    .element(current.getBySelector(".requirement-evidence__facts"))
-    .toHaveTextContent("TerminalAgent report");
+    .element(current.getByRole("tab", { name: /Evidence 1/ }))
+    .toMatchTextContent("Terminal");
+  await expect
+    .element(current.getByRole("tab", { name: /Evidence 1/ }))
+    .toMatchTextContent("Agent report");
   await expect
     .poll(
       () =>
@@ -49,19 +54,22 @@ test("current R groups its conclusion and evidence; originals open directly and 
       page.getByRole("region", { name: "Unbound material", exact: false }),
     )
     .toMatchTextContent("Unbound observation");
-  await current.getByText("Expand review reason", { exact: true }).click();
+  const reasonButton = current.getByRole("button", {
+    name: "View review reason",
+    exact: true,
+  });
+  await reasonButton.click();
+  const reasonDialog = page.getByRole("dialog");
   await expect
-    .element(current.getByText("Full review reason r1", { exact: true }))
-    .toBeVisible();
-  await current
-    .getBySelector(".requirement-evidence__explanation > summary")
-    .click();
+    .element(reasonDialog)
+    .toMatchTextContent("Full review reason r1");
   await expect
-    .element(current.getByText("Full rationale b1", { exact: true }))
-    .toBeVisible();
-  await expect
-    .element(current.getByText("Full feedback only b1", { exact: true }))
-    .toBeVisible();
+    .element(reasonDialog)
+    .toMatchTextContent("Requirement 1 · proof");
+  await expect.element(reasonDialog).toMatchTextContent("Not approved");
+  await userEvent.keyboard("{Escape}");
+  await expect.poll(() => reasonDialog.length).toBe(0);
+  await expect.element(reasonButton).toHaveFocus();
   await expect
     .element(
       current.getByRole("region", { name: "Review conclusion", exact: true }),
@@ -71,10 +79,7 @@ test("current R groups its conclusion and evidence; originals open directly and 
     .element(
       current.getByRole("region", { name: "Related evidence", exact: true }),
     )
-    .toMatchTextContent("Evidence summary:");
-  await expect
-    .element(current.getByText("Collapse review reason", { exact: true }))
-    .toBeVisible();
+    .toMatchTextContent("Summary");
   const originalButton = current.getByRole("button", {
     name: "View original material",
     exact: true,
@@ -94,32 +99,20 @@ test("current R groups its conclusion and evidence; originals open directly and 
   await userEvent.keyboard("{Escape}");
   await expect.poll(() => original.length).toBe(0);
   await expect.element(originalButton).toHaveFocus();
-  const facts = current.getBySelector(".requirement-evidence__facts > span");
-  expect(
-    await ((nodes) =>
-      nodes.every(
-        (node) =>
-          getComputedStyle(node).color === getComputedStyle(nodes[0]!).color,
-      ))(facts.elements()),
-  ).toBe(true);
 });
-test("switching R and E retains independent selection and expanded detail without inventing legacy summaries", async () => {
+test("switching R and E retains independent selection and visible detail without inventing legacy summaries", async () => {
   await mount();
   const first = page.getBySelector("[data-requirement-key=r1]");
-  await first.getByRole("tab", { name: "Evidence2", exact: true }).click();
-  await expect.element(first).toMatchTextContent("Evidence summary: None");
-  await first
-    .getBySelector(".requirement-evidence__explanation > summary:visible")
-    .click();
+  await first.getByRole("tab", { name: /Evidence 2/ }).click();
+  await expect
+    .element(first.locator(".requirement-evidence__summary > p"))
+    .toHaveTextContent("None");
   await expect
     .element(first.getByText("Full rationale b2", { exact: true }))
     .toBeVisible();
   await page.getByRole("tab", { name: /Requirement2/, exact: false }).click();
   const second = page.getBySelector("[data-requirement-key=r2]");
   await expect.element(second).toMatchTextContent("Only browser tests passed");
-  await second
-    .getBySelector(".requirement-evidence__explanation > summary")
-    .click();
   await expect
     .element(second.getByText("Separate feedback b3", { exact: true }))
     .toBeVisible();
@@ -130,7 +123,7 @@ test("switching R and E retains independent selection and expanded detail withou
     .toBe(0);
   await page.getByRole("tab", { name: /Requirement1/, exact: false }).click();
   await expect
-    .element(first.getByRole("tab", { name: "Evidence2", exact: true }))
+    .element(first.getByRole("tab", { name: /Evidence 2/ }))
     .toHaveAttribute("aria-selected", "true");
   await expect
     .element(first.getByText("Full rationale b2", { exact: true }))
@@ -218,7 +211,7 @@ test("keyboard navigation preserves all R statuses and the unified Rework draft"
   await tabs.getByRole("tab", { name: /Requirement1/, exact: false }).click();
   await page
     .getBySelector("[data-requirement-key=r1]")
-    .getByRole("tab", { name: "Evidence2", exact: true })
+    .getByRole("tab", { name: /Evidence 2/ })
     .click();
   await flushSync(() => (window as any).refresh());
   expect(
@@ -242,7 +235,7 @@ test("keyboard navigation preserves all R statuses and the unified Rework draft"
     ),
   ).toEqual([]);
 });
-test("R and E retain actual outer positions and explanations across pointer and keyboard switches", async ({
+test("R and E retain actual outer positions and visible details across pointer and keyboard switches", async ({
   annotate,
 }) => {
   await mount();
@@ -318,9 +311,6 @@ test("R and E retain actual outer positions and explanations across pointer and 
     return (window as any).positionAtSwitch as number;
   };
   const open = async () => {
-    await active()
-      .getBySelector(".requirement-evidence__explanation > summary")
-      .click();
     const button = active().getByRole("button", {
       name: "View original material",
       exact: true,
@@ -332,26 +322,25 @@ test("R and E retain actual outer positions and explanations across pointer and 
     await userEvent.keyboard("{Escape}");
     await expect.element(button).toHaveFocus();
   };
-  await first.getByText("Expand review reason", { exact: true }).click();
   await open();
   const eTabs = first.getByRole("tablist", {
     name: "Evidence selection",
     exact: false,
   });
   const e1Outer = await pointer(
-    eTabs.getByRole("tab", { name: "Evidence2", exact: true }),
+    eTabs.getByRole("tab", { name: /Evidence 2/ }),
   );
   expect(e1Outer).toBeGreaterThan(0);
   await open();
   const e2Outer = await pointer(
-    eTabs.getByRole("tab", { name: "Evidence1", exact: true }),
+    eTabs.getByRole("tab", { name: /Evidence 1/ }),
   );
   expect(e2Outer).toBeGreaterThan(0);
   await near(position, e1Outer);
   await expect
-    .element(active().getBySelector(".requirement-evidence__explanation"))
-    .toHaveAttribute("open", "");
-  await pointer(eTabs.getByRole("tab", { name: "Evidence2", exact: true }));
+    .element(active().getBySelector(".requirement-evidence__details"))
+    .toBeVisible();
+  await pointer(eTabs.getByRole("tab", { name: /Evidence 2/ }));
   await near(position, e2Outer);
   const rTabs = page.getBySelector(".requirement-switcher");
   const r1Outer = await keyboard(
@@ -360,7 +349,6 @@ test("R and E retain actual outer positions and explanations across pointer and 
     120,
   );
   await expect.element(second).toBeVisible();
-  await second.getByText("Expand review reason", { exact: true }).click();
   await open();
   const r2Outer = await keyboard(
     rTabs.getByRole("tab", { name: /Requirement2/, exact: false }),
@@ -369,7 +357,7 @@ test("R and E retain actual outer positions and explanations across pointer and 
   );
   await near(position, r1Outer);
   await expect
-    .element(eTabs.getByRole("tab", { name: "Evidence2", exact: true }))
+    .element(eTabs.getByRole("tab", { name: /Evidence 2/ }))
     .toHaveAttribute("aria-selected", "true");
   await keyboard(
     rTabs.getByRole("tab", { name: /Requirement1/, exact: false }),

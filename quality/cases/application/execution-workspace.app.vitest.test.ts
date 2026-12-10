@@ -266,13 +266,12 @@ test("each Evidence owns its limits and feedback while old associations exit the
   await page.goto(url + "?ready&dedup");
   const activeEvidence=page.locator(".requirement-evidence-panel > div:not([hidden])");
   const warning=activeEvidence.getByText("离线场景尚未验证", {exact:true});
-  await activeEvidence.locator(".requirement-evidence__explanation > summary").click();
   await expect(warning).toBeVisible();
   await expect(page.getByText("仅桌面截图的定点反馈", {exact:true})).toBeVisible();
   await expect(page.getByText("已有截图，尚未证明原生 API 调用边界。", {exact:true})).toBeVisible();
-  await expect(activeEvidence.locator(".requirement-evidence__summary")).toHaveText("证据摘要：桌面观察");
-  await page.getByRole("tab", {name:"证据2"}).click();
-  await expect(activeEvidence.locator(".requirement-evidence__summary")).toHaveText("证据摘要：窄窗口观察");
+  await expect(activeEvidence.locator(".requirement-evidence__summary > p")).toHaveText("桌面观察");
+  await page.getByRole("tab", {name:/证据 2/}).click();
+  await expect(activeEvidence.locator(".requirement-evidence__summary > p")).toHaveText("窄窗口观察");
   await expect(warning).toHaveCount(1);
   await expect(page.getByText("仅桌面截图的定点反馈", {exact:true})).toBeHidden();
   await expect(page.locator(".execution-verification__history")).toHaveCount(0);
@@ -291,18 +290,17 @@ test("R and E switches preserve the Rework draft after the original reader close
   const field = review.getByRole("textbox",{name:"整体意见（可选）"});
   await field.fill("需求 1 待补观察；需求 2 待补观察。");
   await review.getByRole("button",{name:"关闭",exact:true}).last().click();
-  await page.getByRole("tab", {name:"证据2",exact:true}).click();
+  await page.getByRole("tab", {name:/证据 2/}).click();
   const rTabs = page.getByRole("tablist", {name:"需求切换"});
   await rTabs.getByRole("tab",{name:/需求1/}).focus();
   await page.keyboard.press("ArrowRight");
   const second = page.locator('.execution-verification__requirement[data-requirement-key="r2"]');
-  await second.locator(".requirement-evidence__explanation > summary").click();
   await expect(second).toContainText("仅第二条要求的定点反馈");
   await expect(second).not.toContainText("仅桌面截图的定点反馈");
   await expect(second.getByRole("textbox")).toHaveCount(0);
   await rTabs.getByRole("tab",{name:/需求2/}).focus();
   await page.keyboard.press("ArrowLeft");
-  await expect(page.getByRole("tab", {name:"证据2",exact:true})).toHaveAttribute("aria-selected","true");
+  await expect(page.getByRole("tab", {name:/证据 2/})).toHaveAttribute("aria-selected","true");
   await page.evaluate(() => (window as any).attend());
   await page.getByRole("button",{name:"返工",exact:true}).click();
   await expect(field).toHaveValue("需求 1 待补观察；需求 2 待补观察。");
@@ -326,16 +324,14 @@ test("R tabs show Host states and support keyboard selection", async ({page }) =
   await page.keyboard.press("ArrowRight");
   await expect(tabs.getByRole("tab").nth(1)).toHaveAttribute("aria-selected","true");
 });
-test("proof reason expands with keyboard while review editing stays in Rework", async ({page}) => {
+test("proof details stay readable while review editing stays in Rework", async ({page}) => {
   await page.goto(url + "?ready&allKinds");
   await openSelectedOriginal(page);
   await expect(page.locator(".evidence-content--text")).toContainText("验证记录");
   await closeSelectedOriginal(page);
-  const reason=page.locator(".requirement-evidence__explanation > summary");
-  await expect(page.getByText("观察对应要求",{exact:true})).not.toBeVisible();
-  await reason.focus();
-  await page.keyboard.press("Enter");
+  await expect(page.locator(".requirement-evidence__details")).toBeVisible();
   await expect(page.getByText("观察对应要求",{exact:true})).toBeVisible();
+  await expect(page.locator(".requirement-evidence__explanation")).toHaveCount(0);
   await expect(page.locator(".change-review textarea")).toHaveCount(0);
   await expect(page.locator(".change-review").getByRole("button", {name: /^(不同意此结论|补充整体意见|保存意见)$/})).toHaveCount(0);
   expect(await page.evaluate(() => (window as any).calls.filter((call: {command: string}) => call.command === "save_change_review"))).toEqual([]);

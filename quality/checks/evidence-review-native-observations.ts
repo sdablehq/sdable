@@ -63,12 +63,12 @@ export async function observeReviewUi(ui: ReviewNativeUi, fixture: NativeReviewF
   await click(ui, '[role="tab"]', "Requirements & review");
   await until(ui, "authored code and Requirement summaries", `
     return document.querySelector('.change-code-review__summary')?.textContent === arguments[0]
-      && document.querySelector('.execution-verification__reason > p')?.textContent === arguments[1];
+      && document.querySelector('.execution-verification__reason .requirement-review__summary')?.textContent === arguments[1];
   `, [expected.codebase?.summary, expected.verdicts?.[0]?.summary]);
   assert.equal(await evaluate(ui.endpoint, ui.id, `
     return !document.querySelector('.execution-verification__requirement .evidence-review-entry')
-      && [...document.querySelectorAll('.execution-verification__reason > details, .requirement-evidence__explanation, .requirement-evidence__material')]
-        .every(node => !node.open);
+      && !document.querySelector('.execution-verification__reason > details, .requirement-evidence__explanation')
+      && Boolean(document.querySelector('.execution-verification__reason button'));
   `), true);
   await ui.screenshot("requirement-authored-summaries.png");
   const codeReviewAction = ".change-code-review .change-code-review__action";
@@ -100,7 +100,7 @@ export async function observeReviewUi(ui: ReviewNativeUi, fixture: NativeReviewF
       && [...document.querySelectorAll('.global-work-item__title')].every(item => !arguments[0].includes(item.textContent.trim()));
   `, [reviewTitles]), true);
   await ui.screenshot("requester-without-review-entry.png");
-  return { entries: ["code-summary"], authoredSummariesAndCollapsedDetails: true, frozenResult: true,
+  return { entries: ["code-summary"], authoredSummariesAndVisibleDetails: true, frozenResult: true,
     nativeTabAndEscape: true, focusRestored: true, historicalReviewerHasNoConversationEntry: true,
     retry: "manual fixture image restoration followed by real Host reread" };
 }
