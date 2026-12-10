@@ -188,7 +188,6 @@
 .execution-decisions__fields ul { margin: 0; padding-left: var(--space-4); }
 .execution-decisions__fields p { margin: 0; }
 .execution-decisions__image { display: block; max-width: 100%; height: auto; }
-.execution-decisions__code { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--font-size-caption); }
 .execution-decisions__applicability { margin: 0; color: var(--color-text-muted); font-size: var(--font-size-caption); }
 .execution-decisions__record-body { display: grid; gap: var(--space-3); }
 .execution-decisions__record-body > div + div { border-top: 1px solid var(--color-border-subtle); padding-top: var(--space-2); }

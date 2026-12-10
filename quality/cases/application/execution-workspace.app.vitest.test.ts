@@ -138,11 +138,18 @@ test("evidence tabs show four types and recover from an original read failure", 
     if (index) { await tabs.locator("[aria-selected=true]").focus(); await page.keyboard.press("ArrowRight"); }
     await openSelectedOriginal(page);
     const dialog = page.getByRole("dialog");
-    if (kind === "image") await expect(dialog.locator(".evidence-content__image")).toBeVisible();
+    if (kind === "image") await expect(dialog.locator(".image-view__image")).toBeVisible();
+    else if (kind === "terminal") {
+      await expect(dialog.locator(".terminal-view")).toBeVisible();
+      await dialog.getByRole("button", {name:"原始输出",exact:true}).click();
+      await expect(dialog.locator(".evidence-content__source")).toContainText(content);
+    }
     else await expect(dialog.locator(".evidence-content--" + kind)).toContainText(content);
     await expect(dialog.getByRole("button", {name:"查看完整数据"})).toHaveCount(0);
     await closeSelectedOriginal(page);
   }
+  expect(await page.evaluate(() => (window as any).calls.filter((call: {command: string}) => /^(accept|rework|save_|submit_|bind_|record_|resolve_|confirm_|archive|delete_)/.test(call.command)))).toEqual([]);
+  expect(await page.evaluate(() => (window as any).calls.filter((call: {command: string}) => call.command === "get_evidence_original"))).toHaveLength(4);
   await page.addInitScript(() => { (window as any).failEvidence = true; });
   await page.reload();
   await openSelectedOriginal(page);

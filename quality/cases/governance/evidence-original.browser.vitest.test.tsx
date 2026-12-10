@@ -150,7 +150,7 @@ test("full reading does not truncate text and preserves code and terminal format
     .element(page.getByRole("heading", { name: "heading", exact: true }))
     .toBeVisible();
   await expect
-    .element(page.getBySelector(".evidence-content__markdown p"))
+    .element(page.getBySelector(".text-view p"))
     .toHaveTextContent(Array(24).fill("line").join(" "));
   await page.getByRole("button", { name: "Source", exact: true }).click();
   expect(await page.getBySelector("pre code").element().textContent).toBe(
@@ -167,13 +167,24 @@ test("full reading does not truncate text and preserves code and terminal format
     (window as any).showContent("code", "const answer = 42;\n  next();"),
   );
   await expect
-    .element(page.getBySelector(".evidence-content--code pre code"))
-    .toHaveTextContent("const answer = 42;\n  next();", {
-      normalizeWhitespace: false,
-    });
+    .poll(() =>
+      [...document.querySelectorAll(".code-view__text")]
+        .map(node => node.textContent)
+        .join("\n"),
+    )
+    .toBe("const answer = 42;\n  next();");
   await flushSync(() =>
     (window as any).showContent("terminal", "$ test\n  passed"),
   );
+  await expect
+    .poll(
+      () =>
+        document.querySelectorAll(
+          ".evidence-content--terminal .terminal-view .xterm",
+        ).length,
+    )
+    .toBe(1);
+  await page.getByRole("button", { name: "Raw output", exact: true }).click();
   await expect
     .element(page.getBySelector(".evidence-content--terminal pre code"))
     .toHaveTextContent("$ test\n  passed", { normalizeWhitespace: false });

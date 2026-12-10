@@ -1,4 +1,5 @@
 import { ErrorProjection } from "../../components/ui/ErrorProjection";
+import { TerminalView } from "../../components/ui/TerminalView";
 import { copyText } from "../../lib/clipboard";
 import { useEffect, useRef, useState } from "react";
 import type { AttemptServiceBinding, LogCursor } from "../../types/runtime";
@@ -19,7 +20,27 @@ export function ExecutionLogs({ services, locale, compact = false }: { services:
   const [pending, setPending] = useState(0);
   const pause = useRef(false);
   const cache = useRef<Record<string, Stream>>({});
-  const viewport = useRef<HTMLDivElement>(null);
+  const listeners = useRef(new Map<string, Set<(text: string) => void>>());
+  const subscriptions = useRef(new Map<string, (listener: (text: string) => void) => () => void>());
+  const sourceKey = (source: string) => `${selected?.attemptId ?? ""}:${selected?.serviceId ?? ""}:${source}`;
+  const emit = (source: string, text: string) => {
+    if (!text) return;
+    for (const listener of listeners.current.get(sourceKey(source)) ?? []) listener(text);
+  };
+  const subscribe = (source: string) => {
+    const key = sourceKey(source);
+    let entry = subscriptions.current.get(key);
+    if (!entry) {
+      entry = (listener) => {
+        const set = listeners.current.get(key) ?? new Set<(text: string) => void>();
+        listeners.current.set(key, set);
+        set.add(listener);
+        return () => { set.delete(listener); if (!set.size) listeners.current.delete(key); };
+      };
+      subscriptions.current.set(key, entry);
+    }
+    return entry;
+  };
   const zh = locale === "zh-CN";
   useEffect(() => {
     let active = true;
@@ -36,8 +57,12 @@ export function ExecutionLogs({ services, locale, compact = false }: { services:
           const previous = cache.current[batch.source];
           let content = previous?.content ?? "";
           if (batch.discontinuity) content += `\n[${zh ? "轮转或截断 · 连续性缺口" : "Rotation or truncation · continuity gap"}]\n`;
+          const start = content.length;
           content += batch.content;
-          if (content.length > 300000) content = `[${zh ? "阅读缓存已截断" : "Reader buffer truncated"}]\n${content.slice(-250000)}`;
+          const appended = content.slice(start);
+          const truncated = content.length > 300000;
+          if (truncated) content = `[${zh ? "阅读缓存已截断" : "Reader buffer truncated"}]\n${content.slice(-250000)}`;
+          if (!pause.current && !truncated) emit(batch.source, appended);
           added += batch.content.length;
           cache.current[batch.source] = { content, error: batch.error, batches: (previous?.batches ?? 0) + (batch.content ? 1 : 0), offset: batch.cursor?.offset ?? previous?.offset ?? 0, generation: batch.cursor?.generation ?? previous?.generation ?? "—" };
           if (batch.cursor && !batch.error) cursors[batch.source] = batch.cursor;
@@ -54,7 +79,6 @@ export function ExecutionLogs({ services, locale, compact = false }: { services:
     void poll();
     return () => { active = false; clearTimeout(timer); };
   }, [selected?.projectId, selected?.attemptId, selected?.serviceId, zh]);
-  useEffect(() => { if (following && !paused && viewport.current) viewport.current.scrollTop = viewport.current.scrollHeight; }, [streams, following, paused]);
   function togglePause() {
     pause.current = !pause.current; setPaused(pause.current);
     if (!pause.current) { setStreams({ ...cache.current }); setPending(0); }
@@ -69,10 +93,12 @@ export function ExecutionLogs({ services, locale, compact = false }: { services:
       <ActionButton purpose="assist" onClick={() => void copyText(sources.map(([source, stream]) => `[${source}]\n${stream.content}`).join("\n"), { locale, title: zh ? "复制日志" : "Copy logs" }).catch(() => undefined)}>{zh ? "复制" : "Copy"}</ActionButton>
     </header>
     {!compact && selected && <small>{selected.attemptId}{hasMultipleLogSources && (zh ? " · 各来源独立排序" : " · Each source is ordered separately")}</small>}
-    <div ref={viewport} className="execution-logs__viewport" onScroll={() => { const el = viewport.current; if (el && el.scrollHeight - el.scrollTop - el.clientHeight > 60) setFollowing(false); }}>
+    <div className="execution-logs__viewport">
       {!selected && <p>{zh ? "当前 Attempt 没有服务" : "No services for this Attempt"}</p>}
       {selected && sources.length === 0 && <p>{zh ? "暂无日志" : "No logs yet"}</p>}
-      {sources.map(([source, stream]) => <section key={source}>{(!compact || sources.length > 1) && <h4>{source}{!compact && <> · {stream.batches} {zh ? "批" : "batches"} · {stream.generation}:{stream.offset}</>}</h4>}{stream.error && <ErrorProjection error={stream.error} compact />}<pre>{search ? stream.content.split("\n").filter((line) => line.toLowerCase().includes(search.toLowerCase())).join("\n") : stream.content || "—"}</pre></section>)}
+      {sources.map(([source, stream]) => <section key={source}>{(!compact || sources.length > 1) && <h4>{source}{!compact && <> · {stream.batches} {zh ? "批" : "batches"} · {stream.generation}:{stream.offset}</>}</h4>}{stream.error && <ErrorProjection error={stream.error} compact />}
+        {source !== "reader" && <TerminalView source={{ mode: "live", id: sourceKey(source), initialText: stream.content, subscribe: subscribe(source) }}
+          follow={following && !paused} search={search} compact={compact} label={`${source} ${zh ? "运行日志" : "runtime log"}`} />}</section>)}
     </div>
   </section>;
 }

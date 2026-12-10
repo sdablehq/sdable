@@ -44,8 +44,8 @@ for (const mode of ["light", "dark"] as const) {
       await expect(step).toBeVisible();
       expect(await computedContrast(execution.locator('.status-list li[data-status="success"] strong'), execution)).toBeGreaterThanOrEqual(4.5);
       expect(await computedContrast(execution.locator(".execution-content__duration"), execution)).toBeGreaterThanOrEqual(4.5);
-      expect(await computedContrast(evidence.locator(".evidence-content__code"))).toBeGreaterThanOrEqual(4.5);
-      expect(await computedContrast(evidenceText.locator(".evidence-content__markdown p").first(), evidenceText)).toBeGreaterThanOrEqual(4.5);
+      expect(await computedContrast(evidence.locator(".code-view__code"))).toBeGreaterThanOrEqual(4.5);
+      expect(await computedContrast(evidenceText.locator(".text-view p").first(), evidenceText)).toBeGreaterThanOrEqual(4.5);
       const error = page.getByRole("region", { name: "Evidence image error" }).locator(".error-projection");
       await expect(error).toBeVisible();
       expect(await computedContrast(error.locator(".error-projection__summary"), error)).toBeGreaterThanOrEqual(4.5);

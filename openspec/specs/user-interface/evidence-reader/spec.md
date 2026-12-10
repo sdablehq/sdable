@@ -22,8 +22,8 @@
 #### Scenario: 四种类型的摘要与完整阅读
 
 - **WHEN** Human 在 Requirement 中读取 Evidence 摘要，并打开原始材料
-- **THEN** 文本阅读 SHALL 使用相同 Markdown 规则，代码与终端 SHALL 保留缩进和换行，图片 SHALL 保持比例；默认摘要 SHALL 使用已提交 summary；Requirement 中的原件入口 SHALL 一次直达完整阅读，不保留截断预览及二次查看步骤，不从原文反推主摘要
-- **AND** 完整阅读 SHALL 不截断；原始内容入口 SHALL 保留原文，阅读转换不改写原件
+- **THEN** 文本阅读 SHALL 使用相同 Markdown 规则，代码 SHALL 以只读编辑器样式呈现，标示已知路径及实际行号，历史片段缺少来源时采用片段内行号；终端 SHALL 以只读终端显示控制序列并可切回原始输出；图片 SHALL 保持比例并可放大；默认摘要 SHALL 使用已提交 summary；Requirement 中的原件入口 SHALL 一次直达完整阅读，不保留截断预览及二次查看步骤，不从原文反推主摘要
+- **AND** 完整阅读 SHALL 不截断；即使高亮、终端回车覆盖或清屏，代码和终端的复制原文 SHALL 与已保存的片段一致
 
 #### Scenario: 切换材料时旧读取晚到
 
@@ -42,6 +42,10 @@
 - **WHEN** Human 切换阅读方式、展开完整内容或浏览历史材料
 - **THEN** 来源、适用理由、限制、当前或历史标识 SHALL 保持，并沿用原 Requirement 关联
 - **AND** SHALL NOT 因阅读触发接纳、返工、复核或 Human Accept
+
+#### Scenario: 在运行页继续阅读同一来源的输出
+- **WHEN** Human 阅读运行页的增量日志，或打开一份已保存的终端证据
+- **THEN** 两处 SHALL 呈现相同的终端输出语义。运行页按来源追加，支持暂停、恢复、搜索与跟随；证据页一次装入保存的快照，仅展示原件阅读操作。
 
 ### Requirement: 需求阅读按承诺与材料绑定组织
 

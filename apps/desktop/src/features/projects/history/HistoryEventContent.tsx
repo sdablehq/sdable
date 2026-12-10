@@ -8,7 +8,7 @@ import { DefinitionRevisionContent } from "../../definition/DefinitionRevisionCo
 import type { DefinitionRevisionProposal } from "../../../types/change";
 import type { HistoryEvent } from "../../../types/history";
 import type { Locale } from "../../../i18n/locales";
-import type { EvidenceKind } from "../../../types/evidence";
+import type { EvidenceKind, EvidenceOrigin, EvidenceRange } from "../../../types/evidence";
 import type { ActionExecution, HumanBlocker } from "../../../types/action";
 import { ExecutionContent } from "../../actions/ExecutionContent";
 import { capabilityViews } from "../../../i18n/capabilityViews";
@@ -41,6 +41,17 @@ const nonnegative = (value: unknown): value is number => typeof value === "numbe
 const errorCode = (value: unknown) => value === null || (nonnegative(value) && value >= 10_001 && value <= 99_999);
 const strings = (value: unknown): value is string[] => Array.isArray(value) && value.every(string);
 const kind = (value: unknown): value is EvidenceKind => ["text", "code", "terminal", "image"].includes(String(value));
+function evidenceRange(value: unknown): value is EvidenceRange {
+  return object(value) && nonnegative(value.startLine) && nonnegative(value.endLine);
+}
+function evidenceOrigin(value: unknown): value is EvidenceOrigin {
+  if (!object(value) || !evidenceRange(value.range)) return false;
+  if (value.requestedRange !== undefined && !evidenceRange(value.requestedRange)) return false;
+  if (value.type === "commitFile") return string(value.path) && string(value.commit);
+  if (value.type === "worktreeFile") return string(value.path) && string(value.fileHash) && (value.head === undefined || string(value.head));
+  if (value.type === "terminalCapture") return string(value.captureId);
+  return false;
+}
 const actor = (value: unknown) => object(value) && (
   value.kind === "human" || value.kind === "hostRecovery" || (value.kind === "agent" && string(value.sessionId))
 );
@@ -76,7 +87,8 @@ function OtherField({ value, name, zh, contentKind, cleared = false }: { value: 
   }
   if (["content", "description", "overall", "resolution"].includes(name) && string(value)) {
     if (value.startsWith("data:image/")) return <img className="execution-decisions__image" src={value} alt={zh ? "历史证明图片" : "Historical evidence image"} />;
-    if (name === "content" && ["code", "terminal"].includes(contentKind ?? "")) return <pre className="execution-decisions__code">{value}</pre>;
+    if (name === "content" && contentKind === "code") return <EvidenceContent kind="code" content={value} locale={zh ? "zh-CN" : "en-US"} />;
+    if (name === "content" && contentKind === "terminal") return <EvidenceContent kind="terminal" content={value} locale={zh ? "zh-CN" : "en-US"} />;
     return <MarkdownView content={value} />;
   }
   return <span>{String(value)}</span>;
@@ -148,7 +160,8 @@ function AdaptedContent({ event, locale, onRetry }: { event: HistoryEvent; local
       const material = data.record;
       if (!object(material) || !string(material.id) || !string(material.projectId) || !string(material.changeId) || !kind(material.kind) || !string(material.content) || !string(material.contentHash) || !nullableString(material.summary)) break;
       if (material.projectId !== event.projectId || material.changeId !== event.changeId || material.id !== event.source.evidenceId) break;
-      return <><p>{evidenceSummary(material.summary as string | null, locale)}</p><Metadata value={material} omit={["content", "summary"]} zh={zh} /><EvidenceContent key={`${event.eventId}:${material.contentHash}`} kind={material.kind} content={material.content} summary={string(material.summary) ? material.summary : null} locale={locale} /></>;
+      const origin = evidenceOrigin(material.origin) ? material.origin : undefined;
+      return <><p>{evidenceSummary(material.summary as string | null, locale)}</p><Metadata value={material} omit={["content", "summary"]} zh={zh} /><EvidenceContent key={`${event.eventId}:${material.contentHash}`} kind={material.kind} content={material.content} summary={string(material.summary) ? material.summary : null} origin={origin} locale={locale} /></>;
     }
     case "actionStarted":
       if (string(data.key) && actor(data.actor) && (data.sessionId === null || string(data.sessionId)) && (data.attemptId === null || string(data.attemptId)) && (data.supersedesExecutionId === null || string(data.supersedesExecutionId)) && strings(data.steps)) return <><Metadata value={data} omit={["kind", "steps"]} zh={zh} /><p>{zh ? "已记录的步骤" : "Recorded steps"}</p><ol>{data.steps.map((step, index) => <li key={`${step}:${index}`}>{step}</li>)}</ol></>;

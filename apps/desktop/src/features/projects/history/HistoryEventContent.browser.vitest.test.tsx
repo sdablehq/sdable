@@ -6,6 +6,9 @@ import { ExecutionDecisions } from "../ExecutionDecisions";
 import { settledEvent, settledNode } from "./HistoryEventContent.fixture";
 import { changeFixture } from "../../../../../../quality/fixtures/data/domain-data";
 import { projectScopes } from "../../../lib/desktop";
+import { HistoryEventContent } from "./HistoryEventContent";
+import type { EvidenceOrigin } from "../../../types/evidence";
+import type { HistoryEvent } from "../../../types/history";
 
 
 let container: HTMLDivElement | undefined;
@@ -62,4 +65,45 @@ test("主线与原始事件通过真实读取 owner 展示正式 v1 结算正文
   expect(calls.every(command => command.startsWith("get_change_history"))).toBe(true);
   await cleanupReact();
   expect(scope.canRelease()).toBe(true);
+});
+
+
+function historicalEvidenceEvent(record: { kind: string; content: string; summary: string | null; origin?: EvidenceOrigin | { type: string } }): HistoryEvent {
+  return {
+    eventId: "event:evidence", projectId: "project", changeId: "change", sequence: 1, kind: "evidenceRecorded",
+    schemaVersion: 1, source: { kind: "evidence", evidenceId: "evidence:1" }, occurredAtMs: 1, recordedAtMs: 1,
+    historyVersion: 1, applicability: "historical",
+    data: { kind: "evidenceRecorded", record: { id: "evidence:1", projectId: "project", changeId: "change", contentHash: "hash:1", ...record } },
+  };
+}
+
+function renderHistorical(event: HistoryEvent) {
+  return renderReact(<HistoryEventContent event={event} locale="zh-CN" onRetry={() => undefined} />,
+    { container: document.body.appendChild(document.createElement("div")) });
+}
+
+test("历史代码证据保留已保存的来源路径与真实行号", async () => {
+  await renderHistorical(historicalEvidenceEvent({
+    kind: "code", content: "const answer = 42;\n  next();", summary: "实现片段",
+    origin: { type: "commitFile", path: "src/answer.ts", commit: "abc1234", range: { startLine: 10, endLine: 11 } },
+  }));
+  expect(document.querySelector(".code-view__path")?.textContent).toBe("src/answer.ts");
+  expect(document.body.textContent).toContain("实现片段");
+  await expect.poll(() => [...document.querySelectorAll(".code-view__number")].map(node => node.textContent)).toEqual(["10", "11"]);
+});
+
+test("缺少来源的历史代码片段采用片段内行号", async () => {
+  await renderHistorical(historicalEvidenceEvent({ kind: "code", content: "first\nsecond", summary: null }));
+  await expect.poll(() => [...document.querySelectorAll(".code-view__number")].map(node => node.textContent)).toEqual(["1", "2"]);
+  expect(document.querySelector(".code-view__path")).toBeNull();
+  expect(document.body.textContent).toContain("未记录作者摘要");
+});
+
+test("无法核对的历史来源保持未知，不虚构路径", async () => {
+  await renderHistorical(historicalEvidenceEvent({
+    kind: "code", content: "first\nsecond", summary: null,
+    origin: { type: "commitFile" } as { type: string },
+  }));
+  await expect.poll(() => [...document.querySelectorAll(".code-view__number")].map(node => node.textContent)).toEqual(["1", "2"]);
+  expect(document.querySelector(".code-view__path")).toBeNull();
 });

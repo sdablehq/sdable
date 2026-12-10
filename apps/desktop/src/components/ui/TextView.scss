@@ -1,0 +1,3 @@
+.text-view > :first-child { margin-top: 0; }
+.text-view > :last-child { margin-bottom: 0; }
+.text-view__source { margin: 0; padding: var(--space-2); overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: var(--font-size-code)/1.55 var(--font-family-mono); background: var(--color-surface-muted); border-radius: var(--radius-badge); }
