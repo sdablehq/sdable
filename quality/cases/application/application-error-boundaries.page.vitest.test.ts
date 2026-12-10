@@ -122,7 +122,7 @@ test("reading a retained operation receipt stays silent across reload", async ({
   await expect(notifications).toHaveCount(0);
 });
 
-test("an unseen Agent failure and its command response share one notification", async ({ page }) => {
+test("a failed execution receipt stays local while its source failure notifies once", async ({ page }) => {
   await page.goto(url);
   await page.evaluate(async () => {
     const w = window as any;
@@ -134,8 +134,12 @@ test("an unseen Agent failure and its command response share one notification", 
     w.failures["independent-agent-result"] = execution.resultSummary;
   });
   const toast = page.locator(".error-notification");
+  await expect(toast).toHaveCount(0);
+  await page.evaluate(async () => { await (window as any).command("independent-agent-result"); });
   await expect(toast).toHaveCount(1);
+  await expect(toast).toContainText("Original owner diagnostic");
   await toast.getByRole("button", { name: "Dismiss error" }).click();
+  await expect(toast).toHaveCount(0);
   await page.evaluate(async () => { await (window as any).command("independent-agent-result"); });
   await expect(toast).toHaveCount(0);
 });

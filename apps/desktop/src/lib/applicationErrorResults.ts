@@ -1,12 +1,10 @@
 import { setProjectionUpdatePhase } from "../actions/readAdmission.ts";
-import type { ActionExecution } from "../types/action";
 import type { AppExitRequest, AppExitResult } from "../types/appExit";
 import type { AcceptProgress } from "../types/change";
 import type { LogBatch, ProjectStartupTestRun, StartupTestView, StopProjectExecutionResult } from "../types/runtime";
 import type { AgentEventPage, AgentTurnResult } from "../types/session";
 import type { StartupDiagnostic } from "../types/startup";
 import type { PreparationSnapshot } from "../features/projects/useStoragePreparation";
-import { ExecutionErrorObserver, executionErrorObserver } from "../actions/executionErrorObserver.ts";
 import { reportError, type ErrorReportOptions } from "./errorReporting.ts";
 import type { AppResponse } from "./errors";
 import { startupFailureSeverity } from "./failureSeverity.ts";
@@ -17,7 +15,6 @@ type PendingPreparation = Pick<PreparationSnapshot, "requestId" | "projectId">;
 
 export class ApplicationErrorResults {
   private readonly report: Report;
-  readonly executions: ExecutionErrorObserver;
   private readonly startupRuns = new Set<string>();
   private readonly preparations = new Map<string, PendingPreparation>();
   private readonly preparationCursors = new Map<string, { requestId: string; revision: number }>();
@@ -30,9 +27,8 @@ export class ApplicationErrorResults {
   private updateCheckGeneration = 0;
   private updateCheckPhase = "";
 
-  constructor(report: Report = reportError, executions = executionErrorObserver) {
+  constructor(report: Report = reportError) {
     this.report = report;
-    this.executions = executions;
   }
 
   observePreparation(snapshot: PreparationSnapshot | null) {
@@ -95,9 +91,8 @@ export class ApplicationErrorResults {
     }
   }
 
-  private observeAgentTurn({ turn, session }: AgentTurnResult) {
-    if (turn.actionExecutionId) this.executions.track({ projectId: session.projectId, executionId: turn.actionExecutionId });
-    else if (turn.status === "failed" && turn.error) this.report(turn.error, { observationKey: `turn:${turn.sessionId}:${turn.id}` });
+  private observeAgentTurn({ turn }: AgentTurnResult) {
+    if (!turn.actionExecutionId && turn.status === "failed" && turn.error) this.report(turn.error, { observationKey: `turn:${turn.sessionId}:${turn.id}` });
   }
 
   observeStartupDiagnostic(diagnostic: StartupDiagnostic) {
@@ -109,23 +104,6 @@ export class ApplicationErrorResults {
   observeCommand(command: string, args: unknown, result: unknown, requestKey: string, updateSnapshot?: { basis: number; commandSequence: number }) {
     const input = (args ?? {}) as Record<string, unknown>;
     switch (command) {
-      case "preview_runtime_action": {
-        const receipt = result as { executionId: string };
-        this.executions.track({ projectId: input.projectId as string, executionId: receipt.executionId });
-        break;
-      }
-      case "get_preview_runtime_status": {
-        const execution = (result as { execution?: ActionExecution | null }).execution;
-        if (input.executionId && execution?.id !== input.executionId) break;
-        this.executions.observe(execution, input.executionId ? "current" : "history");
-        break;
-      }
-      case "list_action_executions":
-        for (const execution of result as ActionExecution[]) this.executions.observe(execution);
-        break;
-      case "verify_candidate":
-        this.executions.observe(result as ActionExecution, "current");
-        break;
       case "test_project_startup":
         this.observeStartupRun(result as ProjectStartupTestRun, true);
         break;

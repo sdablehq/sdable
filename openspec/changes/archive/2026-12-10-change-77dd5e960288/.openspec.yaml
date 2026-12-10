@@ -1,0 +1,3 @@
+schema: sdable-schema-v1
+created: 2026-12-10
+goal: 取消执行回执观察器主动发起全局错误通知

@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import { ExecutionErrorObserver } from "../actions/executionErrorObserver.ts";
 import { ApplicationErrorResults } from "./applicationErrorResults.ts";
 import { ErrorReporter, type ErrorReport } from "./errorReporting.ts";
 import { AppResponseError } from "./errors.ts";
@@ -8,12 +7,16 @@ import { mcpToolResult } from "../../sidecars/mcp/mcp-tool-result.ts";
 import { required } from "../../../../quality/fixtures/assertions.ts";
 
 const failure = (id: string) => ({ code: 40501, message: "failed", data: { errorId: id, technicalDetail: "original detail" } });
+const execution = (id: string, status: "active" | "failed" | "completed" = "failed") => ({
+  id, projectId: "project", status, revision: 1, steps: [{ key: "implement", status: status === "failed" ? "failed" : "completed", detail: "original detail" }],
+  resultSummary: status === "failed" ? failure(`execution:${id}`) : undefined, resultReason: status === "failed" ? "original detail" : null,
+});
 function setup() {
   const reporter = new ErrorReporter();
   const reports: ErrorReport[] = [];
   reporter.subscribe(report => reports.push(report));
   const report = (error: unknown, options?: Parameters<ErrorReporter["report"]>[1]) => reporter.report(error, options);
-  return { reporter, reports, results: new ApplicationErrorResults(report, new ExecutionErrorObserver(report)) };
+  return { reporter, reports, results: new ApplicationErrorResults(report) };
 }
 
 test("current blocked preparation snapshots report once and preserve diagnostics after dismissal", () => {
@@ -41,11 +44,10 @@ test("exit, update and cleanup result adapters preserve the source rather than t
   assert.deepEqual(reports.map(report => (report.error as AppResponseError).data), ["exit", "update", "cleanup"].map(id => failure(id).data));
 });
 
-test.each(["start_and_send_agent_message", "send_agent_message", "edit_interrupted_agent_message"])("%s uses the owning action identity and never infers failure from cancellation", command => {
+test.each(["start_and_send_agent_message", "send_agent_message", "edit_interrupted_agent_message"])("%s leaves an Action-owned Turn to its source instead of reporting the string copy", command => {
   const { results, reports } = setup();
   results.observeCommand(command, {}, { session: { projectId: "project" }, turn: { id: "turn", status: "failed", actionExecutionId: "action", error: "legacy summary" } }, "send");
-  assert.deepEqual(results.executions.pendingReferences(), [{ projectId: "project", executionId: "action" }]);
-  assert.equal(reports.length, 0, "the original Action error must be read instead of reporting its string copy first");
+  assert.equal(reports.length, 0, "the source owns the original Action diagnostic instead of its string copy first");
   results.observeCommand(command, {}, { session: {}, turn: { id: "cancel", status: "interrupted", error: "interrupted" } }, "cancel");
   results.observeCommand("get_execution_readiness", {}, { eligible: false, error: "not a failure contract" }, "capability");
   results.observeCommand("get_change_history_detail", {}, { error: failure("history") }, "history");
@@ -119,7 +121,7 @@ test("unavailable log reads stay silent and structured batch failures preserve o
   assert.deepEqual((required(reports[0]).error as AppResponseError).data, error.data);
 });
 
-test("历史、Turn和回执消费同一Host报告资格，占用后的真实处理失败仍通知", () => {
+test("历史与Turn消费同一Host报告资格，占用后的真实处理失败仍通知", () => {
   const { results, reports } = setup();
   const blocked = { code: 30101, message: "Provider rejection", data: {
     errorId: "session-access-source", sessionAccessBlocked: { reason: "inUse" }, reportable: false,
@@ -127,11 +129,21 @@ test("历史、Turn和回执消费同一Host报告资格，占用后的真实处
   const observe = (error: typeof blocked) => {
     results.observeCommand("list_agent_events", { sessionId: "original" }, { historyError: error, historySnapshotGeneration: 3 }, "history");
     results.observeCommand("send_agent_message", {}, { session: {}, turn: { id: "turn", sessionId: "original", status: "failed", error } }, "send");
-    results.executions.observe({ id: "action", projectId: "project", status: "failed", revision: 1, resultSummary: error } as Parameters<typeof results.executions.observe>[0], "current");
   };
   observe(blocked);
   assert.equal(reports.length, 0);
   observe({ ...blocked, data: { ...blocked.data, reportable: true } });
   assert.equal(reports.length, 1, "Host marks real handling failure reportable; consumers preserve one source identity");
   assert.equal((reports[0]?.error as AppResponseError).diagnostic.errorId, blocked.data.errorId);
+});
+
+test("失败执行回执只交付执行状态，回执消费路径不请求全局通知", () => {
+  const { results, reports } = setup();
+  const failed = execution("gate");
+  results.observeCommand("list_action_executions", { projectId: "project" }, [failed], "history-read");
+  results.observeCommand("get_preview_runtime_status", { projectId: "project", executionId: "gate" }, { execution: failed }, "exact-read");
+  results.observeCommand("verify_candidate", { projectId: "project", changeId: "change" }, failed, "verify");
+  results.observeCommand("preview_runtime_action", { projectId: "project" }, { executionId: "gate" }, "preview");
+  assert.equal(reports.length, 0, "an execution receipt alone never initiates a global notification");
+  assert.equal((failed.resultSummary as { data: { errorId: string } }).data.errorId, "execution:gate");
 });
