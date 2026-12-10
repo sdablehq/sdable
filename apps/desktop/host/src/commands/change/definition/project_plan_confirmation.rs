@@ -18,7 +18,7 @@ pub(super) fn repository(
     DefinitionPlanRepository::open(&database, project).map_err(ErrorInput::source)
 }
 
-pub(super) fn projection(
+pub(crate) fn projection(
     state: &RegistryState,
     project: &ProjectId,
     command: &ProjectPlanConfirmation,
@@ -209,21 +209,57 @@ fn execute_admitted(
     Ok(failure)
 }
 
-pub(super) fn deliver_member(
+pub(crate) struct InitiativeMemberCreation<'a> {
+    pub group_command: &'a str,
+    pub plan: &'a str,
+    pub version_id: &'a str,
+    pub fingerprint: &'a str,
+    pub predecessors: Option<sdable_core::initiative_plan::InitiativePlanAncestors>,
+}
+
+/// Runs one initiative member as a complete Plan creation: admit the exact version under its
+/// stable member command, create the Draft and materialize the full Definition, then record the
+/// result. An individual Plan confirmation uses the same execution entry below the route.
+pub(crate) fn create_initiative_member(
     state: &RegistryState,
     project: &ProjectId,
     repository: &DefinitionPlanRepository,
-    mut command: ProjectPlanConfirmation,
-    predecessors: Option<sdable_core::initiative_plan::InitiativePlanAncestors>,
-) -> Result<(), ErrorInput> {
-    let key = owner_key(&command.command_id);
-    let owner = super::definition_confirmation::SaveOwner::acquire_owned(
-        &state.execution_registry,
-        &state.sessions,
-        project,
-        &key,
-    )?
-    .ok_or("Plan Definition save is already in progress")?;
+    creation: InitiativeMemberCreation<'_>,
+) -> Result<sdable_core::authority::ChangeId, ErrorInput> {
+    let InitiativeMemberCreation {
+        group_command,
+        plan,
+        version_id,
+        fingerprint,
+        predecessors,
+    } = creation;
+    let command_id = ProjectPlanConfirmation::member_command(group_command, plan);
+    let key = owner_key(&command_id);
+    let owner = loop {
+        if let Some(owner) = super::definition_confirmation::SaveOwner::acquire_owned(
+            &state.execution_registry,
+            &state.sessions,
+            project,
+            &key,
+        )? {
+            break owner;
+        }
+        let admission = state
+            .execution_registry
+            .lock()
+            .map_err(|_| "execution registry lock poisoned")?
+            .definition_save_owners
+            .get(&(project.clone(), key.clone()))
+            .cloned();
+        if let Some(admission) = admission {
+            admission.wait();
+        }
+    };
+    let mut command = repository
+        .admit_initiative_member_confirmation(plan, version_id, fingerprint, &command_id)
+        .map_err(ErrorInput::source)?;
+    owner.mark_admission_finished();
+    publish(state, repository, project, plan);
     let failure = execute_admitted(
         &state.app_handle,
         state,
@@ -234,11 +270,13 @@ pub(super) fn deliver_member(
         predecessors,
     )?;
     drop(owner);
-    publish(state, repository, project, &command.version.plan_id);
-    match failure {
-        Some(error) => Err(error.into()),
-        None => Ok(()),
+    publish(state, repository, project, plan);
+    if let Some(error) = failure {
+        return Err(error.into());
     }
+    command.change_id.ok_or_else(|| {
+        ErrorInput::message("The initiative member Plan saved without a Change identity")
+    })
 }
 
 fn publish(

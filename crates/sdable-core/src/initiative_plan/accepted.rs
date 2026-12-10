@@ -100,13 +100,6 @@ pub struct Initiative {
     pub mappings: Vec<InitiativeMemberMapping>,
 }
 
-pub struct InitiativeDraftCreation<'a> {
-    pub member_keys: &'a [String],
-    pub observation: &'a crate::authority::DraftGitObservation,
-    pub principle_keys: &'a [String],
-    pub governance_pin: Option<&'a str>,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InitiativeConfirmationMember {
     pub member_key: String,
@@ -203,7 +196,7 @@ fn confirmation_candidate(
 
 #[path = "accepted/confirmation.rs"]
 mod confirmation;
-use confirmation::{confirmation_digest, confirmation_receipt, create_member_drafts};
+use confirmation::{confirmation_digest, confirmation_receipt};
 
 impl InitiativePlanRepository {
     pub fn current_confirmation_candidate(
@@ -218,40 +211,26 @@ impl InitiativePlanRepository {
         })
     }
 
+    /// Commits the initiative and its associations after every new member Plan has its own
+    /// complete save receipt. Member Drafts and Definitions are created by their own operations
+    /// before this call; this transaction only records the accepted graph.
     pub fn confirm_initiative(
         &self,
         input: InitiativeConfirmation<'_>,
     ) -> Result<Initiative, ProjectStorageError> {
-        self.confirm(input, None)
-    }
-
-    pub fn confirm_initiative_with_drafts(
-        &self,
-        input: InitiativeConfirmation<'_>,
-        creation: InitiativeDraftCreation<'_>,
-    ) -> Result<Initiative, ProjectStorageError> {
-        self.confirm(input, Some(creation))
-    }
-
-    fn confirm(
-        &self,
-        input: InitiativeConfirmation<'_>,
-        creation: Option<InitiativeDraftCreation<'_>>,
-    ) -> Result<Initiative, ProjectStorageError> {
         self.with_write(|db| {
-            if let Some(stored) = confirmation_receipt(
+            if confirmation_receipt(
                 db,
                 input.command_id,
                 input.initiative_plan_id,
                 input.version_id,
                 input.fingerprint,
-            )? {
-                if creation.is_none() {
-                    let digest = confirmation_digest(&input, input.resolved)?;
-                    return store::receipt(db, input.command_id, "confirm", &digest)?
-                        .ok_or_else(|| fail("Initiative confirmation receipt disappeared"));
-                }
-                return Ok(stored);
+            )?
+            .is_some()
+            {
+                let digest = confirmation_digest(&input, input.resolved)?;
+                return store::receipt(db, input.command_id, "confirm", &digest)?
+                    .ok_or_else(|| fail("Initiative confirmation receipt disappeared"));
             }
             let (draft, version) = confirmation_candidate(
                 db,
@@ -268,27 +247,14 @@ impl InitiativePlanRepository {
                 .iter()
                 .cloned()
                 .collect::<std::collections::BTreeSet<_>>();
-            let new_members = creation
-                .as_ref()
-                .map_or(&[][..], |drafts| drafts.member_keys);
-            let mut resolved_input = input.resolved.to_vec();
-            if let Some(creation) = creation {
-                resolved_input.extend(create_member_drafts(
-                    db,
-                    &self.project,
-                    &version,
-                    input.command_id,
-                    creation,
-                )?);
-            }
-            let digest = confirmation_digest(&input, &resolved_input)?;
+            let digest = confirmation_digest(&input, input.resolved)?;
             let resolved = graph::resolve_confirmation(
                 db,
                 &self.project,
                 &version.members,
-                &resolved_input,
+                input.resolved,
                 &target,
-                new_members,
+                input.command_id,
                 &skip,
             )?;
             let members = graph::accepted_members(&version.members, &resolved, &skip)?;

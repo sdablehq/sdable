@@ -10,7 +10,7 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { AssistantThread } from "./AssistantThread";
 import { assistantThreadFixtureProps } from "../../../../../quality/fixtures/data/assistant-thread";
 import { sessionRealtimeSnapshot } from "../../../../../quality/fixtures/data/session-realtime";
-import { agentSessionFixture } from "../../../../../quality/fixtures/data/domain-data";
+import { actionExecutionFixture, agentSessionFixture } from "../../../../../quality/fixtures/data/domain-data";
 import { projectEntryModelFixture } from "../../../../../quality/cases/application/fixtures/project-entry-model";
 import { projectEntryLifecycleActionsFixture, projectEntryProjectActionsFixture } from "../../../../../quality/cases/application/fixtures/project-entry-actions";
 import { ipcArguments } from "../../../../../quality/fixtures/tauri/browser-ipc";
@@ -20,7 +20,8 @@ import { planRecord } from "./definitionPlanTestFixtures";
 import { DefinitionReviewActions } from "./DefinitionReviewActions";
 import { applyDefinitionQualification } from "../projects/history/definitionMaterials";
 import { useProjectEntrySessionActions } from "../projects/useProjectEntrySessionActions";
-import type { DefinitionConfirmationResponse, DefinitionPlanRecord, InitiativePlanProposalMaterial, InitiativePlanReading, InitiativeRecord, InitiativeReviewEntry, InitiativePlanAnchorSummary, SessionEvent } from "../../types/session";
+import type { DefinitionConfirmationResponse, DefinitionPlanRecord, InitiativeConfirmationProgress, InitiativePlanProposalMaterial, InitiativePlanReading, InitiativeRecord, InitiativeReviewEntry, InitiativePlanAnchorSummary, SessionEvent } from "../../types/session";
+import type { InitiativeProgressRead } from "./InitiativeCreationProgress";
 import "../../styles/app.scss";
 
 async function scopeIPC(command: string) {
@@ -122,7 +123,7 @@ function IndividualReview({ record }: { record: DefinitionPlanRecord }) {
 }
 
 function Harness({ initialFailure = false, revise = false, empty = false, accepted = false, removed = false, onlyAlpha = false, revisionMembers, candidateMembers, individual,
-  completion = [false, false], confirm = async () => ({}) }: {
+  completion = [false, false], confirm = async () => ({}), readProgress }: {
   initialFailure?: boolean;
   revise?: boolean;
   empty?: boolean;
@@ -134,6 +135,7 @@ function Harness({ initialFailure = false, revise = false, empty = false, accept
   individual?: { qualified: boolean };
   completion?: boolean[];
   confirm?: (input: { initiativeId: string; versionId: string; fingerprint: string; commandId: string }) => Promise<unknown>;
+  readProgress?: InitiativeProgressRead;
 }) {
   const [owner] = useState(createWorkspaceStore);
   const [failure, setFailure] = useState(initialFailure);
@@ -169,6 +171,7 @@ function Harness({ initialFailure = false, revise = false, empty = false, accept
         anchors: [{ planId: "b", proposalEventId: "vb", title: "方案乙标题", confirmed: false,
           sourceAnchor: messageSource("member"), ...(removed ? {} : { initiative: attribution }) }] }}>
       <DefinitionPlanWorkspace identity="session" locale="zh-CN" onConfirmInitiative={confirm}
+        onReadInitiativeProgress={readProgress}
         renderActions={id => individual && <IndividualReview record={records.find(record => record.latestProposalEventId === id)!} />}
         records={records}
         initiativeMaterials={{ proposals: reviewed, initiatives: accepted && !removed ? [formed] : [],
@@ -181,6 +184,12 @@ function Harness({ initialFailure = false, revise = false, empty = false, accept
 }
 
 const dialog = () => page.getByRole("dialog");
+const creationElement = () => [...document.querySelectorAll("dialog")]
+  .find(node => node.querySelector("h2")?.textContent === "创建专项") ?? null;
+const creation = () => page.elementLocator(creationElement()!);
+const closeCreation = async () => {
+  await creation().getByRole("button", { name: "关闭", exact: true }).click();
+};
 const tab = (name: string) => dialog().getByRole("tab", { name, exact: true });
 const close = () => dialog().getByRole("button", { name: "关闭", exact: true }).click();
 const entry = () => page.elementLocator(document.querySelector<HTMLButtonElement>('.definition-plan-entry button[aria-label^="专项"]')!);
@@ -271,10 +280,78 @@ test("整组主操作始终绑定所见专项，成员切换不改变命令", as
   expect(create.element().closest(".initiative-review__members")).toBeNull();
   await create.click();
   expect(confirm).toHaveBeenLastCalledWith({ initiativeId: "alpha", versionId: "alpha:latest", fingerprint: "alpha:latest", commandId: "alpha:alpha:latest" });
+  await expect.element(creation().getByRole("heading", { name: "创建专项", exact: true })).toBeVisible();
+  await closeCreation();
   await view.rerender(<Harness revise confirm={confirm} />);
   await expect.element(tab("方案2")).toHaveAttribute("aria-selected", "true");
   await dialog().getByRole("button", { name: "更新专项" }).click();
   expect(confirm).toHaveBeenLastCalledWith({ initiativeId: "revision", versionId: "revision:latest", fingerprint: "revision:latest", commandId: "revision:revision:latest" });
+});
+
+function progressMember(overrides: Partial<InitiativeConfirmationProgress["members"][number]>
+  & Pick<InitiativeConfirmationProgress["members"][number], "memberKey" | "title" | "status">): InitiativeConfirmationProgress["members"][number] {
+  return { kind: "plan", dependsOn: [], commandId: null, changeId: null, action: null, error: null, ...overrides };
+}
+
+function progressFixture(overrides: Partial<InitiativeConfirmationProgress>): InitiativeConfirmationProgress {
+  return {
+    commandId: "alpha:alpha:latest", initiativePlanId: "alpha", versionId: "alpha:latest",
+    title: "最新目标甲", stage: "createMembers", completed: false, failed: false,
+    completedNewPlans: 0, totalNewPlans: 2, initiative: null,
+    members: [
+      progressMember({ memberKey: "a", title: "方案甲标题", status: "running" }),
+      progressMember({ memberKey: "b", title: "方案乙标题", status: "pending", dependsOn: ["a"] }),
+    ],
+    ...overrides,
+  };
+}
+
+test("创建专项立即显示组进度，关闭后从原入口重开同一次在途操作", async () => {
+  const confirm = vi.fn((_input: { initiativeId: string }) => new Promise<unknown>(() => {}));
+  const readProgress = vi.fn<InitiativeProgressRead>(async () => progressFixture({ stage: "prepareBaseline" }));
+  await render(<Harness confirm={confirm} readProgress={readProgress} />);
+  await entry().click();
+  await dialog().getByRole("button", { name: "创建专项", exact: true }).click();
+  await expect.element(creation().getByRole("heading", { name: "创建专项", exact: true })).toBeVisible();
+  await expect.element(creation().getByText("准备基线", { exact: true })).toBeVisible();
+  await expect.element(creation().getByText("创建成员", { exact: true })).toBeVisible();
+  await expect.element(creation().getByText("建立关联", { exact: true })).toBeVisible();
+  expect(confirm).toHaveBeenCalledTimes(1);
+  await closeCreation();
+  await dialog().getByRole("button", { name: "创建专项", exact: true }).click();
+  await expect.element(creation().getByRole("heading", { name: "创建专项", exact: true })).toBeVisible();
+  expect(confirm).toHaveBeenCalledTimes(1);
+});
+
+test("专项进度按成员展示步骤、诊断与完成入口", async () => {
+  let current = progressFixture({
+    members: [
+      progressMember({ memberKey: "a", title: "方案甲标题", status: "running",
+        action: actionExecutionFixture({ id: "action:a", projectId: "p", kind: "defineChange", status: "active", steps: [
+          { key: "createDraft", status: "completed" },
+          { key: "prepareWorkspace", status: "active" },
+        ] }) }),
+      progressMember({ memberKey: "b", title: "方案乙标题", status: "failed", error: new Error("成员保存失败") }),
+      progressMember({ memberKey: "c", kind: "change", title: "已有成员", status: "existing" }),
+    ],
+  });
+  const readProgress = vi.fn<InitiativeProgressRead>(async () => current);
+  await render(<Harness confirm={async () => ({})} readProgress={readProgress} />);
+  await entry().click();
+  await dialog().getByRole("button", { name: "创建专项", exact: true }).click();
+  await expect.element(creation().getByText("已完成新 Plan 0 / 2", { exact: true })).toBeVisible();
+  await expect.element(creation().getByText("待关联", { exact: true })).toBeVisible();
+  await vi.waitFor(() => expect(creationElement()?.textContent).toContain("成员保存失败"));
+  await creation().getByRole("button", { name: "详情" }).click();
+  await vi.waitFor(() => expect(creationElement()?.querySelector(".execution-content")?.textContent).toContain("创建 Draft"));
+  await vi.waitFor(() => expect(creationElement()?.querySelector(".execution-content")?.textContent).toContain("准备方案工作区"));
+  current = progressFixture({ stage: "completed", completed: true, completedNewPlans: 2,
+    initiative: formed, members: [
+      progressMember({ memberKey: "a", title: "方案甲标题", status: "completed" }),
+      progressMember({ memberKey: "b", title: "方案乙标题", status: "completed" }),
+    ] });
+  await expect.element(creation().getByRole("button", { name: "打开专项画布" })).toBeVisible();
+  await vi.waitFor(() => expect(creationElement()?.querySelector(".progress-dialog__status")?.textContent).toBe("已完成"));
 });
 
 
@@ -364,6 +441,8 @@ test("锚点与固定入口的成员选择在移出和重新加入时保持实�
     await expect.element(dialog().getByText("当前专项正文不包含此方案。")).not.toBeInTheDocument();
     await dialog().getByRole("button", { name: "创建专项", exact: true }).click();
     expect(confirm).toHaveBeenLastCalledWith(expect.objectContaining({ initiativeId: "alpha", versionId: "alpha:removed" }));
+    await expect.element(creation().getByRole("heading", { name: "创建专项", exact: true })).toBeVisible();
+    await closeCreation();
     await view.rerender(<Harness confirm={confirm} candidateMembers={members} />);
     await expect.element(tab("方案2")).toHaveAttribute("aria-selected", "true");
     await expect.element(dialog().getByRole("heading", { name: "方案乙标题", exact: true })).toBeVisible();

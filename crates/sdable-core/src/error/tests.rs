@@ -26,6 +26,23 @@ fn catalog_codes_are_unique_localized_and_domain_owned() {
 }
 
 #[test]
+fn initiative_progress_read_failure_keeps_its_declared_scope() {
+    let scope = ErrorScope::named("read_initiative_confirmation_progress");
+    let error = scope.capture(ErrorInput::message(
+        "The initiative candidate version is unavailable",
+    ));
+    assert_eq!(error.code, ErrorCode::new(40_143));
+    assert_eq!(
+        scope.descriptor().message["zh-CN"],
+        "读取专项创建进度失败。"
+    );
+    assert_eq!(
+        scope.descriptor().message["en-US"],
+        "Reading initiative creation progress failed."
+    );
+}
+
+#[test]
 fn identical_dependency_messages_keep_distinct_operation_identity() {
     let first = ErrorScope::named("install_preview_bundle").message("connection closed");
     let second = ErrorScope::named("install_agent_connector").message("connection closed");

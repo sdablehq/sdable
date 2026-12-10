@@ -23,11 +23,12 @@ import type {
 } from "../../types/session";
 import type { AgentInteractionRequest } from "../../types/agentInteraction";
 import { InitiativeReviewDialog, type InitiativeConfirm } from "./InitiativePlanView";
+import type { InitiativeProgressRead } from "./InitiativeCreationProgress";
 import { InitiativeWorkspace } from "../initiative/InitiativeWorkspace";
 
 const REVISION_ITEM = "__definition-revision__";
 
-export function DefinitionPlanWorkspace({ records = [], identity, locale, renderActions, status = () => null, materialRead, retainMaterials, retryMaterials, refreshMaterials, onAbandon, revisionSource, currentRevisionNumber, revisionEvents = [], revisionTurns = [], revisionRecovery, readOnly = false, initiativeMaterials, onConfirmInitiative, onOpenInitiativeMember, children }: {
+export function DefinitionPlanWorkspace({ records = [], identity, locale, renderActions, status = () => null, materialRead, retainMaterials, retryMaterials, refreshMaterials, onAbandon, revisionSource, currentRevisionNumber, revisionEvents = [], revisionTurns = [], revisionRecovery, readOnly = false, initiativeMaterials, onConfirmInitiative, onReadInitiativeProgress, onOpenInitiativeMember, children }: {
   records?: DefinitionPlanRecord[];
   identity: string; locale: Locale; renderActions: DefinitionActionsRenderer; children: ReactNode;
   revisionSource?: { projectId: string; sessionId: string } | null;
@@ -37,6 +38,7 @@ export function DefinitionPlanWorkspace({ records = [], identity, locale, render
   onAbandon?: ((planId: string) => Promise<unknown>) | undefined;
   initiativeMaterials?: InitiativePlanSessionMaterials | undefined;
   onConfirmInitiative?: InitiativeConfirm | undefined;
+  onReadInitiativeProgress?: InitiativeProgressRead | undefined;
   onOpenInitiativeMember?: ((changeId: string) => void) | undefined;
   status?: (plan: DefinitionPlan) => string | null;
   materialRead?: { loaded: boolean; loading: boolean; error: unknown };
@@ -361,7 +363,8 @@ export function DefinitionPlanWorkspace({ records = [], identity, locale, render
         }
         setOpenedInitiative(null);
       }}
-      onConfirm={confirmInitiative} confirmOperations={initiativeConfirm}
+      onConfirm={confirmInitiative} onReadProgress={onReadInitiativeProgress}
+      confirmOperations={initiativeConfirm}
       onOpenCanvas={initiativeId => {
         rememberDefinitionPlan(owner, initiativeSelectionKey, initiativeId);
         setOpenedInitiative(null);

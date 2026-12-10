@@ -2799,6 +2799,16 @@
       "en-US": "Initiative confirmation did not complete."
     }
   },
+  "read_initiative_confirmation_progress": {
+    "code": 40143,
+    "domain": "change",
+    "scenario": "read_initiative_confirmation_progress",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "读取专项创建进度失败。",
+      "en-US": "Reading initiative creation progress failed."
+    }
+  },
   "confirm_definition_review": {
     "code": 40126,
     "domain": "change",

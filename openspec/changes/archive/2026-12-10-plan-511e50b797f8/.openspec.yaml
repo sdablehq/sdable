@@ -1,0 +1,3 @@
+schema: sdable-schema-v1
+created: 2026-12-10
+goal: 保持专项内 Plan 创建的原子性，补齐专项创建进度弹窗

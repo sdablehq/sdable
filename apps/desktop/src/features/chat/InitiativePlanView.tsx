@@ -6,6 +6,7 @@ import { toAppResponseError } from "../../lib/errors";
 import { locales, type Locale } from "../../i18n/locales";
 import { DefinitionReview } from "./DefinitionReview";
 import { DefinitionPlanDialog } from "./DefinitionPlanDialog";
+import { InitiativeCreationProgress, type InitiativeProgressRead } from "./InitiativeCreationProgress";
 import type {
   InitiativePlanMemberMaterial, InitiativePlanProposalMaterial, InitiativePlanReading,
   InitiativePlanSessionMaterials, InitiativePlanVersionMaterial, InitiativeReviewEntry,
@@ -78,9 +79,13 @@ function InitiativeMembers({ version, member, select, readings, locale, identity
 
 type Selection = { initiativeId: string | null; memberId?: string | undefined };
 type ConfirmOperation = { busy: boolean; error: unknown };
+type CreationState = {
+  initiativeId: string; versionId: string; fingerprint: string; commandId: string;
+  error: unknown; open: boolean;
+};
 
 export function InitiativeReviewDialog({ entries, entry, materials, selection, onSelect, locale, identity, onClose,
-  onConfirm, confirmOperations, onOpenCanvas, refresh, reading, error }: {
+  onConfirm, onReadProgress, confirmOperations, onOpenCanvas, refresh, reading, error }: {
   entries: InitiativeReviewEntry[];
   entry?: InitiativeReviewEntry | undefined;
   materials?: InitiativePlanSessionMaterials | undefined;
@@ -90,6 +95,7 @@ export function InitiativeReviewDialog({ entries, entry, materials, selection, o
   identity: string;
   onClose: () => void;
   onConfirm?: InitiativeConfirm | undefined;
+  onReadProgress?: InitiativeProgressRead | undefined;
   confirmOperations: Record<string, ConfirmOperation>;
   onOpenCanvas: (id: string) => void;
   refresh?: (() => void | Promise<unknown>) | undefined;
@@ -102,6 +108,27 @@ export function InitiativeReviewDialog({ entries, entry, materials, selection, o
   const version = proposal?.versions.find(item => item.versionId === entry?.versionId);
   const accepted = materials?.initiatives.find(item => item.initiativeId === entry?.initiativeId);
   const [members, setMembers] = useState<Record<string, string | null>>({});
+  const [creation, setCreation] = useState<CreationState | null>(null);
+  const startedCommands = useRef(new Set<string>());
+  const startCreation = (input: { initiativeId: string; versionId: string; fingerprint: string; commandId: string }, showProgress: boolean) => {
+    if (!onConfirm) return;
+    const operation = confirmOperations[input.versionId];
+    if (!showProgress) {
+      if (!operation?.busy) void onConfirm(input);
+      return;
+    }
+    const first = !startedCommands.current.has(input.commandId) || operation?.error != null;
+    startedCommands.current.add(input.commandId);
+    setCreation(current => current?.commandId === input.commandId
+      ? { ...current, open: true }
+      : { ...input, error: null, open: true });
+    if (!first || operation?.busy) return;
+    void onConfirm(input).catch((error: unknown) => {
+      startedCommands.current.delete(input.commandId);
+      setCreation(current => current?.commandId === input.commandId ? { ...current, error } : current);
+    });
+  };
+  const closeCreation = () => setCreation(current => current ? { ...current, open: false } : current);
   const saved = entry ? members[entry.initiativeId] : undefined;
   const anchor = entry && selection.initiativeId === entry.initiativeId ? selection.memberId : undefined;
   const requested = saved === undefined ? anchor : saved;
@@ -114,6 +141,8 @@ export function InitiativeReviewDialog({ entries, entry, materials, selection, o
   }
   const label = zh ? "专项" : "Initiative";
   const canConfirm = version?.canConfirm && onConfirm;
+  const shownCreation = creation && creation.initiativeId === entry?.initiativePlanId
+    ? creation : null;
   return <DefinitionPlanDialog locale={locale} title={version?.title ?? entry?.title ?? label} onClose={onClose}
     reading={reading ?? false} pendingPlanId={reading || !version ? entry?.initiativeId : undefined}
     refresh={refresh ? { label: zh ? "刷新专项材料" : "Refresh initiative materials", onClick: refresh } : undefined}
@@ -150,29 +179,43 @@ export function InitiativeReviewDialog({ entries, entry, materials, selection, o
           {zh ? "打开专项画布" : "Open initiative canvas"}
         </ActionButton>}
         {canConfirm && proposal && version && <ConfirmInitiative proposal={proposal} version={version}
-          onConfirm={canConfirm} operation={confirmOperations[version.versionId]} locale={locale} />}
+          onStart={startCreation} progress={proposal.target.kind === "create"}
+          closedError={shownCreation && !shownCreation.open ? shownCreation.error : null}
+          operation={confirmOperations[version.versionId]} locale={locale} />}
       </section>}
+    {shownCreation?.open && <InitiativeCreationProgress commandId={shownCreation.commandId}
+      initiativeId={shownCreation.initiativeId} versionId={shownCreation.versionId}
+      read={onReadProgress}
+      operationError={shownCreation.error ?? (shownCreation.versionId !== version?.versionId
+        ? undefined : confirmOperations[shownCreation.versionId]?.error)}
+      locale={locale} onClose={closeCreation}
+      onOpenCanvas={() => { setCreation(null); onOpenCanvas(shownCreation.initiativeId); }} />}
     {!version && refresh && <ActionButton purpose="assist" disabled={reading && error == null} onClick={() => void refresh()}>
       {locales[locale].retry}
     </ActionButton>}
   </DefinitionPlanDialog>;
 }
 
-function ConfirmInitiative({ proposal, version, onConfirm, operation, locale }: {
+function ConfirmInitiative({ proposal, version, onStart, progress, closedError, operation, locale }: {
   proposal: InitiativePlanProposalMaterial;
   version: InitiativePlanVersionMaterial;
-  onConfirm: InitiativeConfirm;
+  onStart: (input: { initiativeId: string; versionId: string; fingerprint: string; commandId: string }, showProgress: boolean) => void;
+  progress: boolean;
+  closedError?: unknown;
   operation?: ConfirmOperation | undefined;
   locale: Locale;
 }) {
   const creating = proposal.target.kind === "create";
+  const error = closedError ?? operation?.error;
   return <>
-    {operation?.error != null && <ErrorProjection error={toAppResponseError(operation.error, locales[locale].unknownError)} locale={locale} />}
-    <ActionButton purpose="advance" disabled={operation?.busy} onClick={() => void onConfirm({
+    {error != null && <ErrorProjection error={toAppResponseError(error, locales[locale].unknownError)} locale={locale} />}
+    <ActionButton purpose="advance" aria-busy={(creating && operation?.busy) || undefined} onClick={() => onStart({
       initiativeId: proposal.initiativeId,
       versionId: version.versionId,
       fingerprint: version.fingerprint,
       commandId: `${proposal.initiativeId}:${version.versionId}`,
-    })}>{version.confirmed ? locales[locale].retry : locale === "zh-CN" ? (creating ? "创建专项" : "更新专项") : (creating ? "Create initiative" : "Update initiative")}</ActionButton>
+    }, progress)}>
+      {version.confirmed ? locales[locale].retry : locale === "zh-CN" ? (creating ? "创建专项" : "更新专项") : (creating ? "Create initiative" : "Update initiative")}
+    </ActionButton>
   </>;
 }

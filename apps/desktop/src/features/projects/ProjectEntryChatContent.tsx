@@ -26,7 +26,7 @@ import { useChatReadyBasis } from "../chat/useChatReadyBasis";
 import { useSessionViewActive } from "../chat/ChatWorkspace";
 import { ChatTurnCapabilities } from "../chat/ChatTurnCapabilities";
 import { selectionForTrigger, type AgentTrigger } from "../../types/agentIntent";
-import { abandonDefinitionPlan, confirmInitiative, warmAgentSession } from "../../lib/desktop";
+import { abandonDefinitionPlan, confirmInitiative, readInitiativeConfirmationProgress, warmAgentSession } from "../../lib/desktop";
 import { useComposer } from "./useComposer";
 import { isLegacySession, sessionChangeId } from "../../lib/sessionScope";
 import type { ProjectEntryModel } from "./useProjectEntryModel";
@@ -349,6 +349,9 @@ export function ProjectEntryChatContent({ subsessions, onOpenBlocker, conversati
       onOpenInitiativeMember: id => { setSelectedChangeId(id); setWorkspaceView("detail"); },
       onConfirmInitiative: selectedChatSession
         ? input => confirmInitiative(selectedChatSession.projectId, input)
+        : undefined,
+      onReadInitiativeProgress: selectedChatSession
+        ? input => readInitiativeConfirmationProgress(selectedChatSession.projectId, input)
         : undefined,
       materialRead: model.definitionMaterialRead, retainMaterials: model.retainDefinitionMaterials, retryMaterials: model.retryDefinitionMaterials, refreshMaterials: model.refreshDefinitionMaterials,
       locale, renderActions: renderDefinitionActions,

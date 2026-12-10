@@ -1,8 +1,11 @@
 #![cfg(test)]
 
 use super::*;
-use sdable_core::initiative_plan::{InitiativeMemberInput, InitiativeMemberRequest};
-use sdable_core::session::SessionStore;
+use sdable_core::initiative_plan::{
+    InitiativeConfirmation, InitiativeConfirmationMember, InitiativeMemberInput,
+    InitiativeMemberRequest,
+};
+use sdable_core::session::{DefinitionPlanRepository, SessionStore};
 
 fn fixture(directory: &tempfile::TempDir) -> (std::path::PathBuf, ProjectId) {
     let database = directory.path().join("project.sqlite3");
@@ -289,16 +292,12 @@ fn effective_members_drop_skipped_nodes_and_their_edges() {
 }
 
 #[test]
-fn initiative_confirmation_after_individual_redirect_keeps_member_receipts_atomic() {
-    use sdable_core::session::ProjectPlanConfirmationRoute;
+fn final_association_uses_member_changes_and_rejects_a_superseded_candidate() {
     let directory = tempfile::tempdir().unwrap();
     let (database, project) = fixture(&directory);
     let plan_a = plan_version(&database, &project, "plan-a", "Plan A");
     let plan_b = plan_version(&database, &project, "plan-b", "Plan B");
     let repository = repository_for(&database, &project);
-    let authority =
-        sdable_core::authority_storage::AuthorityRepository::open_project(&database, &project)
-            .unwrap();
     let source = committed_repo();
     let graph_ref = run_git(source.path(), &["symbolic-ref", "HEAD"]);
     let graph_commit = run_git(source.path(), &["rev-parse", "HEAD"]);
@@ -319,79 +318,48 @@ fn initiative_confirmation_after_individual_redirect_keeps_member_receipts_atomi
         .unwrap();
     let seen = draft.current.unwrap();
     let plans = DefinitionPlanRepository::open(&database, &project).unwrap();
-    let plan = plans.project_plan_version(&plan_a.1).unwrap().unwrap();
-    let ProjectPlanConfirmationRoute::Initiative(link) = plans
-        .admit_project_plan_confirmation(
-            &plan.plan_id,
-            &plan.version_id,
-            &plan.fingerprint,
-            "old-entry",
-        )
-        .unwrap()
-    else {
-        panic!("expected pending initiative redirect");
-    };
-    assert_eq!(link.initiative_id, draft.initiative_id);
-    assert!(
-        plans
-            .project_plan_confirmation("old-entry")
-            .unwrap()
-            .is_none()
-    );
-    let (pending, skipped, resolved) = resolve_confirmation_members(
+    let (pending, skipped, resolved) = confirmation::resolve_confirmation_members(
         &repository,
         &plans,
+        "group",
         &draft.initiative_id,
         &draft.target,
         &seen.members,
     )
     .unwrap();
-    run_git(source.path(), &["switch", "-c", "member-drafts"]);
-    run_git(
-        source.path(),
-        &["commit", "--allow-empty", "-m", "Advance Draft source"],
-    );
-    let observation = observe_member_draft(&crate::git::test_session(), source.path()).unwrap();
-    assert_eq!(
-        observation.commit,
-        run_git(source.path(), &["rev-parse", "HEAD"])
-    );
-    assert_ne!(observation.commit, draft.base_commit);
-    assert_ne!(observation.ref_name, draft.destination_ref);
-    assert!(observation.ref_name.ends_with("member-drafts"));
-    let commit = |command,
-                  version: &sdable_core::initiative_plan::InitiativePlanVersion,
-                  members: &[String]| {
-        commit_checked_initiative(
-            &repository,
-            InitiativeConfirmation {
+    let mut expected = vec![plan_a.0.clone(), plan_b.0.clone()];
+    expected.sort();
+    let mut actual = pending.clone();
+    actual.sort();
+    assert_eq!(actual, expected);
+    assert!(skipped.is_empty());
+    assert!(resolved.is_empty());
+    let change_a = create_change(&database, &project, "member-a", "Plan A");
+    let change_b = create_change(&database, &project, "member-b", "Plan B");
+    let mut members = vec![
+        sdable_core::initiative_plan::InitiativeConfirmationMember {
+            member_key: plan_a.0.clone(),
+            change_id: change_a.clone(),
+        },
+        sdable_core::initiative_plan::InitiativeConfirmationMember {
+            member_key: plan_b.0.clone(),
+            change_id: change_b.clone(),
+        },
+    ];
+    let commit =
+        |command,
+         version: &sdable_core::initiative_plan::InitiativePlanVersion,
+         resolved: &mut Vec<sdable_core::initiative_plan::InitiativeConfirmationMember>| {
+            repository.confirm_initiative(InitiativeConfirmation {
                 command_id: command,
                 initiative_plan_id: &draft.initiative_id,
                 version_id: &version.version_id,
                 fingerprint: &version.fingerprint,
-                resolved: &resolved,
-                skipped: &skipped,
-            },
-            Some(InitiativeDraftCreation {
-                member_keys: members,
-                observation: &observation,
-                principle_keys: &[],
-                governance_pin: None,
-            }),
-        )
-    };
-    let receipt = |command, plan| {
-        plans
-            .project_plan_confirmation(
-                &sdable_core::session::ProjectPlanConfirmation::member_command(command, plan),
-            )
-            .unwrap()
-            .and_then(|saved| saved.change_id)
-    };
+                resolved,
+                skipped: &[],
+            })
+        };
 
-    repository
-        .current_confirmation_candidate(&draft.initiative_id, &seen.version_id, &seen.fingerprint)
-        .unwrap();
     let newer = repository
         .update_draft(InitiativePlanUpdate {
             request_id: "publish-after-preflight",
@@ -404,31 +372,26 @@ fn initiative_confirmation_after_individual_redirect_keeps_member_receipts_atomi
             ],
         })
         .unwrap();
-    assert!(commit("stale", &seen, &pending).is_err());
-    assert!(receipt("stale", &plan_a.0).is_none());
-    assert!(receipt("stale", &plan_b.0).is_none());
+    assert!(commit("stale", &seen, &mut members).is_err());
     assert!(repository.read_initiative(&draft.initiative_id).is_err());
-
-    assert!(commit("current", &newer, &pending[..1]).is_err());
-    assert!(receipt("current", &plan_a.0).is_none());
-    assert!(receipt("current", &plan_b.0).is_none());
+    members.pop();
+    assert!(commit("current", &newer, &mut members).is_err());
     assert!(repository.read_initiative(&draft.initiative_id).is_err());
-    let result = commit("current", &newer, &pending).unwrap();
-    let a = receipt("current", &plan_a.0).unwrap();
-    let b = receipt("current", &plan_b.0).unwrap();
-    for id in [&a, &b] {
-        let saved = authority.change(&project, id).unwrap();
-        assert_eq!(saved.observation.as_ref(), Some(&observation));
-    }
+    members.push(sdable_core::initiative_plan::InitiativeConfirmationMember {
+        member_key: plan_b.0.clone(),
+        change_id: change_b.clone(),
+    });
+    let result = commit("current", &newer, &mut members).unwrap();
     assert_eq!(result.mappings.len(), 2);
     let member = result
         .members
         .iter()
-        .find(|member| member.change_id == b.as_str())
+        .find(|member| member.change_id == change_b)
         .unwrap();
-    assert_eq!(member.depends_on, [a.as_str()]);
-    assert_eq!(commit("current", &newer, &pending).unwrap(), result);
-    assert!(commit("current", &seen, &pending).is_err());
+    assert_eq!(member.depends_on, [change_a]);
+    let replayed = commit("current", &newer, &mut members).unwrap();
+    assert_eq!(replayed, result);
+    assert!(commit("current", &seen, &mut members).is_err());
 }
 
 #[test]
@@ -461,9 +424,10 @@ fn confirmation_resolution_handles_new_plans_abandonment_mappings_and_conflicts(
         ],
     );
     let version = draft.current.clone().unwrap();
-    let (pending, skipped, resolved) = resolve_confirmation_members(
+    let (pending, skipped, resolved) = confirmation::resolve_confirmation_members(
         &repository,
         &plans,
+        "group",
         &draft.initiative_id,
         &draft.target,
         &version.members,
@@ -501,9 +465,10 @@ fn confirmation_resolution_handles_new_plans_abandonment_mappings_and_conflicts(
         &[plan_member(&plan_a, &[])],
     );
     let revision_version = revision.current.clone().unwrap();
-    let (pending, skipped, resolved) = resolve_confirmation_members(
+    let (pending, skipped, resolved) = confirmation::resolve_confirmation_members(
         &repository,
         &plans,
+        "group",
         &revision.initiative_id,
         &revision.target,
         &revision_version.members,
@@ -523,9 +488,10 @@ fn confirmation_resolution_handles_new_plans_abandonment_mappings_and_conflicts(
     );
     plans.abandon_project_plan(&plan_b.0, |_| {}).unwrap();
     let skipped_version = skipped_draft.current.clone().unwrap();
-    let (pending, skipped, resolved) = resolve_confirmation_members(
+    let (pending, skipped, resolved) = confirmation::resolve_confirmation_members(
         &repository,
         &plans,
+        "group",
         &skipped_draft.initiative_id,
         &skipped_draft.target,
         &skipped_version.members,
@@ -556,9 +522,10 @@ fn confirmation_resolution_handles_new_plans_abandonment_mappings_and_conflicts(
         &[plan_member(&plan_c, &[])],
     );
     let conflict_version = conflict_draft.current.clone().unwrap();
-    let conflict = resolve_confirmation_members(
+    let conflict = confirmation::resolve_confirmation_members(
         &repository,
         &plans,
+        "group",
         &conflict_draft.initiative_id,
         &conflict_draft.target,
         &conflict_version.members,
@@ -588,6 +555,248 @@ fn check_with_status(status: &str) -> sdable_core::initiative_plan::InitiativeCh
         },
         diagnostics: vec![],
     }
+}
+
+#[test]
+fn member_jobs_bind_exact_versions_and_reachable_predecessor_material() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, project) = fixture(&directory);
+    let plan_a = plan_version(&database, &project, "plan-a", "Plan A");
+    let plan_b = plan_version(&database, &project, "plan-b", "Plan B");
+    let draft = make_draft(
+        &database,
+        &project,
+        "jobs",
+        &InitiativePlanTarget::Create,
+        &[
+            plan_member(&plan_a, &[]),
+            plan_member(&plan_b, &[&plan_a.0]),
+        ],
+    );
+    let version = draft.current.clone().unwrap();
+    let plans = DefinitionPlanRepository::open(&database, &project).unwrap();
+    let jobs = confirmation::member_jobs(
+        &repository_for(&database, &project),
+        &plans,
+        &version,
+        &[plan_a.0.clone(), plan_b.0.clone()],
+        &[],
+    )
+    .unwrap();
+    assert_eq!(jobs.len(), 2);
+    assert_eq!(jobs[0].version_id, plan_a.1.as_str());
+    assert!(jobs[0].predecessors.is_none());
+    assert_eq!(jobs[1].version_id, plan_b.1.as_str());
+    let ancestors = jobs[1].predecessors.as_ref().unwrap();
+    assert_eq!(ancestors.base_commit, draft.base_commit);
+    assert_eq!(ancestors.direct_predecessors, [plan_a.0.clone()]);
+    assert!(
+        ancestors
+            .members
+            .iter()
+            .any(|member| member.member.key() == plan_a.0)
+    );
+    assert_eq!(confirmation::member_workers(1), 1);
+    assert!(confirmation::member_workers(8) >= 2);
+}
+
+#[test]
+fn abandoned_members_leave_another_members_baseline_and_its_edges() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, project) = fixture(&directory);
+    let plan_a = plan_version(&database, &project, "plan-a", "Plan A");
+    let plan_b = plan_version(&database, &project, "plan-b", "Plan B");
+    let plan_c = plan_version(&database, &project, "plan-c", "Plan C");
+    let plan_d = plan_version(&database, &project, "plan-d", "Plan D");
+    let draft = make_draft(
+        &database,
+        &project,
+        "abandoned-baseline",
+        &InitiativePlanTarget::Create,
+        &[
+            plan_member(&plan_a, &[]),
+            plan_member(&plan_c, &[]),
+            plan_member(&plan_b, &[&plan_a.0, &plan_c.0]),
+            plan_member(&plan_d, &[&plan_a.0]),
+        ],
+    );
+    let version = draft.current.clone().unwrap();
+    let plans = DefinitionPlanRepository::open(&database, &project).unwrap();
+    plans.abandon_project_plan(&plan_a.0, |_| {}).unwrap();
+    let repository = repository_for(&database, &project);
+    let (pending, skipped, _) = confirmation::resolve_confirmation_members(
+        &repository,
+        &plans,
+        "abandoned-group",
+        &draft.initiative_id,
+        &draft.target,
+        &version.members,
+    )
+    .unwrap();
+    assert_eq!(skipped, vec![plan_a.0.clone()]);
+    assert!(!pending.contains(&plan_a.0));
+    assert!(pending.contains(&plan_b.0));
+    assert!(pending.contains(&plan_d.0));
+    let jobs =
+        confirmation::member_jobs(&repository, &plans, &version, &pending, &skipped).unwrap();
+    let mixed = jobs
+        .iter()
+        .find(|job| job.plan_id == plan_b.0)
+        .unwrap()
+        .predecessors
+        .as_ref()
+        .unwrap();
+    let checked = checks::effective_members(
+        &version.members,
+        &std::collections::BTreeSet::from([plan_a.0.clone()]),
+    )
+    .unwrap();
+    let checked_b = checked
+        .iter()
+        .find(|member| member.member.key() == plan_b.0)
+        .unwrap();
+    assert_eq!(checked_b.depends_on, [plan_c.0.clone()]);
+    assert_eq!(mixed.direct_predecessors, checked_b.depends_on);
+    assert!(
+        mixed
+            .members
+            .iter()
+            .any(|member| member.member.key() == plan_c.0)
+    );
+    assert!(
+        mixed
+            .members
+            .iter()
+            .all(|member| member.member.key() != plan_a.0),
+        "the abandoned Plan must not enter another member's baseline"
+    );
+    let dropped = jobs.iter().find(|job| job.plan_id == plan_d.0).unwrap();
+    assert!(
+        dropped.predecessors.is_none(),
+        "a member whose predecessors were all abandoned composes no predecessor baseline"
+    );
+}
+
+#[test]
+fn a_group_member_admission_is_not_a_conflict_when_the_group_retries() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, project) = fixture(&directory);
+    let plan_a = plan_version(&database, &project, "plan-a", "Plan A");
+    let draft = make_draft(
+        &database,
+        &project,
+        "retry",
+        &InitiativePlanTarget::Create,
+        &[plan_member(&plan_a, &[])],
+    );
+    let version = draft.current.clone().unwrap();
+    let plans = DefinitionPlanRepository::open(&database, &project).unwrap();
+    let stored = plans.project_plan_version(&plan_a.1).unwrap().unwrap();
+    plans
+        .admit_initiative_member_confirmation(
+            &plan_a.0,
+            &plan_a.1,
+            &stored.fingerprint,
+            &sdable_core::session::ProjectPlanConfirmation::member_command("group", &plan_a.0),
+        )
+        .unwrap();
+    let (pending, skipped, resolved) = confirmation::resolve_confirmation_members(
+        &repository_for(&database, &project),
+        &plans,
+        "group",
+        &draft.initiative_id,
+        &draft.target,
+        &version.members,
+    )
+    .unwrap();
+    assert_eq!(pending, vec![plan_a.0.clone()]);
+    assert!(skipped.is_empty());
+    assert!(resolved.is_empty());
+}
+
+#[test]
+fn member_creation_runs_in_parallel_and_settles_every_member_independently() {
+    let job = |id: &str| confirmation::MemberJob {
+        plan_id: id.to_owned(),
+        version_id: format!("version:{id}"),
+        fingerprint: "fingerprint".to_owned(),
+        predecessors: None,
+    };
+    let jobs = vec![job("plan:a"), job("plan:b"), job("plan:fail")];
+    let started = std::sync::Mutex::new(Vec::<String>::new());
+    let barrier = std::sync::Barrier::new(2);
+    let result = confirmation::run_members(&jobs, |job| {
+        let mut names = started.lock().unwrap();
+        names.push(job.plan_id.clone());
+        let wait = names.len() <= 2;
+        drop(names);
+        if wait {
+            barrier.wait();
+        }
+        if job.plan_id == "plan:fail" {
+            return Err(ErrorInput::message("member creation failed"));
+        }
+        Ok(InitiativeConfirmationMember {
+            member_key: job.plan_id.clone(),
+            change_id: format!("change:{}", job.plan_id),
+        })
+    });
+    let started = started.into_inner().unwrap();
+    assert_eq!(started.len(), 3, "every member settled: {started:?}");
+    let failure = result.unwrap_err();
+    assert!(format!("{failure:?}").contains("member creation failed"));
+    let accepted = confirmation::run_members(&jobs[..2], |job| {
+        Ok(InitiativeConfirmationMember {
+            member_key: job.plan_id.clone(),
+            change_id: format!("change:{}", job.plan_id),
+        })
+    })
+    .unwrap();
+    assert_eq!(accepted.len(), 2);
+}
+
+#[test]
+fn progress_read_failure_is_a_structured_command_error() {
+    let error = crate::response::CommandError::capture(
+        sdable_core::error::ErrorScope::named("read_initiative_confirmation_progress"),
+        ErrorInput::message("The initiative candidate version is unavailable"),
+    );
+    let response = serde_json::to_value(error).unwrap();
+    assert_eq!(response["code"], 40_143);
+    assert_eq!(response["data"]["module"], "change");
+    assert!(
+        response["message"]
+            .as_str()
+            .is_some_and(|message| !message.is_empty())
+    );
+}
+
+#[test]
+fn confirmation_stage_follows_baseline_members_association_and_completion() {
+    assert_eq!(
+        confirmation::confirmation_stage(false, 2, 0, false),
+        "prepareBaseline"
+    );
+    assert_eq!(
+        confirmation::confirmation_stage(false, 2, 0, true),
+        "createMembers"
+    );
+    assert_eq!(
+        confirmation::confirmation_stage(false, 2, 1, true),
+        "createMembers"
+    );
+    assert_eq!(
+        confirmation::confirmation_stage(false, 2, 2, true),
+        "associate"
+    );
+    assert_eq!(
+        confirmation::confirmation_stage(false, 0, 0, false),
+        "associate"
+    );
+    assert_eq!(
+        confirmation::confirmation_stage(true, 2, 2, true),
+        "completed"
+    );
 }
 
 #[test]

@@ -109,6 +109,83 @@ fn confirmation_rejects_a_superseded_candidate_before_creating_the_group() {
 }
 
 #[test]
+fn a_member_admitted_by_the_group_command_is_not_an_individual_conflict() {
+    let fixture = Fixture::new("member-command");
+    let plan_a = fixture.plan("plan-a", "Plan A");
+    let draft = fixture.create(
+        "member-group",
+        &InitiativePlanTarget::Create,
+        &[plan_member(&plan_a, &[])],
+    );
+    let version = draft.current.as_ref().unwrap();
+    let plans = DefinitionPlanRepository::open(&fixture.database, &fixture.project).unwrap();
+    let plan_version = plans.project_plan_version(&plan_a.1).unwrap().unwrap();
+    let group = "member-group-confirm";
+    let member_command = crate::session::ProjectPlanConfirmation::member_command(group, &plan_a.0);
+    let admitted = plans
+        .admit_initiative_member_confirmation(
+            &plan_a.0,
+            &plan_a.1,
+            &plan_version.fingerprint,
+            &member_command,
+        )
+        .unwrap();
+    assert!(admitted.change_id.is_none());
+    let replayed = plans
+        .admit_initiative_member_confirmation(
+            &plan_a.0,
+            &plan_a.1,
+            &plan_version.fingerprint,
+            &member_command,
+        )
+        .unwrap();
+    assert_eq!(replayed.command_id, admitted.command_id);
+    assert_eq!(replayed.version.version_id, admitted.version.version_id);
+    assert!(
+        plans
+            .admit_initiative_member_confirmation(
+                &plan_a.0,
+                &plan_a.1,
+                &plan_version.fingerprint,
+                "initiative-plan-save:other:plan-a",
+            )
+            .is_err()
+    );
+    let change = fixture.change("member-change", "Plan A");
+    let accepted = fixture.confirm(
+        group,
+        &draft,
+        &[(plan_a.0.clone(), change.as_str().to_owned())],
+    );
+    assert_eq!(accepted.mappings[0].change_id, change.as_str());
+
+    let other = fixture.create(
+        "other-group",
+        &InitiativePlanTarget::Create,
+        &[plan_member(&plan_a, &[])],
+    );
+    let other_version = other.current.as_ref().unwrap();
+    let conflict = fixture
+        .repository()
+        .confirm_initiative(InitiativeConfirmation {
+            command_id: "other-group-confirm",
+            initiative_plan_id: &other.initiative_id,
+            version_id: &other_version.version_id,
+            fingerprint: &other_version.fingerprint,
+            resolved: &[InitiativeConfirmationMember {
+                member_key: plan_a.0.clone(),
+                change_id: change.as_str().to_owned(),
+            }],
+            skipped: &[],
+        })
+        .unwrap_err();
+    assert!(
+        format!("{conflict:?}").contains("already admitted for individual confirmation"),
+        "{conflict:?}"
+    );
+}
+
+#[test]
 fn confirmation_records_members_mappings_and_replays() {
     let fixture = Fixture::new("confirm");
     let plan_a = fixture.plan("plan-a", "Plan A");

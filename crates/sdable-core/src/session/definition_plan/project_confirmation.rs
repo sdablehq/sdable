@@ -247,42 +247,38 @@ impl ProjectPlanConfirmation {
     pub fn member_command(group_command: &str, plan: &str) -> String {
         format!("initiative-plan-save:{group_command}:{plan}")
     }
+}
 
-    pub(crate) fn create_member_in(
-        db: &Connection,
-        project: &ProjectId,
-        group_command: &str,
-        plan: &str,
-        version_id: &str,
-        observation: &crate::authority::DraftGitObservation,
-        principles: &[String],
-        pin: Option<&str>,
-    ) -> Result<ChangeId, ProjectStorageError> {
-        let exact = db
-            .query_row(
-                &format!(
-                    "SELECT {COLUMNS} FROM definition_plan_project_versions v
+fn admit_exact_member(
+    db: &Connection,
+    plan: &str,
+    version_id: &str,
+    fingerprint: &str,
+    command: &str,
+) -> Result<ProjectPlanConfirmation, ProjectStorageError> {
+    if let Some(saved) = replay(db, plan, version_id, fingerprint, command)? {
+        return Ok(saved);
+    }
+    let exact = db
+        .query_row(
+            &format!(
+                "SELECT {COLUMNS} FROM definition_plan_project_versions v
                 JOIN definition_plan_projects p ON p.plan_id=v.plan_id
                 WHERE v.plan_id=?1 AND v.version_id=?2 AND v.intent='create' AND v.verified=1
-                  AND p.abandoned=0 AND p.save_admitted=0"
-                ),
-                (plan, version_id),
-                version,
-            )
-            .optional()
-            .map_err(fail)?
-            .ok_or_else(|| {
-                fail(reject_plan(
-                    "The exact member Plan is no longer available for confirmation",
-                    "initiative-member-conflict",
-                ))
-            })?;
-        let command = Self::member_command(group_command, plan);
-        let admitted = record_confirmation(db, &command, exact)?;
-        let draft = admitted.create_target_in(db, project, observation, principles, pin)?;
-        bind_target(db, &command, &draft.id)?;
-        Ok(draft.id)
-    }
+                  AND v.fingerprint=?3 AND p.abandoned=0 AND p.save_admitted=0"
+            ),
+            (plan, version_id, fingerprint),
+            version,
+        )
+        .optional()
+        .map_err(fail)?
+        .ok_or_else(|| {
+            fail(reject_plan(
+                "The exact member Plan is no longer available for confirmation",
+                "initiative-member-conflict",
+            ))
+        })?;
+    record_confirmation(db, command, exact)
 }
 
 impl DefinitionPlanRepository {
@@ -334,6 +330,19 @@ impl DefinitionPlanRepository {
                 record_confirmation(db, command, confirmed)?,
             ))
         })
+    }
+
+    /// Admits the exact Plan version as one initiative member under its stable member command.
+    /// This is the same admission as an individual confirmation; only the route resolution is
+    /// skipped because the group owns the member's creation.
+    pub fn admit_initiative_member_confirmation(
+        &self,
+        plan: &str,
+        version_id: &str,
+        fingerprint: &str,
+        command: &str,
+    ) -> Result<ProjectPlanConfirmation, ProjectStorageError> {
+        self.with_write(|db| admit_exact_member(db, plan, version_id, fingerprint, command))
     }
 
     pub fn project_plan_confirmation(

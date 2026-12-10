@@ -466,3 +466,82 @@ fn workflow_document_format_rejects_contexts_outside_the_sdable_workflow() {
     crate::session::validate_documents_for_workflow(&documents(true), "sdable-schema-v1", true)
         .unwrap();
 }
+
+#[test]
+fn an_initiative_member_admits_one_exact_version_under_its_stable_command() {
+    let directory = tempfile::tempdir().unwrap();
+    let database = directory.path().join("project.sqlite3");
+    let project = ProjectId::from("project:initiative-member-admission".to_owned());
+    SessionStore::create_project_database(&database, &project, &SessionStore::default()).unwrap();
+    let repo = DefinitionPlanRepository::open(&database, &project).unwrap();
+    let review: DefinitionReviewBundle = serde_json::from_value(serde_json::json!({
+        "version":1,"locale":"en-US","description":"Exact intent","title":"Member",
+        "documents":{"proposal":"Proposal","design":"Design","tasks":"Task","specs":[]}
+    }))
+    .unwrap();
+    let version = repo
+        .publish_project_submission(
+            ProjectPlanSubmission {
+                request_id: "member",
+                target: None,
+                review: &review,
+                material_commit: "commit:member",
+                source_ref: "HEAD",
+                source_session: None,
+                source_turn: None,
+            },
+            || Ok(()),
+            |_, _| {},
+        )
+        .unwrap();
+    let command = ProjectPlanConfirmation::member_command("group", &version.plan_id);
+    let admitted = repo
+        .admit_initiative_member_confirmation(
+            &version.plan_id,
+            &version.version_id,
+            &version.fingerprint,
+            &command,
+        )
+        .unwrap();
+    assert_eq!(admitted.command_id, command);
+    assert!(admitted.change_id.is_none());
+    let replayed = repo
+        .admit_initiative_member_confirmation(
+            &version.plan_id,
+            &version.version_id,
+            &version.fingerprint,
+            &command,
+        )
+        .unwrap();
+    assert_eq!(replayed.command_id, admitted.command_id);
+    assert_eq!(replayed.version.version_id, admitted.version.version_id);
+    assert_eq!(replayed.change_id, admitted.change_id);
+    assert!(
+        repo.admit_initiative_member_confirmation(
+            &version.plan_id,
+            &version.version_id,
+            "sha256:not-the-version",
+            &command,
+        )
+        .is_err()
+    );
+    assert!(
+        repo.admit_initiative_member_confirmation(
+            &version.plan_id,
+            &version.version_id,
+            &version.fingerprint,
+            &ProjectPlanConfirmation::member_command("other-group", &version.plan_id),
+        )
+        .is_err()
+    );
+    let crate::session::ProjectPlanConfirmationRoute::Unavailable = repo
+        .project_plan_confirmation_route(
+            &version.plan_id,
+            &version.version_id,
+            &version.fingerprint,
+        )
+        .unwrap()
+    else {
+        panic!("an admitted member is not offered to the individual route");
+    };
+}

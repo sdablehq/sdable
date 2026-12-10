@@ -1,5 +1,6 @@
 #![cfg(test)]
 use super::*;
+use sdable_core::initiative_plan::InitiativeConfirmation;
 
 struct MaterialFixture {
     directory: tempfile::TempDir,

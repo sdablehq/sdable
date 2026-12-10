@@ -112,13 +112,31 @@ pub(super) fn validate_graph(members: &[InitiativeMember]) -> Result<(), Project
     Ok(())
 }
 
+/// A Plan member whose confirmation was admitted under this group command was created by that
+/// member's own complete operation, so it does not conflict with an individual confirmation.
+fn admitted_by_group(
+    db: &Connection,
+    plan: &str,
+    group_command: &str,
+) -> Result<bool, ProjectStorageError> {
+    let member_command =
+        crate::session::ProjectPlanConfirmation::member_command(group_command, plan);
+    db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM definition_plan_project_confirmations
+         WHERE command_id=?1 AND plan_id=?2)",
+        (member_command, plan),
+        |row| row.get(0),
+    )
+    .map_err(fail)
+}
+
 pub(super) fn resolve_confirmation(
     db: &Connection,
     project: &ProjectId,
     members: &[InitiativePlanMember],
     resolved: &[InitiativeConfirmationMember],
     target: &str,
-    new_members: &[String],
+    group_command: &str,
     skip: &BTreeSet<String>,
 ) -> Result<BTreeMap<String, String>, ProjectStorageError> {
     let mut map = BTreeMap::new();
@@ -181,7 +199,7 @@ pub(super) fn resolve_confirmation(
                         "resolved",
                     )));
                 }
-                if !new_members.contains(plan_id)
+                if !admitted_by_group(db, plan_id, group_command)?
                     && individual_plan_admission(db, plan_id)?.is_some()
                     && !db
                         .query_row(

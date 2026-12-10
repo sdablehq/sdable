@@ -604,7 +604,7 @@ export async function deleteAgentSession(sessionId: string, expectedRevision: nu
   return invoke<void>("delete_agent_session", { sessionId, expectedRevision, commandId: crypto.randomUUID() });
 }
 
-export { listAgentEvents, readAgentTurnEvents, readDefinitionMaterials, readDefinitionQualification, abandonDefinitionPlan, confirmInitiative, readAgentMessageParts, readAgentContent } from "./agentHistory";
+export { listAgentEvents, readAgentTurnEvents, readDefinitionMaterials, readDefinitionQualification, abandonDefinitionPlan, confirmInitiative, readInitiativeConfirmationProgress, readAgentMessageParts, readAgentContent } from "./agentHistory";
 
 export async function listAgentTurns(sessionId: string): Promise<AgentTurn[]> {
   return invoke<AgentTurn[]>("list_agent_turns", { sessionId });

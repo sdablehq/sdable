@@ -366,6 +366,35 @@ export interface InitiativePlanProposalMaterial {
   confirmed: boolean;
 }
 
+export type InitiativeConfirmationStage = "prepareBaseline" | "createMembers" | "associate" | "completed";
+export type InitiativeConfirmationMemberStatus = "pending" | "running" | "completed" | "failed" | "existing" | "skipped";
+
+export interface InitiativeConfirmationMemberProgress {
+  memberKey: string;
+  kind: "plan" | "change";
+  title: string | null;
+  dependsOn: string[];
+  status: InitiativeConfirmationMemberStatus;
+  commandId: string | null;
+  changeId: string | null;
+  action: import("./action.ts").ActionExecution | null;
+  error: unknown;
+}
+
+export interface InitiativeConfirmationProgress {
+  commandId: string;
+  initiativePlanId: string;
+  versionId: string;
+  title: string;
+  stage: InitiativeConfirmationStage;
+  completed: boolean;
+  failed: boolean;
+  completedNewPlans: number;
+  totalNewPlans: number;
+  initiative: InitiativeRecord | null;
+  members: InitiativeConfirmationMemberProgress[];
+}
+
 export interface InitiativeVersionSummary {
   versionId: string;
   sequence: number;

@@ -158,14 +158,16 @@ pub(super) fn run(app: &tauri::AppHandle, state: &RegistryState, fixture: &Fixtu
         .current
         .unwrap();
     let confirm = || {
-        tauri::async_runtime::block_on(crate::commands::initiative_plan::confirm_initiative(
-            app.state(),
-            project.as_str().into(),
-            "confirm-review-markers".into(),
-            draft.initiative_id.clone(),
-            version.version_id.clone(),
-            version.fingerprint.clone(),
-        ))
+        tauri::async_runtime::block_on(
+            crate::commands::initiative_plan::confirmation::confirm_initiative(
+                app.state(),
+                project.as_str().into(),
+                "confirm-review-markers".into(),
+                draft.initiative_id.clone(),
+                version.version_id.clone(),
+                version.fingerprint.clone(),
+            ),
+        )
     };
     let database = rusqlite::Connection::open(&fixture.database).unwrap();
     database
@@ -175,10 +177,37 @@ pub(super) fn run(app: &tauri::AppHandle, state: &RegistryState, fixture: &Fixtu
          BEGIN SELECT RAISE(ABORT, 'interrupted member Definition save'); END;",
         )
         .unwrap();
+    let started = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let barrier = std::sync::Arc::new(std::sync::Barrier::new(2));
+    let hook_started = std::sync::Arc::clone(&started);
+    let hook_barrier = std::sync::Arc::clone(&barrier);
+    crate::commands::initiative_plan::confirmation::member_creation_sync::install(Some(
+        std::sync::Arc::new(move |plan: &str| {
+            let mut names = hook_started.lock().unwrap();
+            names.push(plan.to_owned());
+            let wait = names.len() <= 2;
+            drop(names);
+            if wait {
+                hook_barrier.wait();
+            }
+        }),
+    ));
     let failure_detail = format!("{:?}", confirm().unwrap_err());
+    crate::commands::initiative_plan::confirmation::member_creation_sync::install(None);
     assert!(
         failure_detail.contains("interrupted member Definition save"),
         "{failure_detail}"
+    );
+    let parallel = started.lock().unwrap().clone();
+    assert_eq!(
+        parallel.len(),
+        3,
+        "all member creations started: {parallel:?}"
+    );
+    assert!(parallel.iter().any(|name| name == plan_id));
+    assert!(
+        initiatives.read_initiative(&draft.initiative_id).is_err(),
+        "the association is not committed before every member save succeeds"
     );
     let can_retry = || {
         initiatives
@@ -194,13 +223,11 @@ pub(super) fn run(app: &tauri::AppHandle, state: &RegistryState, fixture: &Fixtu
             .can_confirm
     };
     assert!(can_retry());
-    let admitted = initiatives.read_initiative(&draft.initiative_id).unwrap();
     database
         .execute_batch("DROP TRIGGER fail_member_save")
         .unwrap();
     let confirmed: sdable_core::initiative_plan::Initiative =
         serde_json::from_value(confirm().unwrap()).unwrap();
-    assert_eq!(admitted.mappings, confirmed.mappings);
     assert!(!can_retry());
     assert_eq!(confirmed.mappings.len(), 3);
     let authority = AuthorityRepository::open_project(&fixture.database, project).unwrap();
