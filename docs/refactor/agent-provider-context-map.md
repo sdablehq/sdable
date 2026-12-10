@@ -8,6 +8,8 @@ Sdable 用自己的语言发布命令、接收事实。每个 Provider 适配器
 
 ```mermaid
 flowchart LR
+    C["Composer · useComposer"] -->|"草稿选择、发送、放弃"| S
+    T["Settings · Agent 意图"] -->|"查询模型、保存选择"| S
     S["Sdable · Core 与 Host"] -->|"业务命令、查询、停止"| P["所选 Provider 的适配器"]
     P -->|"归一化事实、审批请求、操作结果"| S
     P -->|"标准操作或本家的扩展调用"| A["公共 ACP 会话与传输"]
@@ -24,6 +26,12 @@ flowchart LR
 | 公共 ACP | 协议版本、声明的协议能力、标准方法与内容块、请求 ID、响应、通知、对端请求 | 完成传输、请求关联、标准编解码和断连传播。调用的超时或等待策略由调用者选择，传输按策略执行。私有扩展的名字及 payload 只在所属适配器中得到解释。 |
 
 **共享的准入依据是契约归属。** ACP 标准字段可由公共 ACP 实现一次；Sdable 正式发布的接口可由其所属边界统一验证，例如 MCP 调用归属。厂商或特定连接器的解释规则由各家分别实现，即使四家中三家的代码相同。JSON 编解码、读写、进程等待等没有厂商语义的基础操作可复用。
+
+### 调用侧：一次选模的边界
+
+当前选模控件同时触发选择更新和档位查询。`AssistantThread` 按 `composerIdentity` 保存选择，`ProjectEntryChatContent` 选择草稿准备或临时查询命令，并跟踪准备请求以便清理。Settings 复用选模控件，另存意图配置。[选择状态](../../apps/desktop/src/features/chat/AssistantThread.tsx) · [草稿编排](../../apps/desktop/src/features/projects/ProjectEntryChatContent.tsx) · [Settings 入口](../../apps/desktop/src/features/settings/AgentIntentsPanel.tsx)
+
+目标接口由 `useComposer` 向页面提供打开菜单、选择模型、提交和放弃草稿的动作，以及当前选择、加载状态和可选档位。选模沿用现有工作区草稿状态。Host 接收草稿身份和所选模型，以该作用域复用、交接或释放资源；Settings 以一次性查询调用同一发现能力。Provider 决定从有效目录回答还是打开原生会话。用户先选 M 再选 N 时，迟到的 M 结果只能更新仍适用的目录事实，页面继续展示 N。
 
 ## 2. 身份与生命周期
 
