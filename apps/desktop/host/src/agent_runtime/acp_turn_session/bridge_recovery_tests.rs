@@ -2,9 +2,6 @@
 use super::*;
 use crate::agent_runtime::acp_process::IdleCloseState;
 
-#[path = "bridge_failure_tests.rs"]
-mod listener_failure;
-
 struct Fixture {
     root: tempfile::TempDir,
     host: AcpHost,

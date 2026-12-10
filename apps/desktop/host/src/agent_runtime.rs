@@ -45,7 +45,7 @@ mod provider_capabilities;
 pub(crate) use delegation::require_managed_delegation;
 #[cfg(test)]
 use delegation::validate_managed_delegation_runtime;
-pub(crate) use provider_capabilities::supports_durable_correction;
+pub(crate) use provider_capabilities::{adapter_uses_node_runtime, supports_durable_correction};
 mod model_discovery;
 #[cfg(test)]
 #[path = "../../../../quality/cases/rust/desktop/agent_runtime/opencode_adaptation_tests.rs"]
@@ -66,6 +66,7 @@ use acp_contract::{
 use providers::{
     AcpProviderId, ProviderObservationChange, provider_definition, session_title_meta,
 };
+use providers::{claude_acp_launch_config, codex_acp_launch_config};
 
 #[cfg(test)]
 #[path = "../../../../quality/cases/rust/desktop/agent_runtime/acp_content_live_tests.rs"]

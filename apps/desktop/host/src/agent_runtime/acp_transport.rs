@@ -262,7 +262,11 @@ impl AcpServer {
             None => Ok(timeout.saturating_sub(started.elapsed())),
         };
         let response = remaining.and_then(|timeout| {
-            let received = if method == "_session/steering" && budget.is_none() {
+            let received = if budget.is_none()
+                && provider_definition(self.provider)
+                    .local
+                    .has_unbounded_request_wait(method)
+            {
                 receiver
                     .recv()
                     .map_err(|_| mpsc::RecvTimeoutError::Disconnected)
@@ -461,18 +465,16 @@ impl AcpServer {
         if let Some(session_id) = provider_session_id {
             let open_started = std::time::Instant::now();
             let protocol = self.initialized_capabilities.protocol;
-            let restore = if self.provider == AcpProviderId::Codex && protocol.resume_session {
-                Some(acp_contract::AcpSessionRestoreMethod::Resume)
-            } else {
-                protocol.restore
-            }
-            .ok_or_else(|| {
-                format!(
-                    "{} does not advertise ACP conversation restore",
-                    self.display_name
-                )
-            })
-            .map_err(sdable_core::error::ErrorInput::message)?;
+            let restore = provider_definition(self.provider)
+                .local
+                .restore_method(protocol)
+                .ok_or_else(|| {
+                    format!(
+                        "{} does not advertise ACP conversation restore",
+                        self.display_name
+                    )
+                })
+                .map_err(sdable_core::error::ErrorInput::message)?;
             let (request_id, result, acquired) = self.restore_for_turn(
                 restore.wire_method(),
                 session_id,

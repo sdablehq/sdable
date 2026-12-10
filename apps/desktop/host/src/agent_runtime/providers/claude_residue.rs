@@ -1,5 +1,6 @@
-use super::*;
+use sdable_core::error::ErrorInput;
 use std::io::Read;
+use std::path::Path;
 
 pub(super) fn verify(home: &Path, global_config: &Path, id: &str) -> Result<(), ErrorInput> {
     if !home.is_dir() {

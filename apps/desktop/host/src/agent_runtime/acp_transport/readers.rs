@@ -72,9 +72,7 @@ impl ReaderState {
                         && let Ok(routes) = self.permission_handlers.lock()
                         && let Some(route) = routes.get(session_id)
                     {
-                        if self.provider == AcpProviderId::Codex {
-                            route.observe_codex_mcp(session_id, update);
-                        }
+                        route.observe_native_tool(session_id, update, self.provider);
                         if let Some((tool_call_id, tool)) = sdable_mcp_tool_identity(update, self.provider)
                             && let Ok(mut matrix) = self.connection_capabilities.lock()
                             && matrix.observe(

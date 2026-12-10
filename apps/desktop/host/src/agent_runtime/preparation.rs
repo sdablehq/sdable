@@ -193,39 +193,26 @@ impl AgentRuntimeSupervisor {
         }
         let mcp_host_script =
             mcp_host_script.ok_or_else(|| "Sdable MCP Host resource is unavailable")?;
-        let launch = match adapter {
-            "codex" => codex_acp_launch_config(
-                node.ok_or("Codex connector requires a configured Node executable")?,
-                agent_script.ok_or_else(|| "codex ACP connector is not installed")?,
-                executable,
-                mcp_host_script,
-                api_key,
-            ),
-            "claude" => claude_acp_launch_config(
-                node.ok_or("Claude connector requires a configured Node executable")?,
-                agent_script.ok_or_else(|| "claude ACP connector is not installed")?,
-                executable,
-                executable.parent().unwrap_or(Path::new(".")),
-                mcp_host_script,
-                api_key,
-            ),
-            "cursor" => direct_acp_launch_config(
-                "cursor",
-                "Cursor",
-                AcpProviderId::Cursor,
-                node,
-                executable,
-                mcp_host_script,
-            ),
-            "opencode" => direct_acp_launch_config(
-                "opencode",
-                "OpenCode",
-                AcpProviderId::OpenCode,
-                node,
-                executable,
-                mcp_host_script,
-            ),
-            _ => {
+        let launch = match crate::agent_runtime::provider_capabilities::adapter_provider(adapter) {
+            Some(provider) => {
+                let sessions_root = executable.parent().unwrap_or(Path::new("."));
+                provider_definition(provider)
+                    .local
+                    .launch_config(&providers::ProviderLaunchMaterial {
+                        node,
+                        executable,
+                        script: agent_script,
+                        mcp_host_script,
+                        api_key,
+                        sessions_root,
+                    })?
+                    .ok_or_else(|| {
+                        sdable_core::error::ErrorInput::message(format!(
+                            "{adapter} does not provide an ACP runtime profile"
+                        ))
+                    })?
+            }
+            None => {
                 let custom = custom_agent
                     .ok_or_else(|| format!("{adapter} is not a configured Agent integration"))
                     .map_err(sdable_core::error::ErrorInput::message)?;

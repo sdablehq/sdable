@@ -46,8 +46,16 @@ impl AcpPermissionRoute {
         }
     }
 
-    pub(super) fn observe_codex_mcp(&self, session: &str, update: &Value) {
-        let Some((id, _, _)) = super::providers::codex_mcp::observed_call(update) else {
+    pub(super) fn observe_native_tool(
+        &self,
+        session: &str,
+        update: &Value,
+        provider: AcpProviderId,
+    ) {
+        let Some((id, observed)) = provider_definition(provider)
+            .local
+            .observe_native_tool_update(update)
+        else {
             return;
         };
         let Ok(admission) = self.admission.lock() else {
@@ -57,8 +65,8 @@ impl AcpPermissionRoute {
             && let Ok(mut calls) = self.observed_mcp.lock()
         {
             calls
-                .entry(sdable_mcp_permission_key(session, id))
-                .or_insert_with(|| json!({"title":update["title"], "rawInput":update["rawInput"]}));
+                .entry(sdable_mcp_permission_key(session, &id))
+                .or_insert(observed);
         }
     }
 
@@ -259,22 +267,12 @@ impl AcpPermissionRegistry {
                     call.insert("name".into(), json!(identity));
                 }
             }
-            if provider == AcpProviderId::Codex
-                && local.mcp_approval(rpc)
+            if local.mcp_approval(rpc)
                 && !replaying
                 && let (Some(route), Some(session)) = (route.as_ref(), session_id)
                 && let Some(observed) = route.take_observed_mcp(session, &request.tool_call)
-                && let Some(call) = request.tool_call.as_object_mut()
             {
-                external_codex_mcp = observed
-                    .pointer("/rawInput/server")
-                    .and_then(Value::as_str)
-                    .is_some_and(|server| server != "sdable");
-                for key in ["title", "rawInput"] {
-                    if !observed[key].is_null() && call.get(key).is_none_or(Value::is_null) {
-                        call.insert(key.to_owned(), observed[key].clone());
-                    }
-                }
+                external_codex_mcp = local.apply_observed_native_tool(&observed, &mut request);
             }
             local.normalize_permission_options(&mut request.options);
             let options = local.permission_options(&request);

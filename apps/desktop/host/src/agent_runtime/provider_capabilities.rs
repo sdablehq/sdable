@@ -1,4 +1,3 @@
-
 use super::*;
 
 pub(super) fn adapter_provider(adapter: &str) -> Option<AcpProviderId> {
@@ -9,6 +8,11 @@ pub(super) fn adapter_provider(adapter: &str) -> Option<AcpProviderId> {
         "opencode" => Some(AcpProviderId::OpenCode),
         _ => None,
     }
+}
+
+pub(crate) fn adapter_uses_node_runtime(adapter: &str) -> bool {
+    adapter_provider(adapter)
+        .is_some_and(|provider| provider_definition(provider).local.uses_node_runtime())
 }
 
 pub(crate) fn supports_durable_correction(adapter: &str, custom: bool) -> bool {

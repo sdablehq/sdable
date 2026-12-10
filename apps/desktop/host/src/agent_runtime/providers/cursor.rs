@@ -35,7 +35,35 @@ impl AcpProviderDefinition for CursorProvider {
     }
 }
 
+pub(in crate::agent_runtime) fn cursor_acp_launch_config(
+    node: Option<&Path>,
+    executable: &Path,
+    mcp_host_script: &Path,
+) -> super::super::acp_host::AcpLaunchConfig {
+    let mut config = direct_acp_launch_config(
+        "cursor",
+        "Cursor",
+        AcpProviderId::Cursor,
+        node,
+        executable,
+        mcp_host_script,
+    );
+    config.removed_environment = std::collections::BTreeSet::from(["CURSOR_API_KEY".to_string()]);
+    config.default_model = "default".to_string();
+    config
+}
+
 impl ProviderLocalHooks for CursorProvider {
+    fn launch_config(
+        &self,
+        material: &ProviderLaunchMaterial<'_>,
+    ) -> Result<Option<super::super::acp_host::AcpLaunchConfig>, ErrorInput> {
+        Ok(Some(cursor_acp_launch_config(
+            material.node,
+            material.executable,
+            material.mcp_host_script,
+        )))
+    }
     fn supplement_delivery(&self) -> SupplementDelivery {
         SupplementDelivery::SdableFrame
     }
@@ -128,10 +156,7 @@ impl SessionController {
         current_dir: &Path,
         budget: agents::ModelDiscoveryBudget,
     ) -> Result<Vec<agents::AgentModelOption>, ErrorInput> {
-        let config = direct_acp_launch_config(
-            "cursor",
-            "Cursor",
-            AcpProviderId::Cursor,
+        let config = cursor_acp_launch_config(
             node,
             executable,
             &current_dir.join("unused-sdable-mcp-host.mjs"),
@@ -156,10 +181,7 @@ impl SessionController {
         is_default: bool,
         budget: agents::ModelDiscoveryBudget,
     ) -> Result<(agents::AgentModelOption, bool), ErrorInput> {
-        let config = direct_acp_launch_config(
-            "cursor",
-            "Cursor",
-            AcpProviderId::Cursor,
+        let config = cursor_acp_launch_config(
             node,
             executable,
             &current_dir.join("unused-sdable-mcp-host.mjs"),

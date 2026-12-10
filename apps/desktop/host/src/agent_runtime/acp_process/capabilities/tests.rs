@@ -224,7 +224,7 @@ createInterface({ input: process.stdin }).on('line', (line) => {
 }
 
 fn managed_codex_config(entry: &std::path::Path) -> AcpLaunchConfig {
-    let mut config = crate::agent_runtime::acp_profiles::codex_acp_launch_config(
+    let mut config = crate::agent_runtime::codex_acp_launch_config(
         Path::new("node"),
         entry,
         entry,
@@ -270,7 +270,8 @@ fn production_initialization_freezes_by_spawned_artifact_and_rebuilds_after_comm
         "the upgrade commit invalidates the frozen list before the new handshake"
     );
 
-    let second_host = AcpHost::start_owned(managed_codex_config(&entry), Arc::clone(&owners)).unwrap();
+    let second_host =
+        AcpHost::start_owned(managed_codex_config(&entry), Arc::clone(&owners)).unwrap();
     let second = second_host.ensure_server("", mode).unwrap();
     let rebuilt = owners
         .initialized_agent_capabilities("codex")

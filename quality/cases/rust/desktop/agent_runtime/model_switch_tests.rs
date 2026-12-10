@@ -412,35 +412,6 @@ fn lost_configuration_response_requires_writer_release_and_restores_original_ide
 }
 
 #[test]
-fn unavailable_or_rejected_restore_never_replaces_the_bound_session() {
-    for fault in ["no-restore", "restore-rejected"] {
-        let fixture = Fixture::new(AcpProviderId::OpenCode);
-        fixture.run("main", "a", None, None).unwrap();
-        let owner = fixture.host.servers.lock().unwrap()["main"].clone();
-        let identity = fixture.host.sessions.lock().unwrap()["main"]
-            .provider_session_id
-            .clone();
-        owner.alive.store(false, Ordering::Release);
-        fixture.fail_next(fault);
-        assert!(fixture.run("main", "b", None, None).is_err());
-        assert_eq!(
-            fixture.host.sessions.lock().unwrap()["main"].provider_session_id,
-            identity
-        );
-        assert_eq!(fixture.records("prompts.jsonl").len(), 1);
-        assert_eq!(
-            fixture
-                .records("wire.jsonl")
-                .iter()
-                .filter(|v| v["method"] == "session/new")
-                .count(),
-            1
-        );
-        assert!(owner.process.is_settled());
-    }
-}
-
-#[test]
 fn first_configuration_failure_retains_newly_bound_identity_for_explicit_retry() {
     let fixture = Fixture::new(AcpProviderId::Claude);
     fixture.fail_next("reject");

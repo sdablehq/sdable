@@ -100,25 +100,45 @@ fn codex_residue_checks_rollouts_indexes_and_database() {
     let db = rusqlite::Connection::open(home.join("state_5.sqlite")).unwrap();
     db.execute("CREATE TABLE threads (id TEXT, rollout_path TEXT)", [])
         .unwrap();
-    assert!(verify_codex_residue(home, id).is_ok());
+    assert!(
+        provider_definition(AcpProviderId::Codex)
+            .local
+            .verify_warmup_residue(home, None, id)
+            .is_ok()
+    );
     std::fs::write(
         home.join("sessions/2026/01/01")
             .join(format!("rollout-{id}.jsonl")),
         "",
     )
     .unwrap();
-    assert!(verify_codex_residue(home, id).is_err());
+    assert!(
+        provider_definition(AcpProviderId::Codex)
+            .local
+            .verify_warmup_residue(home, None, id)
+            .is_err()
+    );
     std::fs::remove_file(
         home.join("sessions/2026/01/01")
             .join(format!("rollout-{id}.jsonl")),
     )
     .unwrap();
     std::fs::write(home.join("session_index.jsonl"), id).unwrap();
-    assert!(verify_codex_residue(home, id).is_err());
+    assert!(
+        provider_definition(AcpProviderId::Codex)
+            .local
+            .verify_warmup_residue(home, None, id)
+            .is_err()
+    );
     std::fs::remove_file(home.join("session_index.jsonl")).unwrap();
     db.execute("INSERT INTO threads VALUES (?1, '')", [id])
         .unwrap();
-    assert!(verify_codex_residue(home, id).is_err());
+    assert!(
+        provider_definition(AcpProviderId::Codex)
+            .local
+            .verify_warmup_residue(home, None, id)
+            .is_err()
+    );
 }
 
 #[test]
@@ -133,15 +153,15 @@ const lines=createInterface({input:process.stdin});
 lines.on('line',line=>{
  const r=JSON.parse(line); appendFileSync(process.env.WARMUP_LOG, r.method+'\n');
  const result=r.method==='initialize'
-  ? {protocolVersion:1,agentInfo:{name:'OpenCode',version:'test'},agentCapabilities:{sessionCapabilities:{close:{}}}}
+  ? {protocolVersion:1,agentInfo:{name:'@agentclientprotocol/codex-acp',version:'test'},agentCapabilities:{sessionCapabilities:{close:{}}}}
   : r.method==='session/new' ? {sessionId:'disposable'} : {};
  process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:r.id,result})+'\n');
 });
 "#).unwrap();
     let mut config = direct_acp_launch_config(
-        "opencode",
+        "codex",
         "fixture",
-        AcpProviderId::OpenCode,
+        AcpProviderId::Codex,
         Some(Path::new("node")),
         Path::new("node"),
         &root.path().join("unused.mjs"),
@@ -199,9 +219,9 @@ setInterval(()=>{},1000);
     )
     .unwrap();
     let mut config = direct_acp_launch_config(
-        "opencode",
+        "codex",
         "fixture",
-        AcpProviderId::OpenCode,
+        AcpProviderId::Codex,
         Some(Path::new("node")),
         Path::new("node"),
         &root.path().join("unused.mjs"),
@@ -292,7 +312,10 @@ fn real_codex_warmup_uses_the_selected_provider_home() {
         if let (Some(home), Some(id)) = (&facts.home, &facts.provider_id) {
             println!(
                 "residue verification: {}",
-                match verify_codex_residue(home, id) {
+                match provider_definition(AcpProviderId::Codex)
+                    .local
+                    .verify_warmup_residue(home, None, id)
+                {
                     Ok(()) => "clean".to_owned(),
                     Err(error) => format!("unconfirmed: {}", error.as_error()),
                 }

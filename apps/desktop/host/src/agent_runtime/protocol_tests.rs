@@ -507,14 +507,18 @@ fn acp_providers_keep_standard_shared_and_local_capabilities_separate() {
         Some(&Path::new("claude").as_os_str().to_os_string())
     );
     assert!(!claude.environment.contains_key("CLAUDE_CONFIG_DIR"));
-    let cursor = direct_acp_launch_config(
-        "cursor",
-        "Cursor",
-        AcpProviderId::Cursor,
-        Some(Path::new("/selected/node")),
-        Path::new("/agents/cursor-agent"),
-        Path::new("sdable-mcp-host.mjs"),
-    );
+    let cursor = provider_definition(AcpProviderId::Cursor)
+        .local
+        .launch_config(&crate::agent_runtime::providers::ProviderLaunchMaterial {
+            node: Some(Path::new("/selected/node")),
+            executable: Path::new("/agents/cursor-agent"),
+            script: None,
+            mcp_host_script: Path::new("sdable-mcp-host.mjs"),
+            api_key: None,
+            sessions_root: Path::new("/agents"),
+        })
+        .unwrap()
+        .unwrap();
     assert_eq!(cursor.program, PathBuf::from("/agents/cursor-agent"));
     assert_eq!(cursor.node_runtime, Some(PathBuf::from("/selected/node")));
     assert_eq!(cursor.args, vec![std::ffi::OsString::from("acp")]);

@@ -63,7 +63,7 @@ pub(crate) fn commit_node_runtime_inputs(
     if changed {
         let adapters = agents::agent_ids_for(&agents)
             .into_iter()
-            .filter(|adapter| matches!(adapter.as_str(), "codex" | "claude"))
+            .filter(|adapter| crate::agent_runtime::adapter_uses_node_runtime(adapter))
             .collect::<Vec<_>>();
         for adapter in &adapters {
             sessions.invalidate(adapter);

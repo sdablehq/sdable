@@ -655,7 +655,10 @@ impl AcpHost {
                     Some(&record.provider_session_id),
                 )));
             }
-            if server.complete_output_barrier(&value)? {
+            if provider_definition(server.provider)
+                .local
+                .intercept_native_message(&server, &value)?
+            {
                 continue;
             }
             let cancelled = json!({ "stopReason": "cancelled" });
@@ -699,10 +702,10 @@ impl AcpHost {
                         } else {
                             settle_completed_prompt(
                                 &mut snapshot,
-                                matches!(
-                                    self.config.provider,
-                                    AcpProviderId::Codex | AcpProviderId::Claude
-                                ),
+                                self.config
+                                    .provider_definition()
+                                    .local
+                                    .completes_with_explicit_items(),
                             );
                         }
                         if snapshot.context_preparation.take().is_some() {

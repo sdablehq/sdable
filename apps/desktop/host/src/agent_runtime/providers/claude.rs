@@ -1,7 +1,11 @@
 use super::*;
 use crate::agents;
 use serde_json::json;
-use std::{collections::BTreeMap, ffi::OsString};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    ffi::OsString,
+    path::PathBuf,
+};
 
 static CLAUDE_PROVIDER: ClaudeProvider = ClaudeProvider;
 pub(super) static CLAUDE: ProviderDefinition = ProviderDefinition {
@@ -55,8 +59,115 @@ impl ProviderPermissionMapping for ClaudeProvider {
 }
 
 impl ProviderLocalHooks for ClaudeProvider {
+    fn uses_node_runtime(&self) -> bool {
+        true
+    }
+    fn launch_config(
+        &self,
+        material: &ProviderLaunchMaterial<'_>,
+    ) -> Result<Option<super::super::acp_host::AcpLaunchConfig>, ErrorInput> {
+        let node = material
+            .node
+            .ok_or("Claude connector requires a configured Node executable")?;
+        let cli = material
+            .script
+            .ok_or_else(|| "claude ACP connector is not installed")?;
+        Ok(Some(build_launch_config(
+            node,
+            cli,
+            material.executable,
+            material.sessions_root,
+            material.mcp_host_script,
+            material.api_key,
+        )))
+    }
+    fn warmup_supported(&self) -> bool {
+        true
+    }
+    fn warmup_residue(
+        &self,
+        config: &super::super::acp_host::AcpLaunchConfig,
+    ) -> Result<WarmupResidue, ErrorInput> {
+        let user_home = std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .ok_or("Claude user home is unavailable for cleanup verification")?;
+        let configured = config
+            .environment
+            .get("CLAUDE_CONFIG_DIR")
+            .cloned()
+            .or_else(|| {
+                (!config.removed_environment.contains("CLAUDE_CONFIG_DIR"))
+                    .then(|| std::env::var_os("CLAUDE_CONFIG_DIR"))
+                    .flatten()
+            });
+        Ok(WarmupResidue {
+            home: configured
+                .map(PathBuf::from)
+                .unwrap_or_else(|| user_home.join(".claude")),
+            global_config: Some(user_home.join(".claude.json")),
+        })
+    }
+    fn verify_warmup_residue(
+        &self,
+        home: &std::path::Path,
+        global_config: Option<&std::path::Path>,
+        provider_session_id: &str,
+    ) -> Result<(), ErrorInput> {
+        super::claude_residue::verify(
+            home,
+            global_config.ok_or("Claude global configuration path is unknown")?,
+            provider_session_id,
+        )
+    }
     fn supplement_delivery(&self) -> SupplementDelivery {
         SupplementDelivery::Meta
+    }
+    fn completes_with_explicit_items(&self) -> bool {
+        true
+    }
+    fn instruction_hook_outcome_unknown(&self, error: &ErrorInput) -> bool {
+        super::instruction_hook::outcome_unknown(error)
+    }
+    fn verified_replayed_input_identity(&self) -> bool {
+        true
+    }
+    fn marks_unverified_replayed_position(&self) -> bool {
+        false
+    }
+    fn delivery_steering(
+        &self,
+        server: &super::super::acp_transport::AcpServer,
+        session_id: &str,
+        prompt: Value,
+        meta: Value,
+    ) -> Result<super::super::steering::SteeringResult, ErrorInput> {
+        super::native_boundary::deliver(server, session_id, prompt, meta)
+    }
+    fn await_steering_output(
+        &self,
+        server: &super::super::acp_transport::AcpServer,
+        session_id: &str,
+    ) -> Result<(), ErrorInput> {
+        server.await_steering_output(session_id)
+    }
+    fn release_steering_boundary(
+        &self,
+        server: &super::super::acp_transport::AcpServer,
+        session_id: &str,
+        boundary_id: &str,
+        accepted: bool,
+    ) -> Result<(), ErrorInput> {
+        super::native_boundary::release_boundary(server, session_id, boundary_id, accepted)
+    }
+    fn intercept_native_message(
+        &self,
+        server: &super::super::acp_transport::AcpServer,
+        value: &Value,
+    ) -> Result<bool, ErrorInput> {
+        server.complete_steering_output(value)
+    }
+    fn has_unbounded_request_wait(&self, method: &str) -> bool {
+        method == "_session/steering"
     }
     fn idle_close_retention_reason(&self) -> Option<&'static str> {
         None
@@ -245,6 +356,62 @@ impl ProviderLocalHooks for ClaudeProvider {
         options.insert("allowedTools".into(), json!(allowed));
         Ok(())
     }
+}
+
+fn build_launch_config(
+    node: &std::path::Path,
+    cli: &std::path::Path,
+    executable: &std::path::Path,
+    sessions_root: &std::path::Path,
+    mcp_host_script: &std::path::Path,
+    api_key: Option<&str>,
+) -> super::super::acp_host::AcpLaunchConfig {
+    let mut environment = BTreeMap::new();
+    let mut removed_environment = BTreeSet::new();
+    if let Some(api_key) = api_key {
+        environment.insert("ANTHROPIC_API_KEY".to_string(), api_key.into());
+    } else {
+        removed_environment.insert("ANTHROPIC_API_KEY".to_string());
+    }
+    environment.insert(
+        "CLAUDE_CODE_EXECUTABLE".to_string(),
+        executable.as_os_str().to_os_string(),
+    );
+    super::super::acp_host::AcpLaunchConfig {
+        adapter_id: "claude".to_string(),
+        display_name: "Claude Code".to_string(),
+        provider: AcpProviderId::Claude,
+        profile_executable: executable.to_path_buf(),
+        program: node.to_path_buf(),
+        node_runtime: Some(node.to_path_buf()),
+        args: super::super::acp_profiles::managed_acp_args("claude", cli, mcp_host_script),
+        current_dir: sessions_root.to_path_buf(),
+        environment,
+        removed_environment,
+        default_model: "default".to_string(),
+        mcp_launcher: Some(super::super::acp_host::AcpMcpLauncher {
+            command: node.to_path_buf(),
+            script: mcp_host_script.to_path_buf(),
+        }),
+    }
+}
+
+pub(in crate::agent_runtime) fn claude_acp_launch_config(
+    node: &std::path::Path,
+    cli: &std::path::Path,
+    executable: &std::path::Path,
+    sessions_root: &std::path::Path,
+    mcp_host_script: &std::path::Path,
+    api_key: Option<&str>,
+) -> super::super::acp_host::AcpLaunchConfig {
+    build_launch_config(
+        node,
+        cli,
+        executable,
+        sessions_root,
+        mcp_host_script,
+        api_key,
+    )
 }
 
 #[cfg(test)]

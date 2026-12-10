@@ -2,7 +2,11 @@ use super::*;
 use crate::agents;
 use sdable_core::error::ErrorInput;
 use serde_json::json;
-use std::{collections::BTreeMap, ffi::OsString};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    ffi::OsString,
+    path::PathBuf,
+};
 
 static CODEX_PROVIDER: CodexProvider = CodexProvider;
 pub(super) static CODEX: ProviderDefinition = ProviderDefinition {
@@ -63,8 +67,143 @@ impl ProviderPermissionMapping for CodexProvider {
 }
 
 impl ProviderLocalHooks for CodexProvider {
+    fn uses_node_runtime(&self) -> bool {
+        true
+    }
+    fn launch_config(
+        &self,
+        material: &ProviderLaunchMaterial<'_>,
+    ) -> Result<Option<super::super::acp_host::AcpLaunchConfig>, ErrorInput> {
+        let node = material
+            .node
+            .ok_or("Codex connector requires a configured Node executable")?;
+        let cli = material
+            .script
+            .ok_or_else(|| "codex ACP connector is not installed")?;
+        Ok(Some(build_launch_config(
+            node,
+            cli,
+            material.executable,
+            material.mcp_host_script,
+            material.api_key,
+        )))
+    }
+    fn warmup_supported(&self) -> bool {
+        true
+    }
+    fn warmup_residue(
+        &self,
+        config: &super::super::acp_host::AcpLaunchConfig,
+    ) -> Result<WarmupResidue, ErrorInput> {
+        let home = if let Some(path) = config.environment.get("CODEX_HOME") {
+            PathBuf::from(path)
+        } else if !config.removed_environment.contains("CODEX_HOME")
+            && let Some(path) = std::env::var_os("CODEX_HOME")
+        {
+            PathBuf::from(path)
+        } else {
+            std::env::var_os("HOME")
+                .map(PathBuf::from)
+                .map(|path| path.join(".codex"))
+                .ok_or_else(|| {
+                    ErrorInput::message("Codex home is unknown; warmup cleanup cannot be verified")
+                })?
+        };
+        Ok(WarmupResidue {
+            home,
+            global_config: None,
+        })
+    }
+    fn verify_warmup_residue(
+        &self,
+        home: &std::path::Path,
+        _global_config: Option<&std::path::Path>,
+        provider_session_id: &str,
+    ) -> Result<(), ErrorInput> {
+        super::codex_residue::verify(home, provider_session_id)
+    }
     fn supplement_delivery(&self) -> SupplementDelivery {
         SupplementDelivery::Meta
+    }
+    fn completes_with_explicit_items(&self) -> bool {
+        true
+    }
+    fn instruction_hook_outcome_unknown(&self, error: &ErrorInput) -> bool {
+        super::instruction_hook::outcome_unknown(error)
+    }
+    fn tool_invocation_meta<'a>(&self, update: &'a Value) -> Option<&'a Value> {
+        update
+            .pointer("/rawOutput/result/_meta")?
+            .get(super::super::tool_invocation::KEY)
+    }
+    fn restore_method(
+        &self,
+        protocol: super::super::acp_contract::AcpNegotiatedCapabilities,
+    ) -> Option<super::super::acp_contract::AcpSessionRestoreMethod> {
+        if protocol.resume_session {
+            Some(super::super::acp_contract::AcpSessionRestoreMethod::Resume)
+        } else {
+            protocol.restore
+        }
+    }
+    fn observe_native_tool_update(&self, update: &Value) -> Option<(String, Value)> {
+        let (id, _, _) = super::codex_mcp::observed_call(update)?;
+        Some((
+            id.to_string(),
+            json!({"title": update["title"], "rawInput": update["rawInput"]}),
+        ))
+    }
+    fn apply_observed_native_tool(
+        &self,
+        observed: &Value,
+        request: &mut agents::AgentPermissionRequest,
+    ) -> bool {
+        if let Some(call) = request.tool_call.as_object_mut() {
+            for key in ["title", "rawInput"] {
+                if !observed[key].is_null() && call.get(key).is_none_or(Value::is_null) {
+                    call.insert(key.to_owned(), observed[key].clone());
+                }
+            }
+        }
+        observed
+            .pointer("/rawInput/server")
+            .and_then(Value::as_str)
+            .is_some_and(|server| server != "sdable")
+    }
+    fn delivery_steering(
+        &self,
+        server: &super::super::acp_transport::AcpServer,
+        session_id: &str,
+        prompt: Value,
+        meta: Value,
+    ) -> Result<super::super::steering::SteeringResult, ErrorInput> {
+        super::native_boundary::deliver(server, session_id, prompt, meta)
+    }
+    fn await_steering_output(
+        &self,
+        server: &super::super::acp_transport::AcpServer,
+        session_id: &str,
+    ) -> Result<(), ErrorInput> {
+        server.await_steering_output(session_id)
+    }
+    fn release_steering_boundary(
+        &self,
+        server: &super::super::acp_transport::AcpServer,
+        session_id: &str,
+        boundary_id: &str,
+        accepted: bool,
+    ) -> Result<(), ErrorInput> {
+        super::native_boundary::release_boundary(server, session_id, boundary_id, accepted)
+    }
+    fn intercept_native_message(
+        &self,
+        server: &super::super::acp_transport::AcpServer,
+        value: &Value,
+    ) -> Result<bool, ErrorInput> {
+        server.complete_steering_output(value)
+    }
+    fn has_unbounded_request_wait(&self, method: &str) -> bool {
+        method == "_session/steering"
     }
     fn target_connector_version(&self) -> Option<String> {
         let catalog: Value = serde_json::from_str(include_str!(
@@ -367,6 +506,65 @@ impl ProviderLocalHooks for CodexProvider {
             .then_some(sdable_core::session::SessionActivityKind::ApprovalReview)
         })
     }
+}
+
+fn build_launch_config(
+    node: &std::path::Path,
+    cli: &std::path::Path,
+    executable: &std::path::Path,
+    mcp_host_script: &std::path::Path,
+    api_key: Option<&str>,
+) -> super::super::acp_host::AcpLaunchConfig {
+    let mut environment = BTreeMap::from([
+        (
+            "CODEX_PATH".to_string(),
+            executable.as_os_str().to_os_string(),
+        ),
+        ("NO_BROWSER".to_string(), "1".into()),
+    ]);
+    let mut removed_environment = BTreeSet::new();
+    if let Some(api_key) = api_key {
+        environment.insert("CODEX_API_KEY".to_string(), api_key.into());
+        environment.insert(
+            "DEFAULT_AUTH_REQUEST".to_string(),
+            r#"{"methodId":"api-key"}"#.into(),
+        );
+    } else {
+        removed_environment.extend([
+            "CODEX_API_KEY".to_string(),
+            "DEFAULT_AUTH_REQUEST".to_string(),
+        ]);
+    }
+    super::super::acp_host::AcpLaunchConfig {
+        adapter_id: "codex".to_string(),
+        display_name: "Codex".to_string(),
+        provider: AcpProviderId::Codex,
+        profile_executable: executable.to_path_buf(),
+        program: node.to_path_buf(),
+        node_runtime: Some(node.to_path_buf()),
+        args: super::super::acp_profiles::managed_acp_args("codex", cli, mcp_host_script),
+        current_dir: executable
+            .parent()
+            .unwrap_or(std::path::Path::new("."))
+            .to_path_buf(),
+        environment,
+        removed_environment,
+        default_model: String::new(),
+        mcp_launcher: Some(super::super::acp_host::AcpMcpLauncher {
+            command: node.to_path_buf(),
+            script: mcp_host_script.to_path_buf(),
+        }),
+    }
+}
+
+pub(in crate::agent_runtime) fn codex_acp_launch_config(
+    node: &std::path::Path,
+    cli: &std::path::Path,
+    executable: &std::path::Path,
+    mcp_host_script: &std::path::Path,
+    api_key: Option<&str>,
+) -> super::super::acp_host::AcpLaunchConfig {
+    build_launch_config(node, cli, executable, mcp_host_script, api_key)
 }
 
 #[cfg(test)]

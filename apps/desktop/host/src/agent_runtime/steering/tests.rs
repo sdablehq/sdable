@@ -141,7 +141,7 @@ createInterface({ input: process.stdin }).on('line', line => {
     assert_eq!(stream.recv().unwrap()["priorOutput"], "complete sentence");
     let marker = stream.recv().unwrap();
     assert!(!fence.is_finished());
-    assert!(server.complete_output_barrier(&marker).unwrap());
+    assert!(server.complete_steering_output(&marker).unwrap());
     fence.join().unwrap().unwrap();
     server.by_session.lock().unwrap().remove("provider:fixture");
     assert!(

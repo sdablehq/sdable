@@ -20,9 +20,9 @@ pub(super) fn from_update(
     ) {
         return Ok(None);
     }
-    let provider_result = (provider == AcpProviderId::Codex)
-        .then(|| update.pointer("/rawOutput/result/_meta")?.get(KEY))
-        .flatten();
+    let provider_result = provider_definition(provider)
+        .local
+        .tool_invocation_meta(update);
     let Some(value) = update
         .get("_meta")
         .and_then(|meta| meta.get(KEY))

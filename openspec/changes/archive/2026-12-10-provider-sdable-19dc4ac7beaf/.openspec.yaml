@@ -1,0 +1,4 @@
+schema: sdable-schema-v1
+created: 2026-12-10
+goal: 四家 Provider 的原生语义与 Sdable 执行结果
+skip_specs: true

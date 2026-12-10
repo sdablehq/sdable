@@ -7,7 +7,6 @@ use sdable_core::{
 pub(crate) const STEERING_TURN_ENDED_DIAGNOSTIC: &str =
     "The original Turn ended before this input could be confirmed as consumed.";
 mod negotiation;
-mod output_barrier;
 use super::connection_capabilities::ConnectionCapability;
 pub(super) use negotiation::{negotiated_steering, validate_steering_transport};
 
@@ -67,7 +66,9 @@ impl SteeringConnection {
     }
 
     pub(crate) fn flush_output(&self) -> Result<(), ErrorInput> {
-        self.server.await_output_barrier(&self.session_id)
+        provider_definition(self.server.provider)
+            .local
+            .await_steering_output(&self.server, &self.session_id)
     }
 
     pub(crate) fn commit_boundary(
@@ -75,14 +76,9 @@ impl SteeringConnection {
         boundary_id: &str,
         accepted: bool,
     ) -> Result<(), ErrorInput> {
-        self.server
-            .request(
-                "_session/steering/commit",
-                json!({
-                    "sessionId": self.session_id, "boundaryId": boundary_id, "accepted": accepted
-                }),
-            )
-            .map(|_| ())
+        provider_definition(self.server.provider)
+            .local
+            .release_steering_boundary(&self.server, &self.session_id, boundary_id, accepted)
     }
 
     pub(crate) fn inject(
@@ -102,42 +98,15 @@ impl SteeringConnection {
             return Ok(SteeringResult::UnsupportedContent);
         }
         let prompt = content.content_blocks(self.server.provider, images, image_offsets)?;
-        let mut meta = json!({"steering": {"idleBehavior":"promptRequired"}});
+        let mut meta = json!({});
         if let Some(supplement) = content.supplement_meta() {
             for (key, value) in supplement.as_object().into_iter().flatten() {
                 meta[key] = value.clone();
             }
         }
-        let response = self.server.request(
-            "_session/steering",
-            json!({
-                "sessionId": self.session_id,
-                "prompt": prompt,
-                "_meta": meta
-            }),
-        )?;
-        steering_outcome(&response)
-    }
-}
-
-fn steering_outcome(response: &Value) -> Result<SteeringResult, ErrorInput> {
-    match (response["outcome"].as_str(), response["reason"].as_str()) {
-        (Some("injected"), _) => response["boundaryId"]
-            .as_str()
-            .filter(|identity| !identity.is_empty())
-            .map(|identity| SteeringResult::Injected {
-                boundary_id: identity.to_owned(),
-            })
-            .ok_or_else(|| {
-                ErrorInput::message("Steering receipt is missing its native boundary identity")
-            }),
-        (Some("promptRequired"), Some("noRunningTurn")) => Ok(SteeringResult::NoRunningTurn),
-        (Some("promptRequired"), Some("unsupportedContent")) => {
-            Ok(SteeringResult::UnsupportedContent)
-        }
-        _ => Err(sdable_core::error::ErrorInput::message(format!(
-            "Steering result is unknown: {response}"
-        ))),
+        provider_definition(self.server.provider)
+            .local
+            .delivery_steering(&self.server, &self.session_id, Value::Array(prompt), meta)
     }
 }
 
@@ -369,6 +338,9 @@ impl SessionController {
         })
     }
 }
+
+#[cfg(test)]
+use super::providers::native_boundary::decode as steering_outcome;
 
 #[cfg(test)]
 mod tests;
