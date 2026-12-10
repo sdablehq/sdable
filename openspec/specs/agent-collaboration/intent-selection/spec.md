@@ -159,7 +159,7 @@ Core SHALL 定义 requestApproval、approveForMe、fullAccess；每个 Provider 
 
 #### Scenario: Provider has no native automatic reviewer
 
-- **WHEN** approveForMe is submitted to Cursor ACP or OpenCode
+- **WHEN** approveForMe is submitted to a connection without verified native automatic review
 - **THEN** Host SHALL reject before spawning or prompting rather than silently allow or downgrade
 
 ### Requirement: Agent 活动通过封闭意图登记准入

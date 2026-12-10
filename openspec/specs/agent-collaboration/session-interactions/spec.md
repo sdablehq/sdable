@@ -194,16 +194,16 @@ Host SHALL 将受支持的交互请求绑定到来源 Session、稳定请求身�
 - **WHEN** 处理 Definition、业务 blocker 或原生许可
 - **THEN** 系统 SHALL 保持 Definition、Accept 和业务 blocker 的专有校验；过期原生许可不得通过队列补发。
 
-### Requirement: 原生临时交互复用原请求响应边界
+### Requirement: 临时交互只回应仍有效的原请求
 
 原生临时交互 SHALL 经实际协商能力和原请求身份一次性回应，不另建持久用户消息作为替代。
-
-#### Scenario: Codex 原生结构化提问
-
-- **WHEN** 已验证的 Codex 连接器以协商的 ACP elicitation 请求结构化回答并提供来源工具身份
-- **THEN** 系统 SHALL 有真实协商和原请求时将有效选择、拒绝或取消一次回送原生请求；无效输入可更正，过期不重放，无自动答案或新增 Human Turn。
 
 #### Scenario: 原生问答与持久治理请求有不同生命周期
 
 - **WHEN** 原生临时请求结束，或一个独立的 Sdable 持久问题跨 Turn 等待处理
 - **THEN** Host SHALL 在原生临时请求结束时按原执行身份结算；独立持久问题保留原身份及待处理状态，不能随原生请求或 Turn 结束被清除。
+
+#### Scenario: 在原生请求有效时回答表单
+
+- **WHEN** 有已协商的表单和有效原请求
+- **THEN** Host SHALL 按原 schema 校验，向原请求回应一次；迟到的回答保留过期结果。

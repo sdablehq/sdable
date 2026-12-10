@@ -56,7 +56,7 @@ Core SHALL 持久保存 Session/Provider 绑定、Turn 身份、配置与执行�
 
 #### Scenario: 模型切换恢复失败保留原 Provider 身份
 
-- **WHEN** Codex、Claude Code、OpenCode 或 Cursor 的模型切换请求需要恢复原对话，但恢复能力缺失、原写入者未确认释放或恢复失败
+- **WHEN** 当前 Provider 的模型切换请求需要恢复原对话，但恢复能力缺失、原写入者未确认释放或恢复失败
 - **THEN** 系统 SHALL 支持的 Provider 无恢复能力、原 writer 未释放或恢复失败时不发送本次 Prompt，也不创建替代会话或争抢原 writer。
 
 #### Scenario: 历史读取失败后展示原因并显式重试
@@ -116,15 +116,3 @@ Host SHALL 按原生历史提供的消息边界及已观察顺序投影用户内
 
 - **WHEN** 已打开的会话只因窗口重新获得焦点或恢复可见而返回前台，且同身份展示缓存仍可用
 - **THEN** Host SHALL 复用同身份缓存并接收可用增量；焦点或可见性变化本身不读取任何 ACP 历史或恢复资源。重新打开或切换已有 Session 才按有界最新页读取；权限、队列、连接和治理事实单独同步。
-
-### Requirement: Codex 用户历史中的内嵌图片标记原位映射为 ACP 图片
-
-Codex Provider SHALL 将同一用户消息回放正文中每个完整且携带可解码内嵌图片数据的 `[@image](...)` 转为标准 ACP image，保留图片的 MIME、数据、原始相对位置以及标记外文字。普通用户手写的有效标记适用同一规则。
-
-#### Scenario: 单独、行内或多个标记
-- **WHEN** Codex 用户正文只有一个有效标记，或正文在 A、B 之间及末尾含有有效标记
-- **THEN** 共享层 SHALL 在同一用户消息中分别收到一个 ACP image，或按源顺序收到 A、image、B、image；每个有效标记只生成一张图。
-
-#### Scenario: 无效标记与有效图片共存
-- **WHEN** 正文包含无效标记、空目标、仅外部地址或本地路径，同时含有另一个有效标记或原生图片
-- **THEN** Codex Provider SHALL 保留无法转换的原文，其他图片继续按其位置返回；转换不触发读取外部地址或本地文件。

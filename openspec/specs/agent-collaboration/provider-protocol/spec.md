@@ -62,7 +62,7 @@ Host SHALL 在已实现的 ACP 版本和实际初始化契约内接受声明。�
 
 ### Requirement: 本地 Agent 接入统一 ACP Host 并按协议协商能力
 
-通用 ACP Host SHALL 处理 JSON-RPC stdio、初始化、Session 建立/恢复、更新、取消、原请求回应及治理工具接入。Provider profile 只声明启动输入和实际协商的扩展。
+公共 ACP SHALL 提供 JSON-RPC stdio、初始化、标准 Session 操作、更新、取消及原请求回应。Provider profile 声明启动输入与协商扩展；所属 Provider 适配器 SHALL 按当前连接能力选择原生操作，将请求、事实与错误映射到 Sdable 契约。Sdable Host SHALL 持有活动连接、编排业务操作与治理工具接入，按原 Session、Turn 和请求归属发布结果。
 
 #### Scenario: Provider 支持 Session resume
 
@@ -89,6 +89,11 @@ Host SHALL 在已实现的 ACP 版本和实际初始化契约内接受声明。�
 - **WHEN** Agent 在初始化时协商出本 Host 未实现的协议版本，或没有返回版本
 - **THEN** Host SHALL 失败关闭并报告协商到的版本与支持版本
 - **AND** SHALL NOT 使用未协商的私有路径继续连接
+
+#### Scenario: 断开的旧连接收到迟到事实
+
+- **WHEN** 同一 Sdable Session 已绑定新连接，旧连接的对端请求或结果迟到
+- **THEN** Host SHALL 保持原连接和原操作的归属，只向有效原请求回应；迟到事实不能结算新操作。
 
 ### Requirement: Agent 任务准入按能力而不是厂商身份
 
@@ -125,53 +130,14 @@ Provider 能力 SHALL 从实际来源投影为 Session 执行资格。未声明�
 - **WHEN** Human 添加的自定义 Agent 在其 Provider 档案中被声明具备某项执行能力
 - **THEN** 系统 SHALL 自定义 Agent 通过同一声明与投影，无内置身份捷径。
 
-### Requirement: Agent catalog 通过最全面官方接口逐维映射
-
-系统 SHALL 让每个 Agent Provider 使用当前认证身份、运行时版本和连接配置边界内最全面的官方读取接口，并将明确声明的模型、推理强度与速度分别映射到统一 catalog。任一维度未被结构化声明时，Host SHALL 保持上游模型标识原样且不推断该维度；该维度缺失 SHALL NOT 清除同一模型已明确声明的其他能力。Provider 返回的扁平 preset 或模型 slug MAY 作为不可分解的模型标识进入选择框，但 SHALL NOT 仅按名称后缀拆分为模型能力。
-
-Cursor Provider SHALL 在模型菜单按需读取官方模型列表，并在用户选定模型时通过参数化 ACP 会话取得该模型的原生参数。Settings 与 Composer 复用同一映射，保留原生值、类型与配置项身份。
-
-#### Scenario: Cursor 只将速度编码在模型标识中
-
-- **WHEN** Cursor 的官方 catalog 返回不可分解的模型标识，同时为该条目明确声明可选推理强度但未独立声明速度
-- **THEN** 系统 SHALL 保留 Cursor 完整模型 ID 和已声明推理强度，不从后缀推断速度。
-
-#### Scenario: OpenCode 返回结构化 variants
-
-- **WHEN** OpenCode 的最全面官方 catalog 为模型返回结构化 variants 或 Provider options
-- **THEN** Host SHALL 只把其中明确声明且存在执行路径的推理强度或速度映射到对应能力
-- **AND** 未知 variant SHALL 保持 Provider preset 语义，SHALL NOT 因名称相似而被推断为能力值
-
-#### Scenario: catalog 没有声明附加能力
-
-- **WHEN** Agent 的最全面官方读取接口只返回模型标识
-- **THEN** 系统 SHALL 只有模型 ID 时仍可选择，未声明维度保持缺失。
-
-#### Scenario: 首条消息前选择 Cursor 模型及其档位
-
-- **WHEN** Human 在 Composer 或 Settings 中打开 Cursor 模型菜单，再选定一个模型
-- **THEN** Host SHALL 按上游列表展示模型；选定后展示该模型在 ACP 配置中声明且已接通的推理与速度选项，切换模型后更新档位。
-- **AND** 当运行时只提供扁平 ACP 选项时，Host SHALL 原样提供这些值及其已声明的维度。
-
-#### Scenario: Cursor 切换模型后确认依赖参数
-
-- **WHEN** 下一 Turn 的快照选择了不同的 Cursor 模型及档位
-- **THEN** Host SHALL 先应用目标模型，从返回的完整配置读取目标模型的参数项，再按其原生值应用所选档位；模型和档位的 currentValue 均与快照一致后才发送 Prompt。
-- **AND** 收到 config_option_update 后，Host SHALL 以该会话的新配置核对后续发送。
-
-#### Scenario: 目录中的选择在正式 Cursor 会话中失效
-
-- **WHEN** 正式会话缺少所选值，或设置后的 currentValue 与请求不符
-- **THEN** Host SHALL 在 Prompt 前返回原配置错误并保留输入；Human 重新选择并发送后，Host SHALL 根据该会话的最新配置确认并继续。
-
 ### Requirement: Provider permission mapping is negotiated before prompting
 
-Host SHALL 在 prompt 前应用权限意图，包括恢复后的连接。Cursor 使用 agent；Claude 将 approveForMe、requestApproval、fullAccess 分别映射到 auto、default、bypassPermissions；Codex 通常使用 agent，只有显式 fullAccess 可提升。使用已声明 config option 时须核对确认的 currentValue，使用原生 mode 时须已声明且 session/set_mode 成功。阶段或消息来源不能选为只读。
+Core 定义权限意图。适配器 SHALL 在新建和恢复的 Session 派发前应用并核实本家可表达的意图，返回确认结果或失败。阶段和消息来源不能替代权限选择。
 
 #### Scenario: Configure a supported Provider mode
 
 - **WHEN** Human submits a supported intent
-- **THEN** 系统 SHALL 在新建或恢复的 Session 中确认 Provider 实际接受所需模式，保留配置确认。OpenCode 的 requestApproval 保留其自身当前主 Agent，不设置 session mode；它没有声明的权限意图在发出 prompt 前拒绝。
+- **THEN** 系统 SHALL 在新建或恢复的 Session 中确认 Provider 实际接受所需模式，保留配置确认。
 
 #### Scenario: Provider omits rejects or downgrades a mode
 
@@ -226,7 +192,7 @@ Sdable SHALL 沿现有 MCP/ACP 接入向 Agent 客户端提供工具效果、实
 
 - **WHEN** Git Workspace 以原 requestApproval、approveForMe 或 fullAccess 新建、恢复或读取冷历史
 - **THEN** Host SHALL 使用真实 Git 资源与原生权限映射，保留原逻辑 Session 与 Provider Session
-- **AND** SHALL 不依赖 Git 专属 Codex/FullAccess 门禁、旧 launch fields 或旧 Prompt 重放
+- **AND** SHALL 不依赖 Git 专属厂商或权限档门禁、旧 launch fields 或旧 Prompt 重放
 
 #### Scenario: Reviewer 与子 Agent 保留原角色
 
@@ -252,54 +218,6 @@ Sdable SHALL 沿现有 MCP/ACP 接入向 Agent 客户端提供工具效果、实
 - **THEN** 后续普通输入 SHALL 复用已解析的必要 Git 资源，不重复执行 Git 身份发现
 - **AND** 用户在外部静默替换内部路径的即时发现不属于热发送保证；实际资源访问失败 SHALL 保留诊断，不猜测新路径、扩大权限或重放输入
 
-### Requirement: Provider projects the TurnSurface before prompting
-
-Host SHALL 在 Prompt 前为所选 Provider 确认实际权限和原生审批来源。Claude 使用所发布原生能力及设置；Codex 通常保留沙箱，将原生审批关联到精确 Turn 与工具。缺失、拒绝或降级均阻止 prompt 并保留原输入。
-
-#### Scenario: Claude Reviewer projects its published surface
-
-- **WHEN** a Claude Evidence Review Turn publishes the formal result tool
-- **THEN** Host SHALL configure the Claude session so the published tool call does not require a Human permission decision
-- **AND** the Reviewer SHALL still be denied every residual permission request
-
-#### Scenario: Codex Reviewer keeps native policy
-
-- **WHEN** a Codex Evidence Review Turn starts
-- **THEN** Host SHALL apply the verified native approval and sandbox configuration and correlate the MCP approval to the exact published call
-- **AND** the historical mode ID SHALL NOT be presented as a filesystem read-only proof
-
-#### Scenario: Provider cannot express the projection
-
-- **WHEN** the selected Provider does not advertise or confirm the required tool-policy projection
-- **THEN** Host SHALL fail before prompt with a structured diagnostic
-- **AND** Human MAY retry later without silently switching Provider or widening permissions
-
-#### Scenario: History replay does not approve
-
-- **WHEN** Host replays historical tool or permission content
-- **THEN** the projection SHALL NOT register a live approval or execute the historical call
-
-### Requirement: OpenCode 按已确认的大版本读取模型与能力
-
-OpenCode v1 SHALL 保留当前 v1 系列的模型读取和能力映射路径。OpenCode v2 SHALL 使用其支持的官方结构化模型读取接口，读取当前运行时、认证及配置范围内的模型，映射明确声明且有执行路径的推理选项及输入模态，并遵守既有逐维能力映射合约。两条路径 SHALL 仅由已确认的大版本确定，不进行失败后跨系列回退，不增加另一套连接协议。
-
-#### Scenario: v1 继续工作
-
-- **WHEN** 已确认 OpenCode 大版本为 1
-- **THEN** Host SHALL 使用现有 v1 模型命令和元数据映射，模型标识及已有能力语义 SHALL 保持
-
-#### Scenario: v2 模型与能力完整读取
-
-- **WHEN** 已确认 OpenCode 大版本为 2，官方接口返回模型、数组形式的 variants 和输入模态
-- **THEN** Host SHALL 映射原模型身份及明确声明的可执行推理选项和图片输入能力
-- **AND** SHALL NOT 运行 v1 专属模型参数，或仅为恢复名称列表而丢弃已声明的能力
-
-#### Scenario: v2 接口失败
-
-- **WHEN** v2 官方模型读取失败或数据不可解析
-- **THEN** Host SHALL 报告本次具体失败，SHALL NOT 试跑 v1 命令、切换运行时或发布空目录为成功
-- **AND** Human 修复条件后显式刷新 SHALL 可重新取得目录，不重放历史消息
-
 ### Requirement: 版本专属命令失败保留真实诊断
 
 Agent 适配器 SHALL 在版本探查和版本专属模型命令失败的生产边界保留阶段、退出状态、可取得的脱敏 stdout／stderr 和期限信息，并沿既有结构化错误保持同一来源身份。帮助标题或输出首行 SHALL NOT 替代实际失败原因；可用输出因既有大小或敏感边界受限时 SHALL 明确其限制。
@@ -309,32 +227,13 @@ Agent 适配器 SHALL 在版本探查和版本专属模型命令失败的生产�
 - **WHEN** 命令非零退出且先输出 DESCRIPTION 等帮助标题，后输出未知参数等真实错误
 - **THEN** 系统 SHALL 在诊断中保留真实阶段、退出状态、可用的脱敏输出与期限，不用帮助文本覆盖真实失败。
 
-### Requirement: OpenCode 模型选择展示服务提供方
-
-模型目录 SHALL 保留实际来源以及完整模型身份。提供同名选项时不能按显示名称猜测 Provider，保存和发送均沿用实际模型 ID。
-
-#### Scenario: 不同服务提供方提供同名模型
-
-- **WHEN** OpenCode 目录包含不同 provider 的两个同名模型
-- **THEN** 系统 SHALL 保留不同 provider 的同名模型及完整 ID，以选中项原始 ID 发送。
-
-#### Scenario: 单一来源及重新打开菜单
-
-- **WHEN** OpenCode 当前选择属于一个已知 provider，且 Human 收起或重新打开模型菜单
-- **THEN** 系统 SHALL 重开继续使用保存的完整模型身份，不因显示来源新增一次选择或改写绑定。
-
-#### Scenario: 来源无法确定或目录读取失败
-
-- **WHEN** 现有目录未能提供可确定的模型来源，或目录读取失败
-- **THEN** 系统 SHALL 来源未知或无法读取时保留原 ID 与原错误，不猜 provider 或补造目录，也不据此宣称认证成功。
-
 ### Requirement: Agent 内部重试由所属 Provider 解释
 
-系统 SHALL 通过既有 ACP 连接接收 Agent 内部重试与终止失败事实，由所属 Provider 按实际支持的原生契约解释，再提供给公共会话投影。重试执行、退避与原生恢复 SHALL 继续归 Agent 所有；Host SHALL NOT 为观测而重发 Prompt、切换模型或建立第二连接协议。Codex、Claude 和 OpenCode 的已支持接入 SHALL 分别处理过程通知与最终响应；缺少适用契约的运行版本、Cursor 和自定义 Agent SHALL 不被推断为支持重试观测。支持范围 SHALL 区分实际协议、运行版本与验证覆盖。
+系统 SHALL 通过既有 ACP 连接接收 Agent 内部重试与终止失败事实，由所属 Provider 按实际支持的原生契约解释，再提供给公共会话投影。重试执行、退避与原生恢复 SHALL 继续归 Agent 所有；Host SHALL NOT 为观测而重发 Prompt、切换模型或建立第二连接协议。未获证实的连接保留未知。支持范围 SHALL 区分实际协议、运行版本与验证覆盖。
 
 #### Scenario: 不同 Agent 提供同一类重试事实
 
-- **WHEN** 适用的 Codex、Claude 或 OpenCode 接入明确报告当前轮次内部重试
+- **WHEN** 适用连接明确报告当前轮次内部重试
 - **THEN** 所属 Provider SHALL 将其映射为同一公共观测语义，保留源原因及可取得的进度
 - **AND** 公共层 SHALL 不解释各家私有字段或控制原生重试策略
 
@@ -351,7 +250,7 @@ Agent 适配器 SHALL 在版本探查和版本专属模型命令失败的生产�
 
 ### Requirement: Provider 能力矩阵显式化且方言解析归属 Provider
 
-已初始化的协议连接 SHALL 提供可查询的 supported、unsupported(reason)、unknown 与 failed 能力事实。适配器解释 Provider 方言，公共 Session 和工具消费归一化结果。适用性不得仅由品牌推得。
+已初始化的协议连接 SHALL 提供可查询的 supported、unsupported(reason)、unknown 与 failed 能力事实。适配器解释 Provider 方言，公共 Session 和工具消费归一化结果。适用性不得仅由品牌推得。私有回执的适用范围和含义 SHALL 由所属适配器依据该连接的契约解释。不同连接器使用相同字段时，各家分别提供本次操作成立的依据。
 
 #### Scenario: 初始化后能力矩阵可查询
 
@@ -386,7 +285,61 @@ Agent 适配器 SHALL 在版本探查和版本专属模型命令失败的生产�
 - **THEN** 系统 SHALL 将差异记录为连接器交付/升级事实，并保留当前连接的真实能力状态
 - **AND** SHALL NOT 因 Provider 名称、历史成功或目标声明而宣称该能力已支持，也 SHALL NOT 将其解释为 Provider 永久不支持
 
-### Requirement: MCP 调用归属按 Provider 中立的 Part 事实接收
+#### Scenario: 两家连接器返回同形的私有回执
+
+- **WHEN** 两家连接器使用同名私有字段，只有其中一家对本次操作协商了该字段的消费确认语义
+- **THEN** 只有该家的适配器 SHALL 在核对原操作归属后据此报告已消费；另一家的同形字段不能据此结算输入
+- **AND** Host SHALL 按各自适配器报告的事实处理原输入，消费未知时保留原身份与诊断
+
+### Requirement: ACP 图片输入按实际连接与模型限制准入
+
+系统 SHALL 根据当前 ACP 连接实际协商的图片支持和当前模型明确声明的输入限制决定图片输入资格。目录缺省 SHALL 保留为未知。
+
+#### Scenario: 连接支持且模型没有明确排除图片
+
+- **WHEN** 当前 ACP 连接明确声明支持图片且模型支持图片或输入模态未知
+- **THEN** Composer SHALL 提供图片选择和图片粘贴，Host SHALL 经现有图片内容块路径提交图片。
+
+#### Scenario: 图片输入没有资格
+
+- **WHEN** 当前 ACP 连接未明确声明支持图片，或当前模型明确排除图片
+- **THEN** Composer SHALL 关闭图片入口，Host SHALL 拒绝图片请求并提供具体原因。
+
+#### Scenario: 连接或模型改变
+
+- **WHEN** 连接重建或选中模型改变
+- **THEN** 系统 SHALL 使用当前能力重新计算资格，SHALL NOT 沿用旧连接或旧模型的放行结果。
+
+### Requirement: 模型目录与所选参数按有效来源分别返回
+
+系统 SHALL 让每个 Agent Provider 使用当前认证身份、运行时版本和连接配置边界内最全面的官方读取接口，并将明确声明的模型、推理强度与速度分别映射到统一 catalog。任一维度未被结构化声明时，Host SHALL 保持上游模型标识原样且不推断该维度；该维度缺失 SHALL NOT 清除同一模型已明确声明的其他能力。Provider 返回的扁平 preset 或模型 slug MAY 作为不可分解的模型标识进入选择框，但 SHALL NOT 仅按名称后缀拆分为模型能力。
+
+#### Scenario: catalog 没有声明附加能力
+
+- **WHEN** Agent 的最全面官方读取接口只返回模型标识
+- **THEN** 系统 SHALL 只有模型 ID 时仍可选择，未声明维度保持缺失。
+
+#### Scenario: 首次读取目录
+
+- **WHEN** 调用方尚无选定模型
+- **THEN** 系统 SHALL 按作用域返回当前接入实际可见的模型；按模型查询参数时才要求目标模型身份。
+
+### Requirement: 正式派发前确认本轮工具范围与原生策略
+
+Host SHALL 将当前 Turn 的角色、已发布工具与授权范围交给所属适配器，并以实际确认决定是否派发；拒绝、缺失或降级保留原输入。
+
+#### Scenario: Provider cannot express the projection
+
+- **WHEN** the selected Provider does not advertise or confirm the required tool-policy projection
+- **THEN** Host SHALL fail before prompt with a structured diagnostic
+- **AND** Human MAY retry later without silently switching Provider or widening permissions
+
+#### Scenario: History replay does not approve
+
+- **WHEN** Host replays historical tool or permission content
+- **THEN** the projection SHALL NOT register a live approval or execute the historical call
+
+### Requirement: 按签发身份验证对话 Part 的 MCP 调用归属
 
 系统 SHALL 把“一次 Sdable MCP 调用属于哪个对话 Part”作为 Provider 可声明的连接能力处理。Host SHALL 在 ACP 初始化中声明支持该归属事实。Provider 连接器 SHALL 仅在实际观察到该次 Sdable MCP 调用的终态结果时，将签发的调用身份附加到对应 ACP tool call 的 `_meta`。
 
@@ -394,11 +347,11 @@ Host SHALL 接收任何 Provider 提供的该事实，并 SHALL 以 Core Turn、
 
 缺失、格式无效、跨 Session 或跨 Turn、Part 不属于对应助手消息，或找不到同一 Turn 内持久交互／方案的归属 SHALL 保持位置未知。上述情况 SHALL NOT 生成替代锚点、补写位置或部分写入归属。
 
-#### Scenario: 非 Codex Provider 提供可验证归属
+#### Scenario: 适配器提供可验证归属
 
-- **WHEN** 一个非 Codex 的 conversational Provider 在其 ACP tool call 上提供与同一 Turn 内持久交互或方案匹配的调用身份
-- **THEN** Host SHALL 验证该 Part 属于同一助手消息且为 tool call，并建立与原 Codex 路径相同的可读取锚点
-- **AND** SHALL NOT 因 Provider 不是 Codex 而忽略该事实
+- **WHEN** 一个 conversational Provider 在其 ACP tool call 上提供与同一 Turn 内持久交互或方案匹配的调用身份
+- **THEN** Host SHALL 验证该 Part 属于同一助手消息且为 tool call，并建立可读取的锚点
+- **AND** SHALL NOT 按厂商身份 而忽略该事实
 
 #### Scenario: Provider 未提供归属
 
@@ -423,22 +376,3 @@ Host SHALL 接收任何 Provider 提供的该事实，并 SHALL 以 Core Turn、
 - **WHEN** Provider 提供了调用归属，但没有提供用于历史回放或 Turn 时间归属的原生事实
 - **THEN** Host SHALL 只使用该调用归属建立锚点
 - **AND** SHALL NOT 因缺少原生历史／Turn 事实而关闭该 Provider 的锚点，也 SHALL NOT 把该归属用于历史回放或 Turn 时间归属
-
-### Requirement: ACP 图片输入按实际连接与模型限制准入
-
-系统 SHALL 根据当前 ACP 连接实际协商的图片支持和当前模型明确声明的输入限制决定图片输入资格。目录缺省 SHALL 保留为未知。
-
-#### Scenario: 连接支持且模型没有明确排除图片
-
-- **WHEN** 当前 ACP 连接明确声明支持图片且模型支持图片或输入模态未知
-- **THEN** Composer SHALL 提供图片选择和图片粘贴，Host SHALL 经现有图片内容块路径提交图片。
-
-#### Scenario: 图片输入没有资格
-
-- **WHEN** 当前 ACP 连接未明确声明支持图片，或当前模型明确排除图片
-- **THEN** Composer SHALL 关闭图片入口，Host SHALL 拒绝图片请求并提供具体原因。
-
-#### Scenario: 连接或模型改变
-
-- **WHEN** 连接重建或选中模型改变
-- **THEN** 系统 SHALL 使用当前能力重新计算资格，SHALL NOT 沿用旧连接或旧模型的放行结果。
