@@ -46,10 +46,13 @@ flowchart LR
   prepare(selection, environment) -> PreparationFacts
   connect(prepared, hostResources) -> Connection
   Connection.capabilities() -> CapabilityFacts
-  Connection.models(query) -> ModelOptions
-  Connection.open(New(workspace) | Restore(savedBinding)) -> Session
+  Connection.open(New(workspace, draft?) | Restore(savedBinding)) -> Session
   Session.binding() -> SessionBinding
   Connection.close() -> CloseResult
+
+模型发现（调用方无需先持有连接或正式 Session）
+  Provider.listModels(discoveryContext) -> ModelCatalog
+  Provider.modelParameters(discoveryContext, modelId) -> ModelParameters
 
 会话操作
   Session.prompt(turn, acceptedInput, events) -> TurnResult
@@ -67,6 +70,20 @@ flowchart LR
 - **输入和输出。** `acceptedInput` 携带稳定身份、正文、有序附件和来源分离的 Sdable 补充上下文。适配器拥有成对的编码和回放解码。`observe` 传回归一化的正文、工具或其他已有更新；一次 prompt 的最终结果由 `TurnResult` 交给既有 Turn owner 结算。取消回执仅描述取消请求，终态仍沿原 Turn 收束。
 - **查询和交互。** 历史查询带绑定、范围和游标，可独立于活动 Turn 使用，回应区分数据、能力缺失与读取失败。审批是需要在原请求上回复的双向交互。适配器保留原生选项及关联；Host 按已发布工具、权限、Session 和 Turn 决定可回答什么，答案回到原请求。相同原则适用于需要 Human 回答的输入。
 - **资源。** Provider 只持有执行所需的资源引用。进程、预算、关闭、未完成的请求和诊断仍有唯一 Host owner。Provider 可实现其专有的正常关闭、隔离或清理证明。受管 Subagent 的创建、角色、父子关系和停止仍由 Sdable 管理。
+
+### 查询的业务时机与原生数据的取得时机
+
+公共端口表达调用方要查询的内容及其业务作用域。Provider 可以使用当前有效的目录、独立目录入口、已连接对端，或在原生会话建立后读取配置。连接初始化成功只能说明连接就绪。目录已取得、所选模型的参数已取得、本次发送的配置已确认，分别由对应操作提供依据。
+
+`discoveryContext` 指定所选接入及有效配置，并标识此次使用属于一次性查询还是特定 Composer 草稿。调用方提供这些事实，适配器选择查询路径，Host 管理该作用域的资源。目录一次返回模型及完整档位时，可以直接满足后续参数查询。目录只返回模型标识时，按所选模型读取参数；尚待查询的档位不能被展示为该模型不支持。
+
+| 同一个公共请求 | 允许的执行与资源归属 |
+|---|---|
+| 读取模型目录 | 可直接使用有效目录或已有连接上的声明。需要原生会话的接入可临时执行 `session/new`，取得目录后收束。两条路径都能在首条 Human 消息前返回结果。 |
+| 为选定模型读取参数 | Settings 一次性查询结束后回收临时资源。Composer 提供草稿身份，允许需要原生会话的适配器复用该草稿的准备结果；切换 Agent、放弃草稿或退出时由 Host 收束。 |
+| 把选择用于正式发送 | 首发接纳后，Host 可将同一草稿已准备的原生会话交给正式对话。发送前按正式会话确认模型及参数，选择失效时保留原输入和诊断。 |
+
+Cursor 是后一种时序的现有例子。Sdable 目前先开目录会话，优先调用 `cursor/list_available_models`，也能从开会话返回的模型配置读取列表。选中模型后，适配器在原生会话内确认或切换模型，再按实际配置取档位。公共调用方无须知道这两次读取使用的 RPC。[目录实现](../../apps/desktop/host/src/agent_runtime/acp_catalog.rs) · [预会话发现及草稿交接契约](../../openspec/specs/agent-collaboration/connection-preparation/spec.md)
 
 ### 同轮投递怎样跨界
 
@@ -100,6 +117,7 @@ flowchart LR
 | 场景 | 用来检验的边界 |
 |---|---|
 | 普通输入发送后收到部分正文，随后连接断开 | 双向路径确实可用；已发布正文、连接错误和原 Turn 可关联；原输入保持同一身份。适合作为第一阶段的最小真实路径。 |
+| 首发前，同一模型菜单分别接入能直接给出目录的 Provider、需要原生会话的 Provider | 两者沿同一发现端口取得列表及所选模型参数。一次性查询资源能回收，草稿准备资源能交接；仅打开菜单不会创建正式 Sdable Session 或 Turn。 |
 | Steering 认领后原 Turn 结束，迟到回执抵达时已有新 Turn | 三个身份仍可区分：输入、目标 Turn 和原连接。迟到事实只回到原认领，且能区分明确未消费和消费未知。 |
 | 同一段文字提交两次；实时位置已知，冷回放只读到其中一条的原生身份 | 适配器解释历史证据，Host 验证绑定；重复文本保留独立身份，位置缺口可表达。 |
 | 对端请求工具审批，另一个 Session 同时使用同名工具 | 适配器归一化选项与事件对应关系，Host 校验归属和权限，回复只回到原 ACP 请求。 |
