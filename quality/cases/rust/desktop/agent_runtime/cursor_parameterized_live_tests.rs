@@ -141,6 +141,7 @@ fn cursor_parameterized_catalog_and_native_configuration_use_the_live_runtime() 
             agents::ModelDiscoveryBudget::default(),
         )
         .expect("real Cursor selected model parameters");
+    let (target, _) = target;
     let effort = target
         .default_reasoning_effort
         .clone()
@@ -311,6 +312,7 @@ fn cursor_prepared_draft_session_is_reused_for_the_first_real_turn() {
     let session = "turn:cursor-draft-live:open";
     host.prepare_draft_model(
         &project,
+        "cursor-draft-live",
         session,
         agents::AgentPermissionMode::RequestApproval,
         temporary_root.path(),
@@ -380,6 +382,8 @@ fn cursor_intent_model_parameters_are_read_and_released_with_the_connection() {
             agents::ModelDiscoveryBudget::default(),
         )
         .expect("real Cursor intent model parameters");
+    let (parameters, read_only) = parameters;
+    assert!(!read_only, "the temporary parameter session is writable");
     assert!(
         !parameters.supported_reasoning_efforts.is_empty()
             || !parameters.supported_service_tiers.is_empty(),

@@ -3,6 +3,7 @@ use sdable_core::ProjectId;
 
 pub(super) struct DraftReservation {
     project: ProjectId,
+    draft: String,
     permission: agents::AgentPermissionMode,
 }
 
@@ -10,6 +11,7 @@ impl AcpHost {
     pub(in crate::agent_runtime) fn prepare_draft_transport(
         &self,
         project: &ProjectId,
+        draft: &str,
         session: &str,
         permission: agents::AgentPermissionMode,
     ) -> Result<bool, ErrorInput> {
@@ -41,15 +43,18 @@ impl AcpHost {
                 session.to_owned(),
                 DraftReservation {
                     project: project.clone(),
+                    draft: draft.to_owned(),
                     permission,
                 },
             );
         Ok(true)
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub(in crate::agent_runtime) fn prepare_draft_model(
         &self,
         project: &ProjectId,
+        draft: &str,
         session: &str,
         permission: agents::AgentPermissionMode,
         cwd: &Path,
@@ -58,8 +63,14 @@ impl AcpHost {
         name: String,
         description: Option<String>,
         is_default: bool,
-    ) -> Result<agents::AgentModelOption, ErrorInput> {
-        self.prepare_draft_transport(project, session, permission)?;
+    ) -> Result<(agents::AgentModelOption, bool), ErrorInput> {
+        // Serialize preparation per Host so two model selections for the same draft
+        // cannot both open a native transport and leave one unowned.
+        let _preparing = self
+            .draft_preparation
+            .lock()
+            .map_err(|_| "Draft preparation lock poisoned")?;
+        self.prepare_draft_transport(project, draft, session, permission)?;
         let server = self
             .servers
             .lock()
@@ -73,32 +84,38 @@ impl AcpHost {
             .map_err(|_| "ACP Session lock poisoned")?
             .get(session)
             .map(|record| record.provider_session_id.clone());
-        let provider_session_id = if let Some(provider_session_id) = existing {
-            server.configure_session(&provider_session_id, model, None, None)?;
-            provider_session_id
-        } else {
-            let bridge = self
-                .config
-                .mcp_launcher
-                .as_ref()
-                .map(|_| self.ensure_bridge(session))
-                .transpose()?;
-            let provider_session_id = server.new_session(
+        let bridge = existing
+            .is_none()
+            .then(|| {
+                self.config
+                    .mcp_launcher
+                    .as_ref()
+                    .map(|_| self.ensure_bridge(session))
+                    .transpose()
+            })
+            .transpose()?
+            .flatten();
+        let prepared = provider_definition(self.config.provider)
+            .local
+            .read_draft_model_parameters(
+                &server,
+                existing.as_deref(),
                 cwd,
-                model,
-                None,
-                None,
-                None,
                 writable_roots,
                 self.config.mcp_launcher.as_ref(),
                 bridge.as_deref(),
-                &mut |_, _| Ok(()),
+                &self.config.default_model,
+                model,
+                name,
+                description,
+                is_default,
             )?;
+        if let Some(provider_session_id) = prepared.provider_session_id {
             let record = AcpSessionRecord {
                 cwd: cwd.to_path_buf(),
                 permission_mode: permission,
                 writable_roots: writable_roots.to_vec(),
-                provider_session_id: provider_session_id.clone(),
+                provider_session_id,
                 mcp_bridged: bridge.is_some(),
                 // The first Turn publishes its tool surface after admission; the prepared
                 // session has no surface digest to compare yet.
@@ -109,16 +126,8 @@ impl AcpHost {
                 .lock()
                 .map_err(|_| "ACP Session lock poisoned")?
                 .insert(session.to_owned(), record);
-            provider_session_id
-        };
-        let configuration = server.session_configuration(&provider_session_id)?;
-        Ok(server.model_option_from_session_configuration(
-            model,
-            name,
-            description,
-            is_default,
-            &configuration,
-        ))
+        }
+        Ok((prepared.option, prepared.read_only))
     }
 
     pub(in crate::agent_runtime) fn claim_prepared_draft(
@@ -190,18 +199,22 @@ impl AcpHost {
     pub(in crate::agent_runtime) fn discard_draft_transports(
         &self,
         project: &ProjectId,
-        draft: Option<(&str, agents::AgentPermissionMode)>,
+        draft: Option<&str>,
     ) -> Result<(), ErrorInput> {
+        // Serialize with preparation. The page only releases after its in-flight
+        // parameter queries settle, so this lock orders a release after the
+        // preparation it must reclaim; a released draft stays preparable later.
+        let _releasing = self
+            .draft_preparation
+            .lock()
+            .map_err(|_| "Draft preparation lock poisoned")?;
         let keys: Vec<_> = self
             .draft_transports
             .lock()
             .map_err(|_| "Draft transport lock poisoned")?
             .iter()
-            .filter(|(key, owner)| {
-                &owner.project == project
-                    && draft.is_none_or(|(id, permission)| {
-                        id == key.as_str() && owner.permission == permission
-                    })
+            .filter(|(_, owner)| {
+                &owner.project == project && draft.is_none_or(|id| owner.draft == id)
             })
             .map(|(key, _)| key.clone())
             .collect();
@@ -246,28 +259,12 @@ impl AcpHost {
 }
 
 impl super::super::SessionController {
-    pub(crate) fn prepare_draft_transport(
-        &self,
-        project: &ProjectId,
-        adapter: &str,
-        session: &str,
-        permission: agents::AgentPermissionMode,
-    ) -> Result<bool, ErrorInput> {
-        let host = self
-            .runtime
-            .acp
-            .lock()
-            .map_err(|_| "ACP Host map lock poisoned")?
-            .get(adapter)
-            .cloned()
-            .ok_or("Agent ACP Host was not prepared")?;
-        host.prepare_draft_transport(project, session, permission)
-    }
-
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn prepare_draft_model(
         &self,
         project: &ProjectId,
         adapter: &str,
+        draft: &str,
         session: &str,
         permission: agents::AgentPermissionMode,
         cwd: &Path,
@@ -276,7 +273,7 @@ impl super::super::SessionController {
         name: String,
         description: Option<String>,
         is_default: bool,
-    ) -> Result<agents::AgentModelOption, ErrorInput> {
+    ) -> Result<(agents::AgentModelOption, bool), ErrorInput> {
         let host = self
             .runtime
             .acp
@@ -287,6 +284,7 @@ impl super::super::SessionController {
             .ok_or("Agent ACP Host was not prepared")?;
         host.prepare_draft_model(
             project,
+            draft,
             session,
             permission,
             cwd,
@@ -301,10 +299,27 @@ impl super::super::SessionController {
     pub(crate) fn discard_draft_transports(
         &self,
         project: &ProjectId,
-        draft: Option<(&str, agents::AgentPermissionMode)>,
+        adapter: Option<&str>,
+        draft: Option<&str>,
     ) -> Result<(), ErrorInput> {
-        for host in self.runtime.runtime_hosts()? {
-            host.discard_draft_transports(project, draft)?;
+        match adapter {
+            Some(adapter) => {
+                if let Some(host) = self
+                    .runtime
+                    .acp
+                    .lock()
+                    .map_err(|_| "ACP Host map lock poisoned")?
+                    .get(adapter)
+                    .cloned()
+                {
+                    host.discard_draft_transports(project, draft)?;
+                }
+            }
+            None => {
+                for host in self.runtime.runtime_hosts()? {
+                    host.discard_draft_transports(project, draft)?;
+                }
+            }
         }
         Ok(())
     }

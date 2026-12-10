@@ -387,3 +387,12 @@ test("a long model catalog stays bounded, scrollable and selectable", async () =
     await (window as any).selections[(window as any).selections.length - 1],
   ).toEqual({ model: "model-80", reasoningEffort: "low", serviceTier: null });
 });
+
+test("只读作用域展示可读模型和档位，打开菜单不请求原生变更", async () => {
+  await mount(new URL(`${url}/?agent=cursor&readOnly=1`, "http://fixture.test").search);
+  const trigger = page.getByRole("button", { name: "Model", exact: true });
+  await expect.element(trigger).toHaveTextContent("Grok 4.7 · high");
+  await expect.element(trigger).toBeDisabled();
+  expect(await (window as any).modelEvents.opened).toBe(0);
+  expect(await (window as any).selections).toEqual([]);
+});

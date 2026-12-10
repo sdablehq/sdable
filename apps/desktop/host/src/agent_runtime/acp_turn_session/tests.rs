@@ -70,12 +70,17 @@ createInterface({input:process.stdin}).on('line', line => {
     let project = sdable_core::ProjectId::from("draft-project".to_owned());
     let permission = agents::AgentPermissionMode::RequestApproval;
     assert!(
-        host.prepare_draft_transport(&project, "draft-operation", permission)
+        host.prepare_draft_transport(&project, "business-draft", "draft-operation", permission)
             .unwrap()
     );
     assert!(
-        host.prepare_draft_transport(&project, "abandoned-draft", permission)
-            .unwrap()
+        host.prepare_draft_transport(
+            &project,
+            "business-abandoned",
+            "abandoned-draft",
+            permission
+        )
+        .unwrap()
     );
     assert!(!log.exists(), "preparation opened a Provider Session");
     assert!(
@@ -91,7 +96,7 @@ createInterface({input:process.stdin}).on('line', line => {
     let abandoned = host
         .ensure_session_server("abandoned-draft", "", permission)
         .unwrap();
-    host.discard_draft_transports(&project, Some(("abandoned-draft", permission)))
+    host.discard_draft_transports(&project, Some("business-abandoned"))
         .unwrap();
     let replacement = host
         .ensure_session_server("abandoned-draft", "", permission)
@@ -100,7 +105,7 @@ createInterface({input:process.stdin}).on('line', line => {
     abandoned.process.request_normal_close().unwrap();
 
     let draft = turn("draft-operation");
-    host.discard_draft_transports(&project, Some(("draft-operation", permission)))
+    host.discard_draft_transports(&project, Some("business-draft"))
         .unwrap();
     assert!(Arc::ptr_eq(
         &prepared,
@@ -130,6 +135,23 @@ createInterface({input:process.stdin}).on('line', line => {
         draft.provider_session_id
     );
     assert_eq!(std::fs::read_to_string(&log).unwrap().lines().count(), 2);
+
+    // Releasing a draft scope reclaims its current transport but must not turn
+    // the draft identity into a permanent ban: switching adapters and coming back
+    // prepares the same draft again.
+    assert!(
+        host.prepare_draft_transport(&project, "reprepare", "reprepare-session", permission)
+            .unwrap()
+    );
+    host.discard_draft_transports(&project, Some("reprepare"))
+        .unwrap();
+    assert!(
+        host.prepare_draft_transport(&project, "reprepare", "reprepare-session", permission)
+            .unwrap(),
+        "a released draft scope can be prepared again"
+    );
+    host.discard_draft_transports(&project, Some("reprepare"))
+        .unwrap();
 }
 
 #[test]

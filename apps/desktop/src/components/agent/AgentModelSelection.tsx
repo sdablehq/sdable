@@ -9,7 +9,7 @@ import { AgentIcon } from "./AgentIcon";
 import { TooltipIcon } from "../ui/TooltipIcon";
 import { agentModelLabel, agentModelProviderId } from "./agentModelProvider";
 
-export type AgentModelSelectionValue = { model: string; reasoningEffort: string | null; serviceTier: string | null };
+export type AgentModelSelectionValue = { model: string; reasoningEffort: string | null; serviceTier: string | null; readOnly?: boolean };
 export type AgentSelectionOption = { id: string; name: string; description?: string };
 
 export { resolveAgentModelSelection } from "./resolveAgentModelSelection";
@@ -39,6 +39,7 @@ type AgentModelSelectionProps = {
   standardSpeedLabel: string;
   fastSpeedLabel: string;
   disabled?: boolean;
+  readOnly?: boolean;
   loading?: boolean;
   initializationState?: AgentInitializationState | undefined;
   discovery?: AgentModelDiscovery | undefined;
@@ -56,18 +57,18 @@ type AgentModelSelectionProps = {
   onChange: (selection: AgentModelSelectionValue) => void;
 };
 
-export function AgentModelSelection({ models, model, reasoningEffort, serviceTier = null, modelLabel, reasoningEffortLabel, speedLabel, standardSpeedLabel, fastSpeedLabel, disabled = false, loading = false, initializationState, discovery, loadingLabel = modelLabel, failureLabel = modelLabel, authenticationLabel, retryLabel, onRetry, warning = null, preserveEmpty = false, onDemand = false, onOpen, onChooseModel, variant, onChange }: AgentModelSelectionProps) {
+export function AgentModelSelection({ models, model, reasoningEffort, serviceTier = null, modelLabel, reasoningEffortLabel, speedLabel, standardSpeedLabel, fastSpeedLabel, disabled = false, readOnly = false, loading = false, initializationState, discovery, loadingLabel = modelLabel, failureLabel = modelLabel, authenticationLabel, retryLabel, onRetry, warning = null, preserveEmpty = false, onDemand = false, onOpen, onChooseModel, variant, onChange }: AgentModelSelectionProps) {
   const selection = resolveAgentModelSelection(models, model, reasoningEffort, serviceTier, preserveEmpty);
   const visibleModels = models ?? [];
   const reasoningArrivals = useRef(new Set<string>());
   useEffect(() => {
     const selected = selection.selectedModel;
-    if (preserveEmpty || !selected || selected.supportedReasoningEfforts.length === 0) return;
+    if (readOnly || preserveEmpty || !selected || selected.supportedReasoningEfforts.length === 0) return;
     if (reasoningEffort || reasoningArrivals.current.has(selected.id)) return;
     reasoningArrivals.current.add(selected.id);
     const next = resolveAgentModelSelection(visibleModels, selection.model, null, serviceTier, false);
     if (next.reasoningEffort) onChange({ model: next.model, reasoningEffort: next.reasoningEffort, serviceTier: next.serviceTier });
-  }, [selection.selectedModel, selection.model, reasoningEffort, serviceTier, preserveEmpty, visibleModels, onChange]);
+  }, [selection.selectedModel, selection.model, reasoningEffort, serviceTier, preserveEmpty, readOnly, visibleModels, onChange]);
   if (!agentModelAdmission(initializationState, discovery, onDemand) && initializationState !== "unconfigured") return <AgentModelStatus initializationState={initializationState} discovery={discovery} loadingLabel={loadingLabel} failureLabel={failureLabel} authenticationLabel={authenticationLabel} retryLabel={retryLabel} onRetry={onRetry} />;
   if ((loading || !models) && !onDemand) return <span className={`agent-model-selection__loading agent-model-selection__loading--${variant}`} aria-label={modelLabel}>{warning && <TooltipIcon label={warning} tone="warning" />}</span>;
   const discoveryPending = onDemand && (!discovery || discovery.state === "pending" || discovery.state === "loading");
@@ -78,9 +79,9 @@ export function AgentModelSelection({ models, model, reasoningEffort, serviceTie
   const SpeedIcon = selection.serviceTier === "fast" ? FlashFilledIcon : FlashIcon;
   const speedValue = selection.serviceTier === "" ? "" : selection.serviceTier === "fast" ? fastSpeedLabel : selection.serviceTier ?? standardSpeedLabel;
   const speedDescription = `${speedLabel}: ${speedValue || speedLabel}`;
-  return <div className={`agent-model-selection agent-model-selection--${variant}`} data-reasoning={selection.supportsReasoningEffort ? "supported" : "unsupported"} data-speed={selection.supportsServiceTier ? "supported" : "unsupported"} data-model-provider={visibleModels.some(option => agentModelProviderId(option)) ? "shown" : undefined}>
-    <Menu.Root modal={false} onOpenChange={(open) => { if (open) onOpen?.(); }}>
-      <Menu.Trigger className="agent-model-selection__trigger" aria-label={modelProvider ? `${modelLabel}: ${modelName} · ${modelProvider}` : modelLabel} disabled={disabled || (!onDemand && visibleModels.length === 0)}>
+  return <div className={`agent-model-selection agent-model-selection--${variant}`} data-read-only={readOnly || undefined} aria-readonly={readOnly || undefined} data-reasoning={selection.supportsReasoningEffort ? "supported" : "unsupported"} data-speed={selection.supportsServiceTier ? "supported" : "unsupported"} data-model-provider={visibleModels.some(option => agentModelProviderId(option)) ? "shown" : undefined}>
+    <Menu.Root modal={false} onOpenChange={(open) => { if (open && !readOnly) onOpen?.(); }}>
+      <Menu.Trigger className="agent-model-selection__trigger" aria-label={modelProvider ? `${modelLabel}: ${modelName} · ${modelProvider}` : modelLabel} disabled={readOnly || disabled || (!onDemand && visibleModels.length === 0)}>
         <span className="agent-model-selection__value">
           {selection.supportsServiceTier && selection.serviceTier !== "" && <span className="agent-model-selection__speed" title={speedDescription}><SpeedIcon size={14} role="img" aria-label={speedDescription} /></span>}
           <span className="agent-model-selection__model-line">

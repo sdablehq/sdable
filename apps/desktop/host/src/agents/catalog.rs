@@ -25,10 +25,10 @@ pub use tool_effects::ToolEffects;
 mod availability;
 pub use availability::*;
 pub use integration::{
-    AgentCredentialKind, AgentIntegrationDefinition, AgentIntegrationMode, AgentRuntimeOptionDefinition,
-    AgentSteeringIntegration, definition as integration_definition, integration_definitions,
-    integration_definitions_for, set_authentication_selection, set_runtime_selection,
-    uses_on_demand_model_discovery,
+    AgentCredentialKind, AgentIntegrationDefinition, AgentIntegrationMode,
+    AgentRuntimeOptionDefinition, AgentSteeringIntegration, definition as integration_definition,
+    integration_definitions, integration_definitions_for, set_authentication_selection,
+    set_runtime_selection, uses_on_demand_model_discovery,
 };
 pub use model_catalog::ModelDiscoveryBudget;
 #[cfg(test)]
@@ -285,6 +285,15 @@ pub struct AgentModelOption {
     pub supported_reasoning_efforts: Vec<String>,
     pub default_service_tier: Option<String>,
     pub supported_service_tiers: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentModelParameters {
+    /// The model the query scope can actually read; it differs from the requested
+    /// model when the adapter confirms a read-only scope.
+    pub model: String,
+    pub read_only: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

@@ -1,13 +1,10 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { cleanup as cleanupReact, render as renderReact } from "vitest-browser-react/pure";
-import { useState } from "react";
 import { flushSync } from "react-dom";
 import { mockIPC, clearMocks } from "@tauri-apps/api/mocks";
 import { emit } from "@tauri-apps/api/event";
-import { page as browser, userEvent } from "vitest/browser";
 import { useProjectEntryModel } from "./useProjectEntryModel";
 import { ProjectEntryChatContent } from "./ProjectEntryChatContent";
-import { useGeneralDiscussionDraftTransport } from "./useGeneralDiscussionDraftTransport";
 import { AgentHistoryStatus } from "../chat/AgentHistoryStatus";
 import { projectEntryChatModel } from "./projectEntryChatModel";
 import { projectEntryAgentActionsFixture, projectEntrySessionActionsFixture } from "../../../../../quality/cases/application/fixtures/project-entry-actions";
@@ -38,14 +35,14 @@ test.each(["changesNewSession", "changeNewSession"] as const)("早到的首段�
   let observedSession: AgentSession | null = null, proseReads = 0;
   let releaseFirstRead!: (value: AgentEventPage) => void;
   const delayedFirstRead = new Promise<AgentEventPage>(resolve => { releaseFirstRead = resolve; });
-  const draftTransportRequests: unknown[] = [];
+  const releasedDraftScopes: unknown[] = [];
   const catalog = { ...applicationStore.getState().agentCatalog,
     configurationRevision: "verified", definitions: [agentDefinitionFixture({ adapter: "codex", name: "Codex", mode: "conversational" })],
     entries: { codex: agentMetadataEntryFixture({ adapter: "codex", probe: agentProbeFixture({ id: "codex" }), models: [agentModelFixture({ id: "model", name: "Model" })] }) },
     initializationStates: { codex: "ready" as const }, conversationAvailable: { codex: true }, permissionModes: { codex: ["requestApproval" as const] } };
   applicationStore.setState({ agentCatalog: catalog });
   mockIPC((command, args) => {
-    if (command === "prepare_changes_draft_transport") { draftTransportRequests.push(args); return (args as { enabled: boolean }).enabled ? "reserved-session" : null; }
+    if (command === "release_agent_draft_scope") { releasedDraftScopes.push(args); return null; }
     if (command === "get_application_configuration") return {};
     if (command === "get_agent_catalog") return catalog;
     if (command === "get_agent_connector_updates") return [];
@@ -77,16 +74,7 @@ test.each(["changesNewSession", "changeNewSession"] as const)("早到的首段�
   (await renderReact(<WorkspaceStoreContext.Provider value={workspace}><Harness/></WorkspaceStoreContext.Provider>, { container: container! }));
   await vi.waitFor(() => expect(model.project.loadingChanges).toBe(false));
   flushSync(() => model.navigation.setChatSurface({ kind: "draft", draft: { instanceId: "first-draft", sessionSpace: "changes", subject, trigger } }));
-  if (subject) {
-    const input = browser.getByRole("textbox");
-    await input.click();
-    expect(draftTransportRequests).toEqual([]);
-    flushSync(() => applicationStore.setState({ agentCatalog: { ...catalog, initializationStates: { codex: "initializing" } } }));
-    await userEvent.fill(input, "讨论当前 Change");
-    expect(draftTransportRequests).toEqual([]);
-    flushSync(() => applicationStore.setState({ agentCatalog: catalog }));
-    await vi.waitFor(() => expect(draftTransportRequests).toHaveLength(1));
-  }
+  expect(releasedDraftScopes).toEqual([]);
   model.navigation.activeDraftSessionIdRef.current = "draft-stream";
   flushSync(() => model.conversation.beginAgentTurn({ streamSessionId: "draft-stream", sessionId: "draft-stream", startedAtMs: 1000, requestedTurnId: "first" }));
   const draftScope = model.conversation.chatPresentationScope;
@@ -134,39 +122,9 @@ test.each(["changesNewSession", "changeNewSession"] as const)("早到的首段�
   expect(container.textContent).toContain("首条已接纳正文");
   expect(container.querySelector(".assistant-turn-time__status")).toBeNull();
   expect(proseReads).toBeGreaterThanOrEqual(1);
-  await vi.waitFor(() => expect(draftTransportRequests).toEqual([
-    { projectId: project.id, adapter: "codex", draftId: "first-draft", permission: "requestApproval", enabled: true, ...(subject ? { changeId: subject.changeId } : {}) },
-    { projectId: project.id, adapter: "codex", draftId: "first-draft", permission: "requestApproval", enabled: false, reservation: "reserved-session" },
+  await vi.waitFor(() => expect(releasedDraftScopes).toEqual([
+    { projectId: project.id, adapter: "codex", draftId: "first-draft" },
   ]));
-});
-
-test("总体讨论从 Board 接管预留，离开后可接管不同的新预留", async () => {
-  const reservations: { draftId: string; enabled: boolean; reservation?: string }[] = [];
-  mockIPC((command, args) => {
-    if (command !== "prepare_changes_draft_transport") throw new Error(command);
-    const request = args as typeof reservations[number];
-    reservations.push(request);
-    return request.enabled ? `reserved:${request.draftId}` : null;
-  });
-  function Board() {
-    const [draftId, setDraftId] = useState<string>();
-    const takeDraft = useGeneralDiscussionDraftTransport("board-project", "codex", "requestApproval", draftId);
-    return <><output>{draftId}</output><button onClick={() => setDraftId(takeDraft())}>Open</button>
-      <button onClick={() => setDraftId(undefined)}>Leave</button></>;
-  }
-  container = document.body.appendChild(document.createElement("div"));
-
-  (await renderReact(<Board />, { container: container! }));
-  await vi.waitFor(() => expect(reservations).toHaveLength(1));
-  const first = reservations[0]!.draftId;
-  await userEvent.click(browser.getByRole("button", { name: "Open" }));
-  expect(container.querySelector("output")?.textContent).toBe(first);
-  await userEvent.click(browser.getByRole("button", { name: "Leave" }));
-  await vi.waitFor(() => expect(reservations).toHaveLength(3));
-  expect(reservations.find(item => !item.enabled)?.reservation).toBe(`reserved:${first}`);
-  const second = reservations.find(item => item.enabled && item.draftId !== first)!.draftId;
-  await userEvent.click(browser.getByRole("button", { name: "Open" }));
-  expect(container.querySelector("output")?.textContent).toBe(second);
 });
 
 test("没有执行和适用内容窗口时，真实notStarted提示仍然可读", async () => {

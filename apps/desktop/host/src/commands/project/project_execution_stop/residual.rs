@@ -95,7 +95,6 @@ pub(super) async fn stop_unlisted(
     Ok(())
 }
 
-
 pub(super) fn schedule_draft_cleanup(app: &tauri::AppHandle, project: &sdable_core::ProjectId) {
     use crate::control_plane::task_supervisor::{TaskLifetime, report, supervisor};
     use tauri::Manager;
@@ -103,13 +102,20 @@ pub(super) fn schedule_draft_cleanup(app: &tauri::AppHandle, project: &sdable_co
     let work_app = app.clone();
     let project = project.clone();
     let submitted = supervisor(app).and_then(|owner| {
-        owner.submit_reported("draftTransportCleanup", TaskLifetime::Maintenance, async move {
-            crate::control_plane::blocking::run("Draft transport cleanup", move || {
-                work_app.state::<crate::RegistryState>().sessions.discard_draft_transports(&project, None)
-            })
-            .await
-            .map_err(|error| scope.capture(error))
-        })
+        owner.submit_reported(
+            "draftTransportCleanup",
+            TaskLifetime::Maintenance,
+            async move {
+                crate::control_plane::blocking::run("Draft transport cleanup", move || {
+                    work_app
+                        .state::<crate::RegistryState>()
+                        .sessions
+                        .discard_draft_transports(&project, None, None)
+                })
+                .await
+                .map_err(|error| scope.capture(error))
+            },
+        )
     });
     if let Err(error) = submitted {
         report(app, error);

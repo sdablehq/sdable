@@ -125,21 +125,19 @@ fn selected_model(
 fn apply_parameters(
     app: &tauri::AppHandle,
     adapter: &str,
-    discovery: agents::AgentModelOption,
-) -> Result<(), ErrorInput> {
+    discovery: &agents::AgentModelOption,
+) -> Result<bool, ErrorInput> {
     let state = app.state::<RegistryState>();
     let mut metadata = state
         .agent_metadata
         .lock()
         .map_err(|_| "Agent metadata lock poisoned".to_string())
         .map_err(ErrorInput::message)?;
-    if !metadata.record_model_parameters(adapter, &discovery) {
-        return Err(ErrorInput::message(format!(
-            "{adapter} catalog no longer contains the selected model"
-        )));
+    let applied = metadata.record_model_parameters(adapter, discovery);
+    if applied {
+        let _ = app.emit(CHANGED, ());
     }
-    let _ = app.emit(CHANGED, ());
-    Ok(())
+    Ok(applied)
 }
 
 #[tauri::command(root = "crate")]
@@ -148,7 +146,7 @@ pub async fn load_agent_intent_model_parameters(
     _state: State<'_, RegistryState>,
     adapter: String,
     model: String,
-) -> Result<(), crate::response::CommandError> {
+) -> Result<agents::AgentModelParameters, crate::response::CommandError> {
     crate::command_error_scope!("load_agent_intent_model_parameters", ErrorInput, async {
         let state = app.state::<RegistryState>();
         super::super::agent_connection::prepare_agent_runtime(&state, adapter.clone()).await?;
@@ -169,25 +167,35 @@ pub async fn load_agent_intent_model_parameters(
             .unwrap_or_else(|| std::path::PathBuf::from("."));
         let sessions = std::sync::Arc::clone(&state.sessions);
         let task_adapter = adapter.clone();
-        let discovery = crate::control_plane::blocking::run("Agent model parameters", move || {
-            sessions.discover_provider_model_parameters_with_budget(
-                &inputs.entry,
-                inputs.custom.as_ref(),
-                inputs.node.as_deref(),
-                inputs.connector.as_deref(),
-                inputs.api_key.as_deref(),
-                &cwd,
-                &model,
-                selected.name.clone(),
-                selected.description.clone(),
-                selected.is_default,
-                agents::ModelDiscoveryBudget::default(),
-            )
+        let (discovery, read_only) =
+            crate::control_plane::blocking::run("Agent model parameters", move || {
+                sessions.discover_provider_model_parameters_with_budget(
+                    &inputs.entry,
+                    inputs.custom.as_ref(),
+                    inputs.node.as_deref(),
+                    inputs.connector.as_deref(),
+                    inputs.api_key.as_deref(),
+                    &cwd,
+                    &model,
+                    selected.name.clone(),
+                    selected.description.clone(),
+                    selected.is_default,
+                    agents::ModelDiscoveryBudget::default(),
+                )
+            })
+            .await
+            .map_err(|error| SCOPE.capture(error))?;
+        let parameters_model = discovery.id.clone();
+        let applied = apply_parameters(&app, &task_adapter, &discovery)?;
+        if !applied && !read_only {
+            return Err(ErrorInput::message(format!(
+                "{task_adapter} catalog no longer contains the selected model"
+            )));
+        }
+        Ok(agents::AgentModelParameters {
+            model: parameters_model,
+            read_only,
         })
-        .await
-        .map_err(|error| SCOPE.capture(error))?;
-        apply_parameters(&app, &task_adapter, discovery)?;
-        Ok(())
     })
 }
 
@@ -203,7 +211,7 @@ pub async fn load_agent_draft_model_parameters(
     model: String,
     change_id: Option<String>,
     context_change_ids: Option<Vec<String>>,
-) -> Result<String, crate::response::CommandError> {
+) -> Result<agents::AgentModelParameters, crate::response::CommandError> {
     crate::command_error_scope!("load_agent_draft_model_parameters", ErrorInput, async {
         if permission == agents::AgentPermissionMode::FullAccess {
             return Err(ErrorInput::message(
@@ -241,9 +249,10 @@ pub async fn load_agent_draft_model_parameters(
             )?;
             target.adapter = adapter.clone();
             let session = target.open_id(&format!("turn:{draft}:open"));
-            let discovery = state.sessions.prepare_draft_model(
+            let (discovery, read_only) = state.sessions.prepare_draft_model(
                 &project,
                 &adapter,
+                &draft.to_string(),
                 session.as_str(),
                 permission,
                 &cwd,
@@ -253,8 +262,17 @@ pub async fn load_agent_draft_model_parameters(
                 selected.description.clone(),
                 selected.is_default,
             )?;
-            apply_parameters(&app, &adapter, discovery)?;
-            Ok::<String, ErrorInput>(session.as_str().to_owned())
+            let parameters_model = discovery.id.clone();
+            let applied = apply_parameters(&app, &adapter, &discovery)?;
+            if !applied && !read_only {
+                return Err(ErrorInput::message(format!(
+                    "{adapter} catalog no longer contains the selected model"
+                )));
+            }
+            Ok::<agents::AgentModelParameters, ErrorInput>(agents::AgentModelParameters {
+                model: parameters_model,
+                read_only,
+            })
         })
         .await
     })

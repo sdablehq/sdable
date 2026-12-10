@@ -507,8 +507,8 @@ export async function prepareAgentTarget(adapter: string): Promise<"connected" |
   return invoke("prepare_agent_target", { adapter });
 }
 
-export function prepareChangesDraftTransport(projectId: string, adapter: string, draftId: string, permission: AgentPermissionMode, enabled: boolean, options?: { changeId?: string; contextChangeIds?: string[]; reservation?: string }): Promise<string | null> {
-  return invoke("prepare_changes_draft_transport", { projectId, adapter, draftId, permission, enabled, ...options }, { reportFailure: !enabled });
+export function releaseAgentDraftScope(projectId: string, adapter: string, draftId: string): Promise<void> {
+  return invoke<void>("release_agent_draft_scope", { projectId, adapter, draftId }, { reportFailure: false });
 }
 
 export async function warmAgentSession(sessionId: string, outputLocale: Locale): Promise<void> {
@@ -750,8 +750,10 @@ export async function refreshAgentModels(adapter: string): Promise<void> {
   return invoke<void>("refresh_agent_models", { adapter });
 }
 
-export async function loadAgentIntentModelParameters(adapter: string, model: string): Promise<void> {
-  return invoke<void>("load_agent_intent_model_parameters", { adapter, model });
+export type AgentModelParameters = { model: string; readOnly: boolean };
+
+export async function loadAgentIntentModelParameters(adapter: string, model: string): Promise<AgentModelParameters> {
+  return invoke<AgentModelParameters>("load_agent_intent_model_parameters", { adapter, model });
 }
 
 export async function loadAgentDraftModelParameters(
@@ -761,8 +763,8 @@ export async function loadAgentDraftModelParameters(
   permission: AgentPermissionMode,
   model: string,
   options?: { changeId?: string; contextChangeIds?: string[] },
-): Promise<string> {
-  return invoke<string>("load_agent_draft_model_parameters", { projectId, adapter, draftId, permission, model, ...options });
+): Promise<AgentModelParameters> {
+  return invoke<AgentModelParameters>("load_agent_draft_model_parameters", { projectId, adapter, draftId, permission, model, ...options });
 }
 
 export function reviseRunningDefinition(change: Change, operation: "edit" | "discard" | "approve", expectedRevision: number, description: string | null, commandId: string): Promise<Change> {

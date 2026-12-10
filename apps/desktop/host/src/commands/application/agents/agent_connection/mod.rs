@@ -539,53 +539,24 @@ pub fn get_agent_connector_status(
 mod connection_state_tests;
 
 #[tauri::command(root = "crate")]
-pub async fn prepare_changes_draft_transport(
+pub async fn release_agent_draft_scope(
     app: tauri::AppHandle,
     project_id: String,
     adapter: String,
     draft_id: String,
-    permission: agents::AgentPermissionMode,
-    enabled: bool,
-    change_id: Option<String>,
-    context_change_ids: Option<Vec<String>>,
-    reservation: Option<String>,
-) -> Result<Option<String>, crate::response::CommandError> {
-    crate::command_error_scope!("prepare_changes_draft_transport", async {
-        if permission == agents::AgentPermissionMode::FullAccess {
-            return Err("Full-access transport requires a submitted Turn".into());
-        }
+) -> Result<(), crate::response::CommandError> {
+    crate::command_error_scope!("release_agent_draft_scope", async {
         let draft = uuid::Uuid::parse_str(&draft_id).map_err(ErrorInput::source)?;
         let project = ProjectId::from(project_id);
-        if enabled {
+        control_plane::blocking::run("Release Agent draft scope", move || {
             let state = app.state::<RegistryState>();
-            prepare_agent_runtime(&state, adapter.clone()).await?;
-        }
-        control_plane::blocking::run("Changes draft transport", move || {
-            use sdable_core::session::{SessionSpace, SessionSubject};
-            let state = app.state::<RegistryState>();
-            if enabled {
-                ensure_registered_project(&state, &project)?;
-                let _start = super::command_support::begin_project_execution_start(&state, &project)?;
-                let subject = change_id.map(|change_id| SessionSubject::Change {
-                    change_id: change_id.into(),
-                });
-                let mut target = super::intent_agent_session::read_session_target(
-                    &state, project.clone(), SessionSpace::Changes, subject, context_change_ids,
-                )?;
-                target.adapter = adapter.clone();
-                let session = target.open_id(&format!("turn:{draft}:open"));
-                if state.sessions.session_owner(&session).is_err() {
-                    state.sessions.prepare_draft_transport(&project, &adapter, session.as_str(), permission)?;
-                }
-                return Ok(Some(session.as_str().to_owned()));
-            }
-            if let Some(reservation) = reservation {
-                let session = sdable_core::session::SessionId::from(reservation);
-                if state.sessions.session_owner(&session).is_err() {
-                    state.sessions.discard_draft_transports(&project, Some((session.as_str(), permission)))?;
-                }
-            }
-            Ok(None)
-        }).await
+            state.sessions.discard_draft_transports(
+                &project,
+                Some(&adapter),
+                Some(&draft.to_string()),
+            )?;
+            Ok::<(), ErrorInput>(())
+        })
+        .await
     })
 }

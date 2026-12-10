@@ -40,13 +40,13 @@ impl SessionController {
         node: Option<&Path>,
         _connector: Option<&Path>,
         _api_key: Option<&str>,
-        current_dir: &Path,
+        _current_dir: &Path,
         model: &str,
         name: String,
         description: Option<String>,
         is_default: bool,
         budget: agents::ModelDiscoveryBudget,
-    ) -> Result<agents::AgentModelOption, ErrorInput> {
+    ) -> Result<(agents::AgentModelOption, bool), ErrorInput> {
         let provider = if custom.is_some() {
             Some(AcpProviderId::Custom)
         } else {
@@ -55,21 +55,22 @@ impl SessionController {
         .ok_or_else(|| {
             ErrorInput::message(format!("{} has no standalone model query", entry.adapter))
         })?;
-        match provider {
-            AcpProviderId::Cursor => self.read_cursor_model_parameters_with_budget(
-                node,
-                &entry.executable_path,
-                current_dir,
+        provider_definition(provider)
+            .local
+            .discover_model_parameters(
+                &ModelDiscoveryContext {
+                    sessions: self,
+                    entry,
+                    custom,
+                    node,
+                    connector: _connector,
+                    api_key: _api_key,
+                    budget,
+                },
                 model,
                 name,
                 description,
                 is_default,
-                budget,
-            ),
-            _ => Err(ErrorInput::message(format!(
-                "{} does not expose on-demand model parameters",
-                entry.adapter
-            ))),
-        }
+            )
     }
 }

@@ -296,9 +296,15 @@ impl AcpServer {
                 .ok_or_else(|| config_error("ACP config option omitted its id"))?
                 .to_owned();
             let response = if unchanged {
-                validate_acp_config_value(option, &value)
-                    .map_err(|error| ErrorInput::from(CONFIG_SCOPE.capture(error)))?;
-                None
+                // A non-select option can only be read. Equality already confirms
+                // its current value; no configuration write is submitted.
+                if option.get("type").and_then(Value::as_str) != Some("select") {
+                    None
+                } else {
+                    validate_acp_config_value(option, &value)
+                        .map_err(|error| ErrorInput::from(CONFIG_SCOPE.capture(error)))?;
+                    None
+                }
             } else {
                 Some(self.set_session_config_option(
                     session_id,

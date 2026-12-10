@@ -111,7 +111,7 @@ pub fn run() {
             commands::agent_connection::set_preferred_agents,
             commands::agent_connection::set_custom_agents,
             commands::agent_connection::prepare_agent_target,
-            commands::agent_connection::prepare_changes_draft_transport,
+            commands::agent_connection::release_agent_draft_scope,
             commands::agent_connection::warm_agent_session,
             commands::agent_authentication::open_agent_auth_configuration,
             commands::agent_connection::get_agent_configuration,

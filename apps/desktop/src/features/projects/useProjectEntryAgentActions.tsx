@@ -124,7 +124,7 @@ export function useProjectEntryAgentActions(scope: ProjectEntryAgentActionScope)
     if (!canOpenAgentInput(catalog, adapter)) return;
     const selection = resolveAgentModelSelection(selectAgentModels(catalog)[adapter], "", null, null);
     setChatSurface(surface => surface.kind === "draft"
-      ? { ...surface, draft: { ...surface.draft, adapter, transportReserved: false, model: selection.model, reasoningEffort: selection.reasoningEffort, serviceTier: selection.serviceTier } }
+      ? { ...surface, draft: { ...surface.draft, adapter, model: selection.model, reasoningEffort: selection.reasoningEffort, serviceTier: selection.serviceTier } }
       : surface);
   }
 

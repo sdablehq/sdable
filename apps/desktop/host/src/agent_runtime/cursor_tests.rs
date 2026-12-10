@@ -127,6 +127,7 @@ import { appendFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 const log = process.env.CURSOR_ACP_LOG;
 const flat = process.env.CURSOR_ACP_FLAT === '1';
+const readOnly = process.env.CURSOR_ACP_READ_ONLY === '1';
 const send = (id, result) => process.stdout.write(JSON.stringify({jsonrpc:'2.0',id,result})+'\n');
 const fail = (id, message) => process.stdout.write(JSON.stringify({jsonrpc:'2.0',id,error:{code:-32000,message}})+'\n');
 const ids = ['default','grok-4.7','gpt-5.4','deepseek-v41-flash-1017','mismatch'];
@@ -169,7 +170,7 @@ const parametersFor = (target, currentValues) => {
 const parameterOptions = () => parametersFor(model, values);
 const options = () => [
  {id:'mode',name:'Mode',category:'mode',type:'select',currentValue:'agent',options:[{value:'agent',name:'Agent'},{value:'plan',name:'Plan'}]},
- {id:'model',name:'Model',category:'model',type:'select',currentValue:flat ? (model==='default'?'default[]':model) : model,options:modelOptions()},
+ {id:'model',name:'Model',category:'model',type:readOnly ? 'text' : 'select',currentValue:flat ? (model==='default'?'default[]':model) : model,options:modelOptions()},
  ...parameterOptions(),
 ];
 const modes = () => ({currentModeId:'agent',availableModes:[{id:'agent',name:'Agent'},{id:'plan',name:'Plan'}]});
@@ -275,6 +276,37 @@ fn cursor_parameterized_server(
 }
 
 #[cfg(unix)]
+fn cursor_read_only_server(cli: &Path, log: &Path) -> (tempfile::TempDir, AcpServer) {
+    let config_root = cli.parent().expect("fixture root");
+    let mut config = direct_acp_launch_config(
+        "cursor",
+        "Cursor",
+        AcpProviderId::Cursor,
+        Some(Path::new("node")),
+        cli,
+        &config_root.join("mcp-host.mjs"),
+    );
+    config.mcp_launcher = None;
+    config
+        .environment
+        .insert("CURSOR_ACP_LOG".to_string(), log.as_os_str().to_os_string());
+    config
+        .environment
+        .insert("CURSOR_ACP_READ_ONLY".to_string(), "1".into());
+    let server = AcpServer::start(
+        &config,
+        "default",
+        agents::AgentPermissionMode::RequestApproval,
+    )
+    .expect("start read-only Cursor ACP");
+    let directory = tempfile::Builder::new()
+        .prefix("cursor-read-only-root-")
+        .tempdir()
+        .expect("read-only cwd");
+    (directory, server)
+}
+
+#[cfg(unix)]
 #[test]
 fn cursor_catalog_lists_parameterized_models_without_reading_parameters() {
     let root = tempfile::tempdir().unwrap();
@@ -362,8 +394,8 @@ fn cursor_selected_model_parameters_come_from_a_parameterized_session() {
     let (cli, log) = cursor_parameterized_fixture(root.path());
     let (directory, server) = cursor_parameterized_server(&cli, &log, false, false, false);
     fs::write(&log, "").unwrap();
-    let grok = server
-        .read_model_parameters(
+    let (grok, read_only) = server
+        .read_cursor_model_parameters(
             directory.path(),
             "grok-4.7",
             "grok-4.7",
@@ -372,6 +404,7 @@ fn cursor_selected_model_parameters_come_from_a_parameterized_session() {
             false,
         )
         .expect("Cursor selected model parameters");
+    assert!(!read_only, "a parameterized session can switch models");
     assert_eq!(
         grok.supported_reasoning_efforts,
         ["low", "medium", "high", "xhigh"]
@@ -393,6 +426,42 @@ fn cursor_selected_model_parameters_come_from_a_parameterized_session() {
         "the temporary parameter session is closed: {requests}"
     );
     assert!(!requests.contains("prompt"), "{requests}");
+}
+
+#[cfg(unix)]
+#[test]
+fn cursor_read_only_scope_reports_current_parameters_without_switching_models() {
+    let root = tempfile::tempdir().unwrap();
+    let (cli, log) = cursor_parameterized_fixture(root.path());
+    let (directory, server) = cursor_read_only_server(&cli, &log);
+    fs::write(&log, "").unwrap();
+    let (option, read_only) = server
+        .read_cursor_model_parameters(
+            directory.path(),
+            "grok-4.7",
+            "grok-4.7",
+            "Grok 4.7".into(),
+            None,
+            false,
+        )
+        .expect("read-only Cursor parameters");
+    assert!(
+        read_only,
+        "a non-select model config is readable but not modifiable"
+    );
+    assert_eq!(
+        option.id, "default",
+        "the readable value is the current model"
+    );
+    let requests = fs::read_to_string(&log).unwrap();
+    assert!(
+        !requests.contains("session/set_config_option"),
+        "reading a read-only scope submits no native configuration change: {requests}"
+    );
+    assert!(
+        requests.contains("\"method\":\"session/close\""),
+        "the temporary scope is released after reading: {requests}"
+    );
 }
 
 #[cfg(unix)]
@@ -653,6 +722,96 @@ createInterface({ input: process.stdin }).on('line', (line) => {
 
 #[cfg(unix)]
 #[test]
+fn cursor_read_only_draft_scope_reports_the_current_model_without_switching() {
+    let root = tempfile::tempdir().unwrap();
+    let (cli, log) = cursor_parameterized_fixture(root.path());
+    let mut config = direct_acp_launch_config(
+        "cursor",
+        "Cursor",
+        AcpProviderId::Cursor,
+        Some(Path::new("node")),
+        &cli,
+        &root.path().join("mcp-host.mjs"),
+    );
+    config.mcp_launcher = None;
+    config
+        .environment
+        .insert("CURSOR_ACP_LOG".to_string(), log.as_os_str().to_os_string());
+    config
+        .environment
+        .insert("CURSOR_ACP_READ_ONLY".to_string(), "1".into());
+    let host = AcpHost::start(config).expect("start read-only Cursor ACP host");
+    let project = sdable_core::ProjectId::from("readonly-draft-project".to_string());
+    let session = "turn:readonly-draft:open";
+    fs::write(&log, "").unwrap();
+    let (parameters, read_only) = host
+        .prepare_draft_model(
+            &project,
+            "readonly-draft",
+            session,
+            agents::AgentPermissionMode::RequestApproval,
+            root.path(),
+            &[],
+            "grok-4.7",
+            "Grok 4.7".into(),
+            None,
+            false,
+        )
+        .expect("prepare the read-only draft scope");
+    assert!(read_only, "a non-select model config is read-only");
+    assert_eq!(
+        parameters.id, "default",
+        "the readable value is the current model"
+    );
+    let requests = fs::read_to_string(&log).unwrap();
+    assert!(
+        !requests.contains("session/set_config_option"),
+        "a read-only draft scope submits no native configuration change: {requests}"
+    );
+    let (_cancel_sender, cancel_receiver) = mpsc::channel();
+    host.run_turn(
+        session,
+        AgentTurnRequest {
+            image_offsets: &[],
+            elicitation_handler: None,
+            cwd: root.path(),
+            prompt: "read-only first message",
+            provider_title: None,
+            provider_session_id: None,
+            fork_before_turn_id: None,
+            permission_mode: agents::AgentPermissionMode::RequestApproval,
+            permission_handler: None,
+            writable_roots: &[],
+            model: Some(parameters.id.as_str()),
+            reasoning_effort: None,
+            service_tier: None,
+            images: &[],
+            cancel: cancel_receiver,
+            dynamic_tools: &[],
+        },
+        &mut || Ok(()),
+        &mut |_| {},
+    )
+    .expect("a read-only selection sends with its confirmed current value");
+    let requests = fs::read_to_string(&log).unwrap();
+    assert!(
+        requests.matches("\"method\":\"session/prompt\"").count() == 1,
+        "the read-only scope reaches prompt with the current model: {requests}"
+    );
+    assert!(
+        !requests.contains("session/set_config_option"),
+        "sending the read-only selection submits no configuration change: {requests}"
+    );
+    host.discard_draft_transports(&project, Some("readonly-draft"))
+        .expect("release the read-only draft scope");
+    assert!(
+        !host.owned_session_ids().unwrap().is_empty(),
+        "the old draft cleanup must not close the session handed to the first Turn"
+    );
+}
+
+#[cfg(unix)]
+#[test]
 fn cursor_draft_model_session_is_handed_to_the_first_turn() {
     let root = tempfile::tempdir().unwrap();
     let (cli, log) = cursor_parameterized_fixture(root.path());
@@ -672,9 +831,10 @@ fn cursor_draft_model_session_is_handed_to_the_first_turn() {
     let project = sdable_core::ProjectId::from("draft-project".to_string());
     let session = "turn:draft:open";
     fs::write(&log, "").unwrap();
-    let parameters = host
+    let (parameters, read_only) = host
         .prepare_draft_model(
             &project,
+            "draft-model",
             session,
             agents::AgentPermissionMode::RequestApproval,
             root.path(),
@@ -685,6 +845,7 @@ fn cursor_draft_model_session_is_handed_to_the_first_turn() {
             false,
         )
         .expect("prepare the draft model session");
+    assert!(!read_only, "a select model config stays writable");
     assert_eq!(
         parameters.supported_reasoning_efforts,
         ["low", "medium", "high", "xhigh"]
@@ -758,6 +919,7 @@ fn cursor_exit_closes_a_prepared_draft_session_and_its_process() {
     let project = sdable_core::ProjectId::from("exit-project".to_string());
     host.prepare_draft_model(
         &project,
+        "exit",
         "turn:exit:open",
         agents::AgentPermissionMode::RequestApproval,
         root.path(),
@@ -841,6 +1003,7 @@ createInterface({input:process.stdin}).on('line', line => {
         std::thread::spawn(move || {
             host.prepare_draft_model(
                 &project,
+                "pending-exit",
                 "turn:pending-exit:open",
                 agents::AgentPermissionMode::RequestApproval,
                 &cwd,

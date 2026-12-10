@@ -104,6 +104,7 @@ async function surface(session: AgentSession | null = null, metadata = catalog(B
     }
     if (command === "get_agent_catalog") return applicationStore.getState().agentCatalog;
     if (command === "get_agent_connector_updates") return [];
+    if (command === "release_agent_draft_scope") return null;
     if (command === "get_projection_invalidation_revision") return 1;
     if (command === "read_agent_content" && options.readContent) return options.readContent(args);
     if (command === "list_agent_events") return readPage ? readPage(args) : page;

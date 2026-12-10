@@ -28,6 +28,7 @@ import type { ChatSurfaceState } from "../../state/workspace/workspaceStore";
 import type { SessionProjection } from "../../types/projection";
 import type { EvidenceReviewBySessionId } from "./evidenceReviewPresentation";
 import { newSessionTriggerForSpace } from "./agentIntents";
+import { isHandoverDraft } from "./draftHandover";
 import { preferredDiscussionSession, promoteRailSessionOrder, saveChatRailLayout } from "./sessionRailPresentation";
 import { sessionChangeId } from "../../lib/sessionScope";
 import { classifyDurableAgentSubmission, classifyLifecycleSubmission, type AgentSubmissionResult, type AgentSubmissionFailure } from "../chat/composerSubmission";
@@ -88,7 +89,6 @@ export type SessionActionScope = {
   sessionEventCounts: Record<string, number>;
   refreshDefinitionMaterials?: () => Promise<ApplicationCommandError | null | void>;
   getAgentPermissionMode: (identity: string, adapter: string) => AgentPermissionMode | null;
-  takeGeneralDiscussionDraftId?: () => string | undefined;
 };
 
 export function useProjectEntrySessionActions(scope: SessionActionScope) {
@@ -297,10 +297,7 @@ export function useProjectEntrySessionActions(scope: SessionActionScope) {
       return;
     }
     const displayTarget = request.displayTarget ?? displayTargetForTrigger(scope.intentState.projection, request.trigger);
-    const isGeneralDiscussion = request.trigger === "changesNewSession" && !request.adapter
-      && request.subject === null && !request.contextChangeIds?.length;
-    const reserved = isGeneralDiscussion ? scope.takeGeneralDiscussionDraftId?.() : undefined;
-    const draft = { ...request, displayTarget, instanceId: reserved ?? crypto.randomUUID(), transportReserved: Boolean(reserved) };
+    const draft = { ...request, displayTarget, instanceId: crypto.randomUUID() };
     setChatSurface({ kind: "draft", draft });
     selectedChatSessionIdRef.current = null;
     activeDraftSessionIdRef.current = null;
@@ -763,9 +760,9 @@ export function useProjectEntrySessionActions(scope: SessionActionScope) {
     if (permissionMode === null) return { kind: "admission-failed" };
     const sameRetry = sameContent && known?.permissionMode === permissionMode;
     const explicitSelection = sameRetry && known ? known.explicitSelection : Boolean(draftRequest.adapter || draftRequest.model || selection.model !== resolved?.model || selection.reasoningEffort !== resolved?.reasoningEffort || selection.serviceTier !== resolved?.serviceTier);
-    const reservedDraft = !known && (draftRequest.trigger === "changeNewSession"
-      || (draftRequest.trigger === "changesNewSession" && draftRequest.subject === null && !draftRequest.contextChangeIds?.length));
-    const turnId = sameRetry && known ? known.turnId : `turn:${reservedDraft ? draftRequest.instanceId : crypto.randomUUID()}`;
+    // A bindable draft keeps a stable Turn identity so the Host can hand its prepared
+    // native binding to the first Turn. Other draft spaces keep an independent Turn id.
+    const turnId = sameRetry && known ? known.turnId : `turn:${!known && isHandoverDraft(draftRequest) ? draftRequest.instanceId : crypto.randomUUID()}`;
     const request: DraftSubmission = { draft: draftRequest, turnId, content, images: [...images], imageOffsets: [...imageOffsets], selection: { ...selection },
       adapter, explicitSelection, permissionMode, locale, messageSource, messageTitle, humanInput, phase: "submitting", result: null, error: null, session: null };
     publishDraftSubmission(project, request);

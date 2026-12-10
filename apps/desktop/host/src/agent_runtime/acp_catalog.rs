@@ -23,11 +23,9 @@ impl AcpServer {
             }
         }
         let result = self.with_catalog_session(cwd, |session_id, open_result| {
-            if self.provider == AcpProviderId::Cursor {
-                self.discover_cursor_models(session_id, open_result)
-            } else {
-                self.discover_models_from_session(session_id, open_result)
-            }
+            provider_definition(self.provider)
+                .local
+                .catalog_models(self, session_id, open_result)
         });
         let source = "ACP session/new model config catalog and negotiated session/close";
         let fact = match &result {
@@ -62,51 +60,6 @@ impl AcpServer {
         self.with_catalog_session(cwd, |_, _| Ok(()))
     }
 
-    pub(super) fn read_model_parameters(
-        &self,
-        cwd: &Path,
-        model: &str,
-        id: &str,
-        name: String,
-        description: Option<String>,
-        is_default: bool,
-    ) -> Result<agents::AgentModelOption, ErrorInput> {
-        let provider = provider_definition(self.provider);
-        let model_config_id = match provider.shared.model_selection {
-            ProviderModelSelection::SessionConfig(config_id) => config_id,
-            _ => {
-                return Err(ErrorInput::message(format!(
-                    "{} ACP provider does not expose session model selection",
-                    self.display_name
-                )));
-            }
-        };
-        self.with_catalog_session(cwd, |session_id, open_result| {
-            let mut current = open_result.clone();
-            if acp_config_option(&current, AcpSessionConfigCategory::Model, model_config_id)
-                .and_then(|option| option.get("currentValue"))
-                .and_then(Value::as_str)
-                != Some(model)
-            {
-                self.set_session_config_option(
-                    session_id,
-                    &mut current,
-                    AcpSessionConfigCategory::Model,
-                    model_config_id,
-                    json!(model),
-                )?;
-            }
-            let configuration = self.session_configuration(session_id)?;
-            Ok(self.model_option_from_session_configuration(
-                id,
-                name,
-                description,
-                is_default,
-                &configuration,
-            ))
-        })
-    }
-
     pub(super) fn model_option_from_session_configuration(
         &self,
         id: &str,
@@ -125,7 +78,7 @@ impl AcpServer {
         )
     }
 
-    fn with_catalog_session<T>(
+    pub(super) fn with_catalog_session<T>(
         &self,
         cwd: &Path,
         work: impl FnOnce(&str, &Value) -> Result<T, ErrorInput>,
@@ -172,7 +125,7 @@ impl AcpServer {
         }
     }
 
-    fn discover_models_from_session(
+    pub(super) fn discover_models_from_session(
         &self,
         session_id: &str,
         open_result: &Value,
@@ -216,69 +169,9 @@ impl AcpServer {
         }
         Ok(models)
     }
-
-    fn discover_cursor_models(
-        &self,
-        _session_id: &str,
-        open_result: &Value,
-    ) -> Result<Vec<agents::AgentModelOption>, ErrorInput> {
-        let shared = &provider_definition(self.provider).shared;
-        let initial_model = cursor_initial_model(open_result);
-        if let Ok(result) = self.request("cursor/list_available_models", json!({}))
-            && let Some(entries) = result.get("models").and_then(Value::as_array)
-        {
-            let models = entries
-                .iter()
-                .filter_map(|entry| {
-                    let id = entry.get("value").and_then(Value::as_str)?;
-                    let name = entry
-                        .get("name")
-                        .and_then(Value::as_str)
-                        .unwrap_or(id)
-                        .to_string();
-                    Some(model_option_from_config(
-                        shared,
-                        id,
-                        name,
-                        None,
-                        initial_model == Some(id),
-                        &json!({}),
-                    ))
-                })
-                .collect::<Vec<_>>();
-            if !models.is_empty() {
-                return Ok(models);
-            }
-        }
-        let (_, advertised) = advertised_session_models(open_result, "model", &self.display_name)?;
-        Ok(advertised
-            .into_iter()
-            .map(|(id, name, description)| {
-                model_option_from_config(
-                    shared,
-                    &id,
-                    name,
-                    description,
-                    initial_model == Some(id.as_str()),
-                    &json!({}),
-                )
-            })
-            .collect())
-    }
 }
 
-fn cursor_initial_model(open_result: &Value) -> Option<&str> {
-    open_result
-        .pointer("/models/currentModelId")
-        .and_then(Value::as_str)
-        .or_else(|| {
-            acp_config_option(open_result, AcpSessionConfigCategory::Model, "model")
-                .and_then(|option| option.get("currentValue"))
-                .and_then(Value::as_str)
-        })
-}
-
-fn advertised_session_models(
+pub(super) fn advertised_session_models(
     open_result: &Value,
     model_config_id: &str,
     display_name: &str,

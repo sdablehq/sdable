@@ -803,6 +803,7 @@ export function AssistantThread({ events: storedEvents, executionFeedback, agent
           onConfigureAgent={onConfigureAgent}
           connectionRequired={connectionRequired}
           activeInputSelection={activeInputSelection}
+          modelReadOnly={Boolean(inputSelection?.readOnly)}
           permissionModes={permissionModes}
           permissionMode={permissionMode ?? null}
           permissionModeLabel={permissionModeLabel}

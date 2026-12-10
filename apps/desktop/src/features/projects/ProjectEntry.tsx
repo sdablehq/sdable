@@ -28,8 +28,6 @@ import { useProjectEntryAgentActions } from "./useProjectEntryAgentActions";
 import { useProjectEntryLifecycleActions } from "./useProjectEntryLifecycleActions";
 import { useProjectEntryProjectActions } from "./useProjectEntryProjectActions";
 import { useProjectEntrySessionActions } from "./useProjectEntrySessionActions";
-import { useGeneralDiscussionDraftTransport } from "./useGeneralDiscussionDraftTransport";
-import { agentSendAdmission } from "../../components/agent/agentSendAdmission";
 import { ActionGroup } from "../../components/ui/ActionGroup";
 import { ActionButton } from "../../components/ui/ActionButton";
 import { ObservedChangeDeletionDialog } from "./ObservedChangeDeletionDialog";
@@ -243,15 +241,7 @@ export function ProjectEntry({ selectedProject, onProjectSelected, openingIdenti
     setExecutionUnreadyComponents: lifecycleActions.setExecutionUnreadyComponents,
   });
   const draftVisualResultEditor = useDraftVisualResultEditor(projectActions.addDraftVisualResult);
-  const generalDiscussionAdapter = selectionForTrigger(model.application.intentState.projection, "changesNewSession")?.agent;
-  const takeGeneralDiscussionDraftId = useGeneralDiscussionDraftTransport(
-    selectedProject?.id,
-    agentSendAdmission(model.application.agentMetadata, generalDiscussionAdapter) ? generalDiscussionAdapter : undefined,
-    generalDiscussionAdapter ? getAgentPermissionMode("draft:pending", generalDiscussionAdapter) : null,
-    model.navigation.pendingSessionRequest?.instanceId,
-  );
   const sessionActions = useProjectEntrySessionActions({
-    takeGeneralDiscussionDraftId,
     t: model.application.t,
     locale: model.application.locale,
     projectScope: model.project.projectScope,

@@ -79,6 +79,11 @@ pub(super) struct AcpServer {
     pub(super) discovery_budget: Option<agents::ModelDiscoveryBudget>,
 }
 
+pub(super) struct OpenedSession {
+    pub(super) session_id: String,
+    pub(super) started: std::time::Instant,
+}
+
 pub(super) const ACP_TRANSPORT_CLOSED_KEY: &str = "$sdableTransportClosed";
 
 impl AcpServer {
@@ -347,7 +352,37 @@ impl AcpServer {
         bridge: Option<&AcpMcpBridge>,
         on_opened: &mut dyn FnMut(&str, bool) -> Result<(), ErrorInput>,
     ) -> Result<String, ErrorInput> {
-        let open_started = std::time::Instant::now();
+        let opened =
+            self.new_session_unconfigured(cwd, title, writable_roots, launcher, bridge, on_opened)?;
+        self.configure_session(&opened.session_id, model, reasoning_effort, service_tier)
+            .map_err(|error| {
+                self.request_failure(
+                    error,
+                    "session/new",
+                    None,
+                    "configure",
+                    Some(&opened.session_id),
+                )
+            })?;
+        crate::runtime_log::agent_timing::session_open(
+            &self.sdable_session_id,
+            "session/new",
+            "new",
+            opened.started.elapsed().as_millis() as u64,
+        );
+        Ok(opened.session_id)
+    }
+
+    pub(super) fn new_session_unconfigured(
+        &self,
+        cwd: &Path,
+        title: Option<&str>,
+        writable_roots: &[PathBuf],
+        launcher: Option<&AcpMcpLauncher>,
+        bridge: Option<&AcpMcpBridge>,
+        on_opened: &mut dyn FnMut(&str, bool) -> Result<(), ErrorInput>,
+    ) -> Result<OpenedSession, ErrorInput> {
+        let started = std::time::Instant::now();
         let (request_id, result) = self.request_with_budget(
             "session/new",
             json!({
@@ -387,17 +422,10 @@ impl AcpServer {
                 Some(&session_id),
             )
         })?;
-        self.configure_session(&session_id, model, reasoning_effort, service_tier)
-            .map_err(|error| {
-                self.request_failure(error, "session/new", None, "configure", Some(&session_id))
-            })?;
-        crate::runtime_log::agent_timing::session_open(
-            &self.sdable_session_id,
-            "session/new",
-            "new",
-            open_started.elapsed().as_millis() as u64,
-        );
-        Ok(session_id)
+        Ok(OpenedSession {
+            session_id,
+            started,
+        })
     }
 
     pub(super) fn new_session_meta(&self, title: Option<&str>) -> Result<Value, ErrorInput> {

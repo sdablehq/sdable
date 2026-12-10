@@ -49,7 +49,6 @@ export function subscribeSessionTurns(observer: (turn: AgentTurn) => void) {
 
 export type ChatDraft = {
   instanceId: string;
-  transportReserved?: boolean;
   sessionSpace: SessionSpace;
   subject: SessionSubject | null;
   contextChangeIds?: string[];
