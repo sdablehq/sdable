@@ -31,6 +31,7 @@ export const sdableToolNames = [
   "sdable_record_guide",
   "sdable_preview_computer",
   "sdable_preview_capture",
+  "sdable_prepare_terminal_capture",
   "sdable_submit_evidence",
   "sdable_submit_evidence_review",
   "sdable_bind_evidence",

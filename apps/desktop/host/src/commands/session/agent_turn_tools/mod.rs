@@ -368,6 +368,47 @@ pub(super) fn assemble(
             &mut dynamic_tools,
             selected,
         );
+        if has(SdableTool::PrepareTerminalCapture) {
+            let capture_app = app.clone();
+            let capture_project_id = session.project_id.clone();
+            let capture_change_id = change_id.clone();
+            let capture_session = session.clone();
+            let capture_turn = turn_id.clone();
+            dynamic_tools.push(agents::DynamicTool {
+                    effects: agents::ToolEffects::new(false, Some(false), Some(true), None),
+                    name: PREPARE_TERMINAL_CAPTURE_TOOL.into(),
+                    description: ("Reserve one managed log file for a verification command in this exact Running Attempt before the command starts. Run the command with its combined output redirected to outputPath (for example: pnpm test > \"$outputPath\" 2>&1), then submit kind=terminal with the same captureId and an author summary. Retrying the same requestKey returns the original path and never truncates bytes already written. Reservation and writing do not create Evidence. When the file is missing after a Host restart, request a new log with a different requestKey.").to_owned(),
+                    input_schema: serde_json::json!({
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["requestKey"],
+                        "properties": {
+                            "requestKey": { "type": "string", "minLength": 1, "maxLength": 128, "description": "Unique canonical key for this log allocation; reuse it only to resume the same allocation." }
+                        }
+                    }),
+                    action_execution_id: None,
+                    handler: agents::tool_handler(move |arguments| {
+                        let arguments: PrepareTerminalCaptureArguments = serde_json::from_value(arguments)
+                            .map_err(|error| {
+                                agents::tool_rejection(format!("invalid terminal capture request: {error}"))
+                            })?;
+                        let state = capture_app.state::<RegistryState>();
+                        super::command_support::require_bound_tool_turn(
+                            &state,
+                            &capture_session,
+                            &capture_turn,
+                            "Terminal capture preparation",
+                        )?;
+                        super::terminal_capture::prepare(
+                            &state,
+                            &capture_project_id,
+                            &capture_change_id,
+                            &arguments.request_key,
+                        )
+                        .and_then(|prepared| serde_json::to_value(prepared).map_err(ErrorInput::from))
+                    }),
+                });
+        }
         if has(SdableTool::SubmitEvidence) {
             let submit_app = app.clone();
             let submit_session_id = session.id.clone();
@@ -382,19 +423,34 @@ pub(super) fn assemble(
             dynamic_tools.push(agents::DynamicTool {
                     effects: agents::ToolEffects::new(false, Some(false), None, Some(false)),
                     name: SUBMIT_EVIDENCE_TOOL.into(),
-                    description: ("Submit one real observation for this exact Running Change. For Preview screenshots use evidence: {captureId, summary}; Host validates capture-time basis and image digest, stores original image plus linked capture facts atomically, and returns image/facts submissions. Both retain the same author summary for independent review. Do not submit a textual Capture ID as a substitute for the original. If Capture basis is missing or stale, connect and observe the current Preview, create a new Capture, and submit its new captureId; never relabel an old Capture or retry the unchanged ID. Every evidence input requires an author summary: after trimming, 1-160 Unicode characters, single-paragraph plain text without line breaks; never truncate it. Preserve major limitations in the summary. Inline evidence.content must be one string, not an array. Evidence is stored once. For inline evidence supply a unique top-level requestKey and reuse it after an uncertain response; the same key with different content or summary is rejected. Capture retries derive their stable key from the capture and bindings; changing summary under that identity is rejected. Optional bindings associate it with frozen Requirement keys. Explain the promise, actual verification, observation and implication in human-readable applicabilityRationale; retain material limitations. Host derives identities and current material basis. Request Ready to obtain independent semantic review; repair any returned gaps. Omit bindings when the observation should be recorded before applicability is known.").to_owned(),
+                    description: ("Submit one real observation for this exact Running Change. Text and images are inline: kind=text with content, or kind=image with the original image data URI. Code is submitted by reference: kind=code with a repository-relative path, optional commit (use the complete commit identity) or the admission-time worktree when commit is omitted, and an optional 1-based inclusive startLine/endLine range. Terminal output is submitted by reference: call sdable_prepare_terminal_capture before the command, redirect its output to outputPath, then submit kind=terminal with that captureId and an optional range. Host reads and snapshots the original bytes; inline code/terminal content is no longer accepted. For Preview screenshots use evidence: {captureId, summary}; Host validates capture-time basis and image digest and stores the original image with linked capture facts. Every evidence input requires an author summary: after trimming, 1-160 Unicode characters, single-paragraph plain text without line breaks; never truncate it. Preserve major limitations in the summary. Evidence is stored once. Non-capture submissions require a unique top-level requestKey and reuse it after an uncertain response; the same key with different source, range, content or summary is rejected. A reference retry returns the first snapshot even after its source changed or was cleaned up. Capture retries derive their stable key from the capture and bindings; changing summary under that identity is rejected. Optional bindings associate it with frozen Requirement keys. Explain the promise, actual verification, observation and implication in human-readable applicabilityRationale; retain material limitations. Host derives identities and current material basis. Request Ready to obtain independent semantic review; repair any returned gaps. Omit bindings when the observation should be recorded before applicability is known.").to_owned(),
                     input_schema: serde_json::json!({
                         "type": "object",
                         "additionalProperties": false,
                         "required": ["evidence"],
                         "properties": {
-                            "requestKey": { "type": "string", "minLength": 1, "maxLength": 128, "description": "Required for inline evidence; reuse for retries of this submission." },
+                            "requestKey": { "type": "string", "minLength": 1, "maxLength": 128, "description": "Required for text, image, code and terminal evidence; reuse it only to retry this submission." },
                             "evidence": { "oneOf": [
                                 { "type": "object", "additionalProperties": false,
                                   "required": ["kind", "summary", "content"], "properties": {
-                                    "kind": { "type": "string", "enum": ["text", "code", "terminal", "image"] },
+                                    "kind": { "type": "string", "enum": ["text", "image"] },
                                     "summary": { "type": "string", "description": "Author observation and material limits; trimmed 1-160 Unicode characters, single-paragraph plain text without line breaks. Validated by Core; no truncation." },
                                     "content": { "type": "string", "minLength": 1, "description": "For an inline image, supply the original image as a base64 data URI with its image MIME type (e.g. data:image/png;base64,...)." }
+                                  } },
+                                { "type": "object", "additionalProperties": false,
+                                  "required": ["kind", "summary", "path"], "properties": {
+                                    "kind": { "type": "string", "enum": ["code"] },
+                                    "summary": { "type": "string", "description": "Author observation and material limits; trimmed 1-160 Unicode characters, single-paragraph plain text without line breaks." },
+                                    "path": { "type": "string", "minLength": 1, "description": "Repository-relative POSIX path of one regular source file." },
+                                    "commit": { "type": "string", "minLength": 1, "description": "Complete commit identity. Omit to read the admission-time worktree." },
+                                    "range": { "type": "object", "additionalProperties": false, "required": ["startLine", "endLine"], "properties": { "startLine": { "type": "integer", "minimum": 1 }, "endLine": { "type": "integer", "minimum": 1 } }, "description": "Optional 1-based inclusive line interval of the source; omit for the full source." }
+                                  } },
+                                { "type": "object", "additionalProperties": false,
+                                  "required": ["kind", "summary", "captureId"], "properties": {
+                                    "kind": { "type": "string", "enum": ["terminal"] },
+                                    "summary": { "type": "string", "description": "Author observation and material limits; trimmed 1-160 Unicode characters, single-paragraph plain text without line breaks." },
+                                    "captureId": { "type": "string", "minLength": 1, "description": "Registration returned by sdable_prepare_terminal_capture for this Attempt." },
+                                    "range": { "type": "object", "additionalProperties": false, "required": ["startLine", "endLine"], "properties": { "startLine": { "type": "integer", "minimum": 1 }, "endLine": { "type": "integer", "minimum": 1 } }, "description": "Optional 1-based inclusive line interval of the source; omit for the full source." }
                                   } },
                                 { "type": "object", "additionalProperties": false,
                                   "required": ["captureId", "summary"], "properties": {
@@ -423,13 +479,13 @@ pub(super) fn assemble(
                         let arguments: SubmitEvidenceToolArguments = serde_json::from_value(arguments)
                             .map_err(|error| { let detail = format!("invalid Evidence submission: {error}"); agents::tool_rejection(detail) })?;
                         let command = match &arguments.evidence {
-                            super::capture_evidence::SubmissionInput::Inline(_) => {
+                            super::capture_evidence::SubmissionInput::Capture(_) => runtime_event_id("submit-evidence"),
+                            _ => {
                                 let key = arguments.request_key.as_deref()
                                     .filter(|key| !key.is_empty() && key.len() <= 128 && key.trim() == *key)
-                                    .ok_or_else(|| agents::tool_rejection("Inline Evidence requires a canonical requestKey of at most 128 bytes"))?;
+                                    .ok_or_else(|| agents::tool_rejection("Evidence requires a canonical requestKey of at most 128 bytes"))?;
                                 format!("inline-evidence:{submit_change_id}:{key}")
                             }
-                            super::capture_evidence::SubmissionInput::Capture(_) => runtime_event_id("submit-evidence"),
                         };
                         let state = submit_app.state::<RegistryState>();
                         agents::continue_on_git_change(super::capture_evidence::submit(

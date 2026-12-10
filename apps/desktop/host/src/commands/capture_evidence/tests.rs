@@ -354,3 +354,64 @@ fn capture_retry_key_keeps_observation_and_binding_purpose_distinct() {
         submission_key(&project, &change, &attempt, "capture-one", &different).unwrap()
     );
 }
+
+#[test]
+fn code_and_terminal_inputs_are_references_and_inline_forms_require_a_reference() {
+    let code: SubmissionInput = serde_json::from_value(serde_json::json!({
+        "kind": "code",
+        "summary": "Selected lines",
+        "path": "src/lib.rs",
+        "commit": "a".repeat(40),
+        "range": { "startLine": 2, "endLine": 3 }
+    }))
+    .unwrap();
+    let SubmissionInput::Code(code) = code else {
+        panic!("code input did not parse as a reference");
+    };
+    let submission = ReferenceSubmission::code(code);
+    assert_eq!(submission.kind, sdable_core::evidence::EvidenceKind::Code);
+    assert_eq!(
+        submission.reference,
+        sdable_core::evidence::EvidenceReference::CommitFile {
+            path: "src/lib.rs".into(),
+            commit: "a".repeat(40),
+            range: Some(sdable_core::evidence::EvidenceRange {
+                start_line: 2,
+                end_line: 3,
+            }),
+        }
+    );
+
+    let terminal: SubmissionInput = serde_json::from_value(serde_json::json!({
+        "kind": "terminal",
+        "summary": "Failed command",
+        "captureId": "capture",
+    }))
+    .unwrap();
+    let SubmissionInput::Terminal(terminal) = terminal else {
+        panic!("terminal input did not parse as a reference");
+    };
+    let submission = ReferenceSubmission::terminal(terminal);
+    assert_eq!(
+        submission.kind,
+        sdable_core::evidence::EvidenceKind::Terminal
+    );
+    assert_eq!(
+        submission.reference,
+        sdable_core::evidence::EvidenceReference::TerminalCapture {
+            capture_id: "capture".into(),
+            range: None,
+        }
+    );
+
+    let inline: SubmissionInput = serde_json::from_value(serde_json::json!({
+        "kind": "code",
+        "summary": "Inline code",
+        "content": "fn main() {}"
+    }))
+    .unwrap();
+    let SubmissionInput::Inline(inline) = inline else {
+        panic!("inline evidence changed shape");
+    };
+    assert!(requires_source_reference(inline.kind));
+}

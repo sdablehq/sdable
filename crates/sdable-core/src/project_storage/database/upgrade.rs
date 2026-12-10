@@ -4,6 +4,7 @@ use std::sync::OnceLock;
 mod orchestration;
 mod plan_request_scope;
 mod queue;
+mod terminal_capture;
 
 #[derive(Clone, Copy, serde::Serialize)]
 pub struct ProjectLayoutStep {
@@ -86,6 +87,18 @@ pub const PROJECT_QUEUE_STEP: ProjectLayoutStep = ProjectLayoutStep {
 
 pub(super) const QUEUE_LAYOUT: &str = include_str!("upgrade/queue.sql");
 
+pub const TERMINAL_CAPTURE_STEP: ProjectLayoutStep = ProjectLayoutStep {
+    id: "project.layout.8-to-9",
+    from: 8,
+    to: 9,
+    inspect_source: terminal_capture::inspect_v8,
+    convert: terminal_capture::add_registrations,
+    rebuilds_tables: false,
+};
+
+pub(super) const TERMINAL_CAPTURE_LAYOUT: &str =
+    include_str!("upgrade/terminal_captures.sql");
+
 fn inspect_plan_scope_layout(db: &Connection, project: &ProjectId) -> Result<()> {
     validate_owner(db, project)?;
     super::schema::verify_v5(db)?;
@@ -158,6 +171,7 @@ pub const STEPS: &[ProjectLayoutStep] = &[
     PLAN_RAW_REQUEST_STEP,
     CREATION_KEY_STEP,
     PROJECT_QUEUE_STEP,
+    TERMINAL_CAPTURE_STEP,
 ];
 
 pub fn step_from(version: i64) -> Option<&'static ProjectLayoutStep> {

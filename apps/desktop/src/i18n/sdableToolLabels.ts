@@ -41,6 +41,7 @@ export const sdableToolLabels = {
   sdable_record_guide: ["记录场景操作经验", "Record scenario experience"],
   sdable_preview_computer: ["操作预览", "Control Preview"],
   sdable_preview_capture: ["采集验证画面", "Capture a verification screenshot"],
+  sdable_prepare_terminal_capture: ["申请验证日志", "Prepare verification log"],
   sdable_submit_evidence: ["提交验证证据", "Submit evidence"],
   sdable_submit_evidence_review: ["提交证明复核结论", "Submit evidence review"],
   sdable_bind_evidence: ["关联证据与需求", "Link evidence to requirements"],

@@ -28,6 +28,6 @@ export function EvidenceOriginalDialog({ record, t, onClose }: {
       <header className="evidence-dialog__heading"><h3>{zh ? "原始材料" : "Original material"}</h3><DialogCloseButton label={t.close} onClick={onClose} /></header>
       {original.state === "error" ? <div><ErrorProjection error={original.error} compact /><ActionButton purpose="assist" onClick={original.retry}>{zh ? "重试" : "Retry"}</ActionButton></div>
         : original.state === "loading" ? <p role="status">{t.loading}</p>
-          : <EvidenceContent key={`${record.projectId}:${record.changeId}:${record.id}:${record.contentHash}`} kind={record.kind} content={original.content ?? ""} summary={record.summary} locale={zh ? "zh-CN" : "en-US"} />}
+          : <EvidenceContent key={`${record.projectId}:${record.changeId}:${record.id}:${record.contentHash}`} kind={record.kind} content={original.content ?? ""} summary={record.summary} origin={record.origin} locale={zh ? "zh-CN" : "en-US"} />}
   </dialog>, document.body);
 }

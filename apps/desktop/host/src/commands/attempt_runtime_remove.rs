@@ -77,6 +77,7 @@ fn remove_attempt_runtime_with_access(
         progress.as_deref_mut(),
         permit,
     )?;
+    super::terminal_capture::release(state, project, attempt)?;
     emit_preview_projection_invalidation(state, project);
     Ok(())
 }

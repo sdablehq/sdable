@@ -429,3 +429,111 @@ fn independent_changes_admit_and_settle_without_sharing_objective_state() {
         &right
     );
 }
+
+#[test]
+fn referenced_evidence_replays_the_first_snapshot_without_reading_the_source_again() {
+    let (_dir, mut repo, change) = fixture();
+    let attempt = change.attempt_id.clone().unwrap();
+    let range = crate::evidence::EvidenceRange {
+        start_line: 1,
+        end_line: 2,
+    };
+    let reference = crate::evidence::EvidenceReference::WorktreeFile {
+        path: "src/lib.rs".into(),
+        range: Some(range),
+    };
+    let origin = crate::evidence::EvidenceOrigin::WorktreeFile {
+        path: "src/lib.rs".into(),
+        file_hash: format!("sha256:{}", "b".repeat(64)),
+        head: Some("head".into()),
+        range,
+        requested_range: Some(range),
+    };
+    let submitted = repo
+        .submit_snapshot(
+            &change.project_id,
+            &change.id,
+            &attempt,
+            None,
+            crate::evidence::EvidenceSnapshot {
+                kind: crate::evidence::EvidenceKind::Code,
+                summary: "Observed source".into(),
+                content: "first\nsecond\n".into(),
+                origin: Some(origin.clone()),
+            },
+            vec![],
+            "basis".into(),
+            crate::evidence::EvidenceProvenance {
+                source: crate::evidence::EvidenceSource::AgentReport,
+                source_action_execution: None,
+            },
+            "reference-command".into(),
+            None,
+        )
+        .unwrap();
+    let replayed = repo
+        .replay_referenced_evidence(
+            &change.project_id,
+            &change.id,
+            crate::evidence::EvidenceKind::Code,
+            &reference,
+            "Observed source",
+            &[],
+            "reference-command",
+        )
+        .unwrap()
+        .expect("the original snapshot replays from its receipt");
+    assert_eq!(replayed.evidence.id, submitted.evidence.id);
+    assert_eq!(replayed.evidence.origin.as_ref(), Some(&origin));
+
+    let changed_range = crate::evidence::EvidenceReference::WorktreeFile {
+        path: "src/lib.rs".into(),
+        range: Some(crate::evidence::EvidenceRange {
+            start_line: 2,
+            end_line: 2,
+        }),
+    };
+    assert!(
+        repo.replay_referenced_evidence(
+            &change.project_id,
+            &change.id,
+            crate::evidence::EvidenceKind::Code,
+            &changed_range,
+            "Observed source",
+            &[],
+            "reference-command",
+        )
+        .is_err(),
+        "the same request key cannot silently change its saved range"
+    );
+    let omitted_range = crate::evidence::EvidenceReference::WorktreeFile {
+        path: "src/lib.rs".into(),
+        range: None,
+    };
+    assert!(
+        repo.replay_referenced_evidence(
+            &change.project_id,
+            &change.id,
+            crate::evidence::EvidenceKind::Code,
+            &omitted_range,
+            "Observed source",
+            &[],
+            "reference-command",
+        )
+        .is_err(),
+        "omitting the range requests the full source and conflicts with the saved partial interval"
+    );
+    assert!(
+        repo.replay_referenced_evidence(
+            &change.project_id,
+            &change.id,
+            crate::evidence::EvidenceKind::Code,
+            &reference,
+            "Changed summary",
+            &[],
+            "reference-command",
+        )
+        .is_err(),
+        "the same request key cannot silently change its summary"
+    );
+}

@@ -44,6 +44,108 @@ pub enum EvidenceKind {
     Terminal,
     Image,
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EvidenceRange {
+    pub start_line: u32,
+    pub end_line: u32,
+}
+
+/// Where an extractable observation came from. The range is the interval actually saved.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum EvidenceOrigin {
+    CommitFile {
+        path: String,
+        commit: String,
+        range: EvidenceRange,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        requested_range: Option<EvidenceRange>,
+    },
+    WorktreeFile {
+        path: String,
+        file_hash: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        head: Option<String>,
+        range: EvidenceRange,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        requested_range: Option<EvidenceRange>,
+    },
+    TerminalCapture {
+        capture_id: String,
+        range: EvidenceRange,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        requested_range: Option<EvidenceRange>,
+    },
+}
+
+/// The Agent-selected source of a code or terminal observation, before extraction.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum EvidenceReference {
+    CommitFile {
+        path: String,
+        commit: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        range: Option<EvidenceRange>,
+    },
+    WorktreeFile {
+        path: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        range: Option<EvidenceRange>,
+    },
+    TerminalCapture {
+        capture_id: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        range: Option<EvidenceRange>,
+    },
+}
+
+impl EvidenceReference {
+    pub fn matches(&self, origin: &EvidenceOrigin) -> bool {
+        match (self, origin) {
+            (
+                Self::CommitFile {
+                    path,
+                    commit,
+                    range,
+                },
+                EvidenceOrigin::CommitFile {
+                    path: saved_path,
+                    commit: saved_commit,
+                    requested_range,
+                    ..
+                },
+            ) => path == saved_path && commit == saved_commit && range == requested_range,
+            (
+                Self::WorktreeFile { path, range },
+                EvidenceOrigin::WorktreeFile {
+                    path: saved_path,
+                    requested_range,
+                    ..
+                },
+            ) => path == saved_path && range == requested_range,
+            (
+                Self::TerminalCapture { capture_id, range },
+                EvidenceOrigin::TerminalCapture {
+                    capture_id: saved_id,
+                    requested_range,
+                    ..
+                },
+            ) => capture_id == saved_id && range == requested_range,
+            _ => false,
+        }
+    }
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub enum EvidenceSource {
@@ -70,6 +172,8 @@ pub struct EvidenceRecord {
     #[serde(deserialize_with = "review::present_option")]
     pub summary: Option<String>,
     pub content: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<EvidenceOrigin>,
     #[serde(
         default,
         rename = "requirementKey",
@@ -91,6 +195,32 @@ pub struct EvidenceInput {
     pub summary: String,
     pub kind: EvidenceKind,
     pub content: String,
+}
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EvidenceSnapshot {
+    pub kind: EvidenceKind,
+    pub summary: String,
+    pub content: String,
+    pub origin: Option<EvidenceOrigin>,
+}
+impl From<EvidenceInput> for EvidenceSnapshot {
+    fn from(input: EvidenceInput) -> Self {
+        Self {
+            kind: input.kind,
+            summary: input.summary,
+            content: input.content,
+            origin: None,
+        }
+    }
+}
+impl EvidenceSnapshot {
+    fn legacy_input(&self) -> EvidenceInput {
+        EvidenceInput {
+            summary: self.summary.clone(),
+            kind: self.kind,
+            content: self.content.clone(),
+        }
+    }
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -338,7 +468,32 @@ impl EvidenceStore {
         c: &ChangeId,
         a: &AttemptId,
         session: Option<SessionId>,
-        mut input: EvidenceInput,
+        input: EvidenceInput,
+        bindings: Vec<EvidenceBindingInput>,
+        basis: String,
+        provenance: EvidenceProvenance,
+        command: String,
+    ) -> Result<EvidenceSubmissionResult, EvidenceError> {
+        self.submit_snapshot(
+            p,
+            c,
+            a,
+            session,
+            input.into(),
+            bindings,
+            basis,
+            provenance,
+            command,
+        )
+    }
+
+    pub fn submit_snapshot(
+        &mut self,
+        p: &ProjectId,
+        c: &ChangeId,
+        a: &AttemptId,
+        session: Option<SessionId>,
+        mut input: EvidenceSnapshot,
         bindings: Vec<EvidenceBindingInput>,
         basis: String,
         provenance: EvidenceProvenance,
@@ -349,7 +504,15 @@ impl EvidenceStore {
             return Err(EvidenceError::EmptyContent);
         }
         validate(&bindings, &basis, &provenance)?;
-        let payload = format!("{p:?}{c:?}{a:?}{session:?}{input:?}{bindings:?}{basis}");
+        let payload = match &input.origin {
+            None => format!(
+                "{p:?}{c:?}{a:?}{session:?}{:?}{bindings:?}{basis}",
+                input.legacy_input()
+            ),
+            Some(_) => {
+                format!("{p:?}{c:?}{a:?}{session:?}{input:?}{bindings:?}{basis}")
+            }
+        };
         if let Some(o) = self.replay(&command, &payload)? {
             return match o {
                 Outcome::Submission(x) => Ok(x),
@@ -370,6 +533,7 @@ impl EvidenceStore {
             content_hash: resources::content_hash(input.kind, &input.content)?,
             summary: Some(input.summary),
             content: input.content,
+            origin: input.origin,
             legacy_requirement_key: None,
             legacy_basis: None,
             legacy_limitations: vec![],
@@ -665,3 +829,5 @@ pub fn normalize_summary(value: &str) -> Result<String, EvidenceError> {
 
 #[cfg(test)]
 mod binding_tests;
+#[cfg(test)]
+mod snapshot_tests;

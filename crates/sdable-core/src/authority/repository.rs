@@ -42,6 +42,7 @@ mod action_observation;
 mod owner_reads;
 mod range_query;
 mod ready_preparation;
+mod terminal_capture;
 mod work;
 pub use work::CommittedTurnReceipt;
 pub use detail::RecordedProofs;

@@ -29,6 +29,7 @@ use std::{
 
 mod database;
 mod filesystem;
+pub mod terminal_capture;
 mod publication;
 mod removal;
 mod replacement;

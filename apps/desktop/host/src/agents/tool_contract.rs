@@ -49,6 +49,7 @@ sdable_tools! {
     RecordGuide => "sdable_record_guide",
     PreviewComputer => "sdable_preview_computer",
     PreviewCapture => "sdable_preview_capture",
+    PrepareTerminalCapture => "sdable_prepare_terminal_capture",
     SubmitEvidence => "sdable_submit_evidence",
     SubmitEvidenceReview => "sdable_submit_evidence_review",
     BindEvidence => "sdable_bind_evidence",

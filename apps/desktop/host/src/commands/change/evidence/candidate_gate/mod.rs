@@ -199,6 +199,26 @@ pub(super) fn submit_evidence_inner(
     command_id: String,
     observer_session: Option<sdable_core::session::SessionId>,
 ) -> Result<sdable_core::evidence::EvidenceSubmissionResult, ErrorInput> {
+    submit_snapshot_inner(
+        state,
+        project_id,
+        change_id,
+        evidence.into(),
+        bindings,
+        command_id,
+        observer_session,
+    )
+}
+
+pub(super) fn submit_snapshot_inner(
+    state: &RegistryState,
+    project_id: String,
+    change_id: String,
+    evidence: sdable_core::evidence::EvidenceSnapshot,
+    bindings: Vec<sdable_core::evidence::EvidenceBindingInput>,
+    command_id: String,
+    observer_session: Option<sdable_core::session::SessionId>,
+) -> Result<sdable_core::evidence::EvidenceSubmissionResult, ErrorInput> {
     let project_id = ProjectId::from(project_id);
     ensure_registered_project(&state, &project_id)?;
     let source_path = registered_project_source(&state, &project_id)?;
@@ -218,7 +238,7 @@ pub(super) fn submit_evidence_inner(
         .change
         .authority
         .read_owned(&project_id, |repository| {
-            repository.replay_agent_evidence(
+            repository.replay_snapshot_evidence(
                 &project_id,
                 &change_id,
                 &evidence,
@@ -254,7 +274,7 @@ pub(super) fn submit_evidence_inner(
         .change
         .authority
         .write_owned(&project_id, |repository| {
-            repository.submit_evidence(
+            repository.submit_snapshot(
                 &project_id,
                 &change_id,
                 &attempt_id,

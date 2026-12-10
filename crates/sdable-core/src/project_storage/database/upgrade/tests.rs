@@ -47,9 +47,10 @@ fn each_real_source_preserves_business_data_and_reopens_without_reapplying() {
         migrate(&mut intermediate, &project, &PLAN_RAW_REQUEST_STEP).unwrap();
         migrate(&mut intermediate, &project, &CREATION_KEY_STEP).unwrap();
         migrate(&mut intermediate, &project, &PROJECT_QUEUE_STEP).unwrap();
+        migrate(&mut intermediate, &project, &TERMINAL_CAPTURE_STEP).unwrap();
         drop(intermediate);
         let reopened = ProjectDatabase::open(&path, &project).unwrap();
-        assert_eq!(version(&reopened).unwrap(), PROJECT_QUEUE_STEP.to);
+        assert_eq!(version(&reopened).unwrap(), TERMINAL_CAPTURE_STEP.to);
         assert_eq!(
             reopened
                 .query_row(
@@ -209,9 +210,10 @@ fn v3_upgrade_keeps_delegation_and_revision_and_does_not_reapply_after_reopen() 
     migrate(&mut at_v4, &project, &PLAN_RAW_REQUEST_STEP).unwrap();
     migrate(&mut at_v4, &project, &CREATION_KEY_STEP).unwrap();
     migrate(&mut at_v4, &project, &PROJECT_QUEUE_STEP).unwrap();
+    migrate(&mut at_v4, &project, &TERMINAL_CAPTURE_STEP).unwrap();
     drop(at_v4);
     let mut reopened = ProjectDatabase::open(&path, &project).unwrap();
-    assert_eq!(version(&reopened).unwrap(), PROJECT_QUEUE_STEP.to);
+    assert_eq!(version(&reopened).unwrap(), TERMINAL_CAPTURE_STEP.to);
     assert_eq!(orchestration_record(&reopened), expected);
     let restored = crate::authority_storage::AuthorityRepository::open_project(&path, &project)
         .unwrap()
@@ -222,7 +224,7 @@ fn v3_upgrade_keeps_delegation_and_revision_and_does_not_reapply_after_reopen() 
     assert_eq!(restored.valid_authorization().unwrap().id, "human-play");
     assert_eq!(restored.revision, 11);
 
-    migrate(&mut reopened, &project, &PROJECT_QUEUE_STEP).unwrap();
+    migrate(&mut reopened, &project, &TERMINAL_CAPTURE_STEP).unwrap();
     assert_eq!(orchestration_record(&reopened), expected);
 }
 
@@ -405,7 +407,7 @@ fn v5_upgrade_preserves_legacy_receipts_and_rolls_back_the_column_on_failure() {
     migrate(&mut db, &project, &CREATION_KEY_STEP).unwrap();
     migrate(&mut db, &project, &PROJECT_QUEUE_STEP).unwrap();
     drop(db);
-    let mut db = ProjectDatabase::open(&path, &project).unwrap();
+    let mut db = Connection::open(&path).unwrap();
     let read_receipts = |db: &Connection| {
         db.prepare("SELECT request_id,payload_digest,material_commit,version_id,initiative_request,raw_payload_digest
                     FROM definition_plan_project_receipts ORDER BY request_id").unwrap()
@@ -440,6 +442,7 @@ fn v5_upgrade_preserves_legacy_receipts_and_rolls_back_the_column_on_failure() {
     assert_eq!(version(&db).unwrap(), PROJECT_QUEUE_STEP.to);
     migrate(&mut db, &project, &PROJECT_QUEUE_STEP).unwrap();
     assert_eq!(read_receipts(&db), original);
+    migrate(&mut db, &project, &TERMINAL_CAPTURE_STEP).unwrap();
     let repo = DefinitionPlanRepository::open(&path, &project).unwrap();
     let previous = repo
         .replay_project_tool_submission(
@@ -607,6 +610,7 @@ fn creation_key_upgrade_preserves_receipts_objects_workspaces_and_relations() {
     migrate(&mut db, &project, &CREATION_KEY_STEP).unwrap();
     assert_eq!(change_rows(&db), before);
     migrate(&mut db, &project, &PROJECT_QUEUE_STEP).unwrap();
+    migrate(&mut db, &project, &TERMINAL_CAPTURE_STEP).unwrap();
     drop(db);
 
     let repo =
@@ -699,6 +703,7 @@ fn creation_key_upgrade_rolls_back_on_invalid_source_and_retries() {
     assert_eq!(version(&db).unwrap(), CREATION_KEY_STEP.to);
     assert_eq!(change_rows(&db).len(), 1);
     migrate(&mut db, &project, &PROJECT_QUEUE_STEP).unwrap();
+    migrate(&mut db, &project, &TERMINAL_CAPTURE_STEP).unwrap();
     drop(db);
     ProjectDatabase::open(&path, &project).unwrap();
 }
@@ -795,6 +800,7 @@ fn project_queue_source(
     let db = Connection::open(&path).unwrap();
     db.execute_batch(
         "DROP TABLE orchestration_queue_entries;
+         DROP TABLE terminal_capture_registrations;
          PRAGMA user_version=7;",
     )
     .unwrap();
@@ -839,7 +845,7 @@ fn project_queue_step_seeds_the_original_order_and_reopens_without_reapplying() 
     );
     drop(db);
 
-    let mut reopened = ProjectDatabase::open(&path, &project).unwrap();
+    let mut reopened = Connection::open(&path).unwrap();
     assert_eq!(version(&reopened).unwrap(), 8);
     assert_eq!(
         project_queue_rows(&reopened, &project),
@@ -850,6 +856,11 @@ fn project_queue_step_seeds_the_original_order_and_reopens_without_reapplying() 
     );
     migrate(&mut reopened, &project, &PROJECT_QUEUE_STEP).unwrap();
     assert_eq!(project_queue_rows(&reopened, &project).len(), 2);
+    migrate(&mut reopened, &project, &TERMINAL_CAPTURE_STEP).unwrap();
+    drop(reopened);
+    let opened = ProjectDatabase::open(&path, &project).unwrap();
+    assert_eq!(version(&opened).unwrap(), TERMINAL_CAPTURE_STEP.to);
+    assert_eq!(project_queue_rows(&opened, &project).len(), 2);
     let _ = ready;
 }
 
@@ -890,4 +901,76 @@ fn project_queue_step_rolls_back_the_table_and_entries_on_failure() {
             ("initiative".into(), "initiative:ready".into(), 2),
         ]
     );
+}
+
+#[test]
+fn terminal_capture_step_registers_logs_without_changing_business_data() {
+    let (_directory, path, project, independent, ready) =
+        project_queue_source("terminal-capture-upgrade");
+    let mut db = Connection::open(&path).unwrap();
+    migrate(&mut db, &project, &PROJECT_QUEUE_STEP).unwrap();
+    let before_rows = project_queue_rows(&db, &project);
+    let before_changes = change_rows(&db);
+
+    migrate(&mut db, &project, &TERMINAL_CAPTURE_STEP).unwrap();
+    assert_eq!(version(&db).unwrap(), 9);
+    assert_eq!(project_queue_rows(&db, &project), before_rows);
+    assert_eq!(change_rows(&db), before_changes);
+    assert_eq!(
+        crate::project_storage::terminal_capture::reserve(
+            &db,
+            &crate::authority::AttemptId::from("attempt-a".to_owned()),
+            "request-key",
+            "workspace-a",
+            "capture-a",
+        )
+        .unwrap()
+        .capture_id,
+        "capture-a"
+    );
+    migrate(&mut db, &project, &TERMINAL_CAPTURE_STEP).unwrap();
+    drop(db);
+
+    let reopened = ProjectDatabase::open(&path, &project).unwrap();
+    assert_eq!(version(&reopened).unwrap(), 9);
+    assert_eq!(project_queue_rows(&reopened, &project), before_rows);
+    assert_eq!(change_rows(&reopened), before_changes);
+    assert_eq!(
+        crate::project_storage::terminal_capture::find_by_request(
+            &reopened,
+            &crate::authority::AttemptId::from("attempt-a".to_owned()),
+            "request-key",
+        )
+        .unwrap()
+        .unwrap()
+        .workspace_id,
+        "workspace-a"
+    );
+    let _ = (independent, ready);
+}
+
+#[test]
+fn terminal_capture_step_rolls_back_on_ddl_failure_and_retries() {
+    let (_directory, path, project, _, _) = project_queue_source("terminal-capture-rollback");
+    let mut db = Connection::open(&path).unwrap();
+    migrate(&mut db, &project, &PROJECT_QUEUE_STEP).unwrap();
+    db.execute_batch("CREATE TEMP TABLE terminal_capture_registrations(x INTEGER);")
+        .unwrap();
+    assert!(migrate(&mut db, &project, &TERMINAL_CAPTURE_STEP).is_err());
+    assert_eq!(version(&db).unwrap(), 8);
+    let table_exists: bool = db
+        .query_row(
+            "SELECT EXISTS(
+               SELECT 1 FROM sqlite_schema
+               WHERE type='table' AND name='terminal_capture_registrations'
+             )",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert!(!table_exists, "a failed step must not publish its table");
+    db.execute_batch("DROP TABLE terminal_capture_registrations;")
+        .unwrap();
+    migrate(&mut db, &project, &TERMINAL_CAPTURE_STEP).unwrap();
+    assert_eq!(version(&db).unwrap(), 9);
 }

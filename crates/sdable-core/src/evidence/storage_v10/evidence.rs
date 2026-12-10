@@ -91,6 +91,7 @@ impl EvidenceRecord {
             content_hash: self.content_hash.clone(),
             summary: None,
             content: self.content.clone(),
+            origin: None,
             legacy_requirement_key: self.legacy_requirement_key.clone(),
             legacy_basis: self.legacy_basis.clone(),
             legacy_limitations: self.legacy_limitations.clone(),

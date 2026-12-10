@@ -37,7 +37,7 @@
 
 ### Requirement: Host 依权威材料验证并原子保存 Evidence 绑定
 
-Host SHALL 在 submit_evidence 中创建观察及可选的初始 Binding，在 bind_evidence 中为已有观察建立所选用途。两种命令均使用权威身份及当前基础核对全部输入。Binding 保存观察、Requirement、适用理由、限制、来源、基础和接纳事实；无绑定的观察可单独读取。一次提交任一用途失配时拒绝整笔请求，不增加第三种组合命令。
+Host SHALL 在 submit_evidence 中创建观察及可选的初始 Binding，在 bind_evidence 中为已有观察建立所选用途。代码及终端原文 SHALL 由 Host 从所引用的来源提取并与实际范围一同保存。两种命令均使用权威身份及当前基础核对全部输入。Binding 保存观察、Requirement、适用理由、限制、来源、基础和接纳事实；无绑定的观察可单独读取。一次提交任一用途失配时拒绝整笔请求，不增加第三种组合命令。
 
 #### Scenario: Host 接纳观察结果
 
@@ -70,6 +70,11 @@ Host SHALL 在 submit_evidence 中创建观察及可选的初始 Binding，在 b
 - **WHEN** `submit_evidence` 收到 Evidence 和多个 Binding
 - **THEN** 系统 SHALL 在一个事务中持久化 Evidence 和所有 Binding
 - **AND** 如果任何请求的 Binding 未通过权威或基础验证，系统 SHALL NOT 持久化该次 Evidence 提交或 Binding 集合中的任何内容
+
+#### Scenario: 按引用保存代码与终端原文
+- **WHEN** Agent 提交代码路径或本 Attempt 的终端日志引用，并选择全文或行范围
+- **THEN** Host SHALL 从指定 commit、接纳时的工作区文件或登记日志中提取原文，持久保存实际来源、行号和内容。原文件随后改变或清理，仍可读取当时的片段。文本与图片沿用现有提交方式。
+- **AND** 来源不可读、为空、范围无效或任一绑定失配时，整笔提交失败。修正后可重新提交。
 
 ### Requirement: 提交 Capture 前核对采集基础与不可变原件
 
@@ -109,6 +114,10 @@ Host SHALL 用原命令身份处理不确定回传，并保持独立观察或不
 - **WHEN** 同一 Change 的内联 requestKey 再次到达
 - **THEN** 相同意图重放首笔提交和实际来源，载荷或用途冲突则拒绝并保留首次事实。
 
+#### Scenario: 原文件变化后重试
+- **WHEN** 已提交的文件证据因回传丢失而以同一请求重试
+- **THEN** Host SHALL 按原意图返回首次快照回执，即使工作树已清理。同键改变来源、范围、摘要或用途时报告冲突。
+
 ### Requirement: 已持久化图片引用具有一致读取语义
 证据加载 SHALL 识别既有 `sdable-image-v1:<digest>:<absolute path>` 图片引用，以引用摘要校验记录 contentHash，不对引用字符串冒充图片原文计算摘要。使用图片时 SHALL 在 Host 授权的 evidence.resources 目录内解析资源并验证原文哈希，供 Human 展示、Agent 上下文及独立复核共同使用。与 complete-managed-change-loop 集成后，内嵌图片 SHALL 仅经其显式可恢复启动升级转换为资源引用；普通读取 SHALL NOT 兼容回退、迁移记录或更改既有摘要。
 
@@ -137,3 +146,14 @@ Core SHALL 在 Project 数据库同一事务内验证并保存 Evidence 与 Bind
 
 - **WHEN** 请求身份错配、迟到、同键改载荷，或联合写入中途失败
 - **THEN** 整笔拒绝或回滚并保留原事实；合法重试相同载荷回放原结果，恢复不重跑已执行的 Agent 或 Gate。
+
+### Requirement: 在执行前取得本次验证的日志文件
+Host SHALL 为当前 Running Attempt 登记并分配受管的日志文件。Agent 可将验证输出写入该文件，再按登记引用提交。
+
+#### Scenario: 独立命令分别留存输出
+- **WHEN** Agent 在两个命令执行前分别申请日志
+- **THEN** Host SHALL 返回位于当前工作树受管暂存目录的两个独立路径及引用。同一分配请求重试取回原登记。命令失败时，已写入的日志仍可提交。
+
+#### Scenario: 重启续用与收尾清理
+- **WHEN** 有未完成的日志登记时 Host 重启，或该 Attempt 已收尾
+- **THEN** Host SHALL 在原 Attempt 仍有效时恢复其登记，报告已缺失的文件；收尾时清理所属暂存物，已提交原文仍可回读。

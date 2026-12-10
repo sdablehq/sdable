@@ -76,6 +76,9 @@ fn discard_legacy_draft_preparation(
             &change,
         )
     })?;
+    if let Some(attempt) = change.attempt_id.as_ref() {
+        super::terminal_capture::release(state, &change.project_id, attempt)?;
+    }
     state
         .change
         .update_authority(&change.project_id, &change.id, &[], &[], |authority| {

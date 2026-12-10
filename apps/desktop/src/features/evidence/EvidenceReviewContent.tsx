@@ -84,7 +84,7 @@ export function EvidenceReviewContent({ review, locale, onNavigateRequirement, r
               {feedback && <section aria-label={zh ? "这份证据的定点反馈" : "Feedback for this evidence"}><MarkdownView content={feedback.reason} /></section>}
               {historical && <section aria-label={zh ? "历史材料评估" : "Historical material assessment"}><strong>{zh ? `历史材料评估 · ${historical.approved ? "通过" : "未通过"}` : `Historical material assessment · ${historical.approved ? "Approved" : "Not approved"}`}</strong><MarkdownView content={historical.reason} /></section>}
               {binding.limitations.length > 0 && <section aria-label={zh ? "已知限制" : "Known limitations"}><strong>{zh ? "已知限制" : "Known limitations"}</strong><ul>{binding.limitations.map((limitation, limitationIndex) => <li key={limitationIndex}><MarkdownView content={limitation} /></li>)}</ul></section>}
-              {evidence ? <EvidenceContent key={`${evidence.id}:${evidence.contentHash}`} kind={evidence.kind} content={evidence.content} summary={evidence.summary} locale={locale} /> : <p>{zh ? "本轮快照缺少这份材料。" : "This material is missing from the review snapshot."}</p>}
+              {evidence ? <EvidenceContent key={`${evidence.id}:${evidence.contentHash}`} kind={evidence.kind} content={evidence.content} summary={evidence.summary} origin={evidence.origin} locale={locale} /> : <p>{zh ? "本轮快照缺少这份材料。" : "This material is missing from the review snapshot."}</p>}
               <small>{binding.evidenceId}</small>
             </section>;
           })}

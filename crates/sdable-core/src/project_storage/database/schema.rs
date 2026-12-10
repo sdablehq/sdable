@@ -73,6 +73,12 @@ fn normalize_work_definition(sql: &str) -> String {
 }
 
 pub(super) fn initialize(db: &Connection) -> Result<()> {
+    initialize_v8(db)?;
+    db.execute_batch(super::upgrade::TERMINAL_CAPTURE_LAYOUT)
+        .map_err(failure)
+}
+
+fn initialize_v8(db: &Connection) -> Result<()> {
     initialize_v7(db)?;
     db.execute_batch(crate::orchestration::QUEUE_SCHEMA)
         .map_err(failure)
@@ -149,6 +155,15 @@ pub(super) fn verify_v7(db: &Connection) -> Result<()> {
     static EXPECTED_V7: OnceLock<Result<Vec<Object>>> = OnceLock::new();
     let expected = EXPECTED_V7
         .get_or_init(|| objects(&canonical_database(initialize_v7)?))
+        .as_ref()
+        .map_err(Clone::clone)?;
+    verify_against(db, expected)
+}
+
+pub(super) fn verify_v8(db: &Connection) -> Result<()> {
+    static EXPECTED_V8: OnceLock<Result<Vec<Object>>> = OnceLock::new();
+    let expected = EXPECTED_V8
+        .get_or_init(|| objects(&canonical_database(initialize_v8)?))
         .as_ref()
         .map_err(Clone::clone)?;
     verify_against(db, expected)

@@ -230,6 +230,7 @@ const FEATURES: &[SessionFeature] = {
         feature(
             "ChangeDelivery",
             &[
+                (PrepareTerminalCapture, Running),
                 (SubmitEvidence, Running),
                 (BindEvidence, Running),
                 (VerifyCandidate, Verify),

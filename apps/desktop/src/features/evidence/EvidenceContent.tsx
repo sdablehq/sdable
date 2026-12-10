@@ -2,13 +2,14 @@ import { useEffect, useRef, useState } from "react";
 import { MarkdownView } from "../../components/ui/MarkdownView";
 import { ActionButton } from "../../components/ui/ActionButton";
 import { ErrorProjection } from "../../components/ui/ErrorProjection";
-import type { EvidenceKind } from "../../types/evidence";
+import type { EvidenceKind, EvidenceOrigin } from "../../types/evidence";
 import type { Locale } from "../../i18n/locales";
+import { evidenceOriginLabel } from "./evidenceReading";
 import "./EvidenceContent.scss";
 
-export function EvidenceContent({ kind, content, locale, summary }: {
+export function EvidenceContent({ kind, content, locale, summary, origin }: {
   kind: EvidenceKind; content: string; locale: Locale;
-  summary?: string | null;
+  summary?: string | null; origin?: EvidenceOrigin | undefined;
 }) {
   const zh = locale === "zh-CN";
   const [source, setSource] = useState(false);
@@ -42,6 +43,7 @@ export function EvidenceContent({ kind, content, locale, summary }: {
     </div>}
   </div>;
   return <div className={`evidence-content evidence-content--${kind}`}>
+    {origin && <p className="evidence-content__origin">{evidenceOriginLabel(origin, locale)}</p>}
     <div className="evidence-content__controls"><span>{source ? (zh ? "原始内容" : "Source") : (zh ? "完整内容" : "Full content")}</span>
       {kind === "text" && <ActionButton purpose="assist" onClick={() => setSource(value => !value)}>{source ? (zh ? "阅读视图" : "Reading view") : (zh ? "原始内容" : "Source")}</ActionButton>}
     </div>
