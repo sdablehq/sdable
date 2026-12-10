@@ -46,30 +46,45 @@ flowchart LR
   prepare(selection, environment) -> PreparationFacts
   connect(prepared, hostResources) -> Connection
   Connection.capabilities() -> CapabilityFacts
-  Connection.open(New(workspace, draft?) | Restore(savedBinding)) -> Session
+  Connection.open(New(workspace, draft?) | Restore(savedBinding), executionContext) -> Session
   Session.binding() -> SessionBinding
-  Connection.close() -> CloseResult
+  Session.release() -> ReleaseResult
+  Connection.close() -> CloseResult                  # 由连接 owner 调用
 
 模型发现（调用方无需先持有连接或正式 Session）
   Provider.listModels(discoveryContext) -> ModelCatalog
   Provider.modelParameters(discoveryContext, modelId) -> ModelParameters
 
 会话操作
-  Session.prompt(turn, acceptedInput, events) -> TurnResult
+  Session.prompt(executionContext, acceptedInput, events) -> TurnResult
   Session.steer(targetTurn, claimedInput, settlement) -> DeliveryResult
   Session.cancel(targetTurn) -> CancelRequestResult
   Connection.readHistory(savedBinding, scope, cursor) -> HistoryReadResult
 
 适配器调用 Host
   events.observe(scope, normalizedUpdate)
-  events.requestPermission(scope, originalOptions) -> Decision
+  events.requestPermission(requestScope, originalOptions) -> PermissionResponse
+  events.requestForm(requestScope, schema) -> FormResponse
+  events.requestUrl(requestScope, url) -> UrlResponse
   settlement.record(claimedInput, targetTurn, position) -> RecordResult
 ```
 
-- **准备和打开。** Host 提供工作区、受管资源和配置，适配器解释运行入口、认证、版本与原生配置。创建与恢复是显式意图。已有绑定恢复失败时保留绑定及诊断。连接能力是否支持历史正文读取由独立事实表达。
-- **输入和输出。** `acceptedInput` 携带稳定身份、正文、有序附件和来源分离的 Sdable 补充上下文。适配器拥有成对的编码和回放解码。`observe` 传回归一化的正文、工具或其他已有更新；一次 prompt 的最终结果由 `TurnResult` 交给既有 Turn owner 结算。取消回执仅描述取消请求，终态仍沿原 Turn 收束。
-- **查询和交互。** 历史查询带绑定、范围和游标，可独立于活动 Turn 使用，回应区分数据、能力缺失与读取失败。审批是需要在原请求上回复的双向交互。适配器保留原生选项及关联；Host 按已发布工具、权限、Session 和 Turn 决定可回答什么，答案回到原请求。相同原则适用于需要 Human 回答的输入。
-- **资源。** Provider 只持有执行所需的资源引用。进程、预算、关闭、未完成的请求和诊断仍有唯一 Host owner。Provider 可实现其专有的正常关闭、隔离或清理证明。受管 Subagent 的创建、角色、父子关系和停止仍由 Sdable 管理。
+### 执行上下文与发送时机
+
+业务执行的 `executionContext` 来自 Host 已确定的 Turn、角色、已发布工具、权限范围和模型配置快照。适配器准备正式会话时即可读取该上下文。Claude 可在建会话时把工具范围写入原生配置；Codex 可在发送前确认原生策略，等实际调用工具时再关联该 Turn 的审批请求。复用热会话时，下一次 `prompt` 携带新 Turn 的上下文。临时目录发现沿独立发现端口，只使用查询所需的资源和配置。[TurnSurface 投影](../../openspec/specs/agent-collaboration/provider-protocol/spec.md) · [新 Turn 的配置快照](../../openspec/specs/agent-collaboration/turn-admission/spec.md)
+
+`acceptedInput` 保留输入身份、正文、有序附件和来源分离的补充上下文。Provider 拥有编码和回放解码。必要配置未确认或只应用了一部分时，适配器在写出 prompt 前返回未派发和原诊断。输入可能已经写出后断连时，返回已知的派发阶段、部分输出及仍未知的结果。Host 用这些事实结算原 Turn；只有符合原输入恢复契约时才能重试。
+
+### 准备、绑定和释放
+
+- **准备。** Host 分别记录安装、认证、存活连接和业务可用性。`PreparationFacts` 可描述待处理的原生认证动作及其复查依据。认证方式可能到初始化时才声明，失效也可能在目录查询中才暴露。外部登录结束后，Host 复查当前身份，再分别更新目录和连接结果；原输入仍走已有派发准入。[认证与准备事实](../../openspec/specs/agent-collaboration/connection-preparation/spec.md)
+- **绑定。** 创建和恢复是显式意图。恢复失败时保留原生身份、工作区和诊断。只读恢复沿用已保存的权限依据；业务发送使用该 Turn 的快照。
+- **释放。** `Session.release()` 处理本次取得的运行资源，保留持久会话身份。Host 按实际持有或借用关系决定是否关闭连接。结果要能说明哪些资源已释放、哪些仍由原 owner 持有，以及失败原因。例如，借来的连接没有协商单独关闭 Session 时，应报告释放受限和保留的归属；其他会话仍由原 owner 管理。连接本身的关闭由唯一 owner 幂等结算。受管 Subagent 的创建、父子关系和停止归 Sdable 管理。[资源生命周期](../../openspec/specs/agent-collaboration/provider-runtime/spec.md) · [借用连接的释放路径](../../apps/desktop/host/src/agent_runtime/acp_turn_session.rs)
+
+### 历史读取与原生交互
+
+- **读取。** 查询指定绑定和范围，可请求整段回放、原生分页或精确 Turn，游标只随相应分页请求传递。复用已有 `Page / Replay / ResumeOnly / Unsupported` 结果，读取失败另带实际诊断。只可续聊时，界面应显示历史读取受限。只支持整段回放时，原生分页或精确读取请求应返回该范围不可用。历史中已结算的输入缺少可信切点时保留位置诊断及原结算事实。[历史范围契约](../../openspec/specs/agent-collaboration/session-history/spec.md) · [现有读取结果](../../apps/desktop/host/src/agent_runtime.rs)
+- **交互。** 三个回调复用同一 Host 交互入口。`requestScope` 绑定原连接、原生请求及来源 Session 和 Turn。许可返回原生选项选择或取消；表单接受时返回按 schema 校验的数据，也可拒绝或取消；URL 返回接受、拒绝或取消，外部操作的完成需要单独证据。Host 只向仍有效的原请求回复一次。Turn 停止或断连使原生请求过期；独立的 Sdable 持久问题仍可按原身份跨 Turn 等待。[交互生命周期](../../openspec/specs/agent-collaboration/session-interactions/spec.md)
 
 ### 查询的业务时机与原生数据的取得时机
 
@@ -94,7 +109,7 @@ Cursor 是后一种时序的现有例子。Sdable 目前先开目录会话，优
 | 同轮消费成立，并取得可用切点 | 适配器把先前输出按序交付，再调用 `record`。位置可以是已投影的输出前缀，例如 Part 的已发布部分。Host 核对认领、目标 Turn 与位置，按现有持久结算和有序发布路径处理。适配器得到记录结果后完成本家的收尾。`DeliveryResult` 引用本次记录结果，调用方只结算一次。 |
 | 明确没有运行中的目标 Turn，且该输入未消费 | 返回已有的未消费原因。普通 Composer 输入由 Host 按原身份和 FIFO 决定后续派发；停止、精确接续或其他来源沿用既有规则。 |
 | 确定整条输入无法按要求交付，且尚未交付 | 返回内容限制及诊断，Host 依现有规则处理原项。部分内容可能已经进入 Agent 时，保留实际可知的投递范围与不确定结果。 |
-| 请求可能已被接纳，消费或位置仍不确定 | 在操作仍有效时可继续等待属于原请求的事实。断连、目标 Turn 已结束等导致无法判定时，按既有 Uncertain 与恢复契约处理，保留身份和诊断。 |
+| 请求可能已被接纳，消费仍无法确认 | 在操作仍有效时可继续等待属于原请求的事实。断连、目标 Turn 已结束等导致无法确定消费时，按既有 Uncertain 与恢复契约处理，保留身份和诊断。 |
 | Host 已记账，后续原生释放失败 | 保留已记账事实，另报收尾失败。如果持久结算本身失败，保留主错误，适配器的收尾错误作为次生诊断。重开后以已提交的事实决定恢复，避免重复投递。 |
 
 对受管 Codex/Claude，当前 sidecar 产生的 `boundaryId` 是待释放屏障的身份。两家分别拥有自己的等待和释放实现。OpenCode 的 `messageId` 切换可作为后续能力方案要验证的位置依据；今天的框架设计只要求适配器交付可用位置及其归属。Cursor 可以继续使用队列。三者都能检验这个接口，无须把任何一家尚未成立的能力登记为支持。
@@ -106,9 +121,12 @@ Cursor 是后一种时序的现有例子。Sdable 目前先开目录会话，优
   initialize(clientCapabilities) -> NegotiatedProtocol
   request(standardMethod, params, waitPolicy) -> Response
   requestExtension(method, payload, waitPolicy) -> WireResponse
+  notify(method, params) -> NotificationWriteResult
   inbound() -> Notification | PeerRequest | Disconnected
   reply(peerRequest, resultOrError)
 ```
+
+`notify` 表达主动发出的单向通知。以 `session/cancel` 为例，业务侧的 `CancelRequestResult` 在这条路径上只反映本地通知写入结果。Host 继续按原 Turn 的响应或断连结果结算，避免将通知写出当作执行已停止。[取消发送路径](../../apps/desktop/host/src/agent_runtime/acp_host.rs)
 
 这些签名描述同一连接已有的通信方向。标准请求可提供类型化的便捷入口，扩展 payload 只在适配器与 ACP 交界处可见。对端通知及请求按照连接和原生会话路由至对应适配器，原始 RPC 关联沿同一连接返回。受管连接器内部如果还需要访问原生 Hook、SDK 或历史文件，该访问及版本适配也归该家所有。公共传输不会因此获得解释某种原生文件、处理某个私有方法或释放某个厂商屏障的职责。
 
@@ -121,11 +139,16 @@ Cursor 是后一种时序的现有例子。Sdable 目前先开目录会话，优
 | Steering 认领后原 Turn 结束，迟到回执抵达时已有新 Turn | 三个身份仍可区分：输入、目标 Turn 和原连接。迟到事实只回到原认领，且能区分明确未消费和消费未知。 |
 | 同一段文字提交两次；实时位置已知，冷回放只读到其中一条的原生身份 | 适配器解释历史证据，Host 验证绑定；重复文本保留独立身份，位置缺口可表达。 |
 | 对端请求工具审批，另一个 Session 同时使用同名工具 | 适配器归一化选项与事件对应关系，Host 校验归属和权限，回复只回到原 ACP 请求。 |
+| 一家在建会话时需要工具范围，另一家在发送前应用策略、调用工具时关联审批 | 两家都能读到 Host 已确定的同一 Turn 上下文。建会话后改变下一 Turn 配置时重新核对；必要配置失败时能证明输入尚未发出。 |
+| 借用已有连接打开原生 Session，随后需要释放本次取得的资源 | 单独关闭已协商时只释放目标 Session；无法单独关闭时报告受限，保留原连接 owner 和其他使用者。 |
+| 同一 Turn 有原生表单和独立持久问题，此时发起取消 | 单向通知写出后仍等待执行终态。原生表单过期后拒绝迟到答案，持久问题仍能按原身份处理。 |
+| 目录查询报告认证失效，用户随后完成外部登录 | 复查通过后分别恢复所需目录和连接，尚未派发的输入保留原身份。 |
+| 请求精确 Turn 或原生分页，连接只支持完整回放 | 返回请求范围受限，允许调用方另行选择完整回放。 |
 | 只替换一家连接器的私有回执或 Hook 时机 | 受影响的改动应落在该家适配、sidecar 和相邻验证；其余 Provider、业务调用方与标准 ACP 传输能沿用原接口。 |
 
 ## 6. 后续两个方案如何引用
 
-**第一阶段引用第 1–4 节。** 所要证明的结果是依赖方向成立，且一条现有真实路径能双向穿过边界、能失败并由原 owner 恢复。复用现有 Session、队列和能力矩阵。以第 5 节的其余案例桌面推演接口能否容纳既有语义，各项能力的生产实现归第二阶段。
+**第一阶段引用第 1–4 节。** 用普通输入、流式返回与断连验证一条真实双向路径及其恢复归属。另对照第 5 节推演三项边界：执行上下文能否早到建会话时使用，借用会话能否单独释放，原生请求与持久问题能否在停止后各自结算。具体能力的生产迁移归第二阶段。
 
 **第二阶段按能力引用上述接口。** 每项给出原生证据、负责的 Provider、实时与回放映射、明确未消费与未知的处理、原公共实现的移除范围。覆盖准备认证、模型配置、普通输入、Steering、输出和终态、工具与审批、续聊和历史，以及预热与回收。某家的能力要新增、改变可见结算或采纳新的位置推断时，另按行为差量评审。
 
