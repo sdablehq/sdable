@@ -15,6 +15,7 @@ import type { OpenSpecSpecDirectory, PrincipleRecord, OpenSpecRuntimeStatus } fr
 import type { ProjectActionScope } from "./projectActionScope";
 import { refreshProjectCatalog } from "./projectActionReads";
 import { refreshRegisteredProjects } from "../../state/application/projectRegistry";
+import { ipcArguments } from "../../../../../quality/fixtures/tauri/browser-ipc";
 import { ActionExecutionDialog } from "../actions/ActionExecutionDialog";
 
 vi.mock("../../lib/desktop", { spy: true });
@@ -255,6 +256,30 @@ test("a Principle mutation during an older semantic read reconciles a new read w
   old.resolve([]); await reading; await saving; stop();
   expect(reads).toBe(2); expect(published.every(keys => keys.includes(saved.key))).toBe(true);
   expect(h.target.store.getState().principles).toEqual([saved]);
+});
+
+test.each([
+  ["global", "base"], ["global", "optional"], ["project", "base"], ["project", "optional"],
+] as const)("create uses only the creation draft classification %s/%s", async (scope, application) => {
+  const h = harness();
+  h.model.principleScopeDraft = scope;
+  h.model.principleApplicationDraft = application;
+  const saved: PrincipleRecord = {
+    key: "created", title: h.model.principleTitleDraft, content: h.model.principleContentDraft,
+    scope: scope === "global" ? { kind: "global" } : { kind: "project", projectId: h.id },
+    application, revision: 1,
+  };
+  let payload: Record<string, unknown> | undefined;
+  mockIPC((command, arguments_) => {
+    if (command === "create_principle") { payload = ipcArguments(arguments_); return saved; }
+    if (command === "list_project_principles") return [saved];
+    throw new Error(`Unexpected ${command}`);
+  });
+  const saving = (await h.render()).savePrinciple(); await h.act(() => {}); await saving;
+  expect(payload?.scope).toBe(scope);
+  expect(payload?.application).toBe(application);
+  expect(payload?.title).toBe(h.model.principleTitleDraft);
+  expect(payload?.content).toBe(h.model.principleContentDraft);
 });
 
 test("failed registry refresh preserves known Projects and ends A loading with its own retryable error", async () => {

@@ -38,7 +38,7 @@ export type ProjectActionScope = ChangeCreationDraftOwner & {
   principleEditField: "title" | "content" | "all" | null; setPrincipleEditField: Setter<"title" | "content" | "all" | null>;
   principleTitleDraft: string; setPrincipleTitleDraft: Setter<string>;
   principleContentDraft: string; setPrincipleContentDraft: Setter<string>;
-  principleScopeTab: "global" | "project";
+  principleScopeDraft: "global" | "project"; setPrincipleScopeDraft: Setter<"global" | "project">;
   principleApplicationDraft: "base" | "optional"; setPrincipleApplicationDraft: Setter<"base" | "optional">;
   setDeletingPrincipleKey: Setter<string | null>;
   newChangeTitle: string; setNewChangeTitle: Setter<string>;

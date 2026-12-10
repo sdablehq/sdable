@@ -13,7 +13,7 @@ export function useProjectEditors() {
   const [principleEditField, setPrincipleEditField] = useState<"title" | "content" | "all" | null>(null);
   const [principleTitleDraft, setPrincipleTitleDraft] = useState("");
   const [principleContentDraft, setPrincipleContentDraft] = useState("");
-  const [principleScopeTab, setPrincipleScopeTab] = useState<"global" | "project">("project");
+  const [principleScopeDraft, setPrincipleScopeDraft] = useState<"global" | "project">("project");
   const [principleApplicationDraft, setPrincipleApplicationDraft] = useState<"base" | "optional">("optional");
   const [deletingPrincipleKey, setDeletingPrincipleKey] = useState<string | null>(null);
   const [removalProject, setRemovalProject] = useState<Project | null>(null);
@@ -44,8 +44,8 @@ export function useProjectEditors() {
     setPrincipleTitleDraft,
     principleContentDraft,
     setPrincipleContentDraft,
-    principleScopeTab,
-    setPrincipleScopeTab,
+    principleScopeDraft,
+    setPrincipleScopeDraft,
     principleApplicationDraft,
     setPrincipleApplicationDraft,
     deletingPrincipleKey,

@@ -40,6 +40,8 @@ import { MarkdownView } from "../../components/ui/MarkdownView";
 import { WorkspaceErrorBoundary } from "../../components/ui/WorkspaceErrorBoundary";
 import { blockedAction, toAppResponseError } from "../../lib/errors";
 import { BehaviorWorkspace } from "../behavior/BehaviorWorkspace";
+import { PrincipleSortControl } from "../behavior/PrincipleSortControl";
+import { usePrincipleSortPreference } from "../behavior/usePrincipleSortPreference";
 
 import { AgentIntentPreviewContext } from "../../components/agent/AgentIntentPreview";
 import { displayTargetForTrigger, selectionForTrigger, type AgentTrigger } from "../../types/agentIntent";
@@ -215,7 +217,8 @@ export function ProjectEntry({ selectedProject, onProjectSelected, openingIdenti
     setPrincipleTitleDraft: model.editors.setPrincipleTitleDraft,
     principleContentDraft: model.editors.principleContentDraft,
     setPrincipleContentDraft: model.editors.setPrincipleContentDraft,
-    principleScopeTab: model.editors.principleScopeTab,
+    principleScopeDraft: model.editors.principleScopeDraft,
+    setPrincipleScopeDraft: model.editors.setPrincipleScopeDraft,
     principleApplicationDraft: model.editors.principleApplicationDraft,
     setPrincipleApplicationDraft: model.editors.setPrincipleApplicationDraft,
     setDeletingPrincipleKey: model.editors.setDeletingPrincipleKey,
@@ -287,7 +290,7 @@ export function ProjectEntry({ selectedProject, onProjectSelected, openingIdenti
     sessionEventCounts: model.project.sessionEventCounts,
     getAgentPermissionMode,
   });
-  const { locale, t, projects, changeRuntimeById, agentSessions, actionExecutions, chatEvents, selectedChangeId, setSelectedChangeId, chatSurface, setChatSurface, chatRailChangeOrder, chatRailSessionOrder, expandedChatRailChanges, setExpandedChatRailChanges, collapsedChatRailChanges, setCollapsedChatRailChanges, newSessionDragLine, workspaceView: requestedWorkspaceView, setWorkspaceView, loadingChanges, openSpec, principles, evidenceDialog, setEvidenceDialog, targetRef, previewActivityKnown, previewTakeoverPending, capturingPreview, pendingPath, setPendingPath, pendingRebindProjectId, setPendingRebindProjectId, loading, aboutOpen, setAboutOpen, activeSessionSpace, navigatePage, settingsOpen, settingsSection: requestedSettingsSection, setSettingsSection, agentMetadata, sendingAgentMessage, activeAgentTurn, sessionHasActiveTurn, setSessionActivationError, behaviorPanel, principleEditorKey, principleEditField, principleTitleDraft, setPrincipleTitleDraft, principleContentDraft, setPrincipleContentDraft, principleScopeTab, setPrincipleScopeTab, principleApplicationDraft, setPrincipleApplicationDraft, savingPrinciple, deletingPrincipleKey, setDeletingPrincipleKey, registering, removing, revealingWorktree, removalProject, setRemovalProject, deletingChangeId, changeDeleteConfirmation, setChangeDeleteConfirmation, newChangeTitle, setNewChangeTitle, newChangeDescription, setNewChangeDescription, newChangeDestinationRef, setNewChangeDestinationRef, draftEditSection, savingChange, pendingChangeOperations, archivingSessionId, error, changeViewError, setError, chatRailDrag, selectedChatSessionId, desktop, selectedChange, selectedAttempt, setSelectedPreviewServiceId, selectedAttemptServices, selectedAttemptService, initializedAgentSessions, behaviorSessions, selectedChatSession, selectedRequirements, targetRefOptions, changeStageLabel, evidenceKindLabel, refreshSelectedAttemptService, captureCurrentPreview, removePreviewCapture, resumeChangeFor, approveAndRunChange, chooseFolder, confirmManagement, resetChangeEditor, openNewChangeEditor, openChangeProposal, openDraftSectionEditor, closeDraftSectionEditor, saveDraftSection, deleteSelectedChange, saveChange, reworkChangeFor, confirmRemoveManagement, openAttemptWorktree, selectProject, openBehaviorPanel, editPrincipleField, cancelPrincipleEdit, savePrinciple, reclassifyPrinciple, removePrinciple, archiveSelectedAgentSession, openChangeSession, selectBehaviorSession, executeAcceptFor, openChangeChatWorkspace, selectRailChange, selectRailSession, startChatRailDrag, moveRailChange, dropRailChange, moveRailSession, dropRailSession, startNewSessionPointer, moveNewSessionPointer, finishNewSessionPointer, cancelNewSessionPointer, stopCurrentAgentTurn } = { ...model.application, ...model.project, ...model.navigation, ...model.conversation, ...model.editors, ...model.acceptance, ...agentActions, ...lifecycleActions, ...projectActions, ...sessionActions };
+  const { locale, t, projects, changeRuntimeById, agentSessions, actionExecutions, chatEvents, selectedChangeId, setSelectedChangeId, chatSurface, setChatSurface, chatRailChangeOrder, chatRailSessionOrder, expandedChatRailChanges, setExpandedChatRailChanges, collapsedChatRailChanges, setCollapsedChatRailChanges, newSessionDragLine, workspaceView: requestedWorkspaceView, setWorkspaceView, loadingChanges, openSpec, principles, evidenceDialog, setEvidenceDialog, targetRef, previewActivityKnown, previewTakeoverPending, capturingPreview, pendingPath, setPendingPath, pendingRebindProjectId, setPendingRebindProjectId, loading, aboutOpen, setAboutOpen, activeSessionSpace, navigatePage, settingsOpen, settingsSection: requestedSettingsSection, setSettingsSection, agentMetadata, sendingAgentMessage, activeAgentTurn, sessionHasActiveTurn, setSessionActivationError, behaviorPanel, principleEditorKey, principleEditField, principleTitleDraft, setPrincipleTitleDraft, principleContentDraft, setPrincipleContentDraft, principleScopeDraft, setPrincipleScopeDraft, principleApplicationDraft, setPrincipleApplicationDraft, savingPrinciple, deletingPrincipleKey, setDeletingPrincipleKey, registering, removing, revealingWorktree, removalProject, setRemovalProject, deletingChangeId, changeDeleteConfirmation, setChangeDeleteConfirmation, newChangeTitle, setNewChangeTitle, newChangeDescription, setNewChangeDescription, newChangeDestinationRef, setNewChangeDestinationRef, draftEditSection, savingChange, pendingChangeOperations, archivingSessionId, error, changeViewError, setError, chatRailDrag, selectedChatSessionId, desktop, selectedChange, selectedAttempt, setSelectedPreviewServiceId, selectedAttemptServices, selectedAttemptService, initializedAgentSessions, behaviorSessions, selectedChatSession, selectedRequirements, targetRefOptions, changeStageLabel, evidenceKindLabel, refreshSelectedAttemptService, captureCurrentPreview, removePreviewCapture, resumeChangeFor, approveAndRunChange, chooseFolder, confirmManagement, resetChangeEditor, openNewChangeEditor, openChangeProposal, openDraftSectionEditor, closeDraftSectionEditor, saveDraftSection, deleteSelectedChange, saveChange, reworkChangeFor, confirmRemoveManagement, openAttemptWorktree, selectProject, openBehaviorPanel, editPrincipleField, cancelPrincipleEdit, savePrinciple, reclassifyPrinciple, removePrinciple, archiveSelectedAgentSession, openChangeSession, selectBehaviorSession, executeAcceptFor, openChangeChatWorkspace, selectRailChange, selectRailSession, startChatRailDrag, moveRailChange, dropRailChange, moveRailSession, dropRailSession, startNewSessionPointer, moveNewSessionPointer, finishNewSessionPointer, cancelNewSessionPointer, stopCurrentAgentTurn } = { ...model.application, ...model.project, ...model.navigation, ...model.conversation, ...model.editors, ...model.acceptance, ...agentActions, ...lifecycleActions, ...projectActions, ...sessionActions };
   const workspaceView = !previewEnabled && requestedWorkspaceView === "preview" ? "detail" : requestedWorkspaceView;
   const settingsSection = !previewEnabled && requestedSettingsSection === "preview" ? "general" : requestedSettingsSection;
   const openPreview = previewEnabled ? () => setWorkspaceView("preview") : undefined;
@@ -323,6 +326,7 @@ export function ProjectEntry({ selectedProject, onProjectSelected, openingIdenti
     return Boolean(target && agentMetadata.initializationStates?.[target.agent] !== "unconfigured");
   };
 
+  const [principleSort, updatePrincipleSort] = usePrincipleSortPreference();
   const [agentSettingsTarget, setAgentSettingsTarget] = useState<string | undefined>();
   function openAgentSettings(adapter?: string) {
     setAgentSettingsTarget(adapter);
@@ -445,14 +449,16 @@ export function ProjectEntry({ selectedProject, onProjectSelected, openingIdenti
       onReadDocument={model.project.readOpenSpecDocument}
       onRetryDocument={model.project.retryOpenSpecDocument}
       principleEditField={principleEditField} principleTitleDraft={principleTitleDraft}
-      principleContentDraft={principleContentDraft} principleScope={principleScopeTab}
-      principleApplicationDraft={principleApplicationDraft} savingPrinciple={savingPrinciple}
+      principleContentDraft={principleContentDraft} principleScopeDraft={principleScopeDraft}
+      principleApplicationDraft={principleApplicationDraft} principleSort={principleSort}
+      principleErrors={projectActions.principleErrors} isPrinciplePending={projectActions.isPrinciplePending}
+      savingPrinciple={savingPrinciple}
       deletingPrincipleKey={deletingPrincipleKey} onProposeChange={openNewChangeProposal}
       onOpenPrinciple={openPrincipleEditor} onClosePrinciple={closePrincipleEditor}
       onEditPrincipleField={editPrincipleField} onCancelPrincipleEdit={cancelPrincipleEdit}
       onSavePrinciple={savePrinciple} onReclassifyPrinciple={reclassifyPrinciple}
       onRemovePrinciple={removePrinciple}
-      onPrincipleScopeChange={setPrincipleScopeTab} onPrincipleTitleChange={setPrincipleTitleDraft}
+      onPrincipleScopeChange={setPrincipleScopeDraft} onPrincipleTitleChange={setPrincipleTitleDraft}
       onPrincipleContentChange={setPrincipleContentDraft} onPrincipleApplicationChange={setPrincipleApplicationDraft}
       onDeletingPrincipleChange={setDeletingPrincipleKey} t={t}
     />;
@@ -465,7 +471,7 @@ export function ProjectEntry({ selectedProject, onProjectSelected, openingIdenti
 
   function renderBehaviorHeaderActions() {
     if (behaviorPanel === "specs") return <ActionButton purpose="entry" onClick={() => openNewChangeProposal(t.proposeNewSpec)}>{t.proposeNewSpec}</ActionButton>;
-    if (behaviorPanel === "principles") return <><IconButton purpose="assist" label={t.createPrincipleWithChat} onClick={() => sessionActions.openPendingBehaviorSession(null, "createPrinciple")} disabled={!draftAvailable("principlesNewSession")}><CreateWithChatIcon size={16} aria-hidden="true" /></IconButton><ActionButton purpose="entry" onClick={() => openPrincipleEditor(null)} disabled={principleEditorKey === "new"}><AddIcon size={15} aria-hidden="true" />{t.addPrinciple}</ActionButton></>;
+    if (behaviorPanel === "principles") return <><PrincipleSortControl sort={principleSort} onChange={updatePrincipleSort} t={t} /><IconButton purpose="assist" label={t.createPrincipleWithChat} onClick={() => sessionActions.openPendingBehaviorSession(null, "createPrinciple")} disabled={!draftAvailable("principlesNewSession")}><CreateWithChatIcon size={16} aria-hidden="true" /></IconButton><ActionButton purpose="entry" onClick={() => openPrincipleEditor(null)} disabled={principleEditorKey === "new"}><AddIcon size={15} aria-hidden="true" />{t.addPrinciple}</ActionButton></>;
     return null;
   }
 

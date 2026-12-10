@@ -50,6 +50,32 @@ fn principles_are_manual_project_entries_with_revision_checks() {
 }
 
 #[test]
+fn application_initial_seeds_the_global_eli5_through_the_ordinary_principle_lifecycle() {
+    let store = PrincipleStore::application_initial().expect("initial application principles");
+    assert_eq!(store.records().len(), 1);
+    let seeded = &store.records()[0];
+    assert_eq!(seeded.title, "ELI5");
+    assert_eq!(
+        seeded.content,
+        "Talk to me ELI5 by default and go deeper if I ask."
+    );
+    assert_eq!(seeded.scope, PrincipleScope::Global);
+    assert_eq!(seeded.application, PrincipleApplication::Base);
+    assert_eq!(seeded.revision, 1);
+    assert_eq!(store.next_id, 1);
+    for project in ["project:one", "project:two"] {
+        let project = ProjectId::from(project.to_string());
+        assert_eq!(
+            store
+                .effective_for_project(&project, &[])
+                .expect("seeded principle is effective"),
+            vec![seeded.clone()]
+        );
+    }
+    assert!(PrincipleStore::default().records().is_empty());
+}
+
+#[test]
 fn basis_changes_only_when_supplied_principles_change() {
     let project = ProjectId::from("project:one".to_string());
     let mut store = PrincipleStore::default();

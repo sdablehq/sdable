@@ -13,6 +13,7 @@ dependencies, or assets.
 | Agent brand marks | `apps/desktop/src/components/agent/AgentMark.tsx`, `apps/desktop/resources/third-party/asset-collections/`, `apps/desktop/resources/third-party/openai-brand/` | Collections under MIT and Apache-2.0 for five marks; OpenAI brand guidelines and Marks usage terms for the Codex mark. Not relicensed under Apache-2.0 |
 | Paper Shaders GrainGradient | `@paper-design/shaders-react` and `@paper-design/shaders`, pinned to 0.0.81 | Apache-2.0 |
 | Mermaid diagrams | `mermaid`, pinned to 11.17.2 | MIT; the dependency notice collector retains the installed package license and transitive dependency notices |
+| Fluent Emoji Flat globe | `apps/desktop/resources/third-party/fluent-emoji/` | MIT, copyright Microsoft Corporation; retained license text and pinned source |
 | Dependencies, bundled runtimes and their notices | `apps/`, `previews/`, `connectors/`, `Cargo.toml`, and product-local notices | Each upstream license; see Distribution inventory below |
 
 Nothing in this file grants a trademark right, a brand-use permission, or a
@@ -30,6 +31,17 @@ License: [MIT](https://github.com/microsoft/fluentui-system-icons/blob/main/LICE
 Copyright (c) 2020 Microsoft Corporation.
 The existing dependency notice collector retains the MIT license text for
 `@fluentui/react-icons` in the desktop distribution notices.
+
+## Principle scope globe
+
+The Principle cards use Microsoft's Fluent Emoji Flat
+`globe_showing_asia-australia_flat.svg` as the scope control. The unmodified SVG,
+its pinned download URL, SHA-256, and the upstream MIT license text are retained
+in [apps/desktop/resources/third-party/fluent-emoji/](apps/desktop/resources/third-party/fluent-emoji/).
+
+Upstream: https://github.com/microsoft/fluentui-emoji
+License: [MIT](https://github.com/microsoft/fluentui-emoji/blob/main/LICENSE).
+Copyright (c) Microsoft Corporation.
 
 ## Tauri Preview mark
 

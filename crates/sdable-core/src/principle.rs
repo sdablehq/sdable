@@ -1,4 +1,3 @@
-
 use crate::ProjectId;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -51,6 +50,21 @@ pub struct PrincipleStore {
 }
 
 impl PrincipleStore {
+    pub const APPLICATION_INITIAL_TITLE: &'static str = "ELI5";
+    pub const APPLICATION_INITIAL_CONTENT: &'static str =
+        "Talk to me ELI5 by default and go deeper if I ask.";
+
+    pub fn application_initial() -> Result<Self, crate::error::ErrorInput> {
+        let mut store = Self::default();
+        store.create(
+            PrincipleScope::Global,
+            PrincipleApplication::Base,
+            Self::APPLICATION_INITIAL_TITLE.into(),
+            Self::APPLICATION_INITIAL_CONTENT.into(),
+        )?;
+        Ok(store)
+    }
+
     pub fn global_storage_identity() -> crate::configuration_storage::ConfigurationIdentity {
         crate::configuration_storage::ConfigurationIdentity::application("app.principles")
     }

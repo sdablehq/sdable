@@ -69,7 +69,9 @@ fn default_value(store: ApplicationStore) -> Result<Value> {
             serde_json::to_value(sdable_core::node_runtime::NodeRuntimeConfiguration::default())
         }
         ApplicationStore::Principles => {
-            serde_json::to_value(sdable_core::principle::PrincipleStore::default())
+            let initial = sdable_core::principle::PrincipleStore::application_initial()
+                .map_err(ApplicationStorageFailure::from)?;
+            serde_json::to_value(initial)
         }
         ApplicationStore::Agents => {
             serde_json::to_value(crate::agents::AgentConfiguration::default())

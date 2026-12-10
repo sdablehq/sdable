@@ -2,6 +2,7 @@ import { FlowchartRegular } from "@fluentui/react-icons/headless/svg/flowchart";
 import { SearchRegular } from "@fluentui/react-icons/headless/svg/search";
 import { FilterRegular } from "@fluentui/react-icons/headless/svg/filter";
 import { ArrowEnterLeftRegular } from "@fluentui/react-icons/headless/svg/arrow-enter-left";
+import { ArrowSortRegular } from "@fluentui/react-icons/headless/svg/arrow-sort";
 import { FlashRegular, FlashFilled } from "@fluentui/react-icons/headless/svg/flash";
 import { TargetRegular } from "@fluentui/react-icons/headless/svg/target";
 import { PlayRegular } from "@fluentui/react-icons/headless/svg/play";
@@ -112,5 +113,6 @@ export const FlashFilledIcon = projectIcon("FlashFilledIcon", FlashFilled);
 export const EnterIcon = projectIcon("EnterIcon", ArrowEnterLeftRegular);
 
 export const FilterIcon = projectIcon("FilterIcon", FilterRegular);
+export const SortIcon = projectIcon("SortIcon", ArrowSortRegular);
 
 export const FlowchartIcon = projectIcon("FlowchartIcon", FlowchartRegular);

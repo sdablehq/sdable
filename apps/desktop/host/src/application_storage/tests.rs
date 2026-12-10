@@ -1,5 +1,93 @@
 #![cfg(test)]
 use super::*;
+use sdable_core::principle::{PrincipleApplication, PrincipleScope, PrincipleStore};
+
+fn application_principles(root: &Path) -> PrincipleStore {
+    let db = Connection::open(database_path(root)).unwrap();
+    let value = configuration::read_value(&db, &ApplicationStore::Principles.current_identity())
+        .unwrap()
+        .value;
+    serde_json::from_value(value).unwrap()
+}
+
+#[test]
+fn clean_install_seeds_one_global_eli5_and_restart_preserves_it() {
+    let dir = tempfile::tempdir().unwrap();
+    prepare_application(dir.path(), &mut |_| Ok(())).unwrap();
+    let seeded = application_principles(dir.path());
+    assert_eq!(seeded.records().len(), 1);
+    let principle = &seeded.records()[0];
+    assert_eq!(principle.title, "ELI5");
+    assert_eq!(
+        principle.content,
+        "Talk to me ELI5 by default and go deeper if I ask."
+    );
+    assert_eq!(principle.scope, PrincipleScope::Global);
+    assert_eq!(principle.application, PrincipleApplication::Base);
+    assert_eq!(principle.revision, 1);
+
+    prepare_application(dir.path(), &mut |_| Ok(())).unwrap();
+    assert_eq!(
+        application_principles(dir.path()).records(),
+        seeded.records()
+    );
+}
+
+#[test]
+fn reopening_existing_application_keeps_user_edited_initial_principle() {
+    let dir = tempfile::tempdir().unwrap();
+    prepare_application(dir.path(), &mut |_| Ok(())).unwrap();
+    let owner = crate::config_store::principle_fixture(&database_path(dir.path()));
+    let mut read = owner.lock().unwrap();
+    let snapshot = read.view();
+    let key = snapshot.data.records()[0].key.clone();
+    let mut edited = snapshot.data;
+    edited
+        .update(
+            &sdable_core::ProjectId::from("project:any".to_string()),
+            &key,
+            1,
+            PrincipleScope::Global,
+            PrincipleApplication::Optional,
+            "Renamed ELI5".into(),
+            "Edited initial content.".into(),
+        )
+        .unwrap();
+    read.commit(edited).unwrap();
+    drop(read);
+    drop(owner);
+    prepare_application(dir.path(), &mut |_| Ok(())).unwrap();
+    let reopened = application_principles(dir.path());
+    assert_eq!(reopened.records().len(), 1);
+    assert_eq!(reopened.records()[0].title, "Renamed ELI5");
+    assert_eq!(reopened.records()[0].content, "Edited initial content.");
+    assert_eq!(
+        reopened.records()[0].application,
+        PrincipleApplication::Optional
+    );
+}
+
+#[test]
+fn interrupted_first_install_retry_seeds_exactly_one_initial_principle() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    assert!(
+        prepare_application(root, &mut |phase| {
+            if phase == PreparationPhase::Publish {
+                Err(PREPARATION_SCOPE.message("publication interrupted"))
+            } else {
+                Ok(())
+            }
+        })
+        .is_err()
+    );
+    assert!(!database_path(root).exists());
+    prepare_application(root, &mut |_| Ok(())).unwrap();
+    let seeded = application_principles(root);
+    assert_eq!(seeded.records().len(), 1);
+    assert_eq!(seeded.records()[0].title, "ELI5");
+    assert_eq!(seeded.records()[0].application, PrincipleApplication::Base);
+}
 
 #[test]
 fn clean_install_creates_one_prepared_database_and_second_start_is_read_only() {

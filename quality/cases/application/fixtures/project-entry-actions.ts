@@ -49,6 +49,8 @@ export function projectEntryProjectActionsFixture(overrides:Partial<ProjectEntry
     savingChange: false,
     deletingChangeId: null,
     savingPrinciple: false,
+    principleErrors: {},
+    isPrinciplePending: () => false,
     initializingOpenSpec: false,
     uninstallingOpenSpec: false,
     revealing: false,
