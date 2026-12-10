@@ -22,52 +22,76 @@ declare const window: Window & {
   publishForeignActivity: (sessionId: string) => void;
   lastSnapshotSessionIds: string[];
 };
-test("Changes Rail omits the empty Change area and separates groups only when both exist", async ({ page, outputPath }) => {
+type Divider = { visible: boolean; width: number };
+const dividerMetrics = (button: Locator): Promise<Divider[]> =>
+  button.evaluate((element) =>
+    ["::before", "::after"].map((pseudo) => {
+      const line = getComputedStyle(element, pseudo);
+      return {
+        visible:
+          line.content !== "none" &&
+          line.display !== "none" &&
+          parseFloat(line.width) > 0 &&
+          parseFloat(line.height) > 0,
+        width: parseFloat(line.width),
+      };
+    }),
+  );
+const visibleDividers = async (button: Locator) =>
+  (await dividerMetrics(button)).filter((line) => line.visible).length;
+async function expectSharedAreaTitle(button: Locator) {
+  const dividers = await dividerMetrics(button);
+  expect(dividers.filter((line) => line.visible)).toHaveLength(2);
+  expect(Math.abs(dividers[0]!.width - dividers[1]!.width)).toBeLessThan(1);
+  const buttonBox = (await button.boundingBox())!;
+  const titleBox = (await button
+    .locator(".chat-change-group__title")
+    .boundingBox())!;
+  expect(
+    Math.abs(
+      titleBox.x + titleBox.width / 2 - (buttonBox.x + buttonBox.width / 2),
+    ),
+  ).toBeLessThan(2);
+}
+test("Changes Rail keeps the shared area title divider with or without Changes", async ({ page, outputPath }) => {
   await page.goto(`${url}?empty-changes`);
   await page.waitForFunction(
     () =>
       (window as typeof window & { queryCompleted?: boolean }).queryCompleted,
   );
   const projectGroup = page.locator(".chat-change-group--project");
-  const dividerCount = () =>
-    projectGroup.locator(".chat-change-group__project-toggle").evaluate(
-      (button) =>
-        ["::before", "::after"].filter((pseudo) => {
-          const line = getComputedStyle(button, pseudo);
-          return (
-            line.content !== "none" &&
-            line.display !== "none" &&
-            parseFloat(line.width) > 0 &&
-            parseFloat(line.height) > 0
-          );
-        }).length,
-    );
+  const projectToggle = projectGroup.locator(".chat-change-group__project-toggle");
   await expect(page.locator(".chat-change-list")).toHaveCount(0);
   await expect(page.locator(".chat-change-running")).toHaveCount(0);
   await expect(projectGroup).toBeVisible();
   await expect(projectGroup.locator(".global-work-item")).toHaveCount(10);
   await expect(projectGroup).toHaveCSS("border-top-style", "none");
-  await expect.poll(dividerCount).toBe(0);
+  await expect.poll(() => visibleDividers(projectToggle)).toBe(2);
+  await expectSharedAreaTitle(projectToggle);
 
   await page.goto(url);
   await expect(
     page.locator(".chat-change-running .chat-change-group"),
   ).toHaveCount(1);
   await expect(page.locator(".chat-session-scroll .chat-change-list")).toHaveCount(0);
+  const runningToggle = page.locator(
+    ".chat-change-running .chat-change-group__project-toggle",
+  );
   await expect(
     page
       .locator(".chat-change-running")
       .getByRole("button", { name: "Running", exact: true }),
   ).toHaveCount(1);
   await expect(projectGroup).toHaveCSS("border-top-style", "none");
-  await expect.poll(dividerCount).toBe(2);
+  await expectSharedAreaTitle(runningToggle);
+  await expectSharedAreaTitle(projectToggle);
   for (const theme of ["light", "dark"]) {
     await page.evaluate((theme) => {
       document.documentElement.dataset.theme = theme;
       document.querySelector<HTMLElement>(".board-shell")!.style.width =
         "260px";
     }, theme);
-    await expect.poll(dividerCount).toBe(2);
+    await expect.poll(() => visibleDividers(projectToggle)).toBe(2);
     await page.locator(".chat-session-rail").screenshot({
       path: outputPath(`global-discussion-${theme}.png`) });
   }
@@ -75,8 +99,9 @@ test("Changes Rail omits the empty Change area and separates groups only when bo
   await expect(
     projectGroup.getByRole("button", { name: "Global discussion" }),
   ).toBeVisible();
-  await expect.poll(dividerCount).toBe(2);
+  await expectSharedAreaTitle(projectToggle);
 });
+
 test("Change query failure stays visible without an empty group or divider", async ({
   page }) => {
   await page.goto(`${url}?query-error`);
@@ -125,33 +150,20 @@ test("Running Change 区域固定在 New Discussion 下方，滚动列表只保�
   expect((await page.locator(".chat-rail-new-session-region").boundingBox())!.y).toBe(headerTop);
   expect(await pinnedList.evaluate((element) => element.scrollTop)).toBe(0);
 
-  const dividerCount = () =>
-    pinned
-      .locator(".chat-change-group__project-toggle")
-      .evaluate((button) =>
-        ["::before", "::after"].filter((pseudo) => {
-          const line = getComputedStyle(button, pseudo);
-          return (
-            line.content !== "none" &&
-            line.display !== "none" &&
-            parseFloat(line.width) > 0 &&
-            parseFloat(line.height) > 0
-          );
-        }).length,
-      );
-  await expect.poll(dividerCount).toBe(2);
+  const pinnedToggle = pinned.locator(".chat-change-group__project-toggle");
+  await expectSharedAreaTitle(pinnedToggle);
   for (const theme of ["light", "dark"]) {
     await page.evaluate((theme) => {
       document.documentElement.dataset.theme = theme;
     }, theme);
-    await expect.poll(dividerCount).toBe(2);
+    await expect.poll(() => visibleDividers(pinnedToggle)).toBe(2);
   }
 
   await page.goto(`${url}?mixed&paged&locale=en-US`);
   await expect(
     pinned.getByRole("button", { name: "Running", exact: true }),
   ).toBeVisible();
-  await expect.poll(dividerCount).toBe(2);
+  await expectSharedAreaTitle(pinnedToggle);
 });
 test("没有 Running Change 时不渲染固定区域或占位", async ({ page }) => {
   await page.goto(`${url}?no-running&paged`);
@@ -372,15 +384,7 @@ test("Running 与全局讨论区域标题整行居中、无箭头且 hover 显�
   ];
   for (const title of areas) {
     await expect(title.locator(".disclosure-chevron")).toHaveCount(0);
-    const buttonBox = (await title.boundingBox())!;
-    const titleBox = (await title
-      .locator(".chat-change-group__title")
-      .boundingBox())!;
-    expect(
-      Math.abs(
-        titleBox.x + titleBox.width / 2 - (buttonBox.x + buttonBox.width / 2),
-      ),
-    ).toBeLessThan(2);
+    await expectSharedAreaTitle(title);
     await title.hover();
     await expect(title).not.toHaveCSS("box-shadow", "none");
   }

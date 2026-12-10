@@ -84,7 +84,7 @@ export function RunningChangesRail({ collapsed, onToggle, title, children }: Run
 
   return <section
     ref={areaRef}
-    className={`chat-change-group chat-change-running chat-change-group--divider${collapsed ? "" : " chat-change-running--expanded"}`}
+    className={`chat-change-group chat-change-running${collapsed ? "" : " chat-change-running--expanded"}`}
     style={collapsed ? undefined : {
       height: height ?? undefined,
       minHeight: `min(${minimumHeight}px, ${defaultHeightLimit * 100}%)`,

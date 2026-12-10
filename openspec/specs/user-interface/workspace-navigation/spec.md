@@ -178,27 +178,6 @@ Changes 总体分组中的非归档根 Session 每次被 Core 接纳自身新一
 - **THEN** 区域 SHALL 切换展开与折叠状态并更新 aria-expanded
 - **AND** Change 选中高亮、会话选择、展开会话和拖拽 SHALL 保持原有归属与语义，SHALL NOT 打开或创建 Session
 
-### Requirement: Changes Rail 区域标题整行可点击
-
-Changes Rail 的 Running 区域标题与 Changes 总体分组标题 SHALL 使用同一整行可点击呈现：标题 SHALL 在 Rail 宽度内居中，整行 SHALL 作为单一按钮和焦点目标，右侧 SHALL NOT 附加折叠箭头或独立展开控件。整行 hover 或 focus 时 SHALL 显示共享的投影阴影，以表达可点击和浮于列表之上的层级；折叠状态 SHALL 由 aria-expanded 表达，SHALL NOT 依赖箭头。点击整行或在焦点时按 Enter、Space SHALL 在展开与折叠之间切换；切换 SHALL NOT 打开或创建 Session，也 SHALL NOT 改变当前 Change 或 Session 选择。
-
-#### Scenario: Running 区域标题整行可点击
-- **WHEN** Human 查看 Running 区域标题
-- **THEN** 标题 SHALL 在整行内居中，右侧不显示箭头
-- **AND** 整行 hover 或 focus 时 SHALL 显示共享阴影
-- **AND** 点击整行 SHALL 只切换该区域展开状态并更新 aria-expanded
-
-#### Scenario: 全局讨论标题整行可点击
-- **WHEN** Human 查看 Changes 总体分组的“全局讨论”标题
-- **THEN** 标题 SHALL 使用与 Running 区域标题相同的整行居中、无箭头和 hover/focus 阴影呈现
-- **AND** 点击整行或使用键盘 SHALL 只切换该分组展开状态，SHALL NOT 打开已有 Session 或创建新 Session
-
-#### Scenario: 标题键盘操作与选择保持
-- **WHEN** 标题获得焦点并按 Enter 或 Space
-- **THEN** 分组 SHALL 在展开与折叠之间切换并更新 aria-expanded
-- **AND** 当前 Change 或 Session 选择 SHALL 保持不变
-- **AND** 折叠 SHALL 只隐藏该区域内容，SHALL NOT 改变下方其他分组的滚动位置或选择
-
 ### Requirement: Change 分组标题整行切换折叠
 
 Changes Rail 的 Change 分组标题 SHALL 与身份色标保持紧凑间距，并 SHALL 作为整行单一按钮和焦点目标切换该分组的展开与折叠。标题 SHALL 左对齐，右侧 SHALL NOT 附加折叠箭头或独立展开控件；整行 hover 或 focus 时 SHALL 显示共享的 hover 表面。点击整行或在焦点时按 Enter、Space SHALL 切换折叠并更新 aria-expanded。该切换 SHALL NOT 打开或选择 Change、打开或创建 Session，也 SHALL NOT 改变当前 Change 或 Session 选择。Change 详情 SHALL 从 Board 进入，Changes Rail 的分组标题 SHALL NOT 提供详情入口。WorkRound 摘要 SHALL 与该标题共用同一左线；无主 Session 行 SHALL 保持既有左缩进。该呈现 SHALL NOT 改变 Running 与 Changes 总体区域标题的全宽居中呈现。
@@ -288,3 +267,11 @@ Changes 侧栏 SHALL 按所属 Project 和当前活跃 Change 查询窗口消费
 #### Scenario: 相关通知缺口和重读失败
 - **WHEN** 打开或恢复窗口时发现本窗口相关通知缺失，或对账时收到重复、迟到或新项目的结果
 - **THEN** 侧栏 SHALL 只对账相关窗口并保留较新已提交事实。失败时保留适用的已有页、展示错误并允许重试；其他域的版本变化 SHALL NOT 单独触发对账
+
+### Requirement: Changes Rail 区域标题使用统一样式
+
+“全局讨论”和 Running SHALL 共用整行居中的区域标题，文字两侧各有一条等宽的主题边线。整行沿用无箭头的单一按钮与焦点目标，hover 或 focus 显示共享阴影。点击、Enter 或 Space 只切换本区域折叠并更新 aria-expanded，保留当前选择及其他分组的滚动位置。
+
+#### Scenario: 有无 Change 均使用同一标题样式
+- **WHEN** Rail 只显示“全局讨论”，或同时显示 Running 和“全局讨论”
+- **THEN** 每个可见区域标题的文字 SHALL 对齐整行水平中点，左右横线可见且等宽。

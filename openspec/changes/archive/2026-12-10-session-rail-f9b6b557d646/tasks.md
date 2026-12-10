@@ -1,0 +1,3 @@
+- [x] 以一条共享要求替换旧标题要求。Running 固定区域引用共享外观；清理 emphasize-global-discussion-divider 中空页隐藏横线及末端箭头的旧约定。
+- [x] 提升共用按钮样式，删除条件样式入口。
+- [x] 更新现有浏览器用例：空页检查“全局讨论”，有 Running 时检查两个标题，实测文字中点和左右线宽。运行相关用例、OpenSpec 校验与 Scenario coverage。

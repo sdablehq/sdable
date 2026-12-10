@@ -136,7 +136,7 @@ h1, h2, h3, h4, p { text-wrap: pretty; }
 .chat-change-group__header { position: relative; display: grid; width: 100%; min-height: 28px; grid-template-columns: minmax(0, 1fr); align-items: center; border-radius: var(--radius-control); background: transparent; padding: 0; color: var(--color-text-muted); text-align: left; }
 .chat-change-group[data-change-identity] > .chat-change-group__header::before { position: absolute; top: 50%; left: 0; width: 3px; height: 16px; border-radius: var(--radius-mark); background: var(--change-identity-color); content: ""; transform: translateY(-50%); }
 .chat-change-group__header--static { grid-template-columns: minmax(0, 1fr); padding: 0; }
-.chat-change-group__project-toggle { @include mixins.focus-ring; display: grid; grid-column: 1 / -1; width: 100%; min-width: 0; grid-template-columns: minmax(0, 1fr); align-items: center; border: 0; border-radius: var(--radius-control); background: transparent; padding: var(--space-1) 6px; color: var(--color-text); text-align: center; }
+.chat-change-group__project-toggle { @include mixins.focus-ring; display: grid; grid-column: 1 / -1; width: 100%; min-width: 0; grid-template-columns: minmax(var(--space-half), 1fr) minmax(0, max-content) minmax(var(--space-half), 1fr); align-items: center; gap: var(--space-2); border: 0; border-radius: var(--radius-control); background: transparent; padding: var(--space-1) 0; color: var(--color-text); text-align: center; }
 .chat-change-group__project-toggle:hover, .chat-change-group__project-toggle:focus-visible { box-shadow: var(--shadow-card); }
 .chat-change-group__header > strong { @include mixins.truncate; font-size: var(--font-size-heading-compact); font-weight: 650; letter-spacing: -.01em; }
 .chat-change-group__title { @include mixins.truncate; min-width: 0; border: 0; background: transparent; padding: var(--space-half) 0; color: inherit; font-size: var(--font-size-heading-compact); font-weight: 650; letter-spacing: -.01em; text-align: left; }
@@ -149,12 +149,11 @@ h1, h2, h3, h4, p { text-wrap: pretty; }
 .chat-change-group__more:hover { color: var(--color-text); }
 .chat-change-group__next-page { margin: var(--space-half) 14px var(--space-half) 6px; }
 .chat-change-group--project.chat-change-group--separated { margin-top: var(--space-4); }
-.chat-change-group--divider .chat-change-group__project-toggle { grid-template-columns: minmax(var(--space-half), 1fr) minmax(0, max-content) minmax(var(--space-half), 1fr); gap: var(--space-2); padding-inline: 0; }
-.chat-change-group--divider .chat-change-group__project-toggle::before,
-.chat-change-group--divider .chat-change-group__project-toggle::after { grid-row: 1; height: var(--stroke-default); background: var(--color-border-strong); content: ""; }
-.chat-change-group--divider .chat-change-group__project-toggle::before { grid-column: 1; }
-.chat-change-group--divider .chat-change-group__project-toggle::after { grid-column: 3; }
-.chat-change-group--divider .chat-change-group__project-toggle > .chat-change-group__title { grid-area: 1 / 2; }
+.chat-change-group__project-toggle::before,
+.chat-change-group__project-toggle::after { grid-row: 1; height: var(--stroke-default); background: var(--color-border-strong); content: ""; }
+.chat-change-group__project-toggle::before { grid-column: 1; }
+.chat-change-group__project-toggle::after { grid-column: 3; }
+.chat-change-group__project-toggle > .chat-change-group__title { grid-area: 1 / 2; }
 .global-work-item { @include mixins.focus-ring; --global-work-indicator-surface: var(--workspace-side-surface); position: relative; display: grid; width: calc(100% - 17px); min-height: 30px; grid-template-columns: minmax(0, 1fr); align-items: center; margin-left: 17px; border: 0; border-radius: var(--radius-control); background: transparent; padding: 5px 7px 5px var(--space-1); color: var(--color-text-muted); text-align: left; }
 .global-work-item:hover { --global-work-indicator-surface: var(--color-hover); background: var(--color-hover); }
 .global-work-item--current { --global-work-indicator-surface: var(--color-surface); z-index: 3; width: calc(100% + 8px); margin-left: -8px; border: 1px solid transparent; border-left: 0; border-radius: 0 var(--radius-card) var(--radius-card) 0; background: var(--color-surface); padding-left: 29px; color: var(--color-text); box-shadow: var(--shadow-card); }
