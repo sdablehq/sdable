@@ -10,6 +10,33 @@ mod negotiation;
 use super::connection_capabilities::ConnectionCapability;
 pub(super) use negotiation::{negotiated_steering, validate_steering_transport};
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SteeringUnavailable {
+    NotDeclared,
+    MaterialUnknown,
+    IdentityMismatch,
+    ContractUnsupported,
+    IdleNotHostOwned,
+    IntegrationUnverified,
+}
+
+impl std::fmt::Display for SteeringUnavailable {
+    fn fmt(&self, output: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        output.write_str(match self {
+            Self::NotDeclared => "The ACP peer did not declare Steering support",
+            Self::MaterialUnknown => "The launched Connector artifact identity is unknown",
+            Self::IdentityMismatch => "ACP agentInfo differs from the launched Connector artifact",
+            Self::ContractUnsupported => {
+                "The ACP peer does not expose a supported Steering transport contract"
+            }
+            Self::IdleNotHostOwned => "The ACP peer did not declare host-owned idle behavior",
+            Self::IntegrationUnverified => "The integration has no verified safe idle contract",
+        })
+    }
+}
+
+impl std::error::Error for SteeringUnavailable {}
+
 #[derive(Debug, Clone, Copy, Serialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct SteeringAvailability {
@@ -27,9 +54,41 @@ impl SteeringAvailability {
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum SteeringResult {
-    Injected { boundary_id: String },
+    Injected,
     NoRunningTurn,
     UnsupportedContent,
+}
+
+pub(in crate::agent_runtime) trait SteeringBoundary: Send {
+    fn release(self: Box<Self>, accepted: bool) -> Result<(), ErrorInput>;
+}
+
+pub(crate) struct SteeringDelivery {
+    pub(crate) result: SteeringResult,
+    boundary: Option<Box<dyn SteeringBoundary>>,
+}
+
+impl SteeringDelivery {
+    pub(in crate::agent_runtime) fn injected(boundary: Box<dyn SteeringBoundary>) -> Self {
+        Self {
+            result: SteeringResult::Injected,
+            boundary: Some(boundary),
+        }
+    }
+
+    pub(in crate::agent_runtime) fn without_native(result: SteeringResult) -> Self {
+        Self {
+            result,
+            boundary: None,
+        }
+    }
+
+    pub(crate) fn release(self, accepted: bool) -> Result<(), ErrorInput> {
+        match self.boundary {
+            Some(boundary) => boundary.release(accepted),
+            None => Ok(()),
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -65,28 +124,12 @@ impl SteeringConnection {
         Ok(())
     }
 
-    pub(crate) fn flush_output(&self) -> Result<(), ErrorInput> {
-        provider_definition(self.server.provider)
-            .local
-            .await_steering_output(&self.server, &self.session_id)
-    }
-
-    pub(crate) fn commit_boundary(
-        &self,
-        boundary_id: &str,
-        accepted: bool,
-    ) -> Result<(), ErrorInput> {
-        provider_definition(self.server.provider)
-            .local
-            .release_steering_boundary(&self.server, &self.session_id, boundary_id, accepted)
-    }
-
     pub(crate) fn inject(
         &self,
         content: impl AcpPrompt,
         images: &[String],
         image_offsets: &[usize],
-    ) -> Result<SteeringResult, ErrorInput> {
+    ) -> Result<SteeringDelivery, ErrorInput> {
         if content.requires_supplement()
             && !matches!(
                 super::providers::provider_definition(self.server.provider)
@@ -95,7 +138,9 @@ impl SteeringConnection {
                 super::providers::SupplementDelivery::Meta
             )
         {
-            return Ok(SteeringResult::UnsupportedContent);
+            return Ok(SteeringDelivery::without_native(
+                SteeringResult::UnsupportedContent,
+            ));
         }
         let prompt = content.content_blocks(self.server.provider, images, image_offsets)?;
         let mut meta = json!({});
@@ -338,9 +383,6 @@ impl SessionController {
         })
     }
 }
-
-#[cfg(test)]
-use super::providers::native_boundary::decode as steering_outcome;
 
 #[cfg(test)]
 mod tests;

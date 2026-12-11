@@ -376,10 +376,13 @@ impl AcpServer {
                 .support
                 .supports(super::super::connection_capabilities::ConnectionCapability::Steering)
             {
-                server.steering_transport_error =
-                    super::steering::validate_steering_transport(&config.adapter_id, &result)
-                        .err()
-                        .map(ErrorInput::source);
+                server.steering_transport_error = super::steering::validate_steering_transport(
+                    config.provider,
+                    &config.adapter_id,
+                    &result,
+                )
+                .err()
+                .map(ErrorInput::source);
             }
             *server
                 .connection_capabilities

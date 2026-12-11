@@ -134,17 +134,14 @@ impl AgentCapabilityProfile {
         };
         let definition = config.provider_definition();
         let mut support = ConnectionCapabilities::negotiate(result, definition);
-        let source = "ACP initialize and managed Connector Steering contract";
         support.facts.insert(
             ConnectionCapability::Steering,
-            match super::steering::negotiated_steering(
+            steering_fact(
+                config.provider,
                 &config.adapter_id,
                 result,
                 installed.as_ref(),
-            ) {
-                Ok(()) => CapabilityFact::supported(source),
-                Err(reason) => CapabilityFact::unsupported(reason.to_string(), source),
-            },
+            ),
         );
         let delegation = super::delegation::InitializedDelegation::probe(config);
         if let Some(delegation) = &delegation {
@@ -190,6 +187,19 @@ impl AgentCapabilityProfile {
                 crate::agents::tool_rejection("This Agent does not support managed delegation")
             })?
             .require(executable)
+    }
+}
+
+fn steering_fact(
+    provider: providers::AcpProviderId,
+    adapter: &str,
+    result: &Value,
+    installed: Option<&crate::agent_connectors::ConnectorLaunchMaterial>,
+) -> CapabilityFact {
+    let source = "ACP initialize and managed Connector Steering contract";
+    match super::steering::negotiated_steering(provider, adapter, result, installed) {
+        Ok(()) => CapabilityFact::supported(source),
+        Err(reason) => CapabilityFact::unsupported(reason.to_string(), source),
     }
 }
 

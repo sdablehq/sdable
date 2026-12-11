@@ -154,7 +154,7 @@ impl ProviderModelDiscovery for CodexProvider {
         &self,
         context: &ModelDiscoveryContext<'_>,
     ) -> Result<(), ErrorInput> {
-        let mut config = codex_acp_launch_config(
+        let mut config = super::codex::codex_acp_launch_config(
             context.node.ok_or("Codex ACP discovery requires Node")?,
             context
                 .connector

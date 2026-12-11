@@ -250,7 +250,7 @@ Agent 适配器 SHALL 在版本探查和版本专属模型命令失败的生产�
 
 ### Requirement: Provider 能力矩阵显式化且方言解析归属 Provider
 
-已初始化的协议连接 SHALL 提供可查询的 supported、unsupported(reason)、unknown 与 failed 能力事实。适配器解释 Provider 方言，公共 Session 和工具消费归一化结果。适用性不得仅由品牌推得。私有回执的适用范围和含义 SHALL 由所属适配器依据该连接的契约解释。不同连接器使用相同字段时，各家分别提供本次操作成立的依据。
+已初始化的协议连接 SHALL 提供可查询的 supported、unsupported(reason)、unknown 与 failed 能力事实。适配器解释 Provider 方言，公共 Session 和工具消费归一化结果。适用性不得仅由品牌推得。私有回执的适用范围和含义 SHALL 由所属适配器依据该连接的契约解释。不同连接器使用相同字段时，各家分别提供本次操作成立的依据。原生等待、放行与收尾归拥有该操作的适配器；公共结算只依赖原输入的归属、投递结果与可回放位置。
 
 #### Scenario: 初始化后能力矩阵可查询
 

@@ -8,10 +8,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { BoundaryQueue } from "./boundary.ts";
+import * as claudeSteering from "./claude-steering.ts";
 import { CodexFacts } from "./codex-facts.ts";
+import * as codexSteering from "./codex-steering.ts";
 import { CLAIM, SUPPLEMENT, FACTS, ITEM, supplementText, turnSupplement, withClaim, type InputClaim } from "./input.ts";
 import { mergeClaudeReplay, readClaudeHistory, supportsClaudeBoundaries } from "./claude-history.ts";
-import { hook, native, submitInstructionsHook } from "./native.ts";
+import { native } from "./codex-native.ts";
+import { hook, submitInstructionsHook } from "./native.ts";
 import { TURN_INSTRUCTIONS_ERROR, TurnInstructions, UnconfirmedTurnInstructions } from "./turn-instructions.ts";
 import { Peer, lines, send, quoteShell, type Wire } from "./wire.ts";
 import { cancelTrace } from "./cancel-trace.ts";
@@ -31,6 +34,7 @@ async function requireClaudeHookFailurePolicy(): Promise<void> {
 
 async function bridge(provider: string, entry: string, instructionAcceptance: boolean): Promise<void> {
   if (!["codex", "claude"].includes(provider) || !entry) throw new Error("Expected managed provider and official ACP entry");
+  const steering = provider === "codex" ? codexSteering : claudeSteering;
   const queue = new BoundaryQueue(), facts = new CodexFacts(send);
   const replays = new Map<string, Wire[]>(), claims = new Map<string, InputClaim | undefined>();
   const barriers = new Map<string, { id: string; response: ServerResponse; resolve: (accepted: boolean) => void; reject: (error: Error) => void }>();
@@ -62,16 +66,13 @@ async function bridge(provider: string, entry: string, instructionAcceptance: bo
       }
       if (request.url !== "/hook") { response.writeHead(404).end(); return; }
       const session = value.session_id;
-      const eligible = provider === "codex"
-        ? value.hook_event_name === "PostModelRequest" && value.status === "completed"
-        : !value.agent_id && ["PostToolBatch", "Stop"].includes(value.hook_event_name);
-      const pending = eligible && !barriers.has(session) && queue.take(session);
+      const pending = steering.eligible(value) && !barriers.has(session) && queue.take(session);
       if (!pending) { response.end("{}"); return; }
       try {
         const result = await peer.request("_session/steering", pending.params);
         const injected = result.outcome === "injected";
         const boundaryId = injected ? String(++nextBoundary) : undefined;
-        const receipt = injected ? { ...result, boundaryId } : result;
+        const receipt = steering.receipt(result, boundaryId);
         if (!queue.settle(session, pending, receipt) || boundaryId === undefined) {
           response.end("{}");
           return;
@@ -135,10 +136,10 @@ async function bridge(provider: string, entry: string, instructionAcceptance: bo
     const session = params.sessionId;
     if (method === "_session/steering") {
       if (!boundarySupported || instructionAcceptance) throw new Error("Native safe boundary capability is unavailable");
-      if (provider !== "claude") return queue.enqueue(params);
+      if (provider !== "claude") return queue.enqueue(params).then(result => steering.receipt(result));
       const supplement = turnSupplement(params._meta?.[SUPPLEMENT]);
       if (supplement && supplementText(supplement).trim() && !instructionSessions.has(session)) {
-        return { outcome: "promptRequired", reason: "unsupportedContent" };
+        return steering.receipt({ outcome: "promptRequired", reason: "unsupportedContent" });
       }
       let claim: ReturnType<TurnInstructions["prepareSteering"]> = undefined;
       const queued = queue.enqueue(params, () => {
@@ -149,7 +150,7 @@ async function bridge(provider: string, entry: string, instructionAcceptance: bo
         result => { if (result.outcome !== "injected") instructions.finishSteering(session, steeringClaim); },
         () => instructions.finishSteering(session, steeringClaim),
       );
-      return queued;
+      return queued.then(result => steering.receipt(result));
     }
     if (method === "_session/steering/commit") {
       const barrier = barriers.get(session);
@@ -254,7 +255,7 @@ async function bridge(provider: string, entry: string, instructionAcceptance: bo
           } else boundarySupported = result._meta?.steering?.supported === true && await supportsClaudeBoundaries(entry);
         } catch (error) { process.stderr.write(`Native boundary capability unavailable: ${String(error)}\n`); }
         result._meta = { ...result._meta,
-          steering: { supported: boundarySupported && !instructionAcceptance, contractVersion: 1, hostOwnedIdle: true, boundary: "nativeHook", hostCommit: true },
+          steering: { supported: boundarySupported && !instructionAcceptance, contractVersion: 1, hostOwnedIdle: true, boundary: steering.boundary },
         };
         result.agentCapabilities ??= {};
         result.agentCapabilities._meta = { ...result.agentCapabilities._meta,

@@ -4,6 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import { inspectRustTestBoundary } from "./rust-test-boundary.ts";
+import { inspectProviderOwnership } from "./provider-ownership.ts";
 import { isJsTestFile } from "../tools/test-source-paths.ts";
 
 
@@ -14,6 +15,7 @@ export function inspectQualityBoundary(root = process.cwd()) {
   const issues: string[] = [];
   const rust = inspectRustTestBoundary(root, files);
   issues.push(...rust.issues);
+  issues.push(...inspectProviderOwnership(root, files).issues);
   for (const file of files) {
     if (file.startsWith("quality/") || file.startsWith("third-party/")) continue;
     if (/^(test-results|playwright-report)\//.test(file)) {

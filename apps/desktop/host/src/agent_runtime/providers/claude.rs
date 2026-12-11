@@ -134,30 +134,20 @@ impl ProviderLocalHooks for ClaudeProvider {
     fn marks_unverified_replayed_position(&self) -> bool {
         false
     }
+    fn verify_steering_declaration(
+        &self,
+        result: &Value,
+    ) -> Result<(), super::super::steering::SteeringUnavailable> {
+        super::claude_steering::verify(result)
+    }
     fn delivery_steering(
         &self,
-        server: &super::super::acp_transport::AcpServer,
+        server: &std::sync::Arc<super::super::acp_transport::AcpServer>,
         session_id: &str,
         prompt: Value,
         meta: Value,
-    ) -> Result<super::super::steering::SteeringResult, ErrorInput> {
-        super::native_boundary::deliver(server, session_id, prompt, meta)
-    }
-    fn await_steering_output(
-        &self,
-        server: &super::super::acp_transport::AcpServer,
-        session_id: &str,
-    ) -> Result<(), ErrorInput> {
-        server.await_steering_output(session_id)
-    }
-    fn release_steering_boundary(
-        &self,
-        server: &super::super::acp_transport::AcpServer,
-        session_id: &str,
-        boundary_id: &str,
-        accepted: bool,
-    ) -> Result<(), ErrorInput> {
-        super::native_boundary::release_boundary(server, session_id, boundary_id, accepted)
+    ) -> Result<super::super::steering::SteeringDelivery, ErrorInput> {
+        super::claude_steering::deliver(server, session_id, prompt, meta)
     }
     fn intercept_native_message(
         &self,
@@ -412,6 +402,34 @@ pub(in crate::agent_runtime) fn claude_acp_launch_config(
         mcp_host_script,
         api_key,
     )
+}
+
+impl super::super::SessionController {
+    pub(crate) fn discover_claude_models_with_budget(
+        &self,
+        node: &std::path::Path,
+        connector: &std::path::Path,
+        executable: &std::path::Path,
+        current_dir: &std::path::Path,
+        api_key: Option<&str>,
+        budget: agents::ModelDiscoveryBudget,
+    ) -> Result<Vec<agents::AgentModelOption>, ErrorInput> {
+        let mut config = claude_acp_launch_config(
+            node,
+            connector,
+            executable,
+            current_dir,
+            &current_dir.join("unused-sdable-mcp-host.mjs"),
+            api_key,
+        );
+        config.args = vec![connector.as_os_str().to_owned()];
+        self.discover_acp_models_with_budget(
+            &config,
+            current_dir,
+            agents::AgentPermissionMode::default(),
+            budget,
+        )
+    }
 }
 
 #[cfg(test)]

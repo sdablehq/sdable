@@ -3,6 +3,7 @@ use super::*;
 use sdable_core::error::ErrorInput;
 mod diagnostics;
 mod lifecycle;
+pub(super) mod native_steering;
 pub(super) mod readers;
 
 pub(super) const ACP_SUPPORTED_PROTOCOL_VERSION: u64 = 1;

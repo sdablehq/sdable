@@ -1,6 +1,7 @@
 #![cfg(test)]
 use super::*;
 use crate::agent_connectors::{ConnectorCandidate, ConnectorVerification};
+use crate::agent_runtime::provider_capabilities::adapter_provider;
 use serde_json::json;
 
 fn material(adapter: &str) -> ConnectorLaunchMaterial {
@@ -12,19 +13,40 @@ fn material(adapter: &str) -> ConnectorLaunchMaterial {
     }
 }
 
-fn initialize(material: &ConnectorLaunchMaterial) -> Value {
+fn boundary(adapter: &str) -> &'static str {
+    match adapter {
+        "codex" => "postModelRequest",
+        "claude" => "claudeHooks",
+        other => panic!("unexpected adapter {other}"),
+    }
+}
+
+fn initialize(adapter: &str, material: &ConnectorLaunchMaterial) -> Value {
     json!({
         "agentInfo": {"name": material.package, "version": material.version},
-        "_meta": {"steering": {"contractVersion": 1, "supported": true, "hostOwnedIdle": true, "boundary":"nativeHook", "hostCommit":true}}
+        "_meta": {"steering": {"contractVersion": 1, "supported": true, "hostOwnedIdle": true, "boundary": boundary(adapter)}}
     })
+}
+
+fn negotiate(
+    adapter: &str,
+    result: &Value,
+    installed: Option<&ConnectorLaunchMaterial>,
+) -> Result<(), SteeringUnavailable> {
+    negotiated_steering(
+        adapter_provider(adapter).unwrap(),
+        adapter,
+        result,
+        installed,
+    )
 }
 
 #[test]
 fn historical_version_evidence_does_not_grant_or_revoke_the_current_contract() {
     for adapter in ["claude"] {
         let mut installed = material(adapter);
-        let response = initialize(&installed);
-        assert!(negotiated_steering(adapter, &response, Some(&installed)).is_ok());
+        let response = initialize(adapter, &installed);
+        assert!(negotiate(adapter, &response, Some(&installed)).is_ok());
         for verified_against in [
             None,
             Some(vec![]),
@@ -53,12 +75,12 @@ fn historical_version_evidence_does_not_grant_or_revoke_the_current_contract() {
                 verified_against,
             });
             let before = installed.support.clone();
-            assert!(negotiated_steering(adapter, &response, Some(&installed)).is_ok());
+            assert!(negotiate(adapter, &response, Some(&installed)).is_ok());
             assert_eq!(installed.support, before, "Audit facts are not rewritten");
             let mut missing = response.clone();
             missing["_meta"] = json!({});
             assert_eq!(
-                negotiated_steering(adapter, &missing, Some(&installed)),
+                negotiate(adapter, &missing, Some(&installed)),
                 Err(SteeringUnavailable::NotDeclared)
             );
         }
@@ -69,23 +91,40 @@ fn historical_version_evidence_does_not_grant_or_revoke_the_current_contract() {
 fn raw_upstream_steering_never_authorizes_mid_generation_delivery() {
     for adapter in ["codex", "claude"] {
         let installed = material(adapter);
-        let mut response = initialize(&installed);
-        assert!(negotiated_steering(adapter, &response, Some(&installed)).is_ok());
+        let mut response = initialize(adapter, &installed);
+        assert!(negotiate(adapter, &response, Some(&installed)).is_ok());
         response["_meta"]["steering"]["contractVersion"] = json!(2);
         assert_eq!(
-            negotiated_steering(adapter, &response, Some(&installed)),
+            negotiate(adapter, &response, Some(&installed)),
             Err(SteeringUnavailable::ContractUnsupported)
         );
         response["_meta"]["steering"] =
             json!({"contractVersion":1, "supported":true, "hostOwnedIdle":true});
         assert_eq!(
-            negotiated_steering(adapter, &response, Some(&installed)),
+            negotiate(adapter, &response, Some(&installed)),
             Err(SteeringUnavailable::ContractUnsupported)
         );
-        response = initialize(&installed);
-        response["_meta"]["steering"]["hostCommit"] = json!(false);
+        response = initialize(adapter, &installed);
+        response["_meta"]["steering"]["hostOwnedIdle"] = json!(false);
         assert_eq!(
-            negotiated_steering(adapter, &response, Some(&installed)),
+            negotiate(adapter, &response, Some(&installed)),
+            Err(SteeringUnavailable::IdleNotHostOwned)
+        );
+    }
+}
+
+#[test]
+fn a_same_shape_declaration_is_only_valid_for_the_adapter_that_declared_it() {
+    for adapter in ["codex", "claude"] {
+        let installed = material(adapter);
+        let mut response = initialize(adapter, &installed);
+        response["_meta"]["steering"]["boundary"] = json!(boundary(if adapter == "codex" {
+            "claude"
+        } else {
+            "codex"
+        }));
+        assert_eq!(
+            negotiate(adapter, &response, Some(&installed)),
             Err(SteeringUnavailable::ContractUnsupported)
         );
     }
@@ -94,9 +133,9 @@ fn raw_upstream_steering_never_authorizes_mid_generation_delivery() {
 #[test]
 fn current_package_identity_is_required_even_when_the_peer_declares_the_contract() {
     let installed = material("codex");
-    let response = initialize(&installed);
+    let response = initialize("codex", &installed);
     assert_eq!(
-        negotiated_steering("codex", &response, None),
+        negotiate("codex", &response, None),
         Err(SteeringUnavailable::MaterialUnknown)
     );
     for identity in [
@@ -107,11 +146,11 @@ fn current_package_identity_is_required_even_when_the_peer_declares_the_contract
         let mut invalid = response.clone();
         invalid["agentInfo"] = identity;
         assert_eq!(
-            negotiated_steering("codex", &invalid, Some(&installed)),
+            negotiate("codex", &invalid, Some(&installed)),
             Err(SteeringUnavailable::IdentityMismatch)
         );
     }
-    for adapter in ["claude", "opencode", "cursor"] {
-        assert!(negotiated_steering(adapter, &response, Some(&installed)).is_err());
+    for adapter in ["opencode", "cursor"] {
+        assert!(negotiate(adapter, &response, Some(&installed)).is_err());
     }
 }

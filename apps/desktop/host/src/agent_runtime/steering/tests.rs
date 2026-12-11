@@ -2,31 +2,13 @@
 use super::*;
 
 #[test]
-fn steering_outcomes_never_treat_ambiguous_delivery_as_retryable() {
-    assert_eq!(
-        steering_outcome(&json!({"outcome":"injected","boundaryId":"first"})).unwrap(),
-        SteeringResult::Injected {
-            boundary_id: "first".into()
-        }
-    );
-    assert_eq!(
-        steering_outcome(&json!({"outcome":"promptRequired","reason":"noRunningTurn"})).unwrap(),
-        SteeringResult::NoRunningTurn
-    );
-    assert_eq!(
-        steering_outcome(&json!({"outcome":"promptRequired","reason":"unsupportedContent"}))
-            .unwrap(),
-        SteeringResult::UnsupportedContent
-    );
-    for response in [
-        json!({"outcome":"injected"}),
-        json!({"outcome":"startedNewTurn"}),
-        json!({"outcome":"promptRequired"}),
-        json!({}),
-        Value::Null,
-    ] {
-        assert!(steering_outcome(&response).is_err());
-    }
+fn an_adapter_without_a_native_wait_object_still_settles_through_the_public_port() {
+    let delivery = SteeringDelivery::without_native(SteeringResult::Injected);
+    assert_eq!(delivery.result, SteeringResult::Injected);
+    delivery.release(true).unwrap();
+    let unconsumed = SteeringDelivery::without_native(SteeringResult::NoRunningTurn);
+    assert_eq!(unconsumed.result, SteeringResult::NoRunningTurn);
+    unconsumed.release(false).unwrap();
 }
 
 #[test]
@@ -36,11 +18,14 @@ fn codex_steering_projection_and_wire_follow_the_current_connection() {
 
     let (directory, controller, mut guard, session) = super::delivery_tests::fixture();
     let entry = directory.path().join("peer.mjs");
+    let commits = directory.path().join("commits.log");
     let script = r#"
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
+import { appendFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 
+const commit = process.env.SDABLE_TEST_COMMITS;
 createInterface({ input: process.stdin }).on('line', line => {
   const { method, id, params } = JSON.parse(line);
   if (id === undefined) return;
@@ -49,8 +34,11 @@ createInterface({ input: process.stdin }).on('line', line => {
     result = {
       protocolVersion: 1,
       agentInfo: { name: '@agentclientprotocol/codex-acp', version: '2.6.0' },
-      _meta: { steering: { supported: !existsSync(new URL('./no-steering', import.meta.url)), contractVersion: 1, hostOwnedIdle: true, boundary: "nativeHook", hostCommit: true } },
+      _meta: { steering: { supported: !existsSync(new URL('./no-steering', import.meta.url)), contractVersion: 1, hostOwnedIdle: true, boundary: "postModelRequest" } },
     };
+  } else if (method === '_session/steering/commit') {
+    appendFileSync(commit, `${params.accepted}\n`);
+    result = {};
   } else {
     assert.equal(method, '_session/steering');
     assert.equal(params.sessionId, 'provider:fixture');
@@ -58,8 +46,8 @@ createInterface({ input: process.stdin }).on('line', line => {
     assert.deepEqual(params.prompt, [{ type: 'text', text: params.prompt[0].text }]);
     assert.ok(['active input', 'ended input'].includes(params.prompt[0].text));
     result = params.prompt[0].text === 'active input'
-      ? { outcome: 'injected', boundaryId: 'first' }
-      : { outcome: 'promptRequired', reason: 'noRunningTurn' };
+      ? { outcome: 'injected', boundaryId: 'first', boundary: 'postModelRequest' }
+      : { outcome: 'promptRequired', reason: 'noRunningTurn', boundary: 'postModelRequest' };
   }
   process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id, result }) + '\n');
 });
@@ -87,6 +75,10 @@ createInterface({ input: process.stdin }).on('line', line => {
     config.args = vec![entry.into_os_string()];
     config.current_dir = directory.path().to_path_buf();
     config.mcp_launcher = None;
+    config.environment.insert(
+        "SDABLE_TEST_COMMITS".into(),
+        commits.as_os_str().to_os_string(),
+    );
     let host =
         Arc::new(AcpHost::start_owned(config, Arc::clone(&controller.runtime.owners)).unwrap());
     let mode = agents::AgentPermissionMode::RequestApproval;
@@ -120,12 +112,6 @@ createInterface({ input: process.stdin }).on('line', line => {
     let (target, connection) = controller.steering_candidate(&session).unwrap().unwrap();
     assert_eq!(&target, guard.turn_id());
     connection.require_compatible().unwrap();
-    assert_eq!(
-        connection.inject("active input", &[], &[]).unwrap(),
-        SteeringResult::Injected {
-            boundary_id: "first".into()
-        }
-    );
 
     let (route, stream) = mpsc::channel();
     server
@@ -136,17 +122,48 @@ createInterface({ input: process.stdin }).on('line', line => {
     route
         .send(json!({"priorOutput":"complete sentence"}))
         .unwrap();
-    let waiting = connection.clone();
-    let fence = std::thread::spawn(move || waiting.flush_output());
+    let delivering = connection.clone();
+    let delivery = std::thread::spawn(move || delivering.inject("active input", &[], &[]));
     assert_eq!(stream.recv().unwrap()["priorOutput"], "complete sentence");
     let marker = stream.recv().unwrap();
-    assert!(!fence.is_finished());
+    assert!(!delivery.is_finished());
     assert!(server.complete_steering_output(&marker).unwrap());
-    fence.join().unwrap().unwrap();
+    let delivery = delivery.join().unwrap().unwrap();
+    assert_eq!(delivery.result, SteeringResult::Injected);
+    let steered = TurnId::from("turn:native-boundary".to_owned());
+    super::delivery_tests::claim(&controller, &session, &steered);
+    assert_eq!(
+        controller
+            .settle_steering_delivery(
+                &session,
+                &steered,
+                &target,
+                SteeringSettlement::Injected,
+                None,
+            )
+            .unwrap(),
+        QueueMessageState::Dispatched
+    );
+    delivery.release(true).unwrap();
+    assert_eq!(fs::read_to_string(&commits).unwrap(), "true\n");
+    assert!(
+        controller
+            .history_page(session.as_str(), None, 50)
+            .unwrap()
+            .messages
+            .iter()
+            .any(|event| event.event_id == "user:turn:native-boundary")
+    );
+
     server.by_session.lock().unwrap().remove("provider:fixture");
     assert!(
-        connection.flush_output().is_err(),
+        connection.inject("active input", &[], &[]).is_err(),
         "A closed stream cannot confirm a cut"
+    );
+    assert_eq!(
+        fs::read_to_string(&commits).unwrap(),
+        "true\nfalse\n",
+        "The owning adapter releases its boundary on a failed cut"
     );
 
     fs::write(directory.path().join("no-steering"), "").unwrap();
@@ -166,10 +183,8 @@ createInterface({ input: process.stdin }).on('line', line => {
     let input = TurnId::from("turn:in-flight".to_owned());
     super::delivery_tests::claim(&controller, &session, &input);
     assert!(!controller.steering_projection(&session).unwrap().available);
-    assert_eq!(
-        connection.inject("ended input", &[], &[]).unwrap(),
-        SteeringResult::NoRunningTurn
-    );
+    let ended = connection.inject("ended input", &[], &[]).unwrap();
+    assert_eq!(ended.result, SteeringResult::NoRunningTurn);
     assert_eq!(
         controller
             .settle_steering_delivery(

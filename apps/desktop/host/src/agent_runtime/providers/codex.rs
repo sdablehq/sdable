@@ -170,30 +170,20 @@ impl ProviderLocalHooks for CodexProvider {
             .and_then(Value::as_str)
             .is_some_and(|server| server != "sdable")
     }
+    fn verify_steering_declaration(
+        &self,
+        result: &Value,
+    ) -> Result<(), super::super::steering::SteeringUnavailable> {
+        super::codex_steering::verify(result)
+    }
     fn delivery_steering(
         &self,
-        server: &super::super::acp_transport::AcpServer,
+        server: &std::sync::Arc<super::super::acp_transport::AcpServer>,
         session_id: &str,
         prompt: Value,
         meta: Value,
-    ) -> Result<super::super::steering::SteeringResult, ErrorInput> {
-        super::native_boundary::deliver(server, session_id, prompt, meta)
-    }
-    fn await_steering_output(
-        &self,
-        server: &super::super::acp_transport::AcpServer,
-        session_id: &str,
-    ) -> Result<(), ErrorInput> {
-        server.await_steering_output(session_id)
-    }
-    fn release_steering_boundary(
-        &self,
-        server: &super::super::acp_transport::AcpServer,
-        session_id: &str,
-        boundary_id: &str,
-        accepted: bool,
-    ) -> Result<(), ErrorInput> {
-        super::native_boundary::release_boundary(server, session_id, boundary_id, accepted)
+    ) -> Result<super::super::steering::SteeringDelivery, ErrorInput> {
+        super::codex_steering::deliver(server, session_id, prompt, meta)
     }
     fn intercept_native_message(
         &self,

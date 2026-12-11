@@ -1,19 +1,18 @@
-use super::super::acp_transport::AcpServer;
-use super::super::steering::SteeringResult;
-use sdable_core::error::ErrorInput;
+use super::AcpServer;
+use sdable_core::error::{ErrorInput, ErrorScope};
 use serde_json::{Value, json};
 use std::time::Duration;
 
-const OUTPUT_BARRIER_KEY: &str = "$sdableOutputBarrier";
-const STEERING_METHOD: &str = "_session/steering";
-const COMMIT_METHOD: &str = "_session/steering/commit";
+pub(in crate::agent_runtime) const OUTPUT_BARRIER_KEY: &str = "$sdableOutputBarrier";
+pub(in crate::agent_runtime) const STEERING_METHOD: &str = "_session/steering";
+pub(in crate::agent_runtime) const COMMIT_METHOD: &str = "_session/steering/commit";
 
-pub(super) fn deliver(
+pub(in crate::agent_runtime) fn deliver(
     server: &AcpServer,
     session_id: &str,
     prompt: Value,
     meta: Value,
-) -> Result<SteeringResult, ErrorInput> {
+) -> Result<Value, ErrorInput> {
     let meta = match meta {
         Value::Object(mut meta) => {
             meta.insert("steering".into(), json!({"idleBehavior": "promptRequired"}));
@@ -21,39 +20,17 @@ pub(super) fn deliver(
         }
         _ => json!({"steering": {"idleBehavior": "promptRequired"}}),
     };
-    let response = server.request(
+    server.request(
         STEERING_METHOD,
         json!({
             "sessionId": session_id,
             "prompt": prompt,
             "_meta": meta
         }),
-    )?;
-    decode(&response)
+    )
 }
 
-pub(in crate::agent_runtime) fn decode(response: &Value) -> Result<SteeringResult, ErrorInput> {
-    match (response["outcome"].as_str(), response["reason"].as_str()) {
-        (Some("injected"), _) => response["boundaryId"]
-            .as_str()
-            .filter(|identity| !identity.is_empty())
-            .map(|identity| SteeringResult::Injected {
-                boundary_id: identity.to_owned(),
-            })
-            .ok_or_else(|| {
-                ErrorInput::message("Steering receipt is missing its native boundary identity")
-            }),
-        (Some("promptRequired"), Some("noRunningTurn")) => Ok(SteeringResult::NoRunningTurn),
-        (Some("promptRequired"), Some("unsupportedContent")) => {
-            Ok(SteeringResult::UnsupportedContent)
-        }
-        _ => Err(sdable_core::error::ErrorInput::message(format!(
-            "Steering result is unknown: {response}"
-        ))),
-    }
-}
-
-pub(super) fn release_boundary(
+pub(in crate::agent_runtime) fn release(
     server: &AcpServer,
     session_id: &str,
     boundary_id: &str,
@@ -67,6 +44,13 @@ pub(super) fn release_boundary(
             }),
         )
         .map(|_| ())
+}
+
+pub(in crate::agent_runtime) fn combine(primary: ErrorInput, handling: ErrorInput) -> ErrorInput {
+    let scope = ErrorScope::named("enqueue_session_message");
+    let mut primary = scope.capture(primary);
+    primary.handling_failed(scope.capture(handling));
+    primary.into()
 }
 
 impl AcpServer {
@@ -96,11 +80,9 @@ impl AcpServer {
                 .recv_timeout(Duration::from_secs(10))
                 .map_err(ErrorInput::source)?;
             if response.get(OUTPUT_BARRIER_KEY).and_then(Value::as_i64) != Some(id) {
-                return Err(
-                    super::super::acp_transport::readers::closed_error(&response)
-                        .map(ErrorInput::from)
-                        .unwrap_or_else(|| "Steering output route closed".into()),
-                );
+                return Err(super::readers::closed_error(&response)
+                    .map(ErrorInput::from)
+                    .unwrap_or_else(|| "Steering output route closed".into()));
             }
             Ok(())
         })();

@@ -63,10 +63,11 @@ use acp_contract::{
     ProviderModelSelection, SharedProviderExtensions, acp_boolean_value, acp_config_option,
     acp_config_request_params, acp_model_parameter_option, acp_speed_supported, acp_speed_value,
 };
+#[cfg(test)]
+use providers::{claude_acp_launch_config, codex_acp_launch_config};
 use providers::{
     AcpProviderId, ProviderObservationChange, provider_definition, session_title_meta,
 };
-use providers::{claude_acp_launch_config, codex_acp_launch_config};
 
 #[cfg(test)]
 #[path = "../../../../quality/cases/rust/desktop/agent_runtime/acp_content_live_tests.rs"]
@@ -192,57 +193,6 @@ impl From<AcpAuthMethod> for AgentAdvertisedAuthMethod {
 }
 
 impl SessionController {
-    pub(crate) fn discover_claude_models_with_budget(
-        &self,
-        node: &Path,
-        connector: &Path,
-        executable: &Path,
-        current_dir: &Path,
-        api_key: Option<&str>,
-        budget: agents::ModelDiscoveryBudget,
-    ) -> Result<Vec<agents::AgentModelOption>, ErrorInput> {
-        let mut config = claude_acp_launch_config(
-            node,
-            connector,
-            executable,
-            current_dir,
-            &current_dir.join("unused-sdable-mcp-host.mjs"),
-            api_key,
-        );
-        config.args = vec![connector.as_os_str().to_owned()];
-        self.discover_acp_models_with_budget(
-            &config,
-            current_dir,
-            agents::AgentPermissionMode::default(),
-            budget,
-        )
-    }
-
-    pub(crate) fn discover_custom_models_with_budget(
-        &self,
-        custom: &agents::CustomAgentDefinition,
-        executable: &Path,
-        node: Option<&Path>,
-        budget: agents::ModelDiscoveryBudget,
-    ) -> Result<Vec<agents::AgentModelOption>, ErrorInput> {
-        let current_dir = executable.parent().unwrap_or(Path::new("."));
-        let config = custom_acp_launch_config(
-            &custom.id,
-            &custom.name,
-            executable,
-            &custom.args,
-            &custom.env,
-            node,
-            &current_dir.join("unused-sdable-mcp-host.mjs"),
-        );
-        self.discover_acp_models_with_budget(
-            &config,
-            current_dir,
-            agents::AgentPermissionMode::RequestApproval,
-            budget,
-        )
-    }
-
     fn discover_acp_models_with_budget(
         &self,
         config: &AcpLaunchConfig,

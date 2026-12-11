@@ -2,6 +2,7 @@ use sdable_core::error::ErrorInput;
 mod claude;
 mod claude_native_observation;
 mod claude_residue;
+mod claude_steering;
 mod claude_tools;
 mod codex;
 mod codex_context_observation;
@@ -10,6 +11,7 @@ pub(super) mod codex_mcp;
 pub(super) mod codex_native_facts;
 mod codex_residue;
 mod codex_session_access;
+mod codex_steering;
 mod codex_user_history;
 mod context_compaction;
 mod cursor;
@@ -17,10 +19,11 @@ mod custom;
 mod instruction_hook;
 mod internal_retry;
 pub(super) mod model_discovery;
-pub(super) mod native_boundary;
 mod opencode;
 
+#[cfg(test)]
 pub(in crate::agent_runtime) use claude::claude_acp_launch_config;
+#[cfg(test)]
 pub(in crate::agent_runtime) use codex::codex_acp_launch_config;
 
 use super::acp_contract::{
@@ -258,30 +261,20 @@ pub(super) trait ProviderLocalHooks: Sync + model_discovery::ProviderModelDiscov
     fn marks_unverified_replayed_position(&self) -> bool {
         true
     }
+    fn verify_steering_declaration(
+        &self,
+        _result: &Value,
+    ) -> Result<(), super::steering::SteeringUnavailable> {
+        Err(super::steering::SteeringUnavailable::IntegrationUnverified)
+    }
     fn delivery_steering(
         &self,
-        _server: &super::acp_transport::AcpServer,
+        _server: &std::sync::Arc<super::acp_transport::AcpServer>,
         _session_id: &str,
         _prompt: Value,
         _meta: Value,
-    ) -> Result<super::steering::SteeringResult, ErrorInput> {
+    ) -> Result<super::steering::SteeringDelivery, ErrorInput> {
         Err("The Agent integration has no verified Steering delivery".into())
-    }
-    fn await_steering_output(
-        &self,
-        _server: &super::acp_transport::AcpServer,
-        _session_id: &str,
-    ) -> Result<(), ErrorInput> {
-        Err("The Agent integration has no verified Steering output barrier".into())
-    }
-    fn release_steering_boundary(
-        &self,
-        _server: &super::acp_transport::AcpServer,
-        _session_id: &str,
-        _boundary_id: &str,
-        _accepted: bool,
-    ) -> Result<(), ErrorInput> {
-        Err("The Agent integration has no verified Steering boundary release".into())
     }
     fn intercept_native_message(
         &self,

@@ -1,0 +1,3 @@
+schema: sdable-schema-v1
+created: 2026-12-11
+goal: 将 Provider 私有实现归还所属适配器
