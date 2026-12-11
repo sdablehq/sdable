@@ -12,6 +12,7 @@ pub(crate) enum PreparationIntent {
 #[derive(Clone)]
 pub(crate) struct PreparedAgentConnection {
     host: Weak<AcpHost>,
+    sdk: Option<Weak<super::sdk_contract::SdkContractHost>>,
     transport: Option<Weak<AcpServer>>,
     generation: u64,
 }
@@ -21,6 +22,19 @@ impl PreparedAgentConnection {
     pub(crate) fn test_placeholder(generation: u64) -> Self {
         Self {
             host: Weak::new(),
+            sdk: None,
+            transport: None,
+            generation,
+        }
+    }
+
+    pub(super) fn sdk(
+        host: Weak<super::sdk_contract::SdkContractHost>,
+        generation: u64,
+    ) -> Self {
+        Self {
+            host: Weak::new(),
+            sdk: Some(host),
             transport: None,
             generation,
         }
@@ -40,7 +54,7 @@ pub(crate) fn stale_preparation() -> ErrorInput {
     agents::tool_rejection("Agent preparation inputs or connection changed; retry explicitly")
 }
 
-fn require_generation(
+pub(super) fn require_generation(
     generations: &BTreeMap<String, u64>,
     adapter: &str,
     expected: u64,
@@ -98,6 +112,11 @@ impl AgentRuntimeSupervisor {
                 .map(|mut hosts| {
                     hosts.remove(adapter);
                 });
+            if let Ok(mut hosts) = self.sdk.lock()
+                && let Some(host) = hosts.remove(adapter)
+            {
+                host.release_all();
+            }
             retire_attempt();
             if let Err(handling) = retired {
                 return Err(match result {
@@ -120,6 +139,11 @@ impl AgentRuntimeSupervisor {
             *generations.entry(adapter.into()).or_default() += 1;
             if let Ok(mut hosts) = self.acp.lock() {
                 hosts.remove(adapter);
+            }
+            if let Ok(mut hosts) = self.sdk.lock()
+                && let Some(host) = hosts.remove(adapter)
+            {
+                host.release_all();
             }
             retire_attempt();
         }
@@ -145,6 +169,14 @@ impl AgentRuntimeSupervisor {
             .lock()
             .map_err(|_| "Agent host lock poisoned")?
             .remove(adapter);
+        if let Some(host) = self
+            .sdk
+            .lock()
+            .map_err(|_| "SDK contract Host map lock poisoned")?
+            .remove(adapter)
+        {
+            host.release_all();
+        }
         retire_attempt();
         invalidate_catalog()?;
         Ok(true)
@@ -190,6 +222,15 @@ impl AgentRuntimeSupervisor {
             return Err(sdable_core::error::ErrorInput::message(format!(
                 "{adapter} does not provide an ACP runtime profile"
             )));
+        }
+        if super::execution_binding::execution_path(adapter)
+            == super::execution_binding::ExecutionPath::OfficialSdk
+        {
+            return self.prepare_sdk_contract_at_generation(
+                adapter,
+                generation,
+                super::sdk_contract::SdkContractConfig::complete(adapter),
+            );
         }
         let mcp_host_script =
             mcp_host_script.ok_or_else(|| "Sdable MCP Host resource is unavailable")?;
@@ -292,6 +333,7 @@ impl AgentRuntimeSupervisor {
             }
             Ok(PreparedAgentConnection {
                 host: Arc::downgrade(&host),
+                sdk: None,
                 transport: (intent == PreparationIntent::Probe && created)
                     .then(|| Arc::downgrade(&server)),
                 generation,
@@ -360,6 +402,16 @@ impl SessionController {
         adapter: &str,
         prepared: &PreparedAgentConnection,
     ) -> bool {
+        if let Some(bound) = prepared.sdk.as_ref() {
+            let Some(host) = bound.upgrade() else {
+                return false;
+            };
+            return self.runtime.sdk.lock().ok().is_some_and(|hosts| {
+                hosts
+                    .get(adapter)
+                    .is_some_and(|value| Arc::ptr_eq(value, &host))
+            });
+        }
         let Some(host) = prepared.host.upgrade() else {
             return false;
         };
@@ -375,6 +427,14 @@ impl SessionController {
         adapter: &str,
         prepared: &PreparedAgentConnection,
     ) -> bool {
+        if prepared.sdk.is_some() {
+            return self.prepared_host_is_current(adapter, prepared)
+                && prepared
+                    .sdk
+                    .as_ref()
+                    .and_then(|weak| weak.upgrade())
+                    .is_some_and(|host| host.is_initialized());
+        }
         self.prepared_host_is_current(adapter, prepared)
             && prepared.host.upgrade().is_some_and(|host| {
                 host.servers.lock().is_ok_and(|servers| {
@@ -497,6 +557,7 @@ impl SessionController {
         drop(probe_owner);
         Ok(PreparedAgentConnection {
             host: prepared.host.clone(),
+            sdk: prepared.sdk.clone(),
             transport: None,
             generation: prepared.generation,
         })

@@ -7,7 +7,6 @@ use sdable_core::{
 pub(crate) const STEERING_TURN_ENDED_DIAGNOSTIC: &str =
     "The original Turn ended before this input could be confirmed as consumed.";
 mod negotiation;
-use super::connection_capabilities::ConnectionCapability;
 pub(super) use negotiation::{negotiated_steering, validate_steering_transport};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -362,11 +361,7 @@ impl SessionController {
     }
 
     fn supports_steering(&self, adapter: &str) -> Result<bool, ErrorInput> {
-        Ok(self
-            .runtime
-            .owners
-            .initialized_agent_capabilities(adapter)?
-            .is_some_and(|profile| profile.support.supports(ConnectionCapability::Steering)))
+        self.runtime.steering_supported(adapter)
     }
 
     pub(crate) fn steering_turn_active(

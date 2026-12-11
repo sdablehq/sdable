@@ -7,6 +7,7 @@ fn built_in_steering_integration_is_explicit() {
     let conversational = definitions
         .iter()
         .filter(|item| item.mode == AgentIntegrationMode::Conversational)
+        .filter(|item| item.adapter != "sdk-contract")
         .map(|item| (item.adapter.as_str(), item.steering))
         .collect::<Vec<_>>();
     assert_eq!(

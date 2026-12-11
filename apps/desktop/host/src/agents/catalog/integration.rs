@@ -47,6 +47,7 @@ pub enum AgentAuthenticationInteraction {
 #[serde(rename_all = "camelCase")]
 pub enum AgentConnectionProtocolKind {
     Acp,
+    OfficialSdk,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -142,8 +143,26 @@ fn acp(delivery: AgentConnectionProtocolDelivery) -> Option<AgentConnectionProto
     })
 }
 
+#[cfg(any(test, feature = "definition-command-test-support"))]
+fn sdk_contract_definition() -> AgentIntegrationDefinition {
+    AgentIntegrationDefinition {
+        adapter: "sdk-contract".into(),
+        name: "SDK contract".into(),
+        mode: AgentIntegrationMode::Conversational,
+        runtime_options: Vec::new(),
+        authentication_options: Vec::new(),
+        connection_protocol: Some(AgentConnectionProtocolDefinition {
+            kind: AgentConnectionProtocolKind::OfficialSdk,
+            delivery: AgentConnectionProtocolDelivery::Native,
+        }),
+        model_discovery: AgentModelDiscoveryMode::Startup,
+        refresh_after_login_failure: false,
+        steering: AgentSteeringIntegration::Unverified,
+    }
+}
+
 pub fn integration_definitions() -> Vec<AgentIntegrationDefinition> {
-    vec![
+    let mut definitions = vec![
         AgentIntegrationDefinition {
             adapter: "claude".into(),
             name: "Claude Code".into(),
@@ -259,7 +278,10 @@ pub fn integration_definitions() -> Vec<AgentIntegrationDefinition> {
             refresh_after_login_failure: true,
             steering: AgentSteeringIntegration::Unverified,
         },
-    ]
+    ];
+    #[cfg(any(test, feature = "definition-command-test-support"))]
+    definitions.push(sdk_contract_definition());
+    definitions
 }
 
 pub fn definition(adapter: &str) -> Option<AgentIntegrationDefinition> {

@@ -1,3 +1,4 @@
+use super::preparation::require_generation;
 use super::*;
 use sdable_core::error::ErrorInput;
 
@@ -10,6 +11,7 @@ pub(super) use recent_sessions::RecentSessionWindow;
 
 pub(super) struct AgentRuntimeSupervisor {
     pub(super) acp: Mutex<BTreeMap<String, Arc<AcpHost>>>,
+    pub(super) sdk: Mutex<BTreeMap<String, Arc<super::sdk_contract::SdkContractHost>>>,
     pub(super) preparation_generations: Mutex<BTreeMap<String, u64>>,
     pub(super) connector_maintenance: Mutex<std::collections::BTreeSet<String>>,
     target_logins: Mutex<BTreeMap<String, usize>>,
@@ -25,6 +27,7 @@ impl Default for AgentRuntimeSupervisor {
             owners: Arc::new(AcpProcessOwners::default()),
             warmup: super::warmup::WarmupOwner::default(),
             acp: Mutex::new(BTreeMap::new()),
+            sdk: Mutex::new(BTreeMap::new()),
             preparation_generations: Mutex::new(BTreeMap::new()),
             connector_maintenance: Mutex::new(std::collections::BTreeSet::new()),
             target_logins: Mutex::new(BTreeMap::new()),
@@ -57,6 +60,9 @@ impl AgentRuntimeSupervisor {
         for host in self.runtime_hosts()? {
             ids.extend(host.owned_session_ids()?);
         }
+        for host in self.sdk_hosts()? {
+            ids.extend(host.owned_session_ids()?);
+        }
         ids.extend(self.idle_closes()?.into_iter().map(|close| close.session));
         Ok(ids.into_iter().collect())
     }
@@ -69,6 +75,9 @@ impl AgentRuntimeSupervisor {
         permission_mode: agents::AgentPermissionMode,
         request: AgentNativeHistoryRequest,
     ) -> Result<AgentHistoryReadResult, ErrorInput> {
+        if let Some(host) = self.sdk_host(adapter)? {
+            return host.read_history();
+        }
         let host = self
             .acp
             .lock()
@@ -85,6 +94,9 @@ impl AgentRuntimeSupervisor {
         model: &str,
         permission_mode: agents::AgentPermissionMode,
     ) -> Result<AgentHistoryReadMode, ErrorInput> {
+        if let Some(host) = self.sdk_host(adapter)? {
+            return Ok(host.history_read_mode());
+        }
         let host = self
             .acp
             .lock()
@@ -103,6 +115,9 @@ impl AgentRuntimeSupervisor {
         model: &str,
         permission_mode: agents::AgentPermissionMode,
     ) -> Result<AgentHistoryReadResult, ErrorInput> {
+        if let Some(host) = self.sdk_host(adapter)? {
+            return host.read_history();
+        }
         let host = self
             .acp
             .lock()
@@ -125,6 +140,18 @@ impl AgentRuntimeSupervisor {
         F: FnMut(&AgentTurnSnapshot),
         G: FnMut() -> Result<(), ErrorInput>,
     {
+        if let Some(host) = self.sdk_host(adapter)? {
+            return host.run_turn_bound(
+                session_id,
+                request,
+                &mut |_, _| Ok(()),
+                &mut on_dispatched,
+                &mut |snapshot, effect| {
+                    let _ = effect;
+                    on_delta(snapshot);
+                },
+            );
+        }
         let host = self
             .acp
             .lock()
@@ -160,6 +187,21 @@ impl AgentRuntimeSupervisor {
         H: FnMut(&str, &Path) -> Result<(), ErrorInput>,
     {
         self.warmup.cancel(adapter);
+        if let Some(host) = self.sdk_host(adapter)? {
+            if rework.is_some() {
+                return Err(ErrorInput::message(format!(
+                    "{adapter} execution binding has no Rework handoff contract"
+                ))
+                .into());
+            }
+            return host.run_turn_bound(
+                session_id,
+                request,
+                &mut on_opened,
+                &mut on_dispatched,
+                &mut on_delta,
+            );
+        }
         let host = self
             .acp
             .lock()
@@ -338,6 +380,15 @@ impl AgentRuntimeSupervisor {
     }
 
     pub(super) fn is_connected(&self, adapter: &str) -> bool {
+        if self
+            .sdk
+            .lock()
+            .ok()
+            .and_then(|hosts| hosts.get(adapter).cloned())
+            .is_some_and(|host| host.is_initialized())
+        {
+            return true;
+        }
         self.acp
             .lock()
             .ok()
@@ -405,6 +456,9 @@ impl AgentRuntimeSupervisor {
     }
 
     pub(super) fn drop_session(&self, session_id: &str) -> bool {
+        for host in self.sdk_hosts().unwrap_or_default() {
+            let _ = host.release_session(session_id);
+        }
         let acp_hosts = self
             .acp
             .lock()
@@ -428,6 +482,13 @@ impl AgentRuntimeSupervisor {
             .cloned()
             .collect::<Vec<_>>();
         let mut failures = Vec::new();
+        for host in self.sdk_hosts()? {
+            for session in session_ids {
+                if let Err(error) = host.release_session(session) {
+                    failures.push(error);
+                }
+            }
+        }
         for host in hosts {
             if let Err(error) = host.release_closed_sessions(session_ids) {
                 failures.push(error);
@@ -456,6 +517,96 @@ impl AgentRuntimeSupervisor {
             .values()
             .cloned()
             .collect())
+    }
+
+    pub(super) fn sdk_host(
+        &self,
+        adapter: &str,
+    ) -> Result<Option<Arc<super::sdk_contract::SdkContractHost>>, ErrorInput> {
+        Ok(self
+            .sdk
+            .lock()
+            .map_err(|_| "SDK contract Host map lock poisoned")?
+            .get(adapter)
+            .cloned())
+    }
+
+    pub(super) fn sdk_hosts(
+        &self,
+    ) -> Result<Vec<Arc<super::sdk_contract::SdkContractHost>>, ErrorInput> {
+        Ok(self
+            .sdk
+            .lock()
+            .map_err(|_| "SDK contract Host map lock poisoned")?
+            .values()
+            .cloned()
+            .collect())
+    }
+
+    #[cfg(test)]
+    pub(super) fn prepare_sdk_contract(
+        &self,
+        adapter: &str,
+        config: super::sdk_contract::SdkContractConfig,
+    ) -> Result<(), ErrorInput> {
+        let generations = self
+            .preparation_generations
+            .lock()
+            .map_err(|_| "Agent preparation generation lock poisoned")?;
+        let generation = generations.get(adapter).copied().unwrap_or_default();
+        drop(generations);
+        self.prepare_sdk_contract_at_generation(adapter, generation, config)
+            .map(|_| ())
+    }
+
+    pub(super) fn prepare_sdk_contract_at_generation(
+        &self,
+        adapter: &str,
+        generation: u64,
+        config: super::sdk_contract::SdkContractConfig,
+    ) -> Result<super::preparation::PreparedAgentConnection, ErrorInput> {
+        let generations = self
+            .preparation_generations
+            .lock()
+            .map_err(|_| "Agent preparation generation lock poisoned")?;
+        require_generation(&generations, adapter, generation)?;
+        let mut hosts = self
+            .sdk
+            .lock()
+            .map_err(|_| "SDK contract Host map lock poisoned")?;
+        if let Some(existing) = hosts.get(adapter) {
+            if existing.capabilities() == &config.capabilities
+                && existing.adapter_id() == config.adapter_id
+            {
+                return Ok(super::preparation::PreparedAgentConnection::sdk(
+                    std::sync::Arc::downgrade(existing),
+                    generation,
+                ));
+            }
+            existing.release_all();
+        }
+        let host = Arc::new(super::sdk_contract::SdkContractHost::start(config));
+        hosts.insert(adapter.to_owned(), Arc::clone(&host));
+        drop(hosts);
+        drop(generations);
+        Ok(super::preparation::PreparedAgentConnection::sdk(
+            Arc::downgrade(&host),
+            generation,
+        ))
+    }
+
+    pub(super) fn steering_supported(&self, adapter: &str) -> Result<bool, ErrorInput> {
+        if let Some(host) = self.sdk_host(adapter)? {
+            return Ok(host.supports_steering());
+        }
+        Ok(self
+            .owners
+            .initialized_agent_capabilities(adapter)?
+            .is_some_and(|profile| {
+                profile
+                    .support
+                    .supports(super::connection_capabilities::ConnectionCapability::Steering)
+            }))
     }
 
     pub(super) fn idle_session_ids(&self) -> Result<Vec<String>, ErrorInput> {

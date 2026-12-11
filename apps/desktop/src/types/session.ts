@@ -617,7 +617,7 @@ export interface AgentIntegrationDefinition {
     credentialKind: "account" | "apiKey" | "providerCredentials";
     interaction: "login" | "secretEditor" | "providerConfiguration";
   }>;
-  connectionProtocol: null | { kind: "acp"; delivery: "managed" | "native" };
+  connectionProtocol: null | { kind: "acp" | "officialSdk"; delivery: "managed" | "native" };
   steering: "nativeBoundary" | "unverified";
   modelDiscovery?: "startup" | "onDemand";
   refreshAfterLoginFailure?: boolean;

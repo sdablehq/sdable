@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef } from "react";
 import { ensureAgentModels, isDesktopShellAvailable, loadAgentDraftModelParameters, loadAgentIntentModelParameters, releaseAgentDraftScope, type AgentModelParameters } from "../../lib/desktop";
 import type { AgentPermissionMode } from "../../types/session";
 import { useWorkspaceOwner } from "../../state/workspace/useWorkspaceStore";
+import { requestedSelectionUpdate } from "./composerSelection";
 import { isHandoverDraft } from "./draftHandover";
 import type { ChatDraft } from "./useAgentSessionRuntime";
 
@@ -35,17 +36,8 @@ export function useComposer({ projectId, composerIdentity, draft, adapter, permi
   const applyParameters = useCallback((requested: string, parameters: AgentModelParameters) => {
     if (!projectId) return;
     const current = workspace.read(projectId).composerSelections[composerIdentity];
-    if (current?.model !== requested) return;
-    if (parameters.readOnly) {
-      workspace.editComposerSelection(projectId, composerIdentity, {
-        model: parameters.model,
-        reasoningEffort: null,
-        serviceTier: null,
-        readOnly: true,
-      });
-    } else if (current.readOnly) {
-      workspace.editComposerSelection(projectId, composerIdentity, { ...current, readOnly: false });
-    }
+    const update = requestedSelectionUpdate(current, requested, parameters);
+    if (update) workspace.editComposerSelection(projectId, composerIdentity, update);
   }, [composerIdentity, projectId, workspace]);
 
   const selectModel = useCallback((model: string) => {

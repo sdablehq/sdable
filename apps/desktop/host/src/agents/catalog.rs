@@ -25,8 +25,8 @@ pub use tool_effects::ToolEffects;
 mod availability;
 pub use availability::*;
 pub use integration::{
-    AgentCredentialKind, AgentIntegrationDefinition, AgentIntegrationMode,
-    AgentRuntimeOptionDefinition, definition as integration_definition,
+    AgentConnectionProtocolKind, AgentCredentialKind, AgentIntegrationDefinition,
+    AgentIntegrationMode, AgentRuntimeOptionDefinition, definition as integration_definition,
     integration_definitions, integration_definitions_for, set_authentication_selection,
     set_runtime_selection, uses_on_demand_model_discovery,
 };

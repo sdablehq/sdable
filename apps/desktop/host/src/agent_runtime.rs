@@ -32,6 +32,8 @@ pub(crate) use permission::{
 };
 pub mod connection_capabilities;
 mod delegation;
+mod execution_binding;
+mod sdk_contract;
 #[cfg(test)]
 #[path = "../../../../quality/cases/rust/desktop/agent_runtime/delegation_live_tests.rs"]
 mod delegation_live_tests;
