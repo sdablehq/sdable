@@ -15,7 +15,7 @@ fn built_in_steering_integration_is_explicit() {
         vec![
             ("claude", AgentSteeringIntegration::NativeBoundary),
             ("codex", AgentSteeringIntegration::NativeBoundary),
-            ("opencode", AgentSteeringIntegration::Unverified),
+            ("opencode", AgentSteeringIntegration::NativeBoundary),
             ("cursor", AgentSteeringIntegration::Unverified),
         ]
     );

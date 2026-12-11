@@ -1,11 +1,175 @@
 use super::AcpServer;
 use sdable_core::error::{ErrorInput, ErrorScope};
 use serde_json::{Value, json};
+use std::sync::{Arc, Condvar, Mutex, mpsc};
 use std::time::Duration;
 
 pub(in crate::agent_runtime) const OUTPUT_BARRIER_KEY: &str = "$sdableOutputBarrier";
 pub(in crate::agent_runtime) const STEERING_METHOD: &str = "_session/steering";
 pub(in crate::agent_runtime) const COMMIT_METHOD: &str = "_session/steering/commit";
+
+/// The adapter's ordered observation of one Provider Session's assistant output.
+/// It records the latest assistant message identity and holds the first message
+/// that differs from the accepted reference until the Host has recorded where
+/// that cut belongs.
+#[derive(Default)]
+pub(in crate::agent_runtime) struct SteeringOutputState {
+    generation: u64,
+    last_assistant_message: Option<String>,
+    pending: Option<PendingSteeringOutput>,
+}
+
+struct PendingSteeringOutput {
+    generation: u64,
+    reference: Option<String>,
+    switched: Option<String>,
+    outcome: mpsc::Sender<Result<String, String>>,
+    release: Arc<(Mutex<bool>, Condvar)>,
+}
+
+pub(in crate::agent_runtime) struct SteeringConsumptionWatch {
+    pub(in crate::agent_runtime) generation: u64,
+    pub(in crate::agent_runtime) receiver: mpsc::Receiver<Result<String, String>>,
+}
+
+fn unlock<T>(value: std::sync::LockResult<T>) -> T {
+    value.unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+fn release_output(release: &Arc<(Mutex<bool>, Condvar)>) {
+    let (lock, ready) = &**release;
+    *unlock(lock.lock()) = true;
+    ready.notify_all();
+}
+
+impl AcpServer {
+    /// Marks the start of a new native output route for this Provider Session.
+    /// Watches registered for an earlier route can no longer be confirmed by it.
+    pub(in crate::agent_runtime) fn begin_steering_output_route(
+        &self,
+        session: &str,
+    ) -> Result<(), ErrorInput> {
+        let mut states = self
+            .steering_output
+            .lock()
+            .map_err(|_| "ACP steering output lock poisoned")?;
+        let state = states.entry(session.to_owned()).or_default();
+        state.generation += 1;
+        state.last_assistant_message = None;
+        if let Some(pending) = state.pending.take() {
+            if pending.switched.is_none() {
+                let _ = pending.outcome.send(Err(
+                    "The original Turn ended before its output switched assistant messages.".into(),
+                ));
+            }
+            release_output(&pending.release);
+        }
+        Ok(())
+    }
+
+    /// Ends the current native output route. A watch that has not observed a
+    /// message switch keeps its unknown outcome; any held message is released.
+    pub(in crate::agent_runtime) fn end_steering_output_route(&self, session: &str) {
+        let Ok(mut states) = self.steering_output.lock() else {
+            return;
+        };
+        let Some(pending) = states
+            .get_mut(session)
+            .and_then(|state| state.pending.take())
+        else {
+            return;
+        };
+        if pending.switched.is_none() {
+            let _ = pending.outcome.send(Err(
+                "The original Turn ended before its output switched assistant messages.".into(),
+            ));
+        }
+        release_output(&pending.release);
+    }
+
+    /// Observes one assistant output identity on the current route. Returns the
+    /// release signal when this identity is the first switch after acceptance.
+    pub(in crate::agent_runtime) fn observe_steering_output_message(
+        &self,
+        session: &str,
+        message_id: &str,
+    ) -> Option<Arc<(Mutex<bool>, Condvar)>> {
+        let mut states = self.steering_output.lock().ok()?;
+        let state = states.entry(session.to_owned()).or_default();
+        state.last_assistant_message = Some(message_id.to_owned());
+        let pending = state.pending.as_mut()?;
+        if pending.generation != state.generation || pending.switched.is_some() {
+            return None;
+        }
+        let reference = pending.reference.as_deref()?;
+        if reference == message_id {
+            return None;
+        }
+        pending.switched = Some(message_id.to_owned());
+        let _ = pending.outcome.send(Ok(message_id.to_owned()));
+        Some(Arc::clone(&pending.release))
+    }
+
+    /// Starts watching this Provider Session for the first assistant message
+    /// that differs from the output observed so far.
+    pub(in crate::agent_runtime) fn begin_steering_consumption_watch(
+        &self,
+        session: &str,
+    ) -> Result<SteeringConsumptionWatch, ErrorInput> {
+        let mut states = self
+            .steering_output
+            .lock()
+            .map_err(|_| "ACP steering output lock poisoned")?;
+        let state = states.entry(session.to_owned()).or_default();
+        if state.pending.is_some() {
+            return Err("A Steering consumption observation is already pending".into());
+        }
+        let (sender, receiver) = mpsc::channel();
+        state.pending = Some(PendingSteeringOutput {
+            generation: state.generation,
+            reference: state.last_assistant_message.clone(),
+            switched: None,
+            outcome: sender,
+            release: Arc::new((Mutex::new(false), Condvar::new())),
+        });
+        Ok(SteeringConsumptionWatch {
+            generation: state.generation,
+            receiver,
+        })
+    }
+
+    /// Releases any message the adapter is holding for this Provider Session.
+    pub(in crate::agent_runtime) fn release_steering_consumption_watch(&self, session: &str) {
+        let Ok(mut states) = self.steering_output.lock() else {
+            return;
+        };
+        if let Some(pending) = states
+            .get_mut(session)
+            .and_then(|state| state.pending.take())
+        {
+            release_output(&pending.release);
+        }
+    }
+
+    /// Reports whether the watched route is still the current one for this
+    /// Provider Session. Output from another Turn cannot confirm the watch.
+    pub(in crate::agent_runtime) fn steering_consumption_turn_current(
+        &self,
+        session: &str,
+        generation: u64,
+    ) -> bool {
+        let current = self.steering_output.lock().is_ok_and(|states| {
+            states
+                .get(session)
+                .is_some_and(|state| state.generation == generation)
+        });
+        current
+            && self
+                .by_session
+                .lock()
+                .is_ok_and(|routes| routes.contains_key(session))
+    }
+}
 
 pub(in crate::agent_runtime) fn deliver(
     server: &AcpServer,

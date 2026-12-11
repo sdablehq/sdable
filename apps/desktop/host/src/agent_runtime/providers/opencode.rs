@@ -47,6 +47,31 @@ impl ProviderLocalHooks for OpenCodeProvider {
         true
     }
 
+    fn verify_steering_declaration(
+        &self,
+        result: &Value,
+    ) -> Result<(), super::super::steering::SteeringUnavailable> {
+        super::opencode_steering::verify(result)
+    }
+
+    fn delivery_steering(
+        &self,
+        server: &std::sync::Arc<super::super::acp_transport::AcpServer>,
+        session_id: &str,
+        prompt: Value,
+        meta: Value,
+    ) -> Result<super::super::steering::SteeringDelivery, ErrorInput> {
+        super::opencode_steering::deliver(server, session_id, prompt, meta)
+    }
+
+    fn intercept_native_message(
+        &self,
+        server: &super::super::acp_transport::AcpServer,
+        value: &Value,
+    ) -> Result<bool, ErrorInput> {
+        super::opencode_steering::intercept(server, value)
+    }
+
     fn default_reasoning_effort(
         &self,
         option: &Value,

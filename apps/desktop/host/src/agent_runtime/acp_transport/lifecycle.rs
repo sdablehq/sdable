@@ -190,6 +190,10 @@ impl AcpServer {
         let stdin = Arc::clone(&process.stdin);
         let pending = Arc::new(Mutex::new(BTreeMap::<i64, mpsc::Sender<Value>>::new()));
         let by_session = Arc::new(Mutex::new(BTreeMap::<String, mpsc::Sender<Value>>::new()));
+        let steering_output = Arc::new(Mutex::new(BTreeMap::<
+            String,
+            super::native_steering::SteeringOutputState,
+        >::new()));
         let replaying = Arc::new(Mutex::new(BTreeSet::<String>::new()));
         let configurations = Arc::new(Mutex::new(
             super::super::acp_session_config::AcpSessionConfigurations::default(),
@@ -249,6 +253,7 @@ impl AcpServer {
             stdin,
             pending,
             by_session,
+            steering_output,
             replaying,
             history_requests,
             configurations,

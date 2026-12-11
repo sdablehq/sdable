@@ -244,7 +244,7 @@ pub fn integration_definitions() -> Vec<AgentIntegrationDefinition> {
             connection_protocol: acp(AgentConnectionProtocolDelivery::Native),
             model_discovery: AgentModelDiscoveryMode::Startup,
             refresh_after_login_failure: false,
-            steering: AgentSteeringIntegration::Unverified,
+            steering: AgentSteeringIntegration::NativeBoundary,
         },
         AgentIntegrationDefinition {
             adapter: "pi".into(),

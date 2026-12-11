@@ -115,6 +115,28 @@ fn steering_matrix_reads_supported_unknown_identity_and_undeclared_separately() 
 }
 
 #[test]
+fn opencode_steering_is_supported_by_its_own_declaration() {
+    let declared = json!({
+        "agentInfo": {"name": "OpenCode", "version": "2.5.1"},
+        "_meta": {"steering": {"supported": true}}
+    });
+    let fact = steering_fact(AcpProviderId::OpenCode, "opencode", &declared, None);
+    assert_eq!(fact.status, CapabilityStatus::Supported);
+
+    let undeclared = steering_fact(
+        AcpProviderId::OpenCode,
+        "opencode",
+        &json!({"agentInfo": {"name": "OpenCode", "version": "2.5.1"}}),
+        None,
+    );
+    assert_eq!(undeclared.status, CapabilityStatus::Unsupported);
+    assert!(undeclared.reason.unwrap().contains("did not declare"));
+
+    let unverified = steering_fact(AcpProviderId::Cursor, "cursor", &declared, None);
+    assert_eq!(unverified.status, CapabilityStatus::Unsupported);
+}
+
+#[test]
 fn upstream_codex_target_keeps_private_facts_unavailable() {
     let declared = json!({"agentInfo":{"version":"2.6.0"},"agentCapabilities":{
         "loadSession":true,"sessionCapabilities":{"resume":{}}}});

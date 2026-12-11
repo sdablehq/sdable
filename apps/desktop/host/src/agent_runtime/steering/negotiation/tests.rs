@@ -150,7 +150,23 @@ fn current_package_identity_is_required_even_when_the_peer_declares_the_contract
             Err(SteeringUnavailable::IdentityMismatch)
         );
     }
-    for adapter in ["opencode", "cursor"] {
-        assert!(negotiate(adapter, &response, Some(&installed)).is_err());
-    }
+    assert!(negotiate("cursor", &response, Some(&installed)).is_err());
+}
+
+#[test]
+fn opencode_steering_reads_its_own_native_declaration_without_a_managed_connector() {
+    let declared = json!({
+        "agentInfo": {"name": "OpenCode", "version": "2.5.1"},
+        "_meta": {"steering": {"supported": true}}
+    });
+    assert!(negotiate("opencode", &declared, None).is_ok());
+    assert_eq!(
+        negotiate(
+            "opencode",
+            &json!({"agentInfo": {"name": "OpenCode", "version": "2.5.1"}}),
+            None
+        ),
+        Err(SteeringUnavailable::NotDeclared)
+    );
+    assert!(negotiate("cursor", &declared, None).is_err());
 }

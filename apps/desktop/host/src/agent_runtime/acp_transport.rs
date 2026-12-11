@@ -61,6 +61,7 @@ pub(super) struct AcpServer {
     pub(super) stdin: Arc<Mutex<Option<ChildStdin>>>,
     pub(super) pending: Arc<Mutex<BTreeMap<i64, mpsc::Sender<Value>>>>,
     pub(super) by_session: Arc<Mutex<BTreeMap<String, mpsc::Sender<Value>>>>,
+    pub(super) steering_output: Arc<Mutex<BTreeMap<String, native_steering::SteeringOutputState>>>,
     pub(super) replaying: Arc<Mutex<BTreeSet<String>>>,
     pub(super) history_requests: Arc<super::acp_history::HistoryRequests>,
     pub(super) configurations: Arc<Mutex<super::acp_session_config::AcpSessionConfigurations>>,

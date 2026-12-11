@@ -432,6 +432,7 @@ impl AcpHost {
             })
             .map_err(ErrorInput::message)?
             .insert(record.provider_session_id.clone(), sender.clone());
+        server.begin_steering_output_route(&record.provider_session_id)?;
         let (permission_failure_sender, permission_failure_receiver) =
             mpsc::channel::<ErrorInput>();
         if let Some(handler) = request.permission_handler.as_ref() {
@@ -532,6 +533,7 @@ impl AcpHost {
             if let Ok(mut active) = server.by_session.lock() {
                 active.remove(&record.provider_session_id);
             }
+            server.end_steering_output_route(&record.provider_session_id);
             if let Ok(mut handlers) = server.permission_handlers.lock() {
                 handlers.remove(&record.provider_session_id);
             }
@@ -583,6 +585,7 @@ impl AcpHost {
             if let Ok(mut active) = server.by_session.lock() {
                 active.remove(&record.provider_session_id);
             }
+            server.end_steering_output_route(&record.provider_session_id);
             if let Ok(mut handlers) = server.permission_handlers.lock() {
                 handlers.remove(&record.provider_session_id);
             }
@@ -856,6 +859,7 @@ impl AcpHost {
         if let Ok(mut active) = server.by_session.lock() {
             active.remove(&record.provider_session_id);
         }
+        server.end_steering_output_route(&record.provider_session_id);
         if let Ok(mut handlers) = server.permission_handlers.lock() {
             handlers.remove(&record.provider_session_id);
         }
