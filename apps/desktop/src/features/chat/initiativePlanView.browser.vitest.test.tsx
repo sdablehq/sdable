@@ -323,11 +323,37 @@ test("创建专项立即显示组进度，关闭后从原入口重开同一次�
   expect(confirm).toHaveBeenCalledTimes(1);
 });
 
+test("等待首份进度时显示请求状态，仅含已有 Change 时跳过成员创建", async () => {
+  const reading = Promise.withResolvers<InitiativeConfirmationProgress>();
+  const readProgress = vi.fn<InitiativeProgressRead>(() => reading.promise);
+  await render(<Harness confirm={async () => ({})} readProgress={readProgress} />);
+  await entry().click();
+  await dialog().getByRole("button", { name: "创建专项", exact: true }).click();
+  await expect.element(creation().getByText("已发出创建请求，正在读取进度…", { exact: true })).toBeVisible();
+  reading.resolve(progressFixture({ stage: "associate", completedNewPlans: 0, totalNewPlans: 0,
+    members: [progressMember({ memberKey: "c", kind: "change", title: "已有成员", status: "existing" })] }));
+  await expect.element(creation().getByText("建立关联", { exact: true })).toBeVisible();
+  await creation().getByRole("button", { name: "进度详情" }).click();
+  await creation().getByRole("button", { name: /创建成员/ }).click();
+  await expect.element(creation().getByText("已完成新 Plan 0 / 0", { exact: true })).toBeVisible();
+  expect(creationElement()?.textContent).toContain("已跳过");
+  expect(creationElement()?.textContent).toContain("待关联");
+});
+
 test("专项进度按成员展示步骤、诊断与完成入口", async () => {
   let current = progressFixture({
+    failed: true, totalNewPlans: 3,
     members: [
       progressMember({ memberKey: "a", title: "方案甲标题", status: "running",
         action: actionExecutionFixture({ id: "action:a", projectId: "p", kind: "defineChange", status: "active", steps: [
+          { key: "createDraft", status: "completed" },
+          { key: "prepareWorkspace", status: "active" },
+          { key: "writeDocuments", status: "pending" },
+          { key: "writeSpecs", parentKey: "writeDocuments", status: "pending" },
+          { key: "writeFile:0", parentKey: "writeSpecs", status: "pending" },
+        ] }) }),
+      progressMember({ memberKey: "d", title: "方案丁标题", status: "running",
+        action: actionExecutionFixture({ id: "action:d", projectId: "p", kind: "defineChange", status: "active", steps: [
           { key: "createDraft", status: "completed" },
           { key: "prepareWorkspace", status: "active" },
         ] }) }),
@@ -339,12 +365,18 @@ test("专项进度按成员展示步骤、诊断与完成入口", async () => {
   await render(<Harness confirm={async () => ({})} readProgress={readProgress} />);
   await entry().click();
   await dialog().getByRole("button", { name: "创建专项", exact: true }).click();
-  await expect.element(creation().getByText("已完成新 Plan 0 / 2", { exact: true })).toBeVisible();
-  await expect.element(creation().getByText("待关联", { exact: true })).toBeVisible();
+  await expect.element(creation().getByText("创建成员", { exact: true })).toBeVisible();
+  expect(creationElement()?.querySelector('.progress-steps > .status-list-layout > .status-list > .status-list__item[data-status="failed"]')).not.toBeNull();
+  await creation().getByRole("button", { name: "进度详情" }).click();
+  await expect.element(creation().getByText("已完成新 Plan 0 / 3", { exact: true })).toBeVisible();
+  expect(creationElement()?.textContent).toContain("待关联");
+  expect(creationElement()?.textContent).not.toContain("步骤关系异常");
+  await vi.waitFor(() => expect(creationElement()?.textContent).toContain("创建 Draft"));
+  await vi.waitFor(() => expect(creationElement()?.textContent).toContain("准备方案工作区"));
+  await vi.waitFor(() => expect(creationElement()?.textContent).toContain("写入方案"));
+  await vi.waitFor(() => expect(creationElement()?.textContent).toContain("写入 delta specs"));
+  await creation().getByRole("button", { name: /方案乙标题/ }).click();
   await vi.waitFor(() => expect(creationElement()?.textContent).toContain("成员保存失败"));
-  await creation().getByRole("button", { name: "详情" }).click();
-  await vi.waitFor(() => expect(creationElement()?.querySelector(".execution-content")?.textContent).toContain("创建 Draft"));
-  await vi.waitFor(() => expect(creationElement()?.querySelector(".execution-content")?.textContent).toContain("准备方案工作区"));
   current = progressFixture({ stage: "completed", completed: true, completedNewPlans: 2,
     initiative: formed, members: [
       progressMember({ memberKey: "a", title: "方案甲标题", status: "completed" }),

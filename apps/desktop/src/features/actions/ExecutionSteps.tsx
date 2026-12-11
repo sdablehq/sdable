@@ -15,20 +15,19 @@ const copy = {
   "en-US": { waiting: "Awaiting action", stage: "Execution stage" },
 } as const;
 
-export function ExecutionSteps({ executionId, steps, locale, label, orientation = "vertical", needsInput = false, historicalObservation = false, observedAtMs, summarizedDiagnostic, renderOutput, output, titleForStep, groupParallel = true }: {
+export function executionProgressNodes({ executionId, steps, locale, needsInput = false, historicalObservation = false, observedAtMs, summarizedDiagnostic, renderOutput, titleForStep, groupParallel = true, idFor, dependencyFor }: {
   groupParallel?: boolean;
   executionId: string;
   steps: ActionStep[];
   locale: Locale;
-  label: string;
-  orientation?: StatusListOrientation;
   needsInput?: boolean;
   historicalObservation?: boolean;
   observedAtMs?: number;
   summarizedDiagnostic?: ActionStep["diagnostic"];
-  output?: ReactNode;
   renderOutput?: (step: ActionStep) => ReactNode;
   titleForStep?: (step: ActionStep) => string | undefined;
+  idFor?: (step: ActionStep) => string;
+  dependencyFor?: (key: string) => string;
 }) {
   const t = locales[locale], c = copy[locale];
   const hierarchy = executionHierarchy(steps);
@@ -61,14 +60,14 @@ export function ExecutionSteps({ executionId, steps, locale, label, orientation 
     const dependencyBlocked = isDependencyBlockedStep(step) || blocked.has(step.key);
     const materialChanged = isGitMaterialChange(step.diagnostic);
     return {
-      id: step.key,
+      id: idFor?.(step) ?? step.key,
       title,
       status: materialChanged && step.status === "failed" ? "skipped" : dependencyBlocked ? "dependency-blocked" : historical ? "pending" : step.status === "active" ? "running" : step.status === "completed" ? "success" : step.status,
       statusLabel: materialChanged ? gitMaterialChangeMessage(locale) : historical ? locale === "zh-CN" ? "历史观察" : "Historical observation" : dependencyBlocked ? locale === "zh-CN" ? "前置失败，未执行" : "Not executed: prerequisite failed" : t.actionStepStatus(step.status),
       timing: { startedAtMs: step.startedAtMs, finishedAtMs: step.finishedAtMs, observedAtMs },
       ...(historical ? { attention: locale === "zh-CN" ? "历史观察" : "Historical observation" } : dependencyBlocked ? { attention: locale === "zh-CN" ? "前置失败，未执行" : "Not executed: prerequisite failed" }
         : needsInput && (step.status === "active" || step.status === "pending") ? { attention: c.waiting } : {}),
-      ...(step.dependsOn != null ? { dependsOn: step.dependsOn, relations: "known" as const } : { relations: "unknown" as const }),
+      ...(step.dependsOn != null ? { dependsOn: step.dependsOn.map(key => dependencyFor?.(key) ?? key), relations: "known" as const } : { relations: "unknown" as const }),
       detail: historical || step.timeoutSeconds != null || originalLabel || detail || output ? <>
         {historical && <p>{locale === "zh-CN" ? "记录更新时间（采样时间见详情）" : "Record updated (sample time in details)"}: {observedAtMs != null ? new Date(observedAtMs).toLocaleString(locale) : locale === "zh-CN" ? "未知" : "unknown"}</p>}
         {step.timeoutSeconds != null && <p>{t.actionStepTimeout(step.timeoutSeconds)}</p>}
@@ -81,6 +80,30 @@ export function ExecutionSteps({ executionId, steps, locale, label, orientation 
     };
   }
   const roots = hierarchy.roots.map(project);
+  return {
+    items: groupParallel ? groupParallelProgress(roots, executionId, locale === "zh-CN" ? "并行与依赖任务" : "Parallel and dependent tasks") : roots,
+    errors: hierarchy.errors,
+  };
+}
+
+export function ExecutionSteps({ executionId, steps, locale, label, orientation = "vertical", needsInput = false, historicalObservation = false, observedAtMs, summarizedDiagnostic, renderOutput, output, titleForStep, groupParallel = true }: {
+  groupParallel?: boolean;
+  executionId: string;
+  steps: ActionStep[];
+  locale: Locale;
+  label: string;
+  orientation?: StatusListOrientation;
+  needsInput?: boolean;
+  historicalObservation?: boolean;
+  observedAtMs?: number;
+  summarizedDiagnostic?: ActionStep["diagnostic"];
+  output?: ReactNode;
+  renderOutput?: (step: ActionStep) => ReactNode;
+  titleForStep?: (step: ActionStep) => string | undefined;
+}) {
+  const { items, errors } = executionProgressNodes({ executionId, steps, locale, needsInput, historicalObservation,
+    ...(observedAtMs == null ? {} : { observedAtMs }), ...(summarizedDiagnostic == null ? {} : { summarizedDiagnostic }),
+    ...(renderOutput ? { renderOutput } : {}), ...(titleForStep ? { titleForStep } : {}), groupParallel });
   return <ProgressSteps identity={executionId} label={label} locale={locale} orientation={orientation}
-    output={output} items={groupParallel ? groupParallelProgress(roots, executionId, locale === "zh-CN" ? "并行与依赖任务" : "Parallel and dependent tasks") : roots} errors={hierarchy.errors} />;
+    output={output} items={items} errors={errors} />;
 }
