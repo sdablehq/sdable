@@ -6,7 +6,7 @@ tags: [sdable, agent-capabilities]
 status: stable
 generated:
   by: codex/gpt-6
-  at: "2026-09-13T12:09:59Z"
+  at: "2026-12-11T07:27:47Z"
 sources:
   - id: okf
     resource: https://github.com/GoogleCloudPlatform/open-knowledge-format/blob/main/SPEC.md
@@ -15,7 +15,7 @@ sources:
 
 # 适用范围
 
-新建或实质性改写的对外技术文档采用 Open Knowledge Format（OKF）v0.2。默认文档包为 `docs/public/`；独立发布包须明确根目录。内部施工日志、OpenSpec、许可证和根 `AGENTS.md` 保持各自用途，不强制迁入此包。
+新建或实质性改写的对外技术文档采用 Open Knowledge Format（OKF）v0.2。默认文档包为 `docs/public/`；独立发布包须明确根目录。内部施工日志、OpenSpec 和许可证保持各自用途，不强制迁入此包。
 
 # 格式
 

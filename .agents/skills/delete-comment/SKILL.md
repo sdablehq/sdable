@@ -9,7 +9,7 @@ Use the repository's single comment scanner at `quality/comment-policy.ts`. Do n
 
 ## Workflow
 
-1. Read the root `AGENTS.md`, inspect `git status`, and record pre-existing modified files. Never fold another owner's changes into this task's commit.
+1. Consult the applicable Sdable Principles and `CONTRIBUTING.md`, then inspect `git status` and record pre-existing modified files. Never fold another owner's changes into this task's commit.
 2. Run `node quality/comment-policy.ts --write-audit`. Read `.runtime/comment-audit/comments.json` and classify every comment as `restatement`, `excuse`, `obsolete`, or `decision`.
 3. Review high-risk matches manually. Words such as `legacy`, `temporary`, and `fallback` usually describe governed state in this repository and are not evidence of an excuse.
 4. For each confirmed excuse, identify the concrete shortcut and root cause. File one grouped GitHub issue per root cause when the user has authorized external issue creation. Do not file an issue for a deliberate failure or recovery boundary.
