@@ -202,6 +202,11 @@ export function FirstUseGuide({ project, model, agentActions, projectActions }: 
     else if (step === "agent") setPhase("board");
   }
 
+  function back() {
+    if (step === "agent") setStep("node");
+    else if (step === "node") setStep("language");
+  }
+
   if (!project.available || !desktop) return null;
   if (gate.status === "error") return createPortal(<div className="first-use-guide-notice" role="alert">
     <p>{t.firstUseGuideReadFailed}</p>
@@ -214,7 +219,7 @@ export function FirstUseGuide({ project, model, agentActions, projectActions }: 
   const agentReady = firstUseGuideAgentReady(intentState.projection);
   return <>
     {phase === "config" && <FirstUseGuideConfig
-      step={step} projectName={project.name} locale={locale} setLocale={setLocale} t={t}
+      step={step} locale={locale} setLocale={setLocale} t={t}
       node={{
         runtime, historical: runtimeHistorical, refreshing: runtimeRefreshing, busy: runtimeBusy, error: runtimeSettingsError,
         onRefresh: () => void projectActions.refreshNodeRuntime(),
@@ -227,6 +232,7 @@ export function FirstUseGuide({ project, model, agentActions, projectActions }: 
       saving={savingCompletion}
       error={saveError}
       onNext={next}
+      onBack={back}
       onSkip={() => void skipGuide()} />}
     {boardStepActive && <>
       <GuideMask rect={newSessionRect} />

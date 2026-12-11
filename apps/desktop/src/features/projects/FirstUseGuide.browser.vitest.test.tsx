@@ -155,6 +155,44 @@ test("a new project walks from configuration to the guide discussion and complet
   await vi.waitFor(() => expect(desktop.complete).toHaveBeenCalledWith(true));
 });
 
+test("going back keeps the saved configuration and does not mark the guide complete", async () => {
+  view = await renderReact(<Harness current={recent} target={activeProject} />, { container: host });
+  const t = locales["zh-CN"];
+  await vi.waitFor(() => expect(document.querySelector("#first-use-guide-title")?.textContent).toBe(t.firstUseGuideLanguageTitle));
+  await page.getByRole("button", { name: t.nextGuide, exact: true }).click();
+  await vi.waitFor(() => expect(document.querySelector("#first-use-guide-title")?.textContent).toBe(t.firstUseGuideNodeTitle));
+  await page.getByRole("button", { name: t.firstUseGuideBack, exact: true }).click();
+  await vi.waitFor(() => expect(document.querySelector("#first-use-guide-title")?.textContent).toBe(t.firstUseGuideLanguageTitle));
+  expect(document.querySelector<HTMLInputElement>(".first-use-guide-language input[value='zh-CN']")?.checked).toBe(true);
+  await page.getByRole("button", { name: t.nextGuide, exact: true }).click();
+  await vi.waitFor(() => expect(document.body.textContent).toContain("/opt/node/bin/node"));
+  await page.getByRole("button", { name: t.nextGuide, exact: true }).click();
+  await vi.waitFor(() => expect(document.querySelector("#first-use-guide-title")?.textContent).toBe(t.firstUseGuideAgentTitle));
+  await page.getByRole("button", { name: t.firstUseGuideBack, exact: true }).click();
+  await vi.waitFor(() => expect(document.querySelector("#first-use-guide-title")?.textContent).toBe(t.firstUseGuideNodeTitle));
+  expect(document.body.textContent).toContain("/opt/node/bin/node");
+  await page.getByRole("button", { name: t.firstUseGuideBack, exact: true }).click();
+  await vi.waitFor(() => expect(document.querySelector("#first-use-guide-title")?.textContent).toBe(t.firstUseGuideLanguageTitle));
+  expect(desktop.complete).not.toHaveBeenCalled();
+});
+
+test("a failed completion keeps the guide open and a retry finishes it", async () => {
+  desktop.complete.mockRejectedValueOnce(new Error("completion failed"));
+  view = await renderReact(<Harness current={recent} target={activeProject} />, { container: host });
+  const t = locales["zh-CN"];
+  await vi.waitFor(() => expect(document.querySelector("#first-use-guide-title")?.textContent).toBe(t.firstUseGuideLanguageTitle));
+  await page.getByRole("button", { name: t.nextGuide, exact: true }).click();
+  await page.getByRole("button", { name: t.nextGuide, exact: true }).click();
+  await vi.waitFor(() => expect(document.querySelector("#first-use-guide-title")?.textContent).toBe(t.firstUseGuideAgentTitle));
+  await page.getByRole("button", { name: t.firstUseGuideSkip, exact: true }).click();
+  await vi.waitFor(() => expect(document.querySelector(".first-use-guide__error .error-projection")).not.toBeNull());
+  expect(document.querySelector(".first-use-guide")).not.toBeNull();
+  expect(desktop.complete).toHaveBeenCalledTimes(1);
+  await page.getByRole("button", { name: t.retry, exact: true }).click();
+  await vi.waitFor(() => expect(desktop.complete).toHaveBeenCalledTimes(2));
+  await vi.waitFor(() => expect(document.querySelector(".first-use-guide")).toBeNull());
+});
+
 test("skipping from the Agent page writes the application completion bit and closes", async () => {
   view = await renderReact(<Harness current={recent} target={activeProject} />, { container: host });
   const t = locales["zh-CN"];
