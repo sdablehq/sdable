@@ -21,6 +21,7 @@ mod internal_retry;
 pub(super) mod model_discovery;
 mod opencode;
 mod opencode_steering;
+mod permission_presentation;
 
 #[cfg(test)]
 pub(in crate::agent_runtime) use claude::claude_acp_launch_config;

@@ -225,7 +225,7 @@ impl ProviderLocalHooks for CodexProvider {
     }
 
     fn permission_presentation(&self, request: &agents::AgentPermissionRequest) -> Option<Value> {
-        super::codex_mcp::presentation(request)
+        super::permission_presentation::permission_presentation(request)
     }
     fn normalize_permission_options(&self, options: &mut [agents::AgentPermissionOption]) {
         super::codex_mcp::normalize_options(options)

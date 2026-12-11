@@ -580,7 +580,7 @@ test("pending requests preserve and lock the actual composer until each request 
   requests = [request("two")];
   reconcile();
   await vi.waitFor(() => expect(form.inert).toBe(true), { timeout: 4000 });
-  expect(container.querySelector(".permission-body")?.textContent).toBe("Request two");
+  expect(container.querySelector(".permission-title")?.textContent).toBe("Request two");
   await userEvent.click(container.querySelector<HTMLButtonElement>(".permission-cancel-request")!);
   await vi.waitFor(() => expect(form.inert).toBe(false));
   expect(responses[2]).toMatchObject({ requestId: "two", response: { outcome: "cancelled" } });
@@ -596,7 +596,7 @@ test("pending requests preserve and lock the actual composer until each request 
   expect(responses).toHaveLength(3);
   requests = [request("four")];
   reconcile();
-  await vi.waitFor(() => expect(container!.querySelector(".permission-body")?.textContent).toBe("Request four"), { timeout: 4000 });
+  await vi.waitFor(() => expect(container!.querySelector(".permission-title")?.textContent).toBe("Request four"), { timeout: 4000 });
   let rejectOld!: (reason: Error) => void;
   hold = new Promise<never>((_, reject) => { rejectOld = reject; });
   await userEvent.click(container.querySelector<HTMLButtonElement>(".permission-options button")!);
@@ -604,7 +604,7 @@ test("pending requests preserve and lock the actual composer until each request 
   expect(form.inert).toBe(true);
   requests = [request("five")];
   reconcile();
-  await vi.waitFor(() => expect(container!.querySelector(".permission-body")?.textContent).toBe("Request five"), { timeout: 4000 });
+  await vi.waitFor(() => expect(container!.querySelector(".permission-title")?.textContent).toBe("Request five"), { timeout: 4000 });
   hold = null;
   rejectOld(new Error("old save failed"));
   await vi.waitFor(() => expect(form.inert).toBe(true));

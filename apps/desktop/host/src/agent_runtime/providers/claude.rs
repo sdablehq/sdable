@@ -229,6 +229,9 @@ impl ProviderLocalHooks for ClaudeProvider {
     fn tool_metadata<'a>(&self, update: &'a Value) -> (Option<&'a Value>, Option<&'a Value>) {
         super::claude_tools::metadata(update)
     }
+    fn permission_presentation(&self, request: &agents::AgentPermissionRequest) -> Option<Value> {
+        super::permission_presentation::permission_presentation(request)
+    }
     fn permission_tool_identity<'a>(
         &self,
         request: &'a agents::AgentPermissionRequest,
