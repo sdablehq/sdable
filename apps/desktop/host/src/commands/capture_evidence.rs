@@ -232,7 +232,7 @@ pub(super) fn submit(
             )
             .and_then(|r| serde_json::to_value(r).map_err(ErrorInput::from));
         }
-        SubmissionInput::Code(input) => ReferenceSubmission::code(input),
+        SubmissionInput::Code(input) => ReferenceSubmission::code(input)?,
         SubmissionInput::Terminal(input) => ReferenceSubmission::terminal(input),
         SubmissionInput::Capture(reference) => {
             return submit_capture(
@@ -249,6 +249,36 @@ fn requires_source_reference(kind: EvidenceKind) -> bool {
     matches!(kind, EvidenceKind::Code | EvidenceKind::Terminal)
 }
 
+const EVIDENCE_COMMIT_FIELD: &str = "evidence.commit";
+
+fn commit_field_rejection(message: String) -> ErrorInput {
+    agents::tool_rejection_data(
+        message.clone(),
+        serde_json::json!({"issues": [{"path": EVIDENCE_COMMIT_FIELD, "message": message}]}),
+    )
+}
+
+fn require_complete_commit(commit: &str) -> Result<(), ErrorInput> {
+    if crate::git::valid_oid(commit) {
+        return Ok(());
+    }
+    Err(commit_field_rejection(format!(
+        "{EVIDENCE_COMMIT_FIELD} must be the complete 40- or 64-character hexadecimal Git commit identity and cannot be all zeros; received {commit:?}. Provide the full commit hash, or omit {EVIDENCE_COMMIT_FIELD} to read the admission-time worktree."
+    )))
+}
+
+/// Git accepts object names case-insensitively but reports the canonical lowercase identity.
+pub(super) fn normalize_commit(commit: &str) -> String {
+    commit.to_ascii_lowercase()
+}
+
+/// Rejects an input that Git proved to be a prefix of a complete object identity.
+pub(super) fn abbreviated_commit_rejection(supplied: &str, resolved: &str) -> ErrorInput {
+    commit_field_rejection(format!(
+        "{EVIDENCE_COMMIT_FIELD} {supplied:?} is not the complete commit identity; Git resolved it to {resolved}. Provide the full commit hash, or omit {EVIDENCE_COMMIT_FIELD} to read the admission-time worktree."
+    ))
+}
+
 struct ReferenceSubmission {
     kind: EvidenceKind,
     summary: String,
@@ -256,7 +286,7 @@ struct ReferenceSubmission {
 }
 
 impl ReferenceSubmission {
-    fn code(input: CodeReference) -> Self {
+    fn code(input: CodeReference) -> Result<Self, ErrorInput> {
         match input.kind {
             CodeKind::Code => {}
         }
@@ -267,8 +297,12 @@ impl ReferenceSubmission {
             commit,
             range,
         } = input;
+        if let Some(commit) = commit.as_deref() {
+            require_complete_commit(commit)?;
+        }
+        let commit = commit.map(|commit| normalize_commit(&commit));
         let range = range.map(RangeInput::to_evidence_range);
-        Self {
+        Ok(Self {
             kind: EvidenceKind::Code,
             summary,
             reference: match commit {
@@ -279,7 +313,7 @@ impl ReferenceSubmission {
                 },
                 None => sdable_core::evidence::EvidenceReference::WorktreeFile { path, range },
             },
-        }
+        })
     }
 
     fn terminal(input: TerminalReference) -> Self {

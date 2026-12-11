@@ -75,6 +75,7 @@ Host SHALL 在 submit_evidence 中创建观察及可选的初始 Binding，在 b
 - **WHEN** Agent 提交代码路径或本 Attempt 的终端日志引用，并选择全文或行范围
 - **THEN** Host SHALL 从指定 commit、接纳时的工作区文件或登记日志中提取原文，持久保存实际来源、行号和内容。原文件随后改变或清理，仍可读取当时的片段。文本与图片沿用现有提交方式。
 - **AND** 来源不可读、为空、范围无效或任一绑定失配时，整笔提交失败。修正后可重新提交。
+- **AND** 代码来源省略 `evidence.commit` 时 SHALL 使用接纳时的工作区；显式提供时 SHALL 使用该仓库的完整提交身份。明显不符合完整 OID 格式的值 SHALL 在读取仓库前被拒绝。若已有解析证明值为缩写，同样按输入拒绝处理。纯输入拒绝 SHALL 将 `evidence.commit` 及修正原因返回 Agent，保留调用记录、零新增 Evidence 或 Binding、零应用故障通知；改用有效完整提交后可按原权限重新提交。真实 Git 读取故障沿用原错误报告通道。
 
 ### Requirement: 提交 Capture 前核对采集基础与不可变原件
 

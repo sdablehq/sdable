@@ -1,0 +1,3 @@
+schema: sdable-schema-v1
+created: 2026-12-11
+goal: 在 Evidence 工具入口拒绝不完整提交号，仅向 Agent 返回修正提示

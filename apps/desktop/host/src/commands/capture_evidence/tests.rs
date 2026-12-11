@@ -368,7 +368,7 @@ fn code_and_terminal_inputs_are_references_and_inline_forms_require_a_reference(
     let SubmissionInput::Code(code) = code else {
         panic!("code input did not parse as a reference");
     };
-    let submission = ReferenceSubmission::code(code);
+    let submission = ReferenceSubmission::code(code).unwrap();
     assert_eq!(submission.kind, sdable_core::evidence::EvidenceKind::Code);
     assert_eq!(
         submission.reference,
@@ -414,4 +414,99 @@ fn code_and_terminal_inputs_are_references_and_inline_forms_require_a_reference(
         panic!("inline evidence changed shape");
     };
     assert!(requires_source_reference(inline.kind));
+}
+
+fn code_input(commit: &str) -> serde_json::Value {
+    serde_json::json!({
+        "kind": "code",
+        "summary": "Selected lines",
+        "path": "src/lib.rs",
+        "commit": commit,
+    })
+}
+
+fn assert_commit_issue(error: &ErrorInput) -> &serde_json::Value {
+    let rejection = error
+        .operation_rejection()
+        .expect("incomplete commit identity is a pure input rejection");
+    let issue = &rejection.data.as_ref().unwrap()["issues"][0];
+    assert_eq!(issue["path"], "evidence.commit");
+    issue
+}
+
+#[test]
+fn complete_commit_shapes_are_normalized_and_incomplete_shapes_are_rejected_with_the_field() {
+    for (commit, canonical) in [
+        ("a".repeat(40), "a".repeat(40)),
+        (format!("0{}", "B".repeat(39)), format!("0{}", "b".repeat(39))),
+        ("C".repeat(64), "c".repeat(64)),
+        (
+            format!("0{}", "D".repeat(63)),
+            format!("0{}", "d".repeat(63)),
+        ),
+    ] {
+        let code: CodeReference = serde_json::from_value(code_input(&commit)).unwrap();
+        assert_eq!(
+            ReferenceSubmission::code(code).unwrap().reference,
+            sdable_core::evidence::EvidenceReference::CommitFile {
+                path: "src/lib.rs".into(),
+                commit: canonical,
+                range: None,
+            },
+            "{commit}"
+        );
+    }
+
+    for commit in [
+        "5d98c36e8".to_string(),
+        "a".repeat(39),
+        "a".repeat(41),
+        "a".repeat(63),
+        "a".repeat(65),
+        "g".repeat(40),
+        "0".repeat(40),
+        "0".repeat(64),
+        String::new(),
+        "not a hash".to_string(),
+    ] {
+        let code: CodeReference = serde_json::from_value(code_input(&commit)).unwrap();
+        let Err(error) = ReferenceSubmission::code(code) else {
+            panic!("incomplete commit identity was accepted: {commit:?}");
+        };
+        let issue = assert_commit_issue(&error);
+        assert!(
+            issue["message"].as_str().unwrap().contains(&commit),
+            "{issue}"
+        );
+        let outcome = agents::ToolOutcome::from_rejection(&error).unwrap();
+        assert!(outcome.is_error);
+        assert_eq!(outcome.data.unwrap()["issues"][0]["path"], "evidence.commit");
+    }
+
+    let worktree: CodeReference = serde_json::from_value(serde_json::json!({
+        "kind": "code",
+        "summary": "Worktree source",
+        "path": "src/lib.rs",
+    }))
+    .unwrap();
+    assert!(matches!(
+        ReferenceSubmission::code(worktree).unwrap().reference,
+        sdable_core::evidence::EvidenceReference::WorktreeFile { .. }
+    ));
+}
+
+#[test]
+fn a_resolved_abbreviation_is_reported_as_a_pure_input_rejection() {
+    let resolved = format!("5d98c36e8{}", "a".repeat(31));
+    let error = abbreviated_commit_rejection("5d98c36e8", &resolved);
+    let rejection = error
+        .operation_rejection()
+        .expect("abbreviated commit identity is a pure input rejection");
+    assert!(rejection.message.contains(&resolved));
+    let issue = &rejection.data.as_ref().unwrap()["issues"][0];
+    assert_eq!(issue["path"], "evidence.commit");
+    assert!(issue["message"].as_str().unwrap().contains(&resolved));
+    let outcome = agents::ToolOutcome::from_rejection(&error).unwrap();
+    assert!(outcome.is_error);
+    assert_eq!(outcome.data.unwrap()["issues"][0]["path"], "evidence.commit");
 }

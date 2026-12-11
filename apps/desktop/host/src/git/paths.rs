@@ -164,7 +164,7 @@ pub(super) fn git_text(bytes: &[u8]) -> Result<&str, GitMaterialError> {
     })
 }
 
-pub(super) fn valid_oid(value: &str) -> bool {
+pub(crate) fn valid_oid(value: &str) -> bool {
     matches!(value.len(), 40 | 64)
         && value.bytes().all(|byte| byte.is_ascii_hexdigit())
         && value.bytes().any(|byte| byte != b'0')

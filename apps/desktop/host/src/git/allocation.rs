@@ -19,9 +19,10 @@ impl Operation {
         }
         let resolved = self.resolve_ref(source_path, &format!("{execution_commit}^{{commit}}"))?;
         if resolved != execution_commit {
-            return Err(GitMaterialError::ReadFailed(format!(
-                "execution commit is not a complete commit identity: expected {execution_commit}, resolved {resolved}"
-            )));
+            return Err(GitMaterialError::InexactCommitIdentity {
+                supplied: execution_commit.to_owned(),
+                resolved,
+            });
         }
         Ok(())
     }

@@ -57,7 +57,9 @@ pub(crate) use handoff::{GitHandoffBasis, HandoffFacts};
 pub(crate) use history::History;
 pub(crate) use operation::{GitWorktreeOperation, WorkspaceUse};
 use paths::*;
-pub(crate) use paths::{definition_workspace_id, workspace_branch, workspace_path};
+pub(crate) use paths::{
+    definition_workspace_id, valid_oid, workspace_branch, workspace_path,
+};
 pub(crate) use precondition::{GitPreconditionKind, GitPreconditionResult};
 pub(crate) use receipt_recovery::workspace_recovery_owner;
 pub(crate) use synchronization::{ManagedWorktreeSynchronization, SynchronizationBasis};

@@ -23,24 +23,10 @@ pub(super) fn resolve(
         reference,
         context.head,
         |path, commit| {
-            let selected = path.to_owned();
-            let files = context.state.git.execute_sync(|git| {
-                git.read_selected_commit_files(
-                    context.source,
-                    commit,
-                    std::slice::from_ref(&selected),
-                )
-                .map_err(ErrorInput::source)
-            })?;
-            files
-                .into_iter()
-                .find(|(candidate, _)| candidate == Path::new(path))
-                .map(|(_, bytes)| bytes)
-                .ok_or_else(|| {
-                    agents::tool_rejection(format!(
-                        "Source file is unavailable at commit {commit}: {path}"
-                    ))
-                })
+            context
+                .state
+                .git
+                .execute_sync(|git| read_commit_file(git, context.source, path, commit))
         },
         |path| read_worktree_file(context.workspace, path),
         |capture_id| {
@@ -54,6 +40,34 @@ pub(super) fn resolve(
             )
         },
     )
+}
+
+fn read_commit_file(
+    git: &crate::git::GitSession,
+    source: &Path,
+    path: &str,
+    commit: &str,
+) -> Result<Vec<u8>, ErrorInput> {
+    let selected = path.to_owned();
+    let files = git
+        .read_selected_commit_files(source, commit, std::slice::from_ref(&selected))
+        .map_err(|error| match error.inexact_commit_identity() {
+            Some((supplied, resolved)) => {
+                crate::commands::capture_evidence::abbreviated_commit_rejection(
+                    &supplied, &resolved,
+                )
+            }
+            None => ErrorInput::source(error),
+        })?;
+    files
+        .into_iter()
+        .find(|(candidate, _)| candidate == Path::new(path))
+        .map(|(_, bytes)| bytes)
+        .ok_or_else(|| {
+            agents::tool_rejection(format!(
+                "Source file is unavailable at commit {commit}: {path}"
+            ))
+        })
 }
 
 fn resolve_with(
@@ -701,5 +715,83 @@ mod pipeline_tests {
                 .is_none()
         );
         let _ = source;
+    }
+
+    fn assert_commit_rejection(error: &ErrorInput, resolved: &str) {
+        let rejection = error
+            .operation_rejection()
+            .expect("an abbreviated commit identity is a pure input rejection");
+        assert_eq!(
+            rejection.data.as_ref().unwrap()["issues"][0]["path"],
+            "evidence.commit"
+        );
+        assert!(rejection.message.contains(resolved), "{}", rejection.message);
+    }
+
+    #[test]
+    fn abbreviated_commit_identities_are_rejected_as_input_and_the_uppercase_identity_reads() {
+        let (_root, _repository, _change, commit, source, _workspace) = fixture();
+        let git = crate::git::test_session();
+        assert_eq!(
+            read_commit_file(&git, &source, "src/lib.rs", &commit).unwrap(),
+            b"one\ntwo\nthree\n"
+        );
+
+        let uppercase = commit.to_ascii_uppercase();
+        let normalized = crate::commands::capture_evidence::normalize_commit(&uppercase);
+        assert_eq!(normalized, commit);
+        assert_eq!(
+            read_commit_file(&git, &source, "src/lib.rs", &normalized).unwrap(),
+            b"one\ntwo\nthree\n"
+        );
+
+        let abbreviated = &commit[..9];
+        let error = read_commit_file(&git, &source, "src/lib.rs", abbreviated).unwrap_err();
+        assert_commit_rejection(&error, &commit);
+    }
+
+    #[test]
+    fn a_resolved_sha256_prefix_is_rejected_and_the_full_identity_reads() {
+        let root = tempfile::tempdir().unwrap();
+        let source = root.path().join("source");
+        std::fs::create_dir(&source).unwrap();
+        git(&source, &["init", "--object-format=sha256", "--initial-branch=main"]);
+        std::fs::create_dir(source.join("src")).unwrap();
+        std::fs::write(source.join("src/lib.rs"), "sha256 source\n").unwrap();
+        git(&source, &["add", "--all"]);
+        git(&source, &["commit", "-m", "sha256 fixture"]);
+        let commit = git(&source, &["rev-parse", "HEAD"]);
+        assert_eq!(commit.len(), 64);
+
+        let git = crate::git::test_session();
+        let abbreviated = &commit[..40];
+        assert!(crate::git::valid_oid(abbreviated));
+        let error = read_commit_file(&git, &source, "src/lib.rs", abbreviated).unwrap_err();
+        assert_commit_rejection(&error, &commit);
+
+        assert_eq!(
+            read_commit_file(&git, &source, "src/lib.rs", &commit).unwrap(),
+            b"sha256 source\n"
+        );
+
+        let uppercase = commit.to_ascii_uppercase();
+        let normalized = crate::commands::capture_evidence::normalize_commit(&uppercase);
+        assert_eq!(normalized, commit);
+        assert_eq!(
+            read_commit_file(&git, &source, "src/lib.rs", &normalized).unwrap(),
+            b"sha256 source\n"
+        );
+    }
+
+    #[test]
+    fn an_unresolvable_complete_identity_remains_a_git_failure() {
+        let (_root, _repository, _change, _commit, source, _workspace) = fixture();
+        let git = crate::git::test_session();
+        let error = read_commit_file(&git, &source, "src/lib.rs", &"a".repeat(40)).unwrap_err();
+        assert!(
+            error.operation_rejection().is_none(),
+            "a real Git read failure must keep its original reporting path"
+        );
+        assert!(error.as_error().to_string().contains("Git command failed"));
     }
 }
