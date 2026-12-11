@@ -12,13 +12,9 @@ fn capability_projection_and_admission_share_provider_authority() {
             agents::AgentPermissionMode::ALL
         );
     }
-    for adapter in ["cursor"] {
-        assert_eq!(
-            supported_permission_modes(adapter),
-            vec![RequestApproval, FullAccess]
-        );
-        assert!(validate_permission_mode_for(adapter, false, ApproveForMe).is_err());
-    }
+    assert_eq!(supported_permission_modes("cursor"), vec![FullAccess]);
+    assert!(validate_permission_mode_for("cursor", false, ApproveForMe).is_err());
+    assert!(validate_permission_mode_for("cursor", false, RequestApproval).is_err());
     assert_eq!(
         supported_permission_modes("opencode"),
         vec![RequestApproval]
@@ -267,8 +263,15 @@ fn fixture(
     adapter: &str,
     fault: &str,
     mode: agents::AgentPermissionMode,
-) -> (tempfile::TempDir, PathBuf, Result<AcpServer, sdable_core::error::ErrorInput>) {
-    let temporary_root = tempfile::Builder::new().prefix("sdable-permission-").tempdir().unwrap();
+) -> (
+    tempfile::TempDir,
+    PathBuf,
+    Result<AcpServer, sdable_core::error::ErrorInput>,
+) {
+    let temporary_root = tempfile::Builder::new()
+        .prefix("sdable-permission-")
+        .tempdir()
+        .unwrap();
     let root = temporary_root.path().to_path_buf();
 
     let script = root.join("agent.mjs");
@@ -278,13 +281,12 @@ import {appendFileSync} from 'node:fs';
 const adapter=process.env.PROVIDER, fault=process.env.FAULT;
 let mode='plan';
 const options=()=>[{id:'mode',category:'mode',type:'select',currentValue:mode,options:(fault==='missing'?[]:['plan','build','auto','default','bypassPermissions']).map(value=>({value,name:value}))}];
-const modes=()=>({currentModeId:mode,availableModes:(fault==='missing'?[]:['agent','ask']).map(id=>({id,name:id}))});
 const send=(id,result)=>process.stdout.write(JSON.stringify({jsonrpc:'2.0',id,result})+'\n');
 createInterface({input:process.stdin}).on('line',line=>{
  const r=JSON.parse(line); appendFileSync(process.env.LOG,r.method+':'+(r.params?.value??r.params?.modeId??'')+'\n');
- if(r.method==='initialize') send(r.id,{protocolVersion:1,agentInfo:{name:adapter==='claude'?'@agentclientprotocol/claude-agent-acp':adapter==='opencode'?'OpenCode':'Cursor',version:adapter==='claude'?(fault==='bad-version'?'0.1.0':'0.79.0'):'test'},agentCapabilities:{loadSession:true},authMethods:[{id:'cursor_login',name:'Login'}]});
+ if(r.method==='initialize') send(r.id,{protocolVersion:1,agentInfo:{name:adapter==='claude'?'@agentclientprotocol/claude-agent-acp':'OpenCode',version:adapter==='claude'?(fault==='bad-version'?'0.1.0':'0.79.0'):'test'},agentCapabilities:{loadSession:true},authMethods:[]});
  else if(r.method==='authenticate') send(r.id,{});
- else if(r.method==='session/new'||r.method==='session/load') send(r.id,{sessionId:'session',...(adapter==='cursor'?{modes:modes()}:{configOptions:options()})});
+ else if(r.method==='session/new'||r.method==='session/load') send(r.id,{sessionId:'session',...{configOptions:options()}});
  else if(r.method==='session/set_mode'||r.method==='session/set_config_option') {
   if(fault==='reject') process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:r.id,error:{code:-32602,message:'mode rejected'}})+'\n');
   else {mode=fault==='downgrade'?'plan':(r.params.value??r.params.modeId);send(r.id,adapter==='cursor'?{}:{configOptions:options()});}
@@ -293,7 +295,6 @@ createInterface({input:process.stdin}).on('line',line=>{
 "#).unwrap();
     let provider = match adapter {
         "claude" => AcpProviderId::Claude,
-        "cursor" => AcpProviderId::Cursor,
         _ => AcpProviderId::OpenCode,
     };
     let config = AcpLaunchConfig {
@@ -320,11 +321,7 @@ createInterface({input:process.stdin}).on('line',line=>{
 
 #[test]
 fn unsupported_permission_intents_are_rejected_before_process_spawn() {
-    for (adapter, mode) in [
-        ("cursor", ApproveForMe),
-        ("opencode", ApproveForMe),
-        ("opencode", FullAccess),
-    ] {
+    for (adapter, mode) in [("opencode", ApproveForMe), ("opencode", FullAccess)] {
         let (temporary_root, root, server) = fixture(adapter, "", mode);
         assert!(
             server
@@ -345,8 +342,6 @@ fn supported_modes_are_negotiated_on_new_and_restored_sessions() {
         ("claude", ApproveForMe, "auto"),
         ("claude", RequestApproval, "default"),
         ("claude", FullAccess, "bypassPermissions"),
-        ("cursor", RequestApproval, "agent"),
-        ("cursor", FullAccess, "agent"),
     ] {
         let (temporary_root, root, server) = fixture(adapter, "", mode);
         let server = server.unwrap();
@@ -387,11 +382,8 @@ fn supported_modes_are_negotiated_on_new_and_restored_sessions() {
 
 #[test]
 fn missing_rejected_and_downgraded_modes_fail_then_explicit_retry_succeeds() {
-    for adapter in ["claude", "cursor"] {
+    for adapter in ["claude"] {
         for fault in ["missing", "reject", "downgrade"] {
-            if adapter == "cursor" && fault == "downgrade" {
-                continue;
-            }
             let (temporary_root, root, server) = fixture(adapter, fault, RequestApproval);
             let server = server.unwrap();
             assert!(

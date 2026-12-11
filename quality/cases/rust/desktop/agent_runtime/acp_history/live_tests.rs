@@ -37,16 +37,6 @@ fn real_claude_restart_loads_history_and_continues_bound_session() {
 }
 
 #[test]
-#[ignore = "requires installed Cursor Agent, credentials, and network access"]
-fn real_cursor_restart_loads_history_and_continues_bound_session() {
-    real_agent_roundtrip(
-        "cursor",
-        false,
-        agents::AgentPermissionMode::RequestApproval,
-    );
-}
-
-#[test]
 #[ignore = "requires installed OpenCode, credentials, and network access"]
 fn real_opencode_restart_loads_history_and_continues_bound_session() {
     real_agent_roundtrip(
@@ -481,14 +471,6 @@ fn real_agent_roundtrip(
                 claude_acp_launch_config(node, &connector, &executable, root.path(), &bridge, None)
             }
         }
-        "cursor" => direct_acp_launch_config(
-            "cursor",
-            "Cursor",
-            AcpProviderId::Cursor,
-            Some(node),
-            &executable,
-            &bridge,
-        ),
         "opencode" => direct_acp_launch_config(
             "opencode",
             "OpenCode",

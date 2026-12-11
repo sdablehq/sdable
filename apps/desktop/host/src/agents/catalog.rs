@@ -129,13 +129,25 @@ impl Default for AgentConfiguration {
 impl AgentConfiguration {
     pub const RETIRED_STORAGE_FIELDS: &'static [&'static str] = &["preferredAgents"];
     pub fn runtime_selection(&self, adapter: &str) -> Option<String> {
-        self.runtime_selections.get(adapter).cloned().or_else(|| {
-            integration_definitions_for(self)
-                .into_iter()
-                .find(|definition| definition.adapter == adapter)
-                .and_then(|definition| definition.runtime_options.into_iter().next())
-                .map(|option| option.id)
-        })
+        let definition = integration_definitions_for(self)
+            .into_iter()
+            .find(|definition| definition.adapter == adapter);
+        self.runtime_selections
+            .get(adapter)
+            .filter(|selection| {
+                definition.as_ref().is_some_and(|definition| {
+                    definition
+                        .runtime_options
+                        .iter()
+                        .any(|option| &option.id == *selection)
+                })
+            })
+            .cloned()
+            .or_else(|| {
+                definition
+                    .and_then(|definition| definition.runtime_options.into_iter().next())
+                    .map(|option| option.id)
+            })
     }
 
     pub fn authentication_selection(&self, adapter: &str) -> Option<String> {
@@ -409,7 +421,7 @@ pub(super) const AGENTS: [AgentDefinition; 6] = [
     AgentDefinition {
         id: "cursor",
         name: "Cursor",
-        command: "cursor-agent",
+        command: "cursor-sdk",
     },
     AgentDefinition {
         id: "pi",

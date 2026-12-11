@@ -426,10 +426,10 @@ fn an_agent_that_is_not_on_this_machine_never_offers_login_or_connection() {
         Vec::new(),
         &ready_node(),
         vec![],
-        vec![runtime_option("cursor-cli", false)],
+        vec![runtime_option("cursor-sdk", false)],
         Vec::new(),
         "account",
-        "cursor-cli",
+        "cursor-sdk",
     );
     assert_eq!(layers.availability.state, "missing");
     assert_eq!(layers.next_action, AgentConnectionNextAction::Download);

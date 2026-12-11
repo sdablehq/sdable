@@ -15,7 +15,7 @@ fn prepare_cursor(app: &tauri::AppHandle) {
             app.clone(),
             state.clone(),
             ADAPTER.to_owned(),
-            Some("cursor-cli".to_owned()),
+            Some("cursor-sdk".to_owned()),
         )
         .await
         .unwrap();

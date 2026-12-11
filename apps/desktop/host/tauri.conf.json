@@ -46,6 +46,8 @@
       "../.runtime/openspec/openspec-bundle.json": "openspec/openspec-bundle.json",
       "../.runtime/sdable-mcp-host.mjs": "sdable-mcp-host.mjs",
       "../.runtime/sdable-acp-bridge.mjs": "sdable-acp-bridge.mjs",
+      "../.runtime/sdable-cursor-sdk.mjs": "sdable-cursor-sdk.mjs",
+      "../.runtime/cursor-sdk/": "cursor-sdk/",
       "../resources/prompts/": "prompts/",
       "../.runtime/notices/": "third-party-notices/"
     }

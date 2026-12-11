@@ -83,6 +83,24 @@ impl SessionController {
                         }
                         Err(_) => report.failures.extend(crate::control_plane::shutdown::CloseReport::failed("ACP Host map lock poisoned".into()).failures),
                     }
+                    let sdk_hosts = sessions
+                        .runtime
+                        .sdk
+                        .lock()
+                        .map(|hosts| hosts.values().cloned().collect::<Vec<_>>());
+                    match sdk_hosts {
+                        Ok(hosts) => {
+                            for host in hosts {
+                                host.release_all();
+                            }
+                        }
+                        Err(_) => report.failures.extend(
+                            crate::control_plane::shutdown::CloseReport::failed(
+                                "SDK Host map lock poisoned".into(),
+                            )
+                            .failures,
+                        ),
+                    }
                     report
                 });
                 match task.await {

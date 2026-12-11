@@ -129,7 +129,7 @@ fn settle_first(
 }
 
 pub(super) fn begin(app: &tauri::AppHandle, state: &RegistryState) -> Result<(), ErrorInput> {
-    use crate::control_plane::task_supervisor::{supervisor, TaskLifetime};
+    use crate::control_plane::task_supervisor::{TaskLifetime, supervisor};
     use sdable_core::error::ErrorScope;
 
     if state
@@ -186,6 +186,7 @@ pub(super) fn begin(app: &tauri::AppHandle, state: &RegistryState) -> Result<(),
     let settlement_targets = targets.clone();
     let settlement_app = app.clone();
     let scope = ErrorScope::named(SCOPE);
+    let resource_dir = state.resource_dir.clone();
     let submitted = receiver
         .submit(
             "agentConnectionFirstDiscovery",
@@ -198,11 +199,13 @@ pub(super) fn begin(app: &tauri::AppHandle, state: &RegistryState) -> Result<(),
                         Ok(observe_with_inventory(
                             &configuration,
                             runtime,
-                            |_, configuration, node| {
+                            &resource_dir,
+                            |_, configuration, node, resource_dir| {
                                 agents::runtime_option_probes_for_blocking(
                                     &definitions,
                                     configuration,
                                     node,
+                                    resource_dir,
                                 )
                             },
                         ))

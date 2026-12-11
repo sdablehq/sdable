@@ -213,7 +213,8 @@ pub async fn load_agent_draft_model_parameters(
     context_change_ids: Option<Vec<String>>,
 ) -> Result<agents::AgentModelParameters, crate::response::CommandError> {
     crate::command_error_scope!("load_agent_draft_model_parameters", ErrorInput, async {
-        if permission == agents::AgentPermissionMode::FullAccess {
+        let official_sdk = crate::agent_runtime::adapter_uses_official_sdk(&adapter);
+        if permission == agents::AgentPermissionMode::FullAccess && !official_sdk {
             return Err(ErrorInput::message(
                 "Full-access transport requires a submitted Turn",
             ));
@@ -230,6 +231,47 @@ pub async fn load_agent_draft_model_parameters(
                 .map_err(ErrorInput::message)?;
             selected_model(&metadata, &adapter, &model)?
         };
+        if official_sdk {
+            let inputs = parameter_inputs(&app, &adapter).await?;
+            let inputs_entry = inputs.entry.clone();
+            let cwd = inputs
+                .entry
+                .executable_path
+                .parent()
+                .map(std::path::Path::to_path_buf)
+                .unwrap_or_else(|| std::path::PathBuf::from("."));
+            let sessions = std::sync::Arc::clone(&state.sessions);
+            let task_adapter = adapter.clone();
+            let (discovery, read_only) =
+                crate::control_plane::blocking::run("Agent draft model parameters", move || {
+                    sessions.discover_provider_model_parameters_with_budget(
+                        &inputs_entry,
+                        inputs.custom.as_ref(),
+                        inputs.node.as_deref(),
+                        inputs.connector.as_deref(),
+                        inputs.api_key.as_deref(),
+                        &cwd,
+                        &model,
+                        selected.name.clone(),
+                        selected.description.clone(),
+                        selected.is_default,
+                        agents::ModelDiscoveryBudget::default(),
+                    )
+                })
+                .await
+                .map_err(|error| SCOPE.capture(error))?;
+            let parameters_model = discovery.id.clone();
+            let applied = apply_parameters(&app, &task_adapter, &discovery)?;
+            if !applied && !read_only {
+                return Err(ErrorInput::message(format!(
+                    "{task_adapter} catalog no longer contains the selected model"
+                )));
+            }
+            return Ok(agents::AgentModelParameters {
+                model: parameters_model,
+                read_only,
+            });
+        }
         crate::control_plane::blocking::run("Agent draft model parameters", move || {
             use sdable_core::session::{SessionSpace, SessionSubject};
             let state = app.state::<RegistryState>();

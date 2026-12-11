@@ -266,17 +266,20 @@ pub fn integration_definitions() -> Vec<AgentIntegrationDefinition> {
             adapter: "cursor".into(),
             name: "Cursor".into(),
             mode: AgentIntegrationMode::Conversational,
-            runtime_options: vec![runtime("cursor-cli", "App / CLI", "cursor-agent-acp")],
+            runtime_options: vec![runtime("cursor-sdk", "Cursor SDK", "cursor-sdk")],
             authentication_options: vec![auth(
                 "account",
                 "Account",
                 AgentCredentialKind::Account,
                 AgentAuthenticationInteraction::Login,
             )],
-            connection_protocol: acp(AgentConnectionProtocolDelivery::Native),
+            connection_protocol: Some(AgentConnectionProtocolDefinition {
+                kind: AgentConnectionProtocolKind::OfficialSdk,
+                delivery: AgentConnectionProtocolDelivery::Native,
+            }),
             model_discovery: AgentModelDiscoveryMode::OnDemand,
             refresh_after_login_failure: true,
-            steering: AgentSteeringIntegration::Unverified,
+            steering: AgentSteeringIntegration::NativeBoundary,
         },
     ];
     #[cfg(any(test, feature = "definition-command-test-support"))]

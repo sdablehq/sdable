@@ -400,7 +400,6 @@ fn provider_notification_failure_keeps_native_cause_and_owned_child_for_retry() 
     struct RejectNotification(AtomicBool);
     impl providers::model_discovery::ProviderModelDiscovery for RejectNotification {}
     impl ProviderLocalHooks for RejectNotification {
-
         fn request_connection_close(&self, child: &Child) -> Result<(), ErrorInput> {
             if self.0.load(Ordering::Acquire) {
                 return Err(ErrorInput::source(std::io::Error::new(
@@ -408,15 +407,24 @@ fn provider_notification_failure_keeps_native_cause_and_owned_child_for_retry() 
                     "fixture close notification denied",
                 )));
             }
-            provider_definition(AcpProviderId::Cursor)
-                .local
-                .request_connection_close(child)
+            #[cfg(unix)]
+            if unsafe { libc::kill(child.id() as libc::pid_t, libc::SIGTERM) } != 0 {
+                return Err(ErrorInput::source(std::io::Error::last_os_error()));
+            }
+            Ok(())
         }
 
         fn expected_connection_close(&self, status: std::process::ExitStatus) -> bool {
-            provider_definition(AcpProviderId::Cursor)
-                .local
-                .expected_connection_close(status)
+            #[cfg(unix)]
+            {
+                use std::os::unix::process::ExitStatusExt;
+                return status.signal() == Some(libc::SIGTERM)
+                    || status.code() == Some(128 + libc::SIGTERM);
+            }
+            #[cfg(not(unix))]
+            {
+                status.success()
+            }
         }
     }
     static PROVIDER: RejectNotification = RejectNotification(AtomicBool::new(true));

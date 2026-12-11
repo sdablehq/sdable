@@ -373,7 +373,7 @@ pub(super) fn run_probe_blocking(
     clippy::disallowed_methods,
     reason = "Adapter discovery runs on its existing blocking worker"
 )]
-pub(super) fn run_model_command_blocking(
+pub(crate) fn run_model_command_blocking(
     command: Command,
     budget: ModelDiscoveryBudget,
 ) -> Result<Output, ErrorInput> {

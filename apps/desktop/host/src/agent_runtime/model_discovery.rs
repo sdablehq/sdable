@@ -11,6 +11,15 @@ impl SessionController {
         api_key: Option<&str>,
         budget: agents::ModelDiscoveryBudget,
     ) -> Result<Vec<agents::AgentModelOption>, ErrorInput> {
+        if custom.is_none() && entry.adapter == "cursor" {
+            let node = node.ok_or_else(|| {
+                ErrorInput::message(
+                    "Cursor SDK model discovery requires the configured Node runtime",
+                )
+            })?;
+            let cwd = entry.executable_path.parent().unwrap_or(Path::new("."));
+            return cursor_sdk::read_catalog(node, &entry.executable_path, cwd, budget);
+        }
         let provider = if custom.is_some() {
             Some(AcpProviderId::Custom)
         } else {
@@ -47,6 +56,19 @@ impl SessionController {
         is_default: bool,
         budget: agents::ModelDiscoveryBudget,
     ) -> Result<(agents::AgentModelOption, bool), ErrorInput> {
+        if custom.is_none() && entry.adapter == "cursor" {
+            let node = node.ok_or_else(|| {
+                ErrorInput::message(
+                    "Cursor SDK model discovery requires the configured Node runtime",
+                )
+            })?;
+            let options =
+                cursor_sdk::read_catalog(node, &entry.executable_path, _current_dir, budget)?;
+            return Ok((
+                cursor_sdk::select_model_parameters(options, model, name, description, is_default)?,
+                false,
+            ));
+        }
         let provider = if custom.is_some() {
             Some(AcpProviderId::Custom)
         } else {

@@ -19,6 +19,7 @@
     "@assistant-ui/react": "0.15.35",
     "@assistant-ui/react-markdown": "^0.14.8",
     "@base-ui/react": "1.7.0",
+    "@cursor/sdk": "1.5.6",
     "@dagrejs/dagre": "3.1.4",
     "@daypicker/react": "10.0.1",
     "@fluentui/react-icons": "2.0.339",

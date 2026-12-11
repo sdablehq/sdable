@@ -91,9 +91,15 @@ impl SteeringDelivery {
 }
 
 #[derive(Clone)]
-pub(crate) struct SteeringConnection {
-    pub(super) server: Arc<AcpServer>,
-    pub(super) session_id: String,
+pub(crate) enum SteeringConnection {
+    Acp {
+        server: Arc<AcpServer>,
+        session_id: String,
+    },
+    Sdk {
+        host: Arc<super::SdkHost>,
+        session_id: String,
+    },
 }
 
 fn route_entry<T: Clone>(
@@ -117,10 +123,16 @@ fn route_entry<T: Clone>(
 
 impl SteeringConnection {
     pub(crate) fn require_compatible(&self) -> Result<(), ErrorInput> {
-        if let Some(error) = self.server.steering_transport_error.as_ref() {
-            return Err(error.clone());
+        match self {
+            Self::Acp { server, .. } => {
+                if let Some(error) = server.steering_transport_error.as_ref() {
+                    return Err(error.clone());
+                }
+                Ok(())
+            }
+            Self::Sdk { host, .. } if host.is_initialized() => Ok(()),
+            Self::Sdk { .. } => Err("The SDK execution binding is not running".into()),
         }
-        Ok(())
     }
 
     pub(crate) fn inject(
@@ -129,28 +141,59 @@ impl SteeringConnection {
         images: &[String],
         image_offsets: &[usize],
     ) -> Result<SteeringDelivery, ErrorInput> {
-        if content.requires_supplement()
-            && !matches!(
-                super::providers::provider_definition(self.server.provider)
+        match self {
+            Self::Acp { server, session_id } => {
+                if content.requires_supplement()
+                    && !matches!(
+                        super::providers::provider_definition(server.provider)
+                            .local
+                            .supplement_delivery(),
+                        super::providers::SupplementDelivery::Meta
+                    )
+                {
+                    return Ok(SteeringDelivery::without_native(
+                        SteeringResult::UnsupportedContent,
+                    ));
+                }
+                let prompt = content.content_blocks(server.provider, images, image_offsets)?;
+                let mut meta = json!({});
+                if let Some(supplement) = content.supplement_meta() {
+                    for (key, value) in supplement.as_object().into_iter().flatten() {
+                        meta[key] = value.clone();
+                    }
+                }
+                provider_definition(server.provider)
                     .local
-                    .supplement_delivery(),
-                super::providers::SupplementDelivery::Meta
-            )
-        {
-            return Ok(SteeringDelivery::without_native(
-                SteeringResult::UnsupportedContent,
-            ));
-        }
-        let prompt = content.content_blocks(self.server.provider, images, image_offsets)?;
-        let mut meta = json!({});
-        if let Some(supplement) = content.supplement_meta() {
-            for (key, value) in supplement.as_object().into_iter().flatten() {
-                meta[key] = value.clone();
+                    .delivery_steering(server, session_id, Value::Array(prompt), meta)
+            }
+            Self::Sdk { host, session_id } => {
+                if !images.is_empty() || !image_offsets.is_empty() {
+                    return Ok(SteeringDelivery::without_native(
+                        SteeringResult::UnsupportedContent,
+                    ));
+                }
+                let text = super::cursor_sdk::build_steering_text(&content)?;
+                let claim_id = content
+                    .supplement_meta()
+                    .and_then(|meta| meta.get(super::agent_input::CLAIM_KEY).cloned())
+                    .and_then(|claim| {
+                        claim
+                            .get("turnId")
+                            .and_then(Value::as_str)
+                            .map(str::to_owned)
+                    })
+                    .unwrap_or_default();
+                match host.steer(session_id, text, &claim_id) {
+                    Ok(super::cursor_sdk::CursorSteerOutcome::Delivered) => {
+                        Ok(SteeringDelivery::without_native(SteeringResult::Injected))
+                    }
+                    Ok(super::cursor_sdk::CursorSteerOutcome::NotDelivered) => Ok(
+                        SteeringDelivery::without_native(SteeringResult::NoRunningTurn),
+                    ),
+                    Err(error) => Err(error),
+                }
             }
         }
-        provider_definition(self.server.provider)
-            .local
-            .delivery_steering(&self.server, &self.session_id, Value::Array(prompt), meta)
     }
 }
 
@@ -307,6 +350,20 @@ impl SessionController {
         id: &SessionId,
         wait_for_route: bool,
     ) -> Result<Option<SteeringConnection>, ErrorInput> {
+        if let Some(host) = self.runtime.sdk_host(adapter)? {
+            if host.is_initialized()
+                && host
+                    .owned_session_ids()?
+                    .iter()
+                    .any(|session| session == id.as_str())
+            {
+                return Ok(Some(SteeringConnection::Sdk {
+                    host,
+                    session_id: id.as_str().to_owned(),
+                }));
+            }
+            return Ok(None);
+        }
         let Some(host) = self
             .runtime
             .acp
@@ -325,7 +382,7 @@ impl SessionController {
         if !server.is_alive() {
             return Ok(None);
         }
-        Ok(Some(SteeringConnection {
+        Ok(Some(SteeringConnection::Acp {
             server,
             session_id: record.provider_session_id,
         }))

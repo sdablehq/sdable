@@ -4,10 +4,28 @@ use sdable_core::error::{ErrorInput, ErrorScope};
 use serde_json::json;
 
 pub(crate) fn supported_permission_modes(adapter: &str) -> Vec<agents::AgentPermissionMode> {
+    if adapter == "cursor" {
+        return cursor_supported_permission_modes();
+    }
     match adapter_provider(adapter) {
         Some(provider) => supported_provider_permission_modes(provider),
         None => Vec::new(),
     }
+}
+
+pub(crate) fn cursor_supported_permission_modes() -> Vec<agents::AgentPermissionMode> {
+    vec![agents::AgentPermissionMode::FullAccess]
+}
+
+pub(crate) fn validate_cursor_permission(
+    mode: agents::AgentPermissionMode,
+) -> Result<(), ErrorInput> {
+    if cursor_supported_permission_modes().contains(&mode) {
+        return Ok(());
+    }
+    Err(ErrorInput::message(format!(
+        "Cursor SDK cannot execute permission mode {mode:?}; it has no interactive approval or verified automatic reviewer"
+    )))
 }
 
 pub(super) fn supported_provider_permission_modes(

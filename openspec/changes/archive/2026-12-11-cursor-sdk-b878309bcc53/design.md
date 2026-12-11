@@ -1,0 +1,12 @@
+## 一条执行链
+1. 注册 Cursor 本地官方 SDK。Settings 用 SDK 检测、认证和查询目录；Composer 继续使用 useComposer。模型与档位按 SDK 实际来源读取，正式发送核对本轮配置。Host 记录草稿资源归属与首发交接，SDK 创建的 agent/run 由所属适配器执行和恢复。旧 ACP 历史不做跨协议续聊或数据删除。
+2. 对目标 run 同时最多一条在途追加；提交前保存认领与已观察的持久事件游标。受限于 SDK 的 steer(text)，发送前确认该次正文、附件和必需补充可完整承载。权限或配置变更等需新 Turn 的场景沿用原队列。
+3. 按 run.steer 调用归属识别 complete_delivered。将原 run 游标之后唯一可归属的 user-message-appended 对应到持久 user 记录；runId + seq 确定位置，offset 用于续读。回执或事件先到都保留，跳过初始输入和已归属项。已投递、缺位置保留已知事实；重开查询原记录，不重新发送。revert_to_followup 走明确未交付路径；未知、重复与迟到按原认领处理。
+4. 参照 @cursor/sdk 1.5.6。T3 录制先有原输出，再有回执和追加事件：https://github.com/pingdotgg/t3code/blob/ff240852570a9f66ca3ca5b1388b743fc345411a/apps/server/src/orchestration-v2/testkit/fixtures/message_steering/cursor_transcript.ndjson#L7-L21 。Sdable 取 SDK 的持久顺序；本地 SDK 存储夹具已验证同文异序号的跨进程读回。真实模型与 Sdable App 的端到端验收归本成员。
+## Worker 源码索引与可复制边界
+| 施工问题 | T3 的入口 | 在 Sdable 的落点 |
+|---|---|---|
+| 设置、认证、目录、会话准备 | [driver](https://github.com/pingdotgg/t3code/blob/ff240852570a9f66ca3ca5b1388b743fc345411a/packages/provider-cursor/src/server/driver.ts#L130-L188)、[目录读取](https://github.com/pingdotgg/t3code/blob/ff240852570a9f66ca3ca5b1388b743fc345411a/packages/provider-cursor/src/server/CursorSdkCatalog.ts#L137-L186) | 对照实例凭据解析、账户信息与目录独立读取。T3 目录使用官方服务，能读目录和能启动本地 run 分别取证；设置按实际认证方式展示动作。 |
+| 追加与拒绝 | [活动 Turn 校验与 steerTurn](https://github.com/pingdotgg/t3code/blob/ff240852570a9f66ca3ca5b1388b743fc345411a/packages/provider-cursor/src/server/adapter.ts#L3592-L3643)、[适配器用例](https://github.com/pingdotgg/t3code/blob/ff240852570a9f66ca3ca5b1388b743fc345411a/packages/provider-cursor/src/server/adapter.test.ts#L3229-L3383) | 照用活动 run 身份检查、原 run 发起追加和明确拒绝分流。T3 会把附件路径转成文本；Sdable 依据原输入的完整交付要求，在写出前判断附件与必要指令能否完整承载。 |
+| 成功时怎么定位 | [真实交互录制](https://github.com/pingdotgg/t3code/blob/ff240852570a9f66ca3ca5b1388b743fc345411a/apps/server/src/orchestration-v2/testkit/fixtures/message_steering/cursor_transcript.ndjson#L7-L21) | 录制可作「已有输出→追加回执→追加事件」的用例。T3 在 complete_delivered 即返回成功。Sdable 对正式气泡还需验原 run 的持久 user 记录；runId＋seq 跨重开保持位置是本成员自己的验收。 |
+| 停止、恢复及部分输出 | [SDK 原句柄与 checkpoint](https://github.com/pingdotgg/t3code/blob/ff240852570a9f66ca3ca5b1388b743fc345411a/packages/provider-cursor/src/server/CursorAgentSdk.ts#L1028-L1065)、[首个 checkpoint 前停止的录制](https://github.com/pingdotgg/t3code/blob/ff240852570a9f66ca3ca5b1388b743fc345411a/apps/server/src/orchestration-v2/testkit/fixtures/message_steering/cursor_restart_transcript.ndjson#L4-L10) | 录制中的 cancel 后另启 run 是边界反例。Sdable 保留原 run 身份和已知投递，无法从原记录证实时保留未知。明确的用户新输入沿普通新 Turn 处理。 |

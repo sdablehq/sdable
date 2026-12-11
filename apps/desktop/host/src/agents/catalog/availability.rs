@@ -19,11 +19,13 @@ pub(crate) fn runtime_option_probes_for_blocking(
     definitions: &[AgentIntegrationDefinition],
     configuration: &AgentConfiguration,
     node: Option<&Path>,
+    resource_dir: &Path,
 ) -> BTreeMap<String, Vec<AgentRuntimeOptionProbe>> {
     runtime_option_probes_with(
         definitions,
         configuration,
         node,
+        resource_dir,
         resolve_many_from_login_shell_blocking,
     )
 }
@@ -36,6 +38,7 @@ fn runtime_option_probes_with(
     definitions: &[AgentIntegrationDefinition],
     configuration: &AgentConfiguration,
     node: Option<&Path>,
+    resource_dir: &Path,
     resolve: impl FnOnce(&[String]) -> Result<BTreeMap<String, Option<PathBuf>>, ErrorInput>,
 ) -> BTreeMap<String, Vec<AgentRuntimeOptionProbe>> {
     let commands = definitions
@@ -52,7 +55,11 @@ fn runtime_option_probes_with(
                 .iter()
                 .any(|option| !(definition.adapter == "codex" && option.id == CODEX_APP_RUNTIME))
         })
-        .filter_map(|definition| agent_definition(&definition.adapter))
+        .filter_map(|definition| {
+            (definition.adapter != "cursor")
+                .then(|| agent_definition(&definition.adapter))
+                .flatten()
+        })
         .map(|definition| definition.command.to_string())
         .collect::<BTreeSet<_>>()
         .into_iter()
@@ -77,6 +84,7 @@ fn runtime_option_probes_with(
                         let resolved = runtime_option_executable_from(
                             &definition.adapter,
                             &option.id,
+                            resource_dir,
                             resolution.as_ref(),
                         );
                         let worker = scope.spawn(move || {
@@ -128,8 +136,12 @@ fn runtime_option_probes_with(
 fn runtime_option_executable_from(
     adapter: &str,
     option_id: &str,
+    resource_dir: &Path,
     resolution: Result<&BTreeMap<String, Option<PathBuf>>, &ErrorInput>,
 ) -> Result<Option<PathBuf>, ErrorInput> {
+    if adapter == "cursor" {
+        return Ok(Some(resource_dir.join("sdable-cursor-sdk.mjs")));
+    }
     runtime_option_executable_with(
         adapter,
         option_id,
@@ -161,6 +173,11 @@ pub(crate) fn runtime_option_probe(
     if let Some(custom) = custom {
         probe.available = true;
         probe.executable_path = Some(custom.program.clone());
+        return probe;
+    }
+    if adapter == "cursor" && node.is_none() {
+        probe.detail =
+            Some("Cursor SDK detection requires the configured Node runtime".to_string());
         return probe;
     }
     match executable {

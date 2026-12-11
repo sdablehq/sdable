@@ -43,9 +43,9 @@ createInterface({input:process.stdin}).on('line',line=>{
   const r=JSON.parse(line),p=r.params??{};
   appendFileSync('wire.jsonl',JSON.stringify({pid:process.pid,method:r.method,params:p})+'\n');
   if(r.method==='initialize')send(r.id,{protocolVersion:1,
-    agentInfo:{name:{codex:'@agentclientprotocol/codex-acp',claude:'@agentclientprotocol/claude-agent-acp',opencode:'OpenCode',cursor:'Cursor'}[kind],version:'fixture'},
+    agentInfo:{name:{codex:'@agentclientprotocol/codex-acp',claude:'@agentclientprotocol/claude-agent-acp',opencode:'OpenCode'}[kind],version:'fixture'},
     agentCapabilities:{loadSession:fault()!=='no-restore',sessionCapabilities:process.env.SUPPORT_CLOSE==='yes'?{close:{}}:{}},
-    authMethods:kind==='cursor'?[{id:'cursor_login',name:'Login'}]:[]});
+    authMethods:[]});
   else if(r.method==='authenticate')send(r.id,{});
   else if(r.method==='session/new'){
     const id=`provider-${process.pid}`;sessions.set(id,initial());send(r.id,opened(sessions.get(id),id));
@@ -77,8 +77,8 @@ createInterface({input:process.stdin}).on('line',line=>{
             AcpProviderId::Codex => "codex",
             AcpProviderId::Claude => "claude",
             AcpProviderId::OpenCode => "opencode",
-            AcpProviderId::Cursor => "cursor",
             AcpProviderId::Custom => unreachable!(),
+            AcpProviderId::Cursor => unreachable!("Cursor uses the local official SDK"),
         };
         let node = Path::new("node");
         let mcp_script = root.path().join("mcp.mjs");
@@ -89,10 +89,11 @@ createInterface({input:process.stdin}).on('line',line=>{
             AcpProviderId::Claude => {
                 claude_acp_launch_config(node, &script, &script, root.path(), &mcp_script, None)
             }
-            AcpProviderId::OpenCode | AcpProviderId::Cursor => {
+            AcpProviderId::OpenCode => {
                 direct_acp_launch_config(name, name, provider, Some(node), &script, &mcp_script)
             }
             AcpProviderId::Custom => unreachable!(),
+            AcpProviderId::Cursor => unreachable!("Cursor uses the local official SDK"),
         };
         config.program = "node".into();
         config.args = vec![script.into_os_string()];
@@ -237,10 +238,9 @@ fn four_provider_mappings_switch_a_b_a_on_one_owner_and_reset_defaults() {
         AcpProviderId::Codex,
         AcpProviderId::Claude,
         AcpProviderId::OpenCode,
-        AcpProviderId::Cursor,
     ] {
         let fixture = Fixture::new(provider);
-        let effort = (provider != AcpProviderId::Cursor).then_some("high");
+        let effort = Some("high");
         let tier =
             matches!(provider, AcpProviderId::Codex | AcpProviderId::Claude).then_some("fast");
         fixture.run("main", "a", effort, tier).unwrap();
@@ -271,18 +271,16 @@ fn four_provider_mappings_switch_a_b_a_on_one_owner_and_reset_defaults() {
         assert_eq!(prompts[0]["id"], prompts[2]["id"]);
         assert_eq!(prompts[0]["pid"], prompts[4]["pid"]);
         assert_ne!(prompts[0]["pid"], prompts[1]["pid"]);
-        if provider != AcpProviderId::Cursor {
-            assert_eq!(prompts[0]["effort"], "high");
-            assert_eq!(
-                prompts[2]["effort"],
-                if provider == AcpProviderId::Claude {
-                    "default"
-                } else {
-                    "low"
-                }
-            );
-            assert_eq!(prompts[3]["effort"], "high");
-        }
+        assert_eq!(prompts[0]["effort"], "high");
+        assert_eq!(
+            prompts[2]["effort"],
+            if provider == AcpProviderId::Claude {
+                "default"
+            } else {
+                "low"
+            }
+        );
+        assert_eq!(prompts[3]["effort"], "high");
         assert_eq!(prompts[2]["fast"], false);
         assert_eq!(prompts[4]["fast"], false);
         let wire = fixture.records("wire.jsonl");

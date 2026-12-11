@@ -9,6 +9,7 @@ import { stageThirdPartyNotices } from "../../../tooling/build/src/stage-third-p
 import { stageGitRuntimeForApplication } from "../../../tooling/build/src/stage-git-runtime.ts";
 import { readGitDistribution } from "../../../tooling/build/src/git-runtime.ts";
 import { buildApplicationRuntimeSidecars } from "./application-runtime-sidecars.ts";
+import { stageCursorSdk } from "./stage-cursor-sdk.ts";
 
 await timeBuildStep("tool types", () => import("./generate-tool-types.ts"));
 await timeBuildStep("OpenSpec", () => stageOpenSpec());
@@ -18,6 +19,7 @@ const git = await timeBuildStep("Git runtime", () =>
 const gitDistribution = readGitDistribution(repositoryRoot);
 
 await timeBuildStep("MCP Host", () => buildApplicationRuntimeSidecars(productRoot));
+await timeBuildStep("Cursor SDK", () => stageCursorSdk());
 
 const notices = await timeBuildStep("third-party notices", () => stageThirdPartyNotices({
   strict: process.env.SDABLE_PACKAGE_TAURI_STRICT_NOTICES === "1",

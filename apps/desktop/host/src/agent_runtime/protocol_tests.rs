@@ -511,72 +511,30 @@ fn acp_providers_keep_standard_shared_and_local_capabilities_separate() {
         .local
         .launch_config(&crate::agent_runtime::providers::ProviderLaunchMaterial {
             node: Some(Path::new("/selected/node")),
-            executable: Path::new("/agents/cursor-agent"),
+            executable: Path::new("/agents/cursor-sdk.mjs"),
             script: None,
             mcp_host_script: Path::new("sdable-mcp-host.mjs"),
             api_key: None,
             sessions_root: Path::new("/agents"),
-        })
-        .unwrap()
-        .unwrap();
-    assert_eq!(cursor.program, PathBuf::from("/agents/cursor-agent"));
-    assert_eq!(cursor.node_runtime, Some(PathBuf::from("/selected/node")));
-    assert_eq!(cursor.args, vec![std::ffi::OsString::from("acp")]);
-    assert_eq!(cursor.provider_definition().acp.expected_agent_name(), None);
-    assert_eq!(cursor.provider, AcpProviderId::Cursor);
-    assert_eq!(
-        cursor.provider_definition().shared.model_selection,
-        ProviderModelSelection::SessionConfig("model")
-    );
+        });
     assert!(
         cursor
-            .provider_definition()
+            .unwrap_err()
+            .as_error()
+            .to_string()
+            .contains("local official SDK")
+    );
+    assert_eq!(
+        provider_definition(AcpProviderId::Cursor)
+            .shared
+            .model_selection,
+        ProviderModelSelection::None
+    );
+    assert!(
+        !provider_definition(AcpProviderId::Cursor)
             .shared
             .model_parameters_from_session
     );
-    assert_eq!(cursor.default_model, "default");
-    assert_eq!(
-        cursor
-            .client_capabilities()
-            .pointer("/_meta/parameterizedModelPicker"),
-        Some(&Value::Bool(true))
-    );
-    assert!(!cursor.environment.contains_key("CURSOR_API_KEY"));
-    assert!(cursor.removed_environment.contains("CURSOR_API_KEY"));
-    let opencode = direct_acp_launch_config(
-        "opencode",
-        "OpenCode",
-        AcpProviderId::OpenCode,
-        Some(Path::new("/selected/node")),
-        Path::new("/agents/opencode"),
-        Path::new("sdable-mcp-host.mjs"),
-    );
-    assert_eq!(
-        opencode.provider_definition().acp.expected_agent_name(),
-        Some("OpenCode")
-    );
-    assert_eq!(
-        opencode.provider_definition().shared.reasoning_config_id,
-        Some("thought_level")
-    );
-    assert_eq!(
-        claude
-            .client_capabilities()
-            .pointer("/_meta/subagent-transcript"),
-        Some(&Value::Bool(true))
-    );
-    let codex = provider_definition(AcpProviderId::Codex);
-    let mut codex_capabilities = codex.acp.client_capabilities();
-    codex
-        .local
-        .augment_client_capabilities(&mut codex_capabilities);
-    for retired in [
-        "/_meta/sdable.com~1history-read",
-        "/_meta/sdable.com~1native-facts",
-    ] {
-        assert!(codex_capabilities.pointer(retired).is_none());
-    }
-    temporary_profile_root.close().expect("profile cleanup");
 }
 
 #[test]

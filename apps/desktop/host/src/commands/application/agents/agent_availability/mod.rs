@@ -1,9 +1,9 @@
 use super::*;
 mod entrypoints;
 mod first_discovery;
-pub(crate) use first_discovery::FirstDiscoveryRecord;
 use crate::control_plane::task_supervisor::TaskOutcome;
 pub(crate) use entrypoints::RuntimeEntries;
+pub(crate) use first_discovery::FirstDiscoveryRecord;
 use sdable_core::error::{ErrorInput, ScopedError};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -36,8 +36,7 @@ impl AgentAvailabilityObservation {
     }
 
     pub(super) fn checking_source(&self, adapter: &str, option: &str) -> bool {
-        self.checking
-            .contains(&format!("{adapter}:{option}"))
+        self.checking.contains(&format!("{adapter}:{option}"))
     }
 
     pub(super) fn checking_options(&self, adapter: &str) -> Vec<String> {
@@ -82,10 +81,12 @@ impl Default for AgentAvailabilityObservation {
 fn observe_with_inventory(
     configuration: &agents::AgentConfiguration,
     runtime: Result<sdable_core::node_runtime::NodeRuntimeStatus, ErrorInput>,
+    resource_dir: &Path,
     inventory: impl FnOnce(
         &[agents::AgentIntegrationDefinition],
         &agents::AgentConfiguration,
         Option<&Path>,
+        &Path,
     ) -> BTreeMap<String, Vec<agents::AgentRuntimeOptionProbe>>,
 ) -> AgentAvailabilityObservation {
     let node = checked_node_availability(runtime);
@@ -95,7 +96,12 @@ fn observe_with_inventory(
         .flatten()
         .map(PathBuf::from);
     let definitions = agents::integration_definitions_for(configuration);
-    let options = inventory(&definitions, configuration, node_command.as_deref());
+    let options = inventory(
+        &definitions,
+        configuration,
+        node_command.as_deref(),
+        resource_dir,
+    );
     AgentAvailabilityObservation {
         node,
         options,
@@ -363,6 +369,7 @@ fn refresh(state: &RegistryState, adapter: String, option_id: String) -> Result<
                 let adapter = adapter.clone();
                 let option_id = option_id.clone();
                 set_checking(state, &adapter, &option_id, true);
+                let resource_dir = state.resource_dir.clone();
                 let settlement_app = app.clone();
                 let settlement_adapter = adapter.clone();
                 let settlement_option = option_id.clone();
@@ -383,11 +390,13 @@ fn refresh(state: &RegistryState, adapter: String, option_id: String) -> Result<
                                     Ok(observe_with_inventory(
                                         &configuration,
                                         runtime,
-                                        |_, configuration, node| {
+                                        &resource_dir,
+                                        |_, configuration, node, resource_dir| {
                                             agents::runtime_option_probes_for_blocking(
                                                 &[definition],
                                                 configuration,
                                                 node,
+                                                resource_dir,
                                             )
                                         },
                                     ))
@@ -400,12 +409,7 @@ fn refresh(state: &RegistryState, adapter: String, option_id: String) -> Result<
                         move |outcome| async move {
                             let app = settlement_app;
                             let state = app.state::<RegistryState>();
-                            set_checking(
-                                &state,
-                                &settlement_adapter,
-                                &settlement_option,
-                                false,
-                            );
+                            set_checking(&state, &settlement_adapter, &settlement_option, false);
                             let outcome = outcome.and_then(|result| result);
                             let settled =
                                 finish_refresh(&state.agent_availability_refreshing, || {

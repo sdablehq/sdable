@@ -33,7 +33,11 @@ pub(crate) use permission::{
 pub mod connection_capabilities;
 mod delegation;
 mod execution_binding;
+pub(crate) use execution_binding::adapter_uses_official_sdk;
+mod cursor_sdk;
 mod sdk_contract;
+mod sdk_host;
+use sdk_host::SdkHost;
 #[cfg(test)]
 #[path = "../../../../quality/cases/rust/desktop/agent_runtime/delegation_live_tests.rs"]
 mod delegation_live_tests;
@@ -65,11 +69,11 @@ use acp_contract::{
     ProviderModelSelection, SharedProviderExtensions, acp_boolean_value, acp_config_option,
     acp_config_request_params, acp_model_parameter_option, acp_speed_supported, acp_speed_value,
 };
-#[cfg(test)]
-use providers::{claude_acp_launch_config, codex_acp_launch_config};
 use providers::{
     AcpProviderId, ProviderObservationChange, provider_definition, session_title_meta,
 };
+#[cfg(test)]
+use providers::{claude_acp_launch_config, codex_acp_launch_config};
 
 #[cfg(test)]
 #[path = "../../../../quality/cases/rust/desktop/agent_runtime/acp_content_live_tests.rs"]
@@ -225,10 +229,7 @@ mod context_mcp_tests;
 #[cfg(test)]
 mod controller_tests;
 #[cfg(all(test, unix))]
-#[path = "../../../../quality/cases/rust/desktop/agent_runtime/cursor_parameterized_live_tests.rs"]
-mod cursor_parameterized_live_tests;
 #[cfg(test)]
-mod cursor_tests;
 #[cfg(test)]
 mod custom_agent_tests;
 #[cfg(test)]

@@ -22,7 +22,7 @@ fn eligible_sources_include_only_builtin_connected_sources() {
     assert!(keys.contains("codex:codex-cli"));
     assert!(keys.contains("codex:codex-app"));
     assert!(keys.contains("opencode:opencode-cli"));
-    assert!(keys.contains("cursor:cursor-cli"));
+    assert!(keys.contains("cursor:cursor-sdk"));
     assert!(!keys.iter().any(|key| key.starts_with("custom-acp:")));
     assert!(!keys.iter().any(|key| key.starts_with("deepseek:")));
     assert!(!keys.iter().any(|key| key.starts_with("pi:")));
@@ -35,18 +35,26 @@ fn pending_sources_skip_saved_entries_and_settled_sources() {
     record.settled.insert("claude:claude-cli".into());
     let resolved = BTreeSet::from(["codex:codex-cli".to_string()]);
     let pending = pending_sources(&record, &eligible, &resolved);
-    assert!(!pending
-        .iter()
-        .any(|(adapter, option)| { source_key(adapter, option) == "claude:claude-cli" }));
-    assert!(!pending
-        .iter()
-        .any(|(adapter, option)| source_key(adapter, option) == "codex:codex-cli"));
-    assert!(pending
-        .iter()
-        .any(|(adapter, option)| source_key(adapter, option) == "codex:codex-app"));
-    assert!(pending
-        .iter()
-        .any(|(adapter, option)| source_key(adapter, option) == "cursor:cursor-cli"));
+    assert!(
+        !pending
+            .iter()
+            .any(|(adapter, option)| { source_key(adapter, option) == "claude:claude-cli" })
+    );
+    assert!(
+        !pending
+            .iter()
+            .any(|(adapter, option)| source_key(adapter, option) == "codex:codex-cli")
+    );
+    assert!(
+        pending
+            .iter()
+            .any(|(adapter, option)| source_key(adapter, option) == "codex:codex-app")
+    );
+    assert!(
+        pending
+            .iter()
+            .any(|(adapter, option)| source_key(adapter, option) == "cursor:cursor-sdk")
+    );
 }
 
 #[test]
@@ -55,7 +63,7 @@ fn schedule_round_trips_and_keeps_only_scheduling_facts() {
     let path = root.path().join("agent-connection-first-discovery.json");
     let mut record = FirstDiscoveryRecord::default();
     record.settled.insert("codex:codex-app".into());
-    record.settled.insert("cursor:cursor-cli".into());
+    record.settled.insert("cursor:cursor-sdk".into());
     record.persist(&path).unwrap();
     let reopened = FirstDiscoveryRecord::load(&path).unwrap();
     assert_eq!(reopened.settled, record.settled);

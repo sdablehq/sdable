@@ -124,9 +124,9 @@ fn authentication_inventory_reuses_cached_account_fact_without_a_new_probe() {
     let cached = AgentProbe {
         id: "cursor".to_string(),
         name: "Cursor".to_string(),
-        runtime_contract: "cursor-agent-acp".to_string(),
+        runtime_contract: "cursor-sdk".to_string(),
         state: AgentProbeState::Ready,
-        executable_path: Some(PathBuf::from("/Applications/Cursor.app/cursor-agent")),
+        executable_path: Some(PathBuf::from("/agents/cursor-sdk.mjs")),
         version: Some("1.0.0".to_string()),
         account: Some("cursor@example.com".to_string()),
         account_signed_in: true,
@@ -414,13 +414,13 @@ fn startup_reports_invalid_configuration_without_overwriting_the_file() {
 fn runtime_fingerprint_serializes_only_agent_and_runtime() {
     let fingerprint = AgentRuntimeFingerprint {
         agent: "cursor".to_string(),
-        runtime: "cursor-agent-acp".to_string(),
+        runtime: "cursor-sdk".to_string(),
     };
     assert_eq!(
         serde_json::to_value(fingerprint).expect("fingerprint JSON"),
         serde_json::json!({
             "agent": "cursor",
-            "runtime": "cursor-agent-acp",
+            "runtime": "cursor-sdk",
         })
     );
 }

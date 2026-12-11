@@ -29,14 +29,6 @@ fn real_provider_cancel_then_continue_after_host_restart() {
             &bridge,
             None,
         ),
-        "cursor" => direct_acp_launch_config(
-            "cursor",
-            "Cursor",
-            AcpProviderId::Cursor,
-            Some(Path::new("node")),
-            &executable,
-            &bridge,
-        ),
         "opencode" => direct_acp_launch_config(
             "opencode",
             "OpenCode",

@@ -22,7 +22,7 @@ fn unknown_adapters_and_custom_agents_declare_nothing() {
 fn one_mapping_owns_the_adapter_to_provider_relation() {
     assert_eq!(adapter_provider("codex"), Some(AcpProviderId::Codex));
     assert_eq!(adapter_provider("claude"), Some(AcpProviderId::Claude));
-    assert_eq!(adapter_provider("cursor"), Some(AcpProviderId::Cursor));
+    assert_eq!(adapter_provider("cursor"), None);
     assert_eq!(adapter_provider("opencode"), Some(AcpProviderId::OpenCode));
     assert_eq!(adapter_provider("pi"), None);
 }

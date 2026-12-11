@@ -11,7 +11,7 @@ pub(super) use recent_sessions::RecentSessionWindow;
 
 pub(super) struct AgentRuntimeSupervisor {
     pub(super) acp: Mutex<BTreeMap<String, Arc<AcpHost>>>,
-    pub(super) sdk: Mutex<BTreeMap<String, Arc<super::sdk_contract::SdkContractHost>>>,
+    pub(super) sdk: Mutex<BTreeMap<String, Arc<super::SdkHost>>>,
     pub(super) preparation_generations: Mutex<BTreeMap<String, u64>>,
     pub(super) connector_maintenance: Mutex<std::collections::BTreeSet<String>>,
     target_logins: Mutex<BTreeMap<String, usize>>,
@@ -522,25 +522,31 @@ impl AgentRuntimeSupervisor {
     pub(super) fn sdk_host(
         &self,
         adapter: &str,
-    ) -> Result<Option<Arc<super::sdk_contract::SdkContractHost>>, ErrorInput> {
+    ) -> Result<Option<Arc<super::SdkHost>>, ErrorInput> {
         Ok(self
             .sdk
             .lock()
-            .map_err(|_| "SDK contract Host map lock poisoned")?
+            .map_err(|_| "SDK Host map lock poisoned")?
             .get(adapter)
             .cloned())
     }
 
-    pub(super) fn sdk_hosts(
-        &self,
-    ) -> Result<Vec<Arc<super::sdk_contract::SdkContractHost>>, ErrorInput> {
+    pub(super) fn sdk_hosts(&self) -> Result<Vec<Arc<super::SdkHost>>, ErrorInput> {
         Ok(self
             .sdk
             .lock()
-            .map_err(|_| "SDK contract Host map lock poisoned")?
+            .map_err(|_| "SDK Host map lock poisoned")?
             .values()
             .cloned()
             .collect())
+    }
+
+    #[cfg(test)]
+    pub(super) fn sdk_contract_host(
+        &self,
+        adapter: &str,
+    ) -> Result<Option<Arc<super::sdk_contract::SdkContractHost>>, ErrorInput> {
+        Ok(self.sdk_host(adapter)?.and_then(|host| host.contract()))
     }
 
     #[cfg(test)]
@@ -570,13 +576,47 @@ impl AgentRuntimeSupervisor {
             .lock()
             .map_err(|_| "Agent preparation generation lock poisoned")?;
         require_generation(&generations, adapter, generation)?;
-        let mut hosts = self
-            .sdk
-            .lock()
-            .map_err(|_| "SDK contract Host map lock poisoned")?;
+        let mut hosts = self.sdk.lock().map_err(|_| "SDK Host map lock poisoned")?;
         if let Some(existing) = hosts.get(adapter) {
-            if existing.capabilities() == &config.capabilities
-                && existing.adapter_id() == config.adapter_id
+            if let Some(contract) = existing.contract() {
+                if contract.capabilities() == &config.capabilities
+                    && contract.adapter_id() == config.adapter_id
+                {
+                    return Ok(super::preparation::PreparedAgentConnection::sdk(
+                        std::sync::Arc::downgrade(existing),
+                        generation,
+                    ));
+                }
+            }
+            existing.release_all();
+        }
+        let host = Arc::new(super::SdkHost::Contract(Arc::new(
+            super::sdk_contract::SdkContractHost::start(config),
+        )));
+        hosts.insert(adapter.to_owned(), Arc::clone(&host));
+        drop(hosts);
+        drop(generations);
+        Ok(super::preparation::PreparedAgentConnection::sdk(
+            std::sync::Arc::downgrade(&host),
+            generation,
+        ))
+    }
+
+    pub(super) fn prepare_cursor_sdk_at_generation(
+        &self,
+        adapter: &str,
+        generation: u64,
+        config: super::cursor_sdk::CursorSdkConfig,
+    ) -> Result<super::preparation::PreparedAgentConnection, ErrorInput> {
+        let generations = self
+            .preparation_generations
+            .lock()
+            .map_err(|_| "Agent preparation generation lock poisoned")?;
+        require_generation(&generations, adapter, generation)?;
+        let mut hosts = self.sdk.lock().map_err(|_| "SDK Host map lock poisoned")?;
+        if let Some(existing) = hosts.get(adapter) {
+            if let Some(cursor) = existing.cursor()
+                && cursor.matches(&config)
             {
                 return Ok(super::preparation::PreparedAgentConnection::sdk(
                     std::sync::Arc::downgrade(existing),
@@ -584,13 +624,16 @@ impl AgentRuntimeSupervisor {
                 ));
             }
             existing.release_all();
+            hosts.remove(adapter);
         }
-        let host = Arc::new(super::sdk_contract::SdkContractHost::start(config));
+        let host = Arc::new(super::SdkHost::Cursor(Arc::new(
+            super::cursor_sdk::CursorSdkHost::start(config)?,
+        )));
         hosts.insert(adapter.to_owned(), Arc::clone(&host));
         drop(hosts);
         drop(generations);
         Ok(super::preparation::PreparedAgentConnection::sdk(
-            Arc::downgrade(&host),
+            std::sync::Arc::downgrade(&host),
             generation,
         ))
     }

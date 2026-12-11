@@ -6,57 +6,36 @@ TBD - created by archiving change sdable-provider-acp-e24a1439ef6f. Update Purpo
 
 ## Requirements
 
-### Requirement: Cursor 档位读取复用或释放所属原生会话
-
-Cursor 适配器 SHALL 在原生会话内取得所选模型档位，按 Host 提供的草稿或单次查询作用域交接或关闭会话。
-
-#### Scenario: Composer 草稿复用已准备的 Cursor 会话
-- **WHEN** Human 在 Composer 为草稿选定 Cursor 模型
-- **THEN** Host SHALL 为该草稿准备原生会话并读取所选模型档位；同一草稿改选 Cursor 模型时复用会话。首发接纳后，同一原生会话 SHALL 交给正式对话并用于发送。
-- **AND** 放弃草稿、切换 Agent 或关闭项目时，Host SHALL 收束该草稿尚持有的连接。
-
-#### Scenario: Settings 读取 Cursor 档位后释放资源
-- **WHEN** Human 在 Settings 的 Agent 意图中选定 Cursor 模型
-- **THEN** Host SHALL 在临时会话读取该模型的档位，读取结束即关闭并回收该连接。Settings 以返回的选项完成选择并保存偏好；其后该意图的真实发送使用正式会话确认和应用已保存的值。
-
-#### Scenario: 应用退出时收束 Cursor 档位选择所用连接
-- **WHEN** 在 Composer 或 Settings 档位加载中或加载完成后正常退出 App
-- **THEN** Host SHALL 从进程创建时起跟踪对应资源，包括尚待 session/new 响应的连接；退出时由当前持有方完成原生会话的协商关闭以及连接和进程回收，App 完成正常退出。
-
 ### Requirement: Cursor 目录与会话档位映射
 
-Cursor Provider SHALL 在模型菜单按需读取官方模型列表，并在用户选定模型时通过参数化 ACP 会话取得该模型的原生参数。Settings 与 Composer 复用同一映射，保留原生值、类型与配置项身份。
-
-#### Scenario: Cursor 只将速度编码在模型标识中
-
-- **WHEN** Cursor 的官方 catalog 返回不可分解的模型标识，同时为该条目明确声明可选推理强度但未独立声明速度
-- **THEN** 系统 SHALL 保留 Cursor 完整模型 ID 和已声明推理强度，不从后缀推断速度。
+Cursor 适配器 SHALL 用本地官方 SDK 提供目录、模型身份及其可执行参数。Host 按调用作用域管理所取得的资源，正式发送按本轮快照核实模型配置。
 
 #### Scenario: 首条消息前选择 Cursor 模型及其档位
+- **WHEN** Composer 或 Settings 选定模型或快速改选
+- **THEN** 使用 SDK 声明的对应模型参数，保留完整模型 ID、原生值和维度；迟到结果只归原选择。
 
-- **WHEN** Human 在 Composer 或 Settings 中打开 Cursor 模型菜单，再选定一个模型
-- **THEN** Host SHALL 按上游列表展示模型；选定后展示该模型在 ACP 配置中声明且已接通的推理与速度选项，切换模型后更新档位。
-- **AND** 当运行时只提供扁平 ACP 选项时，Host SHALL 原样提供这些值及其已声明的维度。
+#### Scenario: Cursor 只将速度编码在模型标识中
+- **WHEN** SDK 返回完整模型标识及推理强度，未声明独立速度维度
+- **THEN** 适配器 SHALL 保留完整模型标识与声明的参数，只展示 SDK 声明的维度。
+
+#### Scenario: 草稿首发与发现资源收束
+- **WHEN** 首条输入接纳、放弃草稿、Settings 查询结束或应用退出
+- **THEN** Host SHALL 将草稿仍持有且适用的绑定交给正式会话，由当前持有方回收其余查询资源；旧作用域的迟到清理不能关闭正式执行。仅需目录时直接查询。
 
 #### Scenario: Cursor 切换模型后确认依赖参数
-
-- **WHEN** 下一 Turn 的快照选择了不同的 Cursor 模型及档位
-- **THEN** Host SHALL 先应用目标模型，从返回的完整配置读取目标模型的参数项，再按其原生值应用所选档位；模型和档位的 currentValue 均与快照一致后才发送 Prompt。
-- **AND** 收到 config_option_update 后，Host SHALL 以该会话的新配置核对后续发送。
+- **WHEN** 首发或后续 Turn 使用所选模型与档位
+- **THEN** 适配器 SHALL 按目标模型的 SDK 配置应用并核对所选参数，确认后发送。
 
 #### Scenario: 目录中的选择在正式 Cursor 会话中失效
-
-- **WHEN** 正式会话缺少所选值，或设置后的 currentValue 与请求不符
-- **THEN** Host SHALL 在 Prompt 前返回原配置错误并保留输入；Human 重新选择并发送后，Host SHALL 根据该会话的最新配置确认并继续。
+- **WHEN** 正式运行环境无法执行所选配置或拒绝该值
+- **THEN** 适配器 SHALL 在派发前返回配置诊断并保留输入。Human 重选后按当前配置核实并发送。
 
 ### Requirement: cursor 的原生权限映射
 
-所属适配器 SHALL 保留本家模式语义。
-
+所属适配器 SHALL 在本次 SDK 执行范围内核实沙箱、工具权限及审批策略。
 #### Scenario: 应用与核实所选权限
-
 - **WHEN** 新建或恢复会话准备发送
-- **THEN** 受支持意图使用 agent；缺少原生自动 reviewer 时，启动或派发前拒绝 approveForMe。使用 config option 时 SHALL 核对 currentValue；使用原生模式切换时，须已声明并由原操作确认成功。
+- **THEN** 当前 SDK 运行环境能执行所选意图时才可派发；需要 Human 的请求回到原 Turn，无法执行所需策略或缺少已验证自动 reviewer 时在启动或派发前拒绝相应意图。
 
 ### Requirement: Cursor 回放分离用户正文与附加块
 
@@ -69,17 +48,23 @@ Cursor 适配器 SHALL 在解码时恢复原提交的可见内容与有序附件
 ### Requirement: cursor 的输入上下文编码
 
 适配器 SHALL 保留原提交的用户正文与附加上下文边界。
-
 #### Scenario: 提交带原生上下文的输入
-
 - **WHEN** 原输入及适用指令已获准交付
-- **THEN** 在同一 prompt 中附独立的 <sdable> 文本块。用户正文与额外材料 SHALL 可分别核对。
+- **THEN** Cursor 适配器 SHALL 沿同一逻辑提交使用 SDK 可验证的输入或指令通道传递正文、附件与必要补充，回放保留可见原文及顺序。无法完整承载的同轮输入在任何部分写出前返回不适用。
 
 ### Requirement: cursor 的发现来源与设置动作
 
-适配器 SHALL 交付实际来源和可执行动作，供 Settings 投影。
-
+适配器 SHALL 提供官方 SDK 的可用性与实际认证状态，Settings 消费该来源。
 #### Scenario: 读取本家配置
+- **WHEN** 设置页检测 Cursor 或完成 SDK 账户登录
+- **THEN** 本家 SHALL 以 SDK 自身的认证和模型可用性复查状态。已安装 CLI 或 IDE 的状态不能授予 SDK 会话能力。
 
-- **WHEN** 设置页请求当前入口和可用操作
-- **THEN** 本家 SHALL 按登记来源提供结果。App 和 CLI 标签归同一个检测动作；认证为账户登录。
+### Requirement: Cursor SDK 追加以原 run 的投递回执与持久事件定位
+
+Cursor 适配器 SHALL 对当前认领所绑定的本地 SDK run 发起追加。complete_delivered 确认投递，同一 run 中可唯一关联的持久 user 事件确定位置；Host 以原输入身份发布一个锚点。
+#### Scenario: 原 run 中顺序追加同文输入
+- **WHEN** SDK 接收活动 run 的追加并发出 user-message-appended，回执和对应持久事件先后到达
+- **THEN** 适配器 SHALL 按本次认领和事件顺序关联记录，以 runId 和持久 seq 确定位置；重复通知只结算一次。同文输入分别占据各自位置，SDK 会话重开后保持相同顺序。
+#### Scenario: 已交付但位置未持久或本次未交付
+- **WHEN** 已交付后持久位置缺失、原 run 先结束、停止或连接中断
+- **THEN** Host SHALL 保留已知投递事实，沿原 run 冷读核对并抑制重复发送。明确退回的输入按既有队列或停止规则处理；归属不明时保留诊断，其他 run 的事件不能补证本次位置。

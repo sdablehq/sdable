@@ -4,7 +4,6 @@ pub(super) fn adapter_provider(adapter: &str) -> Option<AcpProviderId> {
     match adapter {
         "codex" => Some(AcpProviderId::Codex),
         "claude" => Some(AcpProviderId::Claude),
-        "cursor" => Some(AcpProviderId::Cursor),
         "opencode" => Some(AcpProviderId::OpenCode),
         _ => None,
     }

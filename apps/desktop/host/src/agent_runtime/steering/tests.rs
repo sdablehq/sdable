@@ -171,7 +171,7 @@ createInterface({ input: process.stdin }).on('line', line => {
         .ensure_session_server("second-session", "", mode)
         .unwrap();
     assert!(
-        SteeringConnection {
+        SteeringConnection::Acp {
             server: second,
             session_id: "second-provider".into()
         }

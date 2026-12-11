@@ -12,7 +12,7 @@ pub(crate) enum PreparationIntent {
 #[derive(Clone)]
 pub(crate) struct PreparedAgentConnection {
     host: Weak<AcpHost>,
-    sdk: Option<Weak<super::sdk_contract::SdkContractHost>>,
+    sdk: Option<Weak<super::SdkHost>>,
     transport: Option<Weak<AcpServer>>,
     generation: u64,
 }
@@ -28,10 +28,7 @@ impl PreparedAgentConnection {
         }
     }
 
-    pub(super) fn sdk(
-        host: Weak<super::sdk_contract::SdkContractHost>,
-        generation: u64,
-    ) -> Self {
+    pub(super) fn sdk(host: Weak<super::SdkHost>, generation: u64) -> Self {
         Self {
             host: Weak::new(),
             sdk: Some(host),
@@ -226,6 +223,23 @@ impl AgentRuntimeSupervisor {
         if super::execution_binding::execution_path(adapter)
             == super::execution_binding::ExecutionPath::OfficialSdk
         {
+            if adapter == "cursor" {
+                let node = node.ok_or_else(|| {
+                    sdable_core::error::ErrorInput::message(
+                        "Cursor SDK preparation requires the configured Node runtime",
+                    )
+                })?;
+                return self.prepare_cursor_sdk_at_generation(
+                    adapter,
+                    generation,
+                    super::cursor_sdk::CursorSdkConfig {
+                        adapter_id: adapter.to_owned(),
+                        node: node.to_path_buf(),
+                        script: executable.to_path_buf(),
+                        mcp_host_script: mcp_host_script.map(Path::to_path_buf),
+                    },
+                );
+            }
             return self.prepare_sdk_contract_at_generation(
                 adapter,
                 generation,

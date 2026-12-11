@@ -12,15 +12,22 @@ fn one_inventory_resolves_once_and_preserves_failures_for_retry() {
             .retain(|option| option.id != CODEX_APP_RUNTIME);
     }
     let mut calls = 0;
-    let failed = runtime_option_probes_with(&definitions, &configuration, None, |commands| {
-        calls += 1;
-        assert_eq!(
-            commands.len(),
-            commands.iter().collect::<BTreeSet<_>>().len()
-        );
-        assert!(commands.iter().any(|command| command == "codex"));
-        Err("fixture shell failed".into())
-    });
+    let resources = tempfile::tempdir().unwrap();
+    let failed = runtime_option_probes_with(
+        &definitions,
+        &configuration,
+        None,
+        resources.path(),
+        |commands| {
+            calls += 1;
+            assert_eq!(
+                commands.len(),
+                commands.iter().collect::<BTreeSet<_>>().len()
+            );
+            assert!(commands.iter().any(|command| command == "codex"));
+            Err("fixture shell failed".into())
+        },
+    );
     assert_eq!(calls, 1);
     assert_eq!(failed.len(), definitions.len());
     assert!(
@@ -33,10 +40,11 @@ fn one_inventory_resolves_once_and_preserves_failures_for_retry() {
     use std::os::unix::fs::PermissionsExt;
     std::fs::write(&executable, "#!/bin/sh\necho 'codex-cli 0.158.0'\n").unwrap();
     std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(0o755)).unwrap();
-    let retried = runtime_option_probes_with(&definitions, &configuration, None, |_| {
-        calls += 1;
-        Ok(BTreeMap::from([("codex".into(), Some(executable))]))
-    });
+    let retried =
+        runtime_option_probes_with(&definitions, &configuration, None, resources.path(), |_| {
+            calls += 1;
+            Ok(BTreeMap::from([("codex".into(), Some(executable))]))
+        });
     assert_eq!(calls, 2);
     assert!(retried["codex"].iter().any(|probe| probe.available));
 }
@@ -49,11 +57,11 @@ fn version_probes_start_together_and_each_runs_once() {
     let configuration = AgentConfiguration::default();
     let definitions = integration_definitions_for(&configuration)
         .into_iter()
-        .filter(|definition| matches!(definition.adapter.as_str(), "claude" | "cursor"))
+        .filter(|definition| matches!(definition.adapter.as_str(), "claude" | "opencode"))
         .collect::<Vec<_>>();
     assert_eq!(definitions.len(), 2);
     let mut resolved = BTreeMap::new();
-    for (adapter, peer) in [("claude", "cursor"), ("cursor", "claude")] {
+    for (adapter, peer) in [("claude", "opencode"), ("opencode", "claude")] {
         let program = root.path().join(adapter);
         let started = root.path().join(format!("{adapter}.started"));
         let peer_started = root.path().join(format!("{peer}.started"));
@@ -71,9 +79,10 @@ fn version_probes_start_together_and_each_runs_once() {
         &definitions,
         &configuration,
         Some(Path::new("/bin/sh")),
+        root.path(),
         |_| Ok(resolved),
     );
-    for adapter in ["claude", "cursor"] {
+    for adapter in ["claude", "opencode"] {
         assert_eq!(result[adapter].len(), 1);
         assert!(result[adapter][0].available, "{:?}", result[adapter]);
         assert_eq!(result[adapter][0].version.as_deref(), Some("fixture-1.0"));

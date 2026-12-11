@@ -150,7 +150,7 @@ fn current_package_identity_is_required_even_when_the_peer_declares_the_contract
             Err(SteeringUnavailable::IdentityMismatch)
         );
     }
-    assert!(negotiate("cursor", &response, Some(&installed)).is_err());
+    assert!(adapter_provider("cursor").is_none());
 }
 
 #[test]
@@ -168,5 +168,4 @@ fn opencode_steering_reads_its_own_native_declaration_without_a_managed_connecto
         ),
         Err(SteeringUnavailable::NotDeclared)
     );
-    assert!(negotiate("cursor", &declared, None).is_err());
 }

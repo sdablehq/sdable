@@ -1,4 +1,6 @@
 use serde_json::Value;
+#[cfg(test)]
+use std::thread;
 use std::{
     collections::BTreeSet,
     io::{BufRead, BufReader, Read, Write},
@@ -7,8 +9,6 @@ use std::{
     sync::mpsc,
     time::{Duration, Instant},
 };
-#[cfg(test)]
-use std::thread;
 
 mod adapter_process;
 mod diagnostic_text;
@@ -37,10 +37,12 @@ mod tool_contract;
 mod tool_invocation;
 mod tool_outcome;
 mod tool_request;
-pub(crate) use tool_outcome::{continue_on_git_change, decode_tool_arguments, output_schema as tool_output_schema};
 pub use tool_outcome::{
     ToolHandler, ToolOutcome, tool_handler, tool_rejection, tool_rejection_data,
     tool_rejection_source,
+};
+pub(crate) use tool_outcome::{
+    continue_on_git_change, decode_tool_arguments, output_schema as tool_output_schema,
 };
 mod tool_name;
 pub use tool_contract::SdableTool;
@@ -54,7 +56,8 @@ mod turn_protocol;
 use adapter_process::api_key_env_name;
 use adapter_process::*;
 pub(crate) use adapter_process::{
-    launch_login, load_stored_api_key, remove_stored_api_key, store_agent_api_key,
+    launch_login, load_stored_api_key, remove_stored_api_key, run_model_command_blocking,
+    store_agent_api_key,
 };
 pub use adapters::*;
 pub use catalog::*;
@@ -64,8 +67,8 @@ pub use turn_protocol::*;
 #[cfg(test)]
 use adapters::{
     account_authentication_status_from_probe, parse_claude_authentication_probe,
-    parse_cursor_authentication_probe, parse_opencode_credential_count,
-    parse_opencode_models, parse_pi_available_providers, pi_authentication_probe_blocking,
+    parse_cursor_authentication_probe, parse_opencode_credential_count, parse_opencode_models,
+    parse_pi_available_providers, pi_authentication_probe_blocking,
 };
 #[cfg(test)]
 use catalog::AGENTS;

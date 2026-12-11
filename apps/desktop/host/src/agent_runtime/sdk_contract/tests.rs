@@ -29,7 +29,7 @@ fn fixture(config: SdkContractConfig) -> Fixture {
 fn host(fixture: &Fixture) -> Arc<SdkContractHost> {
     fixture
         .supervisor
-        .sdk_host(ADAPTER)
+        .sdk_contract_host(ADAPTER)
         .unwrap()
         .expect("SDK contract Host")
 }
