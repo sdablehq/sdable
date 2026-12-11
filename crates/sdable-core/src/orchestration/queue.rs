@@ -230,7 +230,7 @@ pub(super) fn active_initiative_exists(
 ) -> Result<bool, ErrorInput> {
     db.query_row(
         "SELECT EXISTS(
-           SELECT 1 FROM initiatives WHERE initiative_id=?1 AND abandoned=0
+           SELECT 1 FROM initiatives WHERE initiative_id=?1 AND status='Active'
          )",
         [initiative],
         |row| row.get(0),
@@ -342,7 +342,7 @@ fn initiative_candidates(
     let mut statement = db
         .prepare(
             "SELECT i.initiative_id FROM initiatives i
-             WHERE i.abandoned=0
+             WHERE i.status='Active'
                AND EXISTS(
                  SELECT 1 FROM initiative_membership m WHERE m.initiative_id=i.initiative_id
                )
@@ -384,7 +384,7 @@ fn prune_removed_objects(db: &Connection, project: &ProjectId) -> Result<(), Err
     db.execute(
         "DELETE FROM orchestration_queue_entries
          WHERE project_id=?1 AND state='removed' AND object_kind='initiative'
-           AND object_id NOT IN (SELECT initiative_id FROM initiatives WHERE abandoned=0)",
+           AND object_id NOT IN (SELECT initiative_id FROM initiatives WHERE status='Active')",
         [project.as_str()],
     )
     .map_err(ErrorInput::source)?;
@@ -404,7 +404,7 @@ fn prune_waiting_objects(db: &Connection, project: &ProjectId) -> Result<(), Err
                   OR EXISTS(SELECT 1 FROM initiative_membership m WHERE m.change_id=object_id)
                ))
                OR (object_kind='initiative' AND object_id NOT IN (
-                 SELECT initiative_id FROM initiatives WHERE abandoned=0
+                 SELECT initiative_id FROM initiatives WHERE status='Active'
                ))
              )"
         ),
@@ -660,7 +660,7 @@ pub(crate) fn read(
     {
         let mut statement = db
             .prepare(
-                "SELECT initiative_id,title FROM initiatives WHERE abandoned=0
+                "SELECT initiative_id,title FROM initiatives WHERE status='Active'
                  ORDER BY creation_sequence ASC,initiative_id ASC",
             )
             .map_err(ErrorInput::source)?;
@@ -679,7 +679,7 @@ pub(crate) fn read(
                 "SELECT m.initiative_id,m.change_id,c.stage,c.title
                  FROM initiative_membership m
                  JOIN changes c ON c.id=m.change_id
-                 JOIN initiatives i ON i.initiative_id=m.initiative_id AND i.abandoned=0
+                 JOIN initiatives i ON i.initiative_id=m.initiative_id AND i.status='Active'
                  ORDER BY m.initiative_id ASC,m.change_id ASC",
             )
             .map_err(ErrorInput::source)?;

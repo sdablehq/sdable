@@ -18,6 +18,7 @@ export type ChangeDeleteConfirmation = {
   remainingWorkspaceFailure?: CleanupResult["remainingWorkspaceFailure"];
   cleanupStatusUnknown?: boolean;
   originalCleanup?: { expectedRevision: number; kind: CleanupResult["kind"] };
+  impact?: { initiativeId: string; title: string; completes: boolean };
 };
 export type ProjectActionScope = ChangeCreationDraftOwner & {
   desktop: boolean; projectScope: ProjectStore; selectedProject: Project | null;

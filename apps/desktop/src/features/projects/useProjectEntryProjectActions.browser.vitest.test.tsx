@@ -174,7 +174,7 @@ test("late Principle save publishes original project semantics and preserves ano
 test("late Delete success never closes B or starts a Project read", async () => {
   const h = harness(), deleting = deferred<void>();
   h.model.changeDeleteConfirmation = { change: h.model.selectedChange!, status: "confirming" };
-  mockIPC(command => { if (command === "delete_change") return deleting.promise; throw new Error(`Unexpected ${command}`); });
+  mockIPC(command => { if (command === "read_change_delete_impact") return null; if (command === "delete_change") return deleting.promise; throw new Error(`Unexpected ${command}`); });
   const saving = (await h.render()).deleteSelectedChange(h.model.selectedChange!, true); await h.act(() => {});
   const callsBefore = vi.mocked(h.model.setChangeDeleteConfirmation).mock.calls.length;
   const other = await h.switchProject(); deleting.resolve(); await saving;
@@ -228,6 +228,7 @@ test("Delete with a failed response reconciles Cancelled without turning a retry
   const change = h.model.selectedChange!;
   h.model.changeDeleteConfirmation = { change, status: "confirming" };
   mockIPC(command => {
+    if (command === "read_change_delete_impact") return null;
     if (command === "delete_change") throw new Error("response interrupted after cancellation");
     if (command === "get_change_projection") return {
       ...changeRuntimeFixture({ state: { stage: "cancelled" } }),
@@ -416,4 +417,50 @@ test("Cancelled 回读失败保留原命令和恢复入口", async () => {
   await render(<ActionExecutionDialog projectId={h.id} executions={[]} locale="zh-CN" onOpenDiagnostics={() => {}} />);
   await expect.poll(() => document.querySelector('[role="dialog"]')?.textContent).toContain("未完成");
   expect(document.querySelector('[role="dialog"]')!.textContent).toContain("重试");
+});
+
+test("Delete rechecks initiative completion impact before submitting", async () => {
+  const h = harness();
+  const change = h.model.selectedChange!;
+  let impact = { initiativeId: "initiative:a", title: "专项 A", completes: true };
+  let deletes = 0;
+  mockIPC(command => {
+    if (command === "read_change_delete_impact") return impact;
+    if (command === "delete_change") {
+      deletes++;
+      return { projectId: h.id, changeId: change.id, revision: change.revision, kind: "delete" };
+    }
+    throw new Error(`Unexpected ${command}`);
+  });
+  await (await h.render()).deleteSelectedChange(change);
+  expect(h.model.changeDeleteConfirmation?.impact).toEqual(impact);
+  impact = { ...impact, title: "专项 B" };
+  await (await h.render()).deleteSelectedChange(change, true);
+  expect(deletes).toBe(0);
+  expect(h.model.changeDeleteConfirmation?.status).toBe("confirming");
+  expect(h.model.changeDeleteConfirmation?.impact?.title).toBe("专项 B");
+  await (await h.render()).deleteSelectedChange(change, true);
+  expect(deletes).toBe(1);
+});
+
+test("Delete keeps the shown completion warning when the recheck cannot be read", async () => {
+  const h = harness();
+  const change = h.model.selectedChange!;
+  let reads = 0;
+  let deletes = 0;
+  mockIPC(command => {
+    if (command === "read_change_delete_impact") {
+      reads++;
+      if (reads === 1) return { initiativeId: "initiative:a", title: "专项 A", completes: true };
+      throw new Error("impact read failed");
+    }
+    if (command === "delete_change") { deletes++; return {}; }
+    throw new Error(`Unexpected ${command}`);
+  });
+  await (await h.render()).deleteSelectedChange(change);
+  await (await h.render()).deleteSelectedChange(change, true);
+  expect(deletes).toBe(0);
+  expect(h.model.changeDeleteConfirmation?.status).toBe("confirming");
+  expect(h.model.changeDeleteConfirmation?.impact?.title).toBe("专项 A");
+  expect(h.model.changeDeleteConfirmation?.error).toBeDefined();
 });

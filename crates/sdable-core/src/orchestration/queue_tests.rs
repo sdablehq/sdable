@@ -24,8 +24,8 @@ fn attach(
         .unwrap();
     repo.db
         .execute(
-            "INSERT INTO initiatives(initiative_id,creation_sequence,title,description,abandoned,source_json)
-             VALUES(?1,?2,?3,'',0,'{\"initiativePlanId\":\"plan\",\"versionId\":\"version\",\"fingerprint\":\"fingerprint\"}')",
+            "INSERT INTO initiatives(initiative_id,creation_sequence,title,description,status,source_json)
+             VALUES(?1,?2,?3,'','Active','{\"initiativePlanId\":\"plan\",\"versionId\":\"version\",\"fingerprint\":\"fingerprint\"}')",
             (initiative, sequence, initiative),
         )
         .unwrap();
@@ -571,8 +571,8 @@ fn project_queue_reads_one_snapshot_while_membership_changes() {
                     writer
                         .execute_batch(&format!(
                             "BEGIN IMMEDIATE;
-                             INSERT INTO initiatives(initiative_id,creation_sequence,title,description,abandoned,source_json)
-                             SELECT 'initiative:late',COALESCE(MAX(creation_sequence),0)+1,'Late','',0,'{{}}' FROM initiatives;
+                             INSERT INTO initiatives(initiative_id,creation_sequence,title,description,status,source_json)
+                             SELECT 'initiative:late',COALESCE(MAX(creation_sequence),0)+1,'Late','','Active','{{}}' FROM initiatives;
                              INSERT INTO initiative_membership(change_id,initiative_id)
                              VALUES('{change_id}','initiative:late');
                              INSERT INTO initiative_members(initiative_id,change_id,depends_json)

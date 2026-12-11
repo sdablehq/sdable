@@ -376,6 +376,16 @@ export async function createDraftFromCancelledPlan(projectId: string, changeId: 
   return invoke<Change>("create_draft_from_cancelled_plan", { projectId, changeId, expectedRevision, commandId, outputLocale });
 }
 
+export interface ChangeDeleteImpact {
+  initiativeId: string;
+  title: string;
+  completes: boolean;
+}
+
+export async function readChangeDeleteImpact(projectId: string, changeId: string): Promise<ChangeDeleteImpact | null> {
+  return invoke<ChangeDeleteImpact | null>("read_change_delete_impact", { projectId, changeId });
+}
+
 export async function removeChange(projectId: string, changeId: string, expectedRevision: number, outputLocale: Locale): Promise<import("../types/cleanup").CleanupResult> {
   return invoke<import("../types/cleanup").CleanupResult>("remove_change", { projectId, changeId, expectedRevision, outputLocale });
 }

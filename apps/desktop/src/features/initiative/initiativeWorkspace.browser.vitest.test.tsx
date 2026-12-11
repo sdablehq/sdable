@@ -12,7 +12,7 @@ const member = (id: string, dependsOn: string[] = [], stage = "Draft"): Initiati
 });
 const baseline: InitiativeRecord = {
   initiativeId: "initiative:one", title: "专项 Alpha", description: "专项目标",
-  abandoned: false, ready: false, canSetPrepared: true,
+  status: "Active", ready: false, canSetPrepared: true,
   source: { initiativePlanId: "initiative:one", versionId: "version:one", fingerprint: "fp" },
   members: [member("B"), member("D", ["B"]), member("E", [], "Running")],
   versions: [], currentVersion: null, mappings: [],
@@ -179,7 +179,7 @@ test("检查确认只启动一次当前候选图，收起重开恢复同一进�
 });
 
 test("清理仅发送已展示候选，使用原回执标明确认期间开工的成员", async () => {
-  const abandon = vi.fn((_payload: unknown) => ({ cleanup: [
+  const abandon = vi.fn((_payload: unknown) => ({ status: "Abandoned", cleanup: [
     { changeId: "B", status: "retained", reason: "Change has started" },
     { changeId: "D", status: "deleted" },
   ] }));
@@ -201,4 +201,20 @@ test("清理仅发送已展示候选，使用原回执标明确认期间开工�
   const result = page.getByRole("dialog", { name: "专项放弃结果" });
   await expect.element(result.getByText("已保留")).toBeVisible();
   await expect.element(result.getByText("已删除")).toBeVisible();
+});
+
+test("专项完成后详情显示终态并隐藏编辑与放弃入口", async () => {
+  const done: InitiativeRecord = {
+    ...baseline, status: "Done", ready: false, canSetPrepared: false,
+    members: [member("B", [], "Done"), member("D", ["B"], "Done")],
+  };
+  mockIPC(command => {
+    if (command === "read_initiative_canvas") return done;
+    if (command === "check_initiative_canvas") return null;
+    throw new Error(command);
+  });
+  await render(fixture());
+  await expect.element(page.getByText("专项已完成")).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "放弃专项", exact: true })).not.toBeInTheDocument();
+  await expect.element(page.getByRole("button", { name: "保存", exact: true })).not.toBeInTheDocument();
 });

@@ -971,3 +971,144 @@ fn failed_description_save_rolls_back_body_and_material_version() {
     );
     assert_eq!(repo.change(&p(), &running.id).unwrap(), running);
 }
+
+fn insert_initiative_fixture(
+    repo: &mut AuthorityRepository,
+    change: &ChangeId,
+    initiative: &str,
+    sequence: i64,
+    queue: Option<(&str, i64)>,
+) {
+    repo.db
+        .execute(
+            "INSERT INTO initiatives
+               (initiative_id,creation_sequence,title,description,status,source_json)
+             VALUES(?1,?2,'Goal','','Active',
+                    '{\"initiativePlanId\":\"plan\",\"versionId\":\"version\",\"fingerprint\":\"fingerprint\"}')",
+            (initiative, sequence),
+        )
+        .unwrap();
+    repo.db
+        .execute(
+            "INSERT INTO initiative_members(initiative_id,change_id,depends_json)
+             VALUES(?1,?2,'[]')",
+            (initiative, change.as_str()),
+        )
+        .unwrap();
+    repo.db
+        .execute(
+            "INSERT INTO initiative_membership(change_id,initiative_id)
+             VALUES(?1,?2)",
+            (change.as_str(), initiative),
+        )
+        .unwrap();
+    if let Some((state, position)) = queue {
+        repo.db
+            .execute(
+                "INSERT INTO orchestration_queue_entries(project_id,object_kind,object_id,position,state)
+                 VALUES(?1,'initiative',?2,?3,?4)",
+                (p().as_str(), initiative, position, state),
+            )
+            .unwrap();
+    }
+}
+
+fn mark_done(repo: &mut AuthorityRepository, change: &ChangeId, command: &str) -> bool {
+    repo.update_change(&p(), change, &[c(command)], &[], |store| {
+        store.changes.get_mut(change).unwrap().stage = Stage::Done;
+        Ok(())
+    })
+    .is_ok()
+}
+
+#[test]
+fn entering_done_settles_the_owning_initiative_in_the_same_transaction() {
+    let (_dir, mut repo, waiting_change) = repo();
+    let removed_change = repo
+        .create_change(
+            &p(),
+            c("create-removed"),
+            CreateChangeInput {
+                title: "Removed queue member".into(),
+                description: "Second member".into(),
+                destination_ref: Some("main".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    insert_initiative_fixture(
+        &mut repo,
+        &waiting_change.id,
+        "initiative:waiting",
+        1,
+        Some(("waiting", 1)),
+    );
+    insert_initiative_fixture(
+        &mut repo,
+        &removed_change.id,
+        "initiative:removed",
+        2,
+        Some(("removed", 0)),
+    );
+    assert!(mark_done(&mut repo, &waiting_change.id, "done-waiting"));
+    assert!(mark_done(&mut repo, &removed_change.id, "done-removed"));
+    let (statuses, membership, queued): (String, i64, i64) = repo
+        .db
+        .query_row(
+            "SELECT (SELECT group_concat(status,',') FROM initiatives),
+                    (SELECT count(*) FROM initiative_membership),
+                    (SELECT count(*) FROM orchestration_queue_entries
+                     WHERE object_kind='initiative')",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )
+        .unwrap();
+    assert_eq!(statuses, "Done,Done");
+    assert_eq!(membership, 0);
+    assert_eq!(queued, 0);
+    crate::orchestration::queue::rebuild(&repo.db, &p()).unwrap();
+    let read = crate::orchestration::queue::read(&repo.db, &p()).unwrap();
+    assert!(
+        read.iter()
+            .all(|object| object.id != "initiative:waiting" && object.id != "initiative:removed")
+    );
+}
+
+#[test]
+fn failed_done_settlement_rolls_back_and_retries_once() {
+    let (_dir, mut repo, change) = repo();
+    insert_initiative_fixture(&mut repo, &change.id, "initiative:rollback", 1, None);
+    repo.configure_test_writer(
+        "CREATE TEMP TRIGGER reject_settlement BEFORE DELETE ON main.initiative_membership
+         BEGIN SELECT RAISE(ABORT, 'settlement failed'); END;",
+    )
+    .unwrap();
+    let failure = repo.update_change(&p(), &change.id, &[c("done-fail")], &[], |store| {
+        store.changes.get_mut(&change.id).unwrap().stage = Stage::Done;
+        Ok(())
+    });
+    assert!(failure.is_err());
+    assert_eq!(repo.change(&p(), &change.id).unwrap().stage, Stage::Draft);
+    let active: String = repo
+        .db
+        .query_row(
+            "SELECT status FROM initiatives WHERE initiative_id='initiative:rollback'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(active, "Active");
+    repo.configure_test_writer("DROP TRIGGER reject_settlement")
+        .unwrap();
+    assert!(mark_done(&mut repo, &change.id, "done-retry"));
+    assert_eq!(repo.change(&p(), &change.id).unwrap().stage, Stage::Done);
+    let settled: String = repo
+        .db
+        .query_row(
+            "SELECT status FROM initiatives WHERE initiative_id='initiative:rollback'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(settled, "Done");
+}

@@ -102,6 +102,7 @@ export function ChangeBoard({
   const [initiativeOpen, setInitiativeOpen] = useState(false);
   const [initiativeDrag, setInitiativeDrag] = useState<InitiativeDrag | null>(null);
   const [membership, setMembership] = useState<MembershipIntent | null>(null);
+  const [completionConfirm, setCompletionConfirm] = useState(false);
   const [membershipError, setMembershipError] = useState<unknown>(null);
   const [membershipRevision, setMembershipRevision] = useState(0);
   const membershipTitleId = useId();
@@ -115,11 +116,16 @@ export function ChangeBoard({
   });
   const readInitiative = (initiativeId: string) =>
     invoke<InitiativeRecord>("read_initiative_canvas", { projectId, initiativeId }, { reportFailure: false });
+  const removalCompletes = (record: InitiativeRecord, changeId: string) => {
+    const remaining = record.members.filter(member => member.changeId !== changeId);
+    return remaining.length > 0 && remaining.every(member => member.stage === "Done");
+  };
   const dropInitiative = async (initiativeId: string) => {
     const drag = initiativeDrag;
     if (!drag || drag.initiativeId) return;
     try {
       const record = await readInitiative(initiativeId);
+      setCompletionConfirm(false);
       setMembership({ kind: "include", projectId, changeId: drag.changeId, changeTitle: drag.title,
         initiativeId, initiativeTitle: record.title, record, requestId: crypto.randomUUID(), conflict: false, error: null, busy: false });
     } catch (reason) { setMembershipError(reason); }
@@ -129,40 +135,77 @@ export function ChangeBoard({
     if (!drag?.initiativeId) return;
     try {
       const record = await readInitiative(drag.initiativeId);
+      setCompletionConfirm(false);
       setMembership({ kind: "remove", projectId, changeId: drag.changeId, changeTitle: drag.title,
         initiativeId: drag.initiativeId, initiativeTitle: record.title, record, requestId: crypto.randomUUID(), conflict: false, error: null, busy: false });
     } catch (reason) { setMembershipError(reason); }
   };
   const confirmMembership = async () => {
     const intent = membership;
-    if (!intent) return;
-    const previous = graphMembers(intent.record.members);
-    const present = previous.some(member => member.changeId === intent.changeId);
-    if (intent.kind === "include" ? present : !present) { setMembership(null); return; }
+    if (!intent || intent.busy) return;
     setMembership({ ...intent, busy: true, error: null });
+    let current: InitiativeRecord;
+    try { current = await readInitiative(intent.initiativeId); }
+    catch (reason) {
+      setMembership({ ...intent, busy: false, error: reason });
+      return;
+    }
+    const graphChanged = current.title !== intent.record.title
+      || current.description !== intent.record.description
+      || graphChanges(intent.record.members, current.members).length > 0;
+    if (graphChanged) {
+      setCompletionConfirm(false);
+      setMembership({ ...intent, record: current, initiativeTitle: current.title,
+        requestId: crypto.randomUUID(), conflict: true, busy: false, error: null });
+      return;
+    }
+    const fresh: MembershipIntent = { ...intent, record: current, initiativeTitle: current.title,
+      busy: false, error: null, conflict: false };
+    if (intent.kind === "remove" && !completionConfirm && removalCompletes(current, intent.changeId)) {
+      setMembership(fresh);
+      setCompletionConfirm(true);
+      return;
+    }
+    const previous = graphMembers(current.members);
+    const present = previous.some(member => member.changeId === intent.changeId);
+    if (intent.kind === "include" ? present : !present) {
+      setMembership(null);
+      setCompletionConfirm(false);
+      return;
+    }
     const members = intent.kind === "include"
       ? [...previous, { changeId: intent.changeId, dependsOn: [] }]
       : previous.filter(member => member.changeId !== intent.changeId)
         .map(member => ({ ...member, dependsOn: member.dependsOn.filter(id => id !== intent.changeId) }));
+    const previousIds = new Set(previous.map(member => member.changeId));
+    const memberStages = Object.fromEntries(current.members
+      .filter(member => previousIds.has(member.changeId))
+      .map(member => [member.changeId, member.stage ?? null]));
+    setMembership({ ...fresh, busy: true });
     try {
       await invoke("update_initiative", { projectId: intent.projectId, requestId: intent.requestId,
-        initiativeId: intent.initiativeId, title: intent.record.title, description: intent.record.description, members,
-        basis: { title: intent.record.title, description: intent.record.description, members: previous } }, { reportFailure: false });
+        initiativeId: intent.initiativeId, title: current.title, description: current.description, members,
+        basis: { title: current.title, description: current.description, members: previous, memberStages } }, { reportFailure: false });
       setMembership(null);
+      setCompletionConfirm(false);
       setMembershipRevision(revision => revision + 1);
     } catch (reason) {
       if (commandOutcomeIsUnknown(reason)) {
-        setMembership({ ...intent, busy: false, error: reason });
+        setMembership({ ...fresh, busy: false, error: reason });
         return;
       }
-      let current: InitiativeRecord | null = null;
-      try { current = await readInitiative(intent.initiativeId); } catch { current = null; }
-      if (current && (current.title !== intent.record.title || current.description !== intent.record.description
-        || graphChanges(intent.record.members, current.members).length)) {
-        setMembership({ ...intent, record: current, initiativeTitle: current.title,
+      let observed: InitiativeRecord | null = null;
+      try { observed = await readInitiative(intent.initiativeId); } catch { observed = null; }
+      const changed = observed != null && (observed.title !== current.title
+        || observed.description !== current.description
+        || graphChanges(current.members, observed.members).length > 0
+        || current.members.some(member => (observed!.members.find(candidate => candidate.changeId === member.changeId)?.stage ?? null) !== (member.stage ?? null)));
+      if (observed && changed) {
+        setCompletionConfirm(false);
+        setMembership({ ...fresh, record: observed, initiativeTitle: observed.title,
           requestId: crypto.randomUUID(), conflict: true, busy: false, error: null });
       } else {
-        setMembership({ ...intent, busy: false, error: reason });
+        setMembership({ ...fresh, busy: false, error: reason });
       }
     }
   };
@@ -258,7 +301,7 @@ export function ChangeBoard({
         onSelectChange(id);
         onOpenChange(change);
       }} />}
-    {membership && <Dialog className="initiative-confirm" labelledBy={membershipTitleId}
+    {membership && !completionConfirm && <Dialog className="initiative-confirm" labelledBy={membershipTitleId}
       onClose={() => { if (!membership.busy) setMembership(null); }}>
       <div className="confirmation-card">
         <h2 id={membershipTitleId}>{membership.kind === "include"
@@ -275,6 +318,22 @@ export function ChangeBoard({
           <ActionButton purpose="assist" disabled={membership.busy} onClick={() => setMembership(null)}>{t.cancel}</ActionButton>
           <ActionButton purpose="advance" busy={membership.busy} onClick={() => void confirmMembership()}>
             {membership.kind === "include" ? (locale === "zh-CN" ? "纳入专项" : "Add to initiative") : (locale === "zh-CN" ? "移出专项" : "Remove from initiative")}
+          </ActionButton>
+        </div>
+      </div>
+    </Dialog>}
+    {membership && completionConfirm && <Dialog className="initiative-confirm" labelledBy={membershipTitleId}
+      onClose={() => { if (!membership.busy) { setCompletionConfirm(false); setMembership(null); } }}>
+      <div className="confirmation-card">
+        <h2 id={membershipTitleId}>{locale === "zh-CN" ? "移除并完成专项" : "Remove and complete initiative"}</h2>
+        <p>{locale === "zh-CN"
+          ? `移除 ${membership.changeTitle} 后，「${membership.initiativeTitle}」将解除活动归属并转为已完成。`
+          : `Removing ${membership.changeTitle} releases “${membership.initiativeTitle}” from its active membership and marks it completed.`}</p>
+        {membership.error != null && <ErrorProjection error={membership.error} fallback={t.unknownError} />}
+        <div className="confirmation-actions">
+          <ActionButton purpose="assist" disabled={membership.busy} onClick={() => { setCompletionConfirm(false); setMembership(null); }}>{t.cancel}</ActionButton>
+          <ActionButton purpose="advance" busy={membership.busy} onClick={() => void confirmMembership()}>
+            {locale === "zh-CN" ? "移除并完成专项" : "Remove and complete"}
           </ActionButton>
         </div>
       </div>

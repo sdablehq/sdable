@@ -223,6 +223,7 @@ pub fn run() {
             commands::initiative_plan::read_initiative_plan_baseline,
             commands::initiative_plan::abandon_initiative_plan_draft,
             commands::initiative_plan::read_initiative,
+            commands::initiative_plan::read_change_delete_impact,
             commands::initiative_plan::canvas::read_empty_initiatives,
             commands::initiative_plan::canvas::read_initiative_canvas,
             commands::initiative_plan::canvas::check_initiative_canvas,

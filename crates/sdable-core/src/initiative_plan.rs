@@ -20,11 +20,12 @@ mod views;
 
 pub use accepted::{
     Initiative, InitiativeAbandonment, InitiativeAbandonmentResult, InitiativeCleanupItem,
-    InitiativeConfirmation, InitiativeConfirmationMember, InitiativeEditBasis, InitiativeMember,
-    InitiativeMemberMapping, InitiativeMembershipLink, InitiativeSource, InitiativeUpdate,
-    InitiativeVersion, InitiativeVersionSummary, can_cleanup_member,
+    InitiativeConfirmation, InitiativeConfirmationMember, InitiativeDeleteImpact,
+    InitiativeEditBasis, InitiativeMember, InitiativeMemberMapping, InitiativeMembershipLink,
+    InitiativeSource, InitiativeStatus, InitiativeUpdate, InitiativeVersion,
+    InitiativeVersionSummary, can_cleanup_member,
 };
-pub(crate) use accepted::{membership_for_plan_in, unlink_cancelled_member};
+pub(crate) use accepted::{membership_for_plan_in, settle_for_change, unlink_cancelled_member};
 pub use admission::{
     InitiativeMemberAdmission, InitiativeMemberBasis, InitiativeMemberRegistration,
     admit_plan_member, member_bases, member_basis,

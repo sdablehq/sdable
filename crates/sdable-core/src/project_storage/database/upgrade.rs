@@ -99,6 +99,29 @@ pub const TERMINAL_CAPTURE_STEP: ProjectLayoutStep = ProjectLayoutStep {
 pub(super) const TERMINAL_CAPTURE_LAYOUT: &str =
     include_str!("upgrade/terminal_captures.sql");
 
+pub const INITIATIVE_STATUS_STEP: ProjectLayoutStep = ProjectLayoutStep {
+    id: "project.layout.9-to-10",
+    from: 9,
+    to: 10,
+    inspect_source: inspect_v9,
+    convert: add_initiative_status,
+    rebuilds_tables: true,
+};
+
+pub(super) const INITIATIVE_STATUS_LAYOUT: &str = include_str!("upgrade/initiative_status.sql");
+
+fn inspect_v9(db: &Connection, project: &ProjectId) -> Result<()> {
+    validate_owner(db, project)?;
+    super::schema::verify_v9(db)?;
+    validate_configurations(db, project)?;
+    orchestration::inspect_current(db, project)
+}
+
+fn add_initiative_status(tx: &Connection, project: &ProjectId) -> Result<()> {
+    inspect_v9(tx, project)?;
+    tx.execute_batch(INITIATIVE_STATUS_LAYOUT).map_err(failure)
+}
+
 fn inspect_plan_scope_layout(db: &Connection, project: &ProjectId) -> Result<()> {
     validate_owner(db, project)?;
     super::schema::verify_v5(db)?;
@@ -172,6 +195,7 @@ pub const STEPS: &[ProjectLayoutStep] = &[
     CREATION_KEY_STEP,
     PROJECT_QUEUE_STEP,
     TERMINAL_CAPTURE_STEP,
+    INITIATIVE_STATUS_STEP,
 ];
 
 pub fn step_from(version: i64) -> Option<&'static ProjectLayoutStep> {

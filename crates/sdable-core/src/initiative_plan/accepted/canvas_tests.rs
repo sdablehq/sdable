@@ -27,6 +27,7 @@ fn canvas_save_rejects_a_concurrent_graph_change_and_replays_the_original_save()
         title: initial.title.clone(),
         description: initial.description.clone(),
         members: initial.members.clone(),
+        member_stages: None,
     };
     let candidate = [
         accepted(d.as_str(), &[e.as_str()]),

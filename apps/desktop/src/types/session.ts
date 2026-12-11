@@ -422,7 +422,7 @@ export interface InitiativeRecord {
   initiativeId: string;
   title: string;
   description: string;
-  abandoned: boolean;
+  status: "Active" | "Done" | "Abandoned";
   ready: boolean;
   canSetPrepared: boolean;
   source: { initiativePlanId: string; versionId: string; fingerprint: string };

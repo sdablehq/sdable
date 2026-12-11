@@ -73,6 +73,12 @@ fn normalize_work_definition(sql: &str) -> String {
 }
 
 pub(super) fn initialize(db: &Connection) -> Result<()> {
+    initialize_v9(db)?;
+    db.execute_batch(super::upgrade::INITIATIVE_STATUS_LAYOUT)
+        .map_err(failure)
+}
+
+fn initialize_v9(db: &Connection) -> Result<()> {
     initialize_v8(db)?;
     db.execute_batch(super::upgrade::TERMINAL_CAPTURE_LAYOUT)
         .map_err(failure)
@@ -169,8 +175,50 @@ pub(super) fn verify_v8(db: &Connection) -> Result<()> {
     verify_against(db, expected)
 }
 
+pub(super) fn verify_v9(db: &Connection) -> Result<()> {
+    static EXPECTED_V9: OnceLock<Result<Vec<Object>>> = OnceLock::new();
+    let expected = EXPECTED_V9
+        .get_or_init(|| objects(&canonical_database(initialize_v9)?))
+        .as_ref()
+        .map_err(Clone::clone)?;
+    verify_against(db, expected)
+}
+
 pub(super) fn verify(db: &Connection) -> Result<()> {
-    verify_against(db, &expected()?)
+    verify_against(db, &expected()?)?;
+    let status = db
+        .prepare("PRAGMA table_info(initiatives)")
+        .map_err(failure)?
+        .query_map([], |row| {
+            Ok((
+                row.get::<_, String>(1)?,
+                row.get::<_, String>(2)?,
+                row.get::<_, i64>(3)?,
+            ))
+        })
+        .map_err(failure)?
+        .collect::<std::result::Result<Vec<_>, _>>()
+        .map_err(failure)?
+        .into_iter()
+        .find(|(name, _, _)| name == "status");
+    if status.is_none_or(|(_, kind, not_null)| kind != "TEXT" || not_null != 1) {
+        return Err(ProjectStorageError::Invalid(
+            "Initiative status column differs from the registered layout".into(),
+        ));
+    }
+    let abandoned: bool = db
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM pragma_table_info('initiatives') WHERE name='abandoned')",
+            [],
+            |row| row.get(0),
+        )
+        .map_err(failure)?;
+    if abandoned {
+        return Err(ProjectStorageError::Invalid(
+            "Initiative layout still keeps the replaced abandonment flag".into(),
+        ));
+    }
+    Ok(())
 }
 
 fn verify_against(db: &Connection, expected: &[Object]) -> Result<()> {

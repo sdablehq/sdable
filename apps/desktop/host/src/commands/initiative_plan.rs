@@ -348,6 +348,29 @@ pub async fn read_initiative(
     })
 }
 
+#[tauri::command(async, root = "crate")]
+pub async fn read_change_delete_impact(
+    state: State<'_, RegistryState>,
+    project_id: String,
+    change_id: String,
+) -> Result<
+    Option<sdable_core::initiative_plan::InitiativeDeleteImpact>,
+    crate::response::CommandError,
+> {
+    let app = state.app_handle.clone();
+    crate::command_error_scope!("read_change_delete_impact", async {
+        crate::control_plane::blocking::run("read_change_delete_impact", move || {
+            let state = app.state::<RegistryState>();
+            let project = ProjectId::from(project_id);
+            ensure_registered_project(&state, &project)?;
+            repository(&state, &project)?
+                .change_delete_impact(&change_id)
+                .map_err(ErrorInput::source)
+        })
+        .await
+    })
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum CleanupDisposition {
     Delete,

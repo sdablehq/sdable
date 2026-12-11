@@ -94,7 +94,7 @@ const grouped = {
 };
 
 const formed: InitiativeRecord = {
-  initiativeId: "alpha", title: "成立的专项", description: "专项说明", abandoned: false, ready: false,
+  initiativeId: "alpha", title: "成立的专项", description: "专项说明", status: "Active", ready: false,
   canSetPrepared: false, source: { initiativePlanId: "alpha", versionId: "alpha:latest", fingerprint: "alpha:latest" },
   members: [{ changeId: "change:a", dependsOn: [], title: "方案甲标题", description: "甲的完整正文", stage: "Draft" }],
   versions: [], currentVersion: { versionId: "approved", initiativeId: "alpha", sequence: 1,

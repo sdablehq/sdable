@@ -2,7 +2,7 @@ use super::*;
 use rusqlite::OptionalExtension;
 
 pub(super) const CURRENT_CANDIDATES: &str = "established AS (
-    SELECT i.identity,a.abandoned,a.title,original.creation_sequence AS position,
+    SELECT i.identity,a.status,a.title,original.creation_sequence AS position,
            av.version_id,p.sequence AS draft_sequence,source.creation_sequence AS draft_position
     FROM identities i
     JOIN initiatives a ON a.initiative_id=i.identity
@@ -22,7 +22,7 @@ pub(super) const CURRENT_CANDIDATES: &str = "established AS (
         SELECT candidate.initiative_id FROM initiative_plan_drafts candidate
         WHERE candidate.abandoned=0 AND (
             (a.identity IS NULL AND candidate.target_kind='create' AND candidate.initiative_id=i.identity)
-            OR (a.abandoned=0 AND candidate.target_kind='revise' AND candidate.target_initiative_id=i.identity)
+            OR (a.status='Active' AND candidate.target_kind='revise' AND candidate.target_initiative_id=i.identity)
         )
         ORDER BY candidate.creation_sequence DESC LIMIT 1
     )
@@ -38,9 +38,9 @@ pub(super) fn require_revision_target(
     initiative_id: &str,
 ) -> Result<(), ProjectStorageError> {
     match initiative_status(db, initiative_id)? {
-        Some(false) => Ok(()),
-        Some(true) => Err(fail(reject(
-            "The initiative targeted for revision is abandoned",
+        Some(InitiativeStatus::Active) => Ok(()),
+        Some(_) => Err(fail(reject(
+            "The initiative targeted for revision is no longer active",
             "initiative-terminal",
             "target.initiativeId",
         ))),
@@ -52,11 +52,23 @@ pub(super) fn require_revision_target(
     }
 }
 
-fn initiative_status(db: &Connection, id: &str) -> Result<Option<bool>, ProjectStorageError> {
+fn initiative_status(
+    db: &Connection,
+    id: &str,
+) -> Result<Option<InitiativeStatus>, ProjectStorageError> {
     db.query_row(
-        "SELECT abandoned FROM initiatives WHERE initiative_id=?1",
+        "SELECT status FROM initiatives WHERE initiative_id=?1",
         [id],
-        |row| row.get(0),
+        |row| {
+            let value: String = row.get(0)?;
+            serde_json::from_value(serde_json::Value::String(value)).map_err(|error| {
+                rusqlite::Error::FromSqlConversionFailure(
+                    0,
+                    rusqlite::types::Type::Text,
+                    Box::new(error),
+                )
+            })
+        },
     )
     .optional()
     .map_err(fail)

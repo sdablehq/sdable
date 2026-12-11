@@ -172,7 +172,7 @@ impl AuthorityRepository {
         }
         let active = tx
             .query_row(
-                "SELECT EXISTS(SELECT 1 FROM initiatives WHERE initiative_id=?1 AND abandoned=0)",
+                "SELECT EXISTS(SELECT 1 FROM initiatives WHERE initiative_id=?1 AND status='Active')",
                 [initiative],
                 |row| row.get::<_, bool>(0),
             )

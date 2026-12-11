@@ -19,8 +19,137 @@ pub(crate) fn unlink_cancelled_member(
         member.depends_on.retain(|dependency| dependency != change);
     }
     store::replace_members(db, &initiative, &members)?;
-    crate::orchestration::queue::refresh_initiative(db, project, &initiative)
-        .map_err(ProjectStorageError::invalid_input)
+    if !settle_initiative(db, project, &initiative)? {
+        crate::orchestration::queue::refresh_initiative(db, project, &initiative)
+            .map_err(ProjectStorageError::invalid_input)?;
+    }
+    Ok(())
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum InitiativeStatus {
+    Active,
+    Done,
+    Abandoned,
+}
+
+impl InitiativeStatus {
+    pub(crate) fn is_active(self) -> bool {
+        matches!(self, Self::Active)
+    }
+}
+
+pub(crate) fn settle_initiative(
+    db: &Connection,
+    project: &ProjectId,
+    initiative: &str,
+) -> Result<bool, ProjectStorageError> {
+    let Some(row) = store::initiative_row(db, initiative)? else {
+        return Ok(false);
+    };
+    if !row.status.is_active() || !all_members_done(db, initiative, None)? {
+        return Ok(false);
+    }
+    db.execute(
+        "UPDATE initiatives SET status='Done' WHERE initiative_id=?1 AND status='Active'",
+        [initiative],
+    )
+    .map_err(fail)?;
+    db.execute(
+        "DELETE FROM initiative_membership WHERE initiative_id=?1",
+        [initiative],
+    )
+    .map_err(fail)?;
+    crate::orchestration::queue::forget_initiative(db, project, initiative)
+        .map_err(ProjectStorageError::invalid_input)?;
+    Ok(true)
+}
+
+/// Whether the initiative has at least one current member other than `excluding`
+/// and every one of them is already Done.
+fn all_members_done(
+    db: &Connection,
+    initiative: &str,
+    excluding: Option<&str>,
+) -> Result<bool, ProjectStorageError> {
+    db.query_row(
+        "SELECT EXISTS(
+             SELECT 1 FROM initiative_members
+             WHERE initiative_id=?1 AND (?2 IS NULL OR change_id<>?2)
+           )
+           AND NOT EXISTS(
+             SELECT 1 FROM initiative_members m
+             LEFT JOIN changes c ON c.id=m.change_id
+             WHERE m.initiative_id=?1 AND (?2 IS NULL OR m.change_id<>?2)
+               AND c.stage IS NOT 'Done'
+           )",
+        rusqlite::params![initiative, excluding],
+        |row| row.get(0),
+    )
+    .map_err(fail)
+}
+
+fn basis_stages_match(
+    db: &Connection,
+    members: &[InitiativeMember],
+    expected: Option<&std::collections::BTreeMap<String, Option<String>>>,
+) -> Result<bool, ProjectStorageError> {
+    let Some(expected) = expected else {
+        return Ok(true);
+    };
+    for member in members {
+        let stage: Option<String> = db
+            .query_row(
+                "SELECT stage FROM changes WHERE id=?1",
+                [&member.change_id],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(fail)?;
+        if expected.get(&member.change_id) != Some(&stage) {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+pub(crate) fn settle_for_change(
+    db: &Connection,
+    project: &ProjectId,
+    change: &str,
+) -> Result<(), ProjectStorageError> {
+    let Some(initiative) = store::initiative_for_change(db, change)? else {
+        return Ok(());
+    };
+    settle_initiative(db, project, &initiative).map(|_| ())
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InitiativeDeleteImpact {
+    pub initiative_id: String,
+    pub title: String,
+    pub completes: bool,
+}
+
+fn delete_impact(
+    db: &Connection,
+    change: &str,
+) -> Result<Option<InitiativeDeleteImpact>, ProjectStorageError> {
+    let Some(initiative) = store::initiative_for_change(db, change)? else {
+        return Ok(None);
+    };
+    let Some(row) = store::initiative_row(db, &initiative)? else {
+        return Ok(None);
+    };
+    if !row.status.is_active() {
+        return Ok(None);
+    }
+    Ok(Some(InitiativeDeleteImpact {
+        initiative_id: initiative.clone(),
+        title: row.title,
+        completes: all_members_done(db, &initiative, Some(change))?,
+    }))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -84,18 +213,63 @@ pub struct InitiativeSource {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", from = "InitiativeWire")]
 pub struct Initiative {
     pub initiative_id: String,
     pub creation_sequence: i64,
     pub title: String,
     pub description: String,
-    pub abandoned: bool,
+    pub status: InitiativeStatus,
     pub source: InitiativeSource,
     pub members: Vec<InitiativeMember>,
     pub versions: Vec<InitiativeVersionSummary>,
     pub current_version: Option<InitiativeVersion>,
     pub mappings: Vec<InitiativeMemberMapping>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct InitiativeWire {
+    initiative_id: String,
+    creation_sequence: i64,
+    title: String,
+    description: String,
+    #[serde(default)]
+    status: Option<InitiativeStatus>,
+    #[serde(default)]
+    abandoned: Option<bool>,
+    source: InitiativeSource,
+    #[serde(default)]
+    members: Vec<InitiativeMember>,
+    #[serde(default)]
+    versions: Vec<InitiativeVersionSummary>,
+    #[serde(default)]
+    current_version: Option<InitiativeVersion>,
+    #[serde(default)]
+    mappings: Vec<InitiativeMemberMapping>,
+}
+
+impl From<InitiativeWire> for Initiative {
+    fn from(wire: InitiativeWire) -> Self {
+        Self {
+            initiative_id: wire.initiative_id,
+            creation_sequence: wire.creation_sequence,
+            title: wire.title,
+            description: wire.description,
+            status: wire.status.unwrap_or_else(|| {
+                if wire.abandoned.unwrap_or(false) {
+                    InitiativeStatus::Abandoned
+                } else {
+                    InitiativeStatus::Active
+                }
+            }),
+            source: wire.source,
+            members: wire.members,
+            versions: wire.versions,
+            current_version: wire.current_version,
+            mappings: wire.mappings,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -119,6 +293,8 @@ pub struct InitiativeEditBasis {
     pub title: String,
     pub description: String,
     pub members: Vec<InitiativeMember>,
+    #[serde(default)]
+    pub member_stages: Option<std::collections::BTreeMap<String, Option<String>>>,
 }
 
 pub struct InitiativeUpdate<'a> {
@@ -146,12 +322,42 @@ pub struct InitiativeCleanupItem {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", from = "InitiativeAbandonmentResultWire")]
 pub struct InitiativeAbandonmentResult {
     pub initiative_id: String,
-    pub abandoned: bool,
+    pub status: InitiativeStatus,
     pub cleanup_requested: bool,
     pub cleanup: Vec<InitiativeCleanupItem>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct InitiativeAbandonmentResultWire {
+    initiative_id: String,
+    #[serde(default)]
+    status: Option<InitiativeStatus>,
+    #[serde(default)]
+    abandoned: Option<bool>,
+    cleanup_requested: bool,
+    #[serde(default)]
+    cleanup: Vec<InitiativeCleanupItem>,
+}
+
+impl From<InitiativeAbandonmentResultWire> for InitiativeAbandonmentResult {
+    fn from(wire: InitiativeAbandonmentResultWire) -> Self {
+        Self {
+            initiative_id: wire.initiative_id,
+            status: wire.status.unwrap_or_else(|| {
+                if wire.abandoned.unwrap_or(false) {
+                    InitiativeStatus::Abandoned
+                } else {
+                    InitiativeStatus::Active
+                }
+            }),
+            cleanup_requested: wire.cleanup_requested,
+            cleanup: wire.cleanup,
+        }
+    }
 }
 
 pub fn can_cleanup_member(stage: Stage, attempt_admitted: bool) -> bool {
@@ -264,8 +470,8 @@ impl InitiativePlanRepository {
             if toggled_create {
                 db.execute(
                     "INSERT INTO initiatives
-                        (initiative_id,creation_sequence,title,description,abandoned,source_json)
-                     SELECT ?1,coalesce(max(creation_sequence),0)+1,?2,?3,0,?4
+                        (initiative_id,creation_sequence,title,description,status,source_json)
+                     SELECT ?1,coalesce(max(creation_sequence),0)+1,?2,?3,'Active',?4
                      FROM initiatives",
                     (&target, &version.title, &version.description, &source_json),
                 )
@@ -278,8 +484,10 @@ impl InitiativePlanRepository {
                 .map_err(fail)?;
             }
             store::replace_members(db, &target, &members)?;
-            crate::orchestration::queue::refresh_initiative(db, &self.project, &target)
-                .map_err(fail)?;
+            if !settle_initiative(db, &self.project, &target)? {
+                crate::orchestration::queue::refresh_initiative(db, &self.project, &target)
+                    .map_err(fail)?;
+            }
             store::replace_mappings(db, &target, &version.members, &resolved, &skip)?;
             store::insert_initiative_version(db, &target, &version, &members)?;
             let initiative = store::read_initiative(db, &target)?;
@@ -354,6 +562,13 @@ impl InitiativePlanRepository {
         self.with_read(|db| store::initiative_for_change(db, change))
     }
 
+    pub fn change_delete_impact(
+        &self,
+        change: &str,
+    ) -> Result<Option<InitiativeDeleteImpact>, ProjectStorageError> {
+        self.with_read(|db| delete_impact(db, change))
+    }
+
     pub fn update_initiative(
         &self,
         input: InitiativeUpdate<'_>,
@@ -367,11 +582,15 @@ impl InitiativePlanRepository {
             "members": input.members,
         });
         if let Some(basis) = input.basis {
-            payload["basis"] = serde_json::json!({
+            let mut basis_payload = serde_json::json!({
                 "title": basis.title,
                 "description": basis.description,
                 "members": basis.members,
             });
+            if let Some(stages) = &basis.member_stages {
+                basis_payload["memberStages"] = serde_json::json!(stages);
+            }
+            payload["basis"] = basis_payload;
         }
         let digest = drafts::canonical_payload(&payload)?;
         self.with_write(|db| {
@@ -385,9 +604,9 @@ impl InitiativePlanRepository {
                     "initiativeId",
                 ))
             })?;
-            if row.abandoned {
+            if !row.status.is_active() {
                 return Err(fail(reject(
-                    "The initiative is abandoned",
+                    "The initiative is no longer active",
                     "initiative-terminal",
                     "initiativeId",
                 )));
@@ -398,6 +617,7 @@ impl InitiativePlanRepository {
                 if current.title != basis.title
                     || current.description != basis.description
                     || current.members != members
+                    || !basis_stages_match(db, &members, basis.member_stages.as_ref())?
                 {
                     return Err(fail(reject(
                         "The initiative changed after editing began. Review the current graph before saving.",
@@ -416,8 +636,14 @@ impl InitiativePlanRepository {
             )
             .map_err(fail)?;
             store::replace_members(db, input.initiative_id, &members)?;
-            crate::orchestration::queue::refresh_initiative(db, &self.project, input.initiative_id)
+            if !settle_initiative(db, &self.project, input.initiative_id)? {
+                crate::orchestration::queue::refresh_initiative(
+                    db,
+                    &self.project,
+                    input.initiative_id,
+                )
                 .map_err(fail)?;
+            }
             let initiative = store::read_initiative(db, input.initiative_id)?;
             let result_json = serde_json::to_string(&initiative).map_err(fail)?;
             store::insert_receipt(
@@ -440,9 +666,9 @@ impl InitiativePlanRepository {
         self.with_read(|db| {
             let snapshot = crate::project_storage::read_transaction(db).map_err(fail)?;
             let initiative = store::read_initiative(&snapshot, initiative_id)?;
-            if initiative.abandoned {
+            if !initiative.status.is_active() {
                 return Err(fail(reject(
-                    "The initiative is abandoned",
+                    "The initiative is no longer active",
                     "initiative-terminal",
                     "initiativeId",
                 )));
@@ -485,15 +711,15 @@ impl InitiativePlanRepository {
                     "initiativeId",
                 ))
             })?;
-            if row.abandoned {
+            if !row.status.is_active() {
                 return Err(fail(reject(
-                    "The initiative is abandoned",
+                    "The initiative is no longer active",
                     "initiative-terminal",
                     "initiativeId",
                 )));
             }
             db.execute(
-                "UPDATE initiatives SET abandoned=1 WHERE initiative_id=?1",
+                "UPDATE initiatives SET status='Abandoned' WHERE initiative_id=?1 AND status='Active'",
                 [input.initiative_id],
             )
             .map_err(fail)?;
@@ -518,7 +744,7 @@ impl InitiativePlanRepository {
             };
             let result = InitiativeAbandonmentResult {
                 initiative_id: input.initiative_id.to_owned(),
-                abandoned: true,
+                status: InitiativeStatus::Abandoned,
                 cleanup_requested: input.cleanup.is_some(),
                 cleanup,
             };
@@ -610,7 +836,7 @@ fn membership_for_plan(
         .query_row(
             "SELECT i.initiative_id,i.title,v.version_id,p.initiative_id,p.version_id
              FROM initiative_member_mappings m
-             JOIN initiatives i ON i.initiative_id=m.initiative_id AND i.abandoned=0
+             JOIN initiatives i ON i.initiative_id=m.initiative_id AND i.status='Active'
              JOIN initiative_membership a ON a.initiative_id=m.initiative_id AND a.change_id=m.change_id
              JOIN initiative_versions v ON v.initiative_id=i.initiative_id
              JOIN initiative_plan_versions p ON p.version_id=v.draft_version_id

@@ -232,7 +232,7 @@ fn confirmation_records_members_mappings_and_replays() {
     let initiative = fixture.confirm("confirm", &draft, &resolved);
     assert!(read_entry()[0].complete);
     assert_eq!(initiative.initiative_id, draft.initiative_id);
-    assert!(!initiative.abandoned);
+    assert_eq!(initiative.status, InitiativeStatus::Active);
     assert_eq!(initiative.mappings.len(), 1);
     assert_eq!(initiative.mappings[0].plan_id, plan_a.0);
     assert_eq!(

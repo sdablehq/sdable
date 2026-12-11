@@ -62,8 +62,8 @@ fn attach(
         .unwrap();
     repo.db
         .execute(
-            "INSERT INTO initiatives(initiative_id,creation_sequence,title,description,abandoned,source_json)
-             VALUES(?1,?2,?3,'',0,'{\"initiativePlanId\":\"plan\",\"versionId\":\"version\",\"fingerprint\":\"fingerprint\"}')",
+            "INSERT INTO initiatives(initiative_id,creation_sequence,title,description,status,source_json)
+             VALUES(?1,?2,?3,'','Active','{\"initiativePlanId\":\"plan\",\"versionId\":\"version\",\"fingerprint\":\"fingerprint\"}')",
             (initiative, sequence, initiative),
         )
         .unwrap();

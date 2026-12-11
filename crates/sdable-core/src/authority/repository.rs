@@ -295,6 +295,18 @@ impl AuthorityTransaction<'_> {
             }
         }
         persist::delta(&self.tx, &self.before, &self.after)?;
+        for (id, after) in &self.after.changes {
+            let entered_done = after.stage == Stage::Done
+                && self
+                    .before
+                    .changes
+                    .get(id)
+                    .is_none_or(|before| before.stage != Stage::Done);
+            if entered_done {
+                crate::initiative_plan::settle_for_change(&self.tx, &self.project, id.as_str())
+                    .map_err(error)?;
+            }
+        }
         self.tx.commit().map_err(error)
     }
 }

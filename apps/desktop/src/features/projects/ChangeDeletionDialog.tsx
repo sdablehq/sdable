@@ -30,6 +30,10 @@ export function ChangeDeletionDialog({ state, progress, t, english, onClose, onC
     <div className="confirmation-card" role="dialog" aria-modal="true" aria-labelledby="change-delete-title">
       <h2 id="change-delete-title">{copy.deleteChangeTitle}</h2>
       <p className="muted">{copy.deleteChangeDescription}</p>
+      {state.impact?.completes && <p className="muted">{english
+        ? `Deleting this Change also removes it from “${state.impact.title}” and completes that initiative.`
+        : `删除该 Change 将同时解除「${state.impact.title}」的成员关系并使专项完成。`}</p>}
+      {state.error != null && <ErrorProjection error={state.error} fallback={t.unknownError} />}
       <ActionGroup className="confirmation-actions"
         secondary={<ActionButton purpose="assist" onClick={onClose}>{t.cancel}</ActionButton>}
         primary={<ActionButton purpose="destructive" onClick={onConfirm}>{copy.confirmDeleteChange}</ActionButton>} />

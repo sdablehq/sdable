@@ -8,7 +8,7 @@ pub(super) struct InitiativeRow {
     pub(super) creation_sequence: i64,
     pub(super) title: String,
     pub(super) description: String,
-    pub(super) abandoned: bool,
+    pub(super) status: InitiativeStatus,
     pub(super) source: InitiativeSource,
 }
 
@@ -162,7 +162,7 @@ pub(super) fn initiative_row(
     initiative: &str,
 ) -> Result<Option<InitiativeRow>, ProjectStorageError> {
     db.query_row(
-        "SELECT initiative_id,creation_sequence,title,description,abandoned,source_json
+        "SELECT initiative_id,creation_sequence,title,description,status,source_json
          FROM initiatives WHERE initiative_id=?1",
         [initiative],
         |row| {
@@ -174,12 +174,23 @@ pub(super) fn initiative_row(
                     Box::new(error),
                 )
             })?;
+            let status_value: String = row.get(4)?;
+            let status: InitiativeStatus = serde_json::from_value(serde_json::Value::String(
+                status_value,
+            ))
+            .map_err(|error| {
+                rusqlite::Error::FromSqlConversionFailure(
+                    4,
+                    rusqlite::types::Type::Text,
+                    Box::new(error),
+                )
+            })?;
             Ok(InitiativeRow {
                 initiative_id: row.get(0)?,
                 creation_sequence: row.get(1)?,
                 title: row.get(2)?,
                 description: row.get(3)?,
-                abandoned: row.get(4)?,
+                status,
                 source,
             })
         },
@@ -277,7 +288,7 @@ pub(super) fn read_initiative(
         creation_sequence: row.creation_sequence,
         title: row.title,
         description: row.description,
-        abandoned: row.abandoned,
+        status: row.status,
         source: row.source,
         members,
         versions,

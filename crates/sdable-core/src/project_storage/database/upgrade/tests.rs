@@ -48,9 +48,10 @@ fn each_real_source_preserves_business_data_and_reopens_without_reapplying() {
         migrate(&mut intermediate, &project, &CREATION_KEY_STEP).unwrap();
         migrate(&mut intermediate, &project, &PROJECT_QUEUE_STEP).unwrap();
         migrate(&mut intermediate, &project, &TERMINAL_CAPTURE_STEP).unwrap();
+        migrate(&mut intermediate, &project, &INITIATIVE_STATUS_STEP).unwrap();
         drop(intermediate);
         let reopened = ProjectDatabase::open(&path, &project).unwrap();
-        assert_eq!(version(&reopened).unwrap(), TERMINAL_CAPTURE_STEP.to);
+        assert_eq!(version(&reopened).unwrap(), INITIATIVE_STATUS_STEP.to);
         assert_eq!(
             reopened
                 .query_row(
@@ -211,9 +212,10 @@ fn v3_upgrade_keeps_delegation_and_revision_and_does_not_reapply_after_reopen() 
     migrate(&mut at_v4, &project, &CREATION_KEY_STEP).unwrap();
     migrate(&mut at_v4, &project, &PROJECT_QUEUE_STEP).unwrap();
     migrate(&mut at_v4, &project, &TERMINAL_CAPTURE_STEP).unwrap();
+    migrate(&mut at_v4, &project, &INITIATIVE_STATUS_STEP).unwrap();
     drop(at_v4);
     let mut reopened = ProjectDatabase::open(&path, &project).unwrap();
-    assert_eq!(version(&reopened).unwrap(), TERMINAL_CAPTURE_STEP.to);
+    assert_eq!(version(&reopened).unwrap(), INITIATIVE_STATUS_STEP.to);
     assert_eq!(orchestration_record(&reopened), expected);
     let restored = crate::authority_storage::AuthorityRepository::open_project(&path, &project)
         .unwrap()
@@ -224,7 +226,7 @@ fn v3_upgrade_keeps_delegation_and_revision_and_does_not_reapply_after_reopen() 
     assert_eq!(restored.valid_authorization().unwrap().id, "human-play");
     assert_eq!(restored.revision, 11);
 
-    migrate(&mut reopened, &project, &TERMINAL_CAPTURE_STEP).unwrap();
+    migrate(&mut reopened, &project, &INITIATIVE_STATUS_STEP).unwrap();
     assert_eq!(orchestration_record(&reopened), expected);
 }
 
@@ -443,6 +445,7 @@ fn v5_upgrade_preserves_legacy_receipts_and_rolls_back_the_column_on_failure() {
     migrate(&mut db, &project, &PROJECT_QUEUE_STEP).unwrap();
     assert_eq!(read_receipts(&db), original);
     migrate(&mut db, &project, &TERMINAL_CAPTURE_STEP).unwrap();
+    migrate(&mut db, &project, &INITIATIVE_STATUS_STEP).unwrap();
     let repo = DefinitionPlanRepository::open(&path, &project).unwrap();
     let previous = repo
         .replay_project_tool_submission(
@@ -611,6 +614,7 @@ fn creation_key_upgrade_preserves_receipts_objects_workspaces_and_relations() {
     assert_eq!(change_rows(&db), before);
     migrate(&mut db, &project, &PROJECT_QUEUE_STEP).unwrap();
     migrate(&mut db, &project, &TERMINAL_CAPTURE_STEP).unwrap();
+    migrate(&mut db, &project, &INITIATIVE_STATUS_STEP).unwrap();
     drop(db);
 
     let repo =
@@ -704,6 +708,7 @@ fn creation_key_upgrade_rolls_back_on_invalid_source_and_retries() {
     assert_eq!(change_rows(&db).len(), 1);
     migrate(&mut db, &project, &PROJECT_QUEUE_STEP).unwrap();
     migrate(&mut db, &project, &TERMINAL_CAPTURE_STEP).unwrap();
+    migrate(&mut db, &project, &INITIATIVE_STATUS_STEP).unwrap();
     drop(db);
     ProjectDatabase::open(&path, &project).unwrap();
 }
@@ -759,9 +764,9 @@ fn project_queue_source(
         repo.db
             .execute(
                 "INSERT INTO initiatives
-                   (initiative_id,creation_sequence,title,description,abandoned,source_json)
-                 VALUES('initiative:ready',1,'Ready','',0,'{}'),
-                       ('initiative:not-ready',2,'Not ready','',0,'{}')",
+                   (initiative_id,creation_sequence,title,description,status,source_json)
+                 VALUES('initiative:ready',1,'Ready','','Active','{}'),
+                       ('initiative:not-ready',2,'Not ready','','Active','{}')",
                 [],
             )
             .unwrap();
@@ -799,7 +804,23 @@ fn project_queue_source(
     drop((done, pending));
     let db = Connection::open(&path).unwrap();
     db.execute_batch(
-        "DROP TABLE orchestration_queue_entries;
+        "PRAGMA foreign_keys=OFF;
+         CREATE TABLE initiatives_v7 (
+             initiative_id TEXT PRIMARY KEY NOT NULL,
+             creation_sequence INTEGER NOT NULL UNIQUE CHECK(creation_sequence > 0),
+             title TEXT NOT NULL,
+             description TEXT NOT NULL,
+             abandoned INTEGER NOT NULL CHECK(abandoned IN (0,1)),
+             source_json TEXT NOT NULL CHECK(json_valid(source_json) AND json_type(source_json)='object')
+         );
+         INSERT INTO initiatives_v7
+             (initiative_id,creation_sequence,title,description,abandoned,source_json)
+         SELECT initiative_id,creation_sequence,title,description,
+                CASE WHEN status='Abandoned' THEN 1 ELSE 0 END,source_json
+         FROM initiatives;
+         DROP TABLE initiatives;
+         ALTER TABLE initiatives_v7 RENAME TO initiatives;
+         DROP TABLE orchestration_queue_entries;
          DROP TABLE terminal_capture_registrations;
          PRAGMA user_version=7;",
     )
@@ -857,9 +878,10 @@ fn project_queue_step_seeds_the_original_order_and_reopens_without_reapplying() 
     migrate(&mut reopened, &project, &PROJECT_QUEUE_STEP).unwrap();
     assert_eq!(project_queue_rows(&reopened, &project).len(), 2);
     migrate(&mut reopened, &project, &TERMINAL_CAPTURE_STEP).unwrap();
+    migrate(&mut reopened, &project, &INITIATIVE_STATUS_STEP).unwrap();
     drop(reopened);
     let opened = ProjectDatabase::open(&path, &project).unwrap();
-    assert_eq!(version(&opened).unwrap(), TERMINAL_CAPTURE_STEP.to);
+    assert_eq!(version(&opened).unwrap(), INITIATIVE_STATUS_STEP.to);
     assert_eq!(project_queue_rows(&opened, &project).len(), 2);
     let _ = ready;
 }
@@ -928,11 +950,11 @@ fn terminal_capture_step_registers_logs_without_changing_business_data() {
         .capture_id,
         "capture-a"
     );
-    migrate(&mut db, &project, &TERMINAL_CAPTURE_STEP).unwrap();
+    migrate(&mut db, &project, &INITIATIVE_STATUS_STEP).unwrap();
     drop(db);
 
     let reopened = ProjectDatabase::open(&path, &project).unwrap();
-    assert_eq!(version(&reopened).unwrap(), 9);
+    assert_eq!(version(&reopened).unwrap(), 10);
     assert_eq!(project_queue_rows(&reopened, &project), before_rows);
     assert_eq!(change_rows(&reopened), before_changes);
     assert_eq!(
@@ -973,4 +995,89 @@ fn terminal_capture_step_rolls_back_on_ddl_failure_and_retries() {
         .unwrap();
     migrate(&mut db, &project, &TERMINAL_CAPTURE_STEP).unwrap();
     assert_eq!(version(&db).unwrap(), 9);
+}
+
+#[test]
+fn initiative_status_step_backfills_terminal_states_and_clears_active_references() {
+    let (_directory, path, project, _, _) = project_queue_source("initiative-status");
+    let mut db = Connection::open(&path).unwrap();
+    migrate(&mut db, &project, &PROJECT_QUEUE_STEP).unwrap();
+    migrate(&mut db, &project, &TERMINAL_CAPTURE_STEP).unwrap();
+    db.execute(
+        "UPDATE changes SET stage='Done'
+         WHERE id IN (SELECT change_id FROM initiative_members WHERE initiative_id='initiative:ready')",
+        [],
+    )
+    .unwrap();
+    db.execute(
+        "INSERT INTO initiatives
+           (initiative_id,creation_sequence,title,description,abandoned,source_json)
+         VALUES('initiative:empty',3,'Empty','',0,
+                '{\"initiativePlanId\":\"plan\",\"versionId\":\"version\",\"fingerprint\":\"fingerprint\"}'),
+               ('initiative:abandoned',4,'Abandoned','',1,
+                '{\"initiativePlanId\":\"plan\",\"versionId\":\"version\",\"fingerprint\":\"fingerprint\"}')",
+        [],
+    )
+    .unwrap();
+    db.execute(
+        "INSERT INTO orchestration_queue_entries(project_id,object_kind,object_id,position,state)
+         VALUES(?1,'initiative','initiative:abandoned',0,'removed')",
+        [project.as_str()],
+    )
+    .unwrap();
+    migrate(&mut db, &project, &INITIATIVE_STATUS_STEP).unwrap();
+    assert_eq!(version(&db).unwrap(), 10);
+    let status = |id: &str| {
+        db.query_row(
+            "SELECT status FROM initiatives WHERE initiative_id=?1",
+            [id],
+            |row| row.get::<_, String>(0),
+        )
+        .unwrap()
+    };
+    assert_eq!(status("initiative:ready"), "Done");
+    assert_eq!(status("initiative:not-ready"), "Active");
+    assert_eq!(status("initiative:empty"), "Active");
+    assert_eq!(status("initiative:abandoned"), "Abandoned");
+    let remaining_membership: Option<String> = db
+        .query_row("SELECT initiative_id FROM initiative_membership", [], |row| {
+            row.get(0)
+        })
+        .ok();
+    assert_eq!(
+        remaining_membership.as_deref(),
+        Some("initiative:not-ready")
+    );
+    let graph = |id: &str| {
+        db.query_row(
+            "SELECT count(*) FROM initiative_members WHERE initiative_id=?1",
+            [id],
+            |row| row.get::<_, i64>(0),
+        )
+        .unwrap()
+    };
+    assert_eq!(graph("initiative:ready"), 2);
+    assert_eq!(graph("initiative:not-ready"), 1);
+    let queued: i64 = db
+        .query_row(
+            "SELECT count(*) FROM orchestration_queue_entries WHERE object_kind='initiative'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(queued, 0);
+    migrate(&mut db, &project, &INITIATIVE_STATUS_STEP).unwrap();
+    drop(db);
+    let reopened = ProjectDatabase::open(&path, &project).unwrap();
+    assert_eq!(version(&reopened).unwrap(), 10);
+    assert_eq!(
+        reopened
+            .query_row(
+                "SELECT status FROM initiatives WHERE initiative_id='initiative:ready'",
+                [],
+                |row| row.get::<_, String>(0),
+            )
+            .unwrap(),
+        "Done"
+    );
 }
