@@ -804,3 +804,141 @@ fn one_applicable_candidate_is_not_blocked_by_unrelated_historical_candidates() 
         f.b
     );
 }
+
+fn fixed_accept_progress(
+    f: &Fixture,
+    review_session: &SessionId,
+    result: crate::evidence::review::ReviewResult,
+    final_commit_message: Option<String>,
+) -> crate::acceptance::AcceptProgress {
+    crate::acceptance::AcceptProgress {
+        project_id: f.change.project_id.clone(),
+        change_id: f.change.id.clone(),
+        revision: f.change.revision,
+        command_id: "accept:done".into(),
+        failed: false,
+        done: true,
+        failure: None,
+        closing: None,
+        steps: Vec::new(),
+        presented_basis: Some(crate::acceptance::AcceptPresentedBasis {
+            execution_source: None,
+            final_commit_message,
+            candidate_id: crate::candidate::CandidateId::from("candidate:test".to_owned()),
+            candidate_basis: f.input.material_basis.clone(),
+            review_basis: crate::candidate::CandidateReviewBasis {
+                ready_request_id: format!("ready:{}", review_session.as_str()),
+                review_session_id: review_session.clone(),
+                policy_digest: "policy".into(),
+                semantic_input_digest: "input".into(),
+                result,
+            },
+            limitations: Vec::new(),
+            integration: None,
+        }),
+        finalization_started_at_ms: None,
+    }
+}
+
+#[test]
+fn done_reads_the_requirement_conclusion_fixed_by_the_completed_accept() {
+    let mut f = Fixture::new(false);
+    f.change.stage = Stage::Done;
+    let review = f.work.evidence.review_for_session(&f.b).unwrap();
+    let result = review.result.clone().unwrap();
+    f.authority
+        .set_accept_progress(fixed_accept_progress(
+            &f,
+            &f.b,
+            result,
+            Some("fix: test ready message\n".into()),
+        ))
+        .unwrap();
+    f.work
+        .evidence
+        .submit_evidence(
+            &f.input.project_id,
+            &f.input.change_id,
+            &f.input.attempt_id,
+            None,
+            crate::evidence::EvidenceInput {
+                summary: "Later observation".into(),
+                kind: crate::evidence::EvidenceKind::Text,
+                content: "later material".into(),
+            },
+            vec![crate::evidence::EvidenceBindingInput {
+                requirement_key: "r1".into(),
+                applicability_rationale: "later binding".into(),
+                limitations: vec![],
+            }],
+            "material".into(),
+            crate::evidence::EvidenceProvenance {
+                source: crate::evidence::EvidenceSource::AgentReport,
+                source_action_execution: None,
+            },
+            "done-later-binding".into(),
+        )
+        .unwrap();
+    let runtime = crate::change_runtime::ChangeRuntime::build(
+        f.change.clone(),
+        &f.authority,
+        &SessionStore::default(),
+        &f.work.actions,
+        &f.work.evidence,
+        &f.work.candidates,
+        &f.work.gates,
+    );
+    let (projection, diagnostic) = f.work.read_recorded_projection(&runtime, &f.authority);
+    assert!(diagnostic.is_none());
+    assert_eq!(
+        projection.requirement_evidence[0].status,
+        crate::change_read_projection::RequirementReadStatus::NotApproved
+    );
+    assert_eq!(
+        projection.requirement_evidence[0].review_reason.as_deref(),
+        Some("B limitation")
+    );
+    assert_eq!(
+        projection.requirement_evidence[0].review_summary.as_deref(),
+        Some("B")
+    );
+    assert!(projection.recorded_review);
+}
+
+#[test]
+fn done_reports_a_diagnostic_when_the_fixed_review_cannot_be_verified() {
+    let mut f = Fixture::new(false);
+    f.change.stage = Stage::Done;
+    let other_result = f
+        .work
+        .evidence
+        .review_for_session(&f.a)
+        .unwrap()
+        .result
+        .clone()
+        .unwrap();
+    f.authority
+        .set_accept_progress(fixed_accept_progress(
+            &f,
+            &f.b,
+            other_result,
+            Some("fix: test ready message\n".into()),
+        ))
+        .unwrap();
+    let runtime = crate::change_runtime::ChangeRuntime::build(
+        f.change.clone(),
+        &f.authority,
+        &SessionStore::default(),
+        &f.work.actions,
+        &f.work.evidence,
+        &f.work.candidates,
+        &f.work.gates,
+    );
+    let (projection, diagnostic) = f.work.read_recorded_projection(&runtime, &f.authority);
+    assert!(diagnostic.is_some());
+    assert_eq!(
+        projection.requirement_evidence[0].status,
+        crate::change_read_projection::RequirementReadStatus::Unverified
+    );
+    assert!(!projection.recorded_review);
+}

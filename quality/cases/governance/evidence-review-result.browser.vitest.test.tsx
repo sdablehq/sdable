@@ -222,7 +222,7 @@ test("summary persists from Running with no R and preserves compact responsive s
   await expect
     .poll(() => summary.getByRole("button", { exact: false }).length)
     .toBe(0);
-  for (const stage of ["Ready", "Done", "Cancelled"]) {
+  for (const stage of ["Ready", "Cancelled"]) {
     await flushSync(() =>
       ((stage) => (window as any).setChange({ stage, attemptId: "attempt" }))(
         stage,
@@ -230,6 +230,10 @@ test("summary persists from Running with no R and preserves compact responsive s
     );
     await expect.element(summary).toBeVisible();
   }
+  await flushSync(() =>
+    (window as any).setChange({ stage: "Done", attemptId: "attempt" }),
+  );
+  await expect.poll(() => summary.length).toBe(0);
   await flushSync(() =>
     (window as any).setChange({ stage: "Draft", attemptId: null }),
   );

@@ -25,7 +25,7 @@ function conclusion(review: EvidenceReviewSummary, zh: boolean) {
 
 export function ChangeCodeReviewSummary({ change }: { change: Pick<Change, "stage" | "attemptId" | "stageEntryTimes"> }) {
   const scope = useEvidenceReviewScope();
-  if (!scope?.changeId || change.stage === "Draft" || (change.stage === "Cancelled" && !change.attemptId && change.stageEntryTimes?.Running == null)) return null;
+  if (!scope?.changeId || change.stage === "Draft" || change.stage === "Done" || (change.stage === "Cancelled" && !change.attemptId && change.stageEntryTimes?.Running == null)) return null;
   const { directory, locale } = scope;
   const zh = locale === "zh-CN";
   const review = directory.page?.codeReview;

@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { DisclosureSummary } from "../../components/ui/Disclosure";
 import { DocumentTabs } from "../../components/ui/DocumentTabs";
-import { CancelledIcon, CheckCircleIcon, CircleHintIcon } from "../../components/ui/icons";
+import { CancelledIcon, CheckCircleIcon, CircleHintIcon, CliIcon, CodeIcon, ImageIcon, TextIcon } from "../../components/ui/icons";
 import { ActionButton } from "../../components/ui/ActionButton";
 import { requirementReadingMarkdown } from "../../lib/markdown";
 import { MarkdownView } from "../../components/ui/MarkdownView";
@@ -10,10 +10,40 @@ import { RequirementReviewReasonDialog } from "./RequirementReviewReasonDialog";
 import { ChangeReviewEditor } from "./ChangeReviewEditor";
 import { evidenceSourceLabel } from "../evidence/evidenceReading";
 import type { Change, Requirement } from "../../types/change";
-import type { EvidenceBinding, EvidenceKind, EvidenceRecord } from "../../types/evidence";
+import type { EvidenceBinding, EvidenceKind, EvidenceRecord, EvidenceSource } from "../../types/evidence";
 import type { Translation, Locale } from "../../i18n/locales";
 import type { ChangeReadProjection } from "../../types/projection";
 import "./ChangeVerification.scss";
+
+function EvidenceKindIcon({ kind }: { kind: EvidenceKind }) {
+  const Icon = kind === "text" ? TextIcon : kind === "code" ? CodeIcon : kind === "terminal" ? CliIcon : ImageIcon;
+  return <Icon size={14} aria-hidden="true" />;
+}
+
+function materialTab(record: EvidenceRecord, number: number, kindLabel: string, title: string) {
+  return {
+    label: <>
+      <span className="requirement-evidence-tab__number">{title} {number}</span>
+      <EvidenceKindIcon kind={record.kind} />
+    </>,
+    accessibleName: `${title} ${number} · ${kindLabel}`,
+  };
+}
+
+function MaterialDetails({ record, source, locale, entries, diagnostic }: {
+  record: EvidenceRecord; source: EvidenceSource; locale: Locale; entries?: ReactNode; diagnostic?: ReactNode;
+}) {
+  const zh = locale === "zh-CN";
+  return <section className="requirement-evidence__details" aria-label={zh ? "详情" : "Details"}>
+    <h5>{zh ? "详情" : "Details"}</h5>
+    <dl className="requirement-evidence__detail-list">
+      <div><dt>{zh ? "提交来源" : "Submission source"}</dt><dd>{evidenceSourceLabel(source, locale)}</dd></div>
+      <div><dt>{zh ? "采集者" : "Captured by"}</dt><dd>{record.observerSession ? <code>{record.observerSession}</code> : (zh ? "未知" : "Unknown")}</dd></div>
+      {entries}
+    </dl>
+    {diagnostic}
+  </section>;
+}
 
 type Props = {
   locale: Locale; change: Change; t: Translation;
@@ -55,12 +85,38 @@ export function ChangeVerification(props: Props) {
     setSelected(id);
   }
 
-  function renderOriginal(record: EvidenceRecord) {
-    return <article className="requirement-evidence requirement-evidence--unbound" key={record.id}>
-      <header className="requirement-evidence__facts"><span>{props.evidenceKindLabel(record.kind)}</span><span>{evidenceSourceLabel(record.source, props.locale)}</span></header>
-      <p className="requirement-evidence__unbound-summary"><strong>{zh ? "证据摘要：" : "Evidence summary: "}</strong>{record.summary ?? (zh ? "无" : "None")}</p>
-      <ActionButton purpose="assist" onClick={() => props.onViewEvidence(record)}>{props.t.evidenceRawMaterial}</ActionButton>
-    </article>;
+  function renderBoundMaterial(binding: EvidenceBinding, materialIndex: number, projection: Props["requirementEvidence"][number] | undefined) {
+    const record = props.evidence.find(candidate => candidate.id === binding.evidenceId);
+    if (!record) throw new Error("EvidenceBinding references unavailable Evidence");
+    const state = props.bindingStates.find(item => item.bindingId === binding.id);
+    const feedback = projection?.evidenceFeedback.find(item => item.bindingId === binding.id);
+    const limitations = [...new Set(binding.limitations.filter(Boolean))];
+    const diagnostic = state?.stale === true || state?.stale === null || state?.missingRationale === true;
+    return { id: binding.id, record,
+      ...materialTab(record, materialIndex + 1, props.evidenceKindLabel(record.kind), zh ? "证据" : "Evidence"),
+      details: <article className="requirement-evidence" key={binding.id}>
+        <div className="requirement-evidence__summary"><h5>{zh ? "摘要" : "Summary"}</h5><p>{record.summary ?? (zh ? "无" : "None")}</p></div>
+        <MaterialDetails record={record} source={binding.source} locale={props.locale}
+          entries={<>
+            {binding.applicabilityRationale.trim() && <div><dt>{zh ? "适用理由" : "Applicability"}</dt><dd><MarkdownView content={binding.applicabilityRationale} /></dd></div>}
+            {limitations.length > 0 && <div><dt>{zh ? "已知限制" : "Known limitations"}</dt><dd><ul>{limitations.map(limit => <li key={limit}><MarkdownView content={limit} /></li>)}</ul></dd></div>}
+            {feedback && <div><dt>{zh ? "复核反馈" : "Review feedback"}</dt><dd><MarkdownView content={feedback.reason} /></dd></div>}
+          </>}
+          {...(diagnostic ? { diagnostic: <div className="requirement-evidence__diagnostics">
+            {state?.stale === true && <p>{props.t.evidenceGapStaleBasis}</p>}
+            {state?.stale === null && <p>{zh ? "当前适用性尚未确定" : "Current applicability is unknown"}</p>}
+            {state?.missingRationale && <p>{props.t.evidenceGapMissingRationale}</p>}
+          </div> } : {})} />
+      </article> };
+  }
+
+  function renderUnboundMaterial(record: EvidenceRecord, materialIndex: number) {
+    return { id: record.id, record,
+      ...materialTab(record, materialIndex + 1, props.evidenceKindLabel(record.kind), zh ? "材料" : "Material"),
+      details: <article className="requirement-evidence" key={record.id}>
+        <div className="requirement-evidence__summary"><h5>{zh ? "摘要" : "Summary"}</h5><p>{record.summary ?? (zh ? "无" : "None")}</p></div>
+        <MaterialDetails record={record} source={record.source} locale={props.locale} />
+      </article> };
   }
 
   function renderRequirement(requirement: Requirement, index: number, reviewComment?: ReactNode) {
@@ -87,42 +143,11 @@ export function ChangeVerification(props: Props) {
                 ? <p className="requirement-review__empty">{zh ? "尚未形成复核结论" : "No review conclusion yet"}</p>
                 : projection?.reviewSummary && <p className="requirement-review__summary">{projection.reviewSummary}</p>}
             </div>
-            {props.recordedReview && <p className="requirement-review__note">{zh ? "当前工作区的适用性尚未验证" : "Applicability to the current workspace is unverified"}</p>}
+            {props.recordedReview && props.change.stage !== "Done" && <p className="requirement-review__note">{zh ? "当前工作区的适用性尚未验证" : "Applicability to the current workspace is unverified"}</p>}
           </section>
           <section className="execution-verification__evidence" aria-label={zh ? "相关证据" : "Related evidence"}>
           <RequirementEvidenceTabs t={props.t} zh={zh} active={isCurrent} onView={props.onViewEvidence}
-            materials={bindings.map((binding, materialIndex) => {
-              const record = props.evidence.find(candidate => candidate.id === binding.evidenceId);
-              if (!record) throw new Error("EvidenceBinding references unavailable Evidence");
-              const state = props.bindingStates.find(item => item.bindingId === binding.id);
-              const feedback = projection?.evidenceFeedback.find(item => item.bindingId === binding.id);
-              const limitations = [...new Set(binding.limitations.filter(Boolean))];
-              const diagnostic = state?.stale === true || state?.stale === null || state?.missingRationale === true;
-              const hasDetails = Boolean(binding.applicabilityRationale.trim()) || limitations.length > 0 || Boolean(feedback) || diagnostic || Boolean(record.observerSession);
-              return { id: binding.id, record,
-                label: <>
-                  <span className="requirement-evidence-tab__number">{zh ? "证据" : "Evidence"} {materialIndex + 1}</span>
-                  <small className="requirement-evidence-tab__meta">{props.evidenceKindLabel(record.kind)}</small>
-                  <small className="requirement-evidence-tab__meta">{evidenceSourceLabel(binding.source, props.locale)}</small>
-                </>,
-                details: <article className="requirement-evidence" key={binding.id}>
-                  <div className="requirement-evidence__summary"><h5>{zh ? "摘要" : "Summary"}</h5><p>{record.summary ?? (zh ? "无" : "None")}</p></div>
-                  {hasDetails && <section className="requirement-evidence__details" aria-label={zh ? "详情" : "Details"}>
-                    <h5>{zh ? "详情" : "Details"}</h5>
-                    <dl className="requirement-evidence__detail-list">
-                      {binding.applicabilityRationale.trim() && <div><dt>{zh ? "适用理由" : "Applicability"}</dt><dd><MarkdownView content={binding.applicabilityRationale} /></dd></div>}
-                      {limitations.length > 0 && <div><dt>{zh ? "已知限制" : "Known limitations"}</dt><dd><ul>{limitations.map(limit => <li key={limit}><MarkdownView content={limit} /></li>)}</ul></dd></div>}
-                      {feedback && <div><dt>{zh ? "复核反馈" : "Review feedback"}</dt><dd><MarkdownView content={feedback.reason} /></dd></div>}
-                      {record.observerSession && <div><dt>{zh ? "采集会话" : "Capture session"}</dt><dd><code>{record.observerSession}</code></dd></div>}
-                    </dl>
-                    {diagnostic && <div className="requirement-evidence__diagnostics">
-                      {state?.stale === true && <p>{props.t.evidenceGapStaleBasis}</p>}
-                      {state?.stale === null && <p>{zh ? "当前适用性尚未确定" : "Current applicability is unknown"}</p>}
-                      {state?.missingRationale && <p>{props.t.evidenceGapMissingRationale}</p>}
-                    </div>}
-                  </section>}
-                </article> };
-            })} />
+            materials={bindings.map((binding, materialIndex) => renderBoundMaterial(binding, materialIndex, projection))} />
           {bindings.length === 0 && <p className="execution-verification__empty">{props.t.evidenceNotProvided}</p>}
           {reviewComment}
           </section>
@@ -151,12 +176,14 @@ export function ChangeVerification(props: Props) {
       </DocumentTabs> : body}
     </section>}
     {unboundEvidence.length > 0 && <section className="execution-workspace__unbound" aria-label={props.t.evidenceUnbound}>
-      <h3>{props.t.evidenceUnbound}</h3>{unboundEvidence.map(renderOriginal)}
+      <h3>{props.t.evidenceUnbound}</h3>
+      <RequirementEvidenceTabs t={props.t} zh={zh} active onView={props.onViewEvidence}
+        materials={unboundEvidence.map((record, materialIndex) => renderUnboundMaterial(record, materialIndex))} />
     </section>}
     {reasonTarget && reasonProjection && reason && <RequirementReviewReasonDialog
       identity={`${zh ? "需求" : "Requirement"} ${props.requirements.indexOf(reasonTarget) + 1} · ${reasonTarget.spec}`}
       status={reasonProjection.status} statusLabel={statusLabel(reasonProjection.status, zh)}
-      reason={reason} historical={props.recordedReview === true}
+      reason={reason} historical={props.recordedReview === true && props.change.stage !== "Done"}
       locale={props.locale} t={props.t} onClose={() => setOpenReasonFor(null)} />}
   </>;
 }

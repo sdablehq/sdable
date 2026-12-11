@@ -2,7 +2,6 @@ import { afterEach, expect, test, vi } from "vitest";
 import { cleanup as cleanupReact, render as renderReact } from "vitest-browser-react/pure";
 import { Terminal } from "@xterm/xterm";
 import { TerminalView } from "./TerminalView";
-
 function captureTerminals() {
   const terminals: Terminal[] = [];
   const open = Terminal.prototype.open;
@@ -29,6 +28,7 @@ function renderSnapshot(text: string) {
 afterEach(async () => {
   await cleanupReact();
   vi.restoreAllMocks();
+  document.documentElement.removeAttribute("data-theme");
 });
 
 test("terminal view renders control sequences instead of the escape text", async () => {
@@ -46,4 +46,28 @@ test("terminal view applies a clear sequence while the source text stays availab
   await renderSnapshot(text);
   await expect.poll(() => viewport(terminals[0])).toContain("cleared");
   expect(viewport(terminals[0])).not.toContain("old output");
+});
+
+test("terminal view keeps xterm's own foreground, background and selection colors", async () => {
+  const terminals = captureTerminals();
+  await renderSnapshot("plain output\n");
+  await expect.poll(() => terminals.length).toBe(1);
+  expect(terminals[0]!.options.theme?.background).toBeUndefined();
+  expect(terminals[0]!.options.theme?.foreground).toBeUndefined();
+  expect(terminals[0]!.options.theme?.selectionBackground).toBeUndefined();
+});
+
+test("terminal selection stays available under both app themes without Sdable color overrides", async () => {
+  const terminals = captureTerminals();
+  await renderSnapshot("selected terminal text\nsecond line for contrast\n");
+  await expect.poll(() => terminals.length).toBe(1);
+  const terminal = terminals[0]!;
+  for (const theme of ["light", "dark"]) {
+    document.documentElement.dataset.theme = theme;
+    terminal.selectAll();
+    await expect.poll(() => terminal.getSelection()).toContain("selected terminal text");
+    expect(terminal.options.theme?.background).toBeUndefined();
+    expect(terminal.options.theme?.foreground).toBeUndefined();
+    expect(terminal.options.theme?.selectionBackground).toBeUndefined();
+  }
 });

@@ -62,6 +62,7 @@ impl ChangeRuntime {
         current_input: Option<&ReviewInput>,
         selected_review: Option<&crate::evidence::review::EvidenceReview>,
         recorded: bool,
+        review_fixed: bool,
     ) -> ChangeReadProjection {
         let basis = self.change.candidate_basis.clone();
         let candidates: Vec<_> = self
@@ -158,7 +159,8 @@ impl ChangeRuntime {
                 let assessed = selected.iter().copied().filter(|binding| {
                     ready_basis.is_none_or(|basis| binding.material_basis == basis)
                 });
-                let matching_bindings = !recorded
+                let matching_bindings = review_fixed
+                    || !recorded
                     || match reviewed_bindings.get(key) {
                         Some(reviewed) => {
                             assessed.clone().count() == reviewed.len()

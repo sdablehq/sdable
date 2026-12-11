@@ -15,14 +15,14 @@ async function render(element: Parameters<typeof renderReact>[0]) {
   return await renderReact(element, { container: document.body.appendChild(document.createElement("div")) });
 }
 
-test("text evidence reads Markdown, switches to the exact source and copies the saved text", async () => {
+test("text evidence reads Markdown only and copies the saved text from the top-right icon", async () => {
   const content = "# 标题\n\n正文 **加粗** 与 `code`";
   await render(<EvidenceContent kind="text" content={content} locale="zh-CN" />);
   await expect.element(page.getByRole("heading", { name: "标题" })).toBeInTheDocument();
-  await page.getByRole("button", { name: "原始内容", exact: true }).click();
-  expect(document.querySelector(".text-view__source")?.textContent).toBe(content);
+  expect(page.getByRole("button", { name: "原始内容", exact: true }).elements()).toHaveLength(0);
   await page.getByRole("button", { name: "复制原文", exact: true }).click();
   expect(await navigator.clipboard.readText()).toBe(content);
+  await expect.element(page.getByText("已复制", { exact: true })).toBeInTheDocument();
 });
 
 test("code evidence shows the known path, real source line numbers and copies the saved snippet", async () => {
@@ -43,13 +43,12 @@ test("code evidence without a recorded origin uses in-snippet line numbers", asy
   expect(numbers).toEqual(["1", "2"]);
 });
 
-test("terminal evidence renders a read-only terminal and keeps the raw output for reading and copying", async () => {
+test("terminal evidence renders one read-only terminal and copies the saved output before overwrite and clear", async () => {
   const content = "start\rdone\n\u001b[2Jcleared\n";
   await render(<EvidenceContent kind="terminal" content={content} locale="zh-CN" />);
   expect(document.querySelector('[data-terminal-mode="snapshot"]')).not.toBeNull();
   await expect.poll(() => document.querySelector(".terminal-view .xterm")).not.toBeNull();
-  await page.getByRole("button", { name: "原始输出", exact: true }).click();
-  expect(document.querySelector(".evidence-content__source")?.textContent).toBe(content);
+  expect(page.getByRole("button", { name: "原始输出", exact: true }).elements()).toHaveLength(0);
   await page.getByRole("button", { name: "复制原文", exact: true }).click();
   expect(await navigator.clipboard.readText()).toBe(content);
 });

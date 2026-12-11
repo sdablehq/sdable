@@ -146,6 +146,7 @@ pub(super) fn verification(
     }
     attempts(db, &mut store, id, true)?;
     submitted_reviews(db, &mut store, id, true)?;
+    accept_progress(db, &mut store, id)?;
     Ok(store)
 }
 
@@ -198,6 +199,32 @@ fn attempts(
     Ok(())
 }
 
+fn accept_progress(
+    db: &Connection,
+    store: &mut AuthorityStore,
+    id: &ChangeId,
+) -> Result<Option<AcceptProgress>, AuthorityError> {
+    if !db
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM change_accept_progress WHERE change_id=?1)",
+            [id.as_str()],
+            |r| r.get::<_, bool>(0),
+        )
+        .map_err(error)?
+    {
+        return Ok(None);
+    }
+    let progress: AcceptProgress = serde_json::from_value(read::imported_record_from(
+        db,
+        "accept_progress",
+        id.as_str(),
+        "authority_command_receipts",
+    )?)
+    .map_err(|e| AuthorityError::ContentDecode(e.to_string()))?;
+    store.accept_progress.insert(id.clone(), progress.clone());
+    Ok(Some(progress))
+}
+
 fn one_content(
     db: &Connection,
     store: &mut AuthorityStore,
@@ -217,21 +244,7 @@ fn one_content(
                 .map_err(|e| AuthorityError::ContentDecode(e.to_string()))?;
         store.receipts.insert(receipt.id.clone(), receipt);
     }
-    if db
-        .query_row(
-            "SELECT EXISTS(SELECT 1 FROM change_accept_progress WHERE change_id=?1)",
-            [id.as_str()],
-            |r| r.get::<_, bool>(0),
-        )
-        .map_err(error)?
-    {
-        let progress: AcceptProgress = serde_json::from_value(read::imported_record_from(
-            db,
-            "accept_progress",
-            id.as_str(),
-            "authority_command_receipts",
-        )?)
-        .map_err(|e| AuthorityError::ContentDecode(e.to_string()))?;
+    if let Some(progress) = accept_progress(db, store, id)? {
         if !runtime_only {
             commands(
                 db,
@@ -239,7 +252,6 @@ fn one_content(
                 &[CommandId::from(format!("{}:done", progress.command_id))],
             )?;
         }
-        store.accept_progress.insert(id.clone(), progress);
     }
     let cleanup_query = if runtime_only {
         "SELECT request_key FROM change_cleanup_progress WHERE change_id=?1 AND (result_json IS NULL OR json_type(workspace_cleanup_json, '$.remainingFailure') = 'object')"

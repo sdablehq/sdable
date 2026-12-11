@@ -24,6 +24,8 @@ const evidence: EvidenceRecord[] = [
     kind: "terminal", contentHash: "sha256:terminal", summary: "保存标题 A 后正常关闭，重开读回 A。", content: "title: A" },
   { id: "evidence:image", projectId, changeId, attemptId, observerSession: null, source: "hostObservation",
     kind: "image", contentHash: "sha256:image", summary: null, content: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E" },
+  { id: "evidence:unbound", projectId, changeId, attemptId, observerSession: null, source: "hostObservation",
+    kind: "code", contentHash: "sha256:unbound", summary: null, content: "export const value = 1;" },
 ];
 const evidenceBindings: EvidenceBinding[] = [
   { id: "binding:terminal", evidenceId: "evidence:terminal", requirementKey: "requirement:save",
@@ -51,11 +53,11 @@ const bindingStates: ChangeReadProjection["bindings"] = [
 let container: HTMLElement | undefined;
 afterEach(async () => { await cleanupReact(); container?.remove(); container = undefined; });
 
-async function render(overrides: { requirementEvidence?: ChangeReadProjection["requirementEvidence"]; recordedReview?: boolean } = {}) {
+async function render(overrides: { requirementEvidence?: ChangeReadProjection["requirementEvidence"]; recordedReview?: boolean; stage?: "Running" | "Done" } = {}) {
   container = document.body.appendChild(document.createElement("div"));
   const onViewEvidence = vi.fn();
-  await renderReact(<ChangeVerification locale="zh-CN" change={change} t={t} bindingStates={bindingStates}
-    requirementEvidence={overrides.requirementEvidence ?? requirementEvidence} recordedReview={overrides.recordedReview}
+  await renderReact(<ChangeVerification locale="zh-CN" change={{ ...change, stage: overrides.stage ?? change.stage }} t={t} bindingStates={bindingStates}
+    requirementEvidence={overrides.requirementEvidence ?? requirementEvidence} recordedReview={overrides.recordedReview ?? false}
     requirements={requirements} evidence={evidence} evidenceBindings={evidenceBindings}
     evidenceKindLabel={(kind) => kindLabels[kind]}
     onViewEvidence={onViewEvidence} />, { container });
@@ -93,19 +95,22 @@ test("证据页签按绑定展示，选中材料常显原件、摘要与详情",
   const { scope, onViewEvidence } = await render();
   const save = scope("requirement:save");
   const tabs = [...save.querySelectorAll<HTMLButtonElement>(".requirement-evidence-tabs [role=tab]")];
-  expect(tabs.map(tab => tab.textContent)).toEqual(["证据 1终端Agent 报告", "证据 2图像Human 录入"]);
+  expect(tabs.map(tab => tab.textContent)).toEqual(["证据 1", "证据 2"]);
+  expect(tabs.map(tab => tab.getAttribute("aria-label"))).toEqual(["证据 1 · 终端", "证据 2 · 图像"]);
 
   const first = visiblePanels(save)[0]!;
   expect(first.querySelector("button")!.textContent).toBe("查看原始材料");
   expect(first.querySelector(".requirement-evidence__summary")!.textContent).toBe("摘要保存标题 A 后正常关闭，重开读回 A。");
   const details = first.querySelector<HTMLElement>(".requirement-evidence__details")!;
   expect(details.querySelector("details")).toBeNull();
+  expect(details.textContent).toContain("提交来源");
+  expect(details.textContent).toContain("Agent 报告");
   expect(details.textContent).toContain("适用理由");
   expect(details.textContent).toContain("已知限制");
   expect([...details.querySelectorAll("dd ul li")].map(item => item.textContent)).toEqual(["本次只执行了正常关闭。"]);
   expect(details.textContent).toContain("复核反馈");
   expect(details.textContent).toContain("强制退出后的恢复仍缺读回记录。");
-  expect(details.textContent).toContain("采集会话");
+  expect(details.textContent).toContain("采集者");
   expect(details.textContent).toContain("session:capture");
   await userEvent.click(first.querySelector("button")!);
   expect(onViewEvidence).toHaveBeenLastCalledWith(evidence[0]);
@@ -123,13 +128,42 @@ test("证据页签按绑定展示，选中材料常显原件、摘要与详情",
   expect(shared.textContent).toContain("尚未形成复核结论");
   expect(shared.querySelector(".requirement-review__verdict button")).toBeNull();
   const sharedTabs = [...shared.querySelectorAll<HTMLButtonElement>(".requirement-evidence-tabs [role=tab]")];
-  expect(sharedTabs[0]!.textContent).toBe("证据 1图像Agent 报告");
+  expect(sharedTabs[0]!.textContent).toBe("证据 1");
+  expect(sharedTabs[0]!.getAttribute("aria-label")).toBe("证据 1 · 图像");
   expect(shared.textContent).not.toContain("系统观察");
   expect(shared.textContent).toContain("basis 已过期");
   expect(shared.textContent).toContain("缺少适用理由");
   expect(shared.textContent).toContain("仅覆盖历史分页。");
   await userEvent.click(visiblePanels(shared)[0]!.querySelector("button")!);
   expect(onViewEvidence).toHaveBeenLastCalledWith(evidence[1]);
+});
+
+test("未绑定材料与需求证据共用页签、类型图标和详情", async () => {
+  const { onViewEvidence } = await render();
+  const section = container!.querySelector<HTMLElement>(".execution-workspace__unbound")!;
+  expect(section.querySelector("h3")!.textContent).toBe("未绑定材料");
+  const tabs = [...section.querySelectorAll<HTMLButtonElement>(".requirement-evidence-tabs [role=tab]")];
+  expect(tabs.map(tab => tab.textContent)).toEqual(["材料 1"]);
+  expect(tabs[0]!.getAttribute("aria-label")).toBe("材料 1 · 代码");
+  const panel = section.querySelector<HTMLElement>(".requirement-evidence-panel > div:not([hidden])")!;
+  expect(panel.querySelector(".requirement-evidence__summary")!.textContent).toBe("摘要无");
+  expect(panel.textContent).toContain("提交来源");
+  expect(panel.textContent).toContain("系统观察");
+  expect(panel.textContent).toContain("采集者");
+  expect(panel.textContent).toContain("未知");
+  await userEvent.click(panel.querySelector("button")!);
+  expect(onViewEvidence).toHaveBeenLastCalledWith(expect.objectContaining({ id: "evidence:unbound" }));
+});
+
+test("Done 按固定评定展示结论，不标注工作区适用性待验证", async () => {
+  const { scope } = await render({ recordedReview: true, stage: "Done" });
+  const save = scope("requirement:save");
+  expect(save.textContent).toContain("未通过");
+  expect(save.textContent).not.toContain("当前工作区的适用性尚未验证");
+  await userEvent.click(save.querySelector<HTMLButtonElement>(".requirement-review__verdict button")!);
+  const dialog = document.querySelector<HTMLElement>(".requirement-reason-dialog")!;
+  expect(dialog.textContent).toContain("未通过");
+  expect(dialog.textContent).not.toContain("适用性尚未验证");
 });
 
 test("有结论缺摘要时保留状态与理由入口，历史记录标明适用性", async () => {

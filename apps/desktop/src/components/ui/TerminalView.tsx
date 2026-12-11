@@ -12,16 +12,9 @@ export type TerminalSource =
 
 type Engine = { terminal: Terminal; fit: FitAddon; search: SearchAddon };
 
-function readTheme() {
+function readFontFamily() {
   const style = getComputedStyle(document.documentElement);
-  const value = (name: string) => style.getPropertyValue(name).trim();
-  return {
-    background: value("--color-surface-muted") || "#1f2328",
-    foreground: value("--color-text") || "#f0f0f0",
-    cursor: value("--color-text-muted") || "#bdbdbd",
-    selection: value("--color-focus") || "#59616b",
-    font: value("--font-family-mono") || "monospace",
-  };
+  return style.getPropertyValue("--font-family-mono").trim() || "monospace";
 }
 
 export function TerminalView({ source, follow = true, search = "", compact = false, label }: {
@@ -41,13 +34,11 @@ export function TerminalView({ source, follow = true, search = "", compact = fal
     if (!element) return;
     let disposed = false;
     let release: (() => void) | undefined;
-    const colors = readTheme();
     void Promise.all([import("@xterm/xterm"), import("@xterm/addon-fit"), import("@xterm/addon-search")]).then(([{ Terminal }, { FitAddon }, { SearchAddon }]) => {
       if (disposed) return;
       const terminal = new Terminal({
         disableStdin: true, convertEol: true, cursorBlink: false, scrollback: 10000,
-        fontFamily: colors.font, fontSize: compact ? 11 : 12,
-        theme: { background: colors.background, foreground: colors.foreground, cursor: colors.cursor, selectionBackground: colors.selection },
+        fontFamily: readFontFamily(), fontSize: compact ? 11 : 12,
       });
       const fit = new FitAddon();
       const searchAddon = new SearchAddon();
@@ -58,15 +49,10 @@ export function TerminalView({ source, follow = true, search = "", compact = fal
       resize();
       const observer = new ResizeObserver(resize);
       observer.observe(element);
-      const themeObserver = new MutationObserver(() => {
-        const next = readTheme();
-        terminal.options.theme = { background: next.background, foreground: next.foreground, cursor: next.cursor, selectionBackground: next.selection };
-      });
-      themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "class"] });
       engine.current = { terminal, fit, search: searchAddon };
       written.current = "";
       setReady(true);
-      release = () => { observer.disconnect(); themeObserver.disconnect(); terminal.dispose(); };
+      release = () => { observer.disconnect(); terminal.dispose(); };
     });
     return () => {
       disposed = true;

@@ -169,12 +169,13 @@ impl<'a> ReviewSelection<'a> {
         crate::change_read_projection::ChangeReadProjection,
         Option<ScopedError>,
     ) {
-        let (candidate, review, diagnostic) = match self.recorded_review(&runtime.change, authority)
-        {
-            Ok((candidate, review)) => (candidate, review, None),
-            Err(error) => (None, None, Some(error)),
-        };
-        let mut projection = runtime.read_projection(self.evidence, gates, None, review, true);
+        let (candidate, review, review_fixed, diagnostic) =
+            match self.recorded_review(&runtime.change, authority) {
+                Ok((candidate, review, fixed)) => (candidate, review, fixed, None),
+                Err(error) => (None, None, false, Some(error)),
+            };
+        let mut projection =
+            runtime.read_projection(self.evidence, gates, None, review, true, review_fixed);
         if runtime.change.stage == Stage::Ready || candidate.is_some() {
             projection.candidate = candidate;
         }
@@ -189,10 +190,33 @@ impl<'a> ReviewSelection<'a> {
         (
             Option<crate::candidate::CandidateRecord>,
             Option<&'a EvidenceReview>,
+            bool,
         ),
         ScopedError,
     > {
         let scope = ErrorScope::named("evidenceReviewSession");
+        if change.stage == Stage::Done
+            && let Some(basis) = authority
+                .accept_progress(&change.id)
+                .filter(|progress| progress.done)
+                .and_then(|progress| progress.presented_basis)
+                .map(|presented| presented.review_basis)
+        {
+            let review = self
+                .evidence
+                .review_for_session(&basis.review_session_id)
+                .filter(|review| {
+                    review.input.project_id == change.project_id
+                        && review.input.change_id == change.id
+                        && review.result.as_ref() == Some(&basis.result)
+                })
+                .ok_or_else(|| {
+                    scope.message(
+                        "Accepted Review source is missing or does not match the fixed result",
+                    )
+                })?;
+            return Ok((None, Some(review), true));
+        }
         let ready = change.stage == Stage::Ready;
         let (Some(attempt), Some(definition)) = (&change.attempt_id, &change.frozen_definition)
         else {
@@ -200,7 +224,7 @@ impl<'a> ReviewSelection<'a> {
                 Err(scope
                     .message("Ready review source has no current Attempt or frozen Definition"))
             } else {
-                Ok((None, None))
+                Ok((None, None, false))
             };
         };
         let human_review = authority.latest_rework_review(&change.id);
@@ -235,12 +259,12 @@ impl<'a> ReviewSelection<'a> {
                 if ready && review.is_none() {
                     return Err(scope.message("Ready Candidate has no matching recorded Review"));
                 }
-                return Ok((Some(candidate), review));
+                return Ok((Some(candidate), review, false));
             }
             if ready {
                 return Err(scope.message("Current Ready request source is missing"));
             }
-            return Ok((None, None));
+            return Ok((None, None, false));
         }
         self.latest_completed_review(
             self.evidence
@@ -249,7 +273,7 @@ impl<'a> ReviewSelection<'a> {
                 .filter(|review| matches(review))
                 .collect(),
         )
-        .map(|review| (None, review))
+        .map(|review| (None, review, false))
     }
 
     pub fn read_projection(
@@ -278,7 +302,7 @@ impl<'a> ReviewSelection<'a> {
             .map(|input| self.completed_review_for_input(&runtime.change, input))
             .transpose()?
             .flatten();
-        Ok(runtime.read_projection(self.evidence, gates, input, selected, false))
+        Ok(runtime.read_projection(self.evidence, gates, input, selected, false, false))
     }
 }
 

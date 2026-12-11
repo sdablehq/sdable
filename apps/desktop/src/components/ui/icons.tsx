@@ -13,6 +13,8 @@ import { SettingsRegular } from "@fluentui/react-icons/headless/svg/settings";
 import { BranchRegular } from "@fluentui/react-icons/headless/svg/branch";
 import { DocumentBulletListRegular } from "@fluentui/react-icons/headless/svg/document-bullet-list";
 import { DocumentAddRegular } from "@fluentui/react-icons/headless/svg/document-add";
+import { DocumentTextRegular } from "@fluentui/react-icons/headless/svg/document-text";
+import { ImageRegular } from "@fluentui/react-icons/headless/svg/image";
 import { BookCompassRegular } from "@fluentui/react-icons/headless/svg/book-compass";
 import { DismissCircleRegular } from "@fluentui/react-icons/headless/svg/dismiss-circle";
 import { BoardRegular } from "@fluentui/react-icons/headless/svg/board";
@@ -71,6 +73,8 @@ export const ChevronDownIcon = projectIcon("ChevronDownIcon", ChevronDownRegular
 export const CopyIcon = projectIcon("CopyIcon", CopyRegular);
 export const CloseIcon = projectIcon("CloseIcon", DismissRegular);
 export const CodeIcon = projectIcon("CodeIcon", CodeRegular);
+export const TextIcon = projectIcon("TextIcon", DocumentTextRegular);
+export const ImageIcon = projectIcon("ImageIcon", ImageRegular);
 export const EyeIcon = projectIcon("EyeIcon", EyeRegular);
 export const CreateWithChatIcon = projectIcon("CreateWithChatIcon", ChatSparkleRegular);
 export const DeleteIcon = projectIcon("DeleteIcon", DeleteRegular);

@@ -35,12 +35,16 @@ test("current R groups its conclusion and evidence; the reason reads in one dial
     .element(current.getByText("Full feedback only b1", { exact: true }))
     .toBeVisible();
   expect(await (window as any).calls).toEqual([]);
-  await expect
-    .element(current.getByRole("tab", { name: /Evidence 1/ }))
-    .toMatchTextContent("Terminal");
-  await expect
-    .element(current.getByRole("tab", { name: /Evidence 1/ }))
-    .toMatchTextContent("Agent report");
+  const firstEvidenceTab = current.getByRole("tab", { name: /Evidence 1/ });
+  await expect.element(firstEvidenceTab).toMatchTextContent("Evidence 1");
+  expect(firstEvidenceTab.element().getAttribute("aria-label")).toBe("Evidence 1 · Terminal");
+  await expect.element(firstEvidenceTab).not.toMatchTextContent("Terminal");
+  const evidenceRegion = current.getByRole("region", {
+    name: "Related evidence",
+    exact: true,
+  });
+  await expect.element(evidenceRegion).toMatchTextContent("Submission source");
+  await expect.element(evidenceRegion).toMatchTextContent("Agent report");
   await expect
     .poll(
       () =>

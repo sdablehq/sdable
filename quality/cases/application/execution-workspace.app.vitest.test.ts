@@ -139,12 +139,11 @@ test("evidence tabs show four types and recover from an original read failure", 
     await openSelectedOriginal(page);
     const dialog = page.getByRole("dialog");
     if (kind === "image") await expect(dialog.locator(".image-view__image")).toBeVisible();
-    else if (kind === "terminal") {
-      await expect(dialog.locator(".terminal-view")).toBeVisible();
-      await dialog.getByRole("button", {name:"原始输出",exact:true}).click();
-      await expect(dialog.locator(".evidence-content__source")).toContainText(content);
-    }
+    else if (kind === "terminal") await expect(dialog.locator(".terminal-view")).toBeVisible();
     else await expect(dialog.locator(".evidence-content--" + kind)).toContainText(content);
+    if (kind !== "image") await expect(dialog.getByRole("button", {name:"复制原文",exact:true})).toBeVisible();
+    await expect(dialog.getByRole("button", {name:"原始输出"})).toHaveCount(0);
+    await expect(dialog.getByRole("button", {name:"原始内容"})).toHaveCount(0);
     await expect(dialog.getByRole("button", {name:"查看完整数据"})).toHaveCount(0);
     await closeSelectedOriginal(page);
   }

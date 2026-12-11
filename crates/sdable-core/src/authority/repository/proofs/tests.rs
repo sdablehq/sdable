@@ -537,3 +537,244 @@ fn referenced_evidence_replays_the_first_snapshot_without_reading_the_source_aga
         "the same request key cannot silently change its summary"
     );
 }
+
+#[test]
+fn verification_snapshot_loads_the_completed_accept_review_and_done_conclusion() {
+    use crate::acceptance::{AcceptPresentedBasis, AcceptProgress, AcceptStepState};
+    use crate::authority::{
+        RequirementId, RequirementKind, RequirementOperation, RequirementRecord,
+    };
+    use crate::candidate::{CandidateId, CandidateReviewBasis};
+    use crate::evidence::{
+        EvidenceBindingInput, EvidenceInput, EvidenceKind, EvidenceProvenance, EvidenceSource,
+        EvidenceStore,
+        review::{CodebaseVerdict, RequirementVerdict, ReviewResult},
+    };
+    use crate::session::SessionId;
+
+    let (_dir, mut repo, change) = fixture();
+    let project = change.project_id.clone();
+    let requirement = RequirementRecord {
+        id: RequirementId::from("requirement:done".to_string()),
+        change_id: change.id.clone(),
+        kind: RequirementKind::OpenSpec,
+        spec: "user-interface/evidence-reader".into(),
+        operation: RequirementOperation::Modified,
+        content: "Done reads the fixed review".into(),
+        scenarios: vec!["Done conclusion".into()],
+        content_fingerprint: "requirement:done".into(),
+    };
+    repo.update_change(&project, &change.id, &[], &[], |authority| {
+        authority
+            .changes
+            .get_mut(&change.id)
+            .expect("running change")
+            .requirements = vec![requirement.clone()];
+        Ok(())
+    })
+    .unwrap();
+    let attempt = change.attempt_id.clone().unwrap();
+    let mut evidence = EvidenceStore::default();
+    evidence
+        .submit_evidence(
+            &project,
+            &change.id,
+            &attempt,
+            None,
+            EvidenceInput {
+                summary: "Reviewed observation".into(),
+                kind: EvidenceKind::Text,
+                content: "reviewed material".into(),
+            },
+            vec![EvidenceBindingInput {
+                requirement_key: requirement.id.as_str().into(),
+                applicability_rationale: "reviewed binding".into(),
+                limitations: vec![],
+            }],
+            "material".into(),
+            EvidenceProvenance {
+                source: EvidenceSource::AgentReport,
+                source_action_execution: None,
+            },
+            "done-reviewed-evidence".into(),
+        )
+        .unwrap();
+    let mut input = evidence.review_input(
+        &project,
+        &change.id,
+        &attempt,
+        "material",
+        vec![requirement.clone()],
+        change.frozen_definition.as_ref().unwrap().revision,
+    );
+    input.commit_message = Some("fix: done\n".into());
+    let session = SessionId::from("review:done".to_string());
+    evidence
+        .begin_review(
+            session.clone(),
+            ActionExecutionId::from("execution:done".to_string()),
+            "ready:done".into(),
+            input.clone(),
+        )
+        .unwrap();
+    let review = evidence
+        .finish_review_result(
+            &session,
+            &input,
+            ReviewResult {
+                codebase: CodebaseVerdict {
+                    summary: Some("Codebase assessment".into()),
+                    approved: true,
+                    reason: "Codebase reason".into(),
+                },
+                verdicts: vec![RequirementVerdict {
+                    summary: Some("Requirement assessment".into()),
+                    requirement_key: requirement.id.as_str().into(),
+                    approved: false,
+                    reason: "Requirement reason".into(),
+                    evidence_feedback: vec![],
+                }],
+            },
+        )
+        .unwrap();
+    evidence
+        .submit_evidence(
+            &project,
+            &change.id,
+            &attempt,
+            None,
+            EvidenceInput {
+                summary: "Later observation".into(),
+                kind: EvidenceKind::Text,
+                content: "later material".into(),
+            },
+            vec![EvidenceBindingInput {
+                requirement_key: requirement.id.as_str().into(),
+                applicability_rationale: "later binding".into(),
+                limitations: vec![],
+            }],
+            "material".into(),
+            EvidenceProvenance {
+                source: EvidenceSource::AgentReport,
+                source_action_execution: None,
+            },
+            "done-later-evidence".into(),
+        )
+        .unwrap();
+    repo.seed_domains_for_test(
+        &project,
+        &FixtureSelection::Change(change.id.clone()),
+        |work| {
+            work.evidence = evidence;
+            Ok(())
+        },
+    )
+    .unwrap();
+    let (ready, _) = repo
+        .update_change(
+            &project,
+            &change.id,
+            &[crate::authority::CommandId::from("ready:done".to_string())],
+            &[],
+            |authority| {
+                authority
+                    .form_ready_with_review_fixture_and_basis(
+                        &project,
+                        &change.id,
+                        crate::authority::CommandId::from("ready:done".to_string()),
+                        change.revision,
+                        attempt.clone(),
+                        "material".into(),
+                    )
+                    .map_err(crate::error::ErrorInput::from)
+            },
+        )
+        .unwrap();
+    let mut progress = AcceptProgress::new(
+        project.clone(),
+        change.id.clone(),
+        ready.revision,
+        "accept:done".into(),
+    );
+    progress.presented_basis = Some(AcceptPresentedBasis {
+        execution_source: None,
+        final_commit_message: Some("fix: done\n".into()),
+        candidate_id: CandidateId::from("candidate:done".to_owned()),
+        candidate_basis: "material".into(),
+        review_basis: CandidateReviewBasis {
+            ready_request_id: "ready:done".into(),
+            review_session_id: session.clone(),
+            policy_digest: review.policy_digest.clone(),
+            semantic_input_digest: crate::evidence::review::semantic_input_digest(&input),
+            result: review.result.clone().unwrap(),
+        },
+        limitations: vec![],
+        integration: None,
+    });
+    for step in &mut progress.steps {
+        step.state = AcceptStepState::Completed;
+    }
+    let lease = repo
+        .update_change(&project, &change.id, &[], &[], |authority| {
+            authority.set_accept_progress(progress)?;
+            authority
+                .acquire_writer_lease(&project, "host")
+                .map_err(crate::error::ErrorInput::from)
+        })
+        .unwrap();
+    repo.update_change(&project, &change.id, &[], &[], |authority| {
+        authority
+            .prepare_accept_finalization(&project, &change.id, &lease)
+            .map_err(crate::error::ErrorInput::from)
+    })
+    .unwrap();
+    repo.update_change(&project, &change.id, &[], &[], |authority| {
+        authority
+            .complete_accept_finalization(&project, &change.id, &lease)
+            .map_err(crate::error::ErrorInput::from)
+    })
+    .unwrap();
+    let done = repo.change(&project, &change.id).unwrap();
+    assert_eq!(done.stage, Stage::Done);
+    let (authority, proofs) = repo
+        .change_verification_snapshot(&project, &change.id, done.revision)
+        .unwrap();
+    assert_eq!(
+        authority
+            .accept_progress(&change.id)
+            .expect("verification snapshot must load accept progress")
+            .presented_basis
+            .as_ref()
+            .expect("presented basis")
+            .review_basis
+            .review_session_id,
+        session
+    );
+    let runtime = crate::change_runtime::ChangeRuntime::build(
+        done.clone(),
+        &authority,
+        &crate::session::SessionStore::default(),
+        &proofs.actions,
+        &proofs.evidence,
+        &proofs.candidates,
+        &crate::candidate_gate::CandidateGateStore::default(),
+    );
+    let (projection, diagnostic) = proofs.read_recorded_projection(&runtime, &authority);
+    assert!(diagnostic.is_none(), "{diagnostic:?}");
+    let read = projection
+        .requirement_evidence
+        .iter()
+        .find(|item| item.requirement_key == requirement.id.as_str())
+        .expect("requirement read");
+    assert_eq!(read.binding_ids.len(), 2);
+    assert_eq!(
+        read.status,
+        crate::change_read_projection::RequirementReadStatus::NotApproved
+    );
+    assert_eq!(
+        read.review_summary.as_deref(),
+        Some("Requirement assessment")
+    );
+    assert_eq!(read.review_reason.as_deref(), Some("Requirement reason"));
+    assert!(projection.recorded_review);
+}
