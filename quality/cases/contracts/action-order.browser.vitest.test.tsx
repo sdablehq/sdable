@@ -166,8 +166,10 @@ test("删除 modal 使用真实 portal：取消不删除，受控失败后的重
 test("HTML modal 的取消、返工、检查和最终确认维持 DOM、坐标、Tab 与原 owner 回调", async () => {
   const t = locales["zh-CN"];
   const target = { projectId: "order-project", id: "accept-target", revision: 3 };
+  const preflightHead = "p".repeat(40);
   const preflight = acceptPreflightFixture({ projectId: target.projectId, changeId: target.id, revision: 3,
-    eligible: true, operation: "accept", acceptanceBasis: "order-basis", destinationRef: "main" });
+    eligible: true, operation: "accept", acceptanceBasis: "order-basis", destinationRef: "main",
+    destinationObservation: { branch: "main", head: preflightHead, refs: [], trackedChanges: [], untracked: [], conflicts: [] } });
   const preparation: AcceptPreparation = { projectId: target.projectId, changeId: target.id, revision: 3,
     acceptanceBasis: "order-basis", preparationId: "order-preparation", destinationRef: "main", destinationHead: "fixture-head", currentSpecPaths: [], conflicts: [] };
   const wire: { command: string; args: Record<string, unknown> }[] = [];
@@ -198,6 +200,8 @@ test("HTML modal 的取消、返工、检查和最终确认维持 DOM、坐标�
   let dialog = open();
   await expect.poll(() => dialog.matches(":modal")).toBe(true);
   expect(dialog.parentElement).toBe(document.body);
+  expect(dialog.textContent).toContain("pppppppp");
+  expect(dialog.textContent).not.toContain(preflightHead);
   await tabThrough(ordered(element("footer", dialog), [t.cancel, t.reworkChange, t.acceptGitCheck]));
   await userEvent.click(button(t.cancel, dialog));
   expect(dispatch).not.toHaveBeenCalled();
@@ -215,6 +219,8 @@ test("HTML modal 的取消、返工、检查和最终确认维持 DOM、坐标�
   dialog = open();
   await userEvent.click(button(t.acceptGitCheck, dialog));
   await expect.poll(() => owner.flow?.preparation?.preparationId).toBe(preparation.preparationId);
+  expect(dialog.textContent).toContain("fixture-");
+  expect(dialog.textContent).not.toContain("fixture-head");
   expect(wire).toEqual([{ command: "prepare_accept", args: { projectId: target.projectId, changeId: target.id,
     expectedRevision: 3, expectedAcceptanceBasis: "order-basis" } }]);
   await tabThrough(ordered(element("footer", dialog), [t.cancel, t.reworkChange, t.acceptAnyway]));

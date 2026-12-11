@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { ActionButton } from "../../components/ui/ActionButton";
 import { DocumentTabs } from "../../components/ui/DocumentTabs";
 import { ErrorProjection } from "../../components/ui/ErrorProjection";
+import { CommitIdentity } from "../../components/ui/CommitIdentity";
 import { toAppResponseError } from "../../lib/errors";
 import { locales, type Locale } from "../../i18n/locales";
 import { DefinitionReview } from "./DefinitionReview";
@@ -157,7 +158,7 @@ export function InitiativeReviewDialog({ entries, entry, materials, selection, o
       {version.description && <p>{version.description}</p>}
       <dl className="initiative-plan-facts">
         <div><dt>{zh ? "目标分支" : "Destination"}</dt><dd><code>{proposal.destinationRef}</code></dd></div>
-        <div><dt>{zh ? "固定基线" : "Fixed base"}</dt><dd><code>{proposal.baseCommit}</code></dd></div>
+        <div><dt>{zh ? "固定基线" : "Fixed base"}</dt><dd><CommitIdentity commit={proposal.baseCommit} locale={locale} /></dd></div>
         <div><dt>{zh ? "检查" : "Check"}</dt><dd>{version.check?.status === "passed"
           ? (zh ? "整图检查通过" : "Graph check passed")
           : version.check?.status === "conflict" ? (zh ? "整图检查冲突" : "Graph check conflict")

@@ -1,0 +1,19 @@
+.commit-identity {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.commit-identity code {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.commit-identity .button-cmp--icon,
+.commit-copy.button-cmp--icon {
+  width: 24px;
+  height: 24px;
+  min-height: 24px;
+}

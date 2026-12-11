@@ -54,6 +54,16 @@ test("Git dialog keeps Close reachable while scrolling and closes with its owner
   await flushSync(() => (window as any).unmountOwner());
   await expect.poll(() => layer.length).toBe(0);
 });
+test("Git commit identities read as 8 characters and copy the full value", async () => {
+  await mount();
+  await page.getByRole("button", { name: "Check Git", exact: true }).click();
+  await page.getBySelector(".change-git-summary > button").click();
+  const short = page.getBySelector(".change-git-graph > li:first-child .change-git-graph__message small");
+  await expect.poll(() => short.element().textContent).toBe("00000000");
+  await page.getByRole("button", { name: "Copy commit 00000000", exact: true }).click();
+  expect(await navigator.clipboard.readText()).toBe("0".repeat(40));
+});
+
 test("shared portal preserves disabled close and removes owner layers", async () => {
   await mount();
   await flushSync(() => (window as any).openLocked());

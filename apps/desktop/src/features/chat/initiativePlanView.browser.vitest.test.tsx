@@ -59,7 +59,7 @@ const members = [
 ];
 function proposal(initiativeId: string, versionId: string, title: string, target: InitiativePlanProposalMaterial["target"] = { kind: "create" }): InitiativePlanProposalMaterial {
   return {
-    initiativeId, target, destinationRef: "main", baseCommit: "base", confirmed: false,
+    initiativeId, target, destinationRef: "main", baseCommit: "b".repeat(40), confirmed: false,
     versions: [{ versionId, sequence: 3, title, description: `${title}说明`, fingerprint: versionId,
       members, check: null, confirmed: false, canConfirm: true }],
   };
@@ -400,6 +400,9 @@ test("已成立专项的画布和待审修订同时可打开，保留候选独�
   await expect.element(dialog().getByRole("heading", { name: "更新目标甲" })).toBeVisible();
   await expect.element(dialog().getByRole("button", { name: "更新专项" })).toBeVisible();
   await expect.element(dialog().getByText("固定基线", { exact: true })).toBeVisible();
+  await expect.element(dialog().getByText("bbbbbbbb", { exact: true })).toBeVisible();
+  await dialog().getByRole("button", { name: "复制提交号 bbbbbbbb", exact: true }).click();
+  expect(await navigator.clipboard.readText()).toBe("b".repeat(40));
   await expect.element(dialog().getByText("尚未检查", { exact: true })).toBeVisible();
   await dialog().getByRole("button", { name: "打开专项画布" }).click();
   await expect.element(dialog().getByRole("heading", { name: "成立的专项" })).toBeVisible();

@@ -82,14 +82,29 @@ function renderHistorical(event: HistoryEvent) {
     { container: document.body.appendChild(document.createElement("div")) });
 }
 
-test("历史代码证据保留已保存的来源路径与真实行号", async () => {
+test("历史代码证据保留已保存的来源路径、真实行号与短提交号", async () => {
+  const commit = "a".repeat(40);
   await renderHistorical(historicalEvidenceEvent({
     kind: "code", content: "const answer = 42;\n  next();", summary: "实现片段",
-    origin: { type: "commitFile", path: "src/answer.ts", commit: "abc1234", range: { startLine: 10, endLine: 11 } },
+    origin: { type: "commitFile", path: "src/answer.ts", commit, range: { startLine: 10, endLine: 11 } },
   }));
   expect(document.querySelector(".code-view__path")?.textContent).toBe("src/answer.ts");
+  expect(document.querySelector(".evidence-content__origin")?.textContent).toContain("commit aaaaaaaa");
   expect(document.body.textContent).toContain("实现片段");
+  expect(document.body.textContent).toContain("hash:1");
+  expect(document.body.textContent).not.toContain(commit);
   await expect.poll(() => [...document.querySelectorAll(".code-view__number")].map(node => node.textContent)).toEqual(["10", "11"]);
+});
+
+test("历史工作区来源短显 HEAD 并保留文件哈希", async () => {
+  const head = "b".repeat(40);
+  await renderHistorical(historicalEvidenceEvent({
+    kind: "code", content: "first\nsecond", summary: null,
+    origin: { type: "worktreeFile", path: "src/work.ts", fileHash: "file-hash:full", head, range: { startLine: 1, endLine: 2 } },
+  }));
+  expect(document.body.textContent).toContain("bbbbbbbb");
+  expect(document.body.textContent).not.toContain(head);
+  expect(document.body.textContent).toContain("file-hash:full");
 });
 
 test("缺少来源的历史代码片段采用片段内行号", async () => {

@@ -25,14 +25,18 @@ test("text evidence reads Markdown only and copies the saved text from the top-r
   await expect.element(page.getByText("已复制", { exact: true })).toBeInTheDocument();
 });
 
-test("code evidence shows the known path, real source line numbers and copies the saved snippet", async () => {
+test("code evidence shows the known path, real source line numbers, a short commit and copies the saved snippet", async () => {
   const content = "const answer = 42;\n\nconsole.log(answer);";
+  const commit = "a".repeat(40);
   await render(<EvidenceContent kind="code" content={content} locale="zh-CN"
-    origin={{ type: "commitFile", path: "src/answer.ts", commit: "abc1234", range: { startLine: 10, endLine: 12 } }} />);
+    origin={{ type: "commitFile", path: "src/answer.ts", commit, range: { startLine: 10, endLine: 12 } }} />);
   expect(document.querySelector(".code-view__path")?.textContent).toBe("src/answer.ts");
+  expect(document.querySelector(".evidence-content__origin")?.textContent).toBe("代码 · commit aaaaaaaa · src/answer.ts · L10–12");
   const numbers = [...document.querySelectorAll(".code-view__number")].map(node => node.textContent);
   expect(numbers).toEqual(["10", "11", "12"]);
   await expect.poll(() => document.querySelector('.code-view__line span[style*="color"]')).not.toBeNull();
+  await page.getByRole("button", { name: "复制提交号 aaaaaaaa", exact: true }).click();
+  expect(await navigator.clipboard.readText()).toBe(commit);
   await page.getByRole("button", { name: "复制原文", exact: true }).click();
   expect(await navigator.clipboard.readText()).toBe(content);
 });

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { IconButton } from "../../components/ui/IconButton";
 import { CopyIcon } from "../../components/ui/icons";
 import { CodeView } from "../../components/ui/CodeView";
+import { CopyCommitButton } from "../../components/ui/CopyCommitButton";
 import { ImageView } from "../../components/ui/ImageView";
 import { TerminalView } from "../../components/ui/TerminalView";
 import { TextView } from "../../components/ui/TextView";
@@ -33,7 +34,7 @@ export function EvidenceContent({ kind, content, locale, summary, origin }: {
     catch { setCopyState("failed"); }
   }
   return <div className={`evidence-content evidence-content--${kind}`}>
-    {origin && <p className="evidence-content__origin">{evidenceOriginLabel(origin, locale)}</p>}
+    {origin && <p className="evidence-content__origin">{evidenceOriginLabel(origin, locale)}{origin.type === "commitFile" && <CopyCommitButton commit={origin.commit} locale={locale} />}</p>}
     <div className="evidence-content__bar">
       {copyState && <span role="status">{copyState === "copied" ? (zh ? "已复制" : "Copied") : (zh ? "复制失败，请重试" : "Copy failed; try again")}</span>}
       <IconButton purpose="assist" className="evidence-content__copy" label={zh ? "复制原文" : "Copy original"} onClick={() => void copy()}>

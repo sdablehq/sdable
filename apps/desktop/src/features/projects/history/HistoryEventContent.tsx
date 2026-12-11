@@ -2,6 +2,7 @@ import { MarkdownView } from "../../../components/ui/MarkdownView";
 import { ErrorProjection } from "../../../components/ui/ErrorProjection";
 import { BlockerContent } from "../../../components/ui/BlockerContent";
 import { evidenceSummary } from "../../evidence/evidenceReading";
+import { shortCommit } from "../../../lib/commitIdentity";
 import { EvidenceContent } from "../../evidence/EvidenceContent";
 import { DefinitionDocumentContent, DefinitionSpecsContent } from "../../definition/DefinitionDocumentContent";
 import { DefinitionRevisionContent } from "../../definition/DefinitionRevisionContent";
@@ -76,14 +77,15 @@ function definitionRevisionProposal(value: unknown): value is DefinitionRevision
     && object(review.impact) && [review.impact.titleChanged, review.impact.descriptionChanged, review.impact.documentsChanged, review.impact.definitionChanged].every(item => typeof item === "boolean");
 }
 
-function OtherField({ value, name, zh, contentKind, cleared = false }: { value: unknown; name: string; zh: boolean; contentKind?: string | undefined; cleared?: boolean }) {
+function OtherField({ value, name, zh, contentKind, cleared = false, commitIdentity = false }: { value: unknown; name: string; zh: boolean; contentKind?: string | undefined; cleared?: boolean; commitIdentity?: boolean }) {
   if (name === "summary" && value === null) return <span className="muted">{evidenceSummary(null, zh ? "zh-CN" : "en-US")}</span>;
   if (value == null || value === "") return <span className="muted">{cleared ? (zh ? "已清空" : "Cleared") : (zh ? "未记录" : "Unrecorded")}</span>;
+  if (commitIdentity && string(value)) return <code title={value}>{shortCommit(value)}</code>;
   if (name === "definitionDocuments" && definitionDocuments(value)) return <RecordedDocuments documents={value} locale={zh ? "zh-CN" : "en-US"} />;
   if (Array.isArray(value)) return value.length ? <ul>{value.map((item, index) => <li key={index}><OtherField value={item} name={name} zh={zh} contentKind={contentKind} /></li>)}</ul> : <span className="muted">{zh ? "空列表" : "Empty list"}</span>;
   if (object(value)) {
     const nestedKind = string(value.kind) ? value.kind : contentKind;
-    return <dl className="execution-decisions__fields">{Object.entries(value).map(([key, child]) => <div key={key}><dt>{labels[key]?.[zh ? 0 : 1] ?? key}</dt><dd><OtherField value={child} name={key} zh={zh} contentKind={nestedKind} /></dd></div>)}</dl>;
+    return <dl className="execution-decisions__fields">{Object.entries(value).map(([key, child]) => <div key={key}><dt>{labels[key]?.[zh ? 0 : 1] ?? key}</dt><dd><OtherField value={child} name={key} zh={zh} contentKind={nestedKind} commitIdentity={name === "origin" && (key === "commit" || key === "head")} /></dd></div>)}</dl>;
   }
   if (["content", "description", "overall", "resolution"].includes(name) && string(value)) {
     if (value.startsWith("data:image/")) return <img className="execution-decisions__image" src={value} alt={zh ? "历史证明图片" : "Historical evidence image"} />;

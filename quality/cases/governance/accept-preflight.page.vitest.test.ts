@@ -620,6 +620,9 @@ for (const late of ['success', 'failure'] as const) {
 }
 
 
+const destinationHead = "d".repeat(40);
+const worktreeHead = "e".repeat(40);
+
 const diagnosticReport = {
   checks: [
     {id:'stage',title:'变更阶段',state:{status:'settled',conclusion:{kind:'passed'}}},
@@ -630,8 +633,8 @@ const diagnosticReport = {
   ],
   writerHolder:'change-holder/commitWorktree', destinationRef:'expected-init',
   openspecValidation:{name:'fixture-change',valid:false,cliVersion:'1',issues:[{level:'ERROR',path:'specs/fixture/spec.md',message:'Required scenario absent'}]},
-  destinationObservation:{branch:'observed-feature',head:'destination-head',refs:[],trackedChanges:['src/dirty.ts'],untracked:['new-file.ts'],conflicts:['src/conflict.ts']},
-  worktreeObservation:{path:'/fixture/worktree',git:{branch:'candidate',head:'candidate-head',refs:[],trackedChanges:[],untracked:[],conflicts:[]}},
+  destinationObservation:{branch:'observed-feature',head:destinationHead,refs:[],trackedChanges:['src/dirty.ts'],untracked:['new-file.ts'],conflicts:['src/conflict.ts']},
+  worktreeObservation:{path:'/fixture/worktree',git:{branch:'candidate',head:worktreeHead,refs:[],trackedChanges:[],untracked:[],conflicts:[]}},
 };
 
 async function setDiagnosticReport(page: Page) {
@@ -700,16 +703,17 @@ test('expanded checklist retains all facts and original error chain; copies reda
   const copied=await page.evaluate(()=>(window as any).copied);
   expect(copied).toContain('original-git-read');expect(copied).toContain('release failed');expect(copied).not.toContain('secret-token-value');
   await popup.getByText('检查观察',{exact:true}).click();
-  for(const fact of ['change-holder/commitWorktree','specs/fixture/spec.md','Required scenario absent','destination-head','candidate-head','/fixture/worktree','src/dirty.ts','new-file.ts','src/conflict.ts']) await expect(popup).toContainText(fact);
+  for(const fact of ['change-holder/commitWorktree','specs/fixture/spec.md','Required scenario absent','dddddddd','eeeeeeee','/fixture/worktree','src/dirty.ts','new-file.ts','src/conflict.ts']) await expect(popup).toContainText(fact);
   await popup.getByRole('button',{name:'复制检查观察',exact:true}).click();
   const copiedFacts=await page.evaluate(()=>(window as any).copied);
-  expect(copiedFacts).toContain('destination-head');
+  expect(copiedFacts).toContain(destinationHead);
+  expect(copiedFacts).toContain(worktreeHead);
   expect(copiedFacts).not.toContain('secret-token-value');
   expect(copiedFacts).not.toContain('secret-password-value');
   await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async()=>{throw Error('clipboard denied');}}}));
   await popup.getByRole('button',{name:'复制检查观察',exact:true}).click();
   await expect(popup).toContainText('复制失败，请重试或选择下方内容手动复制。');
-  await expect(popup.getByRole('textbox',{name:'检查观察'})).toHaveValue(/destination-head/);
+  await expect(popup.getByRole('textbox',{name:'检查观察'})).toHaveValue(new RegExp(destinationHead));
   await expect(popup.getByRole('textbox',{name:'检查观察'})).not.toHaveValue(/secret-token-value|secret-password-value/);
   await expect(popup).toBeVisible();
   expect(await queries(page)).toBe(count);

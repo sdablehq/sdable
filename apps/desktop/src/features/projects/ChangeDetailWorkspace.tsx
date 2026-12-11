@@ -10,7 +10,10 @@ import type { ChangeGitGraph, ChangeStage } from "../../types/change";
 import { groupChangeDetailSections, type ChangeDetailSectionId, type ChangeDetailTabId } from "./changeDetailPresentation";
 import "./changeGitGraph.css";
 import { Dialog, DialogCloseButton } from "../../components/ui/Dialog";
-import { locales } from "../../i18n/locales";
+import { CommitIdentity } from "../../components/ui/CommitIdentity";
+import { CopyCommitButton } from "../../components/ui/CopyCommitButton";
+import { shortCommit } from "../../lib/commitIdentity";
+import { locales, type Locale } from "../../i18n/locales";
 
 const GIT_HEAD_LABEL = "HEAD";
 const GIT_OBSERVATION_LABEL = "OBSERVED";
@@ -57,7 +60,8 @@ export function DraftGitSummary({ projectId, changeId, revision }: DraftGitSumma
   const [lastObservation, setLastObservation] = useState<{ projectId: string; changeId: string; graph: ChangeGitGraph }>();
   const [gitHistoryOpen, setGitHistoryOpen] = useState(false);
   const [refreshRevision, setRefreshRevision] = useState(0);
-  const gitCopy = locales[window.localStorage.getItem("sdable.locale") === "en-US" ? "en-US" : "zh-CN"];
+  const locale: Locale = window.localStorage.getItem("sdable.locale") === "en-US" ? "en-US" : "zh-CN";
+  const gitCopy = locales[locale];
 
   useEffect(() => {
     let active = true;
@@ -87,7 +91,7 @@ export function DraftGitSummary({ projectId, changeId, revision }: DraftGitSumma
       <IconButton purpose="assist" label={gitCopy.checkGit} disabled={gitGraphState.status === "loading"} onClick={() => setRefreshRevision((revision) => revision + 1)}><RefreshIcon size={14} aria-hidden="true" /></IconButton>
     </div>
     {changed && <GitMaterialChangeNotice change={changed}>
-      {observed && <>{gitCopy.changeGitLastRead} <code>{observed.currentCommit}</code></>}
+      {observed && <>{gitCopy.changeGitLastRead} <CommitIdentity commit={observed.currentCommit} locale={locale} /></>}
     </GitMaterialChangeNotice>}
     {gitHistoryOpen && gitGraph && <Dialog className="change-git-dialog"><section className="confirmation-card change-git-dialog__card" role="dialog" aria-modal="true" aria-labelledby="change-git-history-title">
       <DialogCloseButton label={gitCopy.close} onClick={() => setGitHistoryOpen(false)} />
@@ -95,8 +99,8 @@ export function DraftGitSummary({ projectId, changeId, revision }: DraftGitSumma
       <ol className={`change-git-graph${gitGraph.currentCommit === gitGraph.observationCommit ? " is-current" : " is-drifted"}`}>
         {gitGraph.commits.map((commit) => <li className={`${commit.current ? "is-head" : ""} ${commit.observed ? "is-observed" : ""}`} key={commit.commit}>
           <span className="change-git-graph__rail" aria-hidden="true"><i /></span>
-          <span className="change-git-graph__message">{commit.summary}<small>{commit.commit.slice(0, 8)}</small></span>
-          <span className="change-git-graph__markers">{commit.current && <b className="change-git-graph__marker--head">{GIT_HEAD_LABEL}</b>}{commit.observed && <b className="change-git-graph__marker--observed">{GIT_OBSERVATION_LABEL}</b>}</span>
+          <span className="change-git-graph__message">{commit.summary}<small>{shortCommit(commit.commit)}</small></span>
+          <span className="change-git-graph__markers">{commit.current && <b className="change-git-graph__marker--head">{GIT_HEAD_LABEL}</b>}{commit.observed && <b className="change-git-graph__marker--observed">{GIT_OBSERVATION_LABEL}</b>}<CopyCommitButton commit={commit.commit} locale={locale} /></span>
         </li>)}
       </ol>
     </section></Dialog>}

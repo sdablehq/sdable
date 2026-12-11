@@ -68,6 +68,27 @@ test("读取失败保留原错误且明确重读；不完整材料不能批准",
   expect(getChangeExecutionRecovery).toHaveBeenCalledTimes(2);
 });
 
+test("恢复资格只接受恰好 40 或 64 位且非全零的完整提交身份", async () => {
+  const cases = [
+    { commit: "a".repeat(40), expected: "ready" },
+    { commit: "A".repeat(64), expected: "ready" },
+    { commit: "a".repeat(41), expected: "unavailable" },
+    { commit: "a".repeat(63), expected: "unavailable" },
+    { commit: "0".repeat(40), expected: "unavailable" },
+    { commit: "0".repeat(64), expected: "unavailable" },
+  ] as const;
+  for (const item of cases) {
+    vi.mocked(getChangeExecutionRecovery).mockResolvedValue({ ...complete(), recovery: { ...complete().recovery!, commit: item.commit } });
+    const h = await harness();
+    const waiting = h.result.current.requestRecovery(complete().change, "resume");
+    await vi.waitUntil(() => h.dialog()?.props.read.status === item.expected);
+    expect(h.dialog()?.props.read.status).toBe(item.expected);
+    h.dialog()?.props.onReturn();
+    expect(await waiting).toBeNull();
+    await cleanup();
+  }
+});
+
 test("健康工作区直接交回普通继续语义", async () => {
   vi.mocked(getChangeExecutionRecovery).mockResolvedValue({ ...complete(), recovery: null });
   const h = await harness();

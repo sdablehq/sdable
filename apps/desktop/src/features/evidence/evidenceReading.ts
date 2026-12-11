@@ -1,4 +1,5 @@
 import type { Locale } from "../../i18n/locales";
+import { shortCommit } from "../../lib/commitIdentity";
 import type { EvidenceOrigin, EvidenceSource } from "../../types/evidence";
 
 export function evidenceSummary(summary: string | null, locale: Locale): string {
@@ -19,7 +20,7 @@ export function evidenceOriginLabel(origin: EvidenceOrigin, locale: Locale): str
   const lines = `L${origin.range.startLine}–${origin.range.endLine}`;
   switch (origin.type) {
     case "commitFile":
-      return zh ? `代码 · commit ${origin.commit} · ${origin.path} · ${lines}` : `Code · commit ${origin.commit} · ${origin.path} · ${lines}`;
+      return zh ? `代码 · commit ${shortCommit(origin.commit)} · ${origin.path} · ${lines}` : `Code · commit ${shortCommit(origin.commit)} · ${origin.path} · ${lines}`;
     case "worktreeFile":
       return zh ? `代码 · 工作区 ${origin.path} · ${lines}` : `Code · worktree ${origin.path} · ${lines}`;
     case "terminalCapture":

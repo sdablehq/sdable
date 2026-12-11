@@ -12,6 +12,8 @@ const scopeTest = test.extend("projectScope", async ({}, { onCleanup }) => {
 
 test.override("actionTimeout", 5000);
 const server = { url: inject("uiApplicationUrl") };
+const approvedShort = approvedCommit.slice(0, 8);
+const advancedShort = advancedCommit.slice(0, 8);
 const dialog = (page: Page) => page.locator(".approve-and-run-dialog__card[role=dialog]");
 const approve = (page: Page) => dialog(page).getByRole("button", { name: "Approve & Run", exact: true });
 const card = (page: Page) => page.locator(".board-card-shell").filter({ hasText: title });
@@ -53,7 +55,7 @@ for (const entry of ["Board", "detail", "execution card"] as const) {
     await expect(dialog(page)).toContainText(description);
     await expect(dialog(page)).toContainText("9");
     await expect(dialog(page)).toContainText("main");
-    await expect(dialog(page)).toContainText(approvedCommit);
+    await expect(dialog(page)).toContainText(approvedShort);
     await expect(dialog(page)).toContainText("展示的执行提交");
     await expect(dialog(page)).toContainText(/confirmed/i);
     await approve(page).click();
@@ -79,7 +81,7 @@ for (const plan of ["missing", "stale"] satisfies Plan[]) {
     await expect(dialog(page)).toContainText(/advanced|different/i);
     await expect(dialog(page)).toContainText("草稿观察提交");
     await expect(dialog(page)).toContainText(/Accept will be blocked/i);
-    await expect(dialog(page)).toContainText(approvedCommit);
+    await expect(dialog(page)).toContainText(approvedShort);
     await expect(approve(page)).toBeEnabled();
     await approve(page).click();
     await expect.poll(() => calls(page, "approve_and_run_change").then(items => items.length)).toBe(1);
@@ -148,7 +150,7 @@ test("读取中取消后迟到结果不复活，再次打开须确认新材料",
   await openConfirmation(page);
   await expect(approve(page)).toBeEnabled();
   await expect(dialog(page)).toContainText("Draft revision 13");
-  await expect(dialog(page)).toContainText(advancedCommit);
+  await expect(dialog(page)).toContainText(advancedShort);
   await approve(page).click();
   await expect.poll(() => calls(page, "approve_and_run_change").then(items => items.length)).toBe(1);
   expect((await calls(page, "approve_and_run_change"))[0]?.args).toMatchObject({ expectedRevision: 13, expectedCommit: advancedCommit });
@@ -203,7 +205,7 @@ test("执行失败不自动重发，下一次批准重新展示新的精确材�
   await page.evaluate(commit => { window.approveRunFixture.revision = 11; window.approveRunFixture.commit = commit; return window.approveRunFixture.emit(); }, advancedCommit);
   await openConfirmation(page);
   await expect(dialog(page)).toContainText("11");
-  await expect(dialog(page)).toContainText(advancedCommit);
+  await expect(dialog(page)).toContainText(advancedShort);
   expect(await calls(page, "approve_and_run_change")).toHaveLength(1);
   await approve(page).click();
   await expect.poll(() => calls(page, "approve_and_run_change").then(items => items.length)).toBe(2);
@@ -248,7 +250,7 @@ scopeTest("切换项目后旧读取结果不会重新打开确认或污染新项
     await openConfirmation(page);
     await expect(approve(page)).toBeEnabled();
     await expect(dialog(page)).toContainText("12");
-    await expect(dialog(page)).toContainText(advancedCommit);
+    await expect(dialog(page)).toContainText(advancedShort);
     const reads = await calls(page, "get_draft_start_basis");
     expect(reads.at(-1)?.args.projectId).toBe("project:second");
     await dialog(page).getByRole("button", { name: "Return to review", exact: true }).click();
