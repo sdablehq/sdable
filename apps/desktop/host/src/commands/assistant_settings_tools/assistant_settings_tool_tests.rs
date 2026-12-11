@@ -65,12 +65,9 @@ fn service_tools_are_distinct_and_general_settings_excludes_service_fields() {
     );
     let read = read_agent_settings_schema();
     assert_eq!(read["properties"], serde_json::json!({}));
-    let preferred = update_preferred_agents_schema();
-    assert_eq!(preferred["required"], serde_json::json!(["adapters"]));
-    assert_eq!(preferred["properties"]["adapters"]["maxItems"], 3);
     let intents = update_agent_intents_schema();
     assert_eq!(intents["required"], serde_json::json!(["configuration"]));
-    for schema in [&read, &preferred, &intents] {
+    for schema in [&read, &intents] {
         let properties = schema["properties"].as_object().unwrap();
         assert!(!properties.contains_key("service"));
         assert!(!properties.contains_key("serviceId"));

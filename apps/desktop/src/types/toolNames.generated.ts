@@ -19,7 +19,6 @@ export const sdableToolNames = [
   "sdable_connect_project_service_dependency",
   "sdable_disconnect_project_service_dependency",
   "sdable_read_agent_settings",
-  "sdable_update_preferred_agents",
   "sdable_update_agent_intents",
   "sdable_read_principles",
   "sdable_update_principle",

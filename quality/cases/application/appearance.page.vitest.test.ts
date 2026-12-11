@@ -288,7 +288,7 @@ test("default themes preserve card and menu roles, readable text, neutral caret 
     if (dark) await expect(menu).toHaveCSS("box-shadow", "none");
     else await expect(menu).not.toHaveCSS("box-shadow", "none");
     const cardColor = await surfaceColors(page, "#theme-probes .settings-group__content");
-    const menuColor = await surfaceColors(page, ".settings-multiselect");
+    const menuColor = await surfaceColors(page, ".preview-bundle-menu");
     expect(contrastRatio(cardColor.text, cardColor.background)).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio(menuColor.text, menuColor.background)).toBeGreaterThanOrEqual(4.5);
     if (dark) expect(contrastRatio(cardColor.background, menuColor.background)).toBeGreaterThanOrEqual(1.15);
@@ -414,7 +414,7 @@ test("custom contrast extremes keep distinct surfaces and accent does not recolo
       const card = await surfaceColors(page, "#theme-probes .settings-group__content");
       expect(contrastRatio(card.text, card.background)).toBeGreaterThanOrEqual(4.5);
       await page.getByRole("button", { name: "Theme menu", exact: true }).click();
-      const menu = await surfaceColors(page, ".settings-multiselect");
+      const menu = await surfaceColors(page, ".preview-bundle-menu");
       expect(contrastRatio(menu.text, menu.background)).toBeGreaterThanOrEqual(4.5);
       if (dark) expect(contrastRatio(card.background, menu.background)).toBeGreaterThanOrEqual(1.15);
       await page.keyboard.press("Escape");

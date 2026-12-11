@@ -45,7 +45,7 @@ pub fn insert_initial(
 }
 
 pub fn read_value(db: &Connection, identity: &ConfigurationIdentity) -> Result<Snapshot<Value>> {
-    read_typed(db, identity, &|_| Ok(())).map(|(value, _)| value)
+    read_typed(db, identity, &|_| Ok(()), &[]).map(|(value, _)| value)
 }
 
 pub fn write_snapshot(
@@ -150,12 +150,13 @@ fn read_project_value<T: Serialize + DeserializeOwned>(
     project: &crate::ProjectId,
     identity: &ConfigurationIdentity,
     validate: &dyn Fn(&T) -> std::result::Result<(), String>,
+    retired_fields: &[&str],
 ) -> Result<(Snapshot<T>, Vec<u8>)> {
     crate::authority_storage::read_owned(
         path,
         project,
         crate::authority_storage::READ_DEADLINE,
-        |repository| Ok(read_typed::<T>(&repository.db, identity, validate)),
+        |repository| Ok(read_typed::<T>(&repository.db, identity, validate, retired_fields)),
     )
     .map_err(project_owner_error)?
 }
@@ -164,6 +165,7 @@ fn read_typed<T: Serialize + DeserializeOwned>(
     db: &Connection,
     identity: &ConfigurationIdentity,
     validate: &dyn Fn(&T) -> std::result::Result<(), String>,
+    retired_fields: &[&str],
 ) -> Result<(Snapshot<T>, Vec<u8>)> {
     let bytes: Option<Vec<u8>> = db
         .query_row(
@@ -174,7 +176,7 @@ fn read_typed<T: Serialize + DeserializeOwned>(
         .optional()
         .map_err(sql_error)?;
     let bytes = bytes.ok_or(StorageError::Missing)?;
-    let snapshot = envelope::decode(&bytes, identity, validate)?;
+    let snapshot = envelope::decode_retiring(&bytes, identity, validate, retired_fields)?;
     Ok((snapshot, bytes))
 }
 
@@ -197,6 +199,7 @@ pub struct SqliteConfiguration<T> {
     file_identity: (u64, u64),
     identity: ConfigurationIdentity,
     validate: Box<Validator<T>>,
+    retired_fields: &'static [&'static str],
     state: Mutex<State>,
     _lease: WriterLease,
     fenced: AtomicBool,
@@ -206,6 +209,14 @@ impl<T: Clone + Serialize + DeserializeOwned> SqliteConfiguration<T> {
         path: impl Into<PathBuf>,
         identity: ConfigurationIdentity,
         validate: impl Fn(&T) -> std::result::Result<(), String> + Send + Sync + 'static,
+    ) -> Result<Self> {
+        Self::open_with_retired(path, identity, validate, &[])
+    }
+    pub fn open_with_retired(
+        path: impl Into<PathBuf>,
+        identity: ConfigurationIdentity,
+        validate: impl Fn(&T) -> std::result::Result<(), String> + Send + Sync + 'static,
+        retired_fields: &'static [&'static str],
     ) -> Result<Self> {
         let path = path.into();
         let file_identity = file_identity(&path)?;
@@ -219,7 +230,7 @@ impl<T: Clone + Serialize + DeserializeOwned> SqliteConfiguration<T> {
                 OwnerScope::Project { project_id } => crate::ProjectId::from(project_id.clone()),
                 _ => return Err(StorageError::InvalidIdentity),
             };
-            read_project_value::<T>(&path, &project, &identity, &validate)?;
+            read_project_value::<T>(&path, &project, &identity, &validate, retired_fields)?;
             State::Project
         } else {
             let db = Connection::open_with_flags(&path, OpenFlags::SQLITE_OPEN_READ_WRITE)
@@ -229,7 +240,7 @@ impl<T: Clone + Serialize + DeserializeOwned> SqliteConfiguration<T> {
                 "PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;",
             )
             .map_err(sql_error)?;
-            read_typed::<T>(&db, &identity, &validate)?;
+            read_typed::<T>(&db, &identity, &validate, retired_fields)?;
             State::Application(db)
         };
         Ok(Self {
@@ -238,6 +249,7 @@ impl<T: Clone + Serialize + DeserializeOwned> SqliteConfiguration<T> {
             file_identity,
             identity,
             validate: Box::new(validate),
+            retired_fields,
             state: Mutex::new(state),
             _lease: lease,
         })
@@ -249,12 +261,18 @@ impl<T: Clone + Serialize + DeserializeOwned> SqliteConfiguration<T> {
         self.check_generation()?;
         let snapshot = if let OwnerScope::Project { project_id } = &self.identity.owner {
             let project = crate::ProjectId::from(project_id.clone());
-            read_project_value::<T>(&self.path, &project, &self.identity, &*self.validate)
-                .map(|(snapshot, _)| snapshot)?
+            read_project_value::<T>(
+                &self.path,
+                &project,
+                &self.identity,
+                &*self.validate,
+                self.retired_fields,
+            )
+            .map(|(snapshot, _)| snapshot)?
         } else {
             let db = Connection::open_with_flags(&self.path, OpenFlags::SQLITE_OPEN_READ_ONLY)
                 .map_err(sql_error)?;
-            read_typed(&db, &self.identity, &*self.validate)?.0
+            read_typed(&db, &self.identity, &*self.validate, self.retired_fields)?.0
         };
         self.check_generation()?;
         Ok(snapshot)
@@ -267,7 +285,9 @@ impl<T: Clone + Serialize + DeserializeOwned> SqliteConfiguration<T> {
         let mut state = self.state.lock().map_err(|_| StorageError::Poisoned)?;
         self.check_generation()?;
         let (current, before) = match &*state {
-            State::Application(db) => read_typed(db, &self.identity, &*self.validate)?,
+            State::Application(db) => {
+                read_typed(db, &self.identity, &*self.validate, self.retired_fields)?
+            }
             State::Project => {
                 let project = match &self.identity.owner {
                     OwnerScope::Project { project_id } => {
@@ -275,7 +295,13 @@ impl<T: Clone + Serialize + DeserializeOwned> SqliteConfiguration<T> {
                     }
                     _ => return Err(StorageError::InvalidIdentity),
                 };
-                read_project_value::<T>(&self.path, &project, &self.identity, &*self.validate)?
+                read_project_value::<T>(
+                    &self.path,
+                    &project,
+                    &self.identity,
+                    &*self.validate,
+                    self.retired_fields,
+                )?
             }
         };
         if current.revision != *expected {

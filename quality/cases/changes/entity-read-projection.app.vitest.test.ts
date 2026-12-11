@@ -55,6 +55,6 @@ test("repeated Change view navigation renders recorded facts without checks or e
   const calls = await page.evaluate(() => window.detailRead.calls);
   expect(calls.filter((command) => command === "get_project_projection")).toHaveLength(0);
   expect(calls.filter((command) => command === "get_change_verification")).toHaveLength(0);
-  expect(calls.slice(beforeNavigation).filter((command) => /^(inspect_(attempt_worktree|project_git)|get_attempt_material_basis|watch_attempt_material_basis|preflight_|probe_|warm_agent_session|prepare_agent_target|fast_check_preferred_agents)/.test(command))).toEqual([]);
+  expect(calls.slice(beforeNavigation).filter((command) => /^(inspect_(attempt_worktree|project_git)|get_attempt_material_basis|watch_attempt_material_basis|preflight_|probe_|warm_agent_session|prepare_agent_target)/.test(command))).toEqual([]);
   expect(errors).toEqual([]);
 });

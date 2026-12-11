@@ -1,6 +1,6 @@
 #![cfg(test)]
 use super::*;
-use crate::config_store::{fixture_envelope, fixture_value};
+use crate::config_store::{fixture_envelope, fixture_value, replace_fixture_envelope};
 use serde_json::json;
 use std::fs;
 #[cfg(unix)]
@@ -188,10 +188,6 @@ fn connection_defaults_have_no_intent_selection() {
             .get("routes")
             .is_none()
     );
-    assert_eq!(
-        configuration.preferred_agents,
-        ["codex", "claude", "deepseek"]
-    );
     assert!(configuration.uses_api_key("deepseek"));
 }
 
@@ -199,7 +195,7 @@ fn connection_defaults_have_no_intent_selection() {
 fn sparse_saved_agent_selections_stay_sparse_through_connection() {
     let root = tempfile::tempdir().unwrap();
     let path = root.path().join("agents.json");
-    let saved = r#"{"runtimeSelections":{"codex":"codex-app"},"authenticationSelections":{"codex":"account"},"preferredAgents":["codex"]}"#;
+    let saved = r#"{"runtimeSelections":{"codex":"codex-app"},"authenticationSelections":{"codex":"account"}}"#;
     let initial: AgentConfiguration = serde_json::from_str(saved).unwrap();
     let owner = crate::config_store::ConfigurationStore::fixture(
         &path,
@@ -229,7 +225,6 @@ fn sparse_saved_agent_selections_stay_sparse_through_connection() {
             .authentication_selections
             .contains_key("claude")
     );
-    assert_eq!(configuration.preferred_agents, ["codex"]);
     assert_eq!(
         fixture_envelope(&path, &AgentConfiguration::storage_identity()),
         saved
@@ -259,6 +254,93 @@ fn sparse_saved_agent_selections_stay_sparse_through_connection() {
         persisted["authenticationSelections"]
             .get("claude")
             .is_none()
+    );
+}
+
+#[test]
+fn retired_preferred_agents_load_without_rewrite_and_leave_on_next_save() {
+    for retired in [json!(["codex", "claude"]), json!([])] {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("agents.json");
+        let identity = AgentConfiguration::storage_identity();
+        let initial: AgentConfiguration = serde_json::from_value(json!({
+            "runtimeSelections":{"codex":"codex-app"},"authenticationSelections":{},"customAgents":[]
+        }))
+        .unwrap();
+        let store = crate::config_store::ConfigurationStore::fixture(
+            &path,
+            identity.clone(),
+            initial,
+            AgentConfiguration::validate_storage,
+        )
+        .unwrap();
+        let mut envelope = fixture_envelope(&path, &identity);
+        envelope["data"]["preferredAgents"] = retired.clone();
+        replace_fixture_envelope(&path, &identity, &envelope);
+        drop(store);
+
+        let store = crate::config_store::ConfigurationStore::open_with_retired(
+            &path,
+            identity.clone(),
+            AgentConfiguration::validate_storage,
+            AgentConfiguration::RETIRED_STORAGE_FIELDS,
+        )
+        .unwrap();
+        let mut configuration = store.lock().unwrap();
+        assert_eq!(
+            configuration.runtime_selection("codex").as_deref(),
+            Some("codex-app")
+        );
+        assert_eq!(
+            fixture_envelope(&path, &identity)["data"]["preferredAgents"],
+            retired
+        );
+
+        let candidate = (*configuration).clone();
+        configuration.commit(candidate).unwrap();
+        drop(configuration);
+        assert!(
+            fixture_envelope(&path, &identity)["data"]
+                .get("preferredAgents")
+                .is_none()
+        );
+    }
+}
+
+#[test]
+fn retiring_preferred_agents_still_rejects_other_unknown_fields() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("agents.json");
+    let identity = AgentConfiguration::storage_identity();
+    let store = crate::config_store::ConfigurationStore::fixture(
+        &path,
+        identity.clone(),
+        AgentConfiguration::default(),
+        AgentConfiguration::validate_storage,
+    )
+    .unwrap();
+    let mut envelope = fixture_envelope(&path, &identity);
+    envelope["data"]["preferredAgents"] = json!(["codex"]);
+    envelope["data"]["unknownSetting"] = json!(true);
+    replace_fixture_envelope(&path, &identity, &envelope);
+    drop(store);
+    assert!(
+        crate::config_store::ConfigurationStore::open_with_retired(
+            &path,
+            identity,
+            AgentConfiguration::validate_storage,
+            AgentConfiguration::RETIRED_STORAGE_FIELDS,
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn preferred_agent_settings_tool_is_not_discoverable() {
+    assert!(
+        !SdableTool::ALL
+            .iter()
+            .any(|tool| tool.as_str() == "sdable_update_preferred_agents")
     );
 }
 

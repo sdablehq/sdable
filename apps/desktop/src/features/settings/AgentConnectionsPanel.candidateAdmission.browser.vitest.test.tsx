@@ -37,10 +37,10 @@ function readyLayers() {
   });
 }
 function renderPanel(layers: AgentConnectionLayers, onConnect: (adapter: string) => void = () => {}) {
-  return createElement(AgentConnectionsPanel, { probes: [], configuration: agentConfigurationFixture({ runtimeSelections: { codex: "system" } }), error: null,
-    definitions: [definition], modelsByAdapter: {}, metadataEntries: {}, connectionStatesByAdapter: {}, connectionDetailsByAdapter: {}, connectionLayers: [layers], t,
+  return createElement(AgentConnectionsPanel, { configuration: agentConfigurationFixture({ runtimeSelections: { codex: "system" } }), error: null,
+    definitions: [definition], metadataEntries: {}, connectionStatesByAdapter: {}, connectionDetailsByAdapter: {}, connectionLayers: [layers], t,
     onConnect, onRunLogin: async () => null, onOpenAuthConfiguration() {}, onSaveApiKey: async () => true,
-    onRemoveApiKey: async () => true, onAuthenticationChange() {}, onUseSystem() {}, onUseCodexApp() {}, onPreferredAgentsChange() {},
+    onRemoveApiKey: async () => true, onAuthenticationChange() {}, onUseSystem() {}, onUseCodexApp() {},
   } satisfies ComponentProps<typeof AgentConnectionsPanel>);
 }
 function installButton(container: HTMLElement) {
@@ -172,13 +172,13 @@ test("来源准备区按来源结算缺失与待检测，不提供认证或连�
     availability: { state: "missing", detail: null, repair: null,
       options: [{ id: "codex-cli", label: "CLI", available: false, checked: true, version: null, detail: "not found through the login shell" }] } });
   harness(layers);
-  const view = await render(createElement(AgentConnectionsPanel, { probes: [], configuration: agentConfigurationFixture(), error: null,
+  const view = await render(createElement(AgentConnectionsPanel, { configuration: agentConfigurationFixture(), error: null,
     definitions: [agentDefinitionFixture({ adapter: "codex", name: "Codex", mode: "conversational",
       runtimeOptions: [{ id: "codex-cli", label: "CLI", runtimeContract: "acp" }, { id: "codex-app", label: "App", runtimeContract: "acp" }],
       connectionProtocol: { kind: "acp", delivery: "managed" } })],
-    modelsByAdapter: {}, metadataEntries: {}, connectionStatesByAdapter: {}, connectionDetailsByAdapter: {}, connectionLayers: [layers], t,
+    metadataEntries: {}, connectionStatesByAdapter: {}, connectionDetailsByAdapter: {}, connectionLayers: [layers], t,
     onConnect() {}, onRunLogin: async () => null, onOpenAuthConfiguration() {}, onSaveApiKey: async () => true,
-    onRemoveApiKey: async () => true, onAuthenticationChange() {}, onUseSystem() {}, onUseCodexApp() {}, onPreferredAgentsChange() {},
+    onRemoveApiKey: async () => true, onAuthenticationChange() {}, onUseSystem() {}, onUseCodexApp() {},
   } satisfies ComponentProps<typeof AgentConnectionsPanel>));
   const summary = view.container.querySelector<HTMLElement>(".agent-connection-summary")!;
   assert.ok(summary, "来源准备区仍可见");

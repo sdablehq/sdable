@@ -10,7 +10,7 @@
     { "command": "get_startup_diagnostics", "value": [] },
     { "command": "get_setup_guide_preferences", "value": { "setupGuideCompleted": true } },
     { "command": "get_agent_catalog", "value": { "entries": {}, "definitions": [], "configurationTests": {}, "connectionStates": {}, "connectionDetails": {} } },
-    { "command": "get_agent_configuration", "value": { "runtimeSelections": {}, "authenticationSelections": {}, "customAgents": [], "preferredAgents": [] } },
+    { "command": "get_agent_configuration", "value": { "runtimeSelections": {}, "authenticationSelections": {}, "customAgents": [] } },
     {"command": "get_agent_intents", "value": {"configuration": {"schemaVersion": 1, "revision": 0, "defaultSelections": [], "intents": {}}, "defaultStatuses": [], "intentStatuses": {}, "resolutions": {}, "triggerIntents": {}, "retiredPromptFile": false, "connectionError": null}},
     {"command": "get_startup_preparation", "value": {"requestId": "fixture:preparation:application", "scope": "application", "projectId": null, "projectSourcePath": null, "projectManagementPath": null, "revision": 1, "status": "ready", "phase": "Open", "startedAtMs": 0, "finishedAtMs": 0, "error": null}}
   ]

@@ -1,7 +1,6 @@
 import { render } from "vitest-browser-react/pure";
 import { applicationStore } from "@desktop/state/application/applicationStore";
 import {
-  agentProbeFixture,
   agentConfigurationFixture,
   agentDefinitionFixture,
 } from "../../../../fixtures/data/domain-data";
@@ -28,13 +27,6 @@ window.calls = [];
 const params = new URLSearchParams(search);
 const locale = params.get("locale") === "en-US" ? "en-US" : "zh-CN";
 const t = locales[locale];
-const probe = agentProbeFixture({
-  id: "codex",
-  name: "Codex",
-  state: "ready",
-  chatCapable: true,
-  executablePath: "/fixture/codex",
-});
 const connectorCandidate: NonNullable<AgentConnectorUpdateState["candidate"]> =
   {
     definition: {
@@ -186,9 +178,7 @@ function Fixture() {
     <main className="settings-frame__pane">
       <AgentConnectionsPanel initialAdapter="codex"
         variant={params.get("variant") === "guide" ? "guide" : "settings"}
-        probes={[probe]}
         configuration={agentConfigurationFixture({
-          preferredAgents: [],
           runtimeSelections: { codex: "codex-app" },
           authenticationSelections: {},
         })}
@@ -214,7 +204,6 @@ function Fixture() {
           }),
         ]}
         metadataEntries={{}}
-        modelsByAdapter={{}}
         connectionStatesByAdapter={{}}
         connectionDetailsByAdapter={{}}
         connectionLayers={layers}
@@ -226,7 +215,6 @@ function Fixture() {
         onAuthenticationChange={noop}
         onUseSystem={noop}
         onUseCodexApp={noop}
-        onPreferredAgentsChange={noop}
         t={t}
       />
     </main>

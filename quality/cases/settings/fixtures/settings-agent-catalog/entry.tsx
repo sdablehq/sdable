@@ -1,6 +1,6 @@
 import { render } from "vitest-browser-react/pure";
 import { isRecord } from "../../../../contracts/value";
-import { agentProbeFixture, agentDefinitionFixture } from "../../../../fixtures/data/domain-data";
+import { agentDefinitionFixture } from "../../../../fixtures/data/domain-data";
 import type {
   AgentConnectionLayers,
   AgentConfiguration,
@@ -28,7 +28,6 @@ function Fixture() {
   const [configuration, setConfiguration] = React.useState<AgentConfiguration>({
     revision: "fixture-0",
     customAgents: [],
-    preferredAgents: [],
     runtimeSelections: { codex: "system" },
     authenticationSelections: {},
   });
@@ -111,15 +110,6 @@ function Fixture() {
   return (
     <main className="settings-frame__pane">
       <AgentConnectionsPanel
-        probes={[
-          agentProbeFixture({
-            id: "codex",
-            name: "Codex",
-            state: "ready",
-            chatCapable: true,
-            executablePath: "/fixture/codex",
-          }),
-        ]}
         configuration={configuration}
         error={null}
         definitions={[
@@ -136,7 +126,6 @@ function Fixture() {
         ]}
         customAgents={configuration.customAgents}
         metadataEntries={{}}
-        modelsByAdapter={{}}
         connectionStatesByAdapter={{ codex: "connected" }}
         connectionDetailsByAdapter={{}}
         connectionLayers={layers}
@@ -148,7 +137,6 @@ function Fixture() {
         onAuthenticationChange={noop}
         onUseSystem={noop}
         onUseCodexApp={noop}
-        onPreferredAgentsChange={noop}
         t={t}
       />
     </main>

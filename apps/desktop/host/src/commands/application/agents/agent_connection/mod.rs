@@ -199,25 +199,6 @@ pub async fn get_agent_catalog(
 }
 
 #[tauri::command(root = "crate")]
-pub fn set_preferred_agents(
-    state: State<'_, RegistryState>,
-    adapters: Vec<String>,
-    expected_revision: sdable_core::managed_storage::Revision,
-) -> Result<
-    crate::config_store::ConfigurationView<agents::AgentConfiguration>,
-    crate::response::CommandError,
-> {
-    crate::command_error_scope!("set_preferred_agents", {
-        let mut configuration = state.agent_configuration.verified()?;
-        configuration.require_revision(&expected_revision)?;
-        let mut next = configuration.clone();
-        agents::set_preferred_agents(&mut next, adapters)?;
-        configuration.commit(next.clone())?;
-        Ok(configuration.view())
-    })
-}
-
-#[tauri::command(root = "crate")]
 pub fn set_custom_agents(
     app: tauri::AppHandle,
     state: State<'_, RegistryState>,

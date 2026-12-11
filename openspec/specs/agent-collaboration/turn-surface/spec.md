@@ -50,7 +50,7 @@ Session 工具 SHALL 按已绑定 Project、Space、Subject 及最新权威状�
 
 | SessionFeature | 退出的入口 | 发布的入口 |
 | --- | --- | --- |
-| AgentSettings | sdable_manage_agents | sdable_read_agent_settings、sdable_update_preferred_agents、sdable_update_agent_intents |
+| AgentSettings | sdable_manage_agents | sdable_read_agent_settings、sdable_update_agent_intents |
 | Principles | sdable_manage_principles | sdable_read_principles、sdable_create_principle（复用）、sdable_update_principle、sdable_delete_principle |
 | Guides | sdable_manage_guide | sdable_read_guides、sdable_create_guide、sdable_update_guide、sdable_delete_guide |
 | Preview | sdable_preview_runtime | sdable_read_preview_runtime、sdable_start_preview_runtime、sdable_stop_preview_runtime |

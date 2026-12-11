@@ -29,7 +29,6 @@ export const sdableToolLabels = {
   sdable_connect_project_service_dependency: ["连接服务依赖", "Connect service dependency"],
   sdable_disconnect_project_service_dependency: ["断开服务依赖", "Disconnect service dependency"],
   sdable_read_agent_settings: ["查看助手设置", "View agent settings"],
-  sdable_update_preferred_agents: ["设置首选助手", "Set preferred agents"],
   sdable_update_agent_intents: ["设置助手分工", "Set agent intents"],
   sdable_read_principles: ["查看项目原则", "View project principles"],
   sdable_update_principle: ["更新项目原则", "Update project principle"],

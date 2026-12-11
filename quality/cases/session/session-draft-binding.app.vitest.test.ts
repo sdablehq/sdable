@@ -37,7 +37,7 @@ beforeEach<UiFixtures & { installScenarioPageIpc: InstallScenarioPageIpc }>(asyn
         definitions: [], permissionModes: { codex: ["requestApproval", "approveForMe", "fullAccess"] }, configurationTests: { codex: { state: "passed" } }, modelDiscovery: { codex: { state: "ready" } }, connectionStates: { codex: "connected" }, connectionDetails: {}, conversationAvailable: { codex: true },
       };
       if (command === "get_agent_intents") return intents;
-      if (command === "get_agent_configuration") return { runtimeSelections: {}, authenticationSelections: {}, customAgents: [], preferredAgents: ["codex"] };
+      if (command === "get_agent_configuration") return { runtimeSelections: {}, authenticationSelections: {}, customAgents: [] };
       if (command === "query_changes") {
         const result = await projection();
         const items = result.items.filter((item: any) => !args.query.stage || item.change.stage === args.query.stage);

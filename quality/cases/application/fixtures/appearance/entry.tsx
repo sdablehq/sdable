@@ -9,7 +9,8 @@ import {assistantThreadFixtureProps} from "../../../../fixtures/data/assistant-t
       import {AppearanceSettingsPanel} from "@desktop/features/settings/AppearanceSettingsPanel";
       import {ErrorNotifications} from "@desktop/components/ui/ErrorNotifications";
       import {SettingsGroup} from "@desktop/features/settings/SettingsGroup";
-      import {PreferredAgentsSelect} from "@desktop/features/settings/PreferredAgentsSelect";
+      import {Menu} from "@base-ui/react/menu";
+      import "@desktop/features/settings/PreviewBundlesPanel.scss";
       import {AssistantActivity} from "@desktop/features/chat/AssistantActivity";
       import {locales} from "@desktop/i18n/locales";
       import {AssistantThread} from "@desktop/features/chat/AssistantThread";
@@ -22,7 +23,14 @@ import {assistantThreadFixtureProps} from "../../../../fixtures/data/assistant-t
         const labels = assistantThreadFixtureProps();
         return <><nav id="navigation">Navigation</nav><article className="assistant-markdown" id="business-document">Business document</article>
           <section id="theme-probes"><SettingsGroup title="Theme surface checks" description="Readable supporting information">
-            <PreferredAgentsSelect label="Theme menu" summary="Select an Agent" options={[{id:"codex",label:"Codex",checked,disabled:false}]} onChange={(_,next)=>setChecked(next)} />
+            <Menu.Root modal={false}>
+              <Menu.Trigger aria-label="Theme menu">Theme menu</Menu.Trigger>
+              <Menu.Portal><Menu.Positioner className="settings-menu-positioner" side="bottom" align="end" sideOffset={5}>
+                <Menu.Popup className="preview-bundle-menu" aria-label="Theme menu">
+                  <Menu.CheckboxItem label="Codex" checked={checked} onCheckedChange={setChecked}>Codex</Menu.CheckboxItem>
+                </Menu.Popup>
+              </Menu.Positioner></Menu.Portal>
+            </Menu.Root>
           </SettingsGroup></section>
           <AppearanceSettingsPanel theme={theme} setTheme={setTheme} settings={appearanceSettings} locale="en-US" />
           <button onClick={()=>setActivityStatus("complete")}>Complete activity</button>

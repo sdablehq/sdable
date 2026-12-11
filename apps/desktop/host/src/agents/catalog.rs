@@ -57,8 +57,6 @@ pub struct AgentConfiguration {
     pub runtime_selections: BTreeMap<String, String>,
     #[serde(default)]
     pub authentication_selections: BTreeMap<String, String>,
-    #[serde(default = "default_preferred_agents")]
-    pub preferred_agents: Vec<String>,
     #[serde(default)]
     pub custom_agents: Vec<CustomAgentDefinition>,
 }
@@ -118,26 +116,18 @@ pub fn validate_custom_agents(agents: &[CustomAgentDefinition]) -> Result<(), St
     Ok(())
 }
 
-fn default_preferred_agents() -> Vec<String> {
-    vec![
-        "codex".to_string(),
-        "claude".to_string(),
-        "deepseek".to_string(),
-    ]
-}
-
 impl Default for AgentConfiguration {
     fn default() -> Self {
         Self {
             runtime_selections: BTreeMap::new(),
             authentication_selections: BTreeMap::new(),
-            preferred_agents: default_preferred_agents(),
             custom_agents: Vec::new(),
         }
     }
 }
 
 impl AgentConfiguration {
+    pub const RETIRED_STORAGE_FIELDS: &'static [&'static str] = &["preferredAgents"];
     pub fn runtime_selection(&self, adapter: &str) -> Option<String> {
         self.runtime_selections.get(adapter).cloned().or_else(|| {
             integration_definitions_for(self)
@@ -184,9 +174,6 @@ impl AgentConfiguration {
             .iter()
             .chain(self.authentication_selections.iter())
             .any(|(agent, selection)| !valid(agent) || !valid(selection))
-            || self.preferred_agents.iter().any(|agent| !valid(agent))
-            || self.preferred_agents.iter().collect::<BTreeSet<_>>().len()
-                != self.preferred_agents.len()
         {
             return Err("Agent configuration contains invalid or repeated identities".into());
         }
@@ -317,30 +304,6 @@ pub enum AgentProbeState {
     Detected,
     Missing,
     Error,
-}
-
-pub fn set_preferred_agents(
-    configuration: &mut AgentConfiguration,
-    adapters: Vec<String>,
-) -> Result<(), ErrorInput> {
-    if adapters.len() > 3 {
-        return Err("at most three Preferred Agents can be selected".into());
-    }
-    let mut seen = BTreeSet::new();
-    for adapter in &adapters {
-        if !AGENTS.iter().any(|definition| definition.id == adapter) {
-            return Err(sdable_core::error::ErrorInput::message(format!(
-                "unsupported Agent adapter: {adapter}"
-            )));
-        }
-        if !seen.insert(adapter.clone()) {
-            return Err(sdable_core::error::ErrorInput::message(format!(
-                "Preferred Agent is duplicated: {adapter}"
-            )));
-        }
-    }
-    configuration.preferred_agents = adapters;
-    Ok(())
 }
 
 #[derive(Debug, Clone)]

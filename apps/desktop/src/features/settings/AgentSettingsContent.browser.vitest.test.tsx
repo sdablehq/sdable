@@ -27,7 +27,7 @@ const selection: IntentSelection = {
   runtimeFingerprint: { agent: "codex", runtime: "cli" },
 };
 const configuration: AgentConfiguration = {
-  revision: "c1", customAgents: [], runtimeSelections: {}, authenticationSelections: {}, preferredAgents: ["codex"],
+  revision: "c1", customAgents: [], runtimeSelections: {}, authenticationSelections: {},
 };
 const metadata: AgentMetadataCache = {
   configurationRevision: "c1",

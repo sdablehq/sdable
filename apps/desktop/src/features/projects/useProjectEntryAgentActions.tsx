@@ -1,11 +1,10 @@
 import { useEffect, type Dispatch, type SetStateAction } from "react";
 import { ordinaryProjectionReadsPaused, subscribeReadAdmission } from "../../actions/readAdmission";
-import { reportError } from "../../lib/errorReporting";
 import { isNotAdmitted } from "../../lib/lifecycleResult";
 import { canOpenAgentInput } from "../../components/agent/agentCatalog";
 import { listen } from "../../lib/events";
 import { resolveAgentModelSelection } from "../../components/agent/AgentModelSelection";
-import { refreshAgentModels, openAgentAuthConfiguration, prepareAgentTarget, removeAgentApiKey, runAgentLogin, saveAgentApiKey, setAgentAuthenticationSelection, setPreferredAgents, useCodexAppExecutable, useSystemAgentExecutable } from "../../lib/desktop";
+import { refreshAgentModels, openAgentAuthConfiguration, prepareAgentTarget, removeAgentApiKey, runAgentLogin, saveAgentApiKey, setAgentAuthenticationSelection, useCodexAppExecutable, useSystemAgentExecutable } from "../../lib/desktop";
 import { toAppResponseError } from "../../lib/errors";
 import type { Translation } from "../../i18n/locales";
 import type { ChatSurfaceState } from "../../state/workspace/workspaceStore";
@@ -113,12 +112,6 @@ export function useProjectEntryAgentActions(scope: ProjectEntryAgentActionScope)
       } catch { return false; }
     }) ?? false;
   }
-  async function changePreferredAgents(adapters: string[]) {
-    const configuration = applicationStore.getState().agentConfiguration;
-    if (!configuration?.revision) { reportError(new Error(t.unknownError)); return; }
-    try { setAgentConfiguration(await setPreferredAgents(adapters, configuration.revision)); }
-    catch {  }
-  }
   function changePendingSessionAgent(adapter: string) {
     const catalog = applicationStore.getState().agentCatalog;
     if (!canOpenAgentInput(catalog, adapter)) return;
@@ -169,5 +162,5 @@ export function useProjectEntryAgentActions(scope: ProjectEntryAgentActionScope)
     };
   }, [desktop, settingsOpen]);
 
-  return { retryAgentModels, resetAgentExecutable, connectAgent, openAgentLogin, openAgentCredentialConfiguration, selectCodexAppRuntime, saveApiKey, changeAgentAuthentication, removeApiKey, changePreferredAgents, changePendingSessionAgent };
+  return { retryAgentModels, resetAgentExecutable, connectAgent, openAgentLogin, openAgentCredentialConfiguration, selectCodexAppRuntime, saveApiKey, changeAgentAuthentication, removeApiKey, changePendingSessionAgent };
 }

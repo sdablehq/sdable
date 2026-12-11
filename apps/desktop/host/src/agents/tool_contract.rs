@@ -37,7 +37,6 @@ sdable_tools! {
     ConnectProjectServiceDependency => "sdable_connect_project_service_dependency",
     DisconnectProjectServiceDependency => "sdable_disconnect_project_service_dependency",
     ReadAgentSettings => "sdable_read_agent_settings",
-    UpdatePreferredAgents => "sdable_update_preferred_agents",
     UpdateAgentIntents => "sdable_update_agent_intents",
     ReadPrinciples => "sdable_read_principles",
     UpdatePrinciple => "sdable_update_principle",

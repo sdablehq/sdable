@@ -48,7 +48,7 @@ async function install(page: import("@playwright/test").Page, installScenarioPag
         definitions:[],permissionModes:{codex:["requestApproval"]},configurationTests:{codex:{state:"passed"}},modelDiscovery:{codex:{state:"ready"}},connectionStates:{codex:"connected"},connectionDetails:{},conversationAvailable:{codex:true}
       };
       if(command==="get_agent_intents" && agentReady) return intents;
-      if(command==="get_agent_configuration" && agentReady) return {runtimeSelections:{},authenticationSelections:{},customAgents:[],preferredAgents:["codex"]};
+      if(command==="get_agent_configuration" && agentReady) return {runtimeSelections:{},authenticationSelections:{},customAgents:[]};
       if (activeDiscussion) {
         if (command.startsWith("plugin:window|")) return (window as any).windowFixtureInvoke(command.split("|")[1], JSON.parse(JSON.stringify(args)));
         if (["get_startup_diagnostics", "get_agent_interaction", "get_change_interactions"].includes(command)) return [];

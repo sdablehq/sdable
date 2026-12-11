@@ -12,12 +12,12 @@ type AgentSettingsContentProps = {
 };
 
 export function AgentSettingsContent({ model, agentActions, initialAdapter, onOpenRuntimeSettings }: AgentSettingsContentProps) {
-  const { t, locale, agentProbes, agentConfiguration, agentMetadata, agentModels, agentSettingsError } = model.application;
+  const { t, locale, agentConfiguration, agentMetadata, agentSettingsError } = model.application;
   return <>
     <AgentConnectionsPanel key={initialAdapter ?? "default"} initialAdapter={initialAdapter}
       observationHistorical={model.application.agentCatalogHistorical} observationError={model.application.agentCatalogReadError}
-      probes={agentProbes} configuration={agentConfiguration} modelsByAdapter={agentModels} metadataEntries={agentMetadata.entries}
       connectionStatesByAdapter={agentMetadata.connectionStates ?? {}} connectionDetailsByAdapter={agentMetadata.connectionDetails ?? {}}
+      configuration={agentConfiguration} metadataEntries={agentMetadata.entries}
       connectionLayers={agentMetadata.connectionLayers ?? []} definitions={agentMetadata.definitions}
       customAgents={agentMetadata.customAgents ?? []} modelDiscovery={agentMetadata.modelDiscovery}
       modelDiscoveryDiagnostics={agentMetadata.modelDiscoveryDiagnostics}
@@ -28,8 +28,7 @@ export function AgentSettingsContent({ model, agentActions, initialAdapter, onOp
       onSaveApiKey={agentActions.saveApiKey} onRemoveApiKey={agentActions.removeApiKey}
       onAuthenticationChange={(adapter, authenticationId) => void agentActions.changeAgentAuthentication(adapter, authenticationId)}
       onUseSystem={(adapter) => void agentActions.resetAgentExecutable(adapter)}
-      onUseCodexApp={() => void agentActions.selectCodexAppRuntime()}
-      onPreferredAgentsChange={(adapters) => void agentActions.changePreferredAgents(adapters)} t={t}
+      onUseCodexApp={() => void agentActions.selectCodexAppRuntime()} t={t}
       onOpenRuntimeSettings={onOpenRuntimeSettings} />
     <AgentIntentsPanel state={model.application.intentState} metadata={agentMetadata} locale={locale} t={t}
       onRetryModels={(adapter) => void agentActions.retryAgentModels(adapter)}

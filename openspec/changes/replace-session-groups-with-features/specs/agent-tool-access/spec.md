@@ -15,7 +15,7 @@ Host SHALL 以 SessionFeature 作为受管 MCP 工具和会话操作区业务视
 | `Principles` | `CreatePrinciple`、`ReadPrinciples`、`UpdatePrinciple`、`DeletePrinciple` | — |
 | `Guides` | `ReadGuides`、`CreateGuide`、`UpdateGuide`、`DeleteGuide`、`RecordGuide` | — |
 | `ProjectServices` | `GetWorkspaceEnvironment`、`SetWorkspaceTargets`、`ListProjectServices`、`CreateProjectService`、`UpdateProjectService`、`DeleteProjectService`、`ConnectProjectServiceDependency`、`DisconnectProjectServiceDependency` | — |
-| `AgentSettings` | `ReadAgentSettings`、`UpdatePreferredAgents`、`UpdateAgentIntents` | — |
+| `AgentSettings` | `ReadAgentSettings`、`UpdateAgentIntents` | — |
 | `ChangeDelivery` | `SubmitEvidence`、`BindEvidence`、`VerifyCandidate`、`ReadReadyReceipt`、`SubmitReadyRequest`、`ReportBlocker` | — |
 | `Preview` | `ReadPreviewRuntime`、`StartPreviewRuntime`、`StopPreviewRuntime`、`ReadPreviewServices`、`ConnectPreview`、`DisconnectPreview`、`PreviewComputer`、`PreviewCapture`，以及已登记的 Web 与原生 Preview 转发工具 | — |
 | `Subagents` | `CreateSubagent`、`ListSubagents`、`MessageSubagent`、`FollowupSubagent`、`WaitSubagents`、`StopSubagent`、`MessageParent` | `subsessions` |

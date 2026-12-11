@@ -105,15 +105,21 @@ pub fn serialize_current<T: Serialize + Clone>(
         bytes,
     ))
 }
-pub(super) fn decode<T: Serialize + DeserializeOwned>(
+pub(super) fn decode_retiring<T: Serialize + DeserializeOwned>(
     bytes: &[u8],
     identity: &ConfigurationIdentity,
     validate: &dyn Fn(&T) -> std::result::Result<(), String>,
+    retired_fields: &[&str],
 ) -> Result<Snapshot<T>> {
     identity.validate()?;
-    let raw: Value = serde_json::from_slice(bytes).map_err(|error| {
+    let mut raw: Value = serde_json::from_slice(bytes).map_err(|error| {
         StorageError::Corrupt("invalid configuration JSON".into()).with_cause(error)
     })?;
+    if let Some(data) = raw.get_mut("data").and_then(Value::as_object_mut) {
+        for field in retired_fields {
+            data.remove(*field);
+        }
+    }
     let envelope: Envelope<T> = serde_json::from_value(raw.clone()).map_err(|error| {
         StorageError::Corrupt("invalid current configuration envelope".into()).with_cause(error)
     })?;

@@ -62,7 +62,11 @@ impl ApplicationStore {
             Self::Preferences => validate(data, PreferenceStore::validate_storage),
             Self::NodeRuntime => validate::<NodeRuntimeConfiguration>(data, |_| Ok(())),
             Self::Principles => validate(data, PrincipleStore::validate_application_storage),
-            Self::Agents => validate(data, AgentConfiguration::validate_storage),
+            Self::Agents => validate_retiring(
+                data,
+                AgentConfiguration::validate_storage,
+                AgentConfiguration::RETIRED_STORAGE_FIELDS,
+            ),
             Self::AgentIntents => validate(data, AgentIntentConfiguration::validate_storage),
             Self::PreviewFoundations => {
                 let _: RetiredPreviewPaths =
@@ -91,4 +95,18 @@ fn validate<T: Serialize + DeserializeOwned>(
         ));
     }
     check(&decoded).map_err(ErrorInput::message)
+}
+
+fn validate_retiring<T: Serialize + DeserializeOwned>(
+    value: &Value,
+    check: impl Fn(&T) -> Result<(), String>,
+    retired_fields: &[&str],
+) -> Result<(), ErrorInput> {
+    let mut value = value.clone();
+    if let Some(object) = value.as_object_mut() {
+        for field in retired_fields {
+            object.remove(*field);
+        }
+    }
+    validate(&value, check)
 }

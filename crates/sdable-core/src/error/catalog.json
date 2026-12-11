@@ -269,16 +269,6 @@
       "en-US": "Refresh agent account authentication failed."
     }
   },
-  "set_preferred_agents": {
-    "code": 30105,
-    "domain": "session",
-    "scenario": "set_preferred_agents",
-    "recoverable": false,
-    "message": {
-      "zh-CN": "设置首选 Agent 失败。",
-      "en-US": "Set preferred agents failed."
-    }
-  },
   "prepare_agent_target": {
     "code": 30106,
     "domain": "session",

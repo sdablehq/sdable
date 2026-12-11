@@ -5,7 +5,7 @@ import {mockIPC} from "@tauri-apps/api/mocks";
 import type {InvokeArgs} from "@tauri-apps/api/core";
 import type {AgentConnectionLayers,AgentConnectorUpdateState} from "@desktop/types/session";
 import {ipcArguments,stringArgument} from "../../../../fixtures/tauri/browser-ipc";
-import {agentProbeFixture,agentDefinitionFixture,agentConfigurationFixture,agentConnectionLayersFixture,agentConnectorUpdateFixture} from "../../../../fixtures/data/domain-data";
+import {agentDefinitionFixture,agentConfigurationFixture,agentConnectionLayersFixture,agentConnectorUpdateFixture} from "../../../../fixtures/data/domain-data";
 declare const window: Window & {calls:{command:string;args:InvokeArgs|undefined}[];logins:string[];connects:string[];beginHostCheck:()=>void;finishHostCheck:()=>AgentConnectorUpdateState[];finishCheck:()=>void;finishInstall:(failed?:boolean)=>void;failCheck:boolean;noUpdate:boolean;changeCatalog:()=>void;reopen:()=>void;setDiagnostics:()=>void};
 
     import {createRoot} from "react-dom/client";
@@ -85,10 +85,10 @@ declare const window: Window & {calls:{command:string;args:InvokeArgs|undefined}
     window.setDiagnostics=()=>{const diagnostic={code:70043,message:"Host install failed",data:{context:{source:"connector-install"},sources:[{code:"INSTALL_IO",message:"Registry package missing"}]}};layers[0]!.checks=[{id:"install",title:t.agentStepInstall,state:{status:"settled",conclusion:{kind:"failed",error:diagnostic}}}];layers[0]!.install.diagnostic=diagnostic;layers[0]!.availability.options[0]!.diagnostic=diagnostic;render();};
     let generation = 0;
     const root=createRoot(document.getElementById("root")!);
-    const render=()=>root.render(<ErrorNotifications key={generation}><main className="settings-frame__pane"><AgentConnectionsPanel probes={[agentProbeFixture({id:"codex",name:"Codex",state:"ready",chatCapable:true,executablePath:"/fixture/codex"}),agentProbeFixture({id:"claude",name:"Claude Code",state:"ready",chatCapable:true,executablePath:"/fixture/claude"})]}
+    const render=()=>root.render(<ErrorNotifications key={generation}><main className="settings-frame__pane"><AgentConnectionsPanel
       configuration={agentConfigurationFixture()} error={null}
       definitions={state === "awaiting" ? [] : [agentDefinitionFixture({adapter:"codex",name:"Codex",mode:"conversational",runtimeOptions:[{id:"codex-cli",label:"CLI",runtimeContract:"acp"},{id:"codex-app",label:"App",runtimeContract:"acp"}],authenticationOptions:[{id:"account",label:"Account",credentialKind:"account",interaction:"login"}],connectionProtocol:{kind:"acp",delivery:"managed"}}),...(state === "source-isolation" ? [agentDefinitionFixture({adapter:"claude",name:"Claude Code",mode:"conversational",runtimeOptions:[{id:"claude-cli",label:"CLI",runtimeContract:"acp"}],authenticationOptions:[{id:"account",label:"Account",credentialKind:"account",interaction:"login"}],connectionProtocol:{kind:"acp",delivery:"managed"}})] : []),agentDefinitionFixture({adapter:"deepseek",name:"DeepSeek",mode:"configurationOnly",runtimeOptions:[],authenticationOptions:[]}),agentDefinitionFixture({adapter:"opencode",name:"OpenCode",mode:"conversational",runtimeOptions:[],authenticationOptions:[]}),agentDefinitionFixture({adapter:"pi",name:"Pi",mode:"configurationOnly",runtimeOptions:[],authenticationOptions:[]})]}
-      metadataEntries={{}} modelsByAdapter={{}} connectionStatesByAdapter={{codex:state === "healthy" ? "connected" : "disconnected"}} connectionDetailsByAdapter={{}} {...(state === "awaiting" ? {} : {connectionLayers:layers})}
-      onConnect={adapter=>window.connects.push(adapter)} onRunLogin={async(adapter)=>{window.logins.push(adapter);return null;}} onOpenAuthConfiguration={noop} onSaveApiKey={async()=>false} onRemoveApiKey={async()=>false} onAuthenticationChange={noop} onUseSystem={noop} onUseCodexApp={noop} onPreferredAgentsChange={noop} variant={params.get("guide") === "true" ? "guide" : "settings"} t={t}/>
+      metadataEntries={{}} connectionStatesByAdapter={{codex:state === "healthy" ? "connected" : "disconnected"}} connectionDetailsByAdapter={{}} {...(state === "awaiting" ? {} : {connectionLayers:layers})}
+      onConnect={adapter=>window.connects.push(adapter)} onRunLogin={async(adapter)=>{window.logins.push(adapter);return null;}} onOpenAuthConfiguration={noop} onSaveApiKey={async()=>false} onRemoveApiKey={async()=>false} onAuthenticationChange={noop} onUseSystem={noop} onUseCodexApp={noop} variant={params.get("guide") === "true" ? "guide" : "settings"} t={t}/>
     </main></ErrorNotifications>);
     render();

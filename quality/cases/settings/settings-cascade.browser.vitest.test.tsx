@@ -1,6 +1,6 @@
 import "../../fixtures/browser/browser-component";
 import { expect, test } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { page } from "vitest/browser";
 import { flushSync } from "react-dom";
 import { mountFixture } from "./fixtures/settings-cascade/entry";
 import "../../../apps/desktop/src/styles/app.scss";
@@ -54,38 +54,6 @@ test("authentication shows every declared method and discards only its unsaved i
   await expect
     .poll(() => page.getByRole("alert", { exact: false }).length)
     .toBe(0);
-});
-test("preferred menu supports repeated selection, limit, and keyboard dismissal", async () => {
-  await mount();
-  const trigger = page.getByRole("button", { name: "Preferred", exact: true });
-  await expect.element(trigger).toHaveTextContent("0 / 3");
-  await expect
-    .element(page.getBySelector(".agent-preferred"))
-    .toMatchTextContent("Connects automatically at launch");
-  await expect
-    .element(page.getBySelector(".agent-preferred"))
-    .not.toMatchTextContent("Choose up to 3");
-  await trigger.click();
-  const menu = page.getByRole("menu", { exact: false });
-  for (const name of ["Claude Code", "Codex", "OpenCode"])
-    await menu.getByRole("menuitemcheckbox", { name, exact: true }).click();
-  await expect.element(trigger).toHaveTextContent("3 / 3");
-  await expect
-    .element(
-      menu.getByRole("menuitemcheckbox", { name: "Cursor", exact: true }),
-    )
-    .toBeDisabled();
-  await menu
-    .getByRole("menuitemcheckbox", { name: "Codex", exact: true })
-    .click();
-  await expect
-    .element(
-      menu.getByRole("menuitemcheckbox", { name: "Cursor", exact: true }),
-    )
-    .toBeEnabled();
-  await userEvent.keyboard("{Escape}");
-  await expect.poll(() => menu.length).toBe(0);
-  await expect.element(trigger).toHaveFocus();
 });
 test("connection sections preserve disabled providers and bounded controls align", async () => {
   await mount();

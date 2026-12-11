@@ -1,9 +1,7 @@
 import { render } from "vitest-browser-react/pure";
 import {
-  agentProbeFixture,
   agentConfigurationFixture,
   agentDefinitionFixture,
-  agentModelFixture,
 } from "../../../../fixtures/data/domain-data";
 import type { AgentConnectionLayers } from "@desktop/types/session";
 import { mockIPC } from "@tauri-apps/api/mocks";
@@ -125,7 +123,6 @@ const layers: AgentConnectionLayers[] = ids.map((id) => ({
 function Fixture() {
   const [projection, setProjection] = useState(layers),
     [runtimes, setRuntimes] = useState({}),
-    [preferred, setPreferred] = useState<string[]>([]),
     [auth, setAuth] = useState({ codex: "account" }),
     [error, setError] = useState<string | null>(null);
   const authentication = (state: "ready" | "missing") =>
@@ -173,11 +170,7 @@ function Fixture() {
   return (
     <main className="settings-frame__pane">
       <AgentConnectionsPanel
-        probes={ids.map((id) =>
-          agentProbeFixture({ id, state: "ready", chatCapable: true }),
-        )}
         configuration={agentConfigurationFixture({
-          preferredAgents: preferred,
           authenticationSelections: auth,
           runtimeSelections: runtimes,
         })}
@@ -268,16 +261,6 @@ function Fixture() {
             authenticationOptions: [],
           }),
         ]}
-        modelsByAdapter={{
-          codex: [
-            agentModelFixture({
-              id: "long-model",
-              name: "An intentionally very long model name that should not widen controls",
-              supportedReasoningEfforts: ["high"],
-              inputModalities: ["text"], imageInput: { accepted: false, reason: null },
-            }),
-          ],
-        }}
         onConnect={noop}
         onRunLogin={async () => {
           authentication("ready");
@@ -294,7 +277,6 @@ function Fixture() {
         onAuthenticationChange={(id, next) =>
           change(id, "authentication", next)
         }
-        onPreferredAgentsChange={setPreferred}
         onRemoveApiKey={async () => true}
         onSaveApiKey={async () => {
           if (window.failSave) {

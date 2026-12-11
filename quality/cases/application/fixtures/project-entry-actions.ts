@@ -110,7 +110,6 @@ export function projectEntryAgentActionsFixture(overrides:Partial<ReturnType<typ
     saveApiKey: unexpected,
     changeAgentAuthentication: unexpected,
     removeApiKey: unexpected,
-    changePreferredAgents: unexpected,
     changePendingSessionAgent: unexpected,
     ...overrides,
   };

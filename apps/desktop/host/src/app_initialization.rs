@@ -88,6 +88,7 @@ fn initialize_with_locations(
         &agent_configuration_path,
         agents::AgentConfiguration::storage_identity(),
         agents::AgentConfiguration::validate_storage,
+        agents::AgentConfiguration::RETIRED_STORAGE_FIELDS,
     );
     let agent_metadata = startup::load_or_default(startup_diagnostics, "agentMetadata", || {
         agents::AgentMetadataCache::load(&agent_metadata_path)
@@ -98,6 +99,7 @@ fn initialize_with_locations(
         &agent_intents_path,
         agents::intents::AgentIntentConfiguration::storage_identity(),
         agents::intents::AgentIntentConfiguration::validate_storage,
+        &[],
     );
     let node_runtime_configuration = load_settings(
         startup_diagnostics,
@@ -105,6 +107,7 @@ fn initialize_with_locations(
         &node_runtime_path,
         sdable_core::node_runtime::NodeRuntimeConfiguration::storage_identity(),
         |_| Ok(()),
+        &[],
     );
     let agent_availability_confirmations = load_settings(
         startup_diagnostics,
@@ -112,6 +115,7 @@ fn initialize_with_locations(
         &database,
         commands::agent_availability::RuntimeEntries::storage_identity(),
         |_| Ok(()),
+        &[],
     );
     let agent_connection_first_discovery = startup::load_or_default(
         startup_diagnostics,
@@ -128,6 +132,7 @@ fn initialize_with_locations(
         &preferences_path,
         sdable_core::preferences::PreferenceStore::storage_identity(),
         sdable_core::preferences::PreferenceStore::validate_storage,
+        &[],
     );
     let principles = ConfigurationStore::open(
         &database,
@@ -298,12 +303,13 @@ fn load_settings<T>(
     path: &std::path::Path,
     identity: sdable_core::configuration_storage::ConfigurationIdentity,
     validate: impl Fn(&T) -> Result<(), String> + Send + Sync + 'static,
+    retired_fields: &'static [&'static str],
 ) -> ConfigurationStore<T>
 where
     T: Default + Clone + serde::Serialize + serde::de::DeserializeOwned,
 {
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        ConfigurationStore::open(path, identity, validate)
+        ConfigurationStore::open_with_retired(path, identity, validate, retired_fields)
     }));
     match result {
         Ok(Ok(owner)) => owner,

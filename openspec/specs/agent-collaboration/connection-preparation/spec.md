@@ -104,7 +104,7 @@ Host SHALL 原样执行 Custom 的 program、args、env，并保持其与发现�
 #### Scenario: 空配置或旧配置没有当前 Agent 的选择
 
 - **WHEN** 新配置的选择映射为空，或旧配置只保存其他 Agent 的选择，且当前定义仍声明该 Agent 的选项
-- **THEN** 系统 SHALL 按当前定义派生无显式选择的首项，读取和保存不补写选择、影响其他选项或常用列表，此派生不证明认证或连接。
+- **THEN** 系统 SHALL 按当前定义派生无显式选择的首项，读取和保存不补写选择或影响其他选项，此派生不证明认证或连接。
 
 #### Scenario: 显式运行时选择不再受支持
 
@@ -331,15 +331,6 @@ Host SHALL 依据实际连接和所需协商能力决定是否可路由 Turn。�
 #### Scenario: 连接器升级或重连改变实例可用性
 - **WHEN** 目标实例的可路由能力或恢复条件发生变化
 - **THEN** Host SHALL 先发布可回读的当前事实，再按实例通知消费者重新评估；调用方 SHALL 能区分暂待恢复和需要处理，同一事实可用于普通重连与维护。设置入口保留具体诊断与操作。
-
-### Requirement: 常用列表仅映射已支持的 Agent
-
-可选集 SHALL 来自 integration definition 的 conversational 支持，当前可写资格还须检查真实连接。
-
-#### Scenario: 常用列表排除未支持项目
-
-- **WHEN** 常用列表收到 conversational、configurationOnly 和缺少 definition 的 Agent
-- **THEN** 系统 SHALL 未声明或 configurationOnly 的 Agent 不进入常用可选集合，未连接的受支持 Agent 不可提交为已勾选。
 
 ### Requirement: 连接组件维护按 Agent 隔离并先探测更新
 
@@ -608,7 +599,7 @@ Settings SHALL 按每个 Agent 的已发现入口、实际配置输入及当前�
 
 #### Scenario: 配置表按四步三列呈现
 - **WHEN** 当前 Tab 已有实际配置或发现任一入口
-- **THEN** Settings SHALL 依次展示运行时、适用的连接组件、认证方式、连接。左列为项目名，中列为值与编辑控件，右列为行级动作；已连接后整表常驻，常用 Agent 独立置于表外。
+- **THEN** Settings SHALL 依次展示运行时、适用的连接组件、认证方式、连接。左列为项目名，中列为值与编辑控件，右列为行级动作；已连接后整表常驻。
 - **AND** 组件行 SHALL 显示已安装版本及其维护入口；所需 Node 的准备动作归在该行。连接行 SHALL 显示实际状态及当前可用的连接或重试动作。
 
 #### Scenario: 选择来源与检测分别操作

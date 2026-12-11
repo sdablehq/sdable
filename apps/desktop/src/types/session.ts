@@ -594,7 +594,6 @@ export interface AgentConfiguration {
   customAgents: CustomAgentDefinition[];
   runtimeSelections: Record<string, string>;
   authenticationSelections: Record<string, string>;
-  preferredAgents: string[];
 }
 
 export interface CustomAgentDefinition {

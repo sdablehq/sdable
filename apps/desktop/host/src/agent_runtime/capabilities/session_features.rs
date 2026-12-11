@@ -222,7 +222,6 @@ const FEATURES: &[SessionFeature] = {
             "AgentSettings",
             &[
                 (ReadAgentSettings, Settings),
-                (UpdatePreferredAgents, Settings),
                 (UpdateAgentIntents, Settings),
             ],
             &[],

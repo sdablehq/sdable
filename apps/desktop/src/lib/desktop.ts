@@ -515,11 +515,6 @@ export async function warmAgentSession(sessionId: string, outputLocale: Locale):
   return invoke("warm_agent_session", { sessionId, outputLocale });
 }
 
-export async function setPreferredAgents(adapters: string[], expectedRevision: string): Promise<AgentConfiguration> {
-  return invoke<AgentConfiguration>("set_preferred_agents", { adapters, expectedRevision });
-}
-
-
 export async function useSystemAgentExecutable(adapter: string): Promise<AgentConfiguration> {
   return invoke<AgentConfiguration>("use_system_agent_executable", { adapter });
 }

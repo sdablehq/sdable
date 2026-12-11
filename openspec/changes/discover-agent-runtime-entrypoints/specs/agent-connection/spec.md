@@ -106,7 +106,7 @@ Settings 显式发现 SHALL 使用既有来源定义：内置 CLI 在该请求�
 
 - **WHEN** 新配置的选择映射为空，或旧配置只保存其他 Agent 的选择，且当前定义仍声明该 Agent 的选项
 - **THEN** Host SHALL 在执行时使用当前定义的有效选择，使界面选择、可执行文件解析与初始化后的元数据记录一致；加载和保存 SHALL 保持缺失条目为空
-- **AND** SHALL 保留已有 Agent 的显式选择及常用 Agent 列表；推导选择本身 SHALL NOT 宣称该 Agent 已配置、已认证或已连接
+- **AND** SHALL 保留已有 Agent 的显式选择；推导选择本身 SHALL NOT 宣称该 Agent 已配置、已认证或已连接
 
 #### Scenario: 显式运行时选择不再受支持
 

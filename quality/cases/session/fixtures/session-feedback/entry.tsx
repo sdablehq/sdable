@@ -46,7 +46,6 @@ const model = agentModelFixture({
   defaultServiceTier: null,
 });
 const configuration = agentConfigurationFixture({
-  preferredAgents: ["codex"],
   runtimeSelections: {},
   authenticationSelections: {},
   customAgents: [],

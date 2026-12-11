@@ -3,7 +3,6 @@ import { runApplicationAgentOperation } from "../../state/application/agentOpera
 import { refreshAgentCatalog } from "./useApplicationAgents";
 import { checkAgentRuntime, discoverAgentConnectionSources } from "../../lib/desktop";
 import { ProgressSteps } from "../../components/ui/ProgressSteps";
-import { SettingsGroup, SettingsRow } from "./SettingsGroup";
 import { CustomAgentsDialog } from "./CustomAgentsDialog";
 import { Dialog } from "../../components/ui/Dialog";
 import { ErrorCopyButton } from "../../components/ui/ErrorCopyButton";
@@ -15,11 +14,10 @@ import { EditDecisionGroup } from "../../components/ui/EditDecisionGroup";
 import { SourceExplanation } from "../../components/ui/SourceExplanation";
 import { ErrorProjection } from "../../components/ui/ErrorProjection";
 import { IconButton } from "../../components/ui/IconButton";
-import { PreferredAgentsSelect } from "./PreferredAgentsSelect";
 import { AgentIcon } from "../../components/agent/AgentIcon";
 import { AgentModelStatus } from "../../components/agent/AgentModelStatus";
 import { locales, type Translation } from "../../i18n/locales";
-import type { AgentAuthenticationOptionStatus, AgentConfiguration, AgentConnectionLayers, AgentConnectionState, AgentIntegrationDefinition, AgentMetadataEntry, AgentModelDiscovery, AgentModelOption, AgentProbe, CustomAgentDefinition } from "../../types/session";
+import type { AgentAuthenticationOptionStatus, AgentConfiguration, AgentConnectionLayers, AgentConnectionState, AgentIntegrationDefinition, AgentMetadataEntry, AgentModelDiscovery, CustomAgentDefinition } from "../../types/session";
 import { refreshAgentAccountAuthentication, cancelAgentConnectorInstall } from "../../lib/desktop";
 import { SUPPORTED_AGENT_IDS, SUPPORTED_AGENT_NAMES } from "../../components/agent/agentCatalog";
 import { agentConnectionDiagnostic, agentConnectionLocksSettings, agentConnectionUsable, connectionGuidance, connectionStateLabel, findConnectionLayers, useAgentConnectionAction, useAgentConnectionMaintenance } from "../../components/agent/agentConnection";
@@ -30,7 +28,6 @@ type AdapterId = string;
 type AgentConnectionsPanelProps = {
   variant?: "settings" | "guide";
   initialAdapter?: string | undefined;
-  probes: AgentProbe[];
   configuration: AgentConfiguration | null;
   error: string | ApplicationCommandError | null;
   observationHistorical?: boolean;
@@ -43,7 +40,6 @@ type AgentConnectionsPanelProps = {
   onAuthenticationChange: (adapter: AdapterId, authenticationId: string) => void;
   onUseSystem: (adapter: AdapterId) => void;
   onUseCodexApp: () => void;
-  modelsByAdapter: Record<string, AgentModelOption[]>;
   metadataEntries: Record<string, AgentMetadataEntry>;
   connectionStatesByAdapter: Record<string, AgentConnectionState>;
   connectionDetailsByAdapter: Record<string, string | null>;
@@ -53,7 +49,6 @@ type AgentConnectionsPanelProps = {
   modelDiscovery?: Record<string, AgentModelDiscovery> | undefined;
   modelDiscoveryDiagnostics?: Record<string, NonNullable<AgentModelDiscovery["diagnostic"]>> | undefined;
   onRetryModels?: (adapter: string) => void;
-  onPreferredAgentsChange: (adapters: string[]) => void;
   onOpenRuntimeSettings?: () => void;
   t: Translation;
 };
@@ -74,7 +69,6 @@ function runtimeIcon(option: AgentIntegrationDefinition["runtimeOptions"][number
 export function AgentConnectionsPanel({
   variant = "settings",
   initialAdapter,
-  probes,
   configuration,
   error,
   observationError = null,
@@ -86,7 +80,6 @@ export function AgentConnectionsPanel({
   onAuthenticationChange,
   onUseSystem,
   onUseCodexApp,
-  modelsByAdapter,
   metadataEntries,
   connectionStatesByAdapter,
   connectionDetailsByAdapter,
@@ -95,7 +88,6 @@ export function AgentConnectionsPanel({
   modelDiscovery,
   modelDiscoveryDiagnostics,
   onRetryModels,
-  onPreferredAgentsChange,
   onOpenRuntimeSettings,
   t,
 }: AgentConnectionsPanelProps) {
@@ -153,7 +145,6 @@ export function AgentConnectionsPanel({
   const authenticationOptions = definition?.authenticationOptions ?? [];
   const selectedAuthenticationStatuses = layers?.authentication.options
     ?? authenticationOptions.map((option): AgentAuthenticationOptionStatus => ({ authenticationId: option.id, state: "unchecked", account: null, detail: null }));
-  const preferredAgents = configuration?.preferredAgents ?? [];
   const settingsLocked = layers ? agentConnectionLocksSettings(layers) : false;
   const guidance = layers ? connectionGuidance(layers, agentName, t) : null;
   function applySelection(selection: NonNullable<typeof pendingSelection>) {
@@ -449,31 +440,6 @@ export function AgentConnectionsPanel({
       secondary={<ActionButton purpose="assist" autoFocus onClick={() => setPendingSelection(null)}>{t.cancel}</ActionButton>}
       primary={<ActionButton purpose="destructive" disabled={operationBusy || Boolean(connectionLayers?.find(layer => layer.adapter === pendingSelection.adapter)?.configurationLocked)} onClick={() => { applySelection(pendingSelection); setPendingSelection(null); }}>{t.agentSelectionConfirm}</ActionButton>} /></div></Dialog>}
     {customDialogOpen && <CustomAgentsDialog configuration={configuration} t={t} onClose={() => setCustomDialogOpen(false)} />}
-    {}
-    <SettingsGroup title={t.preferredAgents} className="agent-preferred">
-      {!guide ? <SettingsRow label={t.preferredAgents} description={t.preferredAgentsDescription}><PreferredAgentsSelect label={t.preferredAgents} summary={`${preferredAgents.length} / 3`} options={agents.filter(candidate => definitions.some(definition => definition.adapter === candidate.id && definition.mode === "conversational")).map(candidate => ({ ...candidate, checked: preferredAgents.includes(candidate.id), disabled: !agentConnectionUsable(findConnectionLayers(connectionLayers, candidate.id)) || operationBusy || (!preferredAgents.includes(candidate.id) && preferredAgents.length >= 3) }))} onChange={(id, checked) => onPreferredAgentsChange(checked ? [...preferredAgents, id] : preferredAgents.filter(adapter => adapter !== id))} /></SettingsRow> : <div className={guide ? "agent-preferred__options agent-preferred__options--guide" : "agent-preferred__options"}>
-        {agents.filter((candidate) => definitions.some((definition) => definition.adapter === candidate.id && definition.mode === "conversational")).map((candidate) => {
-          const checked = preferredAgents.includes(candidate.id);
-          const usable = agentConnectionUsable(findConnectionLayers(connectionLayers, candidate.id));
-          const candidateProbe = probes.find((item) => item.id === candidate.id);
-          const ready = Boolean(usable && candidateProbe?.state === "ready" && candidateProbe.chatCapable && (modelsByAdapter[candidate.id]?.length ?? 0) > 0);
-          return <label className={selected === candidate.id ? "active" : ""} key={candidate.id} onClick={() => { if (guide) setSelected(candidate.id); }}>
-            <input
-              type="checkbox"
-              checked={checked}
-              disabled={!usable || operationBusy || (!checked && preferredAgents.length >= 3)}
-              onChange={() => {
-                if (!usable) return;
-                onPreferredAgentsChange(checked
-                  ? preferredAgents.filter((adapter) => adapter !== candidate.id)
-                  : [...preferredAgents, candidate.id]);
-              }}
-            />
-            <AgentIcon agent={candidate.id} /><span>{candidate.label}</span>{guide && <small>{ready ? t.runtimeReady : t.agentNotChecked}</small>}
-          </label>;
-        })}
-      </div>}
-    </SettingsGroup>
 
   </div>;
 }

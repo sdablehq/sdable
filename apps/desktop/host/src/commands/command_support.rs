@@ -23,8 +23,6 @@ pub(super) const DELETE_PROJECT_SERVICE_TOOL: agents::SdableTool =
     agents::SdableTool::DeleteProjectService;
 pub(super) const READ_AGENT_SETTINGS_TOOL: agents::SdableTool =
     agents::SdableTool::ReadAgentSettings;
-pub(super) const UPDATE_PREFERRED_AGENTS_TOOL: agents::SdableTool =
-    agents::SdableTool::UpdatePreferredAgents;
 pub(super) const UPDATE_AGENT_INTENTS_TOOL: agents::SdableTool =
     agents::SdableTool::UpdateAgentIntents;
 pub(super) const READ_PRINCIPLES_TOOL: agents::SdableTool = agents::SdableTool::ReadPrinciples;

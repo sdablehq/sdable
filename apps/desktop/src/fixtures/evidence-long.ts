@@ -370,8 +370,7 @@ export const evidenceLongFixture = {
       "value": {
         "runtimeSelections": {},
         "authenticationSelections": {},
-        "customAgents": [],
-        "preferredAgents": []
+        "customAgents": []
       }
     },
     {

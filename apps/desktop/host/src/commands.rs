@@ -316,7 +316,7 @@ use command_support::{
     PREPARE_TERMINAL_CAPTURE_TOOL, PrepareTerminalCaptureArguments, READ_READY_RECEIPT_TOOL,
     RECORD_GUIDE_TOOL, REPORT_BLOCKER_TOOL, SUBMIT_EVIDENCE_TOOL, SUBMIT_READY_REQUEST_TOOL,
     SubmitEvidenceToolArguments, UPDATE_AGENT_INTENTS_TOOL,
-    UPDATE_GUIDE_TOOL, UPDATE_PREFERRED_AGENTS_TOOL, UPDATE_PRINCIPLE_TOOL,
+    UPDATE_GUIDE_TOOL, UPDATE_PRINCIPLE_TOOL,
     UPDATE_PROJECT_SERVICE_TOOL, VERIFY_CANDIDATE_TOOL, begin_change_cleanup_execution_stop,
     begin_change_execution_stop, begin_project_execution_start, begin_project_execution_stop,
     begin_scoped_execution_start, definition_documents_schema, load_bound_running_runtime,

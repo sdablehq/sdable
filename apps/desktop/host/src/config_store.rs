@@ -46,8 +46,16 @@ where
         identity: Identity,
         validate: impl Fn(&T) -> Result<(), String> + Send + Sync + 'static,
     ) -> Result<Self, ErrorInput> {
-        let owner =
-            SqliteConfiguration::open(path, identity, validate).map_err(ErrorInput::from)?;
+        Self::open_with_retired(path, identity, validate, &[])
+    }
+    pub(crate) fn open_with_retired(
+        path: &Path,
+        identity: Identity,
+        validate: impl Fn(&T) -> Result<(), String> + Send + Sync + 'static,
+        retired_fields: &'static [&'static str],
+    ) -> Result<Self, ErrorInput> {
+        let owner = SqliteConfiguration::open_with_retired(path, identity, validate, retired_fields)
+            .map_err(ErrorInput::from)?;
         Ok(Self {
             slot: Mutex::new(Slot {
                 owner: Some(owner),

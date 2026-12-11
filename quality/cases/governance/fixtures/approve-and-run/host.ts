@@ -152,7 +152,7 @@ export async function installApproveRunHost(page: Page, installScenarioPageIpc: 
         return { items, nextCursor: null, matchedCount: items.length, totalCount: items.length, version: `fixture:${fixture.revision}` };
       }
       if (command === "get_agent_intents") return intents;
-      if (command === "get_agent_configuration") return { runtimeSelections: {}, authenticationSelections: {}, customAgents: [], preferredAgents: ["codex"] };
+      if (command === "get_agent_configuration") return { runtimeSelections: {}, authenticationSelections: {}, customAgents: [] };
       if (command === "get_agent_catalog") return { entries: { codex: { adapter: "codex", needsRefresh: false,
         models: [{ id: "model", name: "Model", isDefault: true, inputModalities: ["text"], imageInput: { accepted: false, reason: null }, supportedReasoningEfforts: [], defaultReasoningEffort: null, supportedServiceTiers: [], defaultServiceTier: null }],
         probe: { id: "codex", name: "Codex", state: "ready", chatCapable: true } } }, definitions: [], permissionModes: { codex: ["requestApproval"] },

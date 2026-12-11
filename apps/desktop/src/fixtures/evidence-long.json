@@ -202,8 +202,7 @@
       "value": {
         "runtimeSelections": {},
         "authenticationSelections": {},
-        "customAgents": [],
-        "preferredAgents": []
+        "customAgents": []
       }
     },
     {

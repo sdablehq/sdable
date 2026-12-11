@@ -108,7 +108,6 @@ pub fn run() {
             commands::agent_model_discovery::start_workspace_agent_discovery,
             commands::agent_authentication::get_agent_authentication_inventory,
             commands::agent_authentication::refresh_agent_account_authentication,
-            commands::agent_connection::set_preferred_agents,
             commands::agent_connection::set_custom_agents,
             commands::agent_connection::prepare_agent_target,
             commands::agent_connection::release_agent_draft_scope,

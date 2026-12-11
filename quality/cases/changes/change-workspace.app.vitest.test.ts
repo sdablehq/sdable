@@ -24,7 +24,7 @@ test("Board header exposes only manual New Change and ordinary New Session stays
         definitions: [], permissionModes: { codex: ["requestApproval", "approveForMe", "fullAccess"] }, configurationTests: { codex: { state: "passed" } }, modelDiscovery: { codex: { state: "ready" } }, connectionStates: { codex: "connected" }, connectionDetails: {}, conversationAvailable: { codex: true },
       };
       if (command === "get_agent_intents") return intents;
-      if (command === "get_agent_configuration") return { runtimeSelections: {}, authenticationSelections: {}, customAgents: [], preferredAgents: ["codex"] };
+      if (command === "get_agent_configuration") return { runtimeSelections: {}, authenticationSelections: {}, customAgents: [] };
       if (command === "start_and_send_agent_message") return new Promise(() => {});
       return fallback(command, args);
     });
@@ -92,7 +92,7 @@ async function loadCreationWorkspace(page: Page, installScenarioPageIpc: Install
         definitions: [], permissionModes: { codex: ["requestApproval", "approveForMe", "fullAccess"] }, configurationTests: { codex: { state: "passed" } }, modelDiscovery: { codex: { state: "ready" } }, connectionStates: { codex: "connected" }, connectionDetails: {}, conversationAvailable: { codex: true },
       };
       if (command === "get_agent_intents") return intents;
-      if (command === "get_agent_configuration") return { runtimeSelections: {}, authenticationSelections: {}, customAgents: [], preferredAgents: ["codex"] };
+      if (command === "get_agent_configuration") return { runtimeSelections: {}, authenticationSelections: {}, customAgents: [] };
       if (command === "list_project_principles") return [{ key: "principle:test", title: "Test principle", content: "fixture", application: "optional" }];
       if (command === "query_changes") {
         const projection = await invoke("get_change_projection", { projectId: args.projectId, changeId: "change:evidence-long" }) as any;
