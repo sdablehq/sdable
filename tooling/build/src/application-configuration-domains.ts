@@ -45,6 +45,15 @@ export async function resolveConfigurationDomains(
     if (kind === "component" || !["http:", "https:"].includes(url.protocol) || !loopback(url.hostname)) reject(field, "source_invalid");
     return url.href;
   }
+  function officialRegistry(value: string, field: string): string {
+    if (value !== value.trim()) reject(field, "source_invalid");
+    let url: URL;
+    try { url = new URL(value); } catch { return reject(field, "source_invalid"); }
+    if (url.username || url.password || url.search || url.hash || url.href !== "https://registry.npmjs.org/") {
+      return reject(field, "source_invalid");
+    }
+    return url.href;
+  }
   async function publicKey(file: string, field: string, kind: "component" | "updater"): Promise<string> {
     if (file !== file.trim() || /^[a-zA-Z][a-zA-Z\d+.-]*:/.test(file)) reject(field, "public_key_invalid");
     const path = isAbsolute(file) ? file : resolve(repositoryRoot, file);
@@ -91,10 +100,10 @@ export async function resolveConfigurationDomains(
     catalogPackage: input.connectors.catalogPackage,
     catalogTag: input.connectors.catalogTag,
     checkIntervalSeconds: input.connectors.checkIntervalSeconds,
-    npmRegistry: source(input.connectors.npmRegistry, "connectors.npmRegistry", "network", true),
+    npmRegistry: officialRegistry(input.connectors.npmRegistry, "connectors.npmRegistry"),
   };
-  if (environment === "production" && connectors.npmRegistry !== "https://registry.npmjs.org/") {
-    reject("connectors.npmRegistry", "source_invalid");
+  if (connectors.catalogTag !== (environment === "test" ? "test" : "stable")) {
+    reject("connectors.catalogTag", "source_invalid");
   }
   const publishing = {
     tilt: { artifactBaseUrl: source(input.publishing.tilt.artifactBaseUrl, "publishing.tilt.artifactBaseUrl", "component", true) },

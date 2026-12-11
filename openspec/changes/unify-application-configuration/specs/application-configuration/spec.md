@@ -74,12 +74,13 @@
 
 ### Requirement: 配置输入按声明顺序分层合并
 
-系统 SHALL 依次合并公共 defaults、所选环境配置及仅限 test 的可选本机覆盖；公共 defaults SHALL 只含环境无关值且是默认值的唯一输入层。production SHALL NOT 读取本机覆盖或借用其他环境的值。同名对象成员 SHALL 按层覆盖，数组整体替换，类型不作隐式转换；路径 SHALL 按明确基准解析，null 不承担隐式删除或恢复默认值。production 的有效交付地址 SHALL 使用非回环 HTTPS；test 的有效下载 SHALL 限于对应模块支持的本机 file 或回环来源。实际 HTTP 请求（包含自动重定向的每一跳）SHALL 在发出前满足对应来源约束。构建校验 SHALL NOT 要求下载服务在线。
+系统 SHALL 依次合并公共 defaults、所选环境配置及仅限 test 的可选本机覆盖；公共 defaults SHALL 只含环境无关值且是默认值的唯一输入层。production SHALL NOT 读取本机覆盖或借用其他环境的值。同名对象成员 SHALL 按层覆盖，数组整体替换，类型不作隐式转换；路径 SHALL 按明确基准解析，null 不承担隐式删除或恢复默认值。production 的有效交付地址 SHALL 使用非回环 HTTPS；test 的有效下载 SHALL 限于对应模块支持的本机 file 或回环来源。受管连接器的目录、Connector 与依赖下载 SHALL 使用构建环境选定的官方 npm Registry，不受该本机来源限制；其他模块仍依各自来源规则。实际 HTTP 请求（包含自动重定向的每一跳）SHALL 在发出前满足对应来源约束。构建校验 SHALL NOT 要求下载服务在线。
 
 #### Scenario: test 应用本机覆盖
 - **WHEN** test 提供合法的本机路径或回环地址覆盖
 - **THEN** 解析器 SHALL 按固定顺序形成一份类型化配置，路径以仓库根解析，不受调用工作目录影响
 - **AND** 覆盖 SHALL 限于登记的本机字段，不改变环境、签名规则或生产值
+- **AND** 受管连接器的目录通道由构建环境确定，SHALL NOT 由本机覆盖或配置字段改变
 
 #### Scenario: production 缺少必要配置
 - **WHEN** production 缺少必要来源或启用能力所需公钥，而 test 或本机覆盖含有这些值

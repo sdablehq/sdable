@@ -9,7 +9,7 @@ import { create as createArchive } from "tar";
 import { createHash } from "node:crypto";
 import { publishConnectorCatalog, catalogArchiveFiles, type NpmCommand } from "./connector-catalog.ts";
 const root = fileURLToPath(new URL("../../../", import.meta.url));
-const configuration = { environment: "test" as const, connectors: { catalogPackage: "@sdable/connector-catalog" as const, catalogTag: "stable" as const, npmRegistry: "http://127.0.0.1:4873/", checkIntervalSeconds: 21600 } };
+const configuration = { environment: "test" as const, connectors: { catalogPackage: "@sdable/connector-catalog" as const, catalogTag: "test" as const, npmRegistry: "http://127.0.0.1:4873/", checkIntervalSeconds: 21600 } };
 const input = { schemaVersion: 1, connectors: [] };
 function commandFixture(corrupt: boolean) {
   let archive = "";
@@ -34,12 +34,12 @@ function commandFixture(corrupt: boolean) {
       return JSON.stringify([{ filename: "actual-remote.tgz" }]);
     }
     if (args[0] === "dist-tag") { promoted = true; throw new Error("unknown mutation response"); }
-    if (args[0] === "view" && args[2] === "dist-tags") return JSON.stringify({ stable: "0.1.0" });
+    if (args[0] === "view" && args[2] === "dist-tags") return JSON.stringify({ test: "0.1.0" });
     throw new Error("unexpected command");
   };
   return { command, published: () => published, promoted: () => promoted, readback: () => readback };
 }
-test("stable promotion awaits compatibility, follows archive readback and resolves unknown mutation result", { timeout: 30_000 }, async () => {
+test("channel promotion awaits compatibility, follows archive readback and resolves unknown mutation result", { timeout: 30_000 }, async () => {
   const fixture = commandFixture(false);
   let complete!: () => void;
   const validation = new Promise<void>(resolve => { complete = resolve; });

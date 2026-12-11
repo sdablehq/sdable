@@ -15,9 +15,11 @@ export interface UpdaterConfiguration {
   readonly requestTimeoutSeconds: number;
 }
 
+export type ConnectorCatalogTag = "test" | "stable";
+
 export interface ConnectorsConfiguration {
   readonly catalogPackage: "@sdable/connector-catalog";
-  readonly catalogTag: "stable";
+  readonly catalogTag: ConnectorCatalogTag;
   readonly checkIntervalSeconds: number;
   readonly npmRegistry: string;
 }

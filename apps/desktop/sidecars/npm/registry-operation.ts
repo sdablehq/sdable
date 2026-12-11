@@ -25,6 +25,16 @@ export class RegistryOperationError extends Error {
   readonly code = "connector_registry_metadata_invalid";
 }
 function fail(message: string): never { throw new RegistryOperationError(message); }
+function causeDetail(error: unknown): string {
+  const value = error as { code?: unknown; statusCode?: unknown; message?: unknown } | null;
+  const parts = [
+    typeof value?.code === "string" ? value.code : undefined,
+    typeof value?.statusCode === "number" ? `HTTP ${value.statusCode}` : undefined,
+    typeof value?.message === "string" ? value.message : undefined,
+  ].filter((part): part is string => Boolean(part));
+  const detail = (parts.join(": ") || "no Registry detail").replace(/\s+/g, " ").trim();
+  return detail.length > 400 ? `${detail.slice(0, 397)}...` : detail;
+}
 export function registryArchiveMatchesIntegrity(bytes: Buffer, integrity: string): boolean {
   try { return Boolean(ssri.checkData(bytes, integrity)); } catch { return false; }
 }
@@ -49,8 +59,8 @@ function validateInput(value: unknown): RegistryOperationInput {
   if (input.action === "install" && !integrityValid(input.expectedIntegrity)) fail("Registry installation requires its selected package integrity");
   const selected = selector(input.spec);
   if (input.action === "catalog") {
-    if (selected.name !== "@sdable/connector-catalog" || selected.type !== "tag" || selected.rawSpec !== "stable") {
-      fail("Catalog read requires the supported data package and stable tag");
+    if (selected.name !== "@sdable/connector-catalog" || selected.type !== "tag" || !["test", "stable"].includes(selected.rawSpec)) {
+      fail("Catalog read requires the supported data package and build channel tag");
     }
   } else if (selected.type !== "version") fail("Registry operation requires an exact selected package version");
   return { ...input, registry: input.registry.endsWith("/") ? input.registry : `${input.registry}/` };
@@ -124,7 +134,7 @@ export async function executeRegistryOperation(value: unknown): Promise<Registry
     allowGit: "none", allowRemote: "none", allowFile: "none", allowDirectory: "none" };
   let root: Manifest;
   try { root = validateManifest(await npm.pacote.manifest(input.spec, options), input.registry); }
-  catch (error) { if (error instanceof RegistryOperationError) throw error; throw new RegistryOperationError("Configured Registry selected package could not be resolved", { cause: error }); }
+  catch (error) { if (error instanceof RegistryOperationError) throw error; throw new RegistryOperationError(`Configured Registry selected package could not be resolved: ${causeDetail(error)}`, { cause: error }); }
   if (root.name !== selected.name || (input.action !== "catalog" && root.version !== selected.rawSpec)) fail("Configured Registry selected package identity changed");
   if (!integrityValid(root.dist.integrity)) fail("Configured Registry selected package integrity is invalid");
   if (input.action === "probe") return { status: "verified", integrity: root.dist.integrity };
@@ -139,7 +149,7 @@ export async function executeRegistryOperation(value: unknown): Promise<Registry
   await rm(join(input.workingDirectory, "node_modules"), { recursive: true, force: true });
   await writeFile(join(input.workingDirectory, "package.json"), JSON.stringify({ name: "sdable-registry-installation", version: "0.0.0", private: true, dependencies: { [selected.name!]: selected.rawSpec } }));
   try { await new npm.Arborist({ ...options, packageLockOnly: true }).reify(); }
-  catch { fail("Offline npm resolution failed; dependency is unavailable or declares a non-Registry source"); }
+  catch (error) { if (error instanceof RegistryOperationError) throw error; throw new RegistryOperationError(`Offline npm resolution failed; dependency is unavailable or declares a non-Registry source: ${causeDetail(error)}`, { cause: error }); }
   const lock = parseJson(await readFile(join(input.workingDirectory, "package-lock.json"), "utf8"));
   const packages = validateRegistryLock(lock, input.registry, selected.name!, selected.rawSpec, input.expectedIntegrity);
   const tarballs = new Map<string, string>();
@@ -159,7 +169,7 @@ export async function executeRegistryOperation(value: unknown): Promise<Registry
     await clean.reify(cleanOptions);
   } catch (error) {
     if (error instanceof RegistryOperationError) throw error;
-    throw new RegistryOperationError("Offline npm clean installation failed; verified cache material is unavailable", { cause: error });
+    throw new RegistryOperationError(`Offline npm clean installation failed; verified cache material is unavailable: ${causeDetail(error)}`, { cause: error });
   }
   return { status: "verified" };
 }

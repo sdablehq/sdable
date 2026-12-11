@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex};
 struct State {
     base: String,
     catalog_revision: u32,
+    catalog_tag: Option<String>,
     packages: std::collections::BTreeMap<String, Vec<serde_json::Value>>,
     archives: std::collections::BTreeMap<String, Vec<u8>>,
     redirect_metadata: Option<String>,
@@ -24,7 +25,10 @@ pub(super) struct Registry {
 }
 impl Registry {
     pub(super) async fn new() -> Self {
-        let state = Arc::new(Mutex::new(State::default()));
+        let state = Arc::new(Mutex::new(State {
+            catalog_tag: Some("test".into()),
+            ..State::default()
+        }));
         let response_state = state.clone();
         let server = Server::new(false, move |path| {
             let state = response_state.lock().unwrap();
@@ -45,7 +49,17 @@ impl Registry {
                 .iter()
                 .map(|item| (item["version"].as_str().unwrap().to_owned(), item.clone()))
                 .collect();
-            Response::body(serde_json::to_vec(&serde_json::json!({"name":name,"dist-tags":{"latest":versions.last().unwrap()["version"],"stable":versions.last().unwrap()["version"]},"versions":all})).unwrap())
+            let latest = versions.last().unwrap()["version"].clone();
+            let mut tags = serde_json::Map::new();
+            tags.insert("latest".into(), latest.clone());
+            if name == "@sdable/connector-catalog" {
+                if let Some(tag) = &state.catalog_tag {
+                    tags.insert(tag.clone(), latest);
+                }
+            } else {
+                tags.insert("test".into(), latest);
+            }
+            Response::body(serde_json::to_vec(&serde_json::json!({"name":name,"dist-tags":tags,"versions":all})).unwrap())
         });
         state.lock().unwrap().base = server.url("/npm/");
         let node = crate::agents::resolve_from_login_shell("node")
@@ -56,7 +70,7 @@ impl Registry {
         assert!(npm.is_file(), "selected Node must ship npm");
         let configuration = ConnectorConfiguration {
             catalog_package: "@sdable/connector-catalog".into(),
-            catalog_tag: "stable".into(),
+            catalog_tag: "test".into(),
             check_interval_seconds: 21600,
             npm_registry: server.url("/npm/"),
         };
@@ -104,7 +118,8 @@ impl Registry {
         let path = format!("/npm/{adapter}-{version}.tgz");
         let mut state = self.state.lock().unwrap();
         let tarball = format!("{}{adapter}-{version}.tgz", state.base);
-        let metadata = serde_json::json!({"name":definition.package,"version":version,"dist":{"tarball":tarball,"integrity":integrity}});
+        let mut metadata: serde_json::Value = serde_json::from_str(&manifest).unwrap();
+        metadata["dist"] = serde_json::json!({"tarball": tarball, "integrity": integrity});
         let versions = state.packages.entry(definition.package).or_default();
         versions.retain(|item| item["version"] != version);
         versions.push(metadata);
@@ -134,6 +149,9 @@ impl Registry {
     }
     pub(super) fn redirect_archive(&self, target: Option<String>) {
         self.state.lock().unwrap().redirect_archive = target;
+    }
+    pub(super) fn set_catalog_tag(&self, tag: Option<&str>) {
+        self.state.lock().unwrap().catalog_tag = tag.map(str::to_owned);
     }
     pub(super) fn requests(&self) -> Vec<String> {
         self.server.requests()

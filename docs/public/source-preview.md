@@ -52,7 +52,6 @@ OpenSpec 运行包和 MCP Host 由仓库准备到 `.runtime/`，不要求单独�
 - `pnpm-lock.yaml` 与 `Cargo.lock`：锁定的 JavaScript 与 Rust 依赖。
 - 根 `package.json` 的 `setup` 脚本：安装锁定依赖、获取 Apple Silicon Cargo 依赖，并准备 App 随附的 OpenSpec 运行包、MCP/ACP sidecar 与第三方声明。
 - `config/` 下的应用配置。`test` 环境使用本机 `.runtime/local-delivery/` 材料；`production` 环境不启用 Preview 交付或发布。
-- 可选的私有 staging Registry 凭据，位置与使用方式见[本机开发凭据](local-development-credentials.md)。普通源码构建不需要这些凭据。
 
 # 命令
 

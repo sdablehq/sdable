@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { once } from "node:events";
 import { expect as playwrightExpect } from "@playwright/test";
-import { connectorSourceDigest, isolateCodexAuthentication } from "./native-facts-material.ts";
+import { isolateCodexAuthentication } from "./native-facts-material.ts";
 import { verifyAgentNativeFacts } from "./verify-agent-native-facts.ts";
 import { productMaterialFromEnvironment } from '../material-inputs/product-materials.ts';
 import type { IntentProjection } from "../../apps/desktop/src/types/agentIntent.ts";
@@ -167,31 +167,14 @@ async function observeHistory(endpoint: string, id: string, project: Project, ti
 
 let started = false;
 let isolatedAuth: ReturnType<typeof isolateCodexAuthentication> | undefined;
-let expectedConnector: { package: string; version: string; integrity: string; sourceDigest: string; artifactSha256: string; registry: string } | undefined;
 try {
   if (nativeMode === "facts") {
-    const receipt = process.env.SDABLE_NATIVE_FACTS_CONNECTOR_RECEIPT;
-    assert.ok(receipt, "Pass the exact current connectorRegistry prepare receipt");
-    expectedConnector = JSON.parse(readFileSync(receipt, "utf8"));
-    assert.ok(expectedConnector);
-    const registry = new URL(expectedConnector.registry);
-    assert.equal(registry.protocol, "http:");
-    assert.equal(registry.hostname, "127.0.0.1");
-    assert.equal(expectedConnector.sourceDigest, await connectorSourceDigest(root), "Registry Connector receipt belongs to another source basis");
-    writeFileSync(join(temporary, "connector-basis.json"), JSON.stringify(expectedConnector, null, 2));
     isolatedAuth = isolateCodexAuthentication(temporary);
     assert.ok(process.env.SDABLE_CODEX_EXECUTABLE, "Pass the approved current Codex executable");
   }
   bundledExecutable = await prepareNativePackagedApp({
     root, temporary, source, cargoTarget, configPath, identifier,
     productName: "Sdable History Native Test", phase: setPhase,
-    sourceSetup: isolatedSource => {
-      if (!expectedConnector) return;
-      const profilePath = join(isolatedSource, "config/environments/test.json");
-      const profile = JSON.parse(readFileSync(profilePath, "utf8"));
-      profile.connectors.npmRegistry = expectedConnector.registry;
-      writeFileSync(profilePath, `${JSON.stringify(profile, null, 2)}\n`);
-    },
   });
   const mkdir = spawnSync("mkdir", ["-p", projectPath]);
   if (mkdir.status !== 0) throw new Error("Could not create temporary project");
@@ -269,17 +252,6 @@ try {
     const installed = await installVerifiedAgentConnector("codex",
       async () => {
         const updates = await invoke<AgentConnectorUpdateState[]>(endpoint, sessionId, "check_agent_connector_updates", {}, 16 * 60_000);
-        if (expectedConnector) {
-          const candidate = updates.find(item => item.adapter === "codex")?.candidate;
-          assert.ok(candidate);
-          assert.equal(candidate.definition.package, expectedConnector.package);
-          assert.equal(candidate.definition.version, expectedConnector.version);
-          assert.equal(candidate.definition.integrity, expectedConnector.integrity);
-          assert.ok(candidate.basis.selectedClient, "Native facts requires an observed Codex executable identity");
-          assert.equal(realpathSync(candidate.basis.selectedClient.executablePath), realpathSync(process.env.SDABLE_CODEX_EXECUTABLE!), "Host selected a different Codex executable");
-          const { confirmationToken: _token, ...basis } = candidate;
-          writeFileSync(join(temporary, "connector-install-candidate.json"), JSON.stringify(basis, null, 2));
-        }
         return updates;
       },
       confirmationToken => invoke<AgentConnectorStatus>(endpoint, sessionId, "install_agent_connector", { adapter: "codex", confirmationToken }, 16 * 60_000));
@@ -287,7 +259,6 @@ try {
   }
   const readyConnector = await invoke<AgentConnectorStatus>(endpoint, sessionId, "get_agent_connector_status", { adapter: "codex" });
   assert.equal(readyConnector.state, "ready", "isolated Codex connector installation did not reach ready");
-  if (expectedConnector) assert.equal(readyConnector.version, expectedConnector.version);
   async function preparedCatalog() {
     await invoke(endpoint, sessionId, "prepare_agent_target", { adapter: "codex" }, 120_000);
     await invoke(endpoint, sessionId, "refresh_agent_models", { adapter: "codex" }, 120_000);

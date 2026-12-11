@@ -21,7 +21,7 @@ mockIPC(async command => {
           previewEnabled: local,
           previewCatalogUrl: local ? "file:///local-delivery/preview/catalog.json" : null,
           updater: { enabled: !local, endpoint: local ? null : base + "app/latest.json", disabledReason: local ? "disabled" : null },
-          connectors: { catalogPackage: "@sdable/connector-catalog", catalogTag: "stable", checkIntervalSeconds: 21600, npmRegistry: local ? "http://127.0.0.1:4873/" : "https://registry.npmjs.org/" },
+          connectors: { catalogPackage: "@sdable/connector-catalog", catalogTag: local ? "test" : "stable", checkIntervalSeconds: 21600, npmRegistry: "https://registry.npmjs.org/" },
         };return configuration;
       }, { shouldMockEvents: true });
 return render(<ApplicationConfigurationDetails locale={params.get("locale") === "en-US" ? "en-US" : "zh-CN"} />, { container });

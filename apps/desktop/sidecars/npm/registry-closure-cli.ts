@@ -12,6 +12,7 @@ try {
   console.log(JSON.stringify(await executeRegistryOperation(input)));
 } catch (error) {
   console.log(JSON.stringify({ status: "failed", code: "connector_registry_metadata_invalid",
-    message: error instanceof RegistryOperationError ? error.message : "Registry operation failed" }));
+    message: error instanceof RegistryOperationError ? error.message
+      : error instanceof Error ? `Registry operation failed: ${error.message}` : "Registry operation failed" }));
   process.exitCode = 1;
 }

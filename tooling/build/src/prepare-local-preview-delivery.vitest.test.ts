@@ -32,7 +32,7 @@ async function fixture(t: TestContext) {
     delivery: { tilt: { catalogUrl: output("tilt/catalog.json") }, preview: { catalogUrl: output("preview/catalog.json") },
       publicKey, connectTimeoutSeconds: 15, requestTimeoutSeconds: 120 },
     updater: { enabled: false, requestTimeoutSeconds: 300 },
-    connectors: { npmRegistry: registry, catalogPackage: "@sdable/connector-catalog", catalogTag: "stable", checkIntervalSeconds: 21600 },
+    connectors: { npmRegistry: registry, catalogPackage: "@sdable/connector-catalog", catalogTag: "test", checkIntervalSeconds: 21600 },
     publishing: { tilt: { artifactBaseUrl: `${output("tilt")}/` }, preview: { artifactBaseUrl: `${output("preview")}/` },
       updater: { artifactBaseUrl: `${directoryOrigin}/updater/` } },
   };

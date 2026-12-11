@@ -140,6 +140,6 @@ export async function publishConnectorCatalog(root: string, input: unknown, vers
     try { command(["dist-tag", "add", `${name}@${version}`, configuration.connectors.catalogTag, "--registry", registry], prepared.directory); }
     catch (error) { promotionError = error; }
     const tags = JSON.parse(command(["view", name, "dist-tags", "--json", "--registry", registry, "--prefer-online"], prepared.directory)) as Record<string, string>;
-    if (tags[configuration.connectors.catalogTag] !== version) throw promotionError ?? new Error("connectorCatalogPromotionFailed: stable readback differs");
+    if (tags[configuration.connectors.catalogTag] !== version) throw promotionError ?? new Error(`connectorCatalogPromotionFailed: ${configuration.connectors.catalogTag} readback differs`);
   } finally { prepared.cleanup(); }
 }

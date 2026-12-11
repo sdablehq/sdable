@@ -130,9 +130,24 @@ fn directory_producer_error_keeps_identity_in_host_snapshot_and_command_consumer
         ))
         .unwrap_err();
     assert!(error.find_source::<serde_json::Error>().is_some());
+    let message = error.as_error().to_string();
+    println!("malformed catalog diagnostic: {message}");
+    assert!(message.contains("@sdable/connector-catalog@test"), "{message}");
+    assert!(message.contains("could not be read"), "{message}");
+    assert!(message.contains("line 1") || message.contains("expected") || message.contains("key must be"), "{message}");
     let mut owner = ConnectorUpdateOwner::default();
     owner.begin(1, BTreeMap::from([("codex".into(), basis())]));
     owner.finish(1, 1, root.path(), Err(error.clone()), 100);
+    let detail = owner
+        .snapshot()
+        .into_iter()
+        .find(|state| state.adapter == "codex")
+        .unwrap()
+        .detail
+        .unwrap();
+    println!("malformed catalog settings detail: {detail}");
+    assert!(detail.contains("@sdable/connector-catalog@test"), "{detail}");
+    assert!(detail.contains("could not be read"), "{detail}");
     let snapshot = serde_json::to_value(owner.snapshot()[0].diagnostic.as_ref().unwrap()).unwrap();
     let command = serde_json::to_value(crate::response::CommandError::Failure(
         crate::response::transport_error(

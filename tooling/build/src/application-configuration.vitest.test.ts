@@ -22,6 +22,7 @@ function fixture(environment: ApplicationEnvironment = "test") {
   if (environment === "production") {
     profile.delivery.tilt.catalogUrl = "https://delivery.example.invalid/tilt/catalog.json";
     profile.delivery.preview.catalogUrl = "https://delivery.example.invalid/preview/catalog.json";
+    profile.connectors.catalogTag = "stable";
     profile.connectors.npmRegistry = "https://registry.npmjs.org/";
     profile.publishing = {
       tilt: { artifactBaseUrl: "https://delivery.example.invalid/tilt/" },
@@ -100,16 +101,18 @@ test("test local override uses declared fields in order and changes current inpu
   const input = fixture();
   const prior = await input.load();
   input.files.set(join(root, "config/environments/test.local.json"), JSON.stringify({
-    delivery: { tilt: { catalogUrl: "local files/catalog.json" } },
-    connectors: { npmRegistry: "http://localhost:4874/npm" },
+    delivery: { tilt: { catalogUrl: "local files/catalog.json" }, preview: { catalogUrl: "local files/preview.json" } },
   }));
   const changed = await input.load();
   assert.equal(changed.hostConfiguration.delivery.tilt.catalogUrl, new URL("local%20files/catalog.json", new URL(`${root}/`, "file:")).href);
-  assert.equal(changed.hostConfiguration.connectors.npmRegistry, "http://localhost:4874/npm/");
+  assert.equal(changed.hostConfiguration.delivery.preview?.catalogUrl, new URL("local%20files/preview.json", new URL(`${root}/`, "file:")).href);
+  assert.equal(changed.hostConfiguration.connectors.npmRegistry, "https://registry.npmjs.org/");
   assert.equal(changed.sources["delivery.tilt.catalogUrl"], "config/environments/test.local.json");
   assert.notEqual(changed.inputDigest, prior.inputDigest);
   input.files.set(join(root, "config/environments/test.local.json"), JSON.stringify({ updater: { enabled: true } }));
   await assert.rejects(input.load(), configurationFailure("updater.enabled", "local_override_forbidden"));
+  input.files.set(join(root, "config/environments/test.local.json"), JSON.stringify({ connectors: { npmRegistry: "http://127.0.0.1:4873/" } }));
+  await assert.rejects(input.load(), configurationFailure("connectors.npmRegistry", "local_override_forbidden"));
 });
 
 test("production missing input fails without consulting test or local files", async () => {
@@ -149,12 +152,12 @@ test("structure, secrets, timeouts and forbidden sources fail at the single conf
     profile => { profile.privateKey = "DO_NOT_PRINT_SECRET_VALUE"; },
     profile => { profile["DO_NOT_PRINT_SECRET_VALUE"] = "private"; },
     profile => { profile.connectors.catalogTag = "latest"; },
+    profile => { profile.connectors.catalogTag = "stable"; },
     profile => { profile.connectors.catalogPackage = "@other/catalog"; },
     profile => { profile.connectors.checkIntervalSeconds = 0; },
     profile => { profile.connectors.checkIntervalSeconds = 4_294_967_296; },
     profile => { profile.delivery.tilt.catalogUrl = "http://127.0.0.1/catalog.json"; },
     profile => { profile.delivery.preview.catalogUrl = "file://remote-host/catalog.json"; },
-    profile => { profile.connectors.npmRegistry = "https://registry.npmjs.org/"; },
     profile => { profile.connectors.npmRegistry = "http://127.example.invalid/"; },
     profile => { profile.connectors.npmRegistry = "http://127.0.0.1:4873/npm?override=other"; },
     profile => { profile.connectors.npmRegistry = "http://user:secret@localhost/"; },

@@ -8,8 +8,6 @@ import { appendHandlingError } from "@sdable/node-operations/error-diagnostics";
 import { withBuildOwner } from "./build-cache.ts";
 import { resolveApplicationBuildContext, type ApplicationBuildContext } from "./application-build-context.ts";
 import { prepareLocalComponents, type LocalComponentInputs } from "./prepare-local-delivery-materials.ts";
-import { prepareLocalRegistry, type LocalRegistryPreparationOptions } from "./prepare-local-delivery-registry.ts";
-import { runLocalRegistry } from "./prepare-local-delivery-services.ts";
 
 export class LocalDeliveryPreparationError extends Error {
   readonly code = "local_delivery_preparation_failed";
@@ -21,7 +19,7 @@ export class LocalDeliveryPreparationError extends Error {
   }
 }
 
-export interface LocalDeliveryPreparationOptions extends LocalComponentInputs, LocalRegistryPreparationOptions {
+export interface LocalDeliveryPreparationOptions extends LocalComponentInputs {
   readonly repositoryRoot: string;
   readonly context: ApplicationBuildContext;
 }
@@ -38,16 +36,13 @@ export async function prepareLocalDelivery(options: LocalDeliveryPreparationOpti
     let stage = "components";
     function report(status: "preparing" | "failed" | "complete") {
       publishBytes(reportFile, JSON.stringify({ schemaVersion: 1, environment: "test", inputDigest: context.inputDigest,
-        status, stage, upstreamPreparationAllowed: Boolean(options.allowUpstream),
+        status, stage,
         verification: "Preparation only; native install, real Agent and release are separate evidence",
       }, null, 2) + "\n", { mode: existsSync(reportFile) ? "replace" : "createNew" });
     }
     report("preparing");
     try {
       const components = await prepareLocalComponents(root, context, options);
-      stage = "registry";
-      report("preparing");
-      const catalogs = await prepareLocalRegistry(root, context, join(workRoot, "preparation", context.inputDigest), options);
       stage = "publication";
       report("preparing");
       for (const file of components.archives) {
@@ -58,7 +53,7 @@ export async function prepareLocalDelivery(options: LocalDeliveryPreparationOpti
         await mkdir(dirname(file.destination), { recursive: true });
         publishBytes(file.destination, bytes, { mode: existsSync(file.destination) ? "replace" : "createNew" });
       }
-      for (const catalog of [...components.catalogs, ...catalogs]) {
+      for (const catalog of components.catalogs) {
         await mkdir(dirname(catalog.destination), { recursive: true });
         publishBytes(catalog.destination, `${JSON.stringify(catalog.value, null, 2)}\n`, { mode: existsSync(catalog.destination) ? "replace" : "createNew" });
       }
@@ -77,11 +72,10 @@ async function run(): Promise<void> {
   const repositoryRoot = fileURLToPath(new URL("../../..", import.meta.url));
   const { resolved, remainingArgs } = await resolveApplicationBuildContext({ repositoryRoot, args: process.argv.slice(2) });
   const [operation, ...args] = remainingArgs;
-  const options: Record<string, string | boolean> = {};
+  const options: Record<string, string> = {};
   for (let index = 0; index < args.length; index++) {
     const arg = args[index]!;
-    if (arg === "--allow-upstream") { options[arg] = true; continue; }
-    if (!["--tilt-catalog", "--web-catalog", "--tauri-catalog", "--codex-tarball", "--claude-tarball", "--upstream-registry", "--registry-userconfig"].includes(arg) || !args[index + 1] || args[index + 1]!.startsWith("--")) throw new Error("Unknown or missing local preparation argument");
+    if (!["--tilt-catalog", "--web-catalog", "--tauri-catalog"].includes(arg) || !args[index + 1] || args[index + 1]!.startsWith("--")) throw new Error("Unknown or missing local preparation argument");
     options[arg] = args[++index]!;
   }
   const { context } = resolved;
@@ -89,10 +83,8 @@ async function run(): Promise<void> {
   if (operation === "prepare") {
     const input = Object.fromEntries(Object.entries(options).map(([name, value]) => [name.slice(2).replace(/-([a-z])/g, (_, letter: string) => letter.toUpperCase()), value]));
     const result = await prepareLocalDelivery({ repositoryRoot, context, ...input });
-    console.log(`Prepared local signed material and dependency closure: ${result.reportFile}`);
-  } else if (operation === "registry" && !args.length) {
-    process.exitCode = await runLocalRegistry(repositoryRoot, context);
-  } else throw new Error("Usage: prepare-local-delivery.ts prepare [--allow-upstream --upstream-registry HTTPS --registry-userconfig FILE] | registry [--env test]");
+    console.log(`Prepared local signed material: ${result.reportFile}`);
+  } else throw new Error("Usage: prepare-local-delivery.ts prepare [--tilt-catalog FILE --web-catalog FILE --tauri-catalog FILE]");
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await run();

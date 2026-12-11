@@ -2,12 +2,17 @@ import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
+import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { test } from "vitest";
-import { executeRegistryOperation, type RegistryOperationInput } from "./registry-operation.ts";
+import { registryContainsUrl } from "./registry-closure.ts";
+import { executeRegistryOperation, validateRegistryLock, type RegistryOperationInput } from "./registry-operation.ts";
+
+const workspace = resolve(fileURLToPath(new URL("../../../../", import.meta.url)));
 
 async function listen(server: Server): Promise<number> {
   server.listen(0, "127.0.0.1");
@@ -142,4 +147,131 @@ test("Registry operations reject redirects and direct sources, resolve aliases o
   await close(server);
   await assert.rejects(executeRegistryOperation(input), /could not be fetched/);
   assert.deepEqual(targets, []);
+});
+
+test("catalog reads accept only the supported data package and build channel tags", async () => {
+  const input: RegistryOperationInput = { action: "catalog", npmPath, registry: "https://registry.npmjs.org/",
+    spec: "@sdable/connector-catalog@next", workingDirectory: join(tmpdir(), "sdable-catalog-tag-fixture"), cache: join(tmpdir(), "sdable-catalog-tag-cache") };
+  await assert.rejects(executeRegistryOperation(input), /build channel tag/);
+  await assert.rejects(executeRegistryOperation({ ...input, spec: "@other/catalog@test" }), /build channel tag/);
+  await assert.rejects(executeRegistryOperation({ ...input, spec: "@sdable/connector-catalog@1.0.0" }), /build channel tag/);
+});
+
+test("runtime dependency lock rejects remote tarballs, linked packages and changed selected versions", { timeout: 30_000 }, () => {
+  const lock = { packages: { "": {}, "node_modules/@agentclientprotocol/codex-acp": { version: "1.12.0-sdable.1",
+    resolved: "http://127.0.0.1:4873/codex.tgz", integrity: "sha512-fixture" } } };
+  assert.doesNotThrow(() => validateRegistryLock(lock, "http://127.0.0.1:4873/", "@agentclientprotocol/codex-acp", "1.12.0-sdable.1"));
+  const remote = structuredClone(lock);
+  remote.packages["node_modules/@agentclientprotocol/codex-acp"].resolved = "https://registry.npmjs.org/codex.tgz";
+  assert.throws(() => validateRegistryLock(remote, "http://127.0.0.1:4873/", "@agentclientprotocol/codex-acp", "1.12.0-sdable.1"), /outside/);
+  assert.throws(() => validateRegistryLock(lock, "http://127.0.0.1:4873/", "@agentclientprotocol/codex-acp", "different-version"), /exact/);
+});
+
+test("Registry subdirectory boundaries reject adjacent prefixes and explicitly retry valid lock material", { timeout: 30_000 }, () => {
+  const registry = "http://127.0.0.1:4873/npm";
+  const manifest = { name: "fixture", version: "1.0.0",
+    dist: { tarball: "http://127.0.0.1:4873/npm-other/fixture.tgz", integrity: "sha512-fixture" } };
+  const lock = { packages: { "": {}, "node_modules/fixture": { version: "1.0.0",
+    resolved: manifest.dist.tarball, integrity: manifest.dist.integrity } } };
+  assert.equal(registryContainsUrl(registry, manifest.dist.tarball), false);
+  assert.throws(() => validateRegistryLock(lock, registry, "fixture", "1.0.0"), /outside/);
+  manifest.dist.tarball = "http://127.0.0.1:4873/npm/fixture.tgz";
+  lock.packages["node_modules/fixture"].resolved = manifest.dist.tarball;
+  assert.equal(registryContainsUrl(registry, manifest.dist.tarball), true);
+  assert.doesNotThrow(() => validateRegistryLock(lock, registry, "fixture", "1.0.0"));
+  assert.equal(registryContainsUrl(registry, "http://user:secret@127.0.0.1:4873/npm/package.tgz"), false);
+  assert.equal(registryContainsUrl(registry, "http://127.0.0.1:4873/npm/package.tgz#fragment"), false);
+});
+
+test("shared npm CLI install rejects URL dependencies before a non-Registry request", { timeout: 30_000 }, async t => {
+  const root = await mkdtemp(join(tmpdir(), "sdable-registry-preflight-"));
+  t.onTestFinished(() => rm(root, { recursive: true, force: true }));
+  const requestsFile = join(root, "requests.json");
+  const expectedIntegrity = `sha512-${Buffer.alloc(64).toString("base64")}`;
+  const listener = spawn(process.execPath, ["--input-type=module", "-e", `
+    import { createServer } from 'node:http';
+    import { writeFileSync } from 'node:fs';
+    const requests = [];
+    const server = createServer((request, response) => {
+      requests.push(request.url);
+      writeFileSync(${JSON.stringify(requestsFile)}, JSON.stringify(requests));
+      if (request.url === '/forbidden.tgz') { response.writeHead(404).end(); return; }
+      response.setHeader('content-type', 'application/json');
+      response.end(JSON.stringify({name:'source-probe', 'dist-tags':{latest:'1.0.0'}, versions:{'1.0.0':{
+        name:'source-probe', version:'1.0.0', dependencies:{direct:'http://localhost:'+server.address().port+'/forbidden.tgz'},
+        dist:{tarball:'http://127.0.0.1:'+server.address().port+'/main.tgz', integrity:${JSON.stringify(expectedIntegrity)}}
+      }}}));
+    });
+    server.listen(0, '127.0.0.1', () => console.log(server.address().port));
+  `], { stdio: ["ignore", "pipe", "inherit"] });
+  t.onTestFinished(async () => { listener.kill("SIGTERM"); await once(listener, "exit"); });
+  const [listening] = await once(listener.stdout!, "data");
+  const registry = `http://127.0.0.1:${String(listening).trim()}/`;
+  await writeFile(join(root, ".npmrc"), "");
+  const npmPath = spawnSync("/usr/bin/which", ["npm"], { encoding: "utf8" }).stdout.trim();
+  assert.ok(npmPath.startsWith("/"));
+  const input = join(root, "input.json");
+  await writeFile(input, JSON.stringify({ action: "install", npmPath, registry, spec: "source-probe@1.0.0", expectedIntegrity,
+    workingDirectory: root, cache: join(root, "cache") }));
+  const result = spawnSync(process.execPath, [join(workspace, "apps/desktop/sidecars/npm/registry-closure-cli.ts"), input], {
+    cwd: root, encoding: "utf8", timeout: 20_000,
+  });
+  assert.equal(result.status, 1, result.stderr);
+  const outcome = JSON.parse(result.stdout) as { status: string; code: string };
+  assert.equal(outcome.status, "failed");
+  assert.equal(outcome.code, "connector_registry_metadata_invalid");
+  const requests = JSON.parse(await readFile(requestsFile, "utf8")) as string[];
+  assert.ok(requests.some(path => path.startsWith("/source-probe")));
+  assert.ok(!requests.includes("/forbidden.tgz"), "install must reject before requesting a direct dependency URL");
+  assert.ok(!requests.includes("/main.tgz"), "selected package integrity is metadata only until dependency closure succeeds");
+  assert.equal(existsSync(join(root, "node_modules/source-probe")), false, "rejected material must not be installed");
+});
+
+test("catalog build channel tags select the exact matching directory version", { timeout: 60_000 }, async t => {
+  const stage = await mkdtemp(join(tmpdir(), "sdable-catalog-channel-"));
+  t.onTestFinished(() => rm(stage, { recursive: true, force: true }));
+  const bytes = new Map([["1.0.0", Buffer.from("stable directory fixture")], ["2.0.0", Buffer.from("test directory fixture")]]);
+  const integrity = new Map([...bytes].map(([version, body]) => [version, `sha512-${createHash("sha512").update(body).digest("base64")}`]));
+  let registry = "";
+  const server = createServer((request, response) => {
+    const path = request.url ?? "/";
+    const archive = /archive\/(.+)\.tgz$/.exec(path);
+    if (archive) {
+      response.writeHead(200, { "content-type": "application/octet-stream" });
+      response.end(bytes.get(archive[1]!));
+      return;
+    }
+    response.setHeader("vary", "Accept");
+    response.setHeader("content-type", "application/json");
+    response.end(JSON.stringify({ name: "@sdable/connector-catalog",
+      "dist-tags": { test: "2.0.0", stable: "1.0.0" },
+      versions: Object.fromEntries([...bytes.keys()].map(version => [version, { name: "@sdable/connector-catalog", version,
+        dist: { tarball: `${registry}archive/${version}.tgz`, integrity: integrity.get(version) } }])) }));
+  });
+  t.onTestFinished(() => server.listening ? close(server) : undefined);
+  registry = `http://127.0.0.1:${await listen(server)}/`;
+  for (const [tag, version] of [["test", "2.0.0"], ["stable", "1.0.0"]] as const) {
+    const result = await executeRegistryOperation({ action: "catalog", npmPath, registry,
+      spec: `@sdable/connector-catalog@${tag}`, workingDirectory: join(stage, tag), cache: join(stage, `${tag}-cache`) });
+    assert.equal(result.archive?.version, version);
+    assert.equal(Buffer.from(result.archive!.bytes, "base64").toString(), bytes.get(version)!.toString());
+  }
+});
+
+test("catalog resolution failure preserves the underlying Registry reason", { timeout: 60_000 }, async t => {
+  const stage = await mkdtemp(join(tmpdir(), "sdable-catalog-missing-tag-"));
+  t.onTestFinished(() => rm(stage, { recursive: true, force: true }));
+  const integrity = `sha512-${Buffer.alloc(64).toString("base64")}`;
+  let registry = "";
+  const server = createServer((_request, response) => {
+    response.setHeader("content-type", "application/json");
+    response.end(JSON.stringify({ name: "@sdable/connector-catalog", "dist-tags": { latest: "1.0.0" },
+      versions: { "1.0.0": { name: "@sdable/connector-catalog", version: "1.0.0",
+        dist: { tarball: `${registry}archive.tgz`, integrity } } } }));
+  });
+  t.onTestFinished(() => server.listening ? close(server) : undefined);
+  registry = `http://127.0.0.1:${await listen(server)}/`;
+  await assert.rejects(executeRegistryOperation({ action: "catalog", npmPath, registry,
+    spec: "@sdable/connector-catalog@test", workingDirectory: join(stage, "read"), cache: join(stage, "cache") }),
+  /could not be resolved: .*(ETARGET|No matching|404|not found)/i);
 });

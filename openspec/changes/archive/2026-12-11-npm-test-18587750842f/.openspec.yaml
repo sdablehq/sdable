@@ -1,0 +1,3 @@
+schema: sdable-schema-v1
+created: 2026-12-11
+goal: 连接器移除本地取包路径，测试版接入官方 npm 的 test 标签

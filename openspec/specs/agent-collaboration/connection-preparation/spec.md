@@ -12,6 +12,16 @@
 
 安装提交 SHALL 使用既有制品记录保存身份和入口，正常连接与状态读取 SHALL 复用该记录，不重复身份或完整性探测。诊断失败 SHALL NOT 持久化为执行或维护门禁，外部材料变化 SHALL 由实际读取和运行暴露。原安装、升级、交付验证与原子发布保留。
 
+Codex 与 Claude Code 的受管连接器 SHALL 使用构建环境指定的官方 npm 目录通道。
+
+#### Scenario: 两个构建通道发现各自的候选
+- **WHEN** 没有运行本地 Registry，test 与 production 分别检查受管连接器
+- **THEN** Host SHALL 从 https://registry.npmjs.org/ 的 @sdable/connector-catalog 分别解析 test、stable，开发启动使用 test。首次引导、设置和重试共用所选通道；安装按目录锁定上游精确版本和完整性，包、归档及依赖使用同一官方 Registry。本机覆盖、历史快照及另一通道的候选不得替代本次检查。
+
+#### Scenario: 所选通道不可用后恢复
+- **WHEN** 标签缺失、目录格式不兼容或目录引用的包及依赖无法取得或校验
+- **THEN** Host SHALL 报告目录包、所选标签及具体原因，保留已提交安装；源材料修复后，显式重试同一通道。
+
 #### Scenario: 从目录安装 Agent
 
 - **WHEN** Human 选择目录中的一个 Agent 进行安装

@@ -128,7 +128,7 @@ test("producer publishes isolated complete contexts and retries an interrupted p
     await writeFile(path.join(root, "config/defaults.json"), JSON.stringify({
       delivery: { connectTimeoutSeconds: 5, requestTimeoutSeconds: 20 },
       updater: { requestTimeoutSeconds: 30 },
-      connectors: { catalogPackage: "@sdable/connector-catalog", catalogTag: "stable", checkIntervalSeconds: 21600 },
+      connectors: { catalogPackage: "@sdable/connector-catalog", checkIntervalSeconds: 21600 },
     }));
     await writeFile(path.join(root, "config/environments/test.json"), JSON.stringify({
       delivery: {
@@ -138,7 +138,8 @@ test("producer publishes isolated complete contexts and retries an interrupted p
       },
       updater: { enabled: false },
       connectors: {
-        npmRegistry: "http://127.0.0.1:43180/npm/",
+        catalogTag: "test",
+        npmRegistry: "https://registry.npmjs.org/",
       },
       publishing: {
         tilt: { artifactBaseUrl: pathToFileURL(path.join(root, "tilt-artifacts") + "/").href },
@@ -154,6 +155,7 @@ test("producer publishes isolated complete contexts and retries an interrupted p
       },
       updater: { enabled: false },
       connectors: {
+        catalogTag: "stable",
         npmRegistry: "https://registry.npmjs.org/",
       },
       publishing: {
@@ -200,7 +202,8 @@ test("producer publishes isolated complete contexts and retries an interrupted p
       },
       updater: { enabled: false },
       connectors: {
-        npmRegistry: "http://127.0.0.1:43180/npm/",
+        catalogTag: "test",
+        npmRegistry: "https://registry.npmjs.org/",
       },
       publishing: {
         tilt: { artifactBaseUrl: pathToFileURL(path.join(root, "tilt-artifacts") + "/").href },
@@ -239,6 +242,7 @@ test("producer publishes isolated complete contexts and retries an interrupted p
       },
       updater: { enabled: false },
       connectors: {
+        catalogTag: "test",
         npmRegistry: "https://not-loopback.example/npm/",
       },
       publishing: {

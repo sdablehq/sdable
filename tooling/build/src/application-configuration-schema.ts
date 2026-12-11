@@ -20,7 +20,7 @@ const updater = object({
   enabled: { type: "boolean" }, endpoint: string, publicKeyFile: string, requestTimeoutSeconds: seconds,
 }, ["enabled", "requestTimeoutSeconds"]);
 const connectors = object({
-  catalogPackage: { const: "@sdable/connector-catalog" }, catalogTag: { const: "stable" },
+  catalogPackage: { const: "@sdable/connector-catalog" }, catalogTag: { enum: ["test", "stable"] },
   checkIntervalSeconds: { type: "integer", minimum: 1, maximum: 4_294_967_295 }, npmRegistry: string,
 });
 const publishing = object({
@@ -52,7 +52,7 @@ const layer = ajv.compile(partial(object({ delivery, updater, connectors, publis
 const defaults = ajv.compile(object({
   delivery: object({ connectTimeoutSeconds: seconds, requestTimeoutSeconds: seconds }),
   updater: object({ requestTimeoutSeconds: seconds }),
-  connectors: object({ catalogPackage: { const: "@sdable/connector-catalog" }, catalogTag: { const: "stable" },
+  connectors: object({ catalogPackage: { const: "@sdable/connector-catalog" },
     checkIntervalSeconds: { type: "integer", minimum: 1, maximum: 4_294_967_295 } }),
 }));
 

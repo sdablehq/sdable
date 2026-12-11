@@ -24,6 +24,16 @@ fn now() -> u64 {
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |time| time.as_secs())
 }
+fn connector_npm(
+    runtime: &sdable_core::openspec::OpenSpecRuntimeStatus,
+) -> Result<std::path::PathBuf, ErrorInput> {
+    runtime
+        .node
+        .npm
+        .as_ref()
+        .map(|npm| std::path::PathBuf::from(&npm.command))
+        .ok_or_else(|| "The selected Node runtime does not provide npm".into())
+}
 struct CheckGuard<'a>(&'a std::sync::atomic::AtomicBool);
 impl Drop for CheckGuard<'_> {
     fn drop(&mut self) {
@@ -223,7 +233,7 @@ async fn check_inner(
                 .begin(revision, BTreeMap::new());
             let _ = app.emit(super::agent_model_discovery::CHANGED, ());
             let runtime = super::execution_readiness::read_runtime_for_state_async(&state).await?;
-            let Some(node_basis) = runtime.execution_basis else {
+            let Some(node_basis) = runtime.execution_basis.as_ref() else {
                 let mut owner = state
                     .connector_updates
                     .lock()
@@ -233,16 +243,20 @@ async fn check_inner(
                 );
                 return Ok(owner.snapshot());
             };
-            let Some(npm) = runtime.node.npm.map(|npm| PathBuf::from(npm.command)) else {
-                let mut owner = state
-                    .connector_updates
-                    .lock()
-                    .map_err(|_| "Connector observation lock poisoned")?;
-                owner.unavailable("The selected Node runtime does not provide npm");
-                return Ok(owner.snapshot());
+            let npm = match connector_npm(&runtime) {
+                Ok(npm) => npm,
+                Err(error) => {
+                    let mut owner = state
+                        .connector_updates
+                        .lock()
+                        .map_err(|_| "Connector observation lock poisoned")?;
+                    let reason = error.as_error().to_string();
+                    owner.unavailable(&reason);
+                    return Ok(owner.snapshot());
+                }
             };
-            let node = node_basis.command;
-            let node_digest = node_basis.digest;
+            let node = node_basis.command.clone();
+            let node_digest = node_basis.digest.clone();
             let configuration = state.agent_configuration.verified()?.clone();
             let connector_configuration = state.application_configuration.connectors.clone();
             let bases = observed_bases(&state, &configuration, &node_digest)?;
@@ -464,13 +478,11 @@ pub async fn install_agent_connector(
                     let runtime = read_runtime_for_state(&state)?;
                     let node = runtime
                         .execution_basis
+                        .as_ref()
                         .ok_or("Prepare a supported Node runtime")?
-                        .command;
-                    let npm = runtime
-                        .node
-                        .npm
-                        .map(|npm| PathBuf::from(npm.command))
-                        .ok_or("Selected Node runtime does not provide npm")?;
+                        .command
+                        .clone();
+                    let npm = connector_npm(&runtime)?;
                     Ok((node, npm))
                 })
                 .await?;

@@ -12,7 +12,8 @@
     "enabled": false
   },
   "connectors": {
-    "npmRegistry": "http://127.0.0.1:4873/"
+    "catalogTag": "test",
+    "npmRegistry": "https://registry.npmjs.org/"
   },
   "publishing": {
     "tilt": {

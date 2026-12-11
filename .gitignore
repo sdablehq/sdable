@@ -18,7 +18,7 @@ target/
 
 /config/environments/test.local.json
 
-# Local developer credentials and verification records; see docs/public/local-development-credentials.md.
+# Local developer credentials and verification records; never packaged or committed.
 /config/local/
 .vitest/
 

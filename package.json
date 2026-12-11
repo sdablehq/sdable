@@ -28,7 +28,6 @@
     "package:preview:tauri": "node tooling/build/src/application-build-context.ts run pnpm --filter @sdable/preview-tauri package",
     "package:preview": "node tooling/build/src/application-build-context.ts run pnpm --filter @sdable/preview-web --filter @sdable/preview-tauri package",
     "local-delivery:prepare": "node tooling/build/src/prepare-local-delivery.ts --env test prepare",
-    "local-delivery:registry": "node tooling/build/src/prepare-local-delivery.ts --env test registry",
     "quality:setup": "node quality/tools/setup.ts",
     "quality:workbench": "node quality/workbench/server.ts",
     "quality:benchmark": "node quality/runner/benchmark.ts",
