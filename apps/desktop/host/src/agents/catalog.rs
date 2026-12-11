@@ -290,8 +290,6 @@ pub struct AgentModelOption {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentModelParameters {
-    /// The model the query scope can actually read; it differs from the requested
-    /// model when the adapter confirms a read-only scope.
     pub model: String,
     pub read_only: bool,
 }

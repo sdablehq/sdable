@@ -32,7 +32,6 @@
     "quality:setup": "node quality/tools/setup.ts",
     "quality:workbench": "node quality/workbench/server.ts",
     "quality:benchmark": "node quality/runner/benchmark.ts",
-    "lint:comments": "node quality/comment-policy.ts",
     "bench:agent-cold-start": "node scripts/bench-agent-cold-start.ts",
     "summarize:agent-timing": "node scripts/summarize-agent-timing.ts",
     "typecheck": "node tooling/build/src/generate-diagnostic-types.ts --check && node apps/desktop/scripts/generate-tool-types.ts && tsc -b --pretty false",

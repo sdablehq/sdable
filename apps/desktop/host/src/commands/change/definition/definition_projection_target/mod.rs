@@ -517,7 +517,6 @@ pub(crate) fn check_recovery_files(
         if current.contains_key(path) || is_spec_path(Path::new(path)) {
             continue;
         }
-        // An external workflow may approve the removal of an ordinary file.
         if external && !expected.contains_key(path) && removable_projection_path(path, external) {
             continue;
         }
@@ -528,9 +527,6 @@ pub(crate) fn check_recovery_files(
     Ok(())
 }
 
-/// Whether an approved projection may delete this path. Spec deltas are
-/// replaceable for every workflow; ordinary files only for external
-/// workflows, and never the archive-managed paths.
 pub(crate) fn removable_projection_path(path: &str, external: bool) -> bool {
     is_spec_path(Path::new(path))
         || (external

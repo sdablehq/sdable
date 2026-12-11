@@ -296,8 +296,6 @@ impl AcpServer {
                 .ok_or_else(|| config_error("ACP config option omitted its id"))?
                 .to_owned();
             let response = if unchanged {
-                // A non-select option can only be read. Equality already confirms
-                // its current value; no configuration write is submitted.
                 if option.get("type").and_then(Value::as_str) != Some("select") {
                     None
                 } else {

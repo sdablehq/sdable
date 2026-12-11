@@ -55,11 +55,9 @@ pub struct InitiativeVersion {
     pub draft_fingerprint: String,
 }
 
-/// The association a Project plan confirmation can navigate to.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InitiativeMembershipLink {
-    /// `initiative` after group confirmation, or `draft` while this Plan is a pending member.
     pub kind: String,
     pub initiative_id: String,
     pub title: String,
@@ -112,7 +110,6 @@ pub struct InitiativeConfirmation<'a> {
     pub version_id: &'a str,
     pub fingerprint: &'a str,
     pub resolved: &'a [InitiativeConfirmationMember],
-    /// Candidate member keys whose Plan was abandoned and therefore leave the confirmed graph.
     pub skipped: &'a [String],
 }
 
@@ -211,9 +208,6 @@ impl InitiativePlanRepository {
         })
     }
 
-    /// Commits the initiative and its associations after every new member Plan has its own
-    /// complete save receipt. Member Drafts and Definitions are created by their own operations
-    /// before this call; this transaction only records the accepted graph.
     pub fn confirm_initiative(
         &self,
         input: InitiativeConfirmation<'_>,
@@ -313,8 +307,6 @@ impl InitiativePlanRepository {
         self.with_read(|db| graph::individual_plan_admission(db, plan))
     }
 
-    /// Returns the accepted initiative this Plan already belongs to, or the active draft whose
-    /// pending review contains it.
     pub fn membership_for_plan(
         &self,
         plan: &str,

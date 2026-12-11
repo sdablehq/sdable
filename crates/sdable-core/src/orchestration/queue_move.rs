@@ -22,7 +22,6 @@ fn object<'a>(
         })
 }
 
-/// Applies one explicit drag or keyboard move that only changes waiting membership.
 pub(crate) fn move_object(
     db: &Connection,
     project: &ProjectId,
@@ -72,7 +71,6 @@ pub(crate) fn move_object(
     }
 }
 
-/// Includes the object at the tail waiting position and clears its manual exclusion.
 pub(crate) fn include(
     db: &Connection,
     project: &ProjectId,

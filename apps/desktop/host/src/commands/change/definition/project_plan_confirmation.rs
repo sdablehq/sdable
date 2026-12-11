@@ -217,9 +217,6 @@ pub(crate) struct InitiativeMemberCreation<'a> {
     pub predecessors: Option<sdable_core::initiative_plan::InitiativePlanAncestors>,
 }
 
-/// Runs one initiative member as a complete Plan creation: admit the exact version under its
-/// stable member command, create the Draft and materialize the full Definition, then record the
-/// result. An individual Plan confirmation uses the same execution entry below the route.
 pub(crate) fn create_initiative_member(
     state: &RegistryState,
     project: &ProjectId,

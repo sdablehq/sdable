@@ -519,8 +519,6 @@ impl InternalPromptConfiguration {
         Ok(())
     }
 
-    /// Returns the ordered guidance whose declared SessionFeature set is fully
-    /// available in this Turn. Each declaration contributes at most once.
     pub fn feature_guidance<'a>(
         &'a self,
         available: &[&str],

@@ -21,7 +21,6 @@ fn read_queue(
     })
 }
 
-/// Applies one drag or keyboard move and returns the authoritative queue.
 #[tauri::command(async, root = "crate")]
 pub async fn move_orchestration_queue_object(
     app: tauri::AppHandle,
@@ -63,7 +62,6 @@ pub async fn move_orchestration_queue_object(
     })
 }
 
-/// Requests one explicit advance for a top-level Change or Initiative.
 #[tauri::command(async, root = "crate")]
 pub async fn advance_orchestration_object(
     app: tauri::AppHandle,

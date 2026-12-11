@@ -285,8 +285,6 @@ impl AcpServer {
             let model_config =
                 acp_config_option(open_result, AcpSessionConfigCategory::Model, "model");
             if cursor_model_configuration_read_only(open_result) {
-                // The session only exposes the current model. Report what is readable
-                // without submitting a configuration change.
                 let configuration = self.session_configuration(session_id)?;
                 let option = cursor_current_model_option(self, &configuration, model)?;
                 return Ok((option, true));

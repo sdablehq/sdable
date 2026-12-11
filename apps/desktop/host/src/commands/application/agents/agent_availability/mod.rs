@@ -23,7 +23,6 @@ pub(super) struct AgentNodeAvailability {
 pub(crate) struct AgentAvailabilityObservation {
     pub(super) node: AgentNodeAvailability,
     pub(super) options: BTreeMap<String, Vec<agents::AgentRuntimeOptionProbe>>,
-    /// Source keys (`adapter:option`) with a probe currently in flight.
     pub(super) checking: std::collections::BTreeSet<String>,
 }
 

@@ -337,8 +337,6 @@ fn initiative_review_scope_uses_current_members_and_the_same_candidate_for_confi
         .persist_project_delta(&fixture.database, &fixture.project, &previous)
         .unwrap();
     let a = fixture.plan("a", "Plan A");
-    // Link the already registered Plan to its source reader. No initiative source
-    // link exists for this session: its eligibility is solely through membership.
     DefinitionPlanRepository::open(&fixture.database, &fixture.project).unwrap()
         .publish_project_submission(ProjectPlanSubmission {
             request_id: "link-a", target: Some(&a.0),

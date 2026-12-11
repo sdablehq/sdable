@@ -139,7 +139,6 @@ fn read_context_declarations(
     keys: &BTreeSet<String>,
 ) -> Result<BTreeMap<String, Option<Vec<u8>>>, ContextDiagnostic> {
     let specs_path = root.join("openspec/specs");
-    // Git omits empty directories when it materializes a fixed commit.
     if keys.is_empty()
         && fs::symlink_metadata(&specs_path)
             .is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound)
@@ -211,8 +210,6 @@ pub fn inspect_local_context_map(
 pub fn local_context_document_bytes(
     root: &Path,
 ) -> Result<BTreeMap<String, Vec<u8>>, crate::openspec::OpenSpecRuntimeError> {
-    // An observation of context documents treats a workspace without an OpenSpec
-    // root as having no context material; only a present tree is validated.
     if fs::symlink_metadata(root.join("openspec"))
         .is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound)
     {

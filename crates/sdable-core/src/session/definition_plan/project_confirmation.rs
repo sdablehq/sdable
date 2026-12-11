@@ -332,9 +332,6 @@ impl DefinitionPlanRepository {
         })
     }
 
-    /// Admits the exact Plan version as one initiative member under its stable member command.
-    /// This is the same admission as an individual confirmation; only the route resolution is
-    /// skipped because the group owns the member's creation.
     pub fn admit_initiative_member_confirmation(
         &self,
         plan: &str,

@@ -16,7 +16,6 @@ impl OrchestrationSnapshot {
             .filter(|o| o.kind == OperationKind::HumanStart && o.state.unsettled())
             .count()
     }
-    /// A manual advance admitted over the normal work limit owns one temporary slot.
     pub fn holds_temporary_slot(&self, subscription_id: &str) -> bool {
         self.operations.iter().any(|operation| {
             operation.subscription_id == subscription_id
@@ -28,7 +27,6 @@ impl OrchestrationSnapshot {
                     == Some(true)
         })
     }
-    /// Temporary slots are counted by Change and survive handover until the loop ends.
     pub fn temporary_count(&self) -> usize {
         self.subscriptions
             .iter()

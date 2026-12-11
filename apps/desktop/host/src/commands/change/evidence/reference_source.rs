@@ -15,7 +15,6 @@ pub(super) struct ReferenceContext<'a> {
     pub(super) head: Option<&'a str>,
 }
 
-/// Extracts the selected observation from its authoritative source in one read.
 pub(super) fn resolve(
     context: &ReferenceContext<'_>,
     reference: &EvidenceReference,
@@ -159,7 +158,6 @@ fn checked_relative(path: &str) -> Result<(), ErrorInput> {
     Ok(())
 }
 
-/// Keeps exact source bytes for the selected lines, including their line breaks and tabs.
 fn extract(
     bytes: &[u8],
     requested: Option<EvidenceRange>,
@@ -443,7 +441,6 @@ mod pipeline_tests {
         let change_id = change.id.clone();
         let attempt = change.attempt_id.clone().unwrap();
 
-        // Commit source uses the repository's exact Git read.
         let commit_reference = EvidenceReference::CommitFile {
             path: "src/lib.rs".into(),
             commit: commit.clone(),
@@ -503,7 +500,6 @@ mod pipeline_tests {
             .expect("commit snapshot replays");
         assert_eq!(commit_replay.evidence.id, commit_receipt.evidence.id);
 
-        // Worktree source is read once; later rewrites do not change the saved snapshot.
         let worktree_reference = EvidenceReference::WorktreeFile {
             path: "src/lib.rs".into(),
             range: Some(sdable_core::evidence::EvidenceRange {
@@ -550,7 +546,6 @@ mod pipeline_tests {
             Some(&worktree_origin)
         );
 
-        // Registered terminal output is read through the Attempt registration.
         let workspace_id = change.workspace.id.as_ref().unwrap().as_str();
         let terminal_workspace = crate::git::workspace_path(&source, workspace_id).unwrap();
         std::fs::create_dir_all(&terminal_workspace).unwrap();
@@ -610,7 +605,6 @@ mod pipeline_tests {
             .expect("terminal snapshot replays after the log is removed");
         assert_eq!(terminal_replay.evidence.id, terminal_receipt.evidence.id);
 
-        // The original bytes remain readable from the saved Evidence snapshot.
         let stored = repository
             .evidence_for_change(&project, &change_id)
             .unwrap()

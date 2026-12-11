@@ -1,15 +1,11 @@
 use super::*;
 use crate::managed_git::GitRuntimeDescriptor;
 
-/// Application-level source of the Git executable used by every first-party
-/// Host operation. The resource layout, identity and companion paths belong to
-/// the managed runtime; this type only carries the resolved command boundary.
 #[derive(Clone)]
 pub(crate) struct GitRuntime(Arc<RuntimeOrigin>);
 
 enum RuntimeOrigin {
     Application(PathBuf),
-    /// Test-only fixture source. Production builds contain no system Git path.
     #[cfg(test)]
     HostToolchain,
 }

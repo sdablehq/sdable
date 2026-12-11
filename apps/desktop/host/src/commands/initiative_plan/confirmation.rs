@@ -8,12 +8,8 @@ use sdable_core::session::{DefinitionPlanRepository, ProjectPlanConfirmation};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-/// Bounded workers for new member Plans. Each member is one complete creation operation, so the
-/// Project's existing save owners and storage writes still serialize the expensive boundaries.
 const MEMBER_CREATION_LIMIT: usize = 4;
 
-/// Test-support synchronization point for observing that two member creations start before either
-/// finishes. It is compiled only into the Definition command probe.
 #[cfg(feature = "definition-command-test-support")]
 pub(crate) mod member_creation_sync {
     use std::sync::{Arc, Mutex, OnceLock};
@@ -76,8 +72,6 @@ fn member_conflict(member: &str, existing: Option<&str>) -> ErrorInput {
     )
 }
 
-/// Resolves one confirmed candidate version into new member Plans and existing Change
-/// identities. An abandoned pending Plan leaves the effective graph instead of blocking it.
 pub(super) fn resolve_confirmation_members(
     repository: &InitiativePlanRepository,
     plans: &DefinitionPlanRepository,
@@ -181,8 +175,6 @@ pub(super) fn member_jobs(
     let draft = repository
         .read_draft(&version.initiative_id, Some(&version.version_id))
         .map_err(ErrorInput::source)?;
-    // Compose baselines from the same effective graph as the whole-graph check and the final
-    // initiative: an abandoned pending Plan leaves the graph together with all of its edges.
     let mut effective = version.clone();
     effective.members = checks::effective_members(
         &version.members,
@@ -231,8 +223,6 @@ pub(super) fn member_jobs(
     Ok(jobs)
 }
 
-/// Runs every new member Plan as one complete creation operation over a bounded worker set. A
-/// member failure keeps its own diagnostic and does not stop the other members from settling.
 #[expect(
     clippy::disallowed_methods,
     reason = "This bounded member worker owner spawns scoped threads and joins every settled member outcome before returning"
@@ -551,8 +541,6 @@ fn member_progress(
     }))
 }
 
-/// The group command's current stage. A group made only of existing Changes enters association
-/// directly; member work starts only after the whole-graph check admitted it.
 pub(super) fn confirmation_stage(
     receipt: bool,
     total_plans: usize,

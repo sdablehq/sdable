@@ -7,7 +7,6 @@ pub struct AgentRuntimeOptionProbe {
     pub id: String,
     pub label: String,
     pub available: bool,
-    /// Whether this source was actually observed, or is known from a saved entry.
     pub checked: bool,
     pub version: Option<String>,
     pub executable_path: Option<PathBuf>,
@@ -187,8 +186,6 @@ pub(crate) fn runtime_option_probe(
             probe.diagnostic = Some(error);
         }
         Ok(None) => {
-            // The login shell completed normally and reported no such command: a
-            // missing source is a successful observation, not a probe failure.
             probe.detail = Some(format!(
                 "{adapter} runtime {} was not found through the login shell",
                 option.id

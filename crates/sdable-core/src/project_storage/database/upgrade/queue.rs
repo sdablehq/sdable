@@ -1,7 +1,6 @@
 use super::*;
 use crate::authority_storage::read::PROJECT_OWNER;
 
-/// Recognizes the frozen version-seven layout before the waiting queue table exists.
 pub(super) fn inspect_v7(db: &Connection, project: &ProjectId) -> Result<()> {
     validate_owner(db, project)?;
     super::super::schema::verify_v7(db)?;
@@ -9,7 +8,6 @@ pub(super) fn inspect_v7(db: &Connection, project: &ProjectId) -> Result<()> {
     orchestration::inspect_current(db, project)
 }
 
-/// Adds the waiting queue and seeds it from the version-seven candidate order.
 pub(super) fn add_prepared_queue(db: &Connection, project: &ProjectId) -> Result<()> {
     inspect_v7(db, project)?;
     db.execute_batch(super::QUEUE_LAYOUT).map_err(failure)?;

@@ -760,8 +760,6 @@ export function useProjectEntrySessionActions(scope: SessionActionScope) {
     if (permissionMode === null) return { kind: "admission-failed" };
     const sameRetry = sameContent && known?.permissionMode === permissionMode;
     const explicitSelection = sameRetry && known ? known.explicitSelection : Boolean(draftRequest.adapter || draftRequest.model || selection.model !== resolved?.model || selection.reasoningEffort !== resolved?.reasoningEffort || selection.serviceTier !== resolved?.serviceTier);
-    // A bindable draft keeps a stable Turn identity so the Host can hand its prepared
-    // native binding to the first Turn. Other draft spaces keep an independent Turn id.
     const turnId = sameRetry && known ? known.turnId : `turn:${!known && isHandoverDraft(draftRequest) ? draftRequest.instanceId : crypto.randomUUID()}`;
     const request: DraftSubmission = { draft: draftRequest, turnId, content, images: [...images], imageOffsets: [...imageOffsets], selection: { ...selection },
       adapter, explicitSelection, permissionMode, locale, messageSource, messageTitle, humanInput, phase: "submitting", result: null, error: null, session: null };

@@ -272,7 +272,6 @@ fn independent_change_eligible(
     .map_err(ErrorInput::source)
 }
 
-/// Recomputes the waiting intent of one top-level object after its readiness may have changed.
 pub(crate) fn observe_change_readiness(
     db: &Connection,
     project: &ProjectId,
@@ -299,7 +298,6 @@ pub(crate) fn observe_change_readiness(
     }
 }
 
-/// Recomputes one Initiative's waiting intent from its current member graph.
 pub(crate) fn refresh_initiative(
     db: &Connection,
     project: &ProjectId,
@@ -393,10 +391,6 @@ fn prune_removed_objects(db: &Connection, project: &ProjectId) -> Result<(), Err
     Ok(())
 }
 
-/// Drops waiting intents whose top-level object no longer exists.
-///
-/// Explicit moves can keep a valid object waiting before it is a readiness
-/// candidate, so reconciliation only removes references that cannot resolve.
 fn prune_waiting_objects(db: &Connection, project: &ProjectId) -> Result<(), ErrorInput> {
     db.execute(
         &format!(
@@ -420,11 +414,6 @@ fn prune_waiting_objects(db: &Connection, project: &ProjectId) -> Result<(), Err
     Ok(())
 }
 
-/// Reconciles the persisted waiting list with the Project's current ready objects.
-///
-/// `reconcile` is additive: it appends newly ready candidates without erasing an
-/// explicit move that has not been admitted yet. Eligibility is still enforced
-/// by candidate selection, so a non-ready waiting entry is harmless and visible.
 pub(crate) fn reconcile(db: &Connection, project: &ProjectId) -> Result<(), ErrorInput> {
     prune_waiting_objects(db, project)?;
     prune_removed_objects(db, project)?;
@@ -434,7 +423,6 @@ pub(crate) fn reconcile(db: &Connection, project: &ProjectId) -> Result<(), Erro
     Ok(())
 }
 
-/// Clears the waiting list and rebuilds it from the current qualified objects.
 pub(crate) fn rebuild(db: &Connection, project: &ProjectId) -> Result<(), ErrorInput> {
     db.execute(
         "DELETE FROM orchestration_queue_entries WHERE project_id=?1 AND state='waiting'",
@@ -448,7 +436,6 @@ pub(crate) fn rebuild(db: &Connection, project: &ProjectId) -> Result<(), ErrorI
     Ok(())
 }
 
-/// Consumes a waiting intent when its operation is admitted in the same transaction.
 pub(crate) fn consume_admission(
     db: &Connection,
     project: &ProjectId,
@@ -551,7 +538,6 @@ fn queue_entries(
         .collect()
 }
 
-/// Ordered waiting identities, used to apply one explicit insertion or removal.
 pub(super) fn waiting_keys(
     db: &Connection,
     project: &ProjectId,
@@ -577,7 +563,6 @@ pub(super) fn waiting_keys(
         .collect()
 }
 
-/// Rewrites the whole saved order so insertion and removal keep one dense sequence.
 pub(super) fn write_waiting(
     db: &Connection,
     project: &ProjectId,
@@ -618,7 +603,6 @@ pub(super) fn clear_entry(
     Ok(())
 }
 
-/// Member Changes whose manual advance has not settled yet; their objects cannot move.
 pub(super) fn pending_advance_changes(
     db: &Connection,
     project: &ProjectId,
@@ -664,7 +648,6 @@ fn occupancy(
         .collect()
 }
 
-/// Reads every active top-level object with exactly one zone assignment.
 pub(crate) fn read(
     db: &Connection,
     project: &ProjectId,

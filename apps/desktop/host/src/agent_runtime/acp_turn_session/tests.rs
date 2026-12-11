@@ -136,9 +136,6 @@ createInterface({input:process.stdin}).on('line', line => {
     );
     assert_eq!(std::fs::read_to_string(&log).unwrap().lines().count(), 2);
 
-    // Releasing a draft scope reclaims its current transport but must not turn
-    // the draft identity into a permanent ban: switching adapters and coming back
-    // prepares the same draft again.
     assert!(
         host.prepare_draft_transport(&project, "reprepare", "reprepare-session", permission)
             .unwrap()

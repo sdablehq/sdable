@@ -2,10 +2,6 @@ use super::{ProjectStorageError, Result, failure};
 use crate::authority::AttemptId;
 use rusqlite::{Connection, OptionalExtension, params};
 
-/// A log file reserved by one Attempt before a verification command runs.
-///
-/// The registration is durable so that a Host restart can resume the same request key and
-/// report a log file that disappeared. It never represents Evidence by itself.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TerminalCaptureRegistration {
     pub attempt_id: AttemptId,
@@ -63,7 +59,6 @@ pub fn registrations_for_attempt(
         .map_err(failure)
 }
 
-/// Reserves the unique `(attempt, requestKey)` registration, returning the existing one on retry.
 pub fn reserve(
     conn: &Connection,
     attempt: &AttemptId,

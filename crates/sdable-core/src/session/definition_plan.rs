@@ -51,7 +51,6 @@ fn require_plan_turn_admission(
         )
         .optional()
         .map_err(fail)?;
-    // An authenticated submission may outlive a deleted source Session.
     let Some(status) = status else {
         return Ok(());
     };

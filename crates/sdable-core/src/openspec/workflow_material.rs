@@ -11,8 +11,6 @@ pub(super) fn reject_archive_blockers(
     mut result: super::OpenSpecValidationResult,
 ) -> super::OpenSpecValidationResult {
     for issue in &mut result.issues {
-        // The bundled validator emits this advisory only for archive precondition failures.
-        // Its separate advisory for an incomplete check leaves execution errors to the archive.
         if issue.level == "INFO"
             && issue
                 .message

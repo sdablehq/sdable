@@ -3,9 +3,6 @@ use crate::orchestration::queue::{self, QueueObjectKind};
 use crate::orchestration::queue_move;
 
 impl OrchestrationRepository<'_> {
-    /// Applies one explicit drag or keyboard move within the project queue.
-    ///
-    /// `false` means the waiting anchor left the queue, so the saved order was preserved.
     pub fn move_prepared_queue_object(
         &mut self,
         project: &ProjectId,
@@ -40,7 +37,6 @@ impl OrchestrationRepository<'_> {
             )
         })
     }
-    /// Reconciles the Project waiting list with current readiness, preserving saved order.
     pub fn observe_prepared_queue(&mut self, project: &ProjectId) -> Result<(), AuthorityError> {
         let tx = self
             .authority
@@ -50,7 +46,6 @@ impl OrchestrationRepository<'_> {
         tx.commit().map_err(error)
     }
 
-    /// Rebuilds only the waiting list from the current initial candidate order.
     pub fn rebuild_prepared_queue(&mut self, project: &ProjectId) -> Result<(), AuthorityError> {
         let tx = self
             .authority

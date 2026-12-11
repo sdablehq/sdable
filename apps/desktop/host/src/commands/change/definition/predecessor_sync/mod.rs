@@ -149,8 +149,6 @@ pub(crate) fn read_baseline(
     serde_json::to_value(baseline).map_err(ErrorInput::from)
 }
 
-/// Composes exactly the supplied effective member graph. Host checks use this to keep the
-/// requested candidate version and the skipped-member filter in one authoritative graph.
 pub(crate) fn read_baseline_members(
     inputs: &BaselineInputs<'_>,
     ancestors: InitiativePlanAncestors,
@@ -161,8 +159,6 @@ pub(crate) fn read_baseline_members(
     serde_json::to_value(baseline).map_err(ErrorInput::from)
 }
 
-/// Applies the exact predecessor baseline into an existing isolated workspace and returns the
-/// basis recorded with the member submission.
 pub(crate) fn compose_member_baseline(
     inputs: &BaselineInputs<'_>,
     ancestors: InitiativePlanAncestors,

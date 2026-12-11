@@ -112,8 +112,6 @@ pub(super) fn validate_graph(members: &[InitiativeMember]) -> Result<(), Project
     Ok(())
 }
 
-/// A Plan member whose confirmation was admitted under this group command was created by that
-/// member's own complete operation, so it does not conflict with an individual confirmation.
 fn admitted_by_group(
     db: &Connection,
     plan: &str,

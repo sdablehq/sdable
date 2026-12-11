@@ -41,11 +41,8 @@ impl PreparedDraftCandidate {
 }
 
 pub(super) enum CandidateScope<'a> {
-    /// The next object in the saved project waiting order.
     Queue,
-    /// One explicit top-level Change requested by the user.
     Change(&'a str),
-    /// The next member of one explicit Initiative requested by the user.
     Initiative(&'a str),
 }
 

@@ -73,7 +73,6 @@ pub(super) async fn observe_prepared_draft(
     .await
 }
 
-/// Resolves the exact commit of one prepared candidate before any admission write.
 pub(crate) async fn resolve_candidate_basis(
     app: &tauri::AppHandle,
     project: ProjectId,

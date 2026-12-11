@@ -220,11 +220,6 @@ pub(super) fn validate(
     )
 }
 
-/// Derive Requirements from an external workflow's declared Spec deltas with
-/// the native OpenSpec parser. The external workflow may declare no
-/// `proposal.md`, and `openspec show` requires one, so parse the same deltas
-/// in a temporary native change instead of depending on the workflow's other
-/// artifacts.
 fn external_requirement_deltas(
     executor: &dyn CommandExecutor,
     resources: &Path,

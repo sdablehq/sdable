@@ -103,8 +103,6 @@ pub(super) fn current_version(
 impl InitiativePlanRepository {
     pub fn review_sessions(&self, draft: &str) -> Result<Vec<String>, ProjectStorageError> {
         self.with_read(|db| {
-            // A removed member can still have an open reader. Historical associations
-            // identify those readers for invalidation, while the read side uses current members.
             db.prepare(
                 "WITH related(initiative_id) AS (
                     SELECT d.initiative_id FROM initiative_plan_drafts d

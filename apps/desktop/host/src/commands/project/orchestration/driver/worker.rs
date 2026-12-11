@@ -111,7 +111,6 @@ pub(super) fn start_worker(
     start_worker_with(app, project, activation, key, false, work)
 }
 
-/// A Human-requested advance owns its claim even while the project is paused.
 pub(crate) fn start_manual_worker(
     app: &tauri::AppHandle,
     project: &ProjectId,

@@ -14,7 +14,6 @@ pub(super) struct PreparedTerminalCapture {
     pub(super) output_path: String,
 }
 
-/// Reserves the unique log file for this Attempt before a verification command runs.
 pub(super) fn prepare(
     state: &RegistryState,
     project: &ProjectId,
@@ -81,7 +80,6 @@ pub(super) fn prepare_registered(
     })
 }
 
-/// Reads a log file through its registration, so an unregistered or removed file never becomes Evidence.
 pub(super) fn read(
     state: &RegistryState,
     project: &ProjectId,
@@ -129,7 +127,6 @@ pub(super) fn read_registered(
     read_registered_file(workspace_root, &path)
 }
 
-/// Removes only the files and registrations owned by one retired Attempt.
 pub(super) fn release(
     state: &RegistryState,
     project: &ProjectId,

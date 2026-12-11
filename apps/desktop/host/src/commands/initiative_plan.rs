@@ -355,8 +355,6 @@ pub(super) enum CleanupDisposition {
     Retained(&'static str),
 }
 
-/// A retry after the Delete committed but its result was not recorded must settle as `deleted`
-/// from the Change's terminal `Cancelled` stage instead of downgrading it to `retained`.
 pub(super) fn cleanup_retryable(status: &str) -> bool {
     matches!(status, "pending" | "failed")
 }

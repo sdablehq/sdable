@@ -64,8 +64,6 @@ impl AcpHost {
         description: Option<String>,
         is_default: bool,
     ) -> Result<(agents::AgentModelOption, bool), ErrorInput> {
-        // Serialize preparation per Host so two model selections for the same draft
-        // cannot both open a native transport and leave one unowned.
         let _preparing = self
             .draft_preparation
             .lock()
@@ -117,8 +115,6 @@ impl AcpHost {
                 writable_roots: writable_roots.to_vec(),
                 provider_session_id,
                 mcp_bridged: bridge.is_some(),
-                // The first Turn publishes its tool surface after admission; the prepared
-                // session has no surface digest to compare yet.
                 projection_digest: None,
                 rework_handoff: None,
             };
@@ -201,9 +197,6 @@ impl AcpHost {
         project: &ProjectId,
         draft: Option<&str>,
     ) -> Result<(), ErrorInput> {
-        // Serialize with preparation. The page only releases after its in-flight
-        // parameter queries settle, so this lock orders a release after the
-        // preparation it must reclaim; a released draft stays preparable later.
         let _releasing = self
             .draft_preparation
             .lock()

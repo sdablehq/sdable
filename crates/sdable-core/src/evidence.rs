@@ -52,7 +52,6 @@ pub struct EvidenceRange {
     pub end_line: u32,
 }
 
-/// Where an extractable observation came from. The range is the interval actually saved.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(
     tag = "type",
@@ -84,7 +83,6 @@ pub enum EvidenceOrigin {
     },
 }
 
-/// The Agent-selected source of a code or terminal observation, before extraction.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(
     tag = "type",

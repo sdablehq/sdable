@@ -22,10 +22,6 @@ function draftOptions(draft: ChatDraft) {
   };
 }
 
-/**
- * 页面动作只表达用户意图：打开菜单只读目录，选定模型才请求参数；原生会话的
- * 准备、复用与释放由 Host 按草稿作用域管理，页面不持有原生 reservation。
- */
 export function useComposer({ projectId, composerIdentity, draft, adapter, permission, modelOnDemand }: ComposerScope) {
   const draftId = draft?.instanceId;
   const workspace = useWorkspaceOwner();
@@ -41,8 +37,6 @@ export function useComposer({ projectId, composerIdentity, draft, adapter, permi
     const current = workspace.read(projectId).composerSelections[composerIdentity];
     if (current?.model !== requested) return;
     if (parameters.readOnly) {
-      // The scope only exposes its current model. Project that readable value and
-      // stop submitting configuration changes from the page.
       workspace.editComposerSelection(projectId, composerIdentity, {
         model: parameters.model,
         reasoningEffort: null,
@@ -69,10 +63,6 @@ export function useComposer({ projectId, composerIdentity, draft, adapter, permi
   useEffect(() => {
     if (!projectId || !adapter || !draftId || !isDesktopShellAvailable()) return;
     return () => {
-      // Wait for every in-flight parameter query for this adapter before releasing
-      // its draft scope, so a late preparation cannot land after the cleanup. The
-      // release is scoped to this adapter and the draft identity can be prepared
-      // again after switching back.
       const pending = [...preparations.current];
       void Promise.allSettled(pending)
         .then(() => releaseAgentDraftScope(projectId, adapter, draftId))

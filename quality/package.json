@@ -7,7 +7,6 @@
   "scripts": {
     "check": "node run-test-plan.ts",
     "lint": "eslint \"cases/**/*.browser.vitest.test.tsx\"",
-    "lint:comments": "node comment-policy.ts",
     "typecheck": "node typecheck.ts",
     "test:vitest": "node node_modules/vitest/vitest.mjs run --config vitest.config.ts"
   },

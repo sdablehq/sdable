@@ -151,10 +151,6 @@ impl DefinitionDocuments {
         !self.files.is_empty()
     }
 
-    /// The capability a file path carries when it is a native Spec delta at
-    /// `specs/<capability>/spec.md`. A path with the Spec delta shape but an
-    /// invalid capability returns `None`; callers must not treat it as an
-    /// ordinary file, because that would silently drop the declared delta.
     pub fn spec_delta_capability(path: &str) -> Option<&str> {
         let capability = path
             .trim()
@@ -165,16 +161,12 @@ impl DefinitionDocuments {
         .then_some(capability)
     }
 
-    /// Whether a path has the native Spec delta shape, regardless of whether
-    /// its capability is valid.
     pub fn has_spec_delta_shape(path: &str) -> bool {
         path.trim()
             .strip_prefix("specs/")
             .is_some_and(|path| path.ends_with("/spec.md"))
     }
 
-    /// Spec deltas carried by external workflow files, located at their native
-    /// `specs/<capability>/spec.md` path.
     pub fn file_spec_documents(&self) -> Vec<DefinitionSpecDocument> {
         self.files
             .iter()

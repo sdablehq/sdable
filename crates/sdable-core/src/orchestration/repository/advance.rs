@@ -7,13 +7,9 @@ use rusqlite::OptionalExtension;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AdvanceObservation {
-    /// The object already owns a current managed task or live execution.
     Attached,
-    /// A qualified Draft is ready for the observer to resolve its exact commit.
     Start(PreparedDraftCandidate),
-    /// A Running or Ready object can be included as a managed task without a new start.
     Adopt,
-    /// The object is a valid top-level object but has nothing to advance right now.
     Unavailable,
 }
 
@@ -72,7 +68,6 @@ fn candidate_scope<'a>(kind: QueueObjectKind, id: &'a str) -> CandidateScope<'a>
     }
 }
 
-/// Reads whether the requested object can advance without committing anything.
 pub(super) fn observe_advance(
     db: &Connection,
     project: &ProjectId,
@@ -134,7 +129,6 @@ pub(super) fn observe_advance(
 }
 
 impl OrchestrationRepository<'_> {
-    /// Includes the object and admits at most one manual advance under the same receipt.
     #[allow(clippy::too_many_arguments)]
     pub fn commit_advance(
         &mut self,
@@ -292,7 +286,6 @@ impl OrchestrationRepository<'_> {
     }
 }
 
-/// Includes a Running or Ready object as a managed task when a normal work slot is free.
 fn adopt_existing(
     db: &Connection,
     project: &ProjectId,

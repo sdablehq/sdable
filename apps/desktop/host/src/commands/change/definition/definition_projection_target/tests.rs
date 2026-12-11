@@ -916,7 +916,6 @@ fn external_file_deletion_retries_after_interruption_without_recreating_the_file
         }))
         .unwrap();
 
-    // Simulate an interruption after the obsolete file was removed.
     fs::remove_file(root.join("notes/a.md")).unwrap();
     super::super::super::definition_documents::project_fixed_documents(
         &test_git(),

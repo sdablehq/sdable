@@ -259,7 +259,6 @@ export function readOrchestrationQueue(projectId: string) {
   return invoke<QueueObject[]>("get_orchestration_queue", { projectId }, { reportFailure: false });
 }
 export type QueueAnchor = { kind: QueueObject["kind"]; id: string };
-/** Drag and keyboard share this one move command and its authoritative receipt. */
 export function moveQueueObject(
   projectId: string,
   kind: QueueObject["kind"],
@@ -270,7 +269,6 @@ export function moveQueueObject(
 ) {
   return invoke<QueueReceipt>("move_orchestration_queue_object", { projectId, commandId, kind, id, target, anchor }, { reportFailure: false });
 }
-/** One explicit advance for a top-level Change or Initiative. */
 export function advanceQueueObject(projectId: string, kind: QueueObject["kind"], id: string, commandId: string) {
   return invoke<QueueReceipt>("advance_orchestration_object", { projectId, commandId, kind, id }, { reportFailure: false });
 }

@@ -191,8 +191,6 @@ export function AgentConnectionsPanel({
   }, [selected, selectedAuthenticationId]);
 
   useEffect(() => {
-    // The Host decides whether this is the first aggregate sweep; repeated
-    // mounts share the same request and completed sweeps are a no-op read.
     void discoverAgentConnectionSources().catch(() => undefined);
   }, []);
 
@@ -235,8 +233,6 @@ export function AgentConnectionsPanel({
     if (checkingRuntimeOptions.includes(option.id)) return "checking";
     if (availability?.diagnostic) return "failed";
     if (availability?.checked === true) return "missing";
-    // Observations created before the checked projection carried only the
-    // aggregate missing state; treat those as a completed absence.
     if (availability && availability.checked === undefined && layers?.availability.state === "missing") return "missing";
     if (availability && availability.checked === undefined && layers?.availability.state === "unavailable") return "failed";
     return "pending";

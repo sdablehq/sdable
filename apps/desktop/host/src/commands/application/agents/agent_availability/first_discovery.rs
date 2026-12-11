@@ -4,9 +4,6 @@ use std::sync::atomic::Ordering;
 
 const SCOPE: &str = "discover_agent_connection_sources";
 
-/// Scheduling record for the first aggregate source discovery. It records only
-/// which sources have settled so an interrupted sweep resumes the rest; it is
-/// never a connection admission or a failure history.
 #[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct FirstDiscoveryRecord {
@@ -32,9 +29,6 @@ fn source_key(adapter: &str, option: &str) -> String {
     format!("{adapter}:{option}")
 }
 
-/// Built-in sources that support a connection and can be discovered by Host.
-/// Configuration-only entries and Custom ACP programs are not part of the
-/// aggregate sweep.
 pub(super) fn eligible_sources(
     configuration: &agents::AgentConfiguration,
 ) -> Vec<(String, String)> {
@@ -52,7 +46,6 @@ pub(super) fn eligible_sources(
         .collect()
 }
 
-/// Sources with no saved entry and no settled first-sweep result.
 pub(super) fn pending_sources(
     record: &FirstDiscoveryRecord,
     eligible: &[(String, String)],
@@ -143,7 +136,6 @@ pub(super) fn begin(app: &tauri::AppHandle, state: &RegistryState) -> Result<(),
         .agent_availability_refreshing
         .swap(true, Ordering::SeqCst)
     {
-        // A repeated mount shares the request that is already in flight.
         return Ok(());
     }
     let mut latch = RefreshLatch {
