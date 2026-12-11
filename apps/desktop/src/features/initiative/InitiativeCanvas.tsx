@@ -109,6 +109,20 @@ type Props = {
 };
 
 export function InitiativeCanvas({ members, check, stale, zh, checkAction, onOpen, onEdit }: Props) {
+  const container = useRef<HTMLDivElement>(null);
+  const [hasCanvasSize, setHasCanvasSize] = useState(false);
+  useEffect(() => {
+    if (!container.current) return;
+    // A reopened dialog can mount the graph before showModal() gives it a size.
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry && entry.contentRect.width > 0 && entry.contentRect.height > 0) {
+        observer.disconnect();
+        setHasCanvasSize(true);
+      }
+    });
+    observer.observe(container.current);
+    return () => observer.disconnect();
+  }, []);
   const positions = useMemo(() => layoutNodes(members), [members]);
   const outcomes = useMemo(() => new Map(check?.members.map(item => [item.memberKey, item.status]) ?? []), [check]);
   const byId = useMemo(() => new Map(members.map(member => [member.changeId, member])), [members]);
@@ -155,13 +169,12 @@ export function InitiativeCanvas({ members, check, stale, zh, checkAction, onOpe
       ? { ...member, dependsOn: [...new Set([...member.dependsOn, source])].sort() }
       : member));
   };
-  return <div className="initiative-canvas" aria-label={zh ? "成员依赖画布" : "Member dependency canvas"}>
+  return <div ref={container} className="initiative-canvas" aria-label={zh ? "成员依赖画布" : "Member dependency canvas"}>
     {checkAction && <div className="initiative-canvas__check">{checkAction}</div>}
     {members.length === 0 && <p className="initiative-canvas__empty">{zh ? "此专项暂无成员。" : "This initiative has no members."}</p>}
-    <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes}
+    {hasCanvasSize && nodes.length > 0 && <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes}
       nodesDraggable={false} nodesConnectable={Boolean(onEdit)} edgesFocusable
       isValidConnection={isValidConnection} {...(onEdit ? { onConnect: connect } : {})}
-      fitView minZoom={0.2} proOptions={{ hideAttribution: true }}>
-    </ReactFlow>
+      fitView minZoom={0.2} proOptions={{ hideAttribution: true }} />}
   </div>;
 }

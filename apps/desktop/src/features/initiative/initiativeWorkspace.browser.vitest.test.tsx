@@ -5,6 +5,7 @@ import { render } from "vitest-browser-react";
 import { InitiativeWorkspace } from "./InitiativeWorkspace";
 import { wouldCreateCycle } from "./InitiativeCanvas";
 import type { InitiativeChangeMaterial, InitiativeCheckResult, InitiativeRecord } from "../../types/session";
+import "../../styles/app.scss";
 
 const member = (id: string, dependsOn: string[] = [], stage = "Draft"): InitiativeChangeMaterial => ({
   changeId: id, title: id, description: null, stage, dependsOn, canCleanup: stage === "Draft",
@@ -39,6 +40,44 @@ test("拒绝自环与成环连接，允许无环分叉和汇合", () => {
 });
 
 const fixture = (open = true, key = "one") => <InitiativeWorkspace key={key} projectId="p" initiativeId={baseline.initiativeId} locale="zh-CN" open={open} onClose={() => {}} />;
+
+test("首次打开和重开时整图居中，检查结果刷新保留手动缩放", async () => {
+  const check = Promise.withResolvers<InitiativeCheckResult>();
+  mockIPC(command => {
+    if (command === "read_initiative_canvas") return baseline;
+    if (command === "check_initiative_canvas") return check.promise;
+    throw new Error(command);
+  });
+  const view = await render(fixture());
+  const expectCentered = () => expect.poll(() => {
+    const canvas = document.querySelector(".initiative-canvas")?.getBoundingClientRect();
+    const nodes = [...document.querySelectorAll(".initiative-node")].map(node => node.getBoundingClientRect());
+    if (!canvas || nodes.length !== baseline.members.length) return false;
+    const left = Math.min(...nodes.map(node => node.left));
+    const right = Math.max(...nodes.map(node => node.right));
+    const top = Math.min(...nodes.map(node => node.top));
+    const bottom = Math.max(...nodes.map(node => node.bottom));
+    return left >= canvas.left && right <= canvas.right && top >= canvas.top && bottom <= canvas.bottom
+      && right - left > canvas.width / 2
+      && Math.abs(left + right - canvas.left - canvas.right) < 3
+      && Math.abs(top + bottom - canvas.top - canvas.bottom) < 3;
+  }).toBe(true);
+
+  await expectCentered();
+  await view.rerender(fixture(false));
+  await view.rerender(fixture());
+  await expectCentered();
+
+  const pane = document.querySelector(".react-flow__pane")!;
+  const viewport = document.querySelector<HTMLElement>(".react-flow__viewport")!;
+  const fitted = viewport.style.transform;
+  pane.dispatchEvent(new WheelEvent("wheel", { deltaY: 120, bubbles: true, cancelable: true }));
+  await expect.poll(() => viewport.style.transform).not.toBe(fitted);
+  const manual = viewport.style.transform;
+  check.resolve(checkResult);
+  await expect.poll(() => document.querySelector('.initiative-node[data-check="passed"]')).toBeTruthy();
+  expect(viewport.style.transform).toBe(manual);
+});
 
 test("标题行复选框批量写入准备状态并随权威汇总更新", async () => {
   let stored = baseline;
