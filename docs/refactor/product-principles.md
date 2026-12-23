@@ -97,15 +97,6 @@ self-governance daemon or historical managed records as authority. A workflow
 must not be presented as self-governed until the current product actually owns
 and proves every claimed boundary.
 
-## Deferred product directions
-
-[First-party Agent capability](first-party-agent-direction.md) is a long-term
-product direction: provide a low-friction default execution experience, develop
-an execution kernel that can evolve with Sdable, and evaluate a paid service
-while retaining external Agent choice. Engineering work is deferred;
-this record selects no kernel, model provider, pricing or delivery schedule.
-It does not authorize runtime changes or alter governance authority.
-
 ## Direction test
 
 A proposed capability belongs in Sdable when it makes a Human- and

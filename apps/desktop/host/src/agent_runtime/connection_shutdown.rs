@@ -1,7 +1,11 @@
 use super::*;
 use sdable_core::error::ErrorInput;
 
-#[cfg(any(test, feature = "definition-command-test-support"))]
+#[cfg(any(
+    test,
+    feature = "definition-command-test-support",
+    feature = "native-acceptance-test-support"
+))]
 use crate::control_plane::shutdown::CloseReport;
 
 impl SessionController {
@@ -83,6 +87,24 @@ impl SessionController {
                         }
                         Err(_) => report.failures.extend(crate::control_plane::shutdown::CloseReport::failed("ACP Host map lock poisoned".into()).failures),
                     }
+                    let sdk_hosts = sessions
+                        .runtime
+                        .sdk
+                        .lock()
+                        .map(|hosts| hosts.values().cloned().collect::<Vec<_>>());
+                    match sdk_hosts {
+                        Ok(hosts) => {
+                            for host in hosts {
+                                host.release_all();
+                            }
+                        }
+                        Err(_) => report.failures.extend(
+                            crate::control_plane::shutdown::CloseReport::failed(
+                                "SDK Host map lock poisoned".into(),
+                            )
+                            .failures,
+                        ),
+                    }
                     report
                 });
                 match task.await {
@@ -100,7 +122,11 @@ impl SessionController {
         )
     }
 
-    #[cfg(any(test, feature = "definition-command-test-support"))]
+    #[cfg(any(
+        test,
+        feature = "definition-command-test-support",
+        feature = "native-acceptance-test-support"
+    ))]
     pub(crate) fn close_agent_connections(
         &self,
         timeout: Duration,
@@ -134,7 +160,11 @@ impl SessionController {
         self.close_connections_for_mode(crate::control_plane::shutdown::StopMode::Force, timeout)
     }
 
-    #[cfg(any(test, feature = "definition-command-test-support"))]
+    #[cfg(any(
+        test,
+        feature = "definition-command-test-support",
+        feature = "native-acceptance-test-support"
+    ))]
     fn close_connections_for_mode(
         &self,
         mode: crate::control_plane::shutdown::StopMode,

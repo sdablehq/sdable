@@ -6,10 +6,6 @@ export function isChangesNewSession(session: Pick<AgentSession, "sessionSpace" |
   return session?.sessionSpace === "changes" && session.subject === null;
 }
 
-export function canSummarizeSession(session: AgentSession | null | undefined, events: SessionEvent[]) {
-  return isChangesNewSession(session) && session?.status !== "archived" && events.length > 0;
-}
-
 export type CreatedChangeResult = { id: string; projectId: string; title: string; introduction: string };
 
 export type CreatedChangePresentation = CreatedChangeResult & { anchor: null };

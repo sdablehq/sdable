@@ -96,12 +96,14 @@ mockIPC(
       working: true,
       awaitingHuman: false,
       round: { roundId: "round:change-1", ordinal: 1, role: "worker", expectedOutcome: "readyOrBlockerCommand", outcome: null },
+      workerSessionId: "worker:change-1",
       latestSessionId: "worker:change-1",
       boundSessionIds: ["worker:change-1"],
     };
     const repeatedWorkRound: WorkRoundListSummary = {
       ...runningWorkRound,
       round: { roundId: "round:change-2", ordinal: 0, role: "worker", expectedOutcome: "readyOrBlockerCommand", outcome: null },
+      workerSessionId: "worker:change-2",
       latestSessionId: "worker:change-2",
       boundSessionIds: [],
     };
@@ -109,6 +111,7 @@ mockIPC(
       ...runningWorkRound,
       round: { roundId: "round:review", ordinal: 1, role: "reviewer", expectedOutcome: "formalReview", outcome: null },
       latestReview: { roundId: "round:review", submissionOrdinal: 1, approved: null },
+      workerSessionId: "worker:review",
       latestSessionId: "reviewer:review",
       boundSessionIds: [],
     };
@@ -118,6 +121,7 @@ mockIPC(
       working: false,
       awaitingHuman: true,
       pauseReason: "humanBlocker",
+      workerSessionId: "worker:blocking",
       latestSessionId: "worker:blocking",
       boundSessionIds: [],
     };
@@ -126,6 +130,7 @@ mockIPC(
       playing: false,
       working: false,
       pauseReason: "humanPaused",
+      workerSessionId: "worker:paused",
       latestSessionId: "worker:paused",
       boundSessionIds: [],
     };
@@ -134,6 +139,7 @@ mockIPC(
       working: false,
       round: { roundId: "round:settled", ordinal: 2, role: "closed", expectedOutcome: "readyOrBlockerCommand", outcome: "ready" },
       latestReview: { roundId: "round:settled", submissionOrdinal: 1, approved: true },
+      workerSessionId: "worker:settled",
       latestSessionId: "worker:settled",
       boundSessionIds: [],
     };
@@ -190,7 +196,7 @@ mockIPC(
       integrity: { status: "unavailable" },
       state: { stage: "done" },
       capabilities,
-      workRound: { ...runningWorkRound, round: { ...runningWorkRound.round!, roundId: `round:many-${index}` }, latestSessionId: `worker:many-${index}`, boundSessionIds: [] },
+      workRound: { ...runningWorkRound, round: { ...runningWorkRound.round!, roundId: `round:many-${index}` }, workerSessionId: `worker:many-${index}`, latestSessionId: `worker:many-${index}`, boundSessionIds: [] },
     }));
     const page = (query: unknown) => {
       const stage = isRecord(query) ? query.stage : undefined;
@@ -232,8 +238,13 @@ mockIPC(
     }
     if (command === "get_session_rail_changes") {
       const window = page({ activeOnly: true, cursor: args.cursor, limit: 10 });
+      const items = search.has("rail-boundaries")
+        ? [{ ...running, workRound: { ...blockingWorkRound, pendingBlockers: {
+          count: 2, firstId: "question-1", firstTitle: "确认范围", workerSessionId: "worker:blocking",
+        } } }, draft]
+        : window.items;
       const sessions = [changeSession, workerChangeSession, ...manyChangeSessions, ...(search.has("completion-reminder") ? [childSession] : [])];
-      return { ...window, sessions: sessions.map(sessionProjection) };
+      return { ...window, items, sessions: sessions.map(sessionProjection) };
     }
     if (command === "get_projection_invalidation_revision") return projectionRevision;
     if (command === "read_session_realtime_snapshot") {
@@ -426,10 +437,11 @@ function Harness() {
   const [linked, setLinked] = useState<string | null>(null);
   const [expandedChanges, setExpandedChanges] = useState<Record<string, boolean>>({});
   const [collapsedChanges, setCollapsedChanges] = useState<Record<string, boolean>>({});
-  const identity = new URLSearchParams(location.search).has("identity");
-  const identityColors = identity
-    ? { "change-1": 0, "change-2": 0 }
-    : undefined;
+  const search = new URLSearchParams(location.search);
+  const identity = search.has("identity");
+  const identityColors: Record<string, number> | undefined = search.has("rail-boundaries")
+    ? { "change-1": 0, "draft-1": 1 }
+    : identity ? { "change-1": 0, "change-2": 0 } : undefined;
   window.setRailSpace = setSpace;
   window.setRailRunning = running => {
     if (running) activeSessionIds.add(changeSession.id);
@@ -503,6 +515,7 @@ function Harness() {
             onAdvanceDraft={noop} onWorkRoundPlayback={async () => {}}
             onPrepareAccept={noop}
             onOpenChange={noop}
+            onOpenChangeById={noop}
             changeStageLabel={(stage) => stage}
             t={locales[locale]}
             {...(identityColors ? { identityColors } : {})}

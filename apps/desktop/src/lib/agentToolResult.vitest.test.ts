@@ -11,6 +11,8 @@ test("production MCP results preserve owner call status across structured, text 
     assert.deepEqual(sdableToolResult(JSON.stringify(wire)), data);
     assert.equal(agentToolFailure(JSON.stringify(wire)), null);
   }
+  const { structuredContent, content } = mcp;
+  assert.deepEqual(sdableToolResult(JSON.stringify({ result: { structuredContent, content }, error: null })), data);
   for (const outcome of [
     { isError: true, message: "Missing Scenario", data: { issues: ["missing Scenario"] } },
     { isError: true, message: "Storage failed", data: { errorId: "source" } },

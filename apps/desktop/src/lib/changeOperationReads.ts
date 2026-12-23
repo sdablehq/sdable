@@ -9,6 +9,8 @@ export function readDraftStartBasis(projectId: string, changeId: string, minimum
 }
 
 export type ReworkReviewBasis = {
+  scope?: {id: string; content: string; versions: string[]}[];
+  previous?: {candidateBasis: string; observations: import("./desktop").ReviewObservation[]};
   projectId: string;
   changeId: string;
   stage: ChangeStage;

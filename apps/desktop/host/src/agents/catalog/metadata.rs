@@ -38,6 +38,8 @@ pub struct AgentMetadataCache {
     #[serde(default)]
     #[serde(skip_deserializing)]
     pub model_discovery: BTreeMap<String, ModelDiscovery>,
+    #[serde(skip)]
+    pub(crate) connection_warnings: BTreeMap<String, sdable_core::error::ScopedError>,
 }
 
 impl Default for AgentMetadataCache {
@@ -47,6 +49,7 @@ impl Default for AgentMetadataCache {
             entries: BTreeMap::new(),
             definitions: integration_definitions(),
             model_discovery: BTreeMap::new(),
+            connection_warnings: BTreeMap::new(),
         }
     }
 }
@@ -83,6 +86,9 @@ impl AgentMetadataCache {
             .is_some_and(|discovery| discovery.state == ModelDiscoveryState::AuthenticationRequired)
         {
             return AgentInitializationState::AuthenticationRequired;
+        }
+        if self.connection_warnings.contains_key(adapter) {
+            return AgentInitializationState::Failed;
         }
         if self.configured_entry(adapter).is_err() {
             return AgentInitializationState::Unconfigured;
@@ -144,18 +150,10 @@ impl AgentMetadataCache {
         status: AgentAuthenticationOptionStatus,
     ) {
         let state = status.state;
-        let diagnostic = status.diagnostic.clone();
-        let detail = status.detail.clone();
         self.record_authentication(adapter, status);
         match state {
-            AgentAuthenticationPreparationState::Missing => self.require_authentication(adapter),
-            AgentAuthenticationPreparationState::Error => {
-                self.invalidate_models(adapter);
-                let discovery = self.model_discovery.get_mut(adapter).unwrap();
-                discovery.state = ModelDiscoveryState::Failed;
-                discovery.detail = detail;
-                discovery.diagnostic = diagnostic;
-            }
+            AgentAuthenticationPreparationState::Missing
+            | AgentAuthenticationPreparationState::Error => self.require_authentication(adapter),
             AgentAuthenticationPreparationState::Ready => self.invalidate_models(adapter),
             AgentAuthenticationPreparationState::Unchecked => {
                 if self
@@ -244,17 +242,6 @@ impl AgentMetadataCache {
         }
     }
 
-    pub fn fail_preparation(&mut self, adapter: &str, error: ErrorInput) {
-        if self.usable_entry(adapter).is_ok() {
-            return;
-        }
-        self.invalidate_models(adapter);
-        let discovery = self.model_discovery.get_mut(adapter).unwrap();
-        discovery.state = ModelDiscoveryState::Failed;
-        discovery.detail = Some(error.as_error().to_string());
-        discovery.diagnostic = Some(error);
-    }
-
     pub fn require_authentication(&mut self, adapter: &str) {
         self.invalidate_models(adapter);
         self.model_discovery.get_mut(adapter).unwrap().state =
@@ -327,6 +314,12 @@ impl AgentMetadataCache {
             .unwrap()
             .refreshing_version = true;
         Ok(generation)
+    }
+
+    pub(crate) fn model_generation(&self, adapter: &str) -> u64 {
+        self.model_discovery
+            .get(adapter)
+            .map_or(0, |value| value.generation)
     }
 
     pub fn model_discovery_is_current(&self, adapter: &str, generation: u64) -> bool {

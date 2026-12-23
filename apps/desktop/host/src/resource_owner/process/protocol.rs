@@ -173,18 +173,26 @@ fn close_helpers_raw(scope: &ResourceScope, mode: CloseMode) -> Result<bool, Err
     let owner = open(&ticket)?;
     let current = owner.verified_snapshot().map_err(ErrorInput::from)?;
     let records = helper_records(&scope.run_directory)?;
+    settle_helpers(&current.value, records, mode)
+}
+
+fn settle_helpers(
+    main: &ResourceRecord,
+    records: Vec<ResourceRecord>,
+    mode: CloseMode,
+) -> Result<bool, ErrorInput> {
     for record in &records {
-        validate_helper_scope(&current.value, record)?;
+        validate_helper_scope(main, record)?;
     }
     if records.iter().any(|record| {
-        record.generation != current.value.generation && record.phase != ResourcePhase::Stopped
+        record.generation != main.generation && record.phase != ResourcePhase::Stopped
     }) {
         return Err("Previous Preview helper generation is unsettled".into());
     }
     let mut settled = true;
     let mut failures = Vec::new();
     for record in records {
-        if record.generation != current.value.generation {
+        if record.generation != main.generation {
             continue;
         }
         match super::stop_raw(
@@ -297,8 +305,8 @@ fn spawn_protocol_raw(
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use super::super::os_process::processes;
+    use super::*;
     use std::{io::Read, time::Duration};
 
     fn scope(root: &Path) -> ResourceScope {
@@ -399,8 +407,6 @@ mod tests {
         };
         let mut foreign_scope = scope.clone();
         foreign_scope.record_path = helper_path(&scope, &mismatched);
-        let child_record = helper_records(&scope.run_directory).unwrap().remove(0);
-        assert!(foreign_scope.record_path < child_record.scope.record_path);
         let owner = ManagedJson::create_typed(
             &foreign_scope.record_path,
             foreign_scope.identity().unwrap(),
@@ -415,7 +421,12 @@ mod tests {
         .unwrap();
         drop(owner);
 
-        let error = close_helpers(&scope, CloseMode::Explicit).unwrap_err();
+        let mut records = helper_records(&scope.run_directory).unwrap();
+        records.sort_by_key(|item| item.scope.record_path != foreign_scope.record_path);
+        assert_eq!(records.len(), 2);
+        assert_eq!(records[0].scope.record_path, foreign_scope.record_path);
+        let main = open(&scope.ticket()).unwrap().verified_snapshot().unwrap();
+        let error = settle_helpers(&main.value, records, CloseMode::Explicit).unwrap_err();
         assert!(
             error
                 .as_error()

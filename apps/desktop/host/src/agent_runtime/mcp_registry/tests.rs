@@ -75,13 +75,31 @@ fn clearing_a_finished_turn_surface_keeps_the_bridge_tool_set() {
     ));
     publish_surface_with_delivery(
         "surface-clear",
-        Some(surface),
+        Some(Arc::clone(&surface)),
         Arc::new(tools(1)),
         None,
         None,
     );
     assert!(turn_surface("surface-clear").is_some());
+    let received = delivery_surface("surface-clear");
+    assert!(received.authorize("current_turn").unwrap().is_some());
+    publish_surface_with_delivery(
+        "surface-clear",
+        Some(surface),
+        Arc::new(tools(2)),
+        None,
+        None,
+    );
+    assert!(received.authorize("current_turn").is_err());
+    let replacement = delivery_surface("surface-clear");
+    assert!(replacement.authorize("current_turn").unwrap().is_some());
     clear_turn_surface("surface-clear");
+    assert!(replacement.authorize("current_turn").is_err());
+    assert!(
+        delivery_surface("surface-clear")
+            .authorize("current_turn")
+            .is_err()
+    );
     assert!(turn_surface("surface-clear").is_none());
     assert!(
         current("surface-clear").is_some(),

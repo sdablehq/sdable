@@ -219,11 +219,21 @@ fn family_for_project(
     Ok(sessions.family_sessions(&target.id))
 }
 
-pub(super) fn read_family_sessions(
+fn read_family_sessions(
     project: &ProjectId,
     sessions: &SessionStore,
     authority: &sdable_core::authority_storage::AuthorityRepository,
     family: Vec<AgentSession>,
+) -> Result<Vec<DesktopSessionProjection>, ErrorInput> {
+    project_family(project, sessions, authority, family, None)
+}
+
+pub(super) fn project_family(
+    project: &ProjectId,
+    sessions: &SessionStore,
+    authority: &sdable_core::authority_storage::AuthorityRepository,
+    family: Vec<AgentSession>,
+    requested: Option<&SessionId>,
 ) -> Result<Vec<DesktopSessionProjection>, ErrorInput> {
     let ids: std::collections::BTreeSet<_> = family
         .iter()
@@ -260,13 +270,14 @@ pub(super) fn read_family_sessions(
     } else {
         family
     };
-    super::evidence_review_projection::build_navigation(project, source, visible, reviews).map(
-        |rows| {
-            rows.into_iter()
-                .filter(|row| selected.contains(row.session_id()))
-                .collect()
-        },
+    super::evidence_review_projection::build_session_projections(
+        project, source, visible, reviews, requested,
     )
+    .map(|rows| {
+        rows.into_iter()
+            .filter(|row| selected.contains(row.session_id()))
+            .collect()
+    })
 }
 
 #[cfg(test)]

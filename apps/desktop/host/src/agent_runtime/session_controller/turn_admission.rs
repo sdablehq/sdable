@@ -200,6 +200,10 @@ impl SessionController {
                         .unwrap_or(sdable_core::session::SessionMessageSource::Sdable),
                     session_title.as_deref().unwrap_or(&event.content),
                 )?;
+                store.stage_visible_message(
+                    &session_id,
+                    sdable_core::session::HistoryEntry::new(event.clone()),
+                )?;
             }
             Ok(())
         };

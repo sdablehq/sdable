@@ -51,9 +51,9 @@ impl RuntimeFixture {
                     permission_mode: agents::AgentPermissionMode::RequestApproval,
                     writable_roots: Vec::new(),
                     provider_session_id: provider.clone(),
-                    mcp_bridged: true,
+                    mcp_launcher: self.host.config.mcp_launcher.clone(),
                     projection_digest: None,
-                    rework_handoff: None,
+                    material_receipt: Default::default(),
                 },
             );
             server.process.register_provider_session(&provider).unwrap();

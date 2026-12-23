@@ -29,7 +29,8 @@ createInterface({input:process.stdin}).on('line',line=>{
  } else if(r.method==='session/set_config_option') {
   if(r.params.configId!=='engine') throw Error('invented model config id');
   current=r.params.value;
-  if(spec.setCode) process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:r.id,error:{code:spec.setCode,message:'controlled model authentication'}})+'\n');
+  if(spec.setCode) process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:r.id,error:{code:spec.setCode,message:'controlled model selection refused'}})+'\n');
+  else if(spec.setResult) send(r.id,spec.setResult);
   else setTimeout(()=>send(r.id,{configOptions:config()}),spec.setDelay||0);
  } else if(r.method==='session/close') {
   if(spec.closeCode) process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:r.id,error:{code:spec.closeCode,message:'controlled close failure',data:{owner:'close'}}})+'\n');
@@ -188,6 +189,7 @@ fn custom_startup_and_explicit_retry_read_actual_acp_catalog_and_keep_failures_t
         json!({"models":[],"missing":true}),
         json!({"models":[],"failure":true}),
     ] {
+        let opened = spec["failure"] != true;
         fixture.spec(spec);
         fixture.round(DiscoveryRequest::Refresh);
         assert_eq!(
@@ -208,11 +210,22 @@ fn custom_startup_and_explicit_retry_read_actual_acp_catalog_and_keep_failures_t
                 .unwrap(),
             None
         );
-        assert!(
-            fixture.metadata.model_discovery["controlled-custom"]
-                .diagnostic
-                .is_some()
-        );
+        let diagnostic = fixture.metadata.model_discovery["controlled-custom"]
+            .diagnostic
+            .as_ref()
+            .unwrap();
+        let scoped = SCOPE.capture(diagnostic.clone());
+        assert!(!independent_failure(&scoped));
+        assert!(crate::commands::agent_preparation::is_connection_error(
+            &scoped
+        ));
+        assert_eq!(scoped.context["acp"]["method"], "session/new");
+        assert_eq!(scoped.context["acp"]["phase"], "response");
+        assert_eq!(scoped.context["agentConnectionStage"], "protocol");
+        if opened {
+            assert_eq!(scoped.context["acp"]["providerSessionId"], "catalog");
+            assert_eq!(fixture.frames().last().unwrap()["method"], "session/close");
+        }
     }
     assert!(
         fixture.metadata.model_discovery["controlled-custom"]
@@ -269,6 +282,49 @@ fn custom_startup_and_explicit_retry_read_actual_acp_catalog_and_keep_failures_t
 }
 
 #[test]
+fn catalog_model_switch_failures_keep_the_actual_request_and_allow_retry() {
+    for failure in [
+        json!({"setCode":-32042}),
+        json!({"setResult":{}}),
+        json!({"setResult":{"configOptions":[{"id":"engine","currentValue":"base"}]}}),
+        json!({"setResult":{"configOptions":[{"id":"engine","category":"model","type":"select","currentValue":"other","options":"invalid"}]}}),
+    ] {
+        let mut fixture = Fixture::new();
+        let mut spec = failure;
+        spec["models"] = json!(["base", "other"]);
+        fixture.spec(spec);
+        fixture.round(DiscoveryRequest::Ensure);
+        assert!(fixture.ids().is_empty());
+        let diagnostic = fixture.metadata.model_discovery["controlled-custom"]
+            .diagnostic
+            .as_ref()
+            .unwrap();
+        let error = SCOPE.capture(diagnostic.clone());
+        let frames = fixture.frames();
+        let request = frames
+            .iter()
+            .find(|frame| frame["method"] == "session/set_config_option")
+            .unwrap();
+        assert_eq!(request["params"]["value"], "other");
+        assert_eq!(frames.last().unwrap()["method"], "session/close");
+        assert_eq!(error.context["acp"]["method"], request["method"]);
+        assert_eq!(error.context["acp"]["requestId"], request["id"]);
+        assert_eq!(error.context["acp"]["providerSessionId"], "catalog");
+        assert_eq!(error.context["acp"]["phase"], "response");
+        assert_eq!(error.context["agentConnectionStage"], "protocol");
+        assert!(!independent_failure(&error));
+        fixture.spec(json!({"models":["base","other"]}));
+        fixture.round(DiscoveryRequest::Refresh);
+        assert_eq!(fixture.ids(), ["base", "other"]);
+        assert!(
+            fixture.metadata.model_discovery["controlled-custom"]
+                .diagnostic
+                .is_none()
+        );
+    }
+}
+
+#[test]
 fn custom_discovery_keeps_shared_deadline_and_fences_superseded_results() {
     let mut fixture = Fixture::new();
     fixture.spec(json!({"models":["base","other"],"newDelay":80,"setDelay":1500}));
@@ -290,6 +346,12 @@ fn custom_discovery_keeps_shared_deadline_and_fences_superseded_results() {
         "{error:?}"
     );
     assert_eq!(error.context["stage"], "session/set_config_option");
+    assert_eq!(error.context["acp"]["method"], "session/set_config_option");
+    assert_eq!(error.context["acp"]["phase"], "wait");
+    assert_eq!(
+        crate::commands::agent_preparation::is_connection_error(&error),
+        !ErrorInput::from(error.clone()).has_handling_failure()
+    );
     assert_eq!(error.context["timeoutMs"], 1100);
     assert!(fixture.metadata.finish_model_discovery(
         "controlled-custom",
@@ -361,6 +423,10 @@ fn production_catalog_close_failure_is_not_authentication_even_for_acp_auth_code
             .discover(agents::ModelDiscoveryBudget::default())
             .unwrap_err();
         assert!(!agents::is_expected_authentication(&error));
+        let scoped = SCOPE.capture(error.clone());
+        assert!(scoped.context["agentConnectionStage"].is_null());
+        assert_eq!(scoped.context["acp"]["method"], "session/close");
+        assert!(independent_failure(&scoped));
         let rpc = error
             .find_source::<agents::RpcResponseError>()
             .expect("close RPC source");
@@ -385,6 +451,8 @@ fn production_authentication_requirement_with_close_failure_keeps_handling_failu
     assert!(agents::authentication_requirement(&error).is_some());
     assert!(!agents::is_expected_authentication(&error));
     let scoped = SCOPE.capture(error);
+    assert!(scoped.context["agentConnectionStage"].is_null());
+    assert!(independent_failure(&scoped));
     assert_eq!(
         scoped.diagnostic_data()["handlingErrors"]
             .as_array()

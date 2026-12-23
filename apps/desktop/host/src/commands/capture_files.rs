@@ -1,10 +1,10 @@
 use super::*;
-use crate::{preview_capture_files as files, preview_provider::PreviewComputerObservation};
+use crate::{preview_captures as files, preview_provider::PreviewComputerObservation};
 use sdable_core::{
     authority::AttemptId,
     error::{ErrorInput, ErrorScope},
     runtime::{AttemptServiceBinding, PreviewCapture, RegisteredPreviewCapture},
-    runtime_instance::ServiceRuntimeRef,
+    runtime::ServiceRuntimeRef,
 };
 
 #[derive(Default)]
@@ -92,7 +92,7 @@ pub(super) fn create_registered(
                         evidence_rationale: metadata.evidence_rationale,
                         observation_revision: Some(observation.revision),
                     };
-                    created.publish()?;
+                    files::publish(&created)?;
                     state.runtime.append_control_capture(
                         target,
                         &current.attempt_id,

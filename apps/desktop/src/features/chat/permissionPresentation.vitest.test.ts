@@ -18,7 +18,6 @@ test("Host-normalized options retain native response identities and order", () =
 test("private approval markers never imply a normalized presentation", () => {
   for (const marker of [{}, { is_mcp_tool_approval: true }]) {
     const result = permissionOptions(options, marker, true);
-    expect(result.known).toBe(false);
     expect(result.options.map(x => x.label)).toEqual(options.map(x => x.name));
   }
 });

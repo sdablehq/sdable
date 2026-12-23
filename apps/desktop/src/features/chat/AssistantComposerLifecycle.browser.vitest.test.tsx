@@ -10,6 +10,7 @@ import { sessionRealtimeSnapshot } from "../../../../../quality/fixtures/data/se
 import { workspaceStore } from "../../state/workspace/workspaceStore";
 import type { AgentInteractionRequest } from "../../types/agentInteraction";
 import "../../styles/app.scss";
+import "../../components/preview/previewConversation.scss";
 import "../../styles/button-surfaces.scss";
 
 afterEach(async () => { await cleanup(); clearMocks(); });
@@ -105,4 +106,41 @@ for (const action of ["answer", "skip", "cancel", "completed", "stopped"] as con
   expect(host.querySelector(".assistant-composer")).toBe(composer);
   expect(composer.querySelector("textarea")).toBe(draft); expect(draft.value).toBe("原草稿");
   expect(composer.querySelector(".assistant-composer__attachment")).toBe(attachment);
+});
+
+test("会话输入有独立的阅读宽度，预览内长模型名与其他控件始终同排", async () => {
+  const modelName = "A long model name with a provider and reasoning level";
+  const { container } = await render(
+    <div className="chat-workspace" style={{ width: 1700, height: 620 }}>
+      <AssistantThread {...assistantThreadFixtureProps({
+        composerIdentity: "layout", composerKey: "layout", agents: [{ id: "codex", name: "Codex" }],
+        permissionModes: ["requestApproval", "fullAccess"], initializationState: "ready", agent: "codex",
+        model: "long", modelLabel: "Model", models: [{ id: "long", name: modelName, inputModalities: ["text", "image"],
+          imageInput: { accepted: true, reason: null }, description: null, isDefault: true,
+          defaultReasoningEffort: null, supportedReasoningEfforts: [], defaultServiceTier: null, supportedServiceTiers: [] }],
+        modelSelectionEnabled: true, onSend: vi.fn(),
+      })} />
+    </div>,
+  );
+  const chat = container.querySelector<HTMLElement>(".chat-workspace")!;
+  const composer = chat.querySelector<HTMLElement>(".assistant-composer")!;
+  expect(composer.offsetWidth).toBe(840);
+  expect(chat.querySelector(".assistant-thread__viewport")!.clientWidth).toBeGreaterThan(840);
+  container.classList.add("work-pair__content");
+  for (const width of [404, 350, 310]) {
+    chat.style.width = width + "px";
+    const box = composer.getBoundingClientRect();
+    const buttons = Array.from(composer.querySelectorAll("button")).filter(b => b.offsetWidth > 0);
+    const send = composer.querySelector(".assistant-composer__send")!.getBoundingClientRect();
+    expect(composer.querySelector(".agent-model-selection__trigger")?.getAttribute("title")).toContain(modelName);
+    for (const selector of [".agent-selection button", ".agent-permission-selection button", ".agent-model-selection__trigger"]) {
+      expect(composer.querySelector(selector)?.clientWidth, selector).toBeGreaterThan(16);
+    }
+    for (const button of buttons.filter(b => b.closest(".assistant-composer__toolbar"))) {
+      const rect = button.getBoundingClientRect();
+      expect(Math.abs(rect.top + rect.height / 2 - send.top - send.height / 2), button.className).toBeLessThan(5);
+      expect(rect.right, button.className).toBeLessThanOrEqual(box.right + 1);
+      expect(rect.left, button.className).toBeGreaterThanOrEqual(box.left - 1);
+    }
+  }
 });

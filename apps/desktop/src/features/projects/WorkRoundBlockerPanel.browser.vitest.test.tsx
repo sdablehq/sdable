@@ -13,6 +13,7 @@ import { ChangeDetailWorkspace, type ChangeDetailViewState } from "./ChangeDetai
 import { changeFixture } from "../../../../../quality/fixtures/data/domain-data";
 import { sessionRealtimeSnapshot } from "../../../../../quality/fixtures/data/session-realtime";
 import { locales } from "../../i18n/locales";
+import { workspaceStore } from "../../state/workspace/workspaceStore";
 
 let container: HTMLDivElement | undefined;
 
@@ -68,6 +69,7 @@ test("a linked blocker presents the step and requested reply, and retains a save
   expect(selected().innerText).not.toContain("An earlier trial");
   const response = selected().querySelector("textarea")!;
   await userEvent.fill(response, "TOML");
+  await vi.waitFor(() => expect(Object.values(workspaceStore.read("project").unsavedDrafts)).toContain(true));
   const submit = [...selected().querySelectorAll("button")].find(button => button.textContent === "Submit response")!;
   await userEvent.click(submit);
   const failure = () => selected().querySelector<HTMLElement>('[role="alert"]');
@@ -77,6 +79,7 @@ test("a linked blocker presents the step and requested reply, and retains a save
   expect(response.value).toBe("TOML");
   await userEvent.click(submit);
   await vi.waitFor(() => expect(selected().innerText).toContain("Answered"));
+  await vi.waitFor(() => expect(Object.values(workspaceStore.read("project").unsavedDrafts)).toEqual([]));
   expect(selected().innerText).not.toContain("An earlier trial");
   await userEvent.click(selected().querySelector("summary")!);
   expect(selected().innerText).toContain("An earlier trial used both formats.");

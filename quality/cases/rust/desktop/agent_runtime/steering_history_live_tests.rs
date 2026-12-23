@@ -184,10 +184,8 @@ fn real_safe_steering_survives_cold_host_replay() {
                         .unwrap();
                     connection.require_compatible().unwrap();
                     let input = controller.prepare_steering_input(&id, &queued).unwrap();
-                    let SteeringResult::Injected { boundary_id } = connection.inject(input, &[], &[]).unwrap() else {
-                        panic!("the live Provider did not inject the input");
-                    };
-                    connection.flush_output().unwrap();
+                    let delivery = connection.inject(input, &[], &[]).unwrap();
+                    assert_eq!(delivery.result, SteeringResult::Injected);
                     controller
                         .settle_steering_delivery(&id, &input_id, &owner, SteeringSettlement::Injected, None)
                         .unwrap();
@@ -196,7 +194,7 @@ fn real_safe_steering_survives_cold_host_replay() {
                         .unwrap()
                         .steering_boundaries[0]
                         .clone();
-                    connection.commit_boundary(&boundary_id, true).unwrap();
+                    delivery.release(true).unwrap();
                     boundary
                 }));
             },

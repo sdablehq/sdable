@@ -1,5 +1,6 @@
 #![cfg(test)]
 mod dispatch;
+mod handoff;
 use super::*;
 use crate::session::{AgentTrigger, AgentTurnStatus};
 use crate::work_storage::FixtureSelection;
@@ -71,6 +72,8 @@ fn first_worker_and_round_commit_together_and_retry_the_same_identity() {
         .unwrap()
         .unwrap();
     assert_eq!(summary.latest_session_id.as_ref(), Some(&worker.id));
+    assert_eq!(summary.worker_session_id.as_ref(), Some(&worker.id));
+    assert_eq!(summary.last_active_session_id, None);
     assert_eq!(summary.bound_session_ids, vec![worker.id.clone()]);
     assert!(
         repo.admit_work_round_worker(project, &next, &next, &worker.id, true, 3)
@@ -123,6 +126,8 @@ fn summary_reports_latest_accepted_review_and_submission_ordinal() {
         .read_work_round_summary(&f.change.project_id, &f.change.id, |_| false)
         .unwrap()
         .unwrap();
+    assert_eq!(summary.worker_session_id.as_ref(), Some(&f.worker));
+    assert_eq!(summary.last_active_session_id.as_ref(), Some(&f.reviewer));
     let review = summary.latest_review.expect("accepted review");
     assert_eq!(review.round_id, f.round.round_id);
     assert_eq!(review.submission_ordinal, 1);

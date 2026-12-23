@@ -18,7 +18,7 @@ Frozen cross-Zone rules:
   official CLI. sdable owns only scheduling, receipts, and Git publication.
 - Semantic/runtime Zones may be documented and tested before the product surface,
   but product-surface construction requires explicit confirmation of the Figma
-  prototype registered in [`figma-prototype.md`](../refactor/figma-prototype.md).
+  prototype described in the [construction plan](../refactor/construction-plan.md).
 
 Authority Zones:
 

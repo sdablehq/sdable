@@ -307,8 +307,6 @@ impl InitiativePlanRepository {
         self.read_predecessors_version(initiative, None, direct_predecessors)
     }
 
-    /// Reads the exact candidate version, so a check of an older version never composes the
-    /// latest graph by accident.
     pub fn read_predecessors_at(
         &self,
         initiative: &str,

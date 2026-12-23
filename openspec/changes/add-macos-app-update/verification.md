@@ -58,7 +58,7 @@ not that proof.
   Download completed with App PID 7015 still at 0.0.1 and the Update button retained.
   The repaired native confirmation showed the stop/save/restart message. Choosing
   No retained both App PID 7015 and tool PID 13236 plus the verified update package.
-- Choosing Yes persisted Turn `turn:458662ce-b48b-4013-8a80-91d6bc8e8ee8` as
+- Choosing Yes persisted Turn `turn:REDACTED` as
   interrupted/terminal, but installation refused with
   `update postponed: managed work has not settled`. Exact snapshot subcounts were
   not logged at that instant. The yielded tool survived until near its natural
@@ -100,13 +100,13 @@ termination, despite successful Turn/Action settlement and installation.
   the parent number alone is not evidence of its executable identity.
 - Same Discussion Session:
   `session:54a5c162774f8f9b8f9a1c39748282cf88967342bedbf030e7788eb7105b0094`;
-  Provider Session `01a08690-b623-7d91-a974-95875b42ed48`; Provider Turn
-  `01a08918-c51e-7411-ba01-6000481edf9a`; exec session 16399. The provider yielded
+  Provider Session `REDACTED`; Provider Turn
+  `REDACTED`; exec session 16399. The provider yielded
   `write_stdin` through cell 2; its wait returned `aborted by user after 5.3s`.
 - Download completed while busy and retained the Update button. Native Yes was
   clicked once. At Unix ms 1789006550527, the actual snapshot selected one Turn
   and one Active Action, no Runtime binding, and zero Host executor processes.
-  At 1789006550557, Turn `turn:447691ff-7cf7-4aa5-bb8f-85920d92dcc6` persisted
+  At 1789006550557, Turn `turn:REDACTED` persisted
   interrupted/terminal. At 1789006550588, the final snapshot selected no active
   Turn/Action/Runtime and zero Host executor processes. Action
   `action:84687:1789006493163:1` subsequently read as cancelled from persisted data.
@@ -145,7 +145,7 @@ proof is claimed; previous failed/limited evidence remains intact.
 ## Bounded direct connection closeout (2026-09-10)
 
 Implemented from integrated base `2add34f8` in isolated
-`/private/tmp/sdable-macos-update-stop-closeout`. This is a narrower executable
+`$TMPDIR/…`. This is a narrower executable
 improvement than arbitrary Provider tool cleanup:
 
 - The ACP process owner outlives Session/server/provider caches. Last Server

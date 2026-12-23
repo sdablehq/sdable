@@ -1,4 +1,4 @@
-#![cfg(test)]
+#![cfg(any(test, feature = "native-acceptance-test-support"))]
 use std::{
     io::{Read, Write},
     net::{SocketAddr, TcpListener},

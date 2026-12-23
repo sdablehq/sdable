@@ -128,39 +128,6 @@ Host SHALL 将 Stop 绑定到当前未结算的 ACP Prompt 请求 ID 和其 Sess
 - **THEN** 既有 `session/cancel` 和有界终态等待 SHALL 继续有效
 - **AND** 未确认的停止 SHALL 保持 unknown，其他错误 SHALL NOT 被伪装为取消
 
-### Requirement: ACP Turn 执行与取消结算使用不同期限语义
-
-统一 ACP Host SHALL 等待普通 Turn 的 Provider terminal response、传输失败或显式取消，SHALL NOT 以固定累计时长或无输出时长推断 Turn 失败。首次成功发送取消请求后 SHALL 按单调时钟最多等待 30 秒结算，后续输出与重复取消 SHALL NOT 续期。该边界 SHALL NOT 改写连接启动、权限请求、MCP 请求、ImplementChange 整体执行预算或治理目标终态协调的既有期限。
-
-#### Scenario: 正常活动跨越原累计期限
-
-- **WHEN** Agent 在同一 Turn 中持续执行且累计时间超过 30 分钟
-- **THEN** Host SHALL 继续接收并按 Provider terminal response 结算，SHALL NOT 因累计时长判定 Turn 超时
-- **AND** 文本、推理、Plan、工具与控制更新 SHALL 沿用既有分类和投影
-
-#### Scenario: 静默长工具仍在等待结果
-
-- **WHEN** 未取消的 Turn 正等待工具或 Provider 结果且暂时没有任何更新
-- **THEN** Host SHALL 保持请求等待，SHALL NOT 仅以无输出时长认定执行失败
-- **AND** Human SHALL 仍可停止当前 Turn，传输断开 SHALL 仍沿用 Unknown 结算
-
-#### Scenario: Stop 后 Provider 确认终态
-
-- **WHEN** Host 发送当前 Turn 的取消请求且 Provider 在 30 秒内返回 terminal response
-- **THEN** Host SHALL 使用既有终态结算路径，保留部分内容且不重复派发取消
-
-#### Scenario: Stop 后 Provider 未确认终态
-
-- **WHEN** 取消请求写入失败，或发送后经过 30 秒仍未收到 Provider terminal response
-- **THEN** Host SHALL 返回明确诊断并沿用 Unknown 结算，SHALL NOT 将取消请求伪装为 Provider 已停止
-- **AND** 持续更新或重复 Stop SHALL NOT 延长期限，SHALL NOT 关闭其他 Session 共用的 ACP 进程
-
-#### Scenario: 结果未知后显式恢复
-
-- **WHEN** Turn 结果未知，Human 显式恢复 Session 并发送后续请求
-- **THEN** Host SHALL 通过既有恢复路径接纳新 Turn，旧 Unknown 和部分内容 SHALL 保留
-- **AND** 旧请求 SHALL NOT 自动重放，正常新 Turn SHALL NOT 继承旧取消期限
-
 ### Requirement: Turn 终态独立提交且关联回执可恢复
 
 系统 MUST 以 Conversation Store 中的 Turn 作为执行结果权威。真实终态提交后，当前调用仍持有 guard 时 SHALL 对本轮外层 AgentTurn 派发观察就地更新一次；通知或展示更新失败 MUST NOT 改写已提交终态、重放 Provider 请求或改写独立业务 Action。派发前的精确 Turn 与外层 Action 关联 SHALL 仅用于本轮观察，不构成跨 Turn 必须补齐展示的保证。系统 SHALL NOT 为历史展示差异运行全局巡检或阻止新 Turn、Stop、退出及更新安装。
@@ -286,3 +253,36 @@ Agent 明确报告内部重试时，系统 SHALL 保持原 Session 和 Turn 的�
 - **WHEN** Human 返回仍在运行的 Session，或应用重启后读取该 Session
 - **THEN** 同一存活执行 SHALL 从 Host 当前事实恢复展示，重启后的执行 SHALL 按既有恢复结果展示
 - **AND** SHALL 不从历史重试材料恢复活动执行、删除已有故障历史或补造缺失事件
+
+### Requirement: 普通 Turn 执行与取消结算使用不同期限语义
+
+Host SHALL 等待普通 Turn 的 Provider terminal response、传输失败或显式取消，SHALL NOT 以固定累计时长或无输出时长推断 Turn 失败。首次成功发送取消请求后 SHALL 按单调时钟最多等待 30 秒结算，后续输出与重复取消 SHALL NOT 续期。该边界 SHALL NOT 改写连接启动、权限请求、MCP 请求、ImplementChange 整体执行预算或治理目标终态协调的既有期限。
+
+#### Scenario: 正常活动跨越原累计期限
+
+- **WHEN** Agent 在同一 Turn 中持续执行且累计时间超过 30 分钟
+- **THEN** Host SHALL 继续接收并按 Provider terminal response 结算，SHALL NOT 因累计时长判定 Turn 超时
+- **AND** 文本、推理、Plan、工具与控制更新 SHALL 沿用既有分类和投影
+
+#### Scenario: 静默长工具仍在等待结果
+
+- **WHEN** 未取消的 Turn 正等待工具或 Provider 结果且暂时没有任何更新
+- **THEN** Host SHALL 保持请求等待，SHALL NOT 仅以无输出时长认定执行失败
+- **AND** Human SHALL 仍可停止当前 Turn，传输断开 SHALL 仍沿用 Unknown 结算
+
+#### Scenario: Stop 后 Provider 确认终态
+
+- **WHEN** Host 发送当前 Turn 的取消请求且 Provider 在 30 秒内返回 terminal response
+- **THEN** Host SHALL 使用既有终态结算路径，保留部分内容且不重复派发取消
+
+#### Scenario: Stop 后 Provider 未确认终态
+
+- **WHEN** 取消请求写入失败，或发送后经过 30 秒仍未收到 Provider terminal response
+- **THEN** Host SHALL 返回明确诊断并沿用 Unknown 结算，SHALL NOT 将取消请求伪装为 Provider 已停止
+- **AND** 持续更新或重复 Stop SHALL NOT 延长期限，SHALL NOT 关闭其他 Session 共用的运行资源
+
+#### Scenario: 结果未知后显式恢复
+
+- **WHEN** Turn 结果未知，Human 显式恢复 Session 并发送后续请求
+- **THEN** Host SHALL 通过既有恢复路径接纳新 Turn，旧 Unknown 和部分内容 SHALL 保留
+- **AND** 旧请求 SHALL NOT 自动重放，正常新 Turn SHALL NOT 继承旧取消期限

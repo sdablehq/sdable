@@ -127,9 +127,9 @@ createInterface({input:process.stdin}).on('line', line => {
         permission_mode: agents::AgentPermissionMode::RequestApproval,
         writable_roots: Vec::new(),
         provider_session_id: "provider-session".into(),
-        mcp_bridged: false,
+        mcp_launcher: None,
         projection_digest: Some("original".into()),
-        rework_handoff: None,
+        material_receipt: Default::default(),
     };
     host.sessions
         .lock()

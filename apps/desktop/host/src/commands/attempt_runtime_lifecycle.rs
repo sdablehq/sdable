@@ -827,7 +827,7 @@ pub(super) async fn compensate_started_attempt_inner(
         state.runtime.emit_activity(
             &state.app_handle,
             project,
-            &sdable_core::runtime_instance::ServiceRuntimeRef::new(
+            &sdable_core::runtime::ServiceRuntimeRef::new(
                 attempt.clone(),
                 binding.service_id,
             ),

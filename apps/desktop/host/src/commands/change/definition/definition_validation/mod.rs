@@ -154,6 +154,7 @@ pub(super) fn validate_revision(
         .as_ref()
         .ok_or_else(|| rejection("Revision preparation is missing; prepare again"))?;
     let input = sdable_core::session::DefinitionReviewBundle {
+        delivery: None,
         version: 1,
         locale: locale.into(),
         title: None,

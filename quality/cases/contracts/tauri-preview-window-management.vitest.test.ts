@@ -25,7 +25,7 @@ const identityHelper = join(fixtureBundle, "preview-tauri/process-path");
 writeFileSync(identityHelper, `#!/usr/bin/env node\nprocess.stdout.write(JSON.stringify({executablePath: process.execPath}));\n`);
 chmodSync(identityHelper, 0o755);
 if (!process.env.SDABLE_TEST_BUNDLE_WRITER_LOCK) {
-  const writerBuild = spawnSync("cargo", ["build", "-p", "sdable-core", "--bin", "bundle-writer-lock"], { encoding: "utf8" });
+  const writerBuild = spawnSync("cargo", ["build", "-p", "writer-lock", "--bin", "bundle-writer-lock"], { encoding: "utf8" });
   assert.equal(writerBuild.status, 0, writerBuild.stderr);
 }
 cpSync(process.env.SDABLE_TEST_BUNDLE_WRITER_LOCK ?? join(resolve(process.env.CARGO_TARGET_DIR ?? "target"), "debug/bundle-writer-lock"), join(fixtureBundle, "service-bundle/bundle-writer-lock"));

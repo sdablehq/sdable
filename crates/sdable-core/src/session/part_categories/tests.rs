@@ -180,6 +180,7 @@ fn category_owner_roundtrips_through_project_scopes_delta_without_body() {
         },
         SessionReadScope::FirstMessageAdmission {
             command: "open".into(),
+            source: None,
         },
     ];
     for scope in scopes {

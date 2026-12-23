@@ -15,18 +15,14 @@ mod observation;
 mod os_process;
 pub(crate) use observation::{ResourceObservations, observations_for_attempt};
 pub(crate) use os_process::group_members_in;
-pub(crate) use os_process::{
-    group_members as owned_group_members, process_identity,
-};
 #[cfg(test)]
 pub(crate) use os_process::stop_group as stop_owned_group;
+pub(crate) use os_process::{group_members as owned_group_members, process_identity};
 mod protocol;
 mod removal;
 mod settlement;
-pub use api::{
-    inspect, observe, prepare, stop, ticket_for_scope, validate_current,
-};
-pub(crate) use api::{scope_for_ticket, spawn_process};
+pub use api::{inspect, observe, prepare, stop, ticket_for_scope, validate_current};
+pub(crate) use api::{scope_for_ticket, spawn_process, validate_active};
 pub use os_process::ProcessMember;
 use os_process::{group_members, stop_group};
 pub(crate) use protocol::{close_helpers, protocol_command, run_settled, spawn_protocol};
@@ -69,14 +65,26 @@ pub struct ResourceScope {
 }
 
 impl ResourceScope {
+    pub(crate) fn generation_for(
+        revision: u64,
+        orchestration: Option<&Path>,
+        generation: Option<&str>,
+    ) -> String {
+        match orchestration {
+            Some(path) => format!("{revision}:{}", path.display()),
+            None => format!("{revision}:{}", generation.unwrap_or_default()),
+        }
+    }
+
     pub fn generation(&self) -> String {
-        let source = self
-            .orchestration_directory
-            .as_ref()
-            .map(|path| path.display().to_string())
-            .or_else(|| self.run_generation.clone())
-            .unwrap_or_default();
-        format!("{}:{source}", self.runtime_revision)
+        Self::generation_for(
+            self.runtime_revision,
+            self.orchestration_directory.as_deref(),
+            self.run_generation.as_deref(),
+        )
+    }
+    pub(crate) fn run_id(&self) -> String {
+        sdable_core::runtime_instance::scoped_run_id(&self.attempt_id, &self.service_id)
     }
     pub fn ticket(&self) -> ResourceTicket {
         ResourceTicket {
@@ -92,7 +100,7 @@ impl ResourceScope {
             .ok_or("Invalid Preview run directory")?;
         Ok(Identity::runtime(KIND, key, SCHEMA_VERSION))
     }
-    fn validate_identity(&self) -> Result<(), ErrorInput> {
+    pub(crate) fn validate_identity(&self) -> Result<(), ErrorInput> {
         if !self.record_path.is_absolute()
             || !self.run_directory.is_absolute()
             || !self.workspace.is_absolute()
@@ -103,13 +111,21 @@ impl ResourceScope {
             || (self.record_path != self.run_directory.join("resource-owner.json")
                 && !protocol::valid_helper_path(&self.record_path, &self.run_directory))
             || self.run_directory.file_name().and_then(|s| s.to_str())
-                != Some(format!("{}::{}", self.attempt_id, self.service_id).as_str())
+                != Some(self.run_id().as_str())
             || self.project_id.is_empty()
             || self.attempt_id.is_empty()
             || self.service_id.is_empty()
             || self.runtime_revision == 0
         {
             return Err("Invalid Preview resource scope".into());
+        }
+        for directory in self.run_directory.ancestors().take(3) {
+            match fs::symlink_metadata(directory) {
+                Ok(metadata) if metadata.is_dir() => {}
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                Err(error) => return Err(error.into()),
+                Ok(_) => return Err("Preview resource directory is redirected or unknown".into()),
+            }
         }
         Ok(())
     }

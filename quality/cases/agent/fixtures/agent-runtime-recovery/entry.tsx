@@ -45,11 +45,11 @@ function App({ repaired }: { repaired: boolean }) {
       const onUseSystem=()=>{window.selections.push("codex-cli");setSelected("codex-cli");};
       const noop=()=>{};
       if(params.has("notice")) return <AgentConnectionNotice adapter="codex" agentName="Codex" layers={layers} t={t} onConnect={onConnect} onRunLogin={onRunLogin}/>;
-      return <AgentConnectionsPanel probes={[]}
+      return <AgentConnectionsPanel
         configuration={agentConfigurationFixture({runtimeSelections:{codex:selected}})} error={null}
         definitions={[agentDefinitionFixture({adapter:"codex",name:"Codex",mode:"conversational",runtimeOptions:[{id:"codex-cli",label:"CLI",runtimeContract:"acp"},{id:"codex-app",label:"App",runtimeContract:"acp"}],authenticationOptions:[],connectionProtocol:{kind:"acp",delivery:"managed"}})]}
-        metadataEntries={{}} modelsByAdapter={{}} connectionStatesByAdapter={{codex:"disconnected"}} connectionDetailsByAdapter={{}} connectionLayers={[layers]}
-        onConnect={onConnect} onRunLogin={onRunLogin} onOpenAuthConfiguration={noop} onSaveApiKey={async()=>false} onRemoveApiKey={async()=>false} onAuthenticationChange={noop} onUseSystem={onUseSystem} onUseCodexApp={noop} onPreferredAgentsChange={noop} t={t}/>;
+        metadataEntries={{}} connectionStatesByAdapter={{codex:"disconnected"}} connectionDetailsByAdapter={{}} connectionLayers={[layers]}
+        onConnect={onConnect} onRunLogin={onRunLogin} onOpenAuthConfiguration={noop} onSaveApiKey={async()=>false} onRemoveApiKey={async()=>false} onAuthenticationChange={noop} onUseSystem={onUseSystem} onUseCodexApp={noop} t={t}/>;
     }
 const rendered = await render(<App repaired={false}/>, { container });
 return rendered;

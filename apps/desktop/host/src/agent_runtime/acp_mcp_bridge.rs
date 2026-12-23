@@ -1,6 +1,8 @@
 use super::*;
 use sdable_core::error::ErrorInput;
-use std::net::{TcpListener, TcpStream};
+use std::net::TcpListener;
+#[cfg(test)]
+use std::net::TcpStream;
 mod connection;
 mod listener;
 mod request;
@@ -132,26 +134,11 @@ fn serve_bridge_client(
     connection: Arc<Connection>,
     threads: Arc<BridgeThreads>,
 ) -> Result<(), ErrorInput> {
-    for line in reader.lines() {
-        let line = line.map_err(ErrorInput::from)?;
-        let Ok(request) = serde_json::from_str::<Value>(&line) else {
-            continue;
-        };
-        if request.get("token").and_then(Value::as_str) != Some(token) {
-            continue;
-        }
-        if request.get("authenticate").and_then(Value::as_bool) == Some(true) {
-            continue;
-        }
-        if let Some(cancel) = request.get("cancel") {
-            connection.cancel(&cancel.to_string());
-            continue;
-        }
-        let id = request.get("id").cloned().unwrap_or(Value::Null);
+    for frame in connection.requests(reader, token) {
+        let (id, request) = frame?;
         let usage = threads.admit_request()?;
-        let pending = connection.register(id.to_string())?;
-        let (surface, observer, report) = mcp_registry::delivery_surface(session_id);
-        let session_id = session_id.to_owned();
+        let pending = connection.register(&id)?;
+        let surface = mcp_registry::delivery_surface(session_id);
         let connection = Arc::clone(&connection);
         threads.start(
             "mcpRequest",
@@ -159,17 +146,12 @@ fn serve_bridge_client(
             std::panic::AssertUnwindSafe(move || {
                 let _usage = usage;
                 let result = agents::with_tool_request(pending.cancellation.clone(), || {
-                    request::bridge_response_for_surface(
-                        &session_id,
-                        &request,
-                        surface,
-                        report.clone(),
-                    )
+                    request::bridge_response_for_surface(&request, &surface)
                 });
                 if pending.cancellation.is_cancelled() && !connection.is_closed() {
                     return Ok(());
                 }
-                deliver_response(&connection, id, result, observer, report)
+                deliver_response(&connection, id, result, surface.delivery, surface.report)
             }),
         )?;
     }

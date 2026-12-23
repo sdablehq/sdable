@@ -502,7 +502,15 @@ impl SessionController {
                 .is_some_and(|current| current.writer.same(&handle.writer))
             {
                 stores.remove(project);
-                self.owners.lock().remove(project);
+                let mut owners = self.owners.lock();
+                self.history.forget_project_sessions(
+                    owners
+                        .sessions
+                        .iter()
+                        .filter_map(|(session, owner)| (owner == project).then_some(session)),
+                )?;
+                owners.remove(project);
+                drop(owners);
                 self.state_notifications.remove_human_gates(project);
             }
         }
@@ -615,7 +623,10 @@ impl SessionController {
             })
     }
     #[cfg(any(test, feature = "definition-command-test-support"))]
-    pub(crate) fn lock_session(&self, session: &SessionId) -> Result<SessionStoreGuard, ErrorInput> {
+    pub(crate) fn lock_session(
+        &self,
+        session: &SessionId,
+    ) -> Result<SessionStoreGuard, ErrorInput> {
         let owner = self
             .owners
             .lock()
@@ -769,7 +780,6 @@ mod tests;
 
 #[cfg(test)]
 mod termination_tests;
-
 
 #[cfg(test)]
 mod read_marker_tests;

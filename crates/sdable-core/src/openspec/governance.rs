@@ -252,8 +252,6 @@ pub(super) fn resolve_schema_with_gateway(
     ))
 }
 
-/// Read the schema a Change was created with. A Change keeps that fixed
-/// identity even after the Project selects another workflow.
 pub fn read_change_schema(
     project_root: &Path,
     change_name: &str,

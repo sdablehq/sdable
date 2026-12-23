@@ -415,3 +415,135 @@ fn registered_revision_adds_history_only_to_its_source_after_reopen() {
         vec![revision]
     );
 }
+
+#[test]
+fn project_session_page_batches_finished_children_and_errors_after_root_limit() {
+    let fixture = Fixture::new(1);
+    let before = fixture.all();
+    let mut store = before.clone();
+    let mut families = BTreeMap::new();
+    for index in 0..11 {
+        let root = open_session(&mut store, &fixture.project, &format!("global:{index}"));
+        let turn = begin(&mut store, &root, &format!("global-turn:{index}"));
+        store.seed_test_anchor(
+            &root,
+            &format!("human:{index}"),
+            SessionAnchorKind::HumanCommand,
+            None,
+        );
+        let mut children = Vec::new();
+        for order in 1..=3 {
+            let child = store
+                .admit_delegated_session(
+                    &root,
+                    &turn,
+                    &format!("delegate:{index}:{order}"),
+                    "已完成的子任务",
+                    "codex",
+                    "model",
+                    None,
+                    None,
+                )
+                .unwrap()
+                .session;
+            store
+                .bind_delegated_workspace(
+                    &child.id,
+                    fixture._root.path().to_string_lossy().into_owned(),
+                )
+                .unwrap();
+            let child_turn = begin(
+                &mut store,
+                &child.id,
+                initial_delegated_turn_id(&child.id).as_str(),
+            );
+            store
+                .finish_turn(&child_turn, AgentTurnStatus::Completed, None, None, 2)
+                .unwrap();
+            if order == 3 {
+                store.sessions.get_mut(&child.id).unwrap().status = SessionStatus::Archived;
+            } else {
+                children.push(child.id);
+            }
+        }
+        store
+            .finish_turn(&turn, AgentTurnStatus::Completed, None, None, 2)
+            .unwrap();
+        store
+            .record_connection(
+                &root,
+                format!("connection:{index}"),
+                store.session(&root).unwrap().revision,
+                SessionStatus::Disconnected,
+                Some("root failed".into()),
+            )
+            .unwrap();
+        families.insert(root, children);
+    }
+    store
+        .persist_project_delta(&fixture.path, &fixture.project, &before)
+        .unwrap();
+    let db = open_project(&fixture.path, &fixture.project, true).unwrap();
+    let last = families.last_key_value().unwrap().1.last().unwrap();
+    db.execute(
+        "UPDATE sessions SET status='unreadable-off-page' WHERE id=?",
+        [last.as_str()],
+    )
+    .unwrap();
+    db.execute("UPDATE turns SET phase='unreadable-history'", [])
+        .unwrap();
+    let first = SessionStore::project_session_list_in(&db, &fixture.project, None).unwrap();
+    assert_eq!(first.sessions.len(), 10);
+    assert_eq!(
+        first.next_cursor.as_ref().unwrap().session_id,
+        first.sessions[9].session.id
+    );
+    db.execute(
+        "UPDATE sessions SET status='\"disconnected\"' WHERE id=?",
+        [last.as_str()],
+    )
+    .unwrap();
+    let next =
+        SessionStore::project_session_list_in(&db, &fixture.project, first.next_cursor.as_ref())
+            .unwrap();
+    assert_eq!(next.sessions.len(), 1);
+    assert!(next.next_cursor.is_none());
+    assert!(first.active_session_ids.is_empty() && next.active_session_ids.is_empty());
+    for row in first.sessions.iter().chain(&next.sessions) {
+        assert_eq!(row.session.last_error.as_deref(), Some("root failed"));
+        assert_eq!(
+            row.children
+                .iter()
+                .map(|c| c.id.clone())
+                .collect::<Vec<_>>(),
+            families.remove(&row.session.id).unwrap()
+        );
+        assert!(
+            row.children
+                .iter()
+                .all(|child| child.parent_session_id.as_ref() == Some(&row.session.id))
+        );
+        let json = serde_json::to_value(row).unwrap();
+        assert_eq!(json["session"]["lastError"], "root failed");
+        assert_eq!(json["children"][0]["delegatedTask"], "已完成的子任务");
+        assert!(!json.to_string().contains("unreadable-history"));
+    }
+    assert!(families.is_empty());
+    db.execute(
+        "UPDATE sessions SET last_error=NULL WHERE parent_session_id IS NULL",
+        [],
+    )
+    .unwrap();
+    db.execute(
+        "UPDATE sessions SET status='\"archived\"' WHERE parent_session_id IS NOT NULL",
+        [],
+    )
+    .unwrap();
+    let restored =
+        SessionStore::project_session_list_in(&db, &fixture.project, first.next_cursor.as_ref())
+            .unwrap();
+    assert_eq!(restored.sessions.len(), 1);
+    let root = serde_json::to_value(&restored.sessions[0]).unwrap();
+    assert_eq!(root["session"].as_object().unwrap().len(), 4);
+    assert!(root.get("children").is_none());
+}

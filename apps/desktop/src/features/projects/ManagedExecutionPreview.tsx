@@ -39,7 +39,9 @@ export function ManagedExecutionPreview(p: Props) {
   const binding = bindings.find(value => value.changeId === p.changeId && value.attemptId === attemptId)
     ?? (p.selected?.attemptId === attemptId ? p.selected : null);
   const target: RuntimeTarget = { changeId: p.changeId, attemptId, basisDigest: binding?.runtimeBasisDigest ?? null };
-  return <ManagedPreviewTarget key={`${p.projectId}:${previewRuntimeIdentity(target)}`} {...p} scope={scope} target={target} />;
+  return <ManagedPreviewTarget key={`${p.projectId}:${previewRuntimeIdentity(target)}`} {...p} scope={scope} target={target}
+    reviewKey={detail?.change.stage === "Ready" && detail.change.requirementKeys?.length
+      ? JSON.stringify([p.projectId, p.changeId, detail.change.candidateBasis]) : undefined} />;
 }
 
 function ManagedPreviewTarget(p: Props & { scope: ProjectStore; target: RuntimeTarget }) {

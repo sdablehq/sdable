@@ -35,6 +35,9 @@ export function AgentHistoryStatus({ hideEstablishing = false, hideLoading = fal
   const notice = history === null ? hideLoading ? null : t.agentHistoryLoading
     : establishing ? hideEstablishing ? null : t.agentHistoryEstablishing
     : history.kind === "notStarted" ? hideNotStarted ? null : t.agentHistoryNotStarted
+    : history.kind === "partial" ? locale === "zh-CN"
+      ? "已显示保存在本机的消息。更早的记录还需从原会话读取。"
+      : "Showing messages saved on this device. Check the original session for earlier messages."
     : history.kind === "resumeOnly" ? t.agentHistoryResumeOnly
     : history.kind === "unavailable" ? inUse
       ? locale === "zh-CN" ? "Provider 报告此会话正被其他运行实例占用，暂时无法读取历史。占用释放后，可重试读取原会话。"
@@ -45,6 +48,9 @@ export function AgentHistoryStatus({ hideEstablishing = false, hideLoading = fal
   return <section className="agent-history" aria-label={t.agentHistoryLabel}>
     {notice && <div className={loading ? "agent-history__loading" : "agent-history__notice"} role="status">
       <span>{notice}{loading && <span className="assistant-generation__dots agent-history__ellipsis" aria-hidden="true"><i /><i /><i /></span>}</span>
+      {history?.kind === "partial" && <ActionButton purpose="assist" onClick={onRetry}>
+        {locale === "zh-CN" ? "读取早期记录" : "Load earlier history"}
+      </ActionButton>}
       {history?.kind === "unavailable" && <>
         {(readError || history.reason) && <ErrorProjection error={readError ?? history.reason} fallback={notice}
           {...(!readError ? { summary: notice } : {})} locale={locale} compact />}

@@ -22,7 +22,7 @@ export function AgentPermissionSelection({ value, supportedModes, label, request
   const options = supportedModes.map((id) => ({ id, name: labels[id] }));
   return <div className="agent-permission-selection" data-mode={value}>
     <ModelSelector.Root models={options} value={value ?? ""} onValueChange={(mode) => onChange(mode as AgentPermissionMode)}>
-      <ModelSelector.Trigger aria-label={label} disabled={disabled}><ModelSelector.Value placeholder={label} /></ModelSelector.Trigger>
+      <ModelSelector.Trigger aria-label={label} title={value ? labels[value] : label} disabled={disabled}><ModelSelector.Value placeholder={label} /></ModelSelector.Trigger>
       <ModelSelector.Content label={label} align="end" />
     </ModelSelector.Root>
   </div>;

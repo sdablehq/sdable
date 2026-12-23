@@ -126,7 +126,7 @@ pub struct DefinitionFileDocument {
     pub content: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct DefinitionDocuments {
     #[serde(default)]
@@ -151,10 +151,6 @@ impl DefinitionDocuments {
         !self.files.is_empty()
     }
 
-    /// The capability a file path carries when it is a native Spec delta at
-    /// `specs/<capability>/spec.md`. A path with the Spec delta shape but an
-    /// invalid capability returns `None`; callers must not treat it as an
-    /// ordinary file, because that would silently drop the declared delta.
     pub fn spec_delta_capability(path: &str) -> Option<&str> {
         let capability = path
             .trim()
@@ -165,16 +161,12 @@ impl DefinitionDocuments {
         .then_some(capability)
     }
 
-    /// Whether a path has the native Spec delta shape, regardless of whether
-    /// its capability is valid.
     pub fn has_spec_delta_shape(path: &str) -> bool {
         path.trim()
             .strip_prefix("specs/")
             .is_some_and(|path| path.ends_with("/spec.md"))
     }
 
-    /// Spec deltas carried by external workflow files, located at their native
-    /// `specs/<capability>/spec.md` path.
     pub fn file_spec_documents(&self) -> Vec<DefinitionSpecDocument> {
         self.files
             .iter()
@@ -253,6 +245,8 @@ pub struct ChangeRecord {
     pub definition_fingerprint: Option<String>,
     #[serde(default)]
     pub definition_documents: Option<DefinitionDocuments>,
+    #[serde(default,skip_serializing_if="Option::is_none")]
+    pub delivery: Option<delivery::DeliveryDefinition>,
     #[serde(default)]
     pub predecessor_change_id: Option<ChangeId>,
     #[serde(default)]
@@ -301,6 +295,7 @@ pub enum RequirementKind {
     #[default]
     OpenSpec,
     VisualResult,
+    Outcome,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -768,14 +763,18 @@ pub(crate) use repository::human_decisions::WAITING_SQL as HUMAN_DECISION_WAIT_S
 pub use repository::{
     ActionRecoveryFailure, AuthorityTransaction, ChangeCard, ChangeCardBatch, ChangeCardRecord,
     ChangeCountProjection, ChangeLifecycleObservation, ChangeListProjection, ChangeListQuery,
-    ChangeListRecord, ChangeQueryPage, ChangeSummaryBatch, ChatReadyBasis, CommittedTurnReceipt,
-    DefinitionRevisionReview, DraftStartBasis, RailChangePage, RecordedProofs, ReviewFacts,
-    ReworkReviewBasis, RoundSubmissionDisplay, WorkRoundHistory, WorkRoundHistoryItem,
+    ChangeListRecord, ChangeQueryPage, ChangeRequirementSummary, ChangeSummaryBatch, ChatReadyBasis,
+    CommittedTurnReceipt, DefinitionRevisionReview, DraftStartBasis, RailChangePage,
+    RecordedProofs, RequirementSummary, ReviewFacts, ReworkReviewBasis, RoundSubmissionDisplay,
+    WorkRoundHistory, WorkRoundHistoryItem,
 };
 pub use repository::{
     HumanDecisionItem, HumanDecisionPending, HumanDecisionProjection, HumanDecisionWait,
 };
 mod definition;
+pub mod delivery;
+#[cfg(test)]
+mod delivery_tests;
 pub mod definition_revision;
 mod effects;
 mod execution;

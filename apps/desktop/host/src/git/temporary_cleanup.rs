@@ -1,98 +1,30 @@
 use super::*;
 use sdable_core::git_material::{DirectoryIdentity, OwnedWorkspaceCleanup};
+use worktree_git::{Basis, Receipt, Stage};
 
-fn entry(path: &Path) -> Result<Option<fs::Metadata>, GitMaterialError> {
-    match fs::symlink_metadata(path) {
-        Ok(metadata) => Ok(Some(metadata)),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(cleanup_read_failure(error)),
-    }
+fn exact(commit: &str) -> Basis<'_> {
+    Basis::Exact((commit != UNBORN_HEAD).then_some(commit))
 }
 
-struct CleanupObservation {
-    source: PathBuf,
-    path: PathBuf,
-    common: PathBuf,
-    branch_ref: String,
-    private: Option<worktree::WorktreeRegistrationIdentity>,
-    metadata: Option<fs::Metadata>,
-}
-
-impl CleanupObservation {
-    fn identities(
+impl worktree_git::Cleanup for worktree::Runner<'_> {
+    fn remove_contents(
         &self,
-    ) -> Result<(Option<DirectoryIdentity>, Option<DirectoryIdentity>), GitMaterialError> {
-        fn directory_identity(
-            metadata: &fs::Metadata,
-        ) -> Result<DirectoryIdentity, GitMaterialError> {
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::MetadataExt;
-                Ok(DirectoryIdentity {
-                    device: metadata.dev(),
-                    inode: metadata.ino(),
-                })
-            }
-            #[cfg(not(unix))]
-            {
-                let _ = metadata;
-                Err(GitMaterialError::ReadFailed(
-                    "Workspace directory identity is unsupported".into(),
-                ))
-            }
-        }
-        let workspace = self.metadata.as_ref().map(directory_identity).transpose()?;
-        let registration = self
-            .private
-            .as_ref()
-            .map(|private| {
-                let metadata =
-                    fs::symlink_metadata(&private.git_dir).map_err(cleanup_read_failure)?;
-                if !metadata.is_dir() || metadata.file_type().is_symlink() {
-                    return Err(GitMaterialError::WorktreeCollision(private.git_dir.clone()));
-                }
-                directory_identity(&metadata)
-            })
-            .transpose()?;
-        Ok((workspace, registration))
-    }
-}
-
-#[derive(Clone, Copy)]
-enum CleanupBasis<'a> {
-    Exact(&'a str),
-    Owned(Option<&'a OwnedWorkspaceCleanup>),
-}
-
-impl CleanupBasis<'_> {
-    fn registration(
-        self,
-        operation: &Operation,
-        source: &Path,
-        common: &Path,
         path: &Path,
-        branch: &str,
-    ) -> Result<Option<worktree::WorktreeRegistrationIdentity>, GitMaterialError> {
-        match self {
-            Self::Exact(_) => {
-                worktree::inspect_workspace_registration(operation, source, common, path, branch)
-            }
-            Self::Owned(_) => {
-                worktree::inspect_owned_registration(operation, source, common, path, branch)
-            }
-        }
+        metadata: &fs::Metadata,
+    ) -> Result<(), GitMaterialError> {
+        self.0.remove_workspace_contents(path, metadata)
     }
-
-    fn branch_head(
-        self,
-        operation: &Operation,
-        source: &Path,
-        reference: &str,
-    ) -> Result<Option<String>, GitMaterialError> {
-        match self {
-            Self::Exact(commit) => operation.verify_cleanup_branch(source, reference, commit),
-            Self::Owned(_) => operation.branch_head(source, reference),
+    fn stage(&self, stage: Stage) -> Result<(), GitMaterialError> {
+        if let Some(progress) = &self.0.cleanup_progress {
+            progress
+                .stage(match stage {
+                    Stage::GitFinalization => CleanupStage::GitFinalization,
+                    Stage::Verification => CleanupStage::Verification,
+                    Stage::Complete => CleanupStage::Complete,
+                })
+                .map_err(execution::owner_failure)?;
         }
+        Ok(())
     }
 }
 
@@ -103,116 +35,20 @@ impl Operation {
         basis: &sdable_core::git_material::WorkspaceCleanupBasis,
     ) -> Result<(), GitMaterialError> {
         self.verify_workspace_basis(source, basis)?;
-        self.observe_workspace_cleanup(
-            source,
-            &basis.workspace_id,
-            CleanupBasis::Exact(&basis.commit),
-        )?;
-        Ok(())
+        Ok(worktree::target(self, source, &basis.workspace_id)?
+            .check_release(&worktree::Runner(self), exact(&basis.commit))?)
     }
 
-    fn observe_workspace_cleanup(
-        &self,
-        source: &Path,
-        id: &str,
-        basis: CleanupBasis<'_>,
-    ) -> Result<CleanupObservation, GitMaterialError> {
-        if let CleanupBasis::Exact(commit) = basis
-            && commit != UNBORN_HEAD
-            && !valid_oid(commit)
-        {
-            return Err(GitMaterialError::WorkspaceIdentityMismatch(
-                "workspace cleanup requires its original complete commit identity".into(),
-            ));
-        }
-        let (source, path, common) = worktree::validated_paths(self, source, id)?;
-        let branch = workspace_branch(id)?;
-        let branch_ref = format!("refs/heads/{branch}");
-        let private = basis.registration(self, &source, &common, &path, &branch)?;
-        if let CleanupBasis::Exact(commit) = basis {
-            self.verify_cleanup_registration(&source, &path, &branch_ref, commit)?;
-            self.verify_cleanup_branch(&source, &branch_ref, commit)?;
-        }
-        let metadata = entry(&path)?;
-        if let Some(metadata) = &metadata {
-            if !metadata.is_dir() || metadata.file_type().is_symlink() {
-                return Err(GitMaterialError::ManagedPathOutsideRoot(path));
-            }
-            if private.is_none() {
-                if matches!(basis, CleanupBasis::Owned(_))
-                    || fs::read_dir(&path)
-                        .map_err(cleanup_read_failure)?
-                        .next()
-                        .transpose()
-                        .map_err(cleanup_read_failure)?
-                        .is_some()
-                {
-                    return Err(GitMaterialError::WorktreeCollision(path));
-                }
-            } else if let CleanupBasis::Exact(commit) = basis {
-                let verified =
-                    self.verify_workspace_for(&source, id, WorkspaceUse::SettledMaterial)?;
-                if verified.head.as_deref().unwrap_or(UNBORN_HEAD) != commit
-                    || Some(
-                        verified
-                            .git_dir
-                            .canonicalize()
-                            .map_err(cleanup_read_failure)?,
-                    ) != private.as_ref().map(|identity| identity.git_dir.clone())
-                {
-                    return Err(GitMaterialError::WorkspaceIdentityMismatch(
-                        "workspace cleanup identity changed; retaining material".into(),
-                    ));
-                }
-            } else {
-                self.verify_workspace_backlink(
-                    &path,
-                    private.as_ref().expect("registration checked"),
-                )?;
-            }
-        }
-        let observed = CleanupObservation {
-            source,
-            path,
-            common,
-            branch_ref,
-            private,
-            metadata,
-        };
-        if let CleanupBasis::Owned(Some(original)) = basis {
-            let (workspace, registration) = observed.identities()?;
-            if observed.common != original.common_directory
-                || workspace.is_some_and(|identity| Some(identity) != original.workspace)
-                || registration.is_some_and(|identity| Some(identity) != original.registration)
-            {
-                return Err(GitMaterialError::WorkspaceIdentityMismatch(
-                    "workspace resource identity differs from its original cleanup receipt".into(),
-                ));
-            }
-        }
-        Ok(observed)
-    }
     pub(super) fn verify_temporary_workspace_removed(
         &self,
         source: &Path,
         basis: &sdable_core::git_material::WorkspaceCleanupBasis,
     ) -> Result<(), GitMaterialError> {
         self.verify_workspace_basis(source, basis)?;
-        let (source, path, common) = worktree::validated_paths(self, source, &basis.workspace_id)?;
-        let branch = workspace_branch(&basis.workspace_id)?;
-        if entry(&path)?.is_some()
-            || worktree::inspect_workspace_registration(self, &source, &common, &path, &branch)?
-                .is_some()
-            || self
-                .branch_head(&source, &format!("refs/heads/{branch}"))?
-                .is_some()
-        {
-            return Err(GitMaterialError::WorkspaceIdentityMismatch(
-                "Original workspace cleanup is not complete".into(),
-            ));
-        }
-        Ok(())
+        Ok(worktree::target(self, source, &basis.workspace_id)?
+            .verify_removed(&worktree::Runner(self))?)
     }
+
     pub(super) fn git_common_directory(
         &self,
         source: &Path,
@@ -244,7 +80,10 @@ impl Operation {
         id: &str,
         commit: &str,
     ) -> Result<(), GitMaterialError> {
-        self.remove_workspace(source, id, CleanupBasis::Exact(commit))
+        let target = worktree::target(self, source, id)?;
+        Ok(target.release(&worktree::Runner(self), exact(commit), || {
+            self.provider_resources.invalidate(target.path())
+        })?)
     }
 
     pub(super) fn owned_cleanup_basis(
@@ -252,51 +91,38 @@ impl Operation {
         source: &Path,
         id: &str,
     ) -> Result<OwnedWorkspaceCleanup, GitMaterialError> {
-        let observed = self.observe_workspace_cleanup(source, id, CleanupBasis::Owned(None))?;
-        let (workspace, registration) = observed.identities()?;
-        let branch_head = match observed.private {
-            Some(_) => {
-                if !self.owns_cleanup_branch(&observed, id)? {
-                    return Err(GitMaterialError::WorkspaceIdentityMismatch(
-                        "original workspace registration ownership is unconfirmed".into(),
-                    ));
-                }
-                self.branch_head(&observed.source, &observed.branch_ref)?
+        let target = worktree::target(self, source, id)?;
+        let receipt = target.owned_receipt(&worktree::Runner(self), |private| {
+            if self
+                .registration(target.source(), target.path())?
+                .is_some_and(|(reference, _)| {
+                    reference == format!("refs/heads/{}", target.branch())
+                })
+            {
+                return Ok(());
             }
-            None => None,
+            if let operation @ GitWorktreeOperation::Rebase { .. } =
+                operation::observe_operation_at(&private.git_dir)?
+            {
+                self.owned_workspace_branch(target.path(), id, &operation)?;
+                return Ok(());
+            }
+            Err(GitMaterialError::WorkspaceIdentityMismatch(
+                "original workspace registration ownership is unconfirmed".into(),
+            ))
+        })?;
+        let identity = |value: worktree_git::DirectoryIdentity| DirectoryIdentity {
+            device: value.device,
+            inode: value.inode,
         };
         Ok(OwnedWorkspaceCleanup {
             workspace_id: id.to_owned(),
-            common_directory: observed.common,
-            workspace,
-            registration,
-            branch_head,
+            common_directory: receipt.common_dir,
+            workspace: receipt.workspace.map(identity),
+            registration: receipt.registration.map(identity),
+            branch_head: receipt.head,
             remaining_failure: None,
         })
-    }
-
-    fn owns_cleanup_branch(
-        &self,
-        observed: &CleanupObservation,
-        id: &str,
-    ) -> Result<bool, GitMaterialError> {
-        if self
-            .registration(&observed.source, &observed.path)?
-            .is_some_and(|(reference, _)| reference == observed.branch_ref)
-        {
-            return Ok(true);
-        }
-        let Some(private) = &observed.private else {
-            return Ok(false);
-        };
-        let Ok(operation @ GitWorktreeOperation::Rebase { .. }) =
-            operation::observe_operation_at(&private.git_dir)
-        else {
-            return Ok(false);
-        };
-        Ok(self
-            .owned_workspace_branch(&observed.path, id, &operation)
-            .is_ok())
     }
 
     pub(super) fn remove_owned_workspace(
@@ -304,140 +130,24 @@ impl Operation {
         source: &Path,
         basis: &OwnedWorkspaceCleanup,
     ) -> Result<(), GitMaterialError> {
-        self.remove_workspace(
-            source,
-            &basis.workspace_id,
-            CleanupBasis::Owned(Some(basis)),
+        let target = worktree::target(self, source, &basis.workspace_id)?;
+        let identity = |value: DirectoryIdentity| worktree_git::DirectoryIdentity {
+            device: value.device,
+            inode: value.inode,
+        };
+        let receipt = Receipt {
+            path: target.path().to_owned(),
+            branch: target.branch().to_owned(),
+            common_dir: basis.common_directory.clone(),
+            workspace: basis.workspace.map(identity),
+            registration: basis.registration.map(identity),
+            head: basis.branch_head.clone(),
+        };
+        Ok(
+            target.release(&worktree::Runner(self), Basis::Owned(&receipt), || {
+                self.provider_resources.invalidate(target.path())
+            })?,
         )
-    }
-
-    fn verify_workspace_backlink(
-        &self,
-        path: &Path,
-        private: &worktree::WorktreeRegistrationIdentity,
-    ) -> Result<(), GitMaterialError> {
-        let pointer = worktree::read_state(&path.join(".git"))?;
-        let destination = pointer
-            .trim_end_matches(['\r', '\n'])
-            .strip_prefix("gitdir: ")
-            .map(|pointer| path.join(pointer))
-            .ok_or_else(|| GitMaterialError::WorktreeCollision(path.to_owned()))?;
-        if destination.canonicalize().map_err(cleanup_read_failure)? != private.git_dir {
-            return Err(GitMaterialError::WorktreeCollision(path.to_owned()));
-        }
-        Ok(())
-    }
-
-    fn remove_workspace(
-        &self,
-        source: &Path,
-        id: &str,
-        basis: CleanupBasis<'_>,
-    ) -> Result<(), GitMaterialError> {
-        let CleanupObservation {
-            source,
-            path,
-            common,
-            branch_ref,
-            private,
-            metadata,
-        } = self.observe_workspace_cleanup(source, id, basis)?;
-        let owned_head = match basis {
-            CleanupBasis::Owned(Some(original)) => original.branch_head.clone(),
-            _ => None,
-        };
-        self.provider_resources.invalidate(&path)?;
-        let branch = workspace_branch(id)?;
-        if let Some(metadata) = metadata {
-            if private.is_none() {
-                fs::remove_dir(&path).map_err(cleanup_read_failure)?;
-            } else {
-                self.remove_workspace_contents(&path, &metadata)?;
-                if let Some(progress) = &self.cleanup_progress {
-                    progress
-                        .stage(CleanupStage::GitFinalization)
-                        .map_err(execution::owner_failure)?;
-                }
-                let after = self.observe_workspace_cleanup(&source, id, basis)?;
-                if after.private != private {
-                    return Err(GitMaterialError::WorkspaceIdentityMismatch(
-                        "workspace registration changed after file deletion".into(),
-                    ));
-                }
-                for child in fs::read_dir(&path).map_err(cleanup_read_failure)? {
-                    let child = child.map_err(cleanup_read_failure)?;
-                    if child.file_name() != ".git" {
-                        return Err(GitMaterialError::WorkspaceIdentityMismatch(
-                            "workspace gained content before Git finalization".into(),
-                        ));
-                    }
-                }
-            }
-        }
-        if let Some(progress) = &self.cleanup_progress {
-            progress
-                .stage(CleanupStage::GitFinalization)
-                .map_err(execution::owner_failure)?;
-        }
-        if private.is_some() {
-            self.run_git(
-                &source,
-                &[
-                    "worktree",
-                    "remove",
-                    "--force",
-                    path.to_string_lossy().as_ref(),
-                ],
-            )?;
-        }
-        if basis
-            .registration(self, &source, &common, &path, &branch)?
-            .is_some()
-        {
-            return Err(GitMaterialError::WorkspaceIdentityMismatch(
-                "workspace registration remains after removal; retry its original owner".into(),
-            ));
-        }
-        let branch_head = match basis {
-            CleanupBasis::Exact(_) => basis.branch_head(self, &source, &branch_ref)?,
-            CleanupBasis::Owned(_) => {
-                let current = self.branch_head(&source, &branch_ref)?;
-                if current.is_some() && current != owned_head {
-                    return Err(GitMaterialError::WorkspaceIdentityMismatch(
-                        "remaining workspace ref ownership is unconfirmed; retaining the ref"
-                            .into(),
-                    ));
-                }
-                current
-            }
-        };
-        if let Some(commit) = branch_head {
-            self.run_git(
-                &source,
-                &["update-ref", "--no-deref", "-d", &branch_ref, &commit],
-            )?;
-        }
-        if let Some(progress) = &self.cleanup_progress {
-            progress
-                .stage(CleanupStage::Verification)
-                .map_err(execution::owner_failure)?;
-        }
-        if entry(&path)?.is_some()
-            || basis
-                .registration(self, &source, &common, &path, &branch)?
-                .is_some()
-            || self.branch_head(&source, &branch_ref)?.is_some()
-        {
-            return Err(GitMaterialError::ReadFailed(
-                "workspace cleanup is incomplete; retry the same owner and commit".into(),
-            ));
-        }
-        if let Some(progress) = &self.cleanup_progress {
-            progress
-                .stage(CleanupStage::Complete)
-                .map_err(execution::owner_failure)?;
-        }
-        Ok(())
     }
 
     fn remove_workspace_contents(
@@ -517,38 +227,6 @@ impl Operation {
                 "observed workspace cleanup is unavailable on this platform".into(),
             ))
         }
-    }
-
-    fn verify_cleanup_registration(
-        &self,
-        source: &Path,
-        path: &Path,
-        branch_ref: &str,
-        commit: &str,
-    ) -> Result<(), GitMaterialError> {
-        if let Some((branch, head)) = self.registration(source, path)? {
-            if branch != branch_ref || head.as_deref().unwrap_or(UNBORN_HEAD) != commit {
-                return Err(GitMaterialError::WorkspaceIdentityMismatch(
-                    "workspace registration differs from the original cleanup basis".into(),
-                ));
-            }
-        }
-        Ok(())
-    }
-
-    fn verify_cleanup_branch(
-        &self,
-        source: &Path,
-        reference: &str,
-        commit: &str,
-    ) -> Result<Option<String>, GitMaterialError> {
-        let head = self.branch_head(source, reference)?;
-        if head.as_deref().is_some_and(|actual| actual != commit) {
-            return Err(GitMaterialError::WorkspaceIdentityMismatch(
-                "workspace branch changed; retaining the new branch value".into(),
-            ));
-        }
-        Ok(head)
     }
 
     pub(super) fn registration(

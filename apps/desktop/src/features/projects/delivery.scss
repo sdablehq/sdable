@@ -1,0 +1,130 @@
+.delivery-scope {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--color-text);
+  font-size: var(--font-size-body);
+  line-height: 1.55;
+  fieldset,
+  .delivery-item {
+    min-width: 0;
+    border: none;
+    border-top: 1px solid var(--color-border);
+    padding: 10px 0 0;
+  }
+  fieldset {
+    display: grid;
+    gap: 8px;
+  }
+  legend {
+    padding-right: 12px;
+  }
+  small,
+  p {
+    color: var(--color-text-muted);
+    margin: 0 0 0 8px;
+  }
+  textarea,
+  input:not([type="checkbox"]),
+  select {
+    width: 100%;
+    min-width: 0;
+    font: inherit;
+    padding: 6px 8px;
+    border: 1px solid var(--color-border);
+    background: var(--color-surface);
+    color: inherit;
+    border-radius: var(--radius-compact);
+  }
+  textarea {
+    display: block;
+    resize: vertical;
+    user-select: text;
+  }
+  pre,
+  .delivery-prose {
+    white-space: pre-wrap;
+    user-select: text;
+  }
+  summary {
+    cursor: pointer;
+  }
+  button:not([class]) {
+    padding: 4px 8px;
+    font: inherit;
+    color: var(--color-accent-readable);
+    background: transparent;
+    border: 0;
+    cursor: pointer;
+    white-space: nowrap;
+    &:hover {
+      background: var(--color-hover);
+    }
+  }
+}
+.delivery-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  justify-content: space-between;
+}
+.delivery-reader .experiment-tools > button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: 8px;
+  padding: 6px 8px;
+  background: transparent;
+  border: 0;
+  color: var(--color-text);
+  cursor: pointer;
+  &:hover { background: var(--color-hover); }
+}
+.preview-comparison {
+  min-height: 0;
+  overflow: auto;
+  padding: 16px 0;
+  display: grid;
+  gap: 22px;
+  align-items: start;
+  grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr));
+  .change-review-inline {
+    display: grid;
+    gap: 12px;
+    min-width: 0;
+  }
+  .change-review-inline footer {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+}
+.delivery-adopt,
+.orchestration-capacity__review {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--font-size-body);
+}
+.delivery-scope > button {
+  justify-self: start;
+}
+.delivery-scope > .delivery-scope {
+  gap: 0;
+}
+
+.delivery-alternatives {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-body);
+  summary {
+    cursor: pointer;
+  }
+  p {
+    margin: 6px 0;
+  }
+  button + button {
+    margin-left: 8px;
+  }
+}

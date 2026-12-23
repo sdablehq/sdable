@@ -126,7 +126,7 @@ input.on('close',()=>process.exit(0));
         let record = &self.host.sessions.lock().unwrap()["session"];
         assert_eq!(record.provider_session_id, "provider-original");
         assert_eq!(record.cwd, self.root.path());
-        assert!(record.mcp_bridged);
+        assert_eq!(record.mcp_launcher, self.host.config.mcp_launcher);
         bridge
     }
 

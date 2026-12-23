@@ -1,6 +1,7 @@
 #![cfg(test)]
 use super::*;
 use crate::command_execution::CommandExecutor;
+use crate::error_catalog::ErrorScope;
 use std::sync::{Arc, Mutex};
 
 struct Failed(crate::error::ScopedError);
@@ -22,7 +23,11 @@ fn delegated_failure_keeps_the_original_identity_and_native_cause() {
         .source(std::io::Error::from(std::io::ErrorKind::PermissionDenied));
     let id = source.error_id().unwrap().to_owned();
     let command = Command::new("owned-node");
-    let mut diagnostic = ProbeDiagnostic::new(&command, Duration::from_secs(2));
+    let mut diagnostic = ProbeDiagnostic::new(
+        &command,
+        Duration::from_secs(2),
+        crate::node_runtime::probe_scope(),
+    );
     let failure = command_output_checked(&Failed(source), command, &mut diagnostic).unwrap_err();
     let error = failure.find_source::<ScopedError>().unwrap();
     assert_eq!(error.error_id(), Some(id.as_str()));
@@ -65,7 +70,11 @@ fn executor_is_explicit_across_probe_threads_and_receives_the_probe_budget() {
             let executor = &executor;
             scope.spawn(move || {
                 let command = Command::new("owned-node");
-                let mut diagnostic = ProbeDiagnostic::new(&command, Duration::from_secs(2));
+                let mut diagnostic = ProbeDiagnostic::new(
+                    &command,
+                    Duration::from_secs(2),
+                    crate::node_runtime::probe_scope(),
+                );
                 assert_eq!(
                     command_output_checked(executor, command, &mut diagnostic)
                         .unwrap()
@@ -86,7 +95,11 @@ fn executor_is_explicit_across_probe_threads_and_receives_the_probe_budget() {
 
 #[test]
 fn diagnostic_projection_is_bounded_without_truncating_the_result() {
-    let mut diagnostic = ProbeDiagnostic::new(&Command::new("node"), Duration::from_secs(2));
+    let mut diagnostic = ProbeDiagnostic::new(
+        &Command::new("node"),
+        Duration::from_secs(2),
+        crate::node_runtime::probe_scope(),
+    );
     diagnostic.stdout = Some(vec![b'x'; CAPTURE_LIMIT as usize + 1]);
     let data = diagnostic
         .failure("parse", "invalid", None)

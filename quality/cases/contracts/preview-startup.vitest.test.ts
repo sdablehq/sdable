@@ -26,7 +26,7 @@ beforeAll(async () => {
   const build = spawnSync('/usr/bin/swiftc', [repositoryPath('previews/tauri/native/Sources/ProcessPath/main.swift'), '-o', join(identityRoot, 'process-path')], { encoding: 'utf8' });
   assert.equal(build.status, 0, build.stderr);
   if (!process.env.SDABLE_TEST_BUNDLE_WRITER_LOCK) {
-    const writer = spawnSync('cargo', ['build', '-p', 'sdable-core', '--bin', 'bundle-writer-lock'], { encoding: 'utf8' });
+    const writer = spawnSync('cargo', ['build', '-p', 'writer-lock', '--bin', 'bundle-writer-lock'], { encoding: 'utf8' });
     assert.equal(writer.status, 0, writer.stderr);
   }
   const integration = spawnSync('cargo', ['build', '-p', 'sdable-tauri-preview-integration'], { encoding: 'utf8' });

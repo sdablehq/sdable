@@ -142,7 +142,7 @@ fn inspect(root: &Path) -> Vec<Finding> {
     };
     application.version = Some(version);
     let target = i64::from(application_storage::CURRENT_VERSION);
-    if version != target {
+    if version != target && application.status != Some(CompatibilityClass::Upgradeable) {
         application.status = Some(Unknown);
         let mut removal = Finding::new("removal", &path, Ok(Unknown));
         removal.version = Some(version);

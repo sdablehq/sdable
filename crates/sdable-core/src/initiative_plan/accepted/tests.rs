@@ -694,14 +694,14 @@ fn abandoning_without_cleanup_keeps_the_graph_and_releases_ownership() {
             cleanup: None,
         })
         .unwrap();
-    assert!(result.abandoned);
+    assert_eq!(result.status, InitiativeStatus::Abandoned);
     assert!(!result.cleanup_requested);
     assert!(result.cleanup.is_empty());
     let stored = fixture
         .repository()
         .read_initiative(&initiative.initiative_id)
         .unwrap();
-    assert!(stored.abandoned);
+    assert_eq!(stored.status, InitiativeStatus::Abandoned);
     assert_eq!(stored.members, vec![accepted(change.as_str(), &[])]);
     assert_eq!(
         fixture
@@ -722,7 +722,7 @@ fn abandoning_without_cleanup_keeps_the_graph_and_releases_ownership() {
             members: &[],
         })
         .unwrap_err();
-    assert!(format!("{terminal}").contains("abandoned"));
+    assert!(format!("{terminal}").contains("no longer active"));
 }
 
 #[test]
@@ -738,7 +738,7 @@ fn unavailable_cleanup_targets_are_retained_with_a_reason() {
             cleanup: Some(&cleanup),
         })
         .unwrap();
-    assert!(result.abandoned);
+    assert_eq!(result.status, InitiativeStatus::Abandoned);
     assert_eq!(result.cleanup.len(), 1);
     assert_eq!(result.cleanup[0].status, "retained");
     assert!(
@@ -748,12 +748,13 @@ fn unavailable_cleanup_targets_are_retained_with_a_reason() {
             .unwrap()
             .contains("unavailable")
     );
-    assert!(
+    assert_eq!(
         fixture
             .repository()
             .read_initiative(&initiative.initiative_id)
             .unwrap()
-            .abandoned
+            .status,
+        InitiativeStatus::Abandoned
     );
 }
 
@@ -873,6 +874,267 @@ fn empty_initiatives_are_projected_only_while_true_membership_is_absent() {
             .unwrap();
         assert_eq!(fixture.repository().empty_initiatives().unwrap().len(), expected);
     }
+}
+
+#[test]
+fn a_change_entering_done_completes_an_active_initiative() {
+    let fixture = Fixture::new("done-completes");
+    let change = fixture.change("member", "Member Change");
+    let initiative = fixture.confirmed("create");
+    fixture
+        .repository()
+        .update_initiative(InitiativeUpdate {
+            basis: None,
+            command_id: "graph",
+            initiative_id: &initiative.initiative_id,
+            title: "Initiative goal",
+            description: "Initiative goal description",
+            members: &[accepted(change.as_str(), &[])],
+        })
+        .unwrap();
+    let db = rusqlite::Connection::open(&fixture.database).unwrap();
+    db.execute(
+        "UPDATE changes SET stage='Done' WHERE id=?1",
+        [change.as_str()],
+    )
+    .unwrap();
+    settle_for_change(&db, &fixture.project, change.as_str()).unwrap();
+    let stored = fixture
+        .repository()
+        .read_initiative(&initiative.initiative_id)
+        .unwrap();
+    assert_eq!(stored.status, InitiativeStatus::Done);
+    assert_eq!(stored.members, vec![accepted(change.as_str(), &[])]);
+    assert_eq!(
+        fixture
+            .repository()
+            .initiative_for_change(change.as_str())
+            .unwrap(),
+        None
+    );
+    assert!(fixture.repository().empty_initiatives().unwrap().is_empty());
+    let queued: i64 = db
+        .query_row(
+            "SELECT count(*) FROM orchestration_queue_entries
+             WHERE object_kind='initiative' AND object_id=?1",
+            [&initiative.initiative_id],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(queued, 0);
+}
+
+#[test]
+fn an_edit_that_leaves_only_done_members_completes_the_initiative() {
+    let fixture = Fixture::new("edit-completes");
+    let first = fixture.change("first", "First Change");
+    let second = fixture.change("second", "Second Change");
+    let initiative = fixture.confirmed("create");
+    fixture
+        .repository()
+        .update_initiative(InitiativeUpdate {
+            basis: None,
+            command_id: "graph",
+            initiative_id: &initiative.initiative_id,
+            title: "Initiative goal",
+            description: "Initiative goal description",
+            members: &[
+                accepted(first.as_str(), &[]),
+                accepted(second.as_str(), &[]),
+            ],
+        })
+        .unwrap();
+    let db = rusqlite::Connection::open(&fixture.database).unwrap();
+    db.execute(
+        "UPDATE changes SET stage='Done' WHERE id IN (?1,?2)",
+        (first.as_str(), second.as_str()),
+    )
+    .unwrap();
+    drop(db);
+    let stored = fixture
+        .repository()
+        .update_initiative(InitiativeUpdate {
+            basis: None,
+            command_id: "remove-first",
+            initiative_id: &initiative.initiative_id,
+            title: "Initiative goal",
+            description: "Initiative goal description",
+            members: &[accepted(second.as_str(), &[])],
+        })
+        .unwrap();
+    assert_eq!(stored.status, InitiativeStatus::Done);
+    assert_eq!(stored.members, vec![accepted(second.as_str(), &[])]);
+    assert_eq!(
+        fixture
+            .repository()
+            .initiative_for_change(second.as_str())
+            .unwrap(),
+        None
+    );
+    assert!(
+        fixture
+            .repository()
+            .update_initiative(InitiativeUpdate {
+                basis: None,
+                command_id: "after-done",
+                initiative_id: &initiative.initiative_id,
+                title: "Initiative goal",
+                description: "Initiative goal description",
+                members: &[accepted(second.as_str(), &[])],
+            })
+            .is_err()
+    );
+}
+
+#[test]
+fn delete_impact_reports_only_a_removal_that_completes_the_initiative() {
+    let fixture = Fixture::new("delete-impact");
+    let pending = fixture.change("pending", "Pending Change");
+    let done = fixture.change("done", "Done Change");
+    let initiative = fixture.confirmed("create");
+    fixture
+        .repository()
+        .update_initiative(InitiativeUpdate {
+            basis: None,
+            command_id: "graph",
+            initiative_id: &initiative.initiative_id,
+            title: "Initiative goal",
+            description: "Initiative goal description",
+            members: &[accepted(pending.as_str(), &[]), accepted(done.as_str(), &[])],
+        })
+        .unwrap();
+    let db = rusqlite::Connection::open(&fixture.database).unwrap();
+    db.execute(
+        "UPDATE changes SET stage='Done' WHERE id=?1",
+        [done.as_str()],
+    )
+    .unwrap();
+    drop(db);
+    let impact = fixture
+        .repository()
+        .change_delete_impact(pending.as_str())
+        .unwrap()
+        .unwrap();
+    assert_eq!(impact.initiative_id, initiative.initiative_id);
+    assert_eq!(impact.title, "Initiative goal");
+    assert!(impact.completes);
+    let remaining = fixture
+        .repository()
+        .change_delete_impact(done.as_str())
+        .unwrap()
+        .unwrap();
+    assert!(!remaining.completes);
+}
+
+#[test]
+fn deleting_the_last_incomplete_member_completes_the_initiative() {
+    let fixture = Fixture::new("delete-completes");
+    let target = fixture.change("target", "Target Change");
+    let done = fixture.change("done", "Done Change");
+    let initiative = fixture.confirmed("create");
+    fixture
+        .repository()
+        .update_initiative(InitiativeUpdate {
+            basis: None,
+            command_id: "graph",
+            initiative_id: &initiative.initiative_id,
+            title: "Initiative goal",
+            description: "Initiative goal description",
+            members: &[accepted(target.as_str(), &[]), accepted(done.as_str(), &[])],
+        })
+        .unwrap();
+    let db = rusqlite::Connection::open(&fixture.database).unwrap();
+    db.execute("UPDATE changes SET stage='Done' WHERE id=?1", [done.as_str()])
+        .unwrap();
+    unlink_cancelled_member(&db, &fixture.project, target.as_str()).unwrap();
+    let stored = fixture
+        .repository()
+        .read_initiative(&initiative.initiative_id)
+        .unwrap();
+    assert_eq!(stored.status, InitiativeStatus::Done);
+    assert_eq!(stored.members, vec![accepted(done.as_str(), &[])]);
+    assert_eq!(
+        fixture
+            .repository()
+            .initiative_for_change(done.as_str())
+            .unwrap(),
+        None
+    );
+    assert_eq!(
+        fixture
+            .repository()
+            .initiative_for_change(target.as_str())
+            .unwrap(),
+        None
+    );
+}
+
+#[test]
+fn update_rejects_a_basis_with_stale_member_stages() {
+    use std::collections::BTreeMap;
+
+    let fixture = Fixture::new("stale-stages");
+    let target = fixture.change("target", "Target Change");
+    let done = fixture.change("done", "Done Change");
+    let initiative = fixture.confirmed("create");
+    let members = vec![accepted(target.as_str(), &[]), accepted(done.as_str(), &[])];
+    fixture
+        .repository()
+        .update_initiative(InitiativeUpdate {
+            basis: None,
+            command_id: "graph",
+            initiative_id: &initiative.initiative_id,
+            title: "Initiative goal",
+            description: "Initiative goal description",
+            members: &members,
+        })
+        .unwrap();
+    let db = rusqlite::Connection::open(&fixture.database).unwrap();
+    db.execute("UPDATE changes SET stage='Done' WHERE id=?1", [done.as_str()])
+        .unwrap();
+    drop(db);
+    let stale = InitiativeEditBasis {
+        title: "Initiative goal".to_owned(),
+        description: "Initiative goal description".to_owned(),
+        members: members.clone(),
+        member_stages: Some(BTreeMap::from([
+            (target.as_str().to_owned(), Some("Draft".to_owned())),
+            (done.as_str().to_owned(), Some("Draft".to_owned())),
+        ])),
+    };
+    let conflict = fixture
+        .repository()
+        .update_initiative(InitiativeUpdate {
+            basis: Some(&stale),
+            command_id: "stale-remove",
+            initiative_id: &initiative.initiative_id,
+            title: "Initiative goal",
+            description: "Initiative goal description",
+            members: &[accepted(done.as_str(), &[])],
+        })
+        .unwrap_err();
+    assert!(format!("{conflict}").contains("changed after editing began"));
+    let fresh = InitiativeEditBasis {
+        title: "Initiative goal".to_owned(),
+        description: "Initiative goal description".to_owned(),
+        members,
+        member_stages: Some(BTreeMap::from([
+            (target.as_str().to_owned(), Some("Draft".to_owned())),
+            (done.as_str().to_owned(), Some("Done".to_owned())),
+        ])),
+    };
+    let stored = fixture
+        .repository()
+        .update_initiative(InitiativeUpdate {
+            basis: Some(&fresh),
+            command_id: "fresh-remove",
+            initiative_id: &initiative.initiative_id,
+            title: "Initiative goal",
+            description: "Initiative goal description",
+            members: &[accepted(done.as_str(), &[])],
+        })
+        .unwrap();
+    assert_eq!(stored.status, InitiativeStatus::Done);
 }
 
 #[path = "canvas_tests.rs"]

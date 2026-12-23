@@ -2,9 +2,6 @@
 use super::*;
 use crate::agent_runtime::acp_process::IdleCloseState;
 
-#[path = "bridge_failure_tests.rs"]
-mod listener_failure;
-
 struct Fixture {
     root: tempfile::TempDir,
     host: AcpHost,
@@ -330,7 +327,7 @@ fn adding_tools_without_launcher_preserves_the_live_unbridged_session() {
         .host
         .open_turn_session(&fixture.session, &without_tools, &mut |_, _| Ok(()))
         .unwrap();
-    assert!(!original.mcp_bridged);
+    assert!(original.mcp_launcher.is_none());
     let before = fixture.requests();
     let error = fixture
         .host

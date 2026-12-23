@@ -82,13 +82,14 @@ fn schema_for_workflow(edit: bool, workflow: DocumentsWorkflow) -> serde_json::V
     let documents = definition_documents_schema(workflow);
     let review = serde_json::json!({
         "type":"object","additionalProperties":false,
-        "required":["version","locale","title","description","documents"],
+        "required":["version","locale","title","description"],
         "properties":{
             "version":{"type":"integer","const":1},
             "locale":{"type":"string","enum":["zh-CN","en-US"]},
             "title":{"type":"string","minLength":1},
             "destinationRef":{"type":"string","minLength":1},
             "description":{"type":"string","minLength":1},
+            "delivery":input::delivery_schema(),
             "documents":documents
         }
     });
@@ -288,6 +289,7 @@ pub(super) fn submit(
             })?;
         let stored = match version.schema_binding.as_ref() {
             Some(binding) => binding.clone(),
+            None if version.review.uses_delivery_only() => binding.clone(),
             None => history::recover_binding(
                 &state,
                 &source,
@@ -319,6 +321,8 @@ pub(super) fn submit(
     definition_input::validate_shape(&arguments, &schema_for_workflow(edit, workflow), "")?;
     let request = parse(&arguments, edit)?;
     definition_input::validate_document_paths(&request.review.documents, "review.documents")?;
+    sdable_core::session::validate_definition_review(&request.review)
+        .map_err(super::definition_validation::rejection)?;
     let target = request.plan_id.as_deref();
     if request.review.locale != locale.key() {
         return Err(super::definition_validation::rejection(
@@ -407,6 +411,17 @@ pub(super) fn submit(
             )
             .map_err(ErrorInput::source)?,
     };
+    if let Some(definition) = &request.review.delivery {
+        state.git.execute_sync(|git| {
+            super::change_draft::validate_delivery_basis(git, &source, &material, definition)
+        })?;
+        state
+            .change
+            .authority
+            .read_owned(&session.project_id, |repo| {
+                repo.check_proposed_originals(&session.project_id, definition)
+            })?;
+    }
     let (review, member_basis) = validate_material(
         &state,
         &source,
@@ -768,6 +783,19 @@ fn validate_material(
     source_ref: &str,
 ) -> Result<(DefinitionReviewBundle, Option<InitiativeMemberBasis>), ErrorInput> {
     state.git.execute_sync(|git| {
+        if review.uses_delivery_only() {
+            if ancestors.is_some()
+                || crate::commands::change_draft::requires_definition_documents(
+                    git, source, material,
+                )?
+            {
+                return Err(super::definition_validation::rejection(
+                    "This project or initiative requires workflow documents",
+                ));
+            }
+            super::project_definition::require_project_review_title(review)?;
+            return Ok((review.clone(), None));
+        }
         super::definition_materials::temporary::with_material(
             git,
             source,

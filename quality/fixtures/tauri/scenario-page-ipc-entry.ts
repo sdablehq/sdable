@@ -1,3 +1,4 @@
+import { windowGeometry } from "./window-geometry";
 import { emit } from "@tauri-apps/api/event";
 import type { InvokeArgs } from "@tauri-apps/api/core";
 import { mockIPC } from "@tauri-apps/api/mocks";
@@ -27,7 +28,10 @@ function install(target: Target): ScenarioPageIpc {
       if (next === internals) return;
       internals = next;
       if (!next) return;
-      const native = next.invoke;
+      const original = next.invoke;
+      const native: Invoke = (command, args) => command.startsWith("plugin:window|")
+        ? windowGeometry(command, args)
+        : original(command, args);
       const base: Invoke = (command, args) => handlers.base
         ? handlers.base(command, args as Record<string, any> ?? {}, native, invoke)
         : native(command, args);

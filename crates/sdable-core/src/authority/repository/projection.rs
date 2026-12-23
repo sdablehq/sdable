@@ -224,6 +224,8 @@ impl AuthorityRepository {
                             round: None,
                             latest_review: None,
                             latest_session_id: None,
+                            worker_session_id: None,
+                            last_active_session_id: None,
                             bound_session_ids: Vec::new(),
                         }
                     })

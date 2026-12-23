@@ -4,23 +4,9 @@ use super::*;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 fn isolated(name: &str) -> bool {
-    if std::env::var("SDABLE_COMMAND_EXECUTOR_TEST").as_deref() == Ok(name) {
-        return false;
-    }
-    let case = format!("control_plane::process::command_execution::tests::{name}");
-    let result = Command::new(std::env::current_exe().unwrap())
-        .args(["--exact", &case, "--nocapture"])
-        .env("SDABLE_COMMAND_EXECUTOR_TEST", name)
-        .output()
-        .unwrap();
-    assert!(
-        result.status.success(),
-        "{}{}",
-        String::from_utf8_lossy(&result.stdout),
-        String::from_utf8_lossy(&result.stderr)
-    );
-    assert!(String::from_utf8_lossy(&result.stdout).contains("1 passed"));
-    true
+    super::super::isolated_process_test(&format!(
+        "control_plane::process::command_execution::tests::{name}"
+    ))
 }
 
 struct Lease(Arc<AtomicUsize>);
@@ -130,7 +116,7 @@ fn cancelled_request_keeps_workspace_write_use_until_real_output_tail_finishes()
     let cancellation = crate::agents::ToolRequestCancellation::default();
     let request = cancellation.clone();
     let executor = command_executor_for_request(
-        Some(cancellation.clone()),
+        Some(cancellation.clone().into_control()),
         Arc::new(move || request.check()),
     );
     let started = root.path().join("started");
@@ -188,7 +174,8 @@ fn request_cancel_before_spawn_and_business_check_failure_have_no_effect() {
     let marker = root.path().join("must-not-run");
     let cancellation = crate::agents::ToolRequestCancellation::default();
     cancellation.cancel();
-    let executor = command_executor_for_request(Some(cancellation), Arc::new(|| Ok(())));
+    let executor =
+        command_executor_for_request(Some(cancellation.into_control()), Arc::new(|| Ok(())));
     let mut command = Command::new("/usr/bin/touch");
     command.arg(&marker);
     assert!(
@@ -240,7 +227,7 @@ fn observed_request_cancellation_preserves_original_error_identity() {
     let cancellation = crate::agents::ToolRequestCancellation::default();
     let request = cancellation.clone();
     let executor = command_executor_for_request(
-        Some(cancellation.clone()),
+        Some(cancellation.clone().into_control()),
         Arc::new(move || request.check()),
     );
     let work_marker = marker.clone();

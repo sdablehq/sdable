@@ -10,6 +10,9 @@ import { projectEntryModelFixture } from "../../../../../quality/cases/applicati
 import { projectEntryLifecycleActionsFixture, projectEntryProjectActionsFixture } from "../../../../../quality/cases/application/fixtures/project-entry-actions";
 import { agentConnectionLayersFixture, agentDefinitionFixture, agentMetadataEntryFixture, agentModelFixture, agentProbeFixture, agentSessionFixture, agentTurnFixture, messagePartFixture, sessionEventFixture } from "../../../../../quality/fixtures/data/domain-data";
 import { ProjectEntryChatContent } from "./ProjectEntryChatContent";
+import { page as browserPage } from "vitest/browser";
+import { PreviewConversation } from "../../components/preview/PreviewConversation";
+import { ExecutionPreview } from "./ExecutionPreview";
 import { ProjectChatWorkspace } from "./ProjectChatWorkspace";
 import { useAgentHistory } from "./useAgentHistory";
 import { useAgentSessionRuntime } from "./useAgentSessionRuntime";
@@ -74,7 +77,7 @@ afterEach(async () => {
 
 type PageReader = (args: Record<string, unknown>) => AgentEventPage | Promise<AgentEventPage>;
 type PartPageReader = (args: Record<string, unknown>) => AgentPartPage | Promise<AgentPartPage>;
-type SurfaceOptions = { readContent?: (args: Record<string, unknown>) => unknown; withWorkspace?: boolean; waitForSessionDetails?: Promise<void>; send?: (command: string, args: Record<string, unknown>) => unknown; emptyQueue?: boolean; settledTurns?: boolean; runningTurn?: AgentTurn; steering?: boolean; sidebarActive?: boolean; partPage?: AgentPartPage; readPartPage?: PartPageReader };
+type SurfaceOptions = { withPreview?: boolean; readContent?: (args: Record<string, unknown>) => unknown; withWorkspace?: boolean; waitForSessionDetails?: Promise<void>; send?: (command: string, args: Record<string, unknown>) => unknown; emptyQueue?: boolean; settledTurns?: boolean; runningTurn?: AgentTurn; steering?: boolean; sidebarActive?: boolean; partPage?: AgentPartPage; readPartPage?: PartPageReader };
 async function surface(session: AgentSession | null = null, metadata = catalog(Boolean(session)), readPage?: PageReader, options: SurfaceOptions = {}) {
   const scope = projectScopes.scope(project.id);
   const workspace = createWorkspaceStore();
@@ -102,8 +105,11 @@ async function surface(session: AgentSession | null = null, metadata = catalog(B
       const projection = { session, sessionViews: ["definition-plan"], activeTurn: false, eventCount: 0, unreadCount: 0 };
       return options.waitForSessionDetails ? options.waitForSessionDetails.then(() => projection) : projection;
     }
+    if (command === "list_action_executions" && options.withPreview) return [];
+    if (command === "read_project_plan_entry" && options.withPreview) return { epoch: "test", sessionRevision: 0, available: false };
     if (command === "get_agent_catalog") return applicationStore.getState().agentCatalog;
     if (command === "get_agent_connector_updates") return [];
+    if (command === "release_agent_draft_scope") return null;
     if (command === "get_projection_invalidation_revision") return 1;
     if (command === "read_agent_content" && options.readContent) return options.readContent(args);
     if (command === "list_agent_events") return readPage ? readPage(args) : page;
@@ -164,7 +170,7 @@ async function surface(session: AgentSession | null = null, metadata = catalog(B
       enabled: true, refreshKey: `${runtime.selectedChatSession?.revision ?? ""}`, visibleSessionId: () => selectedSessionRef.current,
       onGovernanceRead: useCallback(async () => {}, []) });
     const model = projectEntryModelFixture({ ...runtime, projectScope: scope, selectedProject: project, selectedProjectIdRef,
-      locale, t, agentMetadata, agentModels: selectAgentModels(agentMetadata), intentState: { projection: intent, error: null, saving: false, save: async () => intent, refresh: async () => {} },
+      locale, t, agentMetadata, agentModels: selectAgentModels(agentMetadata), intentState: { projection: intent, error: null, readError: null, saveError: null, saving: false, save: async () => intent, refresh: async () => {} },
       pendingSessionRequest, selectedChatSessionIdRef: selectedSessionRef, activeDraftSessionIdRef, setChatSurface,
       agentSessions: facts.sessions, chatStartError, setChatStartError, chatEvents: history.events, chatHistory: history.history,
       chatPresentationScope: history.presentationScope,
@@ -186,6 +192,20 @@ async function surface(session: AgentSession | null = null, metadata = catalog(B
     const content = <ProjectEntryChatContent conversation={model} commands={{ ...agents, ...actions }} definitionRecovery={{ feedback: null, resume: async () => {} }}
       agentPermissionMode="requestApproval" setPreferredAgentPermissionMode={() => {}} sessionHasActiveWork={() => false}
       openAgentSettings={() => {}} openDetailSection={() => {}} publishAction={() => {}} />;
+    if (options.withPreview) return <WorkspaceStoreContext.Provider value={workspace}>
+      <PreviewConversation.Provider value={{
+        title: "段落阅读体验",
+        open: async target => "change" in target && target.change === "change-a",
+        matches: target => "change" in target && target.change === "change-a",
+        quote: () => {},
+        render: active => <ProjectChatWorkspace projectId={project.id} chatSurface={route} selectedSession={runtime.selectedChatSession}
+          active={active} embedded preview changes={[]} t={t} locale={locale} sending={false} archivingSessionId={null} content={content}
+          onBack={() => {}} onOpenDiscussion={() => {}} onOpenDetail={() => {}} onArchive={() => {}} />,
+      }}>
+        <ExecutionPreview changeId="change-a" comparison={<p>对照材料</p>} captures={[]} services={[]} t={t} locale={locale} busy={false} presenting={false}
+          onService={() => {}} onRefresh={() => {}} onCapture={() => {}} onPresent={() => {}} onDeleteCapture={() => {}} />
+      </PreviewConversation.Provider>
+    </WorkspaceStoreContext.Provider>;
     return <WorkspaceStoreContext.Provider value={workspace}>
       <nav aria-label="测试路由与语言">{pendingSessionRequest && <button onClick={() => void actions.submitPendingAgentMessage("首条连续输入", [], selection, pendingSessionRequest, "sdable", "预设首条")}>发送预设首条</button>}<button onClick={actions.openNewSession}>打开空白会话</button><button onClick={() => setLocale(locale === "zh-CN" ? "en-US" : "zh-CN")}>切换语言</button></nav>
       {options.withWorkspace ? <ProjectChatWorkspace projectId={project.id} chatSurface={route} selectedSession={runtime.selectedChatSession}
@@ -215,6 +235,84 @@ function typeMessage(text: string) {
   flushSync(() => node.dispatchEvent(new Event("input", { bubbles: true })));
 }
 const painted = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+
+
+test("在变更预览里读写原有聊天，收起和停靠保留输入且不重读历史", async () => {
+  layoutStyle.sheet!.disabled = true;
+  onTestFinished(() => { layoutStyle.sheet!.disabled = false; });
+  await browserPage.viewport(1100, 760);
+  const h = await surface(bound(), catalog(true), undefined, { withPreview: true, emptyQueue: true });
+  await browserPage.getByRole("button", {name: /打开对话/}).click();
+  await expect.poll(() => container?.textContent).toContain("原会话保留的正文");
+  const draft = () => container!.querySelector<HTMLTextAreaElement>(".assistant-composer textarea")!;
+  await expect.poll(() => draft()?.disabled).toBe(false);
+  typeMessage("这里的字号要再大一点吗？");
+  await painted();
+  const check = () => {
+    const panel = container!.querySelector(".work-pair__panel")!.getBoundingClientRect();
+    const input = draft().getBoundingClientRect();
+    expect(input.width).toBeGreaterThan(160);
+    expect(input.left).toBeGreaterThanOrEqual(panel.left);
+    expect(input.right).toBeLessThanOrEqual(panel.right);
+    expect(input.bottom).toBeLessThan(panel.bottom);
+    expect(input.top).toBeGreaterThan(panel.top + 100);
+    expect(draft().value).toBe("这里的字号要再大一点吗？");
+  };
+  check();
+  click("对照与反馈");
+  click("沉浸模式");
+  const trigger = browserPage.elementLocator(container!.querySelector<HTMLButtonElement>(".agent-model-selection__trigger")!);
+  await trigger.click();
+  await expect.poll(() => !!container!.querySelector("dialog:modal .agent-model-selection__popover")).toBe(true);
+  await trigger.click();
+  const reads = h.reads().length;
+  expect(container!.querySelector(".work-pair")?.getAttribute("data-float")).toBe("true");
+  click("停靠");
+  await painted();
+  check();
+  click("收起对话");
+  await browserPage.getByRole("button", {name: /打开对话/}).click();
+  click("悬浮");
+  await painted();
+  check();
+  expect(h.reads().length).toBe(reads);
+  expect(h.unexpected).toEqual([]);
+});
+
+test("预览收起后再打开对话保留长会话的阅读位置", async () => {
+  layoutStyle.sheet!.disabled = true;
+  onTestFinished(() => { layoutStyle.sheet!.disabled = false; });
+  const history = longPage(1, 42, 1, null, false);
+  const h = await surface(bound(), catalog(true), () => history, { withPreview: true, emptyQueue: true });
+  const open = () => browserPage.getByRole("button", { name: /打开对话/ }).click();
+  await open();
+  const reading = () => container!.querySelector<HTMLElement>(".assistant-thread__viewport")!;
+  await expect.poll(() => reading()?.scrollHeight).toBeGreaterThan(950);
+  await painted();
+  reading().dispatchEvent(new WheelEvent("wheel", { deltaY: -100 }));
+  flushSync(() => {
+    reading().scrollTop = 180;
+    reading().dispatchEvent(new Event("scroll"));
+  });
+  await painted();
+  await painted();
+  const currentMessage = () => {
+    const rect = reading().getBoundingClientRect();
+    return Array.from(reading().querySelectorAll<HTMLElement>("[data-reading-message]"))
+      .find(message => message.getBoundingClientRect().bottom > rect.top && message.getBoundingClientRect().top < rect.bottom);
+  };
+  await expect.poll(() => currentMessage()?.textContent).toContain("历史消息");
+  const position = currentMessage()!.dataset.readingMessage;
+  expect(reading().scrollTop).toBeLessThan(reading().scrollHeight / 2);
+  const count = h.reads().length;
+  click("收起对话");
+  await painted();
+  await open();
+  await painted();
+  await painted();
+  await expect.poll(() => currentMessage()?.dataset.readingMessage).toBe(position);
+  expect(h.reads().length).toBe(count);
+});
 
 test("已有会话详情返回前正文区保持空白", async () => {
   let releaseDetails!: () => void;

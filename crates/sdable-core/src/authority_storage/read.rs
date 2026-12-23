@@ -81,6 +81,7 @@ pub(super) fn definition(db: &Connection, id: &str) -> Result<Option<Value>, Aut
         &[
             ("fingerprint", "definitionFingerprint"),
             ("documents_json", "definitionDocuments"),
+            ("delivery_json", "delivery"),
             ("spec_impacts_json", "specImpacts"),
         ],
         "change_id",
@@ -120,7 +121,7 @@ fn change_with_owner(
             .map_err(unsupported)?
             .ok_or_else(unsupported_format)?;
         for (key, value) in definition.as_object().unwrap() {
-            result[key] = value.clone();
+            if key != "delivery" || !value.is_null() {result[key] = value.clone();}
         }
     } else {
         result["specImpacts"] = json!([]);
@@ -172,7 +173,11 @@ pub(crate) fn project_verification_basis(
     db: &Connection,
     id: &str,
 ) -> Result<Option<Value>, AuthorityError> {
-    change_with_owner(db, id, PROJECT_OWNER, false)
+    let Some(mut value) = change_with_owner(db, id, PROJECT_OWNER, false)? else {
+        return Ok(None);
+    };
+    value["reviewRevision"] = review_revision(db, id)?.into();
+    Ok(Some(value))
 }
 
 pub(crate) fn review_revision(db: &Connection, id: &str) -> Result<u64, AuthorityError> {

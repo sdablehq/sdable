@@ -60,7 +60,7 @@ pub(crate) async fn transfer(
     Ok(())
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "native-acceptance-test-support"))]
 pub(crate) mod test_support;
 #[cfg(test)]
 mod tests;

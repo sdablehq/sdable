@@ -254,9 +254,8 @@ fn registry_operation_keeps_protocol_and_staging_until_owned_child_is_reaped() {
             .expect("selected test Node");
         let controller = root.path().join("control-node.mjs");
         fs::write(&controller, format!(r#"
-import {{readFileSync,writeFileSync,existsSync,statSync,watch}} from 'node:fs';
-import {{once}} from 'node:events';
-import {{dirname}} from 'node:path';
+import {{readFileSync,writeFileSync,existsSync,statSync}} from 'node:fs';
+import {{setTimeout as delay}} from 'node:timers/promises';
 const [script,input]=process.argv.slice(2);
 const request=JSON.parse(readFileSync(input,'utf8'));
 const workspace=request.workingDirectory;
@@ -266,16 +265,14 @@ function observe() {{
 }}
 writeFileSync({started},JSON.stringify(observe()));
 let inspected=false;
-const changes=watch(dirname({release}));
-try {{
+// Watch the marker state, since directory change notifications may be coalesced.
 while(!existsSync({release})) {{
   if(!inspected && existsSync({inspect})) {{
     writeFileSync({retained},JSON.stringify(observe()));
     inspected=true;
   }}
-  await once(changes,'change');
+  await delay(5);
 }}
-}} finally {{ changes.close(); }}
 observe();
 writeFileSync({exited},'actual Node child reached normal exit');
 console.log(JSON.stringify({{status:'verified',integrity:null,archive:null}}));

@@ -25,7 +25,7 @@ for (const owner of ["configuration", "catalog"] as const) {
   test.each(["success", "failure"] as const)(`${owner}: a refresh at physical %s settlement reads and publishes the newer facts`, async outcome => {
     applicationStore.setState({ agentConfiguration: agentConfigurationFixture({ revision: "fixed" }) });
     const value = (marker: string) => owner === "configuration"
-      ? agentConfigurationFixture({ revision: "fixed", preferredAgents: [marker] })
+      ? agentConfigurationFixture({ revision: "fixed", runtimeSelections: { codex: marker } })
       : { ...catalog(marker), configurationRevision: "fixed" };
     const first = deferred<ReturnType<typeof value>>(), next = deferred<ReturnType<typeof value>>();
     host[owner].mockReturnValueOnce(first.promise).mockReturnValueOnce(next.promise);
@@ -41,7 +41,7 @@ for (const owner of ["configuration", "catalog"] as const) {
     await reading; await updating;
     expect(calls).toBe(2);
     const data = applicationStore.getState();
-    expect(owner === "configuration" ? data.agentConfiguration?.preferredAgents[0] : selectAgentModels(data.agentCatalog).codex?.[0]?.id).toBe("new");
+    expect(owner === "configuration" ? data.agentConfiguration?.runtimeSelections.codex : selectAgentModels(data.agentCatalog).codex?.[0]?.id).toBe("new");
   });
 }
 test("a successful configuration receipt fences the old lookup and derives models only from its matching catalog", async () => {

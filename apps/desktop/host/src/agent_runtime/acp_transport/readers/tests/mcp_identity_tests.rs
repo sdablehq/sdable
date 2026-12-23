@@ -51,7 +51,7 @@ fn validated_mcp_identity_observation_updates_matrix_before_call_registration() 
         let routes = state.permission_handlers.lock().unwrap();
         let admission = routes["s"].admission.lock().unwrap();
         assert_eq!(
-            admission.as_ref().unwrap()[&sdable_mcp_permission_key("s", "observed")],
+            admission.as_ref().unwrap()[&agent_transport::acp::ToolCallKey::new("s", "observed")],
             "sdable_read_context"
         );
     }
@@ -197,7 +197,7 @@ fn unsupported_or_failed_mcp_capability_does_not_consume_published_correlation()
                     .unwrap()
                     .as_ref()
                     .unwrap()
-                    .contains_key(&sdable_mcp_permission_key("s", "recorded"))
+                    .contains_key(&agent_transport::acp::ToolCallKey::new("s", "recorded"))
             );
         });
         assert_eq!(replies.len(), 1);

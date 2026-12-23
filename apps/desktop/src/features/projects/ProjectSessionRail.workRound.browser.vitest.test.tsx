@@ -39,22 +39,22 @@ test("Rail 固定工作与 Human blocker，并隐藏轮次内部会话", async (
   ).toHaveLength(5);
 
   expect(summary(pinned(), "Working change").textContent).toBe(
-    `${t.workRoundActivityImplementing}｜${t.workRoundReviewNotSubmitted}`,
+    `${t.workRoundActivityImplementing} ${t.workRoundReviewNotSubmitted}`,
   );
   expect(summary(pinned(), "Working change").textContent).not.toContain(
     t.workRoundExecutorWaiting,
   );
   expect(summary(pinned(), "Reviewing change").textContent).toBe(
-    `${t.workRoundActivityReviewing}｜${t.workRoundReviewNumber(1)}`,
+    `${t.workRoundActivityReviewing} ${t.workRoundReviewNumber(1)}`,
   );
   expect(summary(pinned(), "Blocking change").textContent).toBe(
-    `${t.workRoundBlockersPending(2)}｜${t.workRoundReviewNotSubmitted}`,
+    `${t.workRoundBlockersPending(2)} ${t.workRoundReviewNotSubmitted}`,
   );
   expect(summary(pinned(), "Waiting change").textContent).toBe(
-    `${t.workRoundExecutorWaiting}｜${t.workRoundReviewNotSubmitted}`,
+    `${t.workRoundExecutorWaiting} ${t.workRoundReviewNotSubmitted}`,
   );
   expect(summary(pinned(), "Executor action change").textContent).toBe(
-    `${t.workRoundExecutorNeedsAction}｜${t.workRoundReviewNotSubmitted}`,
+    `${t.workRoundExecutorNeedsAction} ${t.workRoundReviewNotSubmitted}`,
   );
   expect(
     summary(pinned(), "Waiting change").querySelector(
@@ -63,13 +63,13 @@ test("Rail 固定工作与 Human blocker，并隐藏轮次内部会话", async (
   ).not.toBeNull();
   expect(summary(pinned(), "Blocking change").getAttribute("title")).toBe(blockerTitle);
   expect(summary(scroll(), "Paused change").textContent).toBe(
-    `${t.workRoundPauseHumanPaused}｜${t.workRoundReviewNotSubmitted}`,
+    `${t.workRoundPauseHumanPaused} ${t.workRoundReviewNotSubmitted}`,
   );
   expect(summary(scroll(), "Settled change").textContent).toBe(
-    `${t.workRoundOutcomeReady}｜${t.workRoundReviewApprovedNumber(1)}`,
+    `${t.workRoundOutcomeReady} ${t.workRoundReviewApprovedNumber(1)}`,
   );
   expect(summary(pinned(), "Working change").getAttribute("aria-label")).toBe(
-    `${t.workRoundActivityImplementing} ｜ ${t.workRoundReviewNotSubmitted}`,
+    `${t.workRoundActivityImplementing}, ${t.workRoundReviewNotSubmitted}`,
   );
   expect(
     group(scroll(), "No round change").querySelector(
@@ -84,10 +84,10 @@ test("Rail 固定工作与 Human blocker，并隐藏轮次内部会话", async (
   const stopped = summary(scroll(), "Stopped change");
   const failed = summary(scroll(), "Failed change");
   expect(stopped.textContent).toBe(
-    `${t.workRoundOutcomeStopped}｜${t.workRoundReviewNotSubmitted}`,
+    `${t.workRoundOutcomeStopped} ${t.workRoundReviewNotSubmitted}`,
   );
   expect(failed.textContent).toBe(
-    `${t.workRoundOutcomeFailed}｜${t.workRoundReviewNotSubmitted}`,
+    `${t.workRoundOutcomeFailed} ${t.workRoundReviewNotSubmitted}`,
   );
   expect(row(container, "Worker working")).toBeUndefined();
   expect(row(container, "Worker reviewing")).toBeUndefined();
@@ -193,7 +193,7 @@ test("Coordinator 摘要就地更新，不重新读取 Rail", async ({
     expect(group(scroll(), "Blocking change")).toBeDefined(),
   );
   expect(summary(scroll(), "Blocking change").textContent).toBe(
-    `${t.workRoundPaused}｜${t.workRoundReviewNotSubmitted}`,
+    `${t.workRoundPaused} ${t.workRoundReviewNotSubmitted}`,
   );
   expect(railReads() - readsBeforeDecision).toBe(0);
 });
@@ -218,7 +218,7 @@ progressTest(
       activity(round14.roundId, round14.workerSessionId, false),
     );
     expect(summary(pinned(), "Reviewing change").textContent).toBe(
-      `${t.workRoundActivityReviewing}｜${t.workRoundReviewNumber(1)}`,
+      `${t.workRoundActivityReviewing} ${t.workRoundReviewNumber(1)}`,
     );
     expect(historyReads).toHaveLength(1);
   },
@@ -248,6 +248,7 @@ progressTest(
         outcome: "rejected",
       },
       latestReview: { roundId: round14.roundId, submissionOrdinal: 1, approved: false },
+      workerSessionId: round14.workerSessionId,
       latestSessionId: round14.reviewSessionId,
       boundSessionIds: [round14.workerSessionId, round14.reviewSessionId],
     });
@@ -313,6 +314,7 @@ progressTest(
         outcome: null,
       },
       latestReview: { roundId: round14.roundId, submissionOrdinal: 1, approved: false },
+      workerSessionId: round15.workerSessionId,
       latestSessionId: round15.workerSessionId,
       boundSessionIds: [
         round14.workerSessionId,
@@ -406,6 +408,7 @@ test("首次会话等待 Rail 绑定快照后再区分 worker 和独立讨论", 
           expectedOutcome: "readyOrBlockerCommand",
           outcome: null,
         },
+        workerSessionId: firstWorker.session.id,
         latestSessionId: firstWorker.session.id,
         boundSessionIds: [firstWorker.session.id],
       }),
@@ -415,7 +418,7 @@ test("首次会话等待 Rail 绑定快照后再区分 worker 和独立讨论", 
   host.pendingRead!();
   await vi.waitFor(() =>
     expect(summary(pinned(), "No round change").textContent).toBe(
-      `${t.workRoundActivityImplementing}｜${t.workRoundReviewNotSubmitted}`,
+      `${t.workRoundActivityImplementing} ${t.workRoundReviewNotSubmitted}`,
     ),
   );
   expect(row(pinned(), "First worker")).toBeUndefined();
@@ -446,4 +449,25 @@ test("Change 分组标题支持鼠标与键盘折叠，不改变选择", async (
   expect(title().getAttribute("aria-expanded")).toBe("true");
   expect(selectedChanges).toEqual([]);
   expect(selectedSessions).toEqual([]);
+});
+
+test("仅折叠时汇总已知待答复事项，按事项数计，结算后清除", async ({
+  rail: { projectId, pinned, items, scroll, group, selectedSessions, selectedChanges, summary },
+}) => {
+  const title = pinned().querySelector<HTMLButtonElement>(".chat-change-group__project-toggle")!;
+  expect(title.textContent).toBe(t.railCurrentWork);
+  await userEvent.click(title);
+  expect(title.getAttribute("aria-expanded")).toBe("false");
+  expect(title.textContent).toContain(t.railPendingReplies(2));
+  expect(pinned().querySelector('[role="separator"]')).toBeNull();
+  const settled = items.find(item => item.change.id === "settled")!.workRound!;
+  await emit("sdable-projection-invalidated", {
+    revision: getProjectionSignal().revision + 1, domain: "change", projectId, resourceId: "blocking",
+    coordinatorOnly: true, workRoundSummary: { summary: settled },
+  });
+  await vi.waitFor(() => expect(title.textContent).toBe(t.railCurrentWork));
+  expect(group(scroll(), "Blocking change")).toBeDefined();
+  expect(summary(scroll(), "Stopped change").disabled).toBe(true);
+  expect(selectedSessions).toEqual([]);
+  expect(selectedChanges).toEqual([]);
 });

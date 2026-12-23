@@ -1,4 +1,8 @@
 import type React from "react";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { AssistantPlanActivity as Component } from "../../../apps/desktop/src/features/chat/AssistantPlanActivity.tsx";
+import { zhCN } from "../../../apps/desktop/src/i18n/locales/zh-CN.ts";
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import { serializeActivityItem } from "../../../apps/desktop/src/features/chat/activityParts.ts";
@@ -36,12 +40,8 @@ test("historical plans do not infer membership and late MCP metadata uses retain
   assert.equal(group.items[0].id, "late-title");
 });
 
-test("plan keeps ended incomplete diagnostics in neutral collapsed activity and leaves running items separate", async () => {
-  const { AssistantPlanActivity: Component } = await import("../../../apps/desktop/src/features/chat/AssistantPlanActivity.tsx");
+test("plan keeps ended incomplete diagnostics in neutral collapsed activity and leaves running items separate", () => {
   const AssistantPlanActivity = Component as React.ComponentType<any>;
-  const { createElement } = await import("react");
-  const { renderToStaticMarkup } = await import("react-dom/server");
-  const { zhCN } = await import("../../../apps/desktop/src/i18n/locales/zh-CN.ts");
   const error = `failure-start${"诊断".repeat(10000)}failure-end`;
   const failed = serializeActivityItem({...tool("failure","incomplete"),result:error});
   const running = serializeActivityItem({...tool("running","running","Running task"),result:"Current execution"});

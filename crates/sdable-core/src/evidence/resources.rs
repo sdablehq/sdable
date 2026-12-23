@@ -4,7 +4,7 @@ use crate::error::ErrorInput;
 use serde_json::Value;
 use std::{fs, path::Path};
 
-const PREFIX: &str = "sdable-image-v1:";
+use crate::material_references::IMAGE_PREFIX as PREFIX;
 
 fn reference(content: &str) -> Result<(&str, &Path), String> {
     let (digest, path) = content
@@ -222,35 +222,3 @@ mod upgrade_tests;
 
 #[cfg(test)]
 mod loading_tests;
-
-pub(crate) fn collect_references(
-    db: &rusqlite::Connection,
-    table: &'static str,
-    payload: &'static str,
-    project: Option<&crate::ProjectId>,
-    excluded_change: &crate::authority::ChangeId,
-    result: &mut std::collections::BTreeSet<String>,
-) -> Result<(), ErrorInput> {
-    let owner = if project.is_some() {
-        "AND record.project_id=?3"
-    } else {
-        ""
-    };
-    let mut statement = db.prepare(&format!(
-        "SELECT DISTINCT item.atom FROM {table} record, json_tree(record.{payload}) item
-         WHERE (record.change_id IS NULL OR record.change_id<>?1)
-           AND item.type='text' AND instr(item.atom,?2)=1 {owner}",
-    ))?;
-    let rows = statement.query_map(
-        rusqlite::params_from_iter(
-            [excluded_change.as_str(), PREFIX]
-                .into_iter()
-                .chain(project.map(crate::ProjectId::as_str)),
-        ),
-        |row| row.get::<_, String>(0),
-    )?;
-    for row in rows {
-        result.insert(row?);
-    }
-    Ok(())
-}

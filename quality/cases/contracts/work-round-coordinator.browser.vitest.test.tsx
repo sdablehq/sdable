@@ -21,7 +21,7 @@ import { ChangeDefinitionSpecsContent } from "../../../apps/desktop/src/features
 import { ChangeRuntimePanel } from "../../../apps/desktop/src/features/projects/ChangeRuntimePanel";
 import { ExecutionDecisions } from "../../../apps/desktop/src/features/projects/ExecutionDecisions";
 import { getChangeProjection } from "../../../apps/desktop/src/lib/desktop";
-import type { ChangeProjection } from "../../../apps/desktop/src/types/projection";
+import type { ChangeProjection, WorkRoundListSummary } from "../../../apps/desktop/src/types/projection";
 import type { HistoryNodePage, HistoryPage, HistoryEvent } from "../../../apps/desktop/src/types/history";
 import "../../../apps/desktop/src/styles/app.scss";
 import { observeRoundProgressReads } from "./round-progress-read-observation";
@@ -141,10 +141,31 @@ test.skipIf(!endpoint)("同次正式Reviewer绑定结算驱动共享聊天、Rai
     currentNode: current()?.getAttribute("aria-label"), nodes: track()?.querySelectorAll(".work-round-node").length ?? 0,
     ordinaryNodes: container!.querySelectorAll(".live-ordinary .work-round-node").length,
     hiddenNodes: container!.querySelectorAll(".live-hidden .work-round-node").length } });
-  type Event = { revision: number; workRoundHistory?: { roundIds: string[]; boundSessionId?: string }; workRoundSummary?: { status?: object } };
-  const publish = async () => {
+  type Event = { revision: number; workRoundHistory?: { roundIds: string[]; boundSessionId?: string };
+    workRoundSummary?: { status?: { working: boolean }; summary?: WorkRoundListSummary | null } };
+  const railReads = () => reads.filter(read => read.command === "get_session_rail_changes").length;
+  const publish = async (handoff?: { binding: string; previous: string; right: string }) => {
     const events = await host<Event[]>("events");
-    for (const event of events) await emit("sdable-projection-invalidated", event);
+    const before = railReads();
+    let observed = false;
+    for (const event of events) {
+      await emit("sdable-projection-invalidated", event);
+      const facts = event.workRoundSummary?.summary;
+      if (!handoff || facts?.latestSessionId !== handoff.binding || facts.working) continue;
+      expect(facts.lastActiveSessionId).toBe(handoff.previous);
+      await expect.poll(() => summary()?.textContent).toBe(`交接中 ${handoff.right}`);
+      const button = summary()!;
+      expect(button.closest(".chat-session-scroll")).not.toBeNull();
+      expect(button.querySelector(".chat-change-group__work-round-spinner")).toBeNull();
+      const clicks = selected.length;
+      await userEvent.click(button);
+      expect(selected.slice(clicks)).toEqual([handoff.previous]);
+      expect(railReads()).toBe(before);
+      await host("observe", { value: { step: "betweenBindingAndTurn", revision: event.revision, facts,
+        railText: button.textContent, railHtml: button.outerHTML, selected: selected.at(-1), pageReads: railReads() - before } });
+      observed = true;
+    }
+    if (handoff) expect(observed).toBe(true);
     return events;
   };
   await expect.poll(() => navigation().filter(read => read.response).length).toBeGreaterThan(0);
@@ -155,8 +176,10 @@ test.skipIf(!endpoint)("同次正式Reviewer绑定结算驱动共享聊天、Rai
   await host("play");
   const firstEvents = await publish();
   expect(firstEvents.some(event => event.workRoundHistory?.boundSessionId === first.id)).toBe(true);
-  await expect.poll(() => current()?.getAttribute("aria-label")).toContain("第 1 轮");
-  await expect.poll(() => summary()?.textContent).toBe("实现中｜尚未送审");
+  await expect.poll(() => current()?.getAttribute("aria-label")).toContain("实现中");
+  expect(track()!.querySelectorAll(".work-round-node")).toHaveLength(1);
+  expect(current()!.getAttribute("aria-label")).not.toContain("次送审");
+  await expect.poll(() => summary()?.textContent).toBe("实现中 尚未送审");
   expect(historyReads()).toHaveLength(1);
   expect(container.querySelector(".live-ordinary .work-round-progress")).toBeNull();
   expect(container.querySelector(".live-hidden .work-round-progress")).toBeNull();
@@ -175,13 +198,15 @@ test.skipIf(!endpoint)("同次正式Reviewer绑定结算驱动共享聊天、Rai
 
   const binding = await host<{ reviewer: AgentSession; receipt: { requestId: string; requesterSessionId: string; requesterTurnId: string } }>("review");
   flushSync(() => addReviewer(binding.reviewer));
-  const reviewEvents = await publish();
+  const reviewEvents = await publish({ binding: binding.reviewer.id, previous: first.id, right: "第 1 次受审" });
   expect(reviewEvents.some(event => event.workRoundHistory?.boundSessionId === binding.reviewer.id)).toBe(true);
-  await expect.poll(() => summary()?.textContent).toBe("审核中｜第 1 次受审");
+  await expect.poll(() => summary()?.textContent).toBe("审核中 第 1 次受审");
+  expect(summary()!.closest(".chat-change-running")).not.toBeNull();
   await userEvent.click(summary()!);
   expect(selected.at(-1)).toBe(binding.reviewer.id);
   await expect.poll(() => navigation().some(read => (read.args as { sessionId: string }).sessionId === binding.reviewer.id && read.response)).toBe(true);
   await expect.poll(() => current()?.getAttribute("aria-label")).toContain("reviewer");
+  expect(current()!.getAttribute("aria-label")).toContain("第 1 次送审");
   await expect.poll(() => container!.querySelector(".live-main .reviewer-continuation")).not.toBeNull();
   expect(container.querySelector(".live-main textarea[aria-label='Message']")).toBeNull();
   expect(container.querySelector(".live-main .subagent-detail__task")).toBeNull();
@@ -191,9 +216,16 @@ test.skipIf(!endpoint)("同次正式Reviewer绑定结算驱动共享聊天、Rai
   expect(container.querySelector(".live-main .workspace-page-context--session")).toBeNull();
   await userEvent.click(container.querySelector<HTMLButtonElement>(".live-main .reviewer-review-trigger")!);
   await expect.poll(() => document.querySelector(".reviewer-review-popover")).not.toBeNull();
-  await page.getByRole("button", { name: "关闭", exact: true }).click();
+  await userEvent.click(document.querySelector<HTMLButtonElement>(".reviewer-review-popover > header button")!);
   await observe("productionReviewerBoundAndClickedSharedChat");
 
+  const expectSecondInterval = async () => {
+    await expect.poll(() => current()?.getAttribute("aria-label")).toContain("修改中");
+    const nodes = track()!.querySelectorAll(".work-round-node");
+    expect(nodes).toHaveLength(2);
+    expect(nodes[0]?.getAttribute("aria-label")).toContain("第 1 次送审");
+    expect(nodes[1]).toBe(current());
+  };
   const beforeAdvance = historyReads().length;
   const settled = await host<{ review: { sessionId: string; readyRequestId: string; result: { codebase: { approved: boolean; summary: string } } }; source: { requestId: string; requesterSessionId: string; requesterTurnId: string }; rounds: Array<{ roundId: string }> }>("advance");
   expect(settled.review.sessionId).toBe(binding.reviewer.id);
@@ -201,11 +233,11 @@ test.skipIf(!endpoint)("同次正式Reviewer绑定结算驱动共享聊天、Rai
   expect(settled.source.requesterSessionId).toBe(first.id);
   expect(settled.source.requesterTurnId).toBe(binding.receipt.requesterTurnId);
   expect(settled.review.result.codebase.approved).toBe(false);
-  const rotation = await publish();
+  const rotation = await publish({ binding: next.id, previous: binding.reviewer.id, right: "第 1 次受审不通过" });
   expect(rotation.some(event => event.workRoundHistory?.boundSessionId === next.id)).toBe(true);
-  await expect.poll(() => current()?.getAttribute("aria-label")).toContain("第 2 轮");
-  await expect.poll(() => summary()?.textContent).toBe("修改中｜第 1 次受审不通过");
-  expect(track()!.querySelectorAll(".work-round-node")).toHaveLength(2);
+  await expectSecondInterval();
+  await expect.poll(() => summary()?.textContent).toBe("修改中 第 1 次受审不通过");
+  expect(summary()!.closest(".chat-change-running")).not.toBeNull();
   expect(container.querySelector(".live-ordinary .work-round-progress")).toBeNull();
   expect(container.querySelector(".live-hidden .work-round-progress")).toBeNull();
   await expect.poll(() => historyReads().slice(beforeAdvance).every(read => read.response !== undefined)).toBe(true);
@@ -214,7 +246,7 @@ test.skipIf(!endpoint)("同次正式Reviewer绑定结算驱动共享聊天、Rai
   await userEvent.click(summary()!);
   expect(selected.at(-1)).toBe(next.id);
   await expect.poll(() => navigation().some(read => (read.args as { sessionId: string }).sessionId === next.id && read.response)).toBe(true);
-  await expect.poll(() => current()?.getAttribute("aria-label")).toContain("第 2 轮");
+  await expectSecondInterval();
   await observe("rotationRenderedAndClickedNewWorker");
   await userEvent.click(track()!.querySelector<HTMLButtonElement>(".work-round-node")!);
   await expect.poll(() => document.querySelector(".work-round-details")?.textContent).toContain(settled.review.result.codebase.summary);
@@ -248,7 +280,7 @@ test.skipIf(!endpoint)("同次正式Reviewer绑定结算驱动共享聊天、Rai
   expect(historyReads()).toHaveLength(hiddenReads); expect(track()).toBeNull();
   await observe("hiddenSessionHasNoHistoryReads");
   flushSync(() => show(true));
-  await expect.poll(() => current()?.getAttribute("aria-label")).toContain("第 2 轮");
+  await expectSecondInterval();
   await observe("visibleSessionRecovered");
 
   const beforeDetail = historyReads().length;
@@ -274,11 +306,11 @@ test.skipIf(!endpoint)("同次正式Reviewer绑定结算驱动共享聊天、Rai
   await userEvent.click(visiblePanel().querySelector<HTMLButtonElement>(".change-code-review__action")!);
   await expect.poll(() => document.querySelector(".reviewer-review-popover")?.textContent).toContain("Controlled formal rejection");
   await host("observe", { value: { step: "detailFormalReviewPopoverSuccess", html: document.querySelector(".reviewer-review-popover")!.outerHTML, commands: detailReads() } });
-  await page.getByRole("button", { name: "关闭", exact: true }).click();
+  await userEvent.click(document.querySelector<HTMLButtonElement>(".reviewer-review-popover > header button")!);
   cleanDetail(); await observeDetail("detailRequirementsSuccess");
   await page.getByRole("tab", { name: "运行", exact: true }).click();
   await page.getByRole("button", { name: "查看工作区占用", exact: true }).click();
-  await expect.poll(() => ["get_work_round_blockers", "get_attempt_resource_metrics", "inspect_attempt_workspace_usage"].every(command => detailReads().some(read => read.command === command && read.response !== undefined))).toBe(true);
+  await expect.poll(() => ["get_change_human_decisions", "get_attempt_preparation", "get_attempt_resource_metrics", "inspect_attempt_workspace_usage"].every(command => detailReads().some(read => read.command === command && read.response !== undefined))).toBe(true);
   await expect.poll(() => detailReads().some(read => read.command === "read_session_realtime_snapshot" && (read.args as { changeId?: string }).changeId === changeId && read.response !== undefined)).toBe(true);
   cleanDetail(); await observeDetail("detailRuntimeSuccess");
   await page.getByRole("tab", { name: "记录", exact: true }).click();

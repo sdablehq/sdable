@@ -128,7 +128,7 @@ async function reconcileAdmission(project: ProjectStore, sessionId: string, turn
   } finally { releaseRequest(); }
 }
 
-export function submitSessionQueue(project: ProjectStore, sessionId: string, input: SessionMessageInput, locale: Locale, admissionFailure: AgentSubmissionResult | null, observedEvents: readonly SessionEvent[] = []): Promise<AgentSubmissionResult> {
+export function submitSessionQueue(project: ProjectStore, sessionId: string, input: SessionMessageInput, locale: Locale, admissionFailure: AgentSubmissionResult | null, observedEvents: readonly SessionEvent[] = [], origin: "composer" | "inline" = "composer"): Promise<AgentSubmissionResult> {
   if (!input.content.trim() && !input.images.length) return Promise.resolve({ kind: "admission-failed" });
   const submissions = Object.values(feedbackFor(project, sessionId).submissions);
   const unresolved = submissions.find(item => item.phase === "submitting" || item.phase === "unknown");
@@ -185,7 +185,15 @@ export function submitSessionQueue(project: ProjectStore, sessionId: string, inp
           return rejected({ kind: "admission-failed", error: reason, reason: formatActionError(reason, locale === "zh-CN" ? "未知错误" : "Unknown error") });
         } catch { return unknown(reason); }
       }
-    } finally { settleSessionRequest(project, request.turnId); }
+    } finally {
+      // Inline editors own their draft and may never mount the conversation.
+      // Once admission is known, don't hold the project open for a chat render.
+      if (origin === "inline") {
+        const phase = feedbackFor(project, sessionId).submissions[request.turnId]?.phase;
+        if (phase === "accepted" || phase === "rejected") releaseSubmission(project, sessionId, request.turnId, phase === "accepted");
+      }
+      settleSessionRequest(project, request.turnId);
+    }
   });
 }
 

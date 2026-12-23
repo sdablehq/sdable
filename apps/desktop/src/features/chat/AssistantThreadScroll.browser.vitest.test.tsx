@@ -13,6 +13,16 @@ import "../../styles/button-surfaces.scss";
 
 let container: HTMLDivElement | undefined;
 let resizeLoopErrors: string[] = [];
+
+// Rendering a long history is deliberately split across animation frames.
+// Measure the scroll anchor only after the pending Markdown batches settle.
+async function waitForPreparedMarkdown() {
+  await vi.waitFor(
+    () => expect(container!.querySelector("[data-markdown-waiting]")).toBeNull(),
+    { timeout: 5000 },
+  );
+}
+
 const captureResizeError = (event: ErrorEvent) => {
   if (event.message === "ResizeObserver loop completed with undelivered notifications.") resizeLoopErrors.push(event.message);
 };
@@ -144,7 +154,7 @@ test("重进同一展示 scope 后恢复非底部消息锚点", async () => {
   viewport.dispatchEvent(new WheelEvent("wheel", { deltaY: -100 }));
   viewport.scrollTop = viewport.scrollHeight / 2;
   viewport.dispatchEvent(new Event("scroll"));
-  await vi.waitFor(() => expect(container!.querySelector("[data-markdown-waiting]")).toBeNull());
+  await waitForPreparedMarkdown();
   await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   const saved = await vi.waitFor(() => {
     const anchor = chatViewState(scope).anchor;
@@ -184,7 +194,7 @@ test("阅读位置上方的 Markdown 异步增高时保持消息相对视口位�
   viewport.dispatchEvent(new WheelEvent("wheel", { deltaY: -100 }));
   viewport.scrollTop = viewport.scrollHeight / 2;
   viewport.dispatchEvent(new Event("scroll"));
-  await vi.waitFor(() => expect(container!.querySelector("[data-markdown-waiting]")).toBeNull());
+  await waitForPreparedMarkdown();
   await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   const anchor = await vi.waitFor(() => {
     const bounds = viewport.getBoundingClientRect();

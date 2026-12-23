@@ -212,7 +212,7 @@ fn repository_reads_follow_project_close_and_database_incarnation() {
     let session = open_project_session_with_turn(&mut initial, &project, "t");
     SessionStore::create_project_database(&path, &project, &initial).unwrap();
     let session = session.id.as_str();
-    let mut repository = DefinitionPlanRepository::open(&path, &project).unwrap();
+    let repository = DefinitionPlanRepository::open(&path, &project).unwrap();
     assert!(repository.linked_project_plans(session).unwrap().is_empty());
 
     crate::project_storage::close_project_storage(&path).unwrap();

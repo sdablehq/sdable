@@ -139,6 +139,7 @@ fn changed_selected_evidence_or_human_rework_makes_review_inapplicable() {
         revision: 1,
         draft_version: 0,
         comments: crate::authority::review::ReviewComments {
+            observations: Vec::new(),
             overall: "Rework".into(),
             ..Default::default()
         },
@@ -518,6 +519,7 @@ fn accepted_conclusions_retry_without_rewriting_and_conflicts_or_stale_input_fai
         revision: 1,
         draft_version: 0,
         comments: crate::authority::review::ReviewComments {
+            observations: Vec::new(),
             overall: "Rework".into(),
             ..Default::default()
         },

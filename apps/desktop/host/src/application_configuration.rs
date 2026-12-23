@@ -149,20 +149,18 @@ impl ApplicationConfiguration {
         if config.schema_version != 1 {
             return Err(invalid(environment.as_deref(), "schemaVersion"));
         }
+        let catalog_tag = match config.environment {
+            Environment::Test => "test",
+            Environment::Production => "stable",
+        };
         if config.connectors.catalog_package != "@sdable/connector-catalog"
-            || config.connectors.catalog_tag != "stable"
+            || config.connectors.catalog_tag != catalog_tag
             || config.connectors.check_interval_seconds == 0
             || config.connectors.check_interval_seconds > u32::MAX as u64
         {
             return Err(invalid(environment.as_deref(), "connectors"));
         }
-        let registry = tauri::Url::parse(&config.connectors.npm_registry)
-            .map_err(|_| invalid(environment.as_deref(), "connectors.npmRegistry"))?;
-        if !config.environment.permits_network_url(registry.as_str())
-            || registry.query().is_some()
-            || (config.environment == Environment::Production
-                && registry.as_str() != "https://registry.npmjs.org/")
-        {
+        if config.connectors.npm_registry != "https://registry.npmjs.org/" {
             return Err(invalid(environment.as_deref(), "connectors.npmRegistry"));
         }
         let fields = [

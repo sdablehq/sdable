@@ -63,10 +63,8 @@ for (const locale of ["zh-CN", "en-US"] as const) {
       })
       .click();
     await expect.poll(() => install.length).toBe(0);
-    await page
-      .getByRole("dialog", { exact: false })
-      .getByRole("button", { name: t.close, exact: true })
-      .click();
+    await expect.poll(() => error.length).toBe(0);
+    await expect.element(probe).toBeEnabled();
     await probe.click();
     await expect.element(install).toBeEnabled();
     await install.click();

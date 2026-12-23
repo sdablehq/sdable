@@ -210,7 +210,8 @@ describe("managed Git runtime staging", () => {
     const output = join(root, "apps/desktop/.runtime/git");
     const original = await readFile(archive);
     const corrupted = Buffer.from(original);
-    corrupted[Math.floor(corrupted.length / 2)] ^= 0xff;
+    const middle = Math.floor(corrupted.length / 2);
+    corrupted.writeUInt8(corrupted.readUInt8(middle) ^ 0xff, middle);
     const corruptedArchive = join(root, "corrupted.tar.gz");
     await writeFile(corruptedArchive, corrupted);
     expect(corrupted.length).toBe(original.length);

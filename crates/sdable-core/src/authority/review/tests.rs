@@ -29,6 +29,7 @@ fn ready() -> (AuthorityStore, ProjectId, ChangeId) {
 }
 fn comments() -> ReviewComments {
     ReviewComments {
+        observations: Vec::new(),
         requirements: BTreeMap::from([
             ("r1".into(), "missing failure case".into()),
             ("r2".into(), "unreadable proof".into()),
@@ -132,6 +133,7 @@ fn concurrent_review_draft_save_is_rejected_and_input_is_preserved() {
         "the same command replays its original draft"
     );
     let concurrent = ReviewComments {
+        observations: Vec::new(),
         overall: "concurrent".into(),
         ..Default::default()
     };
@@ -166,6 +168,7 @@ fn concurrent_review_draft_save_is_rejected_and_input_is_preserved() {
     .unwrap();
     assert_eq!(corrected.comments.overall, "concurrent");
     let foreign = ReviewComments {
+        observations: Vec::new(),
         requirements: BTreeMap::from([("foreign".into(), "gap".into())]),
         overall: String::new(),
     };
@@ -347,6 +350,7 @@ fn comments_version_stays_within_javascript_safe_integer_range() {
         ReviewComments::default(),
         comments(),
         ReviewComments {
+            observations: Vec::new(),
             overall: "x".repeat(4096),
             ..Default::default()
         },
@@ -383,4 +387,48 @@ fn recorded_rework_replays_after_the_material_revision_advances() {
         first,
         "an accepted Rework reads back its original receipt"
     );
+}
+
+#[test]
+fn several_points_on_one_requirement_keep_their_own_scenes() {
+    let (mut store, project, id) = ready();
+    let initial = store.review_draft(&project, &id).unwrap().unwrap();
+    let mut input = ReviewComments::default();
+    for name in ["Open detail", "Return to board"] {
+        input.observations.push(ReviewObservation {
+            id: name.into(),
+            requirement: "r1".into(),
+            scene: name.into(),
+            comment: "Late animation".into(),
+            original: None,
+        });
+    }
+    let save = |store: &mut AuthorityStore, comments| {
+        store.save_review_draft(
+            &project,
+            &id,
+            "candidate-1",
+            initial.draft_version,
+            comments,
+            CommandId::from("observations".to_owned()),
+        )
+    };
+    let mut repeated = input.clone();
+    repeated.observations.push(input.observations[0].clone());
+    assert!(save(&mut store, repeated).is_err());
+    let mut unknown = input.clone();
+    unknown.observations[0].original = Some("unrelated".into());
+    assert!(save(&mut store, unknown).is_err());
+    let saved = save(&mut store, input.clone()).unwrap();
+    assert!(!saved.comments.is_empty());
+    assert_eq!(saved, save(&mut store, input.clone()).unwrap());
+    store
+        .commit_rework(
+            &project,
+            &id,
+            CommandId::from("rework".to_owned()),
+            saved.revision,
+        )
+        .unwrap();
+    assert_eq!(store.latest_rework_review(&id).unwrap().comments, input);
 }

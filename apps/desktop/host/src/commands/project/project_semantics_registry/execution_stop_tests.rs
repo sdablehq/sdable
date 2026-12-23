@@ -195,11 +195,18 @@ fn stop_fence_rejects_new_execution_starts_until_released() {
 }
 
 #[test]
-fn await_run_preflight_allows_destination_drift_for_the_bound_attempt_resume() {
+fn running_preflight_allows_destination_drift_only_for_a_bound_attempt() {
     let project_id = project("project:resume-destination-drift");
     let (mut authority, running, _) =
         active_change_with_attempt(&project_id, "resume-destination-drift");
+    // Initial approval checks the destination. Subsequent execution uses the bound
+    // worktree, including while the attempt is active and after Stop.
+    let mut draft = running.clone();
+    draft.stage = sdable_core::authority::Stage::Draft;
     assert!(!execution_preflight_allows_destination_drift(&runtime(
+        &authority, draft,
+    )));
+    assert!(execution_preflight_allows_destination_drift(&runtime(
         &authority,
         running.clone(),
     )));

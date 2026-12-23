@@ -220,7 +220,7 @@ test("failed withdrawal can retry and restores exact multiline content and image
       w.refresh();
     })({ original, image }),
   );
-  const input = page.getBySelector(".assistant-composer textarea");
+  const input = page.getByPlaceholder("Input", { exact: true });
   await input.fill("existing");
   await page
     .getByRole("button", { name: "Edit pending input", exact: false })

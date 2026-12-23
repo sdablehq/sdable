@@ -116,7 +116,7 @@ beforeEach(async () => {
   vi.setSystemTime(Date.now() + 1000);
 });
 test("cancelling keeps the duration while removing the running indicator", async () => {
-  await ((value) => (window as any).setView({ turn: value, active: true }))({
+  await ((value) => (window as any).setView({ id: "session:a", turn: value, active: true }))({
     ...turn("a", 1, "streaming"),
     status: "cancelling",
   });

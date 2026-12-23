@@ -391,7 +391,7 @@ Context7 先 resolve Vitest，再查官方 v5.0.3 的原生 import/include/lifec
 
 ### 3.3f 原模型真实 Agent 验收
 
-保持原 `gpt-6-sol` 模型，经同一 exec 审批渠道启动官方 CLI：`SDABLE_MAINTENANCE_LIVE=1 node quality/node_modules/vitest/vitest.mjs run --config quality/vitest.config.ts --project=quality quality/cases/maintenance/live.vitest.test.ts --maxWorkers=1 --reporter=verbose`。2026-10-14 19:41:10 本地开始，42.80s，1/1 passed，batch33f-original-model-live.log。维护 task `f2e60d6c-ce58-48ca-9645-d8abb669efe2` completed，生成 `quality/generated/724e6984351c2a1d7f3e17b2da54583ad878c31bd3452d03369d4d226f677233.vitest.test.mjs`，命名 Vitest test与真实 double(2)==4断言。
+保持原 `gpt-6-sol` 模型，经同一 exec 审批渠道启动官方 CLI：`SDABLE_MAINTENANCE_LIVE=1 node quality/node_modules/vitest/vitest.mjs run --config quality/vitest.config.ts --project=quality quality/cases/maintenance/live.vitest.test.ts --maxWorkers=1 --reporter=verbose`。2026-10-14 19:41:10 本地开始，42.80s，1/1 passed，batch33f-original-model-live.log。维护 task `REDACTED` completed，生成 `quality/generated/724e6984351c2a1d7f3e17b2da54583ad878c31bd3452d03369d4d226f677233.vitest.test.mjs`，命名 Vitest test与真实 double(2)==4断言。
 
 独立官方 CLI 三段：原实现1/1 passed、exit0；将 double 改为返回5后1/1 failed、exit1，原始错误 `5 !== 4`；恢复乘2后1/1 passed、exit0。fixture `sdable-maintenance-9eScog` 保留，prompt.txt、agent-output.json、task.json、execution.json与 positive.log/negative.log/restored.log 原始证据另保存 `.test-results/batch33f-live-evidence/`。反例失败是预期证伪，未重标通过。该证据证明本批维护生成/原生执行闭环，不证明真实产品 Scenario、原生 WriterLease或installed App。先前6.1模型两次400及第一次审批拒绝仍保留。
 
@@ -402,7 +402,7 @@ Context7 先 resolve Vitest，再查官方 v5.0.3 的原生 import/include/lifec
 
 父级独立执行维护 service 与类型发现原生测试，33/33 passed（.test-results/batch33f-parent-mechanical.json）；quality/tsconfig.node.json 的 tsc --noEmit exit0。排除 steps 后，Catalog 与 e46cf731c 完全一致。正式 Run 2026-10-14T11-42-47-674Z-56edd113 的 copy Definition passed、limitations=[]；同一 material 执行维护 service 26/26 passed，cleanup.complete=true、errors=[]。父级读取原始结果，并逐字节核对 agent/application、maintenance fixture/service/live、typecheck 实现与测试、Vitest config、Catalog 共9个文件均与该 material/source 相同。
 
-真实 Agent task f2e60d6c-ce58-48ca-9645-d8abb669efe2 使用原测试模型 gpt-6-sol，生成 724e6984351c2a1d7f3e17b2da54583ad878c31bd3452d03369d4d226f677233.vitest.test.mjs。父级核对 .test-results/batch33f-live-evidence 内全部 manifest 摘要与原始日志：positive 1/1 passed exit0；counterexample 以 5 !== 4 的真实断言失败 exit1；restored 1/1 passed exit0。前两次错误指定 gpt-6.1-sol 的 Provider 400 记录不改写为通过。独立 fresh gpt-6.1-sol CR 无 actionable findings；未重复调用 Provider。该证据限于合成 Scenario 的真实生成与 Vitest 执行，不证明原生 WriterLease、installed App、Human Accept 或全量测试。主 Agent 完成 staged diff 审查后进行本批工程提交。
+真实 Agent task REDACTED 使用原测试模型 gpt-6-sol，生成 724e6984351c2a1d7f3e17b2da54583ad878c31bd3452d03369d4d226f677233.vitest.test.mjs。父级核对 .test-results/batch33f-live-evidence 内全部 manifest 摘要与原始日志：positive 1/1 passed exit0；counterexample 以 5 !== 4 的真实断言失败 exit1；restored 1/1 passed exit0。前两次错误指定 gpt-6.1-sol 的 Provider 400 记录不改写为通过。独立 fresh gpt-6.1-sol CR 无 actionable findings；未重复调用 Provider。该证据限于合成 Scenario 的真实生成与 Vitest 执行，不证明原生 WriterLease、installed App、Human Accept 或全量测试。主 Agent 完成 staged diff 审查后进行本批工程提交。
 
 
 ## 第3.3e / 4.1 尾批施工与冻结准备（待父级 / fresh CR）

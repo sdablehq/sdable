@@ -140,7 +140,7 @@ test("WorkRound Reviewer uses the shared Header and visible left progress with a
   await progress.getBySelector(".work-round-node").first().click();
   await expect
     .element(page.getByRole("dialog", { exact: false }))
-    .toMatchTextContent("Round 1");
+    .toMatchTextContent("Submission 1");
   await userEvent.keyboard("{Escape}");
   await expect
     .poll(() => page.getByRole("dialog", { exact: false }).length)
@@ -330,6 +330,7 @@ test("reviewer retains one formal result header entry alongside its accepted sub
       (call: any) =>
         ![
           "list_agent_events",
+          "read_project_plan_entry",
           "list_agent_turns",
           "list_evidence_reviews",
           "get_evidence_review",

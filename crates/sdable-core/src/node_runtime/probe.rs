@@ -1,4 +1,4 @@
-use crate::error::{ErrorInput, ErrorScope, ScopedError};
+use crate::diagnostics::{ErrorDescriptor, ErrorInput, ScopedError};
 use serde_json::json;
 use std::{
     process::{Command, ExitStatus, Output},
@@ -6,9 +6,9 @@ use std::{
 };
 
 const CAPTURE_LIMIT: u64 = 64 * 1024;
-const SCOPE: ErrorScope = ErrorScope::named("nodeRuntimeProbeFailed");
 
 pub(super) struct ProbeDiagnostic {
+    scope: &'static ErrorDescriptor,
     command: String,
     arguments: Vec<String>,
     started: Instant,
@@ -19,8 +19,13 @@ pub(super) struct ProbeDiagnostic {
 }
 
 impl ProbeDiagnostic {
-    pub(super) fn new(command: &Command, timeout: Duration) -> Self {
+    pub(super) fn new(
+        command: &Command,
+        timeout: Duration,
+        scope: &'static ErrorDescriptor,
+    ) -> Self {
         Self {
+            scope,
             command: command.get_program().to_string_lossy().into_owned(),
             arguments: command
                 .get_args()
@@ -41,8 +46,8 @@ impl ProbeDiagnostic {
         source: Option<ErrorInput>,
     ) -> ScopedError {
         let mut error = match source {
-            Some(source) => SCOPE.capture(source),
-            None => SCOPE.message(detail),
+            Some(source) => self.scope.capture(source),
+            None => self.scope.message(detail),
         };
         let probe = self.context(stage);
         if let Some(context) = error.context.as_object_mut() {

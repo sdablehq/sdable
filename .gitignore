@@ -16,9 +16,18 @@ target/
 .env.*
 !.env.example
 
+/VISION.local.md
+
+# Local prototypes, planning drafts and archived change records.
+/prototypes/
+/docs/next/
+/openspec/changes/archive/
+/.worktrees/
+/.visualizations/
+
 /config/environments/test.local.json
 
-# Local developer credentials and verification records; see docs/public/local-development-credentials.md.
+# Local developer credentials and verification records; never packaged or committed.
 /config/local/
 .vitest/
 

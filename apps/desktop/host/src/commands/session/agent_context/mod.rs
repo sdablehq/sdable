@@ -266,6 +266,27 @@ pub(super) fn append_context_tool(
                     });
             }
         }
+        if facts
+            .change
+            .as_ref()
+            .is_some_and(|change| change.delivery.is_some())
+            && current
+                .trigger
+                .is_some_and(|t| t.intent() == sdable_core::session::AgentIntent::Execute)
+            && let Some(content) = state
+                .change
+                .authority
+                .read_owned(&current.project_id, |repo| repo.worker_discussion(&current))?
+        {
+            facts
+                .semantic_documents
+                .push(sdable_core::session_context::ContextDocument {
+                    kind: "workerDiscussion".into(),
+                    key: "atStart".into(),
+                    path: String::new(),
+                    content,
+                });
+        }
         let fingerprint = context_fingerprint(&facts)?;
         let mut cached = cache.lock().map_err(|_| "Context snapshot lock poisoned")?;
         if preparation_changed
@@ -282,20 +303,41 @@ pub(super) fn append_context_tool(
         }
         let assembly = &cached.as_ref().expect("context snapshot initialized").1;
         let read_material = |reference: &str, version: Option<&str>, offset: usize| {
-            if let Some((preparation, _)) = prepared_specs.as_ref() {
-                assembly.read_with(reference, version, offset, |source| {
-                    super::definition_instructions::read_prepared_spec(
-                        &state,
-                        &current,
-                        preparation,
-                        &source.key,
-                    )
-                })
-            } else {
-                assembly
-                    .read(reference, version, offset)
-                    .map_err(agents::tool_rejection)
-            }
+            assembly.read_with(reference, version, offset, |source| {
+                if source.kind == "original" {
+                    let change = facts
+                        .change
+                        .as_ref()
+                        .ok_or("A Change is required to read an original")?;
+                    if current.change_id() != Some(&change.id)
+                        || change.project_id != current.project_id
+                    {
+                        return Err("This Session cannot read the requested original".into());
+                    }
+                    return state
+                        .change
+                        .authority
+                        .read_owned(&current.project_id, |repo| {
+                            let publication =
+                                repo.change_original(&current.project_id, &change.id, &source.key)?;
+                            if publication["manifest"].as_str() != version {
+                                return Err(
+                                    "The original has changed, refresh the material index".into()
+                                );
+                            }
+                            Ok(publication.to_string())
+                        });
+                }
+                let (preparation, _) = prepared_specs
+                    .as_ref()
+                    .ok_or("Deferred material unavailable")?;
+                super::definition_instructions::read_prepared_spec(
+                    &state,
+                    &current,
+                    preparation,
+                    &source.key,
+                )
+            })
         };
         let is_batch = matches!(&request, ContextReadRequest::Batch(_));
         let result = match request {
@@ -310,6 +352,7 @@ pub(super) fn append_context_tool(
                     start_index,
                 },
             ) if prepared_specs.is_some()
+                || facts.change.as_ref().is_some_and(|c| c.delivery.is_some())
                 || requests
                     .iter()
                     .any(|item| item.reference.starts_with("plan:")) =>

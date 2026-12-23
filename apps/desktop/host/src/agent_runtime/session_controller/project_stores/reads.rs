@@ -82,6 +82,38 @@ impl SessionController {
         SessionStore::read_project_scope_owned(&entry.path, project, scope)
             .map_err(owner_read_failure)
     }
+    pub(crate) fn read_exploration(
+        &self,
+        project: &ProjectId,
+        query: sdable_core::session::ExplorationQuery,
+    ) -> Result<serde_json::Value, ErrorInput> {
+        let entry = self.reader_handle(project)?.lock()?;
+        SessionStore::exploration_read(&entry.path, project, query).map_err(owner_read_failure)
+    }
+    pub(crate) fn read_experience(
+        &self,
+        session: &AgentSession,
+    ) -> Result<Option<sdable_core::session::Experience>, ErrorInput> {
+        let entry = self.reader_handle(&session.project_id)?.lock()?;
+        SessionStore::experience(
+            &entry.path,
+            &session.project_id,
+            &session.id,
+            session.provider_session_id.is_none(),
+        )
+        .map_err(owner_read_failure)
+    }
+    pub(in crate::agent_runtime::session_controller) fn read_local_history(
+        &self,
+        project: &ProjectId,
+        session: &SessionId,
+        before: Option<usize>,
+        limit: usize,
+    ) -> Result<sdable_core::session::HistoryWindow, ErrorInput> {
+        let entry = self.reader_handle(project)?.lock()?;
+        SessionStore::read_history_window(&entry.path, project, session, before, limit)
+            .map_err(owner_read_failure)
+    }
     pub(crate) fn read_session(&self, session: &SessionId) -> Result<SessionStore, ErrorInput> {
         self.read_optional_session(session)?.ok_or_else(|| {
             ErrorInput::message(format!("Session is unavailable: {}", session.as_str()))

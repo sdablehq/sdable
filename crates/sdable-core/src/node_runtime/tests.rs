@@ -2,6 +2,50 @@
 use super::*;
 use crate::error::{ErrorScope, ScopedError};
 use crate::node_runtime::TestCommandExecutor;
+use std::{fs, time::Duration};
+
+#[cfg(unix)]
+#[test]
+fn explicit_path_cached_version_and_fresh_probe_are_independent_of_running_commands() {
+    use std::io::Write;
+    use std::process::Stdio;
+
+    let (_first, mut configuration) =
+        fixture("if [ \"$1\" = --version ]; then echo v20.1.0; else read line; node --version; fi");
+    let first = configuration.execution_command().unwrap().to_owned();
+    let cached = detect_node_runtime(&TestCommandExecutor, &configuration).unwrap();
+    configuration.record_discovered(&cached);
+    let basis = node_execution_basis(&configuration.execution_status().unwrap()).unwrap();
+    let mut command = Command::new(&basis.command);
+    basis.configure_command(&mut command).unwrap();
+    let mut running = command
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+
+    let (_second, next) = fixture("echo v24.2.0");
+    let second = next.execution_command().unwrap().to_owned();
+    configuration.add_and_select(second.clone());
+    let bytes = serde_json::to_vec(&configuration).unwrap();
+    let mut configuration: NodeRuntimeConfiguration = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(configuration.execution_status().unwrap().version, None);
+    let fresh = detect_node_runtime(&TestCommandExecutor, &configuration).unwrap();
+    assert_eq!(fresh.version.as_deref(), Some("v24.2.0"));
+    assert_eq!(configuration.discovered.as_ref().unwrap().command, first);
+    assert_eq!(serde_json::to_vec(&configuration).unwrap(), bytes);
+    configuration.record_discovered(&fresh);
+    assert_eq!(configuration.selected_command(), Some(second.as_path()));
+    assert_eq!(
+        configuration.execution_status().unwrap().version,
+        fresh.version
+    );
+    assert_eq!(basis.command, first);
+    writeln!(running.stdin.take().unwrap(), "resume").unwrap();
+    let output = running.wait_with_output().unwrap();
+    assert!(output.status.success());
+    assert_eq!(output.stdout, b"v20.1.0\n");
+}
 
 #[cfg(unix)]
 fn fixture(body: &str) -> (tempfile::TempDir, NodeRuntimeConfiguration) {

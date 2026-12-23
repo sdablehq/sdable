@@ -15,7 +15,10 @@ import { InitiativeCanvas } from "./InitiativeCanvas";
 import { graphChanges, graphMembers } from "./initiativeGraphState";
 import "./initiative.scss";
 
-type CleanupResult = { cleanup: { changeId: string; status: "deleted" | "retained" | "failed"; reason?: string }[] };
+type CleanupResult = {
+  status: "Active" | "Done" | "Abandoned";
+  cleanup: { changeId: string; status: "deleted" | "retained" | "failed"; reason?: string }[];
+};
 type CheckOperation = {
   started: number;
   finished?: number;
@@ -80,7 +83,7 @@ export function InitiativeWorkspace({ projectId, initiativeId, locale, initial, 
   const [confirmCheck, setConfirmCheck] = useState(false);
   const members = draft ?? record?.members ?? [];
   const graphKey = JSON.stringify(graphMembers(members));
-  const writable = Boolean(projectId && record && !record.abandoned);
+  const writable = Boolean(projectId && record?.status === "Active");
   const changes = record ? graphChanges(record.members, members) : [];
   const args = { projectId, initiativeId };
   const read = () => invoke<InitiativeRecord>("read_initiative_canvas", args, { reportFailure: false });
@@ -116,7 +119,7 @@ export function InitiativeWorkspace({ projectId, initiativeId, locale, initial, 
   }, [open, projectId, initiativeId]);
 
   useEffect(() => {
-    if (!open || !projectId || !record || record.abandoned || operation && !operation.finished) return;
+    if (!open || !projectId || !record || record.status !== "Active" || operation && !operation.finished) return;
     let active = true;
     void invoke<InitiativeCheckResult | null>("check_initiative_canvas",
       { ...args, members: graphMembers(members), readOnly: true }, { reportFailure: false })
@@ -202,7 +205,7 @@ export function InitiativeWorkspace({ projectId, initiativeId, locale, initial, 
         ...args, commandId: command.id, cleanup: removing ? cleanup.map(member => member.changeId) : null,
       }, { reportFailure: false });
       setCleanupResult(result);
-      if (record) setRecord({ ...record, abandoned: true });
+      if (record) setRecord({ ...record, status: result.status });
       setDraft(undefined);
       if (!removing) setCleanup([]);
       if (result.cleanup.every(item => item.status !== "failed")) setAbandonCommand(undefined);
@@ -223,7 +226,7 @@ export function InitiativeWorkspace({ projectId, initiativeId, locale, initial, 
     {prepareRequest && <ActionButton purpose="assist" disabled={busy} onClick={() => void setPrepared(prepareRequest.marked)}>{t.changePageRetry}</ActionButton>}
   </div> : null;
   const preparedLabel = orchestrationCopy[locale].prepared;
-  const titleAction: ReactNode = record && !record.abandoned
+  const titleAction: ReactNode = record?.status === "Active"
     ? <PreparedMark checked={record.ready} busy={busy}
         disabled={!record.canSetPrepared || busy || Boolean(draft)}
         label={preparedLabel} onChange={marked => void setPrepared(marked)} />
@@ -242,6 +245,9 @@ export function InitiativeWorkspace({ projectId, initiativeId, locale, initial, 
         {!record && error ? <ActionButton purpose="assist" onClick={() => { setError(null); void read().then(setRecord, setError); }}>{t.changePageRetry}</ActionButton> : null}
         {record && <>
           <p className="initiative-workspace__description">{record.description}</p>
+          {record.status !== "Active" && <p role="status">
+            {record.status === "Done" ? (zh ? "专项已完成" : "Initiative completed") : (zh ? "专项已放弃" : "Initiative abandoned")}
+          </p>}
           <div className="initiative-canvas-shell">
             {changes.length > 0 && !conflict && <div className="initiative-canvas-shell__save">
               <ActionButton purpose="advance" disabled={busy || checkRunning} onClick={() => setReviewSave(true)}>{zh ? "保存" : "Save"}</ActionButton>

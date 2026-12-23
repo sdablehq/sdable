@@ -360,9 +360,22 @@ fn bounded_family_summary_includes_child_and_omits_unselected_history() {
         )
         .unwrap()
         .session;
-    let selected = sessions.family_sessions(&root.id);
+    use crate::agent_runtime::capabilities::{SessionViewId, resolve_views};
+
+    let mut selected = sessions.family_sessions(&root.id);
+    let parent = selected.iter_mut().find(|s| s.id == root.id).unwrap();
+    parent.adapter = "opencode".into();
+    assert!(
+        !resolve_views(parent)
+            .unwrap()
+            .contains(&SessionViewId::Subsessions)
+    );
     let rows = super::build_navigation(&project(), &sessions, selected, vec![]).unwrap();
-    assert!(rows.iter().any(|row| row.runtime.session.id == root.id));
+    let parent = rows
+        .iter()
+        .find(|row| row.runtime.session.id == root.id)
+        .unwrap();
+    assert!(parent.session_views.contains(&SessionViewId::Subsessions));
     assert!(rows.iter().any(|row| row.runtime.session.id == child.id));
     assert!(
         rows.iter()

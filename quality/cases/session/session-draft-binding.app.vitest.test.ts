@@ -23,6 +23,11 @@ beforeEach<UiFixtures & { installScenarioPageIpc: InstallScenarioPageIpc }>(asyn
         const result = structuredClone(await fallback("query_changes", { projectId: "project:evidence-long", query: { activeOnly: true, limit: 50 } })) as any;
         result.items[0].change.title = changeTitle;
         result.items[0].change.contextChangeIds = ["change:context"];
+        if (state.initiative) result.items[0].initiative = { initiativeId: "initiative:one", number: 1, title: "Initiative one" };
+        if (state.draftTarget) {
+          result.items[0].change.stage = "Draft";
+          result.items[0].state = { stage: "draft", activity: "editable" };
+        }
         result.sessions = state.sessions.map((session: any) => ({ session, eventCount: 1, unreadCount: 0, activeTurn: false }));
         return result;
       };
@@ -37,7 +42,31 @@ beforeEach<UiFixtures & { installScenarioPageIpc: InstallScenarioPageIpc }>(asyn
         definitions: [], permissionModes: { codex: ["requestApproval", "approveForMe", "fullAccess"] }, configurationTests: { codex: { state: "passed" } }, modelDiscovery: { codex: { state: "ready" } }, connectionStates: { codex: "connected" }, connectionDetails: {}, conversationAvailable: { codex: true },
       };
       if (command === "get_agent_intents") return intents;
-      if (command === "get_agent_configuration") return { runtimeSelections: {}, authenticationSelections: {}, customAgents: [], preferredAgents: ["codex"] };
+      if (command === "get_agent_configuration") return { runtimeSelections: {}, authenticationSelections: {}, customAgents: [] };
+      if (command === "read_empty_initiatives" || command === "get_change_summary_sync_revisions") return [];
+      if (command === "get_orchestration") return {
+        snapshot: { configuration: { projectId: args.projectId, revision: 0, workLimit: 2, blockedLimit: 2, authorization: null },
+          tasks: [], humanStartCount: 0, backpressure: false },
+        paused: true, failure: null, titles: {},
+      };
+      if (command === "get_orchestration_queue") return [{
+        kind: "change", id: "change:evidence-long", title: changeTitle, zone: "work", waitingPosition: null,
+        manuallyRemoved: false, advancing: false, members: [{ changeId: "change:evidence-long", stage: "Running", group: "work" }],
+      }];
+      if (command === "read_initiative_canvas") return {
+        initiativeId: args.initiativeId, title: "Binding initiative", description: "", status: "Active", ready: false, canSetPrepared: true,
+        source: { initiativePlanId: args.initiativeId, versionId: "version:one", fingerprint: "fp" },
+        members: [{ changeId: "change:evidence-long", title: changeTitle, stage: "Running", dependsOn: [], canCleanup: false }],
+        versions: [], currentVersion: null, mappings: [],
+      };
+      if (command === "check_initiative_canvas") return null;
+      if (command === "query_change_counts") {
+        const { items } = await projection();
+        return args.queries.map((query: { stage: string }) => {
+          const count = items.filter((item: { change: { stage: string } }) => item.change.stage === query.stage).length;
+          return { matchedCount: count, totalCount: count, hasStoppableChanges: false };
+        });
+      }
       if (command === "query_changes") {
         const result = await projection();
         const items = result.items.filter((item: any) => !args.query.stage || item.change.stage === args.query.stage);
@@ -46,8 +75,20 @@ beforeEach<UiFixtures & { installScenarioPageIpc: InstallScenarioPageIpc }>(asyn
       if (command === "get_change_projection") {
         const result = structuredClone(await fallback(command, { projectId: "project:evidence-long", changeId: "change:evidence-long" })) as any;
         result.change.id = args.changeId;
+        if (state.draftTarget) {
+          result.change.stage = "Draft";
+          result.state = { stage: "draft", activity: "editable" };
+        }
         result.change.title = args.changeId === "change:evidence-long" ? changeTitle : "Context Change";
         result.change.contextChangeIds = args.changeId === "change:evidence-long" ? ["change:context"] : [];
+        if (state.failProjection) {
+          state.failProjection = false;
+          return { unsupportedContentFormat: true };
+        }
+        if (state.holdProjection && args.changeId === "change:evidence-long") {
+          state.holdProjection = false;
+          await new Promise<void>(resolve => { state.releaseProjection = resolve; });
+        }
         return result;
       }
       if (command === "start_and_send_agent_message") {
@@ -67,13 +108,19 @@ beforeEach<UiFixtures & { installScenarioPageIpc: InstallScenarioPageIpc }>(asyn
     });
   }, { intents: intentFixture(), changeTitle });
   await page.goto(`${server.url}?scenario=evidence-long`);
-  await page.getByRole("button", { name: "Board", exact: true }).click();
 });
 
-async function dragToChange(page: Page) {
+async function dropOnCard(page: Page, delayed = false) {
+  if (delayed) {
+    await expect(page.locator(".detail-workspace__header")).toBeVisible();
+    await page.evaluate(() => { (window as any).draftTarget = true; });
+  }
+  await page.getByRole("button", { name: "Board", exact: true }).click();
   const source = page.locator(".chat-rail-new-session");
-  const target = page.locator(`[data-session-drop-change-id="${changeId}"]`).first();
+  const column = delayed ? ".board-column--draft" : ".board-column--running";
+  const target = page.locator(`${column} [data-session-drop-change-id="${changeId}"]`);
   await expect(target).toBeVisible();
+  if (delayed) await page.evaluate(() => { (window as any).holdProjection = true; });
   const start = await source.boundingBox();
   const end = await target.boundingBox();
   expect(start).not.toBeNull();
@@ -82,6 +129,10 @@ async function dragToChange(page: Page) {
   await page.mouse.down();
   await page.mouse.move(end!.x + end!.width / 2, end!.y + 20, { steps: 15 });
   await page.mouse.up();
+}
+
+async function dragToChange(page: Page) {
+  await dropOnCard(page);
   await expect(page.locator(".chat-workspace--change")).toBeVisible();
   await expect(page.locator(".assistant-thread__empty")).toContainText(changeTitle);
 }
@@ -94,6 +145,74 @@ async function sendMessage(page: Page) {
   const composer = page.locator(".assistant-composer textarea");
   await composer.fill("Check binding");
   await composer.press("Enter");
+}
+
+async function verifyOrdinaryDraft(page: Page) {
+  await page.locator(".chat-rail-new-session").click();
+  const composer = page.locator(".assistant-composer textarea");
+  await expect(composer).toBeFocused();
+  await expect(composer).toHaveValue("");
+  await composer.fill("Keep the new idea");
+  await page.evaluate(async () => {
+    (window as any).releaseProjection();
+    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+  });
+  await expect(page.locator(".chat-workspace--global")).toBeVisible();
+  await expect(page.locator(".detail-workspace__header")).toHaveCount(0);
+  await expect(page.locator(".chat-workspace--change")).toHaveCount(0);
+  await expect(page.locator(".chat-change-group:not(.chat-change-group--project)")).toHaveCount(1);
+  await expect(page.locator(".chat-change-group--selected")).toHaveCount(0);
+  await expect(page.locator(".error-notification")).toHaveCount(0);
+  await expect(composer).toHaveValue("Keep the new idea");
+  await expect(composer).toBeFocused();
+  expect(await page.evaluate(() => (window as any).calls.filter(({ command }: any) =>
+    /^(start_agent_session|start_and_send_agent_message|send_agent_message|create_change)$/.test(command)))).toEqual([]);
+  await composer.press("Enter");
+  await expect.poll(() => submissions(page)).toEqual([expect.objectContaining({
+    sessionSpace: "changes", subject: null, contextChangeIds: [], trigger: "changesNewSession", content: "Keep the new idea",
+  })]);
+}
+
+test("a delayed drop cannot replace the next ordinary draft or its first message", async ({ page }) => {
+  await dropOnCard(page, true);
+  await page.waitForFunction(() => Boolean((window as any).releaseProjection));
+  await verifyOrdinaryDraft(page);
+});
+
+for (const source of ["managed queue", "initiative"] as const) {
+  async function openDialog(page: Page) {
+    await expect(page.locator(".detail-workspace__header")).toBeVisible();
+    if (source === "initiative") await page.evaluate(() => { (window as any).initiative = true; });
+    await page.getByRole("button", { name: "Board", exact: true }).click();
+    if (source === "initiative") await page.getByRole("button", { name: "View initiative #1" }).click();
+    else await page.locator(".orchestration-control__title").press("Enter");
+    return page.getByRole("dialog").getByRole("button", { name: changeTitle, exact: true });
+  }
+
+  test(`a delayed ${source} detail cannot replace the next ordinary draft or its first message`, async ({ page }) => {
+    const title = await openDialog(page);
+    await page.evaluate(() => { (window as any).holdProjection = true; });
+    await title.click();
+    await page.waitForFunction(() => Boolean((window as any).releaseProjection));
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await verifyOrdinaryDraft(page);
+  });
+
+  test(`${source} shows a failed detail read and opens the Change on retry`, async ({ page }) => {
+    const title = await openDialog(page);
+    const error = page.getByRole("dialog").locator(".error-projection");
+    await expect(error).toHaveCount(0);
+    await page.evaluate(() => { (window as any).failProjection = true; });
+    await title.click();
+    await expect(error).toBeVisible();
+    await expect(page.locator(".detail-workspace__header")).toHaveCount(0);
+    await title.click();
+    await expect(page.locator(".detail-workspace__header")).toContainText(changeTitle);
+    if (source === "managed queue") await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.locator(".detail-workspace__header")).toBeVisible();
+  });
 }
 
 test("dragged Draft displays and submits the same Change binding", async ({ page }) => {
@@ -146,6 +265,7 @@ test("the click derived from a drag cannot replace the displayed Draft binding",
 });
 
 test("dropping outside a Change creates nothing and the next click still works", async ({ page }) => {
+  await page.getByRole("button", { name: "Board", exact: true }).click();
   const entry = page.locator(".chat-rail-new-session");
   const start = await entry.boundingBox();
   await page.mouse.move(start!.x + start!.width / 2, start!.y + start!.height / 2);

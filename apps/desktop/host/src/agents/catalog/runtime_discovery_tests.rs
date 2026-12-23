@@ -7,6 +7,10 @@ fn every_builtin_runtime_uses_its_declared_source() {
     let configuration = AgentConfiguration::default();
     for definition in integration_definitions_for(&configuration) {
         for option in definition.runtime_options {
+            if definition.adapter == "cursor" {
+                assert_eq!(option.id, "cursor-sdk");
+                continue;
+            }
             let shell_calls = Cell::new(0);
             let app_calls = Cell::new(0);
             let program = runtime_option_executable_with::<Option<PathBuf>>(
@@ -49,6 +53,9 @@ fn a_source_failure_does_not_borrow_another_runtime() {
     .unwrap_err();
     assert_eq!(error.as_error().to_string(), "App declaration is invalid");
     for definition in AGENTS {
+        if definition.id == "cursor" {
+            continue;
+        }
         let option = integration_definition(definition.id)
             .unwrap()
             .runtime_options

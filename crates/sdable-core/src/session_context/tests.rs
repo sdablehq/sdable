@@ -54,6 +54,50 @@ fn context_change_projection_is_bounded_and_does_not_copy_nested_links() {
 }
 
 #[test]
+fn feature_prompts_match_the_available_feature_set_once_in_declared_order() {
+    let configuration = shipped_internal_prompts();
+    let guidance = |features: &[&str]| configuration.feature_guidance(features).collect::<Vec<_>>();
+
+    assert!(guidance(&[]).is_empty());
+    let plan_only = guidance(&["Plan"]);
+    assert_eq!(plan_only.len(), 1);
+    assert!(plan_only[0].contains("fewest plans"));
+    assert!(!plan_only[0].contains("whole group together"));
+    let initiative_only = guidance(&["Initiative"]);
+    assert_eq!(initiative_only.len(), 1);
+    assert!(initiative_only[0].contains("whole group together"));
+    let combined = guidance(&["Plan", "Initiative"]);
+    assert_eq!(combined.len(), 3);
+    assert!(combined[0].contains("fewest plans"));
+    assert!(combined[1].contains("whole group together"));
+    assert!(combined[2].contains("Name the concrete scenarios"));
+    assert_eq!(
+        guidance(&["Plan", "Initiative", "Preview", "Subagents"]).len(),
+        3
+    );
+}
+
+#[test]
+fn shipped_project_work_prompt_leaves_plan_routing_to_feature_guidance() {
+    let configuration = shipped_internal_prompts();
+    assert!(
+        !configuration
+            .project_work_prompt
+            .contains("sdable_create_definition_plan")
+    );
+    assert!(
+        !configuration
+            .project_work_prompt
+            .contains("sdable_edit_definition_plan")
+    );
+    assert!(
+        configuration
+            .project_work_prompt
+            .contains("sdable_create_change")
+    );
+}
+
+#[test]
 fn shipped_internal_configuration_requires_every_prompt_family() {
     let configuration = shipped_internal_prompts();
     assert!(configuration.validate().is_ok());

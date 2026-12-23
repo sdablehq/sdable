@@ -1,13 +1,13 @@
-import { useEffect, useRef, useState, type MouseEvent } from "react";
-import { DeleteIcon } from "../../components/ui/icons";
+import { useEffect, useRef, useState, type CSSProperties, type MouseEvent } from "react";
+import { brandColors } from "@sdable/brand/lockup.ts";
+import { DeleteIcon, FolderIcon } from "../../components/ui/icons";
 import type { Translation } from "../../i18n/locales";
 import type { Project } from "../../types/project";
 import type { PermissionAttention } from "../../types/agentInteraction";
 import type { StartupDiagnostic } from "../../types/startup";
 import { ErrorProjection } from "../../components/ui/ErrorProjection";
 import { ActionButton } from "../../components/ui/ActionButton";
-import { IconButton } from "../../components/ui/IconButton";
-import { GrainGradient } from "@paper-design/shaders-react";
+import { BrandLockup } from "../../components/ui/BrandLockup";
 
 type ProjectLibraryProps = {
   projects: Project[];
@@ -26,6 +26,10 @@ type ProjectLibraryProps = {
 const PROJECT_CONTEXT_MENU_WIDTH = 184;
 const PROJECT_CONTEXT_MENU_HEIGHT = 44;
 const PROJECT_CONTEXT_MENU_GUTTER = 8;
+const firstProjectColors = {
+  "--action-rest-surface": brandColors.base,
+  "--action-rest-text": brandColors.ink,
+} as CSSProperties;
 
 type ProjectContextMenu = {
   project: Project;
@@ -78,31 +82,16 @@ export function ProjectLibrary({ projects, loading, addDisabled, t, onAddProject
   }
 
   const empty = !loading && projects.length === 0;
+  const firstProject = empty && startupDiagnostics.length === 0 && !desktopMissing && registryError == null;
 
   return <section className="project-library" aria-label={t.projectWorkspace}>
     <aside className="project-list">
       <header className="project-library__header" data-tauri-drag-region>
-        <div className="project-library__title-background" aria-hidden="true" data-tauri-drag-region>
-          <GrainGradient
-            width={1280}
-            height={720}
-            style={{ width: "100%", height: "100%" }}
-            colors={["#54c9bf", "#0b7f77"]}
-            colorBack="#cccccc"
-            softness={0.3}
-            intensity={0.93}
-            noise={0.26}
-            shape="ripple"
-            speed={1.5}
-            scale={1.16}
-          />
-        </div>
         <div className="project-library__brand" data-tauri-drag-region>
-          <span className="project-library__brand-mark" aria-hidden="true" data-tauri-drag-region />
-          <strong data-tauri-drag-region>{t.brand}</strong>
+          <BrandLockup placement="projects" label={t.brand} />
         </div>
       </header>
-      <div className={`project-library__body${empty && startupDiagnostics.length === 0 && !desktopMissing && registryError == null ? " project-library__body--empty" : ""}`}>
+      <div className={`project-library__body${firstProject ? " project-library__body--empty" : ""}`}>
         {desktopMissing && <div className="notice notice--info">{t.desktopShellMissing}</div>}
         <ErrorProjection error={registryError} fallback={t.unknownError} title={t.errorTitle} />
         {startupDiagnostics.length > 0 && <div className="project-library__startup-errors">
@@ -113,41 +102,56 @@ export function ProjectLibrary({ projects, loading, addDisabled, t, onAddProject
             error={{ code: diagnostic.code, message: diagnostic.summary, data: diagnostic.data ?? { module: "system", scenario: diagnostic.scenario, component: diagnostic.component, incidentId: diagnostic.id, technicalDetail: diagnostic.technicalDetail } }}
           />)}
         </div>}
-        {loading ? <p className="muted">{t.loading}</p> : !empty && (
-          <div className="project-items">
-            {projects.map((project) => {
-              const pendingCount = permissionAttention.filter(item => item.projectId === project.id).length;
-              const pendingLabel = pendingCount > 0 ? t.pendingApprovals(pendingCount) : null;
-              return <div className="project-item-row" key={project.id}>
-                <button
-                  type="button"
-                  className="project-item"
-                  aria-haspopup="menu"
-                  aria-expanded={contextMenu?.project.id === project.id}
-                  aria-label={[project.name, project.available ? null : t.unavailable, pendingLabel].filter(Boolean).join(". ")}
-                  onPointerDown={(event) => {
-                    contextMenuPointerProjectIdRef.current = event.button !== 0 || event.ctrlKey ? project.id : null;
-                  }}
-                  onContextMenu={(event) => openContextMenu(event, project)}
-                  onClick={(event) => {
-                    if (event.button !== 0 || event.ctrlKey || contextMenuPointerProjectIdRef.current === project.id) {
-                      contextMenuPointerProjectIdRef.current = null;
-                      return;
-                    }
-                    setContextMenu(null);
-                    onSelectProject(project);
-                  }}
-                >
-                  <span className="project-item__copy"><strong>{project.name}</strong><small title={project.sourcePath}>{project.sourcePath}</small>{pendingLabel && <small className="project-item__approval">{pendingLabel}</small>}</span>
-                  {!project.available && <span className="project-item__unavailable">{t.unavailable}</span>}
-                </button>
-              </div>;
-            })}
+        {loading ? <p className="muted">{t.loading}</p> : empty ? (
+          <div className="project-library__empty">
+            <FolderIcon size={33} aria-hidden="true" />
+            <strong>{t.localProjects}</strong>
+            <p>{t.projectsDescription}</p>
           </div>
+        ) : (
+          <section className="project-library__group project-library__group--registered" aria-label={t.localProjects}>
+            <h2 className="project-library__group-title">{t.localProjects}</h2>
+            <div className="project-items">
+              {projects.map((project) => {
+                const pendingCount = permissionAttention.filter(item => item.projectId === project.id).length;
+                const pendingLabel = pendingCount > 0 ? t.pendingApprovals(pendingCount) : null;
+                return <div className="project-item-row" key={project.id}>
+                  <button
+                    type="button"
+                    className="project-item"
+                    aria-haspopup="menu"
+                    aria-expanded={contextMenu?.project.id === project.id}
+                    aria-label={[project.name, project.available ? null : t.unavailable, pendingLabel].filter(Boolean).join(". ")}
+                    onPointerDown={(event) => {
+                      contextMenuPointerProjectIdRef.current = event.button !== 0 || event.ctrlKey ? project.id : null;
+                    }}
+                    onContextMenu={(event) => openContextMenu(event, project)}
+                    onClick={(event) => {
+                      if (event.button !== 0 || event.ctrlKey || contextMenuPointerProjectIdRef.current === project.id) {
+                        contextMenuPointerProjectIdRef.current = null;
+                        return;
+                      }
+                      setContextMenu(null);
+                      onSelectProject(project);
+                    }}
+                  >
+                    <span className="project-item__copy"><strong>{project.name}</strong><small title={project.sourcePath}>{project.sourcePath}</small>{pendingLabel && <small className="project-item__approval">{pendingLabel}</small>}</span>
+                    {!project.available && <span className="project-item__unavailable">{t.unavailable}</span>}
+                  </button>
+                </div>;
+              })}
+            </div>
+          </section>
         )}
-        {empty ? <ActionButton purpose="entry" className="project-add-entry" onClick={onAddProject} disabled={addDisabled}>{t.addProject}</ActionButton> : <IconButton purpose="entry" className="project-add" onClick={onAddProject} disabled={addDisabled} label={t.addProject}>
-          <span aria-hidden="true">＋</span>
-        </IconButton>}
+        <footer className="project-library__footer">
+          <ActionButton purpose="entry" className="project-add-entry button-cmp--flat"
+            style={firstProject ? firstProjectColors : undefined} onClick={onAddProject} disabled={addDisabled}>
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+              <path d="M7 2h2v5h5v2H9v5H7V9H2V7h5Z" />
+            </svg>
+            {t.addProject}
+          </ActionButton>
+        </footer>
       </div>
     </aside>
     {contextMenu && <div

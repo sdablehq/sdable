@@ -6,6 +6,7 @@ import type { ProjectWorkspaceView } from "@desktop/types/project";
 export type SubagentModelState = {
   sessionId: string;
   childCount: number;
+  subagent?: ReturnType<typeof session> | undefined;
   childTitle?: string;
   events: SessionEvent[];
   governance: SessionEvent[];
@@ -16,7 +17,8 @@ export type SubagentModelState = {
 declare const window: Window &
   typeof globalThis & { patchModel: (patch: Partial<SubagentModelState>) => void };
 
-import { useState } from "react";
+import { useState, type SetStateAction } from "react";
+import type { ChatSurfaceState } from "@desktop/state/workspace/workspaceStore";
 import { locales } from "@desktop/i18n/locales";
 const empty: [] = [];
 const noop = () => {};
@@ -69,6 +71,7 @@ export function useProjectEntryModel() {
   })), session("other-worker")];
   const selectedChatSession =
     sessions.find((session) => session.id === state.sessionId) ?? null;
+  const chatSurface = { kind: "established" as const, sessionId: state.sessionId, ...(state.subagent && { subagent: state.subagent }) };
   return groupProjectEntryModelFixture(projectEntryModelFixture({
     projectScope,
     locale: "en-US",
@@ -81,7 +84,11 @@ export function useProjectEntryModel() {
     changeViewError: null,
     selectedChatSession,
     selectedChatSessionId: state.sessionId,
-    chatSurface: { kind: "established", sessionId: state.sessionId },
+    chatSurface,
+    setChatSurface: Object.assign((update: SetStateAction<ChatSurfaceState>) => {
+      const next = typeof update === "function" ? update(chatSurface) : update;
+      if (next.kind === "established") window.patchModel({ sessionId: next.sessionId, subagent: next.subagent });
+    }, { current: () => chatSurface }),
     workspaceView: state.workspaceView,
     latestProjectionRevision: { current: state.revision },
     agentSessions: sessions,

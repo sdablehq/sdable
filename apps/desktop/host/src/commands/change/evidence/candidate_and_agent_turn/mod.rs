@@ -269,15 +269,18 @@ pub(super) fn form_ready_result(
 pub async fn list_agent_sessions(
     app: tauri::AppHandle,
     project_id: String,
+    session_id: Option<String>,
 ) -> Result<Vec<sdable_core::session::AgentSession>, crate::response::CommandError> {
     crate::command_error_scope!("list_agent_sessions", async {
         crate::control_plane::blocking::run("list_agent_sessions", move || {
             let state = app.state::<RegistryState>();
             let project_id = ProjectId::from(project_id);
             ensure_registered_project(&state, &project_id)?;
-            let sessions = state
-                .sessions
-                .read_scope(&project_id, &sdable_core::session::SessionReadScope::Index)?;
+            use sdable_core::session::SessionReadScope;
+            let scope = session_id.map_or(SessionReadScope::Index, |id| {
+                SessionReadScope::Identity(id.into())
+            });
+            let sessions = state.sessions.read_scope(&project_id, &scope)?;
             Ok::<_, ErrorInput>(sessions.sessions_for_project(&project_id))
         })
         .await
@@ -371,7 +374,8 @@ pub async fn send_agent_message(
             &sdable_core::session::SessionId::from(session_id.clone()),
         )?;
         require_direct_message_entry(&session, message_source)?;
-        let result = send_agent_message_inner(
+        // Keep the full turn future out of Tauri's nested command futures.
+        let result = Box::pin(send_agent_message_inner(
             app,
             state,
             session_id,
@@ -391,7 +395,7 @@ pub async fn send_agent_message(
             message_title,
             definition_target,
             message_human_input,
-        )
+        ))
         .await;
         Ok(crate::response::AppResponse::from_scoped_result(
             sdable_core::error::ErrorScope::named("send_agent_message"),
@@ -553,6 +557,7 @@ pub async fn start_and_send_agent_message(
     app: tauri::AppHandle,
     state: State<'_, RegistryState>,
     project_id: String,
+    placement: Option<sdable_core::session::SessionPlacement>,
     session_space: sdable_core::session::SessionSpace,
     subject: Option<sdable_core::session::SessionSubject>,
     context_change_ids: Option<Vec<String>>,
@@ -609,6 +614,7 @@ pub async fn start_and_send_agent_message(
                         service_tier,
                         format!("{turn_id}:open"),
                         super::intent_agent_session::FirstQueuedMessage {
+                            placement: placement.clone(),
                             turn_id: turn,
                             content,
                             images,
@@ -619,6 +625,9 @@ pub async fn start_and_send_agent_message(
                     )
                     .await?;
                     if ensured.created {
+                        if let Some(placement) = placement {
+                            super::exploration::publish_placement(&app, &ensured.session, placement);
+                        }
                         crate::runtime_log::agent_timing::phase(
                             "enqueued",
                             ensured.session.id.as_str(),
@@ -639,6 +648,9 @@ pub async fn start_and_send_agent_message(
                     output_locale,
                     result,
                 ));
+            }
+            if placement.is_some() {
+                return Err(ErrorInput::message("Session placement requires a queued first message").into());
             }
             let result = start_and_send_agent_message_inner(
                 app,
@@ -688,7 +700,7 @@ pub async fn edit_interrupted_agent_message(
     turn_id: String,
 ) -> Result<crate::response::AppResponse, crate::response::CommandError> {
     crate::command_error_scope!("edit_interrupted_agent_message", async {
-        let result = send_agent_message_inner(
+        let result = Box::pin(send_agent_message_inner(
             app,
             state,
             session_id,
@@ -708,7 +720,7 @@ pub async fn edit_interrupted_agent_message(
             None,
             None,
             None,
-        )
+        ))
         .await;
         Ok(crate::response::AppResponse::from_scoped_result(
             sdable_core::error::ErrorScope::named("edit_interrupted_agent_message"),

@@ -10,7 +10,6 @@
 .evidence-review-requirements > li > header button { margin-inline-start: auto; }
 .evidence-review-status--failed { color: var(--color-danger); }
 .evidence-review-status--working { color: var(--color-accent); }
-.chat-workspace__session-actions--with-review { flex-direction: column; align-items: stretch; gap: var(--space-1); max-width: calc(100% - 2 * var(--workspace-content-inline)); }
 .reviewer-review-trigger { border: 0; border-radius: var(--radius-control); background: transparent; padding: 6px 10px; color: var(--color-text); font: inherit; cursor: pointer; white-space: nowrap; }
 .reviewer-review-trigger:hover { background: var(--color-hover); }
 .reviewer-review-trigger:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }

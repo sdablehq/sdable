@@ -21,7 +21,7 @@ pub async fn capture_attempt_preview(
             let runtime = state.runtime.snapshot(&project_id)?;
             let binding = resolve_preview_binding(&runtime, &attempt_id, service_id.as_deref())?;
             let service = basis_service(&runtime, &binding)?;
-            let instance = sdable_core::runtime_instance::ServiceRuntimeRef::new(
+            let instance = sdable_core::runtime::ServiceRuntimeRef::new(
                 attempt_id.clone(),
                 binding.service_id.clone(),
             );
@@ -76,7 +76,7 @@ pub async fn get_preview_activity(
                 &attempt_id,
                 service_id.as_deref(),
             )?;
-            let instance = sdable_core::runtime_instance::ServiceRuntimeRef::new(
+            let instance = sdable_core::runtime::ServiceRuntimeRef::new(
                 attempt_id,
                 binding.service_id,
             );
@@ -160,7 +160,7 @@ pub(super) fn begin_preview_activity(
     if binding.state != sdable_core::runtime::ServiceRuntimeState::Ready {
         return Err("Preview instance is not available for interaction".into());
     }
-    let instance = sdable_core::runtime_instance::ServiceRuntimeRef::new(attempt_id, service_id);
+    let instance = sdable_core::runtime::ServiceRuntimeRef::new(attempt_id, service_id);
     let runtime_root = state
         .project_preview_runtime(&project_id)
         .map_err(sdable_core::error::ErrorInput::message)?;
@@ -187,7 +187,7 @@ pub async fn begin_preview_view(
                 &attempt_id,
                 service_id.as_deref(),
             )?;
-            let instance = sdable_core::runtime_instance::ServiceRuntimeRef::new(
+            let instance = sdable_core::runtime::ServiceRuntimeRef::new(
                 attempt_id.clone(),
                 binding.service_id.clone(),
             );

@@ -1,6 +1,6 @@
 import "../../fixtures/browser/browser-component";
 import { beforeEach, expect, test, vi } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { flushSync } from "react-dom";
 import { mountFixture } from "./fixtures/chat-refresh-stability/entry";
 import "../../../apps/desktop/src/styles/app.scss";
@@ -57,11 +57,10 @@ test("anchored answers and creation results retain one whole process, its choice
     page.getBySelector(processToggleSelector).last(),
     true,
   );
-  await expect
-    .element(
-      (await controlledProcessRows(process)).filter({ hasText: "继续检查 15" }),
-    )
-    .toBeVisible();
+  const controlled = await controlledProcessRows(process);
+  await expect.element(controlled.filter({ hasText: "sdable_request_user_input" })).toBeVisible();
+  await expect.element(page.getByText("继续检查 15", { exact: true })).toBeVisible();
+  expect(controlled.filter({ hasText: "继续检查 15" }).length).toBe(0);
   await flushSync(() => window.chatRefresh.insert());
   await expect
     .poll(() => page.getByText("已创建结果", { exact: true }).length)
@@ -105,7 +104,12 @@ test("history prepend preserves the latest reading anchor and disclosure", async
   const process = page
     .getBySelector('[data-reading-message="assistant:13"]')
     .getBySelector(processToggleSelector);
-  await process.click();
+  await expect.element(process).toBeInTheDocument();
+  // The reader leaves follow mode on user navigation, not on a layout scroll.
+  process.element().focus({ preventScroll: true });
+  await userEvent.keyboard("{ArrowUp}");
+  process.element().scrollIntoView({ block: "center", behavior: "instant" });
+  await userEvent.keyboard("{Enter}");
   await expectProcessExpanded(process, true);
   const anchor = page.getByText("答案 13", { exact: true });
   anchor.element().scrollIntoView({ block: "center", behavior: "instant" });
@@ -114,7 +118,10 @@ test("history prepend preserves the latest reading anchor and disclosure", async
   laterAnchor
     .element()
     .scrollIntoView({ block: "center", behavior: "instant" });
-  const before = (await laterAnchor.element().getBoundingClientRect())!.y;
+  // Let the virtual list observe the user's newer position before the request completes.
+  await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  const before = laterAnchor.element().getBoundingClientRect().y;
+  expect(laterAnchor.element().checkVisibility()).toBe(true);
   await flushSync(() => window.chatRefresh.finishEarlier());
   await expectProcessExpanded(process, true);
   await expect

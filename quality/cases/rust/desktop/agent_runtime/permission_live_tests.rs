@@ -73,11 +73,12 @@ pub(super) fn run_bounded_turn_in_scope(
     reviews: Option<Arc<Mutex<Vec<Value>>>>,
     session_id: &str,
     writable_roots: &[PathBuf],
+    turn_timeout: Duration,
 ) -> Result<agents::AgentTurnOutput, agents::AgentTurnFailure> {
     let (cancel_sender, cancel_receiver) = mpsc::channel();
     let (done, completion) = mpsc::channel();
     let watchdog = thread::spawn(move || {
-        if completion.recv_timeout(Duration::from_secs(90)).is_err() {
+        if completion.recv_timeout(turn_timeout).is_err() {
             let _ = cancel_sender.send(());
         }
     });
@@ -153,6 +154,7 @@ fn run_bounded_turn(
         reviews,
         "codex-permission-live",
         &[],
+        Duration::from_secs(90),
     )
 }
 

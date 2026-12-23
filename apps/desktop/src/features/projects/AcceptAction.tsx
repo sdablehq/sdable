@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Popover } from "@base-ui/react/popover";
+import { usePopupContainer } from "../../components/ui/PopupContainer";
 import { AcceptButton } from "./AcceptButton";
 import { AcceptanceChecks } from "./AcceptanceChecks";
 import { AcceptanceObservations } from "./AcceptanceObservations";
@@ -16,6 +17,7 @@ export function AcceptAction({ target, t, label = t.acceptChange }: { target: Ac
   const trigger = useRef<HTMLSpanElement>(null);
   const returningFocus = useRef(false);
   const restoreKeyboardFocus = useRef(false);
+  const popup = usePopupContainer();
   const [open, setOpen] = useState(false);
   const [pinned, setPinned] = useState(false);
   const owner = useAcceptInteraction();
@@ -45,7 +47,7 @@ export function AcceptAction({ target, t, label = t.acceptChange }: { target: Ac
           <AcceptButton t={t} label={label} executing={false} checking={decision.checking} disabled={!decision.eligible}
             onClick={event => { event.stopPropagation(); void owner.accept(target).catch(() => undefined); }} />
         </span>} />
-      <Popover.Portal><Popover.Positioner side="top" sideOffset={7} positionMethod="fixed" collisionPadding={8} className="accept-action__positioner">
+      <Popover.Portal {...popup}><Popover.Positioner side="top" sideOffset={7} positionMethod="fixed" collisionPadding={8} className="accept-action__positioner">
         <Popover.Popup className="accept-action__checks-popup" role="dialog" aria-label={t.acceptChecks} initialFocus={false} finalFocus={() => {
           if (!restoreKeyboardFocus.current) return false;
           returningFocus.current = document.activeElement !== trigger.current;

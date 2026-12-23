@@ -1,29 +1,39 @@
 import { AttentionMark } from "../../components/ui/AttentionMark";
-import type { Translation } from "../../i18n/locales";
-import type { BoardCard, ChangeRuntimeSummary } from "../../types/projection";
-import { changeActivityPresentation } from "./changeActivityPresentation";
-import { workRoundBlockerLabel } from "./workRoundPresentation";
+import { PauseIcon } from "../../components/ui/icons";
+import type { Locale, Translation } from "../../i18n/locales";
+import type { BoardCard } from "../../types/projection";
+import { visibleExecutorWait, workRoundExecutorLabel } from "./workRoundPresentation";
 import "./changeActivityStatus.scss";
 
-export function ChangeActivityStatus({ runtime, awaitingHuman, workRound, t }: {
-  runtime?: Pick<ChangeRuntimeSummary, "integrity" | "state"> | null | undefined;
-  awaitingHuman?: boolean;
-  workRound?: BoardCard["workRound"];
+export function ChangeActivityStatus({ workRound, t, locale, onOpen }: {
+  workRound: BoardCard["workRound"];
   t: Translation;
+  locale: Locale;
+  onOpen: (() => void) | undefined;
 }) {
-  const original = workRound !== undefined ? workRound?.working ? "running" : null : changeActivityPresentation(runtime);
-  const waiting = workRound !== undefined ? workRound?.awaitingHuman : awaitingHuman;
   const pending = workRound?.pendingBlockers;
-  const attentionLabel = pending ? workRoundBlockerLabel(t, pending.count) : t.changeNeedsAttention;
-  const activity = waiting ? "attention" : original;
-  if (!activity) return null;
-  const secondary = waiting && original === "running" ? "running"
-    : runtime?.state.stage === "running" ? runtime.state.notices[1] : undefined;
-  return <span className="change-activity-stack" role="status"><span className={`change-activity change-activity--${activity}`}>
-    {activity === "running"
-      ? <svg className="change-activity__mark" viewBox="0 0 256 256" aria-hidden="true"><path d="M32 220v-28.5L84 130l24.5 28.88V220H32Z" /><path d="M115.5 156.58 166 64l70 127.5V220H115.5Z" /></svg>
-      : <AttentionMark label={pending?.firstTitle ?? attentionLabel} />}
-    <span>{activity === "running" ? t.changeTaskRunning : attentionLabel}</span>
-    {activity === "running" && <span className="change-activity__dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span>}
-  </span>{secondary === "running" && <span className="change-activity__secondary">{t.changeTaskStillRunning}</span>}</span>;
+  const waiting = pending || workRound?.awaitingHuman;
+  const working = workRound?.working;
+  const executor = workRound && visibleExecutorWait(workRound);
+  const status = <span className="change-activity-stack" role="status">
+    {waiting && <span className="change-activity change-activity--attention">
+      <AttentionMark label={t.workRoundBlockerPending} />
+      {pending ? t.workRoundBlockersPending(pending.count) : t.workRoundBlockerPending}
+    </span>}
+    {working && <span className="change-activity change-activity--running">
+      <svg className="change-activity__mark" viewBox="0 0 256 256" aria-hidden="true">
+        <path d="M32 220v-28.5L84 130l24.5 28.88V220H32Z" />
+        <path d="M115.5 156.58 166 64l70 127.5V220H115.5Z" />
+      </svg>
+      {waiting ? t.changeTaskStillRunning : t.changeTaskRunning}
+    </span>}
+    {executor && <span className="change-activity">{workRoundExecutorLabel(t, executor)}</span>}
+    {!waiting && !working && !executor && <span className="change-activity">
+      {workRound?.playing === false ? <><PauseIcon size={14} aria-hidden="true" />{t.workRoundPaused}</> : t.workRoundStatusUnknown}
+    </span>}
+    {pending?.firstTitle && <span className="board-card__question">{pending.firstTitle}</span>}
+    {onOpen && <span className="board-card__reply">{locale === "zh-CN" ? "去答复" : "Respond"}<span aria-hidden="true"> →</span></span>}
+  </span>;
+  return onOpen ? <button type="button" className="board-card__blocker-entry" title={pending?.firstTitle}
+    onClick={onOpen}>{status}</button> : status;
 }

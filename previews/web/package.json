@@ -32,7 +32,7 @@
       },
       {
         "kind": "cargo",
-        "manifest": "../../crates/sdable-core/Cargo.toml",
+        "manifest": "../../crates/writer-lock/Cargo.toml",
         "target": "bundle-writer-lock"
       }
     ],

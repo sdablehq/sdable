@@ -16,14 +16,25 @@ impl FirstStartPlanIssue {
     }
 }
 
-pub(crate) const CURRENT_DEFINITION_SQL: &str =
-    "d.fingerprint IS NOT NULL AND json_type(d.documents_json)='object'";
+pub(crate) const CURRENT_DEFINITION_SQL: &str = "d.fingerprint IS NOT NULL AND (json_type(d.documents_json)='object' OR json_type(d.delivery_json)='object')";
 
 pub fn first_start_plan_issue(change: &ChangeRecord) -> Option<FirstStartPlanIssue> {
     match (
         change.definition_documents.as_ref(),
         change.definition_fingerprint.as_deref(),
     ) {
+        (None, Some(fingerprint))
+            if change
+                .delivery
+                .as_ref()
+                .is_some_and(|d| d.fingerprint() == fingerprint) =>
+        {
+            change
+                .verify_delivery()
+                .err()
+                .map(|_| FirstStartPlanIssue::Outdated)
+        }
+        (None, _) if change.delivery.is_some() => Some(FirstStartPlanIssue::Outdated),
         (None, _) => Some(FirstStartPlanIssue::Missing),
         (Some(documents), Some(fingerprint))
             if definition_documents_fingerprint(documents) == fingerprint =>

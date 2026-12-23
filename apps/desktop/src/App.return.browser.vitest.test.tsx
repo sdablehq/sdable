@@ -12,6 +12,7 @@ import { AppUpdatePanel } from "./features/settings/AppUpdatePanel";
 import { startUpdateIntent, finishUpdateIntent } from "./features/settings/updateReturnIntent";
 
 const host = vi.hoisted(() => ({ calls: [] as string[], reads: 0, failRead: false, closed: false, exit: true, exitId: 71000,
+  startup: null as PreparationSnapshot | null, retry: null as PreparationSnapshot | null,
   heldPrepare: null as Promise<PreparationSnapshot> | null,
   heldRead: null as Promise<unknown> | null,
   update: false, returnUpdates: 0, updateClose: false, refusal: false, quiescing: false, confirmation: false }));
@@ -26,7 +27,9 @@ vi.mock("./lib/desktop", async (original) => ({ ...await original<typeof import(
   isDesktopShellAvailable: () => true,
   invoke: async (command: string) => {
     host.calls.push(command);
-    if (command === "get_startup_preparation") return app();
+    if (command === "get_startup_preparation") return host.startup ?? app();
+    if (command === "retry_startup_preparation" && host.retry) return host.retry;
+    if (command === "request_preparation_exit") return null;
     if (command === "start_workspace_agent_discovery") return null;
     if (command === "prepare_project") { if (host.closed && host.refusal) throw { kind: "notAdmitted", reason: "applicationClosing" }; return host.heldPrepare ?? snap(host.closed ? 4 : 1); }
     if (command === "get_project_preparation") { host.reads++; if (host.heldRead) return host.heldRead; if (host.failRead) throw new Error("读取失败"); return host.quiescing ? { ...snap(3), status: "preparing", lifecyclePhase: "Quiescing" } : snap(3, host.closed); }
@@ -55,7 +58,7 @@ vi.mock("./lib/desktop", async (original) => ({ ...await original<typeof import(
   getNodeRuntimeStatus: async () => ({}),
 }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ ask: async () => false }));
-vi.mock("./lib/scenarioPreview", () => ({ getScenarioInitialProject: () => project }));
+vi.mock("./lib/scenarioPreview", () => ({ getScenarioInitialProject: () => host.startup ? null : project }));
 vi.mock("./features/projects/projectDiscussionRailOrder", () => ({ subscribeProjectDiscussionRailOrder: () => () => {} }));
 vi.mock("./lib/startupRuntime", () => ({ startupRuntime: { start: () => {} } }));
 vi.mock("./features/projects/ProjectWindowLayoutProvider", () => ({ ProjectWindowLayoutProvider: ({ children }: { children: ReactNode }) => children }));
@@ -70,6 +73,8 @@ let container: HTMLElement;
 afterEach(async () => {
   await cleanup();
   clearMocks();
+  host.startup = null;
+  host.retry = null;
   host.heldPrepare = null;
   host.heldRead = null;
   host.update = false;
@@ -88,6 +93,37 @@ function until(predicate: () => boolean) {
   return vi.waitUntil(predicate, { timeout: 1_000, interval: 10 });
 }
 function button(label: string) { return [...document.body.querySelectorAll("button")].find(item => item.textContent?.trim() === label); }
+
+const running = import.meta.env.VITE_SDABLE_REVIEW_RUNNING;
+const blocked = import.meta.env.VITE_SDABLE_REVIEW_BLOCKED;
+if (running) test("Host Running opens Projects without activating a registered project", async () => {
+  host.calls = []; host.exit = false;
+  host.startup = JSON.parse(running);
+  applicationStore.setState(applicationStore.getInitialState(), true);
+  await mountApp();
+  await until(() => container.querySelector('[data-testid="entry"]')?.textContent === "项目列表");
+  expect(host.calls).toContain("get_startup_preparation");
+  expect(host.calls).not.toContain("prepare_project");
+});
+
+if (blocked) test("Host activation failure keeps diagnostics, retry and exit in the startup dialog", async () => {
+  const snapshots: { blocked: PreparationSnapshot; retried: PreparationSnapshot } = JSON.parse(blocked);
+  host.calls = []; host.exit = false;
+  host.startup = snapshots.blocked; host.retry = snapshots.retried;
+  applicationStore.setState(applicationStore.getInitialState(), true);
+  await mountApp();
+  await until(() => Boolean(button("重试")));
+  expect(document.body.textContent).toContain("启用业务失败");
+  expect(document.body.textContent).toContain(snapshots.blocked.error!.message);
+  expect(container.querySelector('[data-testid="entry"]')).toBeNull();
+  button("重试")!.click();
+  await until(() => applicationStore.getState().preparation.application?.requestId === snapshots.retried.requestId);
+  expect(host.calls).toContain("retry_startup_preparation");
+  expect(container.querySelector('[data-testid="entry"]')).toBeNull();
+  button("退出 Sdable")!.click();
+  await until(() => host.calls.includes("request_preparation_exit"));
+  expect(host.calls).not.toContain("prepare_project");
+});
 
 test("Opening a project shows shared busy styling without disabling the return action", async () => {
   host.calls = []; host.failRead = false; host.closed = false; host.exit = false;

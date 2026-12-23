@@ -2,7 +2,7 @@
 use super::*;
 use sdable_core::{
     ProjectId,
-    session::{AgentTrigger, SessionStore, TurnId},
+    session::{AgentTrigger, SessionSpace, SessionStore, TurnId},
 };
 
 fn fixture() -> (AgentSession, AgentSession, AgentSession) {
@@ -278,6 +278,101 @@ fn initiative_tools_follow_the_sdable_workflow() {
 }
 
 #[test]
+fn resolved_features_follow_the_published_tool_surface() {
+    let (parent, child, reviewer) = fixture();
+    let stage = Some(Stage::Running);
+    let sdable = ToolFacts {
+        sdable_workflow: true,
+        ..ToolFacts::default()
+    };
+    let surface = resolve_surface(&parent, stage, sdable).unwrap();
+    assert!(surface.features.contains(&"Plan"));
+    assert!(surface.features.contains(&"Initiative"));
+
+    let official = resolve_surface(&parent, stage, ToolFacts::default()).unwrap();
+    assert!(official.features.contains(&"Plan"));
+    assert!(!official.features.contains(&"Initiative"));
+
+    let delegated = resolve_surface(&child, stage, sdable).unwrap();
+    assert!(delegated.features.contains(&"Plan"));
+    assert!(delegated.features.contains(&"Initiative"));
+
+    let review = resolve_surface(&reviewer, stage, sdable).unwrap();
+    assert!(!review.features.contains(&"Plan"));
+    assert!(!review.features.contains(&"Initiative"));
+    assert!(review.features.contains(&"EvidenceReview"));
+
+    let mut store = SessionStore::default();
+    let overview = store
+        .open_global_session(
+            &parent.project_id,
+            SessionSpace::Changes,
+            "codex".into(),
+            "overview".into(),
+        )
+        .unwrap();
+    let overview = resolve_surface(&overview, None, sdable).unwrap();
+    assert!(overview.features.contains(&"Plan"));
+    assert!(overview.features.contains(&"Initiative"));
+}
+
+#[test]
+fn resolved_features_produce_matching_turn_guidance() {
+    use sdable_core::session_context::{
+        InternalPromptConfiguration, SessionContextEnvelope, assemble_agent_input,
+    };
+    let (parent, _, reviewer) = fixture();
+    let stage = Some(Stage::Running);
+    let sdable = ToolFacts {
+        sdable_workflow: true,
+        ..ToolFacts::default()
+    };
+    let envelope: SessionContextEnvelope = serde_json::from_value(serde_json::json!({
+        "schemaVersion": sdable_core::session_context::SESSION_CONTEXT_SCHEMA_VERSION,
+        "lifecycle": [], "currentStage": "Running", "currentTask": "task",
+        "sessionSpace": "changes", "subject": null,
+        "projectId": parent.project_id, "workspace": "/managed",
+        "change": null, "attempt": null,
+        "semanticDocuments": [], "evidence": [], "evidenceBindings": [], "candidates": []
+    }))
+    .unwrap();
+    let prompts = InternalPromptConfiguration::load(
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../resources/prompts/manifest.json"),
+    )
+    .unwrap();
+    let count = |features: &[&str], marker: &str| {
+        assemble_agent_input(
+            &envelope,
+            sdable_core::session::AgentIntent::Discuss,
+            &prompts,
+            features,
+            "",
+            "hello",
+        )
+        .unwrap()
+        .instructions
+        .matches(marker)
+        .count()
+    };
+
+    let combined = resolve_surface(&parent, stage, sdable).unwrap();
+    assert_eq!(count(&combined.features, "fewest plans"), 1);
+    assert_eq!(count(&combined.features, "whole group together"), 1);
+    assert_eq!(count(&combined.features, "Name the concrete scenarios"), 1);
+    let rebuilt = resolve_surface(&parent, stage, sdable).unwrap();
+    assert_eq!(count(&rebuilt.features, "Name the concrete scenarios"), 1);
+
+    let official = resolve_surface(&parent, stage, ToolFacts::default()).unwrap();
+    assert_eq!(count(&official.features, "fewest plans"), 1);
+    assert_eq!(count(&official.features, "whole group together"), 0);
+
+    let review = resolve_surface(&reviewer, stage, sdable).unwrap();
+    assert_eq!(count(&review.features, "fewest plans"), 0);
+    assert_eq!(count(&review.features, "whole group together"), 0);
+}
+
+#[test]
 fn deferred_preview_gates_services_and_preview_together() {
     let (running, _, _) = fixture();
     let enabled = ToolFacts {
@@ -314,4 +409,51 @@ fn deferred_preview_gates_services_and_preview_together() {
     assert!(has(&tools, SdableTool::ListProjectServices));
     assert!(!has(&tools, SdableTool::ReadPreviewRuntime));
     assert!(!has(&tools, SdableTool::CreateChange));
+}
+
+#[test]
+fn exploration_is_scoped_to_project_discussion() {
+    let (parent, child, review) = fixture();
+    let mut store = SessionStore::default();
+    let initial = store
+        .open_global_session(
+            &parent.project_id,
+            SessionSpace::Changes,
+            "codex".into(),
+            "project".into(),
+        )
+        .unwrap();
+    let discussion = store
+        .bind_intent(&initial.id, AgentTrigger::ChangesNewSession)
+        .unwrap();
+    for (session, expected) in [
+        (&discussion, true),
+        (&parent, false),
+        (&child, false),
+        (&review, false),
+    ] {
+        let surface = resolve_surface(
+            session,
+            session.change_id().map(|_| Stage::Running),
+            ToolFacts::default(),
+        )
+        .unwrap();
+        assert_eq!(surface.features.contains(&"Exploration"), expected);
+        for tool in [
+            SdableTool::CreateSpace,
+            SdableTool::RecordInsight,
+            SdableTool::ReadExploration,
+            SdableTool::SetWorkRelation,
+            SdableTool::ExperimentStart,
+            SdableTool::ExperimentUpdate,
+            SdableTool::ArtifactExtract,
+            SdableTool::ExperimentFinish,
+            SdableTool::ConsultProfile,
+            SdableTool::AnswerConsultation,
+            SdableTool::OpenSpace,
+            SdableTool::ContinueSpace,
+        ] {
+            assert_eq!(has(&surface.tools, tool), expected);
+        }
+    }
 }

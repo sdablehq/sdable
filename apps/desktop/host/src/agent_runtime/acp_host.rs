@@ -59,31 +59,33 @@ pub(super) struct AcpLaunchConfig {
     pub(super) mcp_launcher: Option<AcpMcpLauncher>,
 }
 
-pub(crate) struct ReworkPrompt {
-    pub basis: String,
-    pub build: Box<dyn FnOnce() -> Result<Box<dyn AcpPrompt>, ErrorInput> + Send>,
-}
-
 #[derive(Debug, Clone)]
 pub(super) struct AcpSessionRecord {
     pub(super) cwd: PathBuf,
     pub(super) permission_mode: agents::AgentPermissionMode,
     pub(super) writable_roots: Vec<PathBuf>,
     pub(super) provider_session_id: String,
-    pub(super) mcp_bridged: bool,
+    pub(super) mcp_launcher: Option<AcpMcpLauncher>,
     pub(super) projection_digest: Option<String>,
-    pub(super) rework_handoff: Option<String>,
+    pub(super) material_receipt: super::turn_material::MaterialReceipt,
 }
 
 mod draft_transport;
 mod mcp;
 
+pub(super) struct AcpOptionalNode {
+    pub(super) command: Arc<parking_lot::RwLock<Option<PathBuf>>>,
+    pub(super) script: PathBuf,
+}
+
 pub(super) struct AcpHost {
     pub(super) config: AcpLaunchConfig,
+    pub(super) optional_node: Option<AcpOptionalNode>,
     owners: Arc<AcpProcessOwners>,
     pub(super) servers: Mutex<BTreeMap<String, Arc<AcpServer>>>,
     pub(super) sessions: Mutex<BTreeMap<String, AcpSessionRecord>>,
     draft_transports: Mutex<BTreeMap<String, draft_transport::DraftReservation>>,
+    draft_preparation: Mutex<()>,
     bridges: Mutex<BTreeMap<String, Arc<AcpMcpBridge>>>,
     mcp_listener: Mutex<Option<Arc<super::acp_mcp_bridge::ProviderMcpListener>>>,
     pub(super) probe_transport_generation: Mutex<Option<u64>>,
@@ -131,10 +133,12 @@ impl AcpHost {
             .transpose()?;
         Ok(Self {
             config,
+            optional_node: None,
             owners,
             servers: Mutex::new(BTreeMap::new()),
             sessions: Mutex::new(BTreeMap::new()),
             draft_transports: Mutex::new(BTreeMap::new()),
+            draft_preparation: Mutex::new(()),
             bridges: Mutex::new(BTreeMap::new()),
             mcp_listener: Mutex::new(mcp_listener),
             probe_transport_generation: Mutex::new(None),
@@ -149,6 +153,16 @@ impl AcpHost {
             .flatten()
             .map(|profile| profile.authentication.clone())
             .unwrap_or_default()
+    }
+
+    pub(super) fn current_mcp_launcher(&self) -> Option<AcpMcpLauncher> {
+        match &self.optional_node {
+            Some(node) => node.command.read().as_ref().map(|command| AcpMcpLauncher {
+                command: command.clone(),
+                script: node.script.clone(),
+            }),
+            None => self.config.mcp_launcher.clone(),
+        }
     }
 
     pub(super) fn matches(&self, config: &AcpLaunchConfig) -> bool {
@@ -231,8 +245,20 @@ impl AcpHost {
                     return Err("ACP original connection has unfinished release responsibilities; indexes retained".into());
                 }
             }
+            let mut launch = std::borrow::Cow::Borrowed(&self.config);
+            if let Some(node) = &self.optional_node {
+                let command = super::mcp_registry::turn_surface(session_id)
+                    .and_then(|surface| {
+                        surface
+                            .mcp_launcher
+                            .as_ref()
+                            .map(|launcher| launcher.command.clone())
+                    })
+                    .or_else(|| node.command.read().clone());
+                launch.to_mut().node_runtime = command;
+            }
             let server = Arc::new(AcpServer::start_for_owner(
-                &self.config,
+                &launch,
                 model,
                 permission_mode,
                 session_id,
@@ -269,15 +295,6 @@ impl AcpHost {
             ));
         }
         Ok(())
-    }
-
-    #[cfg(test)]
-    pub(super) fn ensure_initialized(&self) -> Result<(), ErrorInput> {
-        self.ensure_server(
-            &self.config.default_model,
-            agents::AgentPermissionMode::RequestApproval,
-        )
-        .map(|_| ())
     }
 
     pub(super) fn is_initialized(&self) -> bool {
@@ -321,7 +338,7 @@ impl AcpHost {
         G: FnMut() -> Result<(), ErrorInput>,
         H: FnMut(&str, &Path) -> Result<(), ErrorInput>,
     {
-        self.run_turn_bound_with_rework(
+        self.run_turn_bound_with_material(
             session_id,
             request,
             None,
@@ -331,11 +348,11 @@ impl AcpHost {
         )
     }
 
-    pub(super) fn run_turn_bound_with_rework<F, G, H>(
+    pub(super) fn run_turn_bound_with_material<F, G, H>(
         &self,
         session_id: &str,
         request: AgentTurnRequest<'_, impl AcpPrompt>,
-        rework: Option<ReworkPrompt>,
+        material: Option<super::turn_material::TurnMaterial>,
         on_opened: &mut H,
         on_dispatched: &mut G,
         on_delta: &mut F,
@@ -348,7 +365,7 @@ impl AcpHost {
         self.run_turn_with_identity_and_cancel_timeout(
             session_id,
             request,
-            rework,
+            material,
             on_opened,
             on_dispatched,
             on_delta,
@@ -384,7 +401,7 @@ impl AcpHost {
         &self,
         session_id: &str,
         request: AgentTurnRequest<'_, impl AcpPrompt>,
-        rework: Option<ReworkPrompt>,
+        material: Option<super::turn_material::TurnMaterial>,
         on_opened: &mut H,
         on_dispatched: &mut G,
         on_delta: &mut F,
@@ -406,16 +423,11 @@ impl AcpHost {
         if provider_session_recreated {
             return Err("ACP Provider Session was replaced instead of restored".into());
         }
-        let mut new_handoff = None;
-        let full_prompt = match rework {
-            Some(rework) if record.rework_handoff.as_ref() != Some(&rework.basis) => {
-                let prompt = (rework.build)()?;
-                new_handoff = Some(rework.basis);
-                Some(prompt)
-            }
-            _ => None,
+        let prepared = record.material_receipt.prepare(material)?;
+        let prompt: &dyn AcpPrompt = match &prepared {
+            Some(material) => material.prompt.as_ref(),
+            None => &request.prompt,
         };
-        let prompt: &dyn AcpPrompt = full_prompt.as_deref().unwrap_or(&request.prompt);
         let content =
             prompt.content_blocks(self.config.provider, request.images, request.image_offsets)?;
         let (sender, receiver) = mpsc::channel();
@@ -430,6 +442,7 @@ impl AcpHost {
             })
             .map_err(ErrorInput::message)?
             .insert(record.provider_session_id.clone(), sender.clone());
+        server.begin_steering_output_route(&record.provider_session_id)?;
         let (permission_failure_sender, permission_failure_receiver) =
             mpsc::channel::<ErrorInput>();
         if let Some(handler) = request.permission_handler.as_ref() {
@@ -530,6 +543,7 @@ impl AcpHost {
             if let Ok(mut active) = server.by_session.lock() {
                 active.remove(&record.provider_session_id);
             }
+            server.end_steering_output_route(&record.provider_session_id);
             if let Ok(mut handlers) = server.permission_handlers.lock() {
                 handlers.remove(&record.provider_session_id);
             }
@@ -562,16 +576,10 @@ impl AcpHost {
             server
                 .elicitations
                 .cancel_session(&record.provider_session_id);
-            server.write(json!({
-                "jsonrpc": "2.0",
-                "method": "$/cancel_request",
-                "params": { "requestId": prompt_id }
-            }))?;
-            server.write(json!({
-                "jsonrpc": "2.0",
-                "method": "session/cancel",
-                "params": { "sessionId": record.provider_session_id }
-            }))
+            let [cancel_request, cancel_session] =
+                agent_transport::acp::cancel_prompt(prompt_id, &record.provider_session_id);
+            server.write(cancel_request)?;
+            server.write(cancel_session)
         };
         if let Err(error) = on_dispatched() {
             let _ = cancel_prompt();
@@ -581,6 +589,7 @@ impl AcpHost {
             if let Ok(mut active) = server.by_session.lock() {
                 active.remove(&record.provider_session_id);
             }
+            server.end_steering_output_route(&record.provider_session_id);
             if let Ok(mut handlers) = server.permission_handlers.lock() {
                 handlers.remove(&record.provider_session_id);
             }
@@ -653,7 +662,10 @@ impl AcpHost {
                     Some(&record.provider_session_id),
                 )));
             }
-            if server.complete_output_barrier(&value)? {
+            if provider_definition(server.provider)
+                .local
+                .intercept_native_message(&server, &value)?
+            {
                 continue;
             }
             let cancelled = json!({ "stopReason": "cancelled" });
@@ -697,10 +709,10 @@ impl AcpHost {
                         } else {
                             settle_completed_prompt(
                                 &mut snapshot,
-                                matches!(
-                                    self.config.provider,
-                                    AcpProviderId::Codex | AcpProviderId::Claude
-                                ),
+                                self.config
+                                    .provider_definition()
+                                    .local
+                                    .completes_with_explicit_items(),
                             );
                         }
                         if snapshot.context_preparation.take().is_some() {
@@ -825,14 +837,9 @@ impl AcpHost {
                 Ok(_) => Err(agents::AgentTurnFailure::unknown(error)),
             };
         }
-        if result.as_ref().is_ok_and(|output| !output.interrupted)
-            && let Some(basis) = new_handoff
-            && let Ok(mut sessions) = self.sessions.lock()
-            && let Some(current) = sessions.get_mut(session_id)
-            && current.provider_session_id == record.provider_session_id
-        {
-            current.rework_handoff = Some(basis);
-        }
+        record
+            .material_receipt
+            .settle(&record.provider_session_id, prepared, &result);
         crate::runtime_log::agent_timing::first_delta(
             session_id,
             first_delta_ms,
@@ -851,6 +858,7 @@ impl AcpHost {
         if let Ok(mut active) = server.by_session.lock() {
             active.remove(&record.provider_session_id);
         }
+        server.end_steering_output_route(&record.provider_session_id);
         if let Ok(mut handlers) = server.permission_handlers.lock() {
             handlers.remove(&record.provider_session_id);
         }

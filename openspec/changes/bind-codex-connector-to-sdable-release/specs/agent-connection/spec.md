@@ -130,7 +130,7 @@ Host SHALL 在安装前及原子提交前复核当前所选客户端身份、执
 
 ### Requirement: 官方连接器目录作为 npm 数据包消费
 
-Codex 与 Claude Code SHALL 共享 `@sdable/connector-catalog` 官方目录。目录包 SHALL 独立版本化，当前只以 stable 标签发现版本；Host SHALL 先解析精确目录版本和归档完整性，验证归档包名/版本后读取固定 JSON，SHALL NOT 安装或执行目录包、生命周期脚本或其依赖。
+Codex 与 Claude Code SHALL 共享 `@sdable/connector-catalog` 官方目录。目录包 SHALL 独立版本化，按构建环境选定的标签发现版本（production 为 stable，test 为 test）；Host SHALL 先解析精确目录版本和归档完整性，验证归档包名/版本后读取固定 JSON，SHALL NOT 安装或执行目录包、生命周期脚本或其依赖。
 
 目录 SHALL 使用受支持 Schema；每个条目 SHALL 声明已支持 Agent、固定包身份、精确版本、合法入口、制品完整性、更新说明及已有兼容证据。目录自身的完整性与所引用 Connector 的完整性 SHALL 分别核验；来源、格式、身份或材料无法确认时不产生可安装候选，不回退其他标签、ACP Registry 或 App 附带版本。
 
@@ -138,7 +138,7 @@ Codex 与 Claude Code SHALL 共享 `@sdable/connector-catalog` 官方目录。�
 
 #### Scenario: 首次使用从官方 npm 目录发现候选
 - **WHEN** 新用户准备安装 Codex 或 Claude Code Connector
-- **THEN** Host SHALL 从注入的 Registry 解析同一 stable 目录包，取得并核验精确目录与对应条目
+- **THEN** Host SHALL 从注入的 Registry 解析当前构建选定的标签目录包，取得并核验精确目录与对应条目
 - **AND** 用户 SHALL 无须填写来源或选择 packaged，即可在依赖就绪且候选有效时确认目标安装
 
 #### Scenario: 目录归档只作为数据读取
@@ -147,7 +147,7 @@ Codex 与 Claude Code SHALL 共享 `@sdable/connector-catalog` 官方目录。�
 - **AND** 含执行入口、安装脚本、运行依赖或非法归档的目录 SHALL 被拒绝，整个过程 SHALL NOT 执行包内代码
 
 #### Scenario: 目录变化不隐式降级已安装组件
-- **WHEN** stable 改指另一个目录版本，而该 Agent 条目不高于当前有效安装或已撤回
+- **WHEN** 当前通道标签改指另一个目录版本，而该 Agent 条目不高于当前有效安装或已撤回
 - **THEN** Host SHALL 不产生更新/降级安装动作，保留当前安装与实际连接事实
 - **AND** 被撤回的既有候选 SHALL 不再授权安装，缺少组件时无有效候选 SHALL 如实说明
 

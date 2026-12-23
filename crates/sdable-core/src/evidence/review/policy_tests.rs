@@ -69,6 +69,7 @@ fn policy_upgrade_does_not_hide_semantic_changes_or_missing_and_failed_results()
         revision: 1,
         draft_version: 0,
         comments: crate::authority::review::ReviewComments {
+            observations: Vec::new(),
             overall: "Rework".into(),
             ..Default::default()
         },

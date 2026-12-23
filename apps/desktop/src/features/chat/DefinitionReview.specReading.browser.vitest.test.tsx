@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react/pure";
 import { DefinitionReview } from "./DefinitionReview";
-import type { DefinitionReview as DefinitionReviewData } from "../../lib/definitionReview";
+import { definitionReviewSchema, type DefinitionReview as DefinitionReviewData } from "../../lib/definitionReview";
 import "../../styles/app.scss";
 
 afterEach(async () => { await cleanup(); });
@@ -180,4 +180,21 @@ test("external workflow file tabs support keyboard navigation", async () => {
   await userEvent.keyboard("{ArrowRight}");
   expect([...document.querySelectorAll('[role="tab"]')]
     .find(node => node.textContent === "review.md")?.getAttribute("aria-selected")).toBe("true");
+});
+
+test("ordinary delivery plans show their scope and proposed revision without empty workflow sections", async () => {
+  const draft = {
+    title: "切换详情", description: "从看板进入详情并返回", locale: "zh-CN", version: 1,
+    delivery: { plan: "从看板进入详情并返回", requirements: [
+      {key:"open", content:"操作栏随详情退场", scenarios:["打开草稿时隐藏看板搜索"]},
+    ], revision:{kind:"proposed",text:"详情打开时隐藏看板操作"} },
+  };
+  const parsed = definitionReviewSchema.parse(draft);
+  expect(definitionReviewSchema.safeParse({...draft,delivery:undefined}).success).toBe(false);
+  expect(definitionReviewSchema.parse({...draft,documents:{proposal:"",specs:[],design:"",tasks:""}})).toEqual(parsed);
+  await render(<DefinitionReview review={parsed} locale="zh-CN" />);
+  expect(document.body.textContent).toContain("操作栏随详情退场");
+  expect(document.body.textContent).toContain("打开草稿时隐藏看板搜索");
+  expect(document.querySelector(".delivery-scope textarea")?.textContent).toBe("详情打开时隐藏看板操作");
+  expect(document.querySelectorAll('[role="tab"]').length).toBe(2);
 });

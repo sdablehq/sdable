@@ -2,7 +2,7 @@
 
 | 现象与触发条件 | 证据与根因 | owner 与修复 |
 | --- | --- | --- |
-| 真实 Agent 使用 `requests: Array<string>` 并逐项 `JSON.stringify`，Host 解析失败 | 2026-10-13 的真实调用与错误身份 `c407c72f-f3cb-4b45-a2f0-1dcf5dc790ce` 对应；改用对象数组后成功。Host 顶层声明对象项，材料 `oneOf` 分支未声明 `items` | Host 批量工具声明；共享完整属性 schema，使顶层与各操作分支都可描述实际输入 |
+| 真实 Agent 使用 `requests: Array<string>` 并逐项 `JSON.stringify`，Host 解析失败 | 2026-10-13 的真实调用与错误身份 `REDACTED` 对应；改用对象数组后成功。Host 顶层声明对象项，材料 `oneOf` 分支未声明 `items` | Host 批量工具声明；共享完整属性 schema，使顶层与各操作分支都可描述实际输入 |
 | Guides 分支也只声明数组而遗漏项边界 | 同一声明位置，根因相同；尚无对应实际失败 | 复用同一属性定义保留字符串 ID、长度和数量边界，不新增兼容或转换路径 |
 
 MCP sidecar 与 Rust bridge 原样传递 schema 和请求，没有把对象改成字符串。Core 的严格反序列化是正确拒绝边界。修复不接受字符串编码的对象，也不复制 Provider 的类型生成器。

@@ -1,10 +1,17 @@
-import { useCallback } from "react";
+import { useCallback, useRef } from "react";
 import { useWorkspaceOwner } from "../../state/workspace/useWorkspaceStore";
 
 export function useBoardScrollPosition(projectId: string, identity: string, enabled: boolean) {
   const workspace = useWorkspaceOwner();
-  return useCallback((canvas: HTMLDivElement | null) => {
+  const origin = useRef<{ projectId: string; identity: string; changeId: string; blocker: boolean } | null>(null);
+  const rememberCard = (changeId: string, blocker = false) => {
+    origin.current = { projectId, identity, changeId, blocker };
+  };
+  const canvasRef = useCallback((canvas: HTMLDivElement | null) => {
     if (!canvas || !enabled) return;
+    const previous = origin.current;
+    origin.current = null;
+    let pending = previous?.projectId === projectId && previous.identity === identity ? previous : null;
     const saved = workspace.read(projectId).boardScroll;
     const target = saved?.identity === identity ? saved : { left: 0, top: 0 };
     let position = { identity, left: target.left, top: target.top };
@@ -20,7 +27,14 @@ export function useBoardScrollPosition(projectId: string, identity: string, enab
     const restore = () => {
       canvas.scrollLeft = target.left;
       canvas.scrollTop = target.top;
-      if (Math.abs(canvas.scrollLeft - target.left) < 1 && Math.abs(canvas.scrollTop - target.top) < 1) {
+      if (pending) {
+        const card = canvas.querySelector(`[data-session-drop-change-id="${CSS.escape(pending.changeId)}"]`);
+        const button = (pending.blocker && card?.querySelector<HTMLElement>(".board-card__blocker-entry"))
+          || card?.querySelector<HTMLElement>(".board-card");
+        if (button && document.activeElement === document.body) button.focus({ preventScroll: true });
+        if (button || document.activeElement !== document.body) pending = null;
+      }
+      if (!pending && Math.abs(canvas.scrollLeft - target.left) < 1 && Math.abs(canvas.scrollTop - target.top) < 1) {
         restoring = false;
         stopObserving();
       }
@@ -39,7 +53,7 @@ export function useBoardScrollPosition(projectId: string, identity: string, enab
     canvas.addEventListener("wheel", takeControl, { passive: true });
     canvas.addEventListener("pointerdown", takeControl);
     canvas.addEventListener("keydown", takeControl);
-    content.observe(canvas, { childList: true });
+    content.observe(canvas, { childList: true, subtree: Boolean(pending) });
     observeContent();
     restore();
     return () => {
@@ -51,4 +65,5 @@ export function useBoardScrollPosition(projectId: string, identity: string, enab
       canvas.removeEventListener("keydown", takeControl);
     };
   }, [workspace, projectId, identity, enabled]);
+  return { canvasRef, rememberCard };
 }

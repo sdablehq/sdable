@@ -3,6 +3,8 @@ use std::sync::OnceLock;
 
 mod orchestration;
 mod plan_request_scope;
+mod queue;
+mod terminal_capture;
 
 #[derive(Clone, Copy, serde::Serialize)]
 pub struct ProjectLayoutStep {
@@ -74,6 +76,51 @@ pub const CREATION_KEY_STEP: ProjectLayoutStep = ProjectLayoutStep {
 };
 pub(super) const REMOVE_CREATION_KEY: &str = include_str!("upgrade/remove_creation_key.sql");
 
+pub const PROJECT_QUEUE_STEP: ProjectLayoutStep = ProjectLayoutStep {
+    id: "project.layout.7-to-8",
+    from: 7,
+    to: 8,
+    inspect_source: queue::inspect_v7,
+    convert: queue::add_prepared_queue,
+    rebuilds_tables: false,
+};
+
+pub(super) const QUEUE_LAYOUT: &str = include_str!("upgrade/queue.sql");
+
+pub const TERMINAL_CAPTURE_STEP: ProjectLayoutStep = ProjectLayoutStep {
+    id: "project.layout.8-to-9",
+    from: 8,
+    to: 9,
+    inspect_source: terminal_capture::inspect_v8,
+    convert: terminal_capture::add_registrations,
+    rebuilds_tables: false,
+};
+
+pub(super) const TERMINAL_CAPTURE_LAYOUT: &str = include_str!("upgrade/terminal_captures.sql");
+
+pub const INITIATIVE_STATUS_STEP: ProjectLayoutStep = ProjectLayoutStep {
+    id: "project.layout.9-to-10",
+    from: 9,
+    to: 10,
+    inspect_source: inspect_v9,
+    convert: add_initiative_status,
+    rebuilds_tables: true,
+};
+
+pub(super) const INITIATIVE_STATUS_LAYOUT: &str = include_str!("upgrade/initiative_status.sql");
+
+fn inspect_v9(db: &Connection, project: &ProjectId) -> Result<()> {
+    validate_owner(db, project)?;
+    super::schema::verify_v9(db)?;
+    validate_configurations(db, project)?;
+    orchestration::inspect_current(db, project)
+}
+
+fn add_initiative_status(tx: &Connection, project: &ProjectId) -> Result<()> {
+    inspect_v9(tx, project)?;
+    tx.execute_batch(INITIATIVE_STATUS_LAYOUT).map_err(failure)
+}
+
 fn inspect_plan_scope_layout(db: &Connection, project: &ProjectId) -> Result<()> {
     validate_owner(db, project)?;
     super::schema::verify_v5(db)?;
@@ -138,6 +185,213 @@ fn v6_layout() -> Result<Layout> {
     .cloned()
 }
 
+pub const PRINCIPLE_KEY_STEP: ProjectLayoutStep = ProjectLayoutStep {
+    id: "project.layout.10-to-11",
+    from: 10,
+    to: 11,
+    inspect_source: inspect_v10,
+    convert: migrate_principle_keys,
+    rebuilds_tables: false,
+};
+
+fn inspect_v10(db: &Connection, project: &ProjectId) -> Result<()> {
+    validate_owner(db, project)?;
+    super::schema::verify_v11(db)?;
+    orchestration::inspect_current(db, project)?;
+    for identity in crate::storage_compatibility::project_current::identities(project) {
+        let value = crate::configuration_storage::read_value(db, &identity)
+            .map_err(ProjectStorageError::invalid_input)?
+            .value;
+        if identity.kind == "project.principles" {
+            crate::principle::migration::inspect(
+                &value,
+                &crate::principle::PrincipleScope::Project {
+                    project_id: project.clone(),
+                },
+            )
+            .map_err(ProjectStorageError::invalid_input)?;
+        } else {
+            crate::storage_compatibility::project_current::validate_value(
+                &identity, &value, project,
+            )?;
+        }
+    }
+    Ok(())
+}
+
+fn migrate_principle_keys(db: &Connection, project: &ProjectId) -> Result<()> {
+    inspect_v10(db, project)?;
+    crate::principle::migration::convert(
+        db,
+        &crate::principle::PrincipleScope::Project {
+            project_id: project.clone(),
+        },
+    )
+    .map_err(ProjectStorageError::invalid_input)
+}
+
+pub const SESSION_HISTORY_STEP: ProjectLayoutStep = ProjectLayoutStep {
+    id: "project.layout.11-to-12",
+    from: 11,
+    to: 12,
+    inspect_source: inspect_v11,
+    convert: add_session_history,
+    rebuilds_tables: false,
+};
+
+pub(super) const SESSION_HISTORY_LAYOUT: &str = include_str!("upgrade/session_history.sql");
+
+fn inspect_v11(db: &Connection, project: &ProjectId) -> Result<()> {
+    validate_owner(db, project)?;
+    super::schema::verify_v11(db)?;
+    validate_configurations(db, project)?;
+    orchestration::inspect_current(db, project)
+}
+
+fn add_session_history(db: &Connection, project: &ProjectId) -> Result<()> {
+    inspect_v11(db, project)?;
+    db.execute_batch(SESSION_HISTORY_LAYOUT).map_err(failure)
+}
+
+pub const EXPLORATION_STEP: ProjectLayoutStep = ProjectLayoutStep {
+    id: "project.layout.12-to-13",
+    from: 12,
+    to: 13,
+    inspect_source: inspect_v12,
+    convert: add_exploration,
+    rebuilds_tables: false,
+};
+
+pub(super) const EXPLORATION_LAYOUT: &str = include_str!("upgrade/exploration.sql");
+
+fn inspect_v12(db: &Connection, project: &ProjectId) -> Result<()> {
+    validate_owner(db, project)?;
+    super::schema::verify_v12(db)?;
+    validate_configurations(db, project)?;
+    orchestration::inspect_current(db, project)
+}
+
+fn add_exploration(db: &Connection, project: &ProjectId) -> Result<()> {
+    inspect_v12(db, project)?;
+    db.execute_batch(EXPLORATION_LAYOUT).map_err(failure)
+}
+
+pub const EXPERIMENT_STEP: ProjectLayoutStep = ProjectLayoutStep {
+    id: "project.layout.13-to-14",
+    from: 13,
+    to: 14,
+    inspect_source: inspect_v13,
+    convert: add_experiments,
+    rebuilds_tables: false,
+};
+
+pub(super) const EXPERIMENT_LAYOUT: &str = include_str!("upgrade/experiments.sql");
+
+fn inspect_v13(db: &Connection, project: &ProjectId) -> Result<()> {
+    validate_owner(db, project)?;
+    super::schema::verify_v13(db)?;
+    validate_configurations(db, project)?;
+    orchestration::inspect_current(db, project)
+}
+
+fn add_experiments(db: &Connection, project: &ProjectId) -> Result<()> {
+    inspect_v13(db, project)?;
+    db.execute_batch(EXPERIMENT_LAYOUT).map_err(failure)
+}
+
+pub const DELIVERY_STEP: ProjectLayoutStep = ProjectLayoutStep {
+    id: "project.layout.14-to-15",
+    from: 14,
+    to: 15,
+    inspect_source: inspect_v14,
+    convert: add_delivery,
+    rebuilds_tables: true,
+};
+
+pub(super) const DELIVERY_LAYOUT: &str = include_str!("upgrade/delivery.sql");
+
+fn inspect_v14(db: &Connection, project: &ProjectId) -> Result<()> {
+    validate_owner(db, project)?;
+    super::schema::verify_v14(db)?;
+    validate_configurations(db, project)?;
+    orchestration::inspect_current(db, project)
+}
+
+fn add_delivery(db: &Connection, project: &ProjectId) -> Result<()> {
+    inspect_v14(db, project)?;
+    db.execute_batch(DELIVERY_LAYOUT).map_err(failure)
+}
+
+pub const WORKSPACE_STEP: ProjectLayoutStep = ProjectLayoutStep {
+    id: "project.layout.15-to-16",
+    from: 15,
+    to: 16,
+    inspect_source: inspect_v15,
+    convert: add_workspaces,
+    rebuilds_tables: false,
+};
+
+pub(super) const WORKSPACE_LAYOUT: &str = include_str!("upgrade/workspace.sql");
+
+fn inspect_v15(db: &Connection, project: &ProjectId) -> Result<()> {
+    validate_owner(db, project)?;
+    super::schema::verify_v15(db)?;
+    validate_configurations(db, project)?;
+    orchestration::inspect_current(db, project)
+}
+
+fn add_workspaces(db: &Connection, project: &ProjectId) -> Result<()> {
+    inspect_v15(db, project)?;
+    db.execute_batch(WORKSPACE_LAYOUT).map_err(failure)
+}
+
+pub const BLOB_SIZE_STEP: ProjectLayoutStep = ProjectLayoutStep {
+    id: "project.layout.16-to-17",
+    from: 16,
+    to: 17,
+    inspect_source: inspect_v16,
+    convert: add_blob_sizes,
+    rebuilds_tables: false,
+};
+
+// Older blobs keep their original, bounded decoding path. Opening a project
+// must not require decompressing or rewriting the entire material store.
+pub(super) const BLOB_SIZE_LAYOUT: &str =
+    "ALTER TABLE exploration_blobs ADD COLUMN original_bytes INTEGER CHECK(original_bytes >= 0);";
+
+fn inspect_v16(db: &Connection, project: &ProjectId) -> Result<()> {
+    validate_owner(db, project)?;
+    super::schema::verify_v16(db)?;
+    validate_configurations(db, project)?;
+    orchestration::inspect_current(db, project)
+}
+
+fn add_blob_sizes(db: &Connection, project: &ProjectId) -> Result<()> {
+    inspect_v16(db, project)?;
+    db.execute_batch(BLOB_SIZE_LAYOUT).map_err(failure)
+}
+
+pub const WORK_LINKS_STEP: ProjectLayoutStep = ProjectLayoutStep {
+    id: "project.layout.17-to-18",
+    from: 17,
+    to: 18,
+    inspect_source: inspect_v17,
+    convert: |db, project| {
+        inspect_v17(db, project)?;
+        db.execute_batch(WORK_LINKS_LAYOUT).map_err(failure)
+    },
+    rebuilds_tables: false,
+};
+
+pub(super) const WORK_LINKS_LAYOUT: &str = include_str!("upgrade/work_links.sql");
+
+fn inspect_v17(db: &Connection, project: &ProjectId) -> Result<()> {
+    validate_owner(db, project)?;
+    super::schema::verify_v17(db)?;
+    validate_configurations(db, project)?;
+    orchestration::inspect_current(db, project)
+}
+
 pub const STEPS: &[ProjectLayoutStep] = &[
     INITIATIVE_STEP,
     INITIATIVE_VIEW_SOURCE_STEP,
@@ -145,6 +399,17 @@ pub const STEPS: &[ProjectLayoutStep] = &[
     PLAN_REQUEST_SCOPE_STEP,
     PLAN_RAW_REQUEST_STEP,
     CREATION_KEY_STEP,
+    PROJECT_QUEUE_STEP,
+    TERMINAL_CAPTURE_STEP,
+    INITIATIVE_STATUS_STEP,
+    PRINCIPLE_KEY_STEP,
+    SESSION_HISTORY_STEP,
+    EXPLORATION_STEP,
+    EXPERIMENT_STEP,
+    DELIVERY_STEP,
+    WORKSPACE_STEP,
+    BLOB_SIZE_STEP,
+    WORK_LINKS_STEP,
 ];
 
 pub fn step_from(version: i64) -> Option<&'static ProjectLayoutStep> {

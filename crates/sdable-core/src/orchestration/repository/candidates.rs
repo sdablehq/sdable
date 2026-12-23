@@ -1,12 +1,12 @@
 use super::*;
 use crate::{
-    authority::{CURRENT_DEFINITION_SQL, SAVED_CHANGE_CONTENT_SQL, Stage},
+    authority::{CURRENT_DEFINITION_SQL, SAVED_CHANGE_CONTENT_SQL},
     authority_storage::read::PROJECT_OWNER,
     initiative_plan::{InitiativeStartBasis, ReadyInitiative, readiness},
 };
 use rusqlite::OptionalExtension;
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PreparedDraftCandidate {
     pub id: ChangeId,
     pub revision: u64,
@@ -40,20 +40,40 @@ impl PreparedDraftCandidate {
     }
 }
 
-#[derive(Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AdoptionCandidate {
-    pub id: ChangeId,
-    pub title: String,
-    pub stage: Stage,
-    pub revision: u64,
+pub(super) enum CandidateScope<'a> {
+    Queue,
+    Change(&'a str),
+    Initiative(&'a str),
 }
 
 pub(super) fn next_prepared_candidate(
     db: &Connection,
     project: &ProjectId,
 ) -> Result<Option<PreparedDraftCandidate>, AuthorityError> {
+    prepared_candidate(db, project, CandidateScope::Queue)
+}
+
+pub(super) fn prepared_candidate(
+    db: &Connection,
+    project: &ProjectId,
+    scope: CandidateScope<'_>,
+) -> Result<Option<PreparedDraftCandidate>, AuthorityError> {
     use readiness::WITHDRAWN_MARKER_KEY;
+    let queue_order = matches!(scope, CandidateScope::Queue);
+    let (join, filter, extra) = match scope {
+        CandidateScope::Queue => (
+            "JOIN orchestration_queue_entries q
+               ON q.project_id=?1 AND q.state='waiting'
+              AND ((m.initiative_id IS NULL AND q.object_kind='change' AND q.object_id=c.id)
+                OR (m.initiative_id IS NOT NULL AND q.object_kind='initiative'
+                    AND q.object_id=m.initiative_id))",
+            "",
+            Vec::new(),
+        ),
+        CandidateScope::Change(id) => ("", " AND m.initiative_id IS NULL AND c.id=?2", vec![id]),
+        CandidateScope::Initiative(id) => ("", " AND m.initiative_id=?2", vec![id]),
+    };
+    let order = if queue_order { "q.position," } else { "" };
     let mut statement = db.prepare(
         &format!(
             "SELECT c.id,c.revision,
@@ -63,6 +83,7 @@ pub(super) fn next_prepared_candidate(
              FROM changes c JOIN change_prepared p ON p.change_id=c.id
              JOIN change_definitions d ON d.change_id=c.id
              LEFT JOIN initiative_membership m ON m.change_id=c.id
+             {join}
              WHERE {PROJECT_OWNER}=?1 AND c.stage='Draft' AND p.marked=1
                AND ({SAVED_CHANGE_CONTENT_SQL})
                AND ({CURRENT_DEFINITION_SQL})
@@ -72,12 +93,15 @@ pub(super) fn next_prepared_candidate(
                AND NOT EXISTS(
                    SELECT 1 FROM orchestration_subscriptions s WHERE s.project_id=?1
                    AND s.change_id=c.id AND (s.active=1 OR (m.initiative_id IS NULL AND s.source_key=p.operation_id))
-               )
-             ORDER BY (SELECT creation_sequence FROM initiatives WHERE initiative_id=m.initiative_id),
+               ){filter}
+             ORDER BY {order}
                       c.created_at_ms IS NULL,c.created_at_ms ASC,c.id ASC"
         ),
     ).map_err(error)?;
-    let mut rows = statement.query([project.as_str()]).map_err(error)?;
+    let args = || {
+        rusqlite::params_from_iter(std::iter::once(project.as_str()).chain(extra.iter().copied()))
+    };
+    let mut rows = statement.query(args()).map_err(error)?;
     let mut group: Option<(String, Option<ReadyInitiative>)> = None;
     while let Some(row) = rows.next().map_err(error)? {
         let initiative_id = row.get::<_, Option<String>>(5).map_err(error)?;
@@ -138,43 +162,4 @@ pub(super) fn next_prepared_candidate(
         return Ok(Some(candidate));
     }
     Ok(None)
-}
-
-pub(super) fn adoption_candidates(
-    db: &Connection,
-    project: &ProjectId,
-) -> Result<Vec<AdoptionCandidate>, AuthorityError> {
-    let mut statement = db
-        .prepare(&format!(
-            "SELECT c.id,c.title,c.stage,c.revision FROM changes c
-             WHERE {PROJECT_OWNER}=?1 AND c.stage IN ('Running','Ready')
-               AND NOT EXISTS(SELECT 1 FROM initiative_membership m WHERE m.change_id=c.id)
-               AND NOT EXISTS(
-                   SELECT 1 FROM orchestration_subscriptions s WHERE s.project_id=?1
-                   AND s.change_id=c.id AND s.active=1 AND json_extract(s.record_json,'$.handedOver')=0
-               )
-             ORDER BY c.stage DESC,c.stage_entered_at_ms DESC,c.id ASC"
-        ))
-        .map_err(error)?;
-    let rows = statement
-        .query_map([project.as_str()], |row| {
-            Ok((
-                ChangeId::from(row.get::<_, String>(0)?),
-                row.get(1)?,
-                row.get::<_, String>(2)?,
-                row.get::<_, i64>(3)? as u64,
-            ))
-        })
-        .map_err(error)?;
-    rows.map(|row| {
-        let (id, title, stage, revision) = row.map_err(error)?;
-        let stage = serde_json::from_value(serde_json::Value::String(stage)).map_err(error)?;
-        Ok(AdoptionCandidate {
-            id,
-            title,
-            stage,
-            revision,
-        })
-    })
-    .collect()
 }

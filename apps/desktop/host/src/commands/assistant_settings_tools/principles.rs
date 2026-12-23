@@ -4,6 +4,7 @@ fn principle_application(
     state: &RegistryState,
     project_id: &ProjectId,
     key: &str,
+    allowed: Option<&str>,
 ) -> Result<PrincipleApplication, ErrorInput> {
     let principles = state.change.behavior.snapshot(project_id)?;
     let principle = principles
@@ -11,6 +12,11 @@ fn principle_application(
         .into_iter()
         .find(|principle| principle.key == key)
         .ok_or_else(|| agents::tool_rejection(format!("Principle is not registered: {key}")))?;
+    if allowed.is_some_and(|bound| !principle.matches_key(bound)) {
+        return Err(agents::tool_rejection(
+            "This Session belongs to another Principle; open the target Principle Chat Space",
+        ));
+    }
     match principle.scope {
         PrincipleScope::Project { project_id: owner } if owner == *project_id => {
             Ok(principle.application)
@@ -18,18 +24,6 @@ fn principle_application(
         _ => Err(agents::tool_rejection(
             "Project Assistant cannot change a global Principle",
         )),
-    }
-}
-
-fn require_allowed_principle(
-    allowed_principle_key: Option<&str>,
-    key: &str,
-) -> Result<(), ErrorInput> {
-    match allowed_principle_key {
-        Some(allowed) if allowed != key => Err(agents::tool_rejection(
-            "This Session belongs to another Principle; open the target Principle Chat Space",
-        )),
-        _ => Ok(()),
     }
 }
 
@@ -52,7 +46,7 @@ fn read_principles_from_chat(
         .snapshot(project_id)?
         .applicable_to(project_id)
         .into_iter()
-        .filter(|principle| allowed_principle_key.is_none_or(|key| principle.key == key))
+        .filter(|principle| allowed_principle_key.is_none_or(|key| principle.matches_key(key)))
         .collect::<Vec<_>>();
     serde_json::to_value(principles).map_err(ErrorInput::from)
 }
@@ -75,8 +69,7 @@ fn update_principle_from_chat(
         .map_err(|error| agents::tool_rejection(format!("Invalid Principle update: {error}")))?;
     let state = app.state::<RegistryState>();
     ensure_registered_project(&state, project_id)?;
-    require_allowed_principle(allowed_principle_key, &input.key)?;
-    let application = principle_application(&state, project_id, &input.key)?;
+    let application = principle_application(&state, project_id, &input.key, allowed_principle_key)?;
     state
         .change
         .behavior
@@ -108,8 +101,7 @@ fn delete_principle_from_chat(
         .map_err(|error| agents::tool_rejection(format!("Invalid Principle delete: {error}")))?;
     let state = app.state::<RegistryState>();
     ensure_registered_project(&state, project_id)?;
-    require_allowed_principle(allowed_principle_key, &input.key)?;
-    principle_application(&state, project_id, &input.key)?;
+    principle_application(&state, project_id, &input.key, allowed_principle_key)?;
     state
         .change
         .behavior

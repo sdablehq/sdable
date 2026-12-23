@@ -5,7 +5,11 @@ use std::ffi::OsString;
 #[cfg_attr(not(feature = "native-acceptance-test-support"), allow(dead_code))]
 const VALIDATE_TURN_INSTRUCTIONS: &str = "--validate-turn-instructions";
 
-fn managed_acp_args(provider: &str, cli: &Path, mcp_host_script: &Path) -> Vec<OsString> {
+pub(super) fn managed_acp_args(
+    provider: &str,
+    cli: &Path,
+    mcp_host_script: &Path,
+) -> Vec<OsString> {
     let mut args = vec![
         mcp_host_script
             .with_file_name("sdable-acp-bridge.mjs")
@@ -35,14 +39,9 @@ impl AcpLaunchConfig {
     }
 
     pub(super) fn instruction_hook_outcome_unknown(&self, error: &ErrorInput) -> bool {
-        matches!(self.provider, AcpProviderId::Codex | AcpProviderId::Claude)
-            && error
-                .find_source::<agents::RpcResponseError>()
-                .and_then(|error| error.error.pointer("/data/sdable.com~1turn-instructions"))
-                .is_some_and(|claim| {
-                    claim.get("version").and_then(Value::as_u64) == Some(1)
-                        && claim.get("outcome").and_then(Value::as_str) == Some("unknown")
-                })
+        self.provider_definition()
+            .local
+            .instruction_hook_outcome_unknown(error)
     }
 
     pub(super) fn client_capabilities(&self) -> Value {
@@ -79,90 +78,6 @@ impl AcpServer {
     }
 }
 
-pub(super) fn codex_acp_launch_config(
-    node: &Path,
-    cli: &Path,
-    executable: &Path,
-    mcp_host_script: &Path,
-    api_key: Option<&str>,
-) -> AcpLaunchConfig {
-    let mut environment = BTreeMap::from([
-        (
-            "CODEX_PATH".to_string(),
-            executable.as_os_str().to_os_string(),
-        ),
-        ("NO_BROWSER".to_string(), "1".into()),
-    ]);
-    let mut removed_environment = BTreeSet::new();
-    if let Some(api_key) = api_key {
-        environment.insert("CODEX_API_KEY".to_string(), api_key.into());
-        environment.insert(
-            "DEFAULT_AUTH_REQUEST".to_string(),
-            r#"{"methodId":"api-key"}"#.into(),
-        );
-    } else {
-        removed_environment.extend([
-            "CODEX_API_KEY".to_string(),
-            "DEFAULT_AUTH_REQUEST".to_string(),
-        ]);
-    }
-    AcpLaunchConfig {
-        adapter_id: "codex".to_string(),
-        display_name: "Codex".to_string(),
-        provider: AcpProviderId::Codex,
-        profile_executable: executable.to_path_buf(),
-        program: node.to_path_buf(),
-        node_runtime: Some(node.to_path_buf()),
-        args: managed_acp_args("codex", cli, mcp_host_script),
-        current_dir: executable.parent().unwrap_or(Path::new(".")).to_path_buf(),
-        environment,
-        removed_environment,
-        default_model: String::new(),
-        mcp_launcher: Some(AcpMcpLauncher {
-            command: node.to_path_buf(),
-            script: mcp_host_script.to_path_buf(),
-        }),
-    }
-}
-
-pub(super) fn claude_acp_launch_config(
-    node: &Path,
-    cli: &Path,
-    executable: &Path,
-    sessions_root: &Path,
-    mcp_host_script: &Path,
-    api_key: Option<&str>,
-) -> AcpLaunchConfig {
-    let mut environment = BTreeMap::new();
-    let mut removed_environment = BTreeSet::new();
-    if let Some(api_key) = api_key {
-        environment.insert("ANTHROPIC_API_KEY".to_string(), api_key.into());
-    } else {
-        removed_environment.insert("ANTHROPIC_API_KEY".to_string());
-    }
-    environment.insert(
-        "CLAUDE_CODE_EXECUTABLE".to_string(),
-        executable.as_os_str().to_os_string(),
-    );
-    AcpLaunchConfig {
-        adapter_id: "claude".to_string(),
-        display_name: "Claude Code".to_string(),
-        provider: AcpProviderId::Claude,
-        profile_executable: executable.to_path_buf(),
-        program: node.to_path_buf(),
-        node_runtime: Some(node.to_path_buf()),
-        args: managed_acp_args("claude", cli, mcp_host_script),
-        current_dir: sessions_root.to_path_buf(),
-        environment,
-        removed_environment,
-        default_model: "default".to_string(),
-        mcp_launcher: Some(AcpMcpLauncher {
-            command: node.to_path_buf(),
-            script: mcp_host_script.to_path_buf(),
-        }),
-    }
-}
-
 pub(super) fn direct_acp_launch_config(
     adapter_id: &str,
     display_name: &str,
@@ -181,17 +96,8 @@ pub(super) fn direct_acp_launch_config(
         args: vec!["acp".into()],
         current_dir: executable.parent().unwrap_or(Path::new(".")).to_path_buf(),
         environment: BTreeMap::new(),
-        removed_environment: if provider == AcpProviderId::Cursor {
-            BTreeSet::from(["CURSOR_API_KEY".to_string()])
-        } else {
-            BTreeSet::new()
-        },
-        default_model: match provider {
-            AcpProviderId::Cursor => "default".to_string(),
-            AcpProviderId::OpenCode => String::new(),
-            AcpProviderId::Custom => String::new(),
-            AcpProviderId::Codex | AcpProviderId::Claude => unreachable!(),
-        },
+        removed_environment: BTreeSet::new(),
+        default_model: String::new(),
         mcp_launcher: node.map(|node| AcpMcpLauncher {
             command: node.to_path_buf(),
             script: mcp_host_script.to_path_buf(),

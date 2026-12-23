@@ -28,7 +28,7 @@ export function githubPullRequests(input: {
   readonly token: string;
 }): CandidatePullRequests {
   const endpoint = `https://api.github.com/repos/${input.owner}/${input.repo}/pulls`;
-  async function request<T>(url: string, init: RequestInit = {}): Promise<T> {
+  async function request(url: string, init: RequestInit = {}): Promise<unknown> {
     const response = await fetch(url, {
       ...init,
       headers: {
@@ -44,15 +44,24 @@ export function githubPullRequests(input: {
         status: response.status, body: await response.text(),
       });
     }
-    const parsed: T = await response.json();
-    return parsed;
+    return response.json();
+  }
+  function readPull(value: unknown): PullResponse {
+    if (value && typeof value === "object" && "number" in value && typeof value.number === "number"
+      && "html_url" in value && typeof value.html_url === "string"
+      && "head" in value && value.head && typeof value.head === "object"
+      && "ref" in value.head && typeof value.head.ref === "string") {
+      return { number: value.number, html_url: value.html_url, head: { ref: value.head.ref } };
+    }
+    throw new ReleaseCandidateError("github_request_failed", "Invalid GitHub pull request response");
   }
   function convert(pull: PullResponse): CandidatePullRequest {
     return { number: pull.number, url: pull.html_url, head: pull.head.ref };
   }
   const find = async (head: string): Promise<CandidatePullRequest | undefined> => {
-    const pulls = await request<PullResponse[]>(`${endpoint}?state=open&head=${encodeURIComponent(`${input.owner}:${head}`)}&per_page=100`);
-    const pull = pulls.find(item => item.head.ref === head);
+    const pulls = await request(`${endpoint}?state=open&head=${encodeURIComponent(`${input.owner}:${head}`)}&per_page=100`);
+    if (!Array.isArray(pulls)) throw new ReleaseCandidateError("github_request_failed", "Invalid GitHub pull request list");
+    const pull = pulls.map(readPull).find(item => item.head.ref === head);
     return pull ? convert(pull) : undefined;
   };
   return {
@@ -60,17 +69,17 @@ export function githubPullRequests(input: {
     async upsert({ head, base, title, body }) {
       const existing = await find(head);
       if (existing) {
-        const updated = await request<PullResponse>(`${endpoint}/${existing.number}`, {
+        const updated = await request(`${endpoint}/${existing.number}`, {
           method: "PATCH",
           body: JSON.stringify({ title, body }),
         });
-        return convert(updated);
+        return convert(readPull(updated));
       }
-      const created = await request<PullResponse>(endpoint, {
+      const created = await request(endpoint, {
         method: "POST",
         body: JSON.stringify({ head, base, title, body, draft: true }),
       });
-      return convert(created);
+      return convert(readPull(created));
     },
   };
 }

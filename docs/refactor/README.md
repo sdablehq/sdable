@@ -15,15 +15,10 @@ present in the active tree.
 
 - [`product-principles.md`](product-principles.md) — product direction,
   self-governance limits and the test for admitting new capabilities.
-- [`first-party-agent-direction.md`](first-party-agent-direction.md) — deferred
-  first-party Agent direction, product rationale and conditions for reassessment;
-  no current implementation commitment.
 - [`product-contract.md`](product-contract.md) — product vocabulary, authority,
   lifecycle, operations, Evidence, Agent sessions, Spec and Principle.
 - [`surface-contract.md`](surface-contract.md) — Board, Card, Detail workspace,
   Chat Workspace, dialogs, Settings and interaction behavior.
-- [`figma-prototype.md`](figma-prototype.md) — the traceable Figma file, page and
-  key frame identities, coverage, review status and confirmation gate.
 - [`construction-plan.md`](construction-plan.md) — ordered, independently
   verifiable construction segments and their prerequisites.
 - [`user-story-coverage.md`](user-story-coverage.md) — entry-to-restart journey,
@@ -64,7 +59,7 @@ Its useful material was filtered into the active documents by responsibility:
 
 Later decisions made during the SDable Figma review take precedence over a
 conflicting historical visual suggestion when they are explicitly recorded in
-`surface-contract.md` or `figma-prototype.md`.
+`surface-contract.md`.
 
 ## Large-contract decomposition
 
@@ -101,8 +96,8 @@ segments.
 
 - Semantic/runtime segments may proceed when their active contract and Zone
   boundary are complete and independently testable.
-- Product-surface construction may not begin until the Figma prototype is
-  explicitly confirmed and `figma-prototype.md` records that confirmation.
+- Product-surface construction requires explicit confirmation of the interaction
+  design. See the [construction plan](construction-plan.md) for the review status.
 - Confirmation of the prototype freezes the reviewed interaction contract; it
   is not Human Accept of an implemented Change and does not prove runtime
   capability.

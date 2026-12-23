@@ -67,6 +67,12 @@ impl StartupPreparation {
             );
             if configuration_ready {
                 crate::commands::agent_model_discovery::start_connections(app.clone());
+                startup::capture_result(
+                    &mut diagnostics,
+                    "agentConnectionFirstDiscovery",
+                    "start",
+                    || crate::commands::agent_availability::after_ready(app),
+                );
             }
             startup::capture_result(&mut diagnostics, "post-ready-recovery", "start", || {
                 maintenance
@@ -90,11 +96,39 @@ impl StartupPreparation {
         }
     }
 
+    pub(super) fn launch_application(app: tauri::AppHandle) -> Result<(), ErrorInput> {
+        #[cfg(feature = "native-acceptance-test-support")]
+        if let Some(retry) = app.try_state::<super::recovery::probe::ProbeRetry>() {
+            return retry.launch(app.clone());
+        }
+        Self::launch_application_with(
+            app,
+            |app| {
+                app.path()
+                    .app_data_dir()
+                    .map_err(|error| APP_SCOPE.source(error))
+            },
+            app_initialization::initialize,
+        )
+    }
+
     #[expect(
         clippy::disallowed_methods,
         reason = "The admitted Host caller retains this bounded blocking step and receives its typed completion before owner settlement."
     )]
-    pub(super) fn launch_application(app: tauri::AppHandle) -> Result<(), ErrorInput> {
+    pub(crate) fn launch_application_with(
+        app: tauri::AppHandle,
+        data_root: impl FnOnce(&tauri::AppHandle) -> Result<std::path::PathBuf, AppError>
+        + Send
+        + 'static,
+        initialize: impl FnOnce(
+            &tauri::AppHandle,
+            &mut Vec<startup::StartupDiagnostic>,
+            crate::application_storage::OpenedApplication,
+        ) -> Result<RegistryState, AppError>
+        + Send
+        + 'static,
+    ) -> Result<(), ErrorInput> {
         let owner = app.state::<StartupPreparation>();
         let receiver = supervisor(&app)?;
         let work_app = app.clone();
@@ -110,10 +144,7 @@ impl StartupPreparation {
                     let mut diagnostics = Vec::new();
                     let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                         owner.publish_application(&app, |snapshot| snapshot.lifecycle("Preparing"));
-                        let root = app
-                            .path()
-                            .app_data_dir()
-                            .map_err(|error| APP_SCOPE.source(error))?;
+                        let root = data_root(&app)?;
                         let opened = crate::application_storage::open_application_with_git(
                             &root,
                             &app.state::<Arc<crate::git::Git>>(),
@@ -157,10 +188,11 @@ impl StartupPreparation {
                         owner
                             .publish_application(&app, |snapshot| snapshot.lifecycle("Activating"));
                         let state = startup::initialize(&mut diagnostics, |diagnostics| {
-                            app_initialization::initialize(&app, diagnostics, opened)
+                            initialize(&app, diagnostics, opened)
                         })?;
                         let configuration_ready = state.agent_configuration.is_available()
-                            && state.node_runtime_configuration.is_available();
+                            && state.node_runtime_configuration.is_available()
+                            && state.agent_availability_confirmations.is_available();
                         let sweep_runtime = Arc::clone(&state.sessions);
                         if !app.manage(state) {
                             return Err(APP_SCOPE.message(

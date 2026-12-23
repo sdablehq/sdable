@@ -37,7 +37,7 @@ Core 保留 Provider 路由、轻量锚点、Turn 身份和指纹、未决输入
 
 复跑测试名：`agent_runtime::acp_history::tests::real_codex_restart_loads_history_and_continues_bound_session`，使用 `--ignored --exact … --nocapture`；环境指定 `SDABLE_CODEX_ACP_CONNECTOR` 和 `SDABLE_CODEX_EXECUTABLE`。实际复跑：1 通过，14.87 秒。
 
-观察到 Provider Session `01a0dd5c-fc26-78f3-b49f-32338f0102ac`；load 重放 2 条消息，后续 prompt 保留同一 ID 并返回先前 token。另有 Controller/peer 测试证明 Provider ID 在 prompt 前持久化，保存失败时不发 prompt。这是一个真实 Codex 路径，不推断所有 Agent、模型或原生 UI 通过。
+观察到 Provider Session `REDACTED`；load 重放 2 条消息，后续 prompt 保留同一 ID 并返回先前 token。另有 Controller/peer 测试证明 Provider ID 在 prompt 前持久化，保存失败时不发 prompt。这是一个真实 Codex 路径，不推断所有 Agent、模型或原生 UI 通过。
 
 纠正能力的 fake Codex peer 另证明：冷、热连接收到旧 fork 请求均不产生额外 ACP 请求；普通续聊保留原 Provider Session，成功或中断输出不再合成可纠正的 Provider Turn ID。
 

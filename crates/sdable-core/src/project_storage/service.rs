@@ -584,3 +584,5 @@ pub(crate) fn configure_test_writer(db: &Connection, sql: &str) -> Result<(), Er
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+pub(crate) use tests::wait_for_queued_writes;

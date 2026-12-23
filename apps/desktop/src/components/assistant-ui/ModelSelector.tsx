@@ -1,3 +1,4 @@
+import { usePopupContainer } from "../ui/PopupContainer";
 import { Popover } from "@base-ui/react/popover";
 import { Command } from "cmdk";
 import {
@@ -138,7 +139,8 @@ type ModelSelectorContentProps = Omit<ComponentPropsWithoutRef<typeof Popover.Po
 function ModelSelectorContent({ label, side = "top", align = "start", sideOffset = 6, className = "", children, ...props }: ModelSelectorContentProps) {
   const { value } = useModelSelectorContext();
   const inputRef = useRef<HTMLInputElement>(null);
-  return <Popover.Portal>
+  const popup = usePopupContainer();
+  return <Popover.Portal {...popup}>
     <Popover.Positioner className="model-selector__positioner" side={side} align={align} sideOffset={sideOffset}>
       <Popover.Popup
         className={`model-selector__content ${className}`.trim()}

@@ -19,15 +19,14 @@
 #### Scenario: Human 切换主导航场景
 
 - **WHEN** Human 从 Changes 切换到 Principles 或 Settings 等另一个主导航场景
-- **THEN** Chat Rail 的 New Session 控件和分割线 SHALL 保持固定，当前 SessionSpace 的列表 SHALL 向右移出，目标 SessionSpace 的列表 SHALL 从左移入
+- **THEN** 新会话入口 SHALL 固定在工作区右上方，与会话列表独立，当前 SessionSpace 的列表 SHALL 向右移出，目标 SessionSpace 的列表 SHALL 从左移入
 - **AND** 两个 SessionSpace 的分组、Session、Transcript 和 Draft SHALL NOT 混合展示或相互转换
 
 #### Scenario: 主导航连接同一个抬升工作区
 
 - **WHEN** Human 打开 Changes、Specs、Principles 或 Settings 任一主导航
-- **THEN** Main workspace 与 Chat Session Rail SHALL 从顶部到底部占满可用高度，不保留上下外间距；Chat Session Rail 的四角 SHALL 保持直角
-- **AND** Main workspace SHALL 无外边框、仅左上角与左下角使用圆角；当前 Nav 项 SHALL 使用相同的左侧圆角、直角右侧并无阻挡地连接 Main workspace
-- **AND** Main workspace 与当前 Nav 项 SHALL 使用同一主题主区域底色，未选中的 Nav 区域 SHALL 使用同一主题侧栏底色；默认 light SHALL 保留白色主区域与灰色侧栏，默认 dark SHALL 使用中性暗色，用户自定义 SHALL 消费唯一 Appearance 投影；Changes 场景 SHALL 保留当前 Nav 项与 Main workspace 连续的同一固定点阵背景，并按主题保持可读
+- **THEN** 看板在共享页头下以直角无外框工作面抬起，由投影界定上缘，点阵与当前导航连续。全高页面以页头分界线划开工具和内容，阅读面不铺点阵。会话栏全高直角，保留原生窗口控件与可拖动范围
+- **AND** 当前导航项与工作面同底，其他区域用侧栏底色；默认浅色保留白色阅读面与灰侧栏，深色用中性暗色，自定义读取同一外观投影
 - **AND** 当前 Nav 项 hover 时 SHALL 保持抬升背景不变，只有未选中的 Nav 项 MAY 使用 hover 背景
 
 #### Scenario: Settings 保留 Chat Rail
@@ -115,6 +114,11 @@ Changes 总体分组中的非归档根 Session 每次被 Core 接纳自身新一
 - **WHEN** Human 在窄窗打开侧栏、按 Escape 或点击关闭区域，或重新放大窗口
 - **THEN** 侧栏 SHALL 可打开、关闭且恢复桌面位置，现有内容与选择 SHALL 保留，关闭后焦点返回其入口
 
+#### Scenario: 在宽屏拓宽与恢复工作面
+- **WHEN** Human 用指针或键盘分别操作主区左右边缘把手，切换页面，再恢复
+- **THEN** 主区逐侧覆盖导航或会话栏，保留可达的恢复把手、新建会话与项目名；被遮挡内容退出交互与焦点顺序。恢复后原来的滚动、分组、选择和输入仍在。收窄到面板时同一侧只有一个有效入口
+- **AND** 桌面拓宽时两栏与主区增加可用宽度，看板标题及筛选、列组、详情返回及视图切换共用居中的左右边界；换页时原操作同步退出。减少动态时直接切换
+
 ### Requirement: Changes 总体 Discussion 标题不借用队列名称
 
 系统 SHALL 在 Changes SessionSpace 中为无 Change Subject 的 Discussion 展示当前 Session 标题；尚未建立 Session 的 Draft SHALL 展示既有 Draft 标题。Header SHALL NOT 为这两种状态显示“工作队列”或空白副标题。队列名称 SHALL NOT 用作 Session 归属或上下文。拥有 Change Subject 的 Discussion SHALL 继续展示 Change 标题与 Session 标题；其他 SessionSpace 的标题上下文 SHALL 保留既有表达。
@@ -163,14 +167,14 @@ Changes 总体分组中的非归档根 Session 每次被 Core 接纳自身新一
 
 ### Requirement: Running Change 固定区域提供独立滚动与折叠
 
-该区域 SHALL 使用与“全局讨论”一致的“短横线、标题、伸展横线”分界标题，标题 SHALL 复用当前阶段文案“Running”，按区域标题的共享规则展开和折叠。
+该区域 SHALL 以「当前工作」为标题，沿用统一的区域折叠操作。折叠时仅在存在待答复阻塞时显示该区已知的待答复阻塞数。
 
 区域内容超过可用高度时 SHALL 在区域内纵向滚动，使全部已展示 Running Change、其会话和“显示更多”入口可达。固定区域 SHALL 以全宽底部分割线和向下投影阴影与下方滚动列表分隔，保持浮于列表之上的视觉层级；滚动下方列表 SHALL NOT 改变该区域的位置或视觉层级。区域 SHALL 复用 Change 分组标题的展开/收起、会话嵌套、Session 选择、拖拽和分页语义；Change 详情 SHALL 从 Board 打开，不由分组标题提供入口。
 
 #### Scenario: 固定区域与滚动列表各自可达
 - **WHEN** Running Change 区域与下方列表的已展示内容超过 Rail 可用高度
 - **THEN** Running Change 区域 SHALL 在自身区域内纵向滚动，使全部已展示 Running Change、其会话和“显示更多”入口可达
-- **AND** 下方列表 SHALL 独立纵向滚动，New Discussion 控件 SHALL 保持在 Rail 顶部
+- **AND** 下方列表 SHALL 独立纵向滚动，新建会话 SHALL 保持在独立的工作区顶栏
 - **AND** 固定区域的全宽底部分割线和浮层阴影 SHALL 保持可见，不被区域内部滚动裁切
 
 #### Scenario: 区域标题折叠与既有交互
@@ -178,30 +182,13 @@ Changes 总体分组中的非归档根 Session 每次被 Core 接纳自身新一
 - **THEN** 区域 SHALL 切换展开与折叠状态并更新 aria-expanded
 - **AND** Change 选中高亮、会话选择、展开会话和拖拽 SHALL 保持原有归属与语义，SHALL NOT 打开或创建 Session
 
-### Requirement: Changes Rail 区域标题整行可点击
-
-Changes Rail 的 Running 区域标题与 Changes 总体分组标题 SHALL 使用同一整行可点击呈现：标题 SHALL 在 Rail 宽度内居中，整行 SHALL 作为单一按钮和焦点目标，右侧 SHALL NOT 附加折叠箭头或独立展开控件。整行 hover 或 focus 时 SHALL 显示共享的投影阴影，以表达可点击和浮于列表之上的层级；折叠状态 SHALL 由 aria-expanded 表达，SHALL NOT 依赖箭头。点击整行或在焦点时按 Enter、Space SHALL 在展开与折叠之间切换；切换 SHALL NOT 打开或创建 Session，也 SHALL NOT 改变当前 Change 或 Session 选择。
-
-#### Scenario: Running 区域标题整行可点击
-- **WHEN** Human 查看 Running 区域标题
-- **THEN** 标题 SHALL 在整行内居中，右侧不显示箭头
-- **AND** 整行 hover 或 focus 时 SHALL 显示共享阴影
-- **AND** 点击整行 SHALL 只切换该区域展开状态并更新 aria-expanded
-
-#### Scenario: 全局讨论标题整行可点击
-- **WHEN** Human 查看 Changes 总体分组的“全局讨论”标题
-- **THEN** 标题 SHALL 使用与 Running 区域标题相同的整行居中、无箭头和 hover/focus 阴影呈现
-- **AND** 点击整行或使用键盘 SHALL 只切换该分组展开状态，SHALL NOT 打开已有 Session 或创建新 Session
-
-#### Scenario: 标题键盘操作与选择保持
-- **WHEN** 标题获得焦点并按 Enter 或 Space
-- **THEN** 分组 SHALL 在展开与折叠之间切换并更新 aria-expanded
-- **AND** 当前 Change 或 Session 选择 SHALL 保持不变
-- **AND** 折叠 SHALL 只隐藏该区域内容，SHALL NOT 改变下方其他分组的滚动位置或选择
+#### Scenario: 拖到当前工作末尾
+- **WHEN** Human 拖动底部把手，使用方向键、Home、End，或可见内容变少
+- **THEN** 初始自动定高，上限取实际内容高度与可用高度 75% 的较小值。保留可见且可聚焦的分隔条和下方列表空间，调整不改变选择或排序；取消拖动恢复原高，折叠隐藏把手，重开按当前上限恢复
 
 ### Requirement: Change 分组标题整行切换折叠
 
-Changes Rail 的 Change 分组标题 SHALL 与身份色标保持紧凑间距，并 SHALL 作为整行单一按钮和焦点目标切换该分组的展开与折叠。标题 SHALL 左对齐，右侧 SHALL NOT 附加折叠箭头或独立展开控件；整行 hover 或 focus 时 SHALL 显示共享的 hover 表面。点击整行或在焦点时按 Enter、Space SHALL 切换折叠并更新 aria-expanded。该切换 SHALL NOT 打开或选择 Change、打开或创建 Session，也 SHALL NOT 改变当前 Change 或 Session 选择。Change 详情 SHALL 从 Board 进入，Changes Rail 的分组标题 SHALL NOT 提供详情入口。WorkRound 摘要 SHALL 与该标题共用同一左线；无主 Session 行 SHALL 保持既有左缩进。该呈现 SHALL NOT 改变 Running 与 Changes 总体区域标题的全宽居中呈现。
+Changes Rail 的 Change 分组标题 SHALL 与身份色标保持紧凑间距，并 SHALL 作为整行单一按钮和焦点目标切换该分组的展开与折叠。标题 SHALL 左对齐，右侧 SHALL NOT 附加折叠箭头或独立展开控件；整行 hover 或 focus 时 SHALL 显示共享的 hover 表面。点击整行或在焦点时按 Enter、Space SHALL 切换折叠并更新 aria-expanded。该切换 SHALL NOT 打开或选择 Change、打开或创建 Session，也 SHALL NOT 改变当前 Change 或 Session 选择。Change 详情 SHALL 从 Board 进入，Changes Rail 的分组标题 SHALL NOT 提供详情入口。WorkRound 摘要 SHALL 与该标题共用同一左线；无主 Session 行 SHALL 保持既有左缩进。该呈现 SHALL NOT 改变 当前工作与全局讨论区域标题的全宽居中呈现。
 
 #### Scenario: Change 分组标题整行折叠
 - **WHEN** Human 点击 Change 分组标题整行，或在标题获得焦点时按 Enter、Space
@@ -222,7 +209,7 @@ Changes Rail 的 Change 分组标题 SHALL 与身份色标保持紧凑间距，�
 
 ### Requirement: 项目页头与分组属于当前路由
 
-同一 Project 的主页面 SHALL 只在顶层标题区显示一个页面标题，以页面为范围提供相应的操作、计数与可访问名称。Changes 与 Project Behavior 为两个默认展开、子项缩进并带语义图标的导航组。后者按 Principles、Specs 排列；各组的展开选择属于该次挂载的导航。
+同一 Project 的主页面 SHALL 只在顶层标题区显示一个页面标题，以页面为范围提供相应的操作、计数与可访问名称。Changes 与 Project Behavior 为两个默认展开、子项缩进并带语义图标的导航组。后者按愿景、Principles、Specs 排列，愿景打开阅读弹窗并保留原路由；各组的展开选择属于该次挂载的导航。
 
 #### Scenario: 分组折叠与页面切换独立
 - **WHEN** Human 点击分组标题或以 Enter、Space 切换分组
@@ -230,7 +217,7 @@ Changes Rail 的 Change 分组标题 SHALL 与身份色标保持紧凑间距，�
 
 #### Scenario: 页头按当前对象提供创建动作
 - **WHEN** Human 在 Board、Cancelled、Principles、Specs 与 Settings 之间切换
-- **THEN** Board 页头 SHALL 在原手动新建 Change 按钮的位置只提供一个「文档＋」图标按钮，可用鼠标或键盘打开既有手动创建表单；该动作有本地化可访问名称及悬停、聚焦提示，页头不另设讨论创建或其他替代入口；Cancelled 只显示标题与数量；Principles 提供讨论创建与直接创建；Specs 在数量旁保留提议新增 Spec，进入受控 Change
+- **THEN** Board SHALL 在 Draft 列头提供唯一的手动新建变更动作，整板为空且无列头时改由空态承接。沿用原表单、键盘操作、本地化可访问名称和提示；Cancelled 只显示标题与数量；Principles 提供讨论创建与直接创建；Specs 在数量旁保留提议新增 Spec，进入受控 Change
 - **AND** 内容从所属列表、范围选择或空态开始。Principles 直接创建使用加号与本地化对象名，其讨论创建和新对话各有不同的语义图标、可访问名及原动作资格
 
 #### Scenario: 打开讨论只准备当前输入
@@ -244,7 +231,7 @@ Changes Rail 的 Change 分组标题 SHALL 与身份色标保持紧凑间距，�
 #### Scenario: 讨论打开、返回与异步归档
 - **WHEN** Human 选择根 Session 或其子项，再切换页面，或归档期间选择了另一讨论
 - **THEN** 根会话打开原对话与可用 Composer，子项打开只读详情。离开讨论即取消侧栏与主区的视觉连接，保留所选身份及治理事实。可见会话成功归档才返回所属工作面并同步导航；迟到结果不覆盖新选择，失败保留原入口
-- **AND** 新对话控件固定在列表顶端，静态悬停保留原点击与拖拽行为。只有已有内容且符合资格的 Changes 总体讨论提供总结为 Change，Change 的方案讨论按对应对象打开
+- **AND** 新对话控件固定在工作区顶端，覆盖会话栏时仍可用。没有可用 Agent 时入口明确改为「配置 Agent」并进入对应设置，其他情况下打开当前范围的草稿，静态悬停保留原点击与拖拽行为。会话操作区按当前会话持久关联分别提供方案、专项入口，正文加载与否不决定入口，不再提供总结为 Change。Change 的方案讨论按对应对象打开
 
 #### Scenario: 可见分组来自已取得的数据
 - **WHEN** 同一 Space 的 Change、根 Session、从属 Session 或阶段发生变化
@@ -256,8 +243,8 @@ Changes Rail 的 Change 分组标题 SHALL 与身份色标保持紧凑间距，�
 - **THEN** 该行以一个完成待查看标记提醒；仍有实际运行活动时先显示运行。进入该讨论且窗口在前台时清除标记，同一完成通知重放不重新点亮；普通未读消息、子项日志和失败不能产生该标记
 
 #### Scenario: 当前 WorkRound 决定分组所在区域
-- **WHEN** 查询给出正在工作或因 Human blocker 等待且尚未结算的 Running Change，随后该轮结算或改为其他暂停原因
-- **THEN** 该组先唯一地列于固定 Running 区域，随后唯一地列于下方可滚动列表；未知投影不推定正在工作，没有活动组时移除固定区域和占位，列表与查询反馈仍可访问
+- **WHEN** 查询给出未结算且正在工作、等待人答复或等待执行者的 Running Change，随后该轮结算或改为其他暂停原因
+- **THEN** 该组先唯一地列于固定的当前工作区域，随后唯一地列于下方可滚动列表；未知投影不推定正在工作，没有活动组时移除固定区域和占位，列表与查询反馈仍可访问
 
 #### Scenario: 列表请求在途时会话开始和结束
 
@@ -288,3 +275,25 @@ Changes 侧栏 SHALL 按所属 Project 和当前活跃 Change 查询窗口消费
 #### Scenario: 相关通知缺口和重读失败
 - **WHEN** 打开或恢复窗口时发现本窗口相关通知缺失，或对账时收到重复、迟到或新项目的结果
 - **THEN** 侧栏 SHALL 只对账相关窗口并保留较新已提交事实。失败时保留适用的已有页、展示错误并允许重试；其他域的版本变化 SHALL NOT 单独触发对账
+
+### Requirement: Changes Rail 区域标题使用统一样式
+
+“全局讨论”和“当前工作” SHALL 共用整行居中的区域标题，文字两侧各有一条等宽的主题边线。整行沿用无箭头的单一按钮与焦点目标，hover 或 focus 显示共享阴影。点击、Enter 或 Space 只切换本区域折叠并更新 aria-expanded，保留当前选择及其他分组的滚动位置。
+
+#### Scenario: 有无 Change 均使用同一标题样式
+- **WHEN** Rail 只显示“全局讨论”，或同时显示“当前工作”和“全局讨论”
+- **THEN** 每个可见区域标题的文字 SHALL 对齐整行水平中点，左右横线可见且等宽。
+
+### Requirement: 由当前项目原文回看愿景
+
+用户 SHALL 能从「愿景」按需阅读当前登记项目源目录下的 VISION.md。阅读独立于讨论顺序，保留原页面、会话与草稿。
+
+#### Scenario: 从讨论回看愿景
+
+- **WHEN** 用户打开愿景、关闭后再次打开或重启后重新进入
+- **THEN** 当次弹窗 SHALL 读取并以 Markdown 展示当前文件，允许复制原文或显式用默认应用打开该文件。关闭后回到原位置，不发起会话或变更。
+
+#### Scenario: 没有正文、读取失败或切换项目
+
+- **WHEN** 文件缺失、空白、无法读取或在读取中切换项目
+- **THEN** 缺失或空白时提示在项目根目录填写 VISION.md，读取失败显示原因并支持重新读取。切换项目后不显示前一项目的内容或迟到结果。

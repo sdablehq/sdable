@@ -5,12 +5,13 @@ import "./changeTimes.scss";
 export function ChangeTimes({ change, stage, mode = "board" }: {
   change: ChangeTemporalFacts;
   stage?: ChangeStage;
-  mode?: "board" | "detail";
+  mode?: "board" | "detail" | "track";
 }) {
+  const done = mode === "board" && change.stage === "Done";
   const formatted = formatChangeTime(
     stageEntryTime(change, stage ?? change.stage),
-    mode === "board" && change.stage === "Cancelled" ? "cancelled" : mode,
+    done || mode === "track" ? "detail" : mode === "board" && change.stage === "Cancelled" ? "cancelled" : mode,
   );
   if (!formatted.dateTime) return null;
-  return <time className="change-times" dateTime={formatted.dateTime}>{formatted.text}</time>;
+  return <time className="change-times" dateTime={formatted.dateTime} title={formatted.text}>{done || mode === "track" ? formatted.text.slice(-5) : formatted.text}</time>;
 }

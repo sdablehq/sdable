@@ -6,7 +6,7 @@ use sdable_core::{
     authority::AttemptId,
     error::ErrorInput,
     runtime::{AttemptServiceBinding, ServiceRuntimeState as RuntimeState},
-    runtime_instance::ServiceRuntimeRef,
+    runtime::ServiceRuntimeRef,
 };
 use std::{
     collections::BTreeMap,

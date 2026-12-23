@@ -29,6 +29,7 @@ window.selections = [];
 const onDemand = parameters.get("onDemand") === "1";
 const emptyModels = parameters.get("models") === "0";
 const arrive = parameters.get("arrive") === "1";
+const readOnly = parameters.get("readOnly") === "1";
 window.modelEvents = { opened: 0, chosen: [] };
 function Harness() {
         const [arrived,setArrived] = useState(!arrive);
@@ -42,7 +43,7 @@ function Harness() {
         return <><button>Outside</button><div style={{marginTop:300,marginLeft:300}}>
           <AgentModelSelection variant="composer"
             models={emptyModels && onDemand ? undefined : arrive && !arrived ? pendingModels : models}
-            onDemand={onDemand}
+            onDemand={onDemand} readOnly={readOnly}
             onOpen={() => { window.modelEvents.opened += 1; }}
             onChooseModel={modelName => { window.modelEvents.chosen.push(modelName); }}
             {...selection} modelLabel="Model" reasoningEffortLabel="Reasoning" speedLabel="Speed"

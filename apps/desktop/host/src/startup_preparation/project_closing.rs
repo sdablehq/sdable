@@ -177,6 +177,7 @@ impl StartupPreparation {
         project: &ProjectId,
         request_id: &str,
         handoff: bool,
+        activation_request_id: Option<&str>,
     ) -> Result<(CloseTicket, bool), ErrorInput> {
         let mut registry = registry
             .lock()
@@ -188,6 +189,24 @@ impl StartupPreparation {
         let snapshot = projects
             .get_mut(project)
             .ok_or("Project preparation is unavailable")?;
+        if let Some(expected) = activation_request_id {
+            if snapshot.request_id != expected {
+                return Err("Project activation is no longer current".into());
+            }
+            if snapshot.status == "removed"
+                || snapshot.phase == "Remove"
+                || snapshot.pending_removal.is_some()
+            {
+                return Err("Project removal is not an ordinary close".into());
+            }
+            if snapshot
+                .project_close
+                .as_ref()
+                .is_some_and(|close| close.handoff)
+            {
+                return Err("Original Project removal owns this close".into());
+            }
+        }
         if !handoff
             && registry.removing_projects.contains(project)
             && snapshot.project_close.is_none()

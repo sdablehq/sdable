@@ -61,7 +61,7 @@ pub struct OwnedWorkspaceCleanup {
     pub registration: Option<DirectoryIdentity>,
     pub branch_head: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub remaining_failure: Option<crate::error::diagnostic_contract::DiagnosticEnvelope>,
+    pub remaining_failure: Option<crate::diagnostics::diagnostic_contract::DiagnosticEnvelope>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -69,42 +69,4 @@ pub struct OwnedWorkspaceCleanup {
 pub struct DirectoryIdentity {
     pub device: u64,
     pub inode: u64,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(untagged)]
-pub enum ChangeWorkspaceCleanup {
-    Owned(OwnedWorkspaceCleanup),
-    Exact(WorkspaceCleanupBasis),
-}
-
-impl From<WorkspaceCleanupBasis> for ChangeWorkspaceCleanup {
-    fn from(basis: WorkspaceCleanupBasis) -> Self {
-        Self::Exact(basis)
-    }
-}
-
-impl ChangeWorkspaceCleanup {
-    pub fn workspace_id(&self) -> &str {
-        match self {
-            Self::Owned(basis) => &basis.workspace_id,
-            Self::Exact(basis) => &basis.workspace_id,
-        }
-    }
-
-    pub(crate) fn validate(&self) -> Result<(), String> {
-        match self {
-            Self::Exact(basis) => basis.validate(),
-            Self::Owned(basis) => {
-                if basis.workspace_id.is_empty()
-                    || !basis.common_directory.is_absolute()
-                    || (basis.workspace.is_some() && basis.registration.is_none())
-                    || (basis.branch_head.is_some() && basis.registration.is_none())
-                {
-                    return Err("Invalid original workspace resource identity".into());
-                }
-                Ok(())
-            }
-        }
-    }
 }

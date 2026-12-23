@@ -341,3 +341,16 @@ fn idle_close_protects_a_real_request_until_its_handler_and_delivery_finish() {
     assert!(owner.request_activity().1.is_some());
     mcp_registry::clear(session);
 }
+
+#[test]
+fn listener_failure_stops_the_bridge_and_is_reported_on_close() {
+    let bridge = AcpMcpBridge::start("listener-failure".to_owned()).unwrap();
+    assert!(bridge.is_running());
+    bridge.fail_listener_for_test(std::io::Error::other("listener failed"));
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+    while bridge.is_running() && std::time::Instant::now() < deadline {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert!(!bridge.is_running());
+    assert!(bridge.close().is_err());
+}

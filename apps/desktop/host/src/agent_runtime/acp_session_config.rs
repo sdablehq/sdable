@@ -157,64 +157,66 @@ impl AcpServer {
         category: AcpSessionConfigCategory,
         provider_config_id: &str,
         value: Value,
-    ) -> Result<Value, ErrorInput> {
-        let mut request_id = None;
-        let mut phase = "prepare";
-        let result = (|| {
-            let option =
-                acp_config_option(current, category, provider_config_id).ok_or_else(|| {
-                    config_error(format!(
-                        "{} ACP session did not expose the requested {category:?} config option",
-                        self.display_name
-                    ))
-                })?;
-            let params = acp_config_request_params(session_id, option, value.clone())
-                .map_err(|error| ErrorInput::from(CONFIG_SCOPE.capture(error)))?;
-            let id = params["configId"]
-                .as_str()
-                .ok_or("ACP config id is missing")?
-                .to_owned();
-            let (id_for_request, result) =
-                self.correlated_request("session/set_config_option", params)?;
-            request_id = Some(id_for_request);
-            phase = "response";
-            if result
-                .get("configOptions")
-                .and_then(Value::as_array)
-                .is_none()
-            {
-                return Err(config_error(format!(
-                    "{} ACP session/set_config_option did not return configOptions",
-                    self.display_name
-                )));
-            }
-            let observed = self
-                .configurations
-                .lock()
-                .map_err(|_| config_error("ACP configuration lock poisoned"))?;
-            let replied = result["configOptions"]
-                .as_array()
-                .and_then(|options| options.iter().find(|o| o["id"] == id))
-                .and_then(|o| o.get("currentValue"));
-            if replied != Some(&value) {
-                return Err(config_error(format!(
-                    "{} ACP config {id} returned {replied:?}, expected {value}",
-                    self.display_name
-                )));
-            }
-            observed.verify(session_id, &[(id, value)])?;
-            *current = observed.current(session_id)?;
-            Ok(result)
-        })();
-        result.map_err(|error| {
+    ) -> Result<(i64, Value), ErrorInput> {
+        let prepare = |error| {
             self.request_failure(
                 error,
                 "session/set_config_option",
-                request_id,
-                phase,
+                None,
+                "prepare",
                 Some(session_id),
             )
-        })
+        };
+        let option = acp_config_option(current, category, provider_config_id).ok_or_else(|| {
+            prepare(config_error(format!(
+                "{} ACP session did not expose the requested {category:?} config option",
+                self.display_name
+            )))
+        })?;
+        let params =
+            acp_config_request_params(session_id, option, value.clone()).map_err(prepare)?;
+        let id = params["configId"]
+            .as_str()
+            .ok_or_else(|| prepare("ACP config id is missing".into()))?
+            .to_owned();
+        let (request_id, result) = self.correlated_request("session/set_config_option", params)?;
+        let invalid = |error| {
+            self.request_failure(
+                error,
+                "session/set_config_option",
+                Some(request_id),
+                "response",
+                Some(session_id),
+            )
+        };
+        let options = result
+            .get("configOptions")
+            .and_then(Value::as_array)
+            .ok_or_else(|| {
+                invalid(config_error(format!(
+                    "{} ACP session/set_config_option did not return configOptions",
+                    self.display_name
+                )))
+            })?;
+        let replied = options
+            .iter()
+            .find(|o| o["id"] == id)
+            .and_then(|o| o.get("currentValue"));
+        if replied != Some(&value) {
+            return Err(invalid(config_error(format!(
+                "{} ACP config {id} returned {replied:?}, expected {value}",
+                self.display_name
+            ))));
+        }
+        let observed = self
+            .configurations
+            .lock()
+            .map_err(|_| config_error("ACP configuration lock poisoned"))?;
+        observed
+            .verify(session_id, &[(id, value)])
+            .map_err(invalid)?;
+        *current = observed.current(session_id).map_err(invalid)?;
+        Ok((request_id, result))
     }
 
     pub(super) fn configure_session(
@@ -296,17 +298,22 @@ impl AcpServer {
                 .ok_or_else(|| config_error("ACP config option omitted its id"))?
                 .to_owned();
             let response = if unchanged {
-                validate_acp_config_value(option, &value)
-                    .map_err(|error| ErrorInput::from(CONFIG_SCOPE.capture(error)))?;
-                None
+                if option.get("type").and_then(Value::as_str) != Some("select") {
+                    None
+                } else {
+                    validate_acp_config_value(option, &value)
+                        .map_err(|error| ErrorInput::from(CONFIG_SCOPE.capture(error)))?;
+                    None
+                }
             } else {
-                Some(self.set_session_config_option(
+                let (_, response) = self.set_session_config_option(
                     session_id,
                     current,
                     category,
                     &native_id,
                     value.clone(),
-                )?)
+                )?;
+                Some(response)
             };
             expected.push((native_id, value));
             Ok(response)

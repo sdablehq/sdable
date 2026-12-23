@@ -148,7 +148,7 @@ impl Drop for RegisteredProbe {
 
 pub(super) const API_KEY_SERVICE: &str = "com.sdable.harness.agent-api-key";
 
-pub(super) fn api_key_env_name(adapter: &str) -> Result<&'static str, ErrorInput> {
+pub(crate) fn api_key_env_name(adapter: &str) -> Result<&'static str, ErrorInput> {
     match adapter {
         "codex" => Ok("OPENAI_API_KEY"),
         "claude" => Ok("ANTHROPIC_API_KEY"),
@@ -159,6 +159,15 @@ pub(super) fn api_key_env_name(adapter: &str) -> Result<&'static str, ErrorInput
     }
 }
 
+#[cfg(target_os = "macos")]
+fn security_command() -> Command {
+    #[cfg(feature = "native-acceptance-test-support")]
+    if let Some(path) = crate::agent_upgrade_probe::TEST_SECURITY.get() {
+        return Command::new(path);
+    }
+    Command::new("security")
+}
+
 pub(crate) async fn store_agent_api_key(adapter: &str, api_key: &str) -> Result<(), ErrorInput> {
     api_key_env_name(adapter)?;
     if api_key.trim().is_empty() {
@@ -166,7 +175,7 @@ pub(crate) async fn store_agent_api_key(adapter: &str, api_key: &str) -> Result<
     }
     #[cfg(target_os = "macos")]
     {
-        let mut command = Command::new("security");
+        let mut command = security_command();
         command.args([
             "add-generic-password",
             "-U",
@@ -186,7 +195,8 @@ pub(crate) async fn store_agent_api_key(adapter: &str, api_key: &str) -> Result<
         return output.status.success().then_some(()).ok_or_else(|| {
             ErrorInput::message(
                 first_nonempty_line(&String::from_utf8_lossy(&output.stderr))
-                    .unwrap_or_else(|| "system Keychain rejected the API key".to_string()),
+                    .unwrap_or_else(|| "system Keychain rejected the API key".to_string())
+                    .replace(api_key, "[redacted]"),
             )
         });
     }
@@ -198,7 +208,7 @@ pub(crate) async fn load_stored_api_key(adapter: &str) -> Result<Option<String>,
     api_key_env_name(adapter)?;
     #[cfg(target_os = "macos")]
     {
-        let mut command = Command::new("security");
+        let mut command = security_command();
         command.args([
             "find-generic-password",
             "-a",
@@ -217,7 +227,13 @@ pub(crate) async fn load_stored_api_key(adapter: &str) -> Result<Option<String>,
             let key = String::from_utf8_lossy(&output.stdout).trim().to_string();
             return Ok((!key.is_empty()).then_some(key));
         }
-        return Ok(None);
+        if output.status.code() == Some(44) {
+            return Ok(None);
+        }
+        return Err(ErrorInput::message(
+            first_nonempty_line(&String::from_utf8_lossy(&output.stderr))
+                .unwrap_or_else(|| "system Keychain could not read the API key".to_string()),
+        ));
     }
     #[cfg(not(target_os = "macos"))]
     Ok(None)
@@ -230,7 +246,7 @@ pub(crate) async fn remove_stored_api_key(adapter: &str) -> Result<(), ErrorInpu
         if load_stored_api_key(adapter).await?.is_none() {
             return Ok(());
         }
-        let mut command = Command::new("security");
+        let mut command = security_command();
         command.args([
             "delete-generic-password",
             "-a",
@@ -313,6 +329,14 @@ pub(crate) async fn launch_login(
         );
         let mut process = Command::new("osascript");
         process.args(["-e", script, "--", &command]);
+        #[cfg(feature = "native-acceptance-test-support")]
+        if crate::agent_upgrade_probe::TEST_LOGIN
+            .get()
+            .is_some_and(|path| path == executable)
+        {
+            process = Command::new(executable);
+            process.args(arguments);
+        }
         let output = crate::control_plane::process::output_with_timeout_async(
             process,
             Duration::from_secs(30),
@@ -373,7 +397,7 @@ pub(super) fn run_probe_blocking(
     clippy::disallowed_methods,
     reason = "Adapter discovery runs on its existing blocking worker"
 )]
-pub(super) fn run_model_command_blocking(
+pub(crate) fn run_model_command_blocking(
     command: Command,
     budget: ModelDiscoveryBudget,
 ) -> Result<Output, ErrorInput> {

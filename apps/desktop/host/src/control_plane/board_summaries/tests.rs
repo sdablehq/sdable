@@ -1,6 +1,6 @@
 #![cfg(test)]
 use super::*;
-use sdable_core::work_round::WorkRoundCardStatus;
+use sdable_core::work_round::{WorkRoundCardStatus, WorkRoundExecutorWait};
 use serde_json::json;
 
 fn project() -> ProjectId {
@@ -28,6 +28,8 @@ fn summary_with_description(
             revision: u64::from(stop),
             created_at_ms: None,
             stage_entered_at_ms: Some(1000),
+            candidate_basis: None,
+            review_revision: 0,
             has_description: !description.is_empty(),
             has_current_definition: !description.is_empty(),
         },
@@ -302,6 +304,7 @@ fn work_round_changes_publish_independently_of_the_material_revision() {
         playing: true,
         working: true,
         awaiting_human: false,
+        executor_wait: None,
         pending_blockers: None,
     };
     let published = serde_json::to_value(&status).unwrap();
@@ -337,7 +340,18 @@ fn work_round_changes_publish_independently_of_the_material_revision() {
     };
     let next =
         compare_work_round(&mut entry, &project(), &item.change.id, changed.clone()).unwrap();
-    assert_eq!(next.work_round, Some(changed));
+    assert_eq!(next.work_round, Some(changed.clone()));
+    let mut waiting = changed.clone();
+    waiting.status.executor_wait = Some(WorkRoundExecutorWait::NeedsAction);
+    let event =
+        compare_work_round(&mut entry, &project(), &item.change.id, waiting.clone()).unwrap();
+    assert_eq!(event.work_round, Some(waiting.clone()));
+    assert_eq!(
+        serde_json::to_value(&waiting.status).unwrap()["executorWait"],
+        "needsAction"
+    );
+    assert!(compare_work_round(&mut entry, &project(), &item.change.id, waiting).is_none());
+    assert!(compare_work_round(&mut entry, &project(), &item.change.id, changed).is_some());
     assert!(
         read(&mut entry, vec![item]).is_empty(),
         "a summary read does not re-publish the independently observed round"
@@ -353,6 +367,7 @@ fn work_round_activity_emits_only_a_typed_status_patch() {
         playing: true,
         working: false,
         awaiting_human: false,
+        executor_wait: None,
         pending_blockers: None,
     };
     item.work_round = Some(idle.clone());
@@ -413,6 +428,7 @@ fn a_newer_query_seed_does_not_hide_the_first_activity_publication() {
         playing: true,
         working: true,
         awaiting_human: false,
+        executor_wait: None,
         pending_blockers: None,
     };
     fresh.work_round = Some(status.clone());

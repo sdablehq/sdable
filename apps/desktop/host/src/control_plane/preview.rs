@@ -15,7 +15,7 @@ use sdable_core::{
     ProjectId,
     authority::AttemptId,
     runtime::{RuntimeStore, ServiceId},
-    runtime_instance::ServiceRuntimeRef,
+    runtime::ServiceRuntimeRef,
 };
 use serde::Serialize;
 use std::{

@@ -1,18 +1,19 @@
 import { useEffect, type Dispatch, type SetStateAction } from "react";
 import { ordinaryProjectionReadsPaused, subscribeReadAdmission } from "../../actions/readAdmission";
-import { reportError } from "../../lib/errorReporting";
 import { isNotAdmitted } from "../../lib/lifecycleResult";
 import { canOpenAgentInput } from "../../components/agent/agentCatalog";
 import { listen } from "../../lib/events";
 import { resolveAgentModelSelection } from "../../components/agent/AgentModelSelection";
-import { refreshAgentModels, openAgentAuthConfiguration, prepareAgentTarget, removeAgentApiKey, runAgentLogin, saveAgentApiKey, setAgentAuthenticationSelection, setPreferredAgents, useCodexAppExecutable, useSystemAgentExecutable } from "../../lib/desktop";
+import { refreshAgentModels, openAgentAuthConfiguration, prepareAgentTarget, removeAgentApiKey, runAgentLogin, saveAgentApiKey, setAgentAuthenticationSelection, useCodexAppExecutable, useSystemAgentExecutable } from "../../lib/desktop";
+import { isAgentConnectionFailure } from "../../lib/errorReporting";
 import { toAppResponseError } from "../../lib/errors";
+import type { AgentConfiguration } from "../../types/session";
 import type { Translation } from "../../i18n/locales";
 import type { ChatSurfaceState } from "../../state/workspace/workspaceStore";
 import { applicationStore } from "../../state/application/applicationStore";
 import { refreshRegisteredProjects } from "../../state/application/projectRegistry";
 import { runApplicationAgentOperation } from "../../state/application/agentOperations";
-import { refreshAgentCatalog, refreshAgentConfiguration, selectAgentModels, setAgentConfiguration, setAgentSettingsError, useApplicationAgents } from "../settings/useApplicationAgents";
+import { refreshAgentCatalog, refreshAgentConfiguration, reloadAgentConfigurationAfterFailure, selectAgentModels, setAgentConfiguration, setAgentSettingsError, useApplicationAgents } from "../settings/useApplicationAgents";
 
 export type ProjectEntryAgentActionScope = {
   desktop: boolean;
@@ -35,6 +36,7 @@ export function useProjectEntryAgentActions(scope: ProjectEntryAgentActionScope)
         if (!isNotAdmitted(reason)) {
           const error = toAppResponseError(reason, t.unknownError);
           await refreshAgentCatalog().catch(() => undefined);
+          if (!isNotAdmitted(error) && isAgentConnectionFailure(error.data)) return;
           const diagnostic = applicationStore.getState().agentCatalog.modelDiscoveryDiagnostics?.[adapter];
           const projected = diagnostic && toAppResponseError(diagnostic, t.unknownError);
           if (!isNotAdmitted(error) && (!projected || isNotAdmitted(projected)
@@ -47,13 +49,23 @@ export function useProjectEntryAgentActions(scope: ProjectEntryAgentActionScope)
       await refreshAgentCatalog().catch(() => undefined);
     });
   }
+  async function changeConfiguration(adapter: string, operation: "configuration" | "credentials", write: () => Promise<AgentConfiguration>) {
+    return await runApplicationAgentOperation(adapter, operation, async () => {
+      let saved: AgentConfiguration;
+      try {
+        saved = await write();
+      } catch (error) {
+        await reloadAgentConfigurationAfterFailure().catch(reason => setAgentSettingsError(toAppResponseError(reason, t.unknownError)));
+        throw error;
+      }
+      const previous = applicationStore.getState().agentConfiguration?.revision;
+      setAgentConfiguration(saved);
+      if (saved.revision === previous) await refreshAgentCatalog().catch(setAgentSettingsError);
+      return true;
+    }) ?? false;
+  }
   async function resetAgentExecutable(adapter: string) {
-    try {
-      await runApplicationAgentOperation(adapter, "configuration", async () => {
-        setAgentConfiguration(await useSystemAgentExecutable(adapter));
-        await refreshAgentCatalog();
-      });
-    } catch {  }
+    await changeConfiguration(adapter, "configuration", () => useSystemAgentExecutable(adapter));
   }
   async function connectAgent(adapter: string) {
     try {
@@ -80,51 +92,23 @@ export function useProjectEntryAgentActions(scope: ProjectEntryAgentActionScope)
     catch {  }
   }
   async function selectCodexAppRuntime() {
-    try {
-      await runApplicationAgentOperation("codex", "configuration", async () => {
-        setAgentConfiguration(await useCodexAppExecutable());
-        await refreshAgentCatalog();
-      });
-    } catch {  }
+    await changeConfiguration("codex", "configuration", useCodexAppExecutable);
   }
   async function saveApiKey(adapter: string, apiKey: string) {
-    return await runApplicationAgentOperation(adapter, "credentials", async () => {
-      try {
-        setAgentConfiguration(await saveAgentApiKey(adapter, apiKey));
-        await refreshAgentCatalog();
-        return true;
-      } catch { return false; }
-    }) ?? false;
+    return changeConfiguration(adapter, "credentials", () => saveAgentApiKey(adapter, apiKey));
   }
   async function changeAgentAuthentication(adapter: string, authenticationId: string) {
-    try {
-      await runApplicationAgentOperation(adapter, "configuration", async () => {
-        setAgentConfiguration(await setAgentAuthenticationSelection(adapter, authenticationId));
-        await refreshAgentCatalog();
-      });
-    } catch {  }
+    await changeConfiguration(adapter, "configuration", () => setAgentAuthenticationSelection(adapter, authenticationId));
   }
   async function removeApiKey(adapter: string) {
-    return await runApplicationAgentOperation(adapter, "credentials", async () => {
-      try {
-        setAgentConfiguration(await removeAgentApiKey(adapter));
-        await refreshAgentCatalog();
-        return true;
-      } catch { return false; }
-    }) ?? false;
-  }
-  async function changePreferredAgents(adapters: string[]) {
-    const configuration = applicationStore.getState().agentConfiguration;
-    if (!configuration?.revision) { reportError(new Error(t.unknownError)); return; }
-    try { setAgentConfiguration(await setPreferredAgents(adapters, configuration.revision)); }
-    catch {  }
+    return changeConfiguration(adapter, "credentials", () => removeAgentApiKey(adapter));
   }
   function changePendingSessionAgent(adapter: string) {
     const catalog = applicationStore.getState().agentCatalog;
     if (!canOpenAgentInput(catalog, adapter)) return;
     const selection = resolveAgentModelSelection(selectAgentModels(catalog)[adapter], "", null, null);
     setChatSurface(surface => surface.kind === "draft"
-      ? { ...surface, draft: { ...surface.draft, adapter, transportReserved: false, model: selection.model, reasoningEffort: selection.reasoningEffort, serviceTier: selection.serviceTier } }
+      ? { ...surface, draft: { ...surface.draft, adapter, model: selection.model, reasoningEffort: selection.reasoningEffort, serviceTier: selection.serviceTier } }
       : surface);
   }
 
@@ -169,5 +153,5 @@ export function useProjectEntryAgentActions(scope: ProjectEntryAgentActionScope)
     };
   }, [desktop, settingsOpen]);
 
-  return { retryAgentModels, resetAgentExecutable, connectAgent, openAgentLogin, openAgentCredentialConfiguration, selectCodexAppRuntime, saveApiKey, changeAgentAuthentication, removeApiKey, changePreferredAgents, changePendingSessionAgent };
+  return { retryAgentModels, resetAgentExecutable, connectAgent, openAgentLogin, openAgentCredentialConfiguration, selectCodexAppRuntime, saveApiKey, changeAgentAuthentication, removeApiKey, changePendingSessionAgent };
 }

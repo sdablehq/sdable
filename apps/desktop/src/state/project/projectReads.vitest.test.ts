@@ -586,3 +586,22 @@ test("content invalidation follows its latest loader, isolates other Projects an
   assert.equal(a.store.getState().content.originals.evidence?.error, failure);
   stopAgain(); stopB();
 });
+
+test("a second evidence reader shares the first failure and an explicit retry updates both", async () => {
+  const scope = createProjectStore("shared-evidence");
+  const inline = retainContent(scope, "originals", "evidence");
+  const failure = new Error("unavailable");
+  const load = vi.fn<() => Promise<string>>().mockRejectedValueOnce(failure).mockResolvedValue("recovered");
+  await readContent(scope, "originals", "evidence", "hash", load);
+  const dialog = retainContent(scope, "originals", "evidence");
+  await readContent(scope, "originals", "evidence", "hash", load);
+  assert.equal(load.mock.calls.length, 1);
+  assert.equal(scope.store.getState().content.originals.evidence?.error, failure);
+  await readContent(scope, "originals", "evidence", "hash", load, true);
+  assert.equal(load.mock.calls.length, 2);
+  assert.equal(scope.store.getState().content.originals.evidence?.value, "recovered");
+  dialog();
+  assert.equal(scope.store.getState().content.originals.evidence?.value, "recovered");
+  inline();
+  assert.equal(scope.store.getState().content.originals.evidence, undefined);
+});

@@ -1,8 +1,18 @@
 import "../../fixtures/browser/browser-component";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { flushSync } from "react-dom";
 import { mountFixture } from "./fixtures/evidence-original/entry";
+async function expectOriginal(content: string) {
+  const copy = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+  try {
+    await page.getByRole("button", { name: "Copy original", exact: true }).click();
+    await expect.poll(() => copy.mock.calls).toEqual([[content]]);
+  } finally {
+    copy.mockRestore();
+  }
+}
+
 async function mount() {
   const fixtureContainer = document.body.appendChild(
     document.createElement("div"),
@@ -130,10 +140,7 @@ test("full text offers Markdown reading and exact source; empty content stays ex
       page.getByRole("heading", { name: "Recorded title", exact: false }),
     )
     .toBeVisible();
-  await page.getByRole("button", { name: "Source", exact: false }).click();
-  await expect
-    .element(page.getBySelector("pre code"))
-    .toMatchTextContent("# Recorded title");
+  await expectOriginal("# Recorded title\n**complete**");
   await flushSync(() => (window as any).selectEvidence("empty"));
   await expect.poll(() => (window as any).requests.length).toBe(2);
   await flushSync(() => (window as any).requests[1].resolve(""));
@@ -150,12 +157,9 @@ test("full reading does not truncate text and preserves code and terminal format
     .element(page.getByRole("heading", { name: "heading", exact: true }))
     .toBeVisible();
   await expect
-    .element(page.getBySelector(".evidence-content__markdown p"))
+    .element(page.getBySelector(".text-view p"))
     .toHaveTextContent(Array(24).fill("line").join(" "));
-  await page.getByRole("button", { name: "Source", exact: true }).click();
-  expect(await page.getBySelector("pre code").element().textContent).toBe(
-    "# heading\n" + "line\n".repeat(24),
-  );
+  await expectOriginal("# heading\n" + "line\n".repeat(24));
   await expect
     .poll(
       () =>
@@ -167,16 +171,24 @@ test("full reading does not truncate text and preserves code and terminal format
     (window as any).showContent("code", "const answer = 42;\n  next();"),
   );
   await expect
-    .element(page.getBySelector(".evidence-content--code pre code"))
-    .toHaveTextContent("const answer = 42;\n  next();", {
-      normalizeWhitespace: false,
-    });
+    .poll(() =>
+      [...document.querySelectorAll(".code-view__text")]
+        .map(node => node.textContent)
+        .join("\n"),
+    )
+    .toBe("const answer = 42;\n  next();");
   await flushSync(() =>
     (window as any).showContent("terminal", "$ test\n  passed"),
   );
   await expect
-    .element(page.getBySelector(".evidence-content--terminal pre code"))
-    .toHaveTextContent("$ test\n  passed", { normalizeWhitespace: false });
+    .poll(
+      () =>
+        document.querySelectorAll(
+          ".evidence-content--terminal .terminal-view .xterm",
+        ).length,
+    )
+    .toBe(1);
+  await expectOriginal("$ test\n  passed");
 });
 test("an unreadable image exposes an image retry", async () => {
   await mount();

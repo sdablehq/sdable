@@ -20,7 +20,9 @@ import type { GuideDraftInput, GuideRecord, GuideSource } from "../types/guide";
 import { type Locale } from "../i18n/locales.ts";
 import type { StartupDiagnostic } from "../types/startup";
 import type { ApplicationConfiguration } from "../types/applicationConfiguration";
+import type { SetupGuidePreferences } from "../types/preferences";
 import type { AppExitRequest, AppExitResult } from "../types/appExit";
+import type { PreparationSnapshot } from "../types/storage";
 
 function currentLocale(): Locale {
   return errorLocale();
@@ -51,6 +53,14 @@ export async function getAppExitRequest(): Promise<AppExitRequest | null> {
 
 export function getApplicationConfiguration(): Promise<ApplicationConfiguration> {
   return invoke<ApplicationConfiguration>("get_application_configuration");
+}
+
+export function getSetupGuidePreferences(): Promise<SetupGuidePreferences> {
+  return invoke<SetupGuidePreferences>("get_setup_guide_preferences");
+}
+
+export function setGlobalSetupGuideCompleted(completed: boolean): Promise<SetupGuidePreferences> {
+  return invoke<SetupGuidePreferences>("set_global_setup_guide_completed", { completed });
 }
 
 export async function checkPreviewBundles(): Promise<PreviewBundleStatus[]> {
@@ -304,11 +314,12 @@ export async function revealAttemptWorktree(projectId: string, attemptId: string
   return invoke("reveal_attempt_worktree", { projectId, attemptId });
 }
 
-export async function createChange(projectId: string, title: string, outputLocale: Locale, description = "", specKeys: string[] = [], principleKeys: string[] = [], destinationRef: string | null = null, contextChangeIds: string[] = [], commandId: string = crypto.randomUUID()): Promise<Change> {
+export async function createChange(projectId: string, title: string, outputLocale: Locale, description = "", specKeys: string[] = [], principleKeys: string[] = [], destinationRef: string | null = null, contextChangeIds: string[] = [], commandId: string = crypto.randomUUID(), delivery?: import("../types/change").DeliveryDefinition): Promise<Change> {
   return invoke<Change>("create_change", {
     projectId,
     title,
     commandId,
+    ...(delivery ? { delivery } : {}),
     description,
     specKeys,
     principleKeys,
@@ -326,7 +337,7 @@ export async function setChangeContextChanges(projectId: string, changeId: strin
   return invoke<Change>("set_change_context_changes", { projectId, changeId, contextChangeIds, expectedRevision, outputLocale, commandId: crypto.randomUUID() });
 }
 
-export async function updateChangeDraft(projectId: string, changeId: string, expectedRevision: number, title: string, outputLocale: Locale, description = "", specKeys: string[] = [], principleKeys: string[] = [], destinationRef: string | null = null): Promise<Change> {
+export async function updateChangeDraft(projectId: string, changeId: string, expectedRevision: number, title: string, outputLocale: Locale, description = "", specKeys: string[] = [], principleKeys: string[] = [], destinationRef: string | null = null, delivery?: import("../types/change").DeliveryDefinition): Promise<Change> {
   return invoke<Change>("update_change_draft", {
     projectId,
     changeId,
@@ -336,6 +347,7 @@ export async function updateChangeDraft(projectId: string, changeId: string, exp
     specKeys,
     principleKeys,
     destinationRef,
+    ...(delivery ? {delivery} : {}),
     commandId: crypto.randomUUID(),
     outputLocale,
   });
@@ -367,6 +379,16 @@ export async function createDraftFromCancelledPlan(projectId: string, changeId: 
   return invoke<Change>("create_draft_from_cancelled_plan", { projectId, changeId, expectedRevision, commandId, outputLocale });
 }
 
+export interface ChangeDeleteImpact {
+  initiativeId: string;
+  title: string;
+  completes: boolean;
+}
+
+export async function readChangeDeleteImpact(projectId: string, changeId: string): Promise<ChangeDeleteImpact | null> {
+  return invoke<ChangeDeleteImpact | null>("read_change_delete_impact", { projectId, changeId });
+}
+
 export async function removeChange(projectId: string, changeId: string, expectedRevision: number, outputLocale: Locale): Promise<import("../types/cleanup").CleanupResult> {
   return invoke<import("../types/cleanup").CleanupResult>("remove_change", { projectId, changeId, expectedRevision, outputLocale });
 }
@@ -380,7 +402,8 @@ export async function deleteChange(projectId: string, changeId: string, expected
   });
 }
 
-export interface ReviewComments { requirements: Record<string, string>; overall: string }
+export interface ReviewObservation { id: string; requirement: string; scene: string; comment: string; original?: string | undefined }
+export interface ReviewComments { requirements: Record<string, string>; overall: string; observations?: ReviewObservation[] }
 
 export interface ReviewDraft { candidateBasis: string; revision: number; draftVersion?: number; comments: ReviewComments }
 export function getChangeReview(projectId: string, changeId: string): Promise<ReviewDraft | null> {
@@ -466,8 +489,8 @@ export function getAcceptProgress(projectId: string, changeId: string, commandId
   return invoke<AcceptObservation | null>("get_accept_progress", { projectId, changeId, commandId }, { reportFailure: false });
 }
 
-export async function listAgentSessions(projectId: string): Promise<AgentSession[]> {
-  return invoke<AgentSession[]>("list_agent_sessions", { projectId });
+export async function listAgentSessions(projectId: string, sessionId?: string): Promise<AgentSession[]> {
+  return invoke<AgentSession[]>("list_agent_sessions", { projectId, ...(sessionId ? { sessionId } : {}) });
 }
 
 export async function listActionExecutions(projectId: string, scope: import("../types/action").ActionExecutionScope): Promise<import("../types/action").ActionExecution[]> {
@@ -498,18 +521,13 @@ export async function prepareAgentTarget(adapter: string): Promise<"connected" |
   return invoke("prepare_agent_target", { adapter });
 }
 
-export function prepareChangesDraftTransport(projectId: string, adapter: string, draftId: string, permission: AgentPermissionMode, enabled: boolean, options?: { changeId?: string; contextChangeIds?: string[]; reservation?: string }): Promise<string | null> {
-  return invoke("prepare_changes_draft_transport", { projectId, adapter, draftId, permission, enabled, ...options }, { reportFailure: !enabled });
+export function releaseAgentDraftScope(projectId: string, adapter: string, draftId: string): Promise<void> {
+  return invoke<void>("release_agent_draft_scope", { projectId, adapter, draftId }, { reportFailure: false });
 }
 
 export async function warmAgentSession(sessionId: string, outputLocale: Locale): Promise<void> {
   return invoke("warm_agent_session", { sessionId, outputLocale });
 }
-
-export async function setPreferredAgents(adapters: string[], expectedRevision: string): Promise<AgentConfiguration> {
-  return invoke<AgentConfiguration>("set_preferred_agents", { adapters, expectedRevision });
-}
-
 
 export async function useSystemAgentExecutable(adapter: string): Promise<AgentConfiguration> {
   return invoke<AgentConfiguration>("use_system_agent_executable", { adapter });
@@ -573,8 +591,30 @@ export async function sendAgentMessage(sessionId: string, turnId: string, model:
   return invoke<AgentTurnResult>("send_agent_message", { definitionTarget, messageSource, messageTitle, messageHumanInput, sessionId, turnId, model, reasoningEffort, serviceTier, content, images, imageOffsets, outputLocale, permissionMode });
 }
 
-export async function startAndSendAgentMessage(projectId: string, sessionSpace: SessionSpace, subject: SessionSubject | null, trigger: AgentTrigger, adapter: string | null, model: string | null, reasoningEffort: string | null, serviceTier: string | null, content: string, outputLocale: Locale, permissionMode: AgentPermissionMode, images: string[], imageOffsets: number[], turnId: string, contextChangeIds?: string[], messageSource?: SessionMessageSource, messageTitle?: string, messageHumanInput?: PredefinedHumanInput): Promise<Pick<AgentTurnResult, "session" | "eventCount">> {
-  return invoke<Pick<AgentTurnResult, "session" | "eventCount">>("start_and_send_agent_message", { messageSource, messageTitle, messageHumanInput, projectId, sessionSpace, subject, contextChangeIds, trigger, adapter, model, reasoningEffort, serviceTier, content, images, imageOffsets, outputLocale, permissionMode, turnId });
+type SessionStart = {
+  projectId: string;
+  sessionSpace: SessionSpace;
+  subject: SessionSubject | null;
+  trigger: AgentTrigger;
+  adapter: string | null;
+  model: string | null;
+  reasoningEffort: string | null;
+  serviceTier: string | null;
+  content: string;
+  outputLocale: Locale;
+  permissionMode: AgentPermissionMode;
+  images: string[];
+  imageOffsets: number[];
+  turnId: string;
+  contextChangeIds?: string[] | undefined;
+  messageSource?: SessionMessageSource | undefined;
+  messageTitle?: string | undefined;
+  messageHumanInput?: PredefinedHumanInput | undefined;
+  placement?: { kind: "exploration"; source: string; space: string; title: string };
+};
+
+export function startAndSendAgentMessage(input: SessionStart): Promise<Pick<AgentTurnResult, "session" | "eventCount">> {
+  return invoke("start_and_send_agent_message", input);
 }
 
 export async function editInterruptedAgentMessage(sessionId: string, eventId: string, turnId: string, model: string, reasoningEffort: string | null, serviceTier: string | null, content: string, outputLocale: Locale, permissionMode: AgentPermissionMode): Promise<AgentTurnResult> {
@@ -595,7 +635,7 @@ export async function deleteAgentSession(sessionId: string, expectedRevision: nu
   return invoke<void>("delete_agent_session", { sessionId, expectedRevision, commandId: crypto.randomUUID() });
 }
 
-export { listAgentEvents, readAgentTurnEvents, readDefinitionMaterials, readDefinitionQualification, abandonDefinitionPlan, confirmInitiative, readAgentMessageParts, readAgentContent } from "./agentHistory";
+export { listAgentEvents, readAgentTurnEvents, readDefinitionMaterials, readDefinitionQualification, abandonDefinitionPlan, confirmInitiative, readInitiativeConfirmationProgress, readAgentMessageParts, readAgentContent } from "./agentHistory";
 
 export async function listAgentTurns(sessionId: string): Promise<AgentTurn[]> {
   return invoke<AgentTurn[]>("list_agent_turns", { sessionId });
@@ -696,6 +736,14 @@ export async function registerProject(sourcePath: string): Promise<Project> {
   });
 }
 
+export function closeProjectActivation(projectId: string, activationRequestId: string, requestId: string): Promise<PreparationSnapshot> {
+  return invoke<PreparationSnapshot>("close_project_activation", { projectId, activationRequestId, requestId });
+}
+
+export function retryProjectActivationClose(projectId: string, activationRequestId: string, requestId: string): Promise<PreparationSnapshot> {
+  return invoke<PreparationSnapshot>("retry_project_activation_close", { projectId, activationRequestId, requestId });
+}
+
 export async function rebindProject(projectId: string, sourcePath: string): Promise<Project> {
   return invoke<Project>("rebind_project", {
     projectId,
@@ -741,8 +789,10 @@ export async function refreshAgentModels(adapter: string): Promise<void> {
   return invoke<void>("refresh_agent_models", { adapter });
 }
 
-export async function loadAgentIntentModelParameters(adapter: string, model: string): Promise<void> {
-  return invoke<void>("load_agent_intent_model_parameters", { adapter, model });
+export type AgentModelParameters = { model: string; readOnly: boolean };
+
+export async function loadAgentIntentModelParameters(adapter: string, model: string): Promise<AgentModelParameters> {
+  return invoke<AgentModelParameters>("load_agent_intent_model_parameters", { adapter, model });
 }
 
 export async function loadAgentDraftModelParameters(
@@ -752,8 +802,8 @@ export async function loadAgentDraftModelParameters(
   permission: AgentPermissionMode,
   model: string,
   options?: { changeId?: string; contextChangeIds?: string[] },
-): Promise<string> {
-  return invoke<string>("load_agent_draft_model_parameters", { projectId, adapter, draftId, permission, model, ...options });
+): Promise<AgentModelParameters> {
+  return invoke<AgentModelParameters>("load_agent_draft_model_parameters", { projectId, adapter, draftId, permission, model, ...options });
 }
 
 export function reviseRunningDefinition(change: Change, operation: "edit" | "discard" | "approve", expectedRevision: number, description: string | null, commandId: string): Promise<Change> {
@@ -854,6 +904,10 @@ export function queryChangeCounts(projectId: string, queries: ChangeListQuery[])
 
 export function readChangeSummaries(projectId: string, changeIds: string[]): Promise<import("../types/projection").BoardCard[]> {
   return invoke("read_change_summaries", { projectId, changeIds });
+}
+
+export function readReadyRequirementSummaries(projectId: string, changeIds: string[]): Promise<import("../types/projection").ChangeRequirementSummary[]> {
+  return invoke("read_ready_requirement_summaries", { projectId, changeIds });
 }
 
 export function getChangeSummarySyncRevisions(projectIds: string[]): Promise<{ projectId: string; revision: number }[]> {

@@ -23,6 +23,7 @@ fn envelope(change: &ChangeRecord, receipt: &ActionExecution) -> SessionContextE
             revision: change.revision,
             draft_version: 0,
             comments: ReviewComments {
+                observations: Vec::new(),
                 overall: "检查启动结果的默认投影，复用已有成果。".into(),
                 requirements: Default::default(),
             },
@@ -81,6 +82,7 @@ fn encoded_context(
         facts,
         sdable_core::session::AgentIntent::Execute,
         prompts,
+        &[],
         "",
         "继续局部核实",
     )

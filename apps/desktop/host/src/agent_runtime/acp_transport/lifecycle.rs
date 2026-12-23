@@ -1,4 +1,5 @@
 use super::*;
+use agent_transport::acp::{self, VersionError};
 impl AcpServer {
     #[cfg(test)]
     pub(in crate::agent_runtime) fn start(
@@ -181,6 +182,7 @@ impl AcpServer {
             config.provider_definition().local,
             draft,
             connector_artifact,
+            discovery_budget.map(|_| config.adapter_id.as_str()),
         )?;
         if let Some(on_spawn) = on_spawn {
             on_spawn(&process);
@@ -190,6 +192,10 @@ impl AcpServer {
         let stdin = Arc::clone(&process.stdin);
         let pending = Arc::new(Mutex::new(BTreeMap::<i64, mpsc::Sender<Value>>::new()));
         let by_session = Arc::new(Mutex::new(BTreeMap::<String, mpsc::Sender<Value>>::new()));
+        let steering_output = Arc::new(Mutex::new(BTreeMap::<
+            String,
+            super::native_steering::SteeringOutputState,
+        >::new()));
         let replaying = Arc::new(Mutex::new(BTreeSet::<String>::new()));
         let configurations = Arc::new(Mutex::new(
             super::super::acp_session_config::AcpSessionConfigurations::default(),
@@ -249,6 +255,7 @@ impl AcpServer {
             stdin,
             pending,
             by_session,
+            steering_output,
             replaying,
             history_requests,
             configurations,
@@ -266,16 +273,11 @@ impl AcpServer {
             discovery_budget,
         };
         server
-            .write(json!({
-                "jsonrpc": "2.0",
-                "id": 1,
-                "method": "initialize",
-                "params": {
-                    "protocolVersion": ACP_SUPPORTED_PROTOCOL_VERSION,
-                    "clientInfo": { "name": "sdable", "version": "0.1.0" },
-                    "clientCapabilities": config.client_capabilities()
-                }
-            }))
+            .write(acp::initialize(
+                1,
+                json!({"name":"sdable","version":"0.1.0"}),
+                config.client_capabilities(),
+            ))
             .map_err(|error| server.request_failure(error, "initialize", Some(1), "write", None))?;
         let initialize_timeout = match discovery_budget {
             Some(budget) => budget.remaining("initialize").map_err(|error| {
@@ -331,22 +333,18 @@ impl AcpServer {
                     )));
                 }
             };
-            let negotiated = result
-                .get("protocolVersion")
-                .and_then(Value::as_i64)
-                .ok_or_else(|| {
-                    format!(
+            acp::verify_version(result).map_err(|error| {
+                ErrorInput::message(match error {
+                    VersionError::Missing => format!(
                         "{} ACP initialize did not report a protocol version: {result}",
                         config.display_name
-                    )
+                    ),
+                    VersionError::Unsupported(version) => format!(
+                        "{} ACP negotiated protocol version {version}, which this Host does not implement; supported version is {}",
+                        config.display_name, acp::PROTOCOL_VERSION
+                    ),
                 })
-                .map_err(sdable_core::error::ErrorInput::message)?;
-            if negotiated != ACP_SUPPORTED_PROTOCOL_VERSION as i64 {
-                return Err(sdable_core::error::ErrorInput::message(format!(
-                    "{} ACP negotiated protocol version {negotiated}, which this Host does not implement; supported version is {}",
-                    config.display_name, ACP_SUPPORTED_PROTOCOL_VERSION
-                )));
-            }
+            })?;
             if !config
                 .provider_definition()
                 .acp
@@ -376,10 +374,13 @@ impl AcpServer {
                 .support
                 .supports(super::super::connection_capabilities::ConnectionCapability::Steering)
             {
-                server.steering_transport_error =
-                    super::steering::validate_steering_transport(&config.adapter_id, &result)
-                        .err()
-                        .map(ErrorInput::source);
+                server.steering_transport_error = super::steering::validate_steering_transport(
+                    config.provider,
+                    &config.adapter_id,
+                    &result,
+                )
+                .err()
+                .map(ErrorInput::source);
             }
             *server
                 .connection_capabilities

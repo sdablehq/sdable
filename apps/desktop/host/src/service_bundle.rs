@@ -3,8 +3,8 @@ mod resources;
 pub(crate) const PROTOCOL_VERSION: u32 = 1;
 use crate::preview_bundle::PreviewBundleRegistry;
 pub(crate) use resources::{
-    close as close_resources, close_scope_resources, scope as resource_scope,
-    unavailable_projection,
+    close as close_resources, close_scope_resources, runtime_instance, runtime_target,
+    scope as resource_scope, unavailable_projection,
 };
 use sdable_core::error::ErrorInput;
 use sdable_core::runtime::{
@@ -21,11 +21,7 @@ use std::{
 };
 
 pub(crate) fn run_directory(root: &Path, binding: &AttemptServiceBinding) -> PathBuf {
-    root.join("attempts").join(format!(
-        "{}::{}",
-        binding.attempt_id.as_str(),
-        binding.service_id.as_str()
-    ))
+    root.join("attempts").join(runtime_instance(binding).run_id)
 }
 
 pub(crate) fn phase(root: &Path, binding: &AttemptServiceBinding) -> Option<String> {
@@ -242,17 +238,18 @@ pub(crate) fn execute_with(
                 .into(),
         );
     }
+    let scope = resources::scope(root, binding);
+    scope.validate_identity()?;
     if matches!(action, "shutdown" | "stop") {
         let stopped = close_resources(root, binding, action != "shutdown")?;
         return Ok(json!({"state": if stopped {"stopped"} else {"stopping"}, "endpoint":null}));
     }
     let _guard = registry.service_guard(false)?;
-    let directory = run_directory(root, binding);
+    let directory = &scope.run_directory;
     if action == "start" {
         service.validate().map_err(ErrorInput::source)?;
         registry.service_entry(&service.bundle)?;
-        let scope = resources::scope(root, binding);
-        if crate::resource_owner::inspect(&directory)?.is_some_and(|view| {
+        if crate::resource_owner::inspect(directory)?.is_some_and(|view| {
             view.generation == scope.generation()
                 && view.phase == crate::resource_owner::ResourcePhase::Stopped
         }) {
@@ -261,15 +258,15 @@ pub(crate) fn execute_with(
                     .into(),
             );
         }
-        let existing_owner = crate::resource_owner::inspect(&directory)?.is_some();
+        let existing_owner = crate::resource_owner::inspect(directory)?.is_some();
         if existing_owner {
-            freeze_start_configuration(&directory, service)?;
+            freeze_start_configuration(directory, service)?;
         } else {
             if let Err(primary) = resources::context(root, binding, true) {
                 let mut primary =
                     sdable_core::error::ErrorScope::named("previewResourceManagementFailed")
                         .capture(primary);
-                match crate::resource_owner::inspect(&directory) {
+                match crate::resource_owner::inspect(directory) {
                     Ok(None) => {
                         if let Err(handling) =
                             crate::resource_owner::cleanup_unpublished_scope(&scope)
@@ -288,7 +285,7 @@ pub(crate) fn execute_with(
                 }
                 return Err(primary.into());
             }
-            freeze_start_configuration(&directory, service)?;
+            freeze_start_configuration(directory, service)?;
         }
     }
     let context = resources::context(root, binding, action == "start")?;
@@ -306,7 +303,7 @@ pub(crate) fn execute_with(
     };
 
     let request = json!({"protocolVersion":PROTOCOL_VERSION,"bundleId":service.bundle.id,"action":action,"configuration":service.configuration.configuration,
-        "runId":format!("{}::{}",binding.attempt_id.as_str(),binding.service_id.as_str()),"serviceId":binding.service_id,
+        "runId":scope.run_id(),"serviceId":binding.service_id,
         "runtimeRoot":root,"runDirectory":directory,"progressPath":directory.join("phase"),"workspace":binding.worktree_path,"dependencies":dependencies,"arguments":arguments,
         "resourceContext":context});
     transport(request)

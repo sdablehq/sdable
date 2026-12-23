@@ -7,6 +7,7 @@ impl SessionController {
         cursor: Option<&str>,
         retry: bool,
     ) -> Result<bool, ErrorInput> {
+        self.restore_local(session_id, cursor, 0)?;
         self.history.needs_provider_read(session_id, cursor, retry)
     }
 
@@ -14,6 +15,7 @@ impl SessionController {
         &self,
         session_id: &str,
     ) -> Result<(), ErrorInput> {
+        self.restore_local(session_id, None, 0)?;
         self.history.enter_turn(session_id)
     }
 
@@ -225,15 +227,15 @@ impl SessionController {
                 &session,
                 &projected.tool_observations,
             )?;
-            if changed {
-                store.persist(next.clone())?;
-            }
-            Ok(changed.then_some((previous, next)))
+            let entries = local::replay_entries(&session, &previous, &projected, true);
+            next.stage_recovered_history(&session, entries, false)?;
+            store.persist(next)?;
+            Ok(changed.then(|| (previous, store.clone())))
         })?;
         if let Some((previous, next)) = committed {
             self.publish_native_observation_changes(&previous, &next, &session)?;
         }
-        self.history.finish_projected_load(session_id, projected)
+        self.publish_recovered_history(&session, projected.matched_input_turn_ids)
     }
 
     pub fn set_history_resume_only(&self, session_id: &str) -> Result<(), ErrorInput> {
@@ -252,10 +254,10 @@ impl SessionController {
         &self,
         session_id: &str,
         event: SessionEvent,
-        assistant_event_id: &str,
+        boundary: crate::AgentSteeringBoundary,
     ) -> Result<(), ErrorInput> {
         self.history
-            .append_input_at(session_id, event, Some(assistant_event_id))
+            .append_visible_input(session_id, event, Some(boundary))
     }
 
     pub fn finish_history_assistant(
@@ -303,6 +305,7 @@ impl SessionController {
         before_cursor: Option<&str>,
         limit: usize,
     ) -> Result<(crate::AgentEventPage, Arc<Vec<SessionEvent>>), ErrorInput> {
+        self.restore_local(session_id, before_cursor, limit.min(200))?;
         self.history
             .page_with_messages(session_id, before_cursor, limit)
     }
@@ -339,10 +342,12 @@ impl SessionController {
         before_cursor: Option<&str>,
         limit: usize,
     ) -> Result<crate::AgentEventPage, ErrorInput> {
+        self.restore_local(session_id, before_cursor, limit.min(200))?;
         self.history.page(session_id, before_cursor, limit)
     }
 
     pub fn history_message_count(&self, session_id: &str) -> Result<usize, ErrorInput> {
+        self.restore_local(session_id, None, 0)?;
         self.history.message_count(session_id)
     }
 
@@ -350,6 +355,7 @@ impl SessionController {
         &self,
         session_id: &str,
     ) -> Result<(Vec<SessionEvent>, crate::AgentHistoryStatus), ErrorInput> {
+        self.restore_local(session_id, None, usize::MAX)?;
         self.history.messages(session_id)
     }
 }

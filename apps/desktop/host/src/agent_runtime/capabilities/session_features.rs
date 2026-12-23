@@ -30,6 +30,12 @@ pub(crate) struct ToolFacts {
     pub sdable_workflow: bool,
 }
 
+#[derive(Debug, Clone, Default)]
+pub(crate) struct ResolvedSurface {
+    pub tools: Vec<ToolName>,
+    pub features: Vec<&'static str>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ToolRule {
     Always,
@@ -38,6 +44,7 @@ enum ToolRule {
     ChangeDefinition,
     InitiativePlan,
     ChangesOverview,
+    Explore,
     PrincipleProject,
     Principles,
     Guide,
@@ -80,6 +87,7 @@ impl Environment<'_> {
             ToolRule::Chat => chat,
             ToolRule::ChangeDefinition => chat && bound && (draft || running_ready),
             ToolRule::InitiativePlan => chat && self.facts.sdable_workflow,
+            ToolRule::Explore => chat && session.can_explore(),
             ToolRule::ChangesOverview => chat && project_change,
             ToolRule::PrincipleProject => {
                 chat && space == Some(SessionSpace::Principles) && session.subject.is_none()
@@ -141,6 +149,24 @@ const FEATURES: &[SessionFeature] = {
                 (ListCapabilities, Always),
                 (ReadContext, Ordinary),
                 (ReadContextBatch, Ordinary),
+            ],
+            &[],
+        ),
+        feature(
+            "Exploration",
+            &[
+                (ReadExploration, Explore),
+                (SetWorkRelation, Explore),
+                (ExperimentStart, Explore),
+                (ExperimentUpdate, Explore),
+                (ArtifactExtract, Explore),
+                (ExperimentFinish, Explore),
+                (RecordInsight, Explore),
+                (CreateSpace, Explore),
+                (ContinueSpace, Explore),
+                (ConsultProfile, Explore),
+                (AnswerConsultation, Explore),
+                (OpenSpace, Explore),
             ],
             &[],
         ),
@@ -216,7 +242,6 @@ const FEATURES: &[SessionFeature] = {
             "AgentSettings",
             &[
                 (ReadAgentSettings, Settings),
-                (UpdatePreferredAgents, Settings),
                 (UpdateAgentIntents, Settings),
             ],
             &[],
@@ -224,6 +249,7 @@ const FEATURES: &[SessionFeature] = {
         feature(
             "ChangeDelivery",
             &[
+                (PrepareTerminalCapture, Running),
                 (SubmitEvidence, Running),
                 (BindEvidence, Running),
                 (VerifyCandidate, Verify),
@@ -390,11 +416,20 @@ fn validate_scope(session: &AgentSession) -> Result<(), ErrorInput> {
     Ok(())
 }
 
+#[cfg(test)]
 pub(crate) fn resolve_tools(
     session: &AgentSession,
     stage: Option<Stage>,
     facts: ToolFacts,
 ) -> Result<Vec<ToolName>, ErrorInput> {
+    resolve_surface(session, stage, facts).map(|surface| surface.tools)
+}
+
+pub(crate) fn resolve_surface(
+    session: &AgentSession,
+    stage: Option<Stage>,
+    facts: ToolFacts,
+) -> Result<ResolvedSurface, ErrorInput> {
     if !session.is_legacy() && session.change_id().is_some() != stage.is_some() {
         return Err(ErrorInput::message(
             "Session Change and authority stage are inconsistent",
@@ -403,7 +438,7 @@ pub(crate) fn resolve_tools(
     validate_scope(session)?;
     let declarations = features()?;
     if session.is_legacy() {
-        return Ok(Vec::new());
+        return Ok(ResolvedSurface::default());
     }
     let env = Environment {
         session,
@@ -411,22 +446,33 @@ pub(crate) fn resolve_tools(
         facts,
         profile: for_session(session),
     };
-    select_tools(declarations, &env)
+    select_surface(declarations, &env)
 }
 
+#[cfg(test)]
 fn select_tools(
     declarations: &[SessionFeature],
     env: &Environment<'_>,
 ) -> Result<Vec<ToolName>, ErrorInput> {
+    select_surface(declarations, env).map(|surface| surface.tools)
+}
+
+fn select_surface(
+    declarations: &[SessionFeature],
+    env: &Environment<'_>,
+) -> Result<ResolvedSurface, ErrorInput> {
     let mut seen = BTreeSet::new();
     let mut tools = Vec::new();
+    let mut features = Vec::new();
     for feature in declarations {
         if feature.tools_require_preview && !env.facts.preview_enabled {
             continue;
         }
+        let mut contributed = false;
         for &(tool, rule) in feature.tools {
             if env.matches(rule) && seen.insert(tool.as_str()) {
                 tools.push(tool.into());
+                contributed = true;
             }
         }
         if feature
@@ -438,9 +484,13 @@ fn select_tools(
                     tools.push(name.clone());
                 }
             }
+            contributed = true;
+        }
+        if contributed {
+            features.push(feature.name);
         }
     }
-    Ok(tools)
+    Ok(ResolvedSurface { tools, features })
 }
 
 pub(crate) fn resolve_views(session: &AgentSession) -> Result<Vec<SessionViewId>, ErrorInput> {

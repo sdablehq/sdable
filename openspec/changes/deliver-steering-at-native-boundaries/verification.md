@@ -31,7 +31,7 @@ The user authorized real Agent/app tests and specifically authorized removal of 
 | Initial Core Catalog | Failed: 1,241 executed, 1,233 passed, eight failed, 54 skipped; run `2026-11-13T04-49-14-603Z-06766f98`. It stopped before Host/build steps. Original failure evidence remains. |
 | Final Core→Host Catalog attempt | Run `2026-11-13T05-44-02-737Z-1ddc3628`: Core 1,241/1,241 passed, 54 skipped; doc tests 8/8 passed. Run outcome failed (time budget exhausted). Host compilation was cancelled after 139 seconds when the overall 30-minute budget ended; full Host tests and later steps did not execute. `catalog-core-authorized-rerun.log` and the run’s events/summary preserve this distinction. |
 
-Named logs above are retained under the task’s local `/tmp/sdable-steering-review/` evidence directory. Catalog runs retain their summary, frozen material identity and stdout/stderr in the validation worktree’s `.test-results/runs/`.
+The logs are retained locally. Catalog runs retain their summary, frozen material identity and stdout/stderr in the validation worktree’s `.test-results/runs/`.
 
 ## Real native execution
 

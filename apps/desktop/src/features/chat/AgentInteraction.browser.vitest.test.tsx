@@ -1,9 +1,9 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { Activity } from "react";
+import { Activity, useState } from "react";
 import { flushSync } from "react-dom";
 import { cleanup as cleanupReact, render as renderReact } from "vitest-browser-react/pure";
 import { AgentInteractionView, RuntimeInteractionErrors } from "./AgentInteraction";
-import type { InteractionReader } from "./useAgentInteractions";
+import type { InteractionDraft, InteractionReader } from "./useAgentInteractions";
 import type { AgentInteractionRequest } from "../../types/agentInteraction";
 import type { SessionEvent } from "../../types/session";
 import "../projects/changeWorkspace.scss";
@@ -137,4 +137,71 @@ test("异步回答落库但尚未入队时重载可仅重试发送", async () =>
   expect(retry).toBeTruthy();
   flushSync(() => retry.click());
   expect(respond).toHaveBeenCalledExactlyOnceWith(request, null, true);
+});
+
+test("同一请求多题完整提交，多个待办各自保留输入等待与错误", async () => {
+  const questions = (id: string, items: [string, string][]): AgentInteractionRequest => ({
+    requestId: id, projectId: "p", sessionId: "s", turnId: `turn-${id}`, revision: 1,
+    processed: false, presentation: "blocker",
+    payload: { kind: "questions", arguments: { questions: items.map(([questionId, question]) => ({
+      id: questionId, header: questionId, question, options: [{ label: `${question}-选项` }],
+    })) } },
+  });
+  const first = questions("first", [["q1", "第一题"], ["q2", "第二题"]]);
+  const second = questions("second", [["q3", "另一请求"]]);
+  const calls: { id: string; response: unknown }[] = [];
+  let failFirst = true;
+  function Harness() {
+    const [drafts, setDrafts] = useState<Record<string, InteractionDraft>>({});
+    const [busy, setBusy] = useState<Record<string, boolean>>({});
+    const [errors, setErrors] = useState<Record<string, unknown>>({});
+    const [processed, setProcessed] = useState<Record<string, boolean>>({});
+    const requests = [first, second].map(item => ({ ...item, processed: Boolean(processed[item.requestId]) }));
+    const reader: InteractionReader = {
+      requests, error: null, loaded: true, refresh: async () => {},
+      draft: id => drafts[id] ?? {},
+      updateDraft: (id, patch) => setDrafts(current => ({ ...current, [id]: { ...current[id], ...patch } })),
+      saved: () => undefined,
+      failure: id => errors[id] ?? null,
+      busy: id => Boolean(busy[id]),
+      respond: async (target, response) => {
+        setBusy(current => ({ ...current, [target.requestId]: true }));
+        try {
+          calls.push({ id: target.requestId, response });
+          if (target.requestId === "first" && failFirst) { failFirst = false; throw new Error("第一条请求提交失败"); }
+          setProcessed(current => ({ ...current, [target.requestId]: true }));
+          setErrors(current => { const next = { ...current }; delete next[target.requestId]; return next; });
+        } catch (error) {
+          setErrors(current => ({ ...current, [target.requestId]: error }));
+        } finally {
+          setBusy(current => ({ ...current, [target.requestId]: false }));
+        }
+      },
+    };
+    return <AgentInteractionView reader={reader} locale="zh-CN" surface="detail" filter={item => !item.processed} />;
+  }
+  host = document.body.appendChild(document.createElement("div"));
+  await renderReact(<Harness />, { container: host! });
+  const section = (id: string) => host!.querySelector<HTMLElement>(`[data-interaction-id="${id}"]`)!;
+  const pick = (id: string, question: string) => {
+    const label = [...section(id).querySelectorAll<HTMLLabelElement>("label")].find(node => node.textContent?.includes(question))!;
+    flushSync(() => label.querySelector("input")!.click());
+  };
+  pick("first", "第一题-选项");
+  pick("first", "第二题-选项");
+  pick("second", "另一请求-选项");
+  expect(section("first").textContent).not.toContain("提交失败");
+  const submit = (id: string) => flushSync(() =>
+    [...section(id).querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "处理")!.click());
+  submit("first");
+  await vi.waitFor(() => expect(section("first").textContent).toContain("第一条请求提交失败"));
+  expect(calls).toHaveLength(1);
+  expect(calls[0]).toEqual({ id: "first", response: { cancelled: false, answers: {
+    q1: { answers: ["第一题-选项"] }, q2: { answers: ["第二题-选项"] },
+  } } });
+  expect(section("second").textContent).not.toContain("第一条请求提交失败");
+  expect(section("second").querySelector<HTMLInputElement>("input:checked")).not.toBeNull();
+  submit("second");
+  await vi.waitFor(() => expect(calls).toHaveLength(2));
+  expect(calls[1]).toEqual({ id: "second", response: { cancelled: false, answers: { q3: { answers: ["另一请求-选项"] } } } });
 });

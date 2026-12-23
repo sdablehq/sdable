@@ -72,5 +72,5 @@ export function ReworkReviewDialog({ target, t, onClose, onRework }: {
     {read?.error ? <ErrorProjection error={read.error} compact /> : read ? <p>{t.reviewReworkUnavailable}</p> : <span role="status">{t.loading}</span>}
     {read && <ActionButton purpose="assist" onClick={() => void reader.refresh()}>{t.retry}</ActionButton>}
   </ProgressDialog>;
-  return <ChangeReviewEditor change={change} t={t} onRework={onRework} dialogOpen onCloseDialog={onClose} renderRequirement={() => null} dialogOnly />;
+  return <ChangeReviewEditor basis={current ?? undefined} change={change} t={t} onRework={onRework} dialogOpen onCloseDialog={onClose} renderRequirement={() => null} dialogOnly />;
 }

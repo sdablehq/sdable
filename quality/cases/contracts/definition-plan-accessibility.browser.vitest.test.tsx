@@ -175,7 +175,9 @@ test("overview preserves the complete proposal and description", async () => {
   const id = "interrupted-material", event = record(id);
   await reader([event], `${id}:proposal`, "material-reader"); await openEntry();
   expect(required("dialog").textContent!.split(review.title!).length - 1).toBe(1);
-  for (const text of [review.destinationRef!, "独立说明首段。", "独立说明末段。", "方案末尾唯一标记", "需求末尾唯一标记", "设计末尾唯一标记", "任务末尾唯一标记"]) {
+  expect(required(".definition-plan-dialog__header code").textContent).toBe(review.destinationRef);
+  expect(required('.definition-review [role="tabpanel"]').textContent).not.toContain(review.destinationRef);
+  for (const text of ["独立说明首段。", "独立说明末段。", "方案末尾唯一标记", "需求末尾唯一标记", "设计末尾唯一标记", "任务末尾唯一标记"]) {
     expect(required('.definition-review [role="tabpanel"]').textContent).toContain(text);
   }
   for (const paragraph of long.split("\n\n")) {

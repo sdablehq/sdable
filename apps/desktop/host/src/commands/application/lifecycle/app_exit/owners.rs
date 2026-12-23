@@ -235,6 +235,7 @@ pub(super) async fn stop_app_work_with_mode(
             force,
             retry,
             false,
+            None,
         );
         let deadline = std::time::Instant::now() + Duration::from_secs(35);
         batch.start_report_with_detail(

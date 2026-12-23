@@ -29,6 +29,11 @@ mod project_activation;
 mod project_close_worker;
 mod project_closing;
 mod recovery;
+#[cfg(feature = "native-acceptance-test-support")]
+pub(crate) use recovery::probe::{
+    check_health, healthy_project, register as register_probe_projects, run_activation_probe,
+    run_recovery_probe,
+};
 
 const EVENT: &str = "sdable-storage-preparation";
 const PROJECT_SCOPE: ErrorScope = ErrorScope::named("projectPreparation");
@@ -534,6 +539,7 @@ pub(crate) fn retry_project_preparation(
                 false,
                 true,
                 false,
+                None,
             )?;
             drop(observation);
             return owner
@@ -542,6 +548,78 @@ pub(crate) fn retry_project_preparation(
                 .ok_or("Project preparation disappeared".into());
         }
         StartupPreparation::start_project(app.clone(), project, true)
+    })
+}
+
+#[tauri::command(root = "crate")]
+pub(crate) fn close_project_activation(
+    app: tauri::AppHandle,
+    project_id: ProjectId,
+    activation_request_id: String,
+    request_id: String,
+) -> Result<PreparationSnapshot, crate::response::CommandError> {
+    crate::command_error_scope!("closeProjectActivation", {
+        if request_id.trim().is_empty() {
+            return Err("Project close request identity is required".into());
+        }
+        let owner = app.state::<StartupPreparation>();
+        let observation = StartupPreparation::request_project_close(
+            &app,
+            &project_id,
+            &request_id,
+            false,
+            false,
+            false,
+            Some(&activation_request_id),
+        )?;
+        drop(observation);
+        owner
+            .project(&project_id)
+            .map_err(ErrorInput::message)?
+            .ok_or_else(|| ErrorInput::from("Project preparation disappeared"))
+    })
+}
+
+#[tauri::command(root = "crate")]
+pub(crate) fn retry_project_activation_close(
+    app: tauri::AppHandle,
+    project_id: ProjectId,
+    activation_request_id: String,
+    request_id: String,
+) -> Result<PreparationSnapshot, crate::response::CommandError> {
+    crate::command_error_scope!("retryProjectActivationClose", {
+        let state = app.state::<RegistryState>();
+        let owner = app.state::<StartupPreparation>();
+        let snapshot = owner
+            .project(&project_id)
+            .map_err(ErrorInput::message)?
+            .ok_or_else(|| ErrorInput::from("Project preparation is unavailable"))?;
+        if snapshot.request_id != activation_request_id {
+            return Err("Project activation is no longer current".into());
+        }
+        let close = owner
+            .project_close_view(&state.execution_registry, &project_id)?
+            .ok_or_else(|| ErrorInput::from("Original Project close is unavailable"))?;
+        if close.handoff || close.request_id != request_id {
+            return Err("Original Project close request identity changed".into());
+        }
+        if close.state == project_closing::CloseState::Completed {
+            return Ok(snapshot);
+        }
+        let observation = StartupPreparation::request_project_close(
+            &app,
+            &project_id,
+            &request_id,
+            false,
+            true,
+            false,
+            Some(&activation_request_id),
+        )?;
+        drop(observation);
+        owner
+            .project(&project_id)
+            .map_err(ErrorInput::message)?
+            .ok_or_else(|| ErrorInput::from("Project preparation disappeared"))
     })
 }
 

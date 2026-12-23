@@ -11,7 +11,7 @@ struct Surface {
     report: Option<FailureReporter>,
     delivery: Option<DeliveryObserver>,
     tools: ToolSet,
-    turn_surface: Option<Arc<super::capabilities::TurnSurface>>,
+    authorization: Authorization,
     revision: u64,
 }
 
@@ -109,7 +109,7 @@ pub(crate) fn publish_surface_with_delivery(
         session_id.to_string(),
         Surface {
             tools,
-            turn_surface,
+            authorization: Authorization::published(turn_surface),
             revision,
             delivery,
             report,
@@ -124,14 +124,14 @@ pub(crate) fn turn_surface(session_id: &str) -> Option<Arc<super::capabilities::
     with_registry(|registry| {
         registry
             .get(session_id)
-            .and_then(|surface| surface.turn_surface.clone())
+            .and_then(|surface| surface.authorization.turn().cloned())
     })
 }
 
 pub(crate) fn clear_turn_surface(session_id: &str) {
     with_registry(|registry| {
         if let Some(surface) = registry.get_mut(session_id) {
-            surface.turn_surface = None;
+            surface.authorization = Authorization::Inactive;
         }
     });
 }
@@ -153,24 +153,108 @@ pub(super) fn revision(session_id: &str) -> u64 {
     })
 }
 
-pub(super) fn delivery_surface(
-    session_id: &str,
-) -> (
-    Option<ToolSet>,
-    Option<DeliveryObserver>,
-    Option<FailureReporter>,
-) {
+#[derive(Clone)]
+enum Authorization {
+    Turn(Arc<super::capabilities::TurnSurface>),
+    #[cfg(any(test, feature = "definition-command-test-support"))]
+    Direct,
+    Inactive,
+}
+
+impl Authorization {
+    fn published(turn: Option<Arc<super::capabilities::TurnSurface>>) -> Self {
+        match turn {
+            Some(turn) => Self::Turn(turn),
+            #[cfg(any(test, feature = "definition-command-test-support"))]
+            None => Self::Direct,
+            #[cfg(not(any(test, feature = "definition-command-test-support")))]
+            None => Self::Inactive,
+        }
+    }
+
+    fn turn(&self) -> Option<&Arc<super::capabilities::TurnSurface>> {
+        match self {
+            Self::Turn(turn) => Some(turn),
+            _ => None,
+        }
+    }
+}
+
+pub(super) struct DeliverySurface {
+    pub session_id: String,
+    pub delivery: Option<DeliveryObserver>,
+    pub report: Option<FailureReporter>,
+    tools: Option<ToolSet>,
+    authorization: Authorization,
+    replaying: bool,
+}
+
+impl DeliverySurface {
+    pub(super) fn catalog(&self, project: impl Fn(&agents::DynamicTool) -> Value) -> Value {
+        Value::Array(
+            self.tools
+                .iter()
+                .flat_map(|tools| tools.iter())
+                .map(project)
+                .collect(),
+        )
+    }
+
+    pub(super) fn authorize(&self, name: &str) -> Result<Option<&agents::DynamicTool>, ErrorInput> {
+        let Some(tool) = self
+            .tools
+            .as_ref()
+            .and_then(|tools| tools.iter().find(|tool| tool.name.as_str() == name))
+        else {
+            return Ok(None);
+        };
+        if self.replaying || history_read_active(&self.session_id) {
+            return Err(sdable_core::error::ErrorScope::named("agentToolUnknown")
+                .rejection("Sdable MCP tools are unavailable during history replay")
+                .into());
+        }
+        let allowed = match &self.authorization {
+            Authorization::Turn(turn) => {
+                turn.publishes(name)
+                    && with_registry(|registry| {
+                        registry.get(&self.session_id).is_some_and(|live| {
+                            live.authorization
+                                .turn()
+                                .is_some_and(|current| Arc::ptr_eq(current, turn))
+                                && self
+                                    .tools
+                                    .as_ref()
+                                    .is_some_and(|tools| Arc::ptr_eq(tools, &live.tools))
+                        })
+                    })
+            }
+            #[cfg(any(test, feature = "definition-command-test-support"))]
+            Authorization::Direct => true,
+            Authorization::Inactive => false,
+        };
+        if !allowed {
+            return Err(sdable_core::error::ErrorScope::named("agentToolUnknown")
+                .rejection("The current turn does not authorize this MCP tool")
+                .into());
+        }
+        Ok(Some(tool))
+    }
+}
+
+pub(super) fn delivery_surface(session_id: &str) -> DeliverySurface {
+    let replaying = history_read_active(session_id);
     with_registry(|registry| {
-        registry
-            .get(session_id)
-            .map(|surface| {
-                (
-                    Some(Arc::clone(&surface.tools)),
-                    surface.delivery.clone(),
-                    surface.report.clone(),
-                )
-            })
-            .unwrap_or((None, None, None))
+        let surface = registry.get(session_id);
+        DeliverySurface {
+            session_id: session_id.to_owned(),
+            delivery: surface.and_then(|surface| surface.delivery.clone()),
+            report: surface.and_then(|surface| surface.report.clone()),
+            tools: surface.map(|surface| Arc::clone(&surface.tools)),
+            authorization: surface.map_or(Authorization::Inactive, |surface| {
+                surface.authorization.clone()
+            }),
+            replaying,
+        }
     })
 }
 

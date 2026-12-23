@@ -1,43 +1,67 @@
-import { parseEnvironment, dependencyReference } from './environment.ts';
-import { ConfigurationRejection, validate, template } from './configuration.ts';
+import { basename, isAbsolute, join } from 'node:path';
+import { ConfigurationRejection, legacyConfiguration } from './configuration.ts';
 import type { ServiceConfig } from './configuration.ts';
-import { configurationDescriptor } from './configuration-schema.ts';
 import { withRunOperation } from './operation.ts';
+import type { RunDirectoryAuthorization } from './operation.ts';
+import type { ResourceContext } from './resource-types.ts';
 import type { BundleRequest, ServiceAdapter, ServiceExecutionRequest } from './request.ts';
 export type { BundleRequest, ServiceAdapter, ServiceExecutionRequest } from './request.ts';
 
-export async function execute(request: BundleRequest, adapter?: ServiceAdapter, options: { helperPath?: string } = {}): Promise<unknown> {
+export interface RunAuthorization extends RunDirectoryAuthorization {
+  readonly runId: string;
+  readonly workspace: string;
+  readonly resourceContext: ResourceContext;
+}
+
+export async function execute<C extends { kind: string } = ServiceConfig>(
+  request: BundleRequest<C>,
+  adapter?: ServiceAdapter<C>,
+  options: { helperPath?: string; authorization?: RunAuthorization } = {},
+): Promise<unknown> {
   if (request.protocolVersion !== 1) throw new Error('Unsupported Service Bundle protocol');
   async function main(): Promise<unknown> {
+    const definition = adapter?.configuration ?? legacyConfiguration(request.bundleId);
+    if (request.bundleId !== definition.bundleId) throw new Error('Configuration does not belong to this Bundle');
     if (request.action === 'templates') {
-      if (!['web', 'tauri'].includes(request.bundleId!)) throw new Error(`Unknown Service Bundle ${request.bundleId}`);
-      return (request.bundleId === 'tauri' ? ['tauri'] as const : ['backend', 'web'] as const)
-        .map(kind => ({ id: kind, name: kind, configuration: template(kind) }));
+      return definition.kinds.map(kind => ({ id: kind, name: kind, configuration: definition.template(kind) }));
     }
     if (request.action === 'template') {
-      if (!['web', 'tauri'].includes(request.bundleId!)) throw new Error(`Unknown Service Bundle ${request.bundleId}`);
-      if ((request.kind === 'tauri') !== (request.bundleId === 'tauri')) throw new Error('Template does not belong to this Bundle');
-      return template(request.kind!);
+      if (!request.kind || !definition.kinds.includes(request.kind)) throw new Error('Template does not belong to this Bundle');
+      return definition.template(request.kind);
     }
-    if (request.action === 'schema') return configurationDescriptor(request.bundleId!);
+    if (request.action === 'schema') return definition.schema();
     if (request.action !== 'validate' && !adapter?.supports(request.action, request.bundleId)) {
       throw new Error(`Unsupported Service Bundle action ${request.action}`);
     }
-    const config = request.configuration as ServiceConfig;
-    const metadata = validate(config);
-    if ((config.kind === 'tauri') !== (request.bundleId === 'tauri')) throw new ConfigurationRejection('Configuration does not belong to this Bundle');
-    if (request.action === 'validate') {
-      for (const value of Object.values(parseEnvironment(config.environment))) {
-        const reference = dependencyReference(value);
-        if (reference && request.dependencyIds && !request.dependencyIds.includes(reference.serviceId)) {
-          throw new ConfigurationRejection(`Dependency ${reference.serviceId} is not declared`);
-        }
-      }
-      return metadata;
+    const metadata = definition.validate(request.configuration, request.action === 'validate' ? request.dependencyIds : undefined);
+    if (!request.configuration || !definition.kinds.includes(request.configuration.kind)) {
+      throw new ConfigurationRejection('Configuration does not belong to this Bundle');
     }
-    return adapter!.execute(request as ServiceExecutionRequest);
+    if (request.action === 'validate') return metadata;
+    if (!request.runDirectory && request.action !== 'integration' && request.action !== 'probe') {
+      throw new Error('Preview execution requires an authorized Run directory');
+    }
+    return adapter!.execute(request as ServiceExecutionRequest<C>);
   }
-  return request.runDirectory
-    ? withRunOperation(request.runDirectory, main, { runtimeRoot: request.runtimeRoot!, ...options })
-    : main();
+
+  const { runtimeRoot, runDirectory, runId, resourceContext, progressPath } = request;
+  const { authorization } = options;
+  if (runDirectory === undefined && !authorization && !runId && !resourceContext && !progressPath) return main();
+  if (!runtimeRoot || !runDirectory || runDirectory === runtimeRoot || !runId?.trim() ||
+      (!authorization && basename(runDirectory) !== runId) ||
+      (progressPath !== undefined && progressPath !== join(runDirectory, 'phase'))) {
+    throw new Error('Invalid Preview Run directory or identity');
+  }
+  const ticket = resourceContext?.resourceTicket;
+  if (resourceContext && (!ticket?.generation?.trim() || ticket.recordPath !== join(runDirectory, 'resource-owner.json'))) {
+    throw new Error('Preview resource ticket does not belong to this Run');
+  }
+  if (authorization && (authorization.runId !== runId || !ticket || !isAbsolute(authorization.workspace) ||
+      authorization.workspace !== request.workspace ||
+      authorization.resourceContext.resourceHostPath !== resourceContext?.resourceHostPath ||
+      authorization.resourceContext.resourceTicket.recordPath !== ticket.recordPath ||
+      authorization.resourceContext.resourceTicket.generation !== ticket.generation)) {
+    throw new Error('Preview Run authorization does not match its resource ticket');
+  }
+  return withRunOperation(runDirectory, main, { ...options, runtimeRoot });
 }

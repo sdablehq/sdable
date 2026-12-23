@@ -311,7 +311,7 @@ export function useProjectEntryModel({ selectedProject, onProjectSelected, openi
     projectScope,
     draftId: pendingSessionRequest?.instanceId,
     session: selectedChatSession,
-    enabled: desktop,
+    enabled: desktop && !(chatSurface.kind === "established" && chatSurface.subagent),
     refreshKey: historyRefreshKey,
     visibleSessionId: () => visibleChatEventSessionId(chatSurfaceRef.current, activeDraftSessionIdRef.current),
     onGovernanceRead: async (session, sequence) => {
@@ -475,7 +475,7 @@ export function useProjectEntryModel({ selectedProject, onProjectSelected, openi
         });
       }
       bindEstablishedSession(streamSessionId, session);
-      if (ownsSession) {
+      if (ownsSession && surface.kind === "draft") {
         setChatSurface({ kind: "established", sessionId: session.id });
         selectedChatSessionIdRef.current = session.id;
       }

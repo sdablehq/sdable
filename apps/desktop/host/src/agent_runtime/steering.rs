@@ -7,9 +7,34 @@ use sdable_core::{
 pub(crate) const STEERING_TURN_ENDED_DIAGNOSTIC: &str =
     "The original Turn ended before this input could be confirmed as consumed.";
 mod negotiation;
-mod output_barrier;
-use super::connection_capabilities::ConnectionCapability;
 pub(super) use negotiation::{negotiated_steering, validate_steering_transport};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SteeringUnavailable {
+    NotDeclared,
+    MaterialUnknown,
+    IdentityMismatch,
+    ContractUnsupported,
+    IdleNotHostOwned,
+    IntegrationUnverified,
+}
+
+impl std::fmt::Display for SteeringUnavailable {
+    fn fmt(&self, output: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        output.write_str(match self {
+            Self::NotDeclared => "The ACP peer did not declare Steering support",
+            Self::MaterialUnknown => "The launched Connector artifact identity is unknown",
+            Self::IdentityMismatch => "ACP agentInfo differs from the launched Connector artifact",
+            Self::ContractUnsupported => {
+                "The ACP peer does not expose a supported Steering transport contract"
+            }
+            Self::IdleNotHostOwned => "The ACP peer did not declare host-owned idle behavior",
+            Self::IntegrationUnverified => "The integration has no verified safe idle contract",
+        })
+    }
+}
+
+impl std::error::Error for SteeringUnavailable {}
 
 #[derive(Debug, Clone, Copy, Serialize, Default)]
 #[serde(rename_all = "camelCase")]
@@ -28,15 +53,56 @@ impl SteeringAvailability {
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum SteeringResult {
-    Injected { boundary_id: String },
+    Injected,
     NoRunningTurn,
     UnsupportedContent,
 }
 
+pub(in crate::agent_runtime) trait SteeringBoundary: Send {
+    fn release(self: Box<Self>, accepted: bool) -> Result<(), ErrorInput>;
+}
+
+pub(crate) struct SteeringDelivery {
+    pub(crate) result: SteeringResult,
+    boundary: Option<Box<dyn SteeringBoundary>>,
+}
+
+impl SteeringDelivery {
+    pub(in crate::agent_runtime) fn injected(boundary: Box<dyn SteeringBoundary>) -> Self {
+        Self {
+            result: SteeringResult::Injected,
+            boundary: Some(boundary),
+        }
+    }
+
+    pub(in crate::agent_runtime) fn without_native(result: SteeringResult) -> Self {
+        Self {
+            result,
+            boundary: None,
+        }
+    }
+
+    pub(crate) fn release(self, accepted: bool) -> Result<(), ErrorInput> {
+        match self.boundary {
+            Some(boundary) => boundary.release(accepted),
+            None => Ok(()),
+        }
+    }
+}
+
 #[derive(Clone)]
-pub(crate) struct SteeringConnection {
-    pub(super) server: Arc<AcpServer>,
-    pub(super) session_id: String,
+pub(crate) struct SteeringConnection(SteeringRoute);
+
+#[derive(Clone)]
+enum SteeringRoute {
+    Acp {
+        server: Arc<AcpServer>,
+        session_id: String,
+    },
+    Sdk {
+        host: Arc<super::SdkHost>,
+        session_id: String,
+    },
 }
 
 fn route_entry<T: Clone>(
@@ -60,29 +126,16 @@ fn route_entry<T: Clone>(
 
 impl SteeringConnection {
     pub(crate) fn require_compatible(&self) -> Result<(), ErrorInput> {
-        if let Some(error) = self.server.steering_transport_error.as_ref() {
-            return Err(error.clone());
+        match &self.0 {
+            SteeringRoute::Acp { server, .. } => {
+                if let Some(error) = server.steering_transport_error.as_ref() {
+                    return Err(error.clone());
+                }
+                Ok(())
+            }
+            SteeringRoute::Sdk { host, .. } if host.is_initialized() => Ok(()),
+            SteeringRoute::Sdk { .. } => Err("The SDK execution binding is not running".into()),
         }
-        Ok(())
-    }
-
-    pub(crate) fn flush_output(&self) -> Result<(), ErrorInput> {
-        self.server.await_output_barrier(&self.session_id)
-    }
-
-    pub(crate) fn commit_boundary(
-        &self,
-        boundary_id: &str,
-        accepted: bool,
-    ) -> Result<(), ErrorInput> {
-        self.server
-            .request(
-                "_session/steering/commit",
-                json!({
-                    "sessionId": self.session_id, "boundaryId": boundary_id, "accepted": accepted
-                }),
-            )
-            .map(|_| ())
     }
 
     pub(crate) fn inject(
@@ -90,54 +143,60 @@ impl SteeringConnection {
         content: impl AcpPrompt,
         images: &[String],
         image_offsets: &[usize],
-    ) -> Result<SteeringResult, ErrorInput> {
-        if content.requires_supplement()
-            && !matches!(
-                super::providers::provider_definition(self.server.provider)
+    ) -> Result<SteeringDelivery, ErrorInput> {
+        match &self.0 {
+            SteeringRoute::Acp { server, session_id } => {
+                if content.requires_supplement()
+                    && !matches!(
+                        super::providers::provider_definition(server.provider)
+                            .local
+                            .supplement_delivery(),
+                        super::providers::SupplementDelivery::Meta
+                    )
+                {
+                    return Ok(SteeringDelivery::without_native(
+                        SteeringResult::UnsupportedContent,
+                    ));
+                }
+                let prompt = content.content_blocks(server.provider, images, image_offsets)?;
+                let mut meta = json!({});
+                if let Some(supplement) = content.supplement_meta() {
+                    for (key, value) in supplement.as_object().into_iter().flatten() {
+                        meta[key] = value.clone();
+                    }
+                }
+                provider_definition(server.provider)
                     .local
-                    .supplement_delivery(),
-                super::providers::SupplementDelivery::Meta
-            )
-        {
-            return Ok(SteeringResult::UnsupportedContent);
-        }
-        let prompt = content.content_blocks(self.server.provider, images, image_offsets)?;
-        let mut meta = json!({"steering": {"idleBehavior":"promptRequired"}});
-        if let Some(supplement) = content.supplement_meta() {
-            for (key, value) in supplement.as_object().into_iter().flatten() {
-                meta[key] = value.clone();
+                    .delivery_steering(server, session_id, Value::Array(prompt), meta)
+            }
+            SteeringRoute::Sdk { host, session_id } => {
+                if !images.is_empty() || !image_offsets.is_empty() {
+                    return Ok(SteeringDelivery::without_native(
+                        SteeringResult::UnsupportedContent,
+                    ));
+                }
+                let text = super::cursor_sdk::build_steering_text(&content)?;
+                let claim_id = content
+                    .supplement_meta()
+                    .and_then(|meta| meta.get(super::agent_input::CLAIM_KEY).cloned())
+                    .and_then(|claim| {
+                        claim
+                            .get("turnId")
+                            .and_then(Value::as_str)
+                            .map(str::to_owned)
+                    })
+                    .unwrap_or_default();
+                match host.steer(session_id, text, &claim_id) {
+                    Ok(super::cursor_sdk::CursorSteerOutcome::Delivered) => {
+                        Ok(SteeringDelivery::without_native(SteeringResult::Injected))
+                    }
+                    Ok(super::cursor_sdk::CursorSteerOutcome::NotDelivered) => Ok(
+                        SteeringDelivery::without_native(SteeringResult::NoRunningTurn),
+                    ),
+                    Err(error) => Err(error),
+                }
             }
         }
-        let response = self.server.request(
-            "_session/steering",
-            json!({
-                "sessionId": self.session_id,
-                "prompt": prompt,
-                "_meta": meta
-            }),
-        )?;
-        steering_outcome(&response)
-    }
-}
-
-fn steering_outcome(response: &Value) -> Result<SteeringResult, ErrorInput> {
-    match (response["outcome"].as_str(), response["reason"].as_str()) {
-        (Some("injected"), _) => response["boundaryId"]
-            .as_str()
-            .filter(|identity| !identity.is_empty())
-            .map(|identity| SteeringResult::Injected {
-                boundary_id: identity.to_owned(),
-            })
-            .ok_or_else(|| {
-                ErrorInput::message("Steering receipt is missing its native boundary identity")
-            }),
-        (Some("promptRequired"), Some("noRunningTurn")) => Ok(SteeringResult::NoRunningTurn),
-        (Some("promptRequired"), Some("unsupportedContent")) => {
-            Ok(SteeringResult::UnsupportedContent)
-        }
-        _ => Err(sdable_core::error::ErrorInput::message(format!(
-            "Steering result is unknown: {response}"
-        ))),
     }
 }
 
@@ -264,9 +323,21 @@ impl SessionController {
             };
             let state =
                 next.settle_steering_message(id, message_id, active_turn_id, result, diagnostic)?;
+            let boundary = event
+                .as_ref()
+                .map(|event| {
+                    self.stage_visible_steering(
+                        &mut next,
+                        id,
+                        active_turn_id,
+                        event,
+                        &assistant_event_id,
+                    )
+                })
+                .transpose()?;
             store.persist(next)?;
-            if let Some(event) = event {
-                self.append_history_steering(id.as_str(), event, &assistant_event_id)?;
+            if let (Some(event), Some(boundary)) = (event, boundary) {
+                self.append_history_steering(id.as_str(), event, boundary)?;
             }
             Ok(state)
         })
@@ -294,6 +365,20 @@ impl SessionController {
         id: &SessionId,
         wait_for_route: bool,
     ) -> Result<Option<SteeringConnection>, ErrorInput> {
+        if let Some(host) = self.runtime.sdk_host(adapter)? {
+            if host.is_initialized()
+                && host
+                    .owned_session_ids()?
+                    .iter()
+                    .any(|session| session == id.as_str())
+            {
+                return Ok(Some(SteeringConnection(SteeringRoute::Sdk {
+                    host,
+                    session_id: id.as_str().to_owned(),
+                })));
+            }
+            return Ok(None);
+        }
         let Some(host) = self
             .runtime
             .acp
@@ -312,10 +397,10 @@ impl SessionController {
         if !server.is_alive() {
             return Ok(None);
         }
-        Ok(Some(SteeringConnection {
+        Ok(Some(SteeringConnection(SteeringRoute::Acp {
             server,
             session_id: record.provider_session_id,
-        }))
+        })))
     }
 
     pub(crate) fn steering_projection(
@@ -348,11 +433,7 @@ impl SessionController {
     }
 
     fn supports_steering(&self, adapter: &str) -> Result<bool, ErrorInput> {
-        Ok(self
-            .runtime
-            .owners
-            .initialized_agent_capabilities(adapter)?
-            .is_some_and(|profile| profile.support.supports(ConnectionCapability::Steering)))
+        self.runtime.steering_supported(adapter)
     }
 
     pub(crate) fn steering_turn_active(

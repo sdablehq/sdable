@@ -224,7 +224,7 @@ function projectStructuredErrors(value: unknown, seen = new Set<unknown>(), dept
   return result;
 }
 
-function sourceErrorId(data: unknown): string | null {
+export function sourceErrorId(data: unknown): string | null {
   if (!data || typeof data !== "object") return null;
   const record = data as Record<string, unknown>;
   if (typeof record.errorId === "string" && record.errorId.trim()) return record.errorId;

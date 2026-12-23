@@ -48,6 +48,7 @@ fn source() -> (tempfile::TempDir, String, sdable_core::ProjectId, PathBuf) {
 
 fn review() -> DefinitionReviewBundle {
     DefinitionReviewBundle {
+        delivery: None,
         version: 1, locale: "en-US".into(), title: None, destination_ref: None,
         description: "Refine the target marker".into(),
         documents: DefinitionDocuments {

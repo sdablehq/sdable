@@ -187,3 +187,26 @@ fn scoped_report_keeps_component_when_projected_from_the_current_log() {
     assert_eq!(current[0].component, "agentModelDiscovery");
     assert_eq!(Some(current[0].id.as_str()), failure.error_id());
 }
+
+#[test]
+fn local_connections_stay_in_raw_diagnostics_but_only_independent_failures_reach_projects() {
+    let root = tempfile::tempdir().unwrap();
+    let store = Diagnostics::open(root.path().to_owned(), "test").unwrap();
+    let scope = ErrorScope::named("prepare_agent_target");
+    let mut local = scope.message("initialize");
+    local.context["agentConnectionStage"] = json!("protocol");
+    store.record(&local, Some("hostTasks")).unwrap();
+    let warmup = scope.message("warmup");
+    store.record(&warmup, Some("agentWarmup")).unwrap();
+    let global = scope.message("initialize");
+    store.record(&global, Some("hostTasks")).unwrap();
+    let raw = store.read_raw(None).unwrap();
+    assert!(raw.content.contains(local.error_id().unwrap()));
+    let display = read_for_display_in(Some(&store), None).unwrap();
+    assert!(!display.content.contains(local.error_id().unwrap()));
+    assert!(display.content.contains(global.error_id().unwrap()));
+    assert!(display.content.contains(warmup.error_id().unwrap()));
+    let diagnostics = project(&raw.content, store.diagnostic_run.as_deref().unwrap());
+    assert_eq!(diagnostics.len(), 1);
+    assert_eq!(diagnostics[0].id, global.error_id().unwrap());
+}

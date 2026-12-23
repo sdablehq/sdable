@@ -3,6 +3,79 @@
 use super::*;
 use connection_capabilities::{CapabilityFact, CapabilityStatus, ConnectionCapability as C};
 
+#[test]
+fn catalog_session_rejects_malformed_model_selections_without_partial_results() {
+    let parse = |configs: Value| {
+        advertised_session_models(
+            &json!({"sessionId":"catalog","configOptions":configs}),
+            ProviderModelSelection::SessionConfig("model"),
+            "fixture",
+        )
+    };
+    for configs in [
+        json!("invalid"),
+        json!([null]),
+        json!([{"category":"model","id":42,"type":"select","options":[]}]),
+        json!([{"id":"model","type":"boolean"}]),
+        json!([{"id":"model","type":"select"}]),
+        json!([{"id":"model","type":"select","currentValue":false,"options":[]}]),
+    ] {
+        assert!(parse(configs.clone()).is_err(), "{configs}");
+    }
+    for options in [
+        json!("not-an-array"),
+        json!(null),
+        json!([{"value":"valid"}, "malformed"]),
+        json!([{"value":null}]),
+        json!([{"value":"valid","name":false}]),
+        json!([{"value":"valid","description":{}}]),
+        json!([{"group":"g","options":"not-an-array"}]),
+        json!([{"group":false,"options":[]}]),
+        json!([{"options":[{"value":"valid"},{}]}]),
+        json!([{"options":[{"options":[{"value":"nested"}]}]}]),
+    ] {
+        let configs = json!([{"category":"model","id":"engine","type":"select","options":options}]);
+        assert!(parse(configs).is_err(), "{options}");
+    }
+}
+
+#[test]
+fn catalog_session_distinguishes_missing_empty_and_grouped_model_options() {
+    let parse = |response: Value| {
+        advertised_session_models(
+            &response,
+            ProviderModelSelection::SessionConfig("model"),
+            "fixture",
+        )
+        .unwrap()
+    };
+    assert!(parse(json!({"sessionId":"catalog"})).is_none());
+    assert!(parse(json!({"configOptions":[{"id":"mode","type":"select","options":[]}]})).is_none());
+    let empty =
+        parse(json!({"configOptions":[{"id":"model","type":"select","options":[]}]})).unwrap();
+    assert!(empty.options.is_empty());
+    let grouped = parse(json!({"configOptions":[{
+        "id":"engine", "category":"model", "type":"select", "currentValue":"",
+        "options":[{"group":"all","name":"All","options":[
+            {"value":"","name":"Default","description":null},
+            {"value":"other","description":"Alternative"}
+        ]}]
+    }]}))
+    .unwrap();
+    assert_eq!(grouped.current.as_deref(), Some(""));
+    assert_eq!(
+        grouped.options,
+        vec![
+            (String::new(), "Default".to_string(), None),
+            (
+                "other".to_string(),
+                "other".to_string(),
+                Some("Alternative".to_string())
+            ),
+        ]
+    );
+}
+
 struct CatalogFixture {
     controller: SessionController,
     server: Arc<AcpServer>,

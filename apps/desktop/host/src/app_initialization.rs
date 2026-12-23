@@ -17,7 +17,10 @@ pub(super) fn initialize(
     )
 }
 
-#[cfg(feature = "definition-command-test-support")]
+#[cfg(any(
+    feature = "native-acceptance-test-support",
+    feature = "definition-command-test-support"
+))]
 pub(super) fn initialize_at(
     app: &tauri::AppHandle,
     startup_diagnostics: &mut Vec<startup::StartupDiagnostic>,
@@ -88,6 +91,7 @@ fn initialize_with_locations(
         &agent_configuration_path,
         agents::AgentConfiguration::storage_identity(),
         agents::AgentConfiguration::validate_storage,
+        agents::AgentConfiguration::RETIRED_STORAGE_FIELDS,
     );
     let agent_metadata = startup::load_or_default(startup_diagnostics, "agentMetadata", || {
         agents::AgentMetadataCache::load(&agent_metadata_path)
@@ -98,13 +102,15 @@ fn initialize_with_locations(
         &agent_intents_path,
         agents::intents::AgentIntentConfiguration::storage_identity(),
         agents::intents::AgentIntentConfiguration::validate_storage,
+        &[],
     );
     let node_runtime_configuration = load_settings(
         startup_diagnostics,
         "nodeRuntime",
         &node_runtime_path,
-        sdable_core::node_runtime::NodeRuntimeConfiguration::storage_identity(),
+        sdable_core::configuration_storage::node_runtime_identity(),
         |_| Ok(()),
+        &[],
     );
     let agent_availability_confirmations = load_settings(
         startup_diagnostics,
@@ -112,22 +118,22 @@ fn initialize_with_locations(
         &database,
         commands::agent_availability::RuntimeEntries::storage_identity(),
         |_| Ok(()),
+        &[],
     );
-    let agent_connection_first_discovery = startup::load_or_default(
-        startup_diagnostics,
-        "agentConnectionFirstDiscovery",
-        || {
+    let agent_connection_first_discovery =
+        startup::load_or_default(startup_diagnostics, "agentConnectionFirstDiscovery", || {
             commands::agent_availability::FirstDiscoveryRecord::load(
                 &agent_connection_first_discovery_path,
             )
-        },
-    );
+            .map(Some)
+        });
     let preferences = load_settings(
         startup_diagnostics,
         "preferences",
         &preferences_path,
         sdable_core::preferences::PreferenceStore::storage_identity(),
         sdable_core::preferences::PreferenceStore::validate_storage,
+        &[],
     );
     let principles = ConfigurationStore::open(
         &database,
@@ -236,7 +242,9 @@ fn initialize_with_locations(
         workspace_agent_discovery_started: Default::default(),
         agent_metadata_path,
         agent_preparations: Mutex::default(),
-        agent_availability_confirmations,
+        agent_availability_confirmations: commands::agent_availability::RuntimeEntryStore::new(
+            agent_availability_confirmations,
+        ),
         agent_availability_observation: Mutex::default(),
         agent_connection_first_discovery: Mutex::new(agent_connection_first_discovery),
         agent_connection_first_discovery_path,
@@ -267,6 +275,16 @@ fn initialize_with_locations(
         project_data: Mutex::new(BTreeMap::new()),
         project_removals: Mutex::new(project_removals),
     };
+    if state.agent_configuration.is_available()
+        && state.agent_availability_confirmations.is_available()
+    {
+        startup::capture_result(
+            startup_diagnostics,
+            "agentRuntimeValidation",
+            "reconcile",
+            || commands::agent_availability::reconcile(&state),
+        );
+    }
     let mut removals = Vec::new();
     let mut after = None;
     loop {
@@ -298,12 +316,13 @@ fn load_settings<T>(
     path: &std::path::Path,
     identity: sdable_core::configuration_storage::ConfigurationIdentity,
     validate: impl Fn(&T) -> Result<(), String> + Send + Sync + 'static,
+    retired_fields: &'static [&'static str],
 ) -> ConfigurationStore<T>
 where
     T: Default + Clone + serde::Serialize + serde::de::DeserializeOwned,
 {
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        ConfigurationStore::open(path, identity, validate)
+        ConfigurationStore::open_with_retired(path, identity, validate, retired_fields)
     }));
     match result {
         Ok(Ok(owner)) => owner,

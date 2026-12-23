@@ -2,7 +2,7 @@
 
 | Current / Proposed Scenario | 验证入口 | 范围 |
 | --- | --- | --- |
-| 没有可展示的 Change；同时有 Change 与总体分组 | `quality/cases/preview/project-session-rail.spec.ts`：`Changes Rail omits the empty Change area and separates groups only when both exist` | 空列表不保留分界；可见分组使用嵌入标题的横线；明暗主题及窄 Rail 截图 |
+| 没有可展示的 Change；同时有 Change 与总体分组 | `quality/cases/application/project-session-rail.page.vitest.test.ts`：`Changes Rail keeps the shared area title divider with or without Changes` | 空列表不保留 Change 分组与组间留白，标题两侧横线仍显示；可见分组使用嵌入标题的等宽横线且无箭头；明暗主题及窄 Rail 截图 |
 | Change 查询未完成或失败 | 同文件：`Change query failure stays visible without an empty group or divider` | 失败反馈与分组分界的显示条件 |
 | 项目讨论标题仅展开或折叠分组 | 同文件：`project discussion title only toggles its Session group` | 点击、Enter、Space、分页数量及 Session 选择保持 |
 | 展开后可滚动到最后一个会话；项目级会话逐批展开 | 同文件：`project sessions reveal ten at a time and the full right list scrolls` | 增加留白后仍可访问完整列表 |
@@ -21,3 +21,7 @@
 - `git diff --check`：通过。
 
 浏览器截图与原始报告保存在本地派生产物 `.test-results/global-discussion-divider/`，未纳入源码。未执行原生 App、真实 Agent / Provider 或全量发布门禁；浏览器 fixture 不代表这些验证，也不代表 Human Accept。
+
+## 后续修订
+
+2026-12-10，`session-rail-f9b6b557d646` 将本 Change 的空页隐藏横线与末端箭头约定统一为始终居中、等宽横线且无箭头；上述 delta 已同步修订，现行浏览器映射与验证记录见该 Change 的 `coverage.md`。本 Change 未完成的 Human 原生视觉评估与 Current 收口由该共享要求接管，未在本 Change 重复执行验证。

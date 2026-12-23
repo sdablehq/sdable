@@ -3,15 +3,15 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { realpathSync } from "node:fs";
 import { basename, sep } from "node:path";
-import { evaluate, invoke } from "./native-webdriver.ts";
-import { installVerifiedAgentConnector } from "./agentConnectorInstall.ts";
+import { selectNativeCodexAccount, startNativeTurn, evaluate, invoke } from "./native-webdriver.ts";
+import { installVerifiedAgentConnector, seedNativeCodexConnector } from "./agentConnectorInstall.ts";
 import { sdableMcpToolArguments, sdableMcpToolName } from "../../apps/desktop/src/lib/sdableMcpTool.ts";
 import { agentToolFailure, sdableToolResult } from "../../apps/desktop/src/lib/agentToolResult.ts";
 import type { Project } from "../../apps/desktop/src/types/project.ts";
 import type { Change } from "../../apps/desktop/src/types/change.ts";
 import type { GuideRecord } from "../../apps/desktop/src/types/guide.ts";
 import type { IntentProjection } from "../../apps/desktop/src/types/agentIntent.ts";
-import type { AgentConnectorStatus, AgentConnectorUpdateState, AgentMetadataCache, AgentTurnResult, SessionMessagePart } from "../../apps/desktop/src/types/session.ts";
+import type { AgentConnectorStatus, AgentConnectorUpdateState, AgentMetadataCache, AgentEventPage, SessionMessagePart } from "../../apps/desktop/src/types/session.ts";
 
 export interface LifecycleGuideAgentLiveContext {
   native: { endpoint: string; id: string; appData: string };
@@ -28,6 +28,7 @@ function input(part: SessionMessagePart): Record<string, unknown> {
   return value;
 }
 function receipt(part: SessionMessagePart): Record<string, unknown> {
+  assert.equal(part.status, "complete", "Guide tool invocation succeeded");
   assert.equal(part.resultTruncated, false, "Guide tool receipt is complete");
   assert.equal(agentToolFailure(part.result), null, "Guide owner returned success");
   const value = sdableToolResult(part.result);
@@ -50,6 +51,7 @@ export async function verifyLifecycleGuideAgentLive(ctx: LifecycleGuideAgentLive
   const call = <T>(command: string, args: Record<string, unknown> = {}, timeout = 30_000) =>
     invoke<T>(native.endpoint, native.id, command, args, timeout);
   ctx.onPhase?.("guide-agent-connector");
+  seedNativeCodexConnector(appData);
   let connector = await call<AgentConnectorStatus>("get_agent_connector_status", { adapter: "codex" });
   if (connector.state === "missing") {
     connector = await installVerifiedAgentConnector("codex",
@@ -57,6 +59,7 @@ export async function verifyLifecycleGuideAgentLive(ctx: LifecycleGuideAgentLive
       confirmationToken => call<AgentConnectorStatus>("install_agent_connector", { adapter: "codex", confirmationToken }, 16 * 60_000));
   }
   assert.equal(connector.state, "ready", "Real Codex connector is ready");
+  await selectNativeCodexAccount(native.endpoint, native.id);
   await call("prepare_agent_target", { adapter: "codex" }, 120_000);
   await call("refresh_agent_models", { adapter: "codex" }, 120_000);
   let catalog!: AgentMetadataCache;
@@ -99,14 +102,20 @@ export async function verifyLifecycleGuideAgentLive(ctx: LifecycleGuideAgentLive
 7. Call sdable_record_guide mode use for the original Accepted revision ${guide.revision} to demonstrate that the rejected Draft use preserved the Accepted fact.
 8. Read both original ids again through sdable_read_context_batch operation guides, then operation index to observe the Guide impact material. Do not invent tool results. Finish with a short result classification.`;
   ctx.onPhase?.("guide-agent-real-turn");
-  const result = await call<AgentTurnResult>("start_and_send_agent_message", {
+  const result = await startNativeTurn(native.endpoint, native.id, {
     projectId: project.id, sessionSpace: "changes", subject: { kind: "change", changeId: change.id },
     trigger: "changeNewSession", adapter: "codex", model: model.id, reasoningEffort: selection.reasoningEffort,
     serviceTier: null, content: prompt, images: [], outputLocale: "en-US", permissionMode: "requestApproval",
     turnId: randomUUID(), messageSource: "composer", messageTitle: null,
-  }, 5 * 60_000);
+  });
   assert.equal(result.turn.status, "completed", "Real Agent turn completed");
-  const parts = result.transcript.messages.flatMap(event => event.parts);
+  // This is a brand-new, single-turn session. Read its published transcript;
+  // Codex over ACP need not provide arbitrary exact-turn history.
+  const transcript = await call<AgentEventPage>("list_agent_events", {
+    sessionId: result.session.id, beforeCursor: null, limit: 100, restoreAgentHistory: false,
+  });
+  assert.equal(transcript.hasMore, false, "Guide transcript is complete");
+  const parts = transcript.messages.flatMap(event => event.parts);
   const records = parts.filter(part => sdableMcpToolName(part) === "sdable_record_guide");
   const updatedPart = records.find(part => input(part).mode === "update");
   const createdPart = records.find(part => input(part).mode === "create");
@@ -118,7 +127,10 @@ export async function verifyLifecycleGuideAgentLive(ctx: LifecycleGuideAgentLive
   assert.equal(proposal.status, "draft"); assert.equal(proposal.source, "agentDiscovered");
   const uses = records.filter(part => input(part).mode === "use");
   const rejected = uses.find(part => input(part).guideRevision === draft.revision);
-  assert.ok(rejected); assert.ok(agentToolFailure(rejected.result), "Actual Guide owner rejects Draft revision use");
+  assert.ok(rejected);
+  assert.equal(rejected.status, "failed", "Actual Guide owner rejects Draft revision use");
+  assert.ok(rejected.result?.includes("accepted Guide revision is unavailable"));
+  assert.ok(rejected.result?.includes(guide.id + "@" + draft.revision));
   const valid = uses.filter(part => input(part).guideRevision === guide.revision);
   assert.ok(valid.length >= 2, "Accepted revision use succeeds before and after rejection");
   for (const part of valid) {

@@ -15,6 +15,7 @@ import { ChangeRevisionDecision } from "./ChangeRevisionDecision";
 import { ErrorProjection } from "../../components/ui/ErrorProjection";
 import { toAppResponseError } from "../../lib/errors";
 import { commandOutcomeIsUnknown } from "../../lib/errors";
+import { useUnsavedDraft } from "../../state/workspace/useWorkspaceStore";
 import "./DefinitionRevisionPanel.scss";
 
 export function DefinitionRevisionPanel({ change, t, locale, mode, inlineDescription = false, hideProposal = false, recoveryOnly = false }: { change: Change; t: Translation; locale?: Locale; mode: "current" | "edit" | "confirm"; inlineDescription?: boolean; hideProposal?: boolean; recoveryOnly?: boolean }) {
@@ -29,12 +30,14 @@ export function DefinitionRevisionPanel({ change, t, locale, mode, inlineDescrip
   const current = useRef({ identity, revision: change.revision, editor });
   current.current = { identity, revision: change.revision, editor };
   const pending = change.definitionRevision;
-  if (mode === "current") {
-    if (change.stage !== "Running") return null;
-  } else if (mode === "confirm") {
-    if (!pending || (change.stage !== "Draft" && change.stage !== "Running" && change.stage !== "Ready")) return null;
-  } else if (change.stage !== "Running") return null;
+  const visible = mode === "current"
+    ? change.stage === "Running"
+    : mode === "confirm"
+      ? Boolean(pending) && (change.stage === "Draft" || change.stage === "Running" || change.stage === "Ready")
+      : change.stage === "Running";
   const activeEditor = change.stage === "Running" ? editor : null;
+  useUnsavedDraft(change.projectId, "definition-revision-draft", visible && Boolean(activeEditor && activeEditor.text !== change.description));
+  if (!visible) return null;
   async function submit(operation: "edit" | "approve") {
     if (busy || operation === "approve" && !pending?.approved) return;
     const revision = operation === "edit" ? editor?.revision : pending?.revision;

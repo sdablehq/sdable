@@ -28,7 +28,7 @@ Sdable 映射：立即返回的 sdable_request_user_input / form / URL 对应持
 ## 已执行证据
 
 1. 用户指定的“修复聊天流重载渲染”会话：已完成 Turn 的两条异步问题在后续用户 Turn 收到对应 questionItemId 回答，并继续工作；同会话还存在运行中回答的 accepted steering。只记录行为证据，不复制用户对话内容。
-2. node /tmp/sdable-codex-reference-probe.mjs：10 项检查通过。执行本机包内原始 HAYt / uHDr / Avyg 函数，替换状态容器、文本适配及无关依赖；覆盖 inProgress、completed、interrupted、failed 的可答和重开，历史回读、accepted / pending / failed steering 与无关答案隔离。
+2. node $TMPDIR/…：10 项检查通过。执行本机包内原始 HAYt / uHDr / Avyg 函数，替换状态容器、文本适配及无关依赖；覆盖 inProgress、completed、interrupted、failed 的可答和重开，历史回读、accepted / pending / failed steering 与无关答案隔离。
 3. 探针是生产模块级验证，不是完整桌面 E2E。完成后真实回答有会话证据；Codex 完整桌面中断、崩溃和计时操作未逐一执行。不能将源码或模块测试写成原生 UI 验收。
 
 ## 本地实现验证

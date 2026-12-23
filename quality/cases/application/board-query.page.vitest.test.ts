@@ -29,7 +29,7 @@ async function applyRange(page: Page, label: string) {
   await page.getByRole("button", { name: "应用", exact: true }).click();
 }
 async function openList(page: Page) {
-  await page.getByRole("button", { name: "展开列表", exact: true }).click();
+  await page.getByRole("button", { name: "全部变更", exact: true }).click();
   const panel = page.locator(".project-change-list__panel");
   await expect(panel.locator(".project-change-list__row")).toHaveCount(20);
   return panel;
@@ -160,7 +160,7 @@ test("list page size survives an actual page reload", async ({ page }) => {
   await page.getByRole("option", { name: "50", exact: true }).click();
   await expect(panel.locator(".project-change-list__row")).toHaveCount(50);
   await page.reload();
-  await page.getByRole("button", { name: "展开列表", exact: true }).click();
+  await page.getByRole("button", { name: "全部变更", exact: true }).click();
   await expect(panel.locator(".project-change-list__row")).toHaveCount(50);
   expect(
     await page.evaluate(

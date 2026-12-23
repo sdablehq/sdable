@@ -75,6 +75,9 @@ mockIPC(
         });
       return window.turnRows.filter(turn => turn.sessionId === args.sessionId);
     }
+    if (command === "read_project_plan_entry") return {
+      epoch: "fixture", sessionRevision: 1, available: false, complete: false, anchors: [], initiativeEntries: [],
+    };
     if (command === "list_agent_events")
       return {
         messages: [],

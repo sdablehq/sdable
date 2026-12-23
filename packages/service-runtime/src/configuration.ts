@@ -1,5 +1,6 @@
 import { EnvironmentInputError, parseEnvironment, dependencyReference } from './environment.ts';
-import { configurationSchema } from './configuration-schema.ts';
+import { configurationDescriptor, configurationSchema } from './configuration-schema.ts';
+import type { BundleConfiguration } from './request.ts';
 import { Ajv } from 'ajv';
 import { isAbsolute, resolve, relative } from 'node:path';
 export class ConfigurationRejection extends Error {}
@@ -22,6 +23,30 @@ export function rejectRetiredApplicationPath(value: object): void {
   if (Object.hasOwn(value, "applicationBinaryPath")) throw new ConfigurationRejection("applicationBinaryPath has been removed; recreate the Service configuration without this field");
 }
 export const FORMAT_VERSION = 1;
+
+export function legacyConfiguration(bundleId: string | undefined): BundleConfiguration {
+  if (bundleId !== 'web' && bundleId !== 'tauri') throw new Error(`Unknown Service Bundle ${bundleId}`);
+  const kinds: ServiceConfig['kind'][] = bundleId === 'tauri' ? ['tauri'] : ['backend', 'web'];
+  return {
+    bundleId, kinds,
+    template: kind => template(kind as ServiceConfig['kind']),
+    schema: () => configurationDescriptor(bundleId),
+    validate(configuration, dependencyIds) {
+      const config = configuration as ServiceConfig;
+      const metadata = validate(config);
+      if (!kinds.includes(config.kind)) throw new ConfigurationRejection('Configuration does not belong to this Bundle');
+      if (dependencyIds) {
+        for (const value of Object.values(parseEnvironment(config.environment))) {
+          const reference = dependencyReference(value);
+          if (reference && !dependencyIds.includes(reference.serviceId)) {
+            throw new ConfigurationRejection(`Dependency ${reference.serviceId} is not declared`);
+          }
+        }
+      }
+      return metadata;
+    },
+  };
+}
 const ajv = new Ajv({ allErrors: true, strict: false });
 const validators = {
   web: ajv.compile(configurationSchema('web')),

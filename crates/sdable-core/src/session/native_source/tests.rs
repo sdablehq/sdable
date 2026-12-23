@@ -513,7 +513,8 @@ fn whole_prompt_duration_is_persisted_without_inventing_a_native_turn() {
 
 #[test]
 fn project_plan_versions_bind_independent_parts_in_one_turn_and_replay_after_reopen() {
-    let (store, session, turn) = fixture();
+    let (mut store, session, turn) = fixture();
+    store.mark_turn_running(&turn).unwrap();
     let project = store.session(&session).unwrap().project_id;
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("project.sqlite3");

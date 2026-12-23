@@ -6,6 +6,9 @@
   &__domain { margin-inline-start: .4em; color: var(--color-text-muted); font-size: .8em; }
   &__external { margin-inline-start: .2em; font-size: .85em; }
   &__file {
+    display: inline-flex;
+    align-items: baseline;
+    gap: .15em;
     margin-inline-start: .35em;
     border-radius: var(--radius-control);
     background: var(--color-surface-muted);
@@ -18,4 +21,34 @@
     box-decoration-break: clone;
   }
   &__file:first-child { margin-inline-start: 0; }
+  &__file-open,
+  &__file-copy,
+  &__retry {
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    padding: 0;
+    cursor: pointer;
+  }
+  &__file-open {
+    display: inline-flex;
+    align-items: baseline;
+    gap: .25em;
+  }
+  &__file-open:hover,
+  &__file-copy:hover,
+  &__retry:hover { text-decoration: underline; }
+  &__file-open:focus-visible,
+  &__file-copy:focus-visible,
+  &__retry:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; border-radius: 2px; }
+  &__file-copy { margin-inline-start: .15em; line-height: 1; }
+  &__failure {
+    display: inline-flex;
+    align-items: baseline;
+    gap: .35em;
+    margin-inline-start: .35em;
+    color: var(--color-danger-readable, var(--color-text-muted));
+  }
+  &__retry { text-decoration: underline; text-underline-offset: 2px; }
 }

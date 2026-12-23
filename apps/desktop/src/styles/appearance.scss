@@ -21,6 +21,7 @@ html[data-font-smoothing="false"] body { -webkit-font-smoothing: auto; }
 html[data-font-smoothing="true"] body { -webkit-font-smoothing: antialiased; }
 html[data-pointer-cursor="false"] :is(button, select, summary, a, [role="button"], [role="option"], [role="menuitem"], input[type="checkbox"], input[type="color"]) { cursor: default; }
 html[data-pointer-cursor="true"] :is(button, select, summary, a, [role="button"], [role="option"], [role="menuitem"], input[type="checkbox"], input[type="color"]):not(:disabled):not([aria-disabled="true"]) { cursor: pointer; }
+html[data-reduced-motion="true"] .session-rail-panel--leaving { display: none; }
 html[data-reduced-motion="true"] *, html[data-reduced-motion="true"] *::before, html[data-reduced-motion="true"] *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 html[data-translucent-sidebar="true"] :is(.board-nav, .chat-session-rail, .session-rail-panel, .chat-rail-new-session-region) { background: var(--color-sidebar-projected, var(--color-sidebar)); backdrop-filter: blur(16px); }
 @media (prefers-reduced-transparency: reduce) {

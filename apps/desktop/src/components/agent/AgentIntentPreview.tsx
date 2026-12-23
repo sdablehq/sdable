@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, type PropsWithChildren } from "react";
 import { Tooltip } from "@base-ui/react/tooltip";
+import { usePopupContainer } from "../ui/PopupContainer";
 import type { AgentTrigger, IntentProjection, IntentSelectionInput } from "../../types/agentIntent";
 import { selectionForTrigger } from "../../types/agentIntent";
 import type { Locale } from "../../i18n/locales";
@@ -10,6 +11,7 @@ export const AgentIntentPreviewContext = createContext<{ projection: IntentProje
 
 export function AgentIntentPreview({ trigger, boundSelection, children }: PropsWithChildren<{ trigger: AgentTrigger; boundSelection?: IntentSelectionInput | undefined }>) {
   const context = useContext(AgentIntentPreviewContext);
+  const popup = usePopupContainer();
   const [open, setOpen] = useState(false);
   if (!context) return children;
   const { projection, locale } = context;
@@ -29,6 +31,6 @@ export function AgentIntentPreview({ trigger, boundSelection, children }: PropsW
     : projection && !pending ? blocked : unknown;
   return <Tooltip.Root open={open} onOpenChange={setOpen}>
     <Tooltip.Trigger delay={200} tabIndex={-1} render={<span className="agent-intent-preview" aria-label={description}>{children}<button type="button" className="agent-intent-preview__touch" aria-label={previewLabel} onClick={event => { event.stopPropagation(); setOpen(value => !value); }}>ⓘ</button></span>} />
-    <Tooltip.Portal><Tooltip.Positioner className="tooltip-icon__positioner" side="top" sideOffset={7} positionMethod="fixed" collisionPadding={8}><Tooltip.Popup className="tooltip-icon__popup">{description}</Tooltip.Popup></Tooltip.Positioner></Tooltip.Portal>
+    <Tooltip.Portal {...popup}><Tooltip.Positioner className="tooltip-icon__positioner" side="top" sideOffset={7} positionMethod="fixed" collisionPadding={8}><Tooltip.Popup className="tooltip-icon__popup">{description}</Tooltip.Popup></Tooltip.Positioner></Tooltip.Portal>
   </Tooltip.Root>;
 }

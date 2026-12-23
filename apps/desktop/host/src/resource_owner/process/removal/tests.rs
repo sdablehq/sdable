@@ -16,6 +16,18 @@ fn fixture(root: &Path) -> ResourceScope {
     }
 }
 #[test]
+#[cfg(unix)]
+fn redirected_run_parent_cannot_publish_or_remove_an_owner() {
+    let root = tempfile::tempdir().unwrap();
+    let foreign = tempfile::tempdir().unwrap();
+    let scope = fixture(root.path());
+    std::os::unix::fs::symlink(foreign.path(), root.path().join("attempts")).unwrap();
+    assert!(prepare(scope.clone()).is_err());
+    assert!(cleanup_unpublished_scope(&scope).is_err());
+    assert!(!foreign.path().join("attempt::service").exists());
+}
+
+#[test]
 fn missing_directory_is_absent_but_existing_unknown_owner_is_rejected() {
     let root = tempfile::tempdir().unwrap();
     let scope = fixture(root.path());
@@ -38,7 +50,12 @@ fn main_and_helper_must_settle_and_generation_must_match() {
     let scope = fixture(root.path());
     let ticket = prepare(scope.clone()).unwrap();
     assert!(settled_run_target(&scope).is_err());
+    validate_active(&scope).unwrap();
+    let mut stale = scope.clone();
+    stale.orchestration_directory = Some(root.path().join("tilt/other"));
+    assert!(validate_active(&stale).is_err());
     stop(&ticket, CloseMode::Explicit).unwrap();
+    assert!(validate_active(&scope).is_err());
     let mut helper_scope = scope.clone();
     helper_scope.record_path = protocol::helper_path(
         &scope,

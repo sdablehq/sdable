@@ -35,7 +35,7 @@ function SurfaceHarness({ events }: { events: string[] }) {
   const [view, setView] = useState<WorkspaceView>("detail");
   return <>
     {(["detail", "chat", "preview"] as const).map(id => <button type="button" id={`go-${id}`} key={id} onClick={() => setView(id)}>{id}</button>)}
-    <ChangeWorkspaceSurface view={view} header={<h2>Change</h2>} stages={<span>stages</span>}
+    <ChangeWorkspaceSurface view={view} header={<h2>Change</h2>} stages={<span data-stages>stages</span>}
       detail={<>
         <Probe name="detail" events={events} />
         <div data-scroll style={{ height: 30, overflow: "auto" }}><div style={{ height: 200 }}>reading position</div></div>

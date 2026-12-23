@@ -1,4 +1,5 @@
 export type ChangeCreationDraft = {
+  delivery?: import("../../types/change").DeliveryDefinition | undefined;
   title: string;
   description: string;
   destinationRef: string;
@@ -35,4 +36,12 @@ export function updateChangeCreationDraft(draft: ChangeCreationDraft, patch: Par
     ...(patch.selectedServiceIds ? { selectedServiceIds: [...patch.selectedServiceIds] } : {}),
     ...(patch.contextChangeIds ? { contextChangeIds: [...patch.contextChangeIds] } : {}),
   };
+}
+
+export function changeCreationDraftHasInput(draft: ChangeCreationDraft): boolean {
+  return Boolean(draft.delivery || draft.title.trim() || draft.description.trim() || draft.destinationRef.trim())
+    || draft.specKeys.length > 0
+    || draft.principleKeys.length > 0
+    || draft.contextChangeIds.length > 0
+    || draft.selectedServiceIds.length > 0;
 }

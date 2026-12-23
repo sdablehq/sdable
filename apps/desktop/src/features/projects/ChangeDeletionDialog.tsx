@@ -22,7 +22,7 @@ export function ChangeDeletionDialog({ state, progress, t, english, onClose, onC
   const remainingWorkspaceFailure = state.remainingWorkspaceFailure || progress?.workspaceCleanup?.remainingFailure;
   const copy = changeDeletionCopy(t, state.originalCleanup ? state.originalCleanup.kind === "remove" : state.change.stage === "Cancelled");
   const stepsCopy = deletionProgressCopy(english);
-  if (status === "failed" && state.change.stage === "Done") return <ProgressDialog
+  if (status === "failed" && state.change.stage === "Done") return <ProgressDialog compact
     title={copy.deleteChangeTitle} closeLabel={t.close} busy={false} onClose={onClose}>
     <p>{english ? "Acceptance completed before cleanup. The delivered Change has been kept." : "验收已完成，已保留交付记录。"}</p>
   </ProgressDialog>;
@@ -30,14 +30,20 @@ export function ChangeDeletionDialog({ state, progress, t, english, onClose, onC
     <div className="confirmation-card" role="dialog" aria-modal="true" aria-labelledby="change-delete-title">
       <h2 id="change-delete-title">{copy.deleteChangeTitle}</h2>
       <p className="muted">{copy.deleteChangeDescription}</p>
+      {state.impact?.completes && <p className="muted">{english
+        ? `Deleting this Change also removes it from “${state.impact.title}” and completes that initiative.`
+        : `删除该 Change 将同时解除「${state.impact.title}」的成员关系并使专项完成。`}</p>}
+      {state.error != null && <ErrorProjection error={state.error} fallback={t.unknownError} />}
       <ActionGroup className="confirmation-actions"
         secondary={<ActionButton purpose="assist" onClick={onClose}>{t.cancel}</ActionButton>}
         primary={<ActionButton purpose="destructive" onClick={onConfirm}>{copy.confirmDeleteChange}</ActionButton>} />
     </div>
   </Dialog>;
-  return <ProgressDialog title={copy.deleteChangeTitle} closeLabel={t.close}
+  const cleanupNotice = cleanupStatusUnknown ? (english ? "Deleted · cleanup status unavailable" : "已删除，回收状态未确认")
+    : remainingWorkspaceFailure ? (english ? "Deleted · cleanup pending" : "已删除，仍有资源待回收") : undefined;
+  return <ProgressDialog compact title={copy.deleteChangeTitle} closeLabel={t.close}
     busy={status === "deleting"} onClose={onClose}
-    status={status === "deleted" ? (cleanupStatusUnknown ? (english ? "Deleted · cleanup status unavailable" : "已删除，回收状态未确认") : remainingWorkspaceFailure ? (english ? "Deleted · cleanup pending" : "已删除，仍有资源待回收") : (english ? "Completed" : "已完成")) : status === "deleting" ? (english ? "In progress…" : "进行中…") : undefined}
+    status={status === "deleted" ? cleanupNotice : status === "deleting" ? (english ? "In progress…" : "进行中…") : undefined}
     actions={(status === "failed" || remainingWorkspaceFailure || cleanupStatusUnknown) && state.change.stage !== "Done" &&
       <ActionButton purpose="destructive" onClick={onConfirm}>{t.retry}</ActionButton>}>
       <ProgressSteps label={copy.deleting} locale={english ? "en-US" : "zh-CN"}

@@ -15,6 +15,152 @@ const fixture = (page: import("@playwright/test").Page, method: string, ...args:
   ([name, values]) => (window as any).fixture[name](...values), [method, args] as const);
 const calls = (page: import("@playwright/test").Page, command: string) => page.evaluate(
   name => (window as any).fixture.calls.filter((call: any) => call.command === name), command);
+const showDiscussions = async (page: import("@playwright/test").Page) => {
+  const trigger = page.locator("[data-conversations-trigger]");
+  if (await trigger.getAttribute("aria-expanded") !== "true") await trigger.click();
+  await expect(page.locator(".desk-drawer")).toBeVisible();
+};
+const handbook = async (page: import("@playwright/test").Page) => {
+  await page.getByRole("button", { name: "手册", exact: true }).press("ArrowRight");
+  await expect(page.locator(".desk-level")).toBeVisible();
+};
+for (const motion of ["no-preference", "reduce"] as const) test(`侧栏阅读在覆盖、跨页和异步恢复后按空间隔离 ${motion}`, async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 660 });
+  await page.emulateMedia({ reducedMotion: motion });
+  await page.goto(url + "?rail-reading");
+  await page.getByRole("button", { name: "Project A", exact: true }).click();
+  const rail = page.locator(".session-rail-panel:not([inert])");
+  const left = page.locator(".desk-rail button[title$=侧栏]");
+  const right = page.locator("[data-conversations-trigger]");
+  await showDiscussions(page);
+  const current = rail.locator(".chat-change-running__list");
+  const list = rail.locator(".chat-session-scroll");
+  const rows = list.locator(".global-work-item");
+  const input = list.locator("input[type=search]");
+  const group = current.locator(".chat-change-group__title").first();
+  const navigate = async (name: string) => {
+    await page.locator(".desk-rail").getByRole("button", { name: name === "看板" ? "交付" : name, exact: true }).click();
+    await expect(page.locator(".session-rail-panel--leaving")).toHaveCount(0);
+    await expect(rail).toHaveCount(1);
+  };
+  const tops = async () => [await list.evaluate(el => el.scrollTop), await current.evaluate(el => el.scrollTop)];
+  await expect(rows).toHaveCount(10);
+  for (const count of [20, 30, 40]) {
+    await list.getByRole("button", { name: "显示更多" }).click();
+    await expect(rows).toHaveCount(count);
+  }
+  await group.click();
+  await expect(group).toHaveAttribute("aria-expanded", "false");
+  const separator = rail.getByRole("separator");
+  await separator.press("Home");
+  await expect(separator).toHaveAttribute("aria-valuenow", "96");
+  await current.evaluate(el => { el.scrollTop = 92; });
+  await list.evaluate(el => { el.scrollTop = 12; });
+  await list.getByRole("button", { name: "搜索全局讨论" }).click();
+  await expect(input).toBeFocused();
+  await input.fill("design");
+  await list.evaluate(el => { el.scrollTop = 184; });
+  await right.press("Space");
+  await right.click();
+  expect(await tops()).toEqual([184, 92]);
+  await right.click();
+  await navigate("设置");
+  await expect(rows).toHaveCount(40);
+  await expect(input).toHaveCount(0);
+  await right.press("Enter");
+  await list.evaluate(el => { el.scrollTop = 137; });
+  await right.press("Space");
+  await fixture(page, "hold", "get_project_session_page", "A");
+  await navigate("看板");
+  await expect.poll(() => fixture(page, "pending", "get_project_session_page", "A")).toBeGreaterThan(0);
+  await expect(right).toHaveAttribute("aria-expanded", "false");
+  await expect(page.locator(".desk-rail button[aria-current=page]")).toBeFocused();
+  await fixture(page, "release", "get_project_session_page", "A");
+  await right.press("Enter");
+  await expect(page.locator(".desk-drawer header button")).toBeFocused();
+  await expect(input).toHaveValue("design");
+  await expect(rows).toHaveCount(40);
+  await expect(group).toHaveAttribute("aria-expanded", "false");
+  await expect.poll(tops).toEqual([184, 92]);
+  await expect(separator).toHaveAttribute("aria-valuenow", "96");
+  console.log("changes return", motion, await input.inputValue(), await tops(), await rows.count(), "rows, pinned height", await separator.getAttribute("aria-valuenow"));
+  await navigate("设置");
+  await showDiscussions(page);
+  await expect.poll(() => list.evaluate(el => el.scrollTop)).toBe(137);
+  await navigate("看板");
+  await showDiscussions(page);
+  await expect.poll(tops).toEqual([184, 92]);
+  await left.click();
+  await right.press("Enter");
+  await expect(page.locator(".desk-level")).toBeHidden();
+  await expect(page.locator(".desk-drawer")).toBeHidden();
+  await left.press("Space");
+  await right.click();
+  await expect(input).toHaveValue("design");
+  await expect.poll(tops).toEqual([184, 92]);
+  await input.press("Escape");
+  await expect(list.getByRole("button", { name: "搜索全局讨论" })).toBeFocused();
+  await expect.poll(tops).toEqual([12, 92]);
+  console.log("separate Settings 137, clear search to", await tops(), "collapsed", await group.getAttribute("aria-expanded"));
+});
+test("侧栏阅读在切换项目时隔离，等列表回填后恢复，用户新操作优先", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 660 });
+  await page.goto(url + "?rail-reading");
+  await page.getByRole("button", { name: "Project A", exact: true }).click();
+  await showDiscussions(page);
+  const list = page.locator(".chat-session-scroll");
+  const rows = list.locator(".global-work-item");
+  const query = list.getByRole("searchbox");
+  const search = list.getByRole("button", { name: "搜索全局讨论" });
+  const top = () => list.evaluate(el => el.scrollTop);
+  const command = "get_session_rail_changes";
+  await search.click();
+  await query.fill("design A");
+  await expect(rows).toHaveCount(10);
+  await expect(page.locator(".chat-change-running__list")).toBeVisible();
+  await list.evaluate(el => { el.scrollTop = 130; });
+  await expect.poll(top).toBe(130);
+  for (const takeOver of [false, true]) {
+    await fixture(page, "selectProject", "B");
+    await showDiscussions(page);
+    await expect(rows.first()).toContainText("design B");
+    await expect(search).toBeVisible();
+    await expect(query).toHaveCount(0);
+    await expect.poll(top).toBe(0);
+    await fixture(page, "hold", command, "A");
+    await fixture(page, "selectProject", "A");
+    await showDiscussions(page);
+    await expect.poll(() => fixture(page, "pending", command, "A")).toBeGreaterThan(0);
+    await expect(query).toHaveValue("design A");
+    await expect(query).not.toBeFocused();
+    await expect(rows).toHaveCount(10);
+    expect(await top()).toBe(0);
+    if (takeOver) {
+      await query.click();
+      await query.fill("#7");
+      await expect(rows).toHaveCount(1);
+    }
+    await fixture(page, "release", command, "A");
+    await expect(page.locator(".chat-change-running__list")).toBeVisible();
+    if (takeOver) {
+      await expect(query).toHaveValue("#7");
+      await query.fill("design");
+    }
+    await expect(rows).toHaveCount(10);
+    await expect.poll(top).toBe(takeOver ? 0 : 130);
+    console.log("A after late work list", await query.inputValue(), "top", await top(), { takeOver });
+  }
+  await fixture(page, "selectProject", "B");
+  await showDiscussions(page);
+  await expect(rows.first()).toContainText("design B");
+  await fixture(page, "selectProject", "A");
+  await showDiscussions(page);
+  await expect(query).toHaveValue("design");
+  await expect(page.locator(".chat-change-running__list")).toBeVisible();
+  await expect(rows).toHaveCount(10);
+  expect(await top()).toBe(0);
+  console.log("A reopened after editing while loading", await query.inputValue(), "top", await top());
+});
 test("真实 App 切换项目后仍保存后台讨论排序，返回与刷新不覆盖", async ({ page }) => {
   await page.goto(url);
   await page.evaluate(() => {
@@ -69,6 +215,7 @@ test("returning from exit resumes the refused Board and Rail reads independently
   await fixture(page, "release", "query_changes", "A");
   await expect(page.locator(".board-column--running").getByText("Board fact A", { exact: true })).toBeVisible();
   await fixture(page, "release", "get_project_session_page", "A");
+  await showDiscussions(page);
   await expect(page.getByRole("button", { name: "Rail fact A", exact: true })).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
@@ -99,6 +246,7 @@ test("paused events make no reads and late Board and Rail responses cannot overw
   await fixture(page, "release", "get_project_session_page", "A");
   await fixture(page, "release", "query_changes", "A");
   await expect(page.locator(".board-column--running").getByText("Board fact A", { exact: true })).toHaveCount(0);
+  await showDiscussions(page);
   await expect(page.getByRole("button", { name: "Rail fact A", exact: true })).toHaveCount(0);
   await fixture(page, "release", "get_project_session_page", "B");
   await expect(page.getByRole("button", { name: "Rail fact B", exact: true })).toBeVisible();
@@ -119,6 +267,7 @@ test("an older Board read for the same Project cannot replace the reopened colum
   await expect.poll(() => fixture(page, "pending", "query_changes", "A")).toBe(1);
   const column = page.locator(".board-column--running");
   await expect(column.getByText("Old Board fact", { exact: true })).toHaveCount(0);
+  await showDiscussions(page);
   await expect(page.getByRole("button", { name: "Rail fact A", exact: true })).toBeVisible();
   await fixture(page, "release", "query_changes", "A");
   await expect(column.getByText("New Board fact", { exact: true })).toBeVisible();
@@ -130,6 +279,7 @@ test("a late refused OpenSpec read waits for its navigation to be reentered afte
   await expect(page.locator(".board-column--running").getByText("Board fact A", { exact: true })).toBeVisible();
   expect(await calls(page, "inspect_project_openspec")).toHaveLength(0);
   await fixture(page, "hold", "inspect_project_openspec", "A");
+  await handbook(page);
   await page.getByRole("button", { name: "规范", exact: true }).click();
   await expect.poll(() => fixture(page, "pending", "inspect_project_openspec", "A")).toBe(1);
   await fixture(page, "requestExit");
@@ -137,6 +287,7 @@ test("a late refused OpenSpec read waits for its navigation to be reentered afte
   await expect(page.locator(".board-column--running").getByText("Board fact A", { exact: true })).toBeVisible();
   await fixture(page, "rejectOne", "inspect_project_openspec", "A", { kind: "notAdmitted", reason: "applicationClosing" });
   expect(await calls(page, "inspect_project_openspec")).toHaveLength(1);
+  await handbook(page);
   await page.getByRole("button", { name: "规范", exact: true }).click();
   await expect.poll(() => fixture(page, "pending", "inspect_project_openspec", "A")).toBe(1);
   await fixture(page, "release", "inspect_project_openspec", "A");
@@ -149,10 +300,205 @@ test("生产 App 隐藏 Preview 设置，同时保留工作区设置", async ({ 
   await page.goto(`${url}?noPreview=1`);
   await page.getByRole("button", { name: "Project A", exact: true }).click();
   await expect.poll(() => calls(page, "get_application_configuration").then(value => value.length)).toBeGreaterThan(0);
-  await page.locator(".board-nav__link").filter({ hasText: "设置" }).click();
+  await page.locator(".desk-rail").getByRole("button", { name: "设置", exact: true }).click();
   const settings = page.locator(".settings-frame__tabs");
   await expect(settings).toBeVisible();
   await expect(settings.getByRole("button", { name: "预览", exact: true })).toHaveCount(0);
   await expect(settings.getByRole("button", { name: "工作区", exact: true })).toBeVisible();
   expect(await calls(page, "list_preview_bundles")).toHaveLength(0);
+});
+
+test("愿景按需读取，缺失和空白提示位置，失败后原位重试，重启后重新读取", async ({ page }) => {
+  await page.goto(url);
+  const project = page.getByRole("button", { name: "Project A", exact: true });
+  await project.click();
+  await handbook(page);
+  const entry = page.getByRole("button", { name: "愿景", exact: true });
+  const dialog = page.getByRole("dialog", { name: "愿景" });
+  await expect(entry).toBeVisible();
+  expect(await calls(page, "read_project_vision")).toHaveLength(0);
+  for (const empty of [null, " \t\n"]) {
+    if (empty !== null) await fixture(page, "vision", "A", empty);
+    await entry.click();
+    await expect(dialog).toContainText("项目根目录的 VISION.md");
+    await expect(dialog.getByText("复制原文")).toHaveCount(0);
+    await dialog.getByRole("button", { name: "关闭" }).click();
+    await expect(entry).toBeFocused();
+  }
+  await fixture(page, "failOnce", "read_project_vision", "A", { code: 90401, message: "Permission denied", data: null });
+  await entry.click();
+  await expect(dialog).toContainText("Permission denied");
+  await fixture(page, "vision", "A", "# 恢复后的方向");
+  await dialog.getByRole("button", { name: "重试" }).click();
+  await expect(dialog.getByRole("heading", { name: "恢复后的方向" })).toBeVisible();
+  expect((await calls(page, "read_project_vision")).map((call: { args: unknown }) => call.args)).toEqual(Array(4).fill({ projectId: "A" }));
+  await page.reload();
+  await project.click();
+  await handbook(page);
+  await fixture(page, "vision", "A", "# 重启后的方向");
+  await entry.click();
+  await expect(dialog.getByRole("heading", { name: "重启后的方向" })).toBeVisible();
+});
+
+test("愿景关闭重开和跨项目切换都丢弃迟到的读取", async ({ page }) => {
+  await page.goto(url);
+  await page.getByRole("button", { name: "Project A", exact: true }).click();
+  await handbook(page);
+  const entry = page.getByRole("button", { name: "愿景", exact: true });
+  const dialog = page.getByRole("dialog", { name: "愿景" });
+  const command = "read_project_vision";
+  await fixture(page, "vision", "A", "# Old A");
+  await fixture(page, "hold", command, "A");
+  await entry.click();
+  await expect.poll(() => fixture(page, "pending", command, "A")).toBe(1);
+  await page.keyboard.press("Escape");
+  await fixture(page, "vision", "A", "# Current A");
+  await entry.click();
+  await expect.poll(() => fixture(page, "pending", command, "A")).toBe(2);
+  await fixture(page, "releaseOne", command, "A");
+  await expect(dialog).toHaveAttribute("aria-busy", "true");
+  await fixture(page, "selectProject", "B");
+  await expect(page.getByRole("region", { name: /Project B/ })).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+  await handbook(page);
+  await fixture(page, "vision", "B", "# Only B");
+  await entry.click();
+  await expect(dialog).toContainText("Only B");
+  await fixture(page, "release", command, "A");
+  await expect(dialog).toContainText("Only B");
+  await expect(dialog).not.toContainText("Current A");
+});
+
+test("愿景窄窗按 Escape 只关闭弹窗并返回导航入口", async ({ page }) => {
+  await page.setViewportSize({ width: 720, height: 800 });
+  await page.goto(url);
+  await page.getByRole("button", { name: "Project A", exact: true }).click();
+  const rail = page.getByRole("button", { name: "手册", exact: true });
+  await handbook(page);
+  const entry = page.getByRole("button", { name: "愿景", exact: true });
+  await entry.click();
+  await expect(page.getByRole("dialog", { name: "愿景" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(entry).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(rail).toBeFocused();
+});
+
+test("已选讨论回看愿景保留原会话和路由，不创建或发送", async ({ page }) => {
+  await page.goto(url);
+  await page.getByRole("button", { name: "Project A", exact: true }).click();
+  await showDiscussions(page);
+  await page.getByRole("button", { name: "Rail fact A", exact: true }).click();
+  const selected = async () => (await fixture(page, "workspace")).projects.A;
+  await expect.poll(async () => (await selected()).chatSurface).toEqual({ kind: "established", sessionId: "session:A" });
+  const before = await selected();
+  const book = page.getByRole("button", { name: "手册", exact: true });
+  await book.press("ArrowRight");
+  await expect(page.locator(".desk-level")).toHaveAccessibleName("手册");
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".desk-level")).toHaveAccessibleName("首页");
+  expect((await selected()).chatSurface).toEqual(before.chatSurface);
+  await handbook(page);
+  await fixture(page, "vision", "A", "# 一年后\n\n" + "下一步\n\n".repeat(80));
+  await page.getByRole("button", { name: "愿景", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "愿景" });
+  await expect(dialog.getByRole("heading", { name: "一年后" })).toBeVisible();
+  const body = dialog.locator(".markdown-content");
+  expect(await body.evaluate(element => { element.scrollTop = 200; return element.scrollTop; })).toBeGreaterThan(0);
+  await expect(dialog.getByRole("button", { name: "复制原文" })).toBeInViewport();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  const after = await selected();
+  expect(after.chatSurface).toEqual(before.chatSurface);
+  expect(after.route).toEqual(before.route);
+  expect(after.composerDrafts).toEqual(before.composerDrafts);
+  await book.click();
+  await fixture(page, "selectProject", "B");
+  await expect(page.getByRole("region", { name: /Project B/ })).toBeVisible();
+  await expect(page.locator(".desk-level")).toHaveAccessibleName("交付");
+  for (const name of ["start_agent_session", "start_and_send_agent_message", "send_agent_message", "create_change"]) {
+    expect(await calls(page, name)).toHaveLength(0);
+  }
+});
+
+test("未配置 Agent 时原则页仍可直接创建，讨论创建和普通会话保持原资格", async ({ page }) => {
+  await page.goto(url);
+  await page.getByRole("button", { name: "Project A", exact: true }).click();
+  await handbook(page);
+  await page.getByRole("button", { name: "原则", exact: true }).click();
+  const header = page.locator(".board-main__header");
+  await expect(header.getByRole("button", { name: "通过讨论创建" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "配置 Agent", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "新建会话", exact: true })).toHaveCount(0);
+  await header.getByRole("button", { name: "新建 Principle" }).click();
+  await expect(page.getByRole("dialog", { name: "新建 Principle" })).toBeVisible();
+  expect(await calls(page, "start_and_send_agent_message")).toHaveLength(0);
+});
+
+test("Cancelled 固定范围内从详情移除唯一项后返回，空列表和顶层计数同时归零", async ({ page }) => {
+  await page.goto(url);
+  await fixture(page, "seedCancelled", "A");
+  await page.getByRole("button", { name: "Project A", exact: true }).click();
+  await expect(page.locator(".board-column--running").getByText("Board fact A")).toBeVisible();
+  await page.locator(".board-time-filter__trigger").click();
+  for (const picker of await page.locator(".board-date-picker__date").all()) {
+    await picker.click();
+    await page.locator(".board-date-picker__calendar .rdp-selected button").click();
+  }
+  await expect(page.locator(".board-date-picker input")).toHaveCount(2);
+  await page.getByRole("button", { name: "应用", exact: true }).click();
+  await page.getByRole("button", { name: "已取消", exact: true }).click();
+  const count = page.locator(".board-main__header .board-main__count");
+  const cards = page.locator(".board-cancelled-grid .board-card");
+  await expect(count).toHaveText("1 / 1");
+  await expect(cards).toHaveCount(1);
+  await cards.getByText("Only cancelled item").click();
+  await page.getByRole("button", { name: "移除", exact: true }).click();
+  await page.getByRole("button", { name: "确认移除", exact: true }).click();
+  const progress = page.getByRole("dialog", { name: "移除这个 Change？" });
+  await expect(progress).toHaveAttribute("aria-busy", "false");
+  await expect(progress.getByRole("listitem")).toHaveCount(6);
+  await expect(progress.getByRole("listitem").filter({ hasText: "已完成" })).toHaveCount(6);
+  await progress.getByRole("button", { name: "关闭", exact: true }).click();
+  expect(await calls(page, "remove_change")).toHaveLength(1);
+  await expect(page.locator(".board-cancelled-grid")).toHaveCount(1);
+  await expect(cards).toHaveCount(0);
+  await expect(count).toHaveText("0 / 0");
+  const queries = (await calls(page, "query_changes")).map((call: any) => call.args.query)
+    .filter((query: any) => query.stage === "Cancelled");
+  expect(queries.length).toBeGreaterThanOrEqual(2);
+  expect(queries[0]).toMatchObject({ stageEnteredFromMs: expect.any(Number), stageEnteredBeforeMs: expect.any(Number) });
+  expect(queries.at(-1)).toEqual(queries[0]);
+});
+
+test("Cancelled 从讨论进入与重进时只有顶层标题，延迟计数、失败和重试沿用同一列查询", async ({ page }) => {
+  await page.goto(url);
+  await page.getByRole("button", { name: "Project A", exact: true }).click();
+  await showDiscussions(page);
+  await page.getByRole("button", { name: "Rail fact A", exact: true }).click();
+  await fixture(page, "hold", "query_change_counts", "A:Cancelled");
+  await page.getByRole("button", { name: "交付", exact: true }).click();
+  const entry = page.getByRole("button", { name: "已取消", exact: true });
+  await entry.click();
+  const header = page.locator(".board-main__header");
+  const count = header.locator(".board-main__count");
+  await expect.poll(() => fixture(page, "pending", "query_change_counts", "A:Cancelled")).toBe(1);
+  await expect(page.getByRole("heading", { name: "Cancelled", exact: true })).toHaveCount(1);
+  await expect(header.getByRole("heading")).toHaveText("Cancelled");
+  await expect(header.getByRole("button")).toHaveCount(0);
+  await expect(page.locator(".board-cancelled-query").getByRole("heading")).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Cancelled", exact: true })).toHaveCount(1);
+  await expect(count).toHaveText("—");
+  await fixture(page, "release", "query_change_counts", "A:Cancelled");
+  await expect(count).toHaveText("0 / 8");
+  await page.getByRole("button", { name: "看板", exact: true }).click();
+  await expect(count).toHaveCount(0);
+  await fixture(page, "failOnce", "query_changes", "A:Cancelled", { code: 90401, message: "Cancelled read failed", data: null });
+  await entry.click();
+  const feedback = page.locator(".board-cancelled-query .change-column-feedback");
+  await expect(feedback).toContainText("Cancelled read failed");
+  await feedback.getByRole("button", { name: "重试", exact: true }).click();
+  await expect(feedback).toHaveCount(0);
+  await expect(count).toHaveText("0 / 8");
+  await expect(page.getByRole("heading", { name: "Cancelled", exact: true })).toHaveCount(1);
 });

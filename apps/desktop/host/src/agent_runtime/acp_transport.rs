@@ -1,41 +1,11 @@
 use super::acp_permission::{AcpPermissionRegistry, AcpPermissionRoute};
 use super::*;
+use agent_transport::{RegistrationError, Routes};
 use sdable_core::error::ErrorInput;
 mod diagnostics;
 mod lifecycle;
+pub(super) mod native_steering;
 pub(super) mod readers;
-
-pub(super) const ACP_SUPPORTED_PROTOCOL_VERSION: u64 = 1;
-
-pub(super) fn sdable_mcp_tool_identity(
-    update: &Value,
-    provider: AcpProviderId,
-) -> Option<(&str, &str)> {
-    provider_definition(provider)
-        .local
-        .mcp_tool_identity(update)
-}
-
-pub(super) fn sdable_mcp_permission_key(session_id: &str, tool_call_id: &str) -> String {
-    format!("{session_id}\0{tool_call_id}")
-}
-
-pub(super) fn take_sdable_mcp_permission(
-    request: &Value,
-    provider: AcpProviderId,
-    pending_sdable_mcp_calls: &mut BTreeMap<String, String>,
-) -> Option<String> {
-    if !provider_definition(provider).local.mcp_approval(request) {
-        return None;
-    }
-    let session_id = request
-        .pointer("/params/sessionId")
-        .and_then(Value::as_str)?;
-    let tool_call_id = request
-        .pointer("/params/toolCall/toolCallId")
-        .and_then(Value::as_str)?;
-    pending_sdable_mcp_calls.remove(&sdable_mcp_permission_key(session_id, tool_call_id))
-}
 
 pub(super) fn acp_image_content(data_url: &str) -> Result<Value, ErrorInput> {
     let payload = data_url
@@ -60,6 +30,7 @@ pub(super) struct AcpServer {
     pub(super) stdin: Arc<Mutex<Option<ChildStdin>>>,
     pub(super) pending: Arc<Mutex<BTreeMap<i64, mpsc::Sender<Value>>>>,
     pub(super) by_session: Arc<Mutex<BTreeMap<String, mpsc::Sender<Value>>>>,
+    pub(super) steering_output: Arc<Mutex<BTreeMap<String, native_steering::SteeringOutputState>>>,
     pub(super) replaying: Arc<Mutex<BTreeSet<String>>>,
     pub(super) history_requests: Arc<super::acp_history::HistoryRequests>,
     pub(super) configurations: Arc<Mutex<super::acp_session_config::AcpSessionConfigurations>>,
@@ -77,6 +48,11 @@ pub(super) struct AcpServer {
     pub(super) provider: AcpProviderId,
     pub(super) permission_mode: agents::AgentPermissionMode,
     pub(super) discovery_budget: Option<agents::ModelDiscoveryBudget>,
+}
+
+pub(super) struct OpenedSession {
+    pub(super) session_id: String,
+    pub(super) started: std::time::Instant,
 }
 
 pub(super) const ACP_TRANSPORT_CLOSED_KEY: &str = "$sdableTransportClosed";
@@ -223,32 +199,30 @@ impl AcpServer {
         };
         let started = Instant::now();
         let id = self.command_id();
-        let (sender, receiver) = mpsc::channel();
-        {
-            let mut pending = self.pending.lock().map_err(|_| {
-                failure(
-                    ErrorInput::message(format!("{} ACP request lock poisoned", self.display_name)),
-                    Some(id),
-                    "prepare",
-                )
-            })?;
-            if !self.alive.load(Ordering::Acquire) {
-                drop(pending);
-                let error = self.process.input_close_interruption()?.unwrap_or_else(|| {
-                    sdable_core::error::ErrorScope::named("agentTransportFailed")
-                        .message("ACP response reader is closed; execution must not be replayed automatically")
-                        .into()
-                });
-                return Err(failure(error, Some(id), "prepare"));
+        let routes = Routes {
+            pending: &self.pending,
+            sessions: &self.by_session,
+            alive: &self.alive,
+        };
+        let receiver = match routes.register(id) {
+            Ok(receiver) => receiver,
+            Err(error) => {
+                let input = match error {
+                    RegistrationError::Closed => self.process.input_close_interruption()?.unwrap_or_else(|| {
+                        sdable_core::error::ErrorScope::named("agentTransportFailed")
+                            .message("ACP response reader is closed; execution must not be replayed automatically")
+                            .into()
+                    }),
+                    RegistrationError::Poisoned => ErrorInput::message(format!("{} ACP request lock poisoned", self.display_name)),
+                    RegistrationError::Duplicate => ErrorInput::from("Duplicate in-flight ACP request identity"),
+                };
+                return Err(failure(input, Some(id), "prepare"));
             }
-            pending.insert(id, sender);
-        }
+        };
         if let Err(error) = self.write(json!({
             "jsonrpc": "2.0", "id": id, "method": method, "params": params
         })) {
-            if let Ok(mut pending) = self.pending.lock() {
-                pending.remove(&id);
-            }
+            let _ = routes.take_response(&id);
             self.alive.store(false, Ordering::Release);
             return Err(failure(error, Some(id), "write"));
         }
@@ -257,7 +231,11 @@ impl AcpServer {
             None => Ok(timeout.saturating_sub(started.elapsed())),
         };
         let response = remaining.and_then(|timeout| {
-            let received = if method == "_session/steering" && budget.is_none() {
+            let received = if budget.is_none()
+                && provider_definition(self.provider)
+                    .local
+                    .has_unbounded_request_wait(method)
+            {
                 receiver
                     .recv()
                     .map_err(|_| mpsc::RecvTimeoutError::Disconnected)
@@ -279,9 +257,7 @@ impl AcpServer {
                 }
             })
         });
-        if let Ok(mut pending) = self.pending.lock() {
-            pending.remove(&id);
-        }
+        let _ = routes.take_response(&id);
         let response = response.map_err(|error| {
             if !passive {
                 self.alive.store(false, Ordering::Release);
@@ -347,7 +323,37 @@ impl AcpServer {
         bridge: Option<&AcpMcpBridge>,
         on_opened: &mut dyn FnMut(&str, bool) -> Result<(), ErrorInput>,
     ) -> Result<String, ErrorInput> {
-        let open_started = std::time::Instant::now();
+        let opened =
+            self.new_session_unconfigured(cwd, title, writable_roots, launcher, bridge, on_opened)?;
+        self.configure_session(&opened.session_id, model, reasoning_effort, service_tier)
+            .map_err(|error| {
+                self.request_failure(
+                    error,
+                    "session/new",
+                    None,
+                    "configure",
+                    Some(&opened.session_id),
+                )
+            })?;
+        crate::runtime_log::agent_timing::session_open(
+            &self.sdable_session_id,
+            "session/new",
+            "new",
+            opened.started.elapsed().as_millis() as u64,
+        );
+        Ok(opened.session_id)
+    }
+
+    pub(super) fn new_session_unconfigured(
+        &self,
+        cwd: &Path,
+        title: Option<&str>,
+        writable_roots: &[PathBuf],
+        launcher: Option<&AcpMcpLauncher>,
+        bridge: Option<&AcpMcpBridge>,
+        on_opened: &mut dyn FnMut(&str, bool) -> Result<(), ErrorInput>,
+    ) -> Result<OpenedSession, ErrorInput> {
+        let started = std::time::Instant::now();
         let (request_id, result) = self.request_with_budget(
             "session/new",
             json!({
@@ -387,17 +393,10 @@ impl AcpServer {
                 Some(&session_id),
             )
         })?;
-        self.configure_session(&session_id, model, reasoning_effort, service_tier)
-            .map_err(|error| {
-                self.request_failure(error, "session/new", None, "configure", Some(&session_id))
-            })?;
-        crate::runtime_log::agent_timing::session_open(
-            &self.sdable_session_id,
-            "session/new",
-            "new",
-            open_started.elapsed().as_millis() as u64,
-        );
-        Ok(session_id)
+        Ok(OpenedSession {
+            session_id,
+            started,
+        })
     }
 
     pub(super) fn new_session_meta(&self, title: Option<&str>) -> Result<Value, ErrorInput> {
@@ -433,18 +432,16 @@ impl AcpServer {
         if let Some(session_id) = provider_session_id {
             let open_started = std::time::Instant::now();
             let protocol = self.initialized_capabilities.protocol;
-            let restore = if self.provider == AcpProviderId::Codex && protocol.resume_session {
-                Some(acp_contract::AcpSessionRestoreMethod::Resume)
-            } else {
-                protocol.restore
-            }
-            .ok_or_else(|| {
-                format!(
-                    "{} does not advertise ACP conversation restore",
-                    self.display_name
-                )
-            })
-            .map_err(sdable_core::error::ErrorInput::message)?;
+            let restore = provider_definition(self.provider)
+                .local
+                .restore_method(protocol)
+                .ok_or_else(|| {
+                    format!(
+                        "{} does not advertise ACP conversation restore",
+                        self.display_name
+                    )
+                })
+                .map_err(sdable_core::error::ErrorInput::message)?;
             let (request_id, result, acquired) = self.restore_for_turn(
                 restore.wire_method(),
                 session_id,

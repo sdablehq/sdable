@@ -1,3 +1,4 @@
+mod directory;
 
 use crate::{
     ProjectId,
@@ -73,30 +74,6 @@ pub struct GuideStore {
 pub struct GuideDirectoryEntry {
     pub id: String,
     pub title: String,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct GuideRevisionHeader {
-    project_id: ProjectId,
-    revision: u64,
-    status: GuideStatus,
-    title: String,
-}
-
-#[derive(Deserialize)]
-pub(crate) struct GuideDirectoryProjection {
-    #[serde(default)]
-    records: BTreeMap<String, Vec<GuideRevisionHeader>>,
-}
-
-impl GuideDirectoryProjection {
-    pub(crate) fn accepted(self, project: &ProjectId) -> Vec<GuideDirectoryEntry> {
-        self.records.into_iter().filter_map(|(id, versions)| {
-            let head = latest_accepted(versions.into_iter(), |head| (head.status, head.revision))?;
-            (head.project_id == *project).then(|| GuideDirectoryEntry { id, title: head.title })
-        }).collect()
-    }
 }
 
 impl GuideStore {

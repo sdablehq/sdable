@@ -245,7 +245,7 @@ createInterface({input:process.stdin}).on('line', async line => {
   const peer = new Peer(process.execPath, [fileURLToPath(new URL("./sdable-acp-bridge.ts", import.meta.url)), "claude", entry], process.env, () => {});
   const prompt = [{ type: "text", text: "before" }, { type: "image", data: "AA==", mimeType: "image/png" }, { type: "text", text: "after" }];
   try {
-    expect((await peer.request("initialize", {}))._meta.steering).toMatchObject({ supported: true, contractVersion: 1, hostCommit: true });
+    expect((await peer.request("initialize", {}))._meta.steering).toMatchObject({ supported: true, contractVersion: 1, boundary: "claudeHooks" });
     await peer.request("session/new", { cwd: directory, mcpServers: [] });
     const answer = peer.request("session/prompt", { sessionId: "s", prompt: [{ type: "text", text: "user body" }] });
     const receipt = await peer.request("_session/steering", { sessionId: "s", prompt,
@@ -292,7 +292,7 @@ createInterface({input:process.stdin}).on('line', async line => {
     await peer.request("session/new", { cwd: directory, mcpServers: [] });
     const stale = await peer.request("_session/steering", { sessionId: "s", prompt: [{ type: "text", text: "same body" }],
       _meta: { steering: { idleBehavior: "promptRequired" }, "sdable.com/turn-supplement": { version: 1, instructions: "stale instruction" } } });
-    expect(stale).toEqual({ outcome: "promptRequired", reason: "noRunningTurn" });
+    expect(stale).toEqual({ outcome: "promptRequired", reason: "noRunningTurn", boundary: "claudeHooks" });
     const result = await peer.request("session/prompt", { sessionId: "s", prompt: [{ type: "text", text: "same body" }],
       _meta: { "sdable.com/turn-supplement": { version: 1, instructions: "new instruction" } } });
     expect(result.instructions.hookSpecificOutput.additionalContext).toBe("new instruction");
@@ -326,7 +326,7 @@ createInterface({input:process.stdin}).on('line', async line => {
     const prompt = peer.request("session/prompt", { sessionId: "s", prompt: [{ type: "text", text: "body" }] });
     const steer = await peer.request("_session/steering", { sessionId: "s", prompt: [{ type: "text", text: "steer" }],
       _meta: { steering: { idleBehavior: "promptRequired" }, "sdable.com/turn-supplement": { version: 1, instructions: "needs channel" } } });
-    expect(steer).toEqual({ outcome: "promptRequired", reason: "unsupportedContent" });
+    expect(steer).toEqual({ outcome: "promptRequired", reason: "unsupportedContent", boundary: "claudeHooks" });
     await prompt;
   } finally {
     if (peer.child.exitCode === null && peer.child.signalCode === null) { const closed = once(peer.child, "exit"); peer.close(); await closed; }

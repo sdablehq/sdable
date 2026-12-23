@@ -57,6 +57,10 @@ impl AuthorityStore {
                 to: Stage::Running,
             });
         }
+        change.verify_delivery()?;
+        if change.delivery.is_some() && first_start_plan_issue(&change).is_some() {
+            return Err(AuthorityError::ExecutionNotPrepared(change_id.clone()));
+        }
         if !change_has_saved_content(&change.description) {
             return Err(AuthorityError::EmptyChangeContent);
         }

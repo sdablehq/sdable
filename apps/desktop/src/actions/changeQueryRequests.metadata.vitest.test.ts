@@ -146,6 +146,28 @@ test("a newer event fences late metadata and reconciles the latest counts", asyn
   } finally { h.close(); }
 });
 
+test("only the pending list read can merge concurrent counts for the same fixed window", async () => {
+  const owner = createProjectStore("P");
+  const query = { stage: "Cancelled" as const, stageEnteredFromMs: 1000, stageEnteredBeforeMs: 2000, limit: 10 };
+  const key = changeQueryKey(query);
+  const first = Promise.withResolvers<void>();
+  const cache = new ChangeQueryRequests(async () => {
+    await first.promise;
+    return { items: [], countsDeferred: true, matchedCount: 0, totalCount: 0, nextCursor: null, version: "v" };
+  }, () => owner, undefined, undefined, undefined, async () => [{ matchedCount: 0, totalCount: 3 }]);
+  const release = cache.retain(owner, key, { identity: key, query });
+  try {
+    const pending = cache.read("P", query, 0);
+    cache.requestCounts("P", key);
+    await cache.reconcileResources("P");
+    first.resolve();
+    const page = await pending;
+    assert.equal(page.countsDeferred, false);
+    assert.equal(page.totalCount, 3);
+    assert.equal((await cache.read("P", query, 0)).countsDeferred, true);
+  } finally { release(); cache.releaseProject("P"); }
+});
+
 test("resource events fence an initial page already in flight and metadata survives its completion", async () => {
   const owner = createProjectStore("P"), query = { stage: "Draft" as const, limit: 1 };
   let resolve!: (value: import("../types/changeQuery").ChangeQueryPage) => void;

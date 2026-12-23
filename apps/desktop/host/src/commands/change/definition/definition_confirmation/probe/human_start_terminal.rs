@@ -24,11 +24,13 @@ fn observe(
         })
         .unwrap();
     let view = serde_json::to_value(
-        tauri::async_runtime::block_on(crate::commands::orchestration::get_orchestration(
-            app.clone(),
-            change.project_id.as_str().into(),
-            Some(false),
-        ))
+        tauri::async_runtime::block_on(
+            crate::commands::orchestration::read_commands::get_orchestration(
+                app.clone(),
+                change.project_id.as_str().into(),
+                Some(false),
+            ),
+        )
         .unwrap(),
     )
     .unwrap();
@@ -38,11 +40,13 @@ fn observe(
         .iter()
         .find(|task| task["changeId"] == change.id.as_str());
     let summary = serde_json::to_value(
-        tauri::async_runtime::block_on(crate::commands::orchestration::get_orchestration(
-            app.clone(),
-            change.project_id.as_str().into(),
-            Some(true),
-        ))
+        tauri::async_runtime::block_on(
+            crate::commands::orchestration::read_commands::get_orchestration(
+                app.clone(),
+                change.project_id.as_str().into(),
+                Some(true),
+            ),
+        )
         .unwrap(),
     )
     .unwrap();
@@ -112,12 +116,7 @@ fn observe(
     preserved
 }
 
-pub(super) fn run(
-    app: &tauri::AppHandle,
-    root: &Path,
-    fixture: &Fixture,
-    ready: &ChangeRecord,
-) {
+pub(super) fn run(app: &tauri::AppHandle, root: &Path, fixture: &Fixture, ready: &ChangeRecord) {
     let project = &ready.project_id;
     let change = &ready.id;
     let state = app.state::<RegistryState>();

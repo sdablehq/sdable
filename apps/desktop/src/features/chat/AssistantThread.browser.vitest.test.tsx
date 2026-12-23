@@ -168,7 +168,7 @@ for (const consecutive of [false, true]) test(`排队输入在 Composer 显示�
   await vi.waitFor(() => expect(container!.querySelector(".session-message-queue__body")?.textContent).toBe(input.content));
   const ids = () => Array.from(container!.querySelectorAll("[data-reading-message]"), node => node.getAttribute("data-reading-message"));
   const prefix = consecutive ? ["user:earlier"] : [];
-  expect(ids()).toEqual([...prefix, reply.eventId]);
+  await vi.waitFor(() => expect(ids()).toEqual([...prefix, reply.eventId]));
   expect(container!.querySelector(".session-message-queue__images")).not.toBeNull();
   queue = { ...queue, messages: [
     ...(consecutive ? [{ ...earlier, state: "dispatched" as const, revision: 3, input: { ...input, content: "", images: [] } }] : []),
@@ -243,7 +243,7 @@ for (const queued of [false, true]) test(`有界历史接管保持同一气泡�
   const image = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aL9sAAAAASUVORK5CYII=";
   const input = { content: "提交时的正文", images: [image], model: "model", reasoningEffort: null, serviceTier: null,
     outputLocale: "zh-CN" as const, permissionMode: "requestApproval" as const };
-  const officialText = "正式读取的正文", officialImage = image + "#official";
+  const officialText = "正式读取的正文", officialImage = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
   let finishText = () => {}, finishImage = () => {};
   const textGate = new Promise<void>(resolve => { finishText = resolve; });
   const imageGate = new Promise<void>(resolve => { finishImage = resolve; });
@@ -278,8 +278,7 @@ for (const queued of [false, true]) test(`有界历史接管保持同一气泡�
   if (queued) expect(container.querySelector(".session-message-queue__body")?.textContent).toBe(input.content);
   queue = { ...queue, messages: [{ turnId, input: { ...input, content: "", images: [] }, revision: 2, state: "dispatched", transcriptSequence: 7 }] };
   flushSync(() => publishSessionQueue(project, sessionId, queue));
-  const bubble = container.querySelector(".assistant-message__user-bubble");
-  expect(bubble).not.toBeNull();
+  const bubble = await vi.waitUntil(() => container!.querySelector(".assistant-message__user-bubble"));
   function checkFrame(stage: string, text: string, src: string) {
     const row = container!.querySelector(`[data-reading-message="${eventId}"]`);
     const actual = { ids: Array.from(container!.querySelectorAll("[data-reading-message]"), item => item.getAttribute("data-reading-message")),
@@ -307,7 +306,7 @@ for (const queued of [false, true]) test(`有界历史接管保持同一气泡�
   finishImage();
   await vi.waitFor(() => expect(bubble?.querySelector("img")?.getAttribute("src")).toBe(officialImage));
   checkFrame("image-read", officialText, officialImage);
-  expect(project.store.getState().sessions.queueFeedback[sessionId]?.handoff.has(turnId)).toBe(false);
+  await vi.waitFor(() => expect(project.store.getState().sessions.queueFeedback[sessionId]?.handoff.has(turnId)).toBe(false));
   const resolved = project.store.getState().sessions.histories[historyKey]!.events;
   record(mergeSnapshotMessages(bounded, resolved, true, new Set()));
   checkFrame("same-page-again", officialText, officialImage);
@@ -460,7 +459,7 @@ test("取消结果仅在原位置可读，旧接续正文与重试仍可用", as
   };
   await render(false);
   await vi.waitFor(() => expect(container!.textContent).toContain("仅重试接续"));
-  verify(false);
+  await vi.waitFor(() => verify(false));
   await render(true);
   await vi.waitFor(() => verify(true));
 });
@@ -580,7 +579,7 @@ test("pending requests preserve and lock the actual composer until each request 
   requests = [request("two")];
   reconcile();
   await vi.waitFor(() => expect(form.inert).toBe(true), { timeout: 4000 });
-  expect(container.querySelector(".permission-body")?.textContent).toBe("Request two");
+  expect(container.querySelector(".permission-title")?.textContent).toBe("Request two");
   await userEvent.click(container.querySelector<HTMLButtonElement>(".permission-cancel-request")!);
   await vi.waitFor(() => expect(form.inert).toBe(false));
   expect(responses[2]).toMatchObject({ requestId: "two", response: { outcome: "cancelled" } });
@@ -596,7 +595,7 @@ test("pending requests preserve and lock the actual composer until each request 
   expect(responses).toHaveLength(3);
   requests = [request("four")];
   reconcile();
-  await vi.waitFor(() => expect(container!.querySelector(".permission-body")?.textContent).toBe("Request four"), { timeout: 4000 });
+  await vi.waitFor(() => expect(container!.querySelector(".permission-title")?.textContent).toBe("Request four"), { timeout: 4000 });
   let rejectOld!: (reason: Error) => void;
   hold = new Promise<never>((_, reject) => { rejectOld = reject; });
   await userEvent.click(container.querySelector<HTMLButtonElement>(".permission-options button")!);
@@ -604,7 +603,7 @@ test("pending requests preserve and lock the actual composer until each request 
   expect(form.inert).toBe(true);
   requests = [request("five")];
   reconcile();
-  await vi.waitFor(() => expect(container!.querySelector(".permission-body")?.textContent).toBe("Request five"), { timeout: 4000 });
+  await vi.waitFor(() => expect(container!.querySelector(".permission-title")?.textContent).toBe("Request five"), { timeout: 4000 });
   hold = null;
   rejectOld(new Error("old save failed"));
   await vi.waitFor(() => expect(form.inert).toBe(true));

@@ -2,15 +2,30 @@ mod observation;
 use crate::{ProjectId, authority::ChangeId};
 pub use observation::{acceptance_retry_required, observed_waiting_reason};
 use serde::{Deserialize, Serialize};
+pub(crate) mod queue;
+mod queue_move;
+pub(crate) use queue::QUEUE_SCHEMA;
+pub use queue::{
+    ProjectQueueMember, ProjectQueueObject, QueueAnchor, QueueMoveTarget, QueueObjectKind,
+    QueueZone,
+};
 mod repository;
 pub(crate) use repository::withdraw_initiative_authorization;
-pub use repository::{AdoptionCandidate, OrchestrationRepository, PreparedDraftCandidate};
+pub use repository::{
+    AdvanceObservation, AdvanceReceipt, OrchestrationRepository, PreparedDraftCandidate,
+};
 #[cfg(test)]
 mod adoption_tests;
+#[cfg(test)]
+mod advance_tests;
 #[cfg(test)]
 mod human_start_tests;
 #[cfg(test)]
 mod policy_tests;
+#[cfg(test)]
+mod queue_move_tests;
+#[cfg(test)]
+mod queue_tests;
 #[cfg(test)]
 mod retirement_tests;
 mod scheduling;
@@ -36,6 +51,8 @@ impl Delegation {
 pub struct ProjectOrchestration {
     pub project_id: ProjectId,
     pub revision: u64,
+    #[serde(default)]
+    pub wait_for_human: bool,
     pub work_limit: u32,
     pub blocked_limit: u32,
     pub authorization: Option<Delegation>,
@@ -45,6 +62,7 @@ impl ProjectOrchestration {
         Self {
             project_id,
             revision: 0,
+            wait_for_human: false,
             work_limit: 2,
             blocked_limit: 2,
             authorization: None,
@@ -244,6 +262,7 @@ pub struct OrchestratedChange {
     pub continue_intents: Vec<ContinueIntent>,
     pub handed_over: bool,
     pub settled_reason: Option<String>,
+    pub temporary: bool,
     #[serde(default)]
     pub auto_advance: AutoAdvance,
 }
@@ -337,6 +356,7 @@ pub struct OrchestrationMembership {
     pub change_id: ChangeId,
     pub group: Group,
     pub handed_over: bool,
+    pub temporary: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -376,6 +396,8 @@ impl OrchestrationSnapshot {
                     continue_intents: subscription.continue_intents.clone(),
                     handed_over: subscription.handed_over,
                     settled_reason: subscription.settled_reason.clone(),
+                    temporary: self.holds_temporary_slot(&subscription.id)
+                        || self.has_active_human_start(&subscription.id),
                     auto_advance: subscription.auto_advance.clone(),
                 })
                 .collect(),
@@ -385,7 +407,7 @@ impl OrchestrationSnapshot {
                 .map(OrchestrationOperation::link)
                 .collect(),
             backpressure: self.backpressure,
-            human_start_count: self.human_start_count(),
+            human_start_count: self.temporary_count(),
         }
     }
 }

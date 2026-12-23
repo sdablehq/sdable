@@ -78,7 +78,7 @@ fn preview_exit_projection_keeps_whole_owner_failure_unscoped_and_pending() {
     use crate::control_plane::preview::stopping::AttemptStopOutcome;
     let project = crate::ProjectId::from("project:preview".to_owned());
     let attempt = sdable_core::authority::AttemptId::from("attempt:native".to_owned());
-    let instance = sdable_core::runtime_instance::ServiceRuntimeRef::new(
+    let instance = sdable_core::runtime::ServiceRuntimeRef::new(
         attempt.clone(),
         sdable_core::runtime::ServiceId::parse("failed-a").unwrap(),
     );

@@ -16,6 +16,11 @@ fn output_suffix_keeps_both_diagnostic_streams() {
 #[cfg(unix)]
 #[test]
 fn async_executor_reaps_success_and_times_out_children() {
+    if crate::control_plane::process::isolated_process_test(
+        "control_plane::process::tests::async_executor_reaps_success_and_times_out_children",
+    ) {
+        return;
+    }
     let baseline = active_process_count();
     let mut command = Command::new("/bin/sh");
     command.args(["-c", "printf ready; printf warning >&2"]);
@@ -74,6 +79,11 @@ pub(super) fn gated_fixture(marker: &std::path::Path) -> Command {
 #[cfg(unix)]
 #[test]
 fn registered_start_releases_only_after_registration_and_reaps_failure() {
+    if crate::control_plane::process::isolated_process_test(
+        "control_plane::process::tests::registered_start_releases_only_after_registration_and_reaps_failure",
+    ) {
+        return;
+    }
     use std::sync::Arc;
     let root = tempfile::tempdir().unwrap();
     let marker = root.path().join("launched");
@@ -135,6 +145,11 @@ fn registered_start_releases_only_after_registration_and_reaps_failure() {
 #[cfg(unix)]
 #[test]
 fn registered_gate_parent_eof_launches_nothing() {
+    if crate::control_plane::process::isolated_process_test(
+        "control_plane::process::tests::registered_gate_parent_eof_launches_nothing",
+    ) {
+        return;
+    }
     let root = tempfile::tempdir().unwrap();
     let marker = root.path().join("launched");
     let baseline = active_process_count();

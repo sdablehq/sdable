@@ -244,6 +244,7 @@ fn saved_review_survives_accept_finalization_failure_and_recovery() {
             "candidate",
             review_revision,
             super::super::review::ReviewComments {
+                observations: Vec::new(),
                 overall: "follow-up observation".into(),
                 ..Default::default()
             },

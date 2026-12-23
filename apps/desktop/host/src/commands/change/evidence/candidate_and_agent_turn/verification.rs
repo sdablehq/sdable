@@ -113,6 +113,7 @@ async fn run(
     .await
     .map_err(|error| ErrorScope::named("candidateGateExecutionFailed").capture(error));
     let primary = outcome.as_ref().err().cloned();
+    let reporter = app.clone();
     let result = control_plane::blocking::run("Candidate gate settlement", move || {
         let state = app.state::<RegistryState>();
         let result = outcome.map_err(ErrorInput::from).and_then(|output| {
@@ -147,6 +148,10 @@ async fn run(
     .await;
     match (result, primary) {
         (Err(handling), Some(primary)) => Err(retain_failure(primary, Err(handling)).into()),
+        (Ok(stored), Some(primary)) => {
+            crate::control_plane::task_supervisor::report(&reporter, primary);
+            Ok(stored)
+        }
         (result, _) => result,
     }
 }

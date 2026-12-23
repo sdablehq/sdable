@@ -12,6 +12,7 @@ pub(crate) enum PreparationIntent {
 #[derive(Clone)]
 pub(crate) struct PreparedAgentConnection {
     host: Weak<AcpHost>,
+    sdk: Option<Weak<super::SdkHost>>,
     transport: Option<Weak<AcpServer>>,
     generation: u64,
 }
@@ -21,6 +22,16 @@ impl PreparedAgentConnection {
     pub(crate) fn test_placeholder(generation: u64) -> Self {
         Self {
             host: Weak::new(),
+            sdk: None,
+            transport: None,
+            generation,
+        }
+    }
+
+    pub(super) fn sdk(host: Weak<super::SdkHost>, generation: u64) -> Self {
+        Self {
+            host: Weak::new(),
+            sdk: Some(host),
             transport: None,
             generation,
         }
@@ -40,7 +51,7 @@ pub(crate) fn stale_preparation() -> ErrorInput {
     agents::tool_rejection("Agent preparation inputs or connection changed; retry explicitly")
 }
 
-fn require_generation(
+pub(super) fn require_generation(
     generations: &BTreeMap<String, u64>,
     adapter: &str,
     expected: u64,
@@ -98,6 +109,11 @@ impl AgentRuntimeSupervisor {
                 .map(|mut hosts| {
                     hosts.remove(adapter);
                 });
+            if let Ok(mut hosts) = self.sdk.lock()
+                && let Some(host) = hosts.remove(adapter)
+            {
+                host.release_all();
+            }
             retire_attempt();
             if let Err(handling) = retired {
                 return Err(match result {
@@ -120,6 +136,11 @@ impl AgentRuntimeSupervisor {
             *generations.entry(adapter.into()).or_default() += 1;
             if let Ok(mut hosts) = self.acp.lock() {
                 hosts.remove(adapter);
+            }
+            if let Ok(mut hosts) = self.sdk.lock()
+                && let Some(host) = hosts.remove(adapter)
+            {
+                host.release_all();
             }
             retire_attempt();
         }
@@ -145,6 +166,14 @@ impl AgentRuntimeSupervisor {
             .lock()
             .map_err(|_| "Agent host lock poisoned")?
             .remove(adapter);
+        if let Some(host) = self
+            .sdk
+            .lock()
+            .map_err(|_| "SDK contract Host map lock poisoned")?
+            .remove(adapter)
+        {
+            host.release_all();
+        }
         retire_attempt();
         invalidate_catalog()?;
         Ok(true)
@@ -191,41 +220,56 @@ impl AgentRuntimeSupervisor {
                 "{adapter} does not provide an ACP runtime profile"
             )));
         }
+        if super::execution_binding::execution_path(adapter)
+            == super::execution_binding::ExecutionPath::OfficialSdk
+        {
+            if adapter == "cursor" {
+                let node = node.ok_or_else(|| {
+                    sdable_core::error::ErrorInput::message(
+                        "Cursor SDK preparation requires the configured Node runtime",
+                    )
+                })?;
+                return self.prepare_cursor_sdk_at_generation(
+                    adapter,
+                    generation,
+                    super::cursor_sdk::CursorSdkConfig {
+                        adapter_id: adapter.to_owned(),
+                        node: node.to_path_buf(),
+                        script: executable.to_path_buf(),
+                        mcp_host_script: mcp_host_script.map(Path::to_path_buf),
+                    },
+                );
+            }
+            return self.prepare_sdk_contract_at_generation(
+                adapter,
+                generation,
+                super::sdk_contract::SdkContractConfig::complete(adapter),
+            );
+        }
         let mcp_host_script =
             mcp_host_script.ok_or_else(|| "Sdable MCP Host resource is unavailable")?;
-        let launch = match adapter {
-            "codex" => codex_acp_launch_config(
-                node.ok_or("Codex connector requires a configured Node executable")?,
-                agent_script.ok_or_else(|| "codex ACP connector is not installed")?,
-                executable,
-                mcp_host_script,
-                api_key,
-            ),
-            "claude" => claude_acp_launch_config(
-                node.ok_or("Claude connector requires a configured Node executable")?,
-                agent_script.ok_or_else(|| "claude ACP connector is not installed")?,
-                executable,
-                executable.parent().unwrap_or(Path::new(".")),
-                mcp_host_script,
-                api_key,
-            ),
-            "cursor" => direct_acp_launch_config(
-                "cursor",
-                "Cursor",
-                AcpProviderId::Cursor,
-                node,
-                executable,
-                mcp_host_script,
-            ),
-            "opencode" => direct_acp_launch_config(
-                "opencode",
-                "OpenCode",
-                AcpProviderId::OpenCode,
-                node,
-                executable,
-                mcp_host_script,
-            ),
-            _ => {
+        let optional_node = !adapter_uses_node_runtime(adapter);
+        let required_node = if optional_node { None } else { node };
+        let launch = match crate::agent_runtime::provider_capabilities::adapter_provider(adapter) {
+            Some(provider) => {
+                let sessions_root = executable.parent().unwrap_or(Path::new("."));
+                provider_definition(provider)
+                    .local
+                    .launch_config(&providers::ProviderLaunchMaterial {
+                        node: required_node,
+                        executable,
+                        script: agent_script,
+                        mcp_host_script,
+                        api_key,
+                        sessions_root,
+                    })?
+                    .ok_or_else(|| {
+                        sdable_core::error::ErrorInput::message(format!(
+                            "{adapter} does not provide an ACP runtime profile"
+                        ))
+                    })?
+            }
+            None => {
                 let custom = custom_agent
                     .ok_or_else(|| format!("{adapter} is not a configured Agent integration"))
                     .map_err(sdable_core::error::ErrorInput::message)?;
@@ -235,7 +279,7 @@ impl AgentRuntimeSupervisor {
                     &custom.program,
                     &custom.args,
                     &custom.env,
-                    node,
+                    required_node,
                     mcp_host_script,
                 )
             }
@@ -250,7 +294,16 @@ impl AgentRuntimeSupervisor {
             .get(adapter)
             .is_none_or(|current| !current.matches(&launch));
         let host = if needs_start {
-            let host = Arc::new(AcpHost::start_owned(launch, Arc::clone(&self.owners))?);
+            let mut host = AcpHost::start_owned(launch, Arc::clone(&self.owners))?;
+            if optional_node {
+                host.optional_node = Some(AcpOptionalNode {
+                    command: Arc::clone(self.optional_node.get_or_init(|| {
+                        Arc::new(parking_lot::RwLock::new(node.map(Path::to_path_buf)))
+                    })),
+                    script: mcp_host_script.to_path_buf(),
+                });
+            }
+            let host = Arc::new(host);
             hosts.insert(adapter.to_string(), Arc::clone(&host));
             host
         } else {
@@ -305,6 +358,7 @@ impl AgentRuntimeSupervisor {
             }
             Ok(PreparedAgentConnection {
                 host: Arc::downgrade(&host),
+                sdk: None,
                 transport: (intent == PreparationIntent::Probe && created)
                     .then(|| Arc::downgrade(&server)),
                 generation,
@@ -314,6 +368,11 @@ impl AgentRuntimeSupervisor {
 }
 
 impl SessionController {
+    pub(crate) fn commit_optional_acp_node(&self, command: Option<&Path>) {
+        let node = self.runtime.optional_node.get_or_init(Default::default);
+        *node.write() = command.map(Path::to_path_buf);
+    }
+
     pub(crate) fn publish_preparation_input<T>(
         &self,
         adapter: &str,
@@ -373,6 +432,16 @@ impl SessionController {
         adapter: &str,
         prepared: &PreparedAgentConnection,
     ) -> bool {
+        if let Some(bound) = prepared.sdk.as_ref() {
+            let Some(host) = bound.upgrade() else {
+                return false;
+            };
+            return self.runtime.sdk.lock().ok().is_some_and(|hosts| {
+                hosts
+                    .get(adapter)
+                    .is_some_and(|value| Arc::ptr_eq(value, &host))
+            });
+        }
         let Some(host) = prepared.host.upgrade() else {
             return false;
         };
@@ -388,6 +457,14 @@ impl SessionController {
         adapter: &str,
         prepared: &PreparedAgentConnection,
     ) -> bool {
+        if prepared.sdk.is_some() {
+            return self.prepared_host_is_current(adapter, prepared)
+                && prepared
+                    .sdk
+                    .as_ref()
+                    .and_then(|weak| weak.upgrade())
+                    .is_some_and(|host| host.is_initialized());
+        }
         self.prepared_host_is_current(adapter, prepared)
             && prepared.host.upgrade().is_some_and(|host| {
                 host.servers.lock().is_ok_and(|servers| {
@@ -481,6 +558,12 @@ impl SessionController {
         adapter: &str,
         prepared: &PreparedAgentConnection,
     ) -> Result<PreparedAgentConnection, ErrorInput> {
+        if prepared.sdk.is_some() {
+            return self
+                .preparation_is_live(adapter, prepared)
+                .then(|| prepared.clone())
+                .ok_or_else(stale_preparation);
+        }
         if self.runtime.preparation_generation(adapter)? != prepared.generation {
             return Err(stale_preparation());
         }
@@ -510,6 +593,7 @@ impl SessionController {
         drop(probe_owner);
         Ok(PreparedAgentConnection {
             host: prepared.host.clone(),
+            sdk: prepared.sdk.clone(),
             transport: None,
             generation: prepared.generation,
         })
@@ -635,3 +719,6 @@ impl AcpHost {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(all(test, unix))]
+mod optional_node_tests;

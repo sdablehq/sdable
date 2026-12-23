@@ -1,0 +1,61 @@
+// The long edge joins the sidebar. Only the short lip protrudes into the work area.
+.project-navigation .desk-rail > .desk-toggle {
+  --grip-surface: var(--workspace-side-surface);
+  position: absolute;
+  top: 50%;
+  left: 100%;
+  z-index: var(--z-workspace-handle);
+  width: 26px;
+  height: 72px;
+  padding: 0;
+  transform: translate(-8px, -50%);
+  touch-action: none;
+  user-select: none;
+  background: transparent;
+  border-radius: var(--radius-control);
+  color: var(--color-text-muted);
+
+  svg {
+    position: absolute;
+    left: 8px;
+    top: 4px;
+    width: 22px;
+    height: 64px;
+    overflow: hidden;
+    pointer-events: none;
+    transform-origin: left center;
+    transform: scaleX(var(--desk-pull, var(--grip-scale, 1)));
+  }
+  .desk-grip-edge {
+    fill: var(--grip-surface);
+    stroke: color-mix(in srgb, var(--color-border) 68%, transparent);
+    stroke-width: .8;
+    filter: drop-shadow(1px 0 1.5px var(--workspace-main-shadow-color));
+  }
+  .desk-grip-groove {
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    opacity: .55;
+  }
+  &:is(:hover, :focus-visible, :active) {
+    --grip-scale: 1.16;
+    color: var(--color-accent-readable);
+    .desk-grip-groove { opacity: 1; }
+  }
+  &:active { cursor: grabbing; }
+  @media (prefers-reduced-motion: no-preference) {
+    svg { transition: transform var(--motion-control) var(--desk-ease); }
+    .desk-grip-groove { transition: opacity var(--motion-fast); }
+    &:active svg { transition: none; }
+  }
+}
+
+.project-navigation[data-folded="true"] .desk-rail > .desk-toggle {
+  --grip-surface: var(--color-surface-strong);
+  // A temporary directory overlays the workspace without changing the grid.
+  &[aria-expanded="true"] {
+    --grip-surface: var(--color-surface);
+    left: var(--desk-width);
+  }
+}

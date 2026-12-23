@@ -25,9 +25,6 @@ fn hash(value: &serde_json::Value) -> Result<String, ErrorInput> {
     Ok(format!("sha256:{:x}", Sha256::digest(bytes)))
 }
 
-/// The graph that actually takes part in this check and confirmation. Skipped members leave the
-/// graph together with their edges, so an abandoned pending Plan cannot block the remaining
-/// members.
 pub(super) fn effective_members(
     members: &[InitiativePlanMember],
     skip: &BTreeSet<String>,
@@ -278,8 +275,6 @@ fn evaluate_graph(
         } else {
             "notExecuted"
         };
-        // A member implicated by this composition must report that outcome even when the same
-        // basis once passed; the overall conflict cannot be contradicted by a stale reuse.
         let stored = if member_status == "conflict" {
             None
         } else {

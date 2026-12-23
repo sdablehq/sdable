@@ -126,6 +126,7 @@ fn complete_preflight_uses_live_writer_and_keeps_saved_reviews_nonblocking() {
                     &fixture.presented.candidate_basis,
                     review_revision,
                     sdable_core::authority::review::ReviewComments {
+                        observations: Vec::new(),
                         overall: "unsubmitted concern".into(),
                         requirements: Default::default(),
                     },

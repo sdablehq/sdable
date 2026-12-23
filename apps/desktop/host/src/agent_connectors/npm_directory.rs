@@ -1,6 +1,6 @@
 use super::*;
 use base64::Engine;
-use sdable_core::error::ErrorScope;
+use sdable_core::error::{ErrorScope, ScopedError};
 use sha2::Sha512;
 use std::{collections::BTreeMap, io::Read};
 
@@ -166,28 +166,48 @@ pub(crate) async fn read_directory(
     node: &Path,
 ) -> Result<DirectorySnapshot, ErrorInput> {
     let material = super::npm::catalog(configuration, npm, node).await?;
-    if material.name != configuration.catalog_package {
-        return Err(SCOPE.message("directory package identity differs").into());
+    let identity = format!(
+        "{}@{}",
+        configuration.catalog_package, configuration.catalog_tag
+    );
+    let snapshot = (|| -> Result<DirectorySnapshot, ErrorInput> {
+        if material.name != configuration.catalog_package {
+            return Err(SCOPE.message("directory package identity differs").into());
+        }
+        semver::Version::parse(&material.version).map_err(|error| SCOPE.source(error))?;
+        check_archive_source(&configuration.npm_registry, &material.url)?;
+        let digest = integrity_digest(&material.integrity)?;
+        let bytes = base64::engine::general_purpose::STANDARD
+            .decode(&material.bytes)
+            .map_err(|_| SCOPE.message("directory archive encoding is invalid"))?;
+        if bytes.len() as u64 > MAX_DATA_BYTES || Sha512::digest(&bytes).as_slice() != digest.as_slice()
+        {
+            return Err(SCOPE
+                .message("directory archive integrity or size differs")
+                .into());
+        }
+        read_archive(
+            &bytes,
+            &material.name,
+            &material.version,
+            &material.integrity,
+            &material.url,
+        )
+    })();
+    snapshot.map_err(|error| directory_error(error, &identity))
+}
+
+fn directory_error(error: ErrorInput, identity: &str) -> ErrorInput {
+    if let Some(scoped) = error.as_error().downcast_ref::<ScopedError>() {
+        let mut scoped = scoped.clone();
+        scoped.technical_detail = format!(
+            "Directory {identity} could not be read: {}",
+            scoped.technical_detail
+        );
+        return scoped.into();
     }
-    semver::Version::parse(&material.version).map_err(|error| SCOPE.source(error))?;
-    check_archive_source(&configuration.npm_registry, &material.url)?;
-    let digest = integrity_digest(&material.integrity)?;
-    let bytes = base64::engine::general_purpose::STANDARD
-        .decode(&material.bytes)
-        .map_err(|_| SCOPE.message("directory archive encoding is invalid"))?;
-    if bytes.len() as u64 > MAX_DATA_BYTES || Sha512::digest(&bytes).as_slice() != digest.as_slice()
-    {
-        return Err(SCOPE
-            .message("directory archive integrity or size differs")
-            .into());
-    }
-    read_archive(
-        &bytes,
-        &material.name,
-        &material.version,
-        &material.integrity,
-        &material.url,
-    )
+    let reason = error.as_error().to_string();
+    error.context(format!("Directory {identity} could not be read: {reason}"))
 }
 
 fn read_archive(

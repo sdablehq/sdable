@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
+import { toThreadMessage } from "../../../apps/desktop/src/features/chat/presentation/threadMessage.ts";
 import { projectEvent } from "../../../apps/desktop/src/features/chat/presentation/projectEvent.ts";
 
 test("Agent replay projects raw incomplete parts without promoting message or error status", async () => {
-  const { toThreadMessage } = await import("../../../apps/desktop/src/features/chat/AssistantThread.tsx");
   const failed = { id: "failed", kind: "toolCall", status: "incomplete", text: "", toolName: "Read file '<isolated-workspace>/old-note.txt'", toolData: { name: "exec_command", kind: "read" }, arguments: null, result: JSON.stringify({ exit_code: 1, formatted_output: "cat: old-note.txt: No such file or directory" }) };
   const recovered = { id: "recovered", kind: "toolCall", status: "complete", text: "", toolName: "Read recovered note", toolData: { name: "exec_command", kind: "read" }, arguments: null, result: "recovered marker" };
   const replay = { eventId: "provider-history:1", sequence: 1, kind: "assistantMessage", content: "recovered marker", parts: [failed, recovered] };

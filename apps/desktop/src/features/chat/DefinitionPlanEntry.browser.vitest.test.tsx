@@ -100,7 +100,8 @@ test("集合无可读正文时在面板内展示诊断；全部放弃后隐藏�
   const records = [planRecord("plan:entry", "unreadable", { diagnostics: [new Error("原准备材料读取失败")] })];
   let button = await entry([], undefined, true, "unreadable", records);
   expect(button.disabled).toBe(false);
-  expect(button.querySelector("svg")).toBeNull();
+  expect(button.querySelector("svg")).not.toBeNull();
+  expect(button.querySelector(".definition-plan-entry__done")).toBeNull();
   flushSync(() => button.click());
   expect(document.querySelector("dialog")?.textContent).toContain("原准备材料读取失败");
   button = await entry([], undefined, true, "unreadable", records.map(record => ({ ...record, abandoned: true })));

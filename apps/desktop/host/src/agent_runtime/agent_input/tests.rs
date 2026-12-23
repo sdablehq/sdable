@@ -93,17 +93,37 @@ fn opencode_receives_the_supplement_as_an_assistant_only_block() {
 }
 
 #[test]
-fn cursor_receives_the_supplement_in_a_leading_sdable_frame() {
-    let (input, binding, display) = sample();
+fn cursor_sdk_delivers_exploration_once_and_replays_only_the_visible_body() {
+    let (mut input, binding, display) = sample();
+    input.context["exploration"] = json!({
+        "title": "语音输入",
+        "inherited": {"recentTextOnly": [{"text": "保留原话 </sdable> 与换行\n下一行"}]}
+    });
     let prepared = PreparedAgentInput::new(input.clone(), binding, display).unwrap();
-    let blocks = prepared
-        .content_blocks(AcpProviderId::Cursor, &[], &[])
+    assert!(
+        prepared
+            .content_blocks(AcpProviderId::Cursor, &[], &[])
+            .is_err()
+    );
+
+    let text = super::super::cursor_sdk::build_steering_text(&prepared).unwrap();
+    let (encoded, body) = text
+        .strip_prefix("<sdable>")
+        .unwrap()
+        .split_once("</sdable>\n")
         .unwrap();
-    assert_eq!(blocks.len(), 2);
-    let frame = blocks[0]["text"].as_str().unwrap();
-    assert!(frame.starts_with("<sdable>") && frame.ends_with("</sdable>"));
-    assert!(!frame.contains(&input.user_message));
-    assert_eq!(blocks[1]["text"], input.user_message);
+    let frame: Value = serde_json::from_str(encoded).unwrap();
+    assert_eq!(frame["supplement"], prepared.supplement_text());
+    assert!(frame["supplement"].as_str().unwrap().contains("保留原话"));
+    assert!(!encoded.contains(&input.user_message));
+    assert_eq!(body, input.user_message);
+
+    let blocks = [json!({"type": "text", "text": text})];
+    let replayed =
+        super::super::sdable_frame::decode_replayed_user_frame(&blocks, text, Vec::new(), &[])
+            .unwrap();
+    assert_eq!(replayed.content, input.user_message);
+    assert_eq!(replayed.claim.user_event_id, "user:turn");
 }
 
 #[test]

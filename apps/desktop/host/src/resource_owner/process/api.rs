@@ -23,6 +23,15 @@ pub(crate) fn scope_for_ticket(ticket: &ResourceTicket) -> Result<ResourceScope,
     owned(super::read(ticket).map(|record| record.scope))
 }
 
+pub(crate) fn validate_active(scope: &ResourceScope) -> Result<(), ErrorInput> {
+    owned(super::read(&scope.ticket()).and_then(|record| {
+        if record.scope != *scope || record.phase == ResourcePhase::Stopped {
+            return Err("Preview resource is no longer active in this scope".into());
+        }
+        Ok(())
+    }))
+}
+
 pub fn stop(ticket: &ResourceTicket, mode: CloseMode) -> Result<bool, ErrorInput> {
     owned(super::stop_raw(ticket, mode))
 }

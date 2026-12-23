@@ -56,6 +56,7 @@ fn first_message_admission_reloads_queue_and_retries_without_duplication() {
     let fixture = Fixture::new(2);
     let scope = SessionReadScope::FirstMessageAdmission {
         command: "first".into(),
+        source: None,
     };
     let before = fixture.read(scope.clone());
     let mut next = before.clone();

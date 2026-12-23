@@ -90,6 +90,7 @@ test("固定范围往返真实详情和聊天恢复Board两个轴，保持选择
   expect(h.canvas()).toBeNull();
   h.click("详情返回");
   await vi.waitFor(() => { expect(h.canvas().scrollLeft).toBe(180); expect(h.canvas().scrollTop).toBe(460); });
+  await vi.waitFor(() => expect(document.activeElement).toBe(h.canvas().querySelector('.board-card-shell[data-session-drop-change-id="draft-8"] .board-card')));
   expect(h.workspace.read("P").queryPositions).toEqual(queries);
   expect(h.workspace.read("P").selectedChangeId).toBe(selection);
   expect([...h.canvas().querySelectorAll(".board-card__title")].map(node => node.textContent)).toEqual(order);
@@ -97,6 +98,7 @@ test("固定范围往返真实详情和聊天恢复Board两个轴，保持选择
   expect(container!.querySelector(".chat-workspace")).not.toBeNull();
   flushSync(() => container!.querySelector<HTMLButtonElement>(`button[aria-label="${t.backToBoard}"]`)!.click());
   await vi.waitFor(() => { expect(h.canvas().scrollLeft).toBe(180); expect(h.canvas().scrollTop).toBe(460); });
+  await vi.waitFor(() => expect(document.activeElement).toBe(h.canvas().querySelector('.board-card-shell[data-session-drop-change-id="draft-8"] .board-card')));
   expect(h.workspace.read("P").queryPositions).toEqual(queries);
   expect(h.workspace.read("P").selectedChangeId).toBe(selection);
   console.info("Board固定范围详情/聊天返回", JSON.stringify({ left: h.canvas().scrollLeft, top: h.canvas().scrollTop, selected: selection, queryPositions: queries, calls: h.calls }));

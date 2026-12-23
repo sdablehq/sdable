@@ -1,4 +1,3 @@
--- ProjectDatabase::create at release e2a67b02a, exported from sqlite_schema.
 CREATE TABLE accept_preparation_requests (
  command_id TEXT PRIMARY KEY,
  project_id TEXT NOT NULL,
