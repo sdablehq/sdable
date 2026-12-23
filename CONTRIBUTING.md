@@ -25,6 +25,11 @@ environment, inputs, commands and expected artifacts. Use the checks relevant to
 your change; describe what you verified, including native or credentialed paths
 you could not test.
 
+Open a pull request against `main` and keep it up to date with the base branch.
+The required checks cover dependency boundaries, database layout and migrations,
+and reopening an upgraded project on macOS. Release candidates also need product
+version and changelog verification. See the [merge checks and local commands](docs/development.md#合入主分支).
+
 ## Code review
 
 The [source size policy](quality/config/source-size-policy.ts) sets a default

@@ -21,3 +21,25 @@ jobs:
         run: python3 quality/checks/project-layout.py "$BASE_COMMIT"
       - name: Verify Project database migrations
         run: cargo test --locked -p sdable-core --lib project_storage::database::upgrade
+
+  desktop-project-upgrade:
+    name: Desktop project upgrade and reopen
+    runs-on: macos-15
+    timeout-minutes: 40
+    env:
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: pnpm/setup@v3
+        with:
+          version: 11.5.0
+          runtime: node@24
+      - name: Prepare locked desktop dependencies and runtime
+        run: pnpm run setup
+      - name: Upgrade and reopen a temporary project from the published source
+        run: python3 quality/checks/project-layout.py --desktop-upgrade
