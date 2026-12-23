@@ -18,6 +18,17 @@ attachment is verified. Local tests cover merge selection, draft creation, retry
 and digest verification; real Apple signing, notarization and GitHub draft
 downloads require the release environment.
 
+Both macOS workflows import the Developer ID Application certificate into a
+temporary keychain for the entire packaging step. The [signing script](../../.github/scripts/package-macos.sh)
+passes the identity to Tauri, keeps it available while signing bundled Git
+and the app, then signs and verifies the rebuilt DMG before notarization.
+It restores the original keychain search list on exit.
+
+To retry a previous release after a workflow fix, dispatch App release draft
+from `main` with the original Release PR merge SHA as `commit`. The workflow
+loads its signing script from its own revision and builds the selected source
+commit. Leave `material-run-id` empty if the failed build produced no artifact.
+
 ## App updates
 
 Settings → About provides a download action and circular progress. After the
