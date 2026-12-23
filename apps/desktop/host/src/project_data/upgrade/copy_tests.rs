@@ -5,7 +5,74 @@ use super::*;
 #[ignore = "requires an isolated, consistent copy of a Project database"]
 fn original_project_copy_reopens_through_host_preserving_every_source_table() {
     let source = std::path::PathBuf::from(std::env::var_os("SDABLE_PROJECT_UPGRADE_COPY").unwrap());
-    let original = Connection::open_with_flags(&source, OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
+    verify_copy(&source);
+}
+
+#[test]
+fn published_project_reopens_with_its_draft_definition_and_receipts() {
+    let directory = tempfile::tempdir().unwrap();
+    let source = directory.path().join("published.sqlite3");
+    let db = Connection::open(&source).unwrap();
+    db.execute_batch(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../crates/sdable-core/src/project_storage/database/upgrade/published_v1.sql"
+    )))
+    .unwrap();
+    db.execute_batch(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../crates/sdable-core/src/project_storage/database/upgrade/published_v1_seed.sql"
+    )))
+    .unwrap();
+    db.execute_batch(
+        "INSERT INTO changes(id,creation_key,title,description,stage,execution_state,revision,
+             stage_entry_times_json,spec_keys_json,principle_keys_json,workspace_id,workspace_state,workspace_revision)
+         VALUES ('draft','legacy','Draft title','Retain this description','Draft','idle',3,
+             '{\"Draft\":1}','[]','[]','workspace','planned',4);
+         INSERT INTO change_definitions VALUES ('draft','definition',NULL,'[]');
+         INSERT INTO definition_plan_project_receipts VALUES ('request','digest','material',NULL);
+         INSERT INTO session_command_receipts VALUES ('command','original-digest','{\"Sessions\":[]}');",
+    ).unwrap();
+    let project = sdable_core::ProjectId::from("layout-probe".to_owned());
+    let identity = sdable_core::principle::PrincipleStore::storage_identity(&project);
+    let mut old = sdable_core::configuration_storage::read_value(&db, &identity).unwrap();
+    old.value = serde_json::json!({"nextId": 2, "principles": [{
+        "key": "principle:1", "title": "Keep this", "content": "Original content",
+        "revision": 1, "application": "optional",
+        "scope": {"kind": "project", "projectId": project.as_str()}
+    }]});
+    sdable_core::configuration_storage::write_snapshot(&db, &identity, &old).unwrap();
+    drop(db);
+    verify_copy(&source);
+}
+
+#[test]
+fn delivery_comparison_rejects_unexpected_values_and_missing_rows() {
+    let db = Connection::open_in_memory().unwrap();
+    db.execute_batch(
+        "ATTACH ':memory:' AS previous;
+         CREATE TABLE previous.change_definitions AS
+            SELECT 'change' AS change_id, 'original' AS fingerprint, NULL AS documents_json, '[]' AS spec_impacts_json;
+         CREATE TABLE main.change_definitions AS
+            SELECT *, NULL AS worker_discussion_json, NULL AS delivery_json FROM previous.change_definitions;",
+    ).unwrap();
+    let (before, after) = projections(&db, "change_definitions", upgrade::DELIVERY_STEP.from);
+    assert!(same_rows(&db, &before, &after).unwrap());
+    for mutation in [
+        "UPDATE main.change_definitions SET fingerprint='changed'",
+        "UPDATE main.change_definitions SET delivery_json='{}'",
+        "DELETE FROM main.change_definitions",
+        "INSERT INTO main.change_definitions SELECT * FROM main.change_definitions",
+    ] {
+        db.execute_batch("SAVEPOINT changed").unwrap();
+        db.execute(mutation, []).unwrap();
+        assert!(!same_rows(&db, &before, &after).unwrap(), "{mutation}");
+        db.execute_batch("ROLLBACK TO changed; RELEASE changed")
+            .unwrap();
+    }
+}
+
+fn verify_copy(source: &std::path::Path) {
+    let original = Connection::open_with_flags(source, OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
     let root = tempfile::tempdir().unwrap();
     let source_version = upgrade::version(&original).unwrap();
     let (project, paths) = open_source_copy(root.path(), &original);
@@ -20,39 +87,116 @@ fn original_project_copy_reopens_through_host_preserving_every_source_table() {
     let tables = db.prepare("SELECT name FROM previous.sqlite_schema WHERE type='table' AND name NOT GLOB 'sqlite_*'").unwrap()
         .query_map([], |r| r.get::<_,String>(0)).unwrap().collect::<rusqlite::Result<Vec<_>>>().unwrap();
     for table in tables {
-        let quoted = format!(r#""{}""#, table.replace('"', "\"\""));
-        let previous = if table == "orchestration_projects"
-            && source_version < upgrade::ORCHESTRATION_STEP.to
-        {
-            "SELECT project_id, json_remove(record_json, '$.paused', '$.pauseReason') FROM previous.orchestration_projects".to_owned()
-        } else if table == "changes" && source_version < upgrade::CREATION_KEY_STEP.to {
-            let columns = original
-                .prepare("SELECT name FROM pragma_table_info('changes') WHERE name <> 'creation_key' ORDER BY cid")
-                .unwrap()
-                .query_map([], |row| row.get::<_, String>(0))
-                .unwrap()
-                .collect::<rusqlite::Result<Vec<_>>>()
-                .unwrap();
-            format!("SELECT {} FROM previous.changes", columns.join(","))
-        } else {
-            format!("SELECT * FROM previous.{quoted}")
-        };
-        let sql = format!(
-            "SELECT
-            (SELECT count(*) FROM main.{quoted}) = (SELECT count(*) FROM previous.{quoted})
-            AND NOT EXISTS(SELECT * FROM main.{quoted} EXCEPT {previous})
-            AND NOT EXISTS({previous} EXCEPT SELECT * FROM main.{quoted})"
-        );
+        let (before, after) = projections(&original, &table, source_version);
         assert!(
-            db.query_row(&sql, [], |r| r.get::<_, bool>(0)).unwrap(),
-            "{table} changed"
+            same_rows(&db, &before, &after).unwrap_or_else(|error| {
+                panic!("Unable to compare {table} from layout {source_version}: {error}")
+            }),
+            "{table} changed unexpectedly from layout {source_version}"
         );
+    }
+    if source_version < upgrade::PRINCIPLE_KEY_STEP.to {
+        verify_principles(&original, &db, &project.id);
     }
     drop(db);
     open(&project).unwrap();
     sdable_core::session::SessionStore::load_project(&paths.database, &project.id).unwrap();
     sdable_core::authority_storage::AuthorityRepository::open_project(&paths.database, &project.id)
         .unwrap();
+}
+
+fn same_rows(db: &Connection, before: &str, after: &str) -> rusqlite::Result<bool> {
+    let sql = format!(
+        "WITH old_rows AS ({before}), new_rows AS ({after})
+         SELECT (SELECT count(*) FROM old_rows) = (SELECT count(*) FROM new_rows)
+           AND NOT EXISTS(SELECT * FROM old_rows EXCEPT SELECT * FROM new_rows)
+           AND NOT EXISTS(SELECT * FROM new_rows EXCEPT SELECT * FROM old_rows)"
+    );
+    db.query_row(&sql, [], |row| row.get(0))
+}
+
+fn verify_principles(original: &Connection, db: &Connection, project: &sdable_core::ProjectId) {
+    use sdable_core::configuration_storage::read_value;
+    use sdable_core::principle::{PrincipleRecord, PrincipleStore};
+
+    let identity = PrincipleStore::storage_identity(project);
+    let old = read_value(original, &identity).unwrap();
+    let new = read_value(db, &identity).unwrap();
+    assert_eq!(old.revision, new.revision);
+    let records: Vec<PrincipleRecord> =
+        serde_json::from_value(old.value["principles"].clone()).unwrap();
+    let current: PrincipleStore = serde_json::from_value(new.value).unwrap();
+    current.validate_current().unwrap();
+    assert_eq!(records.len(), current.records().len());
+    for (mut expected, actual) in records.into_iter().zip(current.records()) {
+        expected.legacy_key = Some(std::mem::replace(&mut expected.key, actual.key.clone()));
+        assert!(&expected == actual, "Migrated project principle differs");
+    }
+}
+
+fn projections(original: &Connection, table: &str, version: u32) -> (String, String) {
+    let quoted = format!(r#""{}""#, table.replace('"', "\"\""));
+    let mut current = format!("SELECT * FROM main.{quoted}");
+    let previous = match table {
+        "configuration_values" if version < upgrade::PRINCIPLE_KEY_STEP.to => {
+            current.push_str(" WHERE kind <> 'project.principles'");
+            "SELECT * FROM previous.configuration_values WHERE kind <> 'project.principles'".into()
+        }
+        "orchestration_projects" if version < upgrade::ORCHESTRATION_STEP.to =>
+            "SELECT project_id, json_remove(record_json, '$.paused', '$.pauseReason')
+             FROM previous.orchestration_projects".into(),
+        "definition_plan_project_receipts" if version < upgrade::PLAN_REQUEST_SCOPE_STEP.to =>
+            "SELECT r.*, CASE WHEN r.version_id IS NOT NULL THEN coalesce((
+                SELECT json_array(v.initiative_id, json_extract(b.basis_json, '$.directPredecessors'))
+                FROM main.initiative_plan_members m JOIN main.initiative_plan_versions v USING(version_id)
+                JOIN main.initiative_plan_member_bases b USING(version_id, member_key)
+                WHERE m.plan_version_id = r.version_id ORDER BY v.rowid LIMIT 1
+             ), 'null') END, NULL FROM previous.definition_plan_project_receipts r".into(),
+        "definition_plan_project_receipts" if version < upgrade::PLAN_RAW_REQUEST_STEP.to =>
+            "SELECT *, NULL FROM previous.definition_plan_project_receipts".into(),
+        "changes" if version < upgrade::CREATION_KEY_STEP.to => {
+            let columns: String = original.query_row(
+                "SELECT group_concat(name, ',') FROM
+                 (SELECT name FROM pragma_table_info('changes') WHERE name <> 'creation_key' ORDER BY cid)",
+                [], |row| row.get(0)
+            ).unwrap();
+            format!("SELECT {columns} FROM previous.changes")
+        }
+        "initiatives" if version < upgrade::INITIATIVE_STATUS_STEP.to =>
+            "SELECT i.initiative_id, i.creation_sequence, i.title, i.description,
+             CASE WHEN i.abandoned THEN 'Abandoned'
+                  WHEN (SELECT min(coalesce(c.stage='Done',0)) FROM previous.initiative_members m
+                        LEFT JOIN previous.changes c ON c.id=m.change_id
+                        WHERE m.initiative_id=i.initiative_id) THEN 'Done' ELSE 'Active' END,
+             i.source_json FROM previous.initiatives i".into(),
+        "initiative_membership" if version < upgrade::INITIATIVE_STATUS_STEP.to =>
+            "SELECT * FROM previous.initiative_membership
+             WHERE initiative_id NOT IN (SELECT initiative_id FROM main.initiatives WHERE status <> 'Active')".into(),
+        "orchestration_queue_entries" if version < upgrade::INITIATIVE_STATUS_STEP.to =>
+            "SELECT * FROM previous.orchestration_queue_entries
+             WHERE object_kind <> 'initiative' OR object_id NOT IN
+             (SELECT initiative_id FROM main.initiatives WHERE status <> 'Active')".into(),
+        "change_definitions" if version < upgrade::DELIVERY_STEP.to =>
+            "SELECT *, NULL, NULL FROM previous.change_definitions".into(),
+        "exploration_files" if version < upgrade::WORKSPACE_STEP.to => {
+            current.push_str(
+                " UNION ALL SELECT (
+                     SELECT e.id FROM previous.exploration_editions e
+                     JOIN previous.exploration_works w ON e.artifact=w.id
+                     WHERE w.experiment=f.experiment AND e.released IS NULL
+                     ORDER BY e.created DESC, e.rowid DESC LIMIT 1
+                 ), f.workspace, f.ordinal, f.path, f.encoding, f.digest
+                 FROM main.exploration_workspace_files f WHERE f.workspace=1",
+            );
+            "SELECT * FROM previous.exploration_files".into()
+        }
+        "exploration_blobs" if version < upgrade::BLOB_SIZE_STEP.to =>
+            "SELECT *, NULL FROM previous.exploration_blobs".into(),
+        "exploration_experiments" if version < upgrade::WORK_LINKS_STEP.to =>
+            "SELECT id,title,source,created,revision,finished,space FROM previous.exploration_experiments".into(),
+        _ => format!("SELECT * FROM previous.{quoted}"),
+    };
+    (previous, current)
 }
 
 pub(crate) fn open_source_copy(
