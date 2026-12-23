@@ -12,7 +12,7 @@ use sdable_core::{
     authority::{AttemptRecord, AttemptState},
     error::ErrorScope,
     runtime::ServiceId,
-    runtime_instance::ServiceRuntimeRef,
+    runtime::ServiceRuntimeRef,
 };
 use serde_json::json;
 use std::{

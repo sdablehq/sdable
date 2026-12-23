@@ -1,28 +1,9 @@
 use super::*;
-use crate::{
-    control_plane::{exit::ExitCoordinator, task_supervisor::supervisor},
-    startup_preparation::StartupPreparation,
-};
+use crate::{control_plane::exit::ExitCoordinator, startup_preparation::StartupPreparation};
 use sdable_core::session::DefinitionPlanRepository;
-use std::{future::Future, time::Duration};
+use std::time::Duration;
 
-pub(super) fn drive<F: Future>(app: &tauri::AppHandle, future: F) -> F::Output {
-    let owner = supervisor(app).unwrap();
-    tauri::async_runtime::block_on(async {
-        tokio::pin!(future);
-        tokio::time::timeout(Duration::from_secs(50), async {
-            loop {
-                owner.poll();
-                tokio::select! {
-                    result = &mut future => break result,
-                    _ = tokio::time::sleep(Duration::from_millis(10)) => {},
-                }
-            }
-        })
-        .await
-        .expect("Host exit probe exceeded its deadline")
-    })
-}
+pub(super) use crate::isolated_host::drive;
 
 pub(super) fn run(app: &tauri::AppHandle, root: &Path, retry: bool) {
     use crate::commands::definition_materials::temporary::{

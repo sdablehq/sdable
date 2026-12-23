@@ -1,4 +1,4 @@
-use sdable_core::error::ErrorInput;
+use sdable_core::diagnostics::ErrorInput;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Identity {

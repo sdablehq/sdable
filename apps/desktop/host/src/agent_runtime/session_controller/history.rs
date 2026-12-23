@@ -11,6 +11,7 @@ pub(super) struct HistoryCache {
 struct SessionHistory {
     state: Mutex<HistoryState>,
     changed: std::sync::Condvar,
+    local_reader: Mutex<()>,
 }
 
 impl SessionHistory {
@@ -22,6 +23,10 @@ impl SessionHistory {
 }
 
 struct HistoryState {
+    local_checked: bool,
+    earlier: usize,
+    local_ids: BTreeSet<String>,
+    checkpoint: Option<(String, Instant, usize)>,
     provider_session_id: Option<String>,
     workspace: Option<String>,
     generation: u64,
@@ -47,6 +52,10 @@ struct HistoryState {
 impl Default for HistoryState {
     fn default() -> Self {
         Self {
+            local_checked: false,
+            earlier: 0,
+            local_ids: BTreeSet::new(),
+            checkpoint: None,
             provider_session_id: None,
             workspace: None,
             generation: 1,
@@ -187,6 +196,9 @@ impl HistoryCache {
                 .is_some_and(|path| path != workspace)
         {
             Arc::make_mut(&mut state.messages).clear();
+            state.earlier = 0;
+            state.local_ids.clear();
+            state.local_checked = false;
             state.message_revisions.clear();
             state.part_revisions.clear();
             state.steering_boundaries.clear();
@@ -285,6 +297,7 @@ impl HistoryCache {
             Self::clear_preparation(&mut state, None);
             Self::clear_internal_retry(&mut state, None);
             state.turn_active = false;
+            state.checkpoint = None;
             session.changed.notify_all();
         }
     }
@@ -314,6 +327,7 @@ impl HistoryCache {
         )
     }
 
+    #[cfg(test)]
     pub(super) fn finish_projected_load(
         &self,
         session_id: &str,
@@ -481,19 +495,42 @@ impl HistoryCache {
         session_id: &str,
         event: SessionEvent,
     ) -> Result<(), ErrorInput> {
-        self.append_input_at(session_id, event, None)
+        self.append_visible_input(session_id, event, None)
     }
 
+    #[cfg(test)]
     fn append_input_at(
         &self,
         session_id: &str,
-        mut event: SessionEvent,
+        event: SessionEvent,
         assistant_event_id: Option<&str>,
+    ) -> Result<(), ErrorInput> {
+        let boundary = assistant_event_id
+            .map(|assistant| {
+                self.steering_snapshot(session_id, &event.event_id, assistant)
+                    .map(|(boundary, _)| boundary)
+            })
+            .transpose()?;
+        self.append_visible_input(session_id, event, boundary)
+    }
+
+    fn append_visible_input(
+        &self,
+        session_id: &str,
+        mut event: SessionEvent,
+        boundary: Option<crate::AgentSteeringBoundary>,
     ) -> Result<(), ErrorInput> {
         let session = self.session(session_id)?;
         let mut guard = session.lock()?;
         let state = &mut *guard;
+        if state.local_checked {
+            state.attempted = true;
+            if matches!(state.status, crate::AgentHistoryStatus::NotStarted) {
+                state.status = crate::AgentHistoryStatus::Loaded;
+            }
+        }
         native_pages::include_live_event(state, &event.event_id);
+        state.local_ids.insert(event.event_id.clone());
         if let Some(existing) = Arc::make_mut(&mut state.messages)
             .iter_mut()
             .find(|item| item.event_id == event.event_id)
@@ -517,22 +554,12 @@ impl HistoryCache {
                 }
             }
         } else {
-            if let Some(assistant_event_id) = assistant_event_id {
-                let parts = state
-                    .messages
-                    .iter()
-                    .find(|message| message.event_id == assistant_event_id)
-                    .map_or(&[][..], |message| message.parts.as_slice());
-                state.steering_boundaries.insert(
-                    event.event_id.clone(),
-                    crate::AgentSteeringBoundary::at_output(
-                        &event.event_id,
-                        assistant_event_id,
-                        parts,
-                    ),
-                );
+            if let Some(boundary) = boundary {
+                state
+                    .steering_boundaries
+                    .insert(event.event_id.clone(), boundary);
             }
-            event.sequence = state.messages.len() as u64;
+            event.sequence = (state.earlier + state.messages.len()) as u64;
             state.message_revisions.insert(event.event_id.clone(), 0);
             Arc::make_mut(&mut state.messages).push(event);
         }
@@ -551,7 +578,7 @@ impl HistoryCache {
     pub(super) fn message_count(&self, session_id: &str) -> Result<usize, ErrorInput> {
         let session = self.session(session_id)?;
         let state = session.lock()?;
-        Ok(state.messages.len())
+        Ok(state.earlier + state.messages.len())
     }
 
     pub(super) fn set_final_assistant(
@@ -566,6 +593,7 @@ impl HistoryCache {
         let state = &mut *guard;
         Self::clear_preparation(state, Some(event_id));
         Self::clear_internal_retry(state, Some(event_id));
+        state.local_ids.insert(event_id.to_owned());
         if let Some(event) = Arc::make_mut(&mut state.messages)
             .iter_mut()
             .find(|event| event.event_id == event_id)
@@ -589,7 +617,7 @@ impl HistoryCache {
             }
         } else {
             state.message_revisions.insert(event_id.to_owned(), 0);
-            let sequence = state.messages.len() as u64;
+            let sequence = (state.earlier + state.messages.len()) as u64;
             Arc::make_mut(&mut state.messages).push(SessionEvent {
                 provider_duration_ms: None,
                 provider_turns: Vec::new(),
@@ -634,16 +662,20 @@ impl HistoryCache {
             user_id != old_user_id && boundary.assistant_event_id != old_assistant_id
         });
         state.unverified_input_position_ids.remove(old_user_id);
+        state.local_ids.remove(old_user_id);
+        state.local_ids.remove(old_assistant_id);
+        state.local_ids.insert(corrected_user.event_id.clone());
         let messages = Arc::make_mut(&mut state.messages);
         messages.push(corrected_user);
-        if let Some(assistant) = assistant {
+        if let Some(mut assistant) = assistant {
+            assistant.replaces_event_id = Some(old_assistant_id.to_owned());
             messages.push(assistant);
         }
         state.context_preparation = None;
         state.internal_retry = None;
         state.generation += 1;
         for (index, event) in messages.iter_mut().enumerate() {
-            event.sequence = index as u64;
+            event.sequence = (state.earlier + index) as u64;
         }
         state.message_revisions = messages
             .iter()
@@ -654,7 +686,7 @@ impl HistoryCache {
         state.native_failures.clear();
         state.native_loading.clear();
         state.loading = false;
-        state.attempted = false;
+        state.attempted = true;
         state.error = None;
         state.status = crate::AgentHistoryStatus::Loaded;
         session.changed.notify_all();
@@ -677,24 +709,9 @@ impl HistoryCache {
             .iter_mut()
             .find(|event| event.event_id == event_id)
         {
-            let mut changed =
-                event.interrupted != interrupted || event.provider_turn_id != provider_turn_id;
-            event.interrupted = interrupted;
+            let mut changed = event.provider_turn_id != provider_turn_id;
             event.provider_turn_id = provider_turn_id;
-            for part in &mut event.parts {
-                if part.status == SessionMessagePartStatus::Running {
-                    changed = true;
-                    part.status = if interrupted
-                        || part.kind == SessionMessagePartKind::ToolCall
-                        || part.activity_kind
-                            == Some(sdable_core::session::SessionActivityKind::ContextCompaction)
-                    {
-                        SessionMessagePartStatus::Incomplete
-                    } else {
-                        SessionMessagePartStatus::Complete
-                    };
-                }
-            }
+            changed |= settle_parts(event, interrupted);
             if changed {
                 let revision = *state.message_revisions.get(event_id).unwrap_or(&0);
                 for part in &event.parts {
@@ -713,8 +730,30 @@ impl HistoryCache {
     }
 }
 
+pub(super) fn settle_parts(event: &mut SessionEvent, interrupted: bool) -> bool {
+    let mut changed = event.interrupted != interrupted;
+    event.interrupted = interrupted;
+    for part in &mut event.parts {
+        if part.status == SessionMessagePartStatus::Running {
+            changed = true;
+            part.status = if interrupted
+                || part.kind == SessionMessagePartKind::ToolCall
+                || part.activity_kind
+                    == Some(sdable_core::session::SessionActivityKind::ContextCompaction)
+            {
+                SessionMessagePartStatus::Incomplete
+            } else {
+                SessionMessagePartStatus::Complete
+            };
+        }
+    }
+
+    changed
+}
+
 mod access;
 mod display;
+mod local;
 mod stream;
 
 #[cfg(test)]

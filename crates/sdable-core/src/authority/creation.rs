@@ -3,6 +3,9 @@ use super::*;
 #[derive(Debug, Clone, Default)]
 pub struct CreateChangeInput {
     pub title: String,
+    pub delivery: Option<delivery::DeliveryDefinition>,
+    // Host sets this while the selected workflow still has documents to validate.
+    pub pending_workflow: bool,
     pub description: String,
     pub spec_keys: Vec<String>,
     pub requirement_keys: Vec<String>,
@@ -18,6 +21,9 @@ impl CreateChangeInput {
         }
         if !self.requirement_keys.is_empty() {
             return Err(AuthorityError::DraftRequirementsUnsupported);
+        }
+        if let Some(definition) = &self.delivery {
+            definition.validate()?;
         }
         AuthorityStore::validate_context_capacity(&self.context_change_ids)
     }
@@ -91,6 +97,8 @@ impl AuthorityStore {
                 principle_keys,
                 destination_ref,
                 context_change_ids,
+                delivery: None,
+                pending_workflow: false,
             },
             change_id,
             false,
@@ -111,7 +119,7 @@ impl AuthorityStore {
         project_id: &ProjectId,
         input: &CreateChangeInput,
     ) -> String {
-        format!(
+        let mut payload = format!(
             "create|{}|{}|{}|{:?}|{:?}|{:?}|{:?}|{:?}",
             project_id.as_str(),
             input.title,
@@ -121,7 +129,17 @@ impl AuthorityStore {
             input.principle_keys,
             input.destination_ref,
             input.context_change_ids
-        )
+        );
+        if let Some(d) = &input.delivery {
+            if input.pending_workflow {
+                payload.push_str("|workflow");
+            }
+            payload.push_str(&stable_id(
+                "delivery",
+                &serde_json::to_string(d).expect("serializable delivery"),
+            ));
+        }
+        payload
     }
 
     pub(super) fn create_change_input(
@@ -163,6 +181,16 @@ impl AuthorityStore {
     ) -> Result<ChangeRecord, AuthorityError> {
         let now_ms = self.command_time_ms()?;
         let open_spec_name = open_spec_change_name(&input.title, &change_id);
+        let fingerprint = input
+            .delivery
+            .as_ref()
+            .filter(|_| !input.pending_workflow)
+            .map(|d| d.fingerprint());
+        let requirements = input
+            .delivery
+            .as_ref()
+            .map(|d| d.project(&change_id))
+            .unwrap_or_default();
         Ok(ChangeRecord {
             id: change_id.clone(),
             project_id: project_id.clone(),
@@ -177,8 +205,12 @@ impl AuthorityStore {
             description: input.description,
             spec_keys: input.spec_keys,
             spec_impacts: Vec::new(),
-            requirement_keys: input.requirement_keys,
-            requirements: Vec::new(),
+            requirement_keys: requirements
+                .iter()
+                .map(|r| r.id.as_str().to_owned())
+                .collect(),
+            delivery: input.delivery,
+            requirements,
             principle_keys: input.principle_keys,
             context_change_ids: input.context_change_ids,
             destination_ref: input.destination_ref,
@@ -191,7 +223,7 @@ impl AuthorityStore {
                 ..WorkspaceRecord::default()
             },
             legacy_definition_worktree_path: None,
-            definition_fingerprint: None,
+            definition_fingerprint: fingerprint,
             definition_documents: None,
             predecessor_change_id: None,
             definition_revision: None,

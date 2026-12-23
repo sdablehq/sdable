@@ -24,9 +24,11 @@ function decode(result: string | null): { value: RecordValue | null; failure: un
           ? object(JSON.parse(content[0].text)) : null;
       }
     }
-    const successfulMcpReceipt = envelope.isError === undefined && value?.message === "success"
+    // ACP can omit isError. Sdable's receipt has a descriptive message
+    // (e.g. "Context batch read") and its payload under data.
+    const mcpReceipt = envelope.isError === undefined && value && ("data" in value || value.message === "success")
       && ("structuredContent" in envelope || "content" in envelope);
-    if ((typeof envelope.isError === "boolean" || successfulMcpReceipt) && typeof value?.message === "string") {
+    if ((typeof envelope.isError === "boolean" || mcpReceipt) && typeof value?.message === "string") {
       return envelope.isError
         ? { value: null, failure: envelope }
         : { value: object(value.data), failure: null };

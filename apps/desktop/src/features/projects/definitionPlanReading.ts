@@ -8,7 +8,7 @@ export type DefinitionPlanReading =
   | { kind: "rejected"; executionId: string; diagnostic: unknown }
   | { kind: "incomplete"; executionId: string; diagnostic: unknown };
 
-type PlanChange = Pick<Change, "id" | "definitionDocuments" | "definitionFingerprint">;
+type PlanChange = Pick<Change, "id" | "delivery" | "definitionDocuments" | "definitionFingerprint">;
 
 export function latestDefinitionExecution(change: PlanChange, executions: readonly ActionExecution[]) {
   return executions
@@ -17,7 +17,7 @@ export function latestDefinitionExecution(change: PlanChange, executions: readon
 }
 
 export function definitionPlanReading(change: PlanChange, executions: readonly ActionExecution[]): DefinitionPlanReading {
-  const base: DefinitionPlanReading = !change.definitionDocuments ? { kind: "missing" }
+  const base: DefinitionPlanReading = !change.definitionDocuments && !change.delivery ? { kind: "missing" }
     : change.definitionFingerprint ? { kind: "current" } : { kind: "outdated" };
   if (base.kind === "current") return base;
   const execution = latestDefinitionExecution(change, executions);

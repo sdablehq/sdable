@@ -59,7 +59,7 @@ test.each(["governance", "steering", "steering-offset"] as const)("%s 分段后�
     expect(host!.querySelectorAll(".assistant-turn-time")).toHaveLength(1);
     const currentTime = host!.querySelector("time[datetime='PT65S']");
     expect(currentTime).not.toBeNull();
-    expect(currentTime!.closest("[data-reading-message]")?.getAttribute("data-reading-message")).toBe("answer");
+    expect(currentTime!.closest("[data-reading-message]")?.getAttribute("data-reading-message")).toBe(boundary === "governance" ? "answer:through:c1" : "answer");
     expect(host!.querySelector(".assistant-turn-time")!.getBoundingClientRect().top).toBeCloseTo(top, 0);
     expect(host!.textContent).not.toContain("用时未知");
     expect(host!.textContent).toContain("Governed boundary");
@@ -111,5 +111,5 @@ test.each(["missing", "invalid", "legacy", "prompt"] as const)("分段的 %s 时
   const value = host!.querySelector(".assistant-turn-time__value")!;
   expect(value.textContent).toBe(timing === "prompt" ? "用时 1m 5s" : "用时未知");
   expect(value.closest("[data-reading-message]")?.getAttribute("data-reading-message"))
-    .toBe(timing === "prompt" ? "answer:after:c1" : "answer");
+    .toBe(timing === "prompt" ? "answer:after:c1" : "answer:through:c1");
 });

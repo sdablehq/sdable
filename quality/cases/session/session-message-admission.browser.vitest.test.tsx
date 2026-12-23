@@ -23,7 +23,7 @@ test("send is single flight and a late accepted result preserves newer draft", a
       window.hold = true;
     })(),
   );
-  const input = page.getBySelector(".assistant-composer textarea");
+  const input = page.getBySelector(".assistant-composer textarea").first();
   await input.fill("submitted");
   await attachImage("submitted.png");
   await (input.element().focus(), userEvent.keyboard("{Enter}"));
@@ -51,7 +51,8 @@ test("send is single flight and a late accepted result preserves newer draft", a
       window.release();
     })(),
   );
-  await expect.element(input).toHaveValue("new draft");
+  await expect.poll(() => page.getBySelector(".assistant-composer textarea").elements()
+    .map(node => (node as HTMLTextAreaElement).value).join("")).toBe("new draft");
   await expect
     .poll(() => page.getBySelector(".assistant-composer__attachment").length)
     .toBe(1);
@@ -65,7 +66,8 @@ test("send is single flight and a late accepted result preserves newer draft", a
         .elements()
         .map((element) => element.textContent?.trim()),
     )
-    .toEqual(["first", "second", "submitted1 image"]);
+    .toEqual(["first", "second", "submitted"]);
+  await expectQueuedImage("submitted");
   expect(
     await window.calls.filter((c) => c.command === "enqueue_session_message")
       .length,
@@ -76,7 +78,7 @@ test("click sends an append to the Session queue without stopping the active Tur
   const send = page.getByRole("button", { name: "Send", exact: true });
   const stop = page.getByRole("button", { name: "Stop", exact: true });
   await expect.poll(() => send.length).toBe(0);
-  const input = page.getBySelector(".assistant-composer textarea");
+  const input = page.getBySelector(".assistant-composer textarea").first();
   await input.fill("append by click");
   await expect.element(send).toBeEnabled();
   await expect.poll(() => stop.length).toBe(0);
@@ -138,7 +140,7 @@ for (const [capability, trigger] of [
           composer.getByRole("button", { name: "Steer", exact: true }).length,
       )
       .toBe(0);
-    const input = composer.getBySelector("textarea");
+    const input = composer.getBySelector("textarea").first();
     await input.fill("change direction");
     await attachImage("direction.png");
     await expect
@@ -203,7 +205,8 @@ for (const [capability, trigger] of [
             .elements()
             .map((element) => element.textContent?.trim()),
         )
-        .toEqual(["first", "second", "change direction1 image"]);
+        .toEqual(["first", "second", "change direction"]);
+      await expectQueuedImage("change direction");
       await expect
         .poll(
           () =>
@@ -217,6 +220,11 @@ for (const [capability, trigger] of [
 }
 const imageData =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aL9sAAAAASUVORK5CYII=";
+async function expectQueuedImage(text: string) {
+  const row = page.getBySelector(".session-message-queue__row").filter({ hasText: text });
+  await expect.element(row.getBySelector(".session-message-queue__images")).toHaveTextContent("1 image");
+}
+
 async function attachImage(name: string) {
   const bytes = Uint8Array.from(atob(imageData.split(",")[1]!), (character) =>
     character.charCodeAt(0),
@@ -240,7 +248,7 @@ async function attachImage(name: string) {
 test("接纳拒绝恢复正文附件，丢失已接纳回执按消息身份回读且不重放", async () => {
   await mount(new URL(url, "http://fixture.test").search);
   const composer = page.getBySelector(".assistant-composer");
-  const input = composer.getBySelector("textarea");
+  const input = composer.getBySelector("textarea").first();
   const queueReadsBefore = await window.calls.filter(
     (call) => call.command === "list_session_messages",
   ).length;
@@ -293,7 +301,8 @@ test("接纳拒绝恢复正文附件，丢失已接纳回执按消息身份回�
         .elements()
         .map((element) => element.textContent?.trim()),
     )
-    .toEqual(["first", "second", "retry with image1 image"]);
+    .toEqual(["first", "second", "retry with image"]);
+  await expectQueuedImage("retry with image");
   const admissions = await window.calls.filter(
     (call) => call.command === "enqueue_session_message",
   );
@@ -313,11 +322,12 @@ test("接纳拒绝恢复正文附件，丢失已接纳回执按消息身份回�
       .getBySelector(".session-message-queue__content")
       .elements()
       .map((element) => element.textContent),
-  ).toEqual(["first", "second", "retry with image1 image"]);
+  ).toEqual(["first", "second", "retry with image"]);
+  await expectQueuedImage("retry with image");
 });
 test("admission failure restores draft and Host projection reconciles dispatch", async () => {
   await mount(new URL(url, "http://fixture.test").search);
-  const input = page.getBySelector(".assistant-composer textarea");
+  const input = page.getBySelector(".assistant-composer textarea").first();
   await flushSync(() =>
     (() => {
       window.reject = true;
@@ -385,7 +395,7 @@ test("原 Turn 仍在 Host 结算时，原消息回队并随下一 Turn 展示�
     window.inputs.length = 0;
     window.refresh();
   });
-  const input = page.getBySelector(".assistant-composer textarea");
+  const input = page.getBySelector(".assistant-composer textarea").first();
   await input.fill("carry into next turn");
   await (input.element().focus(), userEvent.keyboard("{Enter}"));
   await expect.poll(() => window.inputs.at(-1)?.state).toBe("pending");
@@ -421,7 +431,7 @@ test("投递未知时保留原文附件与真实诊断，刷新不自动重放",
       window.refresh();
     })(),
   );
-  const input = page.getBySelector(".assistant-composer textarea");
+  const input = page.getBySelector(".assistant-composer textarea").first();
   await input.fill("pending direction");
   await attachImage("direction.png");
   await (input.element().focus(), userEvent.keyboard("{Enter}"));

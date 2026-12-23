@@ -22,6 +22,6 @@ test("Draft revision is navigated from chat and composer instead of repeating it
   expect(outside).toContain("Exact proposal body");
   const anchor = renderToStaticMarkup(createElement(DefinitionPlanContext.Provider, { value: context }, createElement(DefinitionRevisionAnchor, { request, locale: "zh-CN" })));
   expect(anchor).toContain('data-interaction-id="revision"');
-  expect(anchor).toContain("方案 · Exact title");
+  expect(anchor).toContain("方案修订 #2 · Exact title");
   expect(anchor).not.toContain("Exact proposal body");
 });

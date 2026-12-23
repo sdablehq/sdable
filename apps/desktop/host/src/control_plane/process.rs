@@ -35,10 +35,8 @@ pub(crate) fn execution_timed_out(
     source: Option<tokio::time::error::Elapsed>,
 ) -> ErrorInput {
     let scope = sdable_core::error::ErrorScope::named("processExecutionTimedOut");
-    let detail = format!(
-        "{label} timed out after {} milliseconds",
-        timeout.as_millis()
-    );
+    let timing = sdable_core::command_execution::Timeout::new(label, timeout, elapsed);
+    let detail = timing.to_string();
     let mut error = match source {
         Some(source) => {
             let mut error = scope.source(source);
@@ -47,15 +45,31 @@ pub(crate) fn execution_timed_out(
         }
         None => scope.message(detail),
     };
-    error.context = serde_json::json!({
-        "stage": label,
-        "timeoutMs": timeout.as_millis() as u64,
-        "elapsedMs": elapsed.as_millis() as u64,
-    });
+    error.context = serde_json::json!(timing);
     error.into()
 }
 
 mod command_execution;
+
+#[cfg(test)]
+pub(crate) fn isolated_process_test(case: &str) -> bool {
+    if std::env::var("SDABLE_PROCESS_TEST_CASE").as_deref() == Ok(case) {
+        return false;
+    }
+    let result = Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", case, "--nocapture"])
+        .env("SDABLE_PROCESS_TEST_CASE", case)
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&result.stdout);
+    assert!(
+        result.status.success() && stdout.contains("1 passed"),
+        "{}{}",
+        stdout,
+        String::from_utf8_lossy(&result.stderr)
+    );
+    true
+}
 
 pub(crate) fn observed_cancellation_signal(result: &Result<Output, ErrorInput>) -> bool {
     result.as_ref().err().is_some_and(|error| {
@@ -196,6 +210,7 @@ pub(crate) async fn output_for_acceptance<L: Send + 'static>(
     .await
 }
 
+#[cfg(test)]
 pub(crate) async fn output_for_git<L: Send + 'static>(
     command: Command,
     input: Option<Vec<u8>>,
@@ -205,12 +220,18 @@ pub(crate) async fn output_for_git<L: Send + 'static>(
     lease: L,
     register: Box<dyn FnOnce(u32) -> Result<(), ErrorInput> + Send>,
 ) -> Result<Output, ErrorInput> {
-    output::run_controlled_git(
+    output::run_controlled_effect(
         command,
         input,
         started,
         timeout,
-        cancellation,
+        (
+            cancellation,
+            (
+                "Git operation",
+                sdable_core::error::ErrorScope::named("gitOperationCancelled"),
+            ),
+        ),
         lease,
         Some(register),
     )

@@ -1,5 +1,5 @@
 use ignore::WalkBuilder;
-use sdable_core::preview_integration::{
+use preview_integration_protocol::{
     PREVIEW_INTEGRATION_PROTOCOL_VERSION, PreviewIntegrationRequest,
 };
 use serde::Serialize;

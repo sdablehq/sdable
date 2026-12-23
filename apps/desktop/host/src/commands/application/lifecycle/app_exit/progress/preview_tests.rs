@@ -18,7 +18,7 @@ use crate::{
 use sdable_core::{
     authority::{AttemptRecord, AttemptState},
     runtime::{RuntimeStore, ServiceRuntimeState},
-    runtime_instance::ServiceRuntimeRef,
+    runtime::ServiceRuntimeRef,
 };
 use std::collections::BTreeMap;
 

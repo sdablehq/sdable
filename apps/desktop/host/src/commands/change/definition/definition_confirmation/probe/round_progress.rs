@@ -33,11 +33,93 @@ impl Route {
     }
 }
 
+// Custom agents cannot receive native Turn context. Use the same isolated
+// OpenCode protocol fixture as the preparation tests, with no vendor process.
+#[cfg(unix)]
+pub(super) fn prepare_peer(app: &tauri::AppHandle, root: &Path, node: &Path, source: &str) {
+    use std::os::unix::fs::PermissionsExt;
+
+    let script = root.join("round-peer.mjs");
+    fs::write(&script, format!("#!{}\n{source}", node.display())).unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).unwrap();
+    let state = app.state::<RegistryState>();
+    let mut observation =
+        crate::commands::agent_availability::AgentAvailabilityObservation::default();
+    observation.options.insert(
+        "opencode".into(),
+        vec![agents::AgentRuntimeOptionProbe {
+            id: "opencode-cli".into(),
+            label: "CLI".into(),
+            available: true,
+            checked: true,
+            version: Some("1.0.0".into()),
+            executable_path: Some(script),
+            detail: None,
+            diagnostic: None,
+        }],
+    );
+    {
+        let configuration = state.agent_configuration.verified().unwrap();
+        let mut entries = state.agent_availability_confirmations.verified().unwrap();
+        let mut next = entries.clone();
+        next.record(&observation, &configuration);
+        entries.commit(next).unwrap();
+    }
+    work_round_start::prepare_adapter(app, "opencode");
+    work_round_start::select_model(&state, "opencode", "fixture/model", true, true);
+}
+
+pub(super) fn rotate_workers(state: &RegistryState) {
+    // Exercise a change of worker identity even when the application defaults
+    // to continuing with the previous worker after a rejected review.
+    let mut current = state.agent_intents.lock().unwrap();
+    let mut next = current.clone();
+    next.intents
+        .entry(agents::intents::AgentIntent::Execute)
+        .or_default()
+        .reuse_worker = Some(false);
+    current.commit(next).unwrap();
+}
+
+pub(super) fn record_worker_definition(
+    state: &RegistryState,
+    fixture: &Fixture,
+    change: &ChangeRecord,
+    node: &Path,
+) {
+    // This fixture admits the round directly. Populate the isolated worker's
+    // recorded definition just as the normal change startup does.
+    let workspace = state
+        .git
+        .execute_sync(|git| {
+            crate::commands::verified_change_workspace(git, &fixture.project.source_path, change)
+        })
+        .unwrap()
+        .path;
+    crate::commands::definition_documents::write_definition_documents(
+        crate::control_plane::process::command_executor().as_ref(),
+        &workspace,
+        &state.resource_dir,
+        Some(node),
+        change,
+        change.definition_documents.as_ref().unwrap(),
+        None,
+    )
+    .unwrap();
+    git(&workspace, &["add", "--", "openspec/changes"]);
+    git(&workspace, &["commit", "-m", "test: prepare round fixture"]);
+}
+
 pub(super) fn prepare(app: &tauri::AppHandle, root: &Path, node: &Path) {
     fs::create_dir(root.join("gates")).unwrap();
     let source = r#"import {createInterface} from 'node:readline';
 import {appendFileSync,existsSync,readFileSync,watch} from 'node:fs';
 import {join} from 'node:path';
+const browserPeer=process.argv[2]==='acp';
+if(process.argv[2]==='--version') {process.stdout.write('1.0.0\n');process.exit(0);}
+if(process.argv[2]==='models') {process.stdout.write('fixture/model\n{"id":"model","providerID":"fixture","name":"Isolated model"}\n');process.exit(0);}
+const model=browserPeer?'fixture/model':'isolated-model';
+const configOptions=[{id:'model',category:'model',type:'select',currentValue:model,options:[{value:model,name:'Isolated model'}]}];
 let pending;
 const reply=(id,result)=>process.stdout.write(JSON.stringify({jsonrpc:'2.0',id,result})+'\n');
 createInterface({input:process.stdin}).on('line', line => {
@@ -49,6 +131,8 @@ createInterface({input:process.stdin}).on('line', line => {
  if(r.id===undefined) return;
  if(r.method==='session/prompt') {
   if(pending) throw new Error('duplicate prompt while held');
+  if(browserPeer && !r.params.prompt.some(block=>block.annotations?.audience?.includes('assistant') && block.text))
+   throw new Error('Missing native Turn context');
   const material=existsSync(__WATCH__)?readFileSync(readFileSync(__WATCH__,'utf8'),'utf8'):undefined;
   appendFileSync(__LOG__,JSON.stringify({sessionId:r.params.sessionId,id:r.id,material,blockerAnswer:JSON.stringify(r.params.prompt).includes('blocker-decision-probe')})+'\n');
   const released=()=>{
@@ -62,16 +146,19 @@ createInterface({input:process.stdin}).on('line', line => {
  }
  let result={};
  if(r.method==='initialize') result={protocolVersion:1,
-  agentInfo:{name:'Round progress probe',version:'fixture'},agentCapabilities:{loadSession:true}};
+  agentInfo:{name:browserPeer?'OpenCode':'Round progress probe',version:'1.0.0'},agentCapabilities:{loadSession:true}};
  if(r.method==='session/new' || r.method==='session/load') result={
-  sessionId:r.method==='session/load'?r.params.sessionId:'unused-fresh-session',
-  configOptions:[{id:'model',category:'model',type:'select',currentValue:'isolated-model',
-   options:[{value:'isolated-model',name:'Isolated model'}]}]};
+  sessionId:r.method==='session/load'?r.params.sessionId:'unused-fresh-session',configOptions};
+ if(r.method==='session/set_config_option' && r.params.configId==='model' && r.params.value===model)
+  result={configOptions};
  reply(r.id,result);
 });
 "#;
     let source = source
-        .replace("__WATCH__", &serde_json::to_string(&root.join("watch-file")).unwrap())
+        .replace(
+            "__WATCH__",
+            &serde_json::to_string(&root.join("watch-file")).unwrap(),
+        )
         .replace(
             "__LOG__",
             &serde_json::to_string(&root.join("prompts")).unwrap(),
@@ -80,6 +167,13 @@ createInterface({input:process.stdin}).on('line', line => {
             "__GATES__",
             &serde_json::to_string(&root.join("gates")).unwrap(),
         );
+    #[cfg(unix)]
+    if std::env::var_os("SDABLE_ROUND_PROGRESS_BROWSER_ROOT").is_some()
+        || std::env::var_os("SDABLE_ROUND_PROGRESS_UNBOUND_BROWSER_ROOT").is_some()
+    {
+        prepare_peer(app, root, node, &source);
+        return;
+    }
     prepare_peer_source(app, root, node, &source);
     select(&app.state::<RegistryState>(), true, true);
 }
@@ -353,7 +447,13 @@ fn complete_round(
         );
     }
     fs::write(root.join("gates").join(&worker.1), b"end_turn\n").unwrap();
-    assert!(app.state::<RegistryState>().sessions.wait_for_sessions_inactive(std::slice::from_ref(&worker.0.id), Duration::from_secs(15)).unwrap(), "bounded WorkRound observation timed out");
+    assert!(
+        app.state::<RegistryState>()
+            .sessions
+            .wait_for_sessions_inactive(std::slice::from_ref(&worker.0.id), Duration::from_secs(15))
+            .unwrap(),
+        "bounded WorkRound observation timed out"
+    );
     if route.review() {
         settle(app);
         let state = app.state::<RegistryState>();
@@ -420,7 +520,10 @@ fn run_case(app: &tauri::AppHandle, root: &Path, route: Route, progress: bool) {
     playback(app, &change, true, "fixture-initial-play");
     assert_admitted(app, root, &fixture, &change, &workers, 0);
     let original_basis = basis(app, &change);
-    let events = std::sync::Arc::new((std::sync::Mutex::new(Vec::<Value>::new()), std::sync::Condvar::new()));
+    let events = std::sync::Arc::new((
+        std::sync::Mutex::new(Vec::<Value>::new()),
+        std::sync::Condvar::new(),
+    ));
     let listener = app.listen("sdable-projection-invalidated", {
         let events = events.clone();
         let change_id = change.id.as_str().to_owned();
@@ -435,25 +538,28 @@ fn run_case(app: &tauri::AppHandle, root: &Path, route: Route, progress: bool) {
     complete_round(app, root, &change, &workers[0], route, 0);
     assert_admitted(app, root, &fixture, &change, &workers, 1);
     let (rotated, _) = persisted(&fixture, &change);
-    let (observed, wait) = events.1.wait_timeout_while(
-        events.0.lock().unwrap(),
-        Duration::from_secs(15),
-        |events| !(
-        events.iter().any(|event| {
-            event["workRoundHistory"]["roundIds"]
-                .as_array()
-                .is_some_and(|ids| ids.contains(&json!(rotated[0].round_id)))
-        }) && events.iter().any(|event| {
-            event["workRoundHistory"]["boundSessionId"] == workers[1].0.id.as_str()
-                && event["workRoundHistory"]["roundIds"] == json!([rotated[1].round_id])
-        }) && events.iter().any(|event| {
-            let summary = &event["workRoundSummary"]["summary"];
-            summary["round"]["roundId"] == rotated[1].round_id
-                && summary["round"]["role"] == "worker"
-                && summary["latestSessionId"] == workers[1].0.id.as_str()
-        })
-        ),
-    ).unwrap();
+    let (observed, wait) = events
+        .1
+        .wait_timeout_while(
+            events.0.lock().unwrap(),
+            Duration::from_secs(15),
+            |events| {
+                !(events.iter().any(|event| {
+                    event["workRoundHistory"]["roundIds"]
+                        .as_array()
+                        .is_some_and(|ids| ids.contains(&json!(rotated[0].round_id)))
+                }) && events.iter().any(|event| {
+                    event["workRoundHistory"]["boundSessionId"] == workers[1].0.id.as_str()
+                        && event["workRoundHistory"]["roundIds"] == json!([rotated[1].round_id])
+                }) && events.iter().any(|event| {
+                    let summary = &event["workRoundSummary"]["summary"];
+                    summary["round"]["roundId"] == rotated[1].round_id
+                        && summary["round"]["role"] == "worker"
+                        && summary["latestSessionId"] == workers[1].0.id.as_str()
+                }))
+            },
+        )
+        .unwrap();
     drop(observed);
     app.unlisten(listener);
     assert!(!wait.timed_out(), "bounded WorkRound observation timed out");

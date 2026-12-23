@@ -7,18 +7,11 @@ import { emit } from "@tauri-apps/api/event";
 const fixture = vi.hoisted(() => ({
   calls: [] as string[],
   failDiagnostics: false,
-  unavailableProject: null as string | null,
   subscribed: undefined as (() => void) | undefined,
-  actionReads: [] as unknown[],
 }));
 vi.mock("./desktop.ts", () => ({
   isDesktopShellAvailable: () => true,
   invoke: async (command: string) => { fixture.calls.push(command); if (command === "get_startup_diagnostics" && fixture.failDiagnostics) throw new Error("diagnostic storage unavailable"); return []; },
-  listActionExecutions: async (projectId: string, scope: unknown) => {
-    fixture.actionReads.push({ projectId, scope });
-    if (fixture.unavailableProject === projectId) throw new Error("Project read unavailable");
-    return [];
-  },
 }));
 vi.mock("@tauri-apps/api/event", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@tauri-apps/api/event")>();
@@ -32,7 +25,6 @@ vi.mock("@tauri-apps/api/event", async (importOriginal) => {
   return { ...actual, listen };
 });
 import { installApplicationErrorReporting } from "./applicationErrorReporting.ts";
-import { applicationErrorResults } from "./applicationErrorResults.ts";
 import { applicationStore } from "../state/application/applicationStore";
 
 const readyApplication = {
@@ -57,7 +49,6 @@ beforeEach(() => {
   applicationStore.setState(state => ({ preparation: { ...state.preparation, application: null } }));
   fixture.calls.length = 0;
   fixture.failDiagnostics = false;
-  fixture.unavailableProject = null;
 });
 
 afterEach(async () => {
@@ -66,16 +57,6 @@ afterEach(async () => {
   clearMocks();
   vi.unstubAllGlobals();
   vi.useRealTimers();
-});
-
-test("重连只回读已跟踪的执行身份", async () => {
-  fixture.actionReads.length = 0;
-  const stop = installApplicationErrorReporting();
-  try {
-    applicationErrorResults.executions.track({ projectId: "target-project", executionId: "target-action" });
-    await vi.waitUntil(() => fixture.actionReads.length >= 1);
-    assert.deepEqual(fixture.actionReads, [{ projectId: "target-project", scope: { kind: "action", actionId: "target-action" } }]);
-  } finally { stop(); }
 });
 
 test("application diagnostics subscribe before read and reconcile installation, event and visibility without a page", async () => {
@@ -156,30 +137,4 @@ test("failed diagnostic reads do not feed back through notifications or focus", 
     await vi.waitUntil(() => fixture.calls.filter(call => call === "get_startup_diagnostics").length >= 2);
     assert.equal(fixture.calls.filter(call => call === "get_startup_diagnostics").length, 2);
   } finally { stop(); fixture.failDiagnostics = false; vi.useRealTimers(); }
-});
-
-test("project readiness recovers a tracked operation whose earlier exact read failed", async () => {
-  const projectId = "preparing-project";
-  const executionId = "interrupted-operation";
-  const expected = { projectId, scope: { kind: "action", actionId: executionId } };
-  fixture.actionReads.length = 0;
-  fixture.unavailableProject = projectId;
-  const stop = installApplicationErrorReporting();
-  try {
-    await vi.waitUntil(() => fixture.subscribed !== undefined);
-    applicationErrorResults.executions.track({ projectId, executionId });
-    await vi.waitUntil(() => fixture.actionReads.length >= 1);
-    assert.deepEqual(fixture.actionReads, [expected]);
-    fixture.unavailableProject = null;
-    const ready = { ...readyApplication, requestId: "project-ready", scope: "project", lifecyclePhase: "Active", projectId };
-    await emit("sdable-storage-preparation", { ...ready, projectId: "other" });
-    await setImmediate();
-    assert.deepEqual(fixture.actionReads, [expected]);
-    await Promise.all([
-      emit("sdable-storage-preparation", ready),
-      emit("sdable-storage-preparation", ready),
-    ]);
-    await vi.waitUntil(() => fixture.actionReads.length >= 2);
-    assert.deepEqual(fixture.actionReads, [expected, expected]);
-  } finally { stop(); }
 });

@@ -1,4 +1,78 @@
 use super::*;
+use crate::config_store::{ConfigurationRead, ConfigurationStore};
+use std::collections::BTreeSet;
+use std::sync::{Mutex, MutexGuard};
+
+// A failed SQL update leaves the old row readable. Keep the retired keys
+// out of every consumer until a filtered snapshot has been committed.
+pub(crate) struct RuntimeEntryStore {
+    storage: ConfigurationStore<RuntimeEntries>,
+    retired: Mutex<BTreeSet<String>>,
+}
+
+impl RuntimeEntryStore {
+    pub(crate) fn new(storage: ConfigurationStore<RuntimeEntries>) -> Self {
+        Self {
+            storage,
+            retired: Mutex::default(),
+        }
+    }
+    pub(crate) fn is_available(&self) -> bool {
+        self.storage.is_available()
+    }
+
+    pub(crate) fn verified(&self) -> Result<RuntimeEntryRead<'_>, ErrorInput> {
+        let raw = self.storage.verified()?;
+        let retired = self
+            .retired
+            .lock()
+            .map_err(|_| "Agent entry retirement lock poisoned")?;
+        let mut value = raw.clone();
+        value.entries.retain(|key, _| !retired.contains(key));
+        Ok(RuntimeEntryRead {
+            raw,
+            retired,
+            value,
+        })
+    }
+}
+
+pub(crate) struct RuntimeEntryRead<'a> {
+    raw: ConfigurationRead<'a, RuntimeEntries>,
+    retired: MutexGuard<'a, BTreeSet<String>>,
+    value: RuntimeEntries,
+}
+impl std::ops::Deref for RuntimeEntryRead<'_> {
+    type Target = RuntimeEntries;
+    fn deref(&self) -> &Self::Target {
+        &self.value
+    }
+}
+impl RuntimeEntryRead<'_> {
+    pub(super) fn retire(&mut self, next: RuntimeEntries) {
+        self.retired.extend(
+            self.value
+                .entries
+                .keys()
+                .filter(|key| !next.entries.contains_key(*key))
+                .cloned(),
+        );
+        self.value = next;
+    }
+    pub(super) fn flush_retired(&mut self) -> Result<(), ErrorInput> {
+        if !self.retired.is_empty() {
+            self.commit(self.value.clone())?;
+        }
+        Ok(())
+    }
+    pub(crate) fn commit(&mut self, next: RuntimeEntries) -> Result<(), ErrorInput> {
+        self.raw.commit(next)?;
+        self.retired.clear();
+        self.value = self.raw.clone();
+        Ok(())
+    }
+}
+
 #[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct RuntimeEntries {

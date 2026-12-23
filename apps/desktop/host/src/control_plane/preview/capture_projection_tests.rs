@@ -50,7 +50,7 @@ impl Fixture {
             .register(&binding.project_id, path.clone())
             .unwrap();
         let created =
-            crate::preview_capture_files::begin_create(temporary.path(), &binding).unwrap();
+            crate::preview_captures::begin_create(temporary.path(), &binding).unwrap();
         std::fs::write(&created.staging_path, b"immutable original image").unwrap();
         created.publish().unwrap();
         let capture: PreviewCapture = serde_json::from_value(serde_json::json!({
@@ -59,7 +59,7 @@ impl Fixture {
             "imageSha256":format!("sha256:{:x}", Sha256::digest(b"immutable original image"))
         }))
         .unwrap();
-        let capture = crate::preview_capture_files::test_capture(&binding, capture);
+        let capture = crate::preview_captures::test_capture(&binding, capture);
         Self {
             _temporary: temporary,
             path,

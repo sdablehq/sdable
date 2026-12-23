@@ -9,6 +9,7 @@
     "enabled": false
   },
   "connectors": {
+    "catalogTag": "stable",
     "npmRegistry": "https://registry.npmjs.org/"
   },
   "publishing": {

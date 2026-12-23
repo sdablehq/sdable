@@ -1,0 +1,73 @@
+.work-surface {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  grid-auto-rows: minmax(0, 1fr);
+  overflow: auto;
+  &[data-many="true"] {
+    grid-auto-rows: minmax(min(260px, 100%), 1fr);
+    gap: 1px;
+    background: var(--color-border);
+  }
+  &__item:not([hidden]),
+  &__body {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    min-width: 0;
+    overflow: hidden;
+    background: var(--color-surface);
+  }
+  &__body {
+    flex: 1;
+  }
+  &__tab {
+    display: flex;
+    align-items: center;
+    flex: none;
+    min-width: 0;
+    height: 32px;
+    padding-inline-end: 3px;
+    background: var(--color-surface-muted);
+    border-bottom: 1px solid var(--color-border-subtle);
+    button {
+      display: inline-flex;
+      align-items: center;
+      border: 0;
+      background: transparent;
+      color: var(--color-text-muted);
+      cursor: pointer;
+      min-height: 28px;
+      padding-inline: 7px;
+      font: inherit;
+      font-size: var(--font-size-caption);
+      &:first-child {
+        flex: 1;
+        height: 100%;
+        justify-content: flex-start;
+        min-width: 0;
+        padding-left: 12px;
+      }
+      span {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      &:hover {
+        color: var(--color-text);
+        background: var(--color-hover);
+      }
+    }
+  }
+  &__item[data-current="true"] > &__tab {
+    background: var(--color-surface);
+    border-bottom-color: var(--color-accent-readable);
+    button:first-child {
+      color: var(--color-text);
+      font-weight: var(--font-weight-semibold);
+      background: transparent;
+    }
+  }
+}

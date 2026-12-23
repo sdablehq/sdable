@@ -1,0 +1,7 @@
+.code-view { display: grid; gap: var(--space-1); min-width: 0; }
+.code-view__path { margin: 0; color: var(--color-text-muted); font: var(--font-size-caption)/1.4 var(--font-family-mono); overflow-wrap: anywhere; }
+.code-view__scroll { overflow: auto; min-width: 0; border: 1px solid var(--color-border-surface); border-radius: var(--radius-badge); background: var(--color-surface-muted); }
+.code-view__code { display: block; width: max-content; min-width: 100%; box-sizing: border-box; margin: 0; padding: var(--space-2) 0; font: var(--font-size-code)/1.55 var(--font-family-mono); white-space: pre; tab-size: 4; background: var(--color-surface-muted); }
+.code-view__line { display: block; min-height: 1.55em; padding-inline-end: var(--space-3); }
+.code-view__number { display: inline-block; width: 4ch; margin-inline-end: var(--space-2); color: var(--color-text-faint); text-align: end; user-select: none; }
+.code-view__line:hover .code-view__number { color: var(--color-text-muted); }

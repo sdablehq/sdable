@@ -11,6 +11,7 @@ import "../../styles/app.scss";
 afterEach(async () => {
   await cleanupReact();
   clearMocks();
+  vi.restoreAllMocks();
 });
 
 async function render(node: ReactNode, width?: number) {
@@ -91,14 +92,15 @@ test("网页链接、未知协议与其他正文路径保持既有阅读语义",
 });
 
 test("助手消息与共享文档对同一引用呈现相同标签且不触发打开", async () => {
-  const commands: string[] = [];
-  mockIPC(async command => {
-    commands.push(command);
+  const commands: { command: string; args: unknown }[] = [];
+  mockIPC(async (command, args) => {
+    commands.push({ command, args });
     if (command === "get_agent_interaction" || command === "get_agent_permission_attention") return [];
     if (command === "get_projection_invalidation_revision") return 1;
+    if (command === "open_local_document") return null;
     throw new Error(`Unexpected IPC: ${command}`);
   }, { shouldMockEvents: true });
-  const content = "[摘要渲染](/project/src/ProjectSessionRail.tsx:303)";
+  const content = "[摘要渲染](src/ProjectSessionRail.tsx:303)";
   const event: SessionEvent = {
     eventId: "message", sequence: 1, kind: "assistantMessage", content: "",
     parts: [{
@@ -118,13 +120,98 @@ test("助手消息与共享文档对同一引用呈现相同标签且不触发�
 
   const location = window.location.href;
   const tag = host.querySelector<HTMLElement>(".markdown-reference__file")!;
-  tag.click();
-  await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
-  expect(window.location.href).toBe(location);
-  expect(host.querySelector(".markdown-reference a")).toBeNull();
   expect(tag.closest("a")).toBeNull();
-  expect(tag.getAttribute("tabindex")).toBeNull();
-  expect(commands).not.toContain("open_external_url");
+  const settleButton = host.querySelector<HTMLButtonElement>('[data-case="settled"] .markdown-reference__file-open')!;
+  expect(settleButton.getAttribute("aria-label")).toContain("用默认应用打开");
+  settleButton.click();
+  await vi.waitFor(() => expect(commands.some(command => command.command === "open_local_document")).toBe(true));
+  expect(window.location.href).toBe(location);
+  expect(commands.find(command => command.command === "open_local_document")?.args).toEqual({
+    target: "src/ProjectSessionRail.tsx",
+    source: { kind: "session", sessionId: "session" },
+  });
+});
+
+test("桌面端绝对路径交给系统默认应用且只传路径", async () => {
+  const opened: unknown[] = [];
+  mockIPC((command, args) => {
+    if (command === "open_local_document") { opened.push(args); return null; }
+    throw new Error(`Unexpected IPC: ${command}`);
+  }, { shouldMockEvents: true });
+  const host = await render(<MarkdownView content={"[报告](/tmp/report%20one.html:12)"} />);
+  const button = host.querySelector<HTMLButtonElement>(".markdown-reference__file-open")!;
+  expect(button).not.toBeNull();
+  expect(host.querySelector<HTMLElement>(".markdown-reference__file")?.title).toBe("/tmp/report one.html:12");
+  expect(host.querySelector(".sr-only")?.textContent?.trim()).toBe("/tmp/report one.html:12");
+  button.click();
+  await vi.waitFor(() => expect(opened).toHaveLength(1));
+  expect(opened[0]).toEqual({ target: "/tmp/report one.html", source: null });
+});
+
+test("共享阅读器按文档来源解析相对引用", async () => {
+  const opened: unknown[] = [];
+  mockIPC((command, args) => {
+    if (command === "open_local_document") { opened.push(args); return null; }
+    throw new Error(`Unexpected IPC: ${command}`);
+  }, { shouldMockEvents: true });
+  const host = await render(<MarkdownView
+    source={{ kind: "document", path: "/workspace/docs/guide.md" }}
+    content={"[示意图](assets/diagram.svg)"}
+  />);
+  host.querySelector<HTMLButtonElement>(".markdown-reference__file-open")!.click();
+  await vi.waitFor(() => expect(opened).toHaveLength(1));
+  expect(opened[0]).toEqual({
+    target: "assets/diagram.svg",
+    source: { kind: "document", path: "/workspace/docs/guide.md" },
+  });
+});
+
+test("浏览器阅读保留文件说明与可复制目标且不打开", async () => {
+  delete (window as unknown as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__;
+  const copied = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+  const host = await render(<MarkdownView content={"[报告](/tmp/report.html:3)"} />);
+  expect(host.querySelector(".markdown-reference__file-open")).toBeNull();
+  expect(labels(host)).toEqual(["report.html:3"]);
+  expect(host.querySelector(".sr-only")?.textContent?.trim()).toBe("/tmp/report.html:3");
+  host.querySelector<HTMLButtonElement>(".markdown-reference__file-copy")!.click();
+  await vi.waitFor(() => expect(copied).toHaveBeenCalledWith("/tmp/report.html"));
+});
+
+test("没有来源位置时不发起打开，只保留目标与复制", async () => {
+  const commands: string[] = [];
+  mockIPC(command => {
+    commands.push(command);
+    throw new Error(`Unexpected IPC: ${command}`);
+  }, { shouldMockEvents: true });
+  const copied = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+  const host = await render(<MarkdownView content={"[源码](src/App.tsx:12)"} />);
+  expect(host.querySelector(".markdown-reference__file-open")).toBeNull();
+  expect(labels(host)).toEqual(["App.tsx:12"]);
+  expect(host.querySelector(".sr-only")?.textContent?.trim()).toBe("src/App.tsx:12");
+  host.querySelector<HTMLButtonElement>(".markdown-reference__file-copy")!.click();
+  await vi.waitFor(() => expect(copied).toHaveBeenCalledWith("src/App.tsx"));
+  expect(commands).not.toContain("open_local_document");
+});
+
+test("打开失败在原处说明原因并可从同一标签重试", async () => {
+  let attempts = 0;
+  const opened: unknown[] = [];
+  mockIPC((command, args) => {
+    if (command === "open_local_document") {
+      opened.push(args);
+      attempts += 1;
+      if (attempts === 1) throw { code: 90523, data: { context: { reason: "missing", target: "/tmp/report.md" } }, message: "Opening the local file failed." };
+      return null;
+    }
+    throw new Error(`Unexpected IPC: ${command}`);
+  }, { shouldMockEvents: true });
+  const host = await render(<MarkdownView content={"[报告](/tmp/report.md)"} />);
+  host.querySelector<HTMLButtonElement>(".markdown-reference__file-open")!.click();
+  await vi.waitFor(() => expect(host.querySelector(".markdown-reference__failure")?.textContent).toContain("文件不存在或已被移动"));
+  expect(labels(host)).toEqual(["report.md"]);
+  host.querySelector<HTMLButtonElement>(".markdown-reference__retry")!.click();
+  await vi.waitFor(() => expect(host.querySelector(".markdown-reference__failure")).toBeNull());
+  expect(opened).toHaveLength(2);
 });
 
 test("窄栏中标签随正文换行且不撑宽阅读区域", async () => {

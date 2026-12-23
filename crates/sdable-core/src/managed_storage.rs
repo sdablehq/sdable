@@ -1,7 +1,7 @@
 
 mod publication;
 
-use crate::error::ErrorInput;
+use crate::diagnostics::ErrorInput;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::{
     fs::{self, OpenOptions},

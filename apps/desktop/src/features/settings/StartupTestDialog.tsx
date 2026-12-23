@@ -22,6 +22,8 @@ export function StartupTestDialog({ view, running, cancelling, error, t, initial
   const awaiting = previousId !== null && (!run || run.id === previousId);
   const displayed = awaiting ? null : run;
   if (step === "execution") return <ProgressDialog title={t.startupTestLabel} context={displayed?.targetRef ?? branch}
+    {...(displayed && (running || displayed.finishedAtMs != null)
+      ? { startedAtMs: displayed.startedAtMs, finishedAtMs: displayed.finishedAtMs ?? undefined } : {})}
     closeLabel={t.close} busy={running || awaiting} onClose={onClose}
     status={cancelling ? t.startupTestCancelling
       : displayed ? displayed.status === "running" && !running ? t.workspaceTestUnsettled : t.workspaceTestStatus(displayed.status)

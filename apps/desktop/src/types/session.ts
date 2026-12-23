@@ -182,7 +182,7 @@ export interface SteeringBoundary {
 }
 
 export type AgentHistoryState =
-  | { kind: "loaded" | "notStarted" | "establishing" | "resumeOnly" }
+  | { kind: "loaded" | "partial" | "notStarted" | "establishing" | "resumeOnly" }
   | { kind: "unavailable"; reason: string; retryable: boolean };
 
 export interface AgentContextPreparation {
@@ -366,6 +366,35 @@ export interface InitiativePlanProposalMaterial {
   confirmed: boolean;
 }
 
+export type InitiativeConfirmationStage = "prepareBaseline" | "createMembers" | "associate" | "completed";
+export type InitiativeConfirmationMemberStatus = "pending" | "running" | "completed" | "failed" | "existing" | "skipped";
+
+export interface InitiativeConfirmationMemberProgress {
+  memberKey: string;
+  kind: "plan" | "change";
+  title: string | null;
+  dependsOn: string[];
+  status: InitiativeConfirmationMemberStatus;
+  commandId: string | null;
+  changeId: string | null;
+  action: import("./action.ts").ActionExecution | null;
+  error: unknown;
+}
+
+export interface InitiativeConfirmationProgress {
+  commandId: string;
+  initiativePlanId: string;
+  versionId: string;
+  title: string;
+  stage: InitiativeConfirmationStage;
+  completed: boolean;
+  failed: boolean;
+  completedNewPlans: number;
+  totalNewPlans: number;
+  initiative: InitiativeRecord | null;
+  members: InitiativeConfirmationMemberProgress[];
+}
+
 export interface InitiativeVersionSummary {
   versionId: string;
   sequence: number;
@@ -393,7 +422,7 @@ export interface InitiativeRecord {
   initiativeId: string;
   title: string;
   description: string;
-  abandoned: boolean;
+  status: "Active" | "Done" | "Abandoned";
   ready: boolean;
   canSetPrepared: boolean;
   source: { initiativePlanId: string; versionId: string; fingerprint: string };
@@ -565,7 +594,6 @@ export interface AgentConfiguration {
   customAgents: CustomAgentDefinition[];
   runtimeSelections: Record<string, string>;
   authenticationSelections: Record<string, string>;
-  preferredAgents: string[];
 }
 
 export interface CustomAgentDefinition {
@@ -588,7 +616,7 @@ export interface AgentIntegrationDefinition {
     credentialKind: "account" | "apiKey" | "providerCredentials";
     interaction: "login" | "secretEditor" | "providerConfiguration";
   }>;
-  connectionProtocol: null | { kind: "acp"; delivery: "managed" | "native" };
+  connectionProtocol: null | { kind: "acp" | "officialSdk"; delivery: "managed" | "native" };
   steering: "nativeBoundary" | "unverified";
   modelDiscovery?: "startup" | "onDemand";
   refreshAfterLoginFailure?: boolean;
@@ -663,6 +691,7 @@ export interface AgentAdvertisedAuthMethod {
 }
 
 export interface AgentAuthenticationLayer {
+  diagnostic?: import("./errors.ts").AppResponse | null;
   options?: AgentAuthenticationOptionStatus[];
   state: string;
   detail: string | null;
@@ -711,6 +740,11 @@ export interface AgentConnectionLayers {
   install: AgentConnectionLayer;
   authentication: AgentAuthenticationLayer;
   connection: AgentConnectionLayer;
+  connectionWarning?: {
+    stage: "runtime" | "authentication" | "component" | "protocol";
+    detail: string;
+    diagnostic: NonNullable<AgentConnectionLayer["diagnostic"]>;
+  } | null;
   capability: AgentConnectionLayer;
   nextAction: "none" | "checking" | "node" | "download" | "runtime" | "install" | "repair" | "authenticate" | "connect";
   maintenance: AgentConnectionMaintenance;

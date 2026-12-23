@@ -414,7 +414,7 @@ fn real_inflight_gate_remains_pending_and_preserves_latest_capture() {
     release_tx.send(()).unwrap();
     worker.join().unwrap();
     controller.update_store(&binding.project_id, |store| {
-        store.register_capture(crate::preview_capture_files::test_capture(&binding,
+        store.register_capture(crate::preview_captures::test_capture(&binding,
             serde_json::from_value(serde_json::json!({"id":"capture-latest","route":"/","filePath":root.path().join("image.png"),"createdAtMs":1})).unwrap()))?;
         Ok(())
     }).unwrap();

@@ -1,7 +1,5 @@
 use super::round_progress::bind_peer;
-use super::work_round_start::{
-    prepare_peer_source, running_with_preparation, select, settle, wait_until,
-};
+use super::work_round_start::{running_with_preparation, settle, wait_until};
 use super::*;
 use sdable_core::session::{QueuedMessageInput, TurnId};
 
@@ -18,6 +16,12 @@ fn traffic(root: &Path) -> Vec<Value> {
         .map(|line| serde_json::from_str(line).unwrap())
         .collect()
 }
+
+const MODEL: &str = if cfg!(unix) {
+    "fixture/model"
+} else {
+    "isolated-model"
+};
 
 fn prepare(app: &tauri::AppHandle, root: &Path, node: &Path) {
     fs::create_dir(root.join("gates")).unwrap();
@@ -36,6 +40,10 @@ fn prepare(app: &tauri::AppHandle, root: &Path, node: &Path) {
     let source = r#"import {createInterface} from 'node:readline';
 import {appendFileSync,existsSync,watch} from 'node:fs';
 import {join} from 'node:path';
+if(process.argv[2]==='--version') {process.stdout.write('1.0.0\n');process.exit(0);}
+if(process.argv[2]==='models') {process.stdout.write('fixture/model\n{"id":"model","providerID":"fixture","name":"Isolated model"}\n');process.exit(0);}
+const model=__MODEL__;
+const configOptions=[{id:'model',category:'model',type:'select',currentValue:model,options:[{value:model,name:'Isolated model'}]}];
 let pending;
 const log=(v)=>appendFileSync(__LOG__,JSON.stringify({...v,pid:process.pid})+'\n');
 const reply=(id,result)=>process.stdout.write(JSON.stringify({jsonrpc:'2.0',id,result})+'\n');
@@ -61,12 +69,14 @@ createInterface({input:process.stdin}).on('line',line=>{
   return;
  }
  let result={};
- if(r.method==='initialize') result={protocolVersion:1,agentInfo:{name:'Stop history probe',version:'fixture'},agentCapabilities:{loadSession:true}};
- if(r.method==='session/new'||r.method==='session/load') result={sessionId:r.method==='session/load'?r.params.sessionId:'discovery',configOptions:[{id:'model',category:'model',type:'select',currentValue:'isolated-model',options:[{value:'isolated-model',name:'Isolated model'}]}]};
+ if(r.method==='initialize') result={protocolVersion:1,agentInfo:{name:'OpenCode',version:'1.0.0'},agentCapabilities:{loadSession:true}};
+ if(r.method==='session/new'||r.method==='session/load') result={sessionId:r.method==='session/load'?r.params.sessionId:'discovery',configOptions};
+ if(r.method==='session/set_config_option' && r.params.configId==='model' && r.params.value===model) result={configOptions};
  reply(r.id,result);
 });
 "#;
     let source = source
+        .replace("__MODEL__", &serde_json::to_string(MODEL).unwrap())
         .replace(
             "__LOG__",
             &serde_json::to_string(&root.join("traffic")).unwrap(),
@@ -75,8 +85,14 @@ createInterface({input:process.stdin}).on('line',line=>{
             "__GATES__",
             &serde_json::to_string(&root.join("gates")).unwrap(),
         );
-    prepare_peer_source(app, root, node, &source);
-    select(&app.state::<RegistryState>(), true, true);
+    #[cfg(unix)]
+    round_progress::prepare_peer(app, root, node, &source);
+    #[cfg(not(unix))]
+    {
+        work_round_start::prepare_peer_source(app, root, node, &source);
+        work_round_start::select(&app.state::<RegistryState>(), true, true);
+    }
+    round_progress::rotate_workers(&app.state::<RegistryState>());
 }
 
 fn play(app: &tauri::AppHandle, change: &ChangeRecord, playing: bool, command: &str) {
@@ -166,6 +182,9 @@ pub(super) fn run(app: &tauri::AppHandle, root: &Path, node: &Path) {
     let fixture = Fixture::new(&state, root);
     let target = running_with_preparation(&state, &fixture, "target", None, true);
     let side = running_with_preparation(&state, &fixture, "side", None, true);
+    for change in [&target, &side] {
+        round_progress::record_worker_definition(&state, &fixture, change, node);
+    }
     let services = service::Services::start(app, node, &target, &side);
     play(app, &target, false, "pause-target");
     play(app, &side, false, "pause-side");
@@ -200,7 +219,7 @@ pub(super) fn run(app: &tauri::AppHandle, root: &Path, node: &Path) {
             QueuedMessageInput {
                 image_offsets: Vec::new(),
                 intent_snapshot: None,
-                model: "isolated-model".into(),
+                model: MODEL.into(),
                 reasoning_effort: None,
                 service_tier: None,
                 content: "historical-human-conversation-marker".into(),
@@ -230,6 +249,18 @@ pub(super) fn run(app: &tauri::AppHandle, root: &Path, node: &Path) {
             .contains("historical-human-conversation-marker")
     );
     eprintln!("stop-history: historical ordinary prompt received");
+    let summary = state
+        .change
+        .authority
+        .read_owned(&target.project_id, |repo| {
+            repo.read_work_round_summary(&target.project_id, &target.id, |id| {
+                state.sessions.has_committed_turn_activity(id)
+            })
+        })
+        .unwrap()
+        .unwrap();
+    assert_eq!(summary.last_active_session_id.as_ref(), Some(&current.id));
+    print_record("round_during_historical_chat", &summary);
     let old_turn = TurnId::from("historical-human-turn".to_owned());
     let invocation = || {
         agents::ToolInvocation::from_bridge(
@@ -304,13 +335,15 @@ pub(super) fn run(app: &tauri::AppHandle, root: &Path, node: &Path) {
         json!({"control":paused,"change":change(app,&target),"targetPids":target_pids,"sidePid":side_pid,"allAlive":true,"roundRecordsUnchanged":true}),
     );
     let revision = change(app, &target).revision;
-    let stale = stop(app, &target, revision + 1, "stale-stop").unwrap_err();
-    services.assert_both_running(app, "service_stale_stop_preserves_both");
+    // Stop follows execution state, not the material revision. Reuse the
+    // fixture's create command ID to exercise a rejected admission.
+    let conflict = stop(app, &target, revision, "target:create").unwrap_err();
+    services.assert_both_running(app, "service_conflicting_stop_preserves_both");
     assert!(target_pids.into_iter().all(alive) && alive(side_pid));
     assert_eq!(before, rounds(&fixture, &target));
     print_record(
-        "stale_stop_has_no_external_effects",
-        json!({"error":stale,"targetPids":target_pids,"sidePid":side_pid,"allAlive":true,"roundRecordsUnchanged":true}),
+        "conflicting_stop_has_no_external_effects",
+        json!({"error":conflict,"targetPids":target_pids,"sidePid":side_pid,"allAlive":true,"roundRecordsUnchanged":true}),
     );
     let db = rusqlite::Connection::open(&fixture.database).unwrap();
     db.execute(
@@ -326,7 +359,11 @@ pub(super) fn run(app: &tauri::AppHandle, root: &Path, node: &Path) {
         ))
         .unwrap_err();
     print_record("control_read_failed_before_real_stop", &read_error);
-    let stopped = stop(app, &target, revision, "actual-stop").unwrap();
+    let stopped = stop(app, &target, revision + 1, "actual-stop").unwrap();
+    assert_eq!(
+        stopped.execution_state,
+        sdable_core::authority::ExecutionState::Idle
+    );
     services.assert_target_stopped(app);
     if let Some(independent) = independent {
         independent.assert_stopped(app);

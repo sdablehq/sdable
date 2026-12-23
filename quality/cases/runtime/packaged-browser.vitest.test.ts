@@ -45,26 +45,28 @@ function worker(id: string) {
   return {
     child, events,
     async request(request: Record<string, unknown>): Promise<unknown> {
+      const requestError = new Error();
       child.stdin.write(JSON.stringify(request) + '\n');
       const response = (async () => {
         for (;;) {
           const message = await next();
           if ('event' in message) { events.push(message); continue; }
-          if (message.error) throw new Error(String(message.error));
+          if (message.error) {
+            requestError.message = `${request.name ?? request.kind}: ${message.error}`;
+            throw requestError;
+          }
           assert.ok('result' in message, JSON.stringify(message));
           return message;
         }
       })();
       return (await vi.waitUntil(() => response, { timeout: 60000 })).result;
     },
-    async frame(pageId?: string, afterSequence = 0): Promise<PreviewBrowserView> {
+    async waitView(predicate: (value: PreviewBrowserView) => boolean, timeout: number): Promise<PreviewBrowserView> {
       const matches = (event: Record<string, unknown>) => event.event === 'view' && isRecord(event.view)
-        && (pageId === undefined || event.view.pageId === pageId)
-        && isRecord(event.view.frame) && typeof event.view.frame.sequence === 'number'
-        && event.view.frame.sequence > afterSequence;
+        && predicate(event.view as unknown as PreviewBrowserView);
       const existing = events.find(matches);
       if (existing) return existing.view as unknown as PreviewBrowserView;
-      const frame = (async () => {
+      const pending = (async () => {
         for (;;) {
           const message = await next();
           if (matches(message))
@@ -72,7 +74,11 @@ function worker(id: string) {
           if ('event' in message) events.push(message);
         }
       })();
-      return vi.waitUntil(() => frame, { timeout: 10000 });
+      return vi.waitUntil(() => pending, { timeout });
+    },
+    async frame(pageId?: string, afterSequence = 0): Promise<PreviewBrowserView> {
+      return this.waitView(view => (pageId === undefined || view.pageId === pageId)
+        && typeof view.frame?.sequence === 'number' && view.frame.sequence > afterSequence, 10000);
     },
   };
 }
@@ -94,6 +100,32 @@ function evaluated(value: unknown): unknown {
   return JSON.parse(match[1]!);
 }
 const evaluate = async (w: Worker, expression: string) => evaluated(await call(w, 'browser_evaluate', { function: expression }));
+
+async function wheelAndRead(w: Worker, target: PreviewBrowserView, deltaY: number) {
+  // Measure the actual wheel-to-scroll latency in the target page. A single
+  // browser_evaluate round trip can take longer than the scroll deadline.
+  await evaluate(w, `() => {
+    window.wheelScroll = null;
+    window.addEventListener('wheel', event => {
+      const started = performance.now();
+      window.addEventListener('scroll', () => {
+        window.wheelScroll = { delta: event.deltaY, elapsed: performance.now() - started, position: scrollY };
+      }, { once: true });
+    }, { once: true, passive: true });
+    return true;
+  }`);
+  const { view } = await human(w, target, { kind: 'wheel', deltaX: 0, deltaY });
+  const observed = await evaluate(w, `async () => {
+    const deadline = performance.now() + 1000;
+    while (!window.wheelScroll && performance.now() < deadline) await new Promise(resolve => setTimeout(resolve, 16));
+    return { event: window.wheelScroll, position: scrollY };
+  }`) as { event: { delta: number; elapsed: number; position: number } | null; position: number };
+  assert.ok(observed.event, "No scroll observed after the wheel input");
+  assert.equal(Math.sign(observed.event.delta), Math.sign(deltaY));
+  assert.ok(observed.event.elapsed <= 1000, `Wheel took ${observed.event.elapsed}ms to scroll`);
+  assert.equal(observed.position, observed.event.position);
+  return { view, scrollY: observed.position };
+}
 
 test("packaged browser preserves page identity, input ownership and recovery", async () => {
   const a = worker('a'), b = worker('b');
@@ -161,19 +193,10 @@ test("packaged browser preserves page identity, input ownership and recovery", a
   av = (await human(a, av, { kind: 'mouseMove', ...selection.end })).view;
   av = (await human(a, av, { kind: 'mouseUp', ...selection.end, button: 'left' })).view;
   assert.match(await evaluate(a, '() => getSelection().toString()') as string, /Select these/);
-  av = (await human(a, av, { kind: 'wheel', deltaX: 0, deltaY: 1000 })).view;
-  let scrollY = 0;
-  await vi.waitUntil(async () => {
-    scrollY = await evaluate(a, '() => scrollY') as number;
-    return scrollY > 0;
-  }, { timeout: 1000, interval: 50 });
-  assert.ok(scrollY > 0);
-  av = (await human(a, av, { kind: 'wheel', deltaX: 0, deltaY: -1000 })).view;
-  await vi.waitUntil(async () => {
-    scrollY = await evaluate(a, '() => scrollY') as number;
-    return scrollY === 0;
-  }, { timeout: 1000, interval: 50 });
-  assert.equal(scrollY, 0);
+  const down = await wheelAndRead(a, av, 1000);
+  assert.ok(down.scrollY > 0);
+  const up = await wheelAndRead(a, down.view, -1000);
+  assert.equal(up.scrollY, 0);
   await call(a, 'browser_click', { target: '#message' });
   av = view(await a.request({ kind: 'view' }));
   av = (await human(a, av, { kind: 'insertText', text: '中文输入' })).view;
@@ -255,12 +278,15 @@ test("packaged browser preserves page identity, input ownership and recovery", a
   let navView = (await human(a2, fresh, { kind: 'navigate', url: sameUrl })).view;
   const beforeSameDocument = navView.viewRevision;
   navView = (await human(a2, navView, { kind: 'keyDown', key: 'Shift' })).view;
-  await vi.waitUntil(async () => {
-    if (navView.viewRevision <= beforeSameDocument) {
-      navView = view(await a2.request({ kind: 'view' }));
-    }
-    return navView.viewRevision > beforeSameDocument;
-  }, { timeout: 2000, interval: 100 });
+  // The key handler replaces the document. Observe the invalidation before
+  // asking MCP to evaluate the replacement's current-page proof.
+  if (navView.viewRevision <= beforeSameDocument) {
+    navView = await a2.waitView(view => view.pageId === fresh.pageId && view.viewRevision > beforeSameDocument, 2000);
+  }
+  const confirmed = view(await a2.request({ kind: 'view' }));
+  assert.equal(confirmed.pageId, fresh.pageId);
+  assert.equal(confirmed.url, sameUrl);
+  assert.ok(confirmed.viewRevision >= navView.viewRevision);
   assert.equal(navView.url, sameUrl);
   assert.ok(navView.viewRevision > beforeSameDocument, JSON.stringify({ beforeSameDocument, after: navView.viewRevision, sameNav: await evaluate(a2, '() => sessionStorage.sameNav') }));
   assert.equal(await evaluate(a2, '() => sessionStorage.sameNav'), '1');

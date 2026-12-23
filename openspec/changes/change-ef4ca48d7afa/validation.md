@@ -39,7 +39,7 @@ Host 的单次发送先原子保存结果与稳定接续身份，再复用消息
 - node quality/checks/check-source-size.ts
 - live：Host libtest 的 real_safe_steering_survives_cold_host_replay --ignored --nocapture --test-threads=1，SDABLE_STEERING_MODE=interaction；另运行 real_codex_async_answer_starts_followup_and_survives_cold_replay。独立临时 Codex profile、固定版本 executable/connector、生产 ACP bridge；测试后删除临时认证文件
 
-本地原始日志为 /tmp/sdable-codex-modal-*.log；同轮 proof 为 /tmp/sdable-codex-modal-steering-proof.json，新轮 proof 为 /tmp/sdable-codex-modal-followup-proof.json。这些是当前机器执行产物，非仓库发布材料；本记录保留结果和边界，不提交认证、原对话或本机日志全集。
+原始日志、同轮和新轮的验证材料仅在本地留存。此处记录结果和验证边界。
 
 ## 失败及未验证范围
 
@@ -49,7 +49,7 @@ Host 的单次发送先原子保存结果与稳定接续身份，再复用消息
 2. 查询其他会话：fixture 的 other-session 不可用。
 3. MCP 响应：旧 result envelope 断言得到 Null，而非 submitted。
 
-原始结果分别为 interaction 过滤 62 passed / 1 failed / 3 ignored，以及相关路径过滤 24 passed / 2 failed / 1 ignored；现成基线对照 /tmp/sdable-steering-review/host-baseline-comparison.json 对上述三项标记 sameFirstDiagnostic=true。不能把专项通过描述为全 Host 套件通过。
+原始结果分别为 interaction 过滤 62 passed / 1 failed / 3 ignored，以及相关路径过滤 24 passed / 2 failed / 1 ignored；现成基线对照 $TMPDIR/… 对上述三项标记 sameFirstDiagnostic=true。不能把专项通过描述为全 Host 套件通过。
 
 在先前以 questions 复用旧 continuation live 时，FinalAnswer 阶段断言失败：本次官方连接器返回 Text 且 phase=None。生产 Host 只接受实际元数据，不根据文本猜阶段；本次没有修复或制造阶段信息。保留原 Definition live 测试的阶段断言，新异步回答 Scenario 单独验证精确答案、送达和回放。最新单独执行原 Definition live 模式仍失败于 Invalid Definition proposal reference：既有 fixture 用伪 proposal 引用，调用既有 interaction_answers 读回时被拒绝；不属于本次异步问题，未修复该治理 fixture。过程修正了异步验证绕过正式投递 envelope、错误要求未协商原生分页的接线；没有修改原 Definition 阶段断言、伪造 Provider 阶段或把失败记成通过。
 

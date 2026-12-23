@@ -1,7 +1,11 @@
+import { ReviewPoints, completePoints } from "./ReviewPoints";
+import { locales } from "../../i18n/locales";
+import type { ReworkReviewBasis } from "../../lib/changeOperationReads";
 import { useStore } from "zustand";
 import { useProjectScope } from "../../state/project/useProjectStore";
 import { updateSessionData, runSessionRequest, settleSessionRequest } from "../../state/project/sessionState";
-import { Fragment, useEffect, useRef, useState, useId, type ReactNode } from "react";
+import { PreviewAnnotation } from "./previewAnnotation";
+import { Fragment, useContext, useEffect, useRef, useState, useId, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { ChangeSummary, Requirement } from "../../types/change";
 import type { Translation } from "../../i18n/locales";
@@ -11,13 +15,17 @@ import { ActionGroup } from "../../components/ui/ActionGroup";
 import { DialogCloseButton } from "../../components/ui/Dialog";
 import { commandOutcomeIsUnknown, toAppResponseError } from "../../lib/errors";
 import { ErrorProjection } from "../../components/ui/ErrorProjection";
+import { useUnsavedDraft } from "../../state/workspace/useWorkspaceStore";
 import "./changeReviewEditor.scss";
 
-export function ChangeReviewEditor({ change, requirements = [], t, onRework, dialogOpen, onCloseDialog, renderRequirement, dialogOnly = false }: {
+export function ChangeReviewEditor({ change, requirements = [], t, onRework, dialogOpen, onCloseDialog, renderRequirement, basis, inline = false, alternatives, dialogOnly = false }: {
   change: ChangeSummary; requirements?: Requirement[]; t: Translation; onRework: (change: ChangeSummary) => Promise<void>;
   dialogOpen: boolean; onCloseDialog?: (() => void) | undefined;
   renderRequirement: (requirement: Requirement, index: number, comment: ReactNode) => ReactNode;
   dialogOnly?: boolean;
+  basis?: ReworkReviewBasis | undefined;
+  inline?: boolean;
+  alternatives?: {discuss: () => void; explore: () => void};
 }) {
   const id = useId();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -76,8 +84,11 @@ export function ChangeReviewEditor({ change, requirements = [], t, onRework, dia
   }, [dialogOpen, change.stage]);
   useEffect(() => { if (dialogOpen && change.stage !== "Ready") onCloseDialog?.(); }, [dialogOpen, change.stage, onCloseDialog]);
   const dirty = reviewing && draft !== null && JSON.stringify(draft.comments) !== saved;
+  const annotation = useContext(PreviewAnnotation);
+  const pendingPoint = inline && !!annotation?.draft;
+  useUnsavedDraft(change.projectId, "change-review-draft", dirty || pendingPoint);
   async function save(submit: boolean) {
-    if (!reviewing || !draft || busy) return;
+    if (!reviewing || !draft || busy || pendingPoint || !completePoints(draft.comments.observations)) return;
     const payload = JSON.stringify(draft);
     const previous = project.store.getState().sessions.reviewSaves[key];
     const request = previous?.payload === payload ? previous : { payload, id: crypto.randomUUID(), busy: false, error: null };
@@ -106,6 +117,36 @@ export function ChangeReviewEditor({ change, requirements = [], t, onRework, dia
       }
     });
   }
+  const fields = <>
+      <p>{t.reviewDraftHelp}</p>
+      {reviewing && draft ? <>
+        <label className="change-review__comment"><span>{t.reviewOverall}</span><textarea rows={4} value={draft.comments.overall} disabled={busy} placeholder={t.reviewReasonPlaceholder} onChange={event => setDraft({ ...draft, comments: { ...draft.comments, overall: event.target.value } })} /></label>
+        <ReviewPoints value={draft.comments.observations ?? []} change={change} requirements={requirements} basis={basis}
+          busy={busy} zh={t.close === locales["zh-CN"].close}
+          update={observations => setDraft({...draft,comments:{...draft.comments,observations}})} />
+        {change.requirementKeys.some(key => draft.comments.requirements[key]?.trim()) && <section className="change-review-dialog__items" aria-label={t.reviewDraftTitle}><h3>{t.requirements}</h3><ul>{change.requirementKeys.map((key, index) => draft.comments.requirements[key]?.trim() ? <li key={key}><strong>{t.requirements} {index + 1}</strong><p>{draft.comments.requirements[key]}</p></li> : null)}</ul></section>}
+        <span role="status">{dirty || pendingPoint ? t.reviewUnsaved : t.reviewSaved}</span>
+      </> : !error && <span role="status">{t.loading}</span>}
+      {error && <><ErrorProjection error={error} />{!draft && <ActionButton purpose="assist" onClick={() => setReadRevision(value => value + 1)}>{t.retry}</ActionButton>}</>}
+      <ActionGroup as="footer" secondary={<>
+        {!inline && <ActionButton purpose="assist" disabled={busy} onClick={onCloseDialog}>{t.close}</ActionButton>}
+        <ActionButton purpose="assist" disabled={busy || pendingPoint || !dirty || !completePoints(draft?.comments.observations)} onClick={() => void save(false)}>{t.reviewSaveDraft}</ActionButton>
+      </>} primary={<ActionButton purpose="advance" disabled={busy || pendingPoint || !reviewing || !draft || !completePoints(draft?.comments.observations)} onClick={() => void save(true)}>{t.reviewSubmitRework}</ActionButton>} />
+  </>;
+  if (inline) {
+    const zh = t.close === locales["zh-CN"].close;
+    return <section className="change-review-inline">
+      {fields}
+      {alternatives && <details className="delivery-alternatives">
+        <summary>{zh ? "想改动约定，或尝试新方向？" : "Change the agreement or explore another direction?"}</summary>
+        <p>{dirty
+          ? zh ? "先保存当前意见，再开始讨论。" : "Save the feedback before starting a discussion."
+          : zh ? "发回修改只处理原有约定中的偏差。以下操作只打开会话草稿。" : "Rework covers the agreed scope. These actions open a conversation draft."}</p>
+        <ActionButton purpose="assist" disabled={busy || dirty || pendingPoint} onClick={alternatives.discuss}>{zh ? "讨论本次约定" : "Discuss this change"}</ActionButton>
+        <ActionButton purpose="assist" disabled={busy || dirty || pendingPoint} onClick={alternatives.explore}>{zh ? "另开探索" : "Explore separately"}</ActionButton>
+      </details>}
+    </section>;
+  }
   return <section className="change-review" aria-label={t.reviewDraftTitle}>
     {!dialogOnly && <ol className="execution-verification__list">{requirements.map((requirement, index) => <Fragment key={requirement.id}>{renderRequirement(requirement, index,
       change.stage !== "Ready" && draft?.comments.requirements[requirement.id] ? <p>{draft.comments.requirements[requirement.id]}</p> : null)}</Fragment>)}</ol>
@@ -114,17 +155,7 @@ export function ChangeReviewEditor({ change, requirements = [], t, onRework, dia
     {change.stage !== "Ready" && error && <ErrorProjection error={error} />}
     {dialogOpen && change.stage === "Ready" && createPortal(<dialog ref={dialog} className="change-review-dialog" aria-labelledby={`${id}-title`} onCancel={event => { event.preventDefault(); onCloseDialog?.(); }}>
       <header><h2 id={`${id}-title`}>{t.reviewDraftTitle}</h2><DialogCloseButton label={t.close} onClick={onCloseDialog} /></header>
-      <p>{t.reviewDraftHelp}</p>
-      {reviewing && draft ? <>
-        <label className="change-review__comment"><span>{t.reviewOverall}</span><textarea rows={4} value={draft.comments.overall} disabled={busy} placeholder={t.reviewReasonPlaceholder} onChange={event => setDraft({ ...draft, comments: { ...draft.comments, overall: event.target.value } })} /></label>
-        {change.requirementKeys.some(key => draft.comments.requirements[key]?.trim()) && <section className="change-review-dialog__items" aria-label={t.reviewDraftTitle}><h3>{t.requirements}</h3><ul>{change.requirementKeys.map((key, index) => draft.comments.requirements[key]?.trim() ? <li key={key}><strong>{t.requirements} {index + 1}</strong><p>{draft.comments.requirements[key]}</p></li> : null)}</ul></section>}
-        <span role="status">{dirty ? t.reviewUnsaved : t.reviewSaved}</span>
-      </> : !error && <span role="status">{t.loading}</span>}
-      {error && <><ErrorProjection error={error} />{!draft && <ActionButton purpose="assist" onClick={() => setReadRevision(value => value + 1)}>{t.retry}</ActionButton>}</>}
-      <ActionGroup as="footer" secondary={<>
-        <ActionButton purpose="assist" disabled={busy} onClick={onCloseDialog}>{t.close}</ActionButton>
-        <ActionButton purpose="assist" disabled={busy || !dirty} onClick={() => void save(false)}>{t.reviewSaveDraft}</ActionButton>
-      </>} primary={<ActionButton purpose="advance" disabled={busy || !reviewing || !draft} onClick={() => void save(true)}>{t.reviewSubmitRework}</ActionButton>} />
+      {fields}
     </dialog>, document.body)}
   </section>;
 }

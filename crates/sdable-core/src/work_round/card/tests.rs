@@ -91,6 +91,7 @@ fn committed_activity_observation_reads_no_board_card() {
                     playing: true,
                     working: true,
                     awaiting_human: false,
+                    executor_wait: None,
                     pending_blockers: None,
                 },
             },
@@ -100,5 +101,44 @@ fn committed_activity_observation_reads_no_board_card() {
             })
         )
     );
+    for (playing, reason, expected) in [
+        (
+            true,
+            "executorWaiting",
+            Some(super::super::WorkRoundExecutorWait::Waiting),
+        ),
+        (
+            true,
+            "executorNeedsAction",
+            Some(super::super::WorkRoundExecutorWait::NeedsAction),
+        ),
+        (false, "executorWaiting", None),
+        (true, "other", None),
+    ] {
+        repository.db.execute(
+            "INSERT OR REPLACE INTO work_round_workflows(change_id,playing,reason,updated_at_ms) VALUES(?1,?2,?3,10)",
+            (change.id.as_str(), playing, reason),
+        ).unwrap();
+        let initial = repository
+            .work_round_card_statuses(
+                &project,
+                std::slice::from_ref(&change.id),
+                |_| true,
+                |_| false,
+                false,
+            )
+            .unwrap();
+        let observed = repository
+            .work_round_card_observations(
+                &project,
+                std::slice::from_ref(&change.id),
+                |_| true,
+                |_| false,
+                false,
+            )
+            .unwrap();
+        assert_eq!(initial[&change.id].executor_wait, expected);
+        assert_eq!(observed[&change.id].0.status, initial[&change.id]);
+    }
     eprintln!("pure WorkRound activity: 1 Coordinator SELECT, 0 Board card SELECT");
 }

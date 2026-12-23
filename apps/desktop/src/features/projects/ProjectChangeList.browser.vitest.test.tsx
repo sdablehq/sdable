@@ -1,5 +1,6 @@
+import { useRef, useState } from "react";
 import { afterEach, expect, test, vi } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { emit } from "@tauri-apps/api/event";
 import { mockIPC, clearMocks } from "@tauri-apps/api/mocks";
 import { flushSync } from "react-dom";
@@ -11,12 +12,14 @@ import { WorkspaceStoreContext } from "../../state/workspace/useWorkspaceStore";
 import { changeFixture, changeRuntimeFixture } from "../../../../../quality/fixtures/data/domain-data";
 import type { ChangeQueryPage } from "../../types/changeQuery";
 import { ProjectChangeList } from "./ProjectChangeList";
+import "../../styles/app.scss";
 
-
+const originalUiSize = document.documentElement.style.getPropertyValue("--appearance-ui-size");
 let container: HTMLElement | undefined;
 let projectId: string;
 afterEach(async () => {
   await cleanupReact();
+  document.documentElement.style.setProperty("--appearance-ui-size", originalUiSize);
   vi.useRealTimers();
 
   changeQueries.releaseProject(projectId);
@@ -30,7 +33,44 @@ function deferredPage() {
   return { promise, resolve, reject };
 }
 
-test("opens lazily, animates the first read, and reuses the selected page on reopen", async () => {
+function ListFixture({ zh = false }) {
+  const [visible, setVisible] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  return <>
+    <button ref={trigger} type="button" onClick={() => setVisible(true)}>All changes</button>
+    <main className="board-main board-main--list" style={{ height: 440, width: 720 }}>
+      <ProjectChangeList projectId={projectId} visible={visible} onClose={() => {
+        setVisible(false);
+        trigger.current?.focus();
+      }} onOpenChange={vi.fn()} stageLabel={stage => stage} t={locales[zh ? "zh-CN" : "en-US"]} />
+    </main>
+  </>;
+}
+
+test.each([12, 14])("选择全部变更后聚焦搜索，Escape 回到导航，UI %i", async size => {
+  projectId = "drawer:" + crypto.randomUUID();
+  const workspace = createWorkspaceStore();
+  workspace.selectProject(projectId);
+  mockIPC(command => {
+    if (command === "query_changes") return { items: [], page: 1, nextCursor: null, totalCount: 0, matchedCount: 0, version: "empty" };
+    if (command === "get_change_summary_sync_revisions") return [];
+    throw new Error(command);
+  }, { shouldMockEvents: true });
+  const { container: host } = await renderReact(<WorkspaceStoreContext.Provider value={workspace}>
+    <ListFixture zh />
+  </WorkspaceStoreContext.Provider>);
+  document.documentElement.style.setProperty("--appearance-ui-size", `${size}px`);
+  const trigger = host.querySelector("button")!;
+  expect(host.querySelector(".project-change-list__trigger")).toBeNull();
+  trigger.focus();
+  await userEvent.keyboard("{Enter}");
+  await expect.element(page.getByRole("searchbox")).toHaveFocus();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(page.getByRole("searchbox")).not.toBeInTheDocument();
+  expect(document.activeElement).toBe(trigger);
+});
+
+test("opens lazily, shows the first read, and reuses the selected page on reopen", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   projectId = "drawer:" + crypto.randomUUID();
   const workspace = createWorkspaceStore();
@@ -59,11 +99,11 @@ test("opens lazily, animates the first read, and reuses the selected page on reo
   container = document.body.appendChild(document.createElement("div"));
 
   await renderReact(<WorkspaceStoreContext.Provider value={workspace}>
-    <ProjectChangeList projectId={projectId} visible onOpenChange={() => {}} stageLabel={stage => stage} t={locales["en-US"]} />
+    <ListFixture />
   </WorkspaceStoreContext.Provider>, { container: container! });
   await vi.advanceTimersByTimeAsync(220);
   expect(reads).toBe(0);
-  await page.getByRole("button", { name: "Expand list" }).click();
+  await page.getByRole("button", { name: "All changes" }).click();
   await expect.element(page.getByRole("status")).toBeVisible();
   await expect.element(page.getByRole("status")).toHaveAttribute("aria-busy", "true");
   await expect.poll(() => reads).toBe(1);
@@ -72,8 +112,8 @@ test("opens lazily, animates the first read, and reuses the selected page on reo
   });
   first.resolve(result);
   await expect.element(page.getByRole("button", { name: "Cached change" })).toBeVisible();
-  await page.getByRole("button", { name: "Collapse list" }).click();
-  await page.getByRole("button", { name: "Expand list" }).click();
+  await page.getByRole("button", { name: locales["en-US"].backToBoard }).click();
+  await page.getByRole("button", { name: "All changes" }).click();
   await expect.element(page.getByRole("button", { name: "Cached change" })).toBeVisible();
   await vi.advanceTimersByTimeAsync(220);
   expect(reads).toBe(1);

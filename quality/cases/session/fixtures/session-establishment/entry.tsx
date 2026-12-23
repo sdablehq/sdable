@@ -80,7 +80,7 @@ mockIPC(async (command, payload) => {
   const args = ipcArguments(payload);
   fixture.calls.push({ command, args, providerSessionId: session?.providerSessionId ?? null });
   if (command === "get_application_configuration") return { environment: "production", previewEnabled: false, updater: { enabled: false }, connectors: { checkIntervalSeconds: 60 } };
-  if (command === "prepare_changes_draft_transport") return null;
+  if (command === "release_agent_draft_scope") return null;
   if (command === "get_agent_catalog") return catalog;
   if (command === "get_agent_intents") return projection;
   if (command === "get_project_projection") return {

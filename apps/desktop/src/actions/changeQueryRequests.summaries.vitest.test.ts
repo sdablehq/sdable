@@ -340,6 +340,34 @@ test("a Coordinator patch updates only the visible matching Running card without
   } finally { h.close(); }
 });
 
+test("status-only notifications replace the executor wait and the exact pending blocker without reloading", async () => {
+  const h = setup();
+  try {
+    h.replace([summary("r1", "running", "Running")]);
+    const running = await h.retain({ stage: "Running", limit: 20 });
+    const pending = { count: 2, firstId: "one", firstTitle: "First?", workerSessionId: "worker" };
+    const base = { playing: true, working: false, awaitingHuman: false };
+    const statuses = [
+      base,
+      { ...base, executorWait: "waiting" as const },
+      { ...base, executorWait: "needsAction" as const },
+      { ...base, working: true, executorWait: "needsAction" as const },
+      { ...base, working: true },
+      { ...base, working: true, awaitingHuman: true, pendingBlockers: pending },
+      { ...base, awaitingHuman: true, pendingBlockers: pending },
+      { ...base, awaitingHuman: true, pendingBlockers: { ...pending, firstTitle: "Updated?" } },
+      { ...base, awaitingHuman: true, pendingBlockers: { ...pending, count: 1, firstId: "two" } },
+      base,
+    ];
+    for (const [index, status] of statuses.entries()) {
+      h.signal({ ...activitySignal(index + 1, "r1", 7, false), workRound: { changeRevision: 7, status } });
+      assert.deepEqual(h.state(running).page!.items[0]!.workRound, status);
+    }
+    assert.equal(h.reads.length, 1);
+    assert.equal(h.summaryReads.length, 0);
+  } finally { h.close(); }
+});
+
 test("a Coordinator patch joins the first in-flight page without repeating the query", async () => {
   const owner = createProjectStore("P");
   const query: ChangeListQuery = { stage: "Running", limit: 20 };

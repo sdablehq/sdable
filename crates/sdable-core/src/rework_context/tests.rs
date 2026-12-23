@@ -187,6 +187,7 @@ fn rework(
                         "same-material",
                         ready.review_revision,
                         ReviewComments {
+                            observations: Vec::new(),
                             overall: comment.into(),
                             ..Default::default()
                         },
@@ -734,6 +735,7 @@ fn unsubmitted_saved_draft_and_foreign_project_do_not_become_handoff() {
                     "same-material",
                     first.review_revision,
                     ReviewComments {
+                        observations: Vec::new(),
                         overall: "尚未提交的草稿".into(),
                         ..Default::default()
                     },

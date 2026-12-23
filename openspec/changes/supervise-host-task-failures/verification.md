@@ -13,9 +13,9 @@
 | 验证 | 原始证据 | 实际结果 |
 | --- | --- | --- |
 | 诊断缺陷复现 | `B-cr-diagnostics-repro.log` | 6 运行、4 通过、2 失败：纯字母凭据仍落盘，后续 handling 在读取时被旧记录覆盖。 |
-| 诊断修复与队列复现 | `B-cr-diagnostics-and-queue-repro.log`；nextest `019905aa-af41-45e1-8fa9-e4d3009f5360` | 9 运行、8 通过、1 失败：诊断 8 项通过；队列准入 30508 实际覆盖成功 Turn。该红测在准入分支失败，未执行到 SQLite 写锁分支。 |
+| 诊断修复与队列复现 | `B-cr-diagnostics-and-queue-repro.log`；nextest `REDACTED` | 9 运行、8 通过、1 失败：诊断 8 项通过；队列准入 30508 实际覆盖成功 Turn。该红测在准入分支失败，未执行到 SQLite 写锁分支。 |
 | 新回归初次编译 | `B-cr-corrections.log` | 未执行测试；新增测试漏导入 Duration 及引用 Core 私有字段，已改为既有公开诊断读取。 |
-| 最终 owner 回归 | `B-cr-corrections-retry.log`；nextest `f3636e62-fb9c-4cf8-9776-28300f5339a5` | **44/44 passed**。实际 ExitCoordinator 拒绝、SQLite writer lock、Completed/Pending 回读、真实本地日志及 App 诊断读取；维护恢复、投影 Err/panic 与成功路径通过。1004 个未选用例不算执行。 |
+| 最终 owner 回归 | `B-cr-corrections-retry.log`；nextest `REDACTED` | **44/44 passed**。实际 ExitCoordinator 拒绝、SQLite writer lock、Completed/Pending 回读、真实本地日志及 App 诊断读取；维护恢复、投影 Err/panic 与成功路径通过。1004 个未选用例不算执行。 |
 
 `B-independent-cr-final.json` 固定修复后 194 个本次候选文件的 SHA。生产差量随后冻结到正式 Catalog 与隔离原生构建；这些独立层次的最终结果另列，不把上述 MockRuntime/SQLite/任务 owner 验证称为真实 Updater 或 Provider 验收。
 
@@ -67,10 +67,10 @@ Cargo 通过现有 `resolveApplicationBuildContext({ repositoryRoot, args: ["--e
 | --- | --- | --- |
 | Runtime | `B-init2-runtime.log` | 退出 0；使用新 init 的 npm Registry sidecar 构建生产者，未改 lockfile。 |
 | Cargo check lib/tests | `B-init2-cargo-check.log`、`B-init2-cargo-check-retry.log` | 首次因 native release fixture 少传 ComponentDeliveryConfiguration 失败；修正 fixture 后退出 0。既有 warning 保留。 |
-| 新 init owner 定向 | nextest `06174173-2bdf-4aff-bb7e-7a2eefdbc595`，`B-init2-owner-tests.log` | 36 运行、35 通过、1 个 Connector fixture 失败；AppUpdate 与真实 Node 子进程 staging lease 测试通过。 |
-| owner fixture 纠正与补选 | nextest `6001bb79-e023-4aa6-9c20-753839c1b8b9`，`B-init2-owner-correction-tests.log` | 4/4；适配既有 npm Registry sidecar fixture，并执行先前未被 filter 选中的 3 个 Startup Test。不是单次 36/36。 |
+| 新 init owner 定向 | nextest `REDACTED`，`B-init2-owner-tests.log` | 36 运行、35 通过、1 个 Connector fixture 失败；AppUpdate 与真实 Node 子进程 staging lease 测试通过。 |
+| owner fixture 纠正与补选 | nextest `REDACTED`，`B-init2-owner-correction-tests.log` | 4/4；适配既有 npm Registry sidecar fixture，并执行先前未被 filter 选中的 3 个 Startup Test。不是单次 36/36。 |
 | native 准入与更新自等待 | `B-native-admission-repro2.log`、`B-native-admission-corrected.log` | 实际 MockRuntime 初次 3 项中 2 失败；在原 ExitCoordinator 与任务生命周期修正后，native 9/9。保留拒绝新 producer、必要 continuation 仍被等待及更新协调不自等待的断言。 |
-| 降级诊断来源身份 | `B-minimal-transport-repro2.log`、`B-minimal-transport-corrected.log`；nextest `92e51063-d356-48d3-b7c1-7cdd3ea6e442` | 实际 runtime_failure → Diagnostics 消费回归先失败，preview 被覆盖为 session；修正原 Core owner 后 11/11。包含正常 transport、历史未知数据、处理失败与不重访 Display。首次测试编译引用私有模块的失败也保留。 |
+| 降级诊断来源身份 | `B-minimal-transport-repro2.log`、`B-minimal-transport-corrected.log`；nextest `REDACTED` | 实际 runtime_failure → Diagnostics 消费回归先失败，preview 被覆盖为 session；修正原 Core owner 后 11/11。包含正常 transport、历史未知数据、处理失败与不重访 Display。首次测试编译引用私有模块的失败也保留。 |
 | 集成 Host 失败纠正 | `B-host-catalog-corrections.log` | 27/27；恢复裸 MCP handler 既有 30503 首次分类，保持已分类 command envelope；容量测试转到原 sweep owner，indicator 保留实际拒绝/回收/重连断言。完整 Catalog 的原 5 失败没有被改写为通过。 |
 | OpenSpec strict | `B-openspec-final.json` | 最终复核 1/1、0 issue；仅证明结构。 |
 | Proposed matrix | `B-proposed-coverage-final.json` | 最终复核 7 Requirement、19 Scenario、19 行，缺失/多余/重复/失效链接为 0。 |
@@ -155,8 +155,8 @@ Cargo 使用现有 `prepareApplicationBuildContext(..., ["--env", "test"])` 准�
 | OpenSpec strict | `openspec ... validate supervise-host-task-failures --strict --no-interactive --json` | 已执行 1/1 通过、0 issue；只证明规范结构。最终文档更新后还需复核。 |
 | Proposed matrix | 三份 delta 与 coverage 逐行核对 | 7 Requirement、19 Scenario、19 行，无缺失或多余，本地链接有效；最终文档更新后还需复核。 |
 | Current coverage | `node quality/run-test-plan.ts coverage` | 本轮退出 0；`.test-results/B-current-coverage-2026-10-08.md` 共 1,561 行。此报告不证明 Proposed 场景执行通过。 |
-| 集成 owner 定向回归 | nextest `7eff6cc8-4b50-451c-981a-f80e7ecc8813`，日志 `.test-results/B-integrated-owner-tests.log` | **107 运行、103 通过、4 失败**；保留原失败，不合并改写运行总数。已通过 TaskSupervisor、实际进程与 reader、租约、Action handoff、原领域恢复及真实 SIGABRT 后的新进程回读等。 |
-| 四项 fixture 修正及补选 | nextest `b21fb2a9-6c1c-4133-b37b-457dfd2fa847`，日志 `.test-results/B-fixture-correction-tests.log` | **5/5 通过**：四项原失败和先前未选中的 Provider checkpoint 原身份用例。生产语义与断言未放宽。 |
+| 集成 owner 定向回归 | nextest `REDACTED`，日志 `.test-results/B-integrated-owner-tests.log` | **107 运行、103 通过、4 失败**；保留原失败，不合并改写运行总数。已通过 TaskSupervisor、实际进程与 reader、租约、Action handoff、原领域恢复及真实 SIGABRT 后的新进程回读等。 |
+| 四项 fixture 修正及补选 | nextest `REDACTED`，日志 `.test-results/B-fixture-correction-tests.log` | **5/5 通过**：四项原失败和先前未选中的 Provider checkpoint 原身份用例。生产语义与断言未放宽。 |
 | frontend Catalog | `2026-10-08T11-08-24-933Z-5990184f` | **通过，3 项**，包括实际产物 chunk 门禁。 |
 | 集成 Catalog | `2026-10-08T11-17-38-334Z-97967220` | source-size **6 通过**、typecheck **10 通过**、native-parity **14 通过**；同一运行整体失败，具体见下两行。 |
 | Core 与后续完整 Host | 同一集成 Catalog 的 `core` | **失败**：Catalog 725 passed 含 runtime 步骤；实际 Core 724 passed、22 failed、2 skipped。22 个失败名称与历史列表完全相同，未另建干净基线归因。原 Runner 随后停止，完整 Host 与余下步骤没有执行。 |
@@ -328,6 +328,6 @@ A 在独立工作区仍未提交 `control_plane/blocking.rs` 与 `clippy.toml`�
 
 五个基线 Clippy 错误：`agent_runtime/connection_shutdown.rs:40` 的 spawn_blocking、`control_plane/process/effect.rs:58` 的 block_in_place，以及 `commands/app_exit/owners.rs:7`、`control_plane/mod.rs` 的 observe_diagnostic/update 上三处既有未满足 lint expectation。mod.rs 因删除前面的接口发生行号位移，方法及标注未改。
 
-首轮编译曾暴露本次 owned State 交接与 Tauri async command 参数签名错误，已改用 owned AppHandle 并完成上述测试编译；不将失败编译计为通过。定向运行后仅删除无消费者 fixture helper、调整格式和文档；未改变已运行的生产语义。原始临时日志：`/tmp/sdable-delete-focused.log`、`/tmp/sdable-delete-baseline-tests.log`、`/tmp/sdable-delete-clippy.log`、`/tmp/sdable-delete-baseline-clippy.log`、`/tmp/sdable-delete-coverage.md`。
+首轮编译曾暴露本次 owned State 交接与 Tauri async command 参数签名错误，已改用 owned AppHandle 并完成上述测试编译；不将失败编译计为通过。定向运行后仅删除无消费者 fixture helper、调整格式和文档；未改变已运行的生产语义。
 
 未验证：原生 App、真实 Agent/Provider、完整 Core/Host Catalog、前端构建与跨平台；既有 fixture／真实子进程测试不替代这些证据。上述三个用例的后续业务分支仍因前置 fixture 失败未执行。旁支问题仅记录，不扩张为修复。本次 commit 只收束工程改动，不能声称所有测试或门禁全绿。

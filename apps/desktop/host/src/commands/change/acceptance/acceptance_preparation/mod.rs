@@ -57,7 +57,11 @@ pub(super) struct PreparedAccept {
 pub(super) fn definition_digest(
     change: &sdable_core::authority::ChangeRecord,
 ) -> Result<String, ErrorInput> {
-    let bytes = serde_json::to_vec(&(&change.frozen_definition, &change.definition_documents))?;
+    change.verify_delivery()?;
+    let bytes = match &change.delivery {
+        Some(definition) => serde_json::to_vec(&(&change.frozen_definition, &change.definition_documents, definition))?,
+        None => serde_json::to_vec(&(&change.frozen_definition, &change.definition_documents))?,
+    };
     Ok(format!("definition:{:x}", Sha256::digest(bytes)))
 }
 fn scope(project: &ProjectId, change: &sdable_core::authority::ChangeId) -> PreparationScope {

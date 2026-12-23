@@ -24,6 +24,8 @@ test("appearance targets actual Agent chat, persists fonts and restores defaults
   await input.press("Enter");
   const prose = page.locator("#real-chat .assistant-markdown");
   await expect(prose).toContainText("Agent reply");
+  await expect(prose).toHaveCSS("font-size", "14px");
+  await expect(page.locator("#real-chat .assistant-message__user-bubble")).toHaveCSS("font-size", "14px");
   await expect(prose).toHaveCSS("font-family", /Georgia/);
   await expect(page.locator("#real-chat .assistant-message__user-bubble")).toHaveCSS("font-weight", "600");
   await expect(page.locator("#navigation")).not.toHaveCSS("font-family", /Georgia/);
@@ -33,7 +35,7 @@ test("appearance targets actual Agent chat, persists fonts and restores defaults
   await page.getByLabel("Code font size", { exact: true }).press("Enter");
   await expect(prose.locator("code").first()).toHaveCSS("font-size", "20px");
   await expect(prose.locator("pre code")).toHaveCSS("font-size", "20px");
-  await expect(page.locator("#navigation")).toHaveCSS("font-size", "14px");
+  await expect(page.locator("#navigation")).toHaveCSS("font-size", "12px");
   await page.getByLabel("UI font size", { exact: true }).fill("18");
   await page.getByLabel("UI font size", { exact: true }).press("Enter");
   await expect(page.locator("#navigation")).toHaveCSS("font-size", "18px");
@@ -43,7 +45,7 @@ test("appearance targets actual Agent chat, persists fonts and restores defaults
   await expect(page.getByLabel("Code font size", { exact: true })).toHaveValue("20");
   await expect(input).not.toHaveCSS("font-family", /Georgia/);
   await page.getByRole("button", { name: "Reset all appearance settings" }).click();
-  await expect(page.locator("#navigation")).toHaveCSS("font-size", "14px");
+  await expect(page.locator("#navigation")).toHaveCSS("font-size", "12px");
   await expect(input).not.toHaveCSS("font-family", /Georgia/);
   await page.locator(".appearance-settings").screenshot({ path: outputPath("appearance-light.png") });
 });
@@ -52,7 +54,7 @@ test("invalid sizes/imports and storage failures are visible and recoverable", a
   const size = page.getByLabel("UI font size", { exact: true });
   await size.fill("30"); await size.press("Enter");
   await expect(size).toHaveAttribute("aria-invalid", "true");
-  await expect(page.locator("#navigation")).toHaveCSS("font-size", "14px");
+  await expect(page.locator("#navigation")).toHaveCSS("font-size", "12px");
   await size.fill("16"); await size.press("Enter");
   const light = page.getByRole("region", { name: "Light theme", exact: true });
   await light.getByRole("button", { name: "Import", exact: true }).click();
@@ -155,7 +157,7 @@ test("application and chat share configuration through reload and old scope is r
   }
   expect(await page.evaluate(()=>"assistant" in JSON.parse(localStorage.getItem("sdable.appearance.v1")!))).toBe(false);
   await page.evaluate(()=>{localStorage.setItem("sdable.appearance.v3",localStorage.getItem("sdable.appearance.v1")!);localStorage.removeItem("sdable.appearance.v1");});
-  await page.reload();await expect(page.locator("#navigation")).toHaveCSS("font-size","14px");
+  await page.reload();await expect(page.locator("#navigation")).toHaveCSS("font-size","12px");
   const input=page.getByLabel("Type a message…",{exact:true});await input.focus();
   await expect(input).toHaveCSS("outline-style","none");await expect(input).toHaveCSS("border-top-width","0px");
   await expect(page.locator(".appearance-theme-section")).toHaveCSS("border-top-width","0px");
@@ -193,7 +195,7 @@ test("chat input and editing share UI appearance while content fonts keep semant
   await expect(previewInput).toHaveCSS("font-size", "18px");
   await page.getByRole("button", { name: "Reset all appearance settings" }).click();
   await expect(input).not.toHaveCSS("font-family", /Georgia/);
-  await expect(input).toHaveCSS("font-size", "14px");
+  await expect(input).toHaveCSS("font-size", "12px");
 });
 test("composer keeps its resting surface when the text input receives focus", async ({ page }) => {
   await page.goto(url);
@@ -232,6 +234,41 @@ test("settings group exposes UI and code font sizes", async ({page }) => {
   const fonts = page.getByRole("region", {name:"Preferences", exact:true});
   await expect(fonts.getByLabel("UI font size", {exact:true})).toBeVisible();
   await expect(fonts.getByLabel("Code font size", {exact:true})).toBeVisible();
+});
+test("saved 14 px UI remains independent from the new default and resets to 12 px", async ({ page }) => {
+  await page.goto(url);
+  const ui = page.getByLabel("UI font size", { exact: true });
+  const code = page.getByLabel("Code font size", { exact: true });
+  await expect(ui).toHaveValue("12");
+  await expect(code).toHaveValue("12");
+  const layout = () => page.evaluate(() => {
+    const root = getComputedStyle(document.documentElement);
+    return [root.fontSize, root.getPropertyValue("--control-height-md").trim(), root.getPropertyValue("--space-3").trim()];
+  });
+  const captionSize = () => page.evaluate(() => {
+    const caption = document.createElement("span");
+    caption.style.fontSize = "var(--font-size-caption)";
+    document.body.append(caption);
+    const size = getComputedStyle(caption).fontSize;
+    caption.remove();
+    return size;
+  });
+  expect(await captionSize()).toBe("10px");
+  const initial = await layout();
+  expect(initial).toEqual(["16px", "32px", "12px"]);
+  await ui.fill("14");
+  await ui.press("Enter");
+  await expect(page.locator("#navigation")).toHaveCSS("font-size", "14px");
+  await page.reload();
+  await expect(ui).toHaveValue("14");
+  await expect(code).toHaveValue("12");
+  expect(await layout()).toEqual(initial);
+  expect(await captionSize()).toBe("12px");
+  await page.getByRole("button", { name: "Reset all appearance settings" }).click();
+  await expect(ui).toHaveValue("12");
+  await expect(page.locator("#real-chat textarea")).toHaveCSS("font-size", "12px");
+  expect(await layout()).toEqual(initial);
+  expect(await captionSize()).toBe("10px");
 });
 test("changing the UI font to either size limit preserves the code font size", async ({ page }) => {
   await page.goto(url);
@@ -288,7 +325,7 @@ test("default themes preserve card and menu roles, readable text, neutral caret 
     if (dark) await expect(menu).toHaveCSS("box-shadow", "none");
     else await expect(menu).not.toHaveCSS("box-shadow", "none");
     const cardColor = await surfaceColors(page, "#theme-probes .settings-group__content");
-    const menuColor = await surfaceColors(page, ".settings-multiselect");
+    const menuColor = await surfaceColors(page, ".preview-bundle-menu");
     expect(contrastRatio(cardColor.text, cardColor.background)).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio(menuColor.text, menuColor.background)).toBeGreaterThanOrEqual(4.5);
     if (dark) expect(contrastRatio(cardColor.background, menuColor.background)).toBeGreaterThanOrEqual(1.15);
@@ -414,7 +451,7 @@ test("custom contrast extremes keep distinct surfaces and accent does not recolo
       const card = await surfaceColors(page, "#theme-probes .settings-group__content");
       expect(contrastRatio(card.text, card.background)).toBeGreaterThanOrEqual(4.5);
       await page.getByRole("button", { name: "Theme menu", exact: true }).click();
-      const menu = await surfaceColors(page, ".settings-multiselect");
+      const menu = await surfaceColors(page, ".preview-bundle-menu");
       expect(contrastRatio(menu.text, menu.background)).toBeGreaterThanOrEqual(4.5);
       if (dark) expect(contrastRatio(card.background, menu.background)).toBeGreaterThanOrEqual(1.15);
       await page.keyboard.press("Escape");

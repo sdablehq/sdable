@@ -53,8 +53,6 @@ impl DefinitionPlanRepository {
         &self,
         select: impl FnOnce() -> Result<T, crate::error::ErrorInput>,
     ) -> Result<T, ProjectStorageError> {
-        // Selection writes Project config. Share the Plan admission writer until
-        // that atomic file replacement has finished.
         let _writer = crate::project_storage::begin_write_as_project_expected(
             &self.path,
             &self.project,

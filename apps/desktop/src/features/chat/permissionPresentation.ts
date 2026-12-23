@@ -35,9 +35,9 @@ export function permissionPresentation(call: PermissionToolCall, meta: unknown):
 
 export function permissionOptions(options: readonly PermissionOption[], meta: unknown, zh: boolean) {
   const presentation = object(meta).sdablePermissionOptions as PermissionOptionPresentation[] | undefined;
-  if (!presentation) return { known: false, options: options.map(option => ({ option, label: option.name, description: text(option.description), role: "default" as const })) };
+  if (!presentation) return { options: options.map(option => ({ option, label: option.name, description: text(option.description), role: "default" as const })) };
   const byId = new Map(options.map(option => [option.optionId, option]));
-  return { known: true, options: presentation.map(display => {
+  return { options: presentation.map(display => {
     const option = byId.get(display.optionId)!;
     return { option, label: zh ? display.labelZh : display.labelEn, description: display.description ?? text(option.description), role: display.role };
   }) };

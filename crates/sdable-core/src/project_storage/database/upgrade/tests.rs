@@ -46,9 +46,20 @@ fn each_real_source_preserves_business_data_and_reopens_without_reapplying() {
         migrate(&mut intermediate, &project, &PLAN_REQUEST_SCOPE_STEP).unwrap();
         migrate(&mut intermediate, &project, &PLAN_RAW_REQUEST_STEP).unwrap();
         migrate(&mut intermediate, &project, &CREATION_KEY_STEP).unwrap();
+        migrate(&mut intermediate, &project, &PROJECT_QUEUE_STEP).unwrap();
+        migrate(&mut intermediate, &project, &TERMINAL_CAPTURE_STEP).unwrap();
+        migrate(&mut intermediate, &project, &INITIATIVE_STATUS_STEP).unwrap();
+        migrate(&mut intermediate, &project, &PRINCIPLE_KEY_STEP).unwrap();
+        migrate(&mut intermediate, &project, &SESSION_HISTORY_STEP).unwrap();
+        migrate(&mut intermediate, &project, &EXPLORATION_STEP).unwrap();
+        migrate(&mut intermediate, &project, &EXPERIMENT_STEP).unwrap();
+        migrate(&mut intermediate, &project, &DELIVERY_STEP).unwrap();
+        migrate(&mut intermediate, &project, &WORKSPACE_STEP).unwrap();
+        migrate(&mut intermediate, &project, &BLOB_SIZE_STEP).unwrap();
+        migrate(&mut intermediate, &project, &WORK_LINKS_STEP).unwrap();
         drop(intermediate);
         let reopened = ProjectDatabase::open(&path, &project).unwrap();
-        assert_eq!(version(&reopened).unwrap(), CREATION_KEY_STEP.to);
+        assert_eq!(version(&reopened).unwrap(), WORK_LINKS_STEP.to);
         assert_eq!(
             reopened
                 .query_row(
@@ -207,9 +218,20 @@ fn v3_upgrade_keeps_delegation_and_revision_and_does_not_reapply_after_reopen() 
     migrate(&mut at_v4, &project, &PLAN_REQUEST_SCOPE_STEP).unwrap();
     migrate(&mut at_v4, &project, &PLAN_RAW_REQUEST_STEP).unwrap();
     migrate(&mut at_v4, &project, &CREATION_KEY_STEP).unwrap();
+    migrate(&mut at_v4, &project, &PROJECT_QUEUE_STEP).unwrap();
+    migrate(&mut at_v4, &project, &TERMINAL_CAPTURE_STEP).unwrap();
+    migrate(&mut at_v4, &project, &INITIATIVE_STATUS_STEP).unwrap();
+    migrate(&mut at_v4, &project, &PRINCIPLE_KEY_STEP).unwrap();
+    migrate(&mut at_v4, &project, &SESSION_HISTORY_STEP).unwrap();
+    migrate(&mut at_v4, &project, &EXPLORATION_STEP).unwrap();
+    migrate(&mut at_v4, &project, &EXPERIMENT_STEP).unwrap();
+    migrate(&mut at_v4, &project, &DELIVERY_STEP).unwrap();
+    migrate(&mut at_v4, &project, &WORKSPACE_STEP).unwrap();
+    migrate(&mut at_v4, &project, &BLOB_SIZE_STEP).unwrap();
+    migrate(&mut at_v4, &project, &WORK_LINKS_STEP).unwrap();
     drop(at_v4);
     let mut reopened = ProjectDatabase::open(&path, &project).unwrap();
-    assert_eq!(version(&reopened).unwrap(), CREATION_KEY_STEP.to);
+    assert_eq!(version(&reopened).unwrap(), WORK_LINKS_STEP.to);
     assert_eq!(orchestration_record(&reopened), expected);
     let restored = crate::authority_storage::AuthorityRepository::open_project(&path, &project)
         .unwrap()
@@ -220,7 +242,7 @@ fn v3_upgrade_keeps_delegation_and_revision_and_does_not_reapply_after_reopen() 
     assert_eq!(restored.valid_authorization().unwrap().id, "human-play");
     assert_eq!(restored.revision, 11);
 
-    migrate(&mut reopened, &project, &CREATION_KEY_STEP).unwrap();
+    migrate(&mut reopened, &project, &WORK_LINKS_STEP).unwrap();
     assert_eq!(orchestration_record(&reopened), expected);
 }
 
@@ -401,8 +423,9 @@ fn v5_upgrade_preserves_legacy_receipts_and_rolls_back_the_column_on_failure() {
     .unwrap();
     migrate(&mut db, &project, &PLAN_RAW_REQUEST_STEP).unwrap();
     migrate(&mut db, &project, &CREATION_KEY_STEP).unwrap();
+    migrate(&mut db, &project, &PROJECT_QUEUE_STEP).unwrap();
     drop(db);
-    let mut db = ProjectDatabase::open(&path, &project).unwrap();
+    let mut db = Connection::open(&path).unwrap();
     let read_receipts = |db: &Connection| {
         db.prepare("SELECT request_id,payload_digest,material_commit,version_id,initiative_request,raw_payload_digest
                     FROM definition_plan_project_receipts ORDER BY request_id").unwrap()
@@ -434,9 +457,19 @@ fn v5_upgrade_preserves_legacy_receipts_and_rolls_back_the_column_on_failure() {
             ),
         ]
     );
-    assert_eq!(version(&db).unwrap(), CREATION_KEY_STEP.to);
-    migrate(&mut db, &project, &CREATION_KEY_STEP).unwrap();
+    assert_eq!(version(&db).unwrap(), PROJECT_QUEUE_STEP.to);
+    migrate(&mut db, &project, &PROJECT_QUEUE_STEP).unwrap();
     assert_eq!(read_receipts(&db), original);
+    migrate(&mut db, &project, &TERMINAL_CAPTURE_STEP).unwrap();
+    migrate(&mut db, &project, &INITIATIVE_STATUS_STEP).unwrap();
+    migrate(&mut db, &project, &PRINCIPLE_KEY_STEP).unwrap();
+    migrate(&mut db, &project, &SESSION_HISTORY_STEP).unwrap();
+    migrate(&mut db, &project, &EXPLORATION_STEP).unwrap();
+    migrate(&mut db, &project, &EXPERIMENT_STEP).unwrap();
+    migrate(&mut db, &project, &DELIVERY_STEP).unwrap();
+    migrate(&mut db, &project, &WORKSPACE_STEP).unwrap();
+    migrate(&mut db, &project, &BLOB_SIZE_STEP).unwrap();
+    migrate(&mut db, &project, &WORK_LINKS_STEP).unwrap();
     let repo = DefinitionPlanRepository::open(&path, &project).unwrap();
     let previous = repo
         .replay_project_tool_submission(
@@ -603,6 +636,17 @@ fn creation_key_upgrade_preserves_receipts_objects_workspaces_and_relations() {
     assert_ne!(layout(&db).unwrap(), before_layout);
     migrate(&mut db, &project, &CREATION_KEY_STEP).unwrap();
     assert_eq!(change_rows(&db), before);
+    migrate(&mut db, &project, &PROJECT_QUEUE_STEP).unwrap();
+    migrate(&mut db, &project, &TERMINAL_CAPTURE_STEP).unwrap();
+    migrate(&mut db, &project, &INITIATIVE_STATUS_STEP).unwrap();
+    migrate(&mut db, &project, &PRINCIPLE_KEY_STEP).unwrap();
+    migrate(&mut db, &project, &SESSION_HISTORY_STEP).unwrap();
+    migrate(&mut db, &project, &EXPLORATION_STEP).unwrap();
+    migrate(&mut db, &project, &EXPERIMENT_STEP).unwrap();
+    migrate(&mut db, &project, &DELIVERY_STEP).unwrap();
+    migrate(&mut db, &project, &WORKSPACE_STEP).unwrap();
+    migrate(&mut db, &project, &BLOB_SIZE_STEP).unwrap();
+    migrate(&mut db, &project, &WORK_LINKS_STEP).unwrap();
     drop(db);
 
     let repo =
@@ -694,6 +738,17 @@ fn creation_key_upgrade_rolls_back_on_invalid_source_and_retries() {
     migrate(&mut db, &project, &CREATION_KEY_STEP).unwrap();
     assert_eq!(version(&db).unwrap(), CREATION_KEY_STEP.to);
     assert_eq!(change_rows(&db).len(), 1);
+    migrate(&mut db, &project, &PROJECT_QUEUE_STEP).unwrap();
+    migrate(&mut db, &project, &TERMINAL_CAPTURE_STEP).unwrap();
+    migrate(&mut db, &project, &INITIATIVE_STATUS_STEP).unwrap();
+    migrate(&mut db, &project, &PRINCIPLE_KEY_STEP).unwrap();
+    migrate(&mut db, &project, &SESSION_HISTORY_STEP).unwrap();
+    migrate(&mut db, &project, &EXPLORATION_STEP).unwrap();
+    migrate(&mut db, &project, &EXPERIMENT_STEP).unwrap();
+    migrate(&mut db, &project, &DELIVERY_STEP).unwrap();
+    migrate(&mut db, &project, &WORKSPACE_STEP).unwrap();
+    migrate(&mut db, &project, &BLOB_SIZE_STEP).unwrap();
+    migrate(&mut db, &project, &WORK_LINKS_STEP).unwrap();
     drop(db);
     ProjectDatabase::open(&path, &project).unwrap();
 }
@@ -710,3 +765,5 @@ fn creation_key_upgrade_rejects_altered_v6_layout_without_writing() {
     assert_eq!(version(&db).unwrap(), CREATION_KEY_STEP.from);
     assert_eq!(layout(&db).unwrap(), before);
 }
+
+mod recent;

@@ -114,7 +114,8 @@ for (const locale of ["zh-CN", "en-US"] as const) {
     await page.evaluate(() => (window as any).finishInstall(true));
     await expect(page.locator(".error-notification")).toContainText("fixture installation failed");
     await expect(install).toHaveCount(0);
-    await page.getByRole("dialog").getByRole("button", { name: t.close, exact: true }).click();
+    await page.locator(".error-notification").getByRole("button", { name: locale === "en-US" ? "Dismiss error" : "关闭错误提示" }).click();
+    await expect(page.locator(".error-notification")).toHaveCount(0);
     await page.getByRole("button",{name:t.agentConnectorProbeCandidate,exact:true}).click();
     await expect(install).toBeEnabled();
     await install.click();
@@ -218,7 +219,10 @@ test("confirmed upgrade failure ends progress and can be retried", async ({ page
   await page.getByRole("button", { name: t.agentConnectorInstallCandidate("1.12.0"), exact: true }).click();
   await page.evaluate(() => (window as any).finishInstall(true));
   await expect(page.getByRole("button", { name: t.agentConnectorInstallCandidate("1.12.0"), exact: true })).toHaveCount(0);
-  await page.getByRole("dialog").getByRole("button", { name: t.close, exact: true }).click();
+  const notice = page.locator(".error-notification");
+  await expect(notice).toContainText("fixture installation failed");
+  await notice.getByRole("button", { name: "关闭错误提示" }).click();
+  await expect(notice).toHaveCount(0);
   await page.getByRole("button", { name: t.agentConnectionActionRefreshUpdateConnector, exact: true }).click();
   await expect(page.getByRole("button", { name: t.agentConnectorInstallCandidate("1.12.0"), exact: true })).toBeEnabled();
 });
@@ -240,4 +244,45 @@ test("confirmed upgrade success settles the Agent operation", async ({ page }) =
   await page.evaluate(() => (window as any).finishInstall(false));
   await expect(page.locator(".agent-connection-summary")).toContainText(t.agentStepChecking);
   expect(await page.evaluate(() => (window as any).calls.filter((call: any) => call.command === "install_agent_connector").length)).toBe(1);
+});
+for (const guide of [false, true] as const) {
+  test(`${guide ? "Guide" : "Settings"}: source cards keep per-source detection distinguishable and aligned`, async ({ page }) => {
+    const t = locales["en-US"];
+    await page.goto(`${url}?locale=en-US&state=healthy${guide ? "&guide=true" : ""}`);
+    const cards = page.locator(".agent-runtime-card");
+    await expect(cards).toHaveCount(2);
+    for (const [index, label, status] of [[0, "CLI", t.agentRuntimePresent], [1, "App", t.agentRuntimeSourceNotDetected("App")]] as const) {
+      const card = cards.nth(index);
+      await expect(card.locator("strong")).toHaveText(label);
+      await expect(card.locator(".agent-runtime-card__status")).toHaveText(status);
+    }
+    const refresh = page.getByRole("button", { name: t.agentRuntimeSourceRefresh("App"), exact: true });
+    await refresh.focus();
+    await expect(refresh).toBeFocused();
+    await expect(page.getByRole("button", { name: "CLI", exact: true })).toHaveAttribute("aria-pressed", "true");
+    const labels = await page.locator(".agent-connection-table__label").evaluateAll(elements => elements.map(element => {
+      const rect = element.getBoundingClientRect();
+      return { x: Math.round(rect.x), width: Math.round(rect.width) };
+    }));
+    expect(new Set(labels.map(item => item.x)).size).toBe(1);
+    expect(new Set(labels.map(item => item.width)).size).toBe(1);
+    const values = await page.locator(".agent-connection-table__row .agent-connection-table__value").evaluateAll(elements => elements.map(element => Math.round(element.getBoundingClientRect().x)));
+    expect(new Set(values).size).toBe(1);
+    const row = page.locator(".agent-connection-table__row--connection");
+    const table = page.locator(".agent-connection-table");
+    const rowBox = await row.boundingBox();
+    const tableBox = await table.boundingBox();
+    expect(Math.abs((rowBox?.width ?? 0) - (tableBox?.width ?? 0))).toBeLessThanOrEqual(2);
+    await expect(row.locator(".agent-connection-actions__status--ready")).toBeVisible();
+  });
+}
+test("absent sources state missing per card while selection stays untouched", async ({ page }) => {
+  const t = locales["en-US"];
+  await page.goto(`${url}?locale=en-US&state=absent`);
+  const cards = page.locator(".agent-runtime-card");
+  await expect(cards).toHaveCount(2);
+  await expect(cards.nth(0).locator(".agent-runtime-card__status")).toHaveText(t.agentRuntimeSourceNotDetected("CLI"));
+  await expect(cards.nth(1).locator(".agent-runtime-card__status")).toHaveText(t.agentRuntimeSourceNotDetected("App"));
+  await expect(page.locator(".agent-runtime-card__refresh")).toHaveCount(2);
+  await expect(page.locator(".agent-runtime-observation").first()).not.toContainText(t.agentRuntimeSourceNotDetected("CLI"));
 });

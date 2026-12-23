@@ -37,6 +37,7 @@ export interface OpenSpecSpecDirectory {
 
 export interface PrincipleRecord {
   key: string;
+  legacyKey?: string;
   title: string;
   content: string;
   scope: { kind: "global" } | { kind: "project"; projectId: string };

@@ -75,6 +75,7 @@ pub struct AgentContentRange {
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum AgentHistoryStatus {
     Loaded,
+    Partial,
     NotStarted,
     Establishing,
     ResumeOnly,
@@ -108,40 +109,7 @@ pub struct AgentEventPage {
     pub definition_save_results: Vec<serde_json::Value>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AgentSteeringBoundary {
-    pub user_event_id: String,
-    pub assistant_event_id: String,
-    pub parts: Vec<AgentSteeringPartBoundary>,
-}
-
-impl AgentSteeringBoundary {
-    pub(crate) fn at_output(
-        user_event_id: &str,
-        assistant_event_id: &str,
-        parts: &[sdable_core::session::SessionMessagePart],
-    ) -> Self {
-        Self {
-            user_event_id: user_event_id.to_owned(),
-            assistant_event_id: assistant_event_id.to_owned(),
-            parts: parts
-                .iter()
-                .map(|part| AgentSteeringPartBoundary {
-                    part_id: part.id.clone(),
-                    text_offset_utf16: part.text.encode_utf16().count(),
-                })
-                .collect(),
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AgentSteeringPartBoundary {
-    pub part_id: String,
-    pub text_offset_utf16: usize,
-}
+pub use sdable_core::session::{AgentSteeringBoundary, AgentSteeringPartBoundary};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]

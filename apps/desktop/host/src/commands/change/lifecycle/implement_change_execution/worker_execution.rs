@@ -401,6 +401,19 @@ async fn continue_implement_change_goal(
                     (!text.is_empty()).then(|| format!("{key}\n{text}"))
                 }),
         );
+        for item in &review.comments.observations {
+            lines.push(format!(
+                "Candidate {} · Requirement {} · Scene {}{}\\n{}",
+                review.candidate_basis,
+                item.requirement,
+                item.scene,
+                item.original
+                    .as_ref()
+                    .map(|v| format!(" · Original {v}"))
+                    .unwrap_or_default(),
+                item.comment
+            ));
+        }
         (!lines.is_empty()).then(|| crate::agent_runtime::PredefinedHumanInput {
             text: lines.join("\n\n"),
             task_bytes: None,

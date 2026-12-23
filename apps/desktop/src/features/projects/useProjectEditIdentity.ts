@@ -7,7 +7,7 @@ function identity(scope: ProjectActionScope, kind: Kind): string {
   switch (kind) {
     case "draft": return JSON.stringify([project, change, scope.draftEditSection, scope.newChangeTitle, scope.newChangeDescription, scope.newChangeDestinationRef, scope.newChangeSpecKeys, scope.newChangePrincipleKeys]);
     case "creation": return JSON.stringify([project, change, scope.changeCreationDraft, scope.targetRef]);
-    case "principle": return JSON.stringify([project, scope.principleEditorKey, scope.principleEditField, scope.principleTitleDraft, scope.principleContentDraft, scope.principleApplicationDraft, scope.principleScopeTab]);
+    case "principle": return JSON.stringify([project, scope.principleEditorKey, scope.principleEditField, scope.principleTitleDraft, scope.principleContentDraft, scope.principleApplicationDraft, scope.principleScopeDraft]);
     case "registry": return JSON.stringify([project, scope.pendingPath, scope.pendingRebindProjectId]);
     case "removal": return JSON.stringify([project, scope.removalProject?.id]);
     case "selection": return JSON.stringify([project, change]);

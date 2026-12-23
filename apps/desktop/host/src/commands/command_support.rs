@@ -23,8 +23,6 @@ pub(super) const DELETE_PROJECT_SERVICE_TOOL: agents::SdableTool =
     agents::SdableTool::DeleteProjectService;
 pub(super) const READ_AGENT_SETTINGS_TOOL: agents::SdableTool =
     agents::SdableTool::ReadAgentSettings;
-pub(super) const UPDATE_PREFERRED_AGENTS_TOOL: agents::SdableTool =
-    agents::SdableTool::UpdatePreferredAgents;
 pub(super) const UPDATE_AGENT_INTENTS_TOOL: agents::SdableTool =
     agents::SdableTool::UpdateAgentIntents;
 pub(super) const READ_PRINCIPLES_TOOL: agents::SdableTool = agents::SdableTool::ReadPrinciples;
@@ -37,6 +35,8 @@ pub(super) const DELETE_GUIDE_TOOL: agents::SdableTool = agents::SdableTool::Del
 pub(super) const RECORD_GUIDE_TOOL: agents::SdableTool = agents::SdableTool::RecordGuide;
 pub(super) const COMPUTER_PREVIEW_TOOL: agents::SdableTool = agents::SdableTool::PreviewComputer;
 pub(super) const CAPTURE_PREVIEW_TOOL: agents::SdableTool = agents::SdableTool::PreviewCapture;
+pub(super) const PREPARE_TERMINAL_CAPTURE_TOOL: agents::SdableTool =
+    agents::SdableTool::PrepareTerminalCapture;
 pub(super) const SUBMIT_EVIDENCE_TOOL: agents::SdableTool = agents::SdableTool::SubmitEvidence;
 pub(super) const BIND_EVIDENCE_TOOL: agents::SdableTool = agents::SdableTool::BindEvidence;
 pub(super) const VERIFY_CANDIDATE_TOOL: agents::SdableTool = agents::SdableTool::VerifyCandidate;
@@ -357,6 +357,11 @@ pub(super) fn definition_documents_schema(workflow: DocumentsWorkflow) -> serde_
         "required": DefinitionDocuments::STRUCTURED_REQUIRED_FIELDS,
         "properties": properties
     })
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct PrepareTerminalCaptureArguments {
+    pub(super) request_key: String,
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

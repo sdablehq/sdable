@@ -276,8 +276,14 @@ pub(crate) fn inspect_activation(
         return Ok(CompatibilityClass::Pending);
     }
     let database = database_path(root);
-    activated_package(root, &database, &receipt.request)?.validate_committed(CURRENT_VERSION)?;
-    Ok(CompatibilityClass::Current)
+    let package = activated_package(root, &database, &receipt.request)?;
+    let version = package.committed_version()?;
+    package.validate_committed(version)?;
+    Ok(if version == CURRENT_VERSION {
+        CompatibilityClass::Current
+    } else {
+        CompatibilityClass::Upgradeable
+    })
 }
 
 pub(crate) struct OpenedApplication {
@@ -331,7 +337,7 @@ pub(crate) fn open_application_with_git(
     } else {
         require_first_use(root)?;
         let next = Receipt {
-            version: 1,
+            version: 2,
             target_layout: CURRENT_VERSION,
             request: Revision::fresh()
                 .map_err(|error| PREPARATION_SCOPE.source(error))?
@@ -478,3 +484,6 @@ pub(crate) fn format_manifest() -> serde_json::Value {
 #[cfg(test)]
 #[path = "../../../../quality/cases/rust/desktop/v1_storage_copies.rs"]
 mod v1_storage_copies;
+
+#[cfg(test)]
+mod principle_key_tests;

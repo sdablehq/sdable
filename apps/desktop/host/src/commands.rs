@@ -64,6 +64,8 @@ pub(super) mod app_exit;
 pub(super) mod app_update;
 #[path = "commands/application/lifecycle/external_url/mod.rs"]
 pub(super) mod external_url;
+#[path = "commands/application/lifecycle/local_document/mod.rs"]
+pub(super) mod local_document;
 #[path = "commands/application/lifecycle/node_runtime/mod.rs"]
 pub(super) mod node_runtime;
 #[path = "commands/application/lifecycle/setup_guide.rs"]
@@ -155,6 +157,8 @@ pub(super) mod evidence_review;
 mod evidence_review_projection;
 #[path = "commands/change/evidence/evidence_review_submission/mod.rs"]
 pub(crate) mod evidence_review_submission;
+#[path = "commands/change/evidence/reference_source.rs"]
+mod evidence_reference_source;
 #[path = "commands/change/lifecycle/execution/mod.rs"]
 pub(super) mod execution_and_acceptance;
 #[path = "commands/change/lifecycle/implement_change_execution/mod.rs"]
@@ -233,6 +237,10 @@ pub(crate) use session_context_materials::specs::read_change_materials;
 pub(super) mod session_governance_projection;
 #[path = "commands/session/session_history_projection.rs"]
 mod session_history_projection;
+#[path = "commands/session/work_surface.rs"]
+pub(super) mod work_surface;
+#[path = "commands/session/exploration.rs"]
+pub(super) mod exploration;
 #[path = "commands/session/session_history_read/mod.rs"]
 pub(super) mod session_history_read;
 #[path = "commands/session/session_message_queue/mod.rs"]
@@ -258,6 +266,8 @@ mod attempt_runtime_remove;
 mod attempt_runtime_stop;
 mod capture_evidence;
 mod capture_files;
+#[path = "commands/change/workspace/terminal_capture.rs"]
+pub(super) mod terminal_capture;
 pub(super) mod command_support;
 #[cfg(feature = "definition-command-test-support")]
 pub use app_exit::native_release_observation_probe;
@@ -299,7 +309,7 @@ pub(crate) use attempt_runtime_stop::{AttemptStopMode, close_attempt_services_ad
 use candidate_and_agent_turn::{
     form_ready_result, seal_candidate_result, verify_candidate_blocking, verify_candidate_result,
 };
-use candidate_gate::{bind_evidence_inner, submit_evidence_inner};
+use candidate_gate::{bind_evidence_inner, submit_evidence_inner, submit_snapshot_inner};
 use change_draft::create_change_result;
 use command_support::{
     BIND_EVIDENCE_TOOL, BindEvidenceToolArguments, CAPTURE_PREVIEW_TOOL, COMPUTER_PREVIEW_TOOL,
@@ -307,9 +317,10 @@ use command_support::{
     ChangeExecutionStopGuard, DELETE_GUIDE_TOOL, DELETE_PRINCIPLE_TOOL,
     DELETE_PROJECT_SERVICE_TOOL, LIST_PROJECT_SERVICES_TOOL, PREPARE_DEFINITION_TOOL,
     READ_AGENT_SETTINGS_TOOL, READ_CONTEXT_TOOL, READ_GUIDES_TOOL, READ_PRINCIPLES_TOOL,
-    READ_READY_RECEIPT_TOOL, RECORD_GUIDE_TOOL, REPORT_BLOCKER_TOOL, SUBMIT_EVIDENCE_TOOL,
-    SUBMIT_READY_REQUEST_TOOL, SubmitEvidenceToolArguments, UPDATE_AGENT_INTENTS_TOOL,
-    UPDATE_GUIDE_TOOL, UPDATE_PREFERRED_AGENTS_TOOL, UPDATE_PRINCIPLE_TOOL,
+    PREPARE_TERMINAL_CAPTURE_TOOL, PrepareTerminalCaptureArguments, READ_READY_RECEIPT_TOOL,
+    RECORD_GUIDE_TOOL, REPORT_BLOCKER_TOOL, SUBMIT_EVIDENCE_TOOL, SUBMIT_READY_REQUEST_TOOL,
+    SubmitEvidenceToolArguments, UPDATE_AGENT_INTENTS_TOOL,
+    UPDATE_GUIDE_TOOL, UPDATE_PRINCIPLE_TOOL,
     UPDATE_PROJECT_SERVICE_TOOL, VERIFY_CANDIDATE_TOOL, begin_change_cleanup_execution_stop,
     begin_change_execution_stop, begin_project_execution_start, begin_project_execution_stop,
     begin_scoped_execution_start, definition_documents_schema, load_bound_running_runtime,

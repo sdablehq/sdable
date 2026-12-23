@@ -49,7 +49,6 @@ const fileReader: ConfigurationInputReader = {
 };
 const localFields = new Set([
   "delivery.tilt.catalogUrl", "delivery.preview.catalogUrl", "updater.endpoint",
-  "connectors.npmRegistry",
   "publishing.tilt.artifactBaseUrl", "publishing.preview.artifactBaseUrl", "publishing.updater.artifactBaseUrl",
 ]);
 

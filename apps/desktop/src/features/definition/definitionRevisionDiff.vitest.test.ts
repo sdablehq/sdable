@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import { compareMarkdown, markdownBlocks } from "./definitionRevisionDiff";
+import { changedRange, compareMarkdown, markdownBlocks } from "./definitionRevisionDiff";
 
 test("readable blocks keep headings, list items, code and tables apart", () => {
   const blocks = markdownBlocks("## Why\n\nParagraph.\n\n- first\n- second\n\n```ts\nconst value = 1;\n```\n\n| a | b |\n| - | - |\n| 1 | 2 |");
@@ -61,4 +61,44 @@ test("empty and missing regions never invent a comparison side", () => {
 test("CRLF and LF inputs compare as the same readable content", () => {
   const comparison = compareMarkdown("## Why\r\n\r\nReason.\r\n", "## Why\n\nReason.\n");
   assert.equal(comparison.status, "same");
+});
+
+
+test("changedRange keeps surrogate pairs intact for emoji and astral changes", () => {
+  const emoji = changedRange("Hi 😀!", "Hi 😁!");
+  assert.deepEqual(emoji.before, [3, 5]);
+  assert.deepEqual(emoji.proposed, [3, 5]);
+  assert.equal("Hi 😀!".slice(...emoji.before!), "😀");
+  assert.equal("Hi 😁!".slice(...emoji.proposed!), "😁");
+
+  const afterEmoji = changedRange("😀abc", "😀abd");
+  assert.equal("😀abc".slice(...afterEmoji.before!), "c");
+  assert.equal("😀abd".slice(...afterEmoji.proposed!), "d");
+
+  const wholeEmoji = changedRange("😀", "😁");
+  assert.deepEqual(wholeEmoji.before, [0, 2]);
+  assert.deepEqual(wholeEmoji.proposed, [0, 2]);
+
+  const astral = changedRange("x𝕏y", "x𝕐y");
+  assert.equal("x𝕏y".slice(...astral.before!), "𝕏");
+  assert.equal("x𝕐y".slice(...astral.proposed!), "𝕐");
+
+  const markdown = compareMarkdown("Hi 😀 tail.", "Hi 😁 tail.");
+  const changed = markdown.lines.find(line => line.change === "modified")!;
+  assert.equal(changed.beforeText!.slice(...changed.beforeRange!), "😀");
+  assert.equal(changed.proposedText!.slice(...changed.proposedRange!), "😁");
+  assert.ok(!markdown.lines.some(line => line.beforeText?.includes("\uFFFD") || line.proposedText?.includes("\uFFFD")));
+});
+
+
+test("nested list and blockquote code blocks keep per-line code flags", () => {
+  const content = "- item\n\n  ```ts\n  const WHEN = 1;\n  - [ ] list example\n  ```\n\n> quote\n>\n> ```ts\n> const MUST = 2;\n> - [ ] quote example\n> ```";
+  const comparison = compareMarkdown(content.replace("WHEN = 1", "WHEN = 0"), content);
+  for (const expected of ["const WHEN = 1;", "const MUST = 2;", "- [ ] list example", "- [ ] quote example"]) {
+    const line = comparison.lines.find(item => item.proposedText?.includes(expected))!;
+    assert.ok(line, expected);
+    assert.equal(line.proposedCode, true, expected);
+  }
+  const text = comparison.lines.find(item => item.proposedText === "- item")!;
+  assert.equal(text.proposedCode, false);
 });

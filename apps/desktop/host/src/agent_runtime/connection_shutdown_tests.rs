@@ -193,9 +193,9 @@ fn rejected_session_close_keeps_registration_and_acknowledged_retry_does_not_dro
             permission_mode: agents::AgentPermissionMode::RequestApproval,
             writable_roots: Vec::new(),
             provider_session_id: "provider".into(),
-            mcp_bridged: false,
+            mcp_launcher: None,
             projection_digest: None,
-            rework_handoff: None,
+            material_receipt: Default::default(),
         },
     );
     assert!(

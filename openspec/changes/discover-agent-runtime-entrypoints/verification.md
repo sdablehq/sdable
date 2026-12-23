@@ -40,7 +40,7 @@ cargo test --manifest-path src-tauri/Cargo.toml installed_codex_app_connects_thr
 - 所有内置 Agent 的发现分派和既有适配器通过离线回归；其他 Provider 的真实在线连接未在本次逐一重跑。DeepSeek/Pi 仍是 configuration-only。
 - 未兼容缺少包声明的旧 App，也不声称任意未来声明或协议变化无需适配。CLI 与 App 的显式来源不自动互换。
 - 未重建或替换当前运行中的 SDable 安装包，未执行 installed SDable UI 验收、模型 Turn、Human Accept 或 Current 推广。
-- 用户既有的 `.visualizations/agent-intent-graph.html` 保持原状，不纳入本次提交。
+- 离线设计样例仅供本地参考。
 
 
 ## 2026-09-27：探测失败的修复路径

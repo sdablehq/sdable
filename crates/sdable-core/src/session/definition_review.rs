@@ -14,7 +14,9 @@ pub struct DefinitionReviewBundle {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub destination_ref: Option<String>,
     pub description: String,
-    #[serde(deserialize_with = "strict_documents")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delivery: Option<crate::authority::delivery::DeliveryDefinition>,
+    #[serde(default, deserialize_with = "strict_documents")]
     pub documents: DefinitionDocuments,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub schema_binding: Option<SchemaBinding>,
@@ -94,6 +96,10 @@ pub(crate) fn strict_documents<'de, D: Deserializer<'de>>(
 }
 
 impl DefinitionReviewBundle {
+    pub fn uses_delivery_only(&self) -> bool {
+        self.delivery.is_some() && self.documents == DefinitionDocuments::default()
+    }
+
     pub fn validate_existing_intent(&self, description: &str) -> Result<(), String> {
         self.validate_existing_identity()?;
         self.validate_description(description)
@@ -141,6 +147,12 @@ pub(super) fn validate_definition_review_v1_shape(
     }
     if review.locale.trim().is_empty() || review.description.trim().is_empty() {
         return Err("Definition review locale and Description are required".into());
+    }
+    if let Some(definition) = &review.delivery {
+        definition.validate().map_err(|e| e.to_string())?;
+        if review.uses_delivery_only() {
+            return Ok(());
+        }
     }
     validate_documents_shape(&review.documents)
 }

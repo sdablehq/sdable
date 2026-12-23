@@ -18,7 +18,7 @@ pub(super) fn repository(
     DefinitionPlanRepository::open(&database, project).map_err(ErrorInput::source)
 }
 
-pub(super) fn projection(
+pub(crate) fn projection(
     state: &RegistryState,
     project: &ProjectId,
     command: &ProjectPlanConfirmation,
@@ -30,7 +30,7 @@ pub(super) fn projection(
         .action_snapshot(project, &ActionReadScope::Execution(action_id.clone()))?
         .execution(&action_id)
         .cloned();
-    let result = command
+    let mut result = command
         .change_id
         .as_ref()
         .map(|change| {
@@ -49,6 +49,22 @@ pub(super) fn projection(
             .creation_command_receipt(project, &command.creation_command())
             .map_err(ErrorInput::source)
     })?;
+    if command.version.review.uses_delivery_only()
+        && action.as_ref().is_some_and(|a| {
+            a.status == sdable_core::action::ActionStatus::Completed
+                && a.source_command_id.as_deref() == Some(command.command_id.as_str())
+                && a.confirmation_basis.as_deref() == Some(command.version.version_id.as_str())
+        })
+        && let Some(receipt) = created_change.as_ref()
+        && Some(&receipt.id) == command.change_id.as_ref()
+        && receipt.delivery == command.version.review.delivery
+    {
+        result = Some(
+            serde_json::json!({"status":"completed","actionExecutionId":action_id,
+            "changeRevision":receipt.revision,"definitionFingerprint":receipt.definition_fingerprint,
+            "requirements":receipt.requirements,"valid":true,"message":crate::i18n::definition_recorded(locale)}),
+        );
+    }
     let basis = command.basis().map_err(ErrorInput::source)?;
     let database = super::definition_instructions::project_database_path(state, project)?;
     let initiative =
@@ -209,21 +225,54 @@ fn execute_admitted(
     Ok(failure)
 }
 
-pub(super) fn deliver_member(
+pub(crate) struct InitiativeMemberCreation<'a> {
+    pub group_command: &'a str,
+    pub plan: &'a str,
+    pub version_id: &'a str,
+    pub fingerprint: &'a str,
+    pub predecessors: Option<sdable_core::initiative_plan::InitiativePlanAncestors>,
+}
+
+pub(crate) fn create_initiative_member(
     state: &RegistryState,
     project: &ProjectId,
     repository: &DefinitionPlanRepository,
-    mut command: ProjectPlanConfirmation,
-    predecessors: Option<sdable_core::initiative_plan::InitiativePlanAncestors>,
-) -> Result<(), ErrorInput> {
-    let key = owner_key(&command.command_id);
-    let owner = super::definition_confirmation::SaveOwner::acquire_owned(
-        &state.execution_registry,
-        &state.sessions,
-        project,
-        &key,
-    )?
-    .ok_or("Plan Definition save is already in progress")?;
+    creation: InitiativeMemberCreation<'_>,
+) -> Result<sdable_core::authority::ChangeId, ErrorInput> {
+    let InitiativeMemberCreation {
+        group_command,
+        plan,
+        version_id,
+        fingerprint,
+        predecessors,
+    } = creation;
+    let command_id = ProjectPlanConfirmation::member_command(group_command, plan);
+    let key = owner_key(&command_id);
+    let owner = loop {
+        if let Some(owner) = super::definition_confirmation::SaveOwner::acquire_owned(
+            &state.execution_registry,
+            &state.sessions,
+            project,
+            &key,
+        )? {
+            break owner;
+        }
+        let admission = state
+            .execution_registry
+            .lock()
+            .map_err(|_| "execution registry lock poisoned")?
+            .definition_save_owners
+            .get(&(project.clone(), key.clone()))
+            .cloned();
+        if let Some(admission) = admission {
+            admission.wait();
+        }
+    };
+    let mut command = repository
+        .admit_initiative_member_confirmation(plan, version_id, fingerprint, &command_id)
+        .map_err(ErrorInput::source)?;
+    owner.mark_admission_finished();
+    publish(state, repository, project, plan);
     let failure = execute_admitted(
         &state.app_handle,
         state,
@@ -234,11 +283,13 @@ pub(super) fn deliver_member(
         predecessors,
     )?;
     drop(owner);
-    publish(state, repository, project, &command.version.plan_id);
-    match failure {
-        Some(error) => Err(error.into()),
-        None => Ok(()),
+    publish(state, repository, project, plan);
+    if let Some(error) = failure {
+        return Err(error.into());
     }
+    command.change_id.ok_or_else(|| {
+        ErrorInput::message("The initiative member Plan saved without a Change identity")
+    })
 }
 
 fn publish(
@@ -474,6 +525,14 @@ fn execute(
                     control_plane::now_ms()?,
                 )
             })?;
+    if review.uses_delivery_only() {
+        if action.status != sdable_core::action::ActionStatus::Completed {
+            return Err("Unfinished delivery definition".into());
+        }
+        let _ = app.emit("sdable-action-execution-progress", &action);
+        emit_change_projection_invalidation(state, project);
+        return Ok(());
+    }
     if !matches!(
         action.status,
         sdable_core::action::ActionStatus::Active | sdable_core::action::ActionStatus::Completed

@@ -55,7 +55,7 @@ async function mount(element: ReactNode) {
 function props(): ComponentProps<typeof BehaviorWorkspace> {
   return {
     panel: "principles", specs: null, principles: null, principleEditorKey: null, principleEditField: null,
-    principleTitleDraft: "", principleContentDraft: "", principleScope: "project",
+    principleTitleDraft: "", principleContentDraft: "", principleScopeDraft: "project",
     principleApplicationDraft: "optional", savingPrinciple: false, deletingPrincipleKey: null,
     onProposeChange: vi.fn(), onOpenPrinciple: vi.fn(), onClosePrinciple: vi.fn(),
     onEditPrincipleField: vi.fn(), onCancelPrincipleEdit: vi.fn(), onSavePrinciple: vi.fn(async () => {}),
@@ -97,9 +97,9 @@ function Harness({ scope, route = listRoute, opening = false }: { scope: Project
     onSavePrinciple={principles.savePrinciple} savingPrinciple={principles.savingPrinciple}
     principleEditorKey={editors.principleEditorKey} principleEditField={editors.principleEditField}
     principleTitleDraft={editors.principleTitleDraft} principleContentDraft={editors.principleContentDraft}
-    principleApplicationDraft={editors.principleApplicationDraft} principleScope={editors.principleScopeTab}
+    principleApplicationDraft={editors.principleApplicationDraft} principleScopeDraft={editors.principleScopeDraft}
     onPrincipleTitleChange={editors.setPrincipleTitleDraft} onPrincipleContentChange={editors.setPrincipleContentDraft}
-    onPrincipleApplicationChange={editors.setPrincipleApplicationDraft} onPrincipleScopeChange={editors.setPrincipleScopeTab}
+    onPrincipleApplicationChange={editors.setPrincipleApplicationDraft} onPrincipleScopeChange={editors.setPrincipleScopeDraft}
   /> : <p>讨论仍在执行</p>;
 }
 async function show(scope: ProjectStore, route = listRoute, opening = false) {
@@ -108,6 +108,7 @@ async function show(scope: ProjectStore, route = listRoute, opening = false) {
 function scopeWithSaved() {
   const scope = createProjectStore("A"); scope.store.setState({ principles: [principle("已保存条目")] }); return scope;
 }
+function summary() { return container.querySelector(".principle-list__summary")?.textContent ?? ""; }
 function button(text: string) {
   const found = [...document.querySelectorAll("button")].find(button => button.textContent === text || button.getAttribute("aria-label") === text);
   if (!found) throw new Error(`Missing button: ${text}`); return found;
@@ -133,15 +134,16 @@ test("项目初读与首次显示合并，读取中的业务更新仍要求最�
   expect(requests).toHaveLength(2); expect(container.textContent).not.toContain("过时条目");
   requests[1]!.resolve([principle("最新条目")]); await mutationRead; await settle();
   expect(container.textContent).toContain("最新条目");
-  expect(container.querySelectorAll(".principle-scope-tabs small")[1]?.textContent).toBe("1");
+  expect(summary()).toContain(`${t.currentProjectPrinciples} 1`);
 });
 
 test("列表内操作不读取，从原则选择器返回时刷新当前目录", async () => {
   const scope = scopeWithSaved(); await show(scope); await settle();
   requests[0]!.resolve([principle("已保存条目"), principle("全局条目", true)]); await settle();
   await show(scope, navigateProjectPage(listRoute, { space: "principles" })); await settle();
-  const tabs = container.querySelectorAll<HTMLButtonElement>(".principle-scope-tabs button");
-  await userEvent.click(tabs[0]!); await userEvent.click(tabs[1]!);
+  const scopeButton = container.querySelector<HTMLButtonElement>(".principle-card__scope");
+  if (!scopeButton) throw new Error("Missing Principle scope control");
+  await userEvent.click(scopeButton);
   beginEditing(); await userEvent.fill(document.querySelector<HTMLInputElement>("#principle-title")!, "未保存标题");
   await settle(); expect(requests).toHaveLength(1);
   await show(scope, projectPageWithView(listRoute, "creation")); await settle();
@@ -174,7 +176,7 @@ test.each([false, true])("失败保留已有事实=%s，明确重试与重新进
 
 test.each(["success", "failure"])("延迟%s不覆盖范围、标题、正文、分类或关闭正在编辑的记录", async outcome => {
   const scope = scopeWithSaved(); await show(scope); await settle();
-  flushSync(() => current.editors.setPrincipleScopeTab("global"));
+  flushSync(() => current.editors.setPrincipleScopeDraft("global"));
   beginEditing(outcome === "success" ? "已保存条目" : "new");
   await userEvent.fill(document.querySelector<HTMLInputElement>("#principle-title")!, "草稿标题");
   await userEvent.fill(document.querySelector<HTMLTextAreaElement>("#principle-content")!, "草稿正文");
@@ -186,7 +188,7 @@ test.each(["success", "failure"])("延迟%s不覆盖范围、标题、正文、�
   expect(document.querySelector("[role=dialog]")).toBe(editor);
   expect(document.querySelector<HTMLInputElement>("#principle-title")?.value).toBe("草稿标题");
   expect(document.querySelector<HTMLTextAreaElement>("#principle-content")?.value).toBe("草稿正文");
-  expect(current.editors.principleApplicationDraft).toBe("base"); expect(current.editors.principleScopeTab).toBe("global");
+  expect(current.editors.principleApplicationDraft).toBe("base"); expect(current.editors.principleScopeDraft).toBe("global");
 });
 
 test.each([true, false])("准入恢复只对仍显示的列表读取，仍显示=%s", async visible => {
@@ -230,7 +232,7 @@ test.each([true, false])("隐藏期间恢复后重新进入，旧请求迟到未
   if (!visible) { await show(scope); await settle(); expect(requests).toHaveLength(3); }
   requests[2]!.resolve([principle("已保存条目"), principle("恢复后新增条目")]); await settle();
   expect(container.textContent).toContain("恢复后新增条目");
-  expect(container.querySelectorAll(".principle-scope-tabs small")[1]?.textContent).toBe("2");
+  expect(summary()).toContain(`${t.currentProjectPrinciples} 2`);
   expect(current.read.pending).toBe(false); expect(current.read.error).toBeNull();
   await show(scope); await settle(); expect(requests).toHaveLength(3);
 });
@@ -248,7 +250,7 @@ test.each([true, false])("首次进入已完成后保存于暂停期间结算，
   if (!visible) { await show(scope); await settle(); expect(requests).toHaveLength(2); }
   requests[1]!.resolve([saved]); await settle();
   expect(container.textContent).toContain("暂停期间保存");
-  expect(container.querySelectorAll(".principle-scope-tabs small")[1]?.textContent).toBe("1");
+  expect(summary()).toContain(`${t.currentProjectPrinciples} 1`);
   expect(current.read.error).toBeNull(); expect(current.read.pending).toBe(false);
   setProjectionExitPaused(true); setProjectionExitPaused(false); await settle();
   expect(requests).toHaveLength(2); expect(creations).toHaveLength(1);
@@ -274,7 +276,7 @@ test.each([["先到", true, true], ["后到", false, true], ["先到且已隐藏
     if (!visible) { await show(scope); await settle(); expect(requests).toHaveLength(3); }
     requests[2]!.resolve([saved]); await settle();
     expect(container.textContent).toContain(saved.title);
-    expect(container.querySelectorAll(".principle-scope-tabs small")[1]?.textContent).toBe("1");
+    expect(summary()).toContain(`${t.currentProjectPrinciples} 1`);
     expect(current.read.pending).toBe(false); expect(current.read.error).toBeNull(); expect(creations).toHaveLength(1);
   },
 );

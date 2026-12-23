@@ -181,7 +181,7 @@ git diff --exit-code -- openspec/specs quality/catalog/definitions.json
 - 自动审批审查拒绝了包含真实 Codex 调用的原生命令，理由是尚无对具体外部目的地及数据范围的明确授权。被拒命令没有启动 App 或 Agent；已将当前 Codex 连接与临时项目、测试提示词、内置指令和工具模板的限定范围提交用户确认。不得通过其他入口绕过拒绝。
 - 纯本地原生打包首次在 TypeScript 阶段失败：Node 项目引入浏览器 errorCatalog 模块后，其无扩展名 type import 不满足 NodeNext。已在本次原生验证脚本直接复用 Core 的 canonical JSON 错误目录，未修改无关浏览器模块；正常 typecheck 重新通过，本地打包重试 exit 0。隔离 App 的 executable 和资源核对结果分别保留在本机临时构建目录的 build-result.json 与 bundle-resources.json；该结果只证明打包，不证明原生交互或 Provider。
 
-纯本地构建证据目录：`/private/var/folders/kr/glwmlf2d49961sxcvnxv3m_r0000gn/T/sdable-history-build-JgNEEU/`。该临时目录不是正式发布产物；`build-result.json` 明确记录 `local packaged build only; no app or Agent launched`。
+本地构建记录仅证明打包成功。这次检查没有启动应用或 Agent。
 
 ### 实际验证入口
 

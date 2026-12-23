@@ -21,10 +21,20 @@ fn replay_discovers_live_tools_but_rejects_execution() {
             }),
         }]),
     );
+    let before = mcp_registry::delivery_surface(session_id);
     mcp_registry::begin_history_read(session_id);
+    let during = mcp_registry::delivery_surface(session_id);
     let catalog = bridge_response(session_id, &json!({"list":true}));
     let call = bridge_response(session_id, &json!({"name":"would_write","arguments":{}}));
+    let delayed = |surface| {
+        request::bridge_response_for_surface(&json!({"name":"would_write"}), surface)
+            .reply
+            .frame(Value::Null)["result"]
+            .clone()
+    };
+    assert_eq!(delayed(&before)["data"]["scenario"], "agentToolUnknown");
     mcp_registry::end_history_read(session_id);
+    assert_eq!(delayed(&during)["data"]["scenario"], "agentToolUnknown");
     mcp_registry::clear(session_id);
     assert_eq!(catalog[0]["name"], "would_write");
     assert_eq!(call["isError"], true);

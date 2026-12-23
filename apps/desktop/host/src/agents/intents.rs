@@ -327,8 +327,6 @@ pub fn validate_selection(
         ));
     }
     let on_demand = super::uses_on_demand_model_discovery(&selection.agent);
-    // An on-demand catalog is not fetched at startup. A saved selection may therefore run
-    // before the list exists; the formal Provider Session reads and confirms it before Prompt.
     if on_demand && entry.models.is_empty() {
         return Ok(selection_values(selection));
     }

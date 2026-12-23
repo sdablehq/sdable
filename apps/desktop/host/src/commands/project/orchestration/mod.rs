@@ -3,6 +3,10 @@ mod current_projection;
 mod driver;
 pub(crate) mod human_play;
 pub(super) mod preparation;
+pub(crate) mod queue_commands;
+pub(crate) mod read_commands;
+#[cfg(test)]
+use read_commands::task_titles;
 use driver::drive;
 use sdable_core::{
     error::{ErrorInput, ErrorScope, ScopedError},
@@ -212,131 +216,19 @@ pub(super) fn validate_admitted(
         })
     })
 }
-#[derive(serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Projection {
-    snapshot: OrchestrationProjection,
-    failure: Option<serde_json::Value>,
-    paused: bool,
-    titles: BTreeMap<String, TaskTitle>,
-}
-#[derive(serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-struct TaskTitle {
-    title: Option<String>,
-    error: Option<serde_json::Value>,
-    stage: Option<sdable_core::authority::Stage>,
-    can_retry_acceptance: bool,
-    human_start_paused: bool,
-}
-
-fn task_titles(
-    repo: &sdable_core::authority_storage::AuthorityRepository,
-    project: &ProjectId,
-    snapshot: &OrchestrationProjection,
-) -> Result<BTreeMap<String, TaskTitle>, ErrorInput> {
-    let ids = snapshot
-        .tasks
-        .iter()
-        .map(|task| task.change_id.clone())
-        .collect::<Vec<_>>();
-    let mut changes = BTreeMap::new();
-    for batch in ids.chunks(100) {
-        changes.extend(repo.change_titles_and_stages(project, batch)?);
-    }
-    let titles = snapshot
-        .tasks
-        .iter()
-        .map(|task| {
-            let change = changes.get(&task.change_id);
-            let human_start_paused = task.human_start.is_some()
-                && repo
-                    .read_workflow_control(project, &task.change_id)?
-                    .is_some_and(|control| !control.playing);
-            let view = match change {
-                Some((title, stage)) => TaskTitle {
-                    title: Some(title.clone()),
-                    human_start_paused,
-                    error: None,
-                    stage: Some(*stage),
-                    can_retry_acceptance: *stage == sdable_core::authority::Stage::Ready
-                        && !task.handed_over
-                        && task.operation.is_none(),
-                },
-                None => TaskTitle {
-                    title: None,
-                    human_start_paused,
-                    stage: None,
-                    can_retry_acceptance: false,
-                    error: Some(error_value(
-                        ErrorScope::named("projectOrchestration")
-                            .message("Change title is unavailable"),
-                    )?),
-                },
-            };
-            Ok((task.change_id.as_str().to_owned(), view))
-        })
-        .collect::<Result<BTreeMap<_, _>, ErrorInput>>()?;
-    Ok(titles)
-}
-
-#[derive(serde::Serialize)]
-#[serde(untagged)]
-pub enum OrchestrationRead {
-    Summary {
-        snapshot: OrchestrationSummary,
-        failure: Option<serde_json::Value>,
-        paused: bool,
-    },
-    Detail(Projection),
-}
-
 #[tauri::command(async, root = "crate")]
-pub async fn get_orchestration(
+pub async fn get_orchestration_queue(
     app: tauri::AppHandle,
     project_id: String,
-    summary_only: Option<bool>,
-) -> Result<OrchestrationRead, crate::response::CommandError> {
-    crate::command_error_scope!("get_orchestration", async {
-        crate::control_plane::blocking::run("get_orchestration", move || {
-            let state = app.state::<RegistryState>();
-            let project = ProjectId::from(project_id);
-            ensure_registered_project(&state, &project)?;
-            if summary_only.unwrap_or_default() {
-                let snapshot = state.change.authority.read_owned(&project, |repo| {
-                    repo.orchestration_read()
-                        .orchestration_summary(&project)
-                        .map_err(ErrorInput::from)
-                })?;
-                let (paused, failure) = instance_status(&state, &project)?;
-                Ok(OrchestrationRead::Summary {
-                    snapshot,
-                    failure,
-                    paused,
-                })
-            } else {
-                Ok(OrchestrationRead::Detail(read_orchestration(
-                    &state, &project,
-                )?))
-            }
-        })
-        .await
-    })
-}
-
-#[tauri::command(async, root = "crate")]
-pub async fn list_orchestration_adoption_candidates(
-    app: tauri::AppHandle,
-    project_id: String,
-) -> Result<Vec<AdoptionCandidate>, crate::response::CommandError> {
-    crate::command_error_scope!("list_orchestration_adoption_candidates", async {
-        crate::control_plane::blocking::run("Orchestration adoption candidates", move || {
+) -> Result<Vec<sdable_core::orchestration::ProjectQueueObject>, crate::response::CommandError> {
+    crate::command_error_scope!("get_orchestration_queue", async {
+        crate::control_plane::blocking::run("get_orchestration_queue", move || {
             let state = app.state::<RegistryState>();
             let project = ProjectId::from(project_id);
             ensure_registered_project(&state, &project)?;
             state.change.authority.read_owned(&project, |repo| {
                 repo.orchestration_read()
-                    .adoption_candidates(&project)
+                    .project_queue(&project)
                     .map_err(ErrorInput::from)
             })
         })
@@ -344,40 +236,27 @@ pub async fn list_orchestration_adoption_candidates(
     })
 }
 
-fn read_orchestration(
-    state: &RegistryState,
-    project: &ProjectId,
-) -> Result<Projection, ErrorInput> {
-    let (snapshot, titles) = state.change.authority.read_owned(project, |repo| {
-        repo.with_read_snapshot(|repo| {
-            let snapshot = current_projection::read(state, repo, project)?.projection();
-            let titles = task_titles(repo, project, &snapshot)?;
-            Ok((snapshot, titles))
+#[tauri::command(async, root = "crate")]
+pub async fn rebuild_orchestration_queue(
+    app: tauri::AppHandle,
+    project_id: String,
+) -> Result<(), crate::response::CommandError> {
+    crate::command_error_scope!("rebuild_orchestration_queue", async {
+        crate::control_plane::blocking::run("rebuild_orchestration_queue", move || {
+            let state = app.state::<RegistryState>();
+            let project = ProjectId::from(project_id);
+            ensure_registered_project(&state, &project)?;
+            state.change.authority.write_owned(&project, |repo| {
+                repo.orchestration()
+                    .rebuild_prepared_queue(&project)
+                    .map_err(ErrorInput::from)
+            })?;
+            publish(&state, &project);
+            wake(&state, &project);
+            Ok(())
         })
-    })?;
-    let (paused, failure) = instance_status(state, project)?;
-    Ok(Projection {
-        snapshot,
-        failure,
-        paused,
-        titles,
+        .await
     })
-}
-
-fn instance_status(
-    state: &RegistryState,
-    project: &ProjectId,
-) -> Result<(bool, Option<serde_json::Value>), ErrorInput> {
-    let (paused, failure) = {
-        let slots = state
-            .orchestration_drivers
-            .lock()
-            .map_err(|_| "Orchestration driver lock poisoned")?;
-        slots
-            .get(project)
-            .map_or((true, None), |slot| (slot.paused, slot.failure.clone()))
-    };
-    Ok((paused, failure.map(error_value).transpose()?))
 }
 
 #[derive(serde::Serialize)]
@@ -531,6 +410,7 @@ pub async fn control_orchestration(
     policy: Option<String>,
     work_limit: Option<u32>,
     blocked_limit: Option<u32>,
+    wait_for_human: Option<bool>,
     change_id: Option<String>,
 ) -> Result<Option<OrchestrationSubscription>, crate::response::CommandError> {
     crate::command_error_scope!("control_orchestration", async {
@@ -544,6 +424,7 @@ pub async fn control_orchestration(
                 policy,
                 work_limit,
                 blocked_limit,
+                wait_for_human,
                 change_id,
             )
         })
@@ -560,6 +441,7 @@ fn control_orchestration_inner(
     policy: Option<String>,
     work_limit: Option<u32>,
     blocked_limit: Option<u32>,
+    wait_for_human: Option<bool>,
     change_id: Option<String>,
 ) -> Result<Option<OrchestrationSubscription>, ErrorInput> {
     let project = ProjectId::from(project_id);
@@ -590,11 +472,12 @@ fn control_orchestration_inner(
                     }
                     "configure" => {
                         repo.orchestration()
-                            .configure_orchestration(
+                            .configure_delivery(
                                 &project,
                                 expected_revision,
                                 work_limit.ok_or("Work capacity required")?,
                                 blocked_limit.ok_or("Blocked capacity required")?,
+                                wait_for_human,
                             )
                             .map_err(ErrorInput::from)?;
                     }

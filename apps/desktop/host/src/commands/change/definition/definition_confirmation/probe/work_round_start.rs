@@ -62,6 +62,13 @@ pub(super) fn prepare_peer_source(
     });
     current.commit(next).unwrap();
     drop(current);
+    prepare_adapter(app, ADAPTER)
+}
+
+pub(super) fn prepare_adapter(
+    app: &tauri::AppHandle,
+    adapter: &str,
+) -> Arc<Mutex<Vec<sdable_core::error::ScopedError>>> {
     let failures = Arc::new(Mutex::new(Vec::new()));
     let reported = Arc::clone(&failures);
     let owner = Arc::new(crate::control_plane::task_supervisor::TaskSupervisor::new(
@@ -73,15 +80,19 @@ pub(super) fn prepare_peer_source(
         },
     ));
     assert!(app.manage(owner));
-    prepare_registered_peer(app);
+    prepare_registered_adapter(app, adapter);
     failures
 }
 
 pub(super) fn prepare_registered_peer(app: &tauri::AppHandle) {
+    prepare_registered_adapter(app, ADAPTER);
+}
+
+fn prepare_registered_adapter(app: &tauri::AppHandle, adapter: &str) {
     let state = app.state::<RegistryState>();
     tauri::async_runtime::block_on(crate::commands::agent_preparation::prepare(
         &state,
-        ADAPTER.into(),
+        adapter.into(),
     ))
     .unwrap();
     settle(app);
@@ -89,19 +100,29 @@ pub(super) fn prepare_registered_peer(app: &tauri::AppHandle) {
         crate::commands::agent_model_discovery::refresh_agent_models(
             app.clone(),
             state.clone(),
-            ADAPTER.into(),
+            adapter.into(),
         ),
     )
     .unwrap();
 }
 
 pub(super) fn select(state: &RegistryState, available: bool, permission: bool) {
+    select_model(state, ADAPTER, "isolated-model", available, permission);
+}
+
+pub(super) fn select_model(
+    state: &RegistryState,
+    adapter: &str,
+    model: &str,
+    available: bool,
+    permission: bool,
+) {
     let agent = if available {
-        ADAPTER
+        adapter
     } else {
         "unavailable-agent"
     };
-    let mut fingerprint = state.agent_metadata.lock().unwrap().entries[ADAPTER]
+    let mut fingerprint = state.agent_metadata.lock().unwrap().entries[adapter]
         .runtime_fingerprint
         .clone();
     fingerprint.agent = agent.into();
@@ -109,7 +130,7 @@ pub(super) fn select(state: &RegistryState, available: bool, permission: bool) {
     let mut next = current.clone();
     next.default_selections = vec![agents::intents::IntentSelection {
         agent: agent.into(),
-        model: "isolated-model".into(),
+        model: model.into(),
         reasoning_effort: None,
         service_tier: None,
         managed_execution_permission: Some(if permission {

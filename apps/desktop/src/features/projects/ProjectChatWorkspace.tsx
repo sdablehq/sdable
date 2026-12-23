@@ -9,6 +9,7 @@ import type { Locale, Translation } from "../../i18n/locales";
 import type { BoardChange } from "../../types/change";
 import type { AgentSession, SessionSpace } from "../../types/session";
 import { sessionChangeId, sessionSubjectKey } from "../../lib/sessionScope";
+import { useSessionActionExecutions } from "./useSessionActionExecutions";
 import { ChatWorkspace } from "../chat/ChatWorkspace";
 import { SubagentDetail } from "./SubagentDetail";
 import { ReadOnlyConversation } from "./ReadOnlyConversation";
@@ -24,6 +25,7 @@ import { newWorkRoundReading } from "./useWorkRoundReading";
 import { useWorkRoundHistory } from "./useWorkRoundHistory";
 
 type ProjectChatWorkspaceProps = {
+  preview?: boolean;
   projectId?: string | undefined;
   embedded?: boolean | undefined;
   active?: boolean;
@@ -39,6 +41,8 @@ type ProjectChatWorkspaceProps = {
   sending: boolean;
   archivingSessionId: string | null;
   content: ReactNode;
+  exploreAction?: ReactNode;
+  backLabel?: string;
   onBack: (space: SessionSpace) => void;
   onOpenDiscussion: () => void;
   onOpenDetail: () => void;
@@ -50,6 +54,7 @@ type ProjectChatWorkspaceProps = {
 export function ProjectChatWorkspace(props: ProjectChatWorkspaceProps) {
   const { chatSurface, selectedSession, changes, t, viewedSubagent, locale, reviewRevision = 0 } = props;
   const scope = useProjectScope(props.projectId ?? selectedSession?.projectId ?? null);
+  useSessionActionExecutions(scope, props.preview && props.active ? selectedSession?.id ?? null : null);
   const projectPlanEntry = useProjectPlanEntry(scope, chatSurface.kind === "established" ? selectedSession : null, props.active !== false && !viewedSubagent);
   const navigation = useSessionNavigation(scope, chatSurface.kind === "established" ? chatSurface.sessionId : null, props.active !== false);
   const workRound = useOptionalWorkRoundControl();
@@ -96,10 +101,10 @@ export function ProjectChatWorkspace(props: ProjectChatWorkspaceProps) {
   const instanceKey = conversationIdentity(scope, selectedSession?.id ?? null, pendingSession);
   const heading = chatWorkspaceHeading(ownerChange ? { title: ownerChange.title } : null, sessionTitle, t.discussion, independentContext);
   const tabs = ownerChange ? <ChangeWorkspaceTabs active="chat" change={ownerChange} canOpenChat t={t} onOpenDetail={props.onOpenDetail} onOpenChat={props.onOpenDiscussion} onOpenPreview={props.onOpenPreview} /> : null;
-  const back = <button type="button" className="workspace-view-back" onClick={() => props.onBack(sessionSpace)} aria-label={t.backToBoard} title={t.backToBoard}><span aria-hidden="true">←</span></button>;
+  const back = <button type="button" className="workspace-view-back" onClick={() => props.onBack(sessionSpace)} aria-label={props.backLabel ?? t.backToBoard} title={props.backLabel ?? t.backToBoard}><span aria-hidden="true">←</span></button>;
   return <div className="subagent-conversation-switch">
-    {navigation.error != null && <div role="status"><ErrorProjection error={navigation.error} locale={props.locale} /><ActionButton purpose="assist" disabled={navigation.loading} onClick={() => void navigation.retry()}>{props.locale === "zh-CN" ? "重试读取会话视图" : "Retry reading conversation views"}</ActionButton></div>}
-    <div hidden={Boolean(viewedSubagent)}><ChatWorkspace active={props.active !== false && !viewedSubagent} embedded={props.embedded} key={instanceKey} scope={ownerChange ? "change" : "global"} changeContext={heading.context} changeContextTitle={heading.contextTitle} title={heading.title} chatLabel={t.discussion} backNavigation={back} viewTabs={tabs} lifecycle={lifecycle} archiveDisabled={props.sending || Boolean(selectedSession && props.archivingSessionId === selectedSession.id)} archiveLabel={selectedSession && props.archivingSessionId === selectedSession.id ? t.archivingAgentSession : t.archiveAgentSession} onArchive={selectedSession ? () => props.onArchive(selectedSession) : undefined} projectPlanEntry={projectPlanEntry} sessionViews={sessionViews ?? []} workRoundProgress={workRoundProgress}
+    {!viewedSubagent && navigation.error != null && <div role="status"><ErrorProjection error={navigation.error} locale={props.locale} /><ActionButton purpose="assist" disabled={navigation.loading} onClick={() => void navigation.retry()}>{props.locale === "zh-CN" ? "重试读取会话视图" : "Retry reading conversation views"}</ActionButton></div>}
+    <div hidden={Boolean(viewedSubagent)}><ChatWorkspace active={props.active !== false && !viewedSubagent} embedded={props.embedded} key={instanceKey} scope={ownerChange ? "change" : "global"} changeContext={heading.context} changeContextTitle={heading.contextTitle} title={heading.title} chatLabel={t.discussion} backNavigation={back} viewTabs={tabs ?? props.exploreAction} lifecycle={lifecycle} archiveDisabled={props.sending || Boolean(selectedSession && props.archivingSessionId === selectedSession.id)} archiveLabel={selectedSession && props.archivingSessionId === selectedSession.id ? t.archivingAgentSession : t.archiveAgentSession} compactSides={props.preview} onArchive={selectedSession && !props.preview ? () => props.onArchive(selectedSession) : undefined} projectPlanEntry={projectPlanEntry} sessionViews={sessionViews ?? []} workRoundProgress={workRoundProgress} workRoundLabel={t.workRoundProgress} actionsLabel={t.sessionActions} closeLabel={t.close}
       workRoundDiagnostic={workRoundDiagnostic} sessionWarning={sessionWarning} reviewAction={reviewer && <ReviewerReviewPopover reviewSessionId={reviewer.id} revision={reviewRevision} locale={locale} />}>
       {reviewer ? <ReadOnlyConversation session={reviewer} locale={locale} t={t}
         idleStatus={locale === "zh-CN" ? "无活动 Turn" : "No active Turn"}

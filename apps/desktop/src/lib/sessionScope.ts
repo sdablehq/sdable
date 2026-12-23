@@ -1,5 +1,11 @@
 import type { AgentSession, SessionSpace, SessionSubject } from "../types/session";
 
+export function canExplore(session: AgentSession, projectId: string): boolean {
+  return session.projectId === projectId && !session.parentSessionId && !session.subject
+    && session.sessionSpace === "changes" && session.status !== "archived"
+    && (session.trigger === "projectAssistant" || session.trigger === "changesNewSession");
+}
+
 export function hasBoundChange(session: AgentSession | null | undefined): boolean {
   return session?.subject?.kind === "change";
 }

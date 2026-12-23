@@ -14,6 +14,7 @@ import { AssistantLongText, UnloadedImages } from "./AssistantLongContent";
 import { UserInputImage } from "./InputImages";
 import { UserInputSequence } from "./UserInputSequence";
 import { isInteractionResponseEvent } from "./interactionTimeline";
+import { useUnsavedDraft } from "../../state/workspace/useWorkspaceStore";
 import { UserMessageMarkdownPreview, UserMessageSourceText, type UserMessagePreviewStatus } from "./UserMessageMarkdown";
 
 function delegatedDisplay(event: SessionEvent, parentId: string | null | undefined, locale: Locale) {
@@ -40,6 +41,7 @@ export function UserMessage({ event, project, preview, awaitingTranscript, sessi
   const handoff = project && sessionId && event && preview ? { project, sessionId, eventId: event.eventId } : undefined;
   const ranges = event?.imageRanges;
   const plainText = event ? inputMessageContent(event) : "";
+  useUnsavedDraft(project?.projectId, "user-message-edit", editing && value !== plainText);
   const readable = Boolean(event) && !command && !delegated && (Boolean(rangedText) || Boolean(plainText.trim()));
 
   const [reading, setReading] = useState<"source" | "preview">("source");
@@ -111,7 +113,8 @@ export function UserMessage({ event, project, preview, awaitingTranscript, sessi
   const loadedImages = !ranges?.length && event?.images?.length
     ? <MessagePrimitive.Parts components={{ Text: () => null, Image: UserInputImage }} />
     : null;
-  const groupedImages = Boolean(event && !command && !delegated && !rangedText
+  // Keep the image reader mounted when the text range resolves first.
+  const groupedImages = Boolean(event && !command && !delegated
     && totalImages > 0 && !orderedAvailable);
   const unloadedImages = ranges?.length && !orderedAvailable
     ? <UnloadedImages sessionId={sessionId} ranges={ranges} locale={locale}

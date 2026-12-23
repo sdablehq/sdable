@@ -313,6 +313,9 @@ impl ConnectorUpdateOwner {
         let Some(state) = self.states.get_mut(adapter) else {
             return;
         };
+        if state.state != "verifying" {
+            return;
+        }
         match result {
             Ok(()) => {
                 state.state = "unchecked".into();

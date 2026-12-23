@@ -47,10 +47,15 @@ export function ChangeHumanDecisions({ projectId, changeId, locale, target, onPr
     return () => cancelAnimationFrame(frame);
   }, [target, projection]);
   const retry = () => { void reader.refresh(); };
+  const orderedItems = [...(projection?.items ?? [])].sort((left, right) => {
+    const priority = (item: Decision) => item.kind === "workRoundBlocker" ? 0 : 1;
+    const turnOf = (item: Decision) => item.kind === "definitionRevision" ? item.turnStartedAtMs : null;
+    return priority(left) - priority(right) || (turnOf(right) ?? -1) - (turnOf(left) ?? -1);
+  });
   return <div className="work-round-blockers">
     {error != null && <><ErrorProjection error={error} locale={locale} /><ActionButton purpose="assist" onClick={retry}>{locale === "zh-CN" ? "重试" : "Retry"}</ActionButton></>}
-    <div className="work-round-blockers__items">{projection?.items.map(item => {
-      if (item.kind === "workRoundBlocker") return <BlockerCard key={item.blocker.id} item={item.blocker} locale={locale}
+    <div className="work-round-blockers__items">{orderedItems.map(item => {
+      if (item.kind === "workRoundBlocker") return <BlockerCard key={item.blocker.id} item={item.blocker} locale={locale} projectId={projectId}
         cardRef={target?.blockerId === item.blocker.id ? targetCard : undefined}
         save={async (command, decision) => { await decideWorkRoundBlocker(projectId, item.blocker, command, decision); await reader.refresh(); }} />;
       return <ChangeRevisionDecision key={`${changeId}:${item.planId ?? item.proposalRevision}`} projectId={projectId} changeId={changeId}

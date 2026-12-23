@@ -92,11 +92,12 @@ fn read_session_navigation(
                 .session(id)
                 .filter(|s| &s.project_id == project)
                 .ok_or_else(|| ErrorInput::from("Session not found in Project"))?;
-            let projection = super::project_related_projection::read_family_sessions(
+            let projection = super::project_related_projection::project_family(
                 project,
                 &sessions,
                 repository,
                 sessions.family_sessions(&target.id),
+                Some(id),
             )?
             .into_iter()
             .find(|row| row.session_id() == &target.id)

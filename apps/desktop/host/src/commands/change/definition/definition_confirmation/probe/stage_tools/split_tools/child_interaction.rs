@@ -43,7 +43,7 @@ fn prepare_managed_peer(state: &RegistryState) {
     )
     .unwrap();
     {
-        let mut owner = state.agent_availability_confirmations.lock().unwrap();
+        let mut owner = state.agent_availability_confirmations.verified().unwrap();
         let mut next = owner.clone();
         next.entries.insert(
             "codex:codex-cli".into(),

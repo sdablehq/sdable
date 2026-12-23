@@ -25,10 +25,10 @@ pub use tool_effects::ToolEffects;
 mod availability;
 pub use availability::*;
 pub use integration::{
-    AgentCredentialKind, AgentIntegrationDefinition, AgentIntegrationMode, AgentRuntimeOptionDefinition,
-    AgentSteeringIntegration, definition as integration_definition, integration_definitions,
-    integration_definitions_for, set_authentication_selection, set_runtime_selection,
-    uses_on_demand_model_discovery,
+    AgentConnectionProtocolKind, AgentCredentialKind, AgentIntegrationDefinition,
+    AgentIntegrationMode, AgentRuntimeOptionDefinition, definition as integration_definition,
+    integration_definitions, integration_definitions_for, set_authentication_selection,
+    set_runtime_selection, uses_on_demand_model_discovery,
 };
 pub use model_catalog::ModelDiscoveryBudget;
 #[cfg(test)]
@@ -57,8 +57,6 @@ pub struct AgentConfiguration {
     pub runtime_selections: BTreeMap<String, String>,
     #[serde(default)]
     pub authentication_selections: BTreeMap<String, String>,
-    #[serde(default = "default_preferred_agents")]
-    pub preferred_agents: Vec<String>,
     #[serde(default)]
     pub custom_agents: Vec<CustomAgentDefinition>,
 }
@@ -118,32 +116,30 @@ pub fn validate_custom_agents(agents: &[CustomAgentDefinition]) -> Result<(), St
     Ok(())
 }
 
-fn default_preferred_agents() -> Vec<String> {
-    vec![
-        "codex".to_string(),
-        "claude".to_string(),
-        "deepseek".to_string(),
-    ]
-}
-
 impl Default for AgentConfiguration {
     fn default() -> Self {
         Self {
             runtime_selections: BTreeMap::new(),
             authentication_selections: BTreeMap::new(),
-            preferred_agents: default_preferred_agents(),
             custom_agents: Vec::new(),
         }
     }
 }
 
 impl AgentConfiguration {
+    pub const RETIRED_STORAGE_FIELDS: &'static [&'static str] = &["preferredAgents"];
+    pub fn definition_for(&self, adapter: &str) -> Option<AgentIntegrationDefinition> {
+        integration_definitions_for(self)
+            .into_iter()
+            .find(|item| item.adapter == adapter)
+    }
+
     pub fn runtime_selection(&self, adapter: &str) -> Option<String> {
         self.runtime_selections.get(adapter).cloned().or_else(|| {
-            integration_definitions_for(self)
+            self.definition_for(adapter)?
+                .runtime_options
                 .into_iter()
-                .find(|definition| definition.adapter == adapter)
-                .and_then(|definition| definition.runtime_options.into_iter().next())
+                .next()
                 .map(|option| option.id)
         })
     }
@@ -184,9 +180,6 @@ impl AgentConfiguration {
             .iter()
             .chain(self.authentication_selections.iter())
             .any(|(agent, selection)| !valid(agent) || !valid(selection))
-            || self.preferred_agents.iter().any(|agent| !valid(agent))
-            || self.preferred_agents.iter().collect::<BTreeSet<_>>().len()
-                != self.preferred_agents.len()
         {
             return Err("Agent configuration contains invalid or repeated identities".into());
         }
@@ -287,6 +280,13 @@ pub struct AgentModelOption {
     pub supported_service_tiers: Vec<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentModelParameters {
+    pub model: String,
+    pub read_only: bool,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AgentRuntimeFingerprint {
@@ -310,30 +310,6 @@ pub enum AgentProbeState {
     Detected,
     Missing,
     Error,
-}
-
-pub fn set_preferred_agents(
-    configuration: &mut AgentConfiguration,
-    adapters: Vec<String>,
-) -> Result<(), ErrorInput> {
-    if adapters.len() > 3 {
-        return Err("at most three Preferred Agents can be selected".into());
-    }
-    let mut seen = BTreeSet::new();
-    for adapter in &adapters {
-        if !AGENTS.iter().any(|definition| definition.id == adapter) {
-            return Err(sdable_core::error::ErrorInput::message(format!(
-                "unsupported Agent adapter: {adapter}"
-            )));
-        }
-        if !seen.insert(adapter.clone()) {
-            return Err(sdable_core::error::ErrorInput::message(format!(
-                "Preferred Agent is duplicated: {adapter}"
-            )));
-        }
-    }
-    configuration.preferred_agents = adapters;
-    Ok(())
 }
 
 #[derive(Debug, Clone)]
@@ -439,7 +415,7 @@ pub(super) const AGENTS: [AgentDefinition; 6] = [
     AgentDefinition {
         id: "cursor",
         name: "Cursor",
-        command: "cursor-agent",
+        command: "cursor-sdk",
     },
     AgentDefinition {
         id: "pi",

@@ -57,3 +57,12 @@ test("未定位的原生取消只在原结果详情展示", async () => {
   await userEvent.hover(page.getByRole("group", { name: "原交互结果详情" }));
   await vi.waitFor(() => expect(page.getByRole("tooltip").element().querySelector("pre")?.textContent).toBe(body));
 });
+
+test("本机只有部分消息时保留阅读面，只在用户要求后补齐", async () => {
+  const retry = vi.fn();
+  const { container } = await render(<AgentHistoryStatus history={{ kind: "partial" }} governanceEvents={[]} locale="zh-CN" onRetry={retry} />);
+  expect(container.textContent).toContain("已显示保存在本机的消息");
+  expect(retry).not.toHaveBeenCalled();
+  await userEvent.click(page.getByRole("button", { name: "读取早期记录" }));
+  expect(retry).toHaveBeenCalledTimes(1);
+});

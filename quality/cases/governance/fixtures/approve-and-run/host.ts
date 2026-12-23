@@ -134,6 +134,11 @@ export async function installApproveRunHost(page: Page, installScenarioPageIpc: 
       }
       if (command === "read_session_realtime_snapshot") return structuredClone(realtime);
       if (command === "get_agent_interaction" || command === "get_change_interactions") return [];
+      if (command === "get_agent_permission_attention" || command === "read_empty_initiatives") return [];
+      if (command === "read_exploration") return args.query?.kind === "catalog"
+        ? { experiments: [], changes: [], conversations: [], references: [], experimentChanges: [], experimentSpaces: [], changeSpaces: [] }
+        : { links: [], profiles: [], spaces: [] };
+      if (command === "read_project_plan_entry") return { epoch: "fixture", sessionRevision: 1, available: false, complete: true, anchors: [] };
       if (command === "list_projects") return projects;
       if (command === "get_project_preparation" || command === "prepare_project") return { ...defaults.get_project_preparation, projectId: args.projectId,
         projectSourcePath: projects.find(p => p.id === args.projectId)?.sourcePath, projectManagementPath: projects.find(p => p.id === args.projectId)?.managementPath };
@@ -152,7 +157,7 @@ export async function installApproveRunHost(page: Page, installScenarioPageIpc: 
         return { items, nextCursor: null, matchedCount: items.length, totalCount: items.length, version: `fixture:${fixture.revision}` };
       }
       if (command === "get_agent_intents") return intents;
-      if (command === "get_agent_configuration") return { runtimeSelections: {}, authenticationSelections: {}, customAgents: [], preferredAgents: ["codex"] };
+      if (command === "get_agent_configuration") return { runtimeSelections: {}, authenticationSelections: {}, customAgents: [] };
       if (command === "get_agent_catalog") return { entries: { codex: { adapter: "codex", needsRefresh: false,
         models: [{ id: "model", name: "Model", isDefault: true, inputModalities: ["text"], imageInput: { accepted: false, reason: null }, supportedReasoningEfforts: [], defaultReasoningEffort: null, supportedServiceTiers: [], defaultServiceTier: null }],
         probe: { id: "codex", name: "Codex", state: "ready", chatCapable: true } } }, definitions: [], permissionModes: { codex: ["requestApproval"] },

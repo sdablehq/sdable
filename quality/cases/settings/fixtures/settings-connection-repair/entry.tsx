@@ -1,6 +1,5 @@
 import { render } from "vitest-browser-react/pure";
 import {
-  agentProbeFixture,
   agentConfigurationFixture,
   agentDefinitionFixture,
 } from "../../../../fixtures/data/domain-data";
@@ -84,17 +83,7 @@ mockIPC(
 );
 return render(<main className="settings-frame__pane">
     <AgentConnectionsPanel
-      probes={[
-        agentProbeFixture({
-          id: "codex",
-          name: "Codex",
-          state: "ready",
-          chatCapable: true,
-          executablePath: "/fixture/codex",
-        }),
-      ]}
       configuration={agentConfigurationFixture({
-        preferredAgents: [],
         runtimeSelections: { codex: "system" },
         authenticationSelections: {},
       })}
@@ -112,7 +101,6 @@ return render(<main className="settings-frame__pane">
         }),
       ]}
       metadataEntries={{}}
-      modelsByAdapter={{}}
       connectionStatesByAdapter={{ codex: "failed" }}
       connectionDetailsByAdapter={{
         codex:
@@ -127,7 +115,6 @@ return render(<main className="settings-frame__pane">
       onAuthenticationChange={noop}
       onUseSystem={noop}
       onUseCodexApp={noop}
-      onPreferredAgentsChange={noop}
       t={t}
     />
   </main>, { container });

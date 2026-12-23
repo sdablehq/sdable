@@ -1,3 +1,4 @@
+import { windowGeometry } from "../../../../fixtures/tauri/window-geometry";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { ipcArguments } from "../../../../fixtures/tauri/browser-ipc";
 import {
@@ -35,7 +36,6 @@ const model = agentModelFixture({
   defaultServiceTier: "fast",
 });
 const configuration = agentConfigurationFixture({
-  preferredAgents: ["codex"],
   runtimeSelections: {},
   authenticationSelections: {},
   customAgents: [],
@@ -51,6 +51,7 @@ window.calls = [];
 
 mockIPC(
   async (command, payload) => {
+    if (command.startsWith("plugin:window|")) return windowGeometry(command, payload);
     const args = ipcArguments(payload);
     if (command === "get_agent_configuration")
       return structuredClone(configuration);

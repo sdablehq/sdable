@@ -21,14 +21,14 @@ export function OperationStatusDialog({ identity, title, busy, error, detail, on
   useEffect(() => { if (!active) setOpen(false); }, [active]);
   if (!active) return null;
   if (!open) return <ActionButton purpose="assist" onClick={() => setOpen(true)}>{locale === "zh-CN" ? "查看操作进度" : "View operation progress"}</ActionButton>;
-  const status = busy ? t.statusCheckRunning : error != null ? t.errorTitle : t.integrationCheckDone;
-  return <ProgressDialog title={title} busy={busy} closeLabel={t.close} status={status} onClose={() => setOpen(false)}>
+  const status = t.actionStepStatus(busy ? "active" : error != null ? "failed" : "completed");
+  return <ProgressDialog compact title={title} busy={busy} closeLabel={t.close} onClose={() => setOpen(false)}
+    actions={busy && onCancel && cancelLabel && <ActionButton purpose="assist" onClick={onCancel}>{cancelLabel}</ActionButton>}>
     <ProgressSteps identity={identity} locale={locale} label={title} items={[{
-      id: identity, title, status: busy ? "running" : error != null ? "failed" : "success",
+      id: identity, title: status, status: busy ? "running" : error != null ? "failed" : "success",
       statusLabel: status, relations: "known", dependsOn: [],
       ...(detail ? { detail } : {}),
-      ...(error != null ? { diagnostic: <ErrorProjection error={error} locale={locale} /> } : {}),
     }]} />
-    {busy && onCancel && cancelLabel && <ActionButton purpose="assist" onClick={onCancel}>{cancelLabel}</ActionButton>}
+    {error != null && <ErrorProjection error={error} locale={locale} />}
   </ProgressDialog>;
 }

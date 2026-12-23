@@ -100,7 +100,7 @@ function App() {
     projectScope,
     locale: "en-US", t, workspaceView: "chat", selectedChatSession: session, agentSessions: [session],
     activeAdapterId: "codex", agentMetadata: { configurationRevision: "fixture", definitions: [], entries: {}, conversationAvailable: { codex: true } },
-    intentState: { projection: intentFixture(), error: null, saving: false, save: async () => null, refresh: async () => {} },
+    intentState: { projection: intentFixture(), error: null, readError: null, saveError: null, saving: false, save: async () => null, refresh: async () => {} },
     chatEvents: history.events,
     chatGovernanceEvents: history.governanceEvents,
     chatVisibleGovernanceEvents: history.visibleGovernanceEvents,

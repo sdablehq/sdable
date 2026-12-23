@@ -40,6 +40,36 @@ impl AuthorityStore {
         principle_keys: Vec<String>,
         destination_ref: Option<String>,
     ) -> Result<ChangeRecord, AuthorityError> {
+        self.update_draft_definition(
+            project_id,
+            change_id,
+            command_id,
+            expected_revision,
+            title,
+            description,
+            spec_keys,
+            requirement_keys,
+            principle_keys,
+            destination_ref,
+            None,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn update_draft_definition(
+        &mut self,
+        project_id: &ProjectId,
+        change_id: &ChangeId,
+        command_id: CommandId,
+        expected_revision: Revision,
+        title: String,
+        description: String,
+        spec_keys: Vec<String>,
+        requirement_keys: Vec<String>,
+        principle_keys: Vec<String>,
+        destination_ref: Option<String>,
+        delivery: Option<delivery::DeliveryDefinition>,
+    ) -> Result<ChangeRecord, AuthorityError> {
         self.ensure_change_mutable(
             change_id,
             crate::authority::cleanup::OrdinaryMutationOperation::Definition,
@@ -58,7 +88,7 @@ impl AuthorityStore {
         if &change.project_id != project_id {
             return Err(AuthorityError::ProjectMismatch);
         }
-        let payload = format!(
+        let mut payload = format!(
             "update-draft|{}|{}|{}|{}|{}|{:?}|{:?}|{:?}|{:?}",
             project_id.as_str(),
             change_id.as_str(),
@@ -70,6 +100,10 @@ impl AuthorityStore {
             principle_keys,
             destination_ref,
         );
+        if let Some(next) = &delivery {
+            next.validate()?;
+            payload.push_str(&next.fingerprint());
+        }
         if let Some(outcome) = self.existing_command(&command_id, &payload)? {
             return match outcome {
                 CommandOutcome::Change(change) => Ok(change),
@@ -100,7 +134,20 @@ impl AuthorityStore {
             || change.destination_ref != destination_ref
             || change.spec_keys != spec_keys
             || change.principle_keys != principle_keys;
-        let material_changed = definition_inputs_changed || change.title != title;
+        let delivery_changed = delivery
+            .as_ref()
+            .is_some_and(|d| change.delivery.as_ref() != Some(d));
+        if delivery_changed
+            && change.delivery.is_some()
+            && change.definition_documents.is_none()
+            && change.definition_fingerprint.is_none()
+        {
+            return Err(AuthorityError::ContentDecode(
+                "Finish saving the original workflow before changing delivery scope".into(),
+            ));
+        }
+        let material_changed =
+            definition_inputs_changed || change.title != title || delivery_changed;
         let invalidate_workspace = definition_inputs_changed
             && (change.workspace.state != WorkspaceState::Planned
                 || change.workspace.base_ref.is_some()
@@ -113,12 +160,42 @@ impl AuthorityStore {
         if change.definition_documents.is_none() {
             change.open_spec_change_name = Some(open_spec_change_name(&change.title, &change.id));
         }
+        let plain = change.definition_documents.is_none()
+            && change.definition_fingerprint.is_some()
+            && change.delivery.is_some();
+        if plain
+            && let Some(d) = change.delivery.as_mut()
+            && d.plan == change.description
+            && !description.is_empty()
+        {
+            d.plan = description.clone();
+        }
         change.description = description;
         change.spec_keys = spec_keys;
         change.principle_keys = principle_keys;
         change.destination_ref = destination_ref;
         if definition_inputs_changed {
             invalidate_definition(change);
+        }
+        if delivery_changed && let Some(next) = delivery {
+            let mut outcomes = next.project(change_id);
+            outcomes.extend(
+                change
+                    .requirements
+                    .drain(..)
+                    .filter(|r| r.kind != RequirementKind::Outcome),
+            );
+            change.requirements = outcomes;
+            change.requirement_keys = change
+                .requirements
+                .iter()
+                .map(|r| r.id.as_str().to_string())
+                .collect();
+            if change.definition_documents.is_none() {
+                change.definition_fingerprint = Some(next.fingerprint());
+            }
+            change.delivery = Some(next);
+            change.verify_delivery()?;
         }
         if invalidate_workspace {
             change.workspace.state = WorkspaceState::Planned;
@@ -289,7 +366,8 @@ impl AuthorityStore {
         if &change.project_id != project_id {
             return Err(AuthorityError::ProjectMismatch);
         }
-        if definition.kind == RequirementKind::OpenSpec || definition.content.trim().is_empty() {
+        if definition.kind != RequirementKind::VisualResult || definition.content.trim().is_empty()
+        {
             return Err(AuthorityError::DraftRequirementsUnsupported);
         }
         let payload = format!(
@@ -341,7 +419,9 @@ impl AuthorityStore {
             .iter()
             .map(|requirement| requirement.id.as_str().to_string())
             .collect();
-        change.definition_fingerprint = None;
+        if change.definition_documents.is_some() || change.delivery.is_none() {
+            change.definition_fingerprint = None;
+        }
         change.spec_impacts.clear();
         advance_material_revision(change)?;
         let result = change.clone();
@@ -392,7 +472,7 @@ impl AuthorityStore {
             return Err(AuthorityError::FrozenChange(change_id.clone()));
         }
         let removable = change.requirements.iter().any(|requirement| {
-            &requirement.id == requirement_id && requirement.kind != RequirementKind::OpenSpec
+            &requirement.id == requirement_id && requirement.kind == RequirementKind::VisualResult
         });
         if !removable {
             return Err(AuthorityError::DraftRequirementsUnsupported);
@@ -409,7 +489,9 @@ impl AuthorityStore {
             .iter()
             .map(|requirement| requirement.id.as_str().to_string())
             .collect();
-        change.definition_fingerprint = None;
+        if change.definition_documents.is_some() || change.delivery.is_none() {
+            change.definition_fingerprint = None;
+        }
         change.spec_impacts.clear();
         advance_material_revision(change)?;
         let result = change.clone();
@@ -683,6 +765,7 @@ impl AuthorityStore {
         if change.frozen_definition.is_some() {
             return Err(AuthorityError::FrozenChange(change_id.clone()));
         }
+        change.verify_delivery()?;
         if !change_has_saved_content(&change.description) {
             return Err(AuthorityError::EmptyChangeContent);
         }
@@ -727,25 +810,40 @@ pub(super) fn project_definition_requirements(
         .filter(|requirement| requirement.kind != RequirementKind::OpenSpec)
         .cloned()
         .collect::<Vec<_>>();
-    projected_requirements.extend(requirements.into_iter().enumerate().map(
-        |(index, requirement)| {
-            let identity = format!("{}|{index}", change.id.as_str());
-            let content_basis = format!(
-                "{}|{:?}|{}|{:?}",
-                requirement.spec, requirement.operation, requirement.content, requirement.scenarios
-            );
-            RequirementRecord {
-                id: RequirementId::from(stable_id("requirement", &identity)),
-                change_id: change.id.clone(),
-                kind: requirement.kind,
-                spec: requirement.spec,
-                operation: requirement.operation,
-                content: requirement.content,
-                scenarios: requirement.scenarios,
-                content_fingerprint: stable_id("requirement-content", &content_basis),
-            }
-        },
-    ));
+    let mut previous = BTreeMap::<_, std::collections::VecDeque<_>>::new();
+    for old in &change.requirements {
+        if old.kind == RequirementKind::OpenSpec {
+            previous
+                .entry(&old.content_fingerprint)
+                .or_default()
+                .push_back(old.id.clone());
+        }
+    }
+    let mut occurrences = BTreeMap::<String, usize>::new();
+    projected_requirements.extend(requirements.into_iter().map(|requirement| {
+        let content_basis = format!(
+            "{}|{:?}|{}|{:?}",
+            requirement.spec, requirement.operation, requirement.content, requirement.scenarios
+        );
+        let fingerprint = stable_id("requirement-content", &content_basis);
+        let ordinal = occurrences.entry(fingerprint.clone()).or_default();
+        let identity = format!("{}|import|{fingerprint}|{ordinal}", change.id.as_str());
+        *ordinal += 1;
+        let id = previous
+            .get_mut(&fingerprint)
+            .and_then(|ids| ids.pop_front())
+            .unwrap_or_else(|| RequirementId::from(stable_id("requirement", &identity)));
+        RequirementRecord {
+            id,
+            change_id: change.id.clone(),
+            kind: requirement.kind,
+            spec: requirement.spec,
+            operation: requirement.operation,
+            content: requirement.content,
+            scenarios: requirement.scenarios,
+            content_fingerprint: fingerprint,
+        }
+    }));
     change.requirements = projected_requirements;
     change.requirement_keys = change
         .requirements
@@ -756,7 +854,12 @@ pub(super) fn project_definition_requirements(
 }
 
 fn invalidate_definition(change: &mut ChangeRecord) {
-    change.definition_fingerprint = None;
+    change.definition_fingerprint =
+        if change.definition_documents.is_none() && change.definition_fingerprint.is_some() {
+            change.delivery.as_ref().map(|d| d.fingerprint())
+        } else {
+            None
+        };
     if change.stage == Stage::Draft {
         change.spec_impacts.clear();
         change

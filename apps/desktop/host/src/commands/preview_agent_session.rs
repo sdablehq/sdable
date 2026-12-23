@@ -196,7 +196,7 @@ fn list(
     let previews = preview_runtime::current_preview_bindings(&runtime, &attempt_id).into_iter()
         .filter(|binding| &binding.project_id == project_id && &binding.change_id == change_id && binding.preview.is_some())
         .map(|binding| {
-            let instance = sdable_core::runtime_instance::ServiceRuntimeRef::new(binding.attempt_id.clone(), binding.service_id.clone());
+            let instance = sdable_core::runtime::ServiceRuntimeRef::new(binding.attempt_id.clone(), binding.service_id.clone());
             serde_json::json!({
                 "serviceId": binding.service_id,
                 "name": basis_service(&runtime, &binding).map(|service| service.name.clone()).unwrap_or_else(|_| binding.service_id.as_str().to_string()),

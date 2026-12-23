@@ -84,8 +84,8 @@ closes them as follows:
 
 ## Remaining gates, not missing product decisions
 
-- Light Figma key paths are confirmed in `figma-prototype.md`; native visual,
-  motion and interaction acceptance still require a running desktop review.
+- The [construction plan](construction-plan.md) records confirmation of the
+  Light design. Native visuals, motion and interaction still require a running desktop review.
 - Exact dependency and OpenSpec versions are engineering pins recorded in the
   clean manifests/lockfiles after current compatibility verification.
 - Dark, exhaustive narrow-window and keyboard-focus work follows confirmed Light;

@@ -5,8 +5,25 @@
   padding-top: var(--space-5);
   border-top: 1px solid var(--color-border-subtle);
 
+  &__heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
+  &__heading .change-plan-flow { padding: 0; }
   &__title { display: flex; align-items: center; gap: var(--space-2); margin: 0; font-size: var(--font-size-title); font-weight: 600; }
   &__title .tooltip-icon { border: 0; border-radius: var(--radius-mark); font-size: var(--font-size-label); }
+  > .document-tabs {
+    margin-bottom: calc(-1 * var(--space-2));
+    padding: var(--space-2) var(--space-3) var(--space-1);
+    gap: var(--space-1);
+    background: var(--color-surface-muted);
+    border-radius: var(--radius-control) var(--radius-control) 0 0;
+    border-bottom: 0;
+    button {
+      padding: var(--space-1) var(--space-2);
+      font-size: var(--font-size-label);
+      border: 0;
+      border-radius: var(--radius-compact);
+    }
+    button[aria-selected="true"] { background: var(--color-editor); color: var(--color-text); box-shadow: var(--shadow-card); }
+  }
   &__body {
     min-width: 0;
     padding: 14px var(--space-4);
@@ -14,9 +31,10 @@
     background: var(--color-surface-muted);
 
     :is(h1, h2, h3, h4, h5, h6) { margin: 18px 0 6px; font-weight: 600; line-height: 1.4; }
-    :is(h1, h2) { font-size: var(--font-size-heading); }
+    :is(h1, h2) { font-size: var(--font-size-body); }
     :is(h3, h4) { font-size: 1em; }
     :is(h5, h6) { font-size: var(--font-size-caption); }
+    .change-openspec__spec-document .spec-impact-markdown :is(h1, h2, h3, h4, h5, h6) { font-size: var(--font-size-body); }
     :is(.change-openspec__document, .spec-impact-markdown) > :first-child { margin-top: 0; }
     :is(.change-openspec__document, .spec-impact-markdown) > :last-child { margin-bottom: 0; }
   }
@@ -42,9 +60,5 @@
   padding-block: var(--space-3);
 }
 .change-plan-flow:has(.change-plan-flow__action:not(:disabled):is(:hover, :focus-visible)) {
-  + .change-openspec .change-openspec__title { color: var(--color-accent-readable); animation: openspec-target-pulse 650ms ease-out 1; }
-}
-@keyframes openspec-target-pulse { 50% { opacity: .45; } }
-@media (prefers-reduced-motion: reduce) {
-  .change-plan-flow + .change-openspec .change-openspec__title { animation: none !important; }
+  .change-plan-flow__action { color: var(--color-accent-readable); }
 }

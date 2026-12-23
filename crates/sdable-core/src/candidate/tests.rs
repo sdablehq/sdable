@@ -3,7 +3,7 @@ use super::*;
 use crate::{
     action::{ActionExecution, ActionStore},
     authority::{
-        AuthorityStore, CommandId, RequirementId, RequirementKind, RequirementOperation,
+        RequirementId, RequirementKind, RequirementOperation,
         RequirementRecord,
     },
     evidence::{

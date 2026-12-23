@@ -1,0 +1,70 @@
+.exploration .space-mast {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  color: var(--color-text);
+  h1 {
+    font-size: var(--font-size-board-title);
+    margin: 0 var(--space-2);
+    min-width: 0;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    overflow: hidden;
+  }
+  button {
+    padding-inline: 7px;
+    color: var(--color-text-muted);
+    min-width: 30px;
+    &:hover:not(:disabled), &[aria-expanded=true] { background: var(--color-hover); color: var(--color-text); }
+    &:focus-visible { outline-color: var(--color-focus); }
+    &[aria-pressed=true] { background: var(--color-selected); color: var(--color-accent-readable); }
+    &.space-mast__wait[aria-pressed=true] { color: var(--color-warning); }
+  }
+  .space-mast__actions {
+    display: flex;
+    align-items: center;
+    gap: 1px;
+    width: 100%;
+    min-width: 0;
+    button { font-size: var(--font-size-caption); white-space: nowrap; gap: 4px; }
+    button:first-child { margin-left: -6px; }
+  }
+  .space-mast__owner {
+    display: inline-flex;
+    align-items: center;
+    color: var(--color-text-muted);
+    max-width: 28%;
+    flex: none;
+    margin-right: auto;
+    padding: 3px 6px;
+    min-width: 0;
+    gap: 8px;
+    line-height: 24px;
+    b { font-size: var(--font-size-body); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    svg:first-child {
+      width: 23px;
+      height: 23px;
+      border-radius: 50%;
+      background: var(--color-surface-strong);
+      padding: 4px;
+      color: var(--color-text);
+    }
+    svg:last-child { width: 13px; transition: transform 160ms ease; }
+    &[aria-expanded=true] svg:last-child { transform: rotate(180deg); }
+  }
+}
+@container space-view (max-width: 560px) {
+  .exploration .space-mast {
+    h1 { font-size: var(--font-size-heading); }
+    .space-mast__wait span, .space-mast__owner b, .space-mast__owner svg:last-child { display: none; }
+    .space-mast__owner { padding: var(--space-1); }
+  }
+}
+@container space-view (max-width: 360px) {
+  .exploration .space-mast .space-mast__actions {
+    flex-wrap: wrap;
+    padding-block: var(--space-1);
+    h1 { flex: 1 0 calc(100% - 82px); }
+    .space-mast__owner { margin-right: 0; }
+  }
+}

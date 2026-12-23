@@ -1,0 +1,58 @@
+import path from "node:path";
+import { scopes } from "../config/dependency-scopes.ts";
+
+export const core = "crates/sdable-core";
+export const host = "apps/desktop/host";
+export const desktop = "apps/desktop";
+
+export function within(file: string, root: string) {
+  return file === root || file.startsWith(root + "/");
+}
+
+export function scope(owner: string, file: string) {
+  const local = file.slice(owner.length + 1).replace(/\.[^./]+$/, "");
+  const prefix = owner === core ? "core" : owner === host ? "host" : owner === desktop ? "ui" : undefined;
+  if (!prefix || !local.startsWith("src/")) return owner;
+  const parts = local.slice(4).split("/");
+  const minimum = prefix === "ui" && parts[0] === "features" ? 2 : 1;
+  while (parts.length > minimum) {
+    const id = prefix + "/" + parts.join("/");
+    if (Object.hasOwn(scopes, id)) return id;
+    parts.pop();
+  }
+  return prefix + "/" + parts.join("/");
+}
+
+const owners = Object.keys(scopes)
+  .filter(key => !/^(core|host|ui)\//.test(key))
+  .sort((a, b) => b.length - a.length);
+
+export class Boundary {
+  issues = new Set<string>();
+
+  check(file: string, source: string, target: string, dependency: string) {
+    const rule = scopes[source];
+    if (!rule) this.unknown(file, source);
+    if (source === target) return;
+    const destination = scopes[target];
+    if (!rule || !destination || rule[0] < destination[0] || !rule.slice(1).includes(target)) {
+      this.issues.add(`${file}: ${source} -> ${target} via ${dependency}`);
+    }
+  }
+
+  unknown(file: string, id: string) {
+    this.issues.add(`${file}: unclassified scope ${id} in quality/config/dependency-scopes.ts`);
+  }
+
+  register(file: string, owner: string, id = scope(owner, file)) {
+    if (!scopes[id]) this.unknown(file, id);
+    return id;
+  }
+
+  file(root: string, file: string, owner: string, target: string, dependency: string) {
+    const relative = path.relative(root, target);
+    if (!relative && [desktop, "tooling/build"].includes(owner)) return;
+    const resolved = owners.find(key => within(relative, key)) ?? relative;
+    this.check(file, scope(owner, file), scope(resolved, relative), dependency);
+  }
+}

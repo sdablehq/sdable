@@ -80,6 +80,7 @@ pub(crate) struct RoundListFacts {
         std::collections::BTreeMap<ChangeId, crate::work_round::WorkRoundListReview>,
     pub pending_blockers:
         std::collections::BTreeMap<String, crate::work_round::PendingWorkRoundBlockers>,
+    pub last_active_sessions: std::collections::BTreeMap<ChangeId, crate::session::SessionId>,
     pub bound_sessions: std::collections::BTreeMap<ChangeId, Vec<crate::session::SessionId>>,
 }
 
@@ -104,6 +105,9 @@ impl RoundListFacts {
             active,
         )?;
         summary.bound_session_ids = self.bound_sessions.get(change).cloned().unwrap_or_default();
+        if !summary.working {
+            summary.last_active_session_id = self.last_active_sessions.get(change).cloned();
+        }
         summary.latest_review = self.latest_reviews.get(change).cloned();
         summary =
             summary.with_pending_blockers(self.pending_blockers.get(&round.round_id).cloned());
@@ -135,7 +139,9 @@ pub(crate) fn actions_for_command(
     sql::actions_for_command(db, project, command_id)
 }
 
-pub(crate) use owner_io::{DomainEdit, read_domain, read_owned_domain_filtered, save_domain};
+pub(crate) use owner_io::{
+    DomainEdit, read_domain, read_owned_changes_filtered, read_owned_domain_filtered, save_domain,
+};
 
 pub(crate) fn load_action_observation(
     db: &Connection,

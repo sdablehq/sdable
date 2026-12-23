@@ -28,8 +28,8 @@ async function openDefinition(
   await mount();
 }
 function relatedPanel(title = "Related Changes") {
-  return page.getBySelector("details.draft-description-field").filter({
-    has: page.getBySelector("summary").filter({ hasText: title }),
+  return page.getBySelector(".change-definition-context section.draft-description-field").filter({
+    has: page.getBySelector(".config-label").filter({ hasText: title }),
   });
 }
 for (const [locale, title, empty] of [

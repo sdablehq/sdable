@@ -12,7 +12,7 @@ fn completed_close_ticket_cannot_observe_or_mutate_a_new_activation() {
     let old_lifecycle = snapshot.project_lifecycle.clone().unwrap();
     owner.projects.lock().unwrap().insert(id.clone(), snapshot);
     let (ticket, _) = owner
-        .admit_project_close(&registry, &id, "close:old", false)
+        .admit_project_close(&registry, &id, "close:old", false, None)
         .unwrap();
     assert!(owner.project_close_closing(&registry, &ticket).unwrap());
     assert!(owner.retain_close_owner(&ticket, None).unwrap());
@@ -57,7 +57,7 @@ fn close_waits_for_an_already_admitted_stop() {
     owner.projects.lock().unwrap().insert(id.clone(), snapshot);
     registry.lock().unwrap().begin_stop(&id).unwrap();
     let (ticket, _) = owner
-        .admit_project_close(&registry, &id, "close", false)
+        .admit_project_close(&registry, &id, "close", false, None)
         .unwrap();
     assert!(
         owner
@@ -89,7 +89,7 @@ fn concurrent_close_callers_join_one_activation_record() {
             std::thread::spawn(move || {
                 barrier.wait();
                 owner
-                    .admit_project_close(&registry, &id, request, false)
+                    .admit_project_close(&registry, &id, request, false, None)
                     .unwrap()
             })
         })
@@ -117,16 +117,16 @@ fn application_close_cannot_steal_an_admitted_removal() {
     registry.lock().unwrap().mark_removing(&id);
     assert!(
         owner
-            .admit_project_close(&registry, &id, "exit", false)
+            .admit_project_close(&registry, &id, "exit", false, None)
             .is_err()
     );
     let (ticket, created) = owner
-        .admit_project_close(&registry, &id, "remove", true)
+        .admit_project_close(&registry, &id, "remove", true, None)
         .unwrap();
     assert!(created);
     assert!(ticket.is_removal());
     let (observer, created) = owner
-        .admit_project_close(&registry, &id, "exit", false)
+        .admit_project_close(&registry, &id, "exit", false, None)
         .unwrap();
     assert!(!created);
     assert!(observer.is_removal());
@@ -150,7 +150,7 @@ fn removal_receives_the_original_writer_lease_and_a_failed_tail_can_reacquire_it
         .unwrap()
         .insert(project.id.clone(), snapshot);
     let (ticket, _) = owner
-        .admit_project_close(&registry, &project.id, "removal:one", true)
+        .admit_project_close(&registry, &project.id, "removal:one", true, None)
         .unwrap();
     assert!(owner.project_close_closing(&registry, &ticket).unwrap());
     assert!(owner.retain_close_owner(&ticket, Some(data)).unwrap());
@@ -195,7 +195,7 @@ fn close_without_activation_data_has_no_lease_to_hand_off_and_retry_can_acquire_
         .unwrap()
         .insert(project.id.clone(), snapshot);
     let (ticket, created) = owner
-        .admit_project_close(&registry, &project.id, "removal:none", true)
+        .admit_project_close(&registry, &project.id, "removal:none", true, None)
         .unwrap();
     assert!(created);
     owner
@@ -223,11 +223,11 @@ fn one_close_fences_starts_and_preserves_failure_across_retry() {
     owner.projects.lock().unwrap().insert(id.clone(), opening);
     registry.lock().unwrap().begin_start(&id).unwrap();
     let (first, created) = owner
-        .admit_project_close(&registry, &id, "close:one", false)
+        .admit_project_close(&registry, &id, "close:one", false, None)
         .unwrap();
     assert!(created);
     let (joined, created) = owner
-        .admit_project_close(&registry, &id, "close:two", false)
+        .admit_project_close(&registry, &id, "close:two", false, None)
         .unwrap();
     assert!(!created);
     assert_eq!(joined.request_id, "close:one");
@@ -299,7 +299,7 @@ fn late_activation_cannot_publish_after_close_admission() {
     let lifecycle = opening.project_lifecycle.clone().unwrap();
     owner.projects.lock().unwrap().insert(id.clone(), opening);
     let (ticket, _) = owner
-        .admit_project_close(&registry, &id, "close", false)
+        .admit_project_close(&registry, &id, "close", false, None)
         .unwrap();
     assert!(!owner.project_close_closing(&registry, &ticket).unwrap());
     owner
@@ -322,4 +322,126 @@ fn late_activation_cannot_publish_after_close_admission() {
     snapshot.finish(None);
     assert_eq!(snapshot.lifecycle_phase, "Closing");
     assert_eq!(lifecycle.phase(), "Closing");
+}
+
+#[test]
+fn activation_scoped_close_accepts_only_the_current_active_instance() {
+    let owner = StartupPreparation::default();
+    let registry = Mutex::new(ExecutionRegistry::default());
+    let id = ProjectId::from("project".to_owned());
+    let mut snapshot = PreparationSnapshot::new("project:test".into(), Some(id.clone()), 0);
+    snapshot.lifecycle("Active");
+    snapshot.status = "ready";
+    let activation = snapshot.request_id.clone();
+    owner.projects.lock().unwrap().insert(id.clone(), snapshot);
+
+    assert!(
+        owner
+            .admit_project_close(&registry, &id, "close:stale", false, Some("activation:old"))
+            .is_err()
+    );
+    assert!(
+        owner
+            .project(&id)
+            .unwrap()
+            .unwrap()
+            .project_close
+            .is_none()
+    );
+    let (first, created) = owner
+        .admit_project_close(&registry, &id, "close:one", false, Some(&activation))
+        .unwrap();
+    assert!(created);
+    assert_eq!(first.request_id(), "close:one");
+    let current = owner.project(&id).unwrap().unwrap();
+    assert_eq!(current.lifecycle_phase, "Quiescing");
+    assert_eq!(current.status, "ready");
+    assert_eq!(current.project_close.as_ref().unwrap().state, CloseState::Quiescing);
+
+    let (joined, created) = owner
+        .admit_project_close(&registry, &id, "close:two", false, Some(&activation))
+        .unwrap();
+    assert!(!created);
+    assert_eq!(joined.request_id(), "close:one");
+    assert!(Arc::ptr_eq(
+        joined.lifecycle(),
+        &owner
+            .project(&id)
+            .unwrap()
+            .unwrap()
+            .project_close
+            .unwrap()
+            .lifecycle
+    ));
+}
+
+#[test]
+fn old_activation_receipt_cannot_close_or_retry_a_new_instance() {
+    let owner = StartupPreparation::default();
+    let registry = Mutex::new(ExecutionRegistry::default());
+    let id = ProjectId::from("project".to_owned());
+    let mut snapshot = PreparationSnapshot::new("project:test".into(), Some(id.clone()), 0);
+    snapshot.lifecycle("Active");
+    snapshot.status = "ready";
+    let old_activation = snapshot.request_id.clone();
+    owner.projects.lock().unwrap().insert(id.clone(), snapshot);
+    let (ticket, _) = owner
+        .admit_project_close(&registry, &id, "close:old", false, Some(&old_activation))
+        .unwrap();
+    assert!(owner.project_close_closing(&registry, &ticket).unwrap());
+    assert!(owner.retain_close_owner(&ticket, None).unwrap());
+    assert!(owner.complete_project_close(&registry, &ticket).unwrap());
+    assert_eq!(
+        owner.project(&id).unwrap().unwrap().status,
+        "closed"
+    );
+
+    let mut replacement = project::new_project_snapshot(&owner.projects.lock().unwrap(), &id);
+    replacement.request_id = "activation:new".into();
+    replacement.lifecycle("Active");
+    replacement.status = "ready";
+    owner
+        .projects
+        .lock()
+        .unwrap()
+        .insert(id.clone(), replacement);
+    for request in ["close:old", "close:new"] {
+        assert!(
+            owner
+                .admit_project_close(
+                    &registry,
+                    &id,
+                    request,
+                    false,
+                    Some(&old_activation)
+                )
+                .is_err()
+        );
+    }
+    let current = owner.project(&id).unwrap().unwrap();
+    assert_eq!(current.request_id, "activation:new");
+    assert_eq!(current.lifecycle_phase, "Active");
+    assert_eq!(current.status, "ready");
+    assert!(current.project_close.is_none());
+}
+
+#[test]
+fn activation_scoped_close_rejects_removal_ownership() {
+    let owner = StartupPreparation::default();
+    let registry = Mutex::new(ExecutionRegistry::default());
+    let id = ProjectId::from("project".to_owned());
+    let mut snapshot = PreparationSnapshot::new("project:test".into(), Some(id.clone()), 0);
+    snapshot.lifecycle("Active");
+    snapshot.status = "ready";
+    let activation = snapshot.request_id.clone();
+    snapshot.pending_removal = Some(("removal:one".into(), true));
+    owner.projects.lock().unwrap().insert(id.clone(), snapshot);
+    assert!(
+        owner
+            .admit_project_close(&registry, &id, "close:one", false, Some(&activation))
+            .is_err()
+    );
+    let current = owner.project(&id).unwrap().unwrap();
+    assert_eq!(current.lifecycle_phase, "Active");
+    assert!(current.project_close.is_none());
 }

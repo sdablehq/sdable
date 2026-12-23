@@ -26,6 +26,9 @@ pub struct ReworkReviewBasis {
     pub stage: Stage,
     pub candidate_basis: Option<String>,
     pub requirement_keys: Vec<String>,
+    pub scope: Vec<serde_json::Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub previous: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Clone, serde::Serialize)]
@@ -238,27 +241,44 @@ impl AuthorityRepository {
                 .map_err(ErrorInput::from)?
                 .ok_or_else(|| AuthorityError::ChangeNotFound(change.clone()))?;
             let stage = serde_json::from_value(Value::String(stage)).map_err(ErrorInput::from)?;
-            let requirement_keys = if stage == Stage::Ready {
-                reader
-                    .db
-                    .prepare(
-                        "SELECT id FROM change_requirements WHERE change_id=?1 ORDER BY ordinal",
-                    )
-                    .map_err(ErrorInput::from)?
-                    .query_map([change.as_str()], |row| row.get(0))
-                    .map_err(ErrorInput::from)?
-                    .collect::<Result<Vec<_>, _>>()
-                    .map_err(ErrorInput::from)?
-            } else {
-                Vec::new()
-            };
+            let mut requirement_keys = vec![];
+            let mut scope=vec![];
+            let mut previous=None;
+            if stage==Stage::Ready {
+                let raw:Option<String>=reader.db.query_row("SELECT delivery_json FROM change_definitions WHERE change_id=?1",
+                    [change.as_str()],|row|row.get(0)).optional()?.flatten();
+                let definition:Option<crate::authority::delivery::DeliveryDefinition>=raw.as_deref().map(serde_json::from_str).transpose()?;
+                let mut references=std::collections::BTreeMap::new();
+                if let Some(d)=definition {
+                    for (record,req) in d.project(change).into_iter().zip(d.requirements) {
+                        references.insert(record.id.as_str().to_owned(),req.versions);
+                    }
+                }
+                let mut stmt=reader.db.prepare("SELECT id,content FROM change_requirements WHERE change_id=?1 ORDER BY ordinal")?;
+                let mut rows=stmt.query([change.as_str()])?;
+                while let Some(row)=rows.next()?{
+                    let id:String=row.get(0)?;
+                    let versions=references.remove(&id).unwrap_or_default();
+                    scope.push(serde_json::json!({"id":id,"content":row.get::<_,String>(1)?,"versions":versions}));
+                    requirement_keys.push(id);
+                }
+                let last=reader.db.query_row(
+                    "SELECT candidate_basis,comments_json FROM change_reviews WHERE change_id=?1 AND kind='submitted' ORDER BY ordinal DESC LIMIT 1",
+                    [change.as_str()],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?))).optional()?;
+                if let Some((basis,comments))=last {
+                    let saved:review::ReviewComments=serde_json::from_str(&comments)?;
+                    if !saved.observations.is_empty() && candidate_basis.as_deref()!=Some(&basis){
+                        previous=Some(serde_json::json!({"candidateBasis":basis,"observations":saved.observations}));
+                    }
+                }
+            }
             Ok(ReworkReviewBasis {
                 project_id: project.clone(),
                 change_id: change.clone(),
                 revision: u64::try_from(revision).map_err(ErrorInput::source)?,
                 stage,
                 candidate_basis,
-                requirement_keys,
+                requirement_keys, scope, previous,
             })
         })
     }

@@ -61,7 +61,7 @@ test("Preview release catalog verifies with the selected configuration public ke
       schemaVersion: 1, environment: "test",
       delivery: { tilt: { catalogUrl: "https://fixture.example/tilt.json" }, preview: { catalogUrl: "https://fixture.example/catalog.json" }, publicKey: publicKeyContent, connectTimeoutSeconds: 15, requestTimeoutSeconds: 60 },
       updater: { enabled: false, requestTimeoutSeconds: 300 },
-      connectors: { catalogPackage: "@sdable/connector-catalog", catalogTag: "stable", checkIntervalSeconds: 21600, npmRegistry: "https://registry.npmjs.org/" },
+      connectors: { catalogPackage: "@sdable/connector-catalog", catalogTag: "test", checkIntervalSeconds: 21600, npmRegistry: "https://registry.npmjs.org/" },
       publishing: {
         tilt: { artifactBaseUrl: "https://fixture.example/tilt/" },
         preview: { artifactBaseUrl: "https://fixture.example/preview/" },

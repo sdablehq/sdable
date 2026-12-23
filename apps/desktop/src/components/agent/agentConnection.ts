@@ -2,9 +2,9 @@ import { useApplicationStore } from "../../state/application/useApplicationStore
 import { runApplicationAgentOperation } from "../../state/application/agentOperations";
 import { refreshAgentCatalog } from "../../features/settings/useApplicationAgents";
 import { useEffect } from "react";
-import type { AgentConnectionLayers, AgentMetadataCache } from "../../types/session";
+import type { AgentConnectionLayers, AgentMetadataCache, AgentModelDiscovery } from "../../types/session";
 import type { Translation } from "../../i18n/locales";
-import type { ErrorPresentation } from "../../lib/errors";
+import { sourceErrorId, type ErrorPresentation } from "../../lib/errors";
 import { installAgentConnector, checkAgentConnectorUpdates, getAgentConnectorUpdates, checkAgentRuntime } from "../../lib/desktop.ts";
 import type { AgentConnectorCandidate } from "../../types/session";
 
@@ -22,6 +22,13 @@ export function connectionLayersFor(catalog: AgentMetadataCache, adapter: string
 export function findConnectionLayers(layers: AgentConnectionLayers[] | undefined, adapter: string | null | undefined): AgentConnectionLayers | null {
   if (!adapter) return null;
   return layers?.find((candidate) => candidate.adapter === adapter) ?? null;
+}
+
+export function catalogFailureOwner(layers: AgentConnectionLayers | null, discovery: AgentModelDiscovery | undefined, diagnostic: AgentModelDiscovery["diagnostic"]) {
+  if (discovery?.state !== "failed") return null;
+  const id = sourceErrorId((diagnostic ?? discovery.diagnostic)?.data);
+  if (!id) return null;
+  return id === sourceErrorId(layers?.connectionWarning?.diagnostic.data) ? "connection" : "catalog";
 }
 
 function agentConnectionArtifactUsable(layers: AgentConnectionLayers): boolean {
@@ -64,9 +71,10 @@ export function connectionActionLabel(layers: AgentConnectionLayers, t: Translat
 export function connectionGuidance(layers: AgentConnectionLayers, agentName: string, t: Translation) {
   if (layers.availability.repair === "selection") return t.agentRuntimeRepairSelection;
   if (layers.nextAction === "checking") return t.agentStepChecking;
-  if (layers.availability.state === "unknown") return t.agentRuntimeUnavailable;
   if (layers.nextAction === "node") return t.agentConnectionStateNode;
+  if (layers.availability.state === "unknown") return t.agentRuntimeUnavailable;
   if (layers.nextAction === "download" || layers.nextAction === "runtime") {
+    if (layers.runtimeSelection === "cursor-sdk") return t.agentRuntimeRecheck;
     switch (layers.availability.repair) {
       case "application": return t.agentRuntimeRepairApplication;
       case "loginShell": return t.agentRuntimeRepairLoginShell(agentName);

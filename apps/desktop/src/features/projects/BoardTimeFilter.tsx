@@ -1,12 +1,13 @@
 import { useState } from "react";
 import { reportError } from "../../lib/errorReporting";
 import { Popover } from "@base-ui/react/popover";
+import { usePopupContainer } from "../../components/ui/PopupContainer";
 import type { Translation } from "../../i18n/locales";
 import { ActionButton } from "../../components/ui/ActionButton";
 import { FilterIcon } from "../../components/ui/icons";
 import { DateTimePicker } from "./DateTimePicker";
 import { boardTimePreset, boardTimeRange, isRelativeBoardTime, type BoardTimeSelection } from "./boardTimeRange";
-import { useWorkspaceOwner, useWorkspaceValue } from "../../state/workspace/useWorkspaceStore";
+import { useUnsavedDraft, useWorkspaceOwner, useWorkspaceValue } from "../../state/workspace/useWorkspaceStore";
 
 export function useBoardTimeFilter(projectId: string) {
   const workspace = useWorkspaceOwner();
@@ -15,12 +16,14 @@ export function useBoardTimeFilter(projectId: string) {
   return { selection, setSelection };
 }
 
-export function BoardTimeFilter({ selection, onChange, t }: {
+export function BoardTimeFilter({ selection, onChange, t, projectId }: {
   selection: BoardTimeSelection; onChange: (selection: BoardTimeSelection) => void;
-  t: Translation;
+  t: Translation; projectId?: string | undefined;
 }) {
+  const popup = usePopupContainer();
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(selection);
+  useUnsavedDraft(projectId, "board-time-filter-draft", open && (draft.start !== selection.start || draft.end !== selection.end));
   const [error, setError] = useState(false);
   const options = [["today", t.today], ["7", t.last7Days], ["30", t.last30Days]] as const;
   const timeLabel = (value: string) => ({
@@ -35,7 +38,7 @@ export function BoardTimeFilter({ selection, onChange, t }: {
   return <div className="board-time-filter">
     <Popover.Root open={open} onOpenChange={next => { setOpen(next); if (next) { setDraft(selection); setError(false); } }}>
       <Popover.Trigger className="board-time-filter__trigger" aria-label={triggerLabel} title={triggerLabel}><FilterIcon size={16} aria-hidden="true" /></Popover.Trigger>
-      <Popover.Portal><Popover.Positioner align="end" sideOffset={6} className="board-filter-positioner"><Popover.Popup className="board-time-filter__menu" aria-label={t.boardFilter}>
+      <Popover.Portal {...popup}><Popover.Positioner align="end" sideOffset={6} className="board-filter-positioner"><Popover.Popup className="board-time-filter__menu" aria-label={t.boardFilter}>
         <form onSubmit={event => { event.preventDefault(); try { boardTimeRange(draft); onChange(draft); setError(false); setOpen(false); } catch (failure) { setError(true); reportError(failure, { title: t.invalidDateRange }); } }}>
           <div className="board-time-filter__applied"><span>{t.timeFilter}</span><strong>{summary}</strong></div>
           <div className="board-time-filter__presets">{options.map(([id, text]) => <button type="button" aria-pressed={preset === id} key={id} onClick={() => { setDraft(boardTimePreset(id)); setError(false); }}>{text}</button>)}</div>

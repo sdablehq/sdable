@@ -106,12 +106,17 @@ test("Draft plan tab keeps the prepared marker beside the description title and 
   expect(prepared.querySelector(".prepared-control__text")!.textContent).toBe(PREPARED_LABEL);
   const heading = container.querySelector<HTMLElement>(".draft-plan-heading")!;
   const title = heading.querySelector<HTMLElement>(".draft-section-title-group")!;
+  const trigger = heading.querySelector<HTMLElement>(".tooltip-icon")!;
   const expectSameRow = () => {
     const titleRect = title.getBoundingClientRect();
+    const helpRect = trigger.getBoundingClientRect();
     const controlRect = prepared.getBoundingClientRect();
     expect(Math.abs(titleRect.top + titleRect.height / 2 - controlRect.top - controlRect.height / 2)).toBeLessThanOrEqual(1);
     expect(titleRect.right).toBeLessThan(controlRect.left);
-    expect(Math.abs(controlRect.right - heading.getBoundingClientRect().right)).toBeLessThanOrEqual(1);
+    expect([helpRect.width, helpRect.height]).toEqual([24, 24]);
+    expect(Math.abs(helpRect.top + helpRect.height / 2 - controlRect.top - controlRect.height / 2)).toBeLessThanOrEqual(1);
+    expect(helpRect.left - controlRect.right).toBe(8);
+    expect(Math.abs(helpRect.right - heading.getBoundingClientRect().right)).toBeLessThanOrEqual(1);
   };
   expectSameRow();
   container.style.width = "240px";
@@ -128,7 +133,6 @@ test("Draft plan tab keeps the prepared marker beside the description title and 
   await expect.poll(() => checkbox.checked).toBe(false);
   expect(error()).toBeNull();
 
-  const trigger = prepared.querySelector<HTMLElement>(".tooltip-icon")!;
   trigger.focus();
   await expect.poll(() => document.querySelector('[role="tooltip"]')?.textContent).toBe(PREPARED_HELP);
   await userEvent.keyboard("{Escape}");

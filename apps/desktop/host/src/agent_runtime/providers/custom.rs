@@ -50,3 +50,30 @@ impl ProviderLocalHooks for CustomProvider {
         Some("Custom Provider has no verified identity-preserving normal-close contract")
     }
 }
+
+impl super::super::SessionController {
+    pub(crate) fn discover_custom_models_with_budget(
+        &self,
+        custom: &agents::CustomAgentDefinition,
+        executable: &std::path::Path,
+        node: Option<&std::path::Path>,
+        budget: agents::ModelDiscoveryBudget,
+    ) -> Result<Vec<agents::AgentModelOption>, ErrorInput> {
+        let current_dir = executable.parent().unwrap_or(std::path::Path::new("."));
+        let config = super::super::acp_profiles::custom_acp_launch_config(
+            &custom.id,
+            &custom.name,
+            executable,
+            &custom.args,
+            &custom.env,
+            node,
+            &current_dir.join("unused-sdable-mcp-host.mjs"),
+        );
+        self.discover_acp_models_with_budget(
+            &config,
+            current_dir,
+            agents::AgentPermissionMode::RequestApproval,
+            budget,
+        )
+    }
+}

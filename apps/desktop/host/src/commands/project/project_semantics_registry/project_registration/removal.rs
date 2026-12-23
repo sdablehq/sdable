@@ -91,6 +91,7 @@ pub(crate) async fn resume_under_fence(
                     false,
                     true,
                     true,
+                    None,
                 )
                 .map_err(|error| REMOVAL_SCOPE.capture(error))?;
             let report = observation
@@ -222,10 +223,6 @@ async fn advance_existing<
 ) -> Result<(), AppError> {
     let mut receipt = read_original(removals, original)?;
     if receipt.phase == RemovalPhase::Completed {
-        // The original request already committed the terminal receipt. A retry
-        // owns only the remaining closeout: release the handed-off lease and
-        // clear the removing marker. Data deletion and unregistration stay
-        // once-only.
         return finish();
     }
     let id = receipt.project_id.clone();

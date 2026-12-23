@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "work-surface",
+  "description": "Read-only experiment viewer. No main window plugins or window management.",
+  "windows": ["work-surface"],
+  "permissions": ["core:event:allow-listen", "core:event:allow-unlisten"]
+}

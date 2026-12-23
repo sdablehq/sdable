@@ -98,7 +98,14 @@ export default defineConfig({
       })),
       {
         root: resolve(repositoryRoot, "apps/desktop"),
-        optimizeDeps: { include: ["@fluentui/react-icons/headless/svg/shield"] },
+        optimizeDeps: {
+          include: [
+            "star", "archive", "flag", "shield", "open", "more-horizontal", "full-screen-maximize", "full-screen-minimize", "panel-left",
+            "arrow-expand", "arrow-swap", "box", "chat-add", "chat", "panel-right", "picture-in-picture", "re-order-dots-vertical",
+          ].map(
+            icon => "@fluentui/react-icons/headless/svg/" + icon,
+          ),
+        },
         resolve: { conditions: ["worker", "module", "browser", "development|production"], dedupe: ["react", "react-dom"] },
         plugins: [react()],
         test: {
@@ -122,7 +129,7 @@ export default defineConfig({
             resolve(repositoryRoot, "apps/desktop/src/components/ui/icons.tsx"),
             resolve(repositoryRoot, "apps/desktop/src/features/chat/presentation/markdown.worker.ts"),
           ],
-          include: ["@paper-design/shaders-react", "@jsonforms/core", "@tauri-apps/api/app", "@tauri-apps/plugin-dialog", "ajv"],
+          include: ["@jsonforms/core", "@tauri-apps/api/app", "@tauri-apps/plugin-dialog", "ajv"],
         },
         resolve: { conditions: ["worker", "module", "browser", "development|production"], dedupe: ["react", "react-dom"], alias: { "@desktop": resolve(repositoryRoot, "apps/desktop/src") } },
         plugins: [react()],

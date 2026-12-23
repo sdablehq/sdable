@@ -5,7 +5,6 @@ import { publishScopedExecutions } from "../../state/project/projectStore";
 import { listActionExecutions } from "../../lib/desktop";
 import type { DefinitionOperation } from "./DefinitionOperationProgress";
 import type { GitMaterialChange } from "../../lib/lifecycleResult";
-import { executionErrorObserver } from "../../actions/executionErrorObserver";
 
 export type ActionOperation = "approveAndRun" | "resume" | "rework" | "accept" | "integratePreview";
 export type ActionPresentation = { projectId: string; changeId: string | null; commandId: string; operation?: ActionOperation; definition?: DefinitionOperation; previousExecution?: Pick<ActionExecution, "id" | "revision">; unknown?: boolean; observationPending?: boolean; readError?: unknown };
@@ -119,7 +118,6 @@ function receiveProgress(projectId: string, commandId: string, entry: Request, e
     entry.releaseExecution ??= entry.scope.retainExecution(execution.id);
     entry.execution = { id: execution.id, revision: execution.revision, status: execution.status, changeId: execution.changeId ?? null };
     publishScopedExecutions(entry.scope, { kind: "action", actionId: execution.id }, [execution]);
-    executionErrorObserver.observe(execution, "current");
   }
   const presented = current?.projectId === projectId && current.commandId === commandId;
   if (!presented) {

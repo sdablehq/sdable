@@ -194,6 +194,8 @@ export type WorkRoundListSummary = {
   } | null;
   latestReview?: WorkRoundListReview | null;
   latestSessionId?: string | null;
+  workerSessionId?: string | null;
+  lastActiveSessionId?: string | null;
   boundSessionIds: string[];
 };
 
@@ -201,8 +203,22 @@ export type ChangeSummaryProjection = Omit<ChangeProjection, "attempt" | "change
 
 export type ChangeRuntimeSummary = Omit<ChangeRuntimeView, "attempt" | "acceptProgress" | "acceptObservation">;
 
+export type RequirementSummary = {
+  approved: number;
+  notApproved: number;
+  unverified: number;
+};
+
+export type ChangeRequirementSummary = {
+  changeId: string;
+  revision: number;
+  candidateBasis: string | null;
+  reviewRevision: number;
+  summary?: RequirementSummary | null;
+};
+
 export type BoardCard = {
-  initiative?: { initiativeId: string; number: number };
+  initiative?: { initiativeId: string; number: number; title: string };
   change: import("./change.ts").BoardChange;
-  workRound?: Pick<WorkRoundListSummary, "playing" | "working" | "awaitingHuman" | "pendingBlockers"> | null;
+  workRound?: Pick<WorkRoundListSummary, "playing" | "working" | "awaitingHuman" | "pendingBlockers" | "executorWait"> | null;
 };

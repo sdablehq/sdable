@@ -147,7 +147,9 @@ function candidateVariables(theme: ThemeAppearance, mode: ColorMode): ThemeVaria
   const accentReadable = readable(accent, textSurfaces, 4.5, foreground) ?? foreground;
   const textStatus = (light: string, dark: string) => readable(mode === "light" ? light : dark, textSurfaces, 4.5, foreground) ?? foreground;
   const accentContrast = colorContrast("#000000", accent) >= colorContrast("#ffffff", accent) ? "#000000" : "#ffffff";
-  const accentMix = (amount: number) => blend(accent, background, amount);
+  const actionAccent = colorContrast(accent, background) >= 3 ? accent : accentReadable;
+  const accentMix = (amount: number) => blend(actionAccent, background, amount);
+  const actionSurfaces = [.07, .11, .14, .21].map(accentMix);
   const danger = textStatus("#c64545", "#ef6d6d");
   const desiredDangerSurface = mode === "light" ? "#c64545" : "#7e3737";
   const dangerSurface = mode === "light" ? desiredDangerSurface : Array.from({ length: 101 }, (_, step) => blend(foreground, desiredDangerSurface, step / 100))
@@ -189,13 +191,15 @@ function candidateVariables(theme: ThemeAppearance, mode: ColorMode): ThemeVaria
     "--color-agent-pi-surface": pi,
     "--color-agent-opencode-surface": opencode,
     ...identities,
-    "--button-accent-surface": accentMix(.05),
-    "--button-accent-surface-hover": accentMix(.10),
-    "--button-accent-surface-pressed": accentMix(.15),
-    "--button-accent-border": accentMix(.30),
-    "--button-accent-border-hover": accentMix(.55),
-    "--button-accent-text": readable(accentMix(.30), [accentMix(.05), accentMix(.10), accentMix(.15)], 4.5, foreground) ?? foreground,
-    "--button-accent-icon": accentReadable,
+    "--button-accent-surface": accentMix(.07),
+    "--button-advance-surface": accentMix(.11),
+    "--button-accent-surface-hover": accentMix(.14),
+    "--button-accent-surface-pressed": accentMix(.21),
+    "--button-accent-border": accentMix(.52),
+    "--button-advance-border": accentMix(.67),
+    "--button-accent-border-hover": accentMix(.85),
+    "--button-accent-text": readable(accentMix(.55), actionSurfaces, 4.5, foreground) ?? foreground,
+    "--button-accent-icon": readable(accentReadable, actionSurfaces, 3, foreground) ?? foreground,
     "--button-manage-surface": variables["--color-surface-strong"],
     "--button-manage-surface-hover": variables["--color-hover"],
     "--button-manage-surface-pressed": variables["--color-selected"],
@@ -236,6 +240,7 @@ export function validateThemeColors(theme: ThemeAppearance, mode: ColorMode): Th
     ...["surface", "surface-hover", "surface-pressed"].map((state) => ["--button-accent-text", `--button-accent-${state}`, 4.5] as [string, string, number]),
     ...["surface", "surface-hover", "surface-pressed"].map((state) => ["--button-manage-text", `--button-manage-${state}`, 4.5] as [string, string, number]),
     ...["surface", "surface-hover", "surface-pressed"].map((state) => ["--button-danger-text", `--button-danger-${state}`, 4.5] as [string, string, number]),
+    ["--button-accent-text", "--button-advance-surface", 4.5],
     ["--button-assist-text", "--button-assist-surface", 4.5],
     ["--button-assist-icon-text", "--button-assist-surface", 4.5],
     ["--button-remove-text", "--button-remove-surface-pressed", 4.5],

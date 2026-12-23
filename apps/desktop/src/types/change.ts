@@ -67,7 +67,17 @@ export interface DefinitionRevision {
   versionId?: string | null;
 }
 
+export type Original = { space?: string; version: string; manifest: string };
+export type Commitment = { key: string; content: string; scenarios: string[]; versions: string[] };
+export type DeliveryDefinition = {
+  plan: string;
+  materials: Original[];
+  requirements: Commitment[];
+  revision?: {kind: "proposed"; text: string} | {kind: "markdown"; path: string; original: string; text: string} | undefined;
+};
+
 export interface Change {
+  delivery?: DeliveryDefinition | null;
   definitionRevision?: DefinitionRevision | null;
   id: string;
   projectId: string;
@@ -98,7 +108,7 @@ export interface Change {
 }
 
 export type RequirementOperation = "added" | "modified" | "removed";
-export type RequirementKind = "openSpec" | "visualResult";
+export type RequirementKind = "openSpec" | "visualResult" | "outcome";
 
 export interface Requirement {
   id: string;
@@ -274,4 +284,4 @@ export interface EffectReceipt {
 
 export type ChangeSummary = Omit<Change, "description" | "requirements" | "specImpacts" | "definitionDocuments"> & { hasDescription?: boolean };
 
-export type BoardChange = Pick<ChangeSummary, "id" | "projectId" | "title" | "stage" | "revision" | "createdAtMs" | "stageEnteredAtMs" | "hasDescription"> & { hasCurrentDefinition?: boolean };
+export type BoardChange = Pick<ChangeSummary, "id" | "projectId" | "title" | "stage" | "revision" | "createdAtMs" | "stageEnteredAtMs" | "hasDescription"> & { hasCurrentDefinition?: boolean; candidateBasis?: string | null; reviewRevision?: number };

@@ -10,7 +10,7 @@ import "./ChangeDetailStatus.scss";
 
 type Props = {
   change: Change; runtime?: ChangeRuntimeView | null; locale: Locale;
-  onNavigate: (tab: ChangeDetailTabId) => void;
+  onNavigate?: (tab: ChangeDetailTabId) => void;
   proof?: ChangeReadProjection | null;
 };
 
@@ -51,6 +51,6 @@ function ObservedChangeDetailStatus({ change, runtime, locale, onNavigate, proof
       </details> : <strong role="status">{status.text}</strong>}
       {status.proof && <span>{status.proof}</span>}
     </div>
-    {target && <button className="change-detail-status__navigate" type="button" onClick={() => onNavigate(target)}>{locale === "zh-CN" ? "查看" : "View "}<span className="change-detail-status__target">{labels[target]}</span> <span aria-hidden="true">→</span></button>}
+    {target && onNavigate && <button className="change-detail-status__navigate" type="button" onClick={() => onNavigate(target)}>{locale === "zh-CN" ? "查看" : "View "}<span className="change-detail-status__target">{labels[target]}</span> <span aria-hidden="true">→</span></button>}
   </div>;
 }

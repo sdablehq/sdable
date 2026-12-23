@@ -62,6 +62,13 @@ impl DurableFixture {
         SessionStore::create_project_database(&path, &project, &store).unwrap();
         let owner = Arc::new(SessionController::new());
         owner.register(&project, path.clone()).unwrap();
+        let conflict = SessionController::new()
+            .register(&project, path.clone())
+            .unwrap_err();
+        assert!(matches!(
+            conflict.find_source::<sdable_core::session::SessionError>(),
+            Some(sdable_core::session::SessionError::TurnWriterMismatch)
+        ));
         Self {
             _root: root,
             path,
@@ -113,6 +120,7 @@ impl DurableFixture {
         assert_eq!(reopened.turns_for_session(&self.session).len(), 1);
         assert_eq!(self.owner.active_turn_count(), 0);
         let recovered_owner = SessionController::new();
+        self.owner.remove(&self.project).unwrap();
         recovered_owner
             .register(&self.project, self.path.clone())
             .unwrap();

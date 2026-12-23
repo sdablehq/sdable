@@ -280,7 +280,7 @@ test("删除操作只提交一次，完成边界刷新并恢复可用状态", as
   let mutations = 0;
   ipc.respondWith((command, args) => {
     assert.equal(command, "revise_session_message");
-    assert.deepEqual(args, { sessionId: "session", turnId: "turn", revision: 1, content: null });
+    assert.deepEqual(args, { sessionId: "session", turnId: "turn", revision: 1, content: null, imageOffsets: [] });
     mutations++; return mutation.promise;
   });
   const bubble = await consumer(project);

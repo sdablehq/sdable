@@ -7,6 +7,7 @@ const server = { url: inject("uiApplicationUrl") };
 
 async function openBoard(page: Page, projectIndex = 0) {
   await page.locator(".project-item").nth(projectIndex).click();
+  await page.locator('.desk-rail [data-section="ship"]').click();
   await expect(page.locator(".board-columns > .board-column")).toHaveCount(4);
   await expect(page.locator(".project-opening-dialog")).toHaveCount(0);
 }
@@ -21,33 +22,46 @@ async function layout(page: Page) {
 }
 
 for (const options of [{ width: 1920 }, { width: 1280 }, { width: 700 }, { width: 1920, scale: 2, x: -3840, y: 48 }, { width: 1280, scale: 1.25, x: 3000 }]) {
-  test(`首次窗口调整跟随实际四栏和工作区 ${JSON.stringify(options)}`, async ({ page, installScenarioPageIpc, outputPath, annotate }) => {
+  test(`进入项目即使用当前屏幕工作区全宽，切换看板保留宽度 ${JSON.stringify(options)}`, async ({ page, installScenarioPageIpc, outputPath, annotate }) => {
     const native = await installProjectWindowFixture(page, installScenarioPageIpc, options);
     await page.goto(`${server.url}?scenario=library-empty`);
     await expect(page.locator(".project-item")).toHaveCount(2);
     await expect.poll(() => native.calls.filter(call => call.command === "set_position").length).toBeGreaterThan(0);
     expect(native.inner).toEqual({ width: 420 * native.scale, height: 720 * native.scale });
     native.calls.length = 0;
-    await openBoard(page);
-    await expect.poll(async () => {
-      const measured = await layout(page);
-      return native.calls.some(call => call.command === "set_position") && (Math.abs(native.inner.width - native.workArea.size.width) <= 1 || measured.scrollWidth <= measured.canvasWidth + 1);
-    }).toBe(true);
+    await page.locator(".project-item").first().click();
+    await expect.poll(() => native.inner.width).toBe(native.workArea.size.width);
+    await native.settled();
+    expect(native.calls.some(call => call.command === "set_position")).toBe(true);
+    const writes = native.calls.filter(call => call.command === "set_size").length;
+    await page.locator('.desk-rail [data-section="ship"]').click();
+    await expect(page.locator(".board-columns > .board-column")).toHaveCount(4);
+    expect(native.calls.filter(call => call.command === "set_size")).toHaveLength(writes);
     await expect(page.locator(".project-window-error")).toHaveCount(0);
+    await native.settled();
     const measured = await layout(page);
-    expect(measured.columns.map(column => column.width)).toEqual([240, 240, 240, 240]);
+    const widths = measured.columns.map(column => column.width);
+    expect(widths).toEqual([240, 240, 240, 240]);
+    expect(native.minimum.width).toBe(380 * native.scale);
     expect(new Set(measured.columns.map(column => column.top)).size).toBe(1);
-    if (options.width === 1920) {
-      expect(native.inner.width).toBeLessThan(native.workArea.size.width);
+    expect(native.inner.width).toBe(native.workArea.size.width);
+    if (options.width >= 1280) {
       expect(measured.scrollWidth).toBeLessThanOrEqual(measured.canvasWidth + 1);
       expect(measured.columns.at(-1)!.right).toBeLessThanOrEqual(measured.canvasRight);
     } else {
-      expect(native.inner.width).toBe(native.workArea.size.width);
+      expect(measured.scrollWidth).toBeGreaterThan(measured.canvasWidth);
+      expect(measured.columns.at(-1)!.right).toBeGreaterThan(measured.canvasRight);
+      const filter = page.locator(".board-time-filter__trigger");
+      const initialFilter = await filter.boundingBox();
+      expect(initialFilter).not.toBeNull();
       await page.locator(".board-main__canvas").hover();
       await page.mouse.wheel(10_000, 0);
       await expect.poll(async () => (await layout(page)).scrollLeft).toBeGreaterThan(0);
       const scrolled = await layout(page);
-      expect(scrolled.columns.at(-1)!.right).toBeLessThanOrEqual(scrolled.canvasRight);
+      expect(scrolled.columns.at(-1)!.right).toBe(scrolled.canvasRight - 20);
+      expect(scrolled.columns.map(column => column.width)).toEqual(widths);
+      expect(await filter.boundingBox()).toEqual(initialFilter);
+      console.info("board horizontal scroll", options, measured, scrolled);
     }
     expect(native.position.x).toBeGreaterThanOrEqual(native.workArea.position.x);
     expect(native.position.y).toBeGreaterThanOrEqual(native.workArea.position.y);
@@ -70,9 +84,10 @@ test("首次完成后保留手动尺寸，已有恢复入口恢复 Projects 后�
   await native.settled();
   await native.manualSize(1100, 800);
   const writes = native.calls.filter(call => ["set_size", "set_position"].includes(call.command)).length;
+  await page.locator('.desk-rail [data-section="book"]').press("ArrowRight");
   await page.getByRole("button", { name: "原则", exact: true }).click();
   await expect(page.locator(".board-columns")).toHaveCount(0);
-  await page.getByRole("button", { name: "看板", exact: true }).click();
+  await page.locator('.desk-rail [data-section="ship"]').click();
   await expect(page.locator(".board-columns")).toBeVisible();
   await page.evaluate(() => (window as any).windowFixture.refresh());
   await expect(page.locator(".board-card").first()).toBeVisible();

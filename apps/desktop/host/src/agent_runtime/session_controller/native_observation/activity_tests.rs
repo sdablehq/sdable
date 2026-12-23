@@ -116,7 +116,7 @@ fn assert_cold_channel_order(channels: [&str; 2], late_identity: bool) {
         assert_eq!(part, &restored);
     }
     reopened
-        .begin_history_load(session.as_str(), "provider-session", "/work", false)
+        .begin_history_load(session.as_str(), "provider-session", "/work", true)
         .unwrap();
     reopened
         .finish_projected_history_load(session.as_str(), projected)
@@ -304,7 +304,7 @@ fn retained_dual_channels_require_replayed_discriminator_before_cache_replacemen
     drop(controller);
     let reopened = reopened(&directory);
     reopened
-        .begin_history_load(session.as_str(), "provider-session", "/work", false)
+        .begin_history_load(session.as_str(), "provider-session", "/work", true)
         .unwrap();
     let projected = reopened
         .project_history_inputs(
@@ -419,15 +419,14 @@ fn received_reasoning_category_survives_closed_store_and_channel_free_replay() {
             )
             .unwrap();
         let before = serde_json::to_value(reopened.read_session(&session).unwrap()).unwrap();
-        assert!(
-            reopened
-                .history_messages(session.as_str())
-                .unwrap()
-                .0
-                .is_empty()
-        );
+        let local = reopened.history_messages(session.as_str()).unwrap().0;
+        assert_eq!(local.len(), 1);
+        assert!(local[0].interrupted);
+        assert_eq!(local[0].parts[0].activity_kind, Some(expected));
+        assert_eq!(local[0].parts[0].id, original.id);
+        assert_eq!(local[0].parts[0].text, "public material");
         reopened
-            .begin_history_load(session.as_str(), "provider-session", "/work", false)
+            .begin_history_load(session.as_str(), "provider-session", "/work", true)
             .unwrap();
         let mut replay = ReplayMessages::default();
         replay

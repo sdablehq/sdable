@@ -5,8 +5,7 @@ import type { ChatDraft } from "../../features/projects/useAgentSessionRuntime";
 import type { ChangeDetailTabId } from "../../features/projects/changeDetailPresentation";
 import type { SettingsSection } from "../../features/settings/SettingsWorkspace";
 import type { ProjectWorkspaceView } from "../../types/project";
-import type { SessionSpace } from "../../types/session";
-import type { AgentPermissionMode } from "../../types/session";
+import type { AgentPermissionMode, AgentSession, SessionSpace } from "../../types/session";
 import type { AgentModelSelectionValue } from "../../components/agent/AgentModelSelection";
 import { boardTimePreset, type BoardTimeSelection, type boardTimeRange } from "../../features/projects/boardTimeRange";
 import { createDefinitionState, type DefinitionState } from "./definitionState";
@@ -15,9 +14,20 @@ import type { WorkRoundReading } from "../../features/projects/useWorkRoundReadi
 export type ChatSurfaceState =
   | { kind: "closed" }
   | { kind: "draft"; draft: ChatDraft }
-  | { kind: "established"; sessionId: string };
+  | { kind: "established"; sessionId: string; subagent?: AgentSession };
+
+export type PreviewNote = {
+  revision: number;
+  id: string;
+  scene: string;
+  text: string;
+  locator: string;
+  point: { x: number; y: number };
+  screen: { width: number; height: number };
+};
 
 export type WorkspaceProjectState = {
+  previewNotes: Record<string, PreviewNote[]>;
   route: typeof initialProjectPageRoute;
   selectedChangeId: string | null;
   chatSurface: ChatSurfaceState;
@@ -25,11 +35,13 @@ export type WorkspaceProjectState = {
   reviewerInputs: Record<string, { text: string; version: number; pending: boolean; uncertainTurn: { id: string; version: number } | null; error: unknown | null }>;
   detailViewStates: Record<string, { activeTab: ChangeDetailTabId; scrollTop: number }>;
   changeCreationDraft: ChangeCreationDraft;
-  viewedSubagentId: string | null;
+  unsavedDrafts: Record<string, boolean>;
   chatRailChangeOrder: string[];
   chatRailSessionOrder: Record<string, string[]>;
   expandedChatRailChanges: Record<string, boolean>;
   collapsedChatRailChanges: Record<string, boolean>;
+  railSearch: { text: string; initialTop: number } | null;
+  railScroll: Partial<Record<SessionSpace | "currentWork", number>>;
   reviewedDraftRevisions: Record<string, number>;
   previewServiceIds: Record<string, string | null>;
   identityColors: Record<string, number>;
@@ -57,14 +69,17 @@ export function createWorkspaceProjectState(): WorkspaceProjectState {
     selectedChangeId: null,
     chatSurface: { kind: "closed" },
     composerDrafts: {},
+    previewNotes: {},
     reviewerInputs: {},
     detailViewStates: {},
     changeCreationDraft: emptyChangeCreationDraft(),
-    viewedSubagentId: null,
+    unsavedDrafts: {},
     chatRailChangeOrder: [],
     chatRailSessionOrder: {},
     expandedChatRailChanges: {},
     collapsedChatRailChanges: {},
+    railSearch: null,
+    railScroll: {},
     reviewedDraftRevisions: {},
     previewServiceIds: {},
     identityColors: {},
@@ -97,6 +112,14 @@ export function createWorkspaceStore() {
     store,
     workRoundReadings,
     read,
+    captureNavigation(projectId: string) {
+      const initial = read(projectId);
+      return () => {
+        const current = read(projectId);
+        return current.route === initial.route && current.selectedChangeId === initial.selectedChangeId
+          && current.chatSurface === initial.chatSurface;
+      };
+    },
     readComposerPermission,
     selectProject(projectId: string | null) { store.setState({ selectedProjectId: projectId }); },
     navigate(projectId: string, destination: ProjectPageDestination) {
@@ -117,6 +140,15 @@ export function createWorkspaceStore() {
     selectChat(projectId: string, surface: Update<ChatSurfaceState>) {
       update(projectId, current => ({ ...current, chatSurface: resolve(surface, current.chatSurface) }));
     },
+    editPreviewNotes(projectId: string, key: string, edit: (notes: PreviewNote[]) => PreviewNote[]) {
+      update(projectId, current => {
+        const previewNotes = { ...current.previewNotes };
+        const next = edit(previewNotes[key] ?? []);
+        if (next.length) previewNotes[key] = next;
+        else delete previewNotes[key];
+        return { ...current, previewNotes };
+      });
+    },
     editComposerDrafts(projectId: string, drafts: Update<WorkspaceProjectState["composerDrafts"]>) {
       update(projectId, current => ({ ...current, composerDrafts: resolve(drafts, current.composerDrafts) }));
     },
@@ -127,11 +159,18 @@ export function createWorkspaceStore() {
     editCreationDraft(projectId: string, draft: Update<ChangeCreationDraft>) {
       update(projectId, current => ({ ...current, changeCreationDraft: resolve(draft, current.changeCreationDraft) }));
     },
+    setUnsavedDraft(projectId: string, key: string, dirty: boolean) {
+      store.setState(current => {
+        const previous = current.projects[projectId] ?? emptyProject;
+        if (Boolean(previous.unsavedDrafts[key]) === dirty) return current;
+        const unsavedDrafts = { ...previous.unsavedDrafts };
+        if (dirty) unsavedDrafts[key] = true;
+        else delete unsavedDrafts[key];
+        return { ...current, projects: { ...current.projects, [projectId]: { ...previous, unsavedDrafts } } };
+      });
+    },
     rememberDetailView(projectId: string, views: Update<WorkspaceProjectState["detailViewStates"]>) {
       update(projectId, current => ({ ...current, detailViewStates: resolve(views, current.detailViewStates) }));
-    },
-    selectSubagent(projectId: string, sessionId: Update<string | null>) {
-      update(projectId, current => ({ ...current, viewedSubagentId: resolve(sessionId, current.viewedSubagentId) }));
     },
     orderRailChanges(projectId: string, order: Update<string[]>) {
       update(projectId, current => ({ ...current, chatRailChangeOrder: resolve(order, current.chatRailChangeOrder) }));
@@ -144,6 +183,13 @@ export function createWorkspaceStore() {
     },
     collapseRailChanges(projectId: string, collapsed: Update<Record<string, boolean>>) {
       update(projectId, current => ({ ...current, collapsedChatRailChanges: resolve(collapsed, current.collapsedChatRailChanges) }));
+    },
+    searchRail(projectId: string, railSearch: WorkspaceProjectState["railSearch"]) {
+      update(projectId, current => ({ ...current, railSearch }));
+    },
+    rememberRailScroll(projectId: string, section: SessionSpace | "currentWork", top: number) {
+      if ((read(projectId).railScroll[section] ?? 0) === top) return;
+      update(projectId, current => ({ ...current, railScroll: { ...current.railScroll, [section]: top } }));
     },
     rememberReviewedDrafts(projectId: string, revisions: Update<Record<string, number>>) {
       update(projectId, current => ({ ...current, reviewedDraftRevisions: resolve(revisions, current.reviewedDraftRevisions) }));

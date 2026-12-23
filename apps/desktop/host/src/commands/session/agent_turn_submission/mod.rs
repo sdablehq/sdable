@@ -403,7 +403,7 @@ pub(super) async fn send_agent_message_inner_with_actor(
     assignment: Option<AssignedTurn>,
     human_input: Option<agent_runtime::PredefinedHumanInput>,
 ) -> Result<AgentTurnResult, SubmissionFailure> {
-    send_agent_message_once_with_actor(
+    Box::pin(send_agent_message_once_with_actor(
         app,
         state,
         session_id,
@@ -425,7 +425,7 @@ pub(super) async fn send_agent_message_inner_with_actor(
         assignment,
         None,
         human_input,
-    )
+    ))
     .await?
     .ok_or_else(|| SubmissionFailure::from("Expected an admitted Agent Turn"))
 }

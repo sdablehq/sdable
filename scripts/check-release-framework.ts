@@ -1,6 +1,6 @@
 import { runReleaseCommand } from "../tooling/build/src/release/cli.ts";
 import { repositoryRoot } from "../tooling/build/src/release/framework.ts";
-import { checkSpecVersionFree } from "../quality/check-spec-version-free.ts";
+import { checkSpecVersionFree } from "../tooling/build/src/release/spec-versions.ts";
 
 try {
   const { failures } = checkSpecVersionFree(repositoryRoot);

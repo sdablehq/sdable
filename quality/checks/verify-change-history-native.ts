@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { once } from "node:events";
 import { expect as playwrightExpect } from "@playwright/test";
-import { connectorSourceDigest, isolateCodexAuthentication } from "./native-facts-material.ts";
+import { isolateCodexAuthentication } from "./native-facts-material.ts";
 import { verifyAgentNativeFacts } from "./verify-agent-native-facts.ts";
 import { productMaterialFromEnvironment } from '../material-inputs/product-materials.ts';
 import type { IntentProjection } from "../../apps/desktop/src/types/agentIntent.ts";
@@ -9,23 +9,24 @@ import type { Change } from "../../apps/desktop/src/types/change.ts";
 import type { ChangeQueryPage } from "../../apps/desktop/src/types/changeQuery.ts";
 import type { HistoryEvent, HistoryPage, HistoryNodePage, HistoryStepPage } from "../../apps/desktop/src/types/history.ts";
 import type { Project } from "../../apps/desktop/src/types/project.ts";
-import type { AgentConnectorUpdateState, AgentConnectorStatus, AgentMetadataCache, AgentSession, AgentEventPage, AgentTurn, AgentTurnResult } from "../../apps/desktop/src/types/session.ts";
+import type { AgentConnectorUpdateState, AgentConnectorStatus, AgentMetadataCache, AgentTurn } from "../../apps/desktop/src/types/session.ts";
 import type { StartupDiagnostic } from "../../apps/desktop/src/types/startup.ts";
-import errorCatalog from "../../crates/sdable-core/src/error/catalog.json" with { type: "json" };
+import errorCatalog from "../../contracts/errors/catalog.json" with { type: "json" };
 import assert from "node:assert/strict";
-import { evaluate, invoke, session, safeText, waitPreparation } from "./native-webdriver.ts";
+import { selectNativeCodexAccount, startNativeTurn, evaluate, reloadNativeDocument, invoke, session, safeText, waitPreparation, webdriver } from "./native-webdriver.ts";
+import { verifyChatDraftHistory, verifyDraftContinuation, verifyPreparation } from "./native-history-continuation.ts";
 import { spawnSync } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { createServer, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { verifyNativeNode, registerNativePreview } from "./native-resource-receipt.ts";
-import { installVerifiedAgentConnector } from "./agentConnectorInstall.ts";
+import { installVerifiedAgentConnector, seedNativeCodexConnector } from "./agentConnectorInstall.ts";
 import { prepareResourceFromHost } from '../fixtures/native/resource-owner.ts';
 import { stopResource } from '@sdable/service-runtime/process-group';
 import type { ResourceContext } from '@sdable/service-runtime/resource-types';
-import { prepareNativePackagedApp } from "./native-packaged-app.ts";
+import { inspectNativeBundleResources, prepareNativePackagedApp } from "./native-packaged-app.ts";
 
 if (process.env.SDABLE_CHANGE_HISTORY_NATIVE !== "1" && process.env.SDABLE_AGENT_NATIVE_FACTS !== "1") {
   throw new Error("Set SDABLE_CHANGE_HISTORY_NATIVE=1 to run the isolated native Provider test");
@@ -45,8 +46,14 @@ function setPhase(phase: string) { writeFileSync(join(temporary, "current-phase.
 setPhase("prepare");
 const attemptId = `change-history-${randomUUID()}`;
 const instanceKey = `${attemptId}::tauri`;
-const identifier = `com.sdable.desktop.historytest.${randomUUID().replaceAll("-", "")}`;
-const source = join(temporary, "source");
+// Retries can opt into a previously built isolated test bundle. Each attempt
+// still has its own project, control lease, evidence and native driver.
+const prepared = process.env.SDABLE_HISTORY_NATIVE_PREPARED;
+const buildRoot = prepared ? realpathSync(prepared) : temporary;
+const identifier: string = prepared ? JSON.parse(readFileSync(join(buildRoot, "tauri.conf.json"), "utf8")).identifier
+  : "com.sdable.desktop.historytest." + randomUUID().replaceAll("-", "");
+assert.match(identifier, /^com\.sdable\.desktop\.historytest\.[a-f0-9]{32}$/);
+const source = join(buildRoot, "source");
 const cargoTarget = join(temporary, "cargo-target");
 let bundledExecutable: string;
 const projectPath = join(temporary, "project");
@@ -90,6 +97,25 @@ async function identity(endpoint: string, sessionId: string) {
   return result;
 }
 
+// The isolated test bundle can lack the desktop driver's production bundle
+// identity. Its own WebDriver can still capture the verified native WebView.
+async function captureNativeView(endpoint: string, id: string, outputPath: string, controlLease: string) {
+  await identity(endpoint, id);
+  try {
+    const captured = providerCall("computer", { ...requestBase, resourceContext, action: "screenshot",
+      outputPath, includeWindowState: true, controlLease, inputMode: "background" });
+    return { source: "desktop", captured };
+  } catch (error) {
+    if (!(error instanceof Error) || !error.message.startsWith("computer: Error: Cua bundle_identity unavailable")) throw error;
+    const png = Buffer.from(await webdriver<string>(endpoint, `/session/${id}/screenshot`), "base64");
+    assert.equal(png.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
+    const width = png.readUInt32BE(16), height = png.readUInt32BE(20);
+    assert.ok(width > 0 && height > 0);
+    writeFileSync(outputPath, png);
+    return { source: "native-webview", width, height, desktopCaptureUnavailable: safeText(error.message.split("\n")[0]) };
+  }
+}
+
 type NativeHistoryView = {
   theme: string; width: number; historyWidth: number; axisWidth: string; axisBackground: string;
   cards: Array<{ id: string | null; borders: string[]; borderStyle: string; padding: string[]; text: string }>;
@@ -98,31 +124,41 @@ type NativeHistoryView = {
 async function observeHistory(endpoint: string, id: string, project: Project, title: string, changeId: string, actionId: string, expectAction = true) {
   setPhase("native-history-view");
   async function waitFor(script: string, args: unknown[], label: string) {
+    setPhase("native-history-view: " + label);
     await playwrightExpect.poll(() => evaluate<boolean>(endpoint, id, script, args),
       { timeout: 60_000, intervals: [150], message: "Native history view did not reach " + label }).toBeTruthy();
   }
   await invoke(endpoint, id, "set_global_setup_guide_completed", { completed: true });
-  await evaluate(endpoint, id, "setTimeout(() => location.reload(), 25); return true;");
+  await reloadNativeDocument(endpoint, id);
   await waitFor(`const item = [...document.querySelectorAll('.project-item')].find(node => node.querySelector('small')?.textContent === arguments[0]); if (!item) return false; item.click(); return true;`, [project.sourcePath], "Project entry");
+  await waitFor(`const board = document.querySelector('.desk-rail [data-section="ship"]');
+    if (!board || board.disabled || document.querySelector('.project-opening-dialog')) return false;
+    if (board.getAttribute('aria-current') !== 'page') board.click();
+    return true;`, [], "Delivery board");
   await waitFor(`const title = [...document.querySelectorAll('.board-card__title')].find(node => node.textContent === arguments[0]); const item = title?.closest('button'); if (!item) return false; item.click(); return true;`, [title], "Change Detail");
   await waitFor(`const tab = document.getElementById(arguments[0] + '-tab-history'); if (!tab) return false; tab.click(); return true;`, [changeId], "History tab");
   await waitFor(`return [...document.querySelectorAll('[data-node-id]')].some(node => node.dataset.nodeId === arguments[0]);`, [actionId], "real projected action");
   const views: NativeHistoryView[] = [];
   const captures: string[] = [];
   for (const [width, theme] of [[1440, "light"], [1440, "dark"], [1024, "light"], [1024, "dark"]] as const) {
+    setPhase(`resize-${width}-${theme}`);
     await evaluate(endpoint, id, `
       const api = window.__TAURI__.window;
       await api.getCurrentWindow().setSize(new api.LogicalSize(arguments[0], 900));
       const oldValue = localStorage.getItem('sdable.theme');
       localStorage.setItem('sdable.theme', arguments[1]);
       window.dispatchEvent(new StorageEvent('storage', { key: 'sdable.theme', oldValue, newValue: arguments[1], storageArea: localStorage }));
-      await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
       return true;
     `, [width, theme]);
+    // A background WebView can suspend animation frames. Wait for the actual
+    // window and theme state before measuring the rendered history.
+    await waitFor(`return window.innerWidth === arguments[0] && document.documentElement.dataset.theme === arguments[1];`,
+      [width, theme], `${width}px ${theme}`);
     const view = await evaluate<NativeHistoryView>(endpoint, id, `
       const history = document.querySelector('.execution-decisions');
       const track = history.querySelector('.execution-decisions__track');
-      const axis = getComputedStyle(track, '::before');
+      const target = [...track.querySelectorAll('.execution-decisions__event')].find(node => node.dataset.nodeId === arguments[0]);
+      const axis = getComputedStyle(target, '::before');
       return { theme: document.documentElement.dataset.theme, width: innerWidth, historyWidth: history.getBoundingClientRect().width,
         axisWidth: axis.width, axisBackground: axis.backgroundColor,
         cards: [...track.querySelectorAll('.execution-decisions__card')].map(card => { const style = getComputedStyle(card); return {
@@ -130,7 +166,7 @@ async function observeHistory(endpoint: string, id: string, project: Project, ti
           borders: [style.borderTopWidth, style.borderRightWidth, style.borderBottomWidth, style.borderLeftWidth], borderStyle: style.borderStyle,
           padding: [style.paddingTop, style.paddingRight, style.paddingBottom, style.paddingLeft], text: card.textContent,
         }; }) };
-    `);
+    `, [actionId]);
     assert.equal(view.theme, theme);
     assert.equal(view.axisWidth, "1px");
     assert.notEqual(view.axisBackground, "rgba(0, 0, 0, 0)");
@@ -145,53 +181,69 @@ async function observeHistory(endpoint: string, id: string, project: Project, ti
     assert.ok(actionCard);
     if (expectAction) assert.match(actionCard.text, /实际耗时|Actual duration/);
     const path = join(temporary, `history-${width}-${theme}.png`);
-    const captured = providerCall("computer", { ...requestBase, resourceContext, action: "screenshot", outputPath: path,
-      includeWindowState: true, controlLease: `history-${attemptId}`, inputMode: "background" });
+    setPhase(`capture-${width}-${theme}`);
+    const captured = await captureNativeView(endpoint, id, path, `history-${attemptId}`);
     writeFileSync(join(temporary, `history-${width}-${theme}.json`), JSON.stringify({ view, captured }, null, 2));
     captures.push(path);
     views.push(view);
   }
   await evaluate(endpoint, id, `const node = [...document.querySelectorAll('[data-node-id]')].find(node => node.dataset.nodeId === arguments[0]); const toggle = node.querySelector('.execution-decisions__toggle'); toggle.focus(); toggle.click(); return true;`, [actionId]);
-  await waitFor(`return Boolean([...document.querySelectorAll('[data-node-id]')].find(node => node.dataset.nodeId === arguments[0])?.querySelector('.execution-decisions__record-body'));`, [actionId], "source detail");
+  await waitFor(`const node = [...document.querySelectorAll('[data-node-id]')].find(node => node.dataset.nodeId === arguments[0]);
+    return Boolean(node?.querySelector('.execution-decisions__record-body') &&
+      (!arguments[1] || node.querySelector('.execution-decisions__steps [data-step-id]')));`, [actionId, expectAction], "source detail and recorded steps");
   const detail = await evaluate<{ expanded: boolean; focused: boolean; steps: number; source: string }>(endpoint, id, `
     const node = [...document.querySelectorAll('[data-node-id]')].find(node => node.dataset.nodeId === arguments[0]);
     const toggle = node.querySelector('.execution-decisions__toggle');
     return { expanded: toggle.getAttribute('aria-expanded') === 'true', focused: document.activeElement === toggle,
-      steps: node.querySelectorAll('.execution-decisions__step').length, source: node.querySelector('.execution-decisions__record-body').textContent };
+      steps: node.querySelectorAll('.execution-decisions__steps [data-step-id]').length, source: node.querySelector('.execution-decisions__record-body').textContent };
   `, [actionId]);
   assert.ok(detail.expanded && detail.focused);
   if (expectAction) assert.ok(detail.steps > 0);
-  else assert.ok(detail.source.includes("changeCreated"));
+  else assert.ok(detail.source.includes(title), "Creation details must show the original draft title");
   return { boundary: "Real native Detail with production IPC, preference input, actual window resizing and source reading", views, captures, detail };
 }
 
 let started = false;
+async function verifyStaleCursor(endpoint: string, sessionId: string, project: Project, created: Change, history: HistoryPage) {
+  const versionFailure = await evaluate<{ code: number; message: string; module: string | null; scenario: string | null } | null>(endpoint, sessionId, `
+    try {
+      await window.__TAURI_INTERNALS__.invoke('get_change_history', {
+        projectId: arguments[0], changeId: arguments[1],
+        query: { limit: 30, cursor: { projectId: arguments[0], changeId: arguments[1], historyVersion: arguments[2], afterSequence: 0 } },
+      });
+      return null;
+    } catch (error) {
+      return { code: error.code, message: error.message,
+        module: error.data?.module ?? null, scenario: error.data?.scenario ?? null };
+    }
+  `, [project.id, created.id, history.historyVersion + 1]);
+  assert.ok(versionFailure, "Host accepted a cursor from another history version");
+  assert.equal(versionFailure.code, errorCatalog.historyVersionChanged.code, "Core failure identity was lost at the Host boundary");
+  const recoveredHistory = await invoke<HistoryPage>(endpoint, sessionId, "get_change_history", {
+    projectId: project.id, changeId: created.id, query: { limit: 100, cursor: null },
+  });
+  assert.deepEqual(recoveredHistory, history, "Failed read or retry mutated the historical projection");
+  return versionFailure;
+}
+
 let isolatedAuth: ReturnType<typeof isolateCodexAuthentication> | undefined;
-let expectedConnector: { package: string; version: string; integrity: string; sourceDigest: string; artifactSha256: string; registry: string } | undefined;
 try {
   if (nativeMode === "facts") {
-    const receipt = process.env.SDABLE_NATIVE_FACTS_CONNECTOR_RECEIPT;
-    assert.ok(receipt, "Pass the exact current connectorRegistry prepare receipt");
-    expectedConnector = JSON.parse(readFileSync(receipt, "utf8"));
-    assert.ok(expectedConnector);
-    const registry = new URL(expectedConnector.registry);
-    assert.equal(registry.protocol, "http:");
-    assert.equal(registry.hostname, "127.0.0.1");
-    assert.equal(expectedConnector.sourceDigest, await connectorSourceDigest(root), "Registry Connector receipt belongs to another source basis");
-    writeFileSync(join(temporary, "connector-basis.json"), JSON.stringify(expectedConnector, null, 2));
     isolatedAuth = isolateCodexAuthentication(temporary);
     assert.ok(process.env.SDABLE_CODEX_EXECUTABLE, "Pass the approved current Codex executable");
   }
-  bundledExecutable = await prepareNativePackagedApp({
+  if (prepared) {
+    setPhase("prepared-native-resources");
+    const manifest = JSON.parse(readFileSync(join(buildRoot, "bundle-resources.json"), "utf8"));
+    bundledExecutable = realpathSync(manifest.executable);
+    assert.equal(bundledExecutable, join(buildRoot, "cargo-target/debug/bundle/macos/Sdable History Native Test.app/Contents/MacOS/sdable-desktop"));
+    const sha256 = createHash("sha256").update(readFileSync(bundledExecutable)).digest("hex");
+    assert.equal(sha256, process.env.SDABLE_HISTORY_NATIVE_SHA256, "Prepared native executable does not match its pinned digest");
+    inspectNativeBundleResources(bundledExecutable, temporary);
+    writeFileSync(join(temporary, "prepared.json"), JSON.stringify({ buildRoot, identifier, sha256 }));
+  } else bundledExecutable = await prepareNativePackagedApp({
     root, temporary, source, cargoTarget, configPath, identifier,
     productName: "Sdable History Native Test", phase: setPhase,
-    sourceSetup: isolatedSource => {
-      if (!expectedConnector) return;
-      const profilePath = join(isolatedSource, "config/environments/test.json");
-      const profile = JSON.parse(readFileSync(profilePath, "utf8"));
-      profile.connectors.npmRegistry = expectedConnector.registry;
-      writeFileSync(profilePath, `${JSON.stringify(profile, null, 2)}\n`);
-    },
   });
   const mkdir = spawnSync("mkdir", ["-p", projectPath]);
   if (mkdir.status !== 0) throw new Error("Could not create temporary project");
@@ -235,18 +287,34 @@ try {
   assert.equal(realpathSync(project.sourcePath), realpathSync(projectPath));
   assert.ok(project.managementPath.startsWith(app.appData), "Project management store escaped the isolated profile");
   assert.ok(realpathSync(project.sdablePath).startsWith(realpathSync(projectPath)), "Project data escaped the temporary Git project");
+  setPhase("project-preparation");
+  await waitPreparation(endpoint, sessionId, "get_project_preparation", { projectId: project.id });
   if (localOnly) {
     const title = `Local native history ${randomUUID().slice(0, 8)}`;
+    const commandId = randomUUID();
     const created = await invoke<Change>(endpoint, sessionId, "create_change", {
-      projectId: project.id, title, commandId: randomUUID(),
+      projectId: project.id, title, commandId,
       description: "Explicit isolated local history test input. No Definition confirmation or Accept.", outputLocale: "en-US",
     });
     assert.equal(created.stage, "Draft");
     const args = {projectId:project.id,changeId:created.id,query:{limit:30,cursor:null}};
     const main = await invoke<HistoryNodePage>(endpoint, sessionId, "get_change_history_nodes", args);
     const raw = await invoke<HistoryPage>(endpoint, sessionId, "get_change_history", args);
-    assert.equal(main.items.length,1);assert.equal(raw.items.length,1);assert.equal(raw.items[0]!.kind,"changeCreated");
-    const node = main.items[0]!;assert.equal(node.anchorEventId,raw.items[0]!.eventId);
+    assert.equal(main.nextCursor, null);
+    assert.equal(raw.nextCursor, null);
+    assert.equal(main.items.length, 2);
+    const node = main.items.find(item => item.content.kind === "event" && item.content.eventKind === "changeCreated");
+    const creation = main.items.find(item => item.content.kind === "action" && item.content.key === "defineChange"
+      && item.content.executionId === `draft-creation:${commandId}`);
+    assert.ok(node && creation);
+    assert.equal(creation.result, "succeeded");
+    assert.equal(creation.stepCount, 7);
+    assert.deepEqual(raw.items.map(item => item.kind), [
+      "changeCreated", "actionStarted", ...Array(creation.stepCount).fill("actionStepRecorded"), "actionSettled",
+    ]);
+    assert.equal(node.anchorEventId, raw.items[0]!.eventId);
+    assert.equal(creation.anchorEventId, raw.items.at(-1)!.eventId);
+    await verifyStaleCursor(endpoint, sessionId, project, created, raw);
     const detailArgs = {projectId:project.id,changeId:created.id,eventId:node.anchorEventId,historyVersion:main.historyVersion};
     const detail = await invoke<HistoryEvent>(endpoint, sessionId, "get_change_history_detail", detailArgs);
     const nativeVisual = await observeHistory(endpoint, sessionId, project, title, created.id, node.id, false);
@@ -263,23 +331,13 @@ try {
     process.stdout.write(`SDABLE_NATIVE_EVIDENCE=${join(temporary,"result.json")}\n`);
   } else {
   setPhase("agent-connection");
+  seedNativeCodexConnector(app.appData);
   const connector = await invoke<AgentConnectorStatus>(endpoint, sessionId, "get_agent_connector_status", { adapter: "codex" });
   if (connector.state !== "ready") {
     setPhase("agent-connector-install");
     const installed = await installVerifiedAgentConnector("codex",
       async () => {
         const updates = await invoke<AgentConnectorUpdateState[]>(endpoint, sessionId, "check_agent_connector_updates", {}, 16 * 60_000);
-        if (expectedConnector) {
-          const candidate = updates.find(item => item.adapter === "codex")?.candidate;
-          assert.ok(candidate);
-          assert.equal(candidate.definition.package, expectedConnector.package);
-          assert.equal(candidate.definition.version, expectedConnector.version);
-          assert.equal(candidate.definition.integrity, expectedConnector.integrity);
-          assert.ok(candidate.basis.selectedClient, "Native facts requires an observed Codex executable identity");
-          assert.equal(realpathSync(candidate.basis.selectedClient.executablePath), realpathSync(process.env.SDABLE_CODEX_EXECUTABLE!), "Host selected a different Codex executable");
-          const { confirmationToken: _token, ...basis } = candidate;
-          writeFileSync(join(temporary, "connector-install-candidate.json"), JSON.stringify(basis, null, 2));
-        }
         return updates;
       },
       confirmationToken => invoke<AgentConnectorStatus>(endpoint, sessionId, "install_agent_connector", { adapter: "codex", confirmationToken }, 16 * 60_000));
@@ -287,8 +345,8 @@ try {
   }
   const readyConnector = await invoke<AgentConnectorStatus>(endpoint, sessionId, "get_agent_connector_status", { adapter: "codex" });
   assert.equal(readyConnector.state, "ready", "isolated Codex connector installation did not reach ready");
-  if (expectedConnector) assert.equal(readyConnector.version, expectedConnector.version);
   async function preparedCatalog() {
+    await selectNativeCodexAccount(endpoint, sessionId);
     await invoke(endpoint, sessionId, "prepare_agent_target", { adapter: "codex" }, 120_000);
     await invoke(endpoint, sessionId, "refresh_agent_models", { adapter: "codex" }, 120_000);
     let entry!: AgentMetadataCache["entries"][string];
@@ -319,30 +377,37 @@ try {
         return start("facts-restart");
       },
       checkIdentity: identity,
-      capture: name => providerCall("computer", { ...requestBase, resourceContext, action: "screenshot", outputPath: join(temporary, `${name}.png`), includeWindowState: true, controlLease: `facts-${attemptId}`, inputMode: "background" }),
+      capture: name => captureNativeView(endpoint, sessionId, join(temporary, `${name}.png`), `facts-${attemptId}`),
     });
     writeFileSync(join(temporary, "result.json"), JSON.stringify(result, null, 2));
     process.stdout.write(`SDABLE_NATIVE_EVIDENCE=${join(temporary, "result.json")}\n`);
   } else {
   const title = `Native history ${randomUUID().slice(0, 8)}`;
+  const creationId = randomUUID();
   const created = await invoke<Change>(endpoint, sessionId, "create_change", {
-    projectId: project.id, title, commandId: randomUUID(),
+    projectId: project.id, title, commandId: creationId,
     description: "Isolated history projection test input. No Definition or execution is authorized.",
     outputLocale: "en-US",
   });
   assert.equal(created.stage, "Draft");
+  const beforeAgent = await invoke<HistoryNodePage>(endpoint, sessionId, "get_change_history_nodes", {
+    projectId: project.id, changeId: created.id, query: { limit: 100, cursor: null },
+  });
+  assert.equal(beforeAgent.nextCursor, null);
   setPhase("agent-turn");
   const turnId = randomUUID();
-  const turn = await invoke<AgentTurnResult>(endpoint, sessionId, "start_and_send_agent_message", {
+  const turn = await startNativeTurn(endpoint, sessionId, {
     projectId: project.id, sessionSpace: "changes", subject: { kind: "change", changeId: created.id },
     trigger: "changeNewSession", adapter: "codex", model: model.id,
     reasoningEffort: selection.reasoningEffort, serviceTier: null,
     content: "This is an isolated native history test. Call sdable_get_openspec_definition_instructions exactly once to prepare the current Draft's Definition instructions, then summarize what the tool returned and end the Turn. This authorizes preparation only. Read and transmit only this temporary Project context, its managed Definition worktree, and the built-in instructions returned by this tool; do not access other user projects or the Harness source checkout. Do not write a Definition review, confirm Definition, run or Accept the Change, edit project source, or invoke terminal tools.",
     images: [], outputLocale: "en-US", permissionMode: "requestApproval",
     turnId, messageSource: "composer", messageTitle: null,
-  }, 5 * 60_000);
+  });
   assert.equal(turn.turn?.id, turnId);
   assert.equal(turn.turn?.status, "completed", "Provider Turn did not settle before restart");
+  setPhase("agent-preparation-receipt");
+  const preparation = await verifyPreparation(endpoint, sessionId, turn.turn);
   const turnsBefore = await invoke<AgentTurn[]>(endpoint, sessionId, "list_agent_turns", { sessionId: turn.session.id });
   assert.deepEqual(turnsBefore.map(item => [item.id, item.status]), [[turnId, "completed"]]);
   const page = await invoke<ChangeQueryPage>(endpoint, sessionId, "query_changes", {
@@ -362,37 +427,26 @@ try {
   const main = await invoke<HistoryNodePage>(endpoint, sessionId, "get_change_history_nodes", {
     projectId: project.id, changeId: created.id, query: { limit: 100, cursor: null },
   });
-  const action = main.items.find(node => node.content.kind === "action" && node.content.key === "defineChange" && node.endRecorded);
-  assert.ok(action, "Core did not project the real Definition preparation result");
-  assert.equal(action.result, "needsInput");
+  // Preparing a revision records a Turn receipt. It must not create or settle a
+  // second Define Change action without a proposal and Human confirmation.
+  assert.deepEqual(main.items, beforeAgent.items, "Preparation changed the Draft timeline");
+  const action = main.items.find(node => node.content.kind === "action" && node.content.key === "defineChange"
+    && node.content.executionId === `draft-creation:${creationId}` && node.endRecorded);
+  assert.ok(action, "Missing creation action for this exact Draft command");
+  assert.equal(action.result, "succeeded");
+  assert.equal(action.stepCount, 7);
   assert.equal(action.timeKind, "longRunning");
   assert.equal(action.lane, "system");
   assert.ok(action.endAtMs !== null && action.durationMs !== null);
   const steps = await invoke<HistoryStepPage>(endpoint, sessionId, "get_change_history_steps", {
     projectId: project.id, changeId: created.id, query: { historyVersion: main.historyVersion, nodeId: action.id, limit: 100, cursor: null },
   });
-  assert.ok(steps.items.length > 0);
+  assert.equal(steps.items.length, action.stepCount);
+  assert.equal(steps.nextCursor, null);
   assert.ok(!main.items.some(node => node.content.kind === "action" && node.content.key === "agentTurn"), "Normal Agent Turn must remain available only in raw history");
   const event = history.items.find(item => item.eventId === action.anchorEventId);
   assert.ok(event, "Projected action anchor must identify a real source event");
-  const versionFailure = await evaluate<{ code: number; message: string; module: string | null; scenario: string | null } | null>(endpoint, sessionId, `
-    try {
-      await window.__TAURI_INTERNALS__.invoke('get_change_history', {
-        projectId: arguments[0], changeId: arguments[1],
-        query: { limit: 30, cursor: { projectId: arguments[0], changeId: arguments[1], historyVersion: arguments[2], afterSequence: 0 } },
-      });
-      return null;
-    } catch (error) {
-      return { code: error.code, message: error.message,
-        module: error.data?.module ?? null, scenario: error.data?.scenario ?? null };
-    }
-  `, [project.id, created.id, history.historyVersion + 1]);
-  assert.ok(versionFailure, "Host accepted a cursor from another history version");
-  assert.equal(versionFailure.code, errorCatalog.historyVersionChanged.code, "Core failure identity was lost at the Host boundary");
-  const recoveredHistory = await invoke<HistoryPage>(endpoint, sessionId, "get_change_history", {
-    projectId: project.id, changeId: created.id, query: { limit: 100, cursor: null },
-  });
-  assert.deepEqual(recoveredHistory, history, "Failed read or retry mutated the historical projection");
+  const versionFailure = await verifyStaleCursor(endpoint, sessionId, project, created, history);
   const nativeVisual = await observeHistory(endpoint, sessionId, project, title, created.id, action.id);
   const detail = await invoke<HistoryEvent & { summary?: { eventId?: string } }>(endpoint, sessionId, "get_change_history_detail", {
     projectId: project.id, changeId: created.id, eventId: event.eventId,
@@ -401,20 +455,22 @@ try {
   assert.equal(detail.summary?.eventId ?? detail.eventId, event.eventId);
 
   const draftTitle = `Native conversation ${randomUUID()}`;
+  setPhase("agent-create-draft");
   const draftTurnId = randomUUID();
-  const draftTurn = await invoke<AgentTurnResult>(endpoint, sessionId, "start_and_send_agent_message", {
+  const draftTurn = await startNativeTurn(endpoint, sessionId, {
     projectId: project.id, sessionSpace: "changes", subject: null,
     trigger: "changesNewSession", adapter: "codex", model: model.id,
     reasoningEffort: selection.reasoningEffort, serviceTier: null,
     content: `Create exactly one simple Draft Change using sdable_create_change. Exact title: ${draftTitle}. Description: Isolated current Project conversation. Do not edit files, run a Change, or Accept anything.`,
     images: [], outputLocale: "en-US", permissionMode: "requestApproval",
     turnId: draftTurnId, messageSource: "composer", messageTitle: null,
-  }, 5 * 60_000);
+  });
   assert.equal(draftTurn.turn?.status, "completed");
   assert.ok(draftTurn.session.providerSessionId && draftTurn.session.providerWorkspace);
   const drafts = await invoke<ChangeQueryPage>(endpoint, sessionId, "query_changes", { projectId: project.id, query: { limit: 50 } });
   const firstDraft = drafts.items.find(item => item.change?.title === draftTitle)?.change;
   assert.equal(firstDraft?.stage, "Draft");
+  const draftHistory = await verifyChatDraftHistory(endpoint, sessionId, project.id, firstDraft.id);
 
   assert.ok(resourceContext, 'Native Preview Host resource ticket is missing');
   assert.equal(stopResource(resourceContext), true);
@@ -450,43 +506,15 @@ try {
     historyVersion: historyAfter.historyVersion,
   });
   assert.deepEqual(detailAfter, detail);
+  assert.deepEqual(await verifyPreparation(endpoint, sessionId, turnsAfter[0]!), preparation);
+  assert.deepEqual(await verifyChatDraftHistory(endpoint, sessionId, project.id, firstDraft.id), draftHistory);
   const restoredCatalog = await preparedCatalog();
   assert.ok(restoredCatalog.models.some(item => item.id === model.id), "Original model unavailable after restart");
-  const continuedSessions = await invoke<AgentSession[]>(endpoint, sessionId, "list_agent_sessions", { projectId: project.id });
-  const restored = continuedSessions.find(item => item.id === draftTurn.session.id);
-  assert.equal(restored?.providerSessionId, draftTurn.session.providerSessionId);
-  assert.equal(restored?.providerWorkspace, draftTurn.session.providerWorkspace);
-  const replay = await invoke<AgentEventPage>(endpoint, sessionId, "list_agent_events", {
-    sessionId: draftTurn.session.id, beforeCursor: null, limit: 50, retryHistory: false,
-  }, 120_000);
-  assert.ok(["loaded", "resumeOnly"].includes(replay.history.kind));
-  if (replay.history.kind === "loaded") {
-    let page = replay;
-    while (!page.messages.some(message => message.kind === "userMessage" && message.content.includes(draftTitle)) && page.hasMore) {
-      page = await invoke<AgentEventPage>(endpoint, sessionId, "list_agent_events", {
-        sessionId: draftTurn.session.id, beforeCursor: page.beforeCursor, limit: 50, retryHistory: false,
-      }, 120_000);
-    }
-    assert.ok(page.messages.some(message => message.kind === "userMessage" && message.content.includes(draftTitle)), "Original input unavailable after restart");
-  }
-  const continuationTitle = `Native continuation ${randomUUID()}`;
-  const continuationId = randomUUID();
-  const continued = await invoke<AgentTurnResult>(endpoint, sessionId, "send_agent_message", {
-    sessionId: draftTurn.session.id, model: model.id, reasoningEffort: selection.reasoningEffort,
-    serviceTier: null, content: `Continue this same conversation. Create exactly one additional simple Draft Change using sdable_create_change. Exact title: ${continuationTitle}. Description: Isolated continuation after native App restart. Do not edit files, run a Change, or Accept anything.`,
-    images: [], outputLocale: "en-US", permissionMode: "requestApproval",
-    turnId: continuationId, messageSource: "composer", messageTitle: null,
-  }, 5 * 60_000);
-  assert.equal(continued.turn?.id, continuationId);
-  assert.equal(continued.turn?.status, "completed");
-  assert.equal(continued.session.id, draftTurn.session.id);
-  assert.equal(continued.session.providerSessionId, draftTurn.session.providerSessionId);
-  assert.equal(continued.session.providerWorkspace, draftTurn.session.providerWorkspace);
-  const continuedTurns = await invoke<AgentTurn[]>(endpoint, sessionId, "list_agent_turns", { sessionId: draftTurn.session.id });
-  assert.deepEqual(continuedTurns.map(item => [item.id, item.status]), [[draftTurnId, "completed"], [continuationId, "completed"]]);
-  const continuedDrafts = await invoke<ChangeQueryPage>(endpoint, sessionId, "query_changes", { projectId: project.id, query: { limit: 50 } });
-  assert.equal(continuedDrafts.items.find(item => item.change?.title === continuationTitle)?.change?.stage, "Draft");
-  assert.equal(continuedDrafts.items.find(item => item.change?.id === firstDraft?.id)?.change?.stage, "Draft");
+  setPhase("agent-continue-draft");
+  const continuation = await verifyDraftContinuation(endpoint, sessionId, {
+    projectId: project.id, firstDraftId: firstDraft.id, draftTitle, draftSession: draftTurn.session, draftTurnId,
+    model: model.id, reasoningEffort: selection.reasoningEffort,
+  });
 
   const result = {
     observedAt: new Date().toISOString(),
@@ -498,8 +526,8 @@ try {
     revisionBefore: created.revision, revisionAfter: createdAfter.revision,
     eventId: event.eventId, historyVersion: history.historyVersion,
     testInput: "Host-created isolated Draft; preparation only, no Human Definition confirmation or Accept",
-    projectedAction: action, versionFailure, nativeVisual,
-    continuation: { sessionId: continued.session.id, firstTurnId: draftTurnId, continuationId, history: replay.history.kind },
+    projectedAction: action, preparation, chatDraftEventId: draftHistory.raw.items[0]!.eventId,
+    versionFailure, nativeVisual, continuation,
     eventSequenceBefore: history.items.map(item => [item.eventId, item.sequence]),
     eventSequenceAfter: historyAfter.items.map(item => [item.eventId, item.sequence]),
     turnIdentityBefore: turnsBefore.map(item => [item.id, item.status]),

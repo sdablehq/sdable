@@ -133,19 +133,6 @@ impl PreparedAgentInput {
                 decorated.extend(blocks);
                 Ok(decorated)
             }
-            SupplementDelivery::SdableFrame => {
-                let claim = self.claim();
-                let mut decorated = Vec::with_capacity(blocks.len() + 1);
-                decorated.push(super::sdable_frame::supplement_block(
-                    &claim.session_id,
-                    &claim.turn_id,
-                    &claim.user_event_id,
-                    &self.input.user_message,
-                    &supplement,
-                )?);
-                decorated.extend(blocks);
-                Ok(decorated)
-            }
             SupplementDelivery::Unsupported => Err(
                 "The current Agent connection has no verified native context channel; the input was kept for a supported connection"
                     .into(),

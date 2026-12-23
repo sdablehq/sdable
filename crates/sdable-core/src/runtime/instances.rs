@@ -1,5 +1,25 @@
 use super::*;
 
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ServiceRuntimeRef {
+    pub attempt_id: AttemptId,
+    pub service_id: ServiceId,
+}
+
+impl ServiceRuntimeRef {
+    pub fn new(attempt_id: AttemptId, service_id: ServiceId) -> Self {
+        Self {
+            attempt_id,
+            service_id,
+        }
+    }
+
+    pub fn run_id(&self) -> String {
+        crate::runtime_instance::scoped_run_id(self.attempt_id.as_str(), self.service_id.as_str())
+    }
+}
+
 impl RuntimeStore {
     pub fn begin_runtime_services(
         &mut self,

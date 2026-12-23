@@ -75,8 +75,27 @@ pub(super) fn build_navigation(
     project: &ProjectId,
     sessions: &SessionStore,
     all_sessions: Vec<AgentSession>,
-    mut reviews: Vec<ReviewSessionSummary>,
+    reviews: Vec<ReviewSessionSummary>,
 ) -> Result<Vec<DesktopSessionProjection>, sdable_core::error::ErrorInput> {
+    build_session_projections(project, sessions, all_sessions, reviews, None)
+}
+
+pub(super) fn build_session_projections(
+    project: &ProjectId,
+    sessions: &SessionStore,
+    all_sessions: Vec<AgentSession>,
+    mut reviews: Vec<ReviewSessionSummary>,
+    requested: Option<&SessionId>,
+) -> Result<Vec<DesktopSessionProjection>, sdable_core::error::ErrorInput> {
+    // Past delegations remain readable even after the runtime loses the ability
+    // to start new ones. This only projects the viewer, never the MCP tools.
+    let parents: BTreeSet<_> = all_sessions
+        .iter()
+        .filter(|child| {
+            &child.project_id == project && child.trigger != Some(AgentTrigger::EvidenceReview)
+        })
+        .filter_map(|child| child.parent_session_id.clone())
+        .collect();
     let selected: BTreeSet<_> = all_sessions.iter().map(|s| s.id.clone()).collect();
     reviews.retain(|r| selected.contains(&r.session_id));
     reviews.sort_by(|left, right| {
@@ -132,21 +151,29 @@ pub(super) fn build_navigation(
         );
     }
 
-    let established: BTreeSet<_> = all_sessions
-        .iter()
-        .filter(|s| sessions.is_established_session(&s.id))
-        .map(|s| s.id.clone())
-        .collect();
     all_sessions
         .into_iter()
-        .filter(|session| {
-            established.contains(&session.id)
-                || review_by_session.contains_key(&session.id)
-                || session.trigger == Some(AgentTrigger::EvidenceReview)
+        .filter(|session| match requested {
+            // Only list reads require a first human message. An explicit identity
+            // is addressable as soon as the session exists.
+            Some(id) => &session.id == id,
+            None => {
+                sessions.is_established_session(&session.id)
+                    || review_by_session.contains_key(&session.id)
+                    || session.trigger == Some(AgentTrigger::EvidenceReview)
+            }
         })
         .map(|session| {
             let evidence_review = review_by_session.get(&session.id).cloned();
-            let session_views = crate::agent_runtime::capabilities::resolve_views(&session)?;
+            use crate::agent_runtime::capabilities::{SessionViewId, resolve_views};
+            let mut session_views = resolve_views(&session)?;
+            if parents.contains(&session.id)
+                && !session.is_legacy()
+                && session.trigger != Some(AgentTrigger::EvidenceReview)
+                && !session_views.contains(&SessionViewId::Subsessions)
+            {
+                session_views.push(SessionViewId::Subsessions);
+            }
             Ok(DesktopSessionProjection {
                 runtime: SessionProjection::build(session, sessions),
                 evidence_review,

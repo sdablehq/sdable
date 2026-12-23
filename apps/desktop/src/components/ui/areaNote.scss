@@ -1,0 +1,34 @@
+.area-note {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  user-select: none;
+  overflow: hidden;
+  --ink: var(--color-accent-readable);
+  &__glass { position: absolute; inset: 0; touch-action: none; cursor: crosshair; }
+  &__box { position: absolute; border: 2px solid var(--ink); outline: 1px solid var(--color-surface); border-radius: 3px; box-shadow: 0 0 0 200vmax color-mix(in srgb,var(--color-overlay) 22%,transparent); pointer-events: none; }
+  &__bar {
+    position: absolute;
+    inset: auto auto 16px 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    width: max-content;
+    max-width: calc(100% - 20px);
+    padding: 5px 7px;
+    color: var(--color-text);
+    background: var(--color-surface-raised);
+    box-shadow: var(--shadow-overlay);
+    border-radius: var(--radius-card);
+    &[data-top=true] { top: 16px; bottom: auto; }
+    > span { padding-left: 6px; }
+    > input { min-width: 0; width: min(320px,42vw); background: var(--color-surface); color: var(--color-text); border: 1px solid var(--color-border); padding: 6px; border-radius: var(--radius-compact); }
+    > button { flex: none; background: transparent; border: 0; cursor: pointer; color: var(--color-text-muted); padding: 6px; }
+    > button[type=submit] { color: var(--ink); font-weight: var(--font-weight-semibold); }
+    > button:hover { background: var(--color-hover); }
+    > button:disabled { opacity: .55; }
+    > small { position: absolute; left: 0; bottom: calc(100% + 6px); width: 100%; background: var(--color-surface-raised); padding: 6px 9px; box-shadow: var(--shadow-overlay); overflow-wrap: anywhere; }
+    &[data-top=true] > small { bottom: auto; top: calc(100% + 6px); }
+  }
+}

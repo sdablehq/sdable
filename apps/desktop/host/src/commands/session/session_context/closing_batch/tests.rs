@@ -122,6 +122,8 @@ fn twenty_five_sessions_commit_once_and_recovery_does_not_write_again() {
         );
     }
     assert_eq!(saved.session(&f.unrelated), before.session(&f.unrelated));
+    // A restart releases the old writer lease before the next controller takes it.
+    f.controller.remove(&f.project).unwrap();
     let restarted = agent_runtime::SessionController::new();
     restarted
         .register_with_lifecycle(

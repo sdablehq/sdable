@@ -2,6 +2,64 @@
 use super::*;
 
 #[test]
+fn agent_input_injects_each_matching_feature_prompt_once_and_rebuilds_identically() {
+    let facts = facts();
+    let prompts = InternalPromptConfiguration::load(
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../apps/desktop/resources/prompts/manifest.json"),
+    )
+    .unwrap();
+    let features = ["Plan", "Initiative"];
+    let input = assemble_agent_input(
+        &facts,
+        crate::session::AgentIntent::Discuss,
+        &prompts,
+        &features,
+        "",
+        "hello",
+    )
+    .unwrap();
+    for marker in [
+        "fewest plans",
+        "whole group together",
+        "Name the concrete scenarios",
+    ] {
+        assert_eq!(
+            input.instructions.matches(marker).count(),
+            1,
+            "expected exactly one {marker} section"
+        );
+    }
+    let rebuilt = assemble_agent_input(
+        &facts,
+        crate::session::AgentIntent::Discuss,
+        &prompts,
+        &features,
+        "",
+        "hello",
+    )
+    .unwrap();
+    assert_eq!(rebuilt.instructions, input.instructions);
+    let plan_only = assemble_agent_input(
+        &facts,
+        crate::session::AgentIntent::Discuss,
+        &prompts,
+        &["Plan"],
+        "",
+        "hello",
+    )
+    .unwrap();
+    assert_eq!(plan_only.instructions.matches("fewest plans").count(), 1);
+    assert_eq!(
+        plan_only
+            .instructions
+            .matches("whole group together")
+            .count(),
+        0
+    );
+}
+
+#[test]
 fn agent_context_does_not_authorize_definition_save() {
     let assembly = AgentContextAssembly::new(&facts()).unwrap();
     assert!(assembly.initial.get("definitionConfirmation").is_none());
@@ -77,6 +135,7 @@ fn agent_input_preserves_instruction_context_and_user_boundaries() {
         &facts,
         crate::session::AgentIntent::Discuss,
         &prompts,
+        &[],
         "",
         "hello",
     )
@@ -93,6 +152,7 @@ fn agent_input_preserves_instruction_context_and_user_boundaries() {
         &facts,
         crate::session::AgentIntent::Discuss,
         &prompts,
+        &[],
         "",
         "hello",
     )
@@ -117,6 +177,7 @@ fn agent_input_preserves_instruction_context_and_user_boundaries() {
         &facts,
         crate::session::AgentIntent::Discuss,
         &prompts,
+        &[],
         "",
         "hello",
     )
@@ -142,6 +203,7 @@ fn agent_input_preserves_instruction_context_and_user_boundaries() {
         &facts,
         crate::session::AgentIntent::Discuss,
         &prompts,
+        &[],
         "TEMPLATE_ONLY_<context>",
         user_message,
     )
@@ -271,6 +333,7 @@ fn duplicate_definition_is_indexed_once_and_body_is_read_exactly() {
                 .as_path(),
         )
         .unwrap(),
+        &[],
         "User template exactly",
         "User request exactly",
     )
@@ -446,4 +509,43 @@ fn directory_is_bounded_and_next_turn_rejects_previous_version() {
             .unwrap()["content"],
         "Changed spec"
     );
+}
+
+#[test]
+fn original_pages_require_the_manifest_and_keep_scope_separate_from_the_publication() {
+    let mut data = facts();
+    let change = data.change.as_mut().unwrap();
+    let definition: crate::authority::delivery::DeliveryDefinition =
+        serde_json::from_value(json!({
+            "plan":"Board","materials":[{"space":"s","version":"v21","manifest":"pinned"}],
+            "requirements":[{"key":"entry","content":"Animate the button","versions":["v21"]}]
+        }))
+        .unwrap();
+    change.requirements = definition.project(&change.id);
+    let id = change.requirements[0].id.clone();
+    change.delivery = Some(definition);
+    let assembly = AgentContextAssembly::new(&data).unwrap();
+    let link = &assembly.initial["change"]["delivery"]["obligations"][0];
+    assert_eq!(link["requirement"], id.as_str());
+    assert_eq!(link["originals"][0], "v21");
+    let (entry, inline) = assembly
+        .materials
+        .values()
+        .find(|(entry, _)| entry.sources.iter().any(|item| item.kind == "original"))
+        .unwrap();
+    assert!(inline.is_none());
+    assert!(
+        assembly
+            .read_with(&entry.reference, Some("new version"), 0, |_| panic!(
+                "stale material loaded"
+            ))
+            .is_err()
+    );
+    let result = assembly
+        .read_with(&entry.reference, Some("pinned"), 0, |source| {
+            assert_eq!(source.key, "v21");
+            Ok("only selected files".into())
+        })
+        .unwrap();
+    assert!(result.to_string().contains("only selected files"));
 }

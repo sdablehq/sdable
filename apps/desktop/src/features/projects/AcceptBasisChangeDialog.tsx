@@ -11,6 +11,7 @@ import type { AcceptExecution } from "../../types/change";
 import type { Translation } from "../../i18n/locales";
 import "./changeReviewEditor.scss";
 import type { AcceptChangeFlow, AcceptInteractionOwner } from "./AcceptInteraction";
+import { shortCommit } from "../../lib/commitIdentity";
 
 export function AcceptBasisChangeDialog({ flow, owner, t, execution }: {
   flow: AcceptChangeFlow; owner: AcceptInteractionOwner; t: Translation; execution: AcceptExecution | null;
@@ -26,6 +27,7 @@ export function AcceptBasisChangeDialog({ flow, owner, t, execution }: {
     };
   }, []);
   const preparation = flow.preparation;
+  const destinationHead = preparation?.destinationHead ?? flow.preflight.destinationObservation?.head;
   const paths = preparation?.currentSpecPaths ?? flow.preflight.basisChanges?.currentSpecPaths ?? [];
   const clean = Boolean(preparation?.preparationId && !preparation.conflicts.length);
   return createPortal(<dialog ref={dialog} className="change-review-dialog" aria-labelledby={`${id}-title`}
@@ -34,7 +36,7 @@ export function AcceptBasisChangeDialog({ flow, owner, t, execution }: {
     <p>{t.acceptChangesDescription}</p>
     <AcceptFinalMessage message={flow.preflight.finalCommitMessage} t={t} />
     <AcceptanceChecks checks={flow.preflight.checks} t={t} />
-    <p><code>{preparation?.destinationRef ?? flow.preflight.destinationRef}</code>{(preparation?.destinationHead ?? flow.preflight.destinationObservation?.head) && <> · <code>{preparation?.destinationHead ?? flow.preflight.destinationObservation?.head}</code></>}</p>
+    <p><code>{preparation?.destinationRef ?? flow.preflight.destinationRef}</code>{destinationHead && <> · <code title={destinationHead}>{shortCommit(destinationHead)}</code></>}</p>
     {paths.length > 0 && <section className="change-review-dialog__items"><h3>{t.acceptChangesSpec}</h3><ul>{paths.map(path => <li key={path}><code>{path}</code></li>)}</ul></section>}
     {preparation && preparation.conflicts.length > 0 && <section className="change-review-dialog__items" role="status"><h3>{t.acceptGitConflicts}</h3><ul>{preparation.conflicts.map(path => <li key={path}><code>{path}</code></li>)}</ul></section>}
     {clean && <div role="status"><p>{t.acceptGitClean}</p><p>{t.acceptMergeLimitation}</p></div>}

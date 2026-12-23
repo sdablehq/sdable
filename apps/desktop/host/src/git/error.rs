@@ -15,6 +15,10 @@ pub enum GitMaterialError {
     DirtySource(GitObservation),
     WorktreeCollision(PathBuf),
     WorkspaceIdentityMismatch(String),
+    InexactCommitIdentity {
+        supplied: String,
+        resolved: String,
+    },
     WorkspaceOperationInProgress(GitWorktreeOperation),
     ConflictSource(Vec<PathBuf>),
     UnsafeMaterialPath(PathBuf),
@@ -45,6 +49,16 @@ impl GitMaterialError {
         }
         match error.find_source::<Self>()?.root_failure() {
             Self::BasisChanged(detail) => Some(detail),
+            _ => None,
+        }
+    }
+
+    /// Reports the resolved identity when a supplied commit was proven abbreviated.
+    pub(crate) fn inexact_commit_identity(&self) -> Option<(String, String)> {
+        match self.root_failure() {
+            Self::InexactCommitIdentity { supplied, resolved } => {
+                Some((supplied.clone(), resolved.clone()))
+            }
             _ => None,
         }
     }
@@ -148,6 +162,10 @@ impl std::fmt::Display for GitMaterialError {
             Self::WorkspaceIdentityMismatch(message) => {
                 write!(f, "managed Workspace identity mismatch: {message}")
             }
+            Self::InexactCommitIdentity { supplied, resolved } => write!(
+                f,
+                "Git commit identity {supplied} resolves to {resolved} and is not the complete commit identity"
+            ),
             Self::WorkspaceOperationInProgress(operation) => {
                 write!(
                     f,

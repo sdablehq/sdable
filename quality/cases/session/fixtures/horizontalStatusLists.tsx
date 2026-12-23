@@ -290,19 +290,16 @@ export async function mountFixture(container: HTMLElement, search: string) {
           <main>
             {params.get("view") === "agent" ? (
               <AgentConnectionsPanel
-                probes={[]}
                 definitions={[definition]}
                 configuration={{
                   revision: "fixture",
                   customAgents: [],
-                  preferredAgents: [],
                   runtimeSelections: {},
                   authenticationSelections: {},
                 }}
                 error={null}
                 connectionLayers={[layers]}
                 metadataEntries={{}}
-                modelsByAdapter={{}}
                 connectionStatesByAdapter={{
                   codex: layers.connection.state as AgentConnectionState,
                 }}
@@ -324,7 +321,6 @@ export async function mountFixture(container: HTMLElement, search: string) {
                 onAuthenticationChange={noop}
                 onUseSystem={noop}
                 onUseCodexApp={noop}
-                onPreferredAgentsChange={noop}
                 t={t}
               />
             ) : (

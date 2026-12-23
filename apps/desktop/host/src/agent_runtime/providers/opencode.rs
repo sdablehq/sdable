@@ -1,4 +1,5 @@
 use super::*;
+use crate::agent_runtime::acp_profiles::direct_acp_launch_config;
 
 static OPENCODE_PROVIDER: OpenCodeProvider = OpenCodeProvider;
 pub(super) static OPENCODE: ProviderDefinition = ProviderDefinition {
@@ -22,6 +23,19 @@ impl AcpProviderDefinition for OpenCodeProvider {
 }
 
 impl ProviderLocalHooks for OpenCodeProvider {
+    fn launch_config(
+        &self,
+        material: &ProviderLaunchMaterial<'_>,
+    ) -> Result<Option<super::super::acp_host::AcpLaunchConfig>, ErrorInput> {
+        Ok(Some(direct_acp_launch_config(
+            "opencode",
+            "OpenCode",
+            AcpProviderId::OpenCode,
+            material.node,
+            material.executable,
+            material.mcp_host_script,
+        )))
+    }
     fn supplement_delivery(&self) -> SupplementDelivery {
         SupplementDelivery::AssistantBlock
     }
@@ -31,6 +45,31 @@ impl ProviderLocalHooks for OpenCodeProvider {
 
     fn supports_full_history_replay(&self) -> bool {
         true
+    }
+
+    fn verify_steering_declaration(
+        &self,
+        result: &Value,
+    ) -> Result<(), super::super::steering::SteeringUnavailable> {
+        super::opencode_steering::verify(result)
+    }
+
+    fn delivery_steering(
+        &self,
+        server: &std::sync::Arc<super::super::acp_transport::AcpServer>,
+        session_id: &str,
+        prompt: Value,
+        meta: Value,
+    ) -> Result<super::super::steering::SteeringDelivery, ErrorInput> {
+        super::opencode_steering::deliver(server, session_id, prompt, meta)
+    }
+
+    fn intercept_native_message(
+        &self,
+        server: &super::super::acp_transport::AcpServer,
+        value: &Value,
+    ) -> Result<bool, ErrorInput> {
+        super::opencode_steering::intercept(server, value)
     }
 
     fn default_reasoning_effort(

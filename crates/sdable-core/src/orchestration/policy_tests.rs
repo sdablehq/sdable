@@ -193,3 +193,57 @@ fn stale_saved_authorization_blocks_acceptance_admission_without_pausing() {
             .is_some()
     );
 }
+
+#[test]
+fn wait_for_human_survives_restart_and_blocks_both_automatic_acceptance_steps() {
+    let (dir, mut repo, project) = repository();
+    let managed = draft(&mut repo, &project, "managed");
+    repo.set_change_prepared(&project, &managed.id, 0, true, "mark")
+        .unwrap();
+    enable(&mut repo, &project);
+    let revision = configuration(&repo, &project).revision;
+    repo.orchestration()
+        .configure_delivery(&project, revision, 2, 2, Some(true))
+        .unwrap();
+    repo.orchestration()
+        .admit_next_prepared(&project, "start", |_| Ok(serde_json::json!({})))
+        .unwrap()
+        .unwrap();
+    repo.orchestration()
+        .settle_orchestration_operation(&project, "start", OperationState::Succeeded, None)
+        .unwrap();
+    drop(repo);
+    let mut repo =
+        AuthorityRepository::open_project(&dir.path().join("project.sqlite"), &project).unwrap();
+    let cfg = configuration(&repo, &project);
+    assert!(cfg.wait_for_human && cfg.valid_authorization().is_some());
+    for kind in [OperationKind::PrepareAccept, OperationKind::Accept] {
+        assert!(
+            repo.orchestration()
+                .admit_orchestration_operation(
+                    &project,
+                    "start",
+                    "held",
+                    kind,
+                    serde_json::json!({})
+                )
+                .unwrap()
+                .is_none()
+        );
+    }
+    repo.orchestration()
+        .configure_delivery(&project, cfg.revision, 2, 2, Some(false))
+        .unwrap();
+    assert!(
+        repo.orchestration()
+            .admit_orchestration_operation(
+                &project,
+                "start",
+                "resume",
+                OperationKind::PrepareAccept,
+                serde_json::json!({})
+            )
+            .unwrap()
+            .is_some()
+    );
+}

@@ -220,19 +220,21 @@ fn reader(root: &Path) {
         &json!({"beforeKill":previous,
         "afterRegistration":recovered,"categories":before["part_categories"]}),
     );
+    let local = controller.history_messages(session.as_str()).unwrap().0;
+    assert_eq!(local.len(), 1);
+    assert!(local[0].interrupted);
+    assert!(!local[0].parts.is_empty());
     assert!(
-        controller
-            .history_messages(session.as_str())
+        !controller
+            .history_read_required(session.as_str(), None, false)
             .unwrap()
-            .0
-            .is_empty()
     );
     let source = replay(root);
     let source_parts: Vec<SessionMessagePart> =
         source.iter().flat_map(|m| m.event.parts.clone()).collect();
     assert!(source_parts.iter().all(|p| p.activity_kind.is_none()));
     controller
-        .begin_history_load(session.as_str(), "provider-session", "/work", false)
+        .begin_history_load(session.as_str(), "provider-session", "/work", true)
         .unwrap();
     let projected = controller
         .project_history_inputs(&session, source.clone())

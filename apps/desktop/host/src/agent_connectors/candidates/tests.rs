@@ -103,6 +103,146 @@ fn async_directory_and_install_preserve_publication_failure_and_explicit_retry()
 #[test]
 #[allow(
     clippy::disallowed_methods,
+    reason = "Synchronous test root exercises the real async directory owner, install owner and settings projection"
+)]
+fn missing_catalog_tag_reports_catalog_package_tag_and_reason_and_retries_same_channel() {
+    let root = tempfile::tempdir().unwrap();
+    let (registry, selected) = directory_fixture(root.path(), "1.12.0-sdable.1");
+    let npm = &registry.npm;
+    let config = &registry.configuration;
+    let node = registry.node.as_path();
+    let basis = selected.basis.clone();
+    tauri::async_runtime::block_on(async {
+        let installed = install_selected(
+            root.path(),
+            &selected,
+            &config,
+            &npm,
+            node,
+            move || Ok(basis.clone()),
+            |publish| publish(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(installed.state, "ready");
+
+        registry.set_catalog_tag(None);
+        let error = npm_directory::read_directory(&config, &npm, node)
+            .await
+            .unwrap_err();
+        let message = error.as_error().to_string();
+        println!("missing tag diagnostic: {message}");
+        assert!(message.contains("@sdable/connector-catalog@test"), "{message}");
+        assert!(message.contains("test"), "{message}");
+        assert!(
+            message.contains("E404")
+                || message.contains("ETARGET")
+                || message.contains("404")
+                || message.contains("No matching")
+                || message.contains("not found"),
+            "{message}"
+        );
+
+        let mut owner = updates::ConnectorUpdateOwner::default();
+        owner.begin(
+            1,
+            std::collections::BTreeMap::from([(
+                "codex".into(),
+                updates::ConnectorUpdateBasis {
+                    node_digest: "fixture Node".into(),
+                    selected_client: None,
+                },
+            )]),
+        );
+        owner.finish(1, 1, root.path(), Err(error), 100);
+        let detail = owner
+            .snapshot()
+            .into_iter()
+            .find(|state| state.adapter == "codex")
+            .unwrap()
+            .detail
+            .unwrap();
+        println!("missing tag settings detail: {detail}");
+        assert!(detail.contains("@sdable/connector-catalog@test"), "{detail}");
+        assert!(detail.contains("test"), "{detail}");
+        assert!(
+            detail.contains("E404")
+                || detail.contains("ETARGET")
+                || detail.contains("404")
+                || detail.contains("No matching")
+                || detail.contains("not found"),
+            "{detail}"
+        );
+
+        let retained = status(root.path(), "codex");
+        assert_eq!(retained.state, "ready");
+        assert_eq!(retained.version, installed.version);
+
+        registry.set_catalog_tag(Some("test"));
+        assert!(
+            registry.probe(root.path(), "codex").await.unwrap().is_none(),
+            "the same version after repair is not an update candidate"
+        );
+    });
+}
+
+#[cfg(unix)]
+#[test]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "Synchronous test root exercises the real async directory owner, install owner and settings projection"
+)]
+fn missing_dependency_failure_reports_catalog_package_tag_and_reason_and_keeps_prior_install() {
+    let root = tempfile::tempdir().unwrap();
+    let (registry, base) = directory_fixture(root.path(), "1.12.0-sdable.1");
+    let npm = &registry.npm;
+    let config = &registry.configuration;
+    let node = registry.node.as_path();
+    let base_basis = base.basis.clone();
+    tauri::async_runtime::block_on(async {
+        let installed = install_selected(
+            root.path(),
+            &base,
+            &config,
+            &npm,
+            node,
+            move || Ok(base_basis.clone()),
+            |publish| publish(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(installed.state, "ready");
+
+        registry.publish(
+            "codex",
+            "1.12.0-sdable.2",
+            Some(r#"{"name":"@agentclientprotocol/codex-acp","version":"1.12.0-sdable.2","main":"dist/index.js","dependencies":{"@agentclientprotocol/codex-acp":"9.9.9"}}"#),
+        );
+        registry.publish_catalog();
+        let candidate = registry
+            .probe(root.path(), "codex")
+            .await
+            .unwrap()
+            .expect("newer catalog entry is a candidate");
+        let error = registry
+            .install(root.path(), &candidate, |publish| publish())
+            .await
+            .unwrap_err();
+        let message = error.as_error().to_string();
+        println!("missing dependency diagnostic: {message}");
+        assert!(message.contains("@sdable/connector-catalog@test"), "{message}");
+        assert!(message.contains("test"), "{message}");
+        assert!(message.contains("9.9.9") || message.contains("ETARGET") || message.contains("No matching") || message.contains("not found") || message.contains("unavailable"), "{message}");
+        let retained = status(root.path(), "codex");
+        assert_eq!(retained.state, "ready");
+        assert_eq!(retained.version, installed.version);
+    });
+}
+
+#[cfg(unix)]
+#[test]
+#[allow(
+    clippy::disallowed_methods,
     reason = "Synchronous test root cancels only the async caller's wait while the real directory owner retains its finite child and scratch material"
 )]
 fn dropping_directory_wait_keeps_scratch_material_until_the_child_finishes() {
@@ -429,10 +569,11 @@ fn live_install_and_reopen(adapter: &str) {
     }
     let config = crate::application_configuration::ConnectorConfiguration {
         catalog_package: "@sdable/connector-catalog".into(),
-        catalog_tag: "stable".into(),
+        catalog_tag: std::env::var("SDABLE_CONNECTOR_CATALOG_TAG").unwrap_or_else(|_| "test".into()),
         npm_registry: std::env::var("SDABLE_CONNECTOR_REGISTRY").unwrap(),
         check_interval_seconds: 21600,
     };
+    println!("catalog channel under test: {}", config.catalog_tag);
     let selected_client = std::env::var_os(format!("SDABLE_{}_EXECUTABLE", adapter.to_uppercase()))
         .map(|path| {
             let executable_path = PathBuf::from(path);

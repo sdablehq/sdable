@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ActionButton } from "../../components/ui/ActionButton";
 import { ActionGroup } from "../../components/ui/ActionGroup";
 import { ErrorProjection } from "../../components/ui/ErrorProjection";
-import { Dialog, DialogCloseButton } from "../../components/ui/Dialog";
+import { Dialog, DialogBody, DialogCloseButton } from "../../components/ui/Dialog";
 import type { Translation } from "../../i18n/locales";
 import { useStore } from "zustand";
 import { useShallow } from "zustand/react/shallow";
@@ -27,6 +27,7 @@ import { StartupTestToolbar } from "./StartupTestToolbar";
 import { useStartupTest } from "./useStartupTest";
 import { WorkspacePreparationPanel } from "./WorkspacePreparationPanel";
 import { beginActionRequest, closeAction, markActionResultKnown, markActionUnknown, readActionRequest, settleActionRequest } from "../actions/actionPresentation";
+import { useUnsavedDraft } from "../../state/workspace/useWorkspaceStore";
 
 type Props = { projectId: string; targetRefs: string[]; t: Translation; onChange: () => Promise<void>; active?: boolean; serviceRevision?: number; bundleRevision?: number };
 type Template = { id: string; name: string; configuration: Record<string, unknown>; bundle: ServiceBundleReference };
@@ -65,6 +66,7 @@ function PreviewRuntimeEditor({ projectId, targetRefs, t, onChange, active = tru
   const bundleError = bundleFailure == null ? null : toAppResponseError(bundleFailure, t.unknownError);
 
   const [draft, setDraft] = useState<Draft | null>(null);
+  const [editorDirty, setEditorDirty] = useState(false);
   const [descriptor, setDescriptor] = useState<ServiceConfigurationDescriptor | null>(null);
   const schemaRead = useApplicationStore(data => draft ? selectBundleConfiguration(data, draft.bundleId, "schema") : null);
   const schemaBundle = schemaRead?.value?.availability === "unavailable" ? null : schemaRead?.value?.bundle;
@@ -84,6 +86,7 @@ function PreviewRuntimeEditor({ projectId, targetRefs, t, onChange, active = tru
   useEffect(()=>{if(draft && !busy && focusPending.current){focusPending.current=false;nameInput.current?.focus();}},[draft,busy]);
   const [preparing, setPreparing] = useState(false);
   const [editorOpen, setEditorOpen] = useState(false);
+  useUnsavedDraft(projectId, "preview-runtime-draft", editorOpen && editorDirty);
   const [defaultEnabled, setDefaultEnabled] = useState(false);
   const [saveRequest, setSaveRequest] = useState(0);
   const [integrationService, setIntegrationService] = useState<ProjectServiceDefinition | null>(null);
@@ -96,7 +99,7 @@ function PreviewRuntimeEditor({ projectId, targetRefs, t, onChange, active = tru
   const [testOpen, setTestOpen] = useState(false);
   const [testStep, setTestStep] = useState<"branch" | "execution">("branch");
   const test = useStartupTest(projectId, targetRef, `${serviceRevision}:${bundleRevision}:${services.map(value => value.revision).join()}:${targets.join()}`, t.unknownError, onChange);
-  const closeEditor = () => { generation.current++; setDraft(null); setDescriptor(null); setSaveState("idle"); setEditorOpen(false); };
+  const closeEditor = () => { generation.current++; setDraft(null); setDescriptor(null); setSaveState("idle"); setEditorDirty(false); setEditorOpen(false); };
 
   useEffect(() => {
     void readServiceCatalog(scope, serviceRevision);
@@ -141,7 +144,7 @@ function PreviewRuntimeEditor({ projectId, targetRefs, t, onChange, active = tru
       throw error;
     }
   }
-  async function edit(value: Draft, refresh = false) {
+  async function edit(value: Draft, refresh = false, dirty = false) {
     const current = ++generation.current;
     setEditorOpen(true); setDraft(value); setDescriptor(null); setEditorKey(key => key + 1);
     setBusy(true); setError(null);
@@ -150,7 +153,7 @@ function PreviewRuntimeEditor({ projectId, targetRefs, t, onChange, active = tru
       if (current !== generation.current) return;
       if (response.availability === "unavailable") { setError(t.bundleConfigurationUnavailable); return; }
       const nextDescriptor = admitServiceConfigurationDescriptor(response.result);
-      setSaveState("idle"); setSaveRequest(0); setEditorOpen(true); focusPending.current=true; setDraft({ ...value, editorVersion: `${response.bundle.version}:${response.bundle.digest}` }); setDescriptor(nextDescriptor);
+      setSaveState("idle"); setSaveRequest(0); setEditorDirty(dirty); setEditorOpen(true); focusPending.current=true; setDraft({ ...value, editorVersion: `${response.bundle.version}:${response.bundle.digest}` }); setDescriptor(nextDescriptor);
     } catch (e) { reportError(e); if (current === generation.current) setError(toAppResponseError(e, t.unknownError)); }
     finally { if (current === generation.current) setBusy(false); }
   }
@@ -158,7 +161,7 @@ function PreviewRuntimeEditor({ projectId, targetRefs, t, onChange, active = tru
     if (draft?.bundleId === template.bundle.id) return;
     const previousTemplateName = templates.find(value => value.bundle.id === draft?.bundleId && value.id === value.bundle.id)?.name;
     const name = !draft?.id && (!draft?.name || draft.name === previousTemplateName) ? template.name : draft?.name ?? template.name;
-    await edit({ name, ...(draft?.id === undefined ? {} : { id: draft.id }), ...(draft?.revision === undefined ? {} : { revision: draft.revision }), bundleId: template.bundle.id, configuration: template.configuration });
+    await edit({ name, ...(draft?.id === undefined ? {} : { id: draft.id }), ...(draft?.revision === undefined ? {} : { revision: draft.revision }), bundleId: template.bundle.id, configuration: template.configuration }, false, draft !== null);
   }
   async function save(configuration: Record<string, unknown>) {
     if (!draft || saving.current || !editorCurrent) return;
@@ -175,6 +178,7 @@ function PreviewRuntimeEditor({ projectId, targetRefs, t, onChange, active = tru
       const currentTargets = scope.store.getState().configuration.targets.value ?? [];
       const nextTargets = defaultEnabled ? [...new Set([...currentTargets, result.id])] : currentTargets.filter(value => value !== result.id);
       setSaveState("saved");
+      setEditorDirty(false);
       try {
         if (nextTargets.join() !== currentTargets.join()) await saveRuntimeTargets(scope, nextTargets);
       } catch (e) { if (current === generation.current) setError(toAppResponseError(e, t.unknownError)); }
@@ -199,14 +203,14 @@ function PreviewRuntimeEditor({ projectId, targetRefs, t, onChange, active = tru
       <div className="service-dialog__scroll">
         <fieldset className="service-dialog__types"><legend>{t.previewType}</legend>{templates.filter(value=>value.id===value.bundle.id).map(template=><label key={template.bundle.id}><input type="radio" name="preview-type" checked={draft?.bundleId===template.bundle.id} disabled={busy} onChange={()=>void selectTemplate(template)}/>{template.bundle.id}</label>)}</fieldset>
         {!templates.length && <p>{t.serviceInstallPreviewFirst}</p>}
-        {draft && descriptor && <><label>{t.displayName}<input ref={nameInput} required value={draft.name} disabled={busy} onChange={e => {setDraft({ ...draft, name: e.target.value });setSaveState("idle");}} /></label>
-        <BundleConfigurationPanel key={`${draft.bundleId}:${draft.editorVersion}:${editorKey}`} descriptor={descriptor} configuration={draft.configuration} locale={locale} t={t} saveRequest={saveRequest} saveState={saveState} disabled={busy || !editorCurrent} onDirty={()=>setSaveState("idle")} onSave={value => void save(value)} /></>}
+        {draft && descriptor && <><label>{t.displayName}<input ref={nameInput} required value={draft.name} disabled={busy} onChange={e => {setDraft({ ...draft, name: e.target.value });setSaveState("idle");setEditorDirty(true);}} /></label>
+        <BundleConfigurationPanel key={`${draft.bundleId}:${draft.editorVersion}:${editorKey}`} descriptor={descriptor} configuration={draft.configuration} locale={locale} t={t} saveRequest={saveRequest} saveState={saveState} disabled={busy || !editorCurrent} onDirty={()=>{setSaveState("idle");setEditorDirty(true);}} onSave={value => void save(value)} /></>}
       </div>
       {editorError && <ErrorProjection error={editorError}/>}
       {descriptor && !editorCurrent && <p role="status">{t.bundleConfigurationUnavailable}</p>}
       {error && !descriptor && draft && <ActionButton purpose="assist" disabled={busy} onClick={() => void edit(draft, true)}>{t.retry}</ActionButton>}
       <footer className="service-dialog__operations operation-view">
-        <label><input type="checkbox" disabled={busy || !draft} checked={defaultEnabled} onChange={e=>{setDefaultEnabled(e.target.checked);setSaveState("idle");}}/>{t.environmentDefaultTarget}</label>
+        <label><input type="checkbox" disabled={busy || !draft} checked={defaultEnabled} onChange={e=>{setDefaultEnabled(e.target.checked);setSaveState("idle");setEditorDirty(true);}}/>{t.environmentDefaultTarget}</label>
         <div className="service-dialog__operations-right"><div role="status" className="service-dialog__status">{saveState === "saving" ? t.serviceSaving : saveState === "saved" ? t.serviceSaved : ""}</div><ActionButton purpose="advance" disabled={busy || !draft || !descriptor || !editorCurrent || (!draft.id && createOperation.uncertain)} onClick={()=>{if(nameInput.current?.reportValidity())setSaveRequest(value=>value+1);}}>{t.save}</ActionButton></div>
       </footer>
       <div className="service-dialog__destructive"><ActionButton className="service-dialog__delete" purpose="remove" disabled={busy || !draft?.id} onClick={()=>draft?.id&&setDeleting(services.find(service => service.id === draft.id) ?? null)}>{t.delete}</ActionButton></div>
@@ -215,7 +219,17 @@ function PreviewRuntimeEditor({ projectId, targetRefs, t, onChange, active = tru
     {bundleError && <ErrorProjection error={bundleError} />}
     {integrationRead.error != null && <ErrorProjection error={toAppResponseError(integrationRead.error, t.unknownError)} />}
     {createOperation.uncertain && !draft?.id && <ErrorProjection error={toAppResponseError(createOperation.error, t.unknownError)} />}
-      {active && integrationOpen && integration && integrationService && <Dialog><section className="confirmation-card bundle-integration-review" role="dialog" aria-modal="true"><DialogCloseButton label={t.close} onClick={()=>setIntegrationOpen(false)}/><h2>{t.workspacePreviewIntegration}</h2><EnvironmentCheckList checks={integration.checks} t={t} />{integration.changes.map(change=><pre key={change.path}>{change.patch}</pre>)}{integration.status === "changesRequired" && <ActionButton purpose="manage" disabled={busy} onClick={() => void perform(() => applyIntegration(integrationService.id, integration.revision))}>{t.applyPreviewIntegration}</ActionButton>}</section></Dialog>}
+      {active && integrationOpen && integration && integrationService && <Dialog>
+        <section className="confirmation-card bundle-integration-review" role="dialog" aria-modal="true" aria-label={t.workspacePreviewIntegration}>
+          <DialogCloseButton label={t.close} onClick={() => setIntegrationOpen(false)} />
+          <h2>{t.workspacePreviewIntegration}</h2>
+          <DialogBody>
+            <EnvironmentCheckList checks={integration.checks} t={t} />
+            {integration.changes.map(change => <pre key={change.path}>{change.patch}</pre>)}
+          </DialogBody>
+          {integration.status === "changesRequired" && <ActionButton purpose="manage" disabled={busy} onClick={() => void perform(() => applyIntegration(integrationService.id, integration.revision))}>{t.applyPreviewIntegration}</ActionButton>}
+        </section>
+      </Dialog>}
     {deleting && <Dialog><section className="confirmation-card" role="dialog" aria-modal="true" aria-label={t.deleteServiceTitle}><h2>{t.deleteServiceTitle}</h2><p>{t.deleteServiceDescription}</p><ActionGroup className="confirmation-actions"
       secondary={<ActionButton purpose="assist" disabled={busy} onClick={() => setDeleting(null)}>{t.cancel}</ActionButton>}
       primary={<ActionButton purpose="destructive" disabled={busy} onClick={() => void perform(async () => { await removeServiceConfiguration(scope, deleting.id); setDeleting(null); closeEditor(); void Promise.resolve().then(onChange).catch(reportError); })}>{t.delete}</ActionButton>} /></section></Dialog>}

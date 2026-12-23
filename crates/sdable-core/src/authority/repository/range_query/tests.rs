@@ -38,7 +38,7 @@ fn fixture(size: usize) -> (tempfile::TempDir, AuthorityRepository) {
             _ => format!("c.{column}"),
         })
         .collect();
-    repo.db.execute_batch(&format!("BEGIN; WITH RECURSIVE seq(x) AS (VALUES(1) UNION ALL SELECT x+1 FROM seq WHERE x<{size}) INSERT INTO changes({}) SELECT {} FROM seq CROSS JOIN changes c WHERE c.id='{}'; INSERT INTO change_definitions SELECT id,NULL,NULL,'[]' FROM changes WHERE id<>'{}'; DELETE FROM change_definitions WHERE change_id='{}'; DELETE FROM changes WHERE id='{}'; COMMIT;", columns.join(","), select.join(","), seed.id.as_str(),seed.id.as_str(),seed.id.as_str(),seed.id.as_str())).unwrap();
+    repo.db.execute_batch(&format!("BEGIN; WITH RECURSIVE seq(x) AS (VALUES(1) UNION ALL SELECT x+1 FROM seq WHERE x<{size}) INSERT INTO changes({}) SELECT {} FROM seq CROSS JOIN changes c WHERE c.id='{}'; INSERT INTO change_definitions(change_id,fingerprint,documents_json,spec_impacts_json) SELECT id,NULL,NULL,'[]' FROM changes WHERE id<>'{}'; DELETE FROM change_definitions WHERE change_id='{}'; DELETE FROM changes WHERE id='{}'; COMMIT;", columns.join(","), select.join(","), seed.id.as_str(),seed.id.as_str(),seed.id.as_str(),seed.id.as_str())).unwrap();
     (dir, repo)
 }
 fn page(

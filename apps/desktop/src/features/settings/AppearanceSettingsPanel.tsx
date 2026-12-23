@@ -10,6 +10,7 @@ import type { Locale } from "../../i18n/locales";
 import { DEFAULT_THEME_COLORS, defaultTheme, importTheme, validSize, type ColorMode, type AppearanceValues, type ThemeAppearance } from "../../preferences/appearance";
 import type { AppearanceSettings, ThemePreference } from "../../preferences/theme";
 import { appearanceCopy, type AppearanceCopy } from "./appearanceCopy";
+import { useUnsavedDraft } from "../../state/workspace/useWorkspaceStore";
 import "./AppearanceSettingsPanel.scss";
 import "../../styles/appearance.scss";
 
@@ -26,18 +27,20 @@ function reasonCopy(reason: string, copy: AppearanceCopy): string {
   }
 }
 
-function ValueInput({ label, value, onCommit, numeric = false, copy }: { label: string; value: string; onCommit: (value: string) => boolean; numeric?: boolean; copy: AppearanceCopy }) {
+function ValueInput({ label, value, onCommit, numeric = false, copy, projectId }: { label: string; value: string; onCommit: (value: string) => boolean; numeric?: boolean; copy: AppearanceCopy; projectId?: string | undefined }) {
   const [draft, setDraft] = useState(value);
   const [invalid, setInvalid] = useState(false);
+  useUnsavedDraft(projectId, "appearance-size-draft", draft !== value || invalid);
   const id = useId();
   function commit() { setInvalid(!onCommit(draft)); }
   return <div className="appearance-value"><input aria-label={label} aria-invalid={invalid} aria-describedby={invalid ? id : undefined} type={numeric ? "number" : "text"} min={numeric ? 10 : undefined} max={numeric ? 24 : undefined} step={numeric ? 1 : undefined} value={draft} onChange={(event) => setDraft(event.target.value)} onBlur={commit} onKeyDown={(event) => { if (event.key === "Enter") commit(); if (event.key === "Escape") { setDraft(value); setInvalid(false); } }} />{numeric && <span>{copy.px}</span>}{invalid && <span id={id} role="alert" className="appearance-validation">{copy.invalid}<ErrorCopyButton error={label + ": " + copy.invalid + "\n" + draft} /></span>}</div>;
 }
 
-function ColorField({ mode, field, theme, update, copy }: { mode: ColorMode; field: "accent" | "background" | "foreground"; theme: ThemeAppearance; update: (patch: Partial<ThemeAppearance>) => string | null; copy: AppearanceCopy }) {
+function ColorField({ mode, field, theme, update, copy, projectId }: { mode: ColorMode; field: "accent" | "background" | "foreground"; theme: ThemeAppearance; update: (patch: Partial<ThemeAppearance>) => string | null; copy: AppearanceCopy; projectId?: string | undefined }) {
   const effective = theme[field] ?? DEFAULT_THEME_COLORS[mode][field];
   const [draft, setDraft] = useState(effective);
   const [error, setError] = useState("");
+  useUnsavedDraft(projectId, "appearance-color-draft", draft !== effective || Boolean(error));
   const id = useId();
   const label = `${mode === "light" ? copy.lightTheme : copy.darkTheme} ${copy[field]}`;
   useEffect(() => { setDraft(effective); setError(""); }, [theme[field], effective]);
@@ -54,9 +57,10 @@ function ColorField({ mode, field, theme, update, copy }: { mode: ColorMode; fie
   </Row>;
 }
 
-function ThemeEditor({ mode, value, savedInvalid, update, copy, locale }: { mode: ColorMode; value: ThemeAppearance; savedInvalid: string | null; update: (patch: Partial<ThemeAppearance>, replace?: boolean) => string | null; copy: AppearanceCopy; locale: Locale }) {
+function ThemeEditor({ mode, value, savedInvalid, update, copy, locale, projectId }: { mode: ColorMode; value: ThemeAppearance; savedInvalid: string | null; update: (patch: Partial<ThemeAppearance>, replace?: boolean) => string | null; copy: AppearanceCopy; locale: Locale; projectId?: string | undefined }) {
   const [importing, setImporting] = useState(false);
   const [source, setSource] = useState("");
+  useUnsavedDraft(projectId, "appearance-import-draft", importing && Boolean(source));
   const [message, setMessage] = useState("");
   const [contrastDraft, setContrastDraft] = useState(value.contrast);
   const label = mode === "light" ? copy.lightTheme : copy.darkTheme;
@@ -77,7 +81,7 @@ function ThemeEditor({ mode, value, savedInvalid, update, copy, locale }: { mode
     {savedInvalid && <div className="appearance-theme-invalid" role="alert"><p>{copy.savedThemeInvalid} {reasonCopy(savedInvalid, copy)}</p><label>{copy.savedThemeRaw}<textarea aria-label={`${label} ${copy.savedThemeRaw}`} value={JSON.stringify(value, null, 2)} readOnly rows={6} /></label></div>}
     {message && (message === copy.copied ? <p role="status">{message}</p> : <ErrorProjection error={message} locale={locale} compact />)}
     {importing && <div className="appearance-import"><label>{copy.importHint}<textarea aria-label={`${label} JSON`} value={source} onChange={(event) => setSource(event.target.value)} /></label><ActionGroup primary={<ActionButton purpose="advance" type="button" onClick={() => { try { if (commitTheme(importTheme(source), true)) setImporting(false); } catch (error) { setMessage(copy.importError); reportError(error, { locale, title: copy.importError }); } }}>{copy.apply}</ActionButton>} secondary={<ActionButton purpose="assist" type="button" onClick={() => setImporting(false)}>{copy.cancel}</ActionButton>} /></div>}
-    {(["accent", "background", "foreground"] as const).map((field) => <ColorField key={`${mode}-${field}`} mode={mode} field={field} theme={value} update={update} copy={copy} />)}
+    {(["accent", "background", "foreground"] as const).map((field) => <ColorField key={`${mode}-${field}`} mode={mode} field={field} theme={value} update={update} copy={copy} projectId={projectId} />)}
     <Row label={copy.contrast} hint={copy.contrastHint}><input type="range" aria-label={`${label} ${copy.contrast}`} min={0} max={100} step={1} value={contrastDraft} onChange={(event) => { const next = Number(event.target.value); setContrastDraft(next); commitTheme({ contrast: next }); }} /><output>{contrastDraft}</output></Row>
   </SettingsGroup>;
 }
@@ -100,7 +104,7 @@ function FontEditor({ value, update, copy, children }: { children: ReactNode; va
   </>;
 }
 
-export function AppearanceSettingsPanel({ theme, setTheme, settings, locale }: { theme: ThemePreference; setTheme: (theme: ThemePreference) => void; settings: AppearanceSettings; locale: Locale }) {
+export function AppearanceSettingsPanel({ theme, setTheme, settings, locale, projectId }: { theme: ThemePreference; setTheme: (theme: ThemePreference) => void; settings: AppearanceSettings; locale: Locale; projectId?: string | undefined }) {
   const c = appearanceCopy(locale);
   const { appearance: value, setAppearance: update, setThemeAppearance, resetAppearance, storageError, retryStorage, invalidThemes, sidebarUnavailable } = settings;
   return <div className="settings-pane appearance-settings">
@@ -113,10 +117,10 @@ export function AppearanceSettingsPanel({ theme, setTheme, settings, locale }: {
       <div className="assistant-thread"><div className="assistant-thread__viewport"><div className="assistant-message assistant-message--user"><div className="assistant-message__user-bubble">{c.previewMessage}</div></div><div className="assistant-message"><div className="assistant-markdown"><p>{c.previewReply}</p><pre><code>{'const appearance = "Sdable";\nconsole.log(appearance);'}</code></pre></div></div></div><div className="assistant-composer"><textarea aria-label={c.previewInput} placeholder={c.previewInput} rows={1} /></div></div>
     </section>
     </SettingsGroup>
-    {(["light", "dark"] as const).map((mode) => <ThemeEditor key={mode} mode={mode} value={value[mode]} savedInvalid={invalidThemes[mode]} copy={c} locale={locale} update={(patch, replace) => setThemeAppearance(mode, patch, replace)} />)}
+    {(["light", "dark"] as const).map((mode) => <ThemeEditor key={mode} mode={mode} value={value[mode]} savedInvalid={invalidThemes[mode]} copy={c} locale={locale} projectId={projectId} update={(patch, replace) => setThemeAppearance(mode, patch, replace)} />)}
     <SettingsGroup title={c.preferences}>
     <FontEditor value={value} update={update} copy={c}>
-    {(["uiSize", "codeSize"] as const).map((field) => <Row key={field} label={c[field]} hint={c[`${field}Hint`]}><ValueInput key={value[field]} label={c[field]} value={String(value[field])} numeric copy={c} onCommit={(next) => { if (!next.trim() || !validSize(Number(next))) return false; if (Number(next) !== value[field]) update({ [field]: Number(next) }); return true; }} /></Row>)}
+    {(["uiSize", "codeSize"] as const).map((field) => <Row key={field} label={c[field]} hint={c[`${field}Hint`]}><ValueInput key={value[field]} label={c[field]} value={String(value[field])} numeric copy={c} projectId={projectId} onCommit={(next) => { if (!next.trim() || !validSize(Number(next))) return false; if (Number(next) !== value[field]) update({ [field]: Number(next) }); return true; }} /></Row>)}
     </FontEditor>
     <Row label={c.translucent} hint={c.translucentHint}><input type="checkbox" role="switch" aria-label={c.translucent} checked={value.translucentSidebar} onChange={(event) => update({ translucentSidebar: event.target.checked })} />{sidebarUnavailable && <p className="appearance-sidebar-note" role="status">{c.translucentUnavailable}</p>}</Row>
       <Row label={c.pointer}><input type="checkbox" role="switch" aria-label={c.pointer} checked={value.pointerCursor} onChange={(event) => update({ pointerCursor: event.target.checked })} /></Row>

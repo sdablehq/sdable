@@ -14,16 +14,7 @@
 .settings-group__content > footer { display: flex; justify-content: flex-end; gap: var(--space-2); }
 .settings-group__content > .stage-prompt-card { border: 0; padding: 9px 0; }
 .settings-group__content > .stage-prompts-tabs { padding: 9px 0; }
-.settings-select { display: inline-flex; align-items: center; justify-content: space-between; gap: var(--space-3); width: auto; max-width: 190px; min-height: 30px; border: 1px solid var(--color-border); border-radius: var(--radius-control); padding: var(--space-1) 9px; background: var(--color-surface); color: var(--color-text); font: inherit; }
-.settings-select > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.settings-select:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 .settings-menu-positioner { z-index: 1000; }
-.settings-multiselect { @include mixins.overlay-surface; width: 220px; max-height: var(--available-height); overflow: auto; padding: 5px; color: var(--color-text); }
-.settings-multiselect__option { display: flex; align-items: center; gap: var(--space-2); min-height: 34px; padding: 6px 9px; border-radius: var(--radius-control); outline: none; cursor: pointer; }
-.settings-multiselect__option > span:nth-child(2) { flex: 1; }
-.settings-multiselect__option > span:last-child { display: inline-flex; align-items: center; }
-.settings-multiselect__option[data-highlighted] { background: var(--color-hover); }
-.settings-multiselect__option[data-disabled] { color: var(--color-text-faint); cursor: default; }
 .settings-frame__pane {
   .settings-pane, .agent-console, .node-runtime-panel, .stage-prompts-panel { height: auto; gap: 18px; }
   .settings-preference-row { border: 0; min-height: 48px; }

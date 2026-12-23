@@ -83,10 +83,28 @@ impl AcpHost {
                 .get(session_id)
                 .cloned();
         }
-        let bridge_needed = !request.dynamic_tools.is_empty();
-        if bridge_needed {
-            AcpMcpLauncher::require(self.config.mcp_launcher.as_ref(), &self.config.display_name)?;
-        }
+        let surface = super::mcp_registry::turn_surface(session_id);
+        let host_launcher;
+        let launcher = if request.dynamic_tools.is_empty() {
+            None
+        } else {
+            let selected = match surface.as_ref() {
+                Some(surface)
+                    if !self.config.provider_definition().local.uses_node_runtime()
+                        && surface.mcp_launcher.is_some() =>
+                {
+                    surface.mcp_launcher.as_ref()
+                }
+                _ => {
+                    host_launcher = self.current_mcp_launcher();
+                    host_launcher.as_ref()
+                }
+            };
+            Some(AcpMcpLauncher::require(
+                selected,
+                &self.config.display_name,
+            )?)
+        };
         let had_bound_identity = existing.is_some() || request.provider_session_id.is_some();
         let model = request
             .model
@@ -107,7 +125,7 @@ impl AcpHost {
         let mut published_record = None;
         let mut bound_existing_identity = false;
         let result = (|| {
-            if super::mcp_registry::turn_surface(session_id).is_some_and(|surface| {
+            if surface.as_ref().is_some_and(|surface| {
                 surface.role_identity == capabilities::RoleIdentity::Delegated
             }) {
                 server
@@ -133,9 +151,9 @@ impl AcpHost {
                 permission_mode: request.permission_mode,
                 writable_roots: request.writable_roots.to_vec(),
                 provider_session_id: provider_id.to_owned(),
-                mcp_bridged: bridge_needed,
+                mcp_launcher: launcher.cloned(),
                 projection_digest: self.projection_digest(session_id),
-                rework_handoff: None,
+                material_receipt: Default::default(),
             };
             let mut bind_identity = |provider_id: &str, acquired: bool| {
                 if acquired {
@@ -157,19 +175,16 @@ impl AcpHost {
             let record = if let Some(record) = existing {
                 let projection_digest = self.projection_digest(session_id);
                 let prepared_draft = record.projection_digest.is_none();
-                let bridge_matches = if prepared_draft && record.mcp_bridged {
-                    true
-                } else {
-                    record.mcp_bridged == bridge_needed
-                };
+                let bridge_matches = record.mcp_launcher.as_ref() == launcher
+                    || (prepared_draft && launcher.is_none());
                 let session_basis_changed = record.cwd != request.cwd
                     || record.permission_mode != request.permission_mode
                     || record.writable_roots != request.writable_roots
                     || !bridge_matches
                     || (!prepared_draft && record.projection_digest != projection_digest);
                 if session_basis_changed || !server_was_prepared {
-                    let bridge = bridge_needed
-                        .then(|| self.ensure_bridge(session_id))
+                    let bridge = launcher
+                        .map(|_| self.ensure_bridge(session_id))
                         .transpose()?;
                     if server_was_prepared {
                         server.reopen_session(
@@ -180,7 +195,7 @@ impl AcpHost {
                             request.service_tier,
                             request.provider_title,
                             request.writable_roots,
-                            self.config.mcp_launcher.as_ref(),
+                            launcher,
                             bridge.as_deref(),
                             &mut bind_identity,
                         )?;
@@ -193,7 +208,7 @@ impl AcpHost {
                             request.service_tier,
                             request.provider_title,
                             request.writable_roots,
-                            self.config.mcp_launcher.as_ref(),
+                            launcher,
                             bridge.as_deref(),
                             &mut bind_identity,
                         )?;
@@ -209,8 +224,8 @@ impl AcpHost {
                     record
                 }
             } else {
-                let bridge = bridge_needed
-                    .then(|| self.ensure_bridge(session_id))
+                let bridge = launcher
+                    .map(|_| self.ensure_bridge(session_id))
                     .transpose()?;
                 let provider_id = server.open_session(
                     request.provider_session_id,
@@ -220,7 +235,7 @@ impl AcpHost {
                     request.service_tier,
                     request.provider_title,
                     request.writable_roots,
-                    self.config.mcp_launcher.as_ref(),
+                    launcher,
                     bridge.as_deref(),
                     &mut bind_identity,
                 )?;

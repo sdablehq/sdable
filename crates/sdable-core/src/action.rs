@@ -9,51 +9,14 @@ use std::collections::BTreeMap;
 #[cfg(test)]
 use std::{collections::BTreeSet, fs};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
-#[serde(transparent)]
-pub struct ErrorCode(u32);
+pub use crate::diagnostics::ErrorCode;
 
 impl ErrorCode {
     pub const AGENT_TURN_FAILED: Self = Self::new(30_003);
     pub const DEFINE_CHANGE_FAILED: Self = Self::new(40_007);
 
-    pub const fn new(value: u32) -> Self {
-        assert!(
-            value >= 10_001 && value <= 99_999,
-            "error code must be five digits"
-        );
-        Self(value)
-    }
-
-    pub const fn get(self) -> u32 {
-        self.0
-    }
-
-    pub const fn domain(self) -> u32 {
-        self.0 / 10_000
-    }
-
-    pub const fn is_valid(self) -> bool {
-        self.0 >= 10_001 && self.0 <= 99_999
-    }
-
     pub const fn belongs_to(self, domain: ActionDomain) -> bool {
         self.domain() == domain.code_domain() || self.domain() == ActionDomain::System.code_domain()
-    }
-}
-
-impl<'de> Deserialize<'de> for ErrorCode {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: serde::Deserializer<'de>,
-    {
-        let value = u32::deserialize(deserializer)?;
-        if !(10_001..=99_999).contains(&value) {
-            return Err(serde::de::Error::custom(
-                "error code must be a five-digit registered domain code",
-            ));
-        }
-        Ok(Self(value))
     }
 }
 

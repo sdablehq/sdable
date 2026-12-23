@@ -1,20 +1,32 @@
 use sdable_core::error::ErrorInput;
 mod claude;
 mod claude_native_observation;
+mod claude_residue;
+mod claude_steering;
 mod claude_tools;
 mod codex;
 mod codex_context_observation;
 mod codex_delegation;
 pub(super) mod codex_mcp;
 pub(super) mod codex_native_facts;
+mod codex_residue;
 mod codex_session_access;
+mod codex_steering;
 mod codex_user_history;
 mod context_compaction;
 mod cursor;
 mod custom;
+mod instruction_hook;
 mod internal_retry;
 pub(super) mod model_discovery;
 mod opencode;
+mod opencode_steering;
+mod permission_presentation;
+
+#[cfg(test)]
+pub(in crate::agent_runtime) use claude::claude_acp_launch_config;
+#[cfg(test)]
+pub(in crate::agent_runtime) use codex::codex_acp_launch_config;
 
 use super::acp_contract::{
     ProviderModelSelection, ProviderPermissionMapping, SharedProviderExtensions,
@@ -35,8 +47,21 @@ pub(crate) enum AcpProviderId {
 pub(super) enum SupplementDelivery {
     Meta,
     AssistantBlock,
-    SdableFrame,
     Unsupported,
+}
+
+pub(super) struct ProviderLaunchMaterial<'a> {
+    pub node: Option<&'a std::path::Path>,
+    pub executable: &'a std::path::Path,
+    pub script: Option<&'a std::path::Path>,
+    pub mcp_host_script: &'a std::path::Path,
+    pub api_key: Option<&'a str>,
+    pub sessions_root: &'a std::path::Path,
+}
+
+pub(super) struct WarmupResidue {
+    pub home: std::path::PathBuf,
+    pub global_config: Option<std::path::PathBuf>,
 }
 
 pub(super) trait AcpProviderDefinition: Sync {
@@ -53,6 +78,32 @@ pub(super) trait AcpProviderDefinition: Sync {
 }
 
 pub(super) trait ProviderLocalHooks: Sync + model_discovery::ProviderModelDiscovery {
+    fn launch_config(
+        &self,
+        _material: &ProviderLaunchMaterial<'_>,
+    ) -> Result<Option<super::acp_host::AcpLaunchConfig>, ErrorInput> {
+        Ok(None)
+    }
+    fn uses_node_runtime(&self) -> bool {
+        false
+    }
+    fn warmup_supported(&self) -> bool {
+        false
+    }
+    fn warmup_residue(
+        &self,
+        _config: &super::acp_host::AcpLaunchConfig,
+    ) -> Result<WarmupResidue, ErrorInput> {
+        Err("Provider has no warmup residue verifier".into())
+    }
+    fn verify_warmup_residue(
+        &self,
+        _home: &std::path::Path,
+        _global_config: Option<&std::path::Path>,
+        _provider_session_id: &str,
+    ) -> Result<(), ErrorInput> {
+        Err("Provider has no warmup residue verifier".into())
+    }
     fn supplement_delivery(&self) -> SupplementDelivery {
         SupplementDelivery::Unsupported
     }
@@ -148,6 +199,7 @@ pub(super) trait ProviderLocalHooks: Sync + model_discovery::ProviderModelDiscov
     fn session_access_block_reason(
         &self,
         _method: &str,
+        _provider_session_id: &str,
         _error: &crate::agents::RpcResponseError,
     ) -> Option<crate::agents::AgentSessionAccessReason> {
         None
@@ -178,6 +230,62 @@ pub(super) trait ProviderLocalHooks: Sync + model_discovery::ProviderModelDiscov
         false
     }
     fn supports_full_history_replay(&self) -> bool {
+        false
+    }
+    fn tool_invocation_meta<'a>(&self, _update: &'a Value) -> Option<&'a Value> {
+        None
+    }
+    fn completes_with_explicit_items(&self) -> bool {
+        false
+    }
+    fn restore_method(
+        &self,
+        protocol: super::acp_contract::AcpNegotiatedCapabilities,
+    ) -> Option<super::acp_contract::AcpSessionRestoreMethod> {
+        protocol.restore
+    }
+    fn instruction_hook_outcome_unknown(&self, _error: &ErrorInput) -> bool {
+        false
+    }
+    fn observe_native_tool_update(&self, _update: &Value) -> Option<(String, Value)> {
+        None
+    }
+    fn apply_observed_native_tool(
+        &self,
+        _observed: &Value,
+        _request: &mut crate::agents::AgentPermissionRequest,
+    ) -> bool {
+        false
+    }
+    fn verified_replayed_input_identity(&self) -> bool {
+        false
+    }
+    fn marks_unverified_replayed_position(&self) -> bool {
+        true
+    }
+    fn verify_steering_declaration(
+        &self,
+        _result: &Value,
+    ) -> Result<(), super::steering::SteeringUnavailable> {
+        Err(super::steering::SteeringUnavailable::IntegrationUnverified)
+    }
+    fn delivery_steering(
+        &self,
+        _server: &std::sync::Arc<super::acp_transport::AcpServer>,
+        _session_id: &str,
+        _prompt: Value,
+        _meta: Value,
+    ) -> Result<super::steering::SteeringDelivery, ErrorInput> {
+        Err("The Agent integration has no verified Steering delivery".into())
+    }
+    fn intercept_native_message(
+        &self,
+        _server: &super::acp_transport::AcpServer,
+        _value: &Value,
+    ) -> Result<bool, ErrorInput> {
+        Ok(false)
+    }
+    fn has_unbounded_request_wait(&self, _method: &str) -> bool {
         false
     }
     fn default_reasoning_effort(

@@ -47,6 +47,7 @@ pub enum AgentAuthenticationInteraction {
 #[serde(rename_all = "camelCase")]
 pub enum AgentConnectionProtocolKind {
     Acp,
+    OfficialSdk,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -142,6 +143,24 @@ fn acp(delivery: AgentConnectionProtocolDelivery) -> Option<AgentConnectionProto
     })
 }
 
+#[cfg(any(test, feature = "definition-command-test-support"))]
+fn sdk_contract_definition() -> AgentIntegrationDefinition {
+    AgentIntegrationDefinition {
+        adapter: "sdk-contract".into(),
+        name: "SDK contract".into(),
+        mode: AgentIntegrationMode::Conversational,
+        runtime_options: Vec::new(),
+        authentication_options: Vec::new(),
+        connection_protocol: Some(AgentConnectionProtocolDefinition {
+            kind: AgentConnectionProtocolKind::OfficialSdk,
+            delivery: AgentConnectionProtocolDelivery::Native,
+        }),
+        model_discovery: AgentModelDiscoveryMode::Startup,
+        refresh_after_login_failure: false,
+        steering: AgentSteeringIntegration::Unverified,
+    }
+}
+
 pub fn integration_definitions() -> Vec<AgentIntegrationDefinition> {
     vec![
         AgentIntegrationDefinition {
@@ -225,7 +244,7 @@ pub fn integration_definitions() -> Vec<AgentIntegrationDefinition> {
             connection_protocol: acp(AgentConnectionProtocolDelivery::Native),
             model_discovery: AgentModelDiscoveryMode::Startup,
             refresh_after_login_failure: false,
-            steering: AgentSteeringIntegration::Unverified,
+            steering: AgentSteeringIntegration::NativeBoundary,
         },
         AgentIntegrationDefinition {
             adapter: "pi".into(),
@@ -247,18 +266,23 @@ pub fn integration_definitions() -> Vec<AgentIntegrationDefinition> {
             adapter: "cursor".into(),
             name: "Cursor".into(),
             mode: AgentIntegrationMode::Conversational,
-            runtime_options: vec![runtime("cursor-cli", "App / CLI", "cursor-agent-acp")],
+            runtime_options: vec![runtime("cursor-sdk", "Cursor SDK", "cursor-sdk")],
             authentication_options: vec![auth(
                 "account",
                 "Account",
                 AgentCredentialKind::Account,
                 AgentAuthenticationInteraction::Login,
             )],
-            connection_protocol: acp(AgentConnectionProtocolDelivery::Native),
+            connection_protocol: Some(AgentConnectionProtocolDefinition {
+                kind: AgentConnectionProtocolKind::OfficialSdk,
+                delivery: AgentConnectionProtocolDelivery::Native,
+            }),
             model_discovery: AgentModelDiscoveryMode::OnDemand,
             refresh_after_login_failure: true,
-            steering: AgentSteeringIntegration::Unverified,
+            steering: AgentSteeringIntegration::NativeBoundary,
         },
+        #[cfg(any(test, feature = "definition-command-test-support"))]
+        sdk_contract_definition(),
     ]
 }
 
@@ -302,7 +326,8 @@ pub fn set_runtime_selection(
     adapter: &str,
     runtime_id: &str,
 ) -> Result<(), ErrorInput> {
-    let definition = definition(adapter)
+    let definition = configuration
+        .definition_for(adapter)
         .ok_or_else(|| format!("unsupported Agent adapter: {adapter}"))
         .map_err(sdable_core::error::ErrorInput::message)?;
     let _selected = definition

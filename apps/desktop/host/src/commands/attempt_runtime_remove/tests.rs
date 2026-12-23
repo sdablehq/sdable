@@ -3,7 +3,7 @@ use super::remove_attempt_runtime_admitted;
 use crate::{
     attempt_runtime_removal,
     control_plane::{create_test_project_file, preview::PreviewController},
-    preview_capture_files,
+    preview_captures,
     preview_provider::PreviewProviderRegistry,
     resource_owner::{self, CloseMode, ResourceScope},
 };
@@ -44,7 +44,7 @@ fn binding(root: &std::path::Path, attempt: &str) -> AttemptServiceBinding {
 }
 
 fn produce_capture(root: &std::path::Path, binding: &AttemptServiceBinding) -> PreviewCapture {
-    let created = preview_capture_files::begin_create(root, binding).unwrap();
+    let created = preview_captures::begin_create(root, binding).unwrap();
     fs::write(&created.staging_path, b"private original").unwrap();
     created.publish().unwrap();
     let capture: PreviewCapture = serde_json::from_value(serde_json::json!({
@@ -74,18 +74,18 @@ impl Fixture {
         runtime.put_binding(binding.clone());
         runtime.put_binding(other.clone());
         runtime
-            .register_capture(preview_capture_files::test_capture(
+            .register_capture(preview_captures::test_capture(
                 &binding,
                 capture.clone(),
             ))
             .unwrap();
         runtime
-            .register_capture(preview_capture_files::test_capture(
+            .register_capture(preview_captures::test_capture(
                 &other,
                 other_capture.clone(),
             ))
             .unwrap();
-        preview_capture_files::recover_before_activation(&root, &runtime, &binding.project_id)
+        preview_captures::recover_before_activation(&root, &runtime, &binding.project_id)
             .unwrap();
         create_test_project_file(&database, &binding.project_id, runtime);
         let controller = PreviewController::new();

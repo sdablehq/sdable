@@ -13,11 +13,17 @@ pub struct ProjectSessionListEntry {
     pub project_id: ProjectId,
     pub title: Option<String>,
     pub session_space: Option<SessionSpace>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dispatch_origin: Option<SessionId>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_error: Option<String>,
 }
 
 #[derive(serde::Serialize)]
 pub struct ProjectSessionListRow {
     pub session: ProjectSessionListEntry,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub children: Vec<AgentSession>,
 }
 
 #[derive(serde::Serialize)]

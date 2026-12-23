@@ -144,7 +144,6 @@ fn active_rail_window_does_not_grow_with_terminal_change_history() {
                 },
             )
             .unwrap();
-        let sessions = repo.session_summary_source(&project);
         let (ordinary, list) =
             measure(&repo, || repo.project_session_list(&project, None).unwrap());
         assert!(ordinary.sessions.is_empty());
@@ -516,6 +515,14 @@ fn material_detail_and_verification_use_separate_sql_read_sets() {
     let (_dir, repo) = fixture(80);
     let project = project();
     let change = ChangeId::from("change:00000001".to_owned());
+    repo.db
+        .execute(
+            "UPDATE changes SET stage='Ready' WHERE id=?1",
+            [change.as_str()],
+        )
+        .unwrap();
+    // A completed Change has its own fixed review basis. This live snapshot
+    // must not read even the existence of an acceptance workflow.
     let ((authority, _), detail) = measure(&repo, || {
         repo.change_detail_snapshot(&project, &change).unwrap()
     });

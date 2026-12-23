@@ -207,10 +207,13 @@ impl WarmupOwner {
             .iter()
             .filter_map(|debt| {
                 let process = debt.process.as_ref()?;
+                let provider = super::provider_capabilities::adapter_provider(&debt.adapter)?;
                 let (id, home) = (debt.provider_id.as_ref()?, debt.home.as_ref()?);
                 (process.is_settled()
                     && process.provider_session_closed(id)
-                    && verify_residue(&debt.adapter, home, debt.global_config.as_deref(), id)
+                    && provider_definition(provider)
+                        .local
+                        .verify_warmup_residue(home, debt.global_config.as_deref(), id)
                         .is_ok())
                 .then(|| process.instance_id.clone())
             })
@@ -275,7 +278,9 @@ impl SessionController {
     }
 
     pub(crate) fn warmup_adapter(&self, adapter: &str) -> Result<(), ErrorInput> {
-        if !matches!(adapter, "codex" | "claude") {
+        let provider = super::provider_capabilities::adapter_provider(adapter);
+        if !provider.is_some_and(|provider| provider_definition(provider).local.warmup_supported())
+        {
             record_warmup(
                 adapter,
                 self.preparation_generation(adapter)?,
@@ -345,9 +350,12 @@ impl SessionController {
             },
         );
         if let Some(duration_ms) = facts.process_close_ms {
-            crate::runtime_log::host_diagnostics::record_observation("agentWarmupClose", json!({
-                "adapter": adapter, "generation": generation, "durationMs": duration_ms,
-            }));
+            crate::runtime_log::host_diagnostics::record_observation(
+                "agentWarmupClose",
+                json!({
+                    "adapter": adapter, "generation": generation, "durationMs": duration_ms,
+                }),
+            );
         }
         self.runtime.warmup.finish(permit, facts, cleanup_failure);
         result.map(|_| ())
@@ -369,9 +377,11 @@ fn run_provider(
     {
         return Ok(false);
     }
-    let (home, global_config) = provider_home(config)?;
-    facts.home = Some(home);
-    facts.global_config = global_config;
+    let residue = provider_definition(config.provider)
+        .local
+        .warmup_residue(config)?;
+    facts.home = Some(residue.home);
+    facts.global_config = residue.global_config;
     facts.session_attempted = true;
     let result = server.request(
         "session/new",
@@ -428,12 +438,16 @@ fn run_provider(
             config.display_name
         )));
     }
-    verify_residue(
-        &config.adapter_id,
-        facts.home.as_ref().expect("home recorded"),
-        facts.global_config.as_deref(),
-        id,
-    )?;
+    provider_definition(config.provider)
+        .local
+        .verify_warmup_residue(
+            facts
+                .home
+                .as_ref()
+                .ok_or("Provider home was not recorded for warmup cleanup")?,
+            facts.global_config.as_deref(),
+            id,
+        )?;
     Ok(true)
 }
 
@@ -444,146 +458,6 @@ fn record_warmup(adapter: &str, generation: u64, duration_ms: u64, result: &str)
             "adapter": adapter, "generation": generation, "durationMs": duration_ms, "result": result,
         }),
     );
-}
-
-fn codex_home(config: &AcpLaunchConfig) -> Result<PathBuf, ErrorInput> {
-    if let Some(path) = config.environment.get("CODEX_HOME") {
-        return Ok(PathBuf::from(path));
-    }
-    if !config.removed_environment.contains("CODEX_HOME")
-        && let Some(path) = std::env::var_os("CODEX_HOME")
-    {
-        return Ok(PathBuf::from(path));
-    }
-    std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .map(|path| path.join(".codex"))
-        .ok_or_else(|| {
-            ErrorInput::message("Codex home is unknown; warmup cleanup cannot be verified")
-        })
-}
-
-fn provider_home(config: &AcpLaunchConfig) -> Result<(PathBuf, Option<PathBuf>), ErrorInput> {
-    match config.adapter_id.as_str() {
-        "codex" => Ok((codex_home(config)?, None)),
-        "claude" => {
-            let user_home = std::env::var_os("HOME")
-                .map(PathBuf::from)
-                .ok_or("Claude user home is unavailable for cleanup verification")?;
-            let configured = config
-                .environment
-                .get("CLAUDE_CONFIG_DIR")
-                .cloned()
-                .or_else(|| {
-                    (!config.removed_environment.contains("CLAUDE_CONFIG_DIR"))
-                        .then(|| std::env::var_os("CLAUDE_CONFIG_DIR"))
-                        .flatten()
-                });
-            Ok((
-                configured
-                    .map(PathBuf::from)
-                    .unwrap_or_else(|| user_home.join(".claude")),
-                Some(user_home.join(".claude.json")),
-            ))
-        }
-        _ => Err("Provider has no warmup residue verifier".into()),
-    }
-}
-
-fn verify_residue(
-    adapter: &str,
-    home: &Path,
-    global_config: Option<&Path>,
-    id: &str,
-) -> Result<(), ErrorInput> {
-    match adapter {
-        "codex" => verify_codex_residue(home, id),
-        "claude" => claude_residue::verify(
-            home,
-            global_config.ok_or("Claude global configuration path is unknown")?,
-            id,
-        ),
-        _ => Err("Provider has no warmup residue verifier".into()),
-    }
-}
-
-mod claude_residue;
-
-fn verify_codex_residue(home: &Path, id: &str) -> Result<(), ErrorInput> {
-    if !home.is_dir() {
-        return Err("Codex home is unavailable for cleanup verification".into());
-    }
-    for name in ["sessions", "archived_sessions"] {
-        verify_rollout_tree(&home.join(name), id)?;
-    }
-    for name in [
-        "session_index.jsonl",
-        "history.jsonl",
-        ".codex-global-state.json",
-    ] {
-        let path = home.join(name);
-        match std::fs::read(&path) {
-            Ok(bytes)
-                if bytes
-                    .windows(id.len())
-                    .any(|window| window == id.as_bytes()) =>
-            {
-                return Err(ErrorInput::message(format!(
-                    "Codex warmup left a session reference in {}",
-                    path.display()
-                )));
-            }
-            Ok(_) => {}
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => {
-                return Err(ErrorInput::source(error).context("reading Codex session index"));
-            }
-        }
-    }
-    for entry in std::fs::read_dir(home).map_err(ErrorInput::from)? {
-        let entry = entry.map_err(ErrorInput::from)?;
-        let name = entry.file_name();
-        let name = name.to_string_lossy();
-        if name.starts_with("state_") && name.ends_with(".sqlite") {
-            let db = rusqlite::Connection::open_with_flags(
-                entry.path(),
-                rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
-            )
-            .map_err(ErrorInput::source)?;
-            let found: bool = db.query_row(
-                "SELECT EXISTS(SELECT 1 FROM threads WHERE id = ?1 OR instr(rollout_path, ?1) > 0)",
-                [id], |row| row.get(0),
-            ).map_err(ErrorInput::source)?;
-            if found {
-                return Err("Codex warmup left a persistent session database record".into());
-            }
-        }
-    }
-    Ok(())
-}
-
-fn verify_rollout_tree(path: &Path, id: &str) -> Result<(), ErrorInput> {
-    let entries = match std::fs::read_dir(path) {
-        Ok(entries) => entries,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-        Err(error) => {
-            return Err(ErrorInput::source(error).context("reading Codex rollout directory"));
-        }
-    };
-    for entry in entries {
-        let entry = entry.map_err(ErrorInput::from)?;
-        let kind = entry.file_type().map_err(ErrorInput::from)?;
-        if kind.is_symlink() {
-            return Err("Codex rollout directory contains an unverified symlink".into());
-        }
-        if entry.file_name().to_string_lossy().contains(id) {
-            return Err("Codex warmup left a rollout file".into());
-        }
-        if kind.is_dir() {
-            verify_rollout_tree(&entry.path(), id)?;
-        }
-    }
-    Ok(())
 }
 
 #[cfg(test)]

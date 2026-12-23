@@ -8,9 +8,10 @@ declare const window: Window & { unmountOwner: () => void; openLocked: () => voi
 export function mountFixture(container: HTMLElement) {
 
 localStorage.setItem("sdable.locale", "en-US");
+const commit = (index: number) => index.toString(16).padStart(8, "0").padEnd(40, "0");
 mockIPC(async ():Promise<ChangeGitGraph> => ({observationReachable:true,truncated:false,
-      refName: "main", currentCommit: "head", observationCommit: "base", commitsAhead: 99, dirty: false,
-      commits: Array.from({length: 100}, (_, i) => ({commit: "commit-" + i, summary: "Commit " + i, current: i === 0, observed: i === 99}))
+      refName: "main", currentCommit: commit(0), observationCommit: commit(99), commitsAhead: 99, dirty: false,
+      commits: Array.from({length: 100}, (_, i) => ({commit: commit(i), summary: "Commit " + i, current: i === 0, observed: i === 99}))
     }), { shouldMockEvents: true });
 function Harness() {
       const [mounted, setMounted] = useState(true);

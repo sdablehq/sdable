@@ -5,6 +5,7 @@ import { changeFixture } from "../../../../fixtures/data/domain-data";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import type { InvokeArgs } from "@tauri-apps/api/core";
 import { useState } from "react";
+import "@desktop/features/projects/changeWorkspace.scss";
 import { ChangeRuntimePanel } from "@desktop/features/projects/ChangeRuntimePanel";
 import { ErrorNotifications } from "@desktop/components/ui/ErrorNotifications";
 import { locales } from "@desktop/i18n/locales";
@@ -35,7 +36,7 @@ window.currentPath = "/workspace/sdable/change-board";
 mockIPC(
   async (command, args) => {
     window.calls.push({ command, args });
-    if (command === "get_attempt_resource_metrics") return null;
+    if (command === "get_attempt_resource_metrics" || command === "get_attempt_preparation") return null;
     if (command === "get_change_interactions") return [];
     if (command === "get_change_human_decisions") return humanDecisionsFixture();
     if (command === "read_session_realtime_snapshot") return sessionRealtimeSnapshot({ epoch: "fixture", changeId: "c" });

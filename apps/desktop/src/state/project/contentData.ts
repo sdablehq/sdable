@@ -8,7 +8,9 @@ export type ContentRead<T> = {
   error: unknown;
   basis: string | null;
 };
+export type VisionDocument = { path: string; content: string };
 export type ProjectContent = {
+  visions: Record<string, ContentRead<VisionDocument | null>>;
   originals: Record<string, ContentRead<string>>;
   captures: Record<string, ContentRead<string>>;
   reviews: Record<string, ContentRead<EvidenceReviewDetail>>;
@@ -16,7 +18,7 @@ export type ProjectContent = {
   changeVerification: Record<string, ContentRead<ChangeVerificationRead>>;
 };
 export function createProjectContent(): ProjectContent {
-  return { originals: {}, captures: {}, reviews: {}, reviewLists: {}, changeVerification: {} };
+  return { visions: {}, originals: {}, captures: {}, reviews: {}, reviewLists: {}, changeVerification: {} };
 }
 export function emptyContentRead<T>(): ContentRead<T> {
   return { value: null, loading: false, loaded: false, error: null, basis: null };

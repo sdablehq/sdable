@@ -32,8 +32,8 @@ pub(super) async fn commit_node_runtime_configuration(
         &state.agent_metadata_path,
         next,
         previous_basis != next_basis,
+        || super::agent_availability::invalidate_node(state),
     )? {
-        super::agent_availability::invalidate(state);
         state.preview_providers.invalidate_node_runtime();
         for adapter in agents::agent_ids() {
             super::session_realtime::publish_connection(state, adapter);
@@ -53,28 +53,24 @@ pub(crate) fn commit_node_runtime_inputs(
     metadata_path: &Path,
     next: sdable_core::node_runtime::NodeRuntimeConfiguration,
     basis_changed: bool,
+    invalidate_sources: impl FnOnce(),
 ) -> Result<bool, ErrorInput> {
     let agents = agent_configuration.verified()?;
     let mut configuration = node_configuration.lock()?;
     let changed = basis_changed || configuration.selected_command() != next.selected_command();
+    if changed {
+        let adapters = agents::agent_ids_for(&agents)
+            .into_iter()
+            .filter(|adapter| crate::agent_runtime::adapter_uses_node_runtime(adapter))
+            .collect::<Vec<_>>();
+        super::agent_connection::revoke_verification(sessions, metadata, metadata_path, &adapters)?;
+    }
     if *configuration != next {
         configuration.commit(next)?;
     }
     if changed {
-        let adapters = agents::agent_ids_for(&agents)
-            .into_iter()
-            .filter(|adapter| matches!(adapter.as_str(), "codex" | "claude"))
-            .collect::<Vec<_>>();
-        for adapter in &adapters {
-            sessions.invalidate(adapter);
-        }
-        let mut metadata = metadata
-            .lock()
-            .map_err(|_| "Agent metadata cache lock poisoned")?;
-        for adapter in &adapters {
-            metadata.invalidate_configuration(adapter)?;
-        }
-        metadata.persist(metadata_path)?;
+        sessions.commit_optional_acp_node(configuration.execution_command().ok());
+        invalidate_sources();
     }
     Ok(changed)
 }

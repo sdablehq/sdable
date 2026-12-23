@@ -1,5 +1,6 @@
 import { useId, useRef, type Dispatch, type SetStateAction, type ReactNode } from "react";
 import { Popover } from "@base-ui/react/popover";
+import { usePopupContainer } from "../../components/ui/PopupContainer";
 import { ActionButton } from "../../components/ui/ActionButton";
 import type { Translation } from "../../i18n/locales";
 import type { WorkRoundReadingBoundary } from "./useWorkRoundReading";
@@ -11,6 +12,7 @@ export function WorkRoundNode({ id, name, current, target, setTarget, boundary, 
   setTarget: Dispatch<SetStateAction<WorkRoundReadingTarget>>; boundary: WorkRoundReadingBoundary | null; t: Translation;
   children: ReactNode; details: ReactNode; footer?: ReactNode; onFocus?: (node: HTMLElement) => void;
 }) {
+  const popup = usePopupContainer();
   const triggerId = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const suppressed = useRef(false);
@@ -39,7 +41,7 @@ export function WorkRoundNode({ id, name, current, target, setTarget, boundary, 
       onFocus={event => { onFocus?.(event.currentTarget); if (!suppressed.current) setTarget({ id, pinned: open && Boolean(target?.pinned) }); }}>
       {children}
     </Popover.Trigger>
-    <Popover.Portal><Popover.Positioner side="right" align="start" sideOffset={8} positionMethod="fixed" sticky
+    <Popover.Portal {...popup}><Popover.Positioner side="right" align="start" sideOffset={8} positionMethod="fixed" sticky
       collisionBoundary={boundary ?? undefined} collisionPadding={4} className="work-round-details-positioner">
       <Popover.Popup className="work-round-details" initialFocus={false} finalFocus={() => {
         if (!returning.current || !trigger.current?.isConnected) return false;

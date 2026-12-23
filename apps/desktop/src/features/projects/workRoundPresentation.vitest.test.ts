@@ -107,9 +107,30 @@ test("首次实现到首次受审：右栏从静态横杠原位换成空心圆�
     activity: { label: t.workRoundActivityReviewing, icon: "loading" },
     review: { label: t.workRoundReviewNumber(1), icon: "awaitingReview" },
   });
-  expect(`${reviewing.activity.accessibleLabel} ｜ ${reviewing.review.accessibleLabel}`)
-    .toBe(`${t.workRoundActivityReviewing} ｜ ${t.workRoundReviewNumber(1)}`);
+  expect(`${reviewing.activity.accessibleLabel}, ${reviewing.review.accessibleLabel}`)
+    .toBe(`${t.workRoundActivityReviewing}, ${t.workRoundReviewNumber(1)}`);
   expect(workRoundRailSummary(t, summary({ round: null }))).toBeNull();
+});
+
+test("首次送审前按实际活动识别换人，暂停与结算仍进入当前 worker", () => {
+  const bound = summary({
+    working: false,
+    round: { ...summary().round!, roundId: "round:2", ordinal: 2 },
+    latestSessionId: "B", workerSessionId: "B", boundSessionIds: ["B", "A", "old"],
+    lastActiveSessionId: "A",
+  });
+  const current = { kind: "session", sessionId: "B" };
+  expect(workRoundRailSummary(t, bound)).toMatchObject({
+    kind: "handoff", working: false, target: { kind: "session", sessionId: "A" },
+    activity: { icon: "pending" }, review: { icon: "notSubmitted" },
+  });
+  for (const lastActiveSessionId of [null, "B"]) {
+    expect(workRoundRailSummary(t, { ...bound, lastActiveSessionId })).toMatchObject({ kind: "unknown", target: current });
+  }
+  expect(workRoundRailSummary(t, { ...bound, playing: false, pauseReason: "humanPaused" }))
+    .toMatchObject({ kind: "paused", target: current });
+  expect(workRoundRailSummary(t, { ...bound, round: { ...bound.round!, role: "closed", outcome: "stopped" } }))
+    .toMatchObject({ kind: "settled", target: current });
 });
 
 test("结论落下到返工开始：交接中、修改中、审核中与递增送审序号", () => {
@@ -126,7 +147,7 @@ test("结论落下到返工开始：交接中、修改中、审核中与递增�
   }));
   expect(handoff).toMatchObject({
     kind: "handoff",
-    activity: { label: t.workRoundActivityHandoff },
+    activity: { label: t.workRoundActivityHandoff, icon: "pending" },
     review: { label: t.workRoundReviewRejectedNumber(1), icon: "failure" },
   });
   const revising = workRoundRailSummary(t, summary({
@@ -143,7 +164,8 @@ test("结论落下到返工开始：交接中、修改中、审核中与递增�
     round: { ...summary().round!, roundId: "round:2" },
     latestReview: { roundId: "round:1", submissionOrdinal: 1, approved: false },
   }))).toMatchObject({
-    activity: { label: t.workRoundActivityRevising },
+    kind: "handoff",
+    activity: { label: t.workRoundActivityHandoff, icon: "pending" },
     working: false,
   });
   const reviewing = workRoundRailSummary(t, summary({
@@ -254,7 +276,7 @@ test("the pending and working labels stay visible and the full title stays acces
     awaitingHuman: true,
     pendingBlockers: { count: 1, firstId: "blocker", firstTitle: "Choose a file", workerSessionId: "worker:1" },
   }));
-  expect(status).toMatchObject({ kind: "awaitingHuman", working: true, activity: { icon: "pause" } });
+  expect(status).toMatchObject({ kind: "awaitingHuman", working: true, activity: { icon: "loading" } });
   expect(status?.activity.label).toContain(t.workRoundBlockerPending);
   expect(status?.activity.label).not.toContain("Choose a file");
   expect(status?.activity.accessibleLabel).toContain("Choose a file");
@@ -377,4 +399,11 @@ test("区间参与记录按接手顺序列出多个 worker，并保留 reviewer"
   expect(presentation.reviewerSessionId).toBe("reviewer:one");
   expect(presentation.role).toBe("worker 1 → worker 2 → reviewer");
   expect(presentation.accessibleLabel).toContain(t.workRoundSubmissionNumber(1));
+});
+
+
+test("暂停派发期间尚未结束的执行仍保留真实活动", () => {
+  expect(workRoundRailSummary(t, summary({ playing: false, pauseReason: "humanPaused", working: true }))).toMatchObject({
+    working: true, activity: { icon: "loading", label: t.workRoundActivityImplementing },
+  });
 });

@@ -14,7 +14,7 @@ impl SessionController {
                 let cache = self.history.session(session_id)?;
                 let mut state = cache.lock()?;
                 let previous = store.clone();
-                let projected =
+                let mut projected =
                     super::super::part_categories::project(&previous, &id, page.messages.clone())?;
                 HistoryCache::validate_native_page(&state, &page.request, &projected)?;
                 let owner = previous.session(&id).ok_or("Unknown history Session")?;
@@ -23,19 +23,30 @@ impl SessionController {
                 {
                     return Err("Native page differs from the current Core Provider binding".into());
                 }
+                HistoryCache::merge_native_history(&state, &page.request, &mut projected);
                 let mut next = previous.clone();
                 let changed = Self::apply_historical_native_observations(&mut next, &id, &page)?;
                 let tool_changed =
                     Self::apply_replayed_tool_observations(&mut next, &id, &page.messages)?;
                 let changed = changed || tool_changed;
-                if changed {
-                    store.persist(next.clone())?;
+                let recovering =
+                    page.request.scope == crate::agent_runtime::AgentNativeHistoryScope::Messages;
+                if recovering {
+                    let entries = local::replay_entries(&id, &previous, &projected, false);
+                    next.stage_recovered_history(
+                        &id,
+                        entries,
+                        page.has_earlier || !page.range_complete,
+                    )?;
+                }
+                if changed || recovering {
+                    store.persist(next)?;
                 }
                 page.messages.clear();
                 HistoryCache::install_native_page_locked(&mut state, page, projected);
                 cache.changed.notify_all();
                 drop(state);
-                Ok((changed, previous, next))
+                Ok((changed, previous, store.clone()))
             })?;
             if changed {
                 self.publish_native_observation_changes(&previous, &next, &id)?;

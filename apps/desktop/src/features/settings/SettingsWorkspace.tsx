@@ -1,28 +1,36 @@
 import type { ReactNode } from "react";
+import type { Translation } from "../../i18n/locales";
 
 export type SettingsSection = "general" | "appearance" | "agents" | "workspace" | "preview" | "runtime" | "about";
+const names = {
+  general: "settingsGeneral", appearance: "settingsAppearance", agents: "agentConnections",
+  workspace: "environmentTitle", preview: "settingsPreview", runtime: "settingsRuntime", about: "about",
+} as const satisfies Record<SettingsSection, keyof Translation>;
 
-type SettingsWorkspaceProps = {
-  title: string;
-  section: SettingsSection;
+export function SettingsDirectory({ t, section, previewEnabled, onSectionChange }: {
+  t: Translation;
+  section: SettingsSection | null;
   previewEnabled: boolean;
-  labels: Record<SettingsSection, string>;
   onSectionChange: (section: SettingsSection) => void;
-  children: ReactNode;
-};
+}) {
+  return <div className="settings-frame__tabs">
+    {(Object.keys(names) as SettingsSection[]).filter(item => previewEnabled || item !== "preview").map(item =>
+      <button key={item} type="button" className="desk-entry" aria-current={section === item ? "page" : undefined}
+        onClick={() => onSectionChange(item)}>
+        <span>{t[names[item]]}</span>
+      </button>
+    )}
+  </div>;
+}
 
-export function SettingsWorkspace({ title, section, previewEnabled, labels, onSectionChange, children }: SettingsWorkspaceProps) {
+export function SettingsWorkspace({ t, section, children }: { t: Translation; section: SettingsSection; children: ReactNode }) {
   return <section className="settings-surface" aria-labelledby="settings-title">
     <div className="settings-frame">
-      <header className="settings-frame__header workspace-page-header">
-        <h1 id="settings-title" className="workspace-page-title">{title}</h1>
+      <header className="settings-frame__header workspace-page-header" data-tauri-drag-region>
+        <h1 id="settings-title" className="workspace-page-title">{t.settingsTitle}</h1>
+        <span data-tauri-drag-region>{t[names[section]]}</span>
       </header>
       <div className="settings-frame__body">
-        <nav className="settings-frame__tabs" aria-label={title}>
-          <div className="settings-frame__section-links">
-            {(["general", "appearance", "agents", "workspace", "preview", "runtime", "about"] as const).filter(item => previewEnabled || item !== "preview").map((item) => <button type="button" className={section === item ? "active" : ""} aria-current={section === item ? "page" : undefined} onClick={() => onSectionChange(item)} key={item}>{labels[item]}</button>)}
-          </div>
-        </nav>
         <main className="settings-frame__viewport"><div className="settings-frame__pane">{children}</div></main>
       </div>
     </div>

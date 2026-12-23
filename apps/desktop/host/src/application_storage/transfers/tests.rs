@@ -322,3 +322,67 @@ fn removal_after_data_deletion_begins_does_not_reopen_project_for_transfer() {
         }
     }
 }
+
+#[test]
+fn pending_sequential_transfer_survives_independent_key_migrations() {
+    for written in [false, true] {
+        let (_dir, root, project, mut receipt) = setup(false, written);
+        let paths = ProjectDataPaths::for_project(&project).unwrap();
+        let legacy = format!("principle:project:{}:7", project.id.as_str());
+        receipt.before.key = legacy.clone();
+        receipt.after.key = legacy.clone();
+        transfer::write_json(
+            &paths.principles.with_extension("transfer.json"),
+            &receipt,
+            false,
+        )
+        .unwrap();
+        for (path, identity, layout) in [
+            (
+                database_path(&root),
+                PrincipleStore::global_storage_identity(),
+                1,
+            ),
+            (
+                paths.database.clone(),
+                PrincipleStore::storage_identity(&project.id),
+                10,
+            ),
+        ] {
+            let db = Connection::open(path).unwrap();
+            let mut current = configuration::read_value(&db, &identity).unwrap();
+            current.value["nextId"] = serde_json::json!(7);
+            for record in current.value["principles"].as_array_mut().unwrap() {
+                record["key"] = if record["title"] == "ELI5" {
+                    "principle:global:1"
+                } else {
+                    &legacy
+                }
+                .into();
+            }
+            configuration::write_snapshot(&db, &identity, &current).unwrap();
+            if layout == 10 {
+                crate::application_storage::principle_key_tests::strip_later_project_layouts(&db);
+            }
+            db.pragma_update(None, "user_version", layout).unwrap();
+        }
+        prepare_application(&root, &mut |_| Ok(())).unwrap();
+        let global: PrincipleStore = crate::config_store::fixture_value(
+            &database_path(&root),
+            &PrincipleStore::global_storage_identity(),
+        );
+        let local: PrincipleStore = crate::config_store::fixture_value(
+            &paths.database,
+            &PrincipleStore::storage_identity(&project.id),
+        );
+        assert!(local.records().is_empty());
+        let item = global
+            .records()
+            .iter()
+            .find(|r| r.matches_key(&legacy))
+            .unwrap();
+        assert_ne!(item.key, legacy);
+        assert_eq!(item.revision, receipt.after.revision);
+        assert!(!paths.principles.with_extension("transfer.json").exists());
+    }
+}

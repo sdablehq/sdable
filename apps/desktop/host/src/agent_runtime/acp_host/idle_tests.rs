@@ -47,9 +47,9 @@ fn bind(host: &AcpHost, id: &str) -> Arc<AcpServer> {
             permission_mode: agents::AgentPermissionMode::RequestApproval,
             writable_roots: vec![],
             provider_session_id: format!("provider-{id}"),
-            mcp_bridged: false,
+            mcp_launcher: None,
             projection_digest: None,
-            rework_handoff: None,
+            material_receipt: Default::default(),
         },
     );
     server

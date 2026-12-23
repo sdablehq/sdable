@@ -428,3 +428,61 @@ fn persistence_round_trip_keeps_active_and_historical_records() {
     save(&path, &store);
     assert_eq!(load(&path).accepted_for_project(&project()).len(), 1);
 }
+
+#[test]
+fn sqlite_directory_keeps_accepted_titles_and_checks_project_and_envelope() {
+    use crate::{
+        configuration_storage::SqliteConfiguration,
+        managed_storage::StorageError,
+        project_storage::ProjectDatabase,
+    };
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("project.sqlite3");
+    ProjectDatabase::create(&path, &project()).unwrap();
+    let guides = SqliteConfiguration::<GuideStore>::open(
+        &path,
+        GuideStore::storage_identity(&project()),
+        |store| store.validate_storage(&project()),
+    )
+    .unwrap();
+    let mut store = GuideStore::default();
+    let record = create(&mut store);
+    store.accept_change(&project(), &change(), 42);
+    store
+        .update(
+            &project(),
+            &record.id,
+            1,
+            None,
+            None,
+            "Draft title".into(),
+            "New body".into(),
+        )
+        .unwrap();
+    create(&mut store);
+    guides
+        .update(&guides.snapshot().unwrap().revision, |value| {
+            *value = store;
+            Ok(())
+        })
+        .unwrap();
+    assert_eq!(
+        guides.accepted_guide_directory(&project()).unwrap(),
+        vec![GuideDirectoryEntry {
+            id: record.id,
+            title: record.title,
+        }]
+    );
+    let other = ProjectId::from("project:other".to_owned());
+    assert!(guides.accepted_guide_directory(&other).is_err());
+    let db = ProjectDatabase::open(&path, &project()).unwrap();
+    db.execute(
+        "UPDATE configuration_values SET envelope=CAST(json_set(CAST(envelope AS TEXT),
+         '$.owner.projectId',?1) AS BLOB) WHERE kind='project.guides'",
+        [other.as_str()],
+    )
+    .unwrap();
+    let error = guides.accepted_guide_directory(&project()).unwrap_err();
+    assert!(matches!(error.root_failure(), StorageError::Corrupt(_)));
+}

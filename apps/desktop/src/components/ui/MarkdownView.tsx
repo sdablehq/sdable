@@ -1,4 +1,6 @@
 import { MarkdownLink } from "./MarkdownLink";
+import { MarkdownReferenceSourceProvider } from "./markdownReferenceSource";
+import type { LocalDocumentSource } from "../../lib/localDocument";
 import "./markdown.scss";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -31,9 +33,11 @@ type MarkdownViewProps = {
   content: string;
   generating?: boolean;
   preserveSource?: boolean;
+  source?: LocalDocumentSource | null;
 };
 
-export const MarkdownView = memo(function MarkdownView({ className, content, generating = false, preserveSource = false }: MarkdownViewProps) {
+export const MarkdownView = memo(function MarkdownView({ className, content, generating = false, preserveSource = false, source }: MarkdownViewProps) {
   const markdown = useMemo(() => preserveSource ? content : expandMarkdownDocumentFences(content), [content, preserveSource]);
-  return <GeneratingContext.Provider value={generating}><div className={["markdown-content", className].filter(Boolean).join(" ")}><ReactMarkdown components={components} remarkPlugins={[remarkGfm]}>{markdown}</ReactMarkdown></div></GeneratingContext.Provider>;
+  const body = <GeneratingContext.Provider value={generating}><div className={["markdown-content", className].filter(Boolean).join(" ")}><ReactMarkdown components={components} remarkPlugins={[remarkGfm]}>{markdown}</ReactMarkdown></div></GeneratingContext.Provider>;
+  return source ? <MarkdownReferenceSourceProvider value={source}>{body}</MarkdownReferenceSourceProvider> : body;
 });

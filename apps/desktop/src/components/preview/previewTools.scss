@@ -1,0 +1,147 @@
+.work-viewport .preview-tools {
+  position: absolute;
+  z-index: 9;
+  user-select: none;
+  &:has(.preview-tools__menu) { z-index: 10; }
+  inset: 14px 14px auto auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-height: calc(100% - 26px);
+  color: var(--color-text);
+  &[data-multiple="true"] { top: 44px; max-height: calc(100% - 52px); }
+  &[data-left="true"] {
+    right: auto;
+    left: 14px;
+    .preview-tools__menu { left: calc(100% + 8px); right: auto; }
+  }
+  button, .experiment-insert {
+    display: flex;
+    position: relative;
+    justify-content: center;
+    align-items: center;
+    border: 0;
+    width: 36px;
+    height: 36px;
+    border-radius: 6px;
+    padding: 0;
+    cursor: pointer;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    &:hover:not(:disabled) { background: var(--color-hover); }
+    &:disabled { color: var(--color-text-muted); cursor: default; opacity: .6; }
+    &:focus-visible, &:focus-within:is(label) { outline: 2px solid var(--color-focus); }
+    &:is([aria-expanded=true], [aria-pressed=true]):not(.preview-tools__grip) {
+      color: var(--color-accent-readable);
+      background: color-mix(in srgb, var(--color-accent-readable) 10%, var(--color-surface));
+    }
+    svg { width: 18px; height: 18px; }
+    small {
+      position: absolute;
+      top: 0;
+      right: 0;
+      padding-inline: 4px;
+      background: var(--color-accent-deep);
+      border-radius: 10px;
+      line-height: 15px;
+      box-shadow: 0 0 0 2px var(--color-surface);
+      font-size: var(--font-size-caption);
+      color: var(--color-accent-contrast);
+    }
+  }
+  .preview-initial {
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--color-accent-readable) 14%, var(--color-surface));
+    color: var(--color-accent-readable);
+    font-weight: var(--font-weight-semibold);
+  }
+  .preview-talk > span:not(.preview-initial) { display: none; }
+  button.work-zoom {
+    width: 36px;
+    height: 36px;
+    border-radius: 7px;
+    touch-action: none;
+    &, &[aria-pressed]:not(.preview-tools__grip) { background: #182c37; color: white; }
+    &:hover:not(:disabled) { background: #294854; }
+    span { display: none; }
+  }
+  .experiment-insert select {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: pointer;
+  }
+  &__rail, &__menu {
+    background: var(--color-surface-raised);
+    border-radius: 10px;
+    box-shadow: var(--shadow-overlay);
+    padding: 4px;
+  }
+  &__rail {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    cursor: grab;
+    button { touch-action: none; }
+    &:active, button:active { cursor: grabbing; }
+    scrollbar-width: none;
+  }
+  &__items:not([hidden]) {
+    display: grid;
+    gap: 2px;
+  }
+  button.preview-tools__grip {
+    cursor: grab;
+    color: var(--color-text-muted);
+    touch-action: none;
+    height: 25px;
+    svg { transform: rotate(90deg); }
+    &[aria-expanded=false] svg { transform: none; }
+    &:active { cursor: grabbing; }
+  }
+  &__group:not(:empty) {
+    display: grid;
+    gap: 2px;
+    &::after {
+      content: "";
+      height: 1px;
+      margin: 4px 6px;
+      background: var(--color-border);
+    }
+  }
+  &__menu {
+    position: absolute;
+    right: calc(100% + 8px);
+    bottom: 0;
+    max-height: 100%;
+    cursor: auto;
+    strong { display: block; padding: 5px 10px; overflow-wrap: anywhere; }
+    overflow: auto;
+    button, select {
+      width: 100%;
+      justify-content: flex-start;
+      height: auto;
+      padding-block: 5px;
+      gap: 8px;
+      border: none;
+      background: transparent;
+      color: var(--color-text);
+      font: inherit;
+      padding-inline: 10px;
+      min-height: 34px;
+      text-align: left;
+    }
+    select { cursor: pointer; }
+    select:hover { background: var(--color-hover); }
+  }
+}
+.work-viewport:modal .preview-tools[data-left=true] {
+  top: max(44px, var(--window-controls-height, 0px));
+}

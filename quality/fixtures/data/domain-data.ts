@@ -80,7 +80,7 @@ export function agentProbeFixture(input: Pick<import("@desktop/types/session").A
 }
 
 export function agentConfigurationFixture(input: Partial<import("@desktop/types/session").AgentConfiguration> = {}): import("@desktop/types/session").AgentConfiguration {
-  return { revision: null, customAgents: [], runtimeSelections: {}, authenticationSelections: {}, preferredAgents: [], ...input };
+  return { revision: null, customAgents: [], runtimeSelections: {}, authenticationSelections: {}, ...input };
 }
 
 export function agentModelFixture(input: Pick<import("@desktop/types/session").AgentModelOption, "id" | "name"> & Partial<import("@desktop/types/session").AgentModelOption>): import("@desktop/types/session").AgentModelOption {

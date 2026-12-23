@@ -5,6 +5,7 @@ import { mockIPC, clearMocks } from "@tauri-apps/api/mocks";
 import { AssistantThread } from "./AssistantThread";
 import { AgentHistoryStatus } from "./AgentHistoryStatus";
 import { projectExecutionFeedback } from "./executionFeedback";
+import { RUN_INDICATOR_DELAY_MS } from "./turnTimePresentation";
 import { locales } from "../../i18n/locales";
 import type { AgentHistoryState, AgentTurn, SessionEvent } from "../../types/session";
 import { assistantThreadFixtureProps } from "../../../../../quality/fixtures/data/assistant-thread";
@@ -49,12 +50,15 @@ async function render(history: AgentHistoryState | null, events: SessionEvent[] 
 }
 
 test("首次建立与准备复用同一状态和用时节点，正文与终态后不回流", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   setup();
   await render({ kind: "establishing" });
   expect(host!.querySelector(".assistant-turn-time__status")).toBeNull();
   expect(host!.querySelector(".agent-history__loading")).toBeNull();
   expect(host!.querySelector("[data-preparation]")).toBeNull();
-  await vi.waitFor(() => expect(host!.querySelector(".assistant-turn-time__status")?.textContent).toContain(t.agentConnectingTurn("Test Agent")));
+  await act(() => vi.advanceTimersByTimeAsync(RUN_INDICATOR_DELAY_MS));
+  vi.useRealTimers();
+  expect(host!.querySelector(".assistant-turn-time__status")?.textContent).toContain(t.agentConnectingTurn("Test Agent"));
   const status = host!.querySelector(".assistant-turn-time__status");
   const time = host!.querySelector(".assistant-turn-time__value");
   const left = time!.getBoundingClientRect().left;

@@ -66,7 +66,7 @@ impl NativeSessions {
 
     pub(crate) fn close_instance(
         &self,
-        instance: &sdable_core::runtime_instance::ServiceRuntimeRef,
+        instance: &sdable_core::runtime::ServiceRuntimeRef,
         force: bool,
     ) -> Result<bool, ErrorInput> {
         let key = format!("{}::{}", instance.attempt_id.as_str(), instance.service_id);

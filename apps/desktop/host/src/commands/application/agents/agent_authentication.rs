@@ -1,6 +1,6 @@
-use super::agent_connection::invalidate_agent_configuration;
 use super::agent_preparation::PreparationInput;
 use super::*;
+use agents::AgentAuthenticationPreparationState as AuthState;
 use sdable_core::error::ErrorInput;
 
 #[tauri::command(root = "crate")]
@@ -195,6 +195,7 @@ async fn settle_probe_result(
         _ => None,
     };
     if let Some(error) = error {
+        let error = ErrorInput::from(input.authentication_error(adapter, error));
         let authentication_id = input.authentication().unwrap_or_default();
         let status = agents::AgentAuthenticationOptionStatus {
             authentication_id,
@@ -259,32 +260,144 @@ async fn record_authentication(
 }
 
 fn record_api_key_presence(
-    state: &RegistryState,
+    metadata: &mut agents::AgentMetadataCache,
     adapter: &str,
-    stored: bool,
-) -> Result<(), ErrorInput> {
-    let mut metadata = state
-        .agent_metadata
-        .lock()
-        .map_err(|_| "Agent metadata cache lock poisoned")?;
+    state: AuthState,
+) {
     metadata.record_authentication(
         adapter,
         agents::AgentAuthenticationOptionStatus {
             diagnostic: None,
             authentication_id: "api-key".into(),
-            state: if stored {
-                agents::AgentAuthenticationPreparationState::Ready
-            } else {
-                agents::AgentAuthenticationPreparationState::Missing
-            },
+            state,
             account: None,
             detail: None,
         },
     );
     if let Some(entry) = metadata.entries.get_mut(adapter) {
-        entry.probe.api_key_stored = stored;
+        entry.probe.api_key_stored = state == AuthState::Ready;
     }
+}
+
+async fn refresh_key_presence(state: &RegistryState, adapter: &str) -> Result<(), ErrorInput> {
+    let stored = agents::load_stored_api_key(adapter).await?.is_some();
+    let mut metadata = state
+        .agent_metadata
+        .lock()
+        .map_err(|_| "Agent metadata cache lock poisoned")?;
+    record_api_key_presence(
+        &mut metadata,
+        adapter,
+        if stored {
+            AuthState::Ready
+        } else {
+            AuthState::Missing
+        },
+    );
     metadata.persist(&state.agent_metadata_path)
+}
+
+pub(super) async fn recover_key_presence(state: &RegistryState) -> Result<(), ErrorInput> {
+    let pending = state
+        .agent_metadata
+        .lock()
+        .map_err(|_| "Agent metadata cache lock poisoned")?
+        .authentication_observations
+        .iter()
+        .filter(|(_, options)| {
+            options
+                .get("api-key")
+                .is_some_and(|status| status.state == AuthState::Unchecked)
+        })
+        .map(|(adapter, _)| adapter.clone())
+        .collect::<Vec<_>>();
+    for adapter in pending {
+        let guard = state
+            .agent_preparations
+            .lock()
+            .map_err(|_| "Agent preparation lock poisoned")?
+            .begin_key_change(&adapter);
+        if let Some(_guard) = guard {
+            if let Err(error) = refresh_key_presence(state, &adapter).await {
+                let diagnostic =
+                    sdable_core::error::ErrorScope::named("get_agent_authentication_inventory")
+                        .capture(error);
+                let mut metadata = state
+                    .agent_metadata
+                    .lock()
+                    .map_err(|_| "Agent metadata cache lock poisoned")?;
+                if let Some(status) = metadata
+                    .authentication_observations
+                    .get_mut(&adapter)
+                    .and_then(|options| options.get_mut("api-key"))
+                    .filter(|status| status.state == AuthState::Unchecked)
+                {
+                    status.state = AuthState::Error;
+                    status.detail = Some(diagnostic.technical_detail.clone());
+                    status.diagnostic = Some(diagnostic.into());
+                } else {
+                    drop(metadata);
+                    crate::control_plane::task_supervisor::report(&state.app_handle, diagnostic);
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+async fn change_api_key(
+    state: &RegistryState,
+    adapter: &str,
+    key: Option<&str>,
+) -> Result<(), ErrorInput> {
+    agents::api_key_env_name(adapter)?;
+    if key == Some("") {
+        return Err("API key cannot be empty".into());
+    }
+    let guard = {
+        let configuration = state.agent_configuration.verified()?;
+        let guard = state
+            .agent_preparations
+            .lock()
+            .map_err(|_| "Agent preparation lock poisoned")?
+            .begin_key_change(adapter)
+            .ok_or_else(|| agents::tool_rejection("Agent API key change is already in progress"))?;
+        let changed = configuration
+            .uses_api_key(adapter)
+            .then(|| adapter.to_owned());
+        super::agent_connection::update_verification(
+            &state.sessions,
+            &state.agent_metadata,
+            &state.agent_metadata_path,
+            changed.as_slice(),
+            |metadata| record_api_key_presence(metadata, adapter, AuthState::Unchecked),
+        )?;
+        guard
+    };
+    super::session_realtime::publish_connection(state, adapter);
+    let result = match key {
+        Some(value) => agents::store_agent_api_key(adapter, value).await,
+        None => agents::remove_stored_api_key(adapter).await,
+    };
+    let presence = refresh_key_presence(state, adapter).await;
+    drop(guard);
+    let _ = state
+        .app_handle
+        .emit(super::agent_model_discovery::CHANGED, ());
+    match (result, presence) {
+        (Err(error), Err(handling)) => {
+            let scope = sdable_core::error::ErrorScope::named(if key.is_some() {
+                "save_agent_api_key"
+            } else {
+                "remove_agent_api_key"
+            });
+            let mut primary = scope.capture(error);
+            primary.handling_failed(scope.capture(handling));
+            Err(primary.into())
+        }
+        (Err(error), _) | (_, Err(error)) => Err(error),
+        _ => Ok(()),
+    }
 }
 
 #[tauri::command(root = "crate")]
@@ -297,13 +410,7 @@ pub async fn save_agent_api_key(
     crate::response::CommandError,
 > {
     crate::command_error_scope!("save_agent_api_key", async {
-        state.agent_configuration.verified()?;
-        agents::store_agent_api_key(&adapter, api_key.trim()).await?;
-        let configuration = state.agent_configuration.verified()?.clone();
-        if configuration.uses_api_key(&adapter) {
-            invalidate_agent_configuration(&state, &adapter)?;
-        }
-        record_api_key_presence(&state, &adapter, true)?;
+        change_api_key(&state, &adapter, Some(api_key.trim())).await?;
         state.agent_configuration.view()
     })
 }
@@ -318,19 +425,8 @@ pub fn set_agent_authentication_selection(
     crate::response::CommandError,
 > {
     crate::command_error_scope!("set_agent_authentication_selection", {
-        state.sessions.with_idle_adapter(&adapter, || {
-            let mut configuration = state.agent_configuration.verified()?;
-            if configuration.authentication_selection(&adapter).as_deref()
-                == Some(authentication_id.as_str())
-            {
-                return Ok(configuration.view());
-            }
-            let mut next = configuration.clone();
-            agents::set_authentication_selection(&mut next, &adapter, &authentication_id)?;
-            configuration.commit(next)?;
-            let result = configuration.view();
-            invalidate_agent_configuration(&state, &adapter)?;
-            Ok(result)
+        super::agent_connection::change_selection(&state, &adapter, |next| {
+            agents::set_authentication_selection(next, &adapter, &authentication_id)
         })
     })
 }
@@ -344,13 +440,7 @@ pub async fn remove_agent_api_key(
     crate::response::CommandError,
 > {
     crate::command_error_scope!("remove_agent_api_key", async {
-        state.agent_configuration.verified()?;
-        agents::remove_stored_api_key(&adapter).await?;
-        let configuration = state.agent_configuration.verified()?.clone();
-        if configuration.uses_api_key(&adapter) {
-            invalidate_agent_configuration(&state, &adapter)?;
-        }
-        record_api_key_presence(&state, &adapter, false)?;
+        change_api_key(&state, &adapter, None).await?;
         state.agent_configuration.view()
     })
 }

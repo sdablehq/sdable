@@ -1,3 +1,4 @@
+use crate::authority::{HUMAN_DECISION_WAIT_SQL, HumanDecisionWait};
 use crate::{
     ProjectId,
     authority::{ChangeId, Revision},
@@ -7,7 +8,6 @@ use crate::{
     work_storage::round_blockers::PENDING_SUMMARY_SQL,
 };
 use serde::Serialize;
-use crate::authority::{HUMAN_DECISION_WAIT_SQL, HumanDecisionWait};
 use std::collections::BTreeMap;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -16,6 +16,8 @@ pub struct WorkRoundCardStatus {
     pub playing: bool,
     pub working: bool,
     pub awaiting_human: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub executor_wait: Option<super::WorkRoundExecutorWait>,
     pub pending_blockers: Option<super::PendingWorkRoundBlockers>,
 }
 
@@ -90,7 +92,7 @@ impl AuthorityRepository {
         let marks = vec!["?"; changes.len()].join(",");
         let mut statement = self.db.prepare(&format!(
             "SELECT c.id, c.revision, COALESCE(w.playing, 1), COALESCE(r.review_session_id, r.session_id),
-                    {PENDING_SUMMARY_SQL}, r.id, {HUMAN_DECISION_WAIT_SQL}
+                    {PENDING_SUMMARY_SQL}, r.id, {HUMAN_DECISION_WAIT_SQL}, CASE WHEN w.playing THEN w.reason END
              FROM changes c
              LEFT JOIN work_round_workflows w ON w.change_id=c.id
              LEFT JOIN work_rounds r ON r.id=(
@@ -132,6 +134,10 @@ impl AuthorityRepository {
                         playing: row.get(2)?,
                         working: role.as_ref().is_some_and(&working),
                         awaiting_human: waiting.is_waiting(),
+                        executor_wait: row
+                            .get::<_, Option<String>>(7)?
+                            .as_deref()
+                            .and_then(super::WorkRoundExecutorWait::from_reason),
                         pending_blockers,
                     },
                 ),

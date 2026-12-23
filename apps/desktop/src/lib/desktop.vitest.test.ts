@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { required } from "../../../../quality/fixtures/assertions.ts";
 import { afterEach, beforeEach, test, vi } from "vitest";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
-import { invoke, preflightAccept, acceptChange, recoverAccept, getAcceptProgress, saveChangeReview } from "./desktop.ts";
+import { invoke, prepareAgentTarget, runAgentLogin, refreshAgentAccountAuthentication, warmAgentSession, preflightAccept, acceptChange, recoverAccept, getAcceptProgress, saveChangeReview } from "./desktop.ts";
 import { errorReporter } from "./errorReporting.ts";
 import { AppResponseError, commandOutcomeIsUnknown, errorPresentation, isAppResponse } from "./errors.ts";
 import { ERROR_CATALOG, ERROR_CODES } from "./errorCatalog.ts";
@@ -163,3 +163,34 @@ test("material changes remain local on both native response paths", async () => 
     assert.equal(reports.length, before);
   } finally { unsubscribe(); }
 });
+
+for (const [command, call] of [
+  ["prepare_agent_target", () => prepareAgentTarget("cursor")],
+  ["run_agent_login", () => runAgentLogin("cursor")],
+  ["refresh_agent_account_authentication", () => refreshAgentAccountAuthentication("cursor")],
+  ["warm_agent_session", () => warmAgentSession("session", "zh-CN")],
+] as const) {
+  test(command + " 两种响应原样交回阶段错误，仅独立故障和处理失败全局报告", async () => {
+    const reported: unknown[] = [];
+    const expected: unknown[] = [];
+    const stop = errorReporter.subscribe(({ error }) => {
+      if (error instanceof AppResponseError && error.diagnostic.errorId?.startsWith(command + "/")) reported.push(error.data);
+    });
+    try {
+      for (const reject of [false, true]) {
+        const context = { agentConnectionStage: "authentication" };
+        for (const [kind, extra] of [
+          ["local", { context }], ["storage", {}], ["unknown", { context: { agentConnectionStage: "other" } }],
+          ["handling", { context, handlingErrors: [{ message: "storage failed" }] }],
+        ] as const) {
+          const errorId = [command, reject, kind].join("/");
+          const failure = { code: 40501, message: "initialize", data: { errorId, ...extra } };
+          mockIPC(name => { assert.equal(name, command); if (reject) throw failure; return failure; });
+          await assert.rejects(call(), error => error instanceof AppResponseError && error.data === failure.data && error.diagnostic.errorId === errorId);
+          if (kind !== "local") expected.push(failure.data);
+        }
+      }
+      assert.deepEqual(reported, expected);
+    } finally { stop(); }
+  });
+}

@@ -1,3 +1,4 @@
+import { windowGeometry } from "../../../../fixtures/tauri/window-geometry";
 import "@desktop/styles/appearance.scss";
 import "@desktop/styles/app.scss";
 import { mockIPC } from "@tauri-apps/api/mocks";
@@ -46,7 +47,6 @@ const model = agentModelFixture({
   defaultServiceTier: null,
 });
 const configuration = agentConfigurationFixture({
-  preferredAgents: ["codex"],
   runtimeSelections: {},
   authenticationSelections: {},
   customAgents: [],
@@ -136,6 +136,7 @@ const approvalRequest: AgentInteractionRequest = {
 
 mockIPC(
   async (command, payload) => {
+    if (command.startsWith("plugin:window|")) return windowGeometry(command, payload);
     const args = ipcArguments(payload);
     if (command === "get_agent_permission_attention") {
       window.attentionReads++;

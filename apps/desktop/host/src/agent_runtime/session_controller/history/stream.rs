@@ -45,12 +45,13 @@ impl HistoryCache {
         let generation = state.generation;
         let previous_revision = *state.message_revisions.get(event_id).unwrap_or(&0);
         let next_revision = previous_revision + 1;
+        state.local_ids.insert(event_id.to_owned());
         let messages = Arc::make_mut(&mut state.messages);
         let event =
             if let Some(index) = messages.iter().position(|event| event.event_id == event_id) {
                 &mut messages[index]
             } else {
-                let sequence = messages.len() as u64;
+                let sequence = (state.earlier + messages.len()) as u64;
                 state.message_revisions.insert(event_id.to_owned(), 0);
                 messages.push(SessionEvent {
                     images: Vec::new(),
@@ -300,7 +301,7 @@ impl SessionController {
         snapshot: &AgentTurnSnapshot,
         update: AcpStreamUpdate,
     ) -> Result<Option<crate::AgentMessageUpdatePayload>, ErrorInput> {
-        let (event_id, core_turn_id) = {
+        let (event_id, core_turn_id, project, continuation) = {
             let turns = self
                 .active_turns
                 .lock()
@@ -309,7 +310,12 @@ impl SessionController {
                 .values()
                 .find(|turn| turn.session_id.as_str() == session_id)
                 .ok_or_else(|| "Agent session has no active Turn checkpoint target")?;
-            (turn.event_id.clone(), turn.turn_id.clone())
+            (
+                turn.event_id.clone(),
+                turn.turn_id.clone(),
+                turn.project_id.clone(),
+                turn.continuation.clone(),
+            )
         };
         if update.native_changed {
             let store = self.read_session(&SessionId::from(session_id.to_owned()))?;
@@ -329,7 +335,19 @@ impl SessionController {
                 snapshot.provider_duration_ms,
             )?;
         }
-        self.history
-            .apply_update(session_id, &event_id, snapshot, update.content)
+        let payload = self
+            .history
+            .apply_update(session_id, &event_id, snapshot, update.content)?;
+        if payload.is_some()
+            && let Some(event) =
+                self.history
+                    .due_progress(session_id, &event_id, update.native_changed)?
+        {
+            let id = SessionId::from(session_id.to_owned());
+            self.mutate_turn_continuation(&project, &core_turn_id, &continuation, |store| {
+                store.stage_visible_progress(&id, &core_turn_id, event)
+            })?;
+        }
+        Ok(payload)
     }
 }

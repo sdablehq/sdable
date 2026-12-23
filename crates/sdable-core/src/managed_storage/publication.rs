@@ -5,69 +5,31 @@ use std::{
     path::{Path, PathBuf},
 };
 
+impl From<writer_lock::LockError> for StorageError {
+    fn from(error: writer_lock::LockError) -> Self {
+        match error {
+            writer_lock::LockError::InvalidIdentity => Self::InvalidIdentity,
+            writer_lock::LockError::Busy => Self::Busy,
+            writer_lock::LockError::Io(error) => Self::Io(error),
+        }
+    }
+}
+
 pub fn lock_path_for(target: &Path) -> Result<PathBuf, StorageError> {
-    let name = target.file_name().ok_or(StorageError::InvalidIdentity)?;
-    let parent = target.parent().ok_or(StorageError::InvalidIdentity)?;
-    let parent = parent.canonicalize()?;
-    let mut lock_name = name.to_os_string();
-    lock_name.push(".lock");
-    Ok(parent.join(lock_name))
+    Ok(writer_lock::lock_path_for(target)?)
 }
 
 #[derive(Debug)]
-pub struct WriterLease {
-    target: PathBuf,
-    _file: File,
-}
-
-impl Drop for WriterLease {
-    fn drop(&mut self) {
-        let _ = self._file.unlock();
-    }
-}
+pub struct WriterLease(writer_lock::WriterLease);
 
 impl WriterLease {
     pub fn try_acquire(target: &Path) -> Result<Self, StorageError> {
-        let parent = target.parent().ok_or(StorageError::InvalidIdentity)?;
-        fs::create_dir_all(parent)?;
-        let lock_path = lock_path_for(target)?;
-        if fs::symlink_metadata(&lock_path).is_ok_and(|meta| meta.file_type().is_symlink()) {
-            return Err(StorageError::InvalidIdentity);
-        }
-        let mut options = OpenOptions::new();
-        options.read(true).write(true).create(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            #[cfg(target_os = "macos")]
-            const NOFOLLOW: i32 = 0x100;
-            #[cfg(target_os = "linux")]
-            const NOFOLLOW: i32 = 0o400000;
-            #[cfg(not(any(target_os = "macos", target_os = "linux")))]
-            const NOFOLLOW: i32 = 0;
-            options.custom_flags(NOFOLLOW);
-            options.mode(0o600);
-        }
-        let file = options.open(lock_path)?;
-        match file.try_lock() {
-            Ok(()) => Ok(Self {
-                target: normalized_target(target)?,
-                _file: file,
-            }),
-            Err(std::fs::TryLockError::WouldBlock) => Err(StorageError::Busy),
-            Err(std::fs::TryLockError::Error(error)) => Err(StorageError::Io(error)),
-        }
+        Ok(Self(writer_lock::WriterLease::try_acquire(target)?))
     }
 
     pub fn target(&self) -> &Path {
-        &self.target
+        self.0.target()
     }
-}
-
-fn normalized_target(target: &Path) -> Result<PathBuf, StorageError> {
-    let parent = target.parent().ok_or(StorageError::InvalidIdentity)?;
-    let name = target.file_name().ok_or(StorageError::InvalidIdentity)?;
-    Ok(parent.canonicalize()?.join(name))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -104,7 +66,7 @@ pub(super) fn publish_bytes_inner<F: FaultHook>(
     mode: PublicationMode,
     fault: F,
 ) -> Result<(), StorageError> {
-    if normalized_target(target)? != lease.target {
+    if writer_lock::normalized_target(target)? != lease.target() {
         return Err(StorageError::InvalidIdentity);
     }
     if mode == PublicationMode::Replace {

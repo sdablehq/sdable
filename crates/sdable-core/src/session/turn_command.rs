@@ -136,6 +136,7 @@ impl SessionWriteScope {
     }
 
     fn advance(&mut self, store: &mut SessionStore) {
+        store.history_edits.clear();
         self.0 = Arc::new(WriteBasis {
             registration: self.0.registration.clone(),
         });

@@ -1,7 +1,6 @@
 use super::*;
 use rusqlite::OptionalExtension;
 
-/// The summary of the predecessor baseline a member submission was checked against.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InitiativeMemberBasis {
@@ -28,8 +27,6 @@ pub struct InitiativeMemberRegistration {
     pub basis: InitiativeMemberBasis,
 }
 
-/// Appends the submitted Plan as a member of the candidate draft version inside the caller's
-/// transaction, so the Plan version, member edges and check basis commit together.
 pub fn admit_plan_member(
     db: &Connection,
     project: &ProjectId,
@@ -75,8 +72,6 @@ pub fn admit_plan_member(
         },
         depends_on: direct_predecessors.to_vec(),
     });
-    // Resubmitting a predecessor changes every reachable successor's effective graph, so their
-    // old submission basis must not be inherited: the next check derives it from the new refs.
     let stale_successors = descendants(&current.members, plan_id);
     let inherited = current
         .members
@@ -118,7 +113,6 @@ pub fn admit_plan_member(
     Ok(version)
 }
 
-/// Returns the basis fingerprint recorded with each submitted member of this exact version.
 pub fn member_bases(
     db: &Connection,
     version_id: &str,

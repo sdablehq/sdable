@@ -26,6 +26,10 @@ function publishSnapshot(snapshot: PreparationSnapshot) {
     void refreshRegisteredProjects().catch(() => {  });
   }
 }
+export function publishProjectPreparation(snapshot: PreparationSnapshot) {
+  publishSnapshot(snapshot);
+}
+
 const PROJECT_PREPARATION_READ_INTERVAL_MS = 2_500;
 
 let startupRead: Promise<PreparationSnapshot> | null = null;

@@ -55,6 +55,13 @@ fn active_attempt_and_resource_changes_cannot_redirect_a_target() {
             .is_err()
     );
     for mutate in [
+        |b: &mut AttemptServiceBinding| b.project_id = ProjectId::from("other".to_owned()),
+        |b: &mut AttemptServiceBinding| b.change_id = ChangeId::from("other".to_owned()),
+        |b: &mut AttemptServiceBinding| b.attempt_id = AttemptId::from("other".to_owned()),
+        |b: &mut AttemptServiceBinding| b.runtime_basis_digest.push('2'),
+        |b: &mut AttemptServiceBinding| b.orchestration_directory = Some("/tmp/next".into()),
+        |b: &mut AttemptServiceBinding| b.preview.as_mut().unwrap().endpoint = Some("other".into()),
+        |b: &mut AttemptServiceBinding| b.runtime_instance_name.push('2'),
         |b: &mut AttemptServiceBinding| b.resource_ref = Some("process:2".into()),
         |b: &mut AttemptServiceBinding| b.service_id = ServiceId::parse("desktop").unwrap(),
         |b: &mut AttemptServiceBinding| b.state = ServiceRuntimeState::Stopped,
@@ -65,6 +72,21 @@ fn active_attempt_and_resource_changes_cannot_redirect_a_target() {
         mutate(&mut current);
         assert!(target.validate(&current.attempt_id, &current).is_err());
     }
+}
+
+#[test]
+fn native_window_identity_is_required_even_at_the_same_address() {
+    let mut current = binding();
+    let preview = current.preview.as_mut().unwrap();
+    preview.kind = AttemptPreviewStateKind::Tauri;
+    preview.presentation = sdable_core::runtime_instance::RuntimePresentationKind::NativeWindow;
+    let missing = PreviewControlTarget::new(current.clone(), "lease".into());
+    assert!(missing.validate(&current.attempt_id, &current).is_err());
+    current.preview.as_mut().unwrap().native_surface_ref = Some("pid:123".into());
+    let target = PreviewControlTarget::new(current.clone(), "lease".into());
+    target.validate(&current.attempt_id, &current).unwrap();
+    current.preview.as_mut().unwrap().native_surface_ref = Some("pid:456".into());
+    assert!(target.validate(&current.attempt_id, &current).is_err());
 }
 
 #[test]

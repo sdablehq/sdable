@@ -126,6 +126,13 @@ fn read_batch<E>(
             bytes.truncate(error.valid_up_to());
         }
     }
+    // The diagnostic display filters whole records. Leave a partial final
+    // record for the next page instead of splitting it across two cursors.
+    if source == "hostDiagnostics" && start + (bytes.len() as u64) < size
+        && let Some(end) = bytes.iter().rposition(|byte| *byte == b'\n')
+    {
+        bytes.truncate(end + 1);
+    }
     let offset = start + bytes.len() as u64;
     let anchor_len = offset.min(32) as usize;
     file.seek(SeekFrom::Start(offset - anchor_len as u64))?;

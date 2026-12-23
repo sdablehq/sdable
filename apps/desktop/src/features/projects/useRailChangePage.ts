@@ -23,16 +23,20 @@ export type RailChangePage = {
 function applyRoundActivity(summary: WorkRoundListSummary | null, update: Extract<WorkRoundSummaryUpdate, { status: unknown }>) {
   if (!summary?.round || summary.round.role === "closed" || summary.round.roundId !== update.scope.roundId
     || summary.latestSessionId !== update.scope.sessionId) return summary;
-  return { ...summary, ...update.status };
+  // The activity payload is a complete card status. Core omits a cleared executor wait.
+  return { ...summary, ...update.status, executorWait: update.status.executorWait ?? null,
+    ...(update.status.working ? { lastActiveSessionId: update.scope.sessionId } : {}) };
 }
 
-function applyRoundSummaries(page: RailChangePage, summaries: ReadonlyMap<string, WorkRoundSummaryUpdate>): RailChangePage {
+function applyRoundSummaries(page: RailChangePage, summaries: ReadonlyMap<string, WorkRoundSummaryUpdate[]>): RailChangePage {
   if (!page.items.some(item => summaries.has(item.change.id))) return page;
   return { ...page, items: page.items.map(item => {
-    const update = summaries.get(item.change.id);
-    if (!update) return item;
-    if ("summary" in update) return { ...item, workRound: update.summary };
-    const workRound = applyRoundActivity(item.workRound, update);
+    const updates = summaries.get(item.change.id);
+    if (!updates) return item;
+    let workRound = item.workRound;
+    for (const update of updates) {
+      workRound = "summary" in update ? update.summary : applyRoundActivity(workRound, update);
+    }
     return workRound === item.workRound ? item : { ...item, workRound };
   }) };
 }
@@ -99,12 +103,14 @@ export function useRailChangePage(projectId: string, enabled: boolean) {
   const page = current?.page ?? null;
   const loading = enabled && current?.sequence !== sequence;
   const visibleSessions = useRef(new Set<string>());
-  const pendingSummaries = useRef<Map<string, WorkRoundSummaryUpdate> | null>(null);
+  const pendingSummaries = useRef<Map<string, WorkRoundSummaryUpdate[]> | null>(null);
   const pendingIdentities = useRef<Map<string, RailChangeIdentity> | null>(null);
   const appliedSummaryRevision = useRef<number | null>(null);
   const summaryReady = useRef<Promise<void>>(Promise.resolve());
   const pageRef = useRef<RailChangePage | null>(null);
-  visibleSessions.current = new Set(page?.sessions.map(row => row.session.id));
+  const bound = new Set(page?.items.flatMap(item => item.workRound?.boundSessionIds ?? []));
+  visibleSessions.current = new Set(page?.sessions.filter(({ session, evidenceReview }) =>
+    !evidenceReview && !bound.has(session.parentSessionId ?? session.id)).map(row => row.session.id));
   pageRef.current = page;
   useEffect(() => {
     if (!enabled) return;
@@ -116,14 +122,15 @@ export function useRailChangePage(projectId: string, enabled: boolean) {
       if (signal.workRoundSummary && signal.resourceId) {
         const id = signal.resourceId;
         const update = signal.workRoundSummary;
+        if ("summary" in update) {
+          for (const session of update.summary?.boundSessionIds ?? []) visibleSessions.current.delete(session);
+        }
         const pending = pendingSummaries.current?.get(id);
-        const queued = "status" in update && pending && "summary" in pending
-          ? { summary: applyRoundActivity(pending.summary, update) }
-          : update;
-        pendingSummaries.current?.set(id, queued);
+        if (pending && "status" in update) pending.push(update);
+        else pendingSummaries.current?.set(id, [update]);
         setResult(previous => {
           if (previous?.projectId !== project || !previous.page) return previous;
-          const page = applyRoundSummaries(previous.page, new Map([[id, update]]));
+          const page = applyRoundSummaries(previous.page, new Map([[id, [update]]]));
           return page === previous.page ? previous : { ...previous, page };
         });
         return;
@@ -208,7 +215,7 @@ export function useRailChangePage(projectId: string, enabled: boolean) {
   useEffect(() => {
     if (!enabled) return;
     let active = true, started = false;
-    const summaries = new Map<string, WorkRoundSummaryUpdate>();
+    const summaries = new Map<string, WorkRoundSummaryUpdate[]>();
     const identities = new Map<string, RailChangeIdentity>();
     const read = () => {
       if (started || ordinaryProjectionReadsPaused()) return;

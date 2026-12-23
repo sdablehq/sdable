@@ -1,34 +1,41 @@
 #![cfg(test)]
 use super::*;
-use sdable_core::runtime_instance::ServiceRuntimeRef;
-fn prepared_scope(root: &Path, binding: &AttemptServiceBinding) -> ResourceScope {
-    let run_directory = root.join("preview-runtime/attempts").join(format!(
-        "{}::{}",
-        binding.attempt_id.as_str(),
-        binding.service_id.as_str()
-    ));
-    let scope = ResourceScope {
-        record_path: run_directory.join("resource-owner.json"),
-        run_directory,
-        workspace: binding.worktree_path.clone(),
-        project_id: binding.project_id.as_str().into(),
-        attempt_id: binding.attempt_id.as_str().into(),
-        service_id: binding.service_id.as_str().into(),
-        runtime_revision: binding.runtime_revision,
-        orchestration_directory: None,
-        run_generation: Some("browser-test".into()),
-    };
+use sdable_core::runtime::ServiceRuntimeRef;
+fn prepared_browser(root: &Path, name: &str) -> (AttemptServiceBinding, ResourceScope) {
+    let mut binding = crate::preview_provider::tests::binding(root, name);
+    binding.orchestration_directory = Some(root.join("tilt").join(name));
+    let scope = crate::service_bundle::resource_scope(&root.join("preview-runtime"), &binding);
     crate::resource_owner::prepare(scope.clone()).unwrap();
-    scope
+    (binding, scope)
 }
+
+#[test]
+fn browser_rechecks_the_owner_when_the_same_run_directory_is_reused() {
+    let root = tempfile::tempdir().unwrap();
+    let (first, old) = prepared_browser(root.path(), "reused");
+    validate_browser_scope(&first, &old).unwrap();
+    crate::resource_owner::stop(&old.ticket(), crate::resource_owner::CloseMode::Explicit).unwrap();
+    let mut second = first.clone();
+    second.orchestration_directory = Some(root.path().join("tilt/second"));
+    let new = crate::service_bundle::resource_scope(&root.path().join("preview-runtime"), &second);
+    assert_eq!(old.run_directory, new.run_directory);
+    crate::resource_owner::prepare(new.clone()).unwrap();
+    assert!(validate_browser_scope(&first, &old).is_err());
+    assert!(validate_browser_scope(&first, &new).is_err());
+    assert!(
+        crate::resource_owner::stop(&old.ticket(), crate::resource_owner::CloseMode::Explicit)
+            .is_err()
+    );
+    validate_browser_scope(&second, &new).unwrap();
+}
+
 #[test]
 fn failed_transport_requires_observation_and_never_replays_input() {
     let root = tempfile::tempdir().unwrap();
     let capture = root.path().join("capture");
     std::fs::create_dir_all(&capture).unwrap();
     std::fs::write(capture.join("browser.mjs"), "import readline from 'node:readline'; for await (const line of readline.createInterface({input:process.stdin})) { const q=JSON.parse(line); console.log(JSON.stringify(q.kind==='observe'?{protocolVersion:1,result:{observed:true}}:{protocolVersion:1,fatal:true,error:'transport lost'})); }").unwrap();
-    let binding = crate::preview_provider::tests::binding(root.path(), "transport");
-    let resource_scope = prepared_scope(root.path(), &binding);
+    let (binding, resource_scope) = prepared_browser(root.path(), "transport");
     let workers = BrowserWorkers::default();
     let call = |kind| {
         workers.call(
@@ -84,8 +91,7 @@ fn browser_temporary_files_are_scoped_and_eof_shutdown_finishes() {
         "import {createInterface} from 'node:readline'; import {tmpdir} from 'node:os'; import {join} from 'node:path'; import {writeFileSync} from 'node:fs'; const file=join(tmpdir(),'owned-profile'); writeFileSync(file,'active'); try { for await(const line of createInterface({input:process.stdin})) { console.log(JSON.stringify({protocolVersion:1,result:{file}})); } } finally { writeFileSync(file,'closed'); }",
     )
     .unwrap();
-    let binding = crate::preview_provider::tests::binding(root.path(), "browser-temporary");
-    let resource_scope = prepared_scope(root.path(), &binding);
+    let (binding, resource_scope) = prepared_browser(root.path(), "browser-temporary");
     let workers = BrowserWorkers::default();
     let result = workers
         .call(
@@ -118,8 +124,7 @@ fn exit_notifies_browser_before_reaping_and_only_force_stops_a_refuser() {
         "import {createInterface} from 'node:readline'; for await(const line of createInterface({input:process.stdin})) { console.log(JSON.stringify({protocolVersion:1,result:{observed:true}})); } setInterval(()=>{},1000);",
     )
     .unwrap();
-    let binding = crate::preview_provider::tests::binding(root.path(), "exit-browser");
-    let resource_scope = prepared_scope(root.path(), &binding);
+    let (binding, resource_scope) = prepared_browser(root.path(), "exit-browser");
     let workers = BrowserWorkers::default();
     workers
         .call(
@@ -163,8 +168,7 @@ fn in_flight_transport_error_during_exit_retains_the_browser_child() {
         ),
     )
     .unwrap();
-    let binding = crate::preview_provider::tests::binding(root.path(), "exit-browser-call");
-    let resource_scope = prepared_scope(root.path(), &binding);
+    let (binding, resource_scope) = prepared_browser(root.path(), "exit-browser-call");
     let workers = BrowserWorkers::default();
     workers
         .call(
@@ -233,8 +237,7 @@ for await(const line of createInterface({input:process.stdin})) {
  if(q.kind==='tool') await new Promise(r=>setTimeout(r,150));
  console.log(JSON.stringify({protocolVersion:1,result:{kind:q.kind}}));
 }"#).unwrap();
-    let binding = crate::preview_provider::tests::binding(root.path(), "display");
-    let resource_scope = prepared_scope(root.path(), &binding);
+    let (binding, resource_scope) = prepared_browser(root.path(), "display");
     let workers = BrowserWorkers::default();
     assert_eq!(
         workers
@@ -320,11 +323,28 @@ for await(const line of createInterface({input:process.stdin})) {
         received.try_recv(),
         Err(mpsc::TryRecvError::Disconnected)
     ));
+    let mut stale = binding.clone();
+    stale.orchestration_directory = Some(root.path().join("tilt/old"));
+    assert!(workers.view(&stale).is_err());
+    assert!(
+        workers
+            .call(
+                &capture,
+                Path::new("node"),
+                &stale,
+                &resource_scope,
+                root.path(),
+                "http://example.invalid",
+                serde_json::json!({"kind":"tool"}),
+            )
+            .is_err()
+    );
+    assert_eq!(
+        workers.view(&binding).unwrap().unwrap()["pageId"],
+        "page-one"
+    );
     workers.clear();
     assert!(workers.view(&binding).is_err());
-    let mut stale = binding.clone();
-    stale.runtime_revision += 1;
-    assert!(workers.view(&stale).is_err());
 }
 
 #[test]
@@ -333,8 +353,7 @@ fn retired_browser_protocol_is_rejected_with_the_same_display_error() {
     let capture = root.path().join("capture");
     std::fs::create_dir_all(&capture).unwrap();
     std::fs::write(capture.join("browser.mjs"), "import readline from 'node:readline'; for await (const line of readline.createInterface({input:process.stdin})) console.log(JSON.stringify({result:{observed:true}}));").unwrap();
-    let binding = crate::preview_provider::tests::binding(root.path(), "old-browser");
-    let resource_scope = prepared_scope(root.path(), &binding);
+    let (binding, resource_scope) = prepared_browser(root.path(), "old-browser");
     let workers = BrowserWorkers::default();
     let error = workers
         .call(
@@ -380,15 +399,18 @@ fn retired_browser_protocol_is_rejected_with_the_same_display_error() {
 
 #[test]
 fn owned_reader_failure_closes_display_and_transport_before_another_input() {
+    let root = tempfile::tempdir().unwrap();
+    let binding = crate::preview_provider::tests::binding(root.path(), "reader");
+    let basis = runtime_target(&binding).unwrap();
     for panic in [false, true] {
         let mut command = std::process::Command::new("/usr/bin/true");
         let (child, activity) =
             crate::control_plane::process::spawn_protocol_owned(&mut command).unwrap();
         let view = Arc::new(Mutex::new(BrowserViewState {
-            basis: "fixture".into(),
+            basis: basis.clone(),
             latest: Some(Ok(serde_json::json!({"frame":{"sequence":1}}))),
             terminal: false,
-            ..Default::default()
+            displays: Default::default(),
         }));
         let (sender, responses) = mpsc::sync_channel(1);
         let mut worker = Worker {
@@ -396,7 +418,7 @@ fn owned_reader_failure_closes_display_and_transport_before_another_input() {
             stdin: None,
             responses,
             reader: None,
-            basis: "fixture".into(),
+            basis: basis.clone(),
             activity: Some(activity),
             view: view.clone(),
         };

@@ -132,13 +132,13 @@ export function useChangeQueryStream(projectId: string, scope: Omit<ChangeListQu
         const query = queryAt(position.range, cursor);
         const key = changeQueryKey(query);
         if (tracker.keys.has(key)) continue;
-        tracker.keys.add(key);
         try {
           if (index === 0) {
             await changeQueries.reconcileResources(projectId, key, retryPending);
-            if (!active || ordinaryProjectionReadsPaused()) { tracker.keys.delete(key); return; }
+            if (!active || ordinaryProjectionReadsPaused() || tracker.keys.has(key)) return;
             if (changeQueries.isStale(project, key) && changeQueries.observed(project, key) > observation) return;
           }
+          tracker.keys.add(key);
           const result = await changeQueries.read(projectId, query, observation);
           if (active && index === 0) {
             setUpdated(false);

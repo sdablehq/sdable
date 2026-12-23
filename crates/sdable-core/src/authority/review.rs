@@ -6,11 +6,26 @@ use crate::error::ErrorInput;
 pub struct ReviewComments {
     pub requirements: BTreeMap<String, String>,
     pub overall: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub observations: Vec<ReviewObservation>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ReviewObservation {
+    pub id: String,
+    pub requirement: String,
+    pub scene: String,
+    pub comment: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub original: Option<String>,
 }
 
 impl ReviewComments {
     pub fn is_empty(&self) -> bool {
-        self.requirements.is_empty() && self.overall.trim().is_empty()
+        self.requirements.is_empty()
+            && self.overall.trim().is_empty()
+            && self.observations.is_empty()
     }
 }
 
@@ -191,6 +206,36 @@ impl AuthorityStore {
                 ));
             }
         }
+        let mut ids = BTreeSet::new();
+        if comments.observations.len() > 256 {
+            return Err("Too many preview observations".into());
+        }
+        for point in &comments.observations {
+            if point.id.trim().is_empty()
+                || point.id.len() > 128
+                || !ids.insert(&point.id)
+                || point.comment.trim().is_empty()
+                || point.comment.len() > 16384
+                || point.scene.trim().is_empty()
+                || point.scene.len() > 2048
+                || !change
+                    .requirements
+                    .iter()
+                    .any(|r| r.id.as_str() == point.requirement)
+            {
+                return Err("Invalid preview observation for this Candidate".into());
+            }
+            if let Some(version) = &point.original {
+                let linked = change.delivery.as_ref().is_some_and(|d| {
+                    d.project(id).iter().zip(&d.requirements).any(|(r, req)| {
+                        r.id.as_str() == point.requirement && req.versions.contains(version)
+                    })
+                });
+                if !linked {
+                    return Err("The original is outside this requirement".into());
+                }
+            }
+        }
         comments.overall = comments.overall.trim().to_string();
         comments.requirements = comments
             .requirements
@@ -231,6 +276,14 @@ impl AuthorityStore {
 
     pub fn latest_rework_review(&self, id: &ChangeId) -> Option<&ReviewDraft> {
         self.rework_reviews(id).last()
+    }
+
+    pub(crate) fn set_latest_rework_review_for_summary(
+        &mut self,
+        id: ChangeId,
+        draft: ReviewDraft,
+    ) {
+        self.reviews.submitted.insert(id, vec![draft]);
     }
 
     pub(crate) fn rework_reviews(&self, id: &ChangeId) -> &[ReviewDraft] {

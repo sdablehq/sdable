@@ -144,8 +144,17 @@ impl BehaviorController {
         self.ensure_settled()?;
         let scope = principle_scope(project, scope)?;
         self.project_path(project)?;
+        let current = self.snapshot(project)?;
         self.update_partition(project, &scope, |store| {
-            (store.create(scope.clone(), application, title, content)).map_err(ErrorInput::from)
+            let record = store.create(scope.clone(), application, title, content)?;
+            if current
+                .records()
+                .iter()
+                .any(|existing| existing.matches_key(&record.key))
+            {
+                return Err("Principle random identity collision".into());
+            }
+            Ok(record)
         })
     }
     #[allow(clippy::too_many_arguments)]

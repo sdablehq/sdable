@@ -73,21 +73,24 @@ test("Requirement Content renders source Markdown and groups steps under each Sc
 test("requirement content and evidence start open and fold independently", async ({page}) => {
   for (const mode of ["short", "long"]) {
     await page.goto(url + "?ready&requirement=" + mode);
-    const content = page.locator(".requirement-content");
-    const evidence = page.locator(".requirement-evidence-region");
-    await expect(content).toHaveAttribute("open", "");
-    await expect(evidence).toHaveAttribute("open", "");
-    await expect(content).toContainText(mode === "short" ? "简短要求" : "要求".repeat(60));
+    const row = page.locator(".execution-verification__requirement").first();
+    const body = row.locator(".requirement-body");
+    const title = row.locator(".requirement-title");
+    await expect(title).toHaveAttribute("aria-expanded", "true");
+    await expect(body).toBeVisible();
+    await expect(body).toContainText(mode === "short" ? "简短要求" : "要求".repeat(60));
     await expect(page.getByText("完整要求", {exact:true})).toHaveCount(0);
     await expect(page.getByText("no recorded material basis", {exact:true})).toHaveCount(0);
-    await content.locator("summary").focus(); await page.keyboard.press("Enter");
-    await expect(content.locator(".requirement-content__body")).toBeHidden();
-    await expect(evidence).toHaveAttribute("open", "");
+    await title.focus(); await page.keyboard.press("Enter");
+    await expect(title).toHaveAttribute("aria-expanded", "false");
+    await expect(body).toBeHidden();
+    await expect(row.locator(".requirement-evidence__summary")).toHaveCount(0);
     await page.evaluate(() => (window as any).attend());
-    await expect(content.locator(".requirement-content__body")).toBeHidden();
-    await expect(page.getByText("已有截图，尚未证明原生 API 调用边界。")).toBeVisible();
+    await expect(body).toBeHidden();
     await page.keyboard.press("Enter");
-    await expect(content.locator(".requirement-content__body")).toBeVisible();
+    await expect(title).toHaveAttribute("aria-expanded", "true");
+    await expect(body).toBeVisible();
+    await expect(page.getByText("已有截图，尚未证明原生 API 调用边界。")).toBeVisible();
   }
 });
 test("real Detail shell preserves preclassified times and lane geometry in both themes", async ({page}) => {
@@ -125,7 +128,7 @@ test("real Detail shell preserves preclassified times and lane geometry in both 
   }
 });
 async function openSelectedOriginal(page: import("@playwright/test").Page) {
-  await page.locator(".execution-verification__requirement:not([hidden]) .requirement-evidence-panel > div:not([hidden])").getByRole("button", {name:"查看原始材料",exact:true}).click();
+  await page.locator(".execution-verification__requirement .requirement-evidence-panel > div:not([hidden])").first().getByRole("button", {name:"查看原始材料",exact:true}).click();
 }
 async function closeSelectedOriginal(page: import("@playwright/test").Page) {
   await page.getByRole("dialog").getByRole("button", {name:"关闭",exact:true}).click();
@@ -136,19 +139,32 @@ test("evidence tabs show four types and recover from an original read failure", 
   await expect(tabs.getByRole("tab")).toHaveCount(4);
   for (const [index, kind, content] of [[0, "text", "验证记录"], [1, "code", "return true"], [2, "terminal", "4 passed"], [3, "image", ""]] as const) {
     if (index) { await tabs.locator("[aria-selected=true]").focus(); await page.keyboard.press("ArrowRight"); }
+    const preview = page.locator(".requirement-evidence-panel > div:not([hidden]) .evidence-inline").first();
+    await preview.scrollIntoViewIfNeeded();
+    if (kind === "image") await expect(preview.locator(".image-view__image")).toBeVisible();
+    else if (kind === "terminal") await expect(preview.locator(".terminal-view")).toBeVisible();
+    else await expect(preview.locator(".evidence-content--" + kind)).toContainText(content);
+    if (process.env.VITE_CAPTURE_EXPLORATION && !index) await page.screenshot({path: ".test-results/desk-inline.png"});
     await openSelectedOriginal(page);
     const dialog = page.getByRole("dialog");
-    if (kind === "image") await expect(dialog.locator(".evidence-content__image")).toBeVisible();
+    if (kind === "image") await expect(dialog.locator(".image-view__image")).toBeVisible();
+    else if (kind === "terminal") await expect(dialog.locator(".terminal-view")).toBeVisible();
     else await expect(dialog.locator(".evidence-content--" + kind)).toContainText(content);
+    if (kind !== "image") await expect(dialog.getByRole("button", {name:"复制原文",exact:true})).toBeVisible();
+    await expect(dialog.getByRole("button", {name:"原始输出"})).toHaveCount(0);
+    await expect(dialog.getByRole("button", {name:"原始内容"})).toHaveCount(0);
     await expect(dialog.getByRole("button", {name:"查看完整数据"})).toHaveCount(0);
     await closeSelectedOriginal(page);
   }
+  expect(await page.evaluate(() => (window as any).calls.filter((call: {command: string}) => /^(accept|rework|save_|submit_|bind_|record_|resolve_|confirm_|archive|delete_)/.test(call.command)))).toEqual([]);
+  expect(await page.evaluate(() => (window as any).calls.filter((call: {command: string}) => call.command === "get_evidence_original"))).toHaveLength(4);
   await page.addInitScript(() => { (window as any).failEvidence = true; });
   await page.reload();
   await openSelectedOriginal(page);
-  await expect(page.getByRole("button", {name:"重试",exact:true})).toBeVisible();
+  const retry = page.getByRole("dialog").getByRole("button", {name:"重试",exact:true});
+  await expect(retry).toBeVisible();
   await page.evaluate(() => { (window as any).failEvidence = false; });
-  await page.getByRole("button", {name:"重试",exact:true}).click();
+  await retry.click();
   await expect(page.getByRole("dialog").locator(".evidence-content--text")).toContainText("验证记录");
   await closeSelectedOriginal(page);
 });
@@ -159,7 +175,7 @@ async function openRuntime(page: import("@playwright/test").Page) {
 test("runtime groups live metrics and inline workspace usage while process details stay bounded", async ({page, outputPath }) => {
   await page.goto(url + "?metrics");
   await openRuntime(page);
-  await expect(page.locator(".change-runtime-group > h3")).toHaveText(["运行时", "日志"]);
+  await expect(page.locator(".change-runtime-group > h3")).toHaveText(["工作区", "日志"]);
   await expect(page.getByRole("group", {name:"工作区占用"})).toBeVisible();
   await expect(page.getByRole("img", {name:/CPU: .* 核/})).toBeVisible();
   await expect(page.getByRole("img", {name:/RSS: .* MiB/})).toBeVisible();
@@ -169,10 +185,68 @@ test("runtime groups live metrics and inline workspace usage while process detai
   await page.getByText("进程明细 (12)").click();
   expect(await page.locator(".attempt-resources__process-scroll").evaluate((element) => element.scrollHeight>element.clientHeight)).toBe(true);
   await page.getByRole("button", {name:"查看工作区占用"}).click();
-  await expect(page.locator(".execution-workspace__environment-line .workspace-usage__value")).toHaveText("3.00 GiB");
+  await expect(page.locator(".change-runtime-workspace .workspace-usage__value")).toHaveText("3.00 GiB");
   await expect(page.locator(".workspace-usage__value")).toHaveAttribute("title", /175 个文件/);
   await expect(page.getByRole("button", {name:/回收/})).toHaveCount(0);
   await page.screenshot({path:outputPath("review-experience/runtime-groups.png"),fullPage:true});
+});
+test("runtime workspace relates path and branches with aligned actions and wraps in a narrow window", async ({page}) => {
+  await page.setViewportSize({width:1280,height:900});
+  await page.goto(url + "?metrics&branches");
+  await openRuntime(page);
+  const workspace = page.locator(".change-runtime-workspace");
+  await expect(workspace.locator(".change-runtime-workspace__path code")).toHaveText("/workspace/sdable/change-board");
+  await expect(workspace.locator(".change-runtime-workspace__actions")).toBeVisible();
+  await page.getByRole("button",{name:"查看工作区占用"}).click();
+  await expect(workspace.locator(".workspace-usage__value")).toHaveText("3.00 GiB");
+  const branches = page.locator(".change-runtime-workspace__branches");
+  await expect(branches.locator("dt")).toHaveText(["所属分支","目标分支"]);
+  await expect(branches.locator("dd")).toHaveText(["sdable/runtime-branch","main"]);
+  const measure = () => page.evaluate(() => {
+    const workspace = document.querySelector<HTMLElement>(".change-runtime-workspace")!;
+    const panel = document.querySelector<HTMLElement>(".change-runtime-panel")!;
+    const path = workspace.querySelector<HTMLElement>(".change-runtime-workspace__path")!;
+    const actions = workspace.querySelector<HTMLElement>(".change-runtime-workspace__actions")!;
+    const branches = document.querySelector<HTMLElement>(".change-runtime-workspace__branches")!;
+    const pathBox = path.getBoundingClientRect();
+    const actionsBox = actions.getBoundingClientRect();
+    const panelBox = panel.getBoundingClientRect();
+    const branchesBox = branches.getBoundingClientRect();
+    return {
+      pathCenter: pathBox.top + pathBox.height / 2,
+      actionsCenter: actionsBox.top + actionsBox.height / 2,
+      pathBottom: pathBox.bottom,
+      actionsTop: actionsBox.top,
+      actionsLeft: actionsBox.left,
+      actionsRight: actionsBox.right,
+      pathRight: pathBox.right,
+      workspaceOverflow: workspace.scrollWidth - workspace.clientWidth,
+      panelOverflow: panel.scrollWidth - panel.clientWidth,
+      branchesOverflow: branches.scrollWidth - branches.clientWidth,
+      branchesRight: branchesBox.right,
+      panelRight: panelBox.right,
+      branchChildren: [...branches.children].map(node => {
+        const box = node.getBoundingClientRect();
+        return { right: box.right, width: box.width };
+      }),
+    };
+  });
+  const wide = await measure();
+  expect(Math.abs(wide.pathCenter - wide.actionsCenter)).toBeLessThanOrEqual(2);
+  expect(wide.actionsLeft).toBeGreaterThanOrEqual(wide.pathRight - 1);
+  expect(wide.actionsRight).toBeLessThanOrEqual(wide.panelRight + 1);
+  expect(wide.workspaceOverflow).toBeLessThanOrEqual(1);
+  expect(wide.panelOverflow).toBeLessThanOrEqual(1);
+
+  await page.setViewportSize({width:360,height:740});
+  await expect(workspace).toBeVisible();
+  const narrow = await measure();
+  expect(narrow.actionsTop).toBeGreaterThanOrEqual(narrow.pathBottom - 1);
+  expect(narrow.workspaceOverflow).toBeLessThanOrEqual(1);
+  expect(narrow.panelOverflow).toBeLessThanOrEqual(1);
+  expect(narrow.branchesOverflow).toBeLessThanOrEqual(1);
+  expect(narrow.branchesRight).toBeLessThanOrEqual(narrow.panelRight + 1);
+  for (const child of narrow.branchChildren) expect(child.right).toBeLessThanOrEqual(narrow.panelRight + 1);
 });
 test("resource collection failure keeps empty chart frames and an explicit error", async ({page}) => {
   await page.goto(url + "?metricFailure");
@@ -266,13 +340,12 @@ test("each Evidence owns its limits and feedback while old associations exit the
   await page.goto(url + "?ready&dedup");
   const activeEvidence=page.locator(".requirement-evidence-panel > div:not([hidden])");
   const warning=activeEvidence.getByText("离线场景尚未验证", {exact:true});
-  await activeEvidence.locator(".requirement-evidence__explanation > summary").click();
   await expect(warning).toBeVisible();
   await expect(page.getByText("仅桌面截图的定点反馈", {exact:true})).toBeVisible();
   await expect(page.getByText("已有截图，尚未证明原生 API 调用边界。", {exact:true})).toBeVisible();
-  await expect(activeEvidence.locator(".requirement-evidence__summary")).toHaveText("证据摘要：桌面观察");
-  await page.getByRole("tab", {name:"证据2"}).click();
-  await expect(activeEvidence.locator(".requirement-evidence__summary")).toHaveText("证据摘要：窄窗口观察");
+  await expect(activeEvidence.locator(".requirement-evidence__summary > p")).toHaveText("桌面观察");
+  await page.getByRole("tab", {name:/证据 2/}).click();
+  await expect(activeEvidence.locator(".requirement-evidence__summary > p")).toHaveText("窄窗口观察");
   await expect(warning).toHaveCount(1);
   await expect(page.getByText("仅桌面截图的定点反馈", {exact:true})).toBeHidden();
   await expect(page.locator(".execution-verification__history")).toHaveCount(0);
@@ -280,62 +353,62 @@ test("each Evidence owns its limits and feedback while old associations exit the
   await expect(page.locator(".execution-workspace__unbound")).toHaveCount(0);
   await page.screenshot({path:outputPath("review-experience/change-detail-review.png"),fullPage:true});
 });
-test("R and E switches preserve the Rework draft after the original reader closes", async ({page}) => {
+test("reading materials preserves the Rework draft after the original reader closes", async ({page}) => {
   await page.goto(url + "?ready&dedup&multipleRequirements");
   await openSelectedOriginal(page);
   await expect(page.getByRole("dialog")).toContainText("验证记录");
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("button", {name:"查看原始材料",exact:true})).toBeFocused();
+  const first = page.locator('.execution-verification__requirement[data-requirement-key="r1"]');
+  await expect(first.getByRole("button", {name:"查看原始材料",exact:true})).toBeFocused();
   await page.getByRole("button",{name:"返工",exact:true}).click();
   const review = page.getByRole("dialog",{name:"审阅意见"});
   const field = review.getByRole("textbox",{name:"整体意见（可选）"});
   await field.fill("需求 1 待补观察；需求 2 待补观察。");
   await review.getByRole("button",{name:"关闭",exact:true}).last().click();
-  await page.getByRole("tab", {name:"证据2",exact:true}).click();
-  const rTabs = page.getByRole("tablist", {name:"需求切换"});
-  await rTabs.getByRole("tab",{name:/需求1/}).focus();
-  await page.keyboard.press("ArrowRight");
+  await page.getByRole("tab", {name:/证据 2/}).click();
+  await expect(first.getByRole("tab", {name:/证据 2/})).toHaveAttribute("aria-selected","true");
   const second = page.locator('.execution-verification__requirement[data-requirement-key="r2"]');
-  await second.locator(".requirement-evidence__explanation > summary").click();
+  await expect(second).toBeVisible();
   await expect(second).toContainText("仅第二条要求的定点反馈");
   await expect(second).not.toContainText("仅桌面截图的定点反馈");
   await expect(second.getByRole("textbox")).toHaveCount(0);
-  await rTabs.getByRole("tab",{name:/需求2/}).focus();
-  await page.keyboard.press("ArrowLeft");
-  await expect(page.getByRole("tab", {name:"证据2",exact:true})).toHaveAttribute("aria-selected","true");
   await page.evaluate(() => (window as any).attend());
   await page.getByRole("button",{name:"返工",exact:true}).click();
   await expect(field).toHaveValue("需求 1 待补观察；需求 2 待补观察。");
   expect(await page.evaluate(() => (window as any).calls.filter((call: {command: string}) =>
     ["save_change_review", "request_rework", "mark_change_ready", "accept_change", "admit_evidence_bindings"].includes(call.command)))).toEqual([]);
 });
-test("R tabs show Host states and support keyboard selection", async ({page }) => {
+test("三态汇总显示真实数量，连续列表按未通过、未验证、已通过排序", async ({page}) => {
   await page.goto(url + "?ready&manyRequirements");
-  const tabs = page.getByRole("tablist", {name:"需求切换"});
-  await expect(tabs.getByRole("tab")).toHaveCount(6);
-  await expect(tabs).toContainText("未通过");
-  await expect(tabs).toContainText("未验证");
-  await expect(tabs.getByRole("tab").nth(0)).toContainText("未通过");
-  await expect(tabs.getByRole("tab").nth(1)).toContainText("已通过");
-  await expect(tabs.getByRole("tab").nth(2)).toContainText("未验证");
-  await tabs.getByRole("tab").nth(1).click();
-  await expect(page.locator('.execution-verification__requirement[data-requirement-key="r2"]')).toBeVisible();
-  await tabs.getByRole("tab").nth(2).click();
-  await expect(page.locator('.execution-verification__requirement[data-requirement-key="r3"]')).toBeVisible();
-  await tabs.getByRole("tab").first().focus();
-  await page.keyboard.press("ArrowRight");
-  await expect(tabs.getByRole("tab").nth(1)).toHaveAttribute("aria-selected","true");
+  const totals = page.locator(".execution-verification__total");
+  await expect(totals.filter({hasText:"已通过"})).toContainText("1");
+  await expect(totals.filter({hasText:"未通过"})).toContainText("1");
+  await expect(totals.filter({hasText:"未验证"})).toContainText("4");
+  const rows = page.locator(".execution-verification__requirement");
+  await expect(rows).toHaveCount(6);
+  await expect(rows.nth(0)).toHaveAttribute("data-requirement-key", "r1");
+  await expect(rows.nth(1)).toHaveAttribute("data-requirement-key", "r3");
+  await expect(rows.nth(5)).toHaveAttribute("data-requirement-key", "r2");
+  await expect(rows.nth(0).locator(".requirement-title__number")).toHaveText("01");
+  await expect(rows.nth(1).locator(".requirement-title__number")).toHaveText("03");
+  await expect(rows.nth(5).locator(".requirement-title__number")).toHaveText("02");
+  const firstTitle = rows.first().locator(".requirement-title");
+  await firstTitle.focus();
+  await page.keyboard.press("Enter");
+  await expect(firstTitle).toHaveAttribute("aria-expanded", "false");
+  await expect(rows.nth(1)).toBeVisible();
+  await expect(rows.nth(0).locator(".requirement-title__number")).toHaveText("01");
+  await page.keyboard.press("Enter");
+  await expect(firstTitle).toHaveAttribute("aria-expanded", "true");
 });
-test("proof reason expands with keyboard while review editing stays in Rework", async ({page}) => {
+test("proof details stay readable while review editing stays in Rework", async ({page}) => {
   await page.goto(url + "?ready&allKinds");
   await openSelectedOriginal(page);
-  await expect(page.locator(".evidence-content--text")).toContainText("验证记录");
+  await expect(page.getByRole("dialog").locator(".evidence-content--text")).toContainText("验证记录");
   await closeSelectedOriginal(page);
-  const reason=page.locator(".requirement-evidence__explanation > summary");
-  await expect(page.getByText("观察对应要求",{exact:true})).not.toBeVisible();
-  await reason.focus();
-  await page.keyboard.press("Enter");
+  await expect(page.locator(".requirement-evidence__details")).toBeVisible();
   await expect(page.getByText("观察对应要求",{exact:true})).toBeVisible();
+  await expect(page.locator(".requirement-evidence__explanation")).toHaveCount(0);
   await expect(page.locator(".change-review textarea")).toHaveCount(0);
   await expect(page.locator(".change-review").getByRole("button", {name: /^(不同意此结论|补充整体意见|保存意见)$/})).toHaveCount(0);
   expect(await page.evaluate(() => (window as any).calls.filter((call: {command: string}) => call.command === "save_change_review"))).toEqual([]);

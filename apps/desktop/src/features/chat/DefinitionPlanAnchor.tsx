@@ -17,7 +17,11 @@ export function DefinitionRevisionAnchor({ request, locale, onOpen }: {
   if (!onOpen && !reader?.revisions.some(item => item.requestId === request.requestId)) return null;
   const zh = locale === "zh-CN";
   const title = request.definitionProposal?.title ?? request.definitionProposal?.preparedTitle;
-  return <DefinitionPlanPill locale={locale} title={title} reference={request.requestId}
+  const revision = request.payload.kind === "definitionRevision" ? request.payload.arguments.proposalRevision : undefined;
+  const revisionLabel = revision == null ? undefined : (zh ? `方案修订 #${revision}` : `Revision #${revision}`);
+  return <DefinitionPlanPill locale={locale} title={title}
+    {...(revisionLabel == null ? {} : { label: revisionLabel })}
+    reference={request.requestId}
     status={definitionRevisionDecisionLabel(request.definitionProposal?.decision, locale) ?? (request.processed ? (zh ? "已处理" : "Processed") : (zh ? "待处理" : "Pending"))}
     onOpen={onOpen ?? (() => reader?.openRevision(request))} />;
 }

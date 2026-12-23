@@ -47,13 +47,15 @@ impl AcpHost {
             }
             None => return Ok(AgentHistoryReadResult::Unsupported),
         }
-        let bridge = if existing.as_ref().is_some_and(|record| record.mcp_bridged) {
-            Some(self.ensure_bridge(session_id)?)
-        } else {
-            None
-        };
-        let mcp_servers =
-            server.mcp_servers(self.config.mcp_launcher.as_ref(), bridge.as_deref())?;
+        let launcher = existing
+            .as_ref()
+            .and_then(|record| record.mcp_launcher.as_ref())
+            .and_then(|_| self.current_mcp_launcher());
+        let bridge = launcher
+            .as_ref()
+            .map(|_| self.ensure_bridge(session_id))
+            .transpose()?;
+        let mcp_servers = server.mcp_servers(launcher.as_ref(), bridge.as_deref())?;
         let writable_roots = existing
             .as_ref()
             .map_or_else(Vec::new, |record| record.writable_roots.clone());
@@ -69,12 +71,13 @@ impl AcpHost {
             permission_mode,
             writable_roots: Vec::new(),
             provider_session_id: provider_session_id.to_owned(),
-            mcp_bridged: bridge.is_some(),
+            mcp_launcher: None,
             projection_digest: None,
-            rework_handoff: None,
+            material_receipt: Default::default(),
         });
+        record.mcp_launcher = launcher;
         record.permission_mode = permission_mode;
-        record.rework_handoff = None;
+        record.material_receipt = Default::default();
         self.sessions
             .lock()
             .map_err(|_| "ACP Session lock poisoned")?
@@ -156,7 +159,9 @@ impl AcpServer {
         mcp_servers: Vec<Value>,
         writable_roots: &[PathBuf],
     ) -> Result<(Value, Vec<ReplayedMessage>), ErrorInput> {
-        if self.initialized_capabilities.protocol.restore != Some(acp_contract::AcpSessionRestoreMethod::Load) {
+        if self.initialized_capabilities.protocol.restore
+            != Some(acp_contract::AcpSessionRestoreMethod::Load)
+        {
             return Err(ErrorInput::message(format!(
                 "{} does not advertise ACP session/load",
                 self.display_name

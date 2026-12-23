@@ -21,12 +21,24 @@ pub(super) struct ReaderState {
 }
 
 impl ReaderState {
+    fn routes(&self) -> agent_transport::Routes<'_, i64> {
+        agent_transport::Routes {
+            pending: &self.pending,
+            sessions: &self.sessions,
+            alive: &self.alive,
+        }
+    }
+
     fn read(&self, stdout: impl std::io::Read) -> Result<(), ErrorInput> {
-        for line in BufReader::new(stdout).lines() {
-            let line = line.map_err(ErrorInput::from)?;
-            let Ok(value) = serde_json::from_str::<Value>(&line) else {
-                continue;
-            };
+        let routes = self.routes();
+        let interactions = super::super::acp_permission::policy::InteractionRoutes {
+            replaying: &self.replaying,
+            handlers: &self.permission_handlers,
+            provider: self.provider,
+            capabilities: &self.connection_capabilities,
+        };
+        for frame in agent_transport::json_lines(BufReader::new(stdout)) {
+            let value = frame?;
             match agents::json_rpc_envelope(&value) {
                 agents::JsonRpcEnvelope::Response { id, .. } => {
                     if let Some(id) = id.as_i64() {
@@ -41,13 +53,7 @@ impl ReaderState {
                             .lock()
                             .map_err(|_| "ACP configuration lock poisoned")?
                             .response(id, &value);
-                    }
-                    if let Some(id) = id.as_i64() {
-                        let sender = self
-                            .pending
-                            .lock()
-                            .ok()
-                            .and_then(|mut requests| requests.remove(&id));
+                        let sender = routes.take_response(&id);
                         self.history_requests.complete(id);
                         if let Some(sender) = sender {
                             let _ = sender.send(value);
@@ -64,57 +70,20 @@ impl ReaderState {
                         .notification(&value);
                     if let Some(session_id) =
                         value.pointer("/params/sessionId").and_then(Value::as_str)
-                        && let Some(update) = value.pointer("/params/update")
-                        && self
-                            .replaying
-                            .lock()
-                            .is_ok_and(|sessions| !sessions.contains(session_id))
-                        && let Ok(routes) = self.permission_handlers.lock()
-                        && let Some(route) = routes.get(session_id)
                     {
-                        if self.provider == AcpProviderId::Codex {
-                            route.observe_codex_mcp(session_id, update);
+                        if let Some(update) = value.pointer("/params/update") {
+                            interactions.observe(session_id, update);
                         }
-                        if let Some((tool_call_id, tool)) = sdable_mcp_tool_identity(update, self.provider)
-                            && let Ok(mut matrix) = self.connection_capabilities.lock()
-                            && matrix.observe(
-                                super::super::connection_capabilities::ConnectionCapability::McpIdentity,
-                                "session/update: adapter-validated MCP tool identity",
-                            )
-                        {
-                            route.record_mcp_call(session_id, tool_call_id, tool);
+                        if let Some(sender) = routes.session(session_id) {
+                            let _ = sender.send(value);
                         }
-                    }
-                    if let Some(session_id) =
-                        value.pointer("/params/sessionId").and_then(Value::as_str)
-                        && let Ok(active) = self.sessions.lock()
-                        && let Some(sender) = active.get(session_id)
-                    {
-                        let _ = sender.send(value);
                     }
                 }
                 agents::JsonRpcEnvelope::Request {
                     method: "session/request_permission",
                     ..
                 } => {
-                    let replaying = value
-                        .pointer("/params/sessionId")
-                        .and_then(Value::as_str)
-                        .is_some_and(|session_id| {
-                            self.replaying
-                                .lock()
-                                .is_ok_and(|sessions| sessions.contains(session_id))
-                        });
-                    let route = value
-                        .pointer("/params/sessionId")
-                        .and_then(Value::as_str)
-                        .and_then(|session_id| {
-                            self.permission_handlers
-                                .lock()
-                                .ok()?
-                                .get(session_id)
-                                .cloned()
-                        });
+                    let (route, replaying) = interactions.resolve(&value);
                     self.permissions.dispatch(
                         &value,
                         route,
@@ -161,22 +130,14 @@ impl ReaderState {
                     )
                 }) =>
                 {
-                    let session = value.pointer("/params/sessionId").and_then(Value::as_str);
-                    let replaying = session.is_some_and(|id| {
-                        self.replaying
-                            .lock()
-                            .is_ok_and(|sessions| sessions.contains(id))
-                    });
-                    let route = session
-                        .and_then(|id| self.permission_handlers.lock().ok()?.get(id).cloned());
+                    let (route, replaying) = interactions.resolve(&value);
                     self.elicitations.dispatch(&value, route, replaying);
                 }
                 agents::JsonRpcEnvelope::Notification { method, .. } => {
                     if let Some(session_id) = provider_definition(self.provider)
                         .local
                         .notification_session_id(method, &value)
-                        && let Ok(active) = self.sessions.lock()
-                        && let Some(sender) = active.get(session_id)
+                        && let Some(sender) = routes.session(session_id)
                     {
                         let _ = sender.send(value);
                     }
@@ -210,31 +171,11 @@ impl ReaderState {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .transport_failed("ACP transport closed");
         self.history_requests.close();
-        let mut waiting = Vec::new();
-        let mut pending = self
-            .pending
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        self.alive.store(false, Ordering::Release);
-        waiting.extend(pending.values().cloned());
-        pending.clear();
-        drop(pending);
-        let mut sessions = self
-            .sessions
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        waiting.extend(sessions.values().cloned());
-        sessions.clear();
-        drop(sessions);
         let mut closed = json!({(ACP_TRANSPORT_CLOSED_KEY):true});
         if let Some(error) = failure {
             closed["failure"] = json!(crate::response::native::minimal_failure(error));
         }
-        for sender in waiting {
-            if sender.send(closed.clone()).is_err() {
-                continue;
-            }
-        }
+        self.routes().disconnect(&closed, &closed);
         self.permissions.cancel_all();
         self.elicitations.cancel_all();
     }

@@ -6,6 +6,7 @@ import { EnvironmentCheckList } from "../../components/ui/EnvironmentCheckList";
 import { SettingsGroup, SettingsRow } from "./SettingsGroup";
 import { NativePreviewPermissions } from "./NativePreviewPermissions";
 import { Menu } from "@base-ui/react/menu";
+import { usePopupContainer } from "../../components/ui/PopupContainer";
 import { PreviewBundleIcon } from "./PreviewBundleIcon";
 import "./PreviewBundlesPanel.scss";
 import { IconButton } from "../../components/ui/IconButton";
@@ -13,7 +14,7 @@ import { AddIcon, RefreshIcon } from "../../components/ui/icons";
 import { useEffect, useRef, useState } from "react";
 import { ActionButton } from "../../components/ui/ActionButton";
 import { ActionGroup } from "../../components/ui/ActionGroup";
-import { Dialog, DialogCloseButton } from "../../components/ui/Dialog";
+import { Dialog, DialogBody, DialogCloseButton } from "../../components/ui/Dialog";
 import { ErrorProjection } from "../../components/ui/ErrorProjection";
 import type { Translation } from "../../i18n/locales";
 import { invoke, checkPreviewBundles, installPreviewBundle, listPreviewBundles, retryPreviewBundleCleanup, uninstallPreviewBundle, upgradePreviewBundle } from "../../lib/desktop";
@@ -71,7 +72,9 @@ export async function operateBundle(id: string, operation: BundleOperation["oper
 
 export function PreviewBundlesPanel({ t, active = true, nodeVersion, onOpenRuntime, onBundlesChange }: Props) {
   const bundleIconLabel = (id: string) => id === "tauri" ? t.previewBundleRuntimeTauri : t.previewBundleRuntimeBrowser;
+  const popup = usePopupContainer();
   const [infoOpen, setInfoOpen] = useState(false);
+  const closeInfo = () => setInfoOpen(false);
   const [selectedId, setSelectedId] = useState<PreviewBundleStatus["id"] | null>(null);
   const state = useApplicationStore(data => data.bundles);
   const { items: bundles, revision, loading, error: loadError, usageKnown } = state;
@@ -149,7 +152,7 @@ export function PreviewBundlesPanel({ t, active = true, nodeVersion, onOpenRunti
         <div className="preview-bundle-row__summary"><button type="button" className="preview-bundle-row__entry" aria-label={`${bundle.id} ${t.previewComponentDetails}`} onClick={() => setSelectedId(bundle.id)}><PreviewBundleIcon id={bundle.id} label={bundleIconLabel(bundle.id)}/><div className="preview-bundle-row__copy"><strong>{bundle.id}</strong><small>{bundle.installedVersion ? `v${bundle.installedVersion} · ${bundle.updateAvailable ? t.previewBundleUpdateAvailable : t.previewBundleInstalled}` : t.previewBundleNotInstalled}</small>{busy?.id === bundle.id && <small role="status">{busy.operation === "install" ? t.previewBundleInstalling : busy.operation === "upgrade" ? t.previewBundleUpgrading : busy.operation === "cleanup" ? t.previewBundleRetryingCleanup : t.previewBundleUninstalling}</small>}</div><span className="preview-bundle-row__chevron" aria-hidden="true">›</span></button>
           {!bundle.installed && !bundle.cleanupPending ? <IconButton purpose="entry" label={`${t.previewBundleInstall} ${bundle.id}`} busy={busy?.id === bundle.id && busy.operation === "install"} disabled={busy !== null} onClick={() => void install(bundle.id)}><AddIcon size={20}/></IconButton> : bundle.installed ? <Menu.Root modal={false}>
             <Menu.Trigger className="preview-bundle-more" aria-label={`${bundle.id} ${t.previewBundleActions}`} disabled={busy !== null}>•••</Menu.Trigger>
-            <Menu.Portal><Menu.Positioner className="settings-menu-positioner" align="end" sideOffset={4}><Menu.Popup className="preview-bundle-menu">
+            <Menu.Portal {...popup}><Menu.Positioner className="settings-menu-positioner" align="end" sideOffset={4}><Menu.Popup className="preview-bundle-menu">
               <Menu.Item disabled={!bundle.updateAvailable || busy !== null || !usageKnown || bundle.inUse} onClick={() => void upgrade(bundle.id)}>{t.previewBundleUpgrade}</Menu.Item>
               <Menu.Item disabled={!bundle.installedPath || busy !== null} onClick={() => void manage(bundle.id)}>{t.previewOpenDirectory}</Menu.Item>
               <Menu.Item className="destructive" disabled={busy !== null || !usageKnown || bundle.inUse !== false} title={bundle.inUse ? t.previewBundleInUse : undefined} onClick={() => setPendingUninstallId(bundle.id)}>{t.previewBundleUninstall}</Menu.Item>
@@ -189,7 +192,19 @@ export function PreviewBundlesPanel({ t, active = true, nodeVersion, onOpenRunti
         <SettingsGroup title={t.previewAdvanced}><SettingsRow label={t.previewBundleInstalledPath}><ActionButton purpose="assist" disabled={busy !== null || !selected.installedPath} onClick={() => void manage(selected.id)}>{t.previewOpenDirectory}</ActionButton></SettingsRow></SettingsGroup>
       </>}
       <footer className="preview-bundle-detail__footer"><ActionButton purpose="assist" onClick={() => setInfoOpen(true)}>{t.previewComponentInfo}</ActionButton></footer>
-      {active && infoOpen && <Dialog><section className="confirmation-card preview-component-info" role="dialog" aria-modal="true" aria-labelledby="preview-component-info-title"><DialogCloseButton label={t.close} onClick={() => setInfoOpen(false)}/><h2 id="preview-component-info-title">{selected.id} · {t.previewComponentInfo}</h2>{selected.id === "tauri" ? <><p>{t.previewTauriInfo}</p><p>{t.previewTauriPermissions}</p><p>{t.previewTauriScope}</p></> : <p>{t.previewWebInfo}</p>}</section></Dialog>}
+      {active && infoOpen && <Dialog labelledBy="preview-component-info-title" onClose={closeInfo}>
+        <div className="confirmation-card preview-component-info">
+          <DialogCloseButton label={t.close} onClick={closeInfo} />
+          <h2 id="preview-component-info-title">{selected.id} · {t.previewComponentInfo}</h2>
+          <DialogBody>
+            {selected.id === "tauri" ? <>
+              <p>{t.previewTauriInfo}</p>
+              <p>{t.previewTauriPermissions}</p>
+              <p>{t.previewTauriScope}</p>
+            </> : <p>{t.previewWebInfo}</p>}
+          </DialogBody>
+        </div>
+      </Dialog>}
     </div>}
   </section>{presented && <OperationStatusDialog key={presented.identity} {...presented} active={active} busy={presented.result === undefined} error={presented.result?.error}
     t={t} />}{pendingUninstall && <Dialog className="preview-bundle-uninstall-dialog"><section className="confirmation-card" role="dialog" aria-modal="true" aria-labelledby="preview-bundle-uninstall-title"><h2 id="preview-bundle-uninstall-title" className="settings-section-title">{t.previewBundleUninstallTitle}</h2><p className="settings-section-description">{t.previewBundleUninstallDescription(pendingUninstall.name)}</p>{pendingUninstall.inUse && <p role="status" className="settings-section-description">{t.previewBundleInUse}</p>}<ErrorProjection error={loadError} fallback={t.unknownError} title={t.errorTitle} /><ActionGroup className="confirmation-actions"

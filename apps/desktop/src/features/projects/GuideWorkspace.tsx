@@ -1,16 +1,18 @@
+import { useLocale } from "../../i18n";
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { GuideEditorFields } from "./GuideEditorFields";
 import { useGuideRecords } from "./useGuideRecords";
 import { projectGuideCards } from "./guideProjection";
 import { ActionButton } from "../../components/ui/ActionButton";
 import { IconButton } from "../../components/ui/IconButton";
-import { CloseIcon } from "../../components/ui/icons";
+import { AddIcon, CloseIcon } from "../../components/ui/icons";
 import { EditDecisionGroup } from "../../components/ui/EditDecisionGroup";
 import { ErrorProjection } from "../../components/ui/ErrorProjection";
 import { MarkdownView } from "../../components/ui/MarkdownView";
 import { acceptGuide, deleteGuide, createGuide, updateGuide } from "../../lib/desktop";
 import type { Translation } from "../../i18n/locales";
 import type { GuideDraftInput, GuideRecord } from "../../types/guide";
+import { useUnsavedDraft } from "../../state/workspace/useWorkspaceStore";
 
 const EMPTY: GuideDraftInput = { title: "", body: "" };
 export type GuideWorkspaceHandle = { beginCreate: () => void };
@@ -23,6 +25,10 @@ export const GuideWorkspace = forwardRef<GuideWorkspaceHandle, { projectId: stri
   const [selected, setSelected] = useState<GuideRecord | "new" | null>(null);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<GuideDraftInput>(EMPTY);
+  const draftDirty = editing && (selected === "new"
+    ? Boolean(draft.title.trim() || draft.body.trim())
+    : Boolean(selected && (draft.title !== selected.title || draft.body !== selected.body)));
+  useUnsavedDraft(projectId, "guide-editor-draft", draftDirty);
   const [busy, setBusy] = useState(false);
   const [flashing, setFlashing] = useState<Set<string>>(new Set());
   const dialog = useRef<HTMLDialogElement>(null);
@@ -90,3 +96,15 @@ export const GuideWorkspace = forwardRef<GuideWorkspaceHandle, { projectId: stri
     </dialog>
   </section>;
 });
+
+export function GuidePage({ project }: { project: string }) {
+  const { t } = useLocale();
+  const guide = useRef<GuideWorkspaceHandle>(null);
+  return <section className="project-guide">
+    <header className="workspace-page-header" data-tauri-drag-region>
+      <h1 className="workspace-page-title">{t.scenarioGuide}</h1>
+      <ActionButton purpose="entry" onClick={() => guide.current?.beginCreate()}><AddIcon size={16} aria-hidden="true" />{t.addGuide}</ActionButton>
+    </header>
+    <div className="work-index"><GuideWorkspace projectId={project} t={t} ref={guide}/></div>
+  </section>;
+}

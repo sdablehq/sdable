@@ -112,24 +112,20 @@ pub fn start_workspace_agent_discovery(
         }
         drop(state.agent_configuration.verified()?);
         drop(state.node_runtime_configuration.verified()?);
-        let first_entry = state.exit_coordinator.admit(|| {
-            Ok(!state
-                .workspace_agent_discovery_started
-                .swap(true, Ordering::AcqRel))
-        })?;
-        if first_entry {
-            let mut launch_error = Ok(());
-            for adapter in startup_adapters(&app) {
-                let result = launch_discovery(&app, adapter, DiscoveryRequest::Ensure);
-                launch_error = launch_error.and(result.map(|_| ()));
-            }
-            launch_error?;
-        }
+        drop(state.agent_availability_confirmations.verified()?);
+        start_connections(app);
         Ok(())
     })
 }
 
 pub(crate) fn start_connections(app: tauri::AppHandle) {
+    if app
+        .state::<RegistryState>()
+        .workspace_agent_discovery_started
+        .swap(true, Ordering::AcqRel)
+    {
+        return;
+    }
     for adapter in configured_adapters(&app) {
         let work_app = app.clone();
         let result = supervisor(&app)
@@ -143,11 +139,21 @@ pub(crate) fn start_connections(app: tauri::AppHandle) {
                         let result = async move {
                             let state = work_app.state::<RegistryState>();
                             if agents::adapter_chat_capability_implemented(&adapter) {
-                                super::agent_preparation::probe(&state, &adapter)
-                                    .await
-                                    .map_err(|error| {
-                                        ErrorScope::named("prepare_agent_target").capture(error)
-                                    })?;
+                                #[cfg(feature = "native-acceptance-test-support")]
+                                if let Some(pause) =
+                                    work_app.try_state::<crate::agent_upgrade_probe::StartupPause>()
+                                {
+                                    pause.wait().await;
+                                }
+                                super::agent_preparation::probe(
+                                    &state,
+                                    &adapter,
+                                    super::agent_preparation::ProbeOrigin::Startup,
+                                )
+                                .await
+                                .map_err(|error| {
+                                    ErrorScope::named("prepare_agent_target").capture(error)
+                                })?;
                             }
                             Ok(())
                         }
@@ -248,6 +254,32 @@ pub(super) async fn confirm_missing_version(
     Ok(())
 }
 
+#[derive(Clone, Copy)]
+struct DiscoveryGeneration {
+    models: u64,
+    node: u64,
+}
+
+impl DiscoveryGeneration {
+    fn node_changed(self, state: &RegistryState) -> bool {
+        self.node != state.agent_availability_generation.load(Ordering::SeqCst)
+    }
+}
+
+struct DiscoveryInput {
+    generation: DiscoveryGeneration,
+    node: Option<std::path::PathBuf>,
+    entry: agents::AgentMetadataEntry,
+    runtime: String,
+    uses_api_key: bool,
+    custom: Option<agents::CustomAgentDefinition>,
+    request: DiscoveryRequest,
+}
+
+fn independent_failure(error: &ScopedError) -> bool {
+    !super::agent_preparation::is_connection_error(error)
+}
+
 fn launch_discovery(
     app: &tauri::AppHandle,
     adapter: String,
@@ -256,8 +288,10 @@ fn launch_discovery(
     let owner = supervisor(app)?;
     let state = app.state::<RegistryState>();
     state.exit_coordinator.admit(|| {
-        let (generation, entry, uses_api_key, custom, refresh_version) = {
+        let input = {
             let configuration = state.agent_configuration.verified()?;
+            let node = state.node_runtime_configuration.verified()?
+                .execution_command().ok().map(std::path::Path::to_owned);
             let identity = super::agent_availability::configured_runtime(&state, &adapter, &configuration)?;
             let mut metadata = state
                 .agent_metadata
@@ -271,27 +305,37 @@ fn launch_discovery(
                 entry.version_major = identity.version_major;
                 entry.probe.version = (!entry.version.is_empty()).then(|| entry.version.clone());
             }
+            if let Some(warning) = metadata.connection_warnings.get(&adapter) {
+                return match request {
+                    DiscoveryRequest::Ensure => Ok(None),
+                    DiscoveryRequest::Refresh => Err(warning.clone().into()),
+                };
+            }
             let generation = request.begin(&mut metadata, &adapter)?;
             let Some(generation) = generation else {
                 return Ok(None);
             };
-            let refresh_version = matches!(request, DiscoveryRequest::Refresh);
-            (
-                generation,
-                metadata.configured_entry(&adapter)?.clone(),
-                configuration.uses_api_key(&adapter),
-                configuration
+            DiscoveryInput {
+                generation: DiscoveryGeneration {
+                    models: generation,
+                    node: state.agent_availability_generation.load(Ordering::SeqCst),
+                },
+                node,
+                entry: metadata.configured_entry(&adapter)?.clone(),
+                runtime: configuration.runtime_selection(&adapter).expect("configured runtime"),
+                uses_api_key: configuration.uses_api_key(&adapter),
+                custom: configuration
                     .custom_agents
                     .iter()
                     .find(|agent| agent.id == adapter)
                     .cloned(),
-                refresh_version,
-            )
+                request,
+            }
         };
+        let generation = input.generation;
         let _ = app.emit(CHANGED, ());
         let work_app = app.clone();
         let settle_app = app.clone();
-        let work_adapter = adapter.clone();
         let settle_adapter = adapter.clone();
         let (send, reply) = tokio::sync::oneshot::channel();
         let submitted = owner.submit(
@@ -299,16 +343,7 @@ fn launch_discovery(
             TaskLifetime::Work,
             async move {
                 TaskOutcome::from_scoped_result(discovery_outcome(
-                    discover_work(
-                        &work_app,
-                        &work_adapter,
-                        entry,
-                        uses_api_key,
-                        custom,
-                        generation,
-                        refresh_version,
-                    )
-                    .await,
+                    discover_work(&work_app, input).await,
                 ))
             },
             move |outcome| async move {
@@ -318,7 +353,7 @@ fn launch_discovery(
                 }).cloned();
                 let settled = finish_discovery(&settle_app, &settle_adapter, generation, result);
                 let reply = settled.clone().and_then(|applied| {
-                    if applied && let Some(error) = observed_error {
+                    if let Some(error) = observed_error && (applied || independent_failure(&error)) {
                         return Err(report_component(&settle_app, "agentModelDiscovery", error));
                     }
                     Ok(())
@@ -339,7 +374,7 @@ fn launch_discovery(
 fn finish_discovery(
     app: &tauri::AppHandle,
     adapter: &str,
-    generation: u64,
+    generation: DiscoveryGeneration,
     result: Result<Option<Vec<agents::AgentModelOption>>, ScopedError>,
 ) -> Result<bool, ScopedError> {
     let state = app.state::<RegistryState>();
@@ -368,9 +403,18 @@ fn finish_discovery(
             None => handling,
         }
     })?;
+    if generation.node_changed(&state) {
+        let stopped = metadata.stop_model_discovery(adapter, generation.models);
+        drop(metadata);
+        drop(configuration);
+        if stopped {
+            let _ = app.emit(CHANGED, ());
+        }
+        return Ok(false);
+    }
     let stopped = matches!(result, Ok(None));
     let discovered = matches!(result, Ok(Some(_)));
-    let applied = settle_catalog(&mut metadata, adapter, generation, result);
+    let applied = settle_catalog(&mut metadata, adapter, generation.models, result);
     if applied && authentication {
         if let Some(authentication_id) = selected.clone() {
             metadata.record_authentication(
@@ -449,25 +493,27 @@ fn settle_catalog(
 
 async fn discover_work(
     app: &tauri::AppHandle,
-    adapter: &str,
-    mut entry: agents::AgentMetadataEntry,
-    uses_api_key: bool,
-    custom: Option<agents::CustomAgentDefinition>,
-    generation: u64,
-    refresh_version: bool,
+    input: DiscoveryInput,
 ) -> Result<DiscoveryResult, ScopedError> {
+    let DiscoveryInput {
+        generation,
+        node,
+        mut entry,
+        runtime,
+        uses_api_key,
+        custom,
+        request,
+    } = input;
     let state = app.state::<RegistryState>();
-    let node = state
-        .node_runtime_configuration
-        .verified()
-        .map_err(|error| SCOPE.capture(error))?
-        .execution_status()
-        .ok()
-        .and_then(|status| status.command.map(std::path::PathBuf::from));
-    if refresh_version {
+    let adapter = entry.adapter.as_str();
+    if generation.node_changed(&state) {
+        return Ok(DiscoveryResult::Stopped);
+    }
+    if matches!(request, DiscoveryRequest::Refresh) {
         if custom.is_none() {
             let executable = entry.executable_path.clone();
             let work_adapter = adapter.to_owned();
+            let work_runtime = runtime.clone();
             let work_node = node.clone();
             let identity =
                 crate::control_plane::blocking::run("Agent version refresh", move || {
@@ -476,6 +522,15 @@ async fn discover_work(
                         &executable,
                         work_node.as_deref(),
                     )
+                    .map_err(|error| {
+                        let mut error = SCOPE.capture(crate::agent_runtime::model_discovery_error(
+                            error, "runtime",
+                        ));
+                        error.context["agent"] = work_adapter.into();
+                        error.context["runtime"] = work_runtime.into();
+                        error.context["discoveryPhase"] = "version".into();
+                        ErrorInput::from(error)
+                    })
                 })
                 .await
                 .map_err(|error| SCOPE.capture(error))?;
@@ -483,15 +538,18 @@ async fn discover_work(
                 .agent_configuration
                 .verified()
                 .map_err(|error| SCOPE.capture(error))?;
+            if generation.node_changed(&state) {
+                return Ok(DiscoveryResult::Stopped);
+            }
             let mut confirmations = state
                 .agent_availability_confirmations
-                .lock()
+                .verified()
                 .map_err(|error| SCOPE.capture(error))?;
             let mut metadata = state
                 .agent_metadata
                 .lock()
                 .map_err(|_| SCOPE.message("Agent metadata lock poisoned"))?;
-            if !metadata.model_discovery_is_current(adapter, generation) {
+            if !metadata.model_discovery_is_current(adapter, generation.models) {
                 return Ok(DiscoveryResult::Stopped);
             }
             let mut next = confirmations.clone();
@@ -555,7 +613,14 @@ async fn discover_work(
     })
     .await
     .map(DiscoveryResult::Catalog)
-    .map_err(|error| SCOPE.capture(error))
+    .map_err(|error| {
+        let mut error = SCOPE.capture(error);
+        if error.context["discoveryPhase"] == "modelCatalog" {
+            error.context["agent"] = error.context["adapter"].clone();
+            error.context["runtime"] = runtime.into();
+        }
+        error
+    })
 }
 
 fn discover_catalog(
@@ -567,18 +632,8 @@ fn discover_catalog(
     api_key: Option<&str>,
     budget: agents::ModelDiscoveryBudget,
 ) -> Result<Vec<agents::AgentModelOption>, ErrorInput> {
-    let result = sessions
-        .discover_provider_models_with_budget(entry, custom, node, connector, api_key, budget);
-    result
-        .and_then(|models| {
-            if models.is_empty() {
-                Err(SCOPE
-                    .message("Provider returned an empty model catalog")
-                    .into())
-            } else {
-                Ok(models)
-            }
-        })
+    sessions
+        .discover_provider_models_with_budget(entry, custom, node, connector, api_key, budget)
         .map_err(|error| {
             let mut error = SCOPE.capture(error);
             error.context["adapter"] = serde_json::json!(entry.adapter);

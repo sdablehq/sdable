@@ -100,22 +100,7 @@ pub(super) async fn deliver_steering(
         return Err(settle_before_send(&app, &id, &message_id, &active_turn_id, error).await);
     }
     let outcome = tauri::async_runtime::spawn_blocking(move || {
-        let receipt = delivery_connection.inject(
-            input,
-            &message.input.images,
-            &message.input.image_offsets,
-        )?;
-        if let SteeringResult::Injected { boundary_id } = &receipt
-            && let Err(primary) = delivery_connection.flush_output()
-        {
-            return Err(
-                match delivery_connection.commit_boundary(boundary_id, false) {
-                    Ok(()) => primary,
-                    Err(release) => handling_failed(primary, release),
-                },
-            );
-        }
-        Ok(receipt)
+        delivery_connection.inject(input, &message.input.images, &message.input.image_offsets)
     })
     .await
     .map_err(|error| {
@@ -126,18 +111,20 @@ pub(super) async fn deliver_steering(
     })
     .and_then(|result| result);
     let (result, diagnostic) = match &outcome {
-        Ok(SteeringResult::Injected { .. }) => (SteeringSettlement::Injected, None),
-        Ok(SteeringResult::NoRunningTurn) => (
-            SteeringSettlement::NoRunningTurn,
-            Some("The original Turn ended before it could consume this input.".to_owned()),
-        ),
-        Ok(SteeringResult::UnsupportedContent) => (
-            SteeringSettlement::Rejected,
-            Some(
-                "The current Turn cannot consume this input format. Resume sending to continue."
-                    .to_owned(),
+        Ok(delivery) => match delivery.result {
+            SteeringResult::Injected => (SteeringSettlement::Injected, None),
+            SteeringResult::NoRunningTurn => (
+                SteeringSettlement::NoRunningTurn,
+                Some("The original Turn ended before it could consume this input.".to_owned()),
             ),
-        ),
+            SteeringResult::UnsupportedContent => (
+                SteeringSettlement::Rejected,
+                Some(
+                    "The current Turn cannot consume this input format. Resume sending to continue."
+                        .to_owned(),
+                ),
+            ),
+        },
         Err(error) => (
             SteeringSettlement::Uncertain,
             Some(format!(
@@ -146,6 +133,11 @@ pub(super) async fn deliver_steering(
             )),
         ),
     };
+    let delivery_error = match &outcome {
+        Err(error) => Some(error.clone()),
+        Ok(_) => None,
+    };
+    let delivery = outcome.ok();
     let settle_app = app.clone();
     let settle_id = id.clone();
     let settle_message = message_id.clone();
@@ -163,9 +155,9 @@ pub(super) async fn deliver_steering(
                 settle_diagnostic,
             ))
     })
-    .await?;
-    if let Ok(SteeringResult::Injected { boundary_id }) = &outcome {
-        let boundary_id = boundary_id.clone();
+    .await
+    .and_then(|result| result);
+    if let Some(delivery) = delivery {
         let accepted = matches!(&settled, Ok(QueueMessageState::Dispatched));
         if accepted && let Err(error) = app.emit("sdable-agent-steering-committed", id.as_str()) {
             crate::control_plane::task_supervisor::report(
@@ -174,9 +166,10 @@ pub(super) async fn deliver_steering(
                     .capture(ErrorInput::source(error)),
             );
         }
+        let injected = matches!(delivery.result, SteeringResult::Injected);
         let released =
             crate::control_plane::blocking::run("Steering boundary release", move || {
-                connection.commit_boundary(&boundary_id, accepted)
+                delivery.release(accepted)
             })
             .await;
         if let Err(release) = released {
@@ -186,7 +179,10 @@ pub(super) async fn deliver_steering(
                     .context("Steering was recorded but its native boundary could not be released"),
             });
         }
-        if accepted && let Some(input_answers) = input_answers {
+        if injected
+            && accepted
+            && let Some(input_answers) = input_answers
+        {
             let observe_app = app.clone();
             let observe_id = id.clone();
             let observation =
@@ -232,12 +228,12 @@ pub(super) async fn deliver_steering(
                 diagnostic,
             },
         }),
-        Err(settlement) => Err(match outcome {
-            Err(primary) => handling_failed(
+        Err(settlement) => Err(match delivery_error {
+            Some(primary) => handling_failed(
                 primary,
                 settlement.context("Could not record the steering delivery result"),
             ),
-            Ok(_) => settlement,
+            None => settlement,
         }),
     }
 }

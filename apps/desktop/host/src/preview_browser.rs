@@ -1,8 +1,10 @@
 mod display;
 
 use crate::resource_owner::ResourceScope;
+use crate::service_bundle::runtime_target;
 use sdable_core::error::ErrorInput;
 use sdable_core::runtime::AttemptServiceBinding;
+use sdable_core::runtime_instance::RuntimeTarget;
 use serde::Deserialize;
 use std::{
     collections::BTreeMap,
@@ -24,19 +26,26 @@ pub(crate) struct BrowserWorkers(
     Arc<Mutex<BTreeMap<String, Arc<Mutex<BrowserViewState>>>>>,
 );
 
-#[derive(Default)]
 struct BrowserViewState {
-    basis: String,
+    basis: RuntimeTarget,
     latest: Option<Result<serde_json::Value, crate::response::AppError>>,
     terminal: bool,
     displays: display::Displays,
 }
 
-fn browser_basis(binding: &AttemptServiceBinding) -> String {
-    format!(
-        "{}:{}:{:?}",
-        binding.runtime_revision, binding.runtime_basis_digest, binding.endpoint
-    )
+fn validate_browser_scope(
+    binding: &AttemptServiceBinding,
+    scope: &ResourceScope,
+) -> Result<(), ErrorInput> {
+    let root = scope
+        .run_directory
+        .parent()
+        .and_then(Path::parent)
+        .ok_or("Invalid Preview browser run directory")?;
+    if crate::service_bundle::resource_scope(root, binding) != *scope {
+        return Err("Preview browser resource does not belong to this runtime".into());
+    }
+    crate::resource_owner::validate_active(scope)
 }
 
 fn view_failure(detail: &str, diagnostics: &serde_json::Value) -> crate::response::AppError {
@@ -52,7 +61,7 @@ struct Worker {
     stdin: Option<ChildStdin>,
     responses: mpsc::Receiver<Result<String, ErrorInput>>,
     reader: Option<crate::control_plane::process::ProcessReader>,
-    basis: String,
+    basis: RuntimeTarget,
     activity: Option<crate::control_plane::process::ProcessActivityGuard>,
     view: Arc<Mutex<BrowserViewState>>,
 }
@@ -119,7 +128,9 @@ impl BrowserWorkers {
         if self.1.load(Ordering::Acquire) {
             return Err("Preview browser is closing for app exit".into());
         }
-        let key = format!("{}::{}", binding.attempt_id.as_str(), binding.service_id);
+        let basis = runtime_target(binding)?;
+        basis.instance.validate()?;
+        let key = basis.instance.run_id.clone();
         let slot = self
             .0
             .lock()
@@ -128,22 +139,31 @@ impl BrowserWorkers {
             .or_default()
             .clone();
         let mut slot = slot.try_lock().map_err(|_| "Preview browser is busy")?;
-        let basis = browser_basis(binding);
-        if slot.as_ref().is_some_and(|worker| worker.basis != basis) {
-            slot.take();
+        validate_browser_scope(binding, resource_scope)?;
+        let reconnect = matches!(
+            request.get("kind").and_then(serde_json::Value::as_str),
+            Some("observe" | "view")
+        );
+        if let Some(worker) = slot.as_ref() {
+            let previous = &worker.basis.instance;
+            if reconnect
+                && previous.project_id == basis.instance.project_id
+                && previous.generation != basis.instance.generation
+            {
+                slot.take();
+            } else {
+                worker.basis.validate_current(&basis)?;
+            }
         }
-        if slot.is_none()
-            && !matches!(
-                request.get("kind").and_then(serde_json::Value::as_str),
-                Some("observe" | "view")
-            )
-        {
+        if slot.is_none() && !reconnect {
             return Err("Preview browser has no live observation; reconnect or take a screenshot before input".into());
         }
         if slot.is_none() {
             let view = Arc::new(Mutex::new(BrowserViewState {
                 basis: basis.clone(),
-                ..Default::default()
+                latest: None,
+                terminal: false,
+                displays: Default::default(),
             }));
             self.2
                 .lock()
@@ -184,20 +204,18 @@ impl BrowserWorkers {
         &self,
         binding: &AttemptServiceBinding,
     ) -> Result<Option<serde_json::Value>, ErrorInput> {
-        let key = format!("{}::{}", binding.attempt_id.as_str(), binding.service_id);
+        let basis = runtime_target(binding)?;
         let views = self
             .2
             .lock()
             .map_err(|_| "Preview browser view map poisoned")?;
         let view = views
-            .get(&key)
+            .get(&basis.instance.run_id)
             .ok_or("Preview browser is not connected; open the view explicitly")?;
         let view = view
             .lock()
             .map_err(|_| "Preview browser view lock poisoned")?;
-        if view.basis != browser_basis(binding) {
-            return Err("Preview browser runtime changed; reconnect and observe".into());
-        }
+        view.basis.validate_current(&basis)?;
         match &view.latest {
             Some(Ok(value)) => Ok(Some(value.clone())),
             Some(Err(error)) => Err(error.clone().into()),
@@ -207,10 +225,10 @@ impl BrowserWorkers {
 
     pub(crate) fn close_instance(
         &self,
-        instance: &sdable_core::runtime_instance::ServiceRuntimeRef,
+        instance: &sdable_core::runtime::ServiceRuntimeRef,
         force: bool,
     ) -> Result<bool, ErrorInput> {
-        let key = format!("{}::{}", instance.attempt_id.as_str(), instance.service_id);
+        let key = instance.run_id();
         let slot = self
             .0
             .lock()
@@ -271,7 +289,7 @@ impl Worker {
         node: &Path,
         endpoint: &str,
         output: &Path,
-        basis: String,
+        basis: RuntimeTarget,
         view: Arc<Mutex<BrowserViewState>>,
         resource_scope: &ResourceScope,
     ) -> Result<Self, ErrorInput> {

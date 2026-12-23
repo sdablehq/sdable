@@ -3,6 +3,7 @@ import { readDraftStartBasis } from "../../lib/changeOperationReads";
 import { locales, type Locale } from "../../i18n/locales";
 import type { ChangeSummary } from "../../types/change";
 import { getChangeExecutionRecovery, type ChangeExecutionRecovery } from "../../lib/executionRecovery";
+import { isFullCommitOid } from "../../lib/commitIdentity";
 import { executionRecoveryCopy } from "../../i18n/executionRecoveryCopy";
 import { ApproveAndRunDialog, type ApproveAndRunBasis, type ApproveAndRunRead } from "./ApproveAndRunDialog";
 
@@ -82,7 +83,7 @@ export function useApproveAndRunConfirmation(projectId: string | null, locale: L
         || !Number.isSafeInteger(observation.change.revision) || observation.change.attemptId !== recovery.attemptId
         || observation.change.workspace?.id !== recovery.workspaceId || observation.change.workspace?.revision !== recovery.workspaceRevision
         || !recovery.confirmationBasis || !recovery.attemptId || !recovery.workspaceId || !Number.isSafeInteger(recovery.workspaceRevision)
-        || !recovery.worktreePath || !recovery.branch || !/^[0-9a-f]{40,64}$/i.test(recovery.commit)
+        || !recovery.worktreePath || !recovery.branch || !isFullCommitOid(recovery.commit)
         || !["managedBranch", "approvedExecutionCommit"].includes(recovery.source)
         || recovery.definitionConfirmed !== true || !recovery.lossExplanation)) {
         setPending({ request, read: { status: "unavailable", reason: c.incomplete } });

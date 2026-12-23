@@ -356,3 +356,102 @@ fn current_material_set_keeps_multiple_uses_and_only_truly_unbound_current_obser
         vec![first.evidence.id]
     );
 }
+
+#[test]
+fn shared_requirement_assessment_counts_each_current_requirement_once() {
+    use crate::evidence::{EvidenceBinding, EvidenceBindingId, EvidenceId};
+    use std::collections::BTreeMap;
+    let requirements: Vec<RequirementRecord> = ["r1", "r2", "r3"]
+        .into_iter()
+        .enumerate()
+        .map(|(index, id)| RequirementRecord {
+            id: RequirementId::from(id.to_string()),
+            change_id: crate::authority::ChangeId::from("change".to_string()),
+            kind: RequirementKind::OpenSpec,
+            spec: "read-model".into(),
+            operation: RequirementOperation::Added,
+            content: format!("Requirement {index}"),
+            scenarios: vec![],
+            content_fingerprint: format!("fp:{id}"),
+        })
+        .collect();
+    let binding = |id: &str, requirement: &str, evidence: &str| EvidenceBinding {
+        id: EvidenceBindingId::from(id.to_string()),
+        evidence_id: EvidenceId::from(evidence.to_string()),
+        requirement_key: requirement.to_string(),
+        applicability_rationale: "Applies".into(),
+        limitations: vec![],
+        source: EvidenceSource::HostObservation,
+        material_basis: "basis".into(),
+        source_action_execution: None,
+    };
+    let bindings = vec![
+        binding("b1", "r1", "shared"),
+        binding("b2", "r1", "other"),
+        binding("b3", "r2", "shared"),
+    ];
+    let mut reviewed: BTreeMap<&str, BTreeMap<&EvidenceBindingId, &EvidenceBinding>> = BTreeMap::new();
+    for binding in &bindings {
+        reviewed
+            .entry(binding.requirement_key.as_str())
+            .or_default()
+            .insert(&binding.id, binding);
+    }
+    let result = ReviewResult {
+        codebase: CodebaseVerdict {
+            summary: None,
+            approved: true,
+            reason: "code".into(),
+        },
+        verdicts: vec![
+            RequirementVerdict {
+                summary: Some("approved".into()),
+                requirement_key: "r1".into(),
+                approved: true,
+                reason: "approved".into(),
+                evidence_feedback: vec![],
+            },
+            RequirementVerdict {
+                summary: Some("not approved".into()),
+                requirement_key: "r2".into(),
+                approved: false,
+                reason: "missing".into(),
+                evidence_feedback: vec![],
+            },
+        ],
+    };
+    let projections = evaluate_requirements(
+        &requirements,
+        &bindings,
+        &reviewed,
+        Some("basis"),
+        Some(&result),
+        true,
+        false,
+    );
+    assert_eq!(
+        projections
+            .iter()
+            .map(|item| item.status.clone())
+            .collect::<Vec<_>>(),
+        vec![
+            RequirementReadStatus::Approved,
+            RequirementReadStatus::NotApproved,
+            RequirementReadStatus::Unverified,
+        ]
+    );
+    assert_eq!(projections[0].evidence_ids.len(), 2);
+    assert_eq!(projections[1].evidence_ids.len(), 1);
+
+    reviewed.remove("r2");
+    let mismatched = evaluate_requirements(
+        &requirements,
+        &bindings,
+        &reviewed,
+        Some("basis"),
+        Some(&result),
+        true,
+        false,
+    );
+    assert_eq!(mismatched[1].status, RequirementReadStatus::Unverified);
+}

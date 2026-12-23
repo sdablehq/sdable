@@ -110,6 +110,7 @@ export function mountFixture(container: HTMLElement) {
           projectId="p"
           permissionModes={["requestApproval", "approveForMe", "fullAccess"]}
           {...labels}
+          sessionId={view.id ?? undefined}
           composerIdentity={view.id ?? "draft"}
           composerKey={view.id ?? "draft"}
           events={view.events}

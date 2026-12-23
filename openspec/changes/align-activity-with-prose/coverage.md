@@ -14,7 +14,7 @@ Current Scenario Catalog 保持原状，使用 `quality/cases/contracts/test-cat
 
 - 临时浏览器探针使用真实 `AssistantActivity`、`ActivityItem`、`AssistantTool`、`AssistantPlanActivity`、`AssistantCommentary`、`ToolDetails` 与生产样式，未新增产品组件或永久测试。
 - 明暗主题 × 420/1000px 窗口 × 12/20px 基线字号，共 8 组；分别测量收起、完整展开与键盘重新展开，共 24 份快照。修改前存在 6px 标题 padding、13px margin 加 13px padding 的组容器、19px margin 加 7px padding 的单项容器，以及原始数据入口缩进。修改后全部被测容器偏移为 0、左 padding 为 0，无页面水平溢出或页面脚本错误；明暗主题的正文/辅助文字色值均保持原样且彼此不同。
-- 几何记录：`/tmp/sdable-activity-alignment-before.json`、`/tmp/sdable-activity-alignment-after.json`；临时探针：`/tmp/sdable-activity-alignment-20260930.mjs`。这些是本次浏览器检查的本机临时产物，不属于持久 Catalog 或正式验证产物。
+- 几何记录与临时探针仅保存在本地，未纳入测试目录和正式验证产物。
 - `node node_modules/@playwright/test/cli.js test quality/cases/preview/internal-activity-history.spec.ts quality/cases/preview/chat-turn-presentation.spec.ts --workers=2 --reporter=line`：26 passed、1 skipped。跳过项需要显式 `SDABLE_ACTIVITY_HISTORY_EVIDENCE`；其余用例覆盖 Plan、失败诊断、重新加载、分组合并/拆分、过程折叠及键盘交互。
 - `node node_modules/@playwright/test/cli.js test quality/cases/preview/tool-details.spec.ts --grep 'long output remains compact' --workers=1 --reporter=line`：1/1 passed，覆盖窄屏长值与键盘展开。
 - `node --test quality/cases/contracts/chat-activity.test.ts quality/cases/contracts/acp-plan-activity.test.ts quality/cases/contracts/test-catalog.test.ts`：23/23 passed，包含 Current Scenario coverage 登记检查。

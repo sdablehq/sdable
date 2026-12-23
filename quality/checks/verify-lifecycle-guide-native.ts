@@ -19,7 +19,7 @@ import { prepareResourceFromHost } from "../fixtures/native/resource-owner.ts";
 import { inspectNativeBundleResources, prepareNativePackagedApp } from "./native-packaged-app.ts";
 import { verifyLifecycleGuideAgentLive } from "./lifecycle-guide-agent-live.ts";
 import { registerNativePreview, verifyNativeNode } from "./native-resource-receipt.ts";
-import { evaluate, invoke, safeText, session, waitPreparation, webdriver } from "./native-webdriver.ts";
+import { evaluate, reloadNativeDocument, invoke, safeText, session, waitPreparation, webdriver } from "./native-webdriver.ts";
 
 assert.equal(process.env.SDABLE_LIFECYCLE_GUIDE_NATIVE, "1", "Run the opt-in Host-owned native acceptance entry");
 verifyNativeNode();
@@ -162,7 +162,8 @@ async function snapshot(native: Native, name: string) {
 }
 async function ui(native: Native, project: Project, generation: number) {
   setPhase(`actual-project-ui-${generation}`);
-  await evaluate(native.endpoint, native.id, "setTimeout(() => location.reload(), 25); return true;");
+  await invoke(native.endpoint, native.id, "set_global_setup_guide_completed", { completed: true });
+  await reloadNativeDocument(native.endpoint, native.id);
   await waitFor("project library", async () => await evaluate<boolean>(native.endpoint, native.id,
     `return [...document.querySelectorAll('.project-item')].some(node => node.querySelector('small')?.textContent === arguments[0]);`, [project.sourcePath]) ? true : undefined);
   await evaluate(native.endpoint, native.id, `
@@ -178,7 +179,7 @@ async function ui(native: Native, project: Project, generation: number) {
     `return document.querySelector('.projects-shell--workspace') !== null && document.querySelector('.project-item') === null;`) ? true : undefined);
   await new Promise(done => setTimeout(done, 500));
   const entry = await evaluate<{ setup: number; guide: number; buttons: string[]; calls: string[] }>(native.endpoint, native.id, `
-    return {setup:document.querySelectorAll('.setup-guide').length,
+    return {setup:document.querySelectorAll('.setup-guide,.first-use-guide').length,
       guide:document.querySelectorAll('.project-guide-panel,.guide-review-list').length,
       buttons:[...document.querySelectorAll('button')].map(node => node.textContent?.trim() ?? ''), calls:window.__sdableNativeAudit.calls};`);
   assert.equal(entry.setup, 0); assert.equal(entry.guide, 0);
@@ -190,16 +191,16 @@ async function ui(native: Native, project: Project, generation: number) {
   assert.equal(clickedSettings, true, "Real Settings entry remains reachable");
   await waitFor("actual Settings", async () => await evaluate<boolean>(native.endpoint, native.id, "return document.querySelector('.settings-surface') !== null;") ? true : undefined);
   const aboutClicked = await evaluate<boolean>(native.endpoint, native.id, `
-    const button=[...document.querySelectorAll('.settings-frame__section-links button')].find(node => /^(关于|About)$/.test(node.textContent?.trim() ?? ''));
+    const button=[...document.querySelectorAll('.settings-frame__tabs button')].find(node => /^(关于|About)$/.test(node.textContent?.trim() ?? ''));
     if(!button)return false;button.click();return true;`);
-  assert.equal(aboutClicked, true);
+  assert.equal(aboutClicked, true, "About must be reachable from the Settings directory");
   const version = await invoke<string>(native.endpoint, native.id, "plugin:app|version");
   await waitFor("actual About version", async () => await evaluate<boolean>(native.endpoint, native.id,
     "return document.querySelector('.settings-frame__pane')?.textContent?.includes(arguments[0]) === true;", [version]) ? true : undefined);
   const about = await evaluate<{ text: string; buttons: string[]; calls: string[]; setup: number }>(native.endpoint, native.id, `
     window.__sdableNativeAudit.enabled=false;
-    return {text:document.querySelector('.settings-frame__pane')?.textContent ?? '',buttons:[...document.querySelectorAll('.settings-surface button')].map(node => node.textContent?.trim() ?? ''),
-      calls:window.__sdableNativeAudit.calls,setup:document.querySelectorAll('.setup-guide').length};`);
+    return {text:document.querySelector('.settings-frame__pane')?.textContent ?? '',buttons:[...document.querySelectorAll('.settings-frame__tabs button, .settings-surface button')].map(node => node.textContent?.trim() ?? ''),
+      calls:window.__sdableNativeAudit.calls,setup:document.querySelectorAll('.setup-guide,.first-use-guide').length};`);
   assert.equal(about.setup, 0);
   assert.ok(!about.buttons.some(text => /向导|Guide/i.test(text)));
   const forbidden = ["list_guide", "list_project_scenario_guides", "get_setup_guide_state", "get_global_setup_guide_completed", "set_global_setup_guide_completed"];

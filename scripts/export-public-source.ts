@@ -4,10 +4,10 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { repositoryRoot } from "../quality/config/test-paths.ts";
-import { checkSpecVersionFree } from "../quality/check-spec-version-free.ts";
+import { repositoryRoot } from "../tooling/build/src/release/framework.ts";
+import { checkSpecVersionFree } from "../tooling/build/src/release/spec-versions.ts";
 
-const internalMaterialPrefix = "openspec/changes/archive";
+const internalMaterialPrefixes = ["openspec/changes/archive", "prototypes", "docs/next", ".visualizations"];
 
 export class PublicSourceExportError extends Error {
   readonly failures: readonly { message: string }[];
@@ -60,7 +60,7 @@ export function exportPublicSource(root: string = repositoryRoot, options: Expor
     const indexFile = join(work, "index");
     const indexEnv = { GIT_INDEX_FILE: indexFile };
     git(root, ["read-tree", sourceTree], indexEnv);
-    git(root, ["rm", "-r", "--cached", "--quiet", "--ignore-unmatch", "--", internalMaterialPrefix], indexEnv);
+    git(root, ["rm", "-r", "--cached", "--quiet", "--ignore-unmatch", "--", ...internalMaterialPrefixes], indexEnv);
     const exportRoot = join(work, "tree");
     mkdirSync(exportRoot);
     git(root, ["checkout-index", "-a", "--prefix", `${exportRoot}/`], indexEnv);

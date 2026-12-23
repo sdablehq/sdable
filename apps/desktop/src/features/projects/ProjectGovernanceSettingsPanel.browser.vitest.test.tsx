@@ -58,3 +58,36 @@ test("选择未变时不显示切换提醒", async () => {
     clearMocks();
   }
 });
+
+test("外部方案 A 切换到 B 时显示双向提醒并保存新方案", async () => {
+  const t = locales["zh-CN"];
+  const writes: unknown[] = [];
+  mockIPC((command, args) => {
+    if (command === "read_project_openspec_governance") {
+      return { mode: "external", schema: "schema-a" };
+    }
+    if (command === "configure_project_openspec_schema") {
+      writes.push(args);
+      return { mode: "external", schema: "schema-b" };
+    }
+    throw new Error(command);
+  });
+  try {
+    const screen = await render(<ProjectGovernanceSettingsPanel projectId="project-test" t={t} />);
+    await expect.element(screen.getByText("schema-a", { exact: true })).toBeVisible();
+    const input = screen.getByPlaceholder(t.projectIntakeExternalSchemaPlaceholder);
+    await expect.element(input).toHaveValue("schema-a");
+    await input.fill("schema-b");
+    const warning = t.projectSchemaSwitchWarning
+      .replace("{current}", "schema-a")
+      .replace("{next}", "schema-b");
+    await expect.element(screen.getByText(warning, { exact: true })).toBeVisible();
+    await screen.getByRole("button", { name: t.updateProjectSchema }).click();
+    await expect.element(screen.getByText("schema-b", { exact: true })).toBeVisible();
+    await expect.element(screen.getByText(warning, { exact: true })).not.toBeInTheDocument();
+    expect(writes).toEqual([{ projectId: "project-test", schema: "schema-b" }]);
+  } finally {
+    await cleanup();
+    clearMocks();
+  }
+});

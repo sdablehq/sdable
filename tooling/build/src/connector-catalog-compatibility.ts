@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtemp, readFile, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
-import { executeRegistryOperation } from "../../../apps/desktop/sidecars/npm/registry-operation.ts";
+import { executeRegistryOperation } from "@sdable/node-operations/registry/registry-operation";
 import type { ApplicationConfiguration } from "./application-configuration.ts";
 import type { VerifiedConnectorArtifact } from "./connector-catalog.ts";
 

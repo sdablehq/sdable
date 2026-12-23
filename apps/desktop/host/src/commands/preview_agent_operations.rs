@@ -32,7 +32,7 @@ pub(super) fn begin_preview_computer_for_agent(
             "Preview service is not ready; connection remains disconnected",
         ));
     }
-    let instance = sdable_core::runtime_instance::ServiceRuntimeRef::new(
+    let instance = sdable_core::runtime::ServiceRuntimeRef::new(
         attempt_id.clone(),
         binding.service_id.clone(),
     );

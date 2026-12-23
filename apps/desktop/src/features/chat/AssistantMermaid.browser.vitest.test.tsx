@@ -37,6 +37,13 @@ test("聊天在片段生成结束后绘图并显示中断错误", async () => {
   expect(host!.textContent).not.toContain("内容生成中");
 });
 
+async function expectDiagramAndCodeBlocks() {
+  await vi.waitFor(() => {
+    expect(host!.querySelectorAll('section[aria-label="Mermaid 图形"]')).toHaveLength(1);
+    expect(host!.querySelectorAll("pre code")).toHaveLength(3);
+  }, { timeout: 5000 });
+}
+
 test("聊天只将准确的 mermaid 标记作为图形", async () => {
   mockIPC(async command => {
     if (command === "get_agent_interaction" || command === "get_agent_permission_attention") return [];
@@ -47,10 +54,8 @@ test("聊天只将准确的 mermaid 标记作为图形", async () => {
   const text = ["mermaid", "mermaid-example", "mermaid.js", "js"].map(language => `\`\`\`${language}\nflowchart LR\nA --> B\n\`\`\``).join("\n\n");
   const event: SessionEvent = { eventId: "message", sequence: 1, kind: "assistantMessage", content: "", parts: [{ id: "part", kind: "text", text, status: "complete", toolName: null, arguments: null, argumentsTruncated: false, result: null, resultTruncated: false, actionExecutionId: null }] };
   await renderReact(<AssistantThread {...assistantThreadFixtureProps({ events: [event] })} />, { container: host! });
-  await vi.waitFor(() => expect(host!.querySelectorAll('section[aria-label="Mermaid 图形"]')).toHaveLength(1));
-  expect(host!.querySelectorAll("pre code").length).toBe(3);
+  await expectDiagramAndCodeBlocks();
   for (const code of host!.querySelectorAll("pre code")) expect(code.textContent).toContain("A --> B");
   await renderReact(<MarkdownView content={text} />, { container: host! });
-  await vi.waitFor(() => expect(host!.querySelectorAll('section[aria-label="Mermaid 图形"]')).toHaveLength(1));
-  expect(host!.querySelectorAll("pre code").length).toBe(3);
+  await expectDiagramAndCodeBlocks();
 });

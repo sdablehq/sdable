@@ -37,6 +37,7 @@ createInterface({input:process.stdin}).on('line',line=>{
         .insert("opencode".into(), host.clone());
     let prepared = PreparedAgentConnection {
         host: Arc::downgrade(&host),
+        sdk: None,
         transport: None,
         generation: 0,
     };
@@ -133,6 +134,7 @@ fn probe_connection(
         Arc::clone(&server),
         PreparedAgentConnection {
             host: Arc::downgrade(host),
+            sdk: None,
             transport: created.then(|| Arc::downgrade(&server)),
             generation: 0,
         },
@@ -148,6 +150,7 @@ fn close_all(controller: &SessionController) {
 fn joined_preparation_round_only_borrows_the_existing_transport() {
     let owned = PreparedAgentConnection {
         host: Weak::<AcpHost>::new(),
+        sdk: None,
         transport: Some(Weak::<AcpServer>::new()),
         generation: 0,
     };

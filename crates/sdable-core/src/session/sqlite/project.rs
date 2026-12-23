@@ -237,6 +237,7 @@ impl SessionStore {
         previous.validate_preparation_reservations(transaction)?;
         write::validate_project_working_set(transaction, previous, self)?;
         write::persist_current_project_delta(transaction, previous, self)?;
+        self.persist_history(transaction)?;
         self.persist_preparation_reservations(transaction, previous)?;
         Ok(())
     }

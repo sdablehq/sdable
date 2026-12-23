@@ -12,11 +12,20 @@
 
 安装提交 SHALL 使用既有制品记录保存身份和入口，正常连接与状态读取 SHALL 复用该记录，不重复身份或完整性探测。诊断失败 SHALL NOT 持久化为执行或维护门禁，外部材料变化 SHALL 由实际读取和运行暴露。原安装、升级、交付验证与原子发布保留。
 
+Codex 与 Claude Code 的受管连接器 SHALL 使用构建环境指定的官方 npm 目录通道。
+
+#### Scenario: 两个构建通道发现各自的候选
+- **WHEN** 没有运行本地 Registry，test 与 production 分别检查受管连接器
+- **THEN** Host SHALL 从 https://registry.npmjs.org/ 的 @sdable/connector-catalog 分别解析 test、stable，开发启动使用 test。首次引导、设置和重试共用所选通道；安装按目录锁定上游精确版本和完整性，包、归档及依赖使用同一官方 Registry。本机覆盖、历史快照及另一通道的候选不得替代本次检查。
+
+#### Scenario: 所选通道不可用后恢复
+- **WHEN** 标签缺失、目录格式不兼容或目录引用的包及依赖无法取得或校验
+- **THEN** Host SHALL 报告目录包、所选标签及具体原因，保留已提交安装；源材料修复后，显式重试同一通道。
+
 #### Scenario: 从目录安装 Agent
 
 - **WHEN** Human 选择目录中的一个 Agent 进行安装
 - **THEN** 系统 SHALL 按 manifest 解析来源与版本，并在安装后校验产物身份
-- **AND** 受管 Codex 与 Claude Code SHALL 直接使用目录登记的上游 ACP 原包。Codex SHALL 仅认可 `@agentclientprotocol/codex-acp`，其精确版本与完整性由目录提供。
 
 #### Scenario: 安装使用所选 Node 运行时自带的 npm
 
@@ -95,7 +104,7 @@ Host SHALL 原样执行 Custom 的 program、args、env，并保持其与发现�
 #### Scenario: 空配置或旧配置没有当前 Agent 的选择
 
 - **WHEN** 新配置的选择映射为空，或旧配置只保存其他 Agent 的选择，且当前定义仍声明该 Agent 的选项
-- **THEN** 系统 SHALL 按当前定义派生无显式选择的首项，读取和保存不补写选择、影响其他选项或常用列表，此派生不证明认证或连接。
+- **THEN** 系统 SHALL 按当前定义派生无显式选择的首项，读取和保存不补写选择或影响其他选项，此派生不证明认证或连接。
 
 #### Scenario: 显式运行时选择不再受支持
 
@@ -168,37 +177,6 @@ Host SHALL 原样执行 Custom 的 program、args、env，并保持其与发现�
 - **WHEN** 受管连接组件的连接尝试失败，而本机 Agent 可能已经前进到更新的 ACP 版本
 - **THEN** 系统 SHALL 保留连接重试与显式探测。先获取目录，再据更高版本独立升级；无更新或探测失败不安装。
 
-### Requirement: 外部环境变化被准确探测并提供最小修复
-
-显式发现 SHALL 按来源解析。Codex App 使用所选 App 的入口声明，不固定内部目录，不跟随链接接受包外目标。正常连接复用已绑定入口；真实失败保留原选择，可显式重试。
-
-#### Scenario: 外部 Agent 更新或移动
-
-- **WHEN** 外部 Agent 自身更新或移动导致原确认路径不可用
-- **THEN** 系统 SHALL 程序移动后报告旧路径实际失败，显式重新发现成功才保存新入口，不重放请求。
-
-#### Scenario: 核对失败
-
-- **WHEN** Settings 显式检测失败，或使用配置或已发现入口的实际连接失败
-- **THEN** 系统 SHALL 保留检测或连接阶段的实际错误，不按字符串将 ACP 或启动失败改成缺程序、低版本或安装不可信。
-
-#### Scenario: 连接中断
-
-- **WHEN** 已建立的连接中断或进程退出
-- **THEN** 系统 SHALL 断连或进程退出时发布中断原因，允许明确重试。
-
-#### Scenario: Codex App 声明入口由显式检测确认
-
-- **WHEN** Human 在 Settings 检测 codex-app，系统应用登记、受支持包声明和唯一入口可用
-- **THEN** Host SHALL 保存该入口和实际身份探测结果，后续连接直接消费它
-- **AND** 应用或包目录移动后的重新发现 SHALL 只在下一次显式检测执行，不要求用户填写内部路径
-
-#### Scenario: 显式发现的来源无效或有歧义
-
-- **WHEN** Settings 检测发现包声明缺失、损坏、多候选、布局不支持、路径为空或越界，或目标不可执行
-- **THEN** owner SHALL 返回该来源当次具体失败，不持久失败、不回退其他程序或发布成功元数据
-- **AND** 修复后显式检测 SHALL 可恢复该来源；旧结果不能覆盖较新的选择或检查
-
 ### Requirement: 所有权边界与迁移保持显式
 
 Host SHALL 只持有 Sdable 连接、安装与认证方式的记录，并停用已被替代机制的读取、写入和执行入口。Agent 原生配置、模型、工具及凭据由原运行时持有。
@@ -215,7 +193,7 @@ Host SHALL 只持有 Sdable 连接、安装与认证方式的记录，并停用�
 
 ### Requirement: 检查按事实依赖失效并限定执行范围
 
-系统 SHALL 复用配置及必要的已发现入口，将安装、认证、连接、模型各归原 owner。SHALL NOT 保留机器观测缓存、配置摘要确认历史或 failure 表。配置选择按原业务规则更新对应准备与模型；连接通过真实 ACP 初始化，不以成功环境诊断授予权限。
+系统 SHALL 复用配置及必要的已发现入口，将安装、认证、连接、模型各归原 owner。SHALL NOT 保留机器观测缓存、配置摘要确认历史或 failure 表。配置选择按原业务规则更新对应准备与模型；连接通过所属协议的真实初始化，不以成功环境诊断授予权限。
 
 Host SHALL 让同一 Agent、同一有效运行输入的并发准备请求共享同一次准备及其结果。已有连接仍存活且运行输入未变时，后续发送 SHALL 复用该连接的有效准备事实，不因发送本身重跑完整 Node 与 OpenSpec 探测。新连接 SHALL 直接消费可用执行输入和安装记录，不启动版本、路径发现或材料完整性预探测；环境确认 SHALL NOT 单独授予连接成功或 Turn 准入。准备事实 SHALL 随其依赖输入或连接实例失效，旧请求的结果 SHALL NOT 发布为新输入的事实。
 
@@ -242,7 +220,7 @@ Host SHALL 让同一 Agent、同一有效运行输入的并发准备请求共享
 
 - **WHEN** Human 在 Settings 明确检测所选 Agent 或一批环境依赖
 - **THEN** Host SHALL 复用来源发现，在请求范围内一次批量解析并执行必要身份探测，不为每个选项重复扫描全目录
-- **AND** 仅首次进入 Agent 连接设置可按支持连接且具备内置发现方式的来源发起一次汇总探测；普通页面重读、再次进入、应用重启、观测年龄及连接重建 SHALL NOT 触发这一流程
+- **AND** 首次进入 Agent 连接设置可汇总检测支持连接且可内置发现的来源。升级仅补测发生变化的来源。普通重读、再次进入、重启、观测年龄及连接重建 SHALL NOT 触发全量复查
 
 #### Scenario: 并发准备共享成功或失败
 
@@ -255,7 +233,7 @@ Host SHALL 让同一 Agent、同一有效运行输入的并发准备请求共享
 
 - **WHEN** 已准备的连接仍存活且运行输入未变，Human 再次发送消息
 - **THEN** Host SHALL 复用有效准备事实并继续本次执行的即时准入，SHALL NOT 仅因发送重跑完整 Node 与 OpenSpec 探测
-- **AND** 连接中断后新的连接 SHALL 重新进行 ACP 初始化，保留仍可用执行输入；输入改变 SHALL 按局部失效规则处理，不夹带环境复检
+- **AND** 连接中断后新的连接 SHALL 按所属协议重新初始化，保留仍可用执行输入；输入改变 SHALL 按局部失效规则处理，不夹带环境复检
 
 #### Scenario: 旧准备晚到不能恢复失效事实
 
@@ -276,7 +254,14 @@ Host SHALL 让同一 Agent、同一有效运行输入的并发准备请求共享
 
 - **WHEN** 本机首次进入 Agent 连接设置
 - **THEN** Host SHALL 只聚合已支持连接且可由 Host 发现的内置来源，按来源身份调用各自的检测逻辑。每项独立结算，一项失败仍保留其他项；全部缺失也结束首次检测。重复挂载共享同一次请求，退出中断仅恢复未结算项。
-- **AND** 以后 SHALL 只由用户触发目标来源检测，保留显式选择；升级新登记来源初始待检测。首次完成记录仅约束调度，SHALL NOT 充当连接准入或失败历史。
+- **AND** 来源集合与执行契约未变时，后续检测 SHALL 由用户按来源触发。完成记录仅约束调度，SHALL NOT 充当连接准入或失败历史。
+
+#### Scenario: 升级新增或替换内置来源
+
+- **WHEN** 已完成首次发现后，升级新增了可发现的内置来源，或同一来源的执行契约改变
+- **THEN** Host SHALL 在应用就绪后仅对尚未按新身份结算且缺少匹配入口的来源自动补测一次。旧的汇总完成标记不能跳过新来源。无关来源、未变的有效入口和显式选择保持不变。
+- **AND** 受影响的旧验证、连接准备和模型结果 SHALL 在启动选取前失效。显式选择已失效时提示重选，禁止借用其他入口。补测只更新来源事实，不能替代验证、登录或连接。
+- **AND** 同一来源的并发检测 SHALL 共享在途工作。找到、未找到或检测失败均结算该次调度，重启不重复，退出中断只恢复未结算项。未找到与检测失败保留各自含义，均可显式复测。
 
 ### Requirement: 认证准备状态由 Host 统一投影
 
@@ -310,36 +295,6 @@ Host SHALL 让同一 Agent、同一有效运行输入的并发准备请求共享
 
 - **WHEN** 对应 Agent 仍有执行中的 Turn
 - **THEN** 系统 SHALL 活动 Turn 内拒绝切换，原选择和连接保持。
-
-### Requirement: 预会话能力发现不建立 Conversation Session
-
-系统 SHALL 在当前进程按 Agent、认证身份和连接配置持有能力目录。需要 ACP 会话发现能力的 Agent 使用临时 discovery session，完成后关闭；Cursor 的 Composer 草稿可在选定模型时准备原生会话，并将其用于首发。首条 Human 消息接纳时才创建正式 Sdable Session 与 Turn。普通临时发现不发送 Prompt、不进入 Chat Rail、不写 Provider transcript。正式派发按当前会话配置确认选择。
-
-#### Scenario: Human 在首条消息前选择 Claude Code 模型
-
-- **WHEN** Human 为尚未建立 Session 的 Draft 选择 Claude Code
-- **THEN** Host SHALL 通过临时 ACP discovery session 读取模型、推理强度和速度 config options
-- **AND** discovery SHALL 在返回目录后通过 `session/close` 关闭且 SHALL NOT 调用 `session/delete`、写入 Sdable SessionStore、写入 Provider 持久化 transcript 或发送 Prompt
-- **AND** Human SHALL 能在发送首条消息前从该目录选择能力
-
-#### Scenario: 正式 Session 的能力目录已经变化
-
-- **WHEN** 首条消息建立正式 Provider Session，且其 config options 不再包含 Draft 中选择的模型或能力值
-- **THEN** Host SHALL 在发送 Prompt 前拒绝该不再有效的选择并保留可重试 Draft
-- **AND** SHALL NOT 静默改用另一模型、推理强度或速度
-
-#### Scenario: Composer 草稿复用已准备的 Cursor 会话
-- **WHEN** Human 在 Composer 为草稿选定 Cursor 模型
-- **THEN** Host SHALL 为该草稿准备原生会话并读取所选模型档位；同一草稿改选 Cursor 模型时复用会话。首发接纳后，同一原生会话 SHALL 交给正式对话并用于发送。
-- **AND** 放弃草稿、切换 Agent 或关闭项目时，Host SHALL 收束该草稿尚持有的连接。
-
-#### Scenario: Settings 读取 Cursor 档位后释放资源
-- **WHEN** Human 在 Settings 的 Agent 意图中选定 Cursor 模型
-- **THEN** Host SHALL 在临时会话读取该模型的档位，读取结束即关闭并回收该连接。Settings 以返回的选项完成选择并保存偏好；其后该意图的真实发送使用正式会话确认和应用已保存的值。
-
-#### Scenario: 应用退出时收束 Cursor 档位选择所用连接
-- **WHEN** 在 Composer 或 Settings 档位加载中或加载完成后正常退出 App
-- **THEN** Host SHALL 从进程创建时起跟踪对应资源，包括尚待 session/new 响应的连接；退出时由当前持有方完成原生会话的协商关闭以及连接和进程回收，App 完成正常退出。
 
 ### Requirement: Agent 对话可用性由连接事实与协商结果决定
 
@@ -383,15 +338,6 @@ Host SHALL 依据实际连接和所需协商能力决定是否可路由 Turn。�
 #### Scenario: 连接器升级或重连改变实例可用性
 - **WHEN** 目标实例的可路由能力或恢复条件发生变化
 - **THEN** Host SHALL 先发布可回读的当前事实，再按实例通知消费者重新评估；调用方 SHALL 能区分暂待恢复和需要处理，同一事实可用于普通重连与维护。设置入口保留具体诊断与操作。
-
-### Requirement: 常用列表仅映射已支持的 Agent
-
-可选集 SHALL 来自 integration definition 的 conversational 支持，当前可写资格还须检查真实连接。
-
-#### Scenario: 常用列表排除未支持项目
-
-- **WHEN** 常用列表收到 conversational、configurationOnly 和缺少 definition 的 Agent
-- **THEN** 系统 SHALL 未声明或 configurationOnly 的 Agent 不进入常用可选集合，未连接的受支持 Agent 不可提交为已勾选。
 
 ### Requirement: 连接组件维护按 Agent 隔离并先探测更新
 
@@ -523,7 +469,7 @@ Host SHALL 依据实际连接和所需协商能力决定是否可路由 Turn。�
 
 #### Scenario: Runtime contract 明确改变
 
-- **WHEN** Human 从一个 Runtime option 切换到能力矩阵或执行契约不同的 runtime contract，例如 Cursor CLI 到 Cursor SDK
+- **WHEN** Human 从一个 Runtime option 切换到能力矩阵或执行契约不同的 runtime contract
 - **THEN** 系统 SHALL 关闭旧 Live Connection、清除旧 Catalog 并使对应 意图 模型能力选择失效
 - **AND** Runtime option 只改变安装来源但保持相同 contract 时 SHALL 保留 意图 选择
 
@@ -544,7 +490,7 @@ Host SHALL 依据实际连接和所需协商能力决定是否可路由 Turn。�
 
 ### Requirement: 模型目录由 Host 在应用运行期发现
 
-每次 App 进程启动时，Host SHALL 为已验证且采用启动发现的 Conversational Agent 独立发现模型目录，仅在进程内保存。失败不能回退旧磁盘目录。按 Agent 和输入代次去重、失效并拒绝迟到观察；页面挂载不触发发现。Cursor 在用户选择 Cursor 并打开模型菜单时按需取得模型列表，选定具体模型后读取其档位；已有有效列表在进程内复用。按已保存的意图直接执行时由真实会话读取并确认所选配置。
+每次 App 进程启动时，Host SHALL 为已验证且采用启动发现的 Conversational Agent 独立发现模型目录，仅在进程内保存。失败不能回退旧磁盘目录。按 Agent 和输入代次去重、失效并拒绝迟到观察；页面挂载不触发发现。采用按需发现的接入在用户打开菜单时读取列表，选定模型后读取参数；已有有效列表在进程内复用。按已保存的意图直接执行时由真实会话读取并确认所选配置。
 
 #### Scenario: 重启自动发现新增模型
 
@@ -646,42 +592,6 @@ Host SHALL 接收明确的 Provider 认证需求或协议认证专用拒绝，�
 - **WHEN** Provider 返回网络、权限、配额、超时、空目录或其他不能明确证明认证需求的结果
 - **THEN** Host SHALL 保留原结果的真实失败身份和诊断，不将其改写为未登录
 
-### Requirement: Agent 接口大版本仅在显式接入或刷新时确认
-
-系统 SHALL 在 Human 显式发现接入入口、完成所选运行时接入准备或显式刷新 Agent 信息／模型时，由该 Agent 所属适配器判定其接口大版本，并将实际版本与大版本随同一运行时入口记录保存。一次请求 SHALL 复用已取得的版本观测，不为模型、认证和连接消费者分别运行版本探测。各 Agent SHALL 使用各自的判定规则；没有版本专属接口需求的 Agent SHALL 继续使用现有路径，不要求共同的版本格式或人为划分版本系列。
-
-页面读取、应用重启、后台模型目录重建、普通连接／重连及发送消息 SHALL 消费已保存记录，SHALL NOT 为大版本分流再次执行版本探测。大版本只决定接口选择，SHALL NOT 表示连接、认证或 Turn 准入成立。
-
-#### Scenario: OpenCode 首次显式接入确认版本
-
-- **WHEN** Human 显式发现或接入所选 OpenCode 入口，程序返回可识别的 v1 或 v2 版本
-- **THEN** Host SHALL 保存该入口的实际版本及对应大版本，后续接口调用 SHALL 使用该记录
-- **AND** 同次接入已获得版本时 SHALL NOT 再运行一次相同探测
-
-#### Scenario: 后续场景与重启复用记录
-
-- **WHEN** 已保存有效大版本且运行时选择未变，页面读取、重启、自动模型发现、连接重建或消息发送发生
-- **THEN** Host SHALL 使用该入口已保存的大版本选择实现，版本探测子进程调用次数 SHALL 为零
-- **AND** 必要的 ACP 初始化和模型读取 SHALL 按原合约执行
-
-#### Scenario: 显式刷新重新确认大版本
-
-- **WHEN** Human 显式刷新 Agent 信息或模型，外部 OpenCode 已从 v1 升级到 v2
-- **THEN** Host SHALL 在本次请求内重新确认并保存 OpenCode v2，失效旧运行时的模型目录与进行中的旧发现结果，并使用该版本路径读取新目录
-- **AND** 未显式刷新前 SHALL 继续消费保存的版本；旧接口真实失败 SHALL 保留原因并提示显式刷新，SHALL NOT 在失败后自动重新探测或试跑另一系列
-
-#### Scenario: 未知版本或刷新失败
-
-- **WHEN** OpenCode 没有可识别的已保存版本、报告未支持的大版本，或显式版本刷新失败
-- **THEN** 需要版本分流的操作 SHALL 返回具体未知、不支持或探测失败原因，并提供显式刷新入口；SHALL NOT 猜测为 OpenCode v1 或 v2
-- **AND** 旧记录 SHALL 保留其原观测含义，失败 SHALL NOT 发布为新的成功记录或阻断独立的真实 ACP 连接尝试
-
-#### Scenario: 并发刷新和运行时切换
-
-- **WHEN** 版本确认尚未完成时运行时输入已改变，或同一输入存在并发刷新
-- **THEN** Host SHALL 复用既有请求合并与发布顺序规则；旧输入或已失效请求的版本和模型结果 SHALL NOT 覆盖当前记录
-- **AND** 切换到另一入口 SHALL NOT 借用原入口的大版本
-
 ### Requirement: Agent 连接设置在所属配置行完成接入与维护
 
 Settings SHALL 按每个 Agent 的已发现入口、实际配置输入及当前来源观测决定呈现内容。访问时机只决定发现请求的触发范围。配置表 SHALL 按当前用户选择呈现可执行操作并从连接 owner 读取实际结果。
@@ -692,20 +602,20 @@ Settings SHALL 按每个 Agent 的已发现入口、实际配置输入及当前�
 
 #### Scenario: 后续访问按实际配置基础呈现
 - **WHEN** 后续进入设置，仍无实际输入、已有配置、所选来源失效或升级新添来源
-- **THEN** 无输入者 SHALL 提供目标来源检测及有依据的安装提示；已配置者 SHALL 可管理原选择并原位修复或切换。新增来源 SHALL 标为待检测；打开 Tab 不发起新的汇总。
+- **THEN** 无输入者 SHALL 提供目标来源检测及有依据的安装提示；已配置者 SHALL 可管理原选择并原位修复或切换。新增来源 SHALL 按补测进度显示待检测、检测中或实际结果。打开 Tab 不发起新的汇总。
 
 #### Scenario: 配置表按四步三列呈现
 - **WHEN** 当前 Tab 已有实际配置或发现任一入口
-- **THEN** Settings SHALL 依次展示运行时、适用的连接组件、认证方式、连接。左列为项目名，中列为值与编辑控件，右列为行级动作；已连接后整表常驻，常用 Agent 独立置于表外。
+- **THEN** 引导与 Settings SHALL 依次展示来源、适用的连接组件、认证方式和连接。来源直接点选，无需先进入编辑。表内字段、当前值和行级操作按三列对齐，底部连接区横跨表单，集中展示条件、实际结果与当前动作。窄窗按同一顺序换行，连接后整表常驻。
 - **AND** 组件行 SHALL 显示已安装版本及其维护入口；所需 Node 的准备动作归在该行。连接行 SHALL 显示实际状态及当前可用的连接或重试动作。
 
 #### Scenario: 选择来源与检测分别操作
 - **WHEN** 选用 CLI 的用户在同一行点击 App 卡右下角的刷新图标
-- **THEN** Settings SHALL 只检测 App，CLI 保持选中并保留当前连接。来源卡 SHALL 等宽，名称在整张卡片内水平、垂直居中；右下角刷新可独立操作，长版本及技术详情在中列下方呈现，窄窗成组换行。显式切换按既有确认与锁定规则执行。
+- **THEN** Settings SHALL 只检测 App，CLI 保持选中并保留当前连接。已声明的 CLI 与 App 各用等宽来源卡，图标、名称与检测结果可辨。选择状态和检测状态独立。刷新可独立聚焦和操作，长版本及技术详情在来源下方呈现，窄窗成组换行。显式切换按既有确认与锁定规则执行。
 
 #### Scenario: 认证步骤归入配置表
 
-- **WHEN** Human 在「设置 → Agent 连接」查看待登录的 Claude Code 并切换认证方式
+- **WHEN** Human 在「设置 → Agent 连接」查看同时提供账户和密钥登录的 Agent 并切换认证方式
 - **THEN** 当前 Tab 的整页 SHALL 仅呈现一个「认证方式」组，位于配置表内。选择账户时唯一登录入口位于账户子行；选择 API Key 时输入框、保存和取消位于密钥子行。
 - **AND** 表外旧横向认证节点、独立认证步骤和重复认证操作入口 SHALL 为零。连接行可显示「待认证」以说明连接条件。
 
@@ -715,16 +625,96 @@ Settings SHALL 按每个 Agent 的已发现入口、实际配置输入及当前�
 
 #### Scenario: 完成、失败与修复原位呈现
 - **WHEN** 某项完成、需维护或实际操作失败
-- **THEN** 所属行 SHALL 更新结论与动作，保留其他有效项；同一失败在本页呈现一次，原始诊断可展开及复制。配置表里的检测与编辑 SHALL NOT 自行发布连接成功。
+- **THEN** 所属行 SHALL 更新结论与动作，保留其他有效项。同一失败在本页呈现一次，原始诊断可展开及复制。配置表里的检测与编辑 SHALL NOT 自行发布连接成功。
+- **AND** 已配置 Agent 因升级需要重新接入、自动或手动连接失败时，仅该 Agent 的 Tab SHALL 显示带可访问名称的黄色警告图标。所属行提供原因和当前可执行的修复或重试动作。连接失败诊断 SHALL 包含 Agent、运行时标识、失败阶段、原始原因与错误标识。
+- **AND** 从未配置的正常缺失及单纯预热失败 SHALL NOT 触发连接警告。当前运行时实际连接成功后 SHALL 清除对应连接警告，迟到的旧结果不得恢复警告。
 
 #### Scenario: 按来源身份和协议交付展示
-- **WHEN** 首次检测目前支持连接的内置 Agent
-- **THEN** Host SHALL 分别检测 Codex 的 CLI 和 App，Claude Code、OpenCode、Cursor 各检测一个声明来源。Cursor 的 App / CLI 标签 SHALL 对应一个检测动作；OpenCode 的版本分流复用该次观测。仅受管组件展示安装与维护行。
+
+- **WHEN** 显式检测某个接入
+- **THEN** Host SHALL 每个已声明入口执行一次检测，同一来源的多个展示标签复用该观察；仅受管组件展示安装与维护行。
 
 #### Scenario: 单一认证方式与 Provider 配置
-- **WHEN** Agent 只声明一种认证方式
-- **THEN** Settings SHALL 直接呈现该方式的交互。Cursor 提供账户登录，OpenCode 提供打开 Provider 配置和配置后复查；多种方式按各自交互分行呈现。
+
+- **WHEN** 接入声明一种或多种认证方式
+- **THEN** Settings SHALL 直接呈现单一方式的实际交互；多种方式分行呈现。
 
 #### Scenario: 自定义和待支持项的首次与后续入口
 - **WHEN** 设置页包含自定义 ACP 或仅登记待支持的 Agent
 - **THEN** 首次批次 SHALL 跳过这两类。自定义 ACP SHALL 直接消费用户填写的程序、参数与环境，提供编辑自定义配置及复查；待支持项 SHALL 只展示支持状态。
+
+### Requirement: 模型发现按调用作用域交接原生资源
+
+读取目录时调用方 SHALL 提交所选接入与草稿或一次性查询作用域；读取参数时再提供目标模型身份。适配器 SHALL 从适用目录或原生会话取得目录与模型参数。Host SHALL 按 Agent、认证身份和连接配置隔离目录，按作用域管理原生资源。首条 Human 消息接纳时才创建正式 Sdable Session 与 Turn。普通临时发现不发送 Prompt、不进入 Chat Rail、不写 Provider transcript。正式派发前按当前会话配置确认选择。
+
+适配器 SHALL 分别提供当前可读取的配置、当前可修改的范围及其依据。页面可展示已读值，按照当前可修改范围开放选择。模型出现在目录中只证明该查询作用域可见。
+
+#### Scenario: 正式 Session 的能力目录已经变化
+
+- **WHEN** 首条消息建立正式 Provider Session，且其 config options 不再包含 Draft 中选择的模型或能力值
+- **THEN** Host SHALL 在发送 Prompt 前拒绝该不再有效的选择并保留可重试 Draft
+- **AND** SHALL NOT 静默改用另一模型、推理强度或速度
+
+#### Scenario: 同一草稿改选模型后先前查询才返回
+
+- **WHEN** 同一草稿先选模型 M 再选模型 N，M 的参数查询在改选后返回
+- **THEN** Composer SHALL 保持 N 为当前选择，展示 N 的参数或其加载状态；M 的结果只可更新 M 仍适用的目录事实
+- **AND** 首发 SHALL 按草稿最终选择在正式会话确认配置
+
+#### Scenario: 目录查询与草稿准备按各自作用域收束
+
+- **WHEN** 读取参数已取得原生会话，一次性查询结束或所属草稿被放弃
+- **THEN** Host SHALL 回收该作用域持有的资源；继续使用的草稿可在首发接纳后将同一绑定交给正式会话。
+
+#### Scenario: 能读取当前模型但会话只允许查看
+
+- **WHEN** 适配器返回当前模型及档位，并确认该作用域为只读
+- **THEN** 页面 SHALL 展示可读结果并呈现只读状态；仅打开菜单不向原生端提交变更。
+
+### Requirement: 显式探测按实际来源更新入口
+
+显式发现 SHALL 由适配器解析来源。正常连接复用已绑定入口；真实失败保留原选择与显式重试入口。
+
+#### Scenario: 外部 Agent 更新或移动
+
+- **WHEN** 外部 Agent 自身更新或移动导致原确认路径不可用
+- **THEN** 系统 SHALL 程序移动后报告旧路径实际失败，显式重新发现成功才保存新入口，不重放请求。
+
+#### Scenario: 核对失败
+
+- **WHEN** Settings 显式检测失败，或使用配置或已发现入口的实际连接失败
+- **THEN** 系统 SHALL 保留检测或连接阶段的实际错误，不按字符串将 ACP 或启动失败改成缺程序、低版本或安装不可信。
+
+#### Scenario: 连接中断
+
+- **WHEN** 已建立的连接中断或进程退出
+- **THEN** 系统 SHALL 断连或进程退出时发布中断原因，允许明确重试。
+
+#### Scenario: 显式发现的来源无效或有歧义
+
+- **WHEN** Settings 检测发现包声明缺失、损坏、多候选、布局不支持、路径为空或越界，或目标不可执行
+- **THEN** owner SHALL 返回该来源当次具体失败，不持久失败、不回退其他程序或发布成功元数据
+- **AND** 修复后显式检测 SHALL 可恢复该来源；旧结果不能覆盖较新的选择或检查
+
+### Requirement: 按所属接入的版本记录选择原生接口
+
+系统 SHALL 在 Human 显式发现接入入口、完成所选运行时接入准备或显式刷新 Agent 信息／模型时，由该 Agent 所属适配器判定其接口大版本，并将实际版本与大版本随同一运行时入口记录保存。一次请求 SHALL 复用已取得的版本观测，不为模型、认证和连接消费者分别运行版本探测。各 Agent SHALL 使用各自的判定规则；没有版本专属接口需求的 Agent SHALL 继续使用现有路径，不要求共同的版本格式或人为划分版本系列。
+
+页面读取、应用重启、后台模型目录重建、普通连接／重连及发送消息 SHALL 消费已保存记录，SHALL NOT 为大版本分流再次执行版本探测。大版本只决定接口选择，SHALL NOT 表示连接、认证或 Turn 准入成立。
+
+#### Scenario: 后续场景与重启复用记录
+
+- **WHEN** 已保存有效大版本且运行时选择未变，页面读取、重启、自动模型发现、连接重建或消息发送发生
+- **THEN** Host SHALL 使用该入口已保存的大版本选择实现，版本探测子进程调用次数 SHALL 为零
+- **AND** 必要的 ACP 初始化和模型读取 SHALL 按原合约执行
+
+#### Scenario: 显式刷新后旧发现结果迟到
+
+- **WHEN** 版本切换成功后返回旧请求结果
+- **THEN** Host SHALL 使旧目录及其在途读取失效；刷新失败保留原观测与诊断。
+
+#### Scenario: 并发刷新和运行时切换
+
+- **WHEN** 版本确认尚未完成时运行时输入已改变，或同一输入存在并发刷新
+- **THEN** Host SHALL 复用既有请求合并与发布顺序规则；旧输入或已失效请求的版本和模型结果 SHALL NOT 覆盖当前记录
+- **AND** 切换到另一入口 SHALL NOT 借用原入口的大版本

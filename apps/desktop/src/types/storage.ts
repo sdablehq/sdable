@@ -55,6 +55,20 @@ export type PostActivationRecoveryOutcome =
   | { status: "complete" }
   | { status: "failed"; failures: PostActivationRecoveryFailure[] };
 
+export type ProjectCloseState = "quiescing" | "closing" | "handoff" | "failed" | "completed";
+export type ProjectCloseSnapshot = {
+  requestId: string;
+  state: ProjectCloseState;
+  failedPhase?: ProjectCloseState | null;
+  error?: AppResponse | null;
+  preparationPending: boolean;
+  otherStopPending?: boolean;
+  handoff: boolean;
+  retirementDone?: boolean;
+  leaseAbsent?: boolean;
+  leaseHandedOff?: boolean;
+};
+
 export type PreparationSnapshot = {
   requestId: string;
   scope: string;
@@ -68,6 +82,7 @@ export type PreparationSnapshot = {
   startedAtMs: number;
   finishedAtMs: number | null;
   error: AppResponse | null;
+  projectClose?: ProjectCloseSnapshot | null;
   objects?: StorageUpgradeObject[];
   postActivationRecovery?: PostActivationRecoveryOutcome | null;
 };

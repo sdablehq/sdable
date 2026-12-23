@@ -22,9 +22,34 @@ fn read_for_display_in(
     store: Option<&Diagnostics>,
     cursor: Option<&LogCursor>,
 ) -> Result<LogBatch, crate::response::CommandError> {
-    let result = (|| {
+    let result: io::Result<LogBatch> = (|| {
         let store = store.ok_or_else(|| io::Error::other("Host diagnostics are not installed"))?;
-        store.read_raw(cursor)
+        let mut batch = store.read_raw(cursor)?;
+        // Preserve the byte cursor into the original log. A page may cut a JSON
+        // record in half, so display only whole records at page boundaries.
+        batch.content = batch
+            .content
+            .split_inclusive('\n')
+            .enumerate()
+            .filter_map(|(index, line)| match serde_json::from_str::<Value>(line) {
+                Ok(record)
+                    if matches!(
+                        record["kind"].as_str(),
+                        Some("agentConnectionObservation" | "agentSourceDiscovery")
+                    ) =>
+                {
+                    None
+                }
+                Err(_)
+                    if (index == 0 && batch.start > 0)
+                        || (batch.has_more && !line.ends_with('\n')) =>
+                {
+                    None
+                }
+                _ => Some(line),
+            })
+            .collect();
+        Ok(batch)
     })();
     result.map_err(|source| {
         let mut failure = ErrorScope::named("read_host_diagnostics").source(source);

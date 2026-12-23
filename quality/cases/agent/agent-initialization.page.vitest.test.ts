@@ -10,7 +10,7 @@ beforeAll(async () => {
   server = await prepareBrowserFixture(mergeConfig(browserFixtureConfig(new URL("./fixtures/agent-initialization/entry.tsx", import.meta.url)), {
     resolve: { alias: [
       "useProjectEntryModel", "useProjectEntrySessionActions", "useProjectEntryLifecycleActions",
-      "useProjectEntryProjectActions", "useChangeIdentityColors", "ProjectBoard",
+      "useProjectEntryProjectActions", "ProjectBoard",
       "ChangeDefinitionSection", "ChangeDetailStatus", "ChangeTimes", "DefinitionRevisionPanel",
     ].map(name => ({
       find: new RegExp("^.*/" + name + "$"),
@@ -91,11 +91,15 @@ test("initialization projections preserve draft identity and existing attachment
   await page.goto(url);
   await page.evaluate(()=>(window as any).setStates({opencode:"ready",codex:"unconfigured"}));
   await page.getByRole("button",{name:"新建会话",exact:true}).click();
-  const input=page.locator(".assistant-composer textarea");await input.fill("Draft with image");
+  const blocks = page.locator(".assistant-composer textarea");
+  const input = blocks.first();
+  await input.fill("Draft with image");
   const chooser=page.waitForEvent("filechooser");
   await page.locator(".assistant-composer__icon-button").click();
   await (await chooser).setFiles({name:"fixture.png",mimeType:"image/png",buffer:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=","base64")});
   await expect(page.locator(".assistant-composer__attachment")).toHaveCount(1);
+  await expect(blocks).toHaveCount(2);
+  await expect(blocks.last()).toHaveValue("");
   await input.evaluate(node=>(node as any).identityProbe="same-composer");
   await page.evaluate(()=>(window as any).setStates({opencode:"initializing",codex:"ready"}));
   await expect(page.locator(".agent-selection")).toContainText("OpenCode");
@@ -127,7 +131,7 @@ for (const state of ["initializing", "failed"] as const) {
         (window as any).patch({states:{opencode:state,codex:"unconfigured"},behavior:entry==="principles"?"principles":null,change:entry==="principles"?null:change,view:entry==="principles"?"chat":"detail"});
       }, {state,entry});
       const button = entry === "principles" ? page.getByRole("button",{name:"通过讨论创建",exact:true})
-        : page.locator(".detail-workspace__header-actions").getByRole("button",{name:"新建会话",exact:true});
+        : page.locator(".detail-workspace__footer").getByRole("button",{name:"新建会话",exact:true});
       await expect(button).toBeEnabled();
       await button.click();
       const composer=page.locator(".assistant-composer");

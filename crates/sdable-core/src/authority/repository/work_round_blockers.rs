@@ -164,7 +164,7 @@ impl AuthorityRepository {
                 ))
             };
         }
-        crate::project_storage::require_writable_change(&tx, project, scope.change_id.as_str())?;
+        crate::authority_storage::require_writable_change(&tx, project, scope.change_id.as_str())?;
         let mut items = Vec::with_capacity(content.len());
         for (ordinal, value) in content.iter().enumerate() {
             let item = WorkRoundBlocker {
@@ -227,7 +227,7 @@ impl AuthorityRepository {
             .checked_add(1)
             .ok_or_else(|| rejected("Blocker revision exhausted"))?;
         item.decision = Some(decision);
-        crate::project_storage::require_writable_change(&tx, project, item.scope.change_id.as_str())?;
+        crate::authority_storage::require_writable_change(&tx, project, item.scope.change_id.as_str())?;
         round_blockers::save_decision(&tx, &item, command)?;
         tx.commit()?;
         Ok((item, true))

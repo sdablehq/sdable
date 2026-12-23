@@ -1,5 +1,4 @@
 use super::*;
-use crate::session::ProjectPlanConfirmation;
 
 pub(super) fn confirmation_digest(
     input: &InitiativeConfirmation<'_>,
@@ -52,52 +51,4 @@ pub(super) fn confirmation_receipt(
         "initiative-request-mismatch",
         "commandId",
     )))
-}
-
-pub(super) fn create_member_drafts(
-    db: &Connection,
-    project: &ProjectId,
-    candidate: &InitiativePlanVersion,
-    command: &str,
-    creation: InitiativeDraftCreation<'_>,
-) -> Result<Vec<InitiativeConfirmationMember>, ProjectStorageError> {
-    let missing = || {
-        fail(reject(
-            "A new member requires its exact active Plan",
-            "initiative-member-missing",
-            "members",
-        ))
-    };
-    creation
-        .member_keys
-        .iter()
-        .map(|key| {
-            let member = candidate
-                .members
-                .iter()
-                .find(|member| member.member.key() == *key)
-                .ok_or_else(missing)?;
-            let InitiativeMemberRef::Plan {
-                plan_id,
-                version_id,
-            } = &member.member
-            else {
-                return Err(missing());
-            };
-            let change = ProjectPlanConfirmation::create_member_in(
-                db,
-                project,
-                command,
-                plan_id,
-                version_id,
-                creation.observation,
-                creation.principle_keys,
-                creation.governance_pin,
-            )?;
-            Ok(InitiativeConfirmationMember {
-                member_key: key.clone(),
-                change_id: change.as_str().to_owned(),
-            })
-        })
-        .collect()
 }

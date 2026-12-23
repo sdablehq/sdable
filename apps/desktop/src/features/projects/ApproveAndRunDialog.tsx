@@ -9,6 +9,7 @@ import type { Change, ChangeGitGraph } from "../../types/change";
 import type { DraftStartBasis } from "../../lib/changeOperationReads";
 import type { ChangeExecutionRecovery } from "../../lib/executionRecovery";
 import { executionRecoveryCopy } from "../../i18n/executionRecoveryCopy";
+import { shortCommit } from "../../lib/commitIdentity";
 import "./approveAndRun.css";
 
 export type ApproveAndRunBasis = { kind: "draft"; change: DraftStartBasis; graph: ChangeGitGraph; locale: Locale }
@@ -55,7 +56,7 @@ export function ApproveAndRunDialog({ locale, read, operation, onReturn, onRetry
             <div><dt>{c.path}</dt><dd><code>{basis.observation.recovery.worktreePath}</code></dd></div>
             <div><dt>{c.source}</dt><dd>{c.sourceName(basis.observation.recovery.source)}</dd></div>
             <div><dt>{t.changeExecutionRef}</dt><dd><code>{basis.observation.recovery.branch}</code></dd></div>
-            <div><dt>{t.changeExecutionCommit}</dt><dd><code>{basis.observation.recovery.commit}</code></dd></div>
+            <div><dt>{t.changeExecutionCommit}</dt><dd><code title={basis.observation.recovery.commit}>{shortCommit(basis.observation.recovery.commit)}</code></dd></div>
           </dl>
           <p className="notice notice--warning">{c.loss} {basis.observation.recovery.lossExplanation}</p>
           <p className="muted">{c.approvalBoundary}</p>
@@ -67,12 +68,12 @@ export function ApproveAndRunDialog({ locale, read, operation, onReturn, onRetry
           <p>{t.changeExecutionPlanConfirmed}</p>
           <dl className="approve-and-run-dialog__basis">
             <div><dt>{t.changeExecutionRef}</dt><dd><code>{graph.refName}</code></dd></div>
-            <div><dt>{t.changeExecutionCommit}</dt><dd>{current?.summary ?? t.changeExecutionMessageUnavailable}<code>{graph.currentCommit}</code></dd></div>
+            <div><dt>{t.changeExecutionCommit}</dt><dd>{current?.summary ?? t.changeExecutionMessageUnavailable}<code title={graph.currentCommit}>{shortCommit(graph.currentCommit)}</code></dd></div>
           </dl>
           {drifted ? <div className="notice notice--warning">
             <p>{graph.commitsAhead === null ? t.changeGitDifferent : t.changeGitAdvanced(graph.commitsAhead)}</p>
-            <p>{t.changeDriftObserved(observed?.summary ?? t.changeExecutionMessageUnavailable, graph.observationCommit.slice(0, 8))}</p>
-            <p>{t.changeDriftCurrent(current?.summary ?? t.changeExecutionMessageUnavailable, graph.currentCommit.slice(0, 8))}</p>
+            <p>{t.changeDriftObserved(observed?.summary ?? t.changeExecutionMessageUnavailable, shortCommit(graph.observationCommit))}</p>
+            <p>{t.changeDriftCurrent(current?.summary ?? t.changeExecutionMessageUnavailable, shortCommit(graph.currentCommit))}</p>
           </div> : <p className="muted">{t.changeExecutionSameCommit}</p>}
           {graph.dirty && <p className="notice notice--warning">{t.changeExecutionDirty}</p>}
           <p className="muted">{t.changeExecutionDescription(graph.refName)}</p>

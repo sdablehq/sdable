@@ -1,5 +1,5 @@
 use super::*;
-use crate::commands::orchestration::{control_orchestration, get_orchestration};
+use crate::commands::orchestration::{control_orchestration, read_commands::get_orchestration};
 use crate::commands::project_semantics_registry::project_registration::unregister_project;
 use crate::control_plane::exit::ExitCoordinator;
 use crate::startup_preparation::StartupPreparation;
@@ -63,6 +63,7 @@ pub(super) fn run(app: &tauri::AppHandle, root: &Path, mode: &str) {
                 None,
                 None,
                 None,
+                None,
             ),
         )
         .unwrap();
@@ -80,6 +81,7 @@ pub(super) fn run(app: &tauri::AppHandle, root: &Path, mode: &str) {
                     project.as_str().to_owned(),
                     "pause".into(),
                     saved["revision"].as_u64().unwrap(),
+                    None,
                     None,
                     None,
                     None,

@@ -1,6 +1,30 @@
 {
   "schemaVersion": 1,
   "packages": {
+    "npm:react-compiler-runtime@1.0.0": [
+      {
+        "file": "licenses/da6d3703ed11cbe4.txt",
+        "url": "https://raw.githubusercontent.com/facebook/react/5c15c1cd3442f28044217703b5625f98c40042ee/LICENSE",
+        "sha256": "da6d3703ed11cbe42bd212c725957c98da23cbff1998c05fa4b3d976d1a58e93",
+        "basis": "MIT text at the npm gitHead of react-compiler-runtime 1.0.0 in the React repository."
+      }
+    ],
+    "npm:@statsig/client-core@3.31.0": [
+      {
+        "file": "licenses/27cc00620b2a268e.txt",
+        "url": "https://raw.githubusercontent.com/statsig-io/js-client-monorepo/8b68b26c4da461cbd69cb16ed1183148389a1a96/LICENSE",
+        "sha256": "27cc00620b2a268e83c28709e19c28228d32cda69f4d7c62ffb09d4ed3822075",
+        "basis": "ISC text at the npm gitHead shared by client-core and js-client 3.31.0."
+      }
+    ],
+    "npm:@cursor/sdk-darwin-arm64@1.5.6": [
+      {
+        "file": "licenses/8d17330e28e36f8f.txt",
+        "url": "https://registry.npmjs.org/@cursor/sdk/-/sdk-1.5.6.tgz",
+        "sha256": "8d17330e28e36f8fef39ccc6facd4b7ddc2855313b679b394f0547dde44408c4",
+        "basis": "package/LICENSE.md from @cursor/sdk 1.5.6. The matching platform package identifies itself as bundled SDK binaries and refers to LICENSE.md but omits the file. Redistribution permissions require separate review."
+      }
+    ],
     "npm:@fluentui/react-icons@2.0.339": [
       {
         "file": "licenses/69bc45dc42b9acb9.txt",

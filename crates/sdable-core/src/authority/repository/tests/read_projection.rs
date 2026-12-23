@@ -484,9 +484,10 @@ fn summary_pages_skip_material_bodies_and_keep_exact_lifecycle_fences() {
         &Default::default(),
         &Default::default(),
     );
+    // Empty documents are valid. Keep valid JSON but corrupt the typed specs list.
     repo.db
         .execute(
-            "UPDATE change_definitions SET documents_json='{}' WHERE change_id=?1",
+            r#"UPDATE change_definitions SET documents_json='{"specs":{}}' WHERE change_id=?1"#,
             [draft.id.as_str()],
         )
         .unwrap();

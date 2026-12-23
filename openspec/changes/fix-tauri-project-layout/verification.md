@@ -19,7 +19,7 @@
 
 ## 实际 Attempt 的只读检查
 
-对原报错的 `attempt:26675ed0-41c0-4d7c-a83b-f094046bb12e` 使用候选 staged helper 解析，得到应用根 `apps/desktop/host`、前端根 `apps/desktop`。隔离配置只写入本次独立临时目录，成功生成独立 identifier 与 frontend hook；源 `tauri.conf.json` 检查前后字节相同。没有执行该 Attempt 的 setup/start，没有修改其固定材料或业务状态。
+对原报错的 `attempt:REDACTED` 使用候选 staged helper 解析，得到应用根 `apps/desktop/host`、前端根 `apps/desktop`。隔离配置只写入本次独立临时目录，成功生成独立 identifier 与 frontend hook；源 `tauri.conf.json` 检查前后字节相同。没有执行该 Attempt 的 setup/start，没有修改其固定材料或业务状态。
 
 同一材料的只读接入规划到达实际 `apps/desktop/host/src/sdable_preview.rs` 后，返回 `already exists with different contents`。该文件与基线一致，属于项目已有的专用接入实现；现有覆盖保护按规则拒绝替换。此项不证明接入 ready，也不证明原生启动；不属于本次目录假设根因的扩修范围。
 

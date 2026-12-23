@@ -120,8 +120,46 @@ fn explicit_maintenance_stop_then_cancel_restarts_one_periodic_loop() {
         });
 }
 
-fn bases() -> BTreeMap<String, ConnectorUpdateBasis> {
-    ["codex", "claude"]
+#[test]
+fn connector_npm_fails_closed_and_publishes_the_missing_runtime_reason() {
+    let mut runtime = sdable_core::openspec::OpenSpecRuntimeStatus {
+        node: sdable_core::node_runtime::NodeRuntimeStatus {
+            available: true,
+            supported: true,
+            command: Some("/managed/node".into()),
+            version: Some("v24.15.0".into()),
+            minimum_version: "20.19.0".into(),
+            source: Some("selected".into()),
+            npm: None,
+        },
+        execution_basis: None,
+        node_candidates: Vec::new(),
+        node_selection: "selected".into(),
+        cli_available: false,
+        cli_path: None,
+        cli_version: None,
+    };
+    let error = connector_npm(&runtime).unwrap_err();
+    assert_eq!(
+        error.as_error().to_string(),
+        "The selected Node runtime does not provide npm"
+    );
+    let mut owner = ConnectorUpdateOwner::default();
+    owner.unavailable(&error.as_error().to_string());
+    assert!(owner.snapshot().iter().all(|state| {
+        state.detail.as_deref() == Some("The selected Node runtime does not provide npm")
+    }));
+    runtime.node.npm = Some(sdable_core::node_runtime::NodeNpmRuntime {
+        command: "/managed/npm".into(),
+        version: "11.0.0".into(),
+    });
+    assert_eq!(
+        connector_npm(&runtime).unwrap(),
+        std::path::PathBuf::from("/managed/npm")
+    );
+}
+
+fn bases() -> BTreeMap<String, ConnectorUpdateBasis> {    ["codex", "claude"]
         .into_iter()
         .map(|adapter| {
             (

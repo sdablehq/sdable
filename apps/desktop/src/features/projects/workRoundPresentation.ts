@@ -56,7 +56,7 @@ export function workRoundExecutorLabel(t: Translation, wait: "waiting" | "needsA
   return wait === "needsAction" ? t.workRoundExecutorNeedsAction : t.workRoundExecutorWaiting;
 }
 
-export type WorkRoundStatusIcon = "loading" | "notSubmitted" | "awaitingReview" | "pass" | "pause" | "stop" | "failure";
+export type WorkRoundStatusIcon = "loading" | "pending" | "notSubmitted" | "awaitingReview" | "pass" | "pause" | "stop" | "failure";
 
 export type WorkRoundRailColumn = {
   label: string;
@@ -66,6 +66,7 @@ export type WorkRoundRailColumn = {
 
 export type WorkRoundRailSummary = {
   kind: "working" | "awaitingHuman" | "executorWaiting" | "executorNeedsAction" | "settled" | "paused" | "handoff" | "unknown";
+  target: { kind: "session"; sessionId: string } | { kind: "blocker"; blockerId: string } | { kind: "executor" } | null;
   activity: WorkRoundRailColumn;
   review: WorkRoundRailColumn;
   working: boolean;
@@ -89,39 +90,56 @@ function workRoundReviewColumn(t: Translation, summary: WorkRoundListSummary): W
   return { label, icon, accessibleLabel: label };
 }
 
+export function visibleExecutorWait(status: Pick<WorkRoundListSummary, "working" | "awaitingHuman" | "pendingBlockers" | "executorWait">) {
+  return status.working || status.awaitingHuman || status.pendingBlockers ? null : status.executorWait;
+}
+
 export function workRoundRailSummary(t: Translation, summary: WorkRoundListSummary): WorkRoundRailSummary | null {
   const round = summary.round;
   if (!round) return null;
   const review = workRoundReviewColumn(t, summary);
-  const column = (kind: WorkRoundRailSummary["kind"], activity: WorkRoundRailColumn, working = false): WorkRoundRailSummary =>
-    ({ kind, activity, review, working });
+  const column = (kind: WorkRoundRailSummary["kind"], activity: WorkRoundRailColumn, working = false): WorkRoundRailSummary => {
+    const sessionId = kind === "handoff" ? summary.lastActiveSessionId
+      : working && round.role === "reviewer" ? summary.latestSessionId
+      : summary.workerSessionId;
+    const target: WorkRoundRailSummary["target"] = summary.pendingBlockers
+      ? { kind: "blocker", blockerId: summary.pendingBlockers.firstId }
+      : kind === "executorWaiting" || kind === "executorNeedsAction" ? { kind: "executor" }
+      : sessionId ? { kind: "session", sessionId } : null;
+    return { kind, activity, review, working, target };
+  };
   if (summary.pendingBlockers) {
     const blocker = workRoundBlockerLabel(t, summary.pendingBlockers.count);
     const label = summary.working ? `${blocker} · ${t.changeTaskStillRunning}` : blocker;
-    return column("awaitingHuman", { label, icon: "pause", accessibleLabel: `${label} · ${summary.pendingBlockers.firstTitle}` }, summary.working);
+    return column("awaitingHuman", { label, icon: summary.working ? "loading" : "pause", accessibleLabel: `${label} · ${summary.pendingBlockers.firstTitle}` }, summary.working);
   }
   if (summary.awaitingHuman) {
     const label = summary.working ? `${t.workRoundStatusBlocking} · ${t.changeTaskStillRunning}` : t.workRoundStatusBlocking;
-    return column("awaitingHuman", { label, icon: "pause", accessibleLabel: summary.pauseReason ? `${label} · ${workRoundPauseLabel(t, summary.pauseReason)}` : label }, summary.working);
+    return column("awaitingHuman", { label, icon: summary.working ? "loading" : "pause", accessibleLabel: summary.pauseReason ? `${label} · ${workRoundPauseLabel(t, summary.pauseReason)}` : label }, summary.working);
   }
-  if (summary.executorWait && !summary.working) {
-    const label = workRoundExecutorLabel(t, summary.executorWait);
+  const wait = visibleExecutorWait(summary);
+  if (wait) {
+    const label = workRoundExecutorLabel(t, wait);
     return column(
-      summary.executorWait === "needsAction" ? "executorNeedsAction" : "executorWaiting",
+      wait === "needsAction" ? "executorNeedsAction" : "executorWaiting",
       { label, icon: "pause", accessibleLabel: label },
       false,
     );
   }
-  if (round.role !== "closed" && summary.playing) {
+  if (round.role !== "closed" && summary.working) {
     const label = round.role === "reviewer"
       ? t.workRoundActivityReviewing
       : summary.latestReview && summary.latestReview.roundId !== round.roundId
         ? t.workRoundActivityRevising
         : t.workRoundActivityImplementing;
-    return column("working", { label, icon: "loading", accessibleLabel: label }, summary.working);
+    return column("working", { label, icon: "loading", accessibleLabel: label }, true);
   }
-  if (summary.playing && round.outcome === "rejected") {
-    return column("handoff", { label: t.workRoundActivityHandoff, icon: "loading", accessibleLabel: t.workRoundActivityHandoff });
+  const workerChanged = summary.lastActiveSessionId != null && summary.workerSessionId != null &&
+    summary.lastActiveSessionId !== summary.workerSessionId;
+  const betweenTurns = round.role !== "closed" &&
+    (round.expectedOutcome !== "readyOrBlockerCommand" || summary.latestReview != null || workerChanged);
+  if (summary.playing && (round.outcome === "rejected" || betweenTurns)) {
+    return column("handoff", { label: t.workRoundActivityHandoff, icon: "pending", accessibleLabel: t.workRoundActivityHandoff });
   }
   if (round.outcome) {
     const label = workRoundOutcomeLabel(t, round.outcome) ?? t.workRoundStatusUnknown;

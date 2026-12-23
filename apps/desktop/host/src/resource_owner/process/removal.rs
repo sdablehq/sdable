@@ -16,9 +16,7 @@ impl SettledRunTarget {
         attempt: &sdable_core::authority::AttemptId,
     ) -> Result<(), ErrorInput> {
         self.scope.validate()?;
-        let expected =
-            root.join("attempts")
-                .join(format!("{}::{}", attempt.as_str(), self.scope.service_id));
+        let expected = root.join("attempts").join(self.scope.run_id());
         if self.scope.project_id != project.as_str()
             || self.scope.attempt_id != attempt.as_str()
             || self.scope.run_directory != expected
@@ -102,6 +100,9 @@ fn read_scope(
         scope: record.scope,
     };
     target.validate_for(root, project, expected.unwrap_or(&attempt))?;
+    if target.scope.run_directory != directory {
+        return Err("Service owner record was moved from its run directory".into());
+    }
     Ok(target.scope)
 }
 

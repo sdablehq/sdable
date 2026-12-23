@@ -13,7 +13,7 @@ async function mount(search = "") {
   await mountFixture(fixtureContainer, search);
 }
 for (const surface of ["routing", "composer"])
-  test(`${surface} updates each capability while keeping the popup open`, async () => {
+  test(`${surface} updates capabilities from the startup catalog without on-demand queries and keeps the popup open`, async () => {
     await mount(
       new URL(`${url}/?surface=${surface}`, "http://fixture.test").search,
     );
@@ -53,6 +53,7 @@ for (const surface of ["routing", "composer"])
       { model: "gpt-5.6-luna", reasoningEffort: "max", serviceTier: null },
       { model: "gpt-5.6-luna", reasoningEffort: "max", serviceTier: "fast" },
     ]);
+    expect((window as any).modelEvents).toEqual({ opened: 0, chosen: [] });
     await expect.element(trigger).toHaveTextContent("Luna · max");
     await userEvent.keyboard("{Escape}");
     await expect
@@ -386,4 +387,13 @@ test("a long model catalog stays bounded, scrollable and selectable", async () =
   expect(
     await (window as any).selections[(window as any).selections.length - 1],
   ).toEqual({ model: "model-80", reasoningEffort: "low", serviceTier: null });
+});
+
+test("只读作用域展示可读模型和档位，打开菜单不请求原生变更", async () => {
+  await mount(new URL(`${url}/?agent=cursor&readOnly=1`, "http://fixture.test").search);
+  const trigger = page.getByRole("button", { name: "Model", exact: true });
+  await expect.element(trigger).toHaveTextContent("Grok 4.7 · high");
+  await expect.element(trigger).toBeDisabled();
+  expect(await (window as any).modelEvents.opened).toBe(0);
+  expect(await (window as any).selections).toEqual([]);
 });

@@ -161,9 +161,13 @@ test("current runtime ignores repeated activation while another runtime remains 
   await page.getByRole("button", { name: "断开并切换", exact: true }).click();
   await expect.element(cli).toHaveAttribute("aria-pressed", "true");
   await expect.element(app).toBeEnabled();
-  await expect
-    .element(page.getBySelector(".agent-console__agent-settings"))
-    .not.toMatchTextContent("0.153.4");
+  await expect.element(app).toHaveAttribute("aria-pressed", "false");
+  // Both source observations remain visible. Switching must not borrow the App version.
+  const observations = page.getBySelector(".agent-runtime-observation");
+  const cliStatus = observations.filter({ hasText: /^CLI/ });
+  await expect.element(cliStatus).toMatchTextContent("0.148.0");
+  await expect.element(cliStatus).not.toMatchTextContent("0.153.4");
+  await expect.element(observations.filter({ hasText: /^App/ })).toMatchTextContent("0.153.4");
   await app.click();
   await page.getByRole("button", { name: "断开并切换", exact: true }).click();
   await expect.element(app).toHaveAttribute("aria-pressed", "true");

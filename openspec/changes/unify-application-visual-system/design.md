@@ -157,4 +157,4 @@ card / overlay 阴影在 light 沿用现有两档，在 dark 都解析为 none�
 
 ## 12. 当前交付边界
 
-方案阶段的[设计样例](../../../.visualizations/sdable-light-dark-scheme.html)仍只用于比较层级与交互方向。正式实现与本轮真实产品检查见 [验证记录](verification.md)；样例不代替生产组件、原生或 Provider 证据，Current 推广继续独立处理。
+方案阶段的离线样例只用于比较层级与交互方向。正式实现与产品检查见[验证记录](verification.md)。

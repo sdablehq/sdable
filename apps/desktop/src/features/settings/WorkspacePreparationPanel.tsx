@@ -8,6 +8,7 @@ import type { Translation } from "../../i18n/locales";
 import { toAppResponseError, type ApplicationCommandError } from "../../lib/errors";
 import { useProjectScope } from "../../state/project/useProjectStore";
 import { idleConfigurationOperation, readWorkspaceConfiguration, saveWorkspaceConfiguration } from "../../state/project/serviceConfiguration";
+import { useUnsavedDraft } from "../../state/workspace/useWorkspaceStore";
 import "./WorkspacePreparationPanel.scss";
 
 type Props = { projectId: string; t: Translation; onReadyChange?: (ready: boolean, command: string) => void };
@@ -30,6 +31,7 @@ function WorkspacePreparationEditor({ projectId, t, onReadyChange }: Props) {
   const failure = localError ?? operation.error ?? read.error;
   const error = failure == null ? null : toAppResponseError(failure, t.unknownError);
   const dirty = settings !== null && text !== settings.command;
+  useUnsavedDraft(projectId, "workspace-preparation-draft", dirty);
   useEffect(() => { void readWorkspaceConfiguration(scope); }, [scope]);
   useEffect(() => { onReadyChange?.(settings !== null && !dirty && !saving && !error, settings?.command ?? ""); }, [settings, dirty, saving, error, onReadyChange]);
   async function refresh() {

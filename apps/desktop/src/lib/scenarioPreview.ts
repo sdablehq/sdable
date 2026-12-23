@@ -24,6 +24,7 @@ const fixtureSets: Record<string, FixtureSet> = {
 };
 
 function requestedFixtureSet(): FixtureSet | null {
+  if (!import.meta.env.DEV && import.meta.env.VITE_SDABLE_TEST_AUTOMATION !== "1") return null;
   if (typeof window === "undefined") return null;
   const scenario = new URLSearchParams(window.location.search).get("scenario");
   return scenario ? fixtureSets[scenario] ?? null : null;
@@ -72,6 +73,14 @@ export function installScenarioStubIfRequested(): boolean {
       }
       const handler = set.ipc.find((candidate) => candidate.command === command);
       if (handler && (!handler.args || argsEqual(handler.args, args))) return handler.value;
+      if (command === "read_exploration") {
+        const kind = (args as { query: { kind: string } }).query.kind;
+        if (kind === "catalog") return {
+          experiments: [], changes: [], conversations: [], experimentSpaces: [], changeSpaces: [], experimentChanges: [], references: [],
+        };
+        if (kind === "index") return { spaces: [], profiles: [], links: [] };
+      }
+      if (command === "read_empty_initiatives" || command === "read_ready_requirement_summaries") return [];
       if (command === "get_evidence_review") throw new Error("This scenario fixture has no persisted Review for the requested identity");
       return undefined;
     },

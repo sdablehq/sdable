@@ -64,11 +64,53 @@ impl AuthorityRepository {
         bindings: &[crate::evidence::EvidenceBindingInput],
         command: &str,
     ) -> Result<Option<crate::evidence::EvidenceSubmissionResult>, ErrorInput> {
+        self.replay_submission(
+            project,
+            change,
+            input.kind,
+            &input.content,
+            &input.summary,
+            None,
+            bindings,
+            command,
+        )
+    }
+    pub fn replay_snapshot_evidence(
+        &self,
+        project: &ProjectId,
+        change: &ChangeId,
+        input: &crate::evidence::EvidenceSnapshot,
+        bindings: &[crate::evidence::EvidenceBindingInput],
+        command: &str,
+    ) -> Result<Option<crate::evidence::EvidenceSubmissionResult>, ErrorInput> {
+        self.replay_submission(
+            project,
+            change,
+            input.kind,
+            &input.content,
+            &input.summary,
+            input.origin.as_ref(),
+            bindings,
+            command,
+        )
+    }
+    #[allow(clippy::too_many_arguments)]
+    fn replay_submission(
+        &self,
+        project: &ProjectId,
+        change: &ChangeId,
+        kind: crate::evidence::EvidenceKind,
+        content: &str,
+        summary: &str,
+        origin: Option<&crate::evidence::EvidenceOrigin>,
+        bindings: &[crate::evidence::EvidenceBindingInput],
+        command: &str,
+    ) -> Result<Option<crate::evidence::EvidenceSubmissionResult>, ErrorInput> {
         let evidence = self.evidence_for_change(project, change)?;
         let Some(receipt) = evidence.submission_receipt(command) else {
             return Ok(None);
         };
-        let summary = crate::evidence::normalize_summary(&input.summary)
+        let summary = crate::evidence::normalize_summary(summary)
             .map_err(crate::evidence::EvidenceError::into_admission_input)?;
         let original: Vec<_> = receipt
             .bindings
@@ -81,12 +123,58 @@ impl AuthorityRepository {
             .collect();
         if &receipt.evidence.project_id != project
             || &receipt.evidence.change_id != change
-            || receipt.evidence.kind != input.kind
-            || receipt.evidence.content != input.content
+            || receipt.evidence.kind != kind
+            || receipt.evidence.content != content
+            || receipt.evidence.summary.as_deref() != Some(summary.as_str())
+            || receipt.evidence.origin.as_ref() != origin
+            || original != bindings
+            || receipt.evidence.source != EvidenceSource::AgentReport
+            || receipt.evidence.source_action_execution.is_some()
+        {
+            return Err(
+                crate::evidence::EvidenceError::CommandPayloadMismatch(command.into())
+                    .into_admission_input(),
+            );
+        }
+        Ok(Some(receipt))
+    }
+    pub fn replay_referenced_evidence(
+        &self,
+        project: &ProjectId,
+        change: &ChangeId,
+        kind: crate::evidence::EvidenceKind,
+        reference: &crate::evidence::EvidenceReference,
+        summary: &str,
+        bindings: &[crate::evidence::EvidenceBindingInput],
+        command: &str,
+    ) -> Result<Option<crate::evidence::EvidenceSubmissionResult>, ErrorInput> {
+        let evidence = self.evidence_for_change(project, change)?;
+        let Some(receipt) = evidence.submission_receipt(command) else {
+            return Ok(None);
+        };
+        let summary = crate::evidence::normalize_summary(summary)
+            .map_err(crate::evidence::EvidenceError::into_admission_input)?;
+        let original: Vec<_> = receipt
+            .bindings
+            .iter()
+            .map(|binding| crate::evidence::EvidenceBindingInput {
+                requirement_key: binding.requirement_key.clone(),
+                applicability_rationale: binding.applicability_rationale.clone(),
+                limitations: binding.limitations.clone(),
+            })
+            .collect();
+        if &receipt.evidence.project_id != project
+            || &receipt.evidence.change_id != change
+            || receipt.evidence.kind != kind
             || receipt.evidence.summary.as_deref() != Some(summary.as_str())
             || original != bindings
             || receipt.evidence.source != EvidenceSource::AgentReport
             || receipt.evidence.source_action_execution.is_some()
+            || !receipt
+                .evidence
+                .origin
+                .as_ref()
+                .is_some_and(|origin| reference.matches(origin))
         {
             return Err(
                 crate::evidence::EvidenceError::CommandPayloadMismatch(command.into())
@@ -103,6 +191,33 @@ impl AuthorityRepository {
         attempt: &AttemptId,
         session: Option<crate::session::SessionId>,
         input: crate::evidence::EvidenceInput,
+        bindings: Vec<crate::evidence::EvidenceBindingInput>,
+        basis: String,
+        provenance: crate::evidence::EvidenceProvenance,
+        command: String,
+        action: Option<ActionExecution>,
+    ) -> Result<crate::evidence::EvidenceSubmissionResult, ErrorInput> {
+        self.submit_snapshot(
+            project,
+            change,
+            attempt,
+            session,
+            input.into(),
+            bindings,
+            basis,
+            provenance,
+            command,
+            action,
+        )
+    }
+    #[allow(clippy::too_many_arguments)]
+    pub fn submit_snapshot(
+        &mut self,
+        project: &ProjectId,
+        change: &ChangeId,
+        attempt: &AttemptId,
+        session: Option<crate::session::SessionId>,
+        input: crate::evidence::EvidenceSnapshot,
         bindings: Vec<crate::evidence::EvidenceBindingInput>,
         basis: String,
         provenance: crate::evidence::EvidenceProvenance,
@@ -153,7 +268,7 @@ impl AuthorityRepository {
                 }
                 let expected_provenance = provenance.clone();
                 let result = evidence
-                    .submit_evidence(
+                    .submit_snapshot(
                         project, change, attempt, session, input, bindings, basis, provenance,
                         command,
                     )

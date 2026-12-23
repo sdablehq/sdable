@@ -270,6 +270,10 @@ impl SessionStore {
             .filter(|id| !id.is_empty())
             .map(|id| TurnId::from(id.to_owned()))
             .ok_or(SessionError::InvalidSessionTransition)?;
+        let mut replacement = corrected_assistant.clone();
+        replacement.replaces_event_id = Some(target.assistant_event.event_id.clone());
+        self.stage_visible_message(session_id, HistoryEntry::new(corrected_user.clone()))?;
+        self.stage_visible_message(session_id, HistoryEntry::new(replacement))?;
         let anchors = self
             .anchors
             .get_mut(session_id)

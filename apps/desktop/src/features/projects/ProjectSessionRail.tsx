@@ -5,15 +5,16 @@ import { ErrorProjection } from "../../components/ui/ErrorProjection";
 import { useRailChangePage, type RailChangeIdentity } from "./useRailChangePage";
 import { ChangePageControls } from "./ChangePageControls";
 import { AgentIntentPreview } from "../../components/agent/AgentIntentPreview";
-import type { AgentTrigger } from "../../types/agentIntent";
 import { useEffect, useMemo, useRef, useState, type DragEvent, type MouseEventHandler, type PointerEvent, type ReactNode } from "react";
-import { NewSessionIcon, SettingsIcon, CheckCircleIcon, CircleIcon, SubtractIcon, PauseIcon, StopFilledIcon, CancelledIcon } from "../../components/ui/icons";
+import { NewSessionIcon, SettingsIcon, CheckCircleIcon, CircleHintIcon, CircleIcon, SubtractIcon, PauseIcon, StopFilledIcon, CancelledIcon } from "../../components/ui/icons";
 import { DisclosureChevron } from "../../components/ui/Disclosure";
 import type { Translation } from "../../i18n/locales";
 import type { AgentSession, SessionSpace } from "../../types/session";
 import { ActionButton } from "../../components/ui/ActionButton";
 import { sessionBelongsTo, sessionChangeId } from "../../lib/sessionScope";
-import { SessionRail } from "./SessionRail";
+import { SessionRail, useRailScroll } from "./SessionRail";
+import { useWorkspaceOwner, useWorkspaceValue } from "../../state/workspace/useWorkspaceStore";
+import { GlobalDiscussionRail } from "./GlobalDiscussionRail";
 import { RunningChangesRail } from "./RunningChangesRail";
 import { changeBelongsInSessionRail, sessionRailIndicator } from "./sessionRailPresentation";
 import { changeIdentityStyle, type ChangeIdentityColors } from "./changeIdentityColors";
@@ -102,6 +103,7 @@ function ActivityReadError({ error, retry, t }: { error: unknown; retry: () => v
 function WorkRoundStatusMark({ icon }: { icon: WorkRoundStatusIcon }) {
   const shape = icon === "loading"
     ? <span className="chat-change-group__work-round-spinner" />
+    : icon === "pending" ? <CircleHintIcon size={12} />
     : icon === "notSubmitted" ? <SubtractIcon size={12} />
     : icon === "awaitingReview" ? <CircleIcon size={12} />
     : icon === "pass" ? <CheckCircleIcon size={12} />
@@ -111,9 +113,40 @@ function WorkRoundStatusMark({ icon }: { icon: WorkRoundStatusIcon }) {
   return <span className="chat-change-group__work-round-icon" data-work-round-icon={icon} aria-hidden="true">{shape}</span>;
 }
 
+type NewSessionProps = Pick<ProjectSessionRailProps, "t" | "intentReady" | "agentConfigurationRequired" | "onConfigureAgent"
+  | "startNewSessionPointer" | "moveNewSessionPointer" | "finishNewSessionPointer" | "cancelNewSessionPointer"> & {
+  trigger: Parameters<ProjectSessionRailProps["intentReady"]>[0];
+  onClick: MouseEventHandler<HTMLButtonElement>;
+  pointer: boolean;
+  primary?: boolean;
+};
+
+export function NewSessionButton(props: NewSessionProps) {
+  const { t, trigger, pointer, onClick } = props;
+  const className = props.primary ? "chat-rail-new-session button-cmp--flat" : "chat-rail-new-session";
+  if (props.agentConfigurationRequired || !props.intentReady(trigger)) {
+    return <ActionButton type="button" className={className} purpose="entry" onClick={props.onConfigureAgent}
+      title={t.configureAgent} aria-label={t.configureAgent}>
+      <SettingsIcon size={16} aria-hidden="true" /><span>{t.configureAgent}</span>
+    </ActionButton>;
+  }
+  return <AgentIntentPreview trigger={trigger}>
+    <ActionButton type="button" className={className} purpose="entry" onClick={onClick}
+      title={t.newSession} aria-label={t.newSession} data-draggable={pointer || undefined}
+      onPointerDown={pointer ? props.startNewSessionPointer : undefined} onPointerMove={pointer ? props.moveNewSessionPointer : undefined}
+      onPointerUp={pointer ? props.finishNewSessionPointer : undefined} onPointerCancel={pointer ? props.cancelNewSessionPointer : undefined}>
+      <NewSessionIcon size={16} aria-hidden="true" /><span>{t.newSession}</span>
+    </ActionButton>
+  </AgentIntentPreview>;
+}
+
 export function ProjectSessionRail(props: ProjectSessionRailProps) {
   const [collapsedProjectGroups, setCollapsedProjectGroups] = useState<Record<string, boolean>>({});
+  const workspace = useWorkspaceOwner();
+  const search = useWorkspaceValue(props.projectId, state => state.railSearch);
+  const scroll = useRailScroll(props.projectId, props.activeSpace);
   const [runningAreaCollapsed, setRunningAreaCollapsed] = useState(false);
+  const [runningHeight, setRunningHeight] = useState<number | null>(null);
   const [expandedSubagents, setExpandedSubagents] = useState<Record<string, boolean>>({});
   const [visibleSubagents, setVisibleSubagents] = useState<Record<string, number>>({});
   const observedChildCounts = useRef<Record<string, number>>({});
@@ -123,6 +156,7 @@ export function ProjectSessionRail(props: ProjectSessionRailProps) {
   const sessionPage = useSessionNavigationPage(props.projectId, props.activeSpace === "changes", props.sessionOrder.project?.[0]);
   useEffect(() => {
     setRunningAreaCollapsed(false);
+    setRunningHeight(null);
   }, [props.projectId]);
   const recordIdentityColors = useRecordChangeIdentityColors(props.projectId);
   useEffect(() => {
@@ -141,10 +175,9 @@ export function ProjectSessionRail(props: ProjectSessionRailProps) {
   const reviews = props.evidenceReviewBySessionId ?? {};
   const isReview = (session: AgentSession) => railSessions.get(session.id)?.evidenceReview || isEvidenceReviewSession(session, reviews);
   const railInitialized = [...railSessions.values()].map(row => row.session);
-  const visibleFamilyRows = activeSpace === "changes" ? [...railSessions.values()].map(row => row.session) : sessions;
-  const workRoundByChangeId = new Map((changeQuery.page?.items ?? []).map((item) => [item.change.id, item.workRound ?? null]));
+  const groupsById = new Map(railPage?.items.map(item => [item.change.id, item]));
   const boundWorkRoundSessionIds = new Set<string>();
-  for (const workRound of workRoundByChangeId.values()) for (const sessionId of workRound?.boundSessionIds ?? []) boundWorkRoundSessionIds.add(sessionId);
+  for (const { workRound } of groupsById.values()) for (const sessionId of workRound?.boundSessionIds ?? []) boundWorkRoundSessionIds.add(sessionId);
   const localRailSessions = useRef<{ projectId: string; seen: Set<string> } | null>(null);
   useEffect(() => {
     if (activeSpace !== "changes" || !railPage) return;
@@ -165,6 +198,7 @@ export function ProjectSessionRail(props: ProjectSessionRailProps) {
       const parent = session.parentSessionId ? published.get(session.parentSessionId) : session;
       const changeId = parent && sessionChangeId(parent);
       if (!changeId || !changes.has(changeId) || seen.has(session.id)) continue;
+      if (parent && (isEvidenceReviewSession(parent, reviews) || boundWorkRoundSessionIds.has(parent.id))) continue;
       seen.add(session.id);
       if (!represented.has(session.id)) refresh = true;
     }
@@ -172,6 +206,9 @@ export function ProjectSessionRail(props: ProjectSessionRailProps) {
   }, [activeSpace, props.projectId, railPage, initializedSessions, sessions, changeQuery.retry]);
   const childrenByParent = new Map<string, AgentSession[]>();
   const pageRows = sessionPage.value?.sessions ?? [];
+  const visibleFamilyRows = activeSpace === "changes"
+    ? [...railInitialized, ...pageRows.flatMap(row => row.children ?? [])]
+    : sessions;
   for (const session of visibleFamilyRows) {
     const parentId = session.parentSessionId;
     if (!parentId) continue;
@@ -215,7 +252,12 @@ export function ProjectSessionRail(props: ProjectSessionRailProps) {
     return [...ids];
   }, [activeSpace, behaviorSpace, overallSessions, behaviorSessions, pageRows, railInitialized, railChangeIds, boundWorkRoundSessionIds, isReview, childrenByParent]);
   const { activity: sessionActivity, error: activityError, retry: retryActivity } = useSessionActivity(scope, activitySessionIds);
-  const activeSession = (id: string) => sessionActivity[id] === true;
+  const activeSession = (id: string) => Boolean(sessionActivity[id] || childrenByParent.get(id)?.some(child => sessionActivity[child.id]));
+  const currentSessionId = connectedSessionId ? props.viewedSubagentId ?? connectedSessionId : null;
+  const rowProps = (id: string, modifier = "") => ({
+    className: `global-work-item${modifier}${currentSessionId === id ? " global-work-item--current" : ""}`,
+    "aria-current": currentSessionId === id ? "page" as const : undefined,
+  });
   useEffect(() => {
     const next: Record<string, number> = {};
     for (const [parentId, children] of childrenByParent) {
@@ -225,7 +267,7 @@ export function ProjectSessionRail(props: ProjectSessionRailProps) {
       }
     }
     observedChildCounts.current = next;
-  }, [sessions, railSessions, activeSpace, connectedSessionId]);
+  }, [sessions, railSessions, sessionPage.value, activeSpace, connectedSessionId]);
   const withSubagents = (parent: Pick<AgentSession, "id"> & Partial<Pick<AgentSession, "subject">>, row: ReactNode) => {
     const children = childrenByParent.get(parent.id) ?? [];
     if (!children.length) return <div key={parent.id}>{row}</div>;
@@ -235,53 +277,58 @@ export function ProjectSessionRail(props: ProjectSessionRailProps) {
       <div className="subagent-rail-group__parent">{row}<button type="button" className="subagent-rail-group__toggle" aria-expanded={expanded} aria-label={expanded ? t.collapseSessions : t.expandSessions} onClick={() => { touchedSubagents.current.add(parent.id); setExpandedSubagents((current) => ({ ...current, [parent.id]: !expanded })); }}><DisclosureChevron /></button></div>
       {expanded && <div className="subagent-rail-group__children">{children.slice(0, visibleCount).map((child) => {
         const title = child.delegatedTask ?? child.title ?? t.untitledSession;
-        return <button type="button" key={child.id} className={`global-work-item global-work-item--subagent${props.viewedSubagentId === child.id ? " global-work-item--current" : ""}`} onClick={() => props.selectSubagent?.(child, parent.subject === undefined ? undefined : { id: parent.id, subject: parent.subject })} title={title}>
+        return <button type="button" key={child.id} {...rowProps(child.id, " global-work-item--subagent")} onClick={() => props.selectSubagent?.(child, parent.subject === undefined ? undefined : { id: parent.id, subject: parent.subject })} title={title}>
         <span className="global-work-item__title"><span className="subagent-rail-group__icon" aria-hidden="true">↳</span><span>{title}</span></span>
-        <SessionIndicator active={activeSession(child.id)} t={t} />
+        <SessionIndicator active={activeSession(child.id)} attention={Boolean(child.lastError)} t={t} />
       </button>; })}{children.length > visibleCount && <button type="button" className="chat-change-group__more" onClick={() => setVisibleSubagents((current) => ({ ...current, [parent.id]: visibleCount + PROJECT_SESSION_BATCH_SIZE }))}>{t.showMoreSessions}</button>}</div>}
     </div>;
   };
-  const createSession = (ready: boolean, onClick: MouseEventHandler<HTMLButtonElement>, pointer: boolean, trigger: AgentTrigger) => props.agentConfigurationRequired || !ready
-    ? <ActionButton type="button" className="chat-rail-new-session" purpose="entry" onClick={props.onConfigureAgent}><SettingsIcon size={15} aria-hidden="true" /><span>{t.configureAgent}</span></ActionButton>
-    : <AgentIntentPreview trigger={trigger}><ActionButton type="button" className="chat-rail-new-session" purpose="entry" onClick={onClick} onPointerDown={pointer ? props.startNewSessionPointer : undefined} onPointerMove={pointer ? props.moveNewSessionPointer : undefined} onPointerUp={pointer ? props.finishNewSessionPointer : undefined} onPointerCancel={pointer ? props.cancelNewSessionPointer : undefined}><NewSessionIcon size={15} aria-hidden="true" /><span>{t.newSession}</span></ActionButton></AgentIntentPreview>;
+  const createSession = (trigger: NewSessionProps["trigger"], onClick: NewSessionProps["onClick"], pointer: boolean) =>
+    <NewSessionButton {...props} trigger={trigger} pointer={pointer} onClick={onClick} />;
   if (activeSpace === "guide" || activeSpace === "settings") {
     const title = activeSpace === "guide" ? t.scenarioGuide : t.settingsTitle;
-    const create = createSession(props.intentReady(activeSpace === "settings" ? "settingsNewSession" : "guideNewSession"), () => props.openPendingOverallSession(activeSpace), false, activeSpace === "settings" ? "settingsNewSession" : "guideNewSession");
+    const create = createSession(activeSpace === "settings" ? "settingsNewSession" : "guideNewSession", () => props.openPendingOverallSession(activeSpace), false);
     return <SessionRail space={activeSpace} label={`${title} ${t.discussion}`} newSessionControl={create}>
-      <div className={`chat-session-scroll${overallSessions.length === 0 ? " chat-session-scroll--empty" : ""}`}><ActivityReadError error={activityError} retry={retryActivity} t={t} />{overallSessions.length > 0 && <div className="chat-session-rail__items">{overallSessions.map((session) => {
-        return withSubagents(session, <button type="button" className={`global-work-item${connectedSessionId === session.id && !props.viewedSubagentId ? " global-work-item--current" : ""}`} onClick={() => props.selectOverallSession(activeSpace, session.id)}>
+      <div ref={scroll} className={`chat-session-scroll${overallSessions.length === 0 ? " chat-session-scroll--empty" : ""}`}><ActivityReadError error={activityError} retry={retryActivity} t={t} />{overallSessions.length > 0 && <div className="chat-session-rail__items">{overallSessions.map((session) => {
+        return withSubagents(session, <button type="button" {...rowProps(session.id)} onClick={() => props.selectOverallSession(activeSpace, session.id)}>
           <span className="global-work-item__title"><span>{session.title ?? t.untitledSession}</span></span>
-          <ApprovalCount count={props.permissionCounts?.[session.id] ?? 0} t={t} /><SessionIndicator active={activeSession(session.id)} completionPending={completionReminders?.has(session.id) ?? false} t={t} />
+          <ApprovalCount count={props.permissionCounts?.[session.id] ?? 0} t={t} /><SessionIndicator active={activeSession(session.id)} completionPending={completionReminders?.has(session.id) ?? false} attention={Boolean(session.lastError)} t={t} />
         </button>);
       })}</div>}</div>
     </SessionRail>;
   }
   if (behaviorSpace && activeSpace === behaviorSpace) {
     const title = behaviorSpace === "specs" ? t.specs : t.principles;
-    const create = createSession(props.intentReady(behaviorSpace === "specs" ? "specsNewSession" : "principlesNewSession"), props.openPendingBehaviorSession, true, behaviorSpace === "specs" ? "specsNewSession" : "principlesNewSession");
+    const create = createSession(behaviorSpace === "specs" ? "specsNewSession" : "principlesNewSession", props.openPendingBehaviorSession, true);
     return <SessionRail space={behaviorSpace} label={`${title} ${t.discussion}`} newSessionControl={create}>
-      <div className={`chat-session-scroll${behaviorSessions.length === 0 ? " chat-session-scroll--empty" : ""}`}><ActivityReadError error={activityError} retry={retryActivity} t={t} />{behaviorSessions.length > 0 && <div className="chat-session-rail__items">{behaviorSessions.map((session) => {
-        return withSubagents(session, <button type="button" className={`global-work-item${connectedSessionId === session.id && !props.viewedSubagentId ? " global-work-item--current" : ""}`} onClick={() => props.selectBehaviorSession(session)}>
+      <div ref={scroll} className={`chat-session-scroll${behaviorSessions.length === 0 ? " chat-session-scroll--empty" : ""}`}><ActivityReadError error={activityError} retry={retryActivity} t={t} />{behaviorSessions.length > 0 && <div className="chat-session-rail__items">{behaviorSessions.map((session) => {
+        return withSubagents(session, <button type="button" {...rowProps(session.id)} onClick={() => props.selectBehaviorSession(session)}>
           <span className="global-work-item__title" title={session.title ?? t.untitledSession}><span>{session.title ?? t.untitledSession}</span></span>
-          <ApprovalCount count={props.permissionCounts?.[session.id] ?? 0} t={t} /><SessionIndicator active={activeSession(session.id)} completionPending={completionReminders?.has(session.id) ?? false} t={t} />
+          <ApprovalCount count={props.permissionCounts?.[session.id] ?? 0} t={t} /><SessionIndicator active={activeSession(session.id)} completionPending={completionReminders?.has(session.id) ?? false} attention={Boolean(session.lastError)} t={t} />
         </button>);
       })}</div>}</div>
     </SessionRail>;
   }
 
-  const orderedChanges = orderedByIds((changeQuery.page?.items.map((item) => item.change) ?? []).filter(changeBelongsInSessionRail), changeOrder);
-  const pinnedChangeIds = new Set(orderedChanges.filter((change) => {
-    const workRound = workRoundByChangeId.get(change.id);
-    return change.stage === "Running" && Boolean(workRound?.working || workRound?.awaitingHuman || workRound?.executorWait);
-  }).map((change) => change.id));
-  const pinnedChanges = orderedChanges.filter((change) => pinnedChangeIds.has(change.id));
-  const scrollChanges = orderedChanges.filter((change) => !pinnedChangeIds.has(change.id));
+  const orderedChanges = orderedByIds([...groupsById.values()].map(item => item.change).filter(changeBelongsInSessionRail), changeOrder);
+  const pinnedChanges: RailChangeIdentity[] = [];
+  const scrollChanges: RailChangeIdentity[] = [];
+  let pendingReplies = 0;
+  for (const change of orderedChanges) {
+    const workRound = groupsById.get(change.id)?.workRound;
+    if (change.stage === "Running" && workRound?.round && workRound.round.role !== "closed"
+      && (workRound.working || workRound.awaitingHuman || workRound.executorWait)) {
+      pinnedChanges.push(change);
+      pendingReplies += workRound.pendingBlockers?.count ?? 0;
+    } else {
+      scrollChanges.push(change);
+    }
+  }
   const hasChangeGroups = orderedChanges.length > 0;
   const globalSessions = orderedByIds(pageRows.map(row => row.session), sessionOrder.project ?? []);
-  const intentsReady = props.intentReady("changesNewSession");
-  const create = <div className="chat-new-session-control">{createSession(intentsReady, props.openNewSession, true, "changesNewSession")}</div>;
+  const create = <div className="chat-new-session-control" data-guide-anchor="new-session">{createSession("changesNewSession", props.openNewSession, true)}</div>;
   const renderChangeGroup = (change: RailChangeIdentity) => {
-    const workRound = workRoundByChangeId.get(change.id) ?? null;
+    const workRound = groupsById.get(change.id)?.workRound ?? null;
     const boundSessionIds = new Set(workRound?.boundSessionIds ?? []);
     const allSessions = orderedByIds(railInitialized.filter((session) => !session.parentSessionId && !isReview(session) && sessionChangeId(session) === change.id && session.status !== "archived" && !boundSessionIds.has(session.id)), sessionOrder[change.id] ?? []);
     const collapsed = collapsedChanges[change.id] ?? false;
@@ -297,17 +344,22 @@ export function ProjectSessionRail(props: ProjectSessionRailProps) {
       </div>
       {workRound && (() => {
         const status = workRoundRailSummary(t, workRound);
-        if (!status || !workRound.round) return null;
-        const pending = workRound.pendingBlockers;
-        const sessionId = workRound.latestSessionId;
-        const review = status.review;
-        const executorWait = status.kind === "executorWaiting" || status.kind === "executorNeedsAction";
-        return <button type="button" className={`chat-change-group__work-round${status.working ? " chat-change-group__work-round--working" : ""}`} title={pending?.firstTitle ?? status.activity.accessibleLabel} aria-label={`${status.activity.accessibleLabel} ｜ ${review.accessibleLabel}`} onClick={() => { if (pending) props.onOpenBlocker?.(change.id, pending.firstId); else if (executorWait) props.onConfigureAgent(); else if (sessionId) props.selectRailSession(change.id, sessionId); else props.selectRailChange(change.id); }}>
+        if (!status) return null;
+        const { review, target } = status;
+        const current = target?.kind === "session" && currentSessionId === target.sessionId;
+        const open = target?.kind === "blocker" ? () => props.onOpenBlocker?.(change.id, target.blockerId)
+          : target?.kind === "executor" ? props.onConfigureAgent
+          : target?.kind === "session" ? () => props.selectRailSession(change.id, target.sessionId) : undefined;
+        return <button type="button" className="chat-change-group__work-round"
+          aria-current={current ? "page" : undefined} disabled={!open} onClick={open}
+          data-activity={status.kind} data-working={status.working || undefined}
+          title={workRound.pendingBlockers?.firstTitle ?? status.activity.accessibleLabel}
+          aria-label={`${status.activity.accessibleLabel}, ${review.accessibleLabel}`}>
           <span className="chat-change-group__work-round-column" data-work-round-column="activity">
             <WorkRoundStatusMark icon={status.activity.icon} />
             <span className="chat-change-group__work-round-text">{status.activity.label}</span>
           </span>
-          <span className="chat-change-group__work-round-separator" aria-hidden="true">｜</span>
+          {" "}
           <span className="chat-change-group__work-round-column" data-work-round-column="review">
             <WorkRoundStatusMark icon={review.icon} />
             <span className="chat-change-group__work-round-text">{review.label}</span>
@@ -316,7 +368,7 @@ export function ProjectSessionRail(props: ProjectSessionRailProps) {
       })()}
       {!collapsed && allSessions.length > 0 && <div className="chat-session-rail__items">{visibleSessions.map((session) => {
         const title = session.title ?? t.untitledSession;
-        return withSubagents(session, <button type="button" draggable className={`global-work-item${connectedSessionId === session.id && !props.viewedSubagentId ? " global-work-item--current" : ""}`} onClick={() => props.selectRailSession(change.id, session.id)} onDragStart={(event) => props.startSessionDrag(event, change.id, session.id)} onDragOver={(event) => { event.preventDefault(); event.stopPropagation(); }} onDragEnter={(event) => props.enterSessionDrag(event, change.id, session.id, allSessions.map((item) => item.id))} onDrop={props.dropSession} onDragEnd={props.endDrag}>
+        return withSubagents(session, <button type="button" draggable {...rowProps(session.id)} onClick={() => props.selectRailSession(change.id, session.id)} onDragStart={(event) => props.startSessionDrag(event, change.id, session.id)} onDragOver={(event) => { event.preventDefault(); event.stopPropagation(); }} onDragEnter={(event) => props.enterSessionDrag(event, change.id, session.id, allSessions.map((item) => item.id))} onDrop={props.dropSession} onDragEnd={props.endDrag}>
           <span className="global-work-item__title"><span style={{ opacity: session.createdStage && session.createdStage !== change.stage ? 0.6 : 1 }} title={title}>{title}</span></span>
           <ApprovalCount count={props.permissionCounts?.[session.id] ?? 0} t={t} /><SessionIndicator active={activeSession(session.id)} completionPending={completionReminders?.has(session.id) ?? false} attention={Boolean(session.lastError)} t={t} />
         </button>);
@@ -326,21 +378,36 @@ export function ProjectSessionRail(props: ProjectSessionRailProps) {
   };
   return <SessionRail space="changes" label={t.discussion} newSessionControl={create}>
     <div className="changes-rail-content">
-      {pinnedChanges.length > 0 && <RunningChangesRail key={props.projectId} title={t.stageRunning} collapsed={runningAreaCollapsed} onToggle={() => setRunningAreaCollapsed((collapsed) => !collapsed)}>
+      {pinnedChanges.length > 0 && <RunningChangesRail key={props.projectId} title={t.railCurrentWork}
+        projectId={props.projectId} height={runningHeight} setHeight={setRunningHeight}
+        pending={pendingReplies > 0 ? t.railPendingReplies(pendingReplies) : null} resizeHint={t.railResizeWork}
+        collapsed={runningAreaCollapsed} onToggle={() => setRunningAreaCollapsed((collapsed) => !collapsed)}>
         {pinnedChanges.map(renderChangeGroup)}
       </RunningChangesRail>}
-      <div className="chat-session-scroll" aria-busy={changeQuery.loading}>
+      <div ref={scroll} className="chat-session-scroll" aria-busy={changeQuery.loading}>
         <ActivityReadError error={activityError} retry={retryActivity} t={t} />
         {scrollChanges.length > 0 && <div className="chat-change-list">{scrollChanges.map(renderChangeGroup)}</div>}
         <ChangePageControls query={changeQuery} t={t} />
-        <section className={`chat-change-group chat-change-group--project${hasChangeGroups ? " chat-change-group--separated chat-change-group--divider" : ""}`}><div className="chat-change-group__header chat-change-group__header--static"><button type="button" className="chat-change-group__project-toggle" aria-expanded={!projectGroupCollapsed} onClick={() => setCollapsedProjectGroups((current) => ({ ...current, [props.projectId]: !(current[props.projectId] ?? false) }))}><span className="chat-change-group__title">{t.projectSession}</span></button></div>{!projectGroupCollapsed && globalSessions.length > 0 && <div className="chat-session-rail__items">{globalSessions.map((session) => {
-          const legacy = session.sessionSpace === null;
-          return withSubagents(session, <button type="button" className={`global-work-item${legacy ? " global-work-item--legacy" : ""}${connectedSessionId === session.id && !props.viewedSubagentId ? " global-work-item--current" : ""}`} onClick={() => props.selectProjectSession(session.id, legacy)}>
-            <span className="global-work-item__title"><span>{session.title ?? t.untitledSession}</span></span>
-            <ApprovalCount count={props.permissionCounts?.[session.id] ?? 0} t={t} /><SessionIndicator active={activeSession(session.id)} completionPending={completionReminders?.has(session.id) ?? false} legacy={legacy} t={t} />
-          </button>);
-        })}</div>}{!projectGroupCollapsed && sessionPage.value?.nextCursor && <ActionButton purpose="assist" type="button" className="chat-change-group__next-page" busy={sessionPage.loading} disabled={Boolean(sessionPage.error)} onClick={() => { void sessionPage.next(); }}>{t.showMoreSessions}</ActionButton>}
-        {!projectGroupCollapsed && sessionPage.error != null && <div role="alert"><ErrorProjection compact error={sessionPage.error} fallback={t.unknownError} /><ActionButton purpose="assist" disabled={sessionPage.loading} onClick={() => { void sessionPage.retry(); }}>{t.changePageRetry}</ActionButton></div>}</section>
+        <GlobalDiscussionRail key={props.projectId} t={t} page={sessionPage} sessions={globalSessions}
+          search={search} setSearch={next => workspace.searchRail(props.projectId, next)}
+          separated={hasChangeGroups} collapsed={projectGroupCollapsed} scroll={scroll}
+          onToggle={() => setCollapsedProjectGroups(current => ({ ...current, [props.projectId]: !projectGroupCollapsed }))}
+          surfaceEdit={id => connectedSessionId === id || activeSession(id) ||
+            Boolean(props.permissionCounts?.[id]) || Boolean(childrenByParent.get(id)?.some(child =>
+              child.id === currentSessionId || child.lastError || props.permissionCounts?.[child.id]))}
+          editIndicator={edits => <SessionIndicator active={false}
+            completionPending={edits.some(edit => completionReminders?.has(edit.id))} t={t} />}
+          renderSession={session => {
+            const legacy = session.sessionSpace === null;
+            const title = session.title ?? t.untitledSession;
+            return withSubagents({ id: session.id, subject: null }, <button type="button"
+              {...rowProps(session.id, legacy ? " global-work-item--legacy" : "")}
+              onClick={() => props.selectProjectSession(session.id, legacy)}>
+              <span className="global-work-item__title" title={title}><span>{title}</span></span>
+              <ApprovalCount count={props.permissionCounts?.[session.id] ?? 0} t={t} />
+              <SessionIndicator active={activeSession(session.id)} completionPending={completionReminders?.has(session.id) ?? false} legacy={legacy} attention={Boolean(session.lastError)} t={t} />
+            </button>);
+          }} />
       </div>
     </div>
   </SessionRail>;

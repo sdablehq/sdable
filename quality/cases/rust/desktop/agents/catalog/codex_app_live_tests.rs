@@ -16,9 +16,10 @@ fn installed_codex_app_connects_through_shared_runtime_resolution() {
     set_runtime_selection(&mut configuration, "codex", CODEX_APP_RUNTIME).unwrap();
     let before = serde_json::to_value(&configuration).unwrap();
     let cli_error = sdable_core::error::ErrorInput::from("no CLI");
-    let observed = runtime_option_executable_from("codex", CODEX_APP_RUNTIME, Err(&cli_error))
-        .unwrap()
-        .unwrap();
+    let observed =
+        runtime_option_executable_from("codex", CODEX_APP_RUNTIME, Path::new("."), Err(&cli_error))
+            .unwrap()
+            .unwrap();
     let definition = integration_definition("codex").unwrap();
     let option = definition
         .runtime_options

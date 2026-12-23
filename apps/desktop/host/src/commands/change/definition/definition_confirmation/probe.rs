@@ -9,6 +9,8 @@ use serde_json::{Value, json};
 use std::{fs, path::Path};
 use tauri::Listener;
 
+use crate::isolated_host::{run_probe_at, select_node};
+
 #[path = "probe/orchestration_agent.rs"]
 mod orchestration_agent;
 #[path = "probe/orchestration_closeout.rs"]
@@ -251,12 +253,6 @@ impl Fixture {
         crate::project_data::activate(state, &self.project).unwrap();
     }
 }
-fn select_node(state: &RegistryState, node: &Path) {
-    let mut current = state.node_runtime_configuration.lock().unwrap();
-    let mut next = current.clone();
-    next.add_and_select(node.to_owned());
-    current.commit(next).unwrap();
-}
 #[path = "probe/change_delete.rs"]
 mod change_delete;
 
@@ -324,59 +320,4 @@ pub fn run_ready_handoff_probe() {
 fn run_probe(cases: impl FnOnce(&tauri::AppHandle, &Path, &Path)) {
     let root = tempfile::tempdir().unwrap();
     run_probe_at(root.path(), cases);
-}
-
-fn run_probe_at(root: &Path, cases: impl FnOnce(&tauri::AppHandle, &Path, &Path)) {
-    let resources =
-        PathBuf::from(std::env::var("SDABLE_TEST_RESOURCES").expect("SDABLE_TEST_RESOURCES"));
-    let node = PathBuf::from(std::env::var("SDABLE_TEST_NODE").expect("SDABLE_TEST_NODE"));
-    let mut context = crate::app_bootstrap::application_context();
-    context.config_mut().app.windows.clear();
-    let app = tauri::Builder::default()
-        .manage(Arc::new(
-            crate::control_plane::exit::ExitCoordinator::default(),
-        ))
-        .build(context)
-        .unwrap();
-    let application = root.join("application");
-    crate::runtime_log::host_diagnostics::install(
-        root.join("diagnostics"),
-        "isolated-command-probe",
-    )
-    .unwrap();
-    let diagnostic_hook = std::panic::take_hook();
-    std::panic::set_hook(Box::new(move |info| {
-        eprintln!("{info}");
-        diagnostic_hook(info);
-    }));
-    assert!(app.manage(crate::startup::StartupDiagnostics::default()));
-    let git = crate::git::Git::application(
-        crate::control_plane::process::command_executor_for_cleanup(),
-        resources.clone(),
-    );
-    let opened = crate::application_storage::open_application_with_git(
-        &application,
-        &git,
-        &mut |_| Ok(()),
-        &mut |_| Ok(()),
-    )
-    .unwrap();
-    let mut diagnostics = vec![];
-    let state = crate::app_initialization::initialize_at(
-        app.handle(),
-        &mut diagnostics,
-        opened,
-        resources,
-        git,
-    )
-    .unwrap();
-    assert!(diagnostics.is_empty(), "{diagnostics:?}");
-    select_node(&state, &node);
-    assert!(app.manage(state));
-    cases(app.handle(), root, &node);
-    print_record(
-        "result",
-        json!({"status":"passed","realHostCommands":true,"nativeWindowsCreated":0}),
-    );
-    drop(app);
 }

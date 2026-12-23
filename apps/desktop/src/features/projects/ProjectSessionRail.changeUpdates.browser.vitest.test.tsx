@@ -14,6 +14,7 @@ import type { BoardCard } from "../../types/projection";
 import type { WorkRoundListSummary } from "../../types/projection";
 import type { ChangeStage } from "../../types/change";
 import { ProjectSessionRail } from "./ProjectSessionRail";
+import type { SessionNavigationPage } from "./sessionNavigationPage";
 import type { RailChangePage } from "./useRailChangePage";
 
 const t = locales["zh-CN"];
@@ -39,7 +40,7 @@ function round(overrides: Partial<WorkRoundListSummary> = {}): WorkRoundListSumm
   return {
     playing: true, pauseReason: null, working: true, awaitingHuman: false,
     round: { roundId: "round:pinned", ordinal: 1, role: "worker", expectedOutcome: "readyOrBlockerCommand", outcome: null },
-    latestSessionId: "session:pinned", boundSessionIds: ["session:pinned"],
+    workerSessionId: "session:pinned", latestSessionId: "session:pinned", boundSessionIds: ["session:pinned"],
     ...overrides,
   };
 }
@@ -58,7 +59,8 @@ function cardOf(item: RailChangePage["items"][number], revision = 2, title = ite
     createdAtMs: item.change.createdAtMs, stageEnteredAtMs: item.change.stageEnteredAtMs, hasDescription: false }, workRound: null };
 }
 
-async function setup(options: { nextCursor?: string | null; sessions?: RailSessionRow[]; activeSessions?: string[] } = {}) {
+async function setup(options: { nextCursor?: string | null; sessions?: RailSessionRow[]; activeSessions?: string[];
+  globalPage?: (cursor: string) => SessionNavigationPage } = {}) {
   projectId = `rail-updates:${crypto.randomUUID()}`;
   const workspace = createWorkspaceStore();
   workspace.selectProject(projectId);
@@ -97,8 +99,9 @@ async function setup(options: { nextCursor?: string | null; sessions?: RailSessi
       return snapshot;
     }
     if (command === "get_project_session_page") {
-      sessionPageReads.push(String((args.cursor as { sessionId?: string } | null)?.sessionId ?? ""));
-      return { sessions: [], nextCursor: null };
+      const cursor = String((args.cursor as { sessionId?: string } | null)?.sessionId ?? "");
+      sessionPageReads.push(cursor);
+      return options.globalPage?.(cursor) ?? { sessions: [], nextCursor: null };
     }
     if (command === "get_change_summary_sync_revisions") return [{ projectId, revision: summaryRevision }];
     if (command === "read_session_realtime_snapshot") {
@@ -152,6 +155,51 @@ async function setup(options: { nextCursor?: string | null; sessions?: RailSessi
     setSummaryRevision: (revision: number) => { summaryRevision = revision; },
   };
 }
+
+test("全局讨论空缓存分页与恢复只重读已载入根，子会话和根错误按通知更新", async () => {
+  let failed = true, task = "第二页已完成", created = false;
+  const family = (id: string, title: string) => ({
+    session: { id, projectId, title: id, sessionSpace: "changes" as const, lastError: failed ? "root error" : null },
+    children: (created && id === "first" ? [title, "新委派任务"] : [title]).map((delegatedTask, index) =>
+      agentSessionFixture({ id: id + ":child" + index, projectId, parentSessionId: id, adapter: "codex",
+        status: "disconnected", delegatedTask, delegatedOrder: index + 1 })),
+  });
+  const rail = await setup({ globalPage: cursor => ({
+    sessions: cursor ? [family("second", task)] : [family("first", "第一页已完成")],
+    nextCursor: { sessionId: cursor ? "unloaded" : "next", startedAtMs: 1 },
+  }) });
+  const group = () => rail.scroll().querySelector(".chat-change-group--project")!;
+  const toggles = () => group().querySelectorAll<HTMLButtonElement>(".subagent-rail-group__toggle");
+  const errors = () => group().querySelectorAll(".global-work-item__attention");
+  await vi.waitFor(() => expect(errors()).toHaveLength(1));
+  await userEvent.click(toggles()[0]!);
+  expect(group().textContent).toContain("第一页已完成");
+  await userEvent.click(group().querySelector<HTMLButtonElement>(".chat-change-group__next-page")!);
+  await vi.waitFor(() => expect(errors()).toHaveLength(2));
+  await userEvent.click(toggles()[1]!);
+  expect(group().textContent).toContain(task);
+  expect(rail.sessionPageReads).toEqual(["", "next"]);
+  failed = false;
+  task = "通知后更新";
+  await emit("sdable-subagent-updated", { parentSessionId: "second", sessionId: "second:child0" });
+  await vi.waitFor(() => expect(group().textContent).toContain(task));
+  expect(errors()).toHaveLength(0);
+  expect(group().textContent).not.toContain("第二页已完成");
+  failed = true;
+  await rail.emitSignal({ domain: "session", resourceId: "first" });
+  await vi.waitFor(() => expect(errors()).toHaveLength(2));
+  task = "恢复时更新";
+  document.dispatchEvent(new Event("visibilitychange"));
+  await vi.waitFor(() => expect(group().textContent).toContain(task));
+  expect(group().textContent).toContain("第一页已完成");
+  expect(rail.sessionPageReads).toEqual(Array(4).fill(["", "next"]).flat());
+  created = true;
+  await emit("sdable-subagent-created", { parentSessionId: "first", sessionId: "first:child1" });
+  await vi.waitFor(() => expect(group().textContent).toContain("新委派任务"));
+  await emit("sdable-subagent-updated", { parentSessionId: "outside", sessionId: "outside:child" });
+  await settle();
+  expect(rail.sessionPageReads).toEqual(Array(5).fill(["", "next"]).flat());
+});
 
 test("无关材料写回、裸控制、历史与其他项目通知不重读也不提示陈旧", async () => {
   const rail = await setup();
@@ -320,6 +368,44 @@ test("轮次摘要就地更新 Running 固定区，旧轮次活动不重读或�
   expect(rail.reads).toHaveLength(initialReads);
 });
 
+test("同一执行者解除等待时省略的 executorWait 会撤掉固定区，不重读列表", async () => {
+  const rail = await setup();
+  const reads = rail.reads.length;
+  const send = (waiting: boolean) => rail.emitSignal({
+    resourceId: "pinned", coordinatorOnly: true,
+    workRoundSummary: { scope: { roundId: "round:pinned", sessionId: "session:pinned" },
+      status: { playing: true, working: false, awaitingHuman: false, pendingBlockers: null,
+        ...(waiting ? { executorWait: "waiting" as const } : {}) } },
+  });
+  await send(true);
+  await settle();
+  expect(rail.pinned()).not.toBeNull();
+  await send(false);
+  await vi.waitFor(() => expect(rail.pinned()).toBeNull());
+  expect(rail.group(rail.scroll(), "Pinned change")).toBeDefined();
+  expect(rail.reads).toHaveLength(reads);
+});
+
+test("在途读取中迟到的旧轮次活动不能挤掉已匹配的活动", async () => {
+  const rail = await setup({ sessions: [sessionRow("alpha", "session:alpha")] });
+  rail.holdNext();
+  await rail.emitSignal({ domain: "session", resourceId: "session:alpha" });
+  await vi.waitFor(() => expect(rail.pendingRead()).toBe(true));
+  const activity = (roundId: string, working: boolean) => rail.emitSignal({
+    resourceId: "pinned", coordinatorOnly: true,
+    workRoundSummary: { scope: { roundId, sessionId: "session:pinned" },
+      status: { playing: false, working, awaitingHuman: false, pendingBlockers: null } },
+  });
+  await activity("round:pinned", false);
+  await vi.waitFor(() => expect(rail.pinned()).toBeNull());
+  await activity("round:old", true);
+  rail.release();
+  await vi.waitFor(() => expect(rail.scroll().getAttribute("aria-busy")).toBe("false"));
+  expect(rail.pinned()).toBeNull();
+  expect(rail.summary(rail.scroll(), "Pinned change")!.textContent).toContain(t.workRoundPaused);
+  expect(rail.reads).toHaveLength(2);
+});
+
 test("活动读取失败保留旧图标，错误可重试且恢复后更新", async () => {
   const rail = await setup({ sessions: [sessionRow("alpha", "session:alpha")], activeSessions: ["session:alpha"] });
   const alpha = () => rail.group(rail.scroll(), "Alpha change")!;
@@ -334,4 +420,16 @@ test("活动读取失败保留旧图标，错误可重试且恢复后更新", as
   await userEvent.click(rail.button(alert()!, t.changePageRetry)!);
   await vi.waitFor(() => expect(running()).toBeNull());
   expect(alert()).toBeNull();
+});
+
+test("折叠的子会话仍以真实活动更新父行，不改变所属 Change 分区", async () => {
+  const child = sessionRow("alpha", "session:child");
+  child.session.parentSessionId = "session:parent";
+  const rail = await setup({ sessions: [sessionRow("alpha", "session:parent"), child], activeSessions: ["session:child"] });
+  const alpha = () => rail.group(rail.scroll(), "Alpha change")!;
+  await vi.waitFor(() => expect(alpha().querySelector(".global-work-item__running")).not.toBeNull());
+  expect(alpha().querySelectorAll(".global-work-item")).toHaveLength(1);
+  rail.setActive("session:child", false);
+  await rail.emitSignal({ domain: "session", resourceId: "session:child" });
+  await vi.waitFor(() => expect(alpha().querySelector(".global-work-item__running")).toBeNull());
 });

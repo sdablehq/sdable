@@ -62,6 +62,14 @@ export function refreshAgentConfiguration(): Promise<void> {
   return configurationRead.refresh();
 }
 
+export async function reloadAgentConfigurationAfterFailure() {
+  const previous = applicationStore.getState().agentConfiguration?.revision;
+  await refreshAgentConfiguration();
+  const current = applicationStore.getState().agentConfiguration;
+  if (current?.revision === previous) await refreshAgentCatalog();
+  return current;
+}
+
 export function selectAgentModels(catalog: AgentMetadataCache) {
   return Object.fromEntries(Object.values(catalog.entries)
     .filter(entry => entry.probe.state === "ready" && entry.probe.chatCapable && catalog.modelDiscovery?.[entry.adapter]?.state === "ready")

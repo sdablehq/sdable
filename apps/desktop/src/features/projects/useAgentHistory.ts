@@ -358,7 +358,7 @@ export function useAgentHistory(args: HistoryArgs) {
     const commandPageAtStart = acceptedCommandPage.current;
     const hadRetainedWindow = currentSnapshot().events.length > 0;
     try {
-      const page = await listAgentEvents(session.id, null, 50, retryHistory || forceNative, restoreHistory, false);
+      const page = await listAgentEvents(session.id, null, 50, retryHistory || (forceNative && !hadRetainedWindow), restoreHistory, false);
       owner.messageBatch.flush();
       const currentSession = argsRef.current.session;
       if (!historyOwnerCurrent(projectScope, owner) || request !== generation.current || (argsRef.current.session?.id ?? argsRef.current.visibleSessionId()) !== session.id
@@ -629,7 +629,7 @@ export function useAgentHistory(args: HistoryArgs) {
         return false;
       }
       const incoming = pageMessages(page);
-      if (page.history.kind === "unavailable") {
+      if (page.history.kind === "unavailable" && incoming.length === 0) {
         failure(page.historyError ? new AppResponseError(page.historyError) : page.history.reason);
         return false;
       }

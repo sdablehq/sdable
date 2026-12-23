@@ -45,7 +45,7 @@ fn restart_preserves_captures_of_removed_dependencies_and_removed_presentation()
     for mut binding in bindings {
         binding.state = ServiceRuntimeState::Stopped;
         binding.preview.as_mut().unwrap().state = AttemptPreviewStatus::Stopped;
-        store.register_capture(crate::preview_capture_files::test_capture(&binding, serde_json::from_value(serde_json::json!({
+        store.register_capture(crate::preview_captures::test_capture(&binding, serde_json::from_value(serde_json::json!({
             "id":binding.service_id.to_string(),"route":"/","filePath":"/capture.png","createdAtMs":1,
             "verificationBasis":before.digest
         })).unwrap())).unwrap();

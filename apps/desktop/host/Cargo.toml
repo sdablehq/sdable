@@ -40,11 +40,19 @@ path = "../../../quality/cases/rust/native_release_observation_probe.rs"
 harness = false
 required-features = ["definition-command-test-support"]
 
+[[test]]
+name = "agent-upgrade-probe"
+path = "../../../quality/cases/rust/agent_upgrade_probe.rs"
+harness = false
+required-features = ["native-acceptance-test-support"]
+
 [build-dependencies]
 tauri-build = { version = "2.7.3", features = [] }
 cc = "1"
 
 [dependencies]
+agent-transport = { path = "../../../crates/agent-transport" }
+worktree-git = { path = "../../../crates/worktree-git" }
 rusqlite_migration = "2.6.0"
 rusqlite = { version = "0.40.2", features = ["bundled", "backup"] }
 parking_lot = { version = "0.12.5", features = ["arc_lock"] }

@@ -39,7 +39,7 @@ export function harness() {
   const model = Object.assign(projectEntryModelFixture({
     projectScope, selectedProject: { id: "project", available: true } as Project,
     selectedProjectIdRef: currentProject, selectedChatSessionIdRef: selectedSession, activeDraftSessionIdRef: activeDraft,
-    intentState: { projection: intent, error: null, saving: false, save: vi.fn(), refresh: vi.fn() },
+    intentState: { projection: intent, error: null, readError: null, saveError: null, saving: false, save: vi.fn(), refresh: vi.fn() },
     agentMetadata: { configurationRevision: "config", definitions: [], entries: {}, conversationAvailable: { codex: true, cursor: true },
       permissionModes: { codex: ["requestApproval", "approveForMe", "fullAccess"], cursor: ["requestApproval", "fullAccess"] } },
     agentModels: { codex: [agentModelFixture({ id: "draft-model", name: "Draft" })] },

@@ -1,3 +1,5 @@
+import { ConversationIcon } from "../../components/ui/icons";
+import { usePopupContainer } from "../../components/ui/PopupContainer";
 import { createPortal } from "react-dom";
 import { useSessionViewHost } from "../chat/ChatWorkspace";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -47,6 +49,7 @@ export function SubagentSessionsPopover(props: SubagentSessionsPopoverProps) {
   useLayoutEffect(() => {
     if (visibleActive && open && panel.current) panel.current.scrollTop = scrollTop.current;
   }, [visibleActive, open]);
+  const popup = usePopupContainer();
   if (!retainedHost.current || !session || !children.length) return null;
   const waiting = children.filter(child => attention.some(item => item.parentSessionId === session.id && item.sessionId === child.id)).length;
   const failed = children.filter(child => child.lastError
@@ -63,10 +66,10 @@ export function SubagentSessionsPopover(props: SubagentSessionsPopoverProps) {
   const title = zh ? "子会话" : "Child conversations";
   return createPortal(<Popover.Root modal={false} open={open && visibleActive} onOpenChange={value => { if (visibleActive) setOpen(value); }}>
     <Popover.Trigger className="subagent-sessions-trigger" hidden={!visibleActive}>
-      <span>{title} · {children.length}</span>
+      <ConversationIcon size={16} aria-hidden="true" /><span>{title} · {children.length}</span>
       {statuses.length > 0 && <small className="subagent-sessions-trigger__attention">{statuses.join(" · ")}</small>}
     </Popover.Trigger>
-    <Popover.Portal keepMounted hidden={!visibleActive}>
+    <Popover.Portal {...popup} keepMounted hidden={!visibleActive}>
       <Popover.Positioner side="bottom" align="end" sideOffset={8} collisionPadding={8} className="subagent-sessions-positioner">
         <Popover.Popup ref={panel} className="subagent-sessions-popover" aria-label={title}
           initialFocus={() => readingFocus.current?.isConnected ? readingFocus.current : true} finalFocus={visibleActive}

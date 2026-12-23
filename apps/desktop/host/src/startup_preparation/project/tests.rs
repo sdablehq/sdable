@@ -88,7 +88,7 @@ fn removal_tail_retry_reuses_the_original_close_record_and_can_reacquire_the_lea
         .insert(project.id.clone(), snapshot);
     registry.lock().unwrap().mark_removing(&project.id);
     let (ticket, _) = owner
-        .admit_project_close(&registry, &project.id, &receipt.request_id, true)
+        .admit_project_close(&registry, &project.id, &receipt.request_id, true, None)
         .unwrap();
     assert!(owner.project_close_closing(&registry, &ticket).unwrap());
     assert!(owner.retain_close_owner(&ticket, Some(data)).unwrap());

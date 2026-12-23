@@ -9,6 +9,29 @@ use tokio::sync::watch;
 
 const SCOPE: ErrorScope = ErrorScope::named("prepare_agent_target");
 
+pub(super) fn connection_error(
+    adapter: &str,
+    runtime: &str,
+    stage: &str,
+    error: ErrorInput,
+) -> sdable_core::error::ScopedError {
+    let stage = if agents::authentication_requirement(&error).is_some() {
+        "authentication"
+    } else {
+        stage
+    };
+    let mut diagnostic = SCOPE.capture(error);
+    diagnostic.context["agent"] = adapter.into();
+    diagnostic.context["runtime"] = runtime.into();
+    diagnostic.context["agentConnectionStage"] = stage.into();
+    diagnostic
+}
+
+pub(crate) fn is_connection_error(error: &sdable_core::error::ScopedError) -> bool {
+    error.context["agentConnectionStage"].is_string()
+        && !ErrorInput::from(error.clone()).has_handling_failure()
+}
+
 #[derive(Debug, Clone)]
 pub(super) enum AgentPreparationError {
     RuntimeUnavailable(ErrorInput),
@@ -65,6 +88,7 @@ pub(super) struct PreparationInput {
     authentication: Option<String>,
     custom: Option<agents::CustomAgentDefinition>,
     node: sdable_core::node_runtime::NodeRuntimeConfiguration,
+    requires_node: bool,
     generation: u64,
 }
 
@@ -75,7 +99,9 @@ impl PartialEq for PreparationInput {
                 .ok()
                 .and_then(|status| status.command)
         };
-        let same_node = self.node == other.node || command(&self.node) == command(&other.node);
+        let same_node = !self.requires_node
+            || self.node == other.node
+            || command(&self.node) == command(&other.node);
         let launch = |custom: &Option<agents::CustomAgentDefinition>| {
             custom
                 .as_ref()
@@ -85,6 +111,7 @@ impl PartialEq for PreparationInput {
             && self.authentication == other.authentication
             && launch(&self.custom) == launch(&other.custom)
             && self.generation == other.generation
+            && self.requires_node == other.requires_node
             && same_node
     }
 }
@@ -97,6 +124,7 @@ impl PreparationInput {
         generation: u64,
     ) -> Self {
         Self {
+            requires_node: crate::agent_runtime::adapter_uses_node_runtime(adapter),
             runtime: configuration.runtime_selection(adapter),
             authentication: configuration.authentication_selection(adapter),
             custom: configuration
@@ -142,7 +170,16 @@ impl PreparationInput {
         let configuration = state.agent_configuration.verified()?;
         let node = node_runtime_configuration(state)?;
         let entries = state.agent_availability_confirmations.verified()?;
-        let identity = entries.runtime_identity(&configuration, adapter)?;
+        let identity = entries
+            .runtime_identity(&configuration, adapter)
+            .map_err(|error| {
+                connection_error(
+                    adapter,
+                    self.runtime.as_deref().unwrap_or(adapter),
+                    "runtime",
+                    error,
+                )
+            })?;
         self.publish_to(&configuration, &node, &state.sessions, adapter, || {
             work(identity)
         })
@@ -162,6 +199,19 @@ impl PreparationInput {
             return Err(stale_preparation());
         }
         sessions.with_preparation_generation(adapter, self.generation, work)
+    }
+
+    pub(super) fn authentication_error(
+        &self,
+        adapter: &str,
+        error: ErrorInput,
+    ) -> sdable_core::error::ScopedError {
+        connection_error(
+            adapter,
+            self.runtime.as_deref().unwrap_or(adapter),
+            "authentication",
+            error,
+        )
     }
 
     pub(super) fn authentication(&self) -> Option<String> {
@@ -269,10 +319,34 @@ impl PreparationRound {
 #[derive(Default)]
 pub(crate) struct AgentPreparations {
     rounds: BTreeMap<String, Arc<PreparationRound>>,
+    credential_changes: BTreeMap<String, std::sync::Weak<()>>,
     ready_for_warmup: Arc<tokio::sync::Notify>,
 }
 
 impl AgentPreparations {
+    #[cfg(feature = "native-acceptance-test-support")]
+    pub(crate) fn pending_waiters(&self, adapter: &str) -> usize {
+        self.rounds
+            .get(adapter)
+            .map_or(0, |round| round.result.receiver_count())
+    }
+
+    fn changing_key(&self, adapter: &str) -> bool {
+        self.credential_changes
+            .get(adapter)
+            .is_some_and(|change| change.strong_count() > 0)
+    }
+
+    pub(super) fn begin_key_change(&mut self, adapter: &str) -> Option<Arc<()>> {
+        if self.changing_key(adapter) {
+            return None;
+        }
+        let change = Arc::new(());
+        self.credential_changes
+            .insert(adapter.to_owned(), Arc::downgrade(&change));
+        Some(change)
+    }
+
     fn join_or_start(
         &mut self,
         adapter: &str,
@@ -333,7 +407,12 @@ impl AgentPreparations {
         }
         let result = round.result.borrow();
         match result.as_ref() {
-            Some(Ok(prepared)) if is_live(&prepared.connection) => Ok(prepared.node.clone()),
+            Some(Ok(prepared)) if is_live(&prepared.connection) => {
+                if !input.requires_node && round.input.node != input.node {
+                    return Ok(checked_node_basis(&input.node).ok());
+                }
+                Ok(prepared.node.clone())
+            }
             _ => Err(stale_preparation()),
         }
     }
@@ -363,13 +442,45 @@ pub(super) async fn prepare(
     state: &RegistryState,
     adapter: String,
 ) -> Result<(), AgentPreparationError> {
-    prepare_connection(state, adapter, PreparationIntent::Business)
+    let intent = PreparationIntent::Business;
+    let (round, started) = state.exit_coordinator.admit(|| {
+        register_preparation(state, &adapter, state.agent_configuration.cached()?, intent)
+    })?;
+    finish_preparation(state, adapter, intent, round, started)
         .await
         .map(|_| ())
 }
 
-pub(super) async fn probe(state: &RegistryState, adapter: &str) -> Result<(), ErrorInput> {
-    let prepared = prepare_connection(state, adapter.to_owned(), PreparationIntent::Probe).await;
+#[derive(PartialEq)]
+pub(super) enum ProbeOrigin {
+    Startup,
+    ConnectorUpgrade,
+}
+
+pub(super) async fn probe(
+    state: &RegistryState,
+    adapter: &str,
+    origin: ProbeOrigin,
+) -> Result<(), ErrorInput> {
+    let intent = PreparationIntent::Probe;
+    let admitted = state.exit_coordinator.admit(|| {
+        let configuration = state.agent_configuration.cached()?;
+        if origin == ProbeOrigin::Startup
+            && state
+                .agent_metadata
+                .lock()
+                .map_err(|_| "Agent metadata cache lock poisoned")?
+                .configured_entry(adapter)
+                .is_err()
+        {
+            return Ok(None);
+        }
+        register_preparation(state, adapter, configuration, intent).map(Some)
+    })?;
+    let Some((round, started)) = admitted else {
+        return Ok(());
+    };
+    let prepared = finish_preparation(state, adapter.to_owned(), intent, round, started).await;
     let deadline = Instant::now() + PROBE_TRANSPORT_CLOSE_TIMEOUT;
     let sessions = Arc::clone(&state.sessions);
     let release_adapter = adapter.to_owned();
@@ -423,29 +534,19 @@ pub(crate) fn verify_upgrade(app: tauri::AppHandle, adapter: String) {
                 async move {
                     let state = work_app.state::<RegistryState>();
                     let result = if agents::adapter_chat_capability_implemented(&work_adapter) {
-                        probe(&state, &work_adapter).await
+                        probe(&state, &work_adapter, ProbeOrigin::ConnectorUpgrade).await
                     } else {
                         Ok(())
                     };
                     let result = match result {
                         Err(error)
-                            if error.is_rejection()
-                                && !agents::is_expected_authentication(&error) =>
+                            if is_connection_error(&SCOPE.capture(error.clone()))
+                                || (error.is_rejection() && !error.has_handling_failure()) =>
                         {
                             Ok(())
                         }
                         other => other,
                     };
-                    if let Err(error) = &result {
-                        crate::runtime_log::host_diagnostics::record_observation(
-                            "agentUpgradeVerification",
-                            serde_json::json!({
-                                "operation": "agentUpgradeVerification",
-                                "adapter": work_adapter,
-                                "detail": error.as_error().to_string(),
-                            }),
-                        );
-                    }
                     settle_verification(&work_app, &work_adapter, result);
                     TaskOutcome::infallible(())
                 },
@@ -497,71 +598,87 @@ fn publish_probe_release_failure(
     publish();
 }
 
-async fn prepare_connection(
+fn register_preparation(
+    state: &RegistryState,
+    adapter: &str,
+    configuration: crate::config_store::ConfigurationRead<'_, agents::AgentConfiguration>,
+    intent: PreparationIntent,
+) -> Result<(Arc<PreparationRound>, bool), ErrorInput> {
+    let app = &state.app_handle;
+    let owner = supervisor(app).map_err(ErrorInput::from)?;
+    if configuration.uses_api_key(adapter)
+        && state
+            .agent_preparations
+            .lock()
+            .map_err(|_| "Agent preparation lock poisoned")?
+            .changing_key(adapter)
+    {
+        return Err(agents::tool_rejection(
+            "Agent API key change is still in progress; retry after it finishes",
+        ));
+    }
+    let (round, start, configuration) = {
+        let node = state.node_runtime_configuration.cached()?;
+        let generation = state.sessions.preparation_generation(adapter)?;
+        let input =
+            PreparationInput::from_configuration(adapter, &configuration, node.clone(), generation);
+        let (round, start) = input.begin_round(
+            &configuration,
+            &node,
+            &state.sessions,
+            &state.agent_preparations,
+            adapter,
+            intent,
+        )?;
+        let snapshot = configuration.clone();
+        drop(configuration);
+        (round, start, snapshot)
+    };
+    if start {
+        super::session_realtime::publish_connection(state, adapter);
+        let _ = app.emit(super::agent_model_discovery::CHANGED, ());
+        let work_app = app.clone();
+        let settle_app = app.clone();
+        let work_adapter = adapter.to_owned();
+        let settle_adapter = adapter.to_owned();
+        let work_input = round.input.clone();
+        let settled_round = Arc::clone(&round);
+        let submitted = owner.submit(
+            "agentPreparation",
+            TaskLifetime::Work,
+            async move {
+                let state = work_app.state::<RegistryState>();
+                TaskOutcome::infallible(
+                    prepare_work(&state, &work_adapter, &work_input, configuration, intent)
+                        .await
+                        .map_err(AgentPreparationError::scoped),
+                )
+            },
+            move |outcome| async move {
+                let result = outcome
+                    .unwrap_or_else(|error| Err(AgentPreparationError::Failed(error.into())));
+                settle(&settle_app, &settle_adapter, &settled_round, result)
+            },
+        );
+        if let Err(error) = submitted {
+            let _ = settle(
+                app,
+                adapter,
+                &round,
+                Err(AgentPreparationError::Failed(error.into())),
+            );
+        }
+    }
+    Ok((round, start))
+}
+
+async fn finish_preparation(
     state: &RegistryState,
     adapter: String,
     intent: PreparationIntent,
+    round: Arc<PreparationRound>,
+    started: bool,
 ) -> Result<PreparedAgentConnection, AgentPreparationError> {
-    let app = &state.app_handle;
-    let owner = supervisor(app).map_err(ErrorInput::from)?;
-    let (round, started) = state.exit_coordinator.admit(|| {
-        let (round, start, configuration) = {
-            let configuration = state.agent_configuration.cached()?;
-            let node = state.node_runtime_configuration.cached()?;
-            let generation = state.sessions.preparation_generation(&adapter)?;
-            let input = PreparationInput::from_configuration(
-                &adapter,
-                &configuration,
-                node.clone(),
-                generation,
-            );
-            let (round, start) = input.begin_round(
-                &configuration,
-                &node,
-                &state.sessions,
-                &state.agent_preparations,
-                &adapter,
-                intent,
-            )?;
-            (round, start, configuration.clone())
-        };
-        if start {
-            super::session_realtime::publish_connection(state, &adapter);
-            let _ = app.emit(super::agent_model_discovery::CHANGED, ());
-            let work_app = app.clone();
-            let settle_app = app.clone();
-            let work_adapter = adapter.clone();
-            let settle_adapter = adapter.clone();
-            let work_input = round.input.clone();
-            let settled_round = Arc::clone(&round);
-            let submitted = owner.submit(
-                "agentPreparation",
-                TaskLifetime::Work,
-                async move {
-                    let state = work_app.state::<RegistryState>();
-                    TaskOutcome::infallible(
-                        prepare_work(&state, &work_adapter, &work_input, configuration, intent)
-                            .await
-                            .map_err(AgentPreparationError::scoped),
-                    )
-                },
-                move |outcome| async move {
-                    let result = outcome
-                        .unwrap_or_else(|error| Err(AgentPreparationError::Failed(error.into())));
-                    settle(&settle_app, &settle_adapter, &settled_round, result)
-                },
-            );
-            if let Err(error) = submitted {
-                let _ = settle(
-                    app,
-                    &adapter,
-                    &round,
-                    Err(AgentPreparationError::Failed(error.into())),
-                );
-            }
-        }
-        Ok((round, start))
-    })?;
     let prepared = round.wait().await?;
     round.input.publish(state, &adapter, || Ok(()))?;
     match intent {
@@ -651,7 +768,11 @@ fn settle(
         }
     }
     let failure = match &result {
-        Err(AgentPreparationError::Failed(error)) => Some(SCOPE.capture(error.clone())),
+        Err(error) => {
+            let diagnostic = SCOPE.capture(error.clone().into_error());
+            (!is_connection_error(&diagnostic) && !error.clone().into_error().is_rejection())
+                .then_some(diagnostic)
+        }
         _ => None,
     };
     round.complete(result);
@@ -714,6 +835,19 @@ fn settle_preparation_metadata(
     result: &PreparationResult,
 ) -> bool {
     match result {
+        Ok(_) => {
+            metadata.connection_warnings.remove(adapter);
+        }
+        Err(error) => {
+            let diagnostic = SCOPE.capture(error.clone().into_error());
+            if diagnostic.context["agentConnectionStage"].is_string() {
+                metadata
+                    .connection_warnings
+                    .insert(adapter.to_string(), diagnostic);
+            }
+        }
+    }
+    match result {
         Err(AgentPreparationError::AuthenticationRequired(_)) => {
             metadata.require_authentication(adapter);
             if let Some(authentication_id) = authentication {
@@ -730,9 +864,10 @@ fn settle_preparation_metadata(
             }
             true
         }
-        Err(AgentPreparationError::Failed(error))
-        | Err(AgentPreparationError::RuntimeUnavailable(error)) => {
-            metadata.fail_preparation(adapter, error.clone());
+        Err(_) => {
+            if metadata.usable_entry(adapter).is_err() {
+                metadata.invalidate_models(adapter);
+            }
             false
         }
         Ok(_) => false,
@@ -784,8 +919,19 @@ async fn prepare_work(
     configuration: agents::AgentConfiguration,
     intent: PreparationIntent,
 ) -> PreparationResult {
-    let node = if matches!(adapter, "codex" | "claude") {
-        Some(checked_node_basis(&input.node)?)
+    let local = |stage, error| {
+        AgentPreparationError::Failed(
+            connection_error(
+                adapter,
+                input.runtime.as_deref().unwrap_or(adapter),
+                stage,
+                error,
+            )
+            .into(),
+        )
+    };
+    let node = if input.requires_node {
+        Some(checked_node_basis(&input.node).map_err(|error| local("component", error))?)
     } else {
         input
             .node
@@ -797,12 +943,18 @@ async fn prepare_work(
         .publish_runtime(state, adapter, Ok)
         .map_err(AgentPreparationError::RuntimeUnavailable)?;
     input.publish(state, adapter, || Ok(()))?;
-    let script = crate::agent_connectors::entry_path(&state.agent_connector_root, adapter)?;
+    let script = crate::agent_connectors::entry_path(&state.agent_connector_root, adapter)
+        .map_err(|error| local("component", error))?;
     let api_key = if configuration.uses_api_key(adapter) {
-        Some(selected_api_key(
-            adapter,
-            agents::load_stored_api_key(adapter).await?,
-        )?)
+        Some(
+            selected_api_key(
+                adapter,
+                agents::load_stored_api_key(adapter)
+                    .await
+                    .map_err(|error| local("authentication", error))?,
+            )
+            .map_err(|error| local("authentication", error))?,
+        )
     } else {
         None
     };
@@ -814,18 +966,21 @@ async fn prepare_work(
     let supervisor = Arc::clone(&state.sessions);
     let work_adapter = adapter.to_owned();
     let generation = input.generation;
+    let runtime = input.runtime.clone().unwrap_or_else(|| adapter.into());
     let connection = crate::control_plane::blocking::run("Agent protocol preparation", move || {
-        supervisor.prepare_at_generation_with_intent(
-            &work_adapter,
-            generation,
-            &executable,
-            api_key.as_deref(),
-            node_command.as_deref(),
-            script.as_deref(),
-            Some(&mcp_script),
-            custom.as_ref(),
-            intent,
-        )
+        supervisor
+            .prepare_at_generation_with_intent(
+                &work_adapter,
+                generation,
+                &executable,
+                api_key.as_deref(),
+                node_command.as_deref(),
+                script.as_deref(),
+                Some(&mcp_script),
+                custom.as_ref(),
+                intent,
+            )
+            .map_err(|error| connection_error(&work_adapter, &runtime, "protocol", error).into())
     })
     .await?;
     if !state.sessions.preparation_is_live(adapter, &connection) {

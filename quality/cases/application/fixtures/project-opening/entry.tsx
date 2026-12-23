@@ -11,7 +11,9 @@ import type { Project } from "@desktop/types/project";
 import type { OpenSpecSpecDirectory } from "@desktop/types/semantics";
 import type { ActionExecution } from "@desktop/types/action";
 import { projectScopes } from "@desktop/lib/desktop";
-import { agentSessionFixture } from "../../../../fixtures/data/domain-data.ts";
+import { agentDefinitionFixture, agentMetadataEntryFixture, agentModelFixture, agentProbeFixture, agentSessionFixture, agentTurnFixture, sessionEventFixture } from "../../../../fixtures/data/domain-data.ts";
+import { intentFixture } from "../../../../fixtures/data/intent.ts";
+import { sessionRealtimeSnapshot } from "../../../../fixtures/data/session-realtime.ts";
 import { workspaceStore } from "@desktop/state/workspace/workspaceStore";
 
       mockWindows("main");
@@ -27,6 +29,8 @@ import { workspaceStore } from "@desktop/state/workspace/workspaceStore";
       }));
       const now = Date.now();
       const storageCase = new URLSearchParams(window.location.search).get("storageCase");
+      const draftDetail = new URLSearchParams(window.location.search).has("draft-detail");
+      const contextChoice = new URLSearchParams(window.location.search).has("context-choice");
       const replacementReason = "Project maintenance pending: original-A (Sealed). Preserve the original files and receipt; settle this request in its original environment.";
       const objectMaintenance = storageCase === "object-prepared" || storageCase === "object-completed";
       const originalRequest: NonNullable<StorageFinding["originalRequest"]> = objectMaintenance
@@ -68,6 +72,24 @@ import { workspaceStore } from "@desktop/state/workspace/workspaceStore";
       const failures = new Map<string,string>();
       const calls:{command:string;args:Record<string,unknown>}[]=[];
       const sessionTitles:Record<string,string>={};
+      const finishedChild = new URLSearchParams(location.search).has("global-child") && agentSessionFixture({
+        id: "finished:A", projectId: "A", parentSessionId: "session:A", sessionSpace: "changes", subject: null,
+        adapter: "codex", status: "disconnected", title: "核对清单", delegatedTask: "核对已完成的清单", delegatedOrder: 1,
+      });
+      if (finishedChild) {
+        const intents = intentFixture();
+        defaults.get_agent_intents = intents;
+        defaults.get_agent_catalog = {
+          entries: { codex: agentMetadataEntryFixture({ adapter: "codex", probe: agentProbeFixture({ id: "codex" }),
+            runtimeFingerprint: intents.resolutions.discuss.selection!.runtimeFingerprint,
+            models: [agentModelFixture({ id: "model", name: "Model", isDefault: true })] }) },
+          configurationRevision: "fixture",
+          definitions: [agentDefinitionFixture({ adapter: "codex", name: "Codex", mode: "conversational" })],
+          permissionModes: intents.permissionModes, initializationStates: { codex: "ready" },
+          modelDiscovery: { codex: { state: "ready", detail: null } }, conversationAvailable: { codex: true },
+        };
+      }
+      const navigationResults: string[] = [];
       const summaryRevisions: Record<string, number> = {};
       const boardTitles: Record<string, string> = {};
       const actions: Record<string, ActionExecution> = {};
@@ -77,7 +99,12 @@ import { workspaceStore } from "@desktop/state/workspace/workspaceStore";
       const preparations:Record<string,PreparationSnapshot>={application:appBlocked ? snapshot("application", "blocked", "Inspect") : snapshot("application"),A:snapshot("A"),B:snapshot("B"),C:snapshot("C")};
       const fixture = {
         projects,calls,revision:0,sessionTitles,
-        nodeCommand: "/fixture/node",
+        navigationResults() { return navigationResults; },
+        completeParent() {
+          return emit("sdable-agent-turn-updated", agentTurnFixture({ id: "parent-turn", eventId: "parent-reply",
+            sessionId: "session:A", status: "completed", phase: "terminal", outcome: "completed", finishedAtMs: 3 }));
+        },
+        nodeCommand: new URLSearchParams(window.location.search).has("no-node") ? null : "/fixture/node",
         removeSelectedNode() { this.nodeCommand = "/removed/node"; },
         selectProject(projectId: string | null) { workspaceStore.selectProject(projectId); },
         specCatalog(keys: string[], projectId = "A") {
@@ -148,6 +175,36 @@ import { workspaceStore } from "@desktop/state/workspace/workspaceStore";
           this.preparation[id] = value;
           if (shouldEmit) emit("sdable-storage-preparation",value);
         },
+        composerDraft(id:string,text:string) { workspaceStore.editComposerDrafts(id, text ? { draft: text } : {}); },
+        draftOf(id:string) { return workspaceStore.read(id).composerDrafts.draft ?? ""; },
+        creationDraft(id:string,patch:Record<string,unknown>) { workspaceStore.editCreationDraft(id, current => ({ ...current, ...patch })); },
+        creationDraftOf(id:string) { return workspaceStore.read(id).changeCreationDraft; },
+        establishLiveSession(id:string) {
+          const session = agentSessionFixture({ id: "live:" + id, projectId: id, sessionSpace: "changes", subject: null, adapter: "codex", status: "connected", title: "Live session " + id });
+          projectScopes.scope(id).store.setState(state => ({ facts: { ...state.facts,
+            sessions: [...state.facts.sessions.filter(item => item.id !== session.id), session] } }));
+        },
+        sessionStatus(id:string) { return projectScopes.scope(id).store.getState().facts.sessions[0]?.status ?? null; },
+        selectedProject() { return workspaceStore.store.getState().selectedProjectId; },
+        completeClose(id:string,shouldEmit = true) {
+          const current = this.preparation[id];
+          if (!current) throw new Error("Missing preparation for " + id);
+          const next: PreparationSnapshot = { ...current, revision: current.revision + 1, status: "closed", lifecyclePhase: "Inactive", phase: "Open", error: current.error,
+            projectClose: { ...(current.projectClose ?? { requestId: "close:" + id, handoff: false, preparationPending: false, state: "closing" }), state: "completed", error: current.projectClose?.error ?? null, failedPhase: null } };
+          this.preparation[id] = next;
+          if (shouldEmit) emit("sdable-storage-preparation", next);
+          return next;
+        },
+        failClose(id:string,message = "Project close failed") {
+          const current = this.preparation[id];
+          if (!current) throw new Error("Missing preparation for " + id);
+          const error = { code: 24117, message, data: { module: "project", scenario: "projectClose", technicalDetail: message } };
+          const next: PreparationSnapshot = { ...current, revision: current.revision + 1, status: "blocked", lifecyclePhase: "Closing", error,
+            projectClose: { ...(current.projectClose ?? { requestId: "close:" + id, handoff: false, preparationPending: false, state: "closing" }), state: "failed", failedPhase: "closing", error } };
+          this.preparation[id] = next;
+          emit("sdable-storage-preparation", next);
+          return next;
+        },
       };
       Object.assign(window,{fixture});
       const wait = async (command:string,id:string) => {
@@ -156,14 +213,23 @@ import { workspaceStore } from "@desktop/state/workspace/workspaceStore";
         const message = failures.get(command + ":" + id);
         if (message) throw new Error(message);
       };
+      const changeStage = draftDetail ? "Draft" : "Running";
+      const runtimeFor = () => {
+        const runtime = draftDetail
+          ? changeRuntimeFixture({ state: { stage: "draft", activity: "editable" } })
+          : changeRuntimeFixture({ state: { stage: "running", activity: { kind: "idle" }, attention: null, notices: [] } });
+        if (draftDetail) runtime.capabilities = { ...runtime.capabilities, editDraft: { status: "allowed" } };
+        return runtime;
+      };
       const projection = (id:string) => {
-        const value = projectProjectionFixture({projectId:id,changes:[{...changeRuntimeFixture({state:{stage:"running",activity:{kind:"idle"},attention:null,notices:[]}}),change:changeFixture({id:"change:"+id,projectId:id,stage:"Running"})}],matchedCount:1,totalCount:1});
+        const value = projectProjectionFixture({projectId:id,changes:[{...runtimeFor(),change:changeFixture({id:"change:"+id,projectId:id,stage:changeStage})}],matchedCount:1,totalCount:1});
         value.projectId = id;
         value.revision = fixture.revision;
         value.sessions = [{
           session: agentSessionFixture({ id: "session:" + id, projectId: id, sessionSpace: "changes", subject: null,
             adapter: "codex", status: "disconnected", title: fixture.sessionTitles[id] ?? "Session fact " + id,
-            revision: fixture.revision, parentSessionId: null }),
+            revision: fixture.revision, parentSessionId: null,
+            ...(finishedChild ? { trigger: "changesNewSession" as const, model: "model", providerSessionId: "provider:A" } : {}) }),
           sessionViews: ["definition-plan"], eventCount: 1, unreadCount: 0, activeTurn: false,
         }];
         value.changes = value.changes.map(item => ({ ...item, change: {
@@ -209,15 +275,42 @@ import { workspaceStore } from "@desktop/state/workspace/workspaceStore";
           }
           if (command === "get_startup_preparation") return fixture.preparation.application;
           if (command === "list_projects") return structuredClone(projects);
+          if (command === "get_application_configuration") return {
+            environment: "production", updater: { enabled: false },
+            connectors: { catalogPackage: "@sdable/connector-catalog", catalogTag: "stable",
+              checkIntervalSeconds: 21600, npmRegistry: "https://registry.npmjs.org/" },
+            previewEnabled: new URLSearchParams(window.location.search).has("with-preview"),
+          };
+          if (command === "read_empty_initiatives") return [];
+          if (command === "read_exploration") {
+            const id = stringArgument(args, "projectId");
+            if ((args.query as { kind: string }).kind === "catalog") return {
+              experiments: [],
+              changes: new URLSearchParams(location.search).has("with-overview") ? [
+                { id: "change:" + id, title: boardTitles[id] ?? "Board fact " + id, stage: "Running", running: true, pending: true },
+                { id: "active", title: "Working", stage: "Running", running: true, pending: false },
+                { id: "waiting", title: "Idle", stage: "Running", running: false, pending: false },
+                { id: "review", title: "Review", stage: "Ready", running: false, pending: false },
+                { id: "closed", title: "Closed", stage: "Done", running: true, pending: true },
+              ] : [],
+              conversations: [], experimentSpaces: [], changeSpaces: [], experimentChanges: [], references: [],
+            };
+            return { spaces: [], profiles: [], links: [] };
+          }
           if (command === "get_projection_invalidation_revision") return fixture.revision;
           if (command === "get_global_session_projection") throw { code: 30130,
             data: { module: "session", scenario: command, technicalDetail: "Project Session store is unavailable: B" },
             message: "读取全局会话投影失败。" };
           if (command === "pick_project_folder") return "/source/C";
-          if (command === "inspect_project_intake") return {
-            sourcePath: "/source/C", directoryState: "empty",
-            sdable: "willCreate", git: "willCreate", openSpec: "willCreate",
-          };
+          if (command === "inspect_project_git") return ["HEAD", "main", "release"];
+          if (command === "read_project_openspec_governance") return { mode: "external", schema: "schema-a" };
+          if (command === "configure_project_openspec_schema") {
+            const schema = stringArgument(args, "schema");
+            return { mode: schema === "sdable-schema-v1" ? "sdable" : schema === "spec-driven" ? "pure" : "external", schema };
+          }
+          if (command === "inspect_project_intake") return new URLSearchParams(window.location.search).has("intake-existing")
+            ? { sourcePath: "/source/C", directoryState: "existing", sdable: "existing", git: "existing", openSpec: "existing" }
+            : { sourcePath: "/source/C", directoryState: "empty", sdable: "willCreate", git: "willCreate", openSpec: "willCreate" };
           if (command === "register_project") {
             await wait(command, "C");
             const project:Project = { id: "C", name: "Project C", sourcePath: "/source/C", sdablePath: "/source/C/.sdable",
@@ -230,13 +323,46 @@ import { workspaceStore } from "@desktop/state/workspace/workspaceStore";
             phase: "disabled", disabledReason: null, version: null, downloaded: 0, total: null,
             error: null, confirmation: null, check: { phase: "idle", version: null, error: null },
           };
+          if (command === "close_project_activation" || command === "retry_project_activation_close") {
+            const id = stringArgument(args,"projectId");
+            const activation = stringArgument(args,"activationRequestId");
+            const requestId = stringArgument(args,"requestId");
+            const current = fixture.preparation[id];
+            if (!current || current.requestId !== activation) throw new Error("Project activation is no longer current");
+            await wait(command, id);
+            if (command === "retry_project_activation_close") {
+              const existing = current.projectClose;
+              if (!existing || existing.requestId !== requestId || existing.handoff) throw new Error("Original Project close request identity changed");
+              if (existing.state === "completed") return structuredClone(current);
+              const closing = existing.failedPhase === "closing";
+              const retried: PreparationSnapshot = { ...current, revision: current.revision + 1, status: "preparing",
+                lifecyclePhase: closing ? "Closing" : "Quiescing", phase: "Open", error: current.error,
+                projectClose: { ...existing, state: closing ? "closing" : "quiescing", failedPhase: null, error: existing.error ?? null } };
+              fixture.preparation[id] = retried;
+              emit("sdable-storage-preparation", retried);
+              return structuredClone(retried);
+            }
+            if (current.projectClose && current.projectClose.state !== "failed" && !current.projectClose.handoff) return structuredClone(current);
+            const next: PreparationSnapshot = { ...current, revision: current.revision + 1, status: current.status === "blocked" ? "ready" : current.status,
+              lifecyclePhase: "Quiescing", phase: "Open", error: null,
+              projectClose: { requestId, state: "quiescing", error: null, preparationPending: false, handoff: false, failedPhase: null } };
+            fixture.preparation[id] = next;
+            emit("sdable-storage-preparation", next);
+            return structuredClone(next);
+          }
+          if (command === "unregister_project") {
+            const id = stringArgument(args, "projectId");
+            await wait(command, id);
+            return structuredClone(projects.find(project => project.id === id) ?? null);
+          }
           if (command === "get_project_preparation" || command === "prepare_project") {
             await wait(command, stringArgument(args,"projectId"));
             return fixture.preparation[stringArgument(args,"projectId")];
           }
           if (command === "get_node_runtime_status" || command === "probe_openspec_runtime" || command === "choose_node_runtime") {
+            if (command === "probe_openspec_runtime" && !fixture.nodeCommand) fixture.nodeCommand = "/discovered/node";
             if (command === "choose_node_runtime") fixture.nodeCommand = "/selected/node";
-            const node = { available: true, supported: true, command: fixture.nodeCommand, version: null, minimumVersion: "22.20.0", source: "selected", npm: null };
+            const node = { available: Boolean(fixture.nodeCommand), supported: Boolean(fixture.nodeCommand), command: fixture.nodeCommand, version: null, minimumVersion: "22.20.0", source: "selected", npm: null };
             return { checks: [], node, executionBasis: null, nodeCandidates: [node], nodeSelection: "selected", cliAvailable: true, cliPath: "/fixture/openspec", cliVersion: "fixture" };
           }
           if (command === "initialize_project_openspec") {
@@ -260,14 +386,39 @@ import { workspaceStore } from "@desktop/state/workspace/workspaceStore";
           if (command === "get_project_session_page") {
             const id = stringArgument(args, "projectId");
             await wait(command, id);
+            if (finishedChild && id === "A") return {
+              sessions: [{ session: { id: "session:A", projectId: id, title: "Session fact A", sessionSpace: "changes",
+                lastError: "root failed" }, children: [finishedChild] }], nextCursor: null,
+            };
             return { sessions: projection(id).sessions, nextCursor: null };
           }
+          if (finishedChild && command === "read_session_realtime_snapshot") return sessionRealtimeSnapshot({
+            sessionId: typeof args.sessionId === "string" ? args.sessionId : null,
+          });
+          if (finishedChild && command === "list_session_messages") return { messages: [], paused: false, error: null };
+          if (finishedChild && command === "read_project_plan_entry") return { epoch: "fixture-epoch", sessionRevision: 0, available: false };
+          if (command === "list_agent_turns" && finishedChild) return args.sessionId === finishedChild.id
+            ? [agentTurnFixture({ id: "turn:finished", eventId: "finished", sessionId: finishedChild.id,
+              status: "completed", phase: "terminal", outcome: "completed", finishedAtMs: 2 })] : [];
+          if (command === "list_agent_events" && finishedChild) return {
+            messages: args.sessionId === finishedChild.id ? [sessionEventFixture({ eventId: "finished-reply",
+              sequence: 1, kind: "assistantMessage", content: "清单已核对完毕。" })]
+              : [sessionEventFixture({ eventId: "parent-reply", sequence: 1, kind: "assistantMessage", content: "父会话独有正文" })],
+            history: { kind: "loaded" }, historySnapshotGeneration: 1, messageRevisions: {}, beforeCursor: null, hasMore: false,
+            governanceEvents: [], governanceReadThroughSequence: null, definitionSaveCommands: [], definitionSaveResults: [],
+          };
           if (command === "get_session_navigation_projection") {
             const id = stringArgument(args, "projectId");
             const sessionId = stringArgument(args, "sessionId");
             await wait(command, id);
+            if (finishedChild && sessionId === finishedChild.id) {
+              await wait(command, sessionId);
+              navigationResults.push(sessionId);
+              return { session: finishedChild, sessionViews: [], eventCount: 2, unreadCount: 0, activeTurn: false };
+            }
             const target = projection(id).sessions.find((row) => row.session.id === sessionId);
             if (!target) throw new Error("Unknown fixture Session");
+            if (finishedChild) navigationResults.push(sessionId);
             return target;
           }
           if (command === "get_change_projection") {
@@ -275,8 +426,8 @@ import { workspaceStore } from "@desktop/state/workspace/workspaceStore";
             const changeId = stringArgument(args, "changeId");
             await wait(command, id);
             const detail = {
-              ...changeRuntimeFixture({ state: { stage: "running", activity: { kind: "idle" }, attention: null, notices: [] } }),
-              change: changeFixture({ id: changeId, projectId: id, title: "Restored Change " + id, stage: "Running" }),
+              ...runtimeFor(),
+              change: changeFixture({ id: changeId, projectId: id, title: "Restored Change " + id, stage: changeStage, contextChangeIds: [] }),
               actionExecutions: actions[id]?.changeId === changeId ? [actions[id]] : [],
             };
             return detail;
@@ -284,7 +435,7 @@ import { workspaceStore } from "@desktop/state/workspace/workspaceStore";
           if (command === "get_change_summary_sync_revisions") return Object.entries(summaryRevisions)
             .map(([projectId, revision]) => ({ projectId, revision }));
           if (command === "query_change_counts") return (Array.isArray(args.queries) ? args.queries : []).map((query) => {
-            const size = isRecord(query) && query.stage === "Running" ? 1 : 0;
+            const size = isRecord(query) && query.stage === changeStage ? 1 : 0;
             return { matchedCount: size, totalCount: size, hasStoppableChanges: false };
           });
           if (command === "inspect_project_openspec") {
@@ -309,8 +460,16 @@ import { workspaceStore } from "@desktop/state/workspace/workspaceStore";
             return structuredClone(defaults[command]);
           }
           if (command === "query_changes") {
-            await wait(command, stringArgument(args,"projectId"));
-            const items = projection(stringArgument(args,"projectId")).changes.filter(item => item.change.stage === (isRecord(args.query) ? args.query.stage : undefined));
+            const projectId = stringArgument(args,"projectId");
+            await wait(command, projectId);
+            const query = isRecord(args.query) ? args.query : {};
+            const base = projection(projectId).changes;
+            let items = typeof query.stage === "string"
+              ? base.filter(item => item.change.stage === query.stage)
+              : base.filter(item => !query.excludeStage || item.change.stage !== query.excludeStage);
+            if (contextChoice && typeof query.stage !== "string" && query.excludeStage) {
+              items = [...items, { ...base[0], change: { ...base[0]!.change, id: "change:" + projectId + "-related", title: "Related change " + projectId } }];
+            }
             return { items, nextCursor: null, matchedCount: items.length, totalCount: items.length, version: "fixture:1" };
           }
           if (command === "get_app_update") return { phase: "current", version: null, downloaded: 0, total: null, error: null, confirmation: null };

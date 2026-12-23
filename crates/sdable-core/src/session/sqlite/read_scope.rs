@@ -28,7 +28,9 @@ pub enum SessionReadScope {
     },
     FirstMessageAdmission {
         command: String,
+        source: Option<SessionId>,
     },
+    Identity(SessionId),
     Session(SessionId),
     Queue(SessionId),
     LatestTurn(SessionId),
@@ -187,11 +189,12 @@ impl SessionReadScope {
                     None => format!("SELECT {reviewer}"),
                 }
             }
-            Self::FirstMessageAdmission { command } => format!(
+            Self::FirstMessageAdmission { command, .. } => format!(
                 "SELECT json_extract(outcome_json,'$.Session.id') FROM session_command_receipts WHERE id IN ({})",
                 admission_receipts(command)
             ),
-            Self::Session(id)
+            Self::Identity(id)
+            | Self::Session(id)
             | Self::Queue(id)
             | Self::LatestTurn(id)
             | Self::ReadMarker { session: id, .. } => {
@@ -280,8 +283,24 @@ impl SessionReadScope {
             (Self::Admission { command, .. } | Self::ReviewAdmission { command, .. }, Commands) => {
                 format!("id IN ({})", admission_receipts(command))
             }
-            (Self::FirstMessageAdmission { command }, Commands) => {
-                format!("id IN ({})", admission_receipts(command))
+            (Self::Identity(_), Sessions) => format!("id IN ({members})"),
+            (Self::Identity(_), Context) => session.clone(),
+            (Self::Identity(_), _) => "0".into(),
+            (Self::FirstMessageAdmission { command, .. }, Commands) => {
+                format!(
+                    "id IN ({},{})",
+                    admission_receipts(command),
+                    literal(&format!("{command}:placement"))
+                )
+            }
+            // Read the source identity for creation, without loading its transcript or queue.
+            (
+                Self::FirstMessageAdmission {
+                    source: Some(id), ..
+                },
+                Sessions,
+            ) => {
+                format!("(id IN ({members}) OR id={})", literal(id.as_str()))
             }
             (Self::FirstMessageAdmission { .. }, Sessions) => format!("id IN ({members})"),
             (Self::FirstMessageAdmission { .. }, Context | Turns | Queues | Anchors) => {

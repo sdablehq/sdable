@@ -1,11 +1,7 @@
 .chat-workspace__domain-actions {
-  display: contents;
-}
-.chat-workspace__session-actions:has(.chat-workspace__domain-actions > *) {
-  flex-direction: column;
-  align-items: stretch;
+  display: grid;
+  min-width: 0;
   gap: var(--space-1);
-  max-width: calc(100% - 2 * var(--workspace-content-inline));
 }
 .definition-plan-entry {
   display: grid;
@@ -88,6 +84,21 @@
     small { color: var(--color-text-muted); font-size: var(--font-size-label); min-width: 0; overflow-wrap: anywhere; }
     .definition-plan-dialog__refresh { align-self: center; }
     .prepared-control { align-self: center; }
+  }
+  &__target {
+    display: inline-flex;
+    min-width: 0;
+    align-items: baseline;
+    gap: var(--space-2);
+    white-space: nowrap;
+    color: var(--color-text-muted);
+    font-size: var(--font-size-caption);
+    code {
+      color: var(--color-text);
+      font-size: var(--font-size-code);
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
   }
   &__header {
     display: flex;

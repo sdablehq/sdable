@@ -1,6 +1,9 @@
 #![cfg(test)]
 use super::*;
+use crate::diagnostics::ErrorCode;
+use serde_json::json;
 use std::collections::BTreeSet;
+use std::{collections::BTreeMap, error::Error};
 
 #[test]
 fn catalog_codes_are_unique_localized_and_domain_owned() {
@@ -23,6 +26,23 @@ fn catalog_codes_are_unique_localized_and_domain_owned() {
             assert!(!entry.message[locale].is_empty(), "{key}");
         }
     }
+}
+
+#[test]
+fn initiative_progress_read_failure_keeps_its_declared_scope() {
+    let scope = ErrorScope::named("read_initiative_confirmation_progress");
+    let error = scope.capture(ErrorInput::message(
+        "The initiative candidate version is unavailable",
+    ));
+    assert_eq!(error.code, ErrorCode::new(40_143));
+    assert_eq!(
+        scope.descriptor().message["zh-CN"],
+        "读取专项创建进度失败。"
+    );
+    assert_eq!(
+        scope.descriptor().message["en-US"],
+        "Reading initiative creation progress failed."
+    );
 }
 
 #[test]
@@ -439,4 +459,18 @@ fn generic_causal_wrapper_keeps_classified_identity_and_context() {
             .iter()
             .any(|node| node["errorId"] == id)
     );
+}
+
+#[test]
+fn orchestration_queue_command_scopes_are_declared_and_capture_plain_failures() {
+    for (scope, code) in [
+        ("get_orchestration_queue", 40606),
+        ("rebuild_orchestration_queue", 40608),
+        ("move_orchestration_queue_object", 40609),
+        ("advance_orchestration_object", 40610),
+    ] {
+        let captured = ErrorScope::named(scope)
+            .capture(crate::error::ErrorInput::message("queue operation failed"));
+        assert_eq!(captured.code.get(), code, "{scope}");
+    }
 }

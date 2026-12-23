@@ -7,6 +7,12 @@ fn main() {
         cc::Build::new()
             .file("src/process_observation/bridge.c")
             .compile("sdable_process_observation");
+        println!("cargo:rerun-if-changed=src/app_bootstrap/window_controls.m");
+        cc::Build::new()
+            .file("src/app_bootstrap/window_controls.m")
+            .flag("-fobjc-arc")
+            .compile("sdable_window_controls");
+        println!("cargo:rustc-link-lib=framework=AppKit");
     }
     println!("cargo:rerun-if-changed=src/agents/tool_contract.rs");
     println!("cargo:rerun-if-changed=../src/types/toolNames.generated.ts");

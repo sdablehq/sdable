@@ -6,12 +6,12 @@
 
 ## 真实运行证据
 
-- [整合后真实 ACP 复验](evidence/live-context-integration.json)：针对合并提交 `d3a65b998` 的 3 个 Turn 均通过；新建和显式 `session/load` 后观察到提前提示、正式压缩及终态清理；same-ID cold resume 完成且 hintObserved=false。详见 [整合验证记录](integration.md)，不替代合成后的原生 UI 或完整权限交互验收。
+- 整合后真实 ACP 复验：针对合并提交 `d3a65b998` 的 3 个 Turn 均通过；新建和显式 `session/load` 后观察到提前提示、正式压缩及终态清理；same-ID cold resume 完成且 hintObserved=false。详见 [整合验证记录](integration.md)，不替代合成后的原生 UI 或完整权限交互验收。
 
-- [ACP 新建及续问](evidence/live-context-preparation.json)：自动压缩收到 marker，提前 hint 与 formal Part 身份稳定。
-- [显式 session/load](evidence/live-context-preparation.json)：通过；warm_resume_verified，replayedMessageCount=2，两个 automatic_compaction_verified；same-ID cold resume completed=true、hintObserved=false。缓存续问不等于恢复 Session。
-- [原生可见性](evidence/native-context-preparation.json)：最终真实 Tauri/Codex Turn 正常完成；两次 raw marker 对应 Host hint，viewport 内提示可见，两个正式 Part 的原生 ID 与 raw 相同且 running→complete，终态无 hint。另有前一次 Session 重启后的只读截图，显示实际 Part 而不补 hint。首轮被引导遮挡及 selector 误判均保留，后续成功不改写原始回执。
-- [早期 marker](evidence/early-marker-timing.json) 与 [raw subscription](evidence/raw-subscription.json) 是早期隔离探测，不替代实现链路，亦非时延保证。
+- ACP 新建及续问：自动压缩收到 marker，提前 hint 与 formal Part 身份稳定。
+- 显式 session/load：通过；warm_resume_verified，replayedMessageCount=2，两个 automatic_compaction_verified；same-ID cold resume completed=true、hintObserved=false。缓存续问不等于恢复 Session。
+- 原生可见性：最终真实 Tauri/Codex Turn 正常完成；两次 raw marker 对应 Host hint，viewport 内提示可见，两个正式 Part 的原生 ID 与 raw 相同且 running→complete，终态无 hint。另有前一次 Session 重启后的只读截图，显示实际 Part 而不补 hint。首轮被引导遮挡及 selector 误判均保留，后续成功不改写原始回执。
+- 早期 marker 与 raw subscription 是早期隔离探测，不替代实现链路，亦非时延保证。
 
 ## Scenario 对应
 

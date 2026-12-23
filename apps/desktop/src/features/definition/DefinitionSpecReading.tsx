@@ -3,9 +3,9 @@ import { DisclosureSummary } from "../../components/ui/Disclosure";
 import { ErrorProjection } from "../../components/ui/ErrorProjection";
 import { locales, type Locale } from "../../i18n/locales";
 import { toAppResponseError } from "../../lib/errors";
-import { projectSpecHeadingText } from "../../lib/openSpecPresentation";
+import { openSpecChineseKeywordMap, projectOpenSpecMarkdownForDisplay, projectSpecHeadingText } from "../../lib/openSpecPresentation";
 import { DefinitionDocumentContent, type DefinitionSpec } from "./DefinitionDocumentContent";
-import type { ComparedBlock, MarkdownComparison } from "./definitionRevisionDiff";
+import { changedRange, type ComparedLine, type MarkdownComparison } from "./definitionRevisionDiff";
 import { compareMarkdown } from "./definitionRevisionDiff";
 import {
   compareSpecDelta,
@@ -23,10 +23,10 @@ import "./definitionSpecReading.scss";
 const markdownClass = "assistant-markdown";
 
 const operationLabels = {
-  added: { "zh-CN": "新增", "en-US": "Added" },
-  modified: { "zh-CN": "修改", "en-US": "Modified" },
-  removed: { "zh-CN": "移除", "en-US": "Removed" },
-  renamed: { "zh-CN": "重命名", "en-US": "Renamed" },
+  added: { "zh-CN": openSpecChineseKeywordMap["ADDED Requirements"], "en-US": "Added requirement" },
+  modified: { "zh-CN": openSpecChineseKeywordMap["MODIFIED Requirements"], "en-US": "Modified requirement" },
+  removed: { "zh-CN": openSpecChineseKeywordMap["REMOVED Requirements"], "en-US": "Removed requirement" },
+  renamed: { "zh-CN": openSpecChineseKeywordMap["RENAMED Requirements"], "en-US": "Renamed requirement" },
 } as const;
 
 function requirementHeading(title: string, locale: Locale): string {
@@ -37,79 +37,98 @@ function scenarioHeading(title: string, locale: Locale): string {
   return projectSpecHeadingText("Scenario: " + title, locale);
 }
 
-function DiffLine({ change, children, locale }: { change: "added" | "removed"; children: ReactNode; locale: Locale }) {
+function ChangedText({ text, range }: { text: string; range: readonly [number, number] | null }) {
+  if (!range || range[0] >= range[1]) return <>{text}</>;
+  return <>
+    {text.slice(0, range[0])}
+    <mark className="definition-spec-reading__mark">{text.slice(range[0], range[1])}</mark>
+    {text.slice(range[1])}
+  </>;
+}
+
+function SpecLine({ change, lineNumber, text, range, locale }: {
+  change: "same" | "added" | "removed";
+  lineNumber: number | null;
+  text: string;
+  range: readonly [number, number] | null;
+  locale: Locale;
+}) {
   const zh = locale === "zh-CN";
   return <div className="definition-spec-reading__line" data-change={change}>
-    <span className="definition-spec-reading__marker" aria-hidden="true">{change === "added" ? "+" : "−"}</span>
-    <span className="sr-only">{change === "added" ? (zh ? "新增的条文" : "Added text") : (zh ? "删除的条文" : "Removed text")}</span>
-    <div className="definition-spec-reading__body">{children}</div>
+    <span className="definition-spec-reading__line-number" aria-hidden={lineNumber === null ? true : undefined}>{lineNumber ?? ""}</span>
+    <span className="definition-spec-reading__marker" data-change={change} aria-hidden="true">{change === "added" ? "+" : change === "removed" ? "−" : ""}</span>
+    {change !== "same" && <span className="sr-only">{change === "added" ? (zh ? "新增的内容" : "Added content") : (zh ? "删除的内容" : "Removed content")}</span>}
+    <div className="definition-spec-reading__body"><span className="definition-spec-reading__text"><ChangedText text={text} range={range} /></span></div>
   </div>;
 }
 
-function ContextRow({ source, locale }: { source: string; locale: Locale }) {
-  return <div className="definition-spec-reading__context">
-    <DefinitionDocumentContent content={source} locale={locale} className={markdownClass} />
-  </div>;
+function displaySpecText(text: string, locale: Locale, code: boolean): string {
+  return locale === "zh-CN" && !code ? projectOpenSpecMarkdownForDisplay(text, locale) : text;
+}
+
+function SpecLineRows({ line, locale }: { line: ComparedLine; locale: Locale }) {
+  if (line.change === "same") {
+    const text = line.beforeText ?? line.proposedText;
+    if (text === null) return null;
+    return <SpecLine change="same" lineNumber={line.beforeLine} text={displaySpecText(text, locale, line.beforeCode || line.proposedCode)} range={null} locale={locale} />;
+  }
+  if (line.change === "modified" && line.beforeText !== null && line.proposedText !== null) {
+    const beforeText = displaySpecText(line.beforeText, locale, line.beforeCode);
+    const proposedText = displaySpecText(line.proposedText, locale, line.proposedCode);
+    const range = changedRange(beforeText, proposedText);
+    return <>
+      <SpecLine change="removed" lineNumber={line.beforeLine} text={beforeText} range={range.before} locale={locale} />
+      <SpecLine change="added" lineNumber={line.proposedLine} text={proposedText} range={range.proposed} locale={locale} />
+    </>;
+  }
+  return <>
+    {line.beforeText !== null && <SpecLine change="removed" lineNumber={line.beforeLine} text={displaySpecText(line.beforeText, locale, line.beforeCode)} range={line.beforeRange} locale={locale} />}
+    {line.proposedText !== null && <SpecLine change="added" lineNumber={line.proposedLine} text={displaySpecText(line.proposedText, locale, line.proposedCode)} range={line.proposedRange} locale={locale} />}
+  </>;
 }
 
 function BodyComparison({ comparison, locale }: { comparison: MarkdownComparison; locale: Locale }) {
-  const changed = comparison.rows.some(row => row.change !== "same");
+  const changed = comparison.lines.some(row => row.change !== "same");
   if (!changed) {
     return comparison.proposed === undefined ? null
       : <DefinitionDocumentContent content={comparison.proposed} locale={locale} className={markdownClass} />;
   }
-  const rows: ReactNode[] = [];
-  for (let index = 0; index < comparison.rows.length;) {
-    const row = comparison.rows[index]!;
-    if (row.change !== "same") {
-      rows.push(<DiffRow key={index} row={row} locale={locale} />);
+  const visible = 2;
+  const lines: ReactNode[] = [];
+  let index = 0;
+  while (index < comparison.lines.length) {
+    const line = comparison.lines[index]!;
+    if (line.change !== "same") {
+      lines.push(<SpecLineRows key={index} line={line} locale={locale} />);
       index += 1;
       continue;
     }
     const start = index;
-    while (comparison.rows[index]?.change === "same") index += 1;
-    const same = comparison.rows.slice(start, index);
-    const visible = 2;
+    while (comparison.lines[index]?.change === "same") index += 1;
+    const same = comparison.lines.slice(start, index);
     if (same.length <= visible * 2) {
-      rows.push(...same.flatMap((block, offset) => block.proposed
-        ? [<ContextRow key={start + offset} source={block.proposed.source} locale={locale} />] : []));
+      lines.push(...same.map((item, offset) => <SpecLineRows key={start + offset} line={item} locale={locale} />));
       continue;
     }
     const hidden = same.slice(visible, same.length - visible);
-    rows.push(
-      ...same.slice(0, visible).flatMap((block, offset) => block.proposed
-        ? [<ContextRow key={start + offset} source={block.proposed.source} locale={locale} />] : []),
+    lines.push(
+      ...same.slice(0, visible).map((item, offset) => <SpecLineRows key={start + offset} line={item} locale={locale} />),
       <details className="definition-spec-reading__context" key={"context-" + start}>
         <DisclosureSummary>{locale === "zh-CN"
-          ? `未改动的条文（${hidden.length} 段）`
-          : `Unchanged text (${hidden.length} blocks)`}</DisclosureSummary>
-        {hidden.flatMap((block, offset) => block.proposed
-          ? [<ContextRow key={start + visible + offset} source={block.proposed.source} locale={locale} />] : [])}
+          ? `未改动的条文（${hidden.length} 行）`
+          : `Unchanged text (${hidden.length} lines)`}</DisclosureSummary>
+        {hidden.map((item, offset) => <SpecLineRows key={start + visible + offset} line={item} locale={locale} />)}
       </details>,
-      ...same.slice(same.length - visible).flatMap((block, offset) => block.proposed
-        ? [<ContextRow key={start + same.length - visible + offset} source={block.proposed.source} locale={locale} />] : []),
+      ...same.slice(same.length - visible).map((item, offset) => <SpecLineRows key={start + same.length - visible + offset} line={item} locale={locale} />),
     );
   }
-  return <div className="definition-spec-reading__diff">{rows}</div>;
-}
-
-function DiffRow({ row, locale }: { row: ComparedBlock; locale: Locale }) {
-  return <>
-    {row.before && <DiffLine change="removed" locale={locale}>
-      <DefinitionDocumentContent content={row.before.source} locale={locale} className={markdownClass} />
-    </DiffLine>}
-    {row.proposed && <DiffLine change="added" locale={locale}>
-      <DefinitionDocumentContent content={row.proposed.source} locale={locale} className={markdownClass} />
-    </DiffLine>}
-  </>;
+  return <div className="definition-spec-reading__diff">{lines}</div>;
 }
 
 function ScenarioBody({ change, scenario, locale }: { change: "added" | "removed"; scenario: SpecScenarioText; locale: Locale }) {
   return <section className="definition-spec-reading__scenario" data-change={change}>
     <h5>{scenarioHeading(scenario.title, locale)}</h5>
-    <DiffLine change={change} locale={locale}>
-      <DefinitionDocumentContent content={scenario.body} locale={locale} className={markdownClass} />
-    </DiffLine>
+    <BodyComparison comparison={compareMarkdown(change === "removed" ? scenario.body : undefined, change === "added" ? scenario.body : undefined, scenario.startLine ?? 1, scenario.startLine ?? 1)} locale={locale} />
   </section>;
 }
 
@@ -124,7 +143,7 @@ function ChangedScenario({ scenario, locale }: { scenario: SpecScenarioChange; l
   if (scenario.change === "modified" && scenario.before && scenario.proposed) {
     return <section className="definition-spec-reading__scenario" data-change={scenario.change}>
       <h5>{scenarioHeading(scenario.title, locale)}</h5>
-      <BodyComparison comparison={compareMarkdown(scenario.before.body, scenario.proposed.body)} locale={locale} />
+      <BodyComparison comparison={compareMarkdown(scenario.before.body, scenario.proposed.body, scenario.before.startLine ?? 1, scenario.proposed.startLine ?? 1)} locale={locale} />
     </section>;
   }
   return <ScenarioBody change={scenario.change === "removed" ? "removed" : "added"} scenario={(scenario.before ?? scenario.proposed)!} locale={locale} />;

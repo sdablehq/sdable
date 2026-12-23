@@ -324,7 +324,7 @@ fn collect_agent_runtime_context(
                         .applicable_to(&session.project_id);
                     for principle in principles.iter().filter(|principle| {
                         session.subject.as_ref().is_none_or(|subject| {
-                            matches!(subject, SessionSubject::Principle { key } if key == &principle.key)
+                            matches!(subject, SessionSubject::Principle { key } if principle.matches_key(key))
                         })
                     }) {
                         semantic_documents.push(sdable_core::session_context::ContextDocument {
@@ -445,7 +445,7 @@ fn collect_agent_runtime_context(
             .map(|key| {
                 applicable
                     .iter()
-                    .find(|principle| &principle.key == key)
+                    .find(|principle| principle.matches_key(key))
                     .cloned()
                     .ok_or_else(|| format!("frozen Principle is unavailable: {key}"))
             })

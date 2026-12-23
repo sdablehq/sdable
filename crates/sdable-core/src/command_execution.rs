@@ -1,4 +1,4 @@
-use crate::error::ErrorInput;
+use crate::diagnostics::ErrorInput;
 use std::{
     process::{Command, Output},
     sync::Arc,
@@ -57,12 +57,7 @@ pub trait CommandExecutor: Send + Sync {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ProcessFact {
-    pub supervisor_pid: u32,
-    pub supervisor_started_at: String,
-}
+pub use process_control::{Cancellation, ProcessFact, Timeout, WaitRegistration};
 
 #[cfg(test)]
 mod tests {

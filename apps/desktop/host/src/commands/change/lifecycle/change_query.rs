@@ -111,6 +111,37 @@ pub async fn read_change_summaries(
     })
 }
 
+#[tauri::command(root = "crate")]
+pub async fn read_ready_requirement_summaries(
+    app: tauri::AppHandle,
+    project_id: String,
+    change_ids: Vec<String>,
+) -> Result<Vec<sdable_core::authority::ChangeRequirementSummary>, crate::response::CommandError> {
+    crate::command_error_scope!("read_ready_requirement_summaries", async {
+        if change_ids.len() > 100 {
+            return Err(ErrorInput::from(
+                "Change requirement summary batch exceeds limit",
+            )
+            .into());
+        }
+        crate::control_plane::blocking::run("Ready requirement summary read", move || {
+            let state = app.state::<RegistryState>();
+            let project = ProjectId::from(project_id);
+            ensure_registered_project(&state, &project)?;
+            let ids: Vec<_> = change_ids
+                .into_iter()
+                .map(sdable_core::authority::ChangeId::from)
+                .collect();
+            state.change.authority.read_owned(&project, |repository| {
+                repository.with_read_snapshot(|repository| {
+                    repository.read_ready_requirement_summaries(&project, &ids)
+                })
+            })
+        })
+        .await
+    })
+}
+
 fn attach_card_statuses(
     state: &RegistryState,
     repository: &sdable_core::authority_storage::AuthorityRepository,

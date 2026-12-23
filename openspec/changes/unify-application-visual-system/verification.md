@@ -94,7 +94,7 @@ Settings 的 `connection sections preserve disabled providers and bounded contro
 
 ### 原生观察及证明边界
 
-最终原生实例仍使用独立 bundle identifier、独立 App Data 和临时项目。真实 Codex `gpt-6-sol` / medium 只读 README 后返回 `Integrated theme verified` 及原文件代码块；Turn 为 completed，README 保持不变，没有新建 Change、确认 Definition 或执行 Accept。对应回合 ID 为 `d2d5937b-9369-4799-8b68-31856caed305`。
+最终原生实例仍使用独立 bundle identifier、独立 App Data 和临时项目。真实 Codex `gpt-6-sol` / medium 只读 README 后返回 `Integrated theme verified` 及原文件代码块；Turn 为 completed，README 保持不变，没有新建 Change、确认 Definition 或执行 Accept。对应回合 ID 为 `REDACTED`。
 
 实际 light 页面：Nav/Rail 为 `#f0f1f3`，主表面和 Composer 为白色，连接 inset 与共享 card 阴影存在，caret 为 `#1f2328`。实际 dark 页面：Nav/Rail 为 `#202020`，主表面为 `#181818`，Composer 为 `#2c2c2c`，上述表面阴影均为 none，caret 为 `#f0f0f0`。截图已逐张检查，正文、代码块和输入区域可读。观察记录为 `native-observations.json`、`native-agent.json`、`native-agent-events.json`，截图为 `native-light.png`、`native-dark.png`，均在本轮日志目录下。
 
