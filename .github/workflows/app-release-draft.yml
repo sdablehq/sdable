@@ -131,7 +131,11 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: pnpm package:dmg --env production
+        run: |
+          set -euo pipefail
+          # A retry can target a release commit older than this workflow.
+          git show "$GITHUB_WORKFLOW_SHA:.github/scripts/package-macos.sh" > "$RUNNER_TEMP/package-macos.sh"
+          bash "$RUNNER_TEMP/package-macos.sh"
 
       - name: Notarize, staple and verify DMG
         id: notarize
