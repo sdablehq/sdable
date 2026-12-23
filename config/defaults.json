@@ -8,7 +8,6 @@
   },
   "connectors": {
     "catalogPackage": "@sdable/connector-catalog",
-    "catalogTag": "stable",
     "checkIntervalSeconds": 21600
   }
 }

@@ -1,9 +1,9 @@
 use super::*;
 use sdable_core::authority::{
     ChangeId,
-    cleanup::{CleanupKind, CleanupStep},
+    cleanup::{ChangeWorkspaceCleanup, CleanupKind, CleanupStep},
 };
-use sdable_core::{error::ErrorInput, git_material::ChangeWorkspaceCleanup};
+use sdable_core::error::ErrorInput;
 
 pub(super) fn execute(
     state: &RegistryState,

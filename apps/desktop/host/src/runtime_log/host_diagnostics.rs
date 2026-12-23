@@ -139,7 +139,11 @@ impl Diagnostics {
     }
 
     fn record(&self, error: &ScopedError, component: Option<&str>) -> io::Result<()> {
-        let kind = if crate::agents::is_expected_session_access_block(&error.clone().into()) {
+        let kind = if crate::commands::agent_preparation::is_connection_error(error) {
+            "agentConnectionObservation"
+        } else if component == Some("agentWarmup") {
+            "agentWarmupObservation"
+        } else if crate::agents::is_expected_session_access_block(&error.clone().into()) {
             "sessionAccessObservation"
         } else {
             "structuredFailure"
@@ -314,6 +318,9 @@ fn diagnostic_attachment(mut data: Value) -> Value {
                 let allowed = matches!(
                     key.as_str(),
                     "operation"
+                        | "agent"
+                        | "runtime"
+                        | "agentConnectionStage"
                         | "command"
                         | "tool"
                         | "toolName"

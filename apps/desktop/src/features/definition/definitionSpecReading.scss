@@ -106,23 +106,47 @@
 
   &__line {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-columns: 3.5ch 1.1em minmax(0, 1fr);
     gap: var(--space-1);
     min-width: 0;
-    align-items: start;
-    border-radius: var(--radius-control);
+    align-items: baseline;
     padding: 2px var(--space-2);
+  }
 
-    &[data-change="added"] { background: color-mix(in srgb, var(--color-success) 10%, transparent); }
-    &[data-change="removed"] { background: color-mix(in srgb, var(--color-danger) 10%, transparent); }
+  &__line-number {
+    color: var(--color-text-muted);
+    font: var(--font-size-caption)/1.55 var(--font-family-mono);
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    user-select: none;
   }
 
   &__marker {
-    line-height: 1.5;
     font-weight: 700;
+    line-height: 1.55;
+    text-align: center;
+    color: var(--color-text-muted);
+    user-select: none;
 
     &[data-change="added"] { color: var(--color-success); }
     &[data-change="removed"] { color: var(--color-danger); }
+  }
+
+  &__text {
+    min-width: 0;
+    color: var(--color-text);
+    font-family: var(--font-family-content);
+    font-weight: var(--font-weight-content);
+    line-height: 1.55;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  &__mark {
+    border-radius: 2px;
+    background: color-mix(in srgb, var(--color-accent) 18%, transparent);
+    color: inherit;
+    padding: 0 1px;
   }
 
   &__carried {

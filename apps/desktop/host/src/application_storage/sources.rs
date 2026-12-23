@@ -69,7 +69,9 @@ fn default_value(store: ApplicationStore) -> Result<Value> {
             serde_json::to_value(sdable_core::node_runtime::NodeRuntimeConfiguration::default())
         }
         ApplicationStore::Principles => {
-            serde_json::to_value(sdable_core::principle::PrincipleStore::default())
+            let initial = sdable_core::principle::PrincipleStore::application_initial()
+                .map_err(ApplicationStorageFailure::from)?;
+            serde_json::to_value(initial)
         }
         ApplicationStore::Agents => {
             serde_json::to_value(crate::agents::AgentConfiguration::default())
@@ -84,7 +86,9 @@ fn default_value(store: ApplicationStore) -> Result<Value> {
     .map_err(error)
 }
 pub(super) fn initialize_schema(db: &Connection) -> Result<()> {
-    db.execute_batch("CREATE TABLE application_layout(singleton INTEGER PRIMARY KEY CHECK(singleton=1),owner TEXT NOT NULL CHECK(owner='application'),generation TEXT NOT NULL) STRICT; PRAGMA user_version=1;").map_err(error)?;
+    db.execute_batch("CREATE TABLE application_layout(singleton INTEGER PRIMARY KEY CHECK(singleton=1),owner TEXT NOT NULL CHECK(owner='application'),generation TEXT NOT NULL) STRICT;").map_err(error)?;
+    db.pragma_update(None, "user_version", CURRENT_VERSION)
+        .map_err(error)?;
     configuration::initialize_schema(db).map_err(error)?;
     sdable_core::project_storage::initialize_removal_schema(db).map_err(error)
 }

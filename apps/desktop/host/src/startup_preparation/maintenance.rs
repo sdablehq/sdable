@@ -60,7 +60,10 @@ fn start_warmup_maintenance(app: &tauri::AppHandle) -> Result<(), ErrorInput> {
                                             "agentTransportFailed",
                                         )
                                         .capture(error);
-                                        crate::runtime_log::host_diagnostics::record(&mut error);
+                                        crate::runtime_log::host_diagnostics::record_component(
+                                            &mut error,
+                                            "agentWarmup",
+                                        );
                                     }
                                 }
                             },

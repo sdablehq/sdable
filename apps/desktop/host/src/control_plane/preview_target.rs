@@ -1,8 +1,9 @@
+use crate::service_bundle::runtime_target;
 use sdable_core::error::ErrorInput;
 use sdable_core::{
     authority::AttemptId,
+    runtime::ServiceRuntimeRef,
     runtime::{AttemptServiceBinding, ServiceRuntimeState},
-    runtime_instance::ServiceRuntimeRef,
 };
 
 #[derive(Clone)]
@@ -43,33 +44,30 @@ impl PreviewControlTarget {
     ) -> Result<(), ErrorInput> {
         let bound = &self.binding;
         if active_attempt != &bound.attempt_id
-            || current.project_id != bound.project_id
             || current.change_id != bound.change_id
-            || current.attempt_id != bound.attempt_id
-            || current.service_id != bound.service_id
-            || current.runtime_revision != bound.runtime_revision
-            || current.runtime_basis_digest != bound.runtime_basis_digest
             || current.resource_ref != bound.resource_ref
-            || current.endpoint != bound.endpoint
             || current.worktree_path != bound.worktree_path
+            || current.orchestration_directory != bound.orchestration_directory
             || current.runtime_instance_name != bound.runtime_instance_name
             || current
                 .preview
                 .as_ref()
-                .map(|p| (&p.kind, &p.native_surface_ref))
+                .map(|p| (&p.kind, &p.native_surface_ref, &p.endpoint))
                 != bound
                     .preview
                     .as_ref()
-                    .map(|p| (&p.kind, &p.native_surface_ref))
+                    .map(|p| (&p.kind, &p.native_surface_ref, &p.endpoint))
         {
             return Err(
                 "Preview binding is stale; reconnect before operating the new runtime".into(),
             );
         }
-        if current.state != ServiceRuntimeState::Ready || current.preview.is_none() {
+        if current.state != ServiceRuntimeState::Ready {
             return Err("Preview service is not ready".into());
         }
-        Ok(())
+        runtime_target(bound)?
+            .validate_current(&runtime_target(current)?)
+            .map_err(ErrorInput::from)
     }
 }
 

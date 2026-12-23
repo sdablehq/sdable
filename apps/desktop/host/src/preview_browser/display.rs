@@ -1,7 +1,7 @@
 use super::*;
 use crate::control_plane::preview::PreviewController;
 use crate::response::{AppError, CommandError};
-use sdable_core::runtime_instance::ServiceRuntimeRef;
+use sdable_core::runtime::ServiceRuntimeRef;
 use std::sync::Weak;
 use tauri::ipc::{Channel, InvokeResponseBody};
 
@@ -91,9 +91,7 @@ impl BrowserWorkers {
         let mut view = view
             .lock()
             .map_err(|_| "Preview browser view lock poisoned")?;
-        if view.basis != browser_basis(binding) {
-            return Err("Preview browser runtime changed; reconnect and observe".into());
-        }
+        view.basis.validate_current(&runtime_target(binding)?)?;
         if let Some(Err(error)) = &view.latest {
             return Err(error.clone().into());
         }
@@ -150,7 +148,7 @@ impl BrowserWorkers {
         &self,
         instance: &ServiceRuntimeRef,
     ) -> Result<Option<Arc<Mutex<BrowserViewState>>>, ErrorInput> {
-        let key = format!("{}::{}", instance.attempt_id.as_str(), instance.service_id);
+        let key = instance.run_id();
         let views = self
             .2
             .lock()

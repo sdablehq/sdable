@@ -212,11 +212,7 @@ fn submission_write_failure_rolls_back_verdict_then_retries() {
 }
 
 #[test]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "Test-only fixture constructs historical or faulted receipts to exercise the production owner boundary"
-)]
-fn submission_rejects_unbound_callers_stale_material_and_stopped_objectives() {
+fn submission_rejects_unbound_callers_stale_material_and_cancelled_requests() {
     let mut f = fixture();
     let revision = f.revision();
     let result = f.result(true);
@@ -271,6 +267,36 @@ fn submission_rejects_unbound_callers_stale_material_and_stopped_objectives() {
             .result
             .is_none()
     );
+    // Stop cancels the actual submission. A terminal dispatch alone does not
+    // withdraw a request that was already handed off to the WorkRound.
+    let rounds = f
+        .repository
+        .cancel_session_submissions(&f.input.project_id, &f.input.change_id, &f.worker.id, 100)
+        .unwrap();
+    assert_eq!(rounds.len(), 1);
+    assert!(
+        submit(
+            &mut f.repository,
+            &f.reviewer,
+            &f.sessions,
+            &f.turn,
+            |_| Ok("basis".into()),
+            revision,
+            result
+        )
+        .is_err()
+    );
+}
+
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "Test-only fixture constructs historical or faulted receipts to exercise the production owner boundary"
+)]
+fn terminal_dispatch_does_not_withdraw_an_accepted_round_review() {
+    let mut f = fixture();
+    let revision = f.revision();
+    let result = f.result(true);
     let scope = f.scope();
     f.repository
         .seed_domains_for_test(&f.input.project_id, &scope.fixture_selection(), |work| {
@@ -286,18 +312,16 @@ fn submission_rejects_unbound_callers_stale_material_and_stopped_objectives() {
             Ok(())
         })
         .unwrap();
-    assert!(
-        submit(
-            &mut f.repository,
-            &f.reviewer,
-            &f.sessions,
-            &f.turn,
-            |_| Ok("basis".into()),
-            revision,
-            result
-        )
-        .is_err()
-    );
+    submit(
+        &mut f.repository,
+        &f.reviewer,
+        &f.sessions,
+        &f.turn,
+        |_| Ok("basis".into()),
+        revision,
+        result,
+    )
+    .expect("the bound request is still working");
 }
 
 #[test]

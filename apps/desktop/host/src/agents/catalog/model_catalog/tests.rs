@@ -30,7 +30,15 @@ fn script(contents: &str) -> (tempfile::TempDir, std::path::PathBuf) {
 #[cfg(unix)]
 fn model_discovery_accepts_after_six_seconds_while_version_probe_remains_short() {
     let (_directory, path) = script(
-        "sleep 6.2; if [ \"$1\" = --version ]; then echo fixture; else printf '%s\\n' '{\"id\":1,\"result\":{}}' '{\"id\":2,\"result\":{\"data\":[{\"model\":\"model-a\"}]}}'; fi",
+        r#"
+sleep 6.2
+if [ "$1" = --version ]; then echo fixture; exit 0; fi
+read initialize
+printf '%s\n' '{"id":1,"result":{}}'
+read initialized
+read request
+printf '%s\n' '{"id":2,"result":{"data":[{"model":"model-a"}]}}'
+"#,
     );
     let started = Instant::now();
     let models = discover_models_blocking("codex", &path, Path::new("/bin/sh")).unwrap();
@@ -58,15 +66,15 @@ fn model_discovery_protocol_steps_share_one_absolute_deadline() {
     let (_directory, path) = script(
         r#"
 read initialize
-sleep 0.65
+sleep 1.5
 printf '%s\n' '{"id":1,"result":{}}'
 read initialized
 read request
-sleep 0.65
+sleep 1.5
 printf '%s\n' '{"id":2,"result":{"data":[{"model":"model-a"}]}}'
 "#,
     );
-    let budget = ModelDiscoveryBudget::new(Duration::from_millis(1100));
+    let budget = ModelDiscoveryBudget::new(Duration::from_millis(2500));
     let error = discover_models_with_budget("codex", &path, Some(Path::new("/bin/sh")), budget)
         .unwrap_err();
     let error = sdable_core::error::ErrorScope::named("refresh_agent_models").capture(error);
@@ -77,8 +85,8 @@ printf '%s\n' '{"id":2,"result":{"data":[{"model":"model-a"}]}}'
             .code
     );
     assert_eq!(error.context["stage"], "model/list");
-    assert_eq!(error.context["timeoutMs"], 1100);
-    assert!(error.context["elapsedMs"].as_u64().unwrap() >= 1100);
+    assert_eq!(error.context["timeoutMs"], 2500);
+    assert!(error.context["elapsedMs"].as_u64().unwrap() >= 2500);
 }
 
 #[test]

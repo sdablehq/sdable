@@ -61,6 +61,43 @@ pub(crate) fn read_owned_domain_filtered<T: DomainRecords>(
     Ok(result)
 }
 
+pub(crate) fn read_owned_changes_filtered<T: DomainRecords>(
+    db: &Connection,
+    project: &ProjectId,
+    change_ids: &[ChangeId],
+    verification: bool,
+    tables: &[&'static str],
+) -> Result<std::collections::BTreeMap<ChangeId, Option<T>>, ErrorInput> {
+    sql::transaction(db)?;
+    sql::project_identity(project)?;
+    crate::project_storage::validate_owner(db, project).map_err(ErrorInput::from)?;
+    let grouped = sql::read_rows_for_changes(db, change_ids, verification, tables)?;
+    let mut result = std::collections::BTreeMap::new();
+    for change in change_ids {
+        let mut domain = T::default();
+        let valid = match grouped.get(change) {
+            None => true,
+            Some(rows) => {
+                let decoded = rows
+                    .values()
+                    .try_for_each(|row| domain.decode_row(project, row));
+                if decoded.is_err() {
+                    false
+                } else {
+                    let mut encoded = Rows::new();
+                    let selection = RecordSelection::Change(change.clone());
+                    domain
+                        .encode_into(&mut encoded, project, &selection)
+                        .is_ok()
+                        && &encoded == rows
+                }
+            }
+        };
+        result.insert(change.clone(), valid.then_some(domain));
+    }
+    Ok(result)
+}
+
 pub(crate) fn read_domain<T: DomainRecords>(
     db: &Connection,
     project: &ProjectId,

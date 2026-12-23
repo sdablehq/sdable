@@ -25,13 +25,13 @@
 | --- | --- | --- |
 | Current严格校验 | `OPENSPEC_TELEMETRY=0 openspec validate <ready-acceptance／managed-execution／domain-content-presentation> --type spec --strict --json --no-interactive` | 两份推广Current与恢复的domain均valid=true；ready/managed仅长度INFO，domain issues=[] |
 | active严格校验 | 同命令，以 `--type change` 验证 `govern-execution-progress`／`unify-domain-content-rendering` | 两份valid=true，issues=[] |
-| 精确内容／字节／链接 | `node /tmp/accept-progress-promotion-verify.mjs` | 两块原文一致；1921旧Current场景原样，新增10后1931；38个无关Current文件、其余active与无关Catalog原样；相对链接有效 |
-| 精确Catalog维护 | `node /tmp/accept-progress-promote-catalog.mjs` 初次CAS；归集CR后 `node /tmp/accept-progress-promotion-narrow-catalog.mjs` 统一CAS收窄 | 最终10项、13条新增binding；无新增missing/stale，不刷新无关basis |
+| 精确内容／字节／链接 | `node $TMPDIR/…` | 两块原文一致；1921旧Current场景原样，新增10后1931；38个无关Current文件、其余active与无关Catalog原样；相对链接有效 |
+| 精确Catalog维护 | `node $TMPDIR/…` 初次CAS；归集CR后 `node $TMPDIR/…` 统一CAS收窄 | 最终10项、13条新增binding；无新增missing/stale，不刷新无关basis |
 | 既有Catalog consumer Run | `node quality/run-test-plan.ts change-detail-presentation --no-report` | 0/1，测试未执行；冻结材料链接 `@assistant-ui/react` 逃出selected material，保留环境材料限制 |
 | 最小consumer复验 | `node quality/node_modules/vitest/vitest.mjs run --config quality/vitest.config.ts quality/cases/contracts/change-detail-presentation.vitest.test.ts quality/cases/contracts/change-git-cache.vitest.test.ts quality/cases/contracts/execution-startup-graph.vitest.test.ts quality/cases/contracts/execution-read-merge.vitest.test.ts` | 原4文件／22用例通过；不是Catalog frozen Run成功，也不声称是最终10项全覆盖 |
 | Diff | `git diff --check` | 通过 |
 
-原 Catalog失败Run证据：`.test-results/runs/2026-10-17T02-27-02-432Z-fd5dee06/summary.json` 与 `events.jsonl`。日志：`/tmp/accept-progress-promotion-{ready,managed,domain,govern,content}.json`、`/tmp/accept-progress-promotion-{catalog,verify}.json`、`/tmp/accept-progress-promotion-consumer.log`、`/tmp/accept-progress-promotion-minimal.log`。临时验证脚本的git读取使用16MiB maxBuffer，以完整核对既有Catalog。任务生成的空definitions.json.lock仅在saveCatalog返回、writer lease释放且lsof无占用后清理，不提交锁或改ignore。
+原测试目录的失败记录、日志与复验数据仅在本地留存。
 
 ### 最终10项精确关联
 

@@ -34,7 +34,7 @@ export function defaultTheme(): ThemeAppearance {
   return { accent: null, background: null, foreground: null, contrast: 50 };
 }
 function defaultValues(): AppearanceValues {
-  return { light: defaultTheme(), dark: defaultTheme(), uiSize: 14, codeSize: 12, uiFont: "system", contentFont: "inherit", codeFont: "system", uiWeight: 400, contentWeight: 400, codeWeight: 400 };
+  return { light: defaultTheme(), dark: defaultTheme(), uiSize: 12, codeSize: 12, uiFont: "system", contentFont: "inherit", codeFont: "system", uiWeight: 400, contentWeight: 400, codeWeight: 400 };
 }
 export function defaultAppearance(): Appearance {
   return { ...defaultValues(), translucentSidebar: false, pointerCursor: true, reducedMotion: "system", fontSmoothing: true };

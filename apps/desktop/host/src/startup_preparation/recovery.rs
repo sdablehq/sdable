@@ -1,6 +1,9 @@
 use super::*;
 use crate::storage_maintenance::apps::ApplicationStore;
 
+#[cfg(feature = "native-acceptance-test-support")]
+pub(super) mod probe;
+
 pub(super) fn discover_registered(
     root: &std::path::Path,
     git: &Arc<crate::git::Git>,

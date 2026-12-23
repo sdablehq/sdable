@@ -62,7 +62,7 @@ fn remove_attempt_runtime_with_access(
         state.runtime.emit_activity(
             &state.app_handle,
             project,
-            &sdable_core::runtime_instance::ServiceRuntimeRef::new(
+            &sdable_core::runtime::ServiceRuntimeRef::new(
                 attempt.clone(),
                 binding.service_id,
             ),
@@ -77,6 +77,7 @@ fn remove_attempt_runtime_with_access(
         progress.as_deref_mut(),
         permit,
     )?;
+    super::terminal_capture::release(state, project, attempt)?;
     emit_preview_projection_invalidation(state, project);
     Ok(())
 }

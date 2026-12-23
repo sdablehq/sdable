@@ -12,12 +12,21 @@ impl StartupPreparation {
         force: bool,
         retry: bool,
         handoff: bool,
+        activation_request_id: Option<&str>,
     ) -> Result<CloseObservation, ErrorInput> {
         let receiver = supervisor(app)?;
         let state = app.state::<RegistryState>();
         let owner = app.state::<StartupPreparation>();
-        let (mut ticket, mut start) =
-            owner.admit_project_close(&state.execution_registry, project, request, handoff)?;
+        let (mut ticket, mut start) = owner.admit_project_close(
+            &state.execution_registry,
+            project,
+            request,
+            handoff,
+            activation_request_id,
+        )?;
+        if !start && retry && activation_request_id.is_some() && ticket.request_id() != request {
+            return Err("Original Project close request identity changed".into());
+        }
         if !start && retry && (!ticket.is_removal() || handoff) {
             if let Some(next) = owner.retry_project_close(&ticket)? {
                 ticket = next;

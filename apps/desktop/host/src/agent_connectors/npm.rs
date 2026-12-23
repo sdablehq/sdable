@@ -77,8 +77,24 @@ async fn operation(
             } else {
                 "connectorCatalogRead"
             });
-            let mut error = scope.message(message);
-            error.context = serde_json::json!({"sourceCode": code, "stage": "registryOperation", "action": action});
+            let channel = format!(
+                "{}@{}",
+                configuration.catalog_package, configuration.catalog_tag
+            );
+            let subject = match action {
+                "install" => format!("Installing {spec} from catalog {channel}"),
+                "catalog" => format!("Reading catalog {spec}"),
+                _ => format!("Probing {spec} for catalog {channel}"),
+            };
+            let mut error = scope.message(format!("{subject} failed: {message}"));
+            error.context = serde_json::json!({
+                "sourceCode": code,
+                "stage": "registryOperation",
+                "action": action,
+                "spec": spec,
+                "catalogPackage": configuration.catalog_package,
+                "catalogTag": configuration.catalog_tag,
+            });
             Err(error.into())
         }
         RegistryResult::Verified { .. } => {

@@ -130,21 +130,20 @@ export async function startRun({ root = process.cwd(), selection = "fast", scope
     try {
       if (controller.signal.aborted || Date.now() - Date.parse(store.summary.startedAt) >= timeoutMs) { timedOut ||= !controller.signal.aborted; controller.abort(); throw new Error(timedOut ? "Run time budget exhausted before preparation" : "Cancelled before material preparation"); }
       const expectedSourceDigest = workspaceSourceDigest(root);
-      const admittedInputIds = new Set(originalSelected.filter(definition => definitionAvailability(definition, executionOptions, root).available).map(definition => definition.id));
-      const inputs = await prepareMaterialInputs(root, selected.filter(definition => admittedInputIds.has(definition.id)), controller.signal);
+      // Keep unavailable checks in the report, but never ask for inputs we did not prepare.
+      const admissionById = new Map(admission.definitions.map(item => [item.id, item]));
+      const admitted = selected.filter(item => admissionById.get(item.id)!.available);
+      const inputs = await prepareMaterialInputs(root, admitted, controller.signal);
       for (const limitation of inputs.limitations) store.limitation(limitation);
       if (controller.signal.aborted) throw new DOMException("Material preparation cancelled", "AbortError");
       if (workspaceSourceDigest(root) !== expectedSourceDigest) throw new Error("Source changed while preparing material inputs");
-      const material = freezeMaterial(root, store.directory, selected.filter(definition => !definition.materialInputs.some(owner => inputs.unavailable[owner])), { helperPath: helper, expectedSourceDigest, materialInputRoots: inputs.roots, materialInputFiles: inputs.files, materialInputPlacements: inputs.placements, environmentBindings: inputs.environmentBindings });
+      const frozenDefinitions = admitted.filter(definition =>
+        !definition.materialInputs.some(owner => inputs.unavailable[owner]));
+      const material = freezeMaterial(root, store.directory, frozenDefinitions, { helperPath: helper, expectedSourceDigest, materialInputRoots: inputs.roots, materialInputFiles: inputs.files, materialInputPlacements: inputs.placements, environmentBindings: inputs.environmentBindings });
       if (material.revision !== basis.revision) throw new Error("Git HEAD changed while freezing material");
       const fresh = loadCatalog(material.directory);
       if (fresh.revision !== catalogRevision) throw new Error("Catalog changed while freezing material");
-      const frozenDefinitions = selected.filter(definition =>
-        !definition.materialInputs.some(owner => inputs.unavailable[owner]));
-      const frozenOwners = [
-        openSpecRuntimeOwner,
-        ...new Set(frozenDefinitions.flatMap(definition => definition.materialInputs)),
-      ];
+      const frozenOwners = [...new Set([openSpecRuntimeOwner, ...frozenDefinitions.flatMap(definition => definition.materialInputs)])];
       const frozenEnvironment = materialInputEnvironment(material, frozenOwners, process.env);
       const frozenSelection = inspectRunSelection({
         root: material.directory,
@@ -245,7 +244,8 @@ export async function startRun({ root = process.cwd(), selection = "fast", scope
             controller.signal.aborted ? "Run cancelled before dispatch" : "Run stopped after failure");
           continue;
         }
-        const available = definitionAvailability(definition, { ...executionOptions, repeat: 1 }, material.directory);
+        const initial = admissionById.get(definition.id)!;
+        const available = initial.available ? definitionAvailability(definition, { ...executionOptions, repeat: 1 }, material.directory) : initial;
         const overCalls = providerCalls + definition.resources.providerCalls > budget.providerCalls;
         const result = await execute(definition, !available.available || overCalls ? "environment-unavailable" : undefined,
           !available.available ? available.reason : overCalls ? "Provider call budget exhausted" : undefined);

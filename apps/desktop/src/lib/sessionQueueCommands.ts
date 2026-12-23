@@ -1,15 +1,10 @@
 import { invoke } from "./desktopInvoke";
-import type { Locale } from "../i18n/locales";
-import type { AgentPermissionMode } from "../types/session";
+import type { MessageAdmissionResult, SessionMessageInput } from "../types/sessionMessage";
 import type { SessionRealtimeSnapshot, SteeringAvailability } from "../types/sessionRealtime";
 
-export type SessionMessageInput = { model: string; reasoningEffort: string | null; serviceTier: string | null; content: string; images: string[]; imageOffsets?: number[]; outputLocale: Locale; permissionMode: AgentPermissionMode };
+export type { MessageAdmissionResult, SessionMessageInput } from "../types/sessionMessage";
 export type QueuedSessionMessage = { turnId: string; transcriptSequence?: number; revision: number; input: SessionMessageInput; state: "pending" | "suspended" | "dispatching" | "steering" | "uncertain" | "dispatched" | "removed" };
 export type SessionMessageQueue = { pauseReason?: "interrupted" | "failed" | "recovered" | "turnEnded" | "uncertain" | null; retryTurnId?: string | null; steering?: SteeringAvailability; paused: boolean; error: string | null; messages: QueuedSessionMessage[] };
-export type MessageAdmissionResult = {
-  outcome: "queued" | "steered" | "promptRequired" | "uncertain";
-  diagnostic?: string;
-};
 export async function enqueueSessionMessage(sessionId: string, turnId: string, input: SessionMessageInput): Promise<MessageAdmissionResult> {
   return invoke("enqueue_session_message", { sessionId, turnId, input });
 }

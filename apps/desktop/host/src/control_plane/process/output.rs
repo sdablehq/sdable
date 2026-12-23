@@ -211,12 +211,15 @@ pub(super) async fn run_controlled<L: Send + 'static>(
     .await
 }
 
-pub(super) async fn run_controlled_git<L: Send + 'static>(
+pub(super) async fn run_controlled_effect<L: Send + 'static>(
     command: Command,
     input: Option<Vec<u8>>,
     started: Instant,
     timeout: Duration,
-    cancellation: Arc<std::sync::atomic::AtomicBool>,
+    (cancellation, (label, stop)): (
+        Arc<std::sync::atomic::AtomicBool>,
+        (&'static str, ErrorScope),
+    ),
     lease: L,
     register: Registration,
 ) -> Result<Output, ErrorInput> {
@@ -224,12 +227,12 @@ pub(super) async fn run_controlled_git<L: Send + 'static>(
         command,
         input,
         timeout,
-        "Git operation",
+        label,
         register,
         false,
         Some(Box::new(lease)),
         Some(started),
-        Some((cancellation, ErrorScope::named("gitOperationCancelled"))),
+        Some((cancellation, stop)),
         None,
     )
     .await

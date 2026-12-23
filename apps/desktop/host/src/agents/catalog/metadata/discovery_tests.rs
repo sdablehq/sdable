@@ -350,9 +350,19 @@ fn authentication_observation_closes_ready_catalog_and_recovery_requires_discove
     );
     assert_eq!(
         metadata.initialization_state("codex"),
-        AgentInitializationState::Failed
+        AgentInitializationState::AuthenticationRequired
     );
     assert!(metadata.usable_entry("codex").is_err());
+    assert!(metadata.model_discovery["codex"].diagnostic.is_none());
+    assert_eq!(
+        metadata.authentication_inventory("codex").unwrap()[0]
+            .diagnostic
+            .as_ref()
+            .unwrap()
+            .as_error()
+            .to_string(),
+        "probe failed"
+    );
     assert!(metadata.begin_model_discovery("codex").unwrap().is_some());
 }
 

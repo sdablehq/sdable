@@ -50,12 +50,18 @@ export function readContent<K extends Bucket>(
   scope: ProjectStore, bucket: K, identity: string, basis: string, load: () => Promise<Value<K>>, force = false,
 ): Promise<void> {
   const { slot } = slotFor(scope, bucket, identity);
-  if (slot.desired !== basis || force) { slot.desired = basis; slot.generation += 1; }
+  const changed = slot.desired !== basis;
+  if (changed || force) { slot.desired = basis; slot.generation += 1; }
   slot.load = load;
   if (slot.request) return slot.request;
   if (ordinaryProjectionReadsPaused()) return Promise.resolve();
   const previous = read(scope, bucket, identity);
   if (!force && previous.loaded && previous.basis === basis) return Promise.resolve();
+  // Joining the same failed read (e.g. inline evidence → dialog) is not a retry.
+  // Admission failures still recover when the host resumes accepting reads.
+  if (!force && !changed && slot.consumers > 1 && previous.error && !isNotAdmitted(previous.error)) {
+    return Promise.resolve();
+  }
   const release = scope.holdRequest();
   slot.request = Promise.resolve().then(async () => {
     try {

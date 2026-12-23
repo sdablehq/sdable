@@ -348,13 +348,6 @@ fn initiative_preparation_admits_only_after_all_members_are_ready_and_isolates_p
         .unwrap();
     assert!(
         authority
-            .orchestration_read()
-            .adoption_candidates(project)
-            .unwrap()
-            .is_empty()
-    );
-    assert!(
-        authority
             .orchestration()
             .adopt_orchestration_change(project, &a, "adopt", 1)
             .is_err()

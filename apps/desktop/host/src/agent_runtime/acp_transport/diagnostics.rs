@@ -29,7 +29,8 @@ impl AcpServer {
         phase: &str,
         provider_session_id: Option<&str>,
     ) -> ErrorInput {
-        let input = classify_provider_response(self.provider, error, method, phase);
+        let input =
+            classify_provider_response(self.provider, error, method, phase, provider_session_id);
         let access_reason = agents::session_access_reason(&input);
         let rpc_error = input
             .find_source::<agents::RpcResponseError>()
@@ -74,6 +75,7 @@ fn classify_provider_response(
     error: ErrorInput,
     method: &str,
     phase: &str,
+    provider_session_id: Option<&str>,
 ) -> ErrorInput {
     if error.find_source::<ScopedError>().is_some() {
         return error;
@@ -87,7 +89,7 @@ fn classify_provider_response(
         .and_then(|rpc| {
             super::super::providers::provider_definition(provider)
                 .local
-                .session_access_block_reason(method, rpc)
+                .session_access_block_reason(method, provider_session_id?, rpc)
         });
     match reason {
         Some(reason) if agents::session_access_reason(&error).is_none() => {
@@ -116,10 +118,23 @@ fn classify_acp_response(error: ErrorInput, method: &str, phase: &str) -> ErrorI
 mod tests {
     use super::*;
 
+    const THREAD_ID: &str = "01a19fc3-508f-79a0-b7e8-40951f79448d";
+
     fn occupied_response() -> Value {
         json!({"code": -32603, "message": "Internal error", "data": {
-            "details": "thread 01a19fc3-508f-79a0-b7e8-40951f79448d already has an active writer"
+            "details": format!("thread {THREAD_ID} already has an active writer")
         }})
+    }
+
+    fn writer_conflict() -> Value {
+        json!({"code": -32600, "message": "Invalid request: This Codex session is in use by another Codex client.", "data": {
+            "reason": "thread_active_writer", "threadId": THREAD_ID,
+            "details": occupied_response()["data"]["details"]
+        }})
+    }
+
+    fn wrapped(error: Value) -> Value {
+        json!({"code": -32603, "message": format!("Error: {error}")})
     }
 
     #[test]
@@ -140,26 +155,45 @@ mod tests {
                 "initialize",
             ] {
                 for phase in ["response", "wait", "write"] {
-                    let original = occupied_response();
-                    let input = ErrorInput::source(agents::RpcResponseError::from_value(&original));
-                    let result = classify_provider_response(provider, input, method, phase);
-                    assert_eq!(
-                        agents::session_access_reason(&result).is_some(),
-                        provider == AcpProviderId::Codex
-                            && phase == "response"
-                            && matches!(method, "session/load" | "session/resume")
-                    );
-                    assert_eq!(
-                        result
-                            .find_source::<agents::RpcResponseError>()
-                            .unwrap()
-                            .error,
-                        original
-                    );
+                    for original in [
+                        occupied_response(),
+                        writer_conflict(),
+                        wrapped(writer_conflict()),
+                    ] {
+                        let input =
+                            ErrorInput::source(agents::RpcResponseError::from_value(&original));
+                        let result = classify_provider_response(
+                            provider,
+                            input,
+                            method,
+                            phase,
+                            Some(THREAD_ID),
+                        );
+                        assert_eq!(
+                            agents::session_access_reason(&result).is_some(),
+                            provider == AcpProviderId::Codex
+                                && phase == "response"
+                                && matches!(method, "session/load" | "session/resume")
+                        );
+                        assert_eq!(
+                            result
+                                .find_source::<agents::RpcResponseError>()
+                                .unwrap()
+                                .error,
+                            original
+                        );
+                    }
                 }
             }
         }
         for original in [
+            wrapped(
+                json!({"code": -32600, "data": {"reason": "thread_active_writer", "threadId": "01a19fc1-a5b0-7d11-8945-cc03eb2c8a62"}}),
+            ),
+            wrapped(json!({"code": -32600, "data": {"reason": "other", "threadId": THREAD_ID}})),
+            wrapped(json!({"code": -32000, "data": writer_conflict()["data"]})),
+            json!({"code": -32603, "message": "Error: {invalid json"}),
+            json!({"code": -32603, "message": "Error: thread_active_writer"}),
             json!({"code": -32603, "message": "busy"}),
             json!({"code": -32603, "message": "Internal error", "data": {"details": "transport lost"}}),
             json!({"code": -32603, "message": "Internal error", "data": {"details": "thread unknown already has an active writer"}}),
@@ -172,7 +206,8 @@ mod tests {
                     AcpProviderId::Codex,
                     input,
                     "session/load",
-                    "response"
+                    "response",
+                    Some(THREAD_ID)
                 ))
                 .is_none()
             );
@@ -186,6 +221,7 @@ mod tests {
             captured.into(),
             "session/load",
             "response",
+            Some(THREAD_ID),
         );
         assert!(agents::session_access_reason(&result).is_none());
         assert_eq!(

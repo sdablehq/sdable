@@ -6,6 +6,7 @@ import type { ProjectGovernanceSelection } from "../../types/semantics";
 import { ActionButton } from "../../components/ui/ActionButton";
 import { ErrorProjection } from "../../components/ui/ErrorProjection";
 import { SettingsGroup } from "../settings/SettingsGroup";
+import { useUnsavedDraft } from "../../state/workspace/useWorkspaceStore";
 
 export function ProjectGovernanceSettingsPanel({
   projectId,
@@ -40,6 +41,10 @@ export function ProjectGovernanceSettingsPanel({
 
   const schema = selectedProjectSchema(mode, externalSchema);
   const switching = Boolean(selection && schema && schema !== selection.schema);
+  const savedMode = selection ? projectSchemaChoice(selection) : "";
+  const savedExternal = selection?.mode === "external" ? selection.schema : "";
+  const draftDirty = Boolean(selection) && (mode !== savedMode || (mode === "external" && externalSchema !== savedExternal));
+  useUnsavedDraft(projectId, "project-governance-draft", draftDirty);
   async function save() {
     if (!schema || saving) return;
     setSaving(true);

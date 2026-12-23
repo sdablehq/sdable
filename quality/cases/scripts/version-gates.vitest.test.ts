@@ -31,6 +31,14 @@ test("Current Spec version patterns fail unless an exact protocol allowlist entr
   assert.ok(arrow.failures.some(failure => failure.message.includes("migration-arrow")));
 });
 
+test("only the documented OpenCode protocol majors are accepted for its provider", (context) => {
+  const file = "openspec/specs/agent-collaboration/provider-opencode/spec.md";
+  const root = createTree(context, { [file]: "OpenCode v1 / v2\n" });
+  assert.equal(checkSpecVersionFree(root).ok, true);
+  writeFileSync(join(root, file), "OpenCode v3\nschemaVersion: 1\n");
+  assert.equal(checkSpecVersionFree(root).failures.length, 2);
+});
+
 test("export refuses a tree whose gate fails and writes nothing", (context) => {
   const file = "openspec/specs/demo/spec.md";
   const content = "export const config = { schemaVersion: 1 };\n";
@@ -46,18 +54,21 @@ test("export refuses a tree whose gate fails and writes nothing", (context) => {
   assert.equal(existsSync(destination), false);
 });
 
-test("export strips internal material", (context) => {
-  const internal = "openspec/changes/archive/old.md";
-  const internalContent = "旧版本 v2\n";
+test("export strips archived changes, local prototypes and plans but keeps adopted decisions and rules", (context) => {
+  const internal = ["openspec/changes/archive/old.md", "prototypes/demo/index.html", "docs/next/README.md", ".visualizations/demo.html"];
   const visible = "openspec/specs/demo/spec.md";
   const root = createTree(context, {
-    [internal]: internalContent,
+    ...Object.fromEntries(internal.map(file => [file, "local material\n"])),
     [visible]: "# Current Spec\n",
+    "docs/adr/index.md": "# Decisions\n",
+    "docs/dependency-boundaries.md": "# Dependencies\n",
     "release/storage-compatibility-lock.json": "{}\n",
   });
   const destination = join(root, "exported");
   const result = exportPublicSource(root, { destination });
   assert.match(result.tree, /^[a-f0-9]{40}$/u);
-  assert.equal(existsSync(join(destination, visible)), true);
-  assert.equal(existsSync(join(destination, internal)), false);
+  for (const file of [visible, "docs/adr/index.md", "docs/dependency-boundaries.md"]) {
+    assert.equal(existsSync(join(destination, file)), true, file);
+  }
+  for (const file of internal) assert.equal(existsSync(join(destination, file)), false, file);
 });

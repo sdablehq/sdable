@@ -305,7 +305,7 @@ fn captured_tool_surface_keeps_its_diagnostic_owner_after_clear_and_republish() 
             error
         })),
     );
-    let (surface, _, reporter) = mcp_registry::delivery_surface(session);
+    let surface = mcp_registry::delivery_surface(session);
     mcp_registry::clear(session);
     let captured = Arc::clone(&new_reports);
     mcp_registry::publish_with_delivery(
@@ -320,8 +320,7 @@ fn captured_tool_surface_keeps_its_diagnostic_owner_after_clear_and_republish() 
             error
         })),
     );
-    let response =
-        bridge_response_for_surface(session, &json!({"name":"probe"}), surface, reporter);
+    let response = bridge_response_for_surface(&json!({"name":"probe"}), &surface);
     let result = &response.reply.frame(Value::Null)["result"];
     assert_eq!(result["isError"], true);
     assert_eq!(result["data"]["errorId"], original_id);
@@ -414,22 +413,25 @@ fn image_submission_reports_storage_failure_but_only_returns_input_refusal() {
     let reports = Arc::new(Mutex::new(Vec::new()));
     let invoke = |content: &str| {
         let reports = Arc::clone(&reports);
-        let response = bridge_response_for_surface(
+        let request = json!({
+            "name": "sdable_submit_evidence",
+            "arguments": {
+                "requestKey": "image-retention",
+                "evidence": {"kind": "image", "summary": "Image fixture", "content": content},
+            },
+        });
+        mcp_registry::publish_with_delivery(
             "image-submission",
-            &json!({
-                "name": "sdable_submit_evidence",
-                "arguments": {
-                    "requestKey": "image-retention",
-                    "evidence": {"kind": "image", "summary": "Image fixture", "content": content},
-                },
-            }),
-            Some(Arc::clone(&tools)),
+            Arc::clone(&tools),
+            None,
             Some(Arc::new(move |error| {
                 reports.lock().unwrap().push(error.diagnostic_data());
                 error
             })),
         );
-        response.reply.frame(Value::Null)["result"].clone()
+        let response = bridge_response("image-submission", &request);
+        mcp_registry::clear("image-submission");
+        response
     };
 
     let refused = invoke("data:application/octet-stream;base64,AQID");

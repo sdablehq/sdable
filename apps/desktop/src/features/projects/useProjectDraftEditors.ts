@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { useStore } from "zustand";
-import { addVisualResultRequirement, createChange, createDraftFromCancelledPlan, deleteChange, getChangeSummary, getDraftCreationCommand, removeChange, removeChangeRequirement, setChangeContextChanges, updateChangeDraft } from "../../lib/desktop";
+import { addVisualResultRequirement, createChange, createDraftFromCancelledPlan, deleteChange, getChangeSummary, getDraftCreationCommand, readChangeDeleteImpact, removeChange, removeChangeRequirement, setChangeContextChanges, updateChangeDraft } from "../../lib/desktop";
 import type { Change, ChangeSummary } from "../../types/change";
 import type { DraftCreationCommand } from "../../types/session";
 import { runProjectTask } from "../../state/project/projectOperations";
@@ -17,6 +17,7 @@ import { beginActionRequest, closeAction, markActionResultKnown, updateDefinitio
 import { forgetDraftCreation, markDraftCreationFailed, retainDraftCreation } from "./draftCreationOperation";
 
 type FormCreationRequest = {
+  delivery?: import("../../types/change").DeliveryDefinition | undefined;
   commandId: string;
   title: string;
   description: string;
@@ -96,6 +97,11 @@ export function useProjectDraftEditors(scope: ProjectActionScope, edits: Project
     () => { if (matches()) closeDraftSectionEditor(); });
     if (matches()) setBranchConfirmation(null);
   }
+  async function saveDraftDelivery(change:Change, delivery:import("../../types/change").DeliveryDefinition, done:()=>void) {
+    const description = change.description.trim() || delivery.plan;
+    await writeDraft(change,()=>updateChangeDraft(target.projectId,change.id,change.revision,change.title,locale,
+      description,[...change.specKeys],[...change.principleKeys],change.destinationRef,delivery),done);
+  }
   async function saveDraftPrincipleKeys(change: Change, principleKeys: string[]) {
     const keys = [...principleKeys];
     await writeDraft(change, () => updateChangeDraft(target.projectId, change.id, change.revision, change.title, locale, change.description, [...change.specKeys], keys, change.destinationRef));
@@ -141,7 +147,7 @@ export function useProjectDraftEditors(scope: ProjectActionScope, edits: Project
     try {
       saved = await runProjectTask(target, "create", async () => {
         const value = await createChange(target.projectId, request.title, locale, request.description,
-          [...request.specKeys], [...request.principleKeys], request.destinationRef, [...request.contextChangeIds], request.commandId);
+          [...request.specKeys], [...request.principleKeys], request.destinationRef, [...request.contextChangeIds], request.commandId, ...(request.delivery ? [request.delivery] as const : []));
         publishProjectReceipt(target, "create", { kind: "change", value });
         return value;
       });
@@ -180,12 +186,13 @@ export function useProjectDraftEditors(scope: ProjectActionScope, edits: Project
     const destination = draft.destinationRef.trim() || scope.targetRef.trim() || null;
     const matches = edits.capture("creation");
     const signature = JSON.stringify([target.projectId, draft.title.trim(), draft.description.trim(), destination,
-      [...draft.specKeys], [...draft.principleKeys], [...draft.contextChangeIds]]);
+      [...draft.specKeys], [...draft.principleKeys], [...draft.contextChangeIds],draft.delivery]);
     const commandId = pendingFormCommand.current?.signature === signature
       ? pendingFormCommand.current.commandId : crypto.randomUUID();
     pendingFormCommand.current = { signature, commandId };
     await startFormCreation({
-      commandId, title: draft.title.trim(), description: draft.description.trim(), destinationRef: destination,
+      delivery: draft.delivery && { ...draft.delivery, plan: draft.description.trim() || draft.title.trim() },
+      commandId, title: draft.title.trim(), description: draft.description.trim() || (draft.delivery ? draft.title.trim() : ""), destinationRef: destination,
       specKeys: [...draft.specKeys], principleKeys: [...draft.principleKeys], contextChangeIds: [...draft.contextChangeIds],
       selectedServiceIds: [...draft.selectedServiceIds], matches,
     });
@@ -260,16 +267,39 @@ export function useProjectDraftEditors(scope: ProjectActionScope, edits: Project
   async function deleteSelectedChange(change: ChangeSummary, confirmed = false, originalCleanup?: ChangeDeleteConfirmation["originalCleanup"]) {
     if (!selectedProject || change.projectId !== target.projectId || change.stage === "Done"
       || target.store.getState().operations.tasks[`draftFromPlan:${change.id}`]?.pending) return;
-    if (!confirmed) { scope.setChangeDeleteConfirmation({ change, status: "confirming" }); return; }
+    const removal = originalCleanup?.kind === "remove" || (!originalCleanup && change.stage === "Cancelled");
+    let impact: ChangeDeleteConfirmation["impact"];
+    let impactFailure: unknown;
+    if (!removal) {
+      try { impact = await readChangeDeleteImpact(target.projectId, change.id) ?? undefined; }
+      catch (reason) { impactFailure = reason; }
+    }
+    const shown = scope.changeDeleteConfirmation?.impact;
+    if (!confirmed) {
+      scope.setChangeDeleteConfirmation({ change, status: "confirming", ...(impact ? { impact } : {}) });
+      return;
+    }
+    if (!removal && impactFailure != null) {
+      scope.setChangeDeleteConfirmation({ change, status: "confirming", ...(shown ? { impact: shown } : {}),
+        error: toAppResponseError(impactFailure, scope.t.unknownError) });
+      return;
+    }
+    if (!removal
+      && (impact?.initiativeId !== shown?.initiativeId
+        || impact?.title !== shown?.title
+        || (impact?.completes ?? false) !== (shown?.completes ?? false))) {
+      scope.setChangeDeleteConfirmation({ change, status: "confirming", ...(impact ? { impact } : {}) });
+      return;
+    }
     const key = `delete:${change.id}`;
     if (target.store.getState().operations.tasks[key]?.pending) return;
     const matches = edits.capture("deletion");
-    scope.setChangeDeleteConfirmation({ change, status: "deleting", ...(originalCleanup ? { originalCleanup } : {}) });
+    scope.setChangeDeleteConfirmation({ change, status: "deleting", ...(impact ? { impact } : {}), ...(originalCleanup ? { originalCleanup } : {}) });
     const deleted = (remainingWorkspaceFailure?: import("../../types/cleanup").CleanupResult["remainingWorkspaceFailure"], cleanupStatusUnknown = false) => {
       if (!matches()) return;
       edits.advance("deletion");
       if (edits.latest.current.selectedChange?.id === change.id) { scope.setSelectedChangeId(null); scope.setWorkspaceView("board"); }
-      scope.setChangeDeleteConfirmation({ change, status: "deleted", ...(originalCleanup ? { originalCleanup } : {}), ...(cleanupStatusUnknown ? { cleanupStatusUnknown } : {}), ...(remainingWorkspaceFailure ? { remainingWorkspaceFailure } : {}) });
+      scope.setChangeDeleteConfirmation({ change, status: "deleted", ...(impact ? { impact } : {}), ...(originalCleanup ? { originalCleanup } : {}), ...(cleanupStatusUnknown ? { cleanupStatusUnknown } : {}), ...(remainingWorkspaceFailure ? { remainingWorkspaceFailure } : {}) });
     };
     try {
       const receipt = await runProjectTask(target, key, async () => {
@@ -292,14 +322,14 @@ export function useProjectDraftEditors(scope: ProjectActionScope, edits: Project
         }
         retryChange = current;
       } catch {  }
-      if (matches()) scope.setChangeDeleteConfirmation({ change: retryChange, status: "failed", ...(originalCleanup ? { originalCleanup } : {}), error: toAppResponseError(reason, scope.t.unknownError) });
+      if (matches()) scope.setChangeDeleteConfirmation({ change: retryChange, status: "failed", ...(impact ? { impact } : {}), ...(originalCleanup ? { originalCleanup } : {}), error: toAppResponseError(reason, scope.t.unknownError) });
     }
   }
   return {
     branchConfirmation: branchConfirmation && branchConfirmation.projectId === selectedProject?.id && branchConfirmation.changeId === selectedChange?.id && branchConfirmation.revision === selectedChange.revision ? branchConfirmation : null,
     cancelBranchConfirmation: closeDraftSectionEditor,
     resetChangeEditor, openNewChangeEditor, openChangeProposal, openDraftSectionEditor, closeDraftSectionEditor,
-    saveDraftSection, saveDraftPrincipleKeys, addDraftVisualResult, removeDraftRequirement, deleteSelectedChange, createDraftFromPlan, saveChange, saveContextChanges,
+    saveDraftSection, saveDraftDelivery, saveDraftPrincipleKeys, addDraftVisualResult, removeDraftRequirement, deleteSelectedChange, createDraftFromPlan, saveChange, saveContextChanges,
     creatingDraftFromPlan: Boolean(selectedChange && tasks[`draftFromPlan:${selectedChange.id}`]?.pending),
     savingChange: Boolean(selectedChange ? tasks[`draft:${selectedChange.id}`]?.pending : tasks.create?.pending),
     deletingChangeId: Object.entries(tasks).find(([key, value]) => key.startsWith("delete:") && value.pending)?.[0].slice(7) ?? null,

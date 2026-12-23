@@ -7,6 +7,7 @@ fn built_in_steering_integration_is_explicit() {
     let conversational = definitions
         .iter()
         .filter(|item| item.mode == AgentIntegrationMode::Conversational)
+        .filter(|item| item.adapter != "sdk-contract")
         .map(|item| (item.adapter.as_str(), item.steering))
         .collect::<Vec<_>>();
     assert_eq!(
@@ -14,8 +15,8 @@ fn built_in_steering_integration_is_explicit() {
         vec![
             ("claude", AgentSteeringIntegration::NativeBoundary),
             ("codex", AgentSteeringIntegration::NativeBoundary),
-            ("opencode", AgentSteeringIntegration::Unverified),
-            ("cursor", AgentSteeringIntegration::Unverified),
+            ("opencode", AgentSteeringIntegration::NativeBoundary),
+            ("cursor", AgentSteeringIntegration::NativeBoundary),
         ]
     );
 }
@@ -44,7 +45,11 @@ fn runtime_shape_is_owned_by_each_agent_definition() {
             .iter()
             .map(|item| item.id.as_str())
             .collect::<Vec<_>>(),
-        vec!["cursor-cli"]
+        vec!["cursor-sdk"]
+    );
+    assert_eq!(
+        cursor.connection_protocol.as_ref().map(|value| value.kind),
+        Some(AgentConnectionProtocolKind::OfficialSdk)
     );
 }
 

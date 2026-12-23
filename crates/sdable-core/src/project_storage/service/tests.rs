@@ -11,6 +11,10 @@ fn database() -> (tempfile::TempDir, PathBuf, Connection) {
         .unwrap();
     (dir, path, db)
 }
+pub(crate) fn wait_for_queued_writes(path: &Path, count: usize) {
+    queued(&service(path).unwrap(), count);
+}
+
 fn queued(service: &Service, count: usize) {
     let until = Instant::now() + Duration::from_secs(3);
     while service.state.lock().unwrap().queue.len() != count {

@@ -28,6 +28,7 @@ fn rework_input_survives_until_first_managed_worker_admission() {
             "candidate",
             ready.review_revision,
             review::ReviewComments {
+                observations: Vec::new(),
                 overall: "Keep the cancellation case".into(),
                 ..Default::default()
             },

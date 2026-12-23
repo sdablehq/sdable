@@ -125,7 +125,7 @@ fn lease_reuses_one_channel_and_replacement_or_failure_requires_observation() {
     );
 
     authorize("exit");
-    let instance = sdable_core::runtime_instance::ServiceRuntimeRef::new(
+    let instance = sdable_core::runtime::ServiceRuntimeRef::new(
         binding.attempt_id.clone(),
         binding.service_id.clone(),
     );
@@ -193,7 +193,7 @@ fn exit_retains_a_refusing_native_daemon_until_explicit_force() {
         std::thread::sleep(Duration::from_millis(5));
     }
     assert!(received.exists());
-    let instance = sdable_core::runtime_instance::ServiceRuntimeRef::new(
+    let instance = sdable_core::runtime::ServiceRuntimeRef::new(
         binding.attempt_id.clone(),
         binding.service_id.clone(),
     );

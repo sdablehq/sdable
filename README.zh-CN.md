@@ -1,33 +1,114 @@
-![Sdable](docs/assets/readme-banner.png)
+# ![Sdable](docs/assets/sdable.svg)
 
-# Sdable
+<p align="center">
+  <strong>面向编程 Agent 的本地工作区 · macOS</strong><br>
+  并行探索方案，在独立的 Git worktree 中实现变更，按需求逐项核对证据。
+</p>
 
-与编程 Agent 协作的本地工作区。
+<p align="center">
+  <a href="#从源码构建">从源码构建</a> ·
+  <a href="#接入-agent">接入 Agent</a> ·
+  <a href="docs/public/index.md">文档</a> ·
+  <a href="VISION.md">愿景</a> ·
+  <a href="README.md">English</a>
+</p>
 
-[English](README.md)
+![Fieldnotes 交付看板。两项变更正在执行，一项等待答复，两项待验收](docs/assets/readme-board-zh-CN.png)
 
-> **状态：0.1.0 源码预览版。** Sdable 0.1.0 仅以源码形式提供，尚无签名安装包或正式下载。
-> 如需试用首版工作流，请从源码构建。
+> 截图来自开发分支，使用示例项目 Fieldnotes。从原型定稿到返工、验收的完整流程仍在联调。[0.1.0 源码预览版](docs/public/source-preview.md)仅包含早期交付流程。
 
-![笔记应用的中文 Sdable 看板。「合并离线修改」正在等待答复，两项变更可供验收，右侧列出相关讨论。](docs/assets/readme-board-zh-CN.png)
+## 并行开发
 
-## 本次预览包含
+`Draft` → `Active` → `Ready` → `Done`
 
-- **已确认的 Change 方案。** 在同一个 Change 中保留 Human 的 Description 意图和经审阅的 OpenSpec 材料。
-- **托管执行。** 每个 Change 在自己的 Git worktree 中运行，并保留明确的工作区、执行与恢复边界。
-- **工作–审查循环。** 执行与审查 Agent 会话通过 ACP 交接。
-- **证据与显式验收。** Evidence 绑定到精确的 Requirement 与候选依据，形成 Ready，最终决定仍由 Human 作出。
-- **选择 Agent。** 通过共享 ACP 通路接入受支持的编程 Agent。
-- **首版不提供受管 Preview。** 生产 App 停用 Preview 的交付与发布；Preview 仍只作为测试材料。
+- **独立工作区**　每项变更在自己的 Git worktree 中运行。看板集中显示执行进度、待答复的问题和各项需求的复核结果。
+- **托管模式**　标记可自动启动的草稿，分别设置执行和阻塞上限。任务等待答复时，可转入空闲的阻塞位，让下一项变更先跑。
+- **验收**　`Ready` 表示可以验收，仍可能有未验证的需求。你可以接受当前版本，也可以针对某一项需求反馈，发回修改。
+
+## 会话与空间
+
+从同一段讨论分叉，分别研究不同问题。每条分支保留来源，后续讨论互不干扰。
+
+把相关会话、尝试和变更放进同一个空间。把发现和约定写入公共记录，其他 Agent 可以查阅当时的讨论和决策依据。
+
+![专注模式空间中的会话分支、公共记录和两个并行尝试](docs/assets/readme-space-zh-CN.png)
+
+## 交互原型与定稿
+
+在隔离的工作区里运行原型，直接圈选界面元素，附上修改意见。并排打开工作稿和定稿，实际操作两版原型，对比交互差异。
+
+![左侧是可继续修改的工作稿，右侧是已定稿的无干扰编辑器](docs/assets/readme-snapshot-zh-CN.png)
+
+<details>
+<summary>查看原型批注</summary>
+
+![在原型中圈选笔记本名称，标注专注模式下应隐藏的内容](docs/assets/readme-prototype-zh-CN.png)
+
+</details>
+
+一份定稿可以供多项变更引用。继续修改工作稿，已引用的版本保持不变。需求已经明确时，也可以直接从项目创建变更。
+
+## 需求与复核证据
+
+每条需求可以单独指定验收场景和参考原稿。独立的复核 Agent 对照代码版本和证据，逐项给出「已通过」「未通过」或「未验证」的结论。
+
+![按 Esc 退出的测试证据已展开，恢复光标位置仍未验证](docs/assets/readme-review-zh-CN.png)
+
+按 `Esc` 后，侧栏和工具栏都恢复了。测试确认了编辑器已退出专注模式，但没有比较退出前后的光标位置。第三条需求因此仍是「未验证」。
+
+<details>
+<summary>查看「专注模式」的三条需求、验收场景和原稿引用</summary>
+
+![专注模式的三条需求及其场景和原稿引用](docs/assets/readme-plan-zh-CN.png)
+
+</details>
+
+复核结论绑定到当时的代码版本和证据。返工后仍能查阅旧结论，新版本需要重新核对。
+
+## 接入 Agent
+
+| Agent | 接入方式 | 能力 |
+| --- | --- | --- |
+| [Codex](openspec/specs/agent-collaboration/provider-codex/spec.md) | ACP | 连接支持时，可在执行中追加指令 |
+| [Claude Code](openspec/specs/agent-collaboration/provider-claude/spec.md) | ACP | 发送首条消息前即可选择模型和推理强度 |
+| [OpenCode](openspec/specs/agent-collaboration/provider-opencode/spec.md) | ACP | 读取本地配置的模型和服务商提供的参数选项 |
+| [Cursor](openspec/specs/agent-collaboration/provider-cursor/spec.md) | 本地 SDK · 实验性 | 模型与参数取决于 SDK 和账号权限 |
+
+可用能力取决于本机版本、登录状态和连接实际声明的选项。详见 [Agent 能力与验证记录](docs/public/agent-capabilities/overview.md)。
 
 ## 从源码构建
 
-源码预览需要 Apple Silicon macOS、Node.js 24 或更新版本、pnpm 11.5.0、支持 edition 2024 的 Rust 工具链以及 macOS 构建工具。
-环境、可取得的输入、命令和预期产物见 [0.1.0 源码预览与构建](docs/public/source-preview.md)。
+目前提供源码预览，尚无签名安装包。
 
-## 项目
+需要 Apple Silicon Mac、Xcode Command Line Tools、Node.js 24+、pnpm 11.5.0 和支持 Rust 2024 edition 的稳定工具链。以下命令在仓库根目录执行。
 
-[文档](docs/public/index.md) · [贡献](CONTRIBUTING.md) · [安全](SECURITY.md) ·
-[Issues](https://github.com/sdablehq/sdable/issues)
+```sh
+pnpm setup
+pnpm package:app
+open target/release/bundle/macos/Sdable.app
+```
 
-[Apache-2.0](LICENSE) · [第三方声明](THIRD_PARTY_NOTICES.md) · [商标](TRADEMARK.md)
+首次启动时连接一个 Agent，打开本地 Git 项目。可以从新建会话开始探索，也可以直接在交付看板上创建草稿。
+
+## 开发
+
+| 目录 | 内容 |
+| --- | --- |
+| [`apps/desktop/src`](apps/desktop/src) | React 与 TypeScript 桌面界面 |
+| [`apps/desktop/host`](apps/desktop/host) | Tauri 宿主、Agent 连接与本地进程 |
+| [`crates/sdable-core`](crates/sdable-core) | Rust 核心、变更生命周期与验收证据 |
+| [`openspec/specs`](openspec/specs) | 行为规范与场景 |
+| [`quality`](quality) | 测试用例与检查工具 |
+
+```sh
+pnpm dev                 # 启动前端开发服务器
+pnpm typecheck           # 类型检查
+pnpm test:fast           # 快速测试
+pnpm check:architecture  # 检查模块依赖边界
+```
+
+[开发与构建](docs/development.md) · [架构决策](docs/adr/index.md) · [测试工作台](docs/public/testing-workbench.md) · [参与贡献](CONTRIBUTING.md) · [问题反馈](https://github.com/sdablehq/sdable/issues) · [安全](SECURITY.md)
+
+## 许可
+
+[Apache-2.0](LICENSE) · [第三方声明](THIRD_PARTY_NOTICES.md)

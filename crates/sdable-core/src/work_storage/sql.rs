@@ -245,11 +245,26 @@ pub(super) fn round_list_facts(
     let args = || params_from_iter(bound_changes.iter().map(ChangeId::as_str));
     let pending_summary = round_blockers::PENDING_SUMMARY_SQL;
     let waiting = crate::authority::HUMAN_DECISION_WAIT_SQL;
+    // Past workers remain chat-capable and may later be rebound. Only a turn
+    // inside its binding counts. Review follows implementation within a round.
+    // Probe turns_session_started once per role instead of sorting every historical turn.
     let mut statement = db
         .prepare(&format!(
             "SELECT r.record_json, c.current_attempt_id,
                 CASE WHEN r.round_outcome IS NULL AND c.stage='Running'
-                    AND r.attempt_id=c.current_attempt_id THEN {pending_summary} END, {waiting}
+                    AND r.attempt_id=c.current_attempt_id THEN {pending_summary} END, {waiting},
+                (SELECT CASE WHEN role.reviewer THEN b.review_session_id ELSE b.session_id END
+                 FROM work_rounds b CROSS JOIN (SELECT 1 AS reviewer UNION ALL SELECT 0) role
+                 WHERE b.change_id=r.change_id AND b.attempt_id=r.attempt_id
+                   AND EXISTS (
+                       SELECT 1 FROM turns t
+                       WHERE t.session_id=CASE WHEN role.reviewer THEN b.review_session_id ELSE b.session_id END
+                         AND t.started_at_ms >= json_extract(b.record_json,'$.createdAtMs')
+                         AND t.started_at_ms <= CASE WHEN b.round_outcome IS NULL THEN 9223372036854775807
+                                                   ELSE json_extract(b.record_json,'$.closedAtMs') END
+                   )
+                 ORDER BY b.round_ordinal DESC,role.reviewer DESC
+                 LIMIT 1)
          FROM changes c JOIN work_rounds r ON r.id=COALESCE(
             (SELECT a.id FROM work_rounds a
              WHERE a.change_id=c.id
@@ -269,12 +284,18 @@ pub(super) fn round_list_facts(
                 row.get::<_, Option<String>>(1)?,
                 row.get::<_, Option<String>>(2)?,
                 row.get::<_, String>(3)?,
+                row.get::<_, Option<String>>(4)?,
             ))
         })
         .map_err(error)?;
     for row in rows {
-        let (record, attempt, pending, waiting) = row.map_err(error)?;
+        let (record, attempt, pending, waiting, last_active) = row.map_err(error)?;
         let round: crate::work_round::WorkRound = parse(&record)?;
+        if let Some(session) = last_active {
+            facts
+                .last_active_sessions
+                .insert(round.change_id.clone(), session.into());
+        }
         if parse::<crate::authority::HumanDecisionWait>(&waiting)?.is_waiting() {
             facts.awaiting_human.insert(round.change_id.clone());
         }
@@ -359,7 +380,7 @@ pub(super) fn save_workflow_control(
 ) -> Result<(), ErrorInput> {
     transaction(db)?;
     project_identity(project)?;
-    crate::project_storage::require_writable_change(db, project, control.change_id.as_str())?;
+    crate::authority_storage::require_writable_change(db, project, control.change_id.as_str())?;
     db.execute(
         "INSERT INTO work_round_workflows(change_id,playing,reason,updated_at_ms) VALUES(?1,?2,?3,?4)
          ON CONFLICT(change_id) DO UPDATE SET playing=excluded.playing,reason=excluded.reason,updated_at_ms=excluded.updated_at_ms",
@@ -543,6 +564,27 @@ fn condition<'a>(table: &str, scope: &'a RecordSelection) -> (&'static str, Opti
     }
 }
 
+fn verification_condition(table: &str, change: &str) -> String {
+    match table {
+        "work_evidence" | "work_candidates" => format!(
+            " AND json_extract(record_json,'$.attemptId')=(SELECT current_attempt_id FROM changes WHERE id={change})"
+        ),
+        "work_bindings" => format!(
+            " AND json_extract(record_json,'$.evidenceId') IN (SELECT id FROM work_evidence WHERE change_id={change} AND json_extract(record_json,'$.attemptId')=(SELECT current_attempt_id FROM changes WHERE id={change}))"
+        ),
+        "work_reviews" => format!(
+            " AND json_extract(record_json,'$.input.attemptId')=(SELECT current_attempt_id FROM changes WHERE id={change})"
+        ),
+        "work_round_submissions" => format!(
+            " AND (id IN (SELECT json_extract(record_json,'$.readyRequestId') FROM work_reviews WHERE change_id={change} AND json_extract(record_json,'$.input.attemptId')=(SELECT current_attempt_id FROM changes WHERE id={change})) OR (json_extract(record_json,'$.result.status')='ready' AND json_extract(record_json,'$.result.candidateBasis')=(SELECT candidate_basis FROM changes WHERE id={change})))"
+        ),
+        "work_actions" => format!(
+            " AND json_extract(record_json,'$.kind')='implementChange' AND json_extract(record_json,'$.attemptId')=(SELECT current_attempt_id FROM changes WHERE id={change}) AND id IN (SELECT action_id FROM work_round_submissions WHERE change_id={change} AND (id IN (SELECT json_extract(record_json,'$.readyRequestId') FROM work_reviews WHERE change_id={change} AND json_extract(record_json,'$.input.attemptId')=(SELECT current_attempt_id FROM changes WHERE id={change})) OR (json_extract(record_json,'$.result.status')='ready' AND json_extract(record_json,'$.result.candidateBasis')=(SELECT candidate_basis FROM changes WHERE id={change}))))"
+        ),
+        _ => String::new(),
+    }
+}
+
 pub(super) fn read_rows_with(
     db: &Connection,
     project: &ProjectId,
@@ -553,27 +595,17 @@ pub(super) fn read_rows_with(
 ) -> Result<Rows, ErrorInput> {
     let mut rows = Rows::new();
     for &table in tables {
-        let (mut condition, key) = condition(table, scope);
-        if verification {
-            condition = match table {
-                "work_evidence" | "work_candidates" => {
-                    " AND change_id=:scope AND json_extract(record_json,'$.attemptId')=(SELECT current_attempt_id FROM changes WHERE id=:scope)"
-                }
-                "work_bindings" => {
-                    " AND change_id=:scope AND json_extract(record_json,'$.evidenceId') IN (SELECT id FROM work_evidence WHERE change_id=:scope AND json_extract(record_json,'$.attemptId')=(SELECT current_attempt_id FROM changes WHERE id=:scope))"
-                }
-                "work_reviews" => {
-                    " AND change_id=:scope AND json_extract(record_json,'$.input.attemptId')=(SELECT current_attempt_id FROM changes WHERE id=:scope)"
-                }
-                "work_round_submissions" => {
-                    " AND change_id=:scope AND (id IN (SELECT json_extract(record_json,'$.readyRequestId') FROM work_reviews WHERE change_id=:scope AND json_extract(record_json,'$.input.attemptId')=(SELECT current_attempt_id FROM changes WHERE id=:scope)) OR (json_extract(record_json,'$.result.status')='ready' AND json_extract(record_json,'$.result.candidateBasis')=(SELECT candidate_basis FROM changes WHERE id=:scope)))"
-                }
-                "work_actions" => {
-                    " AND change_id=:scope AND json_extract(record_json,'$.kind')='implementChange' AND json_extract(record_json,'$.attemptId')=(SELECT current_attempt_id FROM changes WHERE id=:scope) AND id IN (SELECT action_id FROM work_round_submissions WHERE change_id=:scope AND (id IN (SELECT json_extract(record_json,'$.readyRequestId') FROM work_reviews WHERE change_id=:scope AND json_extract(record_json,'$.input.attemptId')=(SELECT current_attempt_id FROM changes WHERE id=:scope)) OR (json_extract(record_json,'$.result.status')='ready' AND json_extract(record_json,'$.result.candidateBasis')=(SELECT candidate_basis FROM changes WHERE id=:scope))))"
-                }
-                _ => condition,
-            };
-        }
+        let (base_condition, key) = condition(table, scope);
+        let condition = if verification {
+            let guard = verification_condition(table, ":scope");
+            if guard.is_empty() {
+                base_condition.to_string()
+            } else {
+                format!(" AND change_id=:scope{guard}")
+            }
+        } else {
+            base_condition.to_string()
+        };
         let owner_arg = layout.has_row_owner(table).then_some(project.as_str());
         let project_filter = project_filter(owner_arg);
         let mut query = db
@@ -598,6 +630,53 @@ pub(super) fn read_rows_with(
         }
     }
     Ok(rows)
+}
+
+pub(super) fn read_rows_for_changes(
+    db: &Connection,
+    change_ids: &[ChangeId],
+    verification: bool,
+    tables: &[&'static str],
+) -> Result<std::collections::BTreeMap<ChangeId, Rows>, ErrorInput> {
+    let mut grouped = std::collections::BTreeMap::new();
+    if change_ids.is_empty() {
+        return Ok(grouped);
+    }
+    let marks = vec!["?"; change_ids.len()].join(",");
+    for &table in tables {
+        let guard = if verification {
+            verification_condition(table, &format!("{table}.change_id"))
+        } else {
+            String::new()
+        };
+        let mut query = db
+            .prepare(&format!(
+                "SELECT id,change_id,action_id,record_json,session_id FROM {table}
+                 WHERE change_id IN ({marks}){guard} ORDER BY change_id,id"
+            ))
+            .map_err(error)?;
+        let mut cursor = query
+            .query(params_from_iter(change_ids.iter().map(ChangeId::as_str)))
+            .map_err(error)?;
+        while let Some(record) = cursor.next().map_err(error)? {
+            let key: String = record.get(0).map_err(error)?;
+            let change: Option<String> = record.get(1).map_err(error)?;
+            let change = change.ok_or("Work record lacks its Change scope")?;
+            let row = Row {
+                table,
+                key: key.clone(),
+                change: Some(change.clone()),
+                action: record.get(2).map_err(error)?,
+                json: record.get(3).map_err(error)?,
+                session: record.get(4).map_err(error)?,
+            };
+            grouped
+                .entry(ChangeId::from(change))
+                .or_insert_with(Rows::new)
+                .insert((table, key), row);
+        }
+    }
+    Ok(grouped)
 }
 
 pub(super) fn gate_rows(
@@ -679,7 +758,7 @@ pub(super) fn persist_rows(
             }
         }
         if let Some(change) = next.or(prior).and_then(|row| row.change.as_deref()) {
-            crate::project_storage::require_writable_change(db, project, change)?;
+            crate::authority_storage::require_writable_change(db, project, change)?;
         }
         match next {
             Some(row) => {
@@ -729,7 +808,7 @@ pub(super) fn persist_gate_results(
             next += 1;
             continue;
         }
-        crate::project_storage::require_writable_change(db, project, result.change_id.as_str())?;
+        crate::authority_storage::require_writable_change(db, project, result.change_id.as_str())?;
         if layout == RowLayout::ProjectOwner {
             db.execute("DELETE FROM work_gate_results WHERE ordinal=?1", [ordinal])?;
         } else {
@@ -744,7 +823,7 @@ pub(super) fn persist_gate_results(
         }));
     }
     for result in &after[next..] {
-        crate::project_storage::require_writable_change(db, project, result.change_id.as_str())?;
+        crate::authority_storage::require_writable_change(db, project, result.change_id.as_str())?;
         let ordinal = next_gate_ordinal(db, project, layout)?;
         let record = json(result)?;
         if layout == RowLayout::ProjectOwner {

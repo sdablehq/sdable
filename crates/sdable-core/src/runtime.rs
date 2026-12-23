@@ -15,6 +15,7 @@ mod catalog;
 #[path = "runtime_defaults.rs"]
 mod defaults;
 mod instances;
+pub use instances::ServiceRuntimeRef;
 mod preview_configuration;
 #[path = "runtime_service_definition.rs"]
 mod service_definition;

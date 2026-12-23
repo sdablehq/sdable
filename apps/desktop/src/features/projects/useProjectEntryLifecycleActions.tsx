@@ -104,12 +104,8 @@ export function useProjectEntryLifecycleActions(scope: LifecycleActionScope) {
     };
   }
   function captureOperationScope() {
-    const initial = workspace.read(projectScope.projectId);
-    return () => {
-      const current = workspace.read(projectScope.projectId);
-      return selectedProjectIdRef.current === projectScope.projectId && current.route === initial.route
-        && current.selectedChangeId === initial.selectedChangeId && current.chatSurface === initial.chatSurface;
-    };
+    const isCurrent = workspace.captureNavigation(projectScope.projectId);
+    return () => selectedProjectIdRef.current === projectScope.projectId && isCurrent();
   }
   function preflightBlockerLabel(blocker: ExecutionPreflight["blockers"][number]): string {
     switch (blocker) {

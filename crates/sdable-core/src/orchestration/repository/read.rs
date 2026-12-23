@@ -20,11 +20,13 @@ impl OrchestrationReadRepository<'_> {
         candidates::next_prepared_candidate(self.db, project)
     }
 
-    pub fn adoption_candidates(
+    pub fn observe_advance(
         &self,
         project: &ProjectId,
-    ) -> Result<Vec<AdoptionCandidate>, AuthorityError> {
-        candidates::adoption_candidates(self.db, project)
+        kind: crate::orchestration::QueueObjectKind,
+        id: &str,
+    ) -> Result<crate::orchestration::AdvanceObservation, AuthorityError> {
+        super::advance::observe_advance(self.db, project, kind, id)
     }
 
     pub fn orchestration_summary(
@@ -33,6 +35,16 @@ impl OrchestrationReadRepository<'_> {
     ) -> Result<OrchestrationSummary, AuthorityError> {
         let tx = crate::project_storage::read_transaction(self.db).map_err(error)?;
         let value = summary(&tx, project)?;
+        tx.commit().map_err(error)?;
+        Ok(value)
+    }
+
+    pub fn project_queue(
+        &self,
+        project: &ProjectId,
+    ) -> Result<Vec<crate::orchestration::ProjectQueueObject>, AuthorityError> {
+        let tx = crate::project_storage::read_transaction(self.db).map_err(error)?;
+        let value = crate::orchestration::queue::read(&tx, project).map_err(error)?;
         tx.commit().map_err(error)?;
         Ok(value)
     }

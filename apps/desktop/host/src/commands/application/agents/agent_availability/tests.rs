@@ -57,13 +57,8 @@ fn a_normal_missing_source_settles_without_a_failure_report() {
         .into_iter()
         .find(|option| option.id == "codex-cli")
         .unwrap();
-    let probe = agents::runtime_option_probe(
-        "codex",
-        &option,
-        None,
-        Ok(None),
-        Some(Path::new("/bin/sh")),
-    );
+    let probe =
+        agents::runtime_option_probe("codex", &option, None, Ok(None), Some(Path::new("/bin/sh")));
     assert!(probe.checked);
     assert!(!probe.available);
     assert!(probe.diagnostic.is_none());
@@ -354,6 +349,25 @@ fn persisted_invalid_custom_and_builtin_selection_reject_before_process_start() 
         assert!(entries.runtime_identity(&defaulted, adapter).is_ok());
         assert_eq!(defaulted.runtime_selections[adapter], default);
         assert_eq!(persisted.runtime_selections[adapter], "removed");
+        let mut reselected = persisted.clone();
+        drop(persisted);
+        agents::set_runtime_selection(&mut reselected, adapter, &default).unwrap();
+        owner.verified().unwrap().commit(reselected).unwrap();
+        drop(owner);
+        let reopened = ConfigurationStore::<agents::AgentConfiguration>::open(
+            &path,
+            agents::AgentConfiguration::storage_identity(),
+            |_| Ok(()),
+        )
+        .unwrap();
+        assert_eq!(
+            entries
+                .runtime_identity(&reopened.verified().unwrap(), adapter)
+                .unwrap()
+                .executable_path,
+            program
+        );
+        assert!(!marker.exists());
     }
 }
 

@@ -416,23 +416,39 @@ fn unavailable_node() -> super::super::agent_availability::AgentNodeAvailability
 
 #[test]
 fn an_agent_that_is_not_on_this_machine_never_offers_login_or_connection() {
-    let layers = super::project_connection_layers(
-        "cursor",
-        false,
-        connector("notRequired"),
-        None,
-        AgentConnectionState::Disconnected,
-        None,
-        Vec::new(),
-        &ready_node(),
-        vec![],
-        vec![runtime_option("cursor-cli", false)],
-        Vec::new(),
-        "account",
-        "cursor-cli",
-    );
-    assert_eq!(layers.availability.state, "missing");
-    assert_eq!(layers.next_action, AgentConnectionNextAction::Download);
+    for options in [vec![], vec![runtime_option("cursor-sdk", false)]] {
+        for (node, action) in [
+            (unavailable_node(), AgentConnectionNextAction::Node),
+            (ready_node(), AgentConnectionNextAction::Runtime),
+        ] {
+            let layers = super::project_connection_layers(
+                "cursor",
+                false,
+                connector("notRequired"),
+                None,
+                AgentConnectionState::Disconnected,
+                None,
+                Vec::new(),
+                &node,
+                vec![],
+                options.clone(),
+                Vec::new(),
+                "account",
+                "cursor-sdk",
+            );
+            assert_eq!(
+                layers.availability.state,
+                if options.is_empty() {
+                    "unknown"
+                } else {
+                    "missing"
+                }
+            );
+            assert_eq!(layers.next_action, action);
+            assert!(layers.availability.repair.is_none());
+            assert_eq!(layers.connection.state, "disconnected");
+        }
+    }
 }
 
 #[test]
@@ -595,14 +611,18 @@ fn recovery_follows_the_selected_source_and_allows_explicit_alternatives() {
 
     for adapter in agents::agent_ids() {
         let definition = agents::integration_definition(adapter).unwrap();
-        let cli = &definition.runtime_options[0];
-        let absent = project(adapter, &cli.id, vec![runtime_option(&cli.id, false)]);
-        assert_eq!(absent.next_action, AgentConnectionNextAction::Download);
-        assert_eq!(
-            absent.availability.repair,
-            Some(AgentRuntimeRepair::LoginShell),
-            "{adapter}"
-        );
+        let source = &definition.runtime_options[0];
+        let absent = project(adapter, &source.id, vec![runtime_option(&source.id, false)]);
+        let (action, repair) = if source.runtime_contract == "cursor-sdk" {
+            (AgentConnectionNextAction::Runtime, None)
+        } else {
+            (
+                AgentConnectionNextAction::Download,
+                Some(AgentRuntimeRepair::LoginShell),
+            )
+        };
+        assert_eq!(absent.next_action, action, "{adapter}");
+        assert_eq!(absent.availability.repair, repair, "{adapter}");
     }
     let custom = project(
         "fixture",

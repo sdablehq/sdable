@@ -78,6 +78,7 @@ impl Drop for ConnectorMaintenance {
     fn drop(&mut self) {
         self.controller
             .runtime
+            .owners
             .end_connector_maintenance(&self.adapter);
     }
 }
@@ -749,7 +750,7 @@ impl SessionController {
     }
 
     pub(crate) fn connector_maintenance_active(&self, adapter: &str) -> bool {
-        self.runtime.connector_maintenance_active(adapter)
+        self.runtime.owners.connector_maintenance_active(adapter)
     }
 
     pub(crate) fn release_adapter_transport(
@@ -764,7 +765,7 @@ impl SessionController {
         self: &Arc<Self>,
         adapter: &str,
     ) -> Result<ConnectorMaintenance, ErrorInput> {
-        self.runtime.begin_connector_maintenance(adapter)?;
+        self.runtime.owners.begin_connector_maintenance(adapter)?;
         Ok(ConnectorMaintenance {
             controller: Arc::clone(self),
             adapter: adapter.to_owned(),

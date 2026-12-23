@@ -1,0 +1,126 @@
+use std::{collections::BTreeSet, fs, io};
+use syn::{
+    Attribute, Expr, ItemExternCrate, ItemMod, ItemUse, Lit, LitStr, Macro, Path, UseTree,
+    visit::{self, Visit},
+};
+
+#[derive(Default)]
+struct Imports {
+    paths: BTreeSet<String>,
+    files: BTreeSet<String>,
+}
+
+fn identifier(value: &syn::Ident) -> String {
+    value.to_string().trim_start_matches("r#").to_owned()
+}
+
+fn test_only(attrs: &[Attribute]) -> bool {
+    attrs.iter().any(|attr| {
+        attr.path().is_ident("cfg")
+            && attr
+                .parse_args::<syn::Ident>()
+                .is_ok_and(|name| name == "test")
+    })
+}
+
+impl Imports {
+    fn collect(&mut self, prefix: &str, tree: &UseTree) {
+        let name = match tree {
+            UseTree::Path(path) => {
+                return self.collect(
+                    &format!("{prefix}{}::", identifier(&path.ident)),
+                    &path.tree,
+                );
+            }
+            UseTree::Name(name) => identifier(&name.ident),
+            UseTree::Rename(rename) => identifier(&rename.ident),
+            UseTree::Glob(_) => "*".into(),
+            UseTree::Group(group) => {
+                for item in &group.items {
+                    self.collect(prefix, item);
+                }
+                return;
+            }
+        };
+        self.paths.insert(format!("{prefix}{name}"));
+    }
+}
+
+impl<'ast> Visit<'ast> for Imports {
+    fn visit_item_mod(&mut self, item: &ItemMod) {
+        if test_only(&item.attrs) {
+            return;
+        }
+        visit::visit_item_mod(self, item);
+    }
+
+    fn visit_item_use(&mut self, item: &ItemUse) {
+        self.collect("", &item.tree);
+    }
+
+    fn visit_item_extern_crate(&mut self, item: &ItemExternCrate) {
+        self.paths.insert(identifier(&item.ident));
+    }
+
+    fn visit_path(&mut self, path: &Path) {
+        if path.segments.len() > 1 {
+            self.paths.insert(
+                path.segments
+                    .iter()
+                    .map(|s| identifier(&s.ident))
+                    .collect::<Vec<_>>()
+                    .join("::"),
+            );
+        }
+        visit::visit_path(self, path);
+    }
+
+    fn visit_attribute(&mut self, attr: &Attribute) {
+        if attr.path().is_ident("path")
+            && let syn::Meta::NameValue(meta) = &attr.meta
+            && let Expr::Lit(expr) = &meta.value
+            && let Lit::Str(file) = &expr.lit
+        {
+            self.files.insert(file.value());
+        }
+    }
+
+    fn visit_macro(&mut self, mac: &Macro) {
+        if mac.path.segments.last().is_some_and(|s| {
+            matches!(
+                s.ident.to_string().as_str(),
+                "include" | "include_bytes" | "include_str"
+            )
+        }) && let Ok(file) = mac.parse_body::<LitStr>()
+        {
+            self.files.insert(file.value());
+        }
+        visit::visit_macro(self, mac);
+    }
+}
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let files: Vec<String> = serde_json::from_reader(io::stdin())?;
+    for file in files {
+        let source = fs::read_to_string(&file).map_err(|error| format!("{file}: {error}"))?;
+        let syntax = syn::parse_file(&source).map_err(|error| format!("{file}: {error}"))?;
+        if test_only(&syntax.attrs) {
+            continue;
+        }
+        let mut imports = Imports::default();
+        imports.visit_file(&syntax);
+        let modules: Vec<_> = syntax
+            .items
+            .iter()
+            .filter_map(|item| match item {
+                syn::Item::Mod(item) if !test_only(&item.attrs) => Some(identifier(&item.ident)),
+                _ => None,
+            })
+            .collect();
+        println!(
+            "{}",
+            serde_json::to_string(&(file, imports.paths, imports.files, modules))?
+        );
+    }
+    Ok(())
+}

@@ -22,7 +22,7 @@ beforeEach(() => { workspace = createWorkspaceStore(); });
 afterEach(async () => { await cleanupReact(); container?.remove(); container = undefined; clearMocks(); });
 
 function version(proposalEventId: string, title: string, designDetails = ""): DefinitionPlan {
-  const review: DefinitionPlan["review"] = { version: 1, locale: "zh-CN", title, description: title + "正文",
+  const review: DefinitionPlan["review"] = { version: 1, locale: "zh-CN", title, description: title + "正文", destinationRef: "feature/next",
     documents: { proposal: title + "提案", design: title + "设计" + designDetails, tasks: title + "任务", specs: [] } };
   return { id: definitionPlanIdentity(proposalEventId, review), proposalEventId, current: true, readOnly: false, review,
     projection: { state: "validated", reason: null, diagnostics: [] } };
@@ -57,6 +57,8 @@ test("独立方案页签直达最新正文，B 更新不抢 A，A 更新保留�
   expect(dialog().textContent).not.toContain("A 旧稿");
   expect(container!.querySelectorAll(".definition-plan-anchor")).toHaveLength(1);
   expect(dialog().querySelector("header small")?.textContent).toBe("plan:A");
+  expect(dialog().querySelector("header code")?.textContent).toBe("feature/next");
+  expect(dialog().querySelector(".definition-plan-dialog__scroll")?.textContent).not.toContain("feature/next");
   const designTab = [...dialog().querySelectorAll<HTMLElement>('[role="tab"]')].find(tab => tab.textContent === "Design")!;
   await userEvent.click(designTab);
   expect(dialog().textContent).toContain("方案 A设计");

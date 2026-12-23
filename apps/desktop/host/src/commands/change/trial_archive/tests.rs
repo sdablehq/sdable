@@ -461,9 +461,6 @@ fn ready_trial_reports_the_conflicting_target_path() {
         "a conflicting trial removes its isolated workspace"
     );
     assert!(root.path().join("openspec/changes").join(name).exists());
-    // The test uses the source checkout as the Candidate workspace, so the trial worktree is
-    // nested under it. Remove the empty boundary before a second trial, as production keeps the
-    // Candidate workspace and the trial workspace as siblings.
     let _ = fs::remove_dir_all(root.path().join(".sdable"));
 
     write_change(

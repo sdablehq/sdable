@@ -8,7 +8,7 @@
 - [x] 2.1 扩展生产 MCP stdio 回归并确认旧声明失败。
 - [x] 2.2 复用同一属性定义补全操作分支。
 - [x] 2.3 验证成功、拒绝与恢复路径。
-- [x] 2.4 获得用户明确出站授权后运行真实 Codex ACP；批量读取通过，生成声明和首次材料调用均为对象数组，见 verification.md 与 evidence/live-codex-context.json。
+- [x] 2.4 获得用户明确出站授权后运行真实 Codex ACP；批量读取通过，生成声明和首次材料调用均为对象数组，见 [验证记录](verification.md)。
 - [x] 2.5 完成 OpenSpec、Scenario coverage、格式与范围检查，记录证据限制。
 
 ## 3. 工程收束

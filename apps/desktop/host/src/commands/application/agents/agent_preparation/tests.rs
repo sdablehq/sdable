@@ -302,9 +302,15 @@ fn preparation_failure_remains_primary_when_its_publication_also_fails() {
 
 #[cfg(unix)]
 pub(in crate::commands) fn peer() -> (tempfile::TempDir, PathBuf) {
-    use std::os::unix::fs::PermissionsExt;
     let root = tempfile::tempdir().unwrap();
-    let script = root.path().join("peer.mjs");
+    let script = install_peer(root.path());
+    (root, script)
+}
+
+#[cfg(unix)]
+fn install_peer(root: &std::path::Path) -> PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    let script = root.join("peer.mjs");
     std::fs::write(&script, r#"#!/usr/bin/env node
 import { createInterface } from 'node:readline';
 import { appendFileSync, existsSync, writeFileSync, watch } from 'node:fs';
@@ -337,7 +343,7 @@ createInterface({input:process.stdin}).on('line', async line => {
 });
 "#).unwrap();
     std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
-    (root, script)
+    script
 }
 
 #[cfg(unix)]
@@ -356,6 +362,37 @@ pub(in crate::commands) fn initialize(
         Some(script),
         None,
     )
+}
+
+#[cfg(unix)]
+fn qualified_default(
+    project: &ProjectId,
+    node: &sdable_core::node_runtime::NodeExecutionBasis,
+) -> (
+    sdable_core::runtime::RuntimeStore,
+    sdable_core::runtime::ServiceId,
+) {
+    let mut runtime = sdable_core::runtime::RuntimeStore::default();
+    let service = runtime
+        .create_service(
+            project.clone(),
+            crate::preview_provider::tests::service().configuration,
+        )
+        .unwrap();
+    runtime
+        .set_default_service_ids(project, vec![service.id.clone()])
+        .unwrap();
+    runtime.put_setup_qualification(sdable_core::runtime::ProjectSetupQualification {
+        project_id: project.clone(),
+        service_id: service.id.clone(),
+        target_ref: "main".into(),
+        service_digest: service.qualification_digest().unwrap(),
+        setup_basis: "setup".into(),
+        node_runtime_basis: node.digest.clone(),
+        test_run_id: "passed".into(),
+        passed_at_ms: 1,
+    });
+    (runtime, service.id)
 }
 
 #[cfg(unix)]
@@ -407,26 +444,7 @@ fn ready_round_reuses_only_its_live_connection_and_invalidated_input_cannot_star
     );
     let project = ProjectId::from("project:prepared-context".to_string());
     let change = sdable_core::authority::ChangeId::from("change:draft".to_string());
-    let mut runtime = sdable_core::runtime::RuntimeStore::default();
-    let service = runtime
-        .create_service(
-            project.clone(),
-            crate::preview_provider::tests::service().configuration,
-        )
-        .unwrap();
-    runtime
-        .set_default_service_ids(&project, vec![service.id.clone()])
-        .unwrap();
-    runtime.put_setup_qualification(sdable_core::runtime::ProjectSetupQualification {
-        project_id: project.clone(),
-        service_id: service.id.clone(),
-        target_ref: "main".into(),
-        service_digest: service.qualification_digest().unwrap(),
-        setup_basis: "setup".into(),
-        node_runtime_basis: node.digest.clone(),
-        test_run_id: "passed".into(),
-        passed_at_ms: 1,
-    });
+    let (runtime, service_id) = qualified_default(&project, &node);
     for _ in 0..3 {
         let basis = owner
             .node_basis("opencode", &prepared_input, |connection| {
@@ -442,7 +460,7 @@ fn ready_round_reuses_only_its_live_connection_and_invalidated_input_cannot_star
         )
         .unwrap();
         assert_eq!(services.len(), 1);
-        assert_eq!(services[0].service_id, service.id);
+        assert_eq!(services[0].service_id, service_id);
         assert!(services[0].selected_for_change);
     }
     assert_eq!(
@@ -484,6 +502,151 @@ fn ready_round_reuses_only_its_live_connection_and_invalidated_input_cannot_star
     controller
         .request_close_agent_connections(std::time::Duration::from_secs(2))
         .unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn optional_node_switch_refreshes_draft_defaults_on_live_acp_connections() {
+    use crate::config_store::ConfigurationStore;
+    use sdable_core::node_runtime::NodeRuntimeConfiguration;
+
+    let results = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../.test-results");
+    std::fs::create_dir_all(&results).unwrap();
+    for adapter in ["opencode", "local-acp"] {
+        let root = tempfile::tempdir_in(&results).unwrap();
+        let script = install_peer(root.path());
+        let [a, b] = ["a.mjs", "b.mjs"].map(|name| {
+            let path = root.path().join(name);
+            std::fs::copy(&script, &path).unwrap();
+            let mut selection = NodeRuntimeConfiguration::default();
+            selection.select(Some(path));
+            selection
+        });
+        let mut configuration = agents::AgentConfiguration::default();
+        if adapter == "local-acp" {
+            configuration
+                .custom_agents
+                .push(agents::CustomAgentDefinition {
+                    id: adapter.into(),
+                    name: "Custom".into(),
+                    program: script.clone(),
+                    args: Vec::new(),
+                    env: BTreeMap::new(),
+                });
+        }
+        let agents = ConfigurationStore::fixture(
+            &root.path().join("agents.sqlite3"),
+            agents::AgentConfiguration::storage_identity(),
+            configuration.clone(),
+            |_| Ok(()),
+        )
+        .unwrap();
+        let nodes = ConfigurationStore::fixture(
+            &root.path().join("node.sqlite3"),
+            sdable_core::configuration_storage::node_runtime_identity(),
+            a.clone(),
+            |_| Ok(()),
+        )
+        .unwrap();
+        let controller = crate::agent_runtime::SessionController::default();
+        let mut owner = AgentPreparations::default();
+        let initial = PreparationInput::from_configuration(adapter, &configuration, a.clone(), 0);
+        let connection = controller
+            .prepare_at_generation(
+                adapter,
+                0,
+                &script,
+                None,
+                Some(a.execution_command().unwrap()),
+                None,
+                Some(&script),
+                initial.custom.as_ref(),
+            )
+            .unwrap();
+        let (round, started) =
+            owner.join_or_start(adapter, initial, PreparationIntent::Business, |_| false);
+        assert!(started);
+        let basis_a = checked_node_basis(&a).unwrap();
+        let basis_b = checked_node_basis(&b).unwrap();
+        round.complete(Ok(PreparedAgent {
+            connection: connection.clone(),
+            node: Some(basis_a.clone()),
+        }));
+        let project = ProjectId::from("project:preview".to_string());
+        let change = sdable_core::authority::ChangeId::from("change:draft".to_string());
+        let (runtime, service) = qualified_default(&project, &basis_b);
+        assert!(
+            runtime
+                .effective_selection(&project, &change, Some(&basis_a.digest))
+                .unwrap()
+                .selected_service_ids
+                .is_empty()
+        );
+        let expected = runtime
+            .effective_selection(&project, &change, Some(&basis_b.digest))
+            .unwrap()
+            .selected_service_ids;
+        assert_eq!(expected, vec![service]);
+        assert!(
+            crate::commands::execution_readiness::commit_node_runtime_inputs(
+                &agents,
+                &nodes,
+                &controller,
+                &Mutex::new(agents::AgentMetadataCache::default()),
+                &root.path().join("metadata.json"),
+                b,
+                true,
+                || {},
+            )
+            .unwrap()
+        );
+        for _ in 0..3 {
+            let node = nodes.cached().unwrap();
+            let current = PreparationInput::from_configuration(
+                adapter,
+                &configuration,
+                node.clone(),
+                controller.preparation_generation(adapter).unwrap(),
+            );
+            let (reused, started) = owner.join_or_start(
+                adapter,
+                current.clone(),
+                PreparationIntent::Business,
+                |prepared| controller.preparation_is_live(adapter, prepared),
+            );
+            assert!(!started && Arc::ptr_eq(&round, &reused));
+            let basis = current
+                .publish_to(&configuration, &node, &controller, adapter, || {
+                    owner.node_basis(adapter, &current, |prepared| {
+                        controller.prepared_host_is_current(adapter, prepared)
+                    })
+                })
+                .unwrap();
+            let summaries = super::super::session_context_materials::draft_service_summaries(
+                &runtime,
+                &project,
+                &change,
+                basis.as_ref(),
+            )
+            .unwrap();
+            let selected = summaries
+                .into_iter()
+                .filter(|entry| entry.selected_for_change)
+                .map(|entry| entry.service_id)
+                .collect::<Vec<_>>();
+            assert_eq!(selected, expected, "{adapter}");
+            assert_eq!(basis.as_ref(), Some(&basis_b));
+        }
+        assert!(controller.prepared_host_is_live(adapter, &connection));
+        assert_eq!(
+            std::fs::read_to_string(root.path().join("initializations")).unwrap(),
+            "initialize\n"
+        );
+        assert!(!root.path().join("node-probes").exists());
+        controller
+            .request_close_agent_connections(std::time::Duration::from_secs(2))
+            .unwrap();
+    }
 }
 
 #[cfg(unix)]
@@ -623,7 +786,12 @@ fn recovery_preparation_failure_settles_catalog_and_retry_can_discover() {
         .unwrap();
     let old_discovery = metadata.begin_model_discovery("opencode").unwrap().unwrap();
     let input = PreparationInput::from_configuration("opencode", &configuration, node.clone(), 0);
-    let failure = SCOPE.message("initialize failed");
+    let failure = connection_error(
+        "opencode",
+        "opencode-cli",
+        "protocol",
+        "initialize failed".into(),
+    );
     let id = failure.error_id().map(str::to_owned);
     input
         .publish_to(&configuration, &node, &sessions, "opencode", || {
@@ -641,15 +809,12 @@ fn recovery_preparation_failure_settles_catalog_and_retry_can_discover() {
         agents::AgentInitializationState::Failed
     );
     assert_eq!(
-        SCOPE
-            .capture(
-                metadata.model_discovery["opencode"]
-                    .diagnostic
-                    .clone()
-                    .unwrap()
-            )
-            .error_id(),
+        metadata.connection_warnings["opencode"].error_id(),
         id.as_deref()
+    );
+    assert_eq!(
+        metadata.model_discovery["opencode"].state,
+        agents::ModelDiscoveryState::Pending
     );
     assert!(!metadata.finish_model_discovery("opencode", old_discovery, Err("late".into())));
     let retry = input
@@ -662,6 +827,21 @@ fn recovery_preparation_failure_settles_catalog_and_retry_can_discover() {
     retry
         .publish_to(&configuration, &node, &sessions, "opencode", || Ok(()))
         .unwrap();
+    retry
+        .publish_to(&configuration, &node, &sessions, "opencode", || {
+            settle_preparation_metadata(
+                &mut metadata,
+                "opencode",
+                retry.authentication(),
+                &Ok(PreparedAgent {
+                    connection: PreparedAgentConnection::test_placeholder(retry.generation),
+                    node: None,
+                }),
+            );
+            Ok(())
+        })
+        .unwrap();
+    assert!(!metadata.connection_warnings.contains_key("opencode"));
     let round = metadata.begin_model_discovery("opencode").unwrap().unwrap();
     let model = agents::AgentModelOption {
         provider_id: None,
@@ -725,4 +905,72 @@ fn connector_maintenance_refuses_new_preparation_rounds_until_it_ends() {
         )
         .unwrap();
     assert!(started);
+}
+
+#[test]
+fn authentication_failure_keeps_original_identity_until_current_success_and_ignores_late_result() {
+    let mut metadata = agents::AgentMetadataCache::default();
+    let original = SCOPE.message("expired account");
+    let id = original.error_id().unwrap().to_owned();
+    let diagnostic = connection_error(
+        "cursor",
+        "cursor-sdk",
+        "protocol",
+        agents::authentication_required(original.into()),
+    );
+    let result = Err(AgentPreparationError::AuthenticationRequired(
+        diagnostic.into(),
+    ));
+    assert!(settle_preparation_metadata(
+        &mut metadata,
+        "cursor",
+        Some("account".into()),
+        &result
+    ));
+    let warning = &metadata.connection_warnings["cursor"];
+    assert_eq!(warning.error_id(), Some(id.as_str()));
+    assert_eq!(warning.context["agentConnectionStage"], "authentication");
+    assert_eq!(
+        metadata.authentication_observations["cursor"]["account"].state,
+        agents::AgentAuthenticationPreparationState::Missing
+    );
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("cache");
+    metadata.persist(&path).unwrap();
+    assert!(
+        agents::AgentMetadataCache::load(&path)
+            .unwrap()
+            .connection_warnings
+            .is_empty()
+    );
+    let config = agents::AgentConfiguration::default();
+    let node = sdable_core::node_runtime::NodeRuntimeConfiguration::default();
+    let sessions = crate::agent_runtime::SessionController::default();
+    let old = PreparationInput::from_configuration("cursor", &config, node.clone(), 0);
+    let current = old
+        .invalidate_to(&config, &node, &sessions, "cursor", || Ok(()))
+        .unwrap()
+        .unwrap();
+    current
+        .publish_to(&config, &node, &sessions, "cursor", || {
+            settle_preparation_metadata(
+                &mut metadata,
+                "cursor",
+                None,
+                &Ok(PreparedAgent {
+                    connection: PreparedAgentConnection::test_placeholder(current.generation),
+                    node: None,
+                }),
+            );
+            Ok(())
+        })
+        .unwrap();
+    assert!(
+        old.publish_to(&config, &node, &sessions, "cursor", || {
+            settle_preparation_metadata(&mut metadata, "cursor", None, &result);
+            Ok(())
+        })
+        .is_err()
+    );
+    assert!(metadata.connection_warnings.is_empty());
 }

@@ -60,7 +60,8 @@ impl SessionTurnGuard {
     ) -> Result<AgentTurn, ErrorInput> {
         let correction_cache = output.correction.as_ref().map(|correction| {
             (
-                correction.user_event_id.clone(),
+                output.assistant_event_id.clone(),
+                correction.target.user_event.event_id.clone(),
                 correction.target.assistant_event.event_id.clone(),
             )
         });
@@ -102,6 +103,14 @@ impl SessionTurnGuard {
                     .apply(&mut next, command)
                     .map_err(ErrorInput::source)?;
                 let interrupted = durable.status == AgentTurnStatus::Interrupted;
+                if output.correction.is_none() {
+                    let mut event = visible_output(&output, interrupted);
+                    event.provider_duration_ms = durable.provider_duration_ms;
+                    next.stage_visible_message(
+                        &durable.session_id,
+                        sdable_core::session::HistoryEntry::new(event),
+                    )?;
+                }
                 store.persist(next)?;
                 self.controller.set_final_history_assistant(
                     &self.session_id,
@@ -136,7 +145,7 @@ impl SessionTurnGuard {
         };
         self.mark_terminal_persisted();
         if settled_now
-            && let Some((old_user_id, old_assistant_id)) = correction_cache
+            && let Some((assistant_id, old_user_id, old_assistant_id)) = correction_cache
             && let Some(corrected_user) = correction_user
         {
             self.controller.replace_corrected_history_turn(
@@ -144,7 +153,7 @@ impl SessionTurnGuard {
                 &old_user_id,
                 &old_assistant_id,
                 corrected_user,
-                &output.assistant_event_id,
+                &assistant_id,
             )?;
         }
         Ok(durable)
@@ -157,7 +166,7 @@ impl SessionTurnGuard {
     ) -> Result<AgentTurn, ErrorInput> {
         let correction_cache = failure.correction.as_ref().map(|correction| {
             (
-                correction.user_event_id.clone(),
+                correction.target.user_event.event_id.clone(),
                 correction.target.assistant_event.event_id.clone(),
             )
         });
@@ -178,18 +187,25 @@ impl SessionTurnGuard {
                 }
                 let partial = self
                     .controller
-                    .history_messages(&self.session_id)?
-                    .0
-                    .into_iter()
-                    .find(|event| event.event_id == failure.assistant_event_id)
+                    .history
+                    .cached_event(&self.session_id, &failure.assistant_event_id)?
                     .filter(|event| !event.content.is_empty() || !event.parts.is_empty());
                 let had_partial = partial.is_some();
+                if failure.correction.is_none()
+                    && let Some(mut event) = partial.clone()
+                {
+                    history::settle_parts(&mut event, true);
+                    next.stage_visible_message(
+                        &current.session_id,
+                        sdable_core::session::HistoryEntry::new(event),
+                    )?;
+                }
                 let anchor = partial.and_then(|partial| {
                     failure
                         .correction
                         .as_ref()
                         .map(|correction| TurnAnchorCommand::Correct {
-                            expected_user_event_id: correction.user_event_id.clone(),
+                            expected_user_event_id: correction.target.user_event.event_id.clone(),
                             corrected_user: corrected_user_event(correction),
                             corrected_assistant: partial_assistant_event(
                                 partial,
@@ -389,28 +405,40 @@ impl SessionTurnGuard {
     }
 }
 
+fn visible_output(output: &TurnOutputSettlement, interrupted: bool) -> SessionEvent {
+    let mut event = SessionEvent {
+        provider_duration_ms: None,
+        images: Vec::new(),
+        image_offsets: Vec::new(),
+        source: None,
+        event_id: output.assistant_event_id.clone(),
+        sequence: output
+            .correction
+            .as_ref()
+            .map_or(0, |correction| correction.target.assistant_event.sequence),
+        kind: SessionEventKind::AssistantMessage,
+        content: output.assistant_message.clone(),
+        parts: output.parts.clone(),
+        provider_turn_id: output.provider_turn_id.clone(),
+        provider_turns: output.provider_turns.clone(),
+        interrupted,
+        replaces_event_id: output
+            .correction
+            .as_ref()
+            .map(|c| c.target.assistant_event.event_id.clone()),
+    };
+    history::settle_parts(&mut event, interrupted);
+    event
+}
+
 fn output_anchor(output: &TurnOutputSettlement, interrupted: bool) -> Option<TurnAnchorCommand> {
     output
         .correction
         .as_ref()
         .map(|correction| TurnAnchorCommand::Correct {
-            expected_user_event_id: correction.user_event_id.clone(),
+            expected_user_event_id: correction.target.user_event.event_id.clone(),
             corrected_user: corrected_user_event(correction),
-            corrected_assistant: SessionEvent {
-                provider_duration_ms: None,
-                images: Vec::new(),
-                image_offsets: Vec::new(),
-                source: None,
-                event_id: output.assistant_event_id.clone(),
-                sequence: correction.target.assistant_event.sequence,
-                kind: SessionEventKind::AssistantMessage,
-                content: output.assistant_message.clone(),
-                parts: output.parts.clone(),
-                provider_turn_id: output.provider_turn_id.clone(),
-                provider_turns: output.provider_turns.clone(),
-                interrupted,
-                replaces_event_id: None,
-            },
+            corrected_assistant: visible_output(output, interrupted),
         })
         .or(Some(TurnAnchorCommand::SettleAssistant {
             interrupted,
@@ -442,7 +470,8 @@ fn partial_assistant_event(
     correction: &TurnCorrectionSettlement,
     diagnostic: String,
 ) -> SessionEvent {
-    event.interrupted = true;
+    history::settle_parts(&mut event, true);
+    event.replaces_event_id = Some(correction.target.assistant_event.event_id.clone());
     event.sequence = correction.target.assistant_event.sequence;
     if event.content.is_empty() {
         event.content = diagnostic;

@@ -76,6 +76,9 @@ fn discard_legacy_draft_preparation(
             &change,
         )
     })?;
+    if let Some(attempt) = change.attempt_id.as_ref() {
+        super::terminal_capture::release(state, &change.project_id, attempt)?;
+    }
     state
         .change
         .update_authority(&change.project_id, &change.id, &[], &[], |authority| {
@@ -224,17 +227,7 @@ fn prepare_running_basis(
                 .as_deref(),
         )?;
     }
-    let open_spec_change_name = change
-        .open_spec_change_name
-        .as_deref()
-        .ok_or("Change has no OpenSpec identity")?;
-    crate::commands::context_governance::validate_change_local_context(
-        &workspace.path,
-        &workspace
-            .path
-            .join("openspec/changes")
-            .join(open_spec_change_name),
-    )?;
+    openspec_check::validate_workspace_context(change, &workspace.path)?;
     let projected_requirement_keys = change
         .requirements
         .iter()

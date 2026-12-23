@@ -43,7 +43,7 @@ export function inspectNativeBundleResources(executable: string, evidenceRoot: s
   catch (error) { resolutionError = String(error); }
   const openSpecRuntime = inspectManagedOpenSpecRuntime(join(directory, "openspec"));
   const governance = inspectPackagedSdableGovernance(join(directory, "openspec/package/schemas"));
-  const required = ["prompts/manifest.json", "sdable-mcp-host.mjs", "sdable-acp-bridge.mjs", openSpecRuntime.cliEntry, "openspec/package/package.json", "openspec/openspec-bundle.json", "third-party-notices/index.json", "git/bin/git", "git/libexec/git-core/git"];
+  const required = ["prompts/manifest.json", "sdable-mcp-host.mjs", "sdable-acp-bridge.mjs", "sdable-cursor-sdk.mjs", "cursor-sdk/manifest.json", openSpecRuntime.cliEntry, "openspec/package/package.json", "openspec/openspec-bundle.json", "third-party-notices/index.json", "git/bin/git", "git/libexec/git-core/git"];
   const entries = required.map(relativePath => {
     const path = join(directory, relativePath);
     try { const file = statSync(path); return { relativePath, regularFile: file.isFile(), sizeBytes: file.size }; }
@@ -77,7 +77,8 @@ export async function prepareNativePackagedApp({ root, temporary, source, cargoT
   phase("isolated-source");
   mkdirSync(source, { recursive: true });
   run("/usr/bin/rsync", ["-a", "--delete", "--exclude=/.git", "--exclude=/target", "--exclude=/.runtime",
-    "--exclude=/dist", "--exclude=/.test-results", "--exclude=/apps/desktop/.runtime", "--exclude=/apps/desktop/dist",
+    "--exclude=/dist", "--exclude=.test-results", "--exclude=/apps/desktop/.runtime", "--exclude=/apps/desktop/dist",
+    "--exclude=/prototypes/*/dist", "--exclude=/previews/*/.runtime", "--exclude=/previews/*/native/.build",
     "--exclude=/.pnpm-store", "--exclude=/.sdable", "--exclude=/.sdable-state", "--exclude=/.worktrees",
     "--exclude=/node_modules/.pnpm", `${root}/`, `${source}/`], temporary, 180_000);
   run("/bin/cp", ["-c", "-R", join(root, "node_modules/.pnpm"), join(source, "node_modules/.pnpm")], temporary, 180_000);
@@ -108,7 +109,8 @@ export async function prepareNativePackagedApp({ root, temporary, source, cargoT
   run(process.execPath, ["apps/desktop/scripts/build-frontend.ts"], source, 10 * 60_000, { ...buildEnvironment, [debugFrontendEnvironment]: "1" }, join(temporary, "build-frontend.log.json"));
   writeFileSync(configPath, `${JSON.stringify({ identifier, productName }, null, 2)}\n`);
   run(process.execPath, ["apps/desktop/scripts/package-tauri.ts", "app-debug", ...(features.length ? ["--features", features.join(",")] : []), "--config", configPath, "--ci"], source, 30 * 60_000, { ...buildEnvironment, CARGO_TARGET_DIR: cargoTarget }, join(temporary, "build-tauri.log.json"));
-  const executable = join(cargoTarget, "debug/bundle/macos", `${productName}.app`, "Contents/MacOS/sdable-desktop");
+  // Tauri rejects an executable path through a symlink on macOS (including /var).
+  const executable = join(realpathSync(cargoTarget), "debug/bundle/macos", `${productName}.app`, "Contents/MacOS/sdable-desktop");
   assert.ok(existsSync(executable), `Packaged native executable is missing: ${executable}`);
   inspectNativeBundleResources(executable, temporary);
   return executable;

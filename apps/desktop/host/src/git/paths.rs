@@ -8,27 +8,9 @@ pub(super) fn matches_unborn_ref(observation: &GitObservation, reference: &str) 
 }
 
 pub(super) fn resolve_cleanup_path(path: &Path) -> Result<PathBuf, GitMaterialError> {
-    match fs::symlink_metadata(path) {
-        Ok(metadata) if metadata.file_type().is_symlink() => path.canonicalize().map_err(|error| {
-            if error.kind() == std::io::ErrorKind::NotFound {
-                GitMaterialError::ManagedPathOutsideRoot(path.to_path_buf())
-            } else {
-                cleanup_read_failure(error)
-            }
-        }),
-        Ok(_) => path.canonicalize().map_err(cleanup_read_failure),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            let parent = path
-                .parent()
-                .filter(|parent| !parent.as_os_str().is_empty())
-                .ok_or_else(|| GitMaterialError::ManagedPathOutsideRoot(path.to_path_buf()))?;
-            let name = path
-                .file_name()
-                .ok_or_else(|| GitMaterialError::ManagedPathOutsideRoot(path.to_path_buf()))?;
-            Ok(resolve_cleanup_path(parent)?.join(name))
-        }
-        Err(error) => Err(cleanup_read_failure(error)),
-    }
+    Ok(worktree_git::resolve_cleanup_path::<GitMaterialError>(
+        path,
+    )?)
 }
 
 pub(super) fn cleanup_read_failure(error: std::io::Error) -> GitMaterialError {
@@ -164,8 +146,4 @@ pub(super) fn git_text(bytes: &[u8]) -> Result<&str, GitMaterialError> {
     })
 }
 
-pub(super) fn valid_oid(value: &str) -> bool {
-    matches!(value.len(), 40 | 64)
-        && value.bytes().all(|byte| byte.is_ascii_hexdigit())
-        && value.bytes().any(|byte| byte != b'0')
-}
+pub(crate) use worktree_git::valid_oid;

@@ -234,7 +234,7 @@ impl AuthorityRepository {
     ) -> Result<crate::project_storage::WriteTransaction<'_>, crate::error::ErrorInput> {
         let tx =
             self.begin_project_write(project, crate::project_storage::BeginWritePolicy::ORDINARY)?;
-        crate::project_storage::require_writable_change(&tx, project, change.as_str())?;
+        super::require_writable_change(&tx, project, change.as_str())?;
         Ok(tx)
     }
 

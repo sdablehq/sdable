@@ -20,7 +20,7 @@ const SHORT_HEADERS = ["名称", "状态", "所有者", "更新时间", "说明"
 const SHORT_ROW = [
   "数据库迁移", "进行中", "平台组", "2026-10-31",
   "这是一段较长的中文说明，用来验证单元格内的长正文会在列宽上限内正常换行，而不会把表格无限撑宽。",
-  "MD-001", "这是一段同样较长的优先级说明，用来让八列表格在 760px 容器内也保持自身内容宽度。", "manual",
+  "MD-001", "这是一段同样较长的优先级说明，用来让八列表格在 760px 容器内也保持自身内容宽度。", "项目维护人员提交的手工迁移清单与上线核对记录",
 ];
 
 function tableMarkdown(headers: string[], rows: string[][]) {
@@ -80,6 +80,26 @@ test("宽表格保持短表头单行且只在表格内横向溢出", async () =>
   expect(lineCount(longCell)).toBeGreaterThan(1);
   expect(longCell.clientWidth).toBeLessThanOrEqual(parseFloat(getComputedStyle(longCell).fontSize) * 18 + 1);
   expect(getComputedStyle(scroll).scrollbarWidth).toBe("none");
+});
+
+test("八列表格随 UI 字号切换实际溢出状态和键盘入口", async () => {
+  const host = await render(<MarkdownView content={tableMarkdown(SHORT_HEADERS, [[...SHORT_ROW.slice(0, -1), "manual"]])} />, 760);
+  const scroll = host.querySelector<HTMLElement>(".markdown-table")!;
+  const root = document.documentElement.style;
+  const previous = root.getPropertyValue("--appearance-ui-size");
+  try {
+    await settleLayout();
+    expect(scroll.scrollWidth).toBeLessThanOrEqual(scroll.clientWidth + 1);
+    expect(scroll.hasAttribute("tabindex")).toBe(false);
+    root.setProperty("--appearance-ui-size", "14px");
+    await waitForRegion(host);
+    expect(scroll.scrollWidth).toBeGreaterThan(scroll.clientWidth + 1);
+    expect(scroll.tabIndex).toBe(0);
+  } finally {
+    root.setProperty("--appearance-ui-size", previous);
+  }
+  await vi.waitFor(() => expect(scroll.hasAttribute("role")).toBe(false));
+  expect(scroll.hasAttribute("tabindex")).toBe(false);
 });
 
 test("长 URL 与不可断字符串在列内换行，不把表格无限撑宽", async () => {

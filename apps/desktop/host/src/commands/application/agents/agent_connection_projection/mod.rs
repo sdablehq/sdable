@@ -69,6 +69,7 @@ pub(super) struct AgentConnectionLayer {
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct AgentAuthenticationLayer {
+    diagnostic: Option<crate::response::AppResponse>,
     options: Vec<agents::AgentAuthenticationOptionStatus>,
     state: String,
     detail: Option<String>,
@@ -118,6 +119,7 @@ pub(super) enum AgentRuntimeRepair {
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct AgentConnectionLayers {
+    connection_warning: Option<ConnectionWarning>,
     configuration_locked: bool,
     connector_update: Option<crate::agent_connectors::updates::ConnectorUpdateState>,
     adapter: String,
@@ -207,6 +209,16 @@ pub(super) fn connection_maintenance(
     }
 }
 
+fn catalog_diagnostic(error: sdable_core::error::ErrorInput) -> crate::response::AppResponse {
+    crate::response::AppResponse::failure(
+        sdable_core::session_context::OutputLocale::EnUs,
+        crate::response::transport_error(
+            sdable_core::error::ErrorScope::named("get_agent_catalog"),
+            error,
+        ),
+    )
+}
+
 pub(super) fn project_connection_layers(
     adapter: &str,
     managed: bool,
@@ -255,6 +267,9 @@ pub(super) fn project_connection_layers(
         _ => "unknown",
     };
     let authentication = AgentAuthenticationLayer {
+        diagnostic: selected
+            .and_then(|status| status.diagnostic.clone())
+            .map(catalog_diagnostic),
         state: auth_state.to_string(),
         detail: selected.and_then(|status| status.detail.clone()),
         methods,
@@ -306,7 +321,9 @@ pub(super) fn project_connection_layers(
     let selected = runtime_options
         .iter()
         .find(|option| option.id == selected_runtime);
-    let checking = checking_options.iter().any(|option| option == selected_runtime);
+    let checking = checking_options
+        .iter()
+        .any(|option| option == selected_runtime);
     let available = selected.is_some_and(|option| option.available);
     let availability_state = if checking {
         "checking"
@@ -333,7 +350,8 @@ pub(super) fn project_connection_layers(
                 .unwrap_or_else(|| if selected.is_none() {format!("Runtime {selected_runtime} has not been checked; check this option in Settings")}else{format!("selected runtime {selected_runtime} is not available")}),
         )
     };
-    let availability_repair = if checking || available {
+    let sdk = adapter == "cursor" && selected_runtime == "cursor-sdk";
+    let availability_repair = if checking || available || sdk {
         None
     } else {
         let declared = agents::integration_definition(adapter)
@@ -369,15 +387,7 @@ pub(super) fn project_connection_layers(
             checked: option.checked,
             version: option.version,
             detail: option.detail,
-            diagnostic: option.diagnostic.map(|error| {
-                crate::response::AppResponse::failure(
-                    sdable_core::session_context::OutputLocale::EnUs,
-                    crate::response::transport_error(
-                        sdable_core::error::ErrorScope::named("get_agent_catalog"),
-                        error,
-                    ),
-                )
-            }),
+            diagnostic: option.diagnostic.map(catalog_diagnostic),
         })
         .collect::<Vec<_>>();
     let availability = AgentAvailabilityLayer {
@@ -389,21 +399,28 @@ pub(super) fn project_connection_layers(
         checking_options,
     };
     AgentConnectionLayers {
+        connection_warning: None,
         configuration_locked: false,
         connector_update: None,
         adapter: adapter.to_string(),
         checks: Vec::new(),
         runtime_selection: selected_runtime.to_string(),
         authentication_selection: selected_authentication.to_string(),
-        next_action: next_connection_action(
-            managed,
-            &node,
-            &availability,
-            &install,
-            &authentication,
-            &connection,
-            &capability,
-        ),
+        next_action: if sdk && !checking && node.state != "ready" {
+            AgentConnectionNextAction::Node
+        } else if sdk && !checking && !available {
+            AgentConnectionNextAction::Runtime
+        } else {
+            next_connection_action(
+                crate::agent_runtime::adapter_uses_node_runtime(adapter),
+                &node,
+                &availability,
+                &install,
+                &authentication,
+                &connection,
+                &capability,
+            )
+        },
         node,
         availability,
         install,
@@ -415,7 +432,7 @@ pub(super) fn project_connection_layers(
 }
 
 fn next_connection_action(
-    managed: bool,
+    requires_node: bool,
     node: &AgentNodeLayer,
     availability: &AgentAvailabilityLayer,
     install: &AgentConnectionLayer,
@@ -436,7 +453,7 @@ fn next_connection_action(
     {
         return AgentConnectionNextAction::Runtime;
     }
-    if managed && node.state != "ready" {
+    if requires_node && node.state != "ready" {
         return AgentConnectionNextAction::Node;
     }
     match install.state.as_str() {
@@ -457,6 +474,29 @@ fn next_connection_action(
         return AgentConnectionNextAction::None;
     }
     AgentConnectionNextAction::Connect
+}
+
+#[derive(serde::Serialize)]
+struct ConnectionWarning {
+    stage: String,
+    detail: String,
+    diagnostic: crate::response::AppResponse,
+}
+
+impl ConnectionWarning {
+    fn from_error(error: &sdable_core::error::ScopedError) -> Self {
+        Self {
+            stage: error.context["agentConnectionStage"]
+                .as_str()
+                .expect("connection stage")
+                .into(),
+            detail: error.technical_detail.clone(),
+            diagnostic: crate::response::AppResponse::failure(
+                sdable_core::session_context::OutputLocale::EnUs,
+                error.clone(),
+            ),
+        }
+    }
 }
 
 pub(super) fn read_agent_connection_layers(
@@ -480,13 +520,7 @@ pub(super) fn read_agent_connection_layers(
                 });
             let runtime_id = configuration
                 .runtime_selection(&definition.adapter)
-                .unwrap_or_else(|| {
-                    definition
-                        .runtime_options
-                        .first()
-                        .map(|option| option.id.clone())
-                        .unwrap_or_default()
-                });
+                .unwrap_or_default();
             let adapter = definition.adapter;
             let attempt = state.sessions.connection_attempt_state(&adapter);
             let authentication = metadata.authentication_inventory(&adapter);
@@ -520,6 +554,29 @@ pub(super) fn read_agent_connection_layers(
                 &authentication_id,
                 &runtime_id,
             );
+            layers.connection_warning = metadata
+                .connection_warnings
+                .get(&adapter)
+                .or_else(|| {
+                    metadata
+                        .model_discovery
+                        .get(&adapter)?
+                        .diagnostic
+                        .as_ref()?
+                        .find_source::<sdable_core::error::ScopedError>()
+                        .filter(|error| super::agent_preparation::is_connection_error(error))
+                })
+                .map(ConnectionWarning::from_error);
+            if layers.next_action == AgentConnectionNextAction::Authenticate
+                && layers.authentication.state == "unknown"
+                && layers.capability.state != "incomplete"
+                && layers
+                    .connection_warning
+                    .as_ref()
+                    .is_some_and(|warning| warning.stage == "protocol")
+            {
+                layers.next_action = AgentConnectionNextAction::Connect;
+            }
             layers.connector_update = state.connector_updates.lock().ok().and_then(|owner| {
                 owner
                     .snapshot()

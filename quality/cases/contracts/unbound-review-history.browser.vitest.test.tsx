@@ -139,14 +139,16 @@ test.skipIf(!endpoint)("无可选轮次绑定的历史Review保留正式结果�
 
   await expect.poll(() => navigation()?.sessionViews).toContain("subsessions");
   await expect.poll(() => summary()).not.toBeNull();
-  await expect.poll(() => nodes().length).toBe(2);
+  // The two persisted rounds have no accepted review binding. They form
+  // one visible interval that retains both worker identities.
+  await expect.poll(() => nodes().length).toBe(1);
   await expect.poll(() => container!.querySelector(".subagent-sessions-trigger")).not.toBeNull();
   await settledReads();
   expect(histories().length).toBeGreaterThan(0);
   expect(histories().every(history => history.history.every(round => round.reviewSessionId !== reviewer.id))).toBe(true);
   expect(histories().at(-1)!.history.map(round => round.ordinal)).toEqual([0, 1]);
-  expect(nodes()[0]!.getAttribute("aria-label")).toContain("第 1 轮");
-  expect(nodes()[1]!.getAttribute("aria-label")).toContain("第 2 轮");
+  expect(nodes()[0]!.getAttribute("aria-label")).toContain("实现中 · worker 1 → worker 2");
+  expect(nodes()[0]!.getAttribute("aria-label")).not.toContain("reviewer");
   expect(histories().at(-1)!.history[0]!.submissionId).toBeNull();
   expect(histories().at(-1)!.history[0]!.reviewSessionId).toBeNull();
   expect(histories().at(-1)!.history[0]!.outcome).toBe("rejected");
@@ -154,7 +156,7 @@ test.skipIf(!endpoint)("无可选轮次绑定的历史Review保留正式结果�
   expect(railRows).not.toContain(reviewer.title);
   expect(container.querySelector(".subagent-rail-group__children")).toBeNull();
   expect(nodes().some(node => node.getAttribute("aria-label")?.includes(reviewer.id))).toBe(false);
-  await observe("unboundHistoryRailAndTwoRealNodes");
+  await observe("unboundHistoryRailAndTwoRounds");
 
   await userEvent.click(container.querySelector<HTMLButtonElement>(".subagent-sessions-trigger")!);
   const panel = () => document.querySelector<HTMLElement>(".subagent-sessions-popover:not([data-closed])");
@@ -173,7 +175,7 @@ test.skipIf(!endpoint)("无可选轮次绑定的历史Review保留正式结果�
     await expect.poll(() => document.querySelector(".work-round-details")).not.toBeNull();
     const details = document.querySelector(".work-round-details")!;
     expect(details.querySelectorAll("a")).toHaveLength(0);
-    expect([...details.querySelectorAll("button")].map(button => button.textContent)).toEqual(["关闭", "worker"]);
+    expect([...details.querySelectorAll("button")].map(button => button.textContent)).toEqual(["关闭", "worker 1", "worker 2"]);
     expect(details.textContent).not.toContain(reviewer.id);
     await observe(`unboundNodeRead:${node.getAttribute("aria-label")}`);
     await userEvent.keyboard("{Escape}");
@@ -193,7 +195,7 @@ test.skipIf(!endpoint)("无可选轮次绑定的历史Review保留正式结果�
   await settledReads();
   expect(document.querySelector(".reviewer-review-popover .error-projection")).toBeNull();
   await observe("unboundFormalReviewStillReadableThroughSavedRecord");
-  await page.getByRole("button", { name: "关闭", exact: true }).click();
+  await userEvent.click(document.querySelector<HTMLButtonElement>(".reviewer-review-popover > header button")!);
   const formalAfter = await getEvidenceReview(projectId, changeId, reviewer.id);
   const sourceAfter = await host<Source>("source");
   expect(formalAfter.reviewSessionId).toBe(formalBefore.reviewSessionId);

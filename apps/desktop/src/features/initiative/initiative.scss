@@ -1,34 +1,39 @@
 .board-initiative-card {
-  position: relative;
-  border-inline: 1px solid var(--initiative-outline, #818fac);
-  padding-inline: 5px;
+  --initiative-base: color-mix(in srgb, var(--color-text) 9%, var(--color-surface));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  background: var(--initiative-base);
+  padding: 4px var(--space-2) var(--space-2);
+  border-radius: var(--radius-card);
+  color: var(--color-text-muted);
+  transition: background-color var(--motion-control) ease, box-shadow var(--motion-control) ease, transform var(--motion-control) ease;
+
+  &[data-linked], &[data-drop-target] {
+    color: var(--color-accent-readable);
+    background: color-mix(in srgb, var(--color-accent) 15%, var(--initiative-base));
+  }
+  &[data-current] { box-shadow: var(--shadow-card); transform: translateY(-1px); }
+  > .board-card-shell { transition-property: box-shadow; }
+  &[data-current="pointer"] > .board-card-shell:hover,
+  &[data-current="focus"] > .board-card-shell:focus-within {
+    transition-property: transform, box-shadow;
+    transform: translateY(-2px);
+  }
+  &[data-drop-target] { outline: 2px solid var(--color-accent); }
 }
 
-.board-initiative-card:not([data-last])::after {
-  position: absolute;
-  inset-inline: -1px;
-  bottom: -9px;
-  height: 9px;
-  border-inline: inherit;
-  content: "";
-  pointer-events: none;
+:root[data-reduced-motion="true"] .board-initiative-card,
+:root[data-reduced-motion="true"] .board-initiative-card > .board-card-shell {
+  transform: none;
+  transition: none;
 }
-
-.board-initiative-card[data-first] {
-  border-top: 1px solid var(--initiative-outline, #818fac);
-  border-radius: 9px 9px 0 0;
-  padding-top: 3px;
-}
-
-.board-initiative-card[data-last] {
-  border-bottom: 1px solid var(--initiative-outline, #818fac);
-  border-end-start-radius: 9px;
-  border-end-end-radius: 9px;
-  padding-bottom: 5px;
-}
-
-.board-initiative-card[data-drop-target="true"] {
-  background: color-mix(in srgb, var(--color-accent) 9%, transparent);
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-reduced-motion="false"]) .board-initiative-card,
+  :root:not([data-reduced-motion="false"]) .board-initiative-card > .board-card-shell {
+    transform: none;
+    transition: none;
+  }
 }
 
 .board-initiative-card__open,
@@ -41,7 +46,13 @@
 }
 
 .board-initiative-card__open {
-  padding: 3px 5px 6px;
+  justify-self: start;
+  min-width: 24px;
+  min-height: 26px;
+  margin-bottom: calc(6px - var(--space-2));
+  padding: 0 var(--space-1);
+  font-size: var(--font-size-caption);
+  font-variant-numeric: tabular-nums;
   font-weight: 600;
 }
 
@@ -52,9 +63,10 @@
   gap: var(--space-2);
   width: 100%;
   min-width: 0;
-  border: 1px dashed var(--initiative-outline, #818fac);
-  border-radius: 9px;
-  background: transparent;
+  min-height: 24px;
+  border: var(--stroke-default) dashed var(--color-border-strong);
+  border-radius: var(--radius-change);
+  background: var(--color-surface-muted);
   padding: 6px 9px;
   color: var(--color-text);
   font: inherit;
@@ -63,12 +75,22 @@
   cursor: pointer;
 }
 
+.board-initiative-card__open, .board-empty-initiative {
+  scroll-margin: 6px;
+}
+
+.board-initiative-card__open:focus-visible, .board-empty-initiative:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
 .board-empty-initiative:hover,
 .board-empty-initiative:focus-visible {
   background: var(--color-hover);
 }
 
 .board-empty-initiative[data-drop-target="true"] {
+  border-color: var(--color-accent);
   background: color-mix(in srgb, var(--color-accent) 9%, transparent);
 }
 
@@ -83,6 +105,14 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.definition-plan-dialog__surface:has(.initiative-workspace) > .definition-plan-dialog__header {
+  max-height: 35dvh;
+  align-items: flex-start;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-block: var(--space-1);
 }
 
 .initiative-workspace {
@@ -183,14 +213,15 @@
   border: 1px solid var(--color-border);
   border-radius: var(--radius-control);
   background: var(--color-surface);
-  padding: 2px;
+  padding: 4px;
   box-shadow: var(--shadow-card, none);
 }
 
 .initiative-edge__remove {
   display: grid;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
+  padding: 0;
   place-items: center;
   border: 0;
   border-radius: var(--radius-mark);
@@ -200,7 +231,7 @@
 }
 
 .initiative-edge__remove:hover { background: var(--color-hover); color: var(--color-text); }
-.initiative-edge__remove:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 1px; }
+.initiative-edge__remove:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 
 .initiative-workspace__actions {
   display: flex;
@@ -208,6 +239,23 @@
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
+}
+
+// Give an empty column a pointer target alongside even the last visible member.
+.board-columns:has(.board-initiative-card) {
+  min-height: 100%;
+
+  > .board-column:has(.board-column__cards:empty, [data-initiative-drag="remove"]) {
+    align-self: stretch;
+    display: flex;
+    flex-direction: column;
+
+    > .board-column__cards {
+      flex: auto;
+      align-content: start;
+      padding-bottom: 32px;
+    }
+  }
 }
 
 .board-column__cards[data-drop-target="true"] {

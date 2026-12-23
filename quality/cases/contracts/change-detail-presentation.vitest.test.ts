@@ -111,13 +111,10 @@ test("first entry uses the stage default and preserves an explicit selection", (
   }
 });
 
-test("summary counts current requirement identities without inferring Accept or total completion", () => {
+test("summary leaves acceptance counts and pending definition decisions to their owned regions", () => {
   const runtime = summaryRuntime({ stage: "ready", acceptance: { kind: "awaitingHuman" } });
-  const status = changeDetailStatus(summaryChange, runtime, "zh-CN", null, proof)!;
-  assert.equal(status.text, "等待验收");
-  assert.equal(status.proof, "1 已通过 · 1 未验证");
-  assert.equal(status.tab, "requirements");
-  assert.equal(changeDetailStatus({ ...summaryChange, requirements: [] }, runtime, "zh-CN")!.proof, "");
+  assert.equal(changeDetailStatus(summaryChange, runtime, "zh-CN", null, proof), null);
+  assert.equal(changeDetailStatus({ ...summaryChange, requirements: [] }, runtime, "zh-CN"), null);
   assert.equal(changeDetailStatus(summaryChange, null, "zh-CN"), null);
 });
 
@@ -142,14 +139,11 @@ test("summary hides ordinary states and unconfirmed work without a human proposa
     { stage: "running", activity: { kind: "idle" }, attention: null, notices: [] },
   ] satisfies ChangeRuntimeView["state"][]) assert.equal(changeDetailStatus(summaryChange, summaryRuntime(state), "zh-CN"), null);
   const runtime = summaryRuntime({ stage: "running", activity: { kind: "idle" }, attention: null, notices: [] });
-  for (const pending of [null, revision(true, true)]) {
+  for (const pending of [null, revision(true, true), revision(false, true)]) {
     assert.equal(changeDetailStatus({ ...summaryChange, definitionRevision: pending }, runtime, "zh-CN"), null);
   }
-  const change = { ...summaryChange, definitionRevision: revision(false, true) };
-  assert.equal(changeDetailStatus(change, runtime, "zh-CN")?.text, "等待确认定义修改");
-  assert.equal(changeDetailStatus(change, runtime, "zh-CN")?.tab, "runtime");
   runtime.state = { stage: "running", activity: { kind: "idle" }, attention: { interactionIds: ["interaction:fixture"] }, notices: [] };
-  assert.equal(changeDetailStatus(change, runtime, "zh-CN")?.text, "有待处理事项");
+  assert.equal(changeDetailStatus({ ...summaryChange, definitionRevision: revision(false, true) }, runtime, "zh-CN")?.text, "有待处理事项");
 });
 
 test("progress is informational and evidence counts belong only to acceptance review", () => {

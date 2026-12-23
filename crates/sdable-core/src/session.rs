@@ -619,6 +619,8 @@ enum SessionCommandOutcome {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SessionStore {
     #[serde(skip)]
+    history_edits: Vec<history::HistoryEdit>,
+    #[serde(skip)]
     turn_writer: std::sync::Weak<turn_command::WriteBasis>,
     sessions: BTreeMap<SessionId, AgentSession>,
     #[serde(skip)]
@@ -749,6 +751,13 @@ mod persistence;
 pub use message_queue::{
     MessageQueue, QueueMessageState, QueuePauseReason, QueuedMessage, QueuedMessageInput,
 };
+mod history;
+mod placement;
+pub use history::{
+    AgentSteeringBoundary, AgentSteeringPartBoundary, Experience, ExplorationAction,
+    ExplorationQuery, HistoryEntry, HistoryWindow, StoredMessage,
+};
+pub use placement::SessionPlacement;
 mod sqlite;
 pub use sqlite::recover_non_turn_after_restart;
 mod transcript;

@@ -1,10 +1,8 @@
 use crate::error::ErrorInput;
-use rusqlite::{Connection, ErrorCode, Transaction, TransactionBehavior};
-use std::{
-    error::Error,
-    fmt, thread,
-    time::{Duration, Instant},
-};
+use rusqlite::{Connection, ErrorCode, Transaction};
+use std::{error::Error, fmt, time::Duration};
+
+mod sqlite;
 
 #[cfg(feature = "test-support")]
 thread_local! {
@@ -43,6 +41,7 @@ pub(crate) struct BeginWritePolicy {
     pub total: Duration,
     pub backoff: &'static [Duration],
 }
+
 impl BeginWritePolicy {
     pub fn for_domain(self, operation: &'static str) -> Self {
         Self { operation, ..self }
@@ -122,10 +121,6 @@ pub fn begin_busy_exhausted_deadline_for_test() -> ErrorInput {
     ErrorInput::source(BeginBusyExhausted::Deadline)
 }
 
-fn busy(error: &rusqlite::Error) -> bool {
-    matches!(error, rusqlite::Error::SqliteFailure(code, _) if code.code == ErrorCode::DatabaseBusy)
-}
-
 #[cfg(test)]
 pub(crate) fn begin_write_raw(
     db: &mut Connection,
@@ -148,52 +143,33 @@ pub(crate) fn begin_write_counted<'a>(
     encountered_busy: &mut bool,
     attempts: &mut usize,
 ) -> Result<Transaction<'a>, ErrorInput> {
-    let db: &Connection = db;
-    let started = Instant::now();
-    let prior_ms: u32 = db.query_row("PRAGMA busy_timeout", [], |row| row.get(0))?;
-    let result = (|| {
-        for attempt in 0..policy.attempts {
-            let remaining = policy.total.saturating_sub(started.elapsed());
-            if remaining.is_zero() {
-                return Err(ErrorInput::source(BeginBusyExhausted::Deadline));
-            }
-            *attempts += 1;
-            db.busy_timeout(policy.wait.min(remaining))?;
-            match Transaction::new_unchecked(db, TransactionBehavior::Immediate) {
-                Ok(tx) => return Ok(tx),
-                Err(error) if busy(&error) => {
-                    *encountered_busy = true;
-                    #[cfg(feature = "test-support")]
-                    if let Some(observed) = AFTER_BUSY.with(|slot| slot.borrow_mut().take()) {
-                        observed();
-                    }
-                    let remaining = policy.total.saturating_sub(started.elapsed());
-                    if attempt + 1 == policy.attempts || remaining.is_zero() {
-                        return Err(ErrorInput::source(BeginBusyExhausted::Sqlite(error)));
-                    }
-                    let delay = policy.backoff[attempt].min(remaining);
-                    thread::sleep(delay);
-                    if started.elapsed() >= policy.total {
-                        return Err(ErrorInput::source(BeginBusyExhausted::Sqlite(error)));
-                    }
-                }
-                Err(error) => return Err(ErrorInput::from(error)),
-            }
+    let backoff = policy
+        .attempts
+        .checked_sub(1)
+        .and_then(|count| policy.backoff.get(..count))
+        .ok_or("Invalid number of attempts for the SQLite retry schedule")?;
+    sqlite::begin_immediate(db, policy.wait, policy.total, backoff, attempts, || {
+        *encountered_busy = true;
+        #[cfg(feature = "test-support")]
+        if let Some(observed) = AFTER_BUSY.with(|slot| slot.borrow_mut().take()) {
+            observed();
         }
-        unreachable!("write policies have at least one attempt")
-    })();
-    if let Err(restore) = db.busy_timeout(Duration::from_millis(prior_ms.into())) {
-        return match result {
-            Ok(_) => Err(restore.into()),
-            Err(primary) => {
-                let scope = crate::error::ErrorScope::named("storageMaintenance");
-                let mut error = scope.capture(primary);
-                error.handling_failed(scope.source(restore));
-                Err(error.into())
-            }
-        };
+    })
+    .map_err(begin_error)
+}
+
+fn begin_error(failure: sqlite::BeginError) -> ErrorInput {
+    match failure {
+        sqlite::BeginError::Sqlite(error) => error.into(),
+        sqlite::BeginError::Busy(error) => ErrorInput::source(BeginBusyExhausted::Sqlite(error)),
+        sqlite::BeginError::Deadline => ErrorInput::source(BeginBusyExhausted::Deadline),
+        sqlite::BeginError::Restore { primary, restore } => {
+            let scope = crate::error::ErrorScope::named("storageMaintenance");
+            let mut error = scope.capture(begin_error(*primary));
+            error.handling_failed(scope.source(restore));
+            error.into()
+        }
     }
-    result
 }
 
 #[cfg(test)]

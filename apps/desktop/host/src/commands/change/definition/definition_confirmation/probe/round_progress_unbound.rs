@@ -163,10 +163,12 @@ pub(super) fn run(app: &tauri::AppHandle, root: &Path, node: &Path, repository: 
         .unwrap_or_else(|| root.join("unbound-review-history-original.jsonl"));
     let original = Arc::new(Mutex::new(fs::File::create(&original_path).unwrap()));
     let state = app.state::<RegistryState>();
+    rotate_workers(&state);
     let directory = root.join("unbound-review-history");
     fs::create_dir(&directory).unwrap();
     let fixture = Fixture::new(&state, &directory);
     let change = running_with_preparation(&state, &fixture, "unbound-review-history", None, true);
+    record_worker_definition(&state, &fixture, &change, node);
     playback(app, &change, false, "unbound-fixture-initial-pause");
     let workers: Vec<_> = (0..2)
         .map(|n| bind_peer(app, &fixture, &change, n))

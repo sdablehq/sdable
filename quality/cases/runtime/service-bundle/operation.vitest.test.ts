@@ -15,7 +15,7 @@ import { stageWebService } from '../../../../previews/web/scripts/composition.ts
 const rootPath = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..');
 beforeAll(() => {
   if (!process.env.SDABLE_TEST_BUNDLE_WRITER_LOCK) {
-    execFileSync('cargo', ['build', '-p', 'sdable-core', '--bin', 'bundle-writer-lock'], { cwd: rootPath, stdio: 'pipe' });
+    execFileSync('cargo', ['build', '-p', 'writer-lock', '--bin', 'bundle-writer-lock'], { cwd: rootPath, stdio: 'pipe' });
   }
 }, 120_000);
 const helperPath = process.env.SDABLE_TEST_BUNDLE_WRITER_LOCK ?? join(process.env.CARGO_TARGET_DIR ?? join(rootPath, 'target'), 'debug/bundle-writer-lock');

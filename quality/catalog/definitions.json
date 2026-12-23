@@ -7,7 +7,7 @@
     "scenarioBasis",
     "testSets"
   ],
-  "definitions": "f91094e48a5b91cc333b8195aa48636f26611b89e5e4f3c1473f7e046e2d44cb",
+  "definitions": "114ff7c66d1c128cdaf196f86ef4795834b8eeb3495f3a83640ac1787d326972",
   "coverage": [
     {
       "id": "vitest-node",

@@ -20,7 +20,7 @@ for (const theme of ["light", "dark"]) {
       { width: 1100, height: 650 }.height,
     );
     await mount(new URL(`${url}?theme=${theme}`, "http://fixture.test").search);
-    const row = page.getBySelector(".execution-workspace__environment-line");
+    const row = page.getBySelector(".change-runtime-workspace");
     await expect
       .element(
         row.getByRole("button", { name: "查看工作区占用", exact: false }),
@@ -247,7 +247,7 @@ test("English copy, path opening and copying stay available", async () => {
         (window as any).copied = text;
       }),
   );
-  const row = page.getBySelector(".execution-workspace__environment-line");
+  const row = page.getBySelector(".change-runtime-workspace");
   await row.getByRole("button", { name: "Copy path", exact: false }).click();
   expect(await (window as any).copied).toBe("/workspace/sdable/change-board");
   await row.getByRole("button", { exact: false }).first().click();

@@ -7,7 +7,6 @@
   "scripts": {
     "check": "node run-test-plan.ts",
     "lint": "eslint \"cases/**/*.browser.vitest.test.tsx\"",
-    "lint:comments": "node comment-policy.ts",
     "typecheck": "node typecheck.ts",
     "test:vitest": "node node_modules/vitest/vitest.mjs run --config vitest.config.ts"
   },
@@ -29,7 +28,6 @@
     "@base-ui/react": "1.7.0",
     "@jsonforms/core": "3.8.0",
     "@modelcontextprotocol/sdk": "1.30.0",
-    "@paper-design/shaders-react": "0.0.81",
     "@playwright/mcp": "0.0.80",
     "@tauri-apps/api": "2.12.4",
     "@tauri-apps/plugin-dialog": "2.7.2",

@@ -23,11 +23,12 @@ import type {
 } from "../../types/session";
 import type { AgentInteractionRequest } from "../../types/agentInteraction";
 import { InitiativeReviewDialog, type InitiativeConfirm } from "./InitiativePlanView";
+import type { InitiativeProgressRead } from "./InitiativeCreationProgress";
 import { InitiativeWorkspace } from "../initiative/InitiativeWorkspace";
 
 const REVISION_ITEM = "__definition-revision__";
 
-export function DefinitionPlanWorkspace({ records = [], identity, locale, renderActions, status = () => null, materialRead, retainMaterials, retryMaterials, refreshMaterials, onAbandon, revisionSource, currentRevisionNumber, revisionEvents = [], revisionTurns = [], revisionRecovery, readOnly = false, initiativeMaterials, onConfirmInitiative, onOpenInitiativeMember, children }: {
+export function DefinitionPlanWorkspace({ records = [], identity, locale, renderActions, status = () => null, materialRead, retainMaterials, retryMaterials, refreshMaterials, onAbandon, revisionSource, currentRevisionNumber, revisionEvents = [], revisionTurns = [], revisionRecovery, readOnly = false, initiativeMaterials, onConfirmInitiative, onReadInitiativeProgress, onOpenInitiativeMember, children }: {
   records?: DefinitionPlanRecord[];
   identity: string; locale: Locale; renderActions: DefinitionActionsRenderer; children: ReactNode;
   revisionSource?: { projectId: string; sessionId: string } | null;
@@ -37,6 +38,7 @@ export function DefinitionPlanWorkspace({ records = [], identity, locale, render
   onAbandon?: ((planId: string) => Promise<unknown>) | undefined;
   initiativeMaterials?: InitiativePlanSessionMaterials | undefined;
   onConfirmInitiative?: InitiativeConfirm | undefined;
+  onReadInitiativeProgress?: InitiativeProgressRead | undefined;
   onOpenInitiativeMember?: ((changeId: string) => void) | undefined;
   status?: (plan: DefinitionPlan) => string | null;
   materialRead?: { loaded: boolean; loading: boolean; error: unknown };
@@ -285,7 +287,7 @@ export function DefinitionPlanWorkspace({ records = [], identity, locale, render
   const pendingPlanId = selectedItem && (versionBehind(selectedItem.record) || (materialRead?.loading ?? false)) ? selectedItem.record.planId : null;
   const tabSelection = showingRevision ? (currentRevision ? REVISION_ITEM : null) : selectedContent ? selectedItem?.record.planId ?? null : null;
   const entry = <div className="definition-plan-entry">
-    <SessionPlanEntryButton label={zh ? "方案" : "Proposal"} title={summaryTitle} onOpen={openCurrent}
+    <SessionPlanEntryButton kind="proposal" label={zh ? "方案" : "Proposal"} title={summaryTitle} onOpen={openCurrent}
       disabled={!canOpen} complete={!!entryCreated}
       describedBy={showInlineAvailability && availability ? availabilityId : undefined} />
     {showInlineAvailability && availability && <small id={availabilityId} className="sr-only" role="status">{availability}</small>}
@@ -308,7 +310,7 @@ export function DefinitionPlanWorkspace({ records = [], identity, locale, render
     {host && (showEntry || showInitiativeEntry) && createPortal(<>
       {showEntry && entry}
       {showInitiativeEntry && <div className="definition-plan-entry">
-        <SessionPlanEntryButton label={zh ? "专项" : "Initiative"} title={reopenInitiative?.title}
+        <SessionPlanEntryButton kind="initiative" label={zh ? "专项" : "Initiative"} title={reopenInitiative?.title}
           complete={initiativeAggregate.complete && initiativeError == null}
           onOpen={() => {
             setOpened(null);
@@ -318,6 +320,7 @@ export function DefinitionPlanWorkspace({ records = [], identity, locale, render
     </>, host)}
     {children}
     {activeOpened && <DefinitionPlanDialog locale={locale} onClose={() => setOpened(null)}
+      destinationRef={shown?.review.destinationRef}
       pendingPlanId={pendingPlanId}
       title={summaryTitle ?? (zh ? "方案" : "Proposal")}
       refresh={projectEntry && refreshMaterials && !showingRevision ? { label: zh ? "刷新方案材料与资格" : "Refresh proposal materials and eligibility",
@@ -341,7 +344,7 @@ export function DefinitionPlanWorkspace({ records = [], identity, locale, render
       {diagnostics}
       {updated && <small role="status">{zh ? "方案已更新" : "Proposal updated"}</small>}
       {shownRevision && shownRevision.payload.kind === "definitionRevision" && shownRevision.payload.arguments.proposalRevision === currentRevisionNumber && revisionRecovery}
-      {shownRevision ? readOnly ? <section><p>{zh ? "子会话中的修订只供阅读。" : "Revisions in this child conversation are read only."}</p><DefinitionRevisionContent proposal={shownRevision.definitionProposal} locale={locale} hideTitle />{shownRevision.processed && <InteractionHistory request={shownRevision} locale={locale} showDescription={false} />}</section> : <AgentInteractionView reader={revisions} locale={locale} surface="revision" filter={item => item.requestId === shownRevision.requestId} /> : shown ? <DefinitionReview review={shown.review} locale={locale} projection={shown.projection} hideStatus
+      {shownRevision ? readOnly ? <section><p>{zh ? "子会话中的修订只供阅读。" : "Revisions in this child conversation are read only."}</p><DefinitionRevisionContent proposal={shownRevision.definitionProposal} locale={locale} hideTitle />{shownRevision.processed && <InteractionHistory request={shownRevision} locale={locale} showDescription={false} />}</section> : <AgentInteractionView reader={revisions} locale={locale} surface="revision" filter={item => item.requestId === shownRevision.requestId} /> : shown ? <DefinitionReview projectId={revisionSource?.projectId} review={shown.review} locale={locale} projection={shown.projection} hideStatus
         proposalEventId={shown.proposalEventId} viewIdentity={`${identity}:${selectedItem?.record.planId ?? "revision"}`} hideTitle
         currentSpecs={shown.currentSpecs} currentSpecsError={shown.currentSpecsError}
         currentContexts={shown.currentContexts} currentContextsError={shown.currentContextsError}
@@ -349,7 +352,7 @@ export function DefinitionPlanWorkspace({ records = [], identity, locale, render
           readOnly || shown.readOnly ? "readOnly" : "positioned", selectedItem ? abandonAction(selectedItem.record) : null)} />
         : null}
     </DefinitionPlanDialog>}
-    {activeInitiative && <InitiativeReviewDialog entries={initiativeEntries} materials={initiativeMaterials}
+    {activeInitiative && <InitiativeReviewDialog projectId={revisionSource?.projectId} entries={initiativeEntries} materials={initiativeMaterials}
       entry={selectedInitiative} selection={activeInitiative} locale={locale} identity={identity}
       onSelect={initiativeId => {
         rememberDefinitionPlan(owner, initiativeSelectionKey, initiativeId);
@@ -361,7 +364,8 @@ export function DefinitionPlanWorkspace({ records = [], identity, locale, render
         }
         setOpenedInitiative(null);
       }}
-      onConfirm={confirmInitiative} confirmOperations={initiativeConfirm}
+      onConfirm={confirmInitiative} onReadProgress={onReadInitiativeProgress}
+      confirmOperations={initiativeConfirm}
       onOpenCanvas={initiativeId => {
         rememberDefinitionPlan(owner, initiativeSelectionKey, initiativeId);
         setOpenedInitiative(null);

@@ -41,6 +41,7 @@ export function workRound(
       expectedOutcome: "readyOrBlockerCommand",
       outcome: null,
     },
+    workerSessionId: "worker:working",
     latestSessionId: "worker:working",
     boundSessionIds: ["worker:working"],
     ...overrides,
@@ -129,6 +130,7 @@ export const test = base
             outcome: null,
           },
           latestReview: { roundId: "round:14", submissionOrdinal: 1, approved: null },
+          workerSessionId: "worker:reviewing",
           latestSessionId: "reviewer:reviewing",
           boundSessionIds: ["worker:reviewing", "reviewer:reviewing"],
         }),
@@ -146,6 +148,7 @@ export const test = base
             firstTitle: blockerTitle,
             workerSessionId: "worker:blocking",
           },
+          workerSessionId: "worker:blocking",
           latestSessionId: "worker:blocking",
           boundSessionIds: ["worker:blocking"],
         }),
@@ -156,12 +159,13 @@ export const test = base
           playing: false,
           working: false,
           pauseReason: "humanPaused",
+          workerSessionId: "worker:paused",
           latestSessionId: "worker:paused",
           boundSessionIds: ["worker:paused"],
         }),
       ),
       projectionItem(
-        change("settled", "Settled change", "Running"),
+        change("settled", "Settled change", "Ready"),
         workRound({
           working: false,
           round: {
@@ -172,8 +176,10 @@ export const test = base
             outcome: "ready",
           },
           latestReview: { roundId: "round:s", submissionOrdinal: 1, approved: true },
-          latestSessionId: "worker:settled",
-          boundSessionIds: ["worker:settled"],
+          workerSessionId: "worker:settled",
+          lastActiveSessionId: "reviewer:settled",
+          latestSessionId: "reviewer:settled",
+          boundSessionIds: ["worker:settled", "reviewer:settled"],
         }),
       ),
       projectionItem(
@@ -189,6 +195,7 @@ export const test = base
             expectedOutcome: "readyOrBlockerCommand",
             outcome: "stopped",
           },
+          workerSessionId: null,
           latestSessionId: null,
           boundSessionIds: [],
         }),
@@ -204,6 +211,7 @@ export const test = base
             expectedOutcome: "readyOrBlockerCommand",
             outcome: "failed",
           },
+          workerSessionId: null,
           latestSessionId: null,
           boundSessionIds: [],
         }),
@@ -224,6 +232,7 @@ export const test = base
             outcome: null,
           },
           executorWait: "waiting",
+          workerSessionId: "worker:waiting",
           latestSessionId: "worker:waiting",
           boundSessionIds: ["worker:waiting"],
         }),
@@ -240,6 +249,7 @@ export const test = base
             outcome: null,
           },
           executorWait: "needsAction",
+          workerSessionId: "worker:needs-action",
           latestSessionId: "worker:needs-action",
           boundSessionIds: ["worker:needs-action"],
         }),
@@ -269,6 +279,7 @@ export const test = base
       ),
       session(projectId, "paused", "worker:paused", "Worker paused"),
       session(projectId, "settled", "worker:settled", "Worker settled"),
+      session(projectId, "settled", "reviewer:settled", "Reviewer settled"),
     ];
     const selectedChanges: string[] = [];
     const selectedSessions: string[] = [];
@@ -276,6 +287,7 @@ export const test = base
     const configuredExecutors: string[] = [];
     let railReads = 0;
     const historyReads: unknown[] = [];
+    const commands: string[] = [];
     let setProgressVisible: (visible: boolean) => void = noop;
     const round14 = {
       roundId: "round:14",
@@ -311,6 +323,7 @@ export const test = base
     let setPublishedSessions: (rows: SessionProjection[]) => void = noop;
     mockIPC(
       (command, payload) => {
+        commands.push(command);
         if (command === "get_projection_invalidation_revision") return 1;
         if (command === "get_session_rail_changes") {
           railReads++;
@@ -486,6 +499,7 @@ export const test = base
       selectedBlockers,
       configuredExecutors,
       historyReads,
+      commands,
       railReads: () => railReads,
       host,
       round14,

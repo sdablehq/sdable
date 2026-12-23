@@ -2,8 +2,8 @@ mod candidates;
 mod npm;
 pub(crate) mod npm_directory;
 mod support;
-#[cfg(test)]
-mod test_registry;
+#[cfg(any(test, feature = "native-acceptance-test-support"))]
+pub(crate) mod test_registry;
 pub(crate) mod updates;
 
 pub use support::{ConnectorClientIdentity, ConnectorVerification};

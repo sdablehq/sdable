@@ -34,7 +34,7 @@ birth and command. It did not store a whole-machine process dump.
 
 | Identity | Session A | Session B |
 | --- | --- | --- |
-| Provider Session | 01a0894c-4085-7541-97a8-f697d30cd6db | 01a0894c-7901-7050-b48f-33cb46651a4f |
+| Provider Session | REDACTED | REDACTED |
 | Command | sleep 181 | sleep 182 |
 | OS PID / PGID | 82294 / 82294 | 84131 / 84131 |
 | PPID (app-server) | 80126 | 80126 |
@@ -190,7 +190,7 @@ was not established here:
 | utils/pty/src/process.rs | request_terminate 221 | f6dca08eec90266e43c7bebe9d1e651611d8d074614bae9df707c11c1c64d71c |
 
 The final two file hashes are also identical in the downloaded 0.154.0 source.
-Raw files and tag/release API responses remain in local `/private/tmp/sdable-*`
+Raw files and tag/release API responses remain in local `$TMPDIR/…`
 artifacts. Differing page bytes cannot silently replace this source basis.
 
 ### Minimal failure-safe product behavior to consider (not implemented)

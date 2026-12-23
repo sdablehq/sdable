@@ -6,14 +6,16 @@ import { MarkdownView } from "../../components/ui/MarkdownView";
 import { LightbulbIcon, PersonIcon } from "../../components/ui/icons";
 import type { RuntimeWorkRoundBlocker, WorkRoundBlockerDecision } from "../../lib/workRoundBlockers";
 import { locales, type Locale } from "../../i18n/locales";
+import { useUnsavedDraft } from "../../state/workspace/useWorkspaceStore";
 import "./workRoundBlockerPanel.scss";
 
-export function BlockerCard({ item, locale, cardRef, save }: {
-  item: RuntimeWorkRoundBlocker; locale: Locale;
+export function BlockerCard({ item, locale, projectId, cardRef, save }: {
+  item: RuntimeWorkRoundBlocker; locale: Locale; projectId?: string | undefined;
   cardRef?: RefObject<HTMLElement | null> | undefined;
   save: (command: string, decision: WorkRoundBlockerDecision) => Promise<void>;
 }) {
   const [resolution, setResolution] = useState("");
+  useUnsavedDraft(projectId, "work-round-blocker-resolution", item.actionable && Boolean(resolution.trim()));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const row = useRef<HTMLElement>(null);
@@ -36,7 +38,7 @@ export function BlockerCard({ item, locale, cardRef, save }: {
     request.current = { command, decision };
     restoreFocus.current = row.current?.contains(document.activeElement) ?? false;
     setBusy(true);
-    try { await save(command, decision); setError(null); }
+    try { await save(command, decision); setError(null); setResolution(""); }
     catch (cause) { restoreFocus.current = false; setError(cause); }
     finally { setBusy(false); }
   }

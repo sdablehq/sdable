@@ -168,14 +168,14 @@ fn new_run_targets_current_b_while_removed_a_capture_remains_accessible() {
         .unwrap();
     let mut history = AttemptServiceBinding::new(&previous, &a, "/tmp/test".into());
     history.state = ServiceRuntimeState::Stopped;
-    runtime.register_capture(crate::preview_capture_files::test_capture(&history, serde_json::from_value(serde_json::json!({
+    runtime.register_capture(crate::preview_captures::test_capture(&history, serde_json::from_value(serde_json::json!({
         "id":"old-capture","route":"/","filePath":"/capture.png","createdAtMs":1,"verificationBasis":previous.digest
     })).unwrap())).unwrap();
     runtime.put_binding(history.clone());
     let controller = control_plane::preview::PreviewController::new();
     let activity_root = tempfile::tempdir().unwrap();
     let a_instance =
-        sdable_core::runtime_instance::ServiceRuntimeRef::new(attempt.clone(), a.id.clone());
+        sdable_core::runtime::ServiceRuntimeRef::new(attempt.clone(), a.id.clone());
     let viewer = controller
         .acquire_activity(
             activity_root.path(),
@@ -306,7 +306,7 @@ fn migrated_old_preview_projection_cannot_grant_current_surface_capability() {
     let mut binding = AttemptServiceBinding::new(&basis, &service, "/tmp/history".into());
     binding.state = ServiceRuntimeState::Stopped;
     binding.preview = old_preview;
-    runtime.register_capture(crate::preview_capture_files::test_capture(&binding,
+    runtime.register_capture(crate::preview_captures::test_capture(&binding,
         serde_json::from_value(serde_json::json!({"id":"old","route":"/","filePath":"/capture.png","createdAtMs":1})).unwrap())).unwrap();
     runtime.put_binding(binding);
     assert!(preview_runtime::current_preview_bindings(&runtime, &attempt).is_empty());

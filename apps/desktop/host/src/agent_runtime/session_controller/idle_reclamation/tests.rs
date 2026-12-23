@@ -192,9 +192,9 @@ input.on('close',()=>process.exit(0));
                 permission_mode: agents::AgentPermissionMode::RequestApproval,
                 writable_roots: vec![],
                 provider_session_id: "original-provider".into(),
-                mcp_bridged: true,
+                mcp_launcher: host.config.mcp_launcher.clone(),
                 projection_digest: None,
-                rework_handoff: None,
+                material_receipt: Default::default(),
             },
         );
         server

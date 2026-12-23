@@ -22,6 +22,7 @@ pub(super) struct IntentSessionAdmission {
 
 #[derive(Clone)]
 pub(super) struct FirstQueuedMessage {
+    pub placement: Option<sdable_core::session::SessionPlacement>,
     pub turn_id: sdable_core::session::TurnId,
     pub content: String,
     pub images: Vec<String>,
@@ -58,6 +59,7 @@ impl FirstReplay {
                 &replay.project,
                 &sdable_core::session::SessionReadScope::FirstMessageAdmission {
                     command: replay.command.clone(),
+                    source: None,
                 },
             )?;
             Ok(replay
@@ -78,6 +80,9 @@ impl FirstReplay {
         let Some(session) = sessions.session_for_open_command(&self.command) else {
             return Ok(None);
         };
+        sessions
+            .verify_session_placement(&self.command, &session.id, self.first.placement.as_ref())
+            .map_err(ErrorInput::source)?;
         if session.project_id != self.project
             || session.session_space != Some(self.space)
             || session.subject != self.subject
@@ -326,9 +331,13 @@ fn admit_prepared_intent_session(
     } else {
         None
     };
-    let scope = if first.is_some() {
+    let scope = if let Some(first) = &first {
         sdable_core::session::SessionReadScope::FirstMessageAdmission {
             command: command_id.clone(),
+            source: first
+                .placement
+                .as_ref()
+                .map(|placement| placement.source().clone()),
         }
     } else if let Some(review) = review
         && let (Some(requester), Some(turn)) = (
@@ -379,14 +388,14 @@ fn admit_prepared_intent_session(
             }
             let mut next = sessions.clone();
             let ensured = sdable_core::session_controller::SessionController::new(&mut next)
-                .ensure_session(target, command_id)
+                .ensure_session(target, command_id.clone())
                 .map_err(ErrorInput::source)?;
             let created = ensured.created;
             if created {
                 next.bind_intent(&ensured.session.id, trigger)
                     .map_err(sdable_core::error::ErrorInput::message)?;
             }
-            let selected = if created {
+            let mut selected = if created {
                 next.record_model_selection(
                     &ensured.session.id,
                     model_selection_command,
@@ -400,6 +409,10 @@ fn admit_prepared_intent_session(
                 ensured.session
             };
             if let Some(first) = first {
+                if let Some(placement) = first.placement.as_ref() {
+                    next.place_new_session(&command_id, &selected.id, placement)
+                        .map_err(ErrorInput::source)?;
+                }
                 let snapshot = intent_guard
                     .turn_snapshot(&selected)
                     .map_err(ErrorInput::message)?;
@@ -418,6 +431,9 @@ fn admit_prepared_intent_session(
                         permission_mode: first.permission_mode,
                     },
                 )?;
+                selected = next
+                    .session(&selected.id)
+                    .ok_or("Missing newly queued Session")?;
             }
             match &admission {
                 SessionAdmission::Review(review) => {
@@ -620,7 +636,7 @@ pub(super) fn read_session_target(
     state: &RegistryState,
     project_id: ProjectId,
     session_space: sdable_core::session::SessionSpace,
-    subject: Option<sdable_core::session::SessionSubject>,
+    mut subject: Option<sdable_core::session::SessionSubject>,
     context_change_ids: Option<Vec<String>>,
 ) -> Result<sdable_core::session_controller::SessionTarget, ErrorInput> {
     let change_id = subject
@@ -691,14 +707,15 @@ pub(super) fn read_session_target(
                     .map_err(ErrorInput::from)
             })?;
     }
-    if let Some(sdable_core::session::SessionSubject::Principle { key }) = subject.as_ref() {
-        state
+    if let Some(sdable_core::session::SessionSubject::Principle { key }) = subject.as_mut() {
+        *key = state
             .change
             .behavior
             .snapshot(&project_id)?
             .applicable_to(&project_id)
             .into_iter()
-            .find(|principle| principle.key == *key)
+            .find(|principle| principle.matches_key(key))
+            .map(|principle| principle.key)
             .ok_or_else(|| ErrorInput::message("Session target Principle is unavailable"))?;
     }
     if let Some(sdable_core::session::SessionSubject::Spec { key }) = subject.as_ref() {
@@ -773,6 +790,7 @@ mod tests {
             tier: None,
             command: "open".into(),
             first: FirstQueuedMessage {
+                placement: None,
                 image_offsets: Vec::new(),
                 turn_id: turn,
                 content: "hello".into(),

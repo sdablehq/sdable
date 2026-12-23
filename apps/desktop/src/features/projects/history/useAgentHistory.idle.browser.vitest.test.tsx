@@ -8,6 +8,7 @@ import { afterEach, beforeEach, test, vi } from "vitest";
 import { getProjectionSignal } from "../../../actions/subscriptions";
 import type { AgentEventPage, AgentMessageUpdate, AgentTurn, SessionEvent } from "../../../types/session.ts";
 import { agentSessionFixture, agentTurnFixture } from "../../../../../../quality/fixtures/data/domain-data.ts";
+import { sessionRealtimeSnapshot } from "../../../../../../quality/fixtures/data/session-realtime";
 import { historyIdentity } from "../../../state/project/sessionState";
 import { feedbackFor, retainSubmissionFeedback } from "../../../state/project/sessionQueueFeedback";
 import type { SessionMessageInput } from "../../../lib/desktop";
@@ -32,6 +33,7 @@ beforeEach(() => {
   mockIPC((command, payload) => {
     const args = payload as Record<string, any>;
     if (command === "get_projection_invalidation_revision") return getProjectionSignal().revision;
+    if (command === "read_session_realtime_snapshot") return sessionRealtimeSnapshot({ sessionId: args.sessionId, changeId: args.changeId });
     if (command === "list_agent_events") return hooks.read(args.sessionId, args.beforeCursor, args.limit, args.retryHistory, args.restoreAgentHistory, args.includeDefinitionMaterials);
     if (command === "read_definition_materials") return { governanceEvents: [], governanceReadThroughSequence: null,
       definitionSaveCommands: [], definitionSaveResults: [] };
@@ -264,6 +266,23 @@ test("最新窗口已替代请求时，晚到旧页只结算自己的读取，�
   } finally { await h.dispose(); }
 });
 
+test("原 Provider 不可用时仍能向前翻阅本机消息并保留连接诊断", async () => {
+  const h = harness();
+  try {
+    await h.render(); await h.act(() => {});
+    const cached: AgentEventPage = { ...page("cached"), history: { kind: "unavailable", reason: "offline", retryable: false } };
+    h.requests.shift()!({ ...cached, beforeCursor: "1:1", hasMore: true }); await h.act(() => {});
+    const earlier = (await h.read()).loadEarlier();
+    h.requests.shift()!({ ...cached, messages: [user("offline-previous", 0)], steeringBoundaries: [] });
+    assert.equal(await earlier, true);
+    const current = await h.read();
+    assert.equal(current.events[0]!.eventId, "offline-previous");
+    assert.equal(current.hasMore, false);
+    assert.equal(current.earlierError, null);
+    assert.deepEqual(current.history, cached.history);
+  } finally { await h.dispose(); }
+});
+
 test("旧游标失败后只在下一自然读取开启retry，不自动循环或跳游标", async () => {
   const h = harness();
   try {
@@ -345,7 +364,7 @@ test("reentry paints the retained window immediately and always reads a bounded 
   try {
     await second.render(); await second.act(() => {});
     assert.equal(second.calls.length, 1, "Reentry always reads the latest page");
-    assert.equal(second.calls[0]![3], true, "Reentry forces the authoritative native read");
+    assert.equal(second.calls[0]![3], false, "Reentry reads the local window without forcing a provider retry");
     assert.equal((await second.render()).events, before, "The retained window paints before the read returns");
     second.requests.shift()!({ ...page("latest", 8), beforeCursor: "old", hasMore: true }); await second.act(() => {});
     assert.equal((await second.render()).events[0]!.content, "latest");
@@ -400,7 +419,7 @@ test("reentry reads a bounded latest page and resumes earlier pagination from it
   try {
     await second.render(); await second.act(() => {});
     assert.equal(second.calls.length, 1);
-    assert.equal(second.calls[0]![3], true, "Reentry forces the authoritative native read");
+    assert.equal(second.calls[0]![3], false, "Reentry reads the local window without forcing a provider retry");
     assert.equal((await second.render()).events[0]!.eventId, "older", "The retained window paints before the read returns");
     second.requests.shift()!({ ...page("latest", 3), beforeCursor: "older", hasMore: true }); await second.act(() => {});
     const next = (await second.render()).loadEarlier();

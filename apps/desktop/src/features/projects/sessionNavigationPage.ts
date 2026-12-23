@@ -5,9 +5,9 @@ import type { ProjectStore } from "../../state/project/projectStore";
 import type { AgentSession } from "../../types/session";
 
 export type SessionPageCursor = { startedAtMs: number; sessionId: string };
-export type ProjectSessionListEntry = Pick<AgentSession, "id" | "projectId" | "title" | "sessionSpace">;
+export type ProjectSessionListEntry = Pick<AgentSession, "id" | "projectId" | "title" | "sessionSpace"> & Partial<Pick<AgentSession, "lastError">> & { dispatchOrigin?: string };
 export type SessionNavigationPage = {
-  sessions: { session: ProjectSessionListEntry }[];
+  sessions: { session: ProjectSessionListEntry; children?: AgentSession[] }[];
   nextCursor: SessionPageCursor | null;
   activeSessionIds?: string[];
 };
@@ -39,6 +39,9 @@ export function readSessionPage(scope: ProjectStore, cursor: SessionPageCursor |
         const page = await invoke<SessionNavigationPage>("get_project_session_page", { projectId: scope.projectId, cursor: nextCursor });
         if (page.sessions.some(row => row.session.projectId !== scope.projectId)) throw new Error("Session page belongs to another Project");
         for (const row of page.sessions) {
+          if (row.children?.some(child => child.projectId !== scope.projectId || child.parentSessionId !== row.session.id)) {
+            throw new Error("Session page contains a child outside its family");
+          }
           if (!sessionIds.has(row.session.id)) sessions.push(row);
           sessionIds.add(row.session.id);
         }

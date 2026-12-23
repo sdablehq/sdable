@@ -1,0 +1,43 @@
+// The directory and page header share the workbench. Only the remaining
+// content casts a shadow, including when a narrow header wraps.
+.board-shell[data-desk="true"] .board-workspace-surface {
+  --desk-edge: var(--workspace-header-height);
+  &::before, > .desk-edge {
+    content: "";
+    position: absolute;
+    z-index: 2;
+    pointer-events: none;
+    top: var(--desk-edge);
+    left: 0;
+  }
+  &::before {
+    width: var(--radius-card);
+    height: var(--radius-card);
+    background: radial-gradient(circle at bottom right, transparent calc(var(--radius-card) - .5px), var(--workspace-side-surface) var(--radius-card));
+  }
+  > .desk-edge {
+    bottom: 0;
+    right: 0;
+    border-start-start-radius: var(--radius-card);
+    box-shadow: 0 0 5px -2px var(--workspace-main-shadow-color), 0 2px 18px -3px var(--workspace-main-shadow-color);
+  }
+  .board-main .board-main__content { box-shadow: none; }
+  .board-main__canvas { padding-inline-start: max(var(--workspace-axis), var(--desk-title-inset, 0px)); }
+  // The macOS window-control inset changes with the rail. Move both on the same curve.
+  @media (prefers-reduced-motion: no-preference) {
+    .board-main :is(.board-main__canvas, header.workspace-page-header, header.explore-header, .project-guide > header) {
+      transition: padding-inline-start var(--desk-slide);
+    }
+  }
+  .board-main :is(header.workspace-page-header, header.explore-header, .project-guide > header) {
+    min-height: var(--workspace-header-height);
+    padding-inline-start: max(var(--workspace-axis), var(--desk-title-inset, 0px));
+    padding-inline-end: var(--workspace-axis);
+    border-bottom: 0;
+    background: var(--workspace-side-surface);
+    box-shadow: none;
+  }
+}
+[data-theme="dark"] .board-shell[data-desk="true"] .board-workspace-surface > .desk-edge {
+  box-shadow: inset 0 1px var(--color-border-subtle), inset 1px 0 var(--color-border-subtle);
+}

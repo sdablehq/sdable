@@ -5,6 +5,7 @@ export type SpecOperation = "added" | "modified" | "removed" | "renamed";
 export type SpecScenarioText = {
   title: string;
   body: string;
+  startLine?: number;
 };
 
 export type ParsedSpecRequirement = {
@@ -12,6 +13,7 @@ export type ParsedSpecRequirement = {
   title: string;
   previousTitle?: string | undefined;
   body: string;
+  bodyStartLine?: number;
   scenarios: SpecScenarioText[];
 };
 
@@ -42,13 +44,14 @@ type SpecDocument = { capability: string; content: string };
 
 type Fence = { marker: string; length: number } | null;
 
-type RawScenario = { title: string; body: string[] };
+type SourceLine = { text: string; line: number };
+type RawScenario = { title: string; body: SourceLine[] };
 
 type RawRequirement = {
   operation: SpecOperation;
   title: string;
   previousTitle?: string | undefined;
-  body: string[];
+  body: SourceLine[];
   scenarios: RawScenario[];
 };
 
@@ -68,8 +71,12 @@ export function normalizeSpecText(value: string): string {
     .replace(/\n+$/, "");
 }
 
-function joinBody(lines: readonly string[]): string {
-  return normalizeSpecText(lines.join("\n"));
+function joinTracked(lines: readonly SourceLine[]): { text: string; startLine?: number } {
+  if (lines.length === 0) return { text: "" };
+  let start = 0;
+  while (start < lines.length && lines[start]!.text.replace(/[ \t]+$/, "") === "") start += 1;
+  const first = lines[Math.min(start, lines.length - 1)]!;
+  return { text: normalizeSpecText(lines.map(line => line.text).join("\n")), startLine: first.line };
 }
 
 function nextFence(fence: Fence, line: string): Fence {
@@ -83,12 +90,17 @@ function nextFence(fence: Fence, line: string): Fence {
 
 function finishRequirement(requirement: RawRequirement | null, target: ParsedSpecRequirement[]) {
   if (!requirement) return;
+  const body = joinTracked(requirement.body);
   target.push({
     operation: requirement.operation,
     title: requirement.title,
     ...(requirement.previousTitle === undefined ? {} : { previousTitle: requirement.previousTitle }),
-    body: joinBody(requirement.body),
-    scenarios: requirement.scenarios.map(scenario => ({ title: scenario.title, body: joinBody(scenario.body) })),
+    body: body.text,
+    ...(body.startLine === undefined ? {} : { bodyStartLine: body.startLine }),
+    scenarios: requirement.scenarios.map(scenario => {
+      const joined = joinTracked(scenario.body);
+      return { title: scenario.title, body: joined.text, ...(joined.startLine === undefined ? {} : { startLine: joined.startLine }) };
+    }),
   });
 }
 
@@ -106,12 +118,13 @@ export function parseSpecRequirements(content: string, mode: "delta" | "current"
     scenario = null;
   };
 
-  for (const line of content.replace(/\r\n?/g, "\n").split("\n")) {
+  for (const [index, line] of content.replace(/\r\n?/g, "\n").split("\n").entries()) {
+    const sourceLine: SourceLine = { text: line, line: index + 1 };
     const previousFence = fence;
     fence = nextFence(fence, line);
     if (previousFence || fence) {
-      if (scenario) scenario.body.push(line);
-      else if (requirement) requirement.body.push(line);
+      if (scenario) scenario.body.push(sourceLine);
+      else if (requirement) requirement.body.push(sourceLine);
       continue;
     }
     const section = operationSection.exec(line);
@@ -160,8 +173,8 @@ export function parseSpecRequirements(content: string, mode: "delta" | "current"
       scenario = null;
       continue;
     }
-    if (scenario) scenario.body.push(line);
-    else if (requirement) requirement.body.push(line);
+    if (scenario) scenario.body.push(sourceLine);
+    else if (requirement) requirement.body.push(sourceLine);
   }
   flush();
   return requirements;
@@ -202,7 +215,7 @@ function compareRequirement(
       operation: "renamed",
       title: requirement.title,
       ...(requirement.previousTitle === undefined ? {} : { previousTitle: requirement.previousTitle }),
-      body: compareMarkdown(prior?.body, prior?.body ?? ""),
+      body: compareMarkdown(prior?.body, prior?.body ?? "", prior?.bodyStartLine ?? 1, prior?.bodyStartLine ?? 1),
       scenarios: [],
       carried: [],
       unchangedScenarios: prior?.scenarios ?? [],
@@ -213,7 +226,7 @@ function compareRequirement(
     return {
       operation: requirement.operation,
       title: requirement.title,
-      body: compareMarkdown(undefined, requirement.body),
+      body: compareMarkdown(undefined, requirement.body, 1, requirement.bodyStartLine ?? 1),
       scenarios: requirement.scenarios.map(scenario => ({ change: "added", title: scenario.title, proposed: scenario })),
       carried: [],
     };
@@ -223,7 +236,7 @@ function compareRequirement(
     return {
       operation: "removed",
       title: requirement.title,
-      body: compareMarkdown(prior?.body ?? requirement.body, undefined),
+      body: compareMarkdown(prior?.body ?? requirement.body, undefined, (prior ?? requirement).bodyStartLine ?? 1, 1),
       scenarios: removed.map(scenario => ({ change: "removed", title: scenario.title, before: scenario })),
       carried: [],
     };
@@ -232,7 +245,7 @@ function compareRequirement(
   return {
     operation: "modified",
     title: requirement.title,
-    body: compareMarkdown(prior?.body, requirement.body),
+    body: compareMarkdown(prior?.body, requirement.body, prior?.bodyStartLine ?? 1, requirement.bodyStartLine ?? 1),
     scenarios: compared.scenarios,
     carried: compared.carried,
   };
@@ -259,7 +272,7 @@ function removedRequirement(requirement: ParsedSpecRequirement): SpecRequirement
   return {
     operation: "removed",
     title: requirement.title,
-    body: compareMarkdown(requirement.body, undefined),
+    body: compareMarkdown(requirement.body, undefined, requirement.bodyStartLine ?? 1, 1),
     scenarios: requirement.scenarios.map(scenario => ({ change: "removed", title: scenario.title, before: scenario })),
     carried: [],
   };
@@ -309,7 +322,7 @@ function compareRevisionRequirement(
     return {
       operation: "removed",
       title: requirement.title,
-      body: compareMarkdown(prior?.body ?? requirement.body, undefined),
+      body: compareMarkdown(prior?.body ?? requirement.body, undefined, (prior ?? requirement).bodyStartLine ?? 1, 1),
       scenarios: (prior?.scenarios ?? requirement.scenarios).map(scenario => ({ change: "removed", title: scenario.title, before: scenario })),
       carried: [],
     };
@@ -318,7 +331,7 @@ function compareRevisionRequirement(
     return {
       operation: previousRenameTargets.has(requirement.title) ? "modified" : "added",
       title: requirement.title,
-      body: compareMarkdown(undefined, requirement.body),
+      body: compareMarkdown(undefined, requirement.body, 1, requirement.bodyStartLine ?? 1),
       scenarios: requirement.scenarios.map(scenario => ({ change: "added", title: scenario.title, proposed: scenario })),
       carried: [],
     };
@@ -327,7 +340,7 @@ function compareRevisionRequirement(
   return {
     operation: "modified",
     title: requirement.title,
-    body: compareMarkdown(prior.body, requirement.body),
+    body: compareMarkdown(prior.body, requirement.body, prior.bodyStartLine ?? 1, requirement.bodyStartLine ?? 1),
     scenarios: compared.scenarios,
     carried: compared.carried,
   };

@@ -121,8 +121,16 @@ impl EffectOwner for Owner {
         Ok(true)
     }
 
-    fn cancellation(&self) -> Option<agents::ToolRequestCancellation> {
-        None
+    fn policy(&self) -> (&'static str, sdable_core::error::ErrorScope) {
+        (
+            "Git operation",
+            sdable_core::error::ErrorScope::named("gitOperationCancelled"),
+        )
+    }
+    fn unsettled(&self) -> ErrorInput {
+        pending(
+            "The original Git process is still closing; its receipt and repository exclusion remain held",
+        )
     }
 }
 

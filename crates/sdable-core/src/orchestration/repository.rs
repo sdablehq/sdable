@@ -7,15 +7,20 @@ use crate::{
 use projection::{Scope, encode, load, prepared_selection, save_changes, snapshot};
 use rusqlite::Connection;
 mod adoption;
+mod advance;
+pub use advance::{AdvanceObservation, AdvanceReceipt};
 mod candidates;
-pub use candidates::{AdoptionCandidate, PreparedDraftCandidate};
+pub use candidates::PreparedDraftCandidate;
 mod human_start;
 mod projection;
+mod queue;
 mod read;
 
 fn initiative_start_block(operation: &OrchestrationOperation) -> Option<String> {
     let checks = operation.result.as_ref()?.get("checks")?.as_array()?;
-    let check = checks.iter().find(|check| check["id"] == crate::action::startup::DRAFT_OPENSPEC_CHECK)?;
+    let check = checks
+        .iter()
+        .find(|check| check["id"] == crate::action::startup::DRAFT_OPENSPEC_CHECK)?;
     let conclusion = check.get("state")?.get("conclusion")?;
     if conclusion["kind"] != "blocked" {
         return None;
@@ -29,17 +34,25 @@ pub(crate) fn withdraw_initiative_authorization(
     initiative: &str,
 ) -> Result<(), AuthorityError> {
     OrchestrationRepository::mutate_state(db, project, Scope::Project, |db, state| {
-        let starts = db.prepare(
-            "SELECT s.id FROM orchestration_subscriptions s
+        let starts = db
+            .prepare(
+                "SELECT s.id FROM orchestration_subscriptions s
              JOIN orchestration_operations o ON o.id=s.id
              WHERE s.project_id=?1 AND s.active=1
                AND json_extract(o.record_json,'$.basis.initiative.initiativeId')=?2",
-        ).map_err(error)?
-            .query_map((project.as_str(), initiative), |row| row.get::<_, String>(0))
+            )
+            .map_err(error)?
+            .query_map((project.as_str(), initiative), |row| {
+                row.get::<_, String>(0)
+            })
             .map_err(error)?
             .collect::<Result<std::collections::BTreeSet<_>, _>>()
             .map_err(error)?;
-        for task in state.subscriptions.iter_mut().filter(|task| task.current() && starts.contains(task.id.as_str())) {
+        for task in state
+            .subscriptions
+            .iter_mut()
+            .filter(|task| task.current() && starts.contains(task.id.as_str()))
+        {
             task.handed_over = true;
             if task.active_operation_id.is_none() {
                 task.settle("initiativeAbandoned".to_owned(), false);
@@ -97,6 +110,17 @@ impl OrchestrationRepository<'_> {
         work: u32,
         blocked: u32,
     ) -> Result<(), AuthorityError> {
+        self.configure_delivery(project, revision, work, blocked, None)
+    }
+
+    pub fn configure_delivery(
+        &mut self,
+        project: &ProjectId,
+        revision: u64,
+        work: u32,
+        blocked: u32,
+        wait_for_human: Option<bool>,
+    ) -> Result<(), AuthorityError> {
         self.mutate_orchestration(project, Scope::Configuration, |db, s| {
             if s.configuration.revision != revision {
                 return Err(AuthorityError::StaleRevision {
@@ -112,6 +136,7 @@ impl OrchestrationRepository<'_> {
             }
             s.configuration.work_limit = work;
             s.configuration.blocked_limit = blocked;
+            if let Some(wait)=wait_for_human {s.configuration.wait_for_human=wait;}
             Ok(())
         })
     }
@@ -248,11 +273,34 @@ impl OrchestrationRepository<'_> {
                 return Ok(None);
             }
             if let Some(initiative) = &selected.candidate.initiative {
-                let fields = basis.as_object_mut().ok_or_else(|| error("Start basis must contain its exact commit and revision"))?;
-                fields.insert("initiative".to_owned(), serde_json::to_value(initiative).map_err(error)?);
-                fields.insert("preparedMarkerId".to_owned(), serde_json::Value::String(selected.candidate.marker.operation_id.clone()));
-                fields.insert("initiativeStartKey".to_owned(), serde_json::to_value(selected.candidate.initiative_start_key()?).map_err(error)?);
+                let fields = basis.as_object_mut().ok_or_else(|| {
+                    error("Start basis must contain its exact commit and revision")
+                })?;
+                fields.insert(
+                    "initiative".to_owned(),
+                    serde_json::to_value(initiative).map_err(error)?,
+                );
+                fields.insert(
+                    "preparedMarkerId".to_owned(),
+                    serde_json::Value::String(selected.candidate.marker.operation_id.clone()),
+                );
+                fields.insert(
+                    "initiativeStartKey".to_owned(),
+                    serde_json::to_value(selected.candidate.initiative_start_key()?)
+                        .map_err(error)?,
+                );
             }
+            crate::orchestration::queue::consume_admission(
+                db,
+                project,
+                &selected.candidate.id,
+                selected
+                    .candidate
+                    .initiative
+                    .as_ref()
+                    .map(|initiative| initiative.initiative_id.as_str()),
+            )
+            .map_err(error)?;
             let subscription = OrchestrationSubscription {
                 id: command.into(),
                 project_id: project.clone(),
@@ -369,9 +417,7 @@ impl OrchestrationRepository<'_> {
                 .iter_mut()
                 .find(|subscription| subscription.id == id)
                 .ok_or_else(|| error("Original subscription missing"))?;
-            if subscription.active_operation_id.is_some()
-                || (active && !subscription.handed_over)
-            {
+            if subscription.active_operation_id.is_some() || (active && !subscription.handed_over) {
                 subscription.waiting_reason = None;
             } else if let Some(reason) = terminal {
                 let preserve_group =
@@ -410,6 +456,7 @@ impl OrchestrationRepository<'_> {
         basis: serde_json::Value,
     ) -> Result<Option<AdmittedOperation>, AuthorityError> {
         self.mutate_orchestration(project, Scope::Subscription(subscription_id), |_, s| {
+            if s.configuration.wait_for_human {return Ok(None);}
             let Some(authorization) = s.configuration.valid_authorization().cloned() else {
                 return Ok(None);
             };

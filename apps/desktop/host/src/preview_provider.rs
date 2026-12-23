@@ -329,7 +329,7 @@ impl PreviewProviderRegistry {
         resource: &crate::resource_owner::ResourceScope,
         force: bool,
     ) -> Result<bool, ErrorInput> {
-        let instance = sdable_core::runtime_instance::ServiceRuntimeRef::new(
+        let instance = sdable_core::runtime::ServiceRuntimeRef::new(
             sdable_core::authority::AttemptId::from(resource.attempt_id.clone()),
             sdable_core::runtime::ServiceId::parse(&resource.service_id)
                 .map_err(ErrorInput::message)?,
@@ -429,7 +429,7 @@ impl PreviewProviderRegistry {
 
     pub(crate) fn release_native_control_blocking(
         &self,
-        instance: &sdable_core::runtime_instance::ServiceRuntimeRef,
+        instance: &sdable_core::runtime::ServiceRuntimeRef,
         node: &Path,
         lease_id: &str,
         begin_control: bool,

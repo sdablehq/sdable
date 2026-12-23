@@ -129,7 +129,7 @@ pub(super) fn observe(
             QueuedMessageInput {
                 image_offsets: Vec::new(),
                 intent_snapshot: None,
-                model: "isolated-model".into(),
+                model: MODEL.into(),
                 reasoning_effort: None,
                 service_tier: None,
                 content: "independent-active-turn-marker".into(),

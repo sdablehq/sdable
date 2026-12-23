@@ -7,6 +7,26 @@ use sdable_core::{
 
 const TITLE: &str = "OpenSpec 启动检查";
 
+pub(super) fn validate_workspace_context(
+    change: &ChangeRecord,
+    workspace: &Path,
+) -> Result<(), ErrorInput> {
+    // inspect already checked the target commit and the confirmed delivery.
+    // A standalone delivery projects no OpenSpec directory into this worktree.
+    if change.delivery.is_some() && change.definition_documents.is_none() {
+        return Ok(());
+    }
+    let name = change
+        .open_spec_change_name
+        .as_deref()
+        .ok_or("Change has no OpenSpec identity")?;
+    crate::commands::context_governance::validate_change_local_context(
+        workspace,
+        &workspace.join("openspec/changes").join(name),
+    )?;
+    Ok(())
+}
+
 pub(super) fn plan_issue_check(
     change: &ChangeRecord,
 ) -> Result<Option<CheckItem>, startup_execution::StartupFailure> {
@@ -49,6 +69,42 @@ pub(super) fn inspect(
 ) -> Result<CheckItem, startup_execution::StartupFailure> {
     if let Some(check) = plan_issue_check(change)? {
         return Ok(check);
+    }
+    if let Some(d) = change.delivery.as_ref() {
+        change.verify_delivery().map_err(ErrorInput::source)?;
+        state.git.execute_sync(|git| {
+            if change.definition_documents.is_none()
+                && crate::commands::change_draft::requires_definition_documents(
+                    git, source, commit,
+                )?
+            {
+                return Err("The target project requires workflow documents before startup".into());
+            }
+            crate::commands::change_draft::validate_delivery_basis(git, source, commit, d)
+        })?;
+        state
+            .change
+            .authority
+            .read_owned(&change.project_id, |repo| {
+                for m in &d.materials {
+                    let original =
+                        repo.change_original(&change.project_id, &change.id, &m.version)?;
+                    if original["manifest"].as_str() != Some(m.manifest.as_str()) {
+                        return Err(
+                            "The referenced original no longer matches the definition".into()
+                        );
+                    }
+                }
+                Ok(())
+            })?;
+        if change.definition_documents.is_none() {
+            return Ok(settled(CheckConclusion::NotApplicable {
+                reason: CheckReason::new(
+                    "openSpecNotRequired",
+                    "当前方案使用独立的交付需求，无需校验 OpenSpec 文档",
+                ),
+            }));
+        }
     }
     let observation = (|| {
         let documents = change

@@ -1,4 +1,4 @@
-use super::{AgentInputClaim, ReplayedMessage, providers::AcpProviderId};
+use super::{AgentInputClaim, ReplayedMessage};
 use sdable_core::error::ErrorInput;
 use sdable_core::session::{
     AgentTurnStatus, InteractionKind, SessionAnchorKind, SessionEvent, SessionEventKind, SessionId,
@@ -91,7 +91,9 @@ fn verified_input_matches(
     for (index, replay) in messages.iter().enumerate() {
         if replay.event.kind != SessionEventKind::UserMessage
             || replay.input_claim.is_some()
-            || replay.provider != AcpProviderId::Claude
+            || !super::provider_definition(replay.provider)
+                .local
+                .verified_replayed_input_identity()
         {
             continue;
         }
@@ -514,7 +516,11 @@ fn project_inputs(
                         &assistant.parts,
                     );
                     steering_boundaries.insert(message.event_id.clone(), boundary);
-                } else if native_scope.is_none() && replay.provider != AcpProviderId::Claude {
+                } else if native_scope.is_none()
+                    && super::provider_definition(replay.provider)
+                        .local
+                        .marks_unverified_replayed_position()
+                {
                     unverified_input_position_ids.insert(message.event_id.clone());
                 }
             } else if let Some(owner) = verified_inputs.get(&index)

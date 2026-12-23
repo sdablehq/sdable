@@ -4,7 +4,7 @@
 
 ## 因果证据
 
-- 原始错误身份：`c407c72f-f3cb-4b45-a2f0-1dcf5dc790ce`。
+- 原始错误身份：`REDACTED`。
 - 原真实 Codex `0.162.0-alpha.2` 的工具声明把材料分支显示为 `requests: Array<string>`。Host 顶层 schema 有对象 `items`，但 `oneOf` 材料分支只有 `type: array`。
 - 对应真实调用在 2026-10-13 12:56:09（Asia/Shanghai）逐项执行 `JSON.stringify({ref, version})`，触发所报错误；12:56:19 改为对象数组后，两个材料均返回 `status: ok`。这些是修复前的诊断及恢复证据，不是新代码的真实 Agent 验收。
 - MCP sidecar 与 Rust bridge 原样传递 schema 和参数。修复位于 Host 声明 owner，未修改 Core 反序列化、材料版本、分页、Session 范围或错误投影。
@@ -53,7 +53,7 @@ requests: Array<{
 ```
 
 - 首次材料调用 `call_3724919caa714911a465e34e1bbade19` 在 `2026-10-13T05:33:28.045Z` 直接传入两个对象，没有逐项 `JSON.stringify` 或错误重试。两个结果均为 `status: ok`，最终回复按 alpha、beta 顺序准确返回原始随机 token。
-- 会话证据身份：`01a133c0-1996-7552-a1e7-349bbeedb246`。已提取相关工具声明、调用、材料结果与最终回复到 [evidence/live-codex-context.json](evidence/live-codex-context.json)，不纳入原始会话全文；该摘录仅为测试证据，不是产品 schema 或治理 receipt。
+- 真实会话中已核对工具声明、调用、材料结果与最终回复。原始会话与摘录仅在本地留存。
 - 本次已覆盖真实 Agent 的类型发现和首次成功读取。字符串项拒绝与修正后恢复由上述生产 MCP 集成测试证明；不把一次成功 live 调用声称为所有失败路径的真实 Provider 验收。
 
 ## 环境准备及证据边界

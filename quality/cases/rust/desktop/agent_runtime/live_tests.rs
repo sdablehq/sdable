@@ -18,7 +18,22 @@ fn codex_official_acp_completes_a_real_turn() {
         })
         .map(|part| part.text.trim())
         .collect();
-    assert_eq!(final_answers, vec!["SDABLE_CODEX_ACP_OK"]);
+    // Some upstream releases only send phase metadata to their own client.
+    // A missing phase must stay unknown. Never accept commentary as a final answer.
+    let answer = output
+        .parts
+        .iter()
+        .rev()
+        .find(|part| part.kind == SessionMessagePartKind::Text && !part.text.trim().is_empty())
+        .expect("the tool result must be followed by a visible answer");
+    assert_eq!(answer.text.trim(), "SDABLE_CODEX_ACP_OK");
+    if output.parts.iter().any(|part| part.message_phase.is_some()) {
+        assert_eq!(final_answers, vec!["SDABLE_CODEX_ACP_OK"]);
+        assert_eq!(
+            answer.message_phase,
+            Some(sdable_core::session::SessionMessagePhase::FinalAnswer)
+        );
+    }
 }
 
 #[test]
@@ -741,7 +756,7 @@ fn real_agent_operates_preview(provider: &str) {
     let state = workers.call(&capture, Path::new("node"), &binding, &resource_scope, &root, endpoint,
         json!({"kind":"tool","name":"browser_evaluate","arguments":{"function":"() => document.querySelector('output').textContent"}})).unwrap();
     assert!(state.to_string().contains("SDABLE_CLICK_VERIFIED"));
-    let instance = sdable_core::runtime_instance::ServiceRuntimeRef::new(
+    let instance = sdable_core::runtime::ServiceRuntimeRef::new(
         binding.attempt_id.clone(),
         binding.service_id.clone(),
     );

@@ -15,7 +15,18 @@ pub(crate) fn confirmed_files(
     change: &ChangeRecord,
 ) -> Result<BTreeMap<String, String>, ErrorInput> {
     let Some(documents) = &change.definition_documents else {
-        if change.definition_fingerprint.is_some() || !change.requirements.is_empty() {
+        if change.delivery.is_some() {
+            change.verify_delivery().map_err(ErrorInput::source)?;
+            if sdable_core::authority::first_start_plan_issue(change).is_some() {
+                return Err("Delivery definition differs from its confirmed content".into());
+            }
+        }
+        if (change.definition_fingerprint.is_some() && change.delivery.is_none())
+            || change
+                .requirements
+                .iter()
+                .any(|r| r.kind == sdable_core::authority::RequirementKind::OpenSpec)
+        {
             return Err("Confirmed Definition originals are unavailable".into());
         }
         return Ok(BTreeMap::new());

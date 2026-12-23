@@ -786,3 +786,47 @@ test("opening a Change discussion ignores a late result after a different Change
   assert.equal(h.workspace.read("project").route.view, "detail");
   assert.deepEqual(h.workspace.read("project").chatSurface, { kind: "closed" });
 });
+
+test("preview selects only its own experiment conversation without leaving the workspace", async () => {
+  const h = harness();
+  h.model.workspaceView = "exploration";
+  h.workspace.selectView("project", "exploration");
+  const session = agentSessionFixture({id: "linked", projectId: "project", status:"connected", adapter:"codex",
+    trigger:"changesNewSession", sessionSpace:"changes", subject:null, parentSessionId: null });
+  mockIPC(command => {
+    assert.equal(command, "get_session_navigation_projection");
+    return { session, eventCount: 2, sessionViews: [] };
+  });
+  const actions = await h.render();
+  assert.equal(await actions.openPreviewSession("other", () => true), false);
+  assert.equal(await actions.openPreviewSession("linked", () => false), false);
+  assert.equal(h.workspace.read("project").chatSurface.kind, "closed");
+  assert.equal(await actions.openPreviewSession("linked", () => true), true);
+  assert.equal(h.workspace.read("project").route.view, "exploration");
+  assert.deepEqual(h.workspace.read("project").chatSurface, { kind: "established", sessionId: "linked" });
+});
+
+test.each([true, false])("preview can open a change discussion in place (existing %s)", async existing => {
+  const h = harness();
+  h.model.workspaceView = "preview";
+  h.workspace.selectView("project", "preview");
+  h.model.intentState = { ...h.model.intentState, projection: intent };
+  h.model.chatRailSessionOrder = {};
+  const change = changeFixture({ id: "A", projectId: "project", stage: "Running" });
+  mockIPC(command => {
+    assert.equal(command, "get_project_related_projection");
+    return { sessions: ["B", ...(existing ? ["A"] : [])].map(id => ({
+      session: response(id).session, eventCount: 1, sessionViews: [], unreadCount: 0, activeTurn: false,
+    })) };
+  });
+  const actions = await h.render();
+  assert.equal(await actions.openChangeChatWorkspace({ ...change, hasDescription: true }, () => true), true);
+  const current = h.workspace.read("project");
+  assert.equal(current.route.view, "preview");
+  assert.equal(current.selectedChangeId, "A");
+  if (existing) assert.deepEqual(current.chatSurface, { kind: "established", sessionId: "session:A" });
+  else {
+    assert.equal(current.chatSurface.kind, "draft");
+    if (current.chatSurface.kind === "draft") assert.deepEqual(current.chatSurface.draft.subject, {kind:"change",changeId:"A"});
+  }
+});

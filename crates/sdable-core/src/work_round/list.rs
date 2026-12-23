@@ -122,6 +122,10 @@ pub struct WorkRoundListSummary {
     pub latest_review: Option<WorkRoundListReview>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub latest_session_id: Option<SessionId>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub worker_session_id: Option<SessionId>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_active_session_id: Option<SessionId>,
     pub bound_session_ids: Vec<SessionId>,
 }
 
@@ -158,10 +162,7 @@ impl WorkRoundListSummary {
         let pause_reason = control
             .filter(|control| !control.playing)
             .and_then(|control| control.reason.clone());
-        let executor_wait = control
-            .filter(|control| control.playing)
-            .and_then(|control| control.reason.as_deref())
-            .and_then(WorkRoundExecutorWait::from_reason);
+        let executor_wait = control.and_then(WorkflowControl::executor_wait);
         let working = open.is_some_and(|round| {
             active(
                 round
@@ -169,6 +170,13 @@ impl WorkRoundListSummary {
                     .as_ref()
                     .unwrap_or(&round.worker_session_id),
             )
+        });
+        let latest_session_id = current.map(|round| {
+            round
+                .review_session_id
+                .as_ref()
+                .unwrap_or(&round.worker_session_id)
+                .clone()
         });
         let mut bound_session_ids = BTreeSet::new();
         for round in &ordered {
@@ -192,12 +200,9 @@ impl WorkRoundListSummary {
                 outcome: round.outcome,
             }),
             latest_review: None,
-            latest_session_id: current.map(|round| {
-                round
-                    .review_session_id
-                    .clone()
-                    .unwrap_or_else(|| round.worker_session_id.clone())
-            }),
+            last_active_session_id: latest_session_id.clone().filter(|_| working),
+            latest_session_id,
+            worker_session_id: current.map(|round| round.worker_session_id.clone()),
             bound_session_ids: bound_session_ids.into_iter().collect(),
         })
     }

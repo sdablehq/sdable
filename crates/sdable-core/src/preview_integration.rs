@@ -1,42 +1,34 @@
-use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
+pub use preview_integration_protocol::*;
 
-pub const PREVIEW_INTEGRATION_PROTOCOL_VERSION: u32 = 1;
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PreviewIntegrationRequest {
-    pub protocol_version: u32,
-    pub project_root: PathBuf,
-    pub working_directory: String,
-}
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PreviewIntegrationChange {
-    pub path: String,
-    pub operation: String,
-    pub patch: String,
-}
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PreviewIntegrationPlan {
-    pub status: String,
-    pub revision: String,
-    pub additions: Vec<String>,
-    pub changes: Vec<PreviewIntegrationChange>,
-    pub reason: Option<String>,
-}
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PreviewIntegrationMutation {
-    pub path: String,
-    pub before: Option<String>,
-    pub after: String,
-}
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PreviewIntegrationResponse {
-    pub protocol_version: u32,
-    pub plan: PreviewIntegrationPlan,
-    pub mutations: Vec<PreviewIntegrationMutation>,
+    #[test]
+    fn legacy_core_path_exchanges_v1_messages_with_the_integration_protocol() {
+        let request = PreviewIntegrationRequest {
+            protocol_version: PREVIEW_INTEGRATION_PROTOCOL_VERSION,
+            project_root: "/example".into(),
+            working_directory: "ui".into(),
+        };
+        let wire = serde_json::to_vec(&request).unwrap();
+        let decoded: preview_integration_protocol::PreviewIntegrationRequest =
+            serde_json::from_slice(&wire).unwrap();
+        assert_eq!(decoded.working_directory, "ui");
+        let response = preview_integration_protocol::PreviewIntegrationResponse {
+            protocol_version: decoded.protocol_version,
+            plan: PreviewIntegrationPlan {
+                status: "ready".into(),
+                revision: "r1".into(),
+                additions: Vec::new(),
+                changes: Vec::new(),
+                reason: None,
+            },
+            mutations: Vec::new(),
+        };
+        let wire = serde_json::to_vec(&response).unwrap();
+        let decoded: PreviewIntegrationResponse = serde_json::from_slice(&wire).unwrap();
+        assert_eq!(decoded.protocol_version, 1);
+        assert_eq!(decoded.plan.revision, "r1");
+    }
 }

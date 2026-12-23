@@ -9,7 +9,7 @@ export function buildWriterLock(root: string, { release = false }: { release?: b
   const key = `${root}:${targetRoot}:${profile}`;
   const existing = builtHelpers.get(key);
   if (existing) return existing;
-  const args = ['build', ...(release ? ['--release'] : []), '-p', 'sdable-core', '--bin', 'bundle-writer-lock'];
+  const args = ['build', ...(release ? ['--release'] : []), '-p', 'writer-lock', '--bin', 'bundle-writer-lock'];
   const built = spawnSync('cargo', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   if (built.error || built.status !== 0) {
     throw new Error(built.error?.message ?? built.stderr ?? 'Could not build writer lock helper');

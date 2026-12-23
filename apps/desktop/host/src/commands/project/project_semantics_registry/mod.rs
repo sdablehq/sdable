@@ -5,6 +5,7 @@ use sdable_core::{
 };
 use std::path::Path;
 pub(crate) mod project_registration;
+pub(crate) mod project_vision;
 
 #[tauri::command(root = "crate")]
 pub async fn inspect_project_openspec(

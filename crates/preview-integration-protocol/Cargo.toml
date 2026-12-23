@@ -1,0 +1,12 @@
+[package]
+name = "preview-integration-protocol"
+version = "0.1.0"
+license.workspace = true
+edition = "2024"
+publish = false
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
+serde_json = "1"

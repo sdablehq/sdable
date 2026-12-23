@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { connectionLayersFor, catalogFailureOwner } from "../../components/agent/agentConnection";
 import { selectableAgents } from "../../components/agent/agentCatalog";
 import { AgentModelSelection, AgentSelection } from "../../components/agent/AgentModelSelection";
 import { AgentPermissionSelection } from "../../components/agent/AgentPermissionSelection";
@@ -8,6 +9,7 @@ import { SourceExplanation } from "../../components/ui/SourceExplanation";
 import { ErrorProjection } from "../../components/ui/ErrorProjection";
 import { DeleteIcon, AddIcon, WarningIcon } from "../../components/ui/icons";
 import { agentIntentCopy } from "../../i18n/agentIntentCopy";
+import { useUnsavedDraft } from "../../state/workspace/useWorkspaceStore";
 import type { Locale, Translation } from "../../i18n/locales";
 import type { AgentMetadataCache } from "../../types/session";
 import type { AgentIntent, IntentConfigurationInput, IntentSelectionStatus } from "../../types/agentIntent";
@@ -17,14 +19,35 @@ import "../../styles/agent-intents.scss";
 import { intents, blank, input, saveInput, fromProjection, editSelection, executableIntent, configurationSignature, type Row } from "./agentIntentDraft";
 const subagentPreferences = ["cost", "balanced", "capability"] as const;
 
-type Props = { state: ReturnType<typeof useAgentIntents>; metadata: AgentMetadataCache; locale: Locale; t: Translation; onRetryModels: (agent: string) => void; onEnsureModels?: (agent: string) => Promise<void> | void; onLoadModelParameters?: (agent: string, model: string) => void };
+type Props = { state: ReturnType<typeof useAgentIntents>; metadata: AgentMetadataCache; locale: Locale; t: Translation; projectId?: string | undefined; onRetryModels: (agent: string) => void; onEnsureModels?: (agent: string) => Promise<void> | void; onLoadModelParameters?: (agent: string, model: string) => void };
 
-export function AgentIntentsPanel({ state, metadata, locale, t, onRetryModels, onEnsureModels, onLoadModelParameters }: Props) {
+type IntentSelectionLike = { agent: string; model: string; reasoningEffort: string | null; serviceTier: string | null };
+
+function intentSelectionSummary(selection: IntentSelectionLike | null | undefined, metadata: AgentMetadataCache, copy: typeof agentIntentCopy[Locale], t: Translation) {
+  if (!selection || !selection.agent) return null;
+  const agent = metadata.definitions.find(definition => definition.adapter === selection.agent)?.name ?? selection.agent;
+  const model = metadata.entries[selection.agent]?.models.find(option => option.id === selection.model)?.name ?? selection.model ?? t.agentModel;
+  const supportsTiers = metadata.entries[selection.agent]?.models.find(option => option.id === selection.model)?.supportedServiceTiers.length ?? 0;
+  const speed = selection.serviceTier === "fast" ? t.agentFastSpeed
+    : selection.serviceTier === null && supportsTiers > 0 ? t.agentStandardSpeed : selection.serviceTier;
+  const options = [selection.reasoningEffort, speed].filter(Boolean).join(" · ");
+  return { agent, model, options, text: [agent, model, options].filter(Boolean).join(" · ") || copy.selectAgent };
+}
+
+function intentBranch(index: number, count: number) {
+  const x = ((index + 0.5) * 800) / count;
+  const direction = x < 400 ? -1 : x > 400 ? 1 : 0;
+  if (direction === 0) return "M400 0 V46";
+  return `M400 0 V12 Q400 18 ${400 + direction * 6} 18 H${x - direction * 6} Q${x} 18 ${x} 24 V46`;
+}
+
+export function AgentIntentsPanel({ state, metadata, locale, t, projectId, onRetryModels, onEnsureModels, onLoadModelParameters }: Props) {
   const copy = agentIntentCopy[locale];
   const [draft, setDraft] = useState<ReturnType<typeof fromProjection> | null>(null);
   const [revision, setRevision] = useState<string | null>(null);
   const [baseline, setBaseline] = useState<string | null>(null);
   const dirty = draft !== null && baseline !== configurationSignature(draft);
+  useUnsavedDraft(projectId, "agent-intents-draft", dirty);
   const [selected, setSelected] = useState<AgentIntent>("discuss");
   const [focused, setFocused] = useState<AgentIntent>("discuss");
   const buttons = useRef<Partial<Record<AgentIntent, HTMLButtonElement | null>>>({});
@@ -53,6 +76,10 @@ export function AgentIntentsPanel({ state, metadata, locale, t, onRetryModels, o
   };
   const valid = Boolean(draft?.rows.length && draft.rows.every(row => complete(row, true)) && intents.every(intent => !draft.nodes[intent].selection || complete(draft.nodes[intent].selection!, executableIntent(intent))));
   const conflict = Boolean(projection && dirty && revision !== projection.configuration.revision);
+  const draftDefault = draft?.rows.find(row => row.agent && row.model) ?? null;
+  const draftDefaultSummary = intentSelectionSummary(draftDefault, metadata, copy, t);
+  const savedDefault = projection?.configuration.defaultSelections.find(row => row.agent && row.model) ?? projection?.configuration.defaultSelections[0] ?? null;
+  const savedDefaultSummary = intentSelectionSummary(savedDefault, metadata, copy, t);
   const save = async () => {
     if (!draft || !valid || revision === null) return;
     const savedSelection = (intent: AgentIntent, row: Row) => {
@@ -71,10 +98,11 @@ export function AgentIntentsPanel({ state, metadata, locale, t, onRetryModels, o
   const rowControl = (row: Row, update: (row: Row) => void, executable: boolean, status?: IntentSelectionStatus) => {
     const discovery = row.agent ? metadata.modelDiscovery?.[row.agent] : undefined;
     const onDemand = Boolean(row.agent && metadata.definitions.some(definition => definition.adapter === row.agent && definition.modelDiscovery === "onDemand"));
+    const failureOwner = !onDemand && catalogFailureOwner(connectionLayersFor(metadata, row.agent), discovery, metadata.modelDiscoveryDiagnostics?.[row.agent]);
     const permissionModes = executable ? permissionModesFor(row) : [];
     return <div className="intent-selection">
     <AgentSelection agents={selectableAgents(metadata)} agent={row.agent} label={copy.selectAgent} allowEmpty disabled={state.saving} onChange={agent => update(editSelection({ ...blank(), key: row.key }, { agent }, metadata.entries[agent]?.runtimeFingerprint))} />
-    {row.agent && <AgentModelSelection variant="composer" preserveEmpty models={metadata.entries[row.agent]?.models ?? []} discovery={discovery ? { ...discovery, diagnostic: metadata.modelDiscoveryDiagnostics?.[row.agent] ?? null } : undefined} model={row.model} reasoningEffort={row.reasoningEffort} serviceTier={row.serviceTier} modelLabel={t.agentModel} reasoningEffortLabel={t.agentReasoningEffort} speedLabel={t.agentSpeed} standardSpeedLabel={t.agentStandardSpeed} fastSpeedLabel={t.agentFastSpeed} loadingLabel={t.agentCatalogLoading} failureLabel={t.agentCatalogFailed} retryLabel={t.retry} onRetry={() => onRetryModels(row.agent)} onDemand={onDemand} onOpen={() => { const agent = row.agent!; const pending = onEnsureModels?.(agent); if (row.model) { const load = () => onLoadModelParameters?.(agent, row.model!); if (pending) void pending.then(load); else load(); } }} onChooseModel={model => onLoadModelParameters?.(row.agent!, model)} disabled={state.saving} onChange={value => update(editSelection(row, value, metadata.entries[row.agent]?.runtimeFingerprint))} />}
+    {failureOwner ? <span>{row.model || t.agentModel}</span> : row.agent && <AgentModelSelection variant="composer" preserveEmpty models={metadata.entries[row.agent]?.models ?? []} discovery={discovery ? { ...discovery, diagnostic: metadata.modelDiscoveryDiagnostics?.[row.agent] ?? null } : undefined} model={row.model} reasoningEffort={row.reasoningEffort} serviceTier={row.serviceTier} modelLabel={t.agentModel} reasoningEffortLabel={t.agentReasoningEffort} speedLabel={t.agentSpeed} standardSpeedLabel={t.agentStandardSpeed} fastSpeedLabel={t.agentFastSpeed} loadingLabel={t.agentCatalogLoading} failureLabel={t.agentCatalogFailed} retryLabel={t.retry} onRetry={() => onRetryModels(row.agent)} onDemand={onDemand} onOpen={() => { const agent = row.agent!; const pending = onEnsureModels?.(agent); if (row.model) { const load = () => onLoadModelParameters?.(agent, row.model!); if (pending) void pending.then(load); else load(); } }} onChooseModel={model => onLoadModelParameters?.(row.agent!, model)} disabled={state.saving} onChange={value => update(editSelection(row, value, metadata.entries[row.agent]?.runtimeFingerprint))} />}
     {executable && row.agent && (permissionModes.length > 0
       ? <AgentPermissionSelection value={row.managedExecutionPermission} supportedModes={permissionModes} label={t.agentPermissionMode} requestApprovalLabel={t.agentPermissionRequestApproval} approveForMeLabel={t.agentPermissionApproveForMe} fullAccessLabel={t.agentPermissionFullAccess} disabled={state.saving} onChange={value => update(editSelection(row, { managedExecutionPermission: value }, row.runtimeFingerprint))} />
       : <p role="status">{copy.managedExecutionPermissionUnavailable}</p>)}
@@ -83,7 +111,8 @@ export function AgentIntentsPanel({ state, metadata, locale, t, onRetryModels, o
   </div>;
   };
   const saveButton = <ActionButton purpose="advance" disabled={!dirty || !valid || revision === null || state.saving || conflict} onClick={() => void save()}>{copy.save}</ActionButton>;
-  if (!draft) return <section className="agent-intents"><header className="agent-intents__heading"><h3>{copy.title}</h3>{saveButton}</header>{state.error ? <ErrorProjection error={state.error} locale={locale} compact /> : <p role="status">{copy.checking}</p>}<ActionButton purpose="assist" onClick={() => void state.refresh()}>{t.retry}</ActionButton></section>;
+  const loadingError = state.readError ?? state.saveError;
+  if (!draft) return <section className="agent-intents"><header className="agent-intents__heading"><h3>{copy.title}</h3>{saveButton}</header>{loadingError ? <ErrorProjection error={loadingError} locale={locale} compact /> : <p role="status">{copy.checking}</p>}<ActionButton purpose="assist" onClick={() => void state.refresh()}>{t.retry}</ActionButton></section>;
   return <section className="agent-intents" aria-label={copy.title}>
     <header className="agent-intents__heading"><h3>{copy.title}</h3>{dirty && <small>{copy.unsaved}</small>}{saveButton}</header>
     {(projection?.connectionDiagnostic || projection?.connectionError) && <ErrorProjection error={projection.connectionDiagnostic || projection.connectionError} locale={locale} compact
@@ -104,18 +133,34 @@ export function AgentIntentsPanel({ state, metadata, locale, t, onRetryModels, o
       <div className="agent-intents__subagent-labels">{(["cost", "balanced", "capability"] as const).map((value) => <span key={value}>{copy.subagentPreferenceOptions[value]}</span>)}</div>
     </div>
     <div className="agent-intents__workspace">
+      <div className="agent-intents__diagram">
+        <div className="agent-intents__default-anchor">
+          <strong>{copy.defaultTitle}</strong>
+          <span>{draftDefaultSummary?.text ?? copy.empty}</span>
+        </div>
+        <svg className="agent-intents__branches" viewBox="0 0 800 46" preserveAspectRatio="none" aria-hidden="true">
+          {intents.map((intent, index) => {
+            const inherited = draft.nodes[intent].selection === null;
+            return <path key={intent} d={intentBranch(index, intents.length)} data-inherit={inherited} data-selected={selected === intent} strokeDasharray={inherited ? undefined : "4 3"} />;
+          })}
+        </svg>
       <nav className="agent-intents__nodes" role="tablist" aria-label={copy.title}>
         {intents.map(intent => {
           const selection = draft.nodes[intent].selection;
-          return <button type="button" role="tab" id={`intent-tab-${intent}`} key={intent} ref={node => { buttons.current[intent] = node; }} className={`agent-intents__node${!selection ? " is-inherited" : ""}${selected === intent ? " is-active" : ""}`} aria-selected={selected === intent} tabIndex={focused === intent ? 0 : -1} aria-controls={`intent-editor-${intent}`} onFocus={() => setFocused(intent)} onKeyDown={event => {
+          const effective = selection ?? draftDefault;
+          const summary = intentSelectionSummary(effective, metadata, copy, t);
+          return <button type="button" role="tab" id={`intent-tab-${intent}`} key={intent} ref={node => { buttons.current[intent] = node; }} className={`agent-intents__node${!selection ? " is-inherited" : ""}${selected === intent ? " is-active" : ""}`} data-inherit={selection === null} aria-selected={selected === intent} aria-label={selection ? `${copy.labels[intent]} ${copy.custom}${summary ? ` ${summary.text}` : ""}` : `${copy.labels[intent]} ${copy.inherit}`} aria-describedby={summary ? `intent-summary-${intent}` : undefined} tabIndex={focused === intent ? 0 : -1} aria-controls={`intent-editor-${intent}`} onFocus={() => setFocused(intent)} onKeyDown={event => {
             const offset = event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 : event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 0;
             const target = event.key === "Home" ? intents[0] : event.key === "End" ? intents[intents.length - 1] : offset ? intents[(intents.indexOf(intent) + offset + intents.length) % intents.length] : null;
             if (target) { event.preventDefault(); setFocused(target); buttons.current[target]?.focus(); }
           }} onClick={() => { setSelected(intent); setFocused(intent); }}>
-            <strong>{copy.labels[intent]}</strong><div className="agent-intents__summary">{selection ? <><span>{selection.agent || copy.selectAgent}</span><span>{selection.model || t.agentModel}</span><small>{[selection.reasoningEffort, selection.serviceTier === "fast" ? t.agentFastSpeed : selection.serviceTier === null && metadata.entries[selection.agent]?.models.find(model => model.id === selection.model)?.supportedServiceTiers.length ? t.agentStandardSpeed : selection.serviceTier].filter(Boolean).join(" · ")}</small></> : <span>{copy.inherit}</span>}</div>
+            <strong>{copy.labels[intent]}</strong>
+            <small className={`agent-intents__node-mode${selection ? " is-custom" : ""}`}>{selection ? copy.custom : copy.inherit}</small>
+            <div className="agent-intents__summary" id={`intent-summary-${intent}`}>{summary ? <><span>{summary.agent}</span><span>{summary.model}</span>{summary.options && <small>{summary.options}</small>}</> : <span>{copy.empty}</span>}</div>
           </button>;
         })}
       </nav>
+      </div>
       <div className="agent-intents__editors">
         {intents.map(intent => <div id={`intent-editor-${intent}`} key={intent} className="agent-intents__editor" role="tabpanel" aria-labelledby={`intent-tab-${intent}`} tabIndex={0} hidden={selected !== intent}>
           <label className="agent-intents__inherit"><input type="checkbox" checked={!draft.nodes[intent].selection} disabled={state.saving} onChange={event => change({ ...draft, nodes: { ...draft.nodes, [intent]: { ...draft.nodes[intent], selection: event.target.checked ? null : blank() } } })} />{copy.inherit}</label>
@@ -131,7 +176,8 @@ export function AgentIntentsPanel({ state, metadata, locale, t, onRetryModels, o
       </div>
     </div>
     {dirty && !valid && <p className="agent-intents__notice">{copy.incomplete}</p>}
-    {state.error && <><ErrorProjection error={state.error} locale={locale} compact /><ActionButton purpose="assist" onClick={() => void state.refresh()}>{t.retry}</ActionButton></>}
+    {state.readError && <div className="agent-intents__read-error"><ErrorProjection error={state.readError} locale={locale} compact /><ActionButton purpose="assist" onClick={() => void state.refresh()}>{t.retry}</ActionButton></div>}
+    {state.saveError && <><ErrorProjection error={state.saveError} locale={locale} compact /><p className="agent-intents__effective" role="status">{copy.saveFailedEffective(savedDefaultSummary?.text ?? copy.empty)}</p><ActionButton purpose="assist" onClick={() => void state.refresh()}>{t.retry}</ActionButton></>}
     {conflict && <div role="alert"><p>{copy.conflict}</p><ActionButton purpose="assist" onClick={() => { setDraft(fromProjection(projection!)); setRevision(projection!.configuration.revision); setBaseline(configurationSignature(fromProjection(projection!))); }}>{copy.reload}</ActionButton></div>}
   </section>;
 }

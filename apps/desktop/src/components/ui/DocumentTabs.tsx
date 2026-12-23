@@ -2,7 +2,7 @@ import { useId, type ReactNode, type Ref } from "react";
 import "./DocumentTabs.scss";
 
 export function DocumentTabs<T extends string>({ tabs, value, onChange, label, children, selectedTabRef, orientation = "horizontal", className = "", tabsClassName = "" }: {
-  tabs: readonly { id: T; label: ReactNode; disabled?: boolean }[]; value: T | null; onChange: (value: T) => void;
+  tabs: readonly { id: T; label: ReactNode; disabled?: boolean; accessibleName?: string }[]; value: T | null; onChange: (value: T) => void;
   selectedTabRef?: Ref<HTMLButtonElement>;
   orientation?: "horizontal" | "vertical";
   label: string; children: ReactNode; className?: string; tabsClassName?: string;
@@ -14,6 +14,7 @@ export function DocumentTabs<T extends string>({ tabs, value, onChange, label, c
   return <>
     <div className={`document-tabs ${tabsClassName}`} role="tablist" aria-label={label} aria-orientation={orientation}>
       {tabs.map((tab, index) => <button key={tab.id} ref={tabStop === tab.id ? selectedTabRef : undefined} type="button" disabled={tab.disabled} role="tab" id={`${id}-${tab.id}`} aria-controls={`${id}-panel`} aria-selected={value === tab.id} tabIndex={tabStop === tab.id ? 0 : -1} onClick={() => onChange(tab.id)}
+        aria-label={tab.accessibleName} title={tab.accessibleName}
         onFocus={event => event.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest" })} onKeyDown={event => {
         const enabled = tabs.map((item, i) => item.disabled ? -1 : i).filter(i => i >= 0);
         const position = enabled.indexOf(index);

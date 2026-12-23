@@ -50,7 +50,7 @@ remain. Implementation may proceed against the frozen contract.
 
 ## CLI probe record
 
-Each probe used a fresh `/tmp/sdable-wave4-*-<pid>/project` with isolated
+Each probe used a fresh `$TMPDIR/…<pid>/project` with isolated
 `HOME`, `XDG_CONFIG_HOME`, `XDG_DATA_HOME` and `XDG_CACHE_HOME`, and the managed
 CLI at `apps/desktop/.runtime/openspec/package/bin/openspec.js`.
 

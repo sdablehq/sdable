@@ -1,5 +1,6 @@
 #![cfg(test)]
 use super::*;
+use sdable_core::initiative_plan::InitiativeConfirmation;
 
 struct MaterialFixture {
     directory: tempfile::TempDir,
@@ -48,6 +49,7 @@ impl MaterialFixture {
             DefinitionPlanRepository, DefinitionReviewBundle, ProjectPlanSubmission,
         };
         let review = DefinitionReviewBundle {
+            delivery: None,
             version: 1,
             locale: "en-US".to_owned(),
             title: Some(title.to_owned()),
@@ -112,6 +114,7 @@ impl MaterialFixture {
             DefinitionPlanRepository, DefinitionReviewBundle, ProjectPlanSubmission,
         };
         let review = DefinitionReviewBundle {
+            delivery: None,
             version: 1,
             locale: "en-US".to_owned(),
             title: Some(title.to_owned()),

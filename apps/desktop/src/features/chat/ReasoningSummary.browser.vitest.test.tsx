@@ -149,7 +149,12 @@ test("最终答复收起活动过程但可见正文保持可见", async () => {
   });
   expect(note.closest("[hidden]")).toBeNull();
   expect(host!.querySelector(".assistant-activity")).toBeNull();
-  expect(host!.textContent).toContain("Answer");
+  await vi.waitFor(() => {
+    const answer = [...host!.querySelectorAll<HTMLElement>(".assistant-markdown")]
+      .find(candidate => candidate.textContent?.includes("Answer"));
+    expect(answer).toBeDefined();
+    expect(answer!.closest("[hidden]")).toBeNull();
+  });
 });
 
 test("展开已收起的最终答复过程不连带打开其后的推理组", async () => {

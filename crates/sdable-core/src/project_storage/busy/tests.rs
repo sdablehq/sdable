@@ -1,6 +1,8 @@
 #![cfg(test)]
 use super::begin_write_raw as begin_write;
+use super::sqlite::busy;
 use super::*;
+use std::{thread, time::Instant};
 const SHORT: BeginWritePolicy = BeginWritePolicy {
     operation: "test",
     attempts: 3,
@@ -193,4 +195,14 @@ fn separate_process_sqlite_lock_exhausts_budget_then_original_writer_commits_onc
         1
     );
     crate::project_storage::close_project_storage(&path).unwrap();
+}
+
+#[test]
+fn invalid_retry_counts_never_begin_a_transaction() {
+    let mut db = Connection::open_in_memory().unwrap();
+    for attempts in [0, SHORT.backoff.len() + 2] {
+        let error = begin_write(&mut db, BeginWritePolicy { attempts, ..SHORT }).unwrap_err();
+        assert!(!is_transient_write_contention(&error));
+        assert!(db.is_autocommit());
+    }
 }

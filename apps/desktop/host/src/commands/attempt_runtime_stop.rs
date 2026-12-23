@@ -1,5 +1,5 @@
 use super::*;
-use sdable_core::{authority::AttemptId, error::ErrorInput, runtime_instance::ServiceRuntimeRef};
+use sdable_core::{authority::AttemptId, error::ErrorInput, runtime::ServiceRuntimeRef};
 
 use crate::control_plane::preview::stopping::close_targets_with_recovery;
 pub(crate) use crate::control_plane::preview::stopping::{

@@ -7,7 +7,9 @@ pub use action_recovery::ActionRecoveryFailure;
 mod actions;
 mod board_facts;
 mod card;
-pub use card::{ChangeCard, ChangeCardBatch, ChangeCardRecord};
+pub use card::{
+    ChangeCard, ChangeCardBatch, ChangeCardRecord, ChangeRequirementSummary, RequirementSummary,
+};
 mod cleanup;
 mod commands;
 mod created_query;
@@ -42,6 +44,7 @@ mod action_observation;
 mod owner_reads;
 mod range_query;
 mod ready_preparation;
+mod terminal_capture;
 mod work;
 pub use work::CommittedTurnReceipt;
 pub use detail::RecordedProofs;
@@ -269,8 +272,12 @@ impl AuthorityTransaction<'_> {
                 after.stage == Stage::Cancelled && before.stage != Stage::Cancelled
             });
             if cancelled {
-                crate::initiative_plan::unlink_cancelled_member(&self.tx, id.as_str())
-                    .map_err(error)?;
+                crate::initiative_plan::unlink_cancelled_member(
+                    &self.tx,
+                    &self.project,
+                    id.as_str(),
+                )
+                .map_err(error)?;
             }
             if cancelled || after.is_none() {
                 crate::work_storage::delete_change(&self.tx, &self.project, id).map_err(error)?;
@@ -290,6 +297,18 @@ impl AuthorityTransaction<'_> {
             }
         }
         persist::delta(&self.tx, &self.before, &self.after)?;
+        for (id, after) in &self.after.changes {
+            let entered_done = after.stage == Stage::Done
+                && self
+                    .before
+                    .changes
+                    .get(id)
+                    .is_none_or(|before| before.stage != Stage::Done);
+            if entered_done {
+                crate::initiative_plan::settle_for_change(&self.tx, &self.project, id.as_str())
+                    .map_err(error)?;
+            }
+        }
         self.tx.commit().map_err(error)
     }
 }

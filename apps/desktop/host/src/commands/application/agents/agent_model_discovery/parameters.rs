@@ -1,45 +1,66 @@
 use super::*;
 use sdable_core::ProjectId;
 
-struct ParameterInputs {
-    entry: agents::AgentMetadataEntry,
-    custom: Option<agents::CustomAgentDefinition>,
-    node: Option<std::path::PathBuf>,
-    connector: Option<std::path::PathBuf>,
-    api_key: Option<String>,
+struct ParameterSelection {
+    selected: agents::AgentModelOption,
+    generation: DiscoveryGeneration,
+    preparation: u64,
 }
 
-async fn parameter_inputs(
-    app: &tauri::AppHandle,
+fn selection(
+    state: &RegistryState,
     adapter: &str,
-) -> Result<ParameterInputs, ErrorInput> {
-    let state = app.state::<RegistryState>();
-    let (uses_api_key, custom) = {
-        let configuration = state.agent_configuration.verified()?;
-        (
-            configuration.uses_api_key(adapter),
-            configuration
-                .custom_agents
-                .iter()
-                .find(|agent| agent.id == adapter)
-                .cloned(),
-        )
-    };
-    let entry = state
+    model: &str,
+) -> Result<ParameterSelection, ErrorInput> {
+    let preparation = state.sessions.preparation_generation(adapter)?;
+    let metadata = state
         .agent_metadata
         .lock()
-        .map_err(|_| "Agent metadata lock poisoned".to_string())
-        .map_err(ErrorInput::message)?
-        .configured_entry(adapter)?
-        .clone();
-    let node = state
-        .node_runtime_configuration
-        .verified()
-        .map_err(|error| SCOPE.capture(error))?
-        .execution_status()
-        .ok()
-        .and_then(|status| status.command)
-        .map(std::path::PathBuf::from);
+        .map_err(|_| "Agent metadata lock poisoned")?;
+    Ok(ParameterSelection {
+        selected: selected_model(&metadata, adapter, model)?,
+        generation: DiscoveryGeneration {
+            models: metadata.model_generation(adapter),
+            node: state.agent_availability_generation.load(Ordering::SeqCst),
+        },
+        preparation,
+    })
+}
+
+async fn provider_parameters(
+    app: &tauri::AppHandle,
+    adapter: &str,
+    model: String,
+) -> Result<agents::AgentModelParameters, ErrorInput> {
+    let state = app.state::<RegistryState>();
+    let (entry, custom, node, selection, uses_api_key) = {
+        let configuration = state.agent_configuration.verified()?;
+        let node = state
+            .node_runtime_configuration
+            .verified()?
+            .execution_command()
+            .ok()
+            .map(std::path::Path::to_owned);
+        let selection = selection(&state, adapter, &model)?;
+        let entry = state
+            .agent_metadata
+            .lock()
+            .map_err(|_| "Agent metadata lock poisoned")?
+            .configured_entry(adapter)?
+            .clone();
+        let custom = configuration
+            .custom_agents
+            .iter()
+            .find(|agent| agent.id == adapter)
+            .cloned();
+        (
+            entry,
+            custom,
+            node,
+            selection,
+            configuration.uses_api_key(adapter),
+        )
+    };
     let connector = if agents::integration_definitions()
         .iter()
         .any(|definition| definition.adapter == adapter && definition.requires_managed_connector())
@@ -62,13 +83,30 @@ async fn parameter_inputs(
     } else {
         None
     };
-    Ok(ParameterInputs {
-        entry,
-        custom,
-        node,
-        connector,
-        api_key,
+    let sessions = std::sync::Arc::clone(&state.sessions);
+    let selected = selection.selected.clone();
+    let result = crate::control_plane::blocking::run("Agent model parameters", move || {
+        let cwd = entry
+            .executable_path
+            .parent()
+            .unwrap_or_else(|| std::path::Path::new("."));
+        sessions.discover_provider_model_parameters_with_budget(
+            &entry,
+            custom.as_ref(),
+            node.as_deref(),
+            connector.as_deref(),
+            api_key.as_deref(),
+            cwd,
+            &model,
+            selected.name,
+            selected.description,
+            selected.is_default,
+            agents::ModelDiscoveryBudget::default(),
+        )
     })
+    .await
+    .map_err(|error| ErrorInput::from(SCOPE.capture(error)));
+    apply_parameters(app, adapter, &selection, result)
 }
 
 fn draft_workspace(
@@ -125,21 +163,46 @@ fn selected_model(
 fn apply_parameters(
     app: &tauri::AppHandle,
     adapter: &str,
-    discovery: agents::AgentModelOption,
-) -> Result<(), ErrorInput> {
-    let state = app.state::<RegistryState>();
-    let mut metadata = state
-        .agent_metadata
-        .lock()
-        .map_err(|_| "Agent metadata lock poisoned".to_string())
-        .map_err(ErrorInput::message)?;
-    if !metadata.record_model_parameters(adapter, &discovery) {
-        return Err(ErrorInput::message(format!(
-            "{adapter} catalog no longer contains the selected model"
-        )));
+    selection: &ParameterSelection,
+    result: Result<(agents::AgentModelOption, bool), ErrorInput>,
+) -> Result<agents::AgentModelParameters, ErrorInput> {
+    if let Err(error) = &result {
+        if error.has_handling_failure() {
+            return Err(error.clone());
+        }
     }
-    let _ = app.emit(CHANGED, ());
-    Ok(())
+    let state = app.state::<RegistryState>();
+    let _configuration = state.agent_configuration.verified()?;
+    let (applied, parameters) =
+        state
+            .sessions
+            .with_preparation_generation(adapter, selection.preparation, || {
+                let mut metadata = state
+                    .agent_metadata
+                    .lock()
+                    .map_err(|_| "Agent metadata lock poisoned")?;
+                if selection.generation.node_changed(&state)
+                    || metadata.model_generation(adapter) != selection.generation.models
+                {
+                    return Err(crate::agent_runtime::stale_preparation());
+                }
+                let (discovery, read_only) = result?;
+                let applied = metadata.record_model_parameters(adapter, &discovery);
+                if !applied && !read_only {
+                    return Err(crate::agent_runtime::stale_preparation());
+                }
+                Ok((
+                    applied,
+                    agents::AgentModelParameters {
+                        model: discovery.id,
+                        read_only,
+                    },
+                ))
+            })?;
+    if applied {
+        let _ = app.emit(CHANGED, ());
+    }
+    Ok(parameters)
 }
 
 #[tauri::command(root = "crate")]
@@ -148,46 +211,11 @@ pub async fn load_agent_intent_model_parameters(
     _state: State<'_, RegistryState>,
     adapter: String,
     model: String,
-) -> Result<(), crate::response::CommandError> {
+) -> Result<agents::AgentModelParameters, crate::response::CommandError> {
     crate::command_error_scope!("load_agent_intent_model_parameters", ErrorInput, async {
         let state = app.state::<RegistryState>();
         super::super::agent_connection::prepare_agent_runtime(&state, adapter.clone()).await?;
-        let selected = {
-            let metadata = state
-                .agent_metadata
-                .lock()
-                .map_err(|_| "Agent metadata lock poisoned".to_string())
-                .map_err(ErrorInput::message)?;
-            selected_model(&metadata, &adapter, &model)?
-        };
-        let inputs = parameter_inputs(&app, &adapter).await?;
-        let cwd = inputs
-            .entry
-            .executable_path
-            .parent()
-            .map(std::path::Path::to_path_buf)
-            .unwrap_or_else(|| std::path::PathBuf::from("."));
-        let sessions = std::sync::Arc::clone(&state.sessions);
-        let task_adapter = adapter.clone();
-        let discovery = crate::control_plane::blocking::run("Agent model parameters", move || {
-            sessions.discover_provider_model_parameters_with_budget(
-                &inputs.entry,
-                inputs.custom.as_ref(),
-                inputs.node.as_deref(),
-                inputs.connector.as_deref(),
-                inputs.api_key.as_deref(),
-                &cwd,
-                &model,
-                selected.name.clone(),
-                selected.description.clone(),
-                selected.is_default,
-                agents::ModelDiscoveryBudget::default(),
-            )
-        })
-        .await
-        .map_err(|error| SCOPE.capture(error))?;
-        apply_parameters(&app, &task_adapter, discovery)?;
-        Ok(())
+        provider_parameters(&app, &adapter, model).await
     })
 }
 
@@ -203,9 +231,10 @@ pub async fn load_agent_draft_model_parameters(
     model: String,
     change_id: Option<String>,
     context_change_ids: Option<Vec<String>>,
-) -> Result<String, crate::response::CommandError> {
+) -> Result<agents::AgentModelParameters, crate::response::CommandError> {
     crate::command_error_scope!("load_agent_draft_model_parameters", ErrorInput, async {
-        if permission == agents::AgentPermissionMode::FullAccess {
+        let official_sdk = crate::agent_runtime::adapter_uses_official_sdk(&adapter);
+        if permission == agents::AgentPermissionMode::FullAccess && !official_sdk {
             return Err(ErrorInput::message(
                 "Full-access transport requires a submitted Turn",
             ));
@@ -214,13 +243,12 @@ pub async fn load_agent_draft_model_parameters(
         let project = ProjectId::from(project_id);
         let state = app.state::<RegistryState>();
         super::super::agent_connection::prepare_agent_runtime(&state, adapter.clone()).await?;
-        let selected = {
-            let metadata = state
-                .agent_metadata
-                .lock()
-                .map_err(|_| "Agent metadata lock poisoned".to_string())
-                .map_err(ErrorInput::message)?;
-            selected_model(&metadata, &adapter, &model)?
+        if official_sdk {
+            return provider_parameters(&app, &adapter, model).await;
+        }
+        let selection = {
+            let _configuration = state.agent_configuration.verified()?;
+            selection(&state, &adapter, &model)?
         };
         crate::control_plane::blocking::run("Agent draft model parameters", move || {
             use sdable_core::session::{SessionSpace, SessionSubject};
@@ -241,9 +269,11 @@ pub async fn load_agent_draft_model_parameters(
             )?;
             target.adapter = adapter.clone();
             let session = target.open_id(&format!("turn:{draft}:open"));
-            let discovery = state.sessions.prepare_draft_model(
+            let selected = &selection.selected;
+            let result = state.sessions.prepare_draft_model(
                 &project,
                 &adapter,
+                &draft.to_string(),
                 session.as_str(),
                 permission,
                 &cwd,
@@ -252,9 +282,8 @@ pub async fn load_agent_draft_model_parameters(
                 selected.name.clone(),
                 selected.description.clone(),
                 selected.is_default,
-            )?;
-            apply_parameters(&app, &adapter, discovery)?;
-            Ok::<String, ErrorInput>(session.as_str().to_owned())
+            );
+            apply_parameters(&app, &adapter, &selection, result)
         })
         .await
     })

@@ -479,6 +479,7 @@ fn preview_and_policy_changes_preserve_completed_results_while_material_still_ga
         revision: 1,
         draft_version: 0,
         comments: crate::authority::review::ReviewComments {
+            observations: Vec::new(),
             overall: "Rework".into(),
             ..Default::default()
         },

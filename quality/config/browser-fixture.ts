@@ -31,6 +31,7 @@ export function browserFixtureConfig(entry: URL): InlineConfig {
   return {
     configFile: false,
     root: dirname(fileURLToPath(entry)),
+    define: { "import.meta.env.VITE_SDABLE_TEST_AUTOMATION": '"1"' },
     logLevel: "error",
     publicDir: join(repositoryRoot, "apps/desktop/public"),
     resolve: {

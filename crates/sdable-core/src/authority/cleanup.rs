@@ -1,4 +1,43 @@
 use super::*;
+use crate::git_material::{OwnedWorkspaceCleanup, WorkspaceCleanupBasis};
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum ChangeWorkspaceCleanup {
+    Owned(OwnedWorkspaceCleanup),
+    Exact(WorkspaceCleanupBasis),
+}
+
+impl From<WorkspaceCleanupBasis> for ChangeWorkspaceCleanup {
+    fn from(basis: WorkspaceCleanupBasis) -> Self {
+        Self::Exact(basis)
+    }
+}
+
+impl ChangeWorkspaceCleanup {
+    pub fn workspace_id(&self) -> &str {
+        match self {
+            Self::Owned(basis) => &basis.workspace_id,
+            Self::Exact(basis) => &basis.workspace_id,
+        }
+    }
+
+    pub(crate) fn validate(&self) -> Result<(), String> {
+        match self {
+            Self::Exact(basis) => basis.validate(),
+            Self::Owned(basis) => {
+                if basis.workspace_id.is_empty()
+                    || !basis.common_directory.is_absolute()
+                    || (basis.workspace.is_some() && basis.registration.is_none())
+                    || (basis.branch_head.is_some() && basis.registration.is_none())
+                {
+                    return Err("Invalid original workspace resource identity".into());
+                }
+                Ok(())
+            }
+        }
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -97,7 +136,7 @@ pub struct CleanupProgress {
     pub expected_revision: Revision,
     pub kind: CleanupKind,
     pub completed: Vec<CleanupStep>,
-    pub workspace_cleanup: Option<crate::git_material::ChangeWorkspaceCleanup>,
+    pub workspace_cleanup: Option<ChangeWorkspaceCleanup>,
     pub failure: Option<String>,
     pub result: Option<CleanupResult>,
 }
@@ -158,9 +197,7 @@ impl CleanupProgress {
         &self,
     ) -> Option<&crate::error::diagnostic_contract::DiagnosticEnvelope> {
         match &self.workspace_cleanup {
-            Some(crate::git_material::ChangeWorkspaceCleanup::Owned(workspace)) => {
-                workspace.remaining_failure.as_ref()
-            }
+            Some(ChangeWorkspaceCleanup::Owned(workspace)) => workspace.remaining_failure.as_ref(),
             _ => None,
         }
     }
@@ -380,7 +417,7 @@ impl AuthorityStore {
     pub fn record_cleanup_workspace(
         &mut self,
         key: &str,
-        basis: impl Into<crate::git_material::ChangeWorkspaceCleanup>,
+        basis: impl Into<ChangeWorkspaceCleanup>,
     ) -> Result<CleanupProgress, AuthorityError> {
         let progress = self
             .cleanup_progress
@@ -435,9 +472,7 @@ impl AuthorityStore {
             .cleanup_progress
             .get_mut(key)
             .ok_or_else(|| request_not_found(key))?;
-        let Some(crate::git_material::ChangeWorkspaceCleanup::Owned(workspace)) =
-            &mut progress.workspace_cleanup
-        else {
+        let Some(ChangeWorkspaceCleanup::Owned(workspace)) = &mut progress.workspace_cleanup else {
             return Ok(false);
         };
         if !progress.completed.contains(&CleanupStep::RuntimeBindings)
@@ -465,8 +500,7 @@ impl AuthorityStore {
             return Ok(progress.clone());
         }
         if step == CleanupStep::Workspace && progress.remaining_workspace_failure().is_some() {
-            let Some(crate::git_material::ChangeWorkspaceCleanup::Owned(workspace)) =
-                &mut progress.workspace_cleanup
+            let Some(ChangeWorkspaceCleanup::Owned(workspace)) = &mut progress.workspace_cleanup
             else {
                 unreachable!("deferred workspace has original owned identity");
             };

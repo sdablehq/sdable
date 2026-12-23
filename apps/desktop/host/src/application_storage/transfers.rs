@@ -99,18 +99,11 @@ pub(super) fn recover(root: &Path, git: &std::sync::Arc<crate::git::Git>) -> Res
     };
     let source = source_store.verified_snapshot().map_err(error)?;
     let target = target_store.verified_snapshot().map_err(error)?;
-    let old = source
-        .value
-        .records()
-        .iter()
-        .find(|r| r.key == receipt.before.key);
-    let new = target
-        .value
-        .records()
-        .iter()
-        .find(|r| r.key == receipt.after.key);
-    if old.is_some_and(|r| r != &receipt.before)
-        || new.is_some_and(|r| r != &receipt.after)
+    let (before, after) = receipt.translated(&source.value, &target.value);
+    let old = source.value.records().iter().find(|r| r.key == before.key);
+    let new = target.value.records().iter().find(|r| r.key == after.key);
+    if old.is_some_and(|r| r != &before)
+        || new.is_some_and(|r| r != &after)
         || (old.is_none() && new.is_none())
     {
         return Err("Pending Principle transfer conflicts with its original values".into());
@@ -162,7 +155,7 @@ pub(super) fn recover(root: &Path, git: &std::sync::Arc<crate::git::Git>) -> Res
         target_store
             .update(&target.revision, |store| {
                 store
-                    .compare_exchange_record(None, Some(&receipt.after))
+                    .compare_exchange_record(None, Some(&after))
                     .map(|_| ())
             })
             .map_err(error)?;
@@ -171,7 +164,7 @@ pub(super) fn recover(root: &Path, git: &std::sync::Arc<crate::git::Git>) -> Res
         source_store
             .update(&source.revision, |store| {
                 store
-                    .compare_exchange_record(Some(&receipt.before), None)
+                    .compare_exchange_record(Some(&before), None)
                     .map(|_| ())
             })
             .map_err(error)?;

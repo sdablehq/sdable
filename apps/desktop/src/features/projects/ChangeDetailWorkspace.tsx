@@ -1,16 +1,19 @@
-import { GitMaterialChangeNotice } from "../../components/ui/GitMaterialChangeNotice";
-import { isGitMaterialChange, type GitMaterialChange } from "../../lib/lifecycleResult";
-import { LoadingState } from "../../components/ui/LoadingState";
-import { changeGitGraphCache } from "./changeGitGraphCache";
-import { IconButton } from "../../components/ui/IconButton";
-import { RefreshIcon } from "../../components/ui/icons";
 import { Activity, useEffect, useState, type ReactNode } from "react";
 import { getChangeGitGraph } from "../../lib/desktop";
-import type { ChangeGitGraph, ChangeStage } from "../../types/change";
+import { IconButton } from "../../components/ui/IconButton";
+import { RefreshIcon } from "../../components/ui/icons";
+import { LoadingState } from "../../components/ui/LoadingState";
+import { GitMaterialChangeNotice } from "../../components/ui/GitMaterialChangeNotice";
+import { isGitMaterialChange, type GitMaterialChange } from "../../lib/lifecycleResult";
+import { changeGitGraphCache } from "./changeGitGraphCache";
 import { groupChangeDetailSections, type ChangeDetailSectionId, type ChangeDetailTabId } from "./changeDetailPresentation";
-import "./changeGitGraph.css";
 import { Dialog, DialogCloseButton } from "../../components/ui/Dialog";
-import { locales } from "../../i18n/locales";
+import { CommitIdentity } from "../../components/ui/CommitIdentity";
+import { CopyCommitButton } from "../../components/ui/CopyCommitButton";
+import { shortCommit } from "../../lib/commitIdentity";
+import { locales, type Locale } from "../../i18n/locales";
+import type { ChangeGitGraph, ChangeStage } from "../../types/change";
+import "./changeGitGraph.css";
 
 const GIT_HEAD_LABEL = "HEAD";
 const GIT_OBSERVATION_LABEL = "OBSERVED";
@@ -36,6 +39,7 @@ type ChangeDetailWorkspaceProps = {
   changeId: string;
   stage: ChangeStage;
   sections: DetailSection[];
+  actions?: ReactNode;
   summary?: ReactNode;
   tabLabels: Record<ChangeDetailTabId, string>;
   labels: {
@@ -57,7 +61,8 @@ export function DraftGitSummary({ projectId, changeId, revision }: DraftGitSumma
   const [lastObservation, setLastObservation] = useState<{ projectId: string; changeId: string; graph: ChangeGitGraph }>();
   const [gitHistoryOpen, setGitHistoryOpen] = useState(false);
   const [refreshRevision, setRefreshRevision] = useState(0);
-  const gitCopy = locales[window.localStorage.getItem("sdable.locale") === "en-US" ? "en-US" : "zh-CN"];
+  const locale: Locale = window.localStorage.getItem("sdable.locale") === "en-US" ? "en-US" : "zh-CN";
+  const gitCopy = locales[locale];
 
   useEffect(() => {
     let active = true;
@@ -87,7 +92,7 @@ export function DraftGitSummary({ projectId, changeId, revision }: DraftGitSumma
       <IconButton purpose="assist" label={gitCopy.checkGit} disabled={gitGraphState.status === "loading"} onClick={() => setRefreshRevision((revision) => revision + 1)}><RefreshIcon size={14} aria-hidden="true" /></IconButton>
     </div>
     {changed && <GitMaterialChangeNotice change={changed}>
-      {observed && <>{gitCopy.changeGitLastRead} <code>{observed.currentCommit}</code></>}
+      {observed && <>{gitCopy.changeGitLastRead} <CommitIdentity commit={observed.currentCommit} locale={locale} /></>}
     </GitMaterialChangeNotice>}
     {gitHistoryOpen && gitGraph && <Dialog className="change-git-dialog"><section className="confirmation-card change-git-dialog__card" role="dialog" aria-modal="true" aria-labelledby="change-git-history-title">
       <DialogCloseButton label={gitCopy.close} onClick={() => setGitHistoryOpen(false)} />
@@ -95,8 +100,8 @@ export function DraftGitSummary({ projectId, changeId, revision }: DraftGitSumma
       <ol className={`change-git-graph${gitGraph.currentCommit === gitGraph.observationCommit ? " is-current" : " is-drifted"}`}>
         {gitGraph.commits.map((commit) => <li className={`${commit.current ? "is-head" : ""} ${commit.observed ? "is-observed" : ""}`} key={commit.commit}>
           <span className="change-git-graph__rail" aria-hidden="true"><i /></span>
-          <span className="change-git-graph__message">{commit.summary}<small>{commit.commit.slice(0, 8)}</small></span>
-          <span className="change-git-graph__markers">{commit.current && <b className="change-git-graph__marker--head">{GIT_HEAD_LABEL}</b>}{commit.observed && <b className="change-git-graph__marker--observed">{GIT_OBSERVATION_LABEL}</b>}</span>
+          <span className="change-git-graph__message">{commit.summary}<small>{shortCommit(commit.commit)}</small></span>
+          <span className="change-git-graph__markers">{commit.current && <b className="change-git-graph__marker--head">{GIT_HEAD_LABEL}</b>}{commit.observed && <b className="change-git-graph__marker--observed">{GIT_OBSERVATION_LABEL}</b>}<CopyCommitButton commit={commit.commit} locale={locale} /></span>
         </li>)}
       </ol>
     </section></Dialog>}
@@ -107,6 +112,7 @@ export function ChangeDetailWorkspace({
   changeId,
   stage,
   sections,
+  actions,
   summary,
   tabLabels,
   labels,
@@ -130,15 +136,12 @@ export function ChangeDetailWorkspace({
   return <div className="change-detail-panels">
     <main className="detail-workspace__body">
       <section className="stage-book" aria-label={labels.stageBook}>
-
-
         <div className="stage-book__workspace">
-          {summary}
+          {summary != null && <div className="stage-book__summary">{summary}</div>}
+          <nav className="stage-book__tabs change-card-tabs" role="tablist" aria-label={labels.sections}>
+            {tabs.map((tab) => <button type="button" role="tab" id={`${changeId}-tab-${tab.id}`} aria-controls={`${changeId}-panel-${tab.id}`} aria-selected={tab.id === selectedTab.id} className={tab.id === selectedTab.id ? "is-active" : ""} onClick={() => openTab(tab.id)} key={tab.id}>{tabLabels[tab.id]}</button>)}
+          </nav>
           <article className="stage-book__page change-card-surface">
-            <nav className="stage-book__tabs change-card-tabs" role="tablist" aria-label={labels.sections}>
-              {tabs.map((tab) => <button type="button" role="tab" id={`${changeId}-tab-${tab.id}`} aria-controls={`${changeId}-panel-${tab.id}`} className={tab.id === selectedTab.id ? "is-active" : ""} aria-selected={tab.id === selectedTab.id} onClick={() => openTab(tab.id)} key={tab.id}>{tabLabels[tab.id]}</button>)}
-            </nav>
-
             {tabs.map((tab) => (tab.id === selectedTab.id || enteredTabs.has(tab.id)) && <Activity key={tab.id} mode={tab.id === selectedTab.id ? "visible" : "hidden"}>
               <div className="stage-book__page-scroll" role="tabpanel" id={`${changeId}-panel-${tab.id}`} aria-labelledby={`${changeId}-tab-${tab.id}`} hidden={tab.id !== selectedTab.id}>
                 <div className="stage-book__page-content">
@@ -149,6 +152,7 @@ export function ChangeDetailWorkspace({
               </div>
             </Activity>)}
           </article>
+          {actions != null && <footer className="detail-workspace__footer">{actions}</footer>}
         </div>
       </section>
     </main>

@@ -21,6 +21,7 @@ use workers::ProcessWorkers;
 struct Owners {
     fenced: bool,
     fenced_sessions: BTreeSet<String>,
+    connector_maintenance: BTreeSet<String>,
     processes: Vec<Arc<AcpProcess>>,
     completed: BTreeMap<(String, String), AcceptClosingRemaining>,
 }
@@ -31,6 +32,53 @@ pub(super) struct AcpProcessOwners {
     current_prompt_image: Mutex<BTreeMap<String, super::connection_capabilities::CapabilityFact>>,
     committed_artifacts:
         Mutex<BTreeMap<String, crate::agent_connectors::ConnectorArtifactIdentity>>,
+}
+
+impl AcpProcessOwners {
+    pub(super) fn begin_connector_maintenance(&self, adapter: &str) -> Result<(), ErrorInput> {
+        let mut active = self
+            .state
+            .lock()
+            .map_err(|_| "ACP ownership lock poisoned")?;
+        if !active.connector_maintenance.insert(adapter.to_owned()) {
+            return Err(ErrorInput::message(format!(
+                "{adapter} Connector maintenance is already in progress"
+            )));
+        }
+        Ok(())
+    }
+
+    pub(super) fn end_connector_maintenance(&self, adapter: &str) {
+        if let Ok(mut active) = self.state.lock() {
+            active.connector_maintenance.remove(adapter);
+        }
+    }
+
+    pub(super) fn connector_maintenance_active(&self, adapter: &str) -> bool {
+        self.state
+            .lock()
+            .is_ok_and(|active| active.connector_maintenance.contains(adapter))
+    }
+
+    pub(super) fn discovery_occupancy(&self, adapter: &str) -> Result<Option<String>, ErrorInput> {
+        let state = self
+            .state
+            .lock()
+            .map_err(|_| "ACP ownership lock poisoned")?;
+        Ok(state
+            .processes
+            .iter()
+            .find(|process| {
+                process.discovery_adapter.as_deref() == Some(adapter)
+                    && (!process.is_settled() || process.retained_for_commit())
+            })
+            .map(|process| {
+                format!(
+                    "{adapter} connector is in use by model discovery (PID {})",
+                    process.pid()
+                )
+            }))
+    }
 }
 
 struct CloseFacts {
@@ -114,6 +162,7 @@ pub(super) struct AcpProcess {
     label: String,
     session_id: String,
     provider: &'static dyn providers::ProviderLocalHooks,
+    discovery_adapter: Option<String>,
     pub(super) connector_artifact: Option<crate::agent_connectors::ConnectorArtifactIdentity>,
     close_notified: AtomicBool,
     settled: AtomicBool,
@@ -144,6 +193,23 @@ fn fresh_identity() -> String {
         NEXT.fetch_add(1, Ordering::Relaxed)
     )
 }
+#[cfg(feature = "native-acceptance-test-support")]
+impl super::SessionController {
+    pub(crate) fn probe_processes(&self) -> Vec<serde_json::Value> {
+        self.runtime.owners.state.lock().unwrap().processes.iter()
+            .filter(|process| !process.is_settled() || process.retained_for_commit())
+            .map(|process| serde_json::json!({
+                "pid": process.pid(),
+                "instance": process.instance_id,
+                "session": process.session_id,
+                "owner": process.label,
+                "discovery": process.discovery_adapter,
+                "artifact": process.connector_artifact.as_ref().map(|artifact| artifact.summary())
+            }))
+            .collect()
+    }
+}
+
 impl AcpProcess {
     pub(super) fn pid(&self) -> u32 {
         self.pid

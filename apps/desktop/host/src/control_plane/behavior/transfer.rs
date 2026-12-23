@@ -1,3 +1,4 @@
+mod legacy;
 use super::*;
 use sdable_core::error::{ErrorInput, ErrorScope, ScopedError};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
@@ -66,6 +67,7 @@ impl BehaviorController {
             )
         })?;
         self.recover_transfer_typed(project, Some(lifecycle))
+            .and_then(|()| self.settle_legacy_keys(project, lifecycle))
             .map_err(|failure| {
                 PrincipleTransferRecoveryFailure::from_error(project, failure.scope, failure.error)
             })
@@ -245,40 +247,36 @@ impl BehaviorController {
             .map_err(|error| {
                 TransferRecoveryFailure::new(transfer_scope(&receipt.after.scope), error)
             })?;
+        let (before, after) = receipt.translated(&source, &target);
         let old = source
             .records()
             .iter()
-            .find(|record| record.key == receipt.before.key);
+            .find(|record| record.key == before.key);
         let new = target
             .records()
             .iter()
-            .find(|record| record.key == receipt.after.key);
-        let old_conflict = old.is_some_and(|record| record != &receipt.before);
-        let new_conflict = new.is_some_and(|record| record != &receipt.after);
+            .find(|record| record.key == after.key);
+        let old_conflict = old.is_some_and(|record| record != &before);
+        let new_conflict = new.is_some_and(|record| record != &after);
         if old_conflict || new_conflict || (old.is_none() && new.is_none()) {
             let conflict_scope = if old_conflict {
-                transfer_scope(&receipt.before.scope)
+                transfer_scope(&before.scope)
             } else {
-                transfer_scope(&receipt.after.scope)
+                transfer_scope(&after.scope)
             };
             return Err(TransferRecoveryFailure::new(
                 conflict_scope,
                 "Principle scope transfer conflicts with a later edit; original intent is retained",
             ));
         }
-        self.recovery_update_partition(project, &receipt.after.scope, lifecycle, |store| {
-            (store.compare_exchange_record(None, Some(&receipt.after))).map_err(ErrorInput::message)
+        self.recovery_update_partition(project, &after.scope, lifecycle, |store| {
+            (store.compare_exchange_record(None, Some(&after))).map_err(ErrorInput::message)
         })
-        .map_err(|error| {
-            TransferRecoveryFailure::new(transfer_scope(&receipt.after.scope), error)
-        })?;
-        self.recovery_update_partition(project, &receipt.before.scope, lifecycle, |store| {
-            (store.compare_exchange_record(Some(&receipt.before), None))
-                .map_err(ErrorInput::message)
+        .map_err(|error| TransferRecoveryFailure::new(transfer_scope(&after.scope), error))?;
+        self.recovery_update_partition(project, &before.scope, lifecycle, |store| {
+            (store.compare_exchange_record(Some(&before), None)).map_err(ErrorInput::message)
         })
-        .map_err(|error| {
-            TransferRecoveryFailure::new(transfer_scope(&receipt.before.scope), error)
-        })?;
+        .map_err(|error| TransferRecoveryFailure::new(transfer_scope(&before.scope), error))?;
         receipt.applied = true;
         let transfer_path = self.transfer_path(project).map_err(|error| {
             TransferRecoveryFailure::new(PrincipleTransferRecoveryScope::Project, error)

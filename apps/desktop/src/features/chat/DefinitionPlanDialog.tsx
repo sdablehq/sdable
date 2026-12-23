@@ -6,8 +6,9 @@ import { RefreshIcon } from "../../components/ui/icons";
 import { locales, type Locale } from "../../i18n/locales";
 import "./definitionPlanWorkspace.scss";
 
-export function DefinitionPlanDialog({ locale, title, titleAction, plans, pendingPlanId, refresh, reading = false, onClose, children }: {
+export function DefinitionPlanDialog({ locale, title, titleAction, destinationRef, plans, pendingPlanId, refresh, reading = false, onClose, children }: {
   plans?: { label?: string; id: string | null; detail?: string | null; tabs: { id: string; label: string; disabled: boolean }[]; select: (id: string) => void } | undefined;
+  destinationRef?: string | null | undefined;
   pendingPlanId?: string | null | undefined;
   refresh?: { label: string; onClick: () => void | Promise<unknown> } | undefined;
   reading?: boolean;
@@ -37,6 +38,9 @@ export function DefinitionPlanDialog({ locale, title, titleAction, plans, pendin
         <h2 id={titleId}>{title}</h2>
         {titleAction}
         {plans?.detail && <small>{plans.detail}</small>}
+        {destinationRef && <span className="definition-plan-dialog__target" title={destinationRef}>
+          {locales[locale].targetRef} <code>{destinationRef}</code>
+        </span>}
         {plans?.id && refresh && <IconButton purpose="assist" className="definition-plan-dialog__refresh"
           label={refresh.label} busy={readingMaterials} onClick={() => void readAgain()}><RefreshIcon size={14} aria-hidden="true" /></IconButton>}
       </div>

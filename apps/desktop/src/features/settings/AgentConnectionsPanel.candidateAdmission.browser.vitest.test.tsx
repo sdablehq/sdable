@@ -37,10 +37,10 @@ function readyLayers() {
   });
 }
 function renderPanel(layers: AgentConnectionLayers, onConnect: (adapter: string) => void = () => {}) {
-  return createElement(AgentConnectionsPanel, { probes: [], configuration: agentConfigurationFixture({ runtimeSelections: { codex: "system" } }), error: null,
-    definitions: [definition], modelsByAdapter: {}, metadataEntries: {}, connectionStatesByAdapter: {}, connectionDetailsByAdapter: {}, connectionLayers: [layers], t,
+  return createElement(AgentConnectionsPanel, { configuration: agentConfigurationFixture({ runtimeSelections: { codex: "system" } }), error: null,
+    definitions: [definition], metadataEntries: {}, connectionStatesByAdapter: {}, connectionDetailsByAdapter: {}, connectionLayers: [layers], t,
     onConnect, onRunLogin: async () => null, onOpenAuthConfiguration() {}, onSaveApiKey: async () => true,
-    onRemoveApiKey: async () => true, onAuthenticationChange() {}, onUseSystem() {}, onUseCodexApp() {}, onPreferredAgentsChange() {},
+    onRemoveApiKey: async () => true, onAuthenticationChange() {}, onUseSystem() {}, onUseCodexApp() {},
   } satisfies ComponentProps<typeof AgentConnectionsPanel>);
 }
 function installButton(container: HTMLElement) {
@@ -172,16 +172,17 @@ test("来源准备区按来源结算缺失与待检测，不提供认证或连�
     availability: { state: "missing", detail: null, repair: null,
       options: [{ id: "codex-cli", label: "CLI", available: false, checked: true, version: null, detail: "not found through the login shell" }] } });
   harness(layers);
-  const view = await render(createElement(AgentConnectionsPanel, { probes: [], configuration: agentConfigurationFixture(), error: null,
+  const view = await render(createElement(AgentConnectionsPanel, { configuration: agentConfigurationFixture(), error: null,
     definitions: [agentDefinitionFixture({ adapter: "codex", name: "Codex", mode: "conversational",
       runtimeOptions: [{ id: "codex-cli", label: "CLI", runtimeContract: "acp" }, { id: "codex-app", label: "App", runtimeContract: "acp" }],
       connectionProtocol: { kind: "acp", delivery: "managed" } })],
-    modelsByAdapter: {}, metadataEntries: {}, connectionStatesByAdapter: {}, connectionDetailsByAdapter: {}, connectionLayers: [layers], t,
+    metadataEntries: {}, connectionStatesByAdapter: {}, connectionDetailsByAdapter: {}, connectionLayers: [layers], t,
     onConnect() {}, onRunLogin: async () => null, onOpenAuthConfiguration() {}, onSaveApiKey: async () => true,
-    onRemoveApiKey: async () => true, onAuthenticationChange() {}, onUseSystem() {}, onUseCodexApp() {}, onPreferredAgentsChange() {},
+    onRemoveApiKey: async () => true, onAuthenticationChange() {}, onUseSystem() {}, onUseCodexApp() {},
   } satisfies ComponentProps<typeof AgentConnectionsPanel>));
   const summary = view.container.querySelector<HTMLElement>(".agent-connection-summary")!;
   assert.ok(summary, "来源准备区仍可见");
+  assert.isNull(view.container.querySelector(".agent-tab-warning"));
   assert.match(summary.textContent ?? "", new RegExp(t.agentRuntimeSourceNotDetected("CLI")));
   assert.match(summary.textContent ?? "", new RegExp(t.agentRuntimeSourcePending));
   const labels = Array.from(view.container.querySelectorAll("button")).map(element => element.textContent?.trim() ?? element.getAttribute("aria-label"));
@@ -190,4 +191,133 @@ test("来源准备区按来源结算缺失与待检测，不提供认证或连�
   assert.ok(button(view.container, t.agentRuntimeSourceRefresh("CLI")), "缺失来源保留单项复测入口");
   assert.ok(button(view.container, t.agentRuntimeSourceRefresh("App")), "待检测来源保留检测入口");
   await view.unmount();
+});
+
+test("Cursor 升级后仅所属 Tab 和运行时行提示，重选后可连接，失败可复制并重试，成功清除", async () => {
+  const cursor = agentDefinitionFixture({ adapter: "cursor", name: "Cursor", mode: "conversational",
+    runtimeOptions: [{ id: "cursor-sdk", label: "SDK", runtimeContract: "cursor-sdk" }],
+    connectionProtocol: { kind: "officialSdk", delivery: "native" } });
+  const warning = (stage: "runtime" | "protocol") => ({
+    stage, detail: stage === "runtime" ? "需要重新接入" : "握手失败",
+    diagnostic: { code: 40501, message: "initialize rejected", data: { errorId: "cursor-error",
+      context: { agent: "cursor", runtime: "cursor-sdk", agentConnectionStage: stage } } },
+  });
+  const layers = agentConnectionLayersFixture({ adapter: "cursor", nextAction: "runtime", runtimeSelection: "cursor-cli",
+    availability: { state: "unavailable", detail: null, repair: "selection",
+      options: [{ id: "cursor-sdk", label: "SDK", available: true, version: "2", detail: null }] },
+    connection: { state: "disconnected", version: null, detail: null }, connectionWarning: warning("runtime") });
+  const reselect = vi.fn(), connect = vi.fn();
+  mockIPC(() => null);
+  const draw = () => createElement(AgentConnectionsPanel, { ...renderPanel(layers).props,
+    configuration: agentConfigurationFixture({ runtimeSelections: { cursor: layers.runtimeSelection } }),
+    definitions: [definition, cursor], connectionLayers: [readyLayers(), layers],
+    connectionDetailsByAdapter: { cursor: layers.connection.detail }, onUseSystem: reselect, onConnect: connect });
+  const view = await render(draw());
+  const root = view.container;
+  const tab = button(root, "Cursor");
+  assert.equal(root.querySelectorAll(".agent-tab-warning").length, 1);
+  assert.ok(tab.querySelector('[role="img"][aria-label*="Cursor"]'));
+  assert.ok(!root.textContent?.includes("需要重新接入"));
+  await userEvent.click(tab);
+  assert.equal(root.querySelector(".agent-connection-table__row .error-projection__summary")?.textContent, t.agentRuntimeRepairSelection);
+  assert.equal(root.querySelectorAll(".agent-connection-table__row--connection button").length, 0);
+  await userEvent.click(button(root, "SDK"));
+  assert.deepEqual(reselect.mock.calls, [["cursor"]]);
+  layers.runtimeSelection = "cursor-sdk";
+  layers.availability = { ...layers.availability, state: "available", repair: null };
+  layers.nextAction = "connect";
+  await view.rerender(draw());
+  assert.equal(root.querySelector(".agent-connection-table__row .error-projection__summary")?.textContent, "需要重新接入");
+  await userEvent.click(button(root, t.agentConnectionActionConnect));
+  layers.connectionWarning = warning("protocol");
+  layers.connection = { state: "failed", version: null, detail: "握手失败" };
+  await view.rerender(draw());
+  assert.equal(root.querySelectorAll('[role="alert"]').length, 1);
+  const row = root.querySelector<HTMLElement>(".agent-connection-table__row--connection")!;
+  await userEvent.click(row.querySelector("summary")!);
+  assert.ok(row.querySelector("details[open]"));
+  await userEvent.click(row.querySelector<HTMLButtonElement>(".error-copy button")!);
+  await vi.waitFor(async () => {
+    const payload = await navigator.clipboard.readText();
+    for (const value of ["cursor", "cursor-sdk", "protocol", "initialize rejected", "cursor-error"]) assert.include(payload, value);
+  });
+  await userEvent.click(button(root, t.retry));
+  assert.deepEqual(connect.mock.calls, [["cursor"], ["cursor"]]);
+  layers.connectionWarning = null;
+  layers.connection = { state: "connected", version: null, detail: null };
+  layers.nextAction = "none";
+  await view.rerender(draw());
+  assert.equal(root.querySelectorAll(".agent-tab-warning, .error-projection").length, 0);
+  assert.ok(tab.querySelector(".agent-tab-usable"));
+});
+
+test("组件和认证失败归入对应行，同源诊断只显示一次并保留独立故障", async () => {
+  mockIPC(() => null);
+  const layers = readyLayers();
+  const diagnostic = { code: 40501, message: "component failed", data: { errorId: "install" } };
+  layers.install.diagnostic = diagnostic;
+  layers.connectionWarning = { stage: "component", detail: "组件失败", diagnostic };
+  layers.connection = { state: "failed", version: null, detail: "组件失败" };
+  const login = vi.fn(async () => null);
+  const draw = () => createElement(AgentConnectionsPanel, { ...renderPanel(layers).props, onRunLogin: login,
+    definitions: [{ ...definition, authenticationOptions: [{ id: "account", label: "Account", credentialKind: "account", interaction: "login" }] }] });
+  const view = await render(draw());
+  const root = view.container;
+  assert.equal(root.querySelectorAll(".error-projection").length, 1);
+  assert.equal(root.querySelector(".agent-connection-table__row--component .error-projection__summary")?.textContent, "组件失败");
+  assert.isFalse(installButton(root).disabled);
+  layers.connectionWarning = { stage: "authentication", detail: "登录失败", diagnostic: { ...diagnostic, data: { errorId: "login" } } };
+  layers.install.state = "ready";
+  layers.nextAction = "authenticate";
+  layers.authentication = { state: "missing", detail: null, methods: [], options: [{ authenticationId: "account", state: "error", account: null, detail: "登录失败" }] };
+  await view.rerender(draw());
+  assert.equal(root.querySelectorAll(".error-projection").length, 2);
+  assert.equal(root.querySelectorAll(".agent-auth-option .error-copy").length, 1);
+  assert.equal(root.querySelector(".agent-auth-option .error-projection__summary")?.textContent, "登录失败");
+  await userEvent.click(button(root, t.agentConnectionActionLogin));
+  assert.deepEqual(login.mock.calls, [["codex"]]);
+  layers.nextAction = "checking";
+  await view.rerender(draw());
+  const disclosure = root.querySelector<HTMLElement>(".agent-auth-option summary")!;
+  assert.isNull(disclosure.closest("[inert]"));
+  await userEvent.click(disclosure);
+  assert.ok(root.querySelector(".agent-auth-option details[open]"));
+});
+
+test.each(["protocol", "install"])("组件升级失败的诊断只在所属行出现，重连后清除 %s", async owner => {
+  const layers = readyLayers();
+  const { installs } = harness(layers);
+  const connect = vi.fn();
+  const view = await render(renderPanel(layers, connect));
+  const root = view.container;
+  await userEvent.click(installButton(root));
+  await vi.waitFor(() => assert.lengthOf(installs, 1));
+  const detail = owner + " refused";
+  const diagnostic = { code: 40501, message: detail, data: { errorId: owner + "-failure", technicalDetail: detail } };
+  layers.connectorUpdate = agentConnectorUpdateFixture({ adapter: "codex", state: "failed", diagnostic, detail });
+  if (owner === "protocol") {
+    layers.install = { state: "ready", version: "1", detail: null };
+    layers.connectionWarning = { stage: "protocol", diagnostic, detail };
+    layers.connection = { state: "failed", detail, version: null };
+    layers.nextAction = "connect";
+  } else {
+    layers.install = { state: "missing", version: null, diagnostic, detail };
+  }
+  await view.rerender(renderPanel(layers, connect));
+  const row = root.querySelector(".agent-connection-table__row--" + (owner === "protocol" ? "connection" : "component"))!;
+  assert.include(row.textContent ?? "", owner + "-failure");
+  assert.equal(document.querySelectorAll(".error-projection").length, 1);
+  assert.isFalse([...root.querySelectorAll(".agent-connection-summary__detail")].some(el => el.textContent === detail));
+  if (owner === "install") return;
+  assert.equal(root.querySelectorAll(".agent-tab-warning").length, 1);
+  assert.isNull(document.querySelector('dialog[open], [role="dialog"]'));
+  await userEvent.click(button(root, t.retry));
+  assert.deepEqual(connect.mock.calls, [["codex"]]);
+  layers.connectorUpdate = agentConnectorUpdateFixture({ adapter: "codex", state: "unchecked" });
+  layers.connectionWarning = null;
+  layers.connection = { state: "connected", detail: null, version: null };
+  layers.nextAction = "none";
+  await view.rerender(renderPanel(layers, connect));
+  assert.isNull(document.querySelector('.agent-tab-warning, .error-projection, dialog[open], [role="dialog"]'));
+  assert.notInclude(root.textContent ?? "", detail);
 });

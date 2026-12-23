@@ -11,8 +11,8 @@ dependencies, or assets.
 | Sdable's original source | this repository | [Apache-2.0](LICENSE) |
 | Sdable's name, wordmark and application icon | [TRADEMARK.md](TRADEMARK.md), `assets/brand/` | [Name and logo policy](TRADEMARK.md): permissive use of the name for factual and compatibility statements, but the identity is not transferred |
 | Agent brand marks | `apps/desktop/src/components/agent/AgentMark.tsx`, `apps/desktop/resources/third-party/asset-collections/`, `apps/desktop/resources/third-party/openai-brand/` | Collections under MIT and Apache-2.0 for five marks; OpenAI brand guidelines and Marks usage terms for the Codex mark. Not relicensed under Apache-2.0 |
-| Paper Shaders GrainGradient | `@paper-design/shaders-react` and `@paper-design/shaders`, pinned to 0.0.81 | Apache-2.0 |
 | Mermaid diagrams | `mermaid`, pinned to 11.17.2 | MIT; the dependency notice collector retains the installed package license and transitive dependency notices |
+| Fluent Emoji Flat globe | `apps/desktop/resources/third-party/fluent-emoji/` | MIT, copyright Microsoft Corporation; retained license text and pinned source |
 | Dependencies, bundled runtimes and their notices | `apps/`, `previews/`, `connectors/`, `Cargo.toml`, and product-local notices | Each upstream license; see Distribution inventory below |
 
 Nothing in this file grants a trademark right, a brand-use permission, or a
@@ -30,6 +30,17 @@ License: [MIT](https://github.com/microsoft/fluentui-system-icons/blob/main/LICE
 Copyright (c) 2020 Microsoft Corporation.
 The existing dependency notice collector retains the MIT license text for
 `@fluentui/react-icons` in the desktop distribution notices.
+
+## Principle scope globe
+
+The Principle cards use Microsoft's Fluent Emoji Flat
+`globe_showing_asia-australia_flat.svg` as the scope control. The unmodified SVG,
+its pinned download URL, SHA-256, and the upstream MIT license text are retained
+in [apps/desktop/resources/third-party/fluent-emoji/](apps/desktop/resources/third-party/fluent-emoji/).
+
+Upstream: https://github.com/microsoft/fluentui-emoji
+License: [MIT](https://github.com/microsoft/fluentui-emoji/blob/main/LICENSE).
+Copyright (c) Microsoft Corporation.
 
 ## Tauri Preview mark
 
@@ -53,15 +64,6 @@ holder; adding this notice does not constitute an explicit license grant.
 The desktop build explicitly includes this directory at
 `third-party-notices/third-party/tauri-brand/NOTICE.md`. Preview artifacts retain
 only the notices for their own delivered materials; they do not ship desktop UI marks.
-
-## Paper Shaders GrainGradient
-
-- Used by the Projects brand background and its README banner export.
-- Upstream: [Paper Shaders](https://github.com/paper-design/shaders).
-- Packages: `@paper-design/shaders-react` and `@paper-design/shaders`, version 0.0.81, integrity-pinned in `pnpm-lock.yaml`.
-- License: Apache-2.0. Preserve the original LICENSE and NOTICE files shipped in both npm packages; the dependency notice collector includes them in release artifacts.
-- Copyright and attribution are retained from the package NOTICE files, including “Powered by Paper Shaders: https://shaders.paper.design”.
-- Sdable configures the upstream component without modifying its source. No visible interface attribution is required.
 
 ## Agent brand marks
 

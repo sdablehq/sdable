@@ -26,7 +26,7 @@ impl AcpProcessOwners {
         session_id: &str,
         provider: &'static dyn providers::ProviderLocalHooks,
     ) -> Result<(Arc<AcpProcess>, ChildStdout, ChildStderr), ErrorInput> {
-        self.spawn_for_owner(command, label, session_id, provider, false, None)
+        self.spawn_for_owner(command, label, session_id, provider, false, None, None)
     }
 
     pub(in crate::agent_runtime) fn spawn_for_owner(
@@ -37,6 +37,7 @@ impl AcpProcessOwners {
         provider: &'static dyn providers::ProviderLocalHooks,
         draft: bool,
         connector_artifact: Option<crate::agent_connectors::ConnectorArtifactIdentity>,
+        discovery_adapter: Option<&str>,
     ) -> Result<(Arc<AcpProcess>, ChildStdout, ChildStderr), ErrorInput> {
         let mut state = self
             .state
@@ -48,6 +49,13 @@ impl AcpProcessOwners {
                     "ACP connection registry",
                 ),
             );
+        }
+        if let Some(adapter) = discovery_adapter
+            && state.connector_maintenance.contains(adapter)
+        {
+            return Err(ErrorInput::message(format!(
+                "{adapter} Connector maintenance is already in progress"
+            )));
         }
         if !session_id.is_empty()
             && state.processes.iter().any(|process| {
@@ -79,6 +87,7 @@ impl AcpProcessOwners {
             session_id: session_id.into(),
             provider,
             connector_artifact,
+            discovery_adapter: discovery_adapter.map(str::to_owned),
             close_notified: AtomicBool::new(false),
             settled: AtomicBool::new(false),
             retained_for_commit: AtomicBool::new(false),

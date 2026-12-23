@@ -81,7 +81,11 @@ test("Rail 第二页关联 Session 在 Board 刷新后保持可选、阶段、�
       const start = cursor ? Number(cursor.sessionId) : 0;
       globalPageCalls.push(start);
       if (start === 10 && failGlobalNext) { failGlobalNext = false; throw new Error("总体历史读取失败"); }
-      return { sessions: globals.slice(start, start + 10), nextCursor: start + 10 < globals.length ? { sessionId: String(start + 10), startedAtMs: 0 } : null };
+      const rows = globals.slice(start, start + 10).map(row => {
+        if (!["global-3", "global-4", "global-5"].includes(row.session.id)) return row;
+        return { ...row, session: { ...row.session, dispatchOrigin: "global-0", lastError: row.session.id === "global-4" ? "Connection lost" : null } };
+      });
+      return { sessions: rows, nextCursor: start + 10 < globals.length ? { sessionId: String(start + 10), startedAtMs: 0 } : null };
     }
     if (command === "query_changes") {
       const { query } = payload as { query: ChangeListQuery };
@@ -115,7 +119,7 @@ test("Rail 第二页关联 Session 在 Board 刷新后保持可选、阶段、�
       <ProjectSessionRail projectId={projectId} activeSpace="changes" behaviorSpace={null}
         sessions={facts.sessions} initializedSessions={facts.sessions.filter(session => (facts.eventCounts[session.id] ?? 0) > 0)} behaviorSessions={[]}
         selectedChangeId={selectedChangeId} connectedSessionId={chatSurface.kind === "established" ? chatSurface.sessionId : null}
-        changeOrder={[]} sessionOrder={sessionOrder} collapsedChanges={{}} expandedChanges={{}} t={t}
+        permissionCounts={{ "global-5": 1 }} changeOrder={[]} sessionOrder={sessionOrder} collapsedChanges={{}} expandedChanges={{}} t={t}
         intentReady={() => true} agentConfigurationRequired={false} onConfigureAgent={noop}
         openPendingOverallSession={noop} openPendingBehaviorSession={noop} openNewSession={noop} selectBehaviorSession={noop}
         selectOverallSession={noop} selectProjectSession={id => { workspace.selectChange(projectId, null); workspace.selectChat(projectId, { kind: "established", sessionId: id }); }} selectRailChange={id => workspace.selectChange(projectId, id)}
@@ -186,6 +190,18 @@ test("Rail 第二页关联 Session 在 Board 刷新后保持可选、阶段、�
   };
   const changeCallsBeforeGlobals = calls.length;
   await vi.waitFor(() => expect(button(globalGroup(), "总体历史 9")).toBeDefined());
+  const edits = globalGroup().querySelector<HTMLDetailsElement>(".rail-annotation-edits")!;
+  expect(edits.open).toBe(false);
+  expect(edits.querySelectorAll(".global-work-item")).toHaveLength(1);
+  expect(edits.textContent).toContain("总体历史 3");
+  expect(button(globalGroup(), "总体历史 4")?.closest("details")).toBeNull();
+  await userEvent.click(edits.querySelector("summary")!);
+  expect(edits.open).toBe(true);
+  await userEvent.click(globalGroup().querySelector(".rail-search-toggle")!);
+  await userEvent.type(globalGroup().querySelector("input")!, "总体历史 3");
+  expect(globalGroup().querySelector(".rail-annotation-edits")).toBeNull();
+  expect(button(globalGroup(), "总体历史 3")).toBeDefined();
+  await userEvent.keyboard("{Escape}");
   expect(button(globalGroup(), "总体历史 10")).toBeUndefined();
   expect(button(globalGroup(), t.showMoreSessions)).toBeDefined();
   expectNoGlobalFirstAction();

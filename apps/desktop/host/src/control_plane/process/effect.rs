@@ -1,4 +1,4 @@
-use crate::{agents, control_plane};
+use crate::control_plane;
 use sdable_core::command_execution::CommandExecutor;
 use sdable_core::error::ErrorInput;
 use std::{
@@ -25,7 +25,11 @@ pub(crate) trait EffectOwner: Send + Sync {
     fn handling_failed(&self, failure: sdable_core::error::ScopedError) {
         super::report_failure(failure);
     }
-    fn cancellation(&self) -> Option<agents::ToolRequestCancellation>;
+    fn cancellation(&self) -> Option<sdable_core::command_execution::Cancellation<ErrorInput>> {
+        None
+    }
+    fn unsettled(&self) -> ErrorInput;
+    fn policy(&self) -> (&'static str, sdable_core::error::ErrorScope);
 }
 
 struct Executor {
@@ -41,7 +45,7 @@ struct Lease {
     registered: Arc<AtomicBool>,
     settled: Arc<AtomicBool>,
     failure: Arc<Mutex<Option<ErrorInput>>>,
-    git: Option<Box<dyn Send>>,
+    exclusion: Option<Box<dyn Send>>,
     _input: Arc<std::fs::File>,
 }
 
@@ -51,7 +55,7 @@ impl Drop for Lease {
         reason = "This synchronous resource-release boundary settles the original process owner before releasing its lease and reports failure to that owner."
     )]
     fn drop(&mut self) {
-        drop(self.git.take());
+        drop(self.exclusion.take());
         if self.registered.load(Ordering::Acquire) {
             if let Err(error) = tokio::task::block_in_place(|| self.owner.process_settled()) {
                 let failure =
@@ -72,42 +76,42 @@ impl CommandExecutor for Executor {
         command: Command,
         input: Option<Vec<u8>>,
         timeout: Duration,
-        git: Box<dyn Send>,
+        exclusion: Box<dyn Send>,
     ) -> Result<Output, ErrorInput> {
-        self.execute(command, input, timeout, git, None, false)
+        self.execute(command, input, timeout, exclusion, None, false)
     }
     fn output_cleanup(
         &self,
         command: Command,
         input: Option<Vec<u8>>,
         timeout: Duration,
-        git: Box<dyn Send>,
+        exclusion: Box<dyn Send>,
         observer: Arc<dyn sdable_core::command_execution::CommandObserver>,
     ) -> Result<Output, ErrorInput> {
-        self.execute(command, input, timeout, git, Some(observer), false)
+        self.execute(command, input, timeout, exclusion, Some(observer), false)
     }
     fn output_observed(
         &self,
         command: Command,
         input: Option<Vec<u8>>,
         timeout: Duration,
-        git: Box<dyn Send>,
+        exclusion: Box<dyn Send>,
         observer: Arc<dyn sdable_core::command_execution::CommandObserver>,
     ) -> Result<Output, ErrorInput> {
-        self.execute(command, input, timeout, git, Some(observer), true)
+        self.execute(command, input, timeout, exclusion, Some(observer), true)
     }
 }
 impl Executor {
     #[expect(
         clippy::disallowed_methods,
-        reason = "Synchronous Git owners delegate process ownership to the existing Host runtime."
+        reason = "Synchronous owners delegate process ownership to the existing Host runtime."
     )]
     fn execute(
         &self,
         command: Command,
         input: Option<Vec<u8>>,
         timeout: Duration,
-        git: Box<dyn Send>,
+        exclusion: Box<dyn Send>,
         observer: Option<Arc<dyn sdable_core::command_execution::CommandObserver>>,
         observe_stdout: bool,
     ) -> Result<Output, ErrorInput> {
@@ -169,13 +173,14 @@ impl Executor {
             registered: registered.clone(),
             settled: settled.clone(),
             failure: failure.clone(),
-            git: Some(git),
+            exclusion: Some(exclusion),
             _input: input_file,
         };
         let owner = self.owner.clone();
         let watch_owner = self.owner.clone();
         let watched_cancel = cancelled.clone();
         let observing = observer.is_some();
+        let policy = self.owner.policy();
         let result = super::wait_for_owned_output(async move {
             let register = Box::new(move |pid| {
                 owner.check()?;
@@ -199,14 +204,14 @@ impl Executor {
                     )
                     .await
                 } else {
-                    control_plane::process::output_for_git(
+                    super::output::run_controlled_effect(
                         gated,
                         Some(b"GO\n".to_vec()),
                         std::time::Instant::now(),
                         timeout,
-                        cancelled,
+                        (cancelled, policy),
                         lease,
-                        register,
+                        Some(register),
                     )
                     .await
                 }
@@ -246,20 +251,18 @@ impl Executor {
             }
         });
         if !settled.load(Ordering::Acquire) {
-            let pending = sdable_core::error::ErrorScope::named("gitOperationPending")
-                .message("The original Git process is still closing; its receipt and repository exclusion remain held");
             return match result {
                 Err(primary) => {
                     let detail =
                         format!("{}; original process remains unsettled", primary.as_error());
                     Err(primary.context(detail))
                 }
-                Ok(_) => Err(pending.into()),
+                Ok(_) => Err(self.owner.unsettled()),
             };
         }
         let cleanup = failure
             .lock()
-            .map_err(|_| "Git process receipt lock is unavailable")?
+            .map_err(|_| "Process receipt lock is unavailable")?
             .take();
         match (result, cleanup) {
             (Ok(output), None) => Ok(output),

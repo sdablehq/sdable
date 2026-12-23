@@ -173,6 +173,7 @@ pub(crate) struct TurnSurface {
     pub permission_mode: agents::AgentPermissionMode,
     pub instructions: &'static str,
     pub digest: String,
+    pub(in crate::agent_runtime) mcp_launcher: Option<crate::agent_runtime::AcpMcpLauncher>,
 }
 
 impl TurnSurface {
@@ -196,7 +197,16 @@ impl TurnSurface {
             permission_mode,
             instructions: role.instructions,
             digest,
+            mcp_launcher: None,
         }
+    }
+
+    pub(crate) fn with_mcp_launcher(mut self, command: &Path, script: PathBuf) -> Self {
+        self.mcp_launcher = Some(crate::agent_runtime::AcpMcpLauncher {
+            command: command.to_path_buf(),
+            script,
+        });
+        self
     }
 
     pub(crate) fn publishes(&self, tool: &str) -> bool {

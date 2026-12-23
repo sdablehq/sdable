@@ -50,3 +50,11 @@
   background: var(--color-widget);
   box-shadow: var(--shadow-overlay);
 }
+
+// Shared dark paper for the project library, guide and dark workspace.
+$brand-paper: #070909;
+
+@mixin brand-landscape($view, $position: center, $size: cover, $paper: $brand-paper) {
+  color: white;
+  background: $paper url("/assets/brand/#{$view}.svg") $position / $size no-repeat;
+}

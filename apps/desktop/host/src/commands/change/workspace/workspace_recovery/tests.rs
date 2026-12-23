@@ -45,6 +45,7 @@ fn recovered_rework_hands_off_even_after_the_coordinator_admits_a_worker() {
                 &candidate,
                 ready.review_revision,
                 ReviewComments {
+                    observations: Vec::new(),
                     overall: "恢复工作区后交回 Coordinator".into(),
                     ..Default::default()
                 },

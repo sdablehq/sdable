@@ -20,18 +20,15 @@ fn play(app: &tauri::AppHandle, change: &ChangeRecord, playing: bool, command: &
     .unwrap();
 }
 
-fn read(
-    app: &tauri::AppHandle,
-    change: &ChangeRecord,
-    label: &str,
-) {
-    let projection =
-        tauri::async_runtime::block_on(crate::commands::orchestration::get_orchestration(
+fn read(app: &tauri::AppHandle, change: &ChangeRecord, label: &str) {
+    let projection = tauri::async_runtime::block_on(
+        crate::commands::orchestration::read_commands::get_orchestration(
             app.clone(),
             change.project_id.as_str().into(),
             Some(false),
-        ))
-        .unwrap();
+        ),
+    )
+    .unwrap();
     let view = serde_json::to_value(projection).unwrap();
     let task = view["snapshot"]["tasks"]
         .as_array()
@@ -70,7 +67,11 @@ fn assert_no_automatic_work(state: &RegistryState, fixture: &Fixture, change: &C
 
 pub(super) fn run(app: &tauri::AppHandle, root: &Path, node: &Path) {
     prepare(app, root, node);
-    let retained = tempfile::Builder::new().prefix("sdable-human-start-ready-").tempdir().unwrap().keep();
+    let retained = tempfile::Builder::new()
+        .prefix("sdable-human-start-ready-")
+        .tempdir()
+        .unwrap()
+        .keep();
     let original = retained.join("prompts.ndjson");
     fs::write(root.join("prompts"), b"").unwrap();
     fs::hard_link(root.join("prompts"), &original).unwrap();
@@ -111,6 +112,7 @@ pub(super) fn run(app: &tauri::AppHandle, root: &Path, node: &Path) {
         "play".into(),
         revision,
         Some(POLICY.into()),
+        None,
         None,
         None,
         None,
@@ -162,9 +164,17 @@ pub(super) fn run(app: &tauri::AppHandle, root: &Path, node: &Path) {
     );
 
     tauri::async_runtime::block_on(crate::commands::orchestration::control_orchestration(
-        app.clone(), project.as_str().into(), "pause".into(), revision,
-        None, None, None, None,
-    )).unwrap();
+        app.clone(),
+        project.as_str().into(),
+        "pause".into(),
+        revision,
+        None,
+        None,
+        None,
+        None,
+        None,
+    ))
+    .unwrap();
     let material = basis(app, &running);
     let ready = state
         .change
@@ -226,7 +236,13 @@ pub(super) fn run(app: &tauri::AppHandle, root: &Path, node: &Path) {
         })
         .unwrap();
     fs::write(root.join("gates").join(&provider), b"end_turn\n").unwrap();
-    assert!(state.sessions.wait_for_sessions_inactive(std::slice::from_ref(&worker.id), Duration::from_secs(15)).unwrap(), "bounded WorkRound observation timed out");
+    assert!(
+        state
+            .sessions
+            .wait_for_sessions_inactive(std::slice::from_ref(&worker.id), Duration::from_secs(15))
+            .unwrap(),
+        "bounded WorkRound observation timed out"
+    );
     crate::commands::orchestration::wake_change(&state, project, change);
     wait_until(app, || {
         state
@@ -275,7 +291,7 @@ pub(super) fn run(app: &tauri::AppHandle, root: &Path, node: &Path) {
             repo.orchestration().record_orchestration_preflight(
                 project,
                 &task.id,
-                preflight.clone()
+                preflight.clone(),
             )?;
             Ok(())
         })
@@ -284,11 +300,7 @@ pub(super) fn run(app: &tauri::AppHandle, root: &Path, node: &Path) {
     for pass in 0..2 {
         crate::commands::orchestration::wake_change(&state, project, change);
         settle(app);
-        read(
-            app,
-            &ready,
-            &format!("readyAfterDriverObservation{pass}"),
-        );
+        read(app, &ready, &format!("readyAfterDriverObservation{pass}"));
         assert_no_automatic_work(&state, &fixture, &ready);
     }
     if std::env::args().any(|arg| arg == "--terminal-done" || arg == "--terminal-cancelled") {

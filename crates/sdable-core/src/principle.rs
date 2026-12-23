@@ -1,4 +1,4 @@
-
+pub mod migration;
 use crate::ProjectId;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -9,6 +9,8 @@ use std::fs;
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PrincipleRecord {
     pub key: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub legacy_key: Option<String>,
     pub title: String,
     pub content: String,
     pub scope: PrincipleScope,
@@ -46,11 +48,51 @@ pub enum PrincipleApplication {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PrincipleStore {
-    next_id: u64,
     principles: Vec<PrincipleRecord>,
 }
 
+impl PrincipleRecord {
+    pub fn matches_key(&self, key: &str) -> bool {
+        self.key == key || self.legacy_key.as_deref() == Some(key)
+    }
+}
+
+const ALPHABET: &[u8; 64] = b"0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-_";
+
+fn valid_key(key: &str) -> bool {
+    key.strip_prefix("principle:")
+        .is_some_and(|id| id.len() == 16 && id.bytes().all(|b| ALPHABET.contains(&b)))
+}
+
+fn fresh_key() -> Result<String, crate::error::ErrorInput> {
+    use ring::rand::{SecureRandom, SystemRandom};
+    let mut bytes = [0; 16];
+    SystemRandom::new()
+        .fill(&mut bytes)
+        .map_err(|_| "Principle random identity unavailable")?;
+    let id: String = bytes
+        .into_iter()
+        .map(|b| ALPHABET[(b & 63) as usize] as char)
+        .collect();
+    Ok(format!("principle:{id}"))
+}
+
 impl PrincipleStore {
+    pub const APPLICATION_INITIAL_TITLE: &'static str = "ELI5";
+    pub const APPLICATION_INITIAL_CONTENT: &'static str =
+        "Talk to me ELI5 by default and go deeper if I ask.";
+
+    pub fn application_initial() -> Result<Self, crate::error::ErrorInput> {
+        let mut store = Self::default();
+        store.create(
+            PrincipleScope::Global,
+            PrincipleApplication::Base,
+            Self::APPLICATION_INITIAL_TITLE.into(),
+            Self::APPLICATION_INITIAL_CONTENT.into(),
+        )?;
+        Ok(store)
+    }
+
     pub fn global_storage_identity() -> crate::configuration_storage::ConfigurationIdentity {
         crate::configuration_storage::ConfigurationIdentity::application("app.principles")
     }
@@ -119,7 +161,7 @@ impl PrincipleStore {
             }
             result.principles.push(record.clone());
         }
-        result.next_id = result.next_id.max(local.next_id);
+        result.validate_current()?;
         Ok(result)
     }
 
@@ -156,9 +198,18 @@ impl PrincipleStore {
     }
 
     pub fn validate_current(&self) -> Result<(), String> {
+        self.validate_records(false)
+    }
+
+    fn validate_records(&self, legacy: bool) -> Result<(), String> {
         let mut identities = std::collections::BTreeSet::new();
         for record in &self.principles {
             if record.key.trim().is_empty()
+                || (!legacy && !valid_key(&record.key))
+                || record
+                    .legacy_key
+                    .as_ref()
+                    .is_some_and(|key| legacy || key.trim().is_empty() || !identities.insert(key))
                 || !identities.insert(&record.key)
                 || record.title.trim().is_empty()
                 || record.content.trim().is_empty()
@@ -188,10 +239,12 @@ impl PrincipleStore {
         for key in requested_keys {
             let principle = applicable
                 .iter()
-                .find(|principle| &principle.key == key)
+                .find(|principle| principle.matches_key(key))
                 .ok_or_else(|| format!("selected Principle is missing: {key}"))?;
-            if principle.application == PrincipleApplication::Optional && !selected.contains(key) {
-                selected.push(key.clone());
+            if principle.application == PrincipleApplication::Optional
+                && !selected.contains(&principle.key)
+            {
+                selected.push(principle.key.clone());
             }
         }
         Ok(selected)
@@ -223,17 +276,17 @@ impl PrincipleStore {
     ) -> Result<PrincipleRecord, crate::error::ErrorInput> {
         let title = normalized_title(title)?;
         let content = normalized_content(content)?;
-        self.next_id = self
-            .next_id
-            .checked_add(1)
-            .ok_or("Principle identity sequence exhausted")?;
+        let key = fresh_key()?;
+        if self
+            .principles
+            .iter()
+            .any(|record| record.matches_key(&key))
+        {
+            return Err("Principle random identity collision".into());
+        }
         let principle = PrincipleRecord {
-            key: match &scope {
-                PrincipleScope::Global => format!("principle:global:{}", self.next_id),
-                PrincipleScope::Project { project_id } => {
-                    format!("principle:project:{}:{}", project_id.as_str(), self.next_id)
-                }
-            },
+            key,
+            legacy_key: None,
             title,
             content,
             scope,
@@ -304,7 +357,13 @@ pub fn basis_fingerprint(open_spec_fingerprint: &str, principles: &[PrincipleRec
     if principles.is_empty() {
         return open_spec_fingerprint.to_string();
     }
-    let bytes = serde_json::to_vec(&(open_spec_fingerprint, principles))
+    let mut basis = principles.to_vec();
+    for record in &mut basis {
+        if let Some(original) = record.legacy_key.take() {
+            record.key = original;
+        }
+    }
+    let bytes = serde_json::to_vec(&(open_spec_fingerprint, basis))
         .expect("Principle basis is serializable");
     let mut digest = Sha256::new();
     digest.update(bytes);

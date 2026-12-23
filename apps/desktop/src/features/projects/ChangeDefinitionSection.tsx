@@ -1,5 +1,4 @@
 import { PreparedCheckbox } from "../orchestration/OrchestrationControls";
-import { DisclosureSummary } from "../../components/ui/Disclosure";
 import { useId, useState, type ReactNode } from "react";
 import type { Locale, Translation } from "../../i18n/locales";
 import type { ActionExecution } from "../../types/action";
@@ -59,6 +58,7 @@ export function ChangeDefinitionSection({
   const effectiveKeys = change.frozenDefinition?.principleKeys
     ?? [...principleItems.filter((item) => item.application === "base").map((item) => item.key), ...change.principleKeys];
   const savingPrinciples = editable && principles.saving;
+  const refineAction = <RefinePlanAction key={JSON.stringify([change.projectId, change.id])} title={actionTitle} refine={refine} t={t} />;
   const showPrepared = !readOnly && change.stage === "Draft";
   return <>
     <div className="draft-description-fields">
@@ -76,25 +76,26 @@ export function ChangeDefinitionSection({
           </section>
           {change.stage === "Draft" && <DraftPlanStatus change={change} operations={operations} locale={locale} t={t} />}
         </>}
-      <RefinePlanAction key={JSON.stringify([change.projectId, change.id])} title={actionTitle} refine={refine} t={t} />
-      <ChangeOpenSpec key={change.id} current={planCurrent} documents={change.definitionDocuments ?? null} locale={locale} t={t}
-        specs={<ChangeDefinitionSpecsContent change={change} locale={locale} t={t} />} />
+      {(!change.delivery || change.definitionDocuments) ? <ChangeOpenSpec key={change.id} current={planCurrent}
+        documents={change.definitionDocuments ?? null} locale={locale} t={t}
+        action={refineAction} specs={<ChangeDefinitionSpecsContent change={change} locale={locale} t={t} />} /> : refineAction}
     </div>
     <div className="change-definition-context">
       <div className="draft-description-fields">
-        <details className="draft-description-field" open>
-          <DisclosureSummary><span>{t.targetRef}</span><span onClick={(event) => { event.preventDefault(); event.currentTarget.closest("details")?.setAttribute("open", ""); }}>{target.actions}</span></DisclosureSummary>
-          <div className="compact-setting__body"><div className="draft-target-ref-row">
-            {target.editing
-              ? <div className="draft-description-field__editor"><select autoFocus value={target.value} onChange={(event) => target.onChange(event.target.value)} aria-label={t.targetRef}>
-                {target.options.map((ref) => <option value={ref} key={ref}>{ref}</option>)}
-              </select></div>
-              : <strong className="draft-description-field__value">{change.destinationRef ?? target.defaultRef}</strong>}
+        <section className="draft-description-field">
+          <h4 className="config-label">{t.targetRef}</h4>
+          <div className="compact-setting__body draft-target-ref-row">
+            {target.editing ? <div className="draft-description-field__editor">
+              <select autoFocus value={target.value} onChange={event => target.onChange(event.target.value)} aria-label={t.targetRef}>
+                {target.options.map(ref => <option value={ref} key={ref}>{ref}</option>)}
+              </select>
+            </div> : <code className="draft-description-field__value config-value">{change.destinationRef ?? target.defaultRef}</code>}
+            {target.actions}
             {change.stage === "Draft" && <DraftGitSummary projectId={change.projectId} key={change.id} changeId={change.id} revision={change.revision} />}
-          </div></div>
-        </details>
-        <details className="draft-description-field" open>
-          <DisclosureSummary>{t.principles}</DisclosureSummary>
+          </div>
+        </section>
+        <section className="draft-description-field">
+          <h4 className="config-label">{t.principles}</h4>
           <div className="compact-setting__body">
             <section className="detail-section detail-definition-list detail-principles" aria-busy={savingPrinciples} data-saving={savingPrinciples || undefined}>
               {principles.read && <CatalogReadFeedback read={principles.read} loaded={principles.items !== null} t={t} />}
@@ -103,17 +104,18 @@ export function ChangeDefinitionSection({
                 disabled={savingPrinciples} t={t} onChange={editable ? principles.onChange : undefined} />}
             </section>
           </div>
-        </details>
-        {previewEnabled && <details className="draft-description-field" open>
-          <DisclosureSummary>{locale === "zh-CN" ? "运行配置" : "Runtime configuration"}</DisclosureSummary>
+        </section>
+        {previewEnabled && <section className="draft-description-field">
+          <h4 className="config-label">{locale === "zh-CN" ? "运行配置" : "Runtime configuration"}</h4>
           <div className="compact-setting__body">
             <ChangeServiceSelector key={change.id} projectId={change.projectId} changeId={change.id} serviceRevision={servicesRevision} editable={runtimeSelectionEditable} t={t} onChange={onServicesChanged} />
           </div>
-        </details>}
-        <details className="draft-description-field" open>
-          <DisclosureSummary><span>{t.contextChanges}</span><span onClick={(event) => { event.preventDefault(); event.currentTarget.closest("details")?.setAttribute("open", ""); }}>{context.actions}</span></DisclosureSummary>
+        </section>}
+        <section className="draft-description-field">
+          <h4 className="config-label">{t.contextChanges}</h4>
           <div className="compact-setting__body">{context.content}</div>
-        </details>
+          {context.actions && <div className="config-action">{context.actions}</div>}
+        </section>
       </div>
     </div>
   </>;

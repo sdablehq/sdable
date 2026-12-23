@@ -36,9 +36,9 @@
 | `updater.enabled` | 每个 profile 显式布尔值 | Host 动作与投影；false 不发起更新请求，不能冒充检查成功 |
 | `updater.endpoint`、`updater.publicKeyFile` | enabled 时必填 | Tauri updater；test 回环 HTTP/HTTPS，production 非回环 HTTPS，更新签名独立 |
 | `updater.requestTimeoutSeconds` | defaults 保持 300 秒 | updater builder；正整数，独立于组件下载时限 |
-| `connectors.catalogPackage`、`connectors.catalogTag` | 两环境同为 `@sdable/connector-catalog`、`stable`，当前无其他通道 | Host 数据目录解析；不接受普通用户覆盖或旧来源记忆 |
+| `connectors.catalogPackage`、`connectors.catalogTag` | 两环境同为 `@sdable/connector-catalog`；production 固定 `stable`，test 固定 `test`，通道由构建环境确定 | Host 数据目录解析；不接受普通用户覆盖或旧来源记忆 |
 | `connectors.checkIntervalSeconds` | defaults 为 21600 秒，只在此定义 | Host Connector 定期及过期检查；正整数并可转为有界 Duration，不由页面另设定时器 |
-| `connectors.npmRegistry` | production 为 `https://registry.npmjs.org/`；test 为必填本机 Registry | 目录、Connector 元数据、完整性、精确包及依赖共用；test 回环，生产不向本机回退 |
+| `connectors.npmRegistry` | 两环境同为 `https://registry.npmjs.org/` | 目录、Connector 元数据、完整性、精确包及依赖共用该官方 Registry；不向本机或其他标签回退 |
 | `publishing` 中各制品下载位置和公开发布归属 | 环境与发布单元共同确定 | Tilt/Preview Catalog、更新清单、Connector 及目录数据包生产者；只供构建工具，不嵌入 Host，实际 npm 发布/标签权限在平台管理 |
 
 时限以秒表示，必须可无损转为对应执行器的有界 Duration；溢出、非整数、零、负值及连接时限大于总时限在配置边界拒绝。版本、平台、大小、摘要与签名继续从产品声明和真实材料产生，不要求 Agent 再填一套，也不因环境名而改变不可变材料身份。
@@ -97,9 +97,9 @@ pnpm tauri dev                   -> test
 
 ## 本轮实施入口与使用边界
 
-`pnpm local-delivery:registry` 显式运行无 uplink 的 Verdaccio；`pnpm local-delivery:prepare` 校验既有签名 Tilt/Web/Tauri Catalog 与归档、准备 Connector 依赖闭包，向本机 Registry 发布同名目录数据包并更新 stable 标签，随后原子替换组件目录索引。这些命令互不自动启动，App 启动也不调用它们。
+`pnpm local-delivery:prepare` 校验既有签名 Tilt/Web/Tauri Catalog 与归档，并原子替换组件目录索引。该命令不自动启动，App 启动也不调用它。受管连接器直接从构建选定的官方 npm 通道安装目录、精确包及依赖，不再经过本机 Registry 准备。
 
-准备入口可用 `--tilt-catalog`、`--web-catalog`、`--tauri-catalog` 指定已经签名的材料，使用 `--codex-tarball`、`--claude-tarball` 提供待发布的精确 Connector 包。只有显式 `--allow-upstream --upstream-registry HTTPS --registry-userconfig FILE` 允许准备期访问上游；私有配置内容不进入生成配置或报告。默认目录见 test profile。本轮真实 Verdaccio 验证使用临时 fixture 包与依赖，不代表真实 Connector 的 Agent 验收。
+准备入口可用 `--tilt-catalog`、`--web-catalog`、`--tauri-catalog` 指定已经签名的材料。默认目录见 test profile。连接器通道由构建环境固定，不提供本机覆盖或上游准备参数。
 
 `updater.enabled=true` 的 App 候选需要独立签名材料与回环服务；普通组件准备明确拒绝代为生成它。尚未执行真实 Finder 启动、正式组件材料装配、真实 Agent 或 App 更新。原有产品版本、公钥、签名 payload、历史 support snapshot 和安装身份未迁移。
 

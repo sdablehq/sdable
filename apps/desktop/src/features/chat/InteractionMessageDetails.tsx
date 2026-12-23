@@ -1,3 +1,4 @@
+import { usePopupContainer } from "../../components/ui/PopupContainer";
 import { useId } from "react";
 import { Tooltip } from "@base-ui/react/tooltip";
 import type { Locale } from "../../i18n/locales";
@@ -7,6 +8,7 @@ import { AssistantLongText } from "./AssistantLongContent";
 import "./interactionMessageDetails.scss";
 
 export function InteractionMessageDetails({ event, kind, locale, sessionId }: { event: SessionEvent; kind: "result" | "continuation"; locale: Locale; sessionId?: string | undefined }) {
+  const popup = usePopupContainer();
   const panelId = useId();
   const titleId = `${panelId}-title`;
   const original = kind === "result";
@@ -26,7 +28,7 @@ export function InteractionMessageDetails({ event, kind, locale, sessionId }: { 
       aria-label={label} aria-details={panelId}>
       {original ? label : (zh ? "接续输入" : "Continuation input")}
     </Tooltip.Trigger>
-    <Tooltip.Portal>
+    <Tooltip.Portal {...popup}>
       <Tooltip.Positioner className="interaction-message-details__positioner" side="top" align="end" sideOffset={7}
         positionMethod="fixed" collisionAvoidance={{ side: "flip", align: "shift", fallbackAxisSide: "none" }} collisionPadding={8}>
         <Tooltip.Popup id={panelId} role="tooltip" className="interaction-message-details" aria-labelledby={titleId}>

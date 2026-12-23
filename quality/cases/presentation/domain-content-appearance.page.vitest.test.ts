@@ -44,8 +44,8 @@ for (const mode of ["light", "dark"] as const) {
       await expect(step).toBeVisible();
       expect(await computedContrast(execution.locator('.status-list li[data-status="success"] strong'), execution)).toBeGreaterThanOrEqual(4.5);
       expect(await computedContrast(execution.locator(".execution-content__duration"), execution)).toBeGreaterThanOrEqual(4.5);
-      expect(await computedContrast(evidence.locator(".evidence-content__code"))).toBeGreaterThanOrEqual(4.5);
-      expect(await computedContrast(evidenceText.locator(".evidence-content__markdown p").first(), evidenceText)).toBeGreaterThanOrEqual(4.5);
+      expect(await computedContrast(evidence.locator(".code-view__code"))).toBeGreaterThanOrEqual(4.5);
+      expect(await computedContrast(evidenceText.locator(".text-view p").first(), evidenceText)).toBeGreaterThanOrEqual(4.5);
       const error = page.getByRole("region", { name: "Evidence image error" }).locator(".error-projection");
       await expect(error).toBeVisible();
       expect(await computedContrast(error.locator(".error-projection__summary"), error)).toBeGreaterThanOrEqual(4.5);
@@ -71,9 +71,14 @@ test("keyboard controls and reading choices survive locale, theme and execution 
   const tasks = definition.getByRole("tab", { name: "Tasks" });
   await tasks.focus(); await page.keyboard.press("Enter");
   await expect(tasks).toHaveAttribute("aria-selected", "true");
-  const source = evidence.getByRole("button", { name: "Source" });
+  await page.evaluate(() => Object.defineProperty(navigator.clipboard, "writeText", {
+    configurable: true,
+    value: async (text: string) => { document.body.dataset.copied = text; },
+  }));
+  const source = evidence.getByRole("button", { name: "Copy original" });
   await source.focus(); await page.keyboard.press("Enter");
-  await expect(evidence.locator("pre code")).toContainText("# Evidence");
+  await expect(evidence.getByRole("heading", { name: "Evidence" })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => document.body.dataset.copied)).toContain("# Evidence");
   const expand = image.getByRole("button", { name: "Expand evidence image" });
   await expand.focus(); await page.keyboard.press("Enter");
   await expect(page.getByRole("dialog", { name: "Expanded evidence image" })).toBeVisible();
@@ -86,7 +91,7 @@ test("keyboard controls and reading choices survive locale, theme and execution 
   await page.evaluate(() => (window as any).updateAppearance({ locale: "zh-CN", theme: "dark", size: 18, revision: 2 }));
   await expect(definition.getByRole("tab", { name: "Tasks" })).toHaveAttribute("aria-selected", "true");
   await expect(execution.getByRole("button", { name: /Run service/ })).toHaveAttribute("aria-pressed", "true");
-  await expect(evidence.locator("pre code")).toContainText("# Evidence");
+  await expect(evidence.getByRole("heading", { name: "Evidence" })).toBeVisible();
   await expect(execution.locator(".error-projection")).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
 });

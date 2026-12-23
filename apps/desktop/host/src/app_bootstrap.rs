@@ -1,5 +1,8 @@
 use super::*;
 
+#[cfg(target_os = "macos")]
+mod window_controls;
+
 pub fn run() {
     let builder = tauri::Builder::default();
     #[cfg(any(target_os = "macos", windows, target_os = "linux"))]
@@ -18,6 +21,7 @@ pub fn run() {
         .manage(Arc::new(control_plane::exit::ExitCoordinator::default()))
         .manage(startup_preparation::StartupPreparation::default())
         .manage(commands::native_preview::NativePreviewSetup::default())
+        .manage(commands::work_surface::WindowState::default())
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event
                 && minimizes_instead_of_closing(window.label())
@@ -48,6 +52,8 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             crate::macos_quit::install(app.handle().clone())
                 .map_err(|error| sdable_core::error::ErrorScope::named("startupInitializationFailed").capture(error))?;
+            #[cfg(target_os = "macos")]
+            window_controls::install(app.handle());
             let wait_app = app.handle().clone();
             app.state::<Arc<crate::git::Git>>().observe_write_waits(Arc::new(move |projection| {
                 let _ = wait_app.emit("sdable-git-write-wait", projection);
@@ -68,6 +74,13 @@ pub fn run() {
         })
         .invoke_handler(|invoke| crate::response::native::invoke(invoke, |invoke: crate::response::native::Invoke| {
             let webview = invoke.message.webview();
+            if !commands::work_surface::allowed(webview.label(), invoke.message.command()) {
+                invoke.resolver.reject(crate::response::CommandError::Failure(
+                    sdable_core::error::ErrorScope::named("hostTaskAdmissionFailed")
+                        .message("Command unavailable in this window"),
+                ));
+                return true;
+            }
             let app_handle = webview.app_handle();
             let ready = app_handle.try_state::<RegistryState>().is_some()
                 && app_handle.try_state::<startup_preparation::StartupPreparation>()
@@ -93,6 +106,8 @@ pub fn run() {
             startup_preparation::get_project_preparation,
             startup_preparation::prepare_project,
             startup_preparation::retry_project_preparation,
+            startup_preparation::close_project_activation,
+            startup_preparation::retry_project_activation_close,
             startup_preparation::retry_startup_preparation,
             startup_preparation::request_preparation_exit,
             storage_maintenance::inspection::inspect_storage_status,
@@ -108,10 +123,9 @@ pub fn run() {
             commands::agent_model_discovery::start_workspace_agent_discovery,
             commands::agent_authentication::get_agent_authentication_inventory,
             commands::agent_authentication::refresh_agent_account_authentication,
-            commands::agent_connection::set_preferred_agents,
             commands::agent_connection::set_custom_agents,
             commands::agent_connection::prepare_agent_target,
-            commands::agent_connection::prepare_changes_draft_transport,
+            commands::agent_connection::release_agent_draft_scope,
             commands::agent_connection::warm_agent_session,
             commands::agent_authentication::open_agent_auth_configuration,
             commands::agent_connection::get_agent_configuration,
@@ -180,6 +194,7 @@ pub fn run() {
             commands::change_query::query_changes,
             commands::change_query::query_change_counts,
             commands::change_query::read_change_summaries,
+            commands::change_query::read_ready_requirement_summaries,
             commands::change_query::get_change_summary_sync_revisions,
             commands::project_related_projection::get_project_related_projection,
             commands::project_surface::get_change_query_matches,
@@ -206,6 +221,10 @@ pub fn run() {
             commands::evidence_review::recovery::recover_evidence_review,
             commands::candidate_gate::admit_preview_capture_evidence,
             commands::candidate_gate::verify_candidate,
+            commands::work_surface::open_work_surface,
+            commands::work_surface::read_work_surface,
+            commands::exploration::read_exploration,
+            commands::exploration::update_exploration,
             commands::candidate_and_agent_turn::list_agent_sessions,
             commands::candidate_and_agent_turn::list_action_executions,
             commands::action_observation::get_action_observation,
@@ -224,11 +243,13 @@ pub fn run() {
             commands::initiative_plan::read_initiative_plan_baseline,
             commands::initiative_plan::abandon_initiative_plan_draft,
             commands::initiative_plan::read_initiative,
+            commands::initiative_plan::read_change_delete_impact,
             commands::initiative_plan::canvas::read_empty_initiatives,
             commands::initiative_plan::canvas::read_initiative_canvas,
             commands::initiative_plan::canvas::check_initiative_canvas,
             commands::initiative_plan::canvas::update_initiative,
-            commands::initiative_plan::confirm_initiative,
+            commands::initiative_plan::confirmation::confirm_initiative,
+            commands::initiative_plan::confirmation::read_initiative_confirmation_progress,
             commands::initiative_plan::abandon_initiative,
             commands::initiative_plan::evaluate_initiative_checks,
             commands::initiative_plan::read_initiative_check,
@@ -242,6 +263,7 @@ pub fn run() {
             commands::agent_interaction::get_agent_permission_attention,
             commands::agent_interaction::open_agent_interaction_url,
             commands::external_url::open_external_url,
+            commands::local_document::open_local_document,
             commands::agent_interaction::respond_agent_interaction,
             commands::agent_interaction::get_change_interactions,
             commands::agent_interaction::process_session_interaction,
@@ -267,6 +289,8 @@ pub fn run() {
             commands::change_draft::create_draft_from_cancelled_plan,
             commands::change_draft::set_change_context_changes,
             commands::change_draft::update_change_draft,
+            commands::change_draft::read_delivery_markdown,
+            commands::change_draft::delivery_discussion,
             commands::change_draft::add_visual_result_requirement,
             commands::change_draft::remove_change_requirement,
             commands::change_draft::delete_change,
@@ -299,8 +323,11 @@ pub fn run() {
             commands::execution_and_acceptance::preflight_change,
             commands::acceptance_preflight::preflight_accept,
             commands::acceptance_and_worktree::accept_change,
-            commands::orchestration::get_orchestration,
-            commands::orchestration::list_orchestration_adoption_candidates,
+            commands::orchestration::read_commands::get_orchestration,
+            commands::orchestration::get_orchestration_queue,
+            commands::orchestration::queue_commands::move_orchestration_queue_object,
+            commands::orchestration::queue_commands::advance_orchestration_object,
+            commands::orchestration::rebuild_orchestration_queue,
             commands::orchestration::get_managed_card_markers,
             commands::orchestration::set_change_prepared,
             commands::orchestration::set_initiative_prepared,
@@ -320,6 +347,7 @@ pub fn run() {
             commands::project_worktree::inspect_project_git,
             commands::project_semantics_registry::inspect_project_openspec,
             commands::project_semantics_registry::read_project_openspec_document,
+            commands::project_semantics_registry::project_vision::read_project_vision,
             commands::project_semantics_registry::list_project_principles,
             commands::project_semantics_registry::inspect_project_intake,
             commands::guide::list_project_scenario_guides,
@@ -364,7 +392,9 @@ pub fn run() {
             has_visible_windows,
             ..
         } = event
-            && restores_main_window_on_reopen(has_visible_windows)
+            && (restores_main_window_on_reopen(has_visible_windows)
+                || app_handle.get_webview_window(MAIN_WINDOW_LABEL)
+                    .is_some_and(|main| main.is_minimized().unwrap_or(false)))
         {
             restore_main_window(app_handle);
         }

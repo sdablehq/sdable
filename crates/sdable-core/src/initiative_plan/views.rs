@@ -83,7 +83,7 @@ pub(crate) fn review_entries(
         SELECT a.identity,coalesce(p.plan_id,a.identity),coalesce(p.version_id,a.version_id),
                a.title,p.identity IS NULL,a.position FROM established a
         LEFT JOIN pending_delivery p USING(identity)
-        WHERE a.abandoned=0 AND NOT EXISTS(SELECT 1 FROM visible_pending p WHERE p.identity=a.identity)
+        WHERE a.status='Active' AND NOT EXISTS(SELECT 1 FROM visible_pending p WHERE p.identity=a.identity)
           AND (EXISTS(SELECT 1 FROM source_links l WHERE l.identity=a.identity)
                OR EXISTS(SELECT 1 FROM member_links l WHERE l.identity=a.identity))
         ORDER BY position"
@@ -163,7 +163,7 @@ pub struct InitiativeMaterial {
     pub initiative_id: String,
     pub title: String,
     pub description: String,
-    pub abandoned: bool,
+    pub status: InitiativeStatus,
     pub ready: bool,
     pub can_set_prepared: bool,
     pub source: InitiativeSource,
@@ -295,21 +295,16 @@ fn change_material(
     })
 }
 
-const EMPTY_INITIATIVE_LIMIT: i64 = 100;
-
-fn empty_initiatives(
-    db: &Connection,
-    limit: i64,
-) -> Result<Vec<EmptyInitiativeSummary>, ProjectStorageError> {
+fn empty_initiatives(db: &Connection) -> Result<Vec<EmptyInitiativeSummary>, ProjectStorageError> {
     db.prepare(
         "SELECT i.initiative_id,i.creation_sequence,i.title
          FROM initiatives i
-         WHERE i.abandoned=0 AND NOT EXISTS(
+         WHERE i.status='Active' AND NOT EXISTS(
              SELECT 1 FROM initiative_membership m WHERE m.initiative_id=i.initiative_id)
-         ORDER BY i.creation_sequence LIMIT ?1",
+         ORDER BY i.creation_sequence",
     )
     .map_err(fail)?
-    .query_map([limit], |row| {
+    .query_map([], |row| {
         Ok(EmptyInitiativeSummary {
             initiative_id: row.get(0)?,
             number: row.get(1)?,
@@ -336,7 +331,7 @@ fn initiative_material(
         initiative_id: initiative.initiative_id,
         title: initiative.title,
         description: initiative.description,
-        abandoned: initiative.abandoned,
+        status: initiative.status,
         ready: super::readiness::ready(&readiness),
         can_set_prepared: readiness.iter().any(|member| member.editable),
         source: initiative.source,
@@ -428,7 +423,7 @@ fn established_proposal(
 
 fn confirmed(db: &Connection, initiative: &str) -> Result<bool, ProjectStorageError> {
     db.query_row(
-        "SELECT EXISTS(SELECT 1 FROM initiatives WHERE initiative_id=?1 AND abandoned=0)",
+        "SELECT EXISTS(SELECT 1 FROM initiatives WHERE initiative_id=?1 AND status='Active')",
         [initiative],
         |row| row.get(0),
     )
@@ -481,7 +476,7 @@ impl InitiativePlanRepository {
     }
 
     pub fn empty_initiatives(&self) -> Result<Vec<EmptyInitiativeSummary>, ProjectStorageError> {
-        self.with_read(|db| empty_initiatives(db, EMPTY_INITIATIVE_LIMIT))
+        self.with_read(empty_initiatives)
     }
 
     pub fn read_initiative_material(

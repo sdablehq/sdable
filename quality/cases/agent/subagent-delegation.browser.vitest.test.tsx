@@ -114,6 +114,7 @@ async function expectReadOnlyCalls() {
           "get_session_navigation_projection",
           "list_agent_turns",
           "list_agent_events",
+          "read_project_plan_entry",
           "list_evidence_reviews",
           "get_evidence_review",
           "list_session_messages",

@@ -1,0 +1,9 @@
+[package]
+name = "process-control"
+version = "0.1.0"
+license.workspace = true
+edition = "2024"
+publish = false
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }

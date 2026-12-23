@@ -1,17 +1,29 @@
 use crate::command_execution::CommandExecutor;
-use crate::error::ErrorInput;
+use crate::diagnostics::ErrorInput;
+use crate::error_catalog::ErrorScope;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
-    collections::BTreeSet,
-    env, fs,
     path::{Path, PathBuf},
     process::Command,
     thread,
-    time::Duration,
+};
+
+pub use node_runtime_probe::configure_node_runtime_path;
+pub(crate) use node_runtime_probe::parse_node_version;
+#[cfg(test)]
+pub(crate) use node_runtime_probe::resolve_nvm_default;
+use node_runtime_probe::{
+    NODE_TIMEOUT, NodeProbe, ProbeError, discover_node_paths, node_binary_name,
+    node_command_is_executable, parse_stable_node_version, unique_candidates,
 };
 
 mod probe;
+
+fn probe_scope() -> &'static crate::diagnostics::ErrorDescriptor {
+    ErrorScope::named("nodeRuntimeProbeFailed").descriptor()
+}
+
 #[cfg(test)]
 pub(crate) use probe::test_executor::TestCommandExecutor;
 #[cfg(test)]
@@ -56,10 +68,6 @@ pub struct DiscoveredNode {
 }
 
 impl NodeRuntimeConfiguration {
-    pub fn storage_identity() -> crate::configuration_storage::ConfigurationIdentity {
-        crate::configuration_storage::ConfigurationIdentity::application("app.node-runtime")
-    }
-
     pub fn execution_command(&self) -> Result<&Path, ErrorInput> {
         self.selected_command()
             .or_else(|| self.discovered.as_ref().map(|entry| entry.command.as_path()))
@@ -133,27 +141,6 @@ impl NodeRuntimeStatus {
     }
 }
 
-fn node_command_is_executable(command: &Path) -> bool {
-    if !command.is_absolute() {
-        return false;
-    }
-    let Ok(metadata) = fs::metadata(command) else {
-        return false;
-    };
-    if !metadata.is_file() {
-        return false;
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        metadata.permissions().mode() & 0o111 != 0
-    }
-    #[cfg(not(unix))]
-    {
-        true
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NodeExecutionBasis {
@@ -166,26 +153,6 @@ impl NodeExecutionBasis {
     pub fn configure_command(&self, command: &mut Command) -> Result<(), String> {
         configure_node_runtime_path(command, &self.command)
     }
-}
-
-pub fn configure_node_runtime_path(command: &mut Command, node: &Path) -> Result<(), String> {
-    let Some(directory) = node.parent() else {
-        return Err("configured Node Runtime has no executable directory".to_string());
-    };
-    let mut paths = vec![directory.to_path_buf()];
-    let explicit_path = command
-        .get_envs()
-        .find(|(key, _)| *key == "PATH")
-        .map(|(_, value)| value.map(std::ffi::OsStr::to_os_string));
-    let path = explicit_path.unwrap_or_else(|| env::var_os("PATH"));
-    if let Some(path) = path {
-        paths.extend(env::split_paths(&path));
-    }
-    command.env(
-        "PATH",
-        env::join_paths(paths).map_err(|error| error.to_string())?,
-    );
-    Ok(())
 }
 
 pub fn detect_node_runtime(
@@ -210,8 +177,7 @@ fn check_automatic_node_runtime(
             .cloned()
             .map(|path| (path, "added")),
     );
-    let mut seen = BTreeSet::new();
-    paths.retain(|(path, _)| seen.insert(path.canonicalize().unwrap_or_else(|_| path.clone())));
+    let paths = unique_candidates(paths);
     let results = thread::scope(|scope| {
         let handles = paths
             .into_iter()
@@ -235,9 +201,13 @@ fn check_automatic_node_runtime(
     }
     let node = select_automatic_candidate(&candidates).ok_or_else(|| {
         failure.unwrap_or_else(|| {
-            ProbeDiagnostic::new(&Command::new(node_binary_name()), Duration::from_secs(2))
-                .failure("resolve", "No Node executable was found", None)
-                .into()
+            ProbeDiagnostic::new(
+                &Command::new(node_binary_name()),
+                NODE_TIMEOUT,
+                probe_scope(),
+            )
+            .failure("resolve", "No Node executable was found", None)
+            .into()
         })
     })?;
     Ok(NodeRuntimeResolution {
@@ -331,64 +301,6 @@ pub(crate) fn select_automatic_candidate(
         .or_else(|| candidates.first().cloned())
 }
 
-fn discover_node_paths() -> Vec<(PathBuf, &'static str)> {
-    let mut paths = Vec::<(PathBuf, &'static str)>::new();
-    if let Some(path) = env::var_os("PATH") {
-        for directory in env::split_paths(&path) {
-            paths.push((directory.join(node_binary_name()), "environment"));
-        }
-    }
-    #[cfg(target_os = "macos")]
-    {
-        paths.push((PathBuf::from("/opt/homebrew/bin/node"), "homebrew"));
-        paths.push((PathBuf::from("/usr/local/bin/node"), "system"));
-    }
-    #[cfg(target_os = "linux")]
-    {
-        paths.push((PathBuf::from("/usr/local/bin/node"), "system"));
-        paths.push((PathBuf::from("/usr/bin/node"), "system"));
-        paths.push((
-            PathBuf::from("/home/linuxbrew/.linuxbrew/bin/node"),
-            "homebrew",
-        ));
-    }
-    #[cfg(target_os = "windows")]
-    if let Some(program_files) = env::var_os("ProgramFiles").map(PathBuf::from) {
-        paths.push((program_files.join("nodejs/node.exe"), "system"));
-    }
-    if let Some(home) = env::var_os("HOME").map(PathBuf::from) {
-        paths.push((home.join(".volta/bin/node"), "volta"));
-        paths.push((home.join(".local/share/mise/shims/node"), "mise"));
-        paths.push((home.join(".asdf/shims/node"), "asdf"));
-        paths.push((
-            home.join(".local/share/fnm/aliases/default/bin/node"),
-            "fnm",
-        ));
-        paths.push((home.join(".fnm/aliases/default/bin/node"), "fnm"));
-        if let Some(default) = resolve_nvm_default(&home.join(".nvm")) {
-            paths.push((default, "nvm"));
-        }
-    }
-
-    let mut seen = BTreeSet::new();
-    let mut unique_paths = Vec::new();
-    for (path, source) in paths {
-        if !path.is_file() {
-            continue;
-        }
-        let identity = path
-            .canonicalize()
-            .unwrap_or_else(|_| path.clone())
-            .to_string_lossy()
-            .to_string();
-        if !seen.insert(identity) {
-            continue;
-        }
-        unique_paths.push((path, source));
-    }
-    unique_paths
-}
-
 fn discover_node_candidates_with_observation(
     executor: &dyn CommandExecutor,
     observed: Option<&NodeRuntimeStatus>,
@@ -432,60 +344,6 @@ fn probe_node_candidate(
     probe_node_command(executor, command, source)
 }
 
-fn node_binary_name() -> &'static str {
-    if cfg!(windows) { "node.exe" } else { "node" }
-}
-
-pub(crate) fn resolve_nvm_default(nvm_root: &Path) -> Option<PathBuf> {
-    let versions_root = nvm_root.join("versions/node");
-    let mut versions = fs::read_dir(&versions_root)
-        .ok()?
-        .flatten()
-        .filter_map(|entry| {
-            let name = entry.file_name().to_string_lossy().to_string();
-            let parsed = parse_node_version(&name)?;
-            let command = entry.path().join("bin/node");
-            command.is_file().then_some((parsed, name, command))
-        })
-        .collect::<Vec<_>>();
-    versions.sort_by(|left, right| right.0.cmp(&left.0));
-    let alias = fs::read_to_string(nvm_root.join("alias/default"))
-        .ok()
-        .map(|value| value.trim().to_string())
-        .filter(|value| !value.is_empty());
-    let resolved_alias = alias
-        .as_deref()
-        .and_then(|alias| resolve_nvm_alias(nvm_root, alias, 0));
-    let selected = match resolved_alias.as_deref() {
-        Some("node" | "stable") | None => versions.first(),
-        Some(alias) => versions.iter().find(|(_, name, _)| {
-            name.trim_start_matches('v') == alias
-                || name
-                    .trim_start_matches('v')
-                    .starts_with(&format!("{alias}."))
-        }),
-    }?;
-    Some(selected.2.clone())
-}
-
-fn resolve_nvm_alias(nvm_root: &Path, alias: &str, depth: usize) -> Option<String> {
-    if depth > 8 {
-        return None;
-    }
-    let alias = alias.trim().trim_start_matches('v');
-    if alias.is_empty() {
-        return None;
-    }
-    if matches!(alias, "node" | "stable") {
-        return Some(alias.to_string());
-    }
-    let alias_path = nvm_root.join("alias").join(alias);
-    match fs::read_to_string(alias_path) {
-        Ok(value) => resolve_nvm_alias(nvm_root, value.trim(), depth + 1),
-        Err(_) => Some(alias.to_string()),
-    }
-}
-
 pub(crate) fn probe_node_command(
     executor: &dyn CommandExecutor,
     command: &Path,
@@ -501,81 +359,45 @@ fn probe_node_command_checked(
     command: &Path,
     source: &str,
 ) -> Result<NodeRuntimeStatus, ErrorInput> {
-    let mut process = Command::new(command);
-    process.arg("--version");
-    let mut diagnostic = ProbeDiagnostic::new(&process, Duration::from_secs(2));
-    let output = command_output_checked(executor, process, &mut diagnostic)?;
-    if !output.status.success() {
-        return Err(diagnostic
-            .failure("exit", "Node version probe exited unsuccessfully", None)
-            .into());
-    }
-    let version = std::str::from_utf8(&output.stdout)
-        .map_err(|error| {
-            diagnostic.failure(
-                "parse",
-                "Node version output is not UTF-8",
-                Some(error.into()),
-            )
-        })?
-        .trim()
-        .to_string();
-    parse_node_version(&version).ok_or_else(|| {
-        diagnostic.failure("parse", "Node version output is not a valid version", None)
-    })?;
+    let probe = NodeProbe::new(command);
+    let mut diagnostic = ProbeDiagnostic::new(probe.command(), NODE_TIMEOUT, probe_scope());
+    let observation = probe
+        .run(|process, _| command_output_checked(executor, process, &mut diagnostic))
+        .map_err(|failure| match failure {
+            ProbeError::Execution(error) => error,
+            ProbeError::Exit => diagnostic
+                .failure("exit", "Node version probe exited unsuccessfully", None)
+                .into(),
+            ProbeError::Encoding(error) => diagnostic
+                .failure(
+                    "parse",
+                    "Node version output is not UTF-8",
+                    Some(error.into()),
+                )
+                .into(),
+            ProbeError::InvalidVersion => diagnostic
+                .failure("parse", "Node version output is not a valid version", None)
+                .into(),
+        })?;
     Ok(NodeRuntimeStatus {
         available: true,
         supported: true,
-        command: Some(command.to_string_lossy().to_string()),
-        version: Some(version),
+        command: Some(observation.command.to_string_lossy().into_owned()),
+        version: Some(observation.version),
         minimum_version: String::new(),
         source: Some(source.to_string()),
         npm: None,
     })
 }
 
-pub(crate) fn parse_stable_node_version(value: &str) -> Option<(u64, u64, u64)> {
-    let value = value.trim().strip_prefix('v').unwrap_or(value.trim());
-    if value.contains('-') {
-        return None;
-    }
-    let core = value.split('+').next().unwrap_or(value);
-    parse_node_version(core)
-}
-
 fn probe_npm_beside(executor: &dyn CommandExecutor, node: &Path) -> Option<NodeNpmRuntime> {
-    let directory = node.parent()?;
-    let command = directory.join(if cfg!(windows) { "npm.cmd" } else { "npm" });
-    if !command.is_file() {
-        return None;
-    }
-    let mut probe = Command::new(&command);
-    if configure_node_runtime_path(&mut probe, node).is_err() {
-        return None;
-    }
-    probe.arg("--version");
-    let output = command_output_with_timeout(executor, probe, Duration::from_secs(5))?;
-    if !output.status.success() {
-        return None;
-    }
-    let version = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    let npm = node_runtime_probe::probe_npm_beside(node, |command, timeout| {
+        executor.output(command, None, timeout, Box::new(()))
+    })?;
     Some(NodeNpmRuntime {
-        command: command.to_string_lossy().to_string(),
-        version: if version.is_empty() {
-            String::from("unknown")
-        } else {
-            version
-        },
+        command: npm.command.to_string_lossy().into_owned(),
+        version: npm.version,
     })
-}
-
-pub(crate) fn command_output_with_timeout(
-    executor: &dyn CommandExecutor,
-    command: Command,
-    timeout: Duration,
-) -> Option<std::process::Output> {
-    let mut diagnostic = ProbeDiagnostic::new(&command, timeout);
-    command_output_checked(executor, command, &mut diagnostic).ok()
 }
 
 fn unavailable_node_status() -> NodeRuntimeStatus {
@@ -595,50 +417,6 @@ fn unavailable_selected_node_status(command: &Path) -> NodeRuntimeStatus {
     status.command = Some(command.to_string_lossy().to_string());
     status.source = Some("selected".to_string());
     status
-}
-
-pub(crate) fn parse_node_version(value: &str) -> Option<(u64, u64, u64)> {
-    let value = value.trim().strip_prefix('v').unwrap_or(value.trim());
-    let valid_identifiers = |suffix: &str, prerelease: bool| {
-        suffix.split('.').all(|part| {
-            !part.is_empty()
-                && part
-                    .bytes()
-                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
-                && !(prerelease
-                    && part.len() > 1
-                    && part.starts_with('0')
-                    && part.bytes().all(|byte| byte.is_ascii_digit()))
-        })
-    };
-    let (value, build) = value
-        .split_once('+')
-        .map_or((value, None), |(value, build)| (value, Some(build)));
-    if build.is_some_and(|build| !valid_identifiers(build, false)) {
-        return None;
-    }
-    let (value, prerelease) = value
-        .split_once('-')
-        .map_or((value, None), |(value, suffix)| (value, Some(suffix)));
-    if prerelease.is_some_and(|suffix| !valid_identifiers(suffix, true)) {
-        return None;
-    }
-    let mut parts = value.split('.');
-    let mut number = || {
-        let part = parts.next()?;
-        if part.is_empty()
-            || !part.bytes().all(|byte| byte.is_ascii_digit())
-            || (part.len() > 1 && part.starts_with('0'))
-        {
-            return None;
-        }
-        part.parse::<u64>().ok()
-    };
-    let version = (number()?, number()?, number()?);
-    if parts.next().is_some() {
-        return None;
-    }
-    Some(version)
 }
 
 pub fn unchecked_node_status(command: Option<&Path>) -> NodeRuntimeStatus {

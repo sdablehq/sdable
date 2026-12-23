@@ -4,10 +4,13 @@ import { withBuildOwner, writeBuildFileIfChanged } from "../../../tooling/build/
 
 const allSidecars = {
   "sdable-acp-bridge": "sidecars/acp/sdable-acp-bridge.ts",
+  "sdable-cursor-sdk": "sidecars/cursor-sdk/sdable-cursor-sdk.ts",
   "sdable-mcp-host": "sidecars/mcp/sdable-mcp-host.ts",
   "sdable-npm-registry": "sidecars/npm/registry-closure-cli.ts",
 } as const;
 type Sidecar = keyof typeof allSidecars;
+
+const executableSidecars = new Set<Sidecar>(["sdable-cursor-sdk"]);
 
 async function buildSidecars(productRoot: string, selected: readonly Sidecar[]): Promise<Map<Sidecar, Uint8Array>> {
   if (!selected.length || new Set(selected).size !== selected.length) throw new Error("Application runtime sidecar selection is invalid");
@@ -18,7 +21,7 @@ async function buildSidecars(productRoot: string, selected: readonly Sidecar[]):
     bundle: true,
     platform: "node",
     format: "esm",
-    banner: { js: 'import { createRequire as createRuntimeRequire } from "node:module"; const require = createRuntimeRequire(import.meta.url);' },
+    banner: { js: '#!/usr/bin/env node\nimport { createRequire as createRuntimeRequire } from "node:module"; const require = createRuntimeRequire(import.meta.url);' },
     target: "node22",
     outdir: join(productRoot, ".runtime"),
     outExtension: { ".js": ".mjs" },
@@ -37,7 +40,11 @@ async function buildSidecars(productRoot: string, selected: readonly Sidecar[]):
     outputs.set(sidecar, output.contents);
   }
   if (outputs.size !== selected.length) throw new Error("Application runtime bundle is incomplete");
-  for (const [name, bytes] of outputs) await writeBuildFileIfChanged(join(runtimeDirectory, `${name}.mjs`), bytes, { mode: 0o644 });
+  for (const [name, bytes] of outputs) {
+    await writeBuildFileIfChanged(join(runtimeDirectory, `${name}.mjs`), bytes, {
+      mode: executableSidecars.has(name) ? 0o755 : 0o644,
+    });
+  }
   return outputs;
 }
 

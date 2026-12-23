@@ -1,6 +1,6 @@
 import { render, renderHook } from "vitest-browser-react/pure";
 import { inputMessageContent, predefinedMessageFields } from "../../../apps/desktop/src/lib/predefinedMessage.ts";
-import { assert } from "vitest";
+import { assert, expect } from "vitest";
 import { beforeEach, test, vi } from "vitest";
 import * as desktop from "../../../apps/desktop/src/lib/desktop.ts";
 import { CreatedChangeCard } from "../../../apps/desktop/src/features/chat/CreatedChangeCard.tsx";
@@ -12,7 +12,7 @@ vi.mock("../../../apps/desktop/src/lib/desktop.ts");
 beforeEach(() => () => {
   vi.resetAllMocks();
 });
-import { canSummarizeSession, createdChangesForSession } from "../../../apps/desktop/src/features/projects/sessionFeedback.ts";
+import { isChangesNewSession, createdChangesForSession } from "../../../apps/desktop/src/features/projects/sessionFeedback.ts";
 import type { AgentSession, SessionEvent, SessionMessagePart } from "../../../apps/desktop/src/types/session.ts";
 import type { ChangeSummary } from "../../../apps/desktop/src/types/change.ts";
 
@@ -27,13 +27,13 @@ function event(overrides: Partial<SessionMessagePart> = {}): SessionEvent {
   return { eventId: "event", sequence: 1, kind: "assistantMessage", content: "I created something", parts: [{ id: "tool", kind: "toolCall", status: "complete", toolName: "sdable_create_change", toolData: {name:"sdable_create_change",kind:"other"}, result: JSON.stringify(receipt), resultTruncated: false, arguments: null, argumentsTruncated: false, text: "", actionExecutionId: null, ...overrides }] };
 }
 
-test("summarize belongs only to an established Changes overall New Session with content", () => {
-  assert.equal(canSummarizeSession(session, [event()]), true);
-  assert.equal(canSummarizeSession(session, []), false);
-  assert.equal(canSummarizeSession(null, [event()]), false);
-  for (const sessionSpace of ["settings", "specs", "principles", "guide"] as const) assert.equal(canSummarizeSession({ ...session, sessionSpace }, [event()]), false);
-  assert.equal(canSummarizeSession({ ...session, subject: { kind: "change", changeId: "existing" } }, [event()]), false);
-  assert.equal(canSummarizeSession({ ...session, status: "archived" }, [event()]), false);
+test("created Change feedback only belongs to the Changes overall discussion", () => {
+  assert.equal(isChangesNewSession(session), true);
+  assert.equal(isChangesNewSession(null), false);
+  for (const sessionSpace of ["settings", "specs", "principles", "guide"] as const) {
+    assert.deepEqual(createdChangesForSession({ ...session, sessionSpace }, [event()], []), []);
+  }
+  assert.deepEqual(createdChangesForSession({ ...session, subject: { kind: "change", changeId: "existing" } }, [event()], []), []);
 });
 
 test("creation cards preserve real receipt identity across projection paging and deduplicate retries", () => {
@@ -106,7 +106,7 @@ test("refine plan submits the draft trigger once and restores only a rejected re
         workspaceView:"detail", locale:"en-US", t:{refinePlanMessageTitle:"Refine plan",refinePlanInitialMessage:"Refine this plan",unknownError:"unknown"}, getAgentPermissionMode:()=>"requestApproval",
         intentState:{projection:{triggerIntents:{refinePlan:"draft"},resolutions:{draft:{selection:{agent:"codex",model:"model",reasoningEffort:"high",serviceTier:null}}}}},
         agentModels:{codex:[{id:"model",isDefault:true,supportedReasoningEfforts:["high"]}]},
-        agentMetadata:{entries:{codex:{needsRefresh:false,probe:{state:"ready",chatCapable:true}}},conversationAvailable:{codex:true},connectionLayers:[{adapter:"codex",install:{state:"ready",detail:null},connection:{state:"connected",detail:null},capability:{state:"ready",detail:null}}]},
+        agentMetadata:{definitions:[],entries:{codex:{needsRefresh:false,probe:{state:"ready",chatCapable:true}}},conversationAvailable:{codex:true},connectionLayers:[{adapter:"codex",install:{state:"ready",detail:null},connection:{state:"connected",detail:null},capability:{state:"ready",detail:null}}]},
         activeAdapterId:"other", pendingSessionRequest:null, setChatSurface:setSurface, sessionHasActiveTurn:()=>false,
         setChatStartError:(value:string)=>{if(value)errors.push(value);}, chatRailChangeOrder:[], setChatRailSessionOrder:noop,
       };
@@ -128,8 +128,13 @@ test("refine plan submits the draft trigger once and restores only a rejected re
       await result.current.refineChangePlan(change as never, (...args:unknown[])=>drafts.push(args));
       assert.equal(calls.length,1);
       const call = required(calls[0]);
-      assert.deepEqual(call.slice(0,9),["project","changes",{kind:"change",changeId:"change"},"refinePlan",null,null,null,null,"Refine this plan"]);
-      assert.equal(call[15], "Refine plan");
+      assert.equal(call.length, 1);
+      expect(call[0]).toMatchObject({
+        projectId: "project", sessionSpace: "changes", subject: { kind: "change", changeId: "change" },
+        trigger: "refinePlan", adapter: null, model: null, reasoningEffort: null, serviceTier: null,
+        content: "Refine this plan", messageSource: "sdable", messageTitle: "Refine plan",
+        contextChangeIds: ["related"], images: [], imageOffsets: [], turnId: expect.stringMatching(/^turn:/),
+      });
       release(); await first;
       assert.equal(drafts.length,outcome==="rejected"?1:0);
       if(outcome==="rejected") {assert.equal(required(drafts[0])[1],"Refine this plan");assert.equal(surface.kind,"draft");}

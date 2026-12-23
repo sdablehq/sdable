@@ -1,3 +1,4 @@
+import { Segmented } from "antd";
 import { CloseIcon, DeleteIcon, EditIcon } from "../../components/ui/icons";
 import { ActionGroup } from "../../components/ui/ActionGroup";
 import { ActionButton } from "../../components/ui/ActionButton";
@@ -5,18 +6,31 @@ import { Dialog } from "../../components/ui/Dialog";
 import { EditDecisionGroup } from "../../components/ui/EditDecisionGroup";
 import { IconButton } from "../../components/ui/IconButton";
 import { MarkdownView } from "../../components/ui/MarkdownView";
+import { technicalErrorDetail } from "../../lib/errors";
 import type { Translation } from "../../i18n/locales";
 import type { OpenSpecDocumentRead, OpenSpecSpecEntry, PrincipleRecord } from "../../types/semantics";
 import { SpecList } from "./SpecList";
+import {
+  defaultPrincipleSort,
+  sortPrinciples,
+  type PrincipleApplication,
+  type PrincipleScope,
+  type PrincipleSort,
+} from "./principleSort";
 
 import { CatalogReadFeedback, type CatalogReadState } from "./CatalogReadFeedback";
 import { LoadingState } from "../../components/ui/LoadingState";
 
-type PrincipleScope = "global" | "project";
 type PrincipleEditField = "title" | "content" | "all" | null;
 
 const EMPTY_DOCUMENTS: Record<string, OpenSpecDocumentRead> = {};
+const EMPTY_ERRORS: Record<string, unknown> = {};
 const noDocumentRead = () => {};
+const noPrinciplePending = () => false;
+const globeAsset = new URL(
+  "../../../resources/third-party/fluent-emoji/globe_showing_asia-australia_flat.svg",
+  import.meta.url,
+).href;
 
 type BehaviorWorkspaceProps = {
   panel: "specs" | "principles";
@@ -30,22 +44,25 @@ type BehaviorWorkspaceProps = {
   principleEditField: PrincipleEditField;
   principleTitleDraft: string;
   principleContentDraft: string;
-  principleScope: PrincipleScope;
-  principleApplicationDraft: PrincipleRecord["application"];
+  principleScopeDraft: PrincipleScope;
+  principleApplicationDraft: PrincipleApplication;
+  principleSort?: PrincipleSort | undefined;
+  principleErrors?: Record<string, unknown> | undefined;
+  isPrinciplePending?: ((key: string) => boolean) | undefined;
   savingPrinciple: boolean;
   deletingPrincipleKey: string | null;
   onProposeChange: (title: string, specKeys?: string[], principleKeys?: string[]) => void;
-  onOpenPrinciple: (key: string | null, title?: string, content?: string, application?: PrincipleRecord["application"]) => void;
+  onOpenPrinciple: (key: string | null) => void;
   onClosePrinciple: () => void;
   onEditPrincipleField: (field: "title" | "content") => void;
   onCancelPrincipleEdit: () => void;
   onSavePrinciple: () => Promise<void>;
-  onReclassifyPrinciple: (principle: PrincipleRecord, scope: PrincipleScope, application: PrincipleRecord["application"]) => Promise<void>;
+  onReclassifyPrinciple: (principle: PrincipleRecord, scope: PrincipleScope, application: PrincipleApplication) => Promise<void>;
   onRemovePrinciple: (key: string) => Promise<void>;
   onPrincipleScopeChange: (scope: PrincipleScope) => void;
   onPrincipleTitleChange: (title: string) => void;
   onPrincipleContentChange: (content: string) => void;
-  onPrincipleApplicationChange: (application: PrincipleRecord["application"]) => void;
+  onPrincipleApplicationChange: (application: PrincipleApplication) => void;
   onDeletingPrincipleChange: (key: string | null) => void;
   t: Translation;
 };
@@ -53,7 +70,8 @@ type BehaviorWorkspaceProps = {
 export function BehaviorWorkspace(props: BehaviorWorkspaceProps) {
   const {
     panel, specs, documents = EMPTY_DOCUMENTS, onReadDocument = noDocumentRead, onRetryDocument = noDocumentRead, principles, readState, principleEditorKey, principleEditField, principleTitleDraft,
-    principleContentDraft, principleScope, principleApplicationDraft, savingPrinciple,
+    principleContentDraft, principleScopeDraft, principleApplicationDraft, principleSort = defaultPrincipleSort,
+    principleErrors = EMPTY_ERRORS, isPrinciplePending = noPrinciplePending, savingPrinciple,
     deletingPrincipleKey, onProposeChange, onOpenPrinciple, onClosePrinciple,
     onEditPrincipleField, onCancelPrincipleEdit, onSavePrinciple, onReclassifyPrinciple,
     onRemovePrinciple, onPrincipleScopeChange,
@@ -74,43 +92,80 @@ export function BehaviorWorkspace(props: BehaviorWorkspaceProps) {
     ? principles.find((principle) => principle.key === principleEditorKey) ?? null
     : null;
   const editingPrinciple = principleEditField !== null;
-  const principleDialogOpen = principleEditorKey === "new" || Boolean(selectedPrinciple) || Boolean(principleEditorKey && editingPrinciple);
-  const scopedPrinciples = principles.filter((principle) => principle.scope.kind === principleScope);
+  const creatingPrinciple = principleEditorKey === "new";
+  const principleDialogOpen = creatingPrinciple || Boolean(selectedPrinciple) || Boolean(principleEditorKey && editingPrinciple);
   const globalPrincipleCount = principles.filter((principle) => principle.scope.kind === "global").length;
   const projectPrincipleCount = principles.length - globalPrincipleCount;
+  const sortedPrinciples = sortPrinciples(principles, principleSort);
+  const scopeLabel = (scope: PrincipleScope) => scope === "global" ? t.crossProjectPrinciples : t.currentProjectPrinciples;
+  const applicationLabel = (application: PrincipleApplication) => application === "base" ? t.basePrinciple : t.optionalPrinciple;
+  const editorError = principleEditorKey ? principleErrors[principleEditorKey] : undefined;
+  const scopeOptions = [
+    { value: "global", label: t.crossProjectPrinciples },
+    { value: "project", label: t.currentProjectPrinciples },
+  ];
+  const applicationOptions = [
+    { value: "base", label: t.basePrinciple },
+    { value: "optional", label: t.optionalPrinciple },
+  ];
 
   return <div className="behavior-list principle-list">
     {readFeedback}
-    <nav className="principle-scope-tabs" aria-label={t.principleScope}>
-      <button type="button" className={principleScope === "global" ? "active" : ""} onClick={() => { onClosePrinciple(); onPrincipleScopeChange("global"); }}><span>{t.crossProjectPrinciples}</span><small>{globalPrincipleCount}</small></button>
-      <button type="button" className={principleScope === "project" ? "active" : ""} onClick={() => { onClosePrinciple(); onPrincipleScopeChange("project"); }}><span>{t.currentProjectPrinciples}</span><small>{projectPrincipleCount}</small></button>
-    </nav>
-    {scopedPrinciples.length === 0 ? <div className="board-behavior__empty behavior-list__empty"><h2>{t.principlesEmptyTitle}</h2></div> : <ol className="principle-list__items">{scopedPrinciples.map((principle) => <li key={principle.key} data-session-drop-behavior-kind="principle" data-session-drop-behavior-key={principle.key}>
-      <article className="principle-card">
-        <button type="button" className="principle-card__body" onClick={() => onOpenPrinciple(principle.key, principle.title, principle.content, principle.application)} aria-label={`${t.openPrinciples}: ${principle.title}`}><strong>{principle.title}</strong><span>{principle.content}</span></button>
-        <footer className="principle-card__footer">
-          <div className="principle-card__application-selector" role="group" aria-label={`${t.principleApplication}: ${principle.title}`}>
-            <button type="button" aria-pressed={principle.application === "base"} onClick={() => principle.application !== "base" && void onReclassifyPrinciple(principle, principle.scope.kind === "global" ? "global" : "project", "base")} disabled={savingPrinciple}>{t.basePrinciple}</button>
-            <button type="button" aria-pressed={principle.application === "optional"} onClick={() => principle.application !== "optional" && void onReclassifyPrinciple(principle, principle.scope.kind === "global" ? "global" : "project", "optional")} disabled={savingPrinciple}>{t.optionalPrinciple}</button>
-          </div>
-          <ActionButton type="button" purpose="manage" onClick={() => void onReclassifyPrinciple(principle, principle.scope.kind === "global" ? "project" : "global", principle.application)} disabled={savingPrinciple}>{principle.scope.kind === "global" ? t.moveToCurrentProject : t.moveToCrossProject}</ActionButton>
-        </footer>
-      </article>
-    </li>)}</ol>}
-    {principleDialogOpen && <Dialog className="principle-dialog"><article className="principle-dialog__card" role="dialog" aria-modal="true" aria-label={principleEditorKey === "new" ? t.addPrinciple : selectedPrinciple?.title ?? principleTitleDraft}>
-      <header className="principle-dialog__header"><span>{principleEditorKey === "new" ? t.addPrinciple : t.principles}</span><div className="principle-dialog__actions">
-        {principleEditorKey === "new" && editingPrinciple
+    <p className="principle-list__summary" aria-label={t.principles}>
+      <span>{t.crossProjectPrinciples} {globalPrincipleCount}</span>
+      <span>{t.currentProjectPrinciples} {projectPrincipleCount}</span>
+      <span>{t.allPrinciples} {principles.length}</span>
+    </p>
+    {sortedPrinciples.length === 0 ? <div className="board-behavior__empty behavior-list__empty"><h2>{t.principlesEmptyTitle}</h2></div> : <ol className="principle-list__items">{sortedPrinciples.map((principle) => {
+      const scope = principle.scope.kind;
+      const targetScope: PrincipleScope = scope === "global" ? "project" : "global";
+      const pending = isPrinciplePending(principle.key);
+      const error = principleErrors[principle.key];
+      const scopeName = `${t.principleScope}: ${scopeLabel(scope)} → ${scopeLabel(targetScope)}`;
+      return <li key={principle.key} data-session-drop-behavior-kind="principle" data-session-drop-behavior-key={principle.key}>
+        <article className="principle-card">
+          <button type="button" className="principle-card__scope" data-scope={scope} aria-pressed={scope === "global"}
+            aria-label={scopeName} title={scopeName} disabled={pending}
+            onClick={() => void onReclassifyPrinciple(principle, targetScope, principle.application)}>
+            <img src={globeAsset} alt="" aria-hidden="true" />
+          </button>
+          <button type="button" className="principle-card__body" onClick={() => onOpenPrinciple(principle.key)} aria-label={`${t.openPrinciples}: ${principle.title}`}><strong>{principle.title}</strong><span>{principle.content}</span></button>
+          <footer className="principle-card__footer">
+            <div className="principle-card__application" role="group" aria-label={`${t.principleApplication}: ${principle.title}`}>
+              <Segmented size="small" disabled={pending} value={principle.application} options={applicationOptions}
+                onChange={value => { if (value !== principle.application) void onReclassifyPrinciple(principle, scope, value as PrincipleApplication); }} />
+            </div>
+            {error != null && <small className="principle-card__error" role="alert">{technicalErrorDetail(error, t.unknownError)}</small>}
+          </footer>
+        </article>
+      </li>;
+    })}</ol>}
+    {principleDialogOpen && <Dialog className="principle-dialog"><article className="principle-dialog__card" role="dialog" aria-modal="true" aria-label={creatingPrinciple ? t.addPrinciple : selectedPrinciple?.title ?? principleTitleDraft}>
+      <header className="principle-dialog__header"><span>{creatingPrinciple ? t.addPrinciple : t.principles}</span><div className="principle-dialog__actions">
+        {creatingPrinciple && editingPrinciple
           ? <EditDecisionGroup confirmLabel={savingPrinciple ? t.savingPrinciple : t.savePrinciple} cancelLabel={t.cancel} onConfirm={() => void onSavePrinciple()} onCancel={onCancelPrincipleEdit} confirmDisabled={!principleTitleDraft.trim() || !principleContentDraft.trim()} busy={savingPrinciple} />
           : !editingPrinciple && <>{selectedPrinciple && (deletingPrincipleKey === selectedPrinciple.key ? <ActionGroup primary={<ActionButton purpose="destructive" onClick={() => void onRemovePrinciple(selectedPrinciple.key)} disabled={savingPrinciple}>{t.confirmDeletePrinciple}</ActionButton>} secondary={<ActionButton purpose="assist" onClick={() => onDeletingPrincipleChange(null)} disabled={savingPrinciple}>{t.cancel}</ActionButton>} /> : <ActionButton purpose="remove" onClick={() => onDeletingPrincipleChange(selectedPrinciple.key)}><DeleteIcon size={13} aria-hidden="true" />{t.deletePrinciple}</ActionButton>)}<IconButton purpose="assist" label={t.close} onClick={onClosePrinciple}><CloseIcon size={15} aria-hidden="true" /></IconButton></>}
       </div></header>
       <section className="principle-dialog__section principle-dialog__section--title">
-        <div className="principle-dialog__section-heading"><label htmlFor="principle-title">{t.principleTitle}</label>{principleEditorKey !== "new" && (principleEditField === "title" ? <EditDecisionGroup className="edit-decision-group--inline" confirmLabel={savingPrinciple ? t.savingPrinciple : t.savePrinciple} cancelLabel={t.cancel} onConfirm={() => void onSavePrinciple()} onCancel={onCancelPrincipleEdit} confirmDisabled={!principleTitleDraft.trim() || !principleContentDraft.trim()} busy={savingPrinciple} /> : <IconButton purpose="assist" label={`${t.editPrinciple}: ${t.principleTitle}`} onClick={() => onEditPrincipleField("title")} disabled={editingPrinciple}><EditIcon size={14} aria-hidden="true" /></IconButton>)}</div>
-        {principleEditField === "title" || principleEditField === "all" ? <input id="principle-title" autoFocus value={principleTitleDraft} onChange={(event) => onPrincipleTitleChange(event.target.value)} placeholder={t.principleTitlePlaceholder} /> : <h2>{selectedPrinciple?.title}</h2>}
-        <div className="principle-dialog__classification"><span>{principleScope === "global" ? t.crossProjectPrinciples : t.currentProjectPrinciples}</span>{principleEditorKey === "new" ? <label><input type="checkbox" checked={principleApplicationDraft === "base"} onChange={(event) => onPrincipleApplicationChange(event.target.checked ? "base" : "optional")} /><span><strong>{t.basePrinciple}</strong><small>{t.basePrincipleDescription}</small></span></label> : <span>{selectedPrinciple?.application === "base" ? t.basePrinciple : t.optionalPrinciple}</span>}</div>
+        <div className="principle-dialog__title-row">
+          {principleEditField === "title" || principleEditField === "all" ? <input id="principle-title" autoFocus aria-label={t.principleTitle} value={principleTitleDraft} onChange={(event) => onPrincipleTitleChange(event.target.value)} /> : <h2>{selectedPrinciple?.title}</h2>}
+          {!creatingPrinciple && (principleEditField === "title" ? <EditDecisionGroup className="edit-decision-group--inline" confirmLabel={savingPrinciple ? t.savingPrinciple : t.savePrinciple} cancelLabel={t.cancel} onConfirm={() => void onSavePrinciple()} onCancel={onCancelPrincipleEdit} confirmDisabled={!principleTitleDraft.trim() || !principleContentDraft.trim()} busy={savingPrinciple} /> : <IconButton purpose="assist" label={`${t.editPrinciple}: ${t.principleTitle}`} onClick={() => onEditPrincipleField("title")} disabled={editingPrinciple}><EditIcon size={14} aria-hidden="true" /></IconButton>)}
+        </div>
+        {creatingPrinciple
+          ? <div className="principle-dialog__choices">
+            <div className="principle-dialog__choice" role="group" aria-label={t.principleScope}>
+              <Segmented size="small" value={principleScopeDraft} options={scopeOptions} onChange={value => onPrincipleScopeChange(value as PrincipleScope)} />
+            </div>
+            <div className="principle-dialog__choice" role="group" aria-label={t.principleApplication}>
+              <Segmented size="small" value={principleApplicationDraft} options={applicationOptions} onChange={value => onPrincipleApplicationChange(value as PrincipleApplication)} />
+            </div>
+          </div>
+          : <div className="principle-dialog__classification"><span>{scopeLabel(selectedPrinciple?.scope.kind ?? "project")}</span><span>{applicationLabel(selectedPrinciple?.application ?? "optional")}</span></div>}
+        {editorError != null && <small className="principle-dialog__error" role="alert">{technicalErrorDetail(editorError, t.unknownError)}</small>}
       </section>
       <section className="principle-dialog__section principle-dialog__section--content">
-        <div className="principle-dialog__section-heading"><label htmlFor="principle-content">{t.principleContent}</label>{principleEditorKey !== "new" && (principleEditField === "content" ? <EditDecisionGroup className="edit-decision-group--inline" confirmLabel={savingPrinciple ? t.savingPrinciple : t.savePrinciple} cancelLabel={t.cancel} onConfirm={() => void onSavePrinciple()} onCancel={onCancelPrincipleEdit} confirmDisabled={!principleTitleDraft.trim() || !principleContentDraft.trim()} busy={savingPrinciple} /> : <IconButton purpose="assist" label={`${t.editPrinciple}: ${t.principleContent}`} onClick={() => onEditPrincipleField("content")} disabled={editingPrinciple}><EditIcon size={14} aria-hidden="true" /></IconButton>)}</div>
-        {principleEditField === "content" || principleEditField === "all" ? <textarea id="principle-content" autoFocus={principleEditField === "content"} rows={14} value={principleContentDraft} onChange={(event) => onPrincipleContentChange(event.target.value)} placeholder={t.principlePlaceholder} /> : <MarkdownView className="principle-dialog__content" content={selectedPrinciple?.content ?? ""} />}
+        {!creatingPrinciple && (principleEditField === "content" ? <EditDecisionGroup className="edit-decision-group--inline principle-dialog__content-actions" confirmLabel={savingPrinciple ? t.savingPrinciple : t.savePrinciple} cancelLabel={t.cancel} onConfirm={() => void onSavePrinciple()} onCancel={onCancelPrincipleEdit} confirmDisabled={!principleTitleDraft.trim() || !principleContentDraft.trim()} busy={savingPrinciple} /> : <IconButton className="principle-dialog__content-actions" purpose="assist" label={`${t.editPrinciple}: ${t.principleContent}`} onClick={() => onEditPrincipleField("content")} disabled={editingPrinciple}><EditIcon size={14} aria-hidden="true" /></IconButton>)}
+        {principleEditField === "content" || principleEditField === "all" ? <textarea id="principle-content" autoFocus={principleEditField === "content"} aria-label={t.principleContent} rows={14} value={principleContentDraft} onChange={(event) => onPrincipleContentChange(event.target.value)} /> : <MarkdownView className="principle-dialog__content" content={selectedPrinciple?.content ?? ""} />}
       </section>
     </article></Dialog>}
   </div>;

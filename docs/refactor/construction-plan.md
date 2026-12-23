@@ -29,8 +29,8 @@ Gate: product-surface implementation waits for Figma confirmation. Runtime Zone
 documentation and isolated contract tests may proceed in parallel when they do
 not guess an unresolved UI decision.
 
-Gate status: the Light interaction direction was confirmed on 2026-08-06 with
-the caveats recorded in `figma-prototype.md`; U1 Light construction may begin.
+The Light interaction direction was confirmed on 2026-08-06 for U1 construction.
+The [surface contract](surface-contract.md) records the interaction decisions.
 Dark, exhaustive narrow-window/keyboard coverage and final motion acceptance
 remain later U1/T1 obligations.
 

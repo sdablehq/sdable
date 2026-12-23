@@ -24,12 +24,17 @@ export const emptyChangeQuery = { page: null, loading: false, error: null };
 export const BOARD_QUERY_IDLE_MS = 30 * 60 * 1000;
 type Retention = { identity: string; query: ChangeListQuery; timeSelection?: BoardTimeSelection; stream?: boolean };
 type QueryScope = {
-  consumers: number; pending: number; dirty: boolean; observation: number; resourceError: unknown; metadataError: unknown; metadataDirty: number; metadataResult?: { sequence: number; value: ChangeCountProjection }; query?: ChangeListQuery; retention?: Retention; idleSince: number;
+  consumers: number; pending: number; dirty: boolean; observation: number; resourceError: unknown; metadataError: unknown; metadataDirty: number; query?: ChangeListQuery; retention?: Retention; idleSince: number;
   timer?: ReturnType<typeof setTimeout> | undefined;
   listeners: Set<(sequence: number) => void>;
 };
 type CardUpdate = { summary?: BoardCard; workRound?: BoardWorkRoundPatch };
-type QueryRequest = { observation: number; updates: Map<string, CardUpdate>; promise: Promise<ChangeQueryPage> };
+type QueryRequest = {
+  observation: number;
+  updates: Map<string, CardUpdate>;
+  metadataResult?: { sequence: number; value: ChangeCountProjection };
+  promise: Promise<ChangeQueryPage>;
+};
 type ProjectQueries = {
   owner: ProjectStore; scopes: Map<string, QueryScope>;
   resources: Map<string, { sequence: number }>; resourceRequest: Promise<void> | null; metadataRequest: Promise<void> | null;
@@ -294,13 +299,7 @@ export class ChangeQueryRequests {
       if (!update) return item;
       const { summary, workRound } = update;
       let next = summary && !(summary.change.revision < item.change.revision) ? summary : item;
-      if (workRound) {
-        const previous = next.workRound;
-        const status = workRound.status;
-        if (!previous || previous.playing !== status.playing || previous.working !== status.working || previous.awaitingHuman !== status.awaitingHuman) {
-          next = { ...next, workRound: status };
-        }
-      }
+      if (workRound) next = { ...next, workRound: workRound.status };
       changed ||= next !== item;
       return next;
     });
@@ -431,7 +430,8 @@ export class ChangeQueryRequests {
             const queryPages = { ...current.queryPages };
             batch.forEach(([key, scope], index) => {
               if (entry.scopes.get(key) !== scope || !scope.consumers || scope.metadataDirty !== sequences[index]) return;
-              scope.metadataResult = { sequence: sequences[index]!, value: values[index]! };
+              const pending = this.pending.get(JSON.stringify([projectId, key]));
+              if (pending) pending.metadataResult = { sequence: sequences[index]!, value: values[index]! };
               const state = queryPages[key];
               if (state?.page) {
                 const metadata = values[index]!;
@@ -651,7 +651,7 @@ export class ChangeQueryRequests {
           const requested = request.observation;
           try {
             const page = this.patchCards(await this.query(project, query), request.updates);
-            const metadata = scope?.metadataResult;
+            const metadata = request.metadataResult;
             if (!page.countsDeferred && metadata && metadata.sequence > requested && page.matchedCount !== metadata.value.matchedCount) request.observation = Math.max(request.observation, metadata.sequence);
             if (requested !== request.observation) { if (canReconcile()) continue; return page; }
             if (scope) scope.dirty = false;

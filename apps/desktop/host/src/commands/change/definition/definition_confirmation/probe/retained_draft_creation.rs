@@ -325,6 +325,7 @@ pub(super) fn run(app: &tauri::AppHandle, root: &Path, _node: &Path) {
             None,
             Some("main".into()),
             None,
+            None,
             OutputLocale::EnUs,
         ),
     ));
@@ -353,6 +354,7 @@ pub(super) fn run(app: &tauri::AppHandle, root: &Path, _node: &Path) {
             None,
             None,
             Some("main".into()),
+            None,
             None,
             OutputLocale::EnUs,
         ),

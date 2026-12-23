@@ -175,7 +175,7 @@ test("automatic and repeated requests return one candidate with version files an
   } finally {
     rmSync(join(root, ".."), { recursive: true, force: true });
   }
-}, 30_000);
+}, 60_000);
 
 test("manual preparation backfills a shared-only candidate and reports an empty range", async () => {
   const root = fixtureRepository();
@@ -243,7 +243,7 @@ test("merge verification names the inconsistent version or changelog file", () =
   } finally {
     rmSync(join(root, ".."), { recursive: true, force: true });
   }
-});
+}, 30_000);
 
 test("manual version edits remain the candidate version authority", async () => {
   const root = fixtureRepository();

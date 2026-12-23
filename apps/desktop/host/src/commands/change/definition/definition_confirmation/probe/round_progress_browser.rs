@@ -48,6 +48,21 @@ pub(super) fn read_command(app: &tauri::AppHandle, input: &Value) -> Value {
     let args = &input["args"];
     let project = || args["projectId"].as_str().unwrap().to_owned();
     match input["command"].as_str().unwrap() {
+        "read_project_plan_entry" => tauri::async_runtime::block_on(
+            crate::commands::definition_material_read::read_project_plan_entry(
+                app.state::<RegistryState>(),
+                project(),
+                args["sessionId"].as_str().unwrap().into(),
+            ),
+        )
+        .unwrap(),
+        "get_change_summary_sync_revisions" => serde_json::to_value(
+            crate::commands::change_query::get_change_summary_sync_revisions(
+                app.clone(),
+                serde_json::from_value(args["projectIds"].clone()).unwrap(),
+            ),
+        )
+        .unwrap(),
         "list_agent_events" => serde_json::to_value(
             tauri::async_runtime::block_on(
                 crate::commands::session_history_read::list_agent_events(
@@ -88,7 +103,9 @@ pub(super) fn read_command(app: &tauri::AppHandle, input: &Value) -> Value {
                     project(),
                     args["sessionId"].as_str().map(str::to_owned),
                     args["changeId"].as_str().map(str::to_owned),
-                    None,
+                    args.get("sessionIds")
+                        .filter(|ids| !ids.is_null())
+                        .map(|ids| serde_json::from_value(ids.clone()).unwrap()),
                 ),
             )
             .unwrap(),
@@ -113,6 +130,17 @@ pub(super) fn read_command(app: &tauri::AppHandle, input: &Value) -> Value {
                     project(),
                     args["changeId"].as_str().unwrap().into(),
                     args["reviewSessionId"].as_str().unwrap().into(),
+                ),
+            )
+            .unwrap(),
+        )
+        .unwrap(),
+        "get_attempt_preparation" => serde_json::to_value(
+            tauri::async_runtime::block_on(
+                crate::commands::workspace_preparation::get_attempt_preparation(
+                    app.clone(),
+                    project(),
+                    args["attemptId"].as_str().unwrap().into(),
                 ),
             )
             .unwrap(),
@@ -248,10 +276,12 @@ pub(super) fn admitted(
 
 pub(super) fn run(app: &tauri::AppHandle, root: &Path, node: &Path, repository: &Path) {
     let state = app.state::<RegistryState>();
+    rotate_workers(&state);
     let directory = root.join("browser-chain");
     fs::create_dir(&directory).unwrap();
     let fixture = Fixture::new(&state, &directory);
     let change = running_with_preparation(&state, &fixture, "browser-chain", None, true);
+    record_worker_definition(&state, &fixture, &change, node);
     playback(app, &change, false, "browser-fixture-initial-pause");
     let workers: Vec<_> = (0..3)
         .map(|n| bind_peer(app, &fixture, &change, n))

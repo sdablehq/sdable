@@ -49,6 +49,7 @@ import { useSessionViewActive } from "./ChatWorkspace";
 import { DefinitionPlanAnchor, DefinitionRevisionAnchor, InitiativePlanAnchor, ProjectPlanAnchor } from "./DefinitionPlanAnchor";
 import { useDefinitionPlans } from "./DefinitionPlanContext";
 import { MarkdownView } from "../../components/ui/MarkdownView";
+import { MarkdownReferenceSourceProvider } from "../../components/ui/markdownReferenceSource";
 import { advanceSessionPresentation, type SessionPresentationIndex } from "./presentation/sessionIndex";
 import { TurnTimeBlock, useRunIndicator } from "./AssistantTurnTime";
 import { processRegion } from "./presentation/processRegion";
@@ -108,6 +109,7 @@ type AssistantThreadProps = {
   turnError?: { projectId: string; sessionId: string; turnId: string; error: string } | null;
   turn?: AgentTurn | null | undefined;
   turns?: readonly AgentTurn[];
+  emptyContent?: import("react").ReactNode;
   emptyLabel: string;
   inputPlaceholder: string;
   sendLabel: string;
@@ -178,7 +180,7 @@ type PendingComposerSubmission = ComposerSubmissionSnapshot & { id: string };
 
 
 
-export function AssistantThread({ events: storedEvents, executionFeedback, agentDisplayName, connecting = false, contextPreparation = null, internalRetry = null, governanceEvents = emptyGovernanceEvents, readOnly = false, delegatedParentSessionId, interactionActive, subagentTitles, threadFooter, renderEventCapabilities, insertions = emptyInsertions, historyContent, hideEmptyHistory = false, composerNotice, connectionRequired = false, configureAgentLabel, onConfigureAgent, hasEarlier = false, loadingEarlier = false, earlierError = null, onLoadEarlier, onLoadMessageParts, onCopyMessage, turnError = null, turn = null, turns = emptyTurns, emptyLabel, inputPlaceholder, sendLabel, planLabel, toolRunningLabel, toolCompleteLabel, stopLabel, presentationStateScope, composerIdentity, composerKey, isRunning = false, projectId, sessionId, submissionPending = false, onSend, onCancel, onEdit, editLabel, editCancelLabel, agents, agent, agentLabel, agentBound = false, onAgentChange, models, modelError, initializationState, modelDiscovery, modelOnDemand, onModelMenuOpen, onModelChoose, retryModelsLabel, onRetryModels, model = "", modelLabel = "", modelWarning = null, modelSelectionEnabled = false, reasoningEffort = "", reasoningEffortLabel, serviceTier = null, speedLabel, standardSpeedLabel, fastSpeedLabel, permissionModes = emptyPermissionModes, permissionMode, permissionModeLabel, requestApprovalLabel, approveForMeLabel, fullAccessLabel, onPermissionModeChange, onComposerInput, attachmentLabel, removeAttachmentLabel, copyLabel, actionExecutions = emptyActionExecutions, locale, onActionExecutionNext, onInteractionResponseRecorded, renderTurnCapabilities, emptyChangeTitle }: AssistantThreadProps) {
+export function AssistantThread({ events: storedEvents, executionFeedback, agentDisplayName, connecting = false, contextPreparation = null, internalRetry = null, governanceEvents = emptyGovernanceEvents, readOnly = false, delegatedParentSessionId, interactionActive, subagentTitles, threadFooter, renderEventCapabilities, insertions = emptyInsertions, historyContent, hideEmptyHistory = false, composerNotice, connectionRequired = false, configureAgentLabel, onConfigureAgent, hasEarlier = false, loadingEarlier = false, earlierError = null, onLoadEarlier, onLoadMessageParts, onCopyMessage, turnError = null, turn = null, turns = emptyTurns, emptyContent, emptyLabel, inputPlaceholder, sendLabel, planLabel, toolRunningLabel, toolCompleteLabel, stopLabel, presentationStateScope, composerIdentity, composerKey, isRunning = false, projectId, sessionId, submissionPending = false, onSend, onCancel, onEdit, editLabel, editCancelLabel, agents, agent, agentLabel, agentBound = false, onAgentChange, models, modelError, initializationState, modelDiscovery, modelOnDemand, onModelMenuOpen, onModelChoose, retryModelsLabel, onRetryModels, model = "", modelLabel = "", modelWarning = null, modelSelectionEnabled = false, reasoningEffort = "", reasoningEffortLabel, serviceTier = null, speedLabel, standardSpeedLabel, fastSpeedLabel, permissionModes = emptyPermissionModes, permissionMode, permissionModeLabel, requestApprovalLabel, approveForMeLabel, fullAccessLabel, onPermissionModeChange, onComposerInput, attachmentLabel, removeAttachmentLabel, copyLabel, actionExecutions = emptyActionExecutions, locale, onActionExecutionNext, onInteractionResponseRecorded, renderTurnCapabilities, emptyChangeTitle }: AssistantThreadProps) {
 
   const queueTranscript = useQueueTranscript(projectId, sessionId, storedEvents, locale, composerKey, turns, turn);
   const events = queueTranscript.events;
@@ -581,6 +583,7 @@ export function AssistantThread({ events: storedEvents, executionFeedback, agent
   }, [runtime]);
 
   return (
+    <MarkdownReferenceSourceProvider value={sessionId ? { kind: "session", sessionId } : null}>
     <OriginalTextSources sessionId={sessionId}>
     <AssistantRuntimeProvider runtime={runtime}>
       <ThreadPrimitive.Root className="assistant-thread" data-empty={presentedEvents.length === 0 ? "true" : "false"} data-read-only={readOnly}>
@@ -594,7 +597,12 @@ export function AssistantThread({ events: storedEvents, executionFeedback, agent
               ? "已保留当前内容；继续滚动、窗口重新可见或重新进入会话时会自动重试"
               : "The current content is kept; retrying automatically when you scroll, the window becomes visible, or you re-enter the conversation"}</span>
           </div>}
-          {presentedEvents.length === 0 && !hideEmptyHistory && <ThreadPrimitive.Empty><div className="assistant-thread__empty"><img className="assistant-thread__empty-icon" src="/assets/icons/brand/sdable-mark-gradient-light.svg" alt="" aria-hidden="true" /><h2>{emptyChangeTitle ? locales[locale].chatEmptyChangePrompt(emptyChangeTitle) : emptyLabel}</h2></div></ThreadPrimitive.Empty>}
+          {presentedEvents.length === 0 && !hideEmptyHistory && <ThreadPrimitive.Empty>
+            {emptyContent ?? <div className="assistant-thread__empty">
+              <img className="assistant-thread__empty-icon" src="/assets/icons/brand/sdable-mark-gradient-light.svg" alt="" aria-hidden="true" />
+              <h2>{emptyChangeTitle ? locales[locale].chatEmptyChangePrompt(emptyChangeTitle) : emptyLabel}</h2>
+            </div>}
+          </ThreadPrimitive.Empty>}
           <AssistantMessages displayIds={windowed.displayIds} viewState={activityDisclosureScope} onWindowChange={windowed.select} readiness={windowReadiness} onWindowReady={onWindowReady} scope={presentationScope} viewport={viewportRef} followOutput={followOutputRef}
             version={presentation.messageRenderVersion + displayEpoch} liveTimeRow={liveTimeRow} renderAfter={renderAfter}>
             {({ message }) => {
@@ -709,6 +717,9 @@ export function AssistantThread({ events: storedEvents, executionFeedback, agent
                   {ownerEvent?.parts.length === 0 && ownerEvent.contentRange && <AssistantLongText sessionId={sessionId} range={ownerEvent.contentRange} prefix={ownerEvent.content} generating={false} locale={locale} />}
                   {insertionsByMessage.get(message.id)?.map(item => interactionByInsertionId.has(item.id)
                     ? <Fragment key={item.id}>{interactionByInsertionId.get(item.id)}</Fragment> : null)}
+                  {insertionsByMessage.get(message.id)?.map(item => insertionById.has(item.id)
+                    ? <Fragment key={item.id}>{insertionById.get(item.id)?.content}</Fragment> : null)}
+                  {isTail && renderEventCapabilitiesRef.current?.(ownerEventId)}
                   {isTail && renderTurnCapabilitiesRef.current?.(messageTurn)}
                   {showFooter && <ActionBarPrimitive.Root autohide="never" className="assistant-message__actions assistant-message__actions--settled">
                     <IconButton purpose="assist" type="button" className="assistant-message__copy" label={copyLabel} busy={copyState?.messageId === message.id && copyState.busy} disabled={copyState?.busy || (!copyContent && !onCopyMessage)} onClick={() => { void copyMessage(message.id, ownerEventId, copyContent); }}><CopyIcon size={14} aria-hidden="true" /></IconButton>
@@ -717,7 +728,14 @@ export function AssistantThread({ events: storedEvents, executionFeedback, agent
                   </ActionBarPrimitive.Root>}
                   </>
                 ) : rowRole === "system"
-                  ? <div className="assistant-system-notice"><MarkdownView content={event.content} /></div> : <>
+                  ? <>
+                    <div className="assistant-system-notice"><MarkdownView content={event.content} /></div>
+                    {insertionsByMessage.get(message.id)?.map(item => interactionByInsertionId.has(item.id)
+                      ? <Fragment key={item.id}>{interactionByInsertionId.get(item.id)}</Fragment>
+                      : insertionById.has(item.id)
+                        ? <Fragment key={item.id}>{insertionById.get(item.id)?.content}</Fragment> : null)}
+                    {isTail && renderEventCapabilitiesRef.current?.(ownerEventId)}
+                  </> : <>
                   <UserMessage event={event} project={inputProject} preview={inputPreview} awaitingTranscript={queueTranscript.awaitingTranscript.has(message.id)} sessionId={sessionId} ordinaryContinuation={ordinaryContinuationIds.has(message.id)} editable={message.id === editableEventId && eventById.has(message.id)} editLabel={editLabel} cancelLabel={editCancelLabel} sendLabel={sendLabel} onEdit={onEditRef.current ? (eventId, content) => { followOutput(); return onEditRef.current!(eventId, content, activeInputSelection); } : undefined} locale={locale} delegatedParentSessionId={delegatedParentSessionId}
                     leadingAction={sessionId && !readOnly && heldInput?.state === "uncertain" && event.source === "composer"
                       ? <SteeringResendAction projectId={inputProjectId} sessionId={sessionId} message={heldInput} locale={locale} />
@@ -731,11 +749,14 @@ export function AssistantThread({ events: storedEvents, executionFeedback, agent
                       locale={locale} onEdit={editQueuedMessage} editDisabled={editQueueDisabled} />}
                   {!sessionId && queueTranscript.draft?.result?.kind === "admission-failed" && message.id === `user:${queueTranscript.draft.turnId}`
                     && <SessionMessageFailure error={queueTranscript.draft.result.error ?? queueTranscript.draft.result.reason} locale={locale} />}
+                  {insertionsByMessage.get(message.id)?.map(item => interactionByInsertionId.has(item.id)
+                    ? <Fragment key={item.id}>{interactionByInsertionId.get(item.id)}</Fragment>
+                    : insertionById.has(item.id)
+                      ? <Fragment key={item.id}>{insertionById.get(item.id)?.content}</Fragment> : null)}
+                  {isTail && renderEventCapabilitiesRef.current?.(ownerEventId)}
                 </>
                 }
               </MessagePrimitive.Root>
-              {isTail && renderEventCapabilitiesRef.current?.(ownerEventId)}
-              {insertionsByMessage.get(message.id)?.map(item => insertionById.has(item.id) ? <Fragment key={item.id}>{insertionById.get(item.id)?.content}</Fragment> : null)}
             </>);
             }}
           </AssistantMessages>
@@ -801,6 +822,7 @@ export function AssistantThread({ events: storedEvents, executionFeedback, agent
           onConfigureAgent={onConfigureAgent}
           connectionRequired={connectionRequired}
           activeInputSelection={activeInputSelection}
+          modelReadOnly={Boolean(inputSelection?.readOnly)}
           permissionModes={permissionModes}
           permissionMode={permissionMode ?? null}
           permissionModeLabel={permissionModeLabel}
@@ -826,5 +848,6 @@ export function AssistantThread({ events: storedEvents, executionFeedback, agent
       </ThreadPrimitive.Root>
     </AssistantRuntimeProvider>
     </OriginalTextSources>
+    </MarkdownReferenceSourceProvider>
   );
 }

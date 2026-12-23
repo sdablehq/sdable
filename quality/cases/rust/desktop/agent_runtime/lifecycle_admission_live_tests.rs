@@ -33,14 +33,15 @@ child.stdin.on('error', () => {{}});
 createInterface({{ input: child.stdout }}).on('line', line => {{
   let response;
   try {{ response = JSON.parse(line); }} catch {{}}
-  const value = response?.result?.structuredContent;
+  const receipt = response?.result?.structuredContent;
+  const value = receipt?.data;
   if (value && (value.kind === 'notAdmitted' || value.admissionProbe === true)) {{
     appendFileSync({observations}, JSON.stringify({{
       isError: response.result.isError === true,
       kind: value.kind ?? null,
       reason: value.reason ?? null,
-      codePresent: Object.hasOwn(value, 'code'),
-      errorIdPresent: Object.hasOwn(value, 'errorId') || Object.hasOwn(value.data ?? {{}}, 'errorId'),
+      codePresent: Object.hasOwn(receipt, 'code') || Object.hasOwn(value, 'code'),
+      errorIdPresent: Object.hasOwn(receipt, 'errorId') || Object.hasOwn(value, 'errorId'),
       executed: value.executed ?? null
     }}) + '\n');
   }}
@@ -69,6 +70,7 @@ fn run_probe(
             let _ = cancel.send(());
         }
     });
+    let model = std::env::var("SDABLE_TEST_AGENT_MODEL").ok();
     let result = owner.host.run_turn(
         SESSION,
         AgentTurnRequest {
@@ -83,8 +85,8 @@ fn run_probe(
             permission_handler: None,
 
             writable_roots: &[],
-            model: None,
-            reasoning_effort: Some("low"),
+            model: model.as_deref(),
+            reasoning_effort: None,
             service_tier: None,
             images: &[],
             cancel: receiver,
@@ -167,7 +169,7 @@ fn codex_lifecycle_refusal_stays_unexecuted_and_requires_a_new_request_after_res
     let tool_calls = calls.clone();
     let tool_executions = executions.clone();
     let tools = vec![agents::DynamicTool {
-        effects: agents::ToolEffects::unknown(),
+        effects: agents::ToolEffects::new(false, Some(false), Some(false), Some(false)),
         name: agents::ToolName::test(TOOL),
         description: "Request a harmless admission probe once when explicitly asked. The Host may return notAdmitted/applicationClosing before execution. Never retry this result automatically.".into(),
         input_schema: json!({"type":"object","additionalProperties":false,"properties":{}}),
@@ -183,19 +185,16 @@ fn codex_lifecycle_refusal_stays_unexecuted_and_requires_a_new_request_after_res
     publish_turn_tools(SESSION, Arc::new(tools.clone()));
     let processes = Arc::new(AcpProcessOwners::default());
     let tap = observed_bridge(root.path(), &bridge, &evidence);
-    let host = Arc::new(
-        AcpHost::start_owned(
-            codex_acp_launch_config(&node, &connector, &executable, &tap, None),
-            processes.clone(),
-        )
-        .unwrap(),
-    );
+    // Resolve the actual ACP bridge next to the bundled MCP host, then tap only MCP.
+    let mut config = codex_acp_launch_config(&node, &connector, &executable, &bridge, None);
+    config.mcp_launcher.as_mut().unwrap().script = tap;
+    let host = Arc::new(AcpHost::start_owned(config, processes.clone()).unwrap());
     let owner = LiveOwner { host, processes };
     let refused = run_probe(
         &owner,
         root.path(),
         &tools,
-        "Call sdable_live_admission_probe exactly once with {}. Do not call any other tool and do not retry. If its structured result is kind notAdmitted and reason applicationClosing, reply exactly REQUEST_NOT_EXECUTED_APPLICATION_CLOSING. Do not report success.",
+        "Use the sdable MCP server's tool mcp__sdable__sdable_live_admission_probe (sdable_live_admission_probe) exactly once with {}. Do not call any other tool and do not retry. If its structured result is kind notAdmitted and reason applicationClosing, reply exactly REQUEST_NOT_EXECUTED_APPLICATION_CLOSING. Do not report success.",
     );
     save_turn_observation(
         &evidence,
@@ -213,10 +212,10 @@ fn codex_lifecycle_refusal_stays_unexecuted_and_requires_a_new_request_after_res
         1,
         "the actual Agent must not replay the request"
     );
-    assert_eq!(
-        refused_parts[0].status,
-        SessionMessagePartStatus::Incomplete
-    );
+    // MCP returned a complete isError receipt for a request that never ran.
+    // ACP maps that receipt to a failed tool call, not an interrupted stream.
+    assert_eq!(refused_parts[0].status, SessionMessagePartStatus::Failed);
+    assert!(refused_parts[0].tool_name.as_deref().is_some_and(|name| name.ends_with(TOOL)));
     assert!(
         refused.parts.iter().any(|part| {
             part.kind == SessionMessagePartKind::Text
@@ -235,7 +234,7 @@ fn codex_lifecycle_refusal_stays_unexecuted_and_requires_a_new_request_after_res
         &owner,
         root.path(),
         &tools,
-        "This is a new explicit request after the Host reopened admission. Call sdable_live_admission_probe exactly once with {} and no other tool. If its result says admissionProbe true and executed 1, reply exactly NEW_REQUEST_EXECUTED_ONCE.",
+        "This is a new explicit request after the Host reopened admission. Call mcp__sdable__sdable_live_admission_probe on the sdable MCP server exactly once with {} and no other tool. If its result says admissionProbe true and executed 1, reply exactly NEW_REQUEST_EXECUTED_ONCE.",
     );
     save_turn_observation(
         &evidence,
@@ -247,7 +246,10 @@ fn codex_lifecycle_refusal_stays_unexecuted_and_requires_a_new_request_after_res
     assert!(!admitted.interrupted, "the actual new turn must finish");
     assert_eq!(calls.load(Ordering::SeqCst), 2);
     assert_eq!(executions.load(Ordering::SeqCst), 1);
-    assert_eq!(tool_parts(&admitted).len(), 1);
+    let admitted_parts = tool_parts(&admitted);
+    assert_eq!(admitted_parts.len(), 1);
+    assert_eq!(admitted_parts[0].status, SessionMessagePartStatus::Complete);
+    assert!(admitted_parts[0].tool_name.as_deref().is_some_and(|name| name.ends_with(TOOL)));
     assert!(admitted.parts.iter().any(|part| {
         part.kind == SessionMessagePartKind::Text && part.text.trim() == "NEW_REQUEST_EXECUTED_ONCE"
     }));

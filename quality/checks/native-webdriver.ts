@@ -1,3 +1,5 @@
+import type { MessageAdmissionResult, SessionMessageInput } from "../../apps/desktop/src/types/sessionMessage.ts";
+import type { AgentMetadataCache, AgentSession, AgentTurn } from "../../apps/desktop/src/types/session.ts";
 import { expect as playwrightExpect } from "@playwright/test";
 import { failureProperty, isRecord } from "../contracts/value.ts";
 import type { PreparationSnapshot } from "../../apps/desktop/src/types/storage.ts";
@@ -71,4 +73,68 @@ export async function waitPreparation(endpoint: string, id: string, command = "g
     return true;
   }, { timeout, intervals: [150], message: command + " did not settle within " + timeout + " ms" }).toBe(true);
   return ready;
+}
+
+// A reload scheduled by the previous document can race an immediate selector
+// match on that same document, losing the first click on the new page.
+export async function reloadNativeDocument(endpoint: string, id: string) {
+  await evaluate(endpoint, id,
+    "window.__sdableReloadPending = true; setTimeout(() => location.reload(), 25); return true;");
+  await playwrightExpect.poll(() => evaluate<boolean>(endpoint, id,
+    "return !window.__sdableReloadPending && document.readyState === 'complete';"),
+    { timeout: 30_000, intervals: [150], message: "Fresh native document" }).toBe(true);
+}
+
+export async function selectNativeCodexAccount(endpoint: string, id: string) {
+  const call = <T>(command: string, args: Record<string, unknown> = {}) =>
+    invoke<T>(endpoint, id, command, args, 120_000);
+  const adapter = "codex";
+  await call("select_node_runtime", { command: process.execPath });
+  await call("use_system_agent_executable", { adapter });
+  await call("check_agent_runtime", { adapter, optionId: "codex-cli" });
+  await playwrightExpect.poll(async () => {
+    const catalog = await call<AgentMetadataCache>("get_agent_catalog");
+    return catalog.connectionLayers?.find(layer => layer.adapter === adapter)?.availability.options
+      .find(option => option.id === "codex-cli")?.available;
+  }, { timeout: 30_000, intervals: [250], message: "Installed Codex CLI" }).toBe(true);
+  await call("set_agent_authentication_selection", { adapter, authenticationId: "account" });
+  const account = await call<{ state: string }>("refresh_agent_account_authentication", { adapter });
+  if (account.state !== "ready") throw new Error("The existing Codex account is not ready");
+}
+
+
+// Starting a session acknowledges admission. Completion and provider binding
+// are separate published facts and must be observed for this specific turn.
+export async function startNativeTurn(endpoint: string, id: string,
+  input: Record<string, unknown> & { projectId: string; turnId: string }) {
+  const { session } = await invoke<{ session: AgentSession }>(
+    endpoint, id, "start_and_send_agent_message", input, 120_000);
+  return readSettledNativeTurn(endpoint, id, session.id, input.projectId, input.turnId);
+}
+
+export async function enqueueNativeMessage(endpoint: string, id: string, sessionId: string, turnId: string,
+  { model, reasoningEffort, serviceTier, content, images, outputLocale, permissionMode }: SessionMessageInput) {
+  const admitted = await invoke<MessageAdmissionResult>(endpoint, id, "enqueue_session_message", {
+    sessionId, turnId, input: { model, reasoningEffort, serviceTier, content, images, outputLocale, permissionMode },
+  }, 120_000);
+  if (admitted.outcome !== "queued") throw new Error("Expected an idle conversation to queue the message: " + admitted.outcome);
+}
+
+export async function readSettledNativeTurn(endpoint: string, id: string, sessionId: string, projectId: string, turnId: string) {
+  let turn: AgentTurn | undefined;
+  // A tool may hold the project store while preparing a temporary worktree.
+  // Bound the read and all polls by the same settlement deadline.
+  const timeout = 300_000;
+  const deadline = performance.now() + timeout;
+  await playwrightExpect.poll(async () => {
+    const remaining = Math.max(1, Math.ceil(deadline - performance.now()));
+    const turns = await invoke<AgentTurn[]>(endpoint, id, "list_agent_turns", { sessionId }, remaining);
+    turn = turns.find(item => item.id === turnId);
+    return turn?.phase;
+  }, { timeout, intervals: [300, 500, 1000], message: "Native turn settlement" }).toBe("terminal");
+  const sessions = await invoke<AgentSession[]>(endpoint, id, "list_agent_sessions",
+    { projectId, sessionId });
+  const bound = sessions.find(item => item.id === sessionId);
+  if (!turn || !bound) throw new Error("The settled native session is missing");
+  return { turn, session: bound };
 }

@@ -285,7 +285,6 @@ pub(super) fn delete_project_service_from_chat(
 
 #[derive(Default)]
 pub(super) struct SettingsReadBasis {
-    connections: Option<sdable_core::managed_storage::Revision>,
     intents: Option<sdable_core::managed_storage::Revision>,
 }
 
@@ -295,7 +294,6 @@ fn agent_settings_projection(
 ) -> Result<serde_json::Value, ErrorInput> {
     let configuration = state.agent_configuration.verified()?.view();
     let intents = super::agent_intents::projection(state)?;
-    inspected.connections = configuration.revision.clone();
     let mut result = serde_json::json!({ "configuration": configuration, "intents": intents });
     inspected.intents = result["intents"]["configuration"]["revision"]
         .as_str()
@@ -327,33 +325,6 @@ pub(super) fn read_agent_settings_from_chat(
     let mut inspected = basis
         .lock()
         .map_err(|_| "Settings inspection lock poisoned")?;
-    agent_settings_projection(&state, &mut inspected)
-}
-
-pub(super) fn update_preferred_agents_from_chat(
-    app: &tauri::AppHandle,
-    basis: &Mutex<SettingsReadBasis>,
-    arguments: serde_json::Value,
-) -> Result<serde_json::Value, ErrorInput> {
-    #[derive(Deserialize)]
-    #[serde(deny_unknown_fields)]
-    struct Input {
-        adapters: Vec<String>,
-    }
-    let input: Input = serde_json::from_value(arguments).map_err(|error| {
-        agents::tool_rejection(format!("Invalid Preferred Agent update: {error}"))
-    })?;
-    let state = app.state::<RegistryState>();
-    let mut inspected = basis
-        .lock()
-        .map_err(|_| "Settings inspection lock poisoned")?;
-    let mut configuration = state.agent_configuration.verified()?;
-    configuration.require_revision(inspected.connections.as_ref().ok_or_else(|| {
-        agents::tool_rejection("Read the current Agent settings before editing")
-    })?)?;
-    let mut next = configuration.clone();
-    agents::set_preferred_agents(&mut next, input.adapters)?;
-    configuration.commit(next)?;
     agent_settings_projection(&state, &mut inspected)
 }
 
@@ -536,18 +507,6 @@ fn append_general_settings_tools(
             handler: agents::tool_handler(move |arguments| read_agent_settings_from_chat(&tool_app, &basis, arguments)),
         });
     }
-    if has(agents::SdableTool::UpdatePreferredAgents) {
-        let tool_app = app.clone();
-        let basis = inspected.clone();
-        tools.push(agents::DynamicTool {
-            effects: agents::ToolEffects::new(false, Some(true), None, Some(false)),
-            name: UPDATE_PREFERRED_AGENTS_TOOL.into(),
-            description: ("Replace the Preferred Agents selection with up to three verified Agent adapters only after reading the current settings and receiving explicit Human confirmation. Uses the inspected concurrency token; read again after a conflict. Review policy cannot be edited. This never installs, logs in, stores credentials, clears retired configuration or operates Project Services.").to_string(),
-            input_schema: update_preferred_agents_schema(),
-            action_execution_id: None,
-            handler: agents::tool_handler(move |arguments| update_preferred_agents_from_chat(&tool_app, &basis, arguments)),
-        });
-    }
     if has(agents::SdableTool::UpdateAgentIntents) {
         let tool_app = app.clone();
         let basis = inspected.clone();
@@ -564,12 +523,6 @@ fn append_general_settings_tools(
 
 fn read_agent_settings_schema() -> serde_json::Value {
     serde_json::json!({"type":"object","additionalProperties":false,"properties":{}})
-}
-
-fn update_preferred_agents_schema() -> serde_json::Value {
-    serde_json::json!({"type":"object","additionalProperties":false,"required":["adapters"],"properties":{
-        "adapters":{"type":"array","maxItems":3,"uniqueItems":true,"items":{"type":"string","minLength":1}}
-    }})
 }
 
 fn update_agent_intents_schema() -> serde_json::Value {

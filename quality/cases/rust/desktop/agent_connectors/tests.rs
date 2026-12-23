@@ -1,17 +1,7 @@
 #![cfg(test)]
 use super::*;
 
-pub(super) fn fixture_definition(adapter: &str) -> Option<ConnectorDefinition> {
-    let package = npm_directory::managed_package(adapter)?;
-    Some(ConnectorDefinition {
-        adapter: adapter.into(),
-        package: package.into(),
-        version: "1.12.0-sdable.1".into(),
-        entry: Some(format!("node_modules/{package}/dist/index.js")),
-        upstream_version: None,
-        verified_against: None,
-    })
-}
+pub(super) use super::test_registry::fixture_definition;
 fn shipped(adapter: &str) -> String {
     fixture_definition(adapter).unwrap().version
 }

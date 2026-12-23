@@ -487,7 +487,7 @@ fn activate_verified(
             .restore_workspace_preparations(&project.id, &runtime)
             .map_err(|error| PREPARATION_SCOPE.capture(error))?;
         crate::attempt_runtime_removal::prepare_project(&paths.resources.join("runtime"), &project.id)?;
-        crate::preview_capture_files::recover_before_activation(
+        crate::preview_captures::recover_before_activation(
             &paths.resources.join("runtime"),
             &runtime,
             &project.id,

@@ -71,6 +71,11 @@ impl CommandExecutor for StoppingExecutor {
 
 #[test]
 fn actual_git_cleanup_keeps_observer_and_process_owner_diagnostics() {
+    if crate::control_plane::process::isolated_process_test(
+        "git::cleanup_integration_tests::actual_git_cleanup_keeps_observer_and_process_owner_diagnostics",
+    ) {
+        return;
+    }
     let root = super::tests::committed_repo();
     let temp = tempfile::tempdir().unwrap();
     let marker = temp.path().join("started");
@@ -142,6 +147,11 @@ fn actual_git_cleanup_keeps_observer_and_process_owner_diagnostics() {
 
 #[test]
 fn ordinary_cleanup_git_command_preserves_deadline_diagnostics() {
+    if crate::control_plane::process::isolated_process_test(
+        "git::cleanup_integration_tests::ordinary_cleanup_git_command_preserves_deadline_diagnostics",
+    ) {
+        return;
+    }
     let root = super::tests::committed_repo();
     let temp = tempfile::tempdir().unwrap();
     let marker = temp.path().join("started");

@@ -50,17 +50,20 @@ impl HistoryCache {
             let end = end
                 .parse::<usize>()
                 .map_err(|_| "Invalid Agent history cursor")?;
-            if generation != state.generation || end > state.messages.len() {
+            if generation != state.generation
+                || end > state.earlier + state.messages.len()
+                || end < state.earlier
+            {
                 return Err("Agent history cursor belongs to an older snapshot".into());
             }
             end
         } else {
-            state.messages.len()
+            state.earlier + state.messages.len()
         };
         let start = end.saturating_sub(limit);
         let page = bounded_page(
             &state,
-            &(start..end).collect::<Vec<_>>(),
+            &(start.saturating_sub(state.earlier)..end - state.earlier).collect::<Vec<_>>(),
             (start > 0).then(|| format!("{}:{start}", state.generation)),
             start > 0,
         );
@@ -75,7 +78,7 @@ pub(super) fn is_local_cursor(state: &HistoryState, cursor: &str) -> bool {
             Some((generation.parse::<u64>().ok()?, end.parse::<usize>().ok()?))
         })
         .is_some_and(|(generation, end)| {
-            generation == state.generation && end <= state.messages.len()
+            generation == state.generation && end <= state.earlier + state.messages.len()
         })
 }
 

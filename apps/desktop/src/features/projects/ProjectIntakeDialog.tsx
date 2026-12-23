@@ -13,6 +13,7 @@ export function ProjectIntakeDialog({
   pendingRebindProjectId,
   registering,
   pendingIntakePlan,
+  nodeSetup,
   error,
   t,
   onCancel,
@@ -22,6 +23,7 @@ export function ProjectIntakeDialog({
   pendingRebindProjectId: string | null;
   registering: boolean;
   pendingIntakePlan: ProjectIntakePlan | null;
+  nodeSetup?: { busy: boolean; error: unknown; discover: () => void; choose: () => void } | null;
   error: unknown;
   t: Translation;
   onCancel: () => void;
@@ -31,12 +33,13 @@ export function ProjectIntakeDialog({
   const [pendingExternalSchema, setPendingExternalSchema] = useState("");
   if (!pendingPath) return null;
   if (registering) {
-    return <ProgressDialog title={pendingRebindProjectId ? t.recoverProjectTitle : t.managementTitle}
+    return <ProgressDialog compact title={pendingRebindProjectId ? t.recoverProjectTitle : t.managementTitle}
       closeLabel={t.close} dismissible={false} busy status={t.registering} onClose={() => {}}>
       <code className="project-management-dialog__path">{pendingPath}</code>
     </ProgressDialog>;
   }
   const needsSchema = !pendingRebindProjectId && pendingIntakePlan?.openSpec !== "existing";
+  const requiredNodeSetup = !pendingRebindProjectId && pendingIntakePlan ? nodeSetup : null;
   const schema = needsSchema ? selectedProjectSchema(pendingGovernanceMode, pendingExternalSchema) || undefined : undefined;
   return <Dialog className="project-entry-dialog">
     <div className="confirmation-card confirmation-card--project-entry project-management-dialog__card" role="dialog" aria-modal="true" aria-labelledby="management-title">
@@ -47,9 +50,18 @@ export function ProjectIntakeDialog({
         {pendingIntakePlan.directoryState === "empty" && <div className="notice notice--info"><strong>{t.projectIntakeEmptyTitle}</strong><span>{t.projectIntakeEmptyDescription}</span></div>}
         {([
           { kind: "sdable", state: pendingIntakePlan.sdable, label: "/.sdable/" },
-          { kind: "git", state: pendingIntakePlan.git, label: pendingIntakePlan.git === "existing" ? "Git" : t.projectIntakeAddGit },
+          { kind: "git", state: pendingIntakePlan.git, label: pendingIntakePlan.git === "existing" ? t.gitExisting : t.projectIntakeAddGit },
           { kind: "openSpec", state: pendingIntakePlan.openSpec, label: pendingIntakePlan.openSpec === "existing" ? t.projectIntakeExistingPlanConfiguration : t.projectIntakeAddOpenSpec },
-        ] as const).map(({ kind, state, label }) => <div className="project-intake-effect" data-state={state} key={kind}><b aria-hidden="true">{state === "existing" ? "✓" : "+"}</b><span>{label}</span></div>)}
+        ] as const).reduce<Array<{ state: "existing" | "willCreate"; items: Array<{ kind: string; state: "existing" | "willCreate"; label: string }> }>>((groups, item) => {
+          const group = groups.find(candidate => candidate.state === item.state);
+          if (group) group.items.push(item);
+          else groups.push({ state: item.state, items: [item] });
+          return groups;
+        }, []).map(group => <section className="project-intake-group" data-state={group.state} role="group"
+          aria-label={group.state === "existing" ? t.projectIntakeExisting : t.projectIntakeWillCreate} key={group.state}>
+          <h3>{group.state === "existing" ? t.projectIntakeExisting : t.projectIntakeWillCreate}</h3>
+          {group.items.map(({ kind, state, label }) => <div className="project-intake-effect" data-state={state} key={kind}><b aria-hidden="true">{state === "existing" ? "✓" : "+"}</b><span>{label}</span></div>)}
+        </section>)}
         {pendingIntakePlan.openSpec !== "existing" && <label className="project-intake-schema">
           <span>{t.projectIntakeSchemaLabel}</span>
           <select value={pendingGovernanceMode} onChange={event => setPendingGovernanceMode(event.target.value)}>
@@ -59,10 +71,18 @@ export function ProjectIntakeDialog({
           {pendingGovernanceMode === "external" && <input value={pendingExternalSchema} onChange={event => setPendingExternalSchema(event.target.value)} placeholder={t.projectIntakeExternalSchemaPlaceholder} aria-label={t.projectIntakeExternalSchemaPlaceholder} />}
         </label>}
       </div>}
+      {requiredNodeSetup && <section className="project-intake-group" aria-label={t.nodeRuntimeTitle}>
+        <h3>{t.projectIntakeNodeRequired}</h3>
+        <ActionGroup
+          primary={<ActionButton purpose="entry" onClick={requiredNodeSetup.discover} disabled={requiredNodeSetup.busy}>{t.projectIntakeFindNode}</ActionButton>}
+          secondary={<ActionButton purpose="assist" onClick={requiredNodeSetup.choose} disabled={requiredNodeSetup.busy}>{t.runtimeChoose}</ActionButton>} />
+        <ErrorProjection error={requiredNodeSetup.error} fallback={t.unknownError} title={t.errorTitle} />
+      </section>}
       <ErrorProjection error={error} fallback={t.unknownError} title={t.errorTitle} />
       <ActionGroup className="confirmation-actions"
         secondary={<ActionButton purpose="assist" onClick={onCancel} disabled={registering}>{t.cancel}</ActionButton>}
-        primary={<ActionButton purpose="advance" onClick={() => onConfirm(schema)} disabled={registering || (!pendingRebindProjectId && !pendingIntakePlan) || (needsSchema && !schema) || (pendingGovernanceMode === "external" && !pendingExternalSchema.trim())}>
+        primary={<ActionButton purpose="advance" onClick={() => onConfirm(schema)}
+          disabled={registering || Boolean(requiredNodeSetup) || (!pendingRebindProjectId && !pendingIntakePlan) || (needsSchema && !schema) || (pendingGovernanceMode === "external" && !pendingExternalSchema.trim())}>
           {registering ? t.registering : pendingRebindProjectId ? t.confirmRecoverProject : t.confirmAndManage}
         </ActionButton>}
       />

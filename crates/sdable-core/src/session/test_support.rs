@@ -1,4 +1,4 @@
-
+#![cfg(any(test, feature = "test-support"))]
 use super::*;
 
 impl SessionStore {

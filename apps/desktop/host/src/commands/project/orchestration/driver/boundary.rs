@@ -162,7 +162,9 @@ pub(super) fn reconcile_current_task(
                 lifecycle.stage,
                 workflow.as_ref(),
                 live,
-                human,
+                human
+                    || (snapshot.configuration.wait_for_human
+                        && lifecycle.stage == sdable_core::authority::Stage::Ready),
                 lifecycle.revision,
                 operation,
             );

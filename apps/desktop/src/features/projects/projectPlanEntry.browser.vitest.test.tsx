@@ -427,7 +427,7 @@ test.each(["固定专项按钮", "原登记标记", "旧送审标记"])("%s 等�
   const title = () => dialog()?.querySelector("h2")?.textContent;
   const confirm = () => [...(dialog()?.querySelectorAll("button") ?? [])].find(button => button.textContent === "创建专项");
   const member = (name: string, dependsOn: string[] = []): InitiativePlanVersionMaterial["members"][number] => ({
-    member: { kind: "change", changeId: name }, title: name, description: `${name}正文`, dependsOn, changeStage: "Draft",
+    member: { kind: "change", changeId: name, revision: 1, definitionEditRevision: 0 }, title: name, description: `${name}正文`, dependsOn, changeStage: "Draft",
   });
   const old = { versionId: "v1", sequence: 1, title: "专项旧标题", description: "专项旧说明", fingerprint: "fp1",
     members: [member("缓存旧成员")], check: null, confirmed: false, canConfirm: true };

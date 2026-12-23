@@ -233,3 +233,137 @@ test("configured conversational Agents remain selectable while disconnected", as
   await expect(page.getByRole("option", { name: "Second Agent", exact: true })).toBeVisible();
   await expect(page.getByRole("option", { name: "First Agent", exact: true })).toBeVisible();
 });
+test("默认档与四意图的关系图区分沿用和覆盖，改默认只更新沿用项展示并保留提示词", async ({ page }) => {
+  await page.goto(`${url}?agent=cursor`);
+  await expect(page.getByRole("heading", { name: "Agent runtime configuration" })).toBeVisible();
+  const branches = page.locator(".agent-intents__branches path");
+  await expect(branches).toHaveCount(4);
+  await expect(page.locator(".agent-intents__branches path[data-inherit='true']")).toHaveCount(4);
+  const anchor = page.locator(".agent-intents__default-anchor");
+  await expect(anchor).toContainText("default");
+  await expect(anchor).toContainText("Grok 4.7");
+  const draftNode = page.locator(".agent-intents__node").filter({ hasText: "Draft" });
+  await expect(draftNode).toContainText("Use default");
+  await expect(draftNode).toContainText("Grok 4.7");
+  const row = page.locator(".agent-intents__default-row").first();
+  async function chooseModel(trigger: import("@playwright/test").Locator, name: string) {
+    await trigger.click();
+    const modelRow = page.locator(".agent-model-selection__row").filter({ hasText: "Model" }).first();
+    await modelRow.focus();
+    await page.keyboard.press("ArrowRight");
+    await page.locator(".agent-model-selection__option").filter({ hasText: name }).first().click();
+  }
+  await chooseModel(row.getByRole("button", { name: "Model", exact: true }), "DeepSeek V4.1 Flash 1017");
+  await expect(anchor).toContainText("DeepSeek V4.1 Flash 1017");
+  await expect(draftNode).toContainText("DeepSeek V4.1 Flash 1017");
+  await draftNode.click();
+  const prompt = page.locator("#intent-prompt-draft");
+  await prompt.fill("保留这份提示");
+  const editor = page.locator("#intent-editor-draft");
+  await editor.getByRole("checkbox", { name: "Use default", exact: true }).uncheck();
+  await expect(draftNode).toHaveAttribute("data-inherit", "false");
+  await expect(draftNode).toContainText("Custom");
+  await expect(page.locator(".agent-intents__branches path[data-inherit='false']")).toHaveCount(1);
+  await expect(page.locator(".agent-intents__branches path[data-inherit='false']")).toHaveAttribute("stroke-dasharray", "4 3");
+  await editor.getByRole("combobox").first().click();
+  await page.getByRole("option", { name: "Second Agent", exact: true }).click();
+  await chooseModel(editor.getByRole("button", { name: "Model", exact: true }), "Model");
+  await expect(draftNode).toContainText("Second Agent");
+  const draftSummary = await draftNode.locator(".agent-intents__summary").textContent();
+  await chooseModel(row.getByRole("button", { name: "Model", exact: true }), "Grok 4.7");
+  await expect(anchor).toContainText("Grok 4.7");
+  await expect(draftNode.locator(".agent-intents__summary")).toHaveText(draftSummary!);
+  expect(await prompt.inputValue()).toBe("保留这份提示");
+  await editor.getByRole("checkbox", { name: "Use default", exact: true }).check();
+  await expect(draftNode).toHaveAttribute("data-inherit", "true");
+  await expect(draftNode).toContainText("Grok 4.7");
+  expect(await prompt.inputValue()).toBe("保留这份提示");
+});
+
+test("narrow intent diagram reads linearly and keeps keyboard tabs usable", async ({ page }) => {
+  await page.setViewportSize({ width: 420, height: 800 });
+  await page.goto(url);
+  await expect(page.getByRole("heading", { name: "Agent runtime configuration" })).toBeVisible();
+  await expect(page.locator(".agent-intents__branches")).toBeHidden();
+  await expect(page.locator(".agent-intents__default-anchor")).toBeVisible();
+  const tops = await page.locator(".agent-intents__node").evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().top));
+  expect(tops).toHaveLength(4);
+  expect(new Set(tops).size).toBe(4);
+  expect(tops).toEqual([...tops].sort((left, right) => left - right));
+  await page.locator("#intent-tab-discuss").focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.locator("#intent-tab-draft")).toBeFocused();
+  await page.keyboard.press("End");
+  await expect(page.locator("#intent-tab-review")).toBeFocused();
+  await page.keyboard.press("Home");
+  await expect(page.locator("#intent-tab-discuss")).toBeFocused();
+});
+
+test("failed save keeps the draft and names the saved configuration still in effect", async ({ page }) => {
+  await expect(page.getByRole("heading", { name: "Agent runtime configuration" })).toBeVisible();
+  await page.locator("#intent-prompt-discuss").fill("仍在草稿中的说明");
+  await page.evaluate(() => { (window as any).failSave = true; });
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.locator(".agent-intents__effective")).toContainText("still in effect");
+  await expect(page.locator(".agent-intents__effective")).toContainText("First Agent");
+  await expect(page.locator(".agent-intents__effective")).toContainText("Model");
+  await expect(page.locator("#intent-prompt-discuss")).toHaveValue("仍在草稿中的说明");
+  await page.evaluate(() => { (window as any).failSave = false; });
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.locator(".agent-intents__effective")).toHaveCount(0);
+  await expect(page.locator("#intent-prompt-discuss")).toHaveValue("仍在草稿中的说明");
+});
+
+test("读取失败仅显示读取诊断且不误报保存失败，重试保留草稿", async ({ page }) => {
+  await expect(page.getByRole("heading", { name: "Agent runtime configuration" })).toBeVisible();
+  await page.locator("#intent-prompt-discuss").fill("仍在草稿中的说明");
+  await page.evaluate(() => { (window as any).deferNextRead = true; void (window as any).refresh(); });
+  await expect.poll(() => page.evaluate(() => Boolean((window as any).finishRead))).toBe(true);
+  await page.evaluate(() => (window as any).finishRead(true));
+  await expect(page.locator(".agent-intents").getByRole("alert")).toContainText("late read failure");
+  await expect(page.locator(".agent-intents__effective")).toHaveCount(0);
+  await expect(page.locator("#intent-prompt-discuss")).toHaveValue("仍在草稿中的说明");
+  await page.locator(".agent-intents__read-error").getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(page.locator(".agent-intents__read-error")).toHaveCount(0);
+  await expect(page.locator(".agent-intents").getByRole("alert")).toHaveCount(0);
+  await expect(page.locator("#intent-prompt-discuss")).toHaveValue("仍在草稿中的说明");
+});
+
+test("真实保存失败仍显示当前生效配置，读取恢复后错误不串位", async ({ page }) => {
+  await expect(page.getByRole("heading", { name: "Agent runtime configuration" })).toBeVisible();
+  await page.locator("#intent-prompt-discuss").fill("保存失败保留");
+  await page.evaluate(() => { (window as any).failSave = true; });
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.locator(".agent-intents__effective")).toContainText("still in effect");
+  await expect(page.locator(".agent-intents__read-error")).toHaveCount(0);
+  await page.evaluate(() => { (window as any).failSave = false; });
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.locator(".agent-intents__effective")).toHaveCount(0);
+});
+
+test("改默认模型保留各意图的协作偏好与提示词", async ({ page }) => {
+  await page.goto(`${url}?agent=cursor`);
+  await expect(page.getByRole("heading", { name: "Agent runtime configuration" })).toBeVisible();
+  const draftNode = page.locator(".agent-intents__node").filter({ hasText: "Draft" });
+  await draftNode.click();
+  const draftEditor = page.locator("#intent-editor-draft");
+  const preferDraft = draftEditor.getByRole("checkbox", { name: "Prefer subagent collaboration", exact: true });
+  await preferDraft.check();
+  await draftEditor.locator("#intent-prompt-draft").fill("保留提示词");
+  await page.locator(".agent-intents__node").filter({ hasText: "Execute" }).click();
+  const executeEditor = page.locator("#intent-editor-execute");
+  const freshWorker = executeEditor.getByRole("radio", { name: "Open a new worker each round", exact: true });
+  await freshWorker.check();
+  const row = page.locator(".agent-intents__default-row").first();
+  await row.getByRole("button", { name: "Model", exact: true }).click();
+  const modelRow = page.locator(".agent-model-selection__row").filter({ hasText: "Model" }).first();
+  await modelRow.focus();
+  await page.keyboard.press("ArrowRight");
+  await page.locator(".agent-model-selection__option").filter({ hasText: "DeepSeek V4.1 Flash 1017" }).first().click();
+  await expect(page.locator(".agent-intents__default-anchor")).toContainText("DeepSeek V4.1 Flash 1017");
+  await draftNode.click();
+  await expect(preferDraft).toBeChecked();
+  await expect(draftEditor.locator("#intent-prompt-draft")).toHaveValue("保留提示词");
+  await page.locator(".agent-intents__node").filter({ hasText: "Execute" }).click();
+  await expect(freshWorker).toBeChecked();
+});

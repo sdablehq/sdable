@@ -2,6 +2,7 @@ import { useState } from "react";
 import { ActionButton } from "../../components/ui/ActionButton";
 import { copyText } from "../../lib/clipboard";
 import { redactDiagnosticText } from "../../lib/errors";
+import { shortCommit } from "../../lib/commitIdentity";
 import type { AcceptPreflight } from "../../types/change";
 import type { GitObservation } from "../../types/project";
 import type { Translation } from "../../i18n/locales";
@@ -9,7 +10,7 @@ import type { Translation } from "../../i18n/locales";
 function GitFacts({ observation, t }: { observation: GitObservation; t: Translation }) {
   const paths = [...new Set([...observation.trackedChanges, ...observation.untracked, ...observation.conflicts])];
   return <dl><dt>{t.acceptObservedBranch}</dt><dd><code>{observation.branch ?? t.acceptUnknown}</code></dd>
-    <dt>HEAD</dt><dd><code>{observation.head ?? t.acceptUnknown}</code></dd>
+    <dt>HEAD</dt><dd><code title={observation.head ?? undefined}>{observation.head ? shortCommit(observation.head) : t.acceptUnknown}</code></dd>
     {paths.length > 0 && <><dt>{t.acceptAffectedPaths}</dt><dd><ul>{paths.map(path => <li key={path}><code>{path}</code></li>)}</ul></dd></>}
   </dl>;
 }

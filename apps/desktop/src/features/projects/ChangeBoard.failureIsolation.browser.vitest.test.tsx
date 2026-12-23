@@ -100,7 +100,7 @@ test("Done first page, cursor continuation and membership updates issue zero cou
       <Tooltip.Provider><ChangeBoard view="current" projectId="P"
         range={{ start: "2026-10-01T00:00", end: "2026-10-31T23:59" }} refreshRevision={0}
         selectedChangeId={null} onSelectChange={noop} pendingChangeOperations={{}} isDraftRunnable={() => false}
-        onAdvanceDraft={noop} onWorkRoundPlayback={async () => {}} onPrepareAccept={noop} onOpenChange={noop}
+        onAdvanceDraft={noop} onWorkRoundPlayback={async () => {}} onPrepareAccept={noop} onOpenChange={noop} onOpenChangeById={noop}
         changeStageLabel={stage => stage} t={t} /></Tooltip.Provider>
     </WorkspaceStoreContext.Provider>, { container: container! });
     const done = () => container!.querySelector(".board-column--done")!;

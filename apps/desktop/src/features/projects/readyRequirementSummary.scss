@@ -1,0 +1,46 @@
+@use "../../styles/mixins";
+
+.board-card__requirement-summary {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-1);
+  margin: 6px var(--space-3) 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  align-items: center;
+}
+
+.board-card__requirement-summary-counts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  min-width: 0;
+}
+
+.board-card__requirement-summary-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+
+  > svg { flex: none; }
+
+  &[data-readiness="approved"] { color: var(--color-success); }
+  &[data-readiness="notApproved"] { color: var(--color-danger); }
+  &[data-readiness="unverified"] { color: var(--color-text-muted); }
+
+  > strong { font-weight: 600; color: inherit; }
+}
+
+.board-card__requirement-summary-state { min-width: 0; }
+
+.board-card__requirement-summary-retry {
+  justify-self: start;
+  min-height: 24px;
+  padding: 0 var(--space-2);
+  font-size: var(--font-size-caption);
+}

@@ -123,6 +123,7 @@ export async function verifyWorkRoundBlockerPresentation(ctx: Context, model: st
   const scope = { projectId: ctx.project.id, changeId };
   const call = <T>(command: string, args: Record<string, unknown>) => invoke<T>(endpoint, id, command, args);
   ctx.phase("work-round-blocker-native-summary");
+  await invoke(endpoint, id, "set_global_setup_guide_completed", { completed: true });
   const documentMarker = randomUUID();
   await evaluate(endpoint, id,
     "window.__workRoundBlockerDocument=arguments[0];setTimeout(()=>location.reload(),25);return true;",

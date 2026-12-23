@@ -3,28 +3,15 @@ use sdable_core::error::ScopedError;
 
 #[cfg(any(test, feature = "definition-command-test-support"))]
 pub(crate) fn bridge_response(session_id: &str, request: &Value) -> Value {
-    let (tools, _, report) = mcp_registry::delivery_surface(session_id);
-    match bridge_response_for_surface(session_id, request, tools, report).reply {
+    let surface = mcp_registry::delivery_surface(session_id);
+    match bridge_response_for_surface(request, &surface).reply {
         BridgeReply::Result(result) => result,
         reply => reply.frame(Value::Null),
     }
 }
 
-pub(super) enum BridgeReply {
-    Result(Value),
-    UnknownTool(String),
-}
-
-impl BridgeReply {
-    pub(super) fn frame(&self, id: Value) -> Value {
-        match self {
-            Self::Result(result) => json!({"id": id, "result": result}),
-            Self::UnknownTool(name) => json!({"id": id, "error": {
-                "code": -32602, "message": format!("Unknown Sdable MCP tool: {name}")
-            }}),
-        }
-    }
-}
+pub(super) use agent_transport::bridge::Reply as BridgeReply;
+use agent_transport::bridge::{Operation, operation};
 
 pub(super) struct BridgeResponse {
     pub reply: BridgeReply,
@@ -40,14 +27,14 @@ impl BridgeResponse {
 }
 
 pub(super) fn bridge_response_for_surface(
-    session_id: &str,
     request: &Value,
-    tools: Option<mcp_registry::ToolSet>,
-    report: Option<mcp_registry::FailureReporter>,
+    surface: &mcp_registry::DeliverySurface,
 ) -> BridgeResponse {
+    let session_id = surface.session_id.as_str();
+    let report = &surface.report;
     let outcome = crate::response::unwind::sync(
         "mcpRequest",
-        std::panic::AssertUnwindSafe(|| bridge_outcome(session_id, request, tools)),
+        std::panic::AssertUnwindSafe(|| bridge_outcome(request, surface)),
     );
     match outcome {
         Ok(Ok(reply)) => BridgeResponse {
@@ -93,48 +80,26 @@ pub(super) fn bridge_response_for_surface(
 }
 
 fn bridge_outcome(
-    session_id: &str,
     request: &Value,
-    tools: Option<mcp_registry::ToolSet>,
+    surface: &mcp_registry::DeliverySurface,
 ) -> Result<BridgeReply, ErrorInput> {
     if let Some(request) = agents::current_tool_request() {
         request.check()?;
     }
-    if request
-        .get("list")
-        .and_then(Value::as_bool)
-        .unwrap_or(false)
-    {
-        return Ok(BridgeReply::Result(tools.as_ref().map_or_else(
-            || json!([]),
-            |tools| json!(tools.iter().map(bridge_tool_definition).collect::<Vec<_>>()),
-        )));
-    }
-    let name = request
-        .get("name")
-        .and_then(Value::as_str)
-        .unwrap_or_default();
-    let Some(tool) = tools
-        .as_ref()
-        .and_then(|tools| tools.iter().find(|tool| tool.name.as_str() == name))
-    else {
-        return Ok(BridgeReply::UnknownTool(name.to_owned()));
+    let Operation::Call { name, arguments } = operation(request) else {
+        return Ok(BridgeReply::Result(surface.catalog(bridge_tool_definition)));
     };
-    if mcp_registry::history_read_active(session_id) {
-        return Err(sdable_core::error::ErrorScope::named("agentToolUnknown")
-            .rejection("Sdable MCP tools are unavailable during history replay")
-            .into());
-    }
+    let Some(tool) = surface.authorize(name)? else {
+        return Ok(BridgeReply::InvalidParams(format!(
+            "Unknown Sdable MCP tool: {name}"
+        )));
+    };
+    let session_id = surface.session_id.as_str();
     let invocation = agents::ToolInvocation::from_bridge(session_id, request)
         .map_err(|error| sdable_core::error::ErrorScope::named("agentToolFailed").capture(error))?;
     let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         agents::with_tool_invocation(invocation, || {
-            (tool.handler)(
-                request
-                    .get("arguments")
-                    .cloned()
-                    .unwrap_or_else(|| json!({})),
-            )
+            (tool.handler)(arguments.cloned().unwrap_or_else(|| json!({})))
         })
     }))
     .map_err(|payload| {

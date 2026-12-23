@@ -33,7 +33,7 @@ export function startupTestProgressNodes(run: ProjectStartupTestRun, running: bo
       detail: <><p>{node.service.bundle.id} {node.service.bundle.version}</p>
         <p>{zh ? "当前记录只提供最近阶段；更早阶段的独立结果未知。" : "Only the latest phase is recorded; earlier phase outcomes are unknown."}</p>
         {output(id, node.logs)}{node.endpoint && <p>{node.endpoint}</p>}</>,
-      diagnostic: node.diagnostic ? <ErrorProjection error={node.diagnostic} locale={locale} compact /> : node.error ? <ErrorProjection error={node.error} locale={locale} summary={t.workspaceTestStatus("failed")} compact /> : null,
+      diagnostic: node.diagnostic ? <ErrorProjection error={node.diagnostic} locale={locale} compact announce={false} /> : node.error ? <ErrorProjection error={node.error} locale={locale} summary={t.workspaceTestStatus("failed")} compact announce={false} /> : null,
       ...(node.status != null ? { children: [{
         id: `${id}:${phase}`, title: t.workspaceTestPhase(phase), status, statusLabel: statusLabel(status), relations: "unknown",
         detail: node.error ? <p>{node.error}</p> : undefined,

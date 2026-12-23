@@ -124,6 +124,9 @@ mockIPC(
   async (command, payload) => {
     const args = ipcArguments(payload);
     window.calls.push({ command, args });
+    if (command === "read_project_plan_entry") return {
+      epoch: "fixture", sessionRevision: 1, available: false, complete: false, anchors: [], initiativeEntries: [],
+    };
     if (command === "list_agent_events") {
       if (window.failHistory) throw Error("History unavailable");
       return {

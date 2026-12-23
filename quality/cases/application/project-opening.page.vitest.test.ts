@@ -18,6 +18,149 @@ type FixtureCall = { command: string; args: Record<string, unknown> };
 const calls = (page: import("@playwright/test").Page, command: string) => page.evaluate(
   (name) => (window as unknown as { fixture: { calls: FixtureCall[] } }).fixture.calls.filter(call => call.command === name), command,
 );
+async function showConversations(page: import("@playwright/test").Page) {
+  const trigger = page.locator("[data-conversations-trigger]");
+  if (await trigger.getAttribute("aria-expanded") !== "true") await trigger.click();
+  await expect(page.locator(".desk-drawer")).toBeVisible();
+}
+async function closeConversations(page: import("@playwright/test").Page) {
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".desk-drawer")).toBeHidden();
+}
+async function inspectHandbook(page: import("@playwright/test").Page) {
+  // Preview the section without entering its default Principles page.
+  await page.getByRole("button", { name: "手册", exact: true }).press("ArrowRight");
+}
+test("全局讨论冷启显示根错误，已结束子会话可展开并只读打开", async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.goto(url + "?global-child");
+  await page.getByRole("button", { name: "Project A", exact: true }).click();
+  await showConversations(page);
+  const group = page.locator(".chat-change-group--project");
+  await expect(group.getByText("Session fact A")).toBeVisible();
+  await expect(group.locator(".global-work-item__attention")).toBeVisible();
+  await group.locator(".subagent-rail-group__toggle").click();
+  const child = group.getByRole("button", { name: /核对已完成的清单/ });
+  await expect(child).toBeVisible();
+  expect(await calls(page, "get_session_navigation_projection")).toHaveLength(0);
+  expect(await calls(page, "list_agent_turns")).toHaveLength(0);
+  expect(await calls(page, "list_agent_events")).toHaveLength(0);
+  await child.click();
+  await showConversations(page);
+  await expect(child).toHaveAttribute("aria-current", "page");
+  await expect(page.locator(".subagent-detail__meta [role=status]")).toHaveText("已完成");
+  await expect(page.locator(".subagent-detail__thread")).toContainText("清单已核对完毕。");
+  await expect(page.locator(".subagent-conversation-switch :is(textarea, [contenteditable=true]):visible")).toHaveCount(0);
+});
+const navigationCommand = "get_session_navigation_projection";
+const childId = "finished:A";
+async function openChildWithPendingNavigation(page: import("@playwright/test").Page) {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.goto(url + "?global-child");
+  await page.getByRole("button", { name: "Project A", exact: true }).click();
+  await showConversations(page);
+  const group = page.locator(".chat-change-group--project");
+  const root = group.getByRole("button", { name: /Session fact A/ });
+  const reminder = root.locator(".global-work-item__completion-pending");
+  await expect(root).toBeVisible();
+  await fixture(page, "completeParent");
+  await expect(reminder).toBeVisible();
+  await group.locator(".subagent-rail-group__toggle").click();
+  const child = group.getByRole("button", { name: /核对已完成的清单/ });
+  await fixture(page, "hold", navigationCommand, childId);
+  await child.evaluate(button => {
+    const frames = { count: 0, rootCurrent: 0, rootText: 0, composer: 0, lostReminder: 0 };
+    let id = 0;
+    const sample = () => {
+      frames.count++;
+      const root = document.querySelector(".subagent-rail-group__parent .global-work-item");
+      if (root?.getAttribute("aria-current") === "page") frames.rootCurrent++;
+      if (!root?.querySelector(".global-work-item__completion-pending")) frames.lostReminder++;
+      if (document.body.innerText.includes("父会话独有正文")) frames.rootText++;
+      if (document.querySelector(".assistant-composer")?.getClientRects().length) frames.composer++;
+      id = requestAnimationFrame(sample);
+    };
+    button.addEventListener("click", () => { id = requestAnimationFrame(sample); }, { once: true });
+    Object.assign((window as any).fixture, { frames(stop: boolean) {
+      if (stop) cancelAnimationFrame(id);
+      return frames;
+    } });
+  });
+  await child.click();
+  await expect.poll(() => fixture(page, "pending", navigationCommand, childId)).toBe(1);
+  await expect.poll(() => fixture(page, "navigationResults")).toEqual(["session:A"]);
+  await expect.poll(async () => (await fixture(page, "frames")).count).toBeGreaterThan(3);
+  const expectOnlyChild = async (stop = false) => {
+    const frames = await fixture(page, "frames", stop);
+    if (stop) console.log("子会话逐帧检查", frames, "导航返回", await fixture(page, "navigationResults"));
+    expect(frames).toMatchObject({ rootCurrent: 0, rootText: 0, composer: 0, lostReminder: 0 });
+  await showConversations(page);
+    await expect(child).toHaveAttribute("aria-current", "page");
+    await expect(reminder).toBeVisible();
+    await expect(page.locator(".subagent-detail__thread")).toContainText("清单已核对完毕。");
+    await expect(page.locator(".assistant-composer:visible")).toHaveCount(0);
+    await expect(page.getByText("父会话独有正文")).not.toBeVisible();
+  };
+  await expectOnlyChild();
+  return { root, reminder, expectOnlyChild };
+}
+
+test("冷启子项导航失败后原位重试，逐帧保留父提醒，显式返回根才显示输入", async ({ page }) => {
+  const { root, reminder, expectOnlyChild } = await openChildWithPendingNavigation(page);
+  await fixture(page, "fail", navigationCommand, childId, "子项视图读取失败");
+  await fixture(page, "release", navigationCommand, childId);
+  await closeConversations(page);
+  const retry = page.getByRole("button", { name: "重试读取会话视图" });
+  await expect(retry).toBeVisible();
+  await expectOnlyChild();
+  await fixture(page, "clearFailure", navigationCommand, childId);
+  await fixture(page, "hold", navigationCommand, childId);
+  await closeConversations(page);
+  await retry.click();
+  await expect.poll(() => fixture(page, "pending", navigationCommand, childId)).toBe(1);
+  await expect(retry).toBeDisabled();
+  await expectOnlyChild();
+  await fixture(page, "release", navigationCommand, childId);
+  await expect.poll(() => fixture(page, "navigationResults")).toEqual(["session:A", childId]);
+  await expect(retry).toHaveCount(0);
+  expect((await calls(page, navigationCommand)).filter(call => call.args.sessionId === childId)).toHaveLength(2);
+  expect((await calls(page, "list_agent_events")).map(call => call.args.sessionId)).not.toContain("session:A");
+  for (const command of ["mark_agent_session_read", "send_agent_message", "start_and_send_agent_message"]) {
+    expect(await calls(page, command)).toHaveLength(0);
+  }
+  await expectOnlyChild(true);
+  await root.click();
+  await showConversations(page);
+  await expect(root).toHaveAttribute("aria-current", "page");
+  await expect(reminder).toHaveCount(0);
+  await expect(page.getByText("父会话独有正文")).toBeVisible();
+  const input = page.locator(".assistant-composer :is(textarea, [contenteditable=true]):visible").first();
+  await closeConversations(page);
+  await expect(input).toBeEditable();
+  await input.fill("父会话草稿");
+  await expect(page.locator(".assistant-composer__send")).toBeEnabled();
+});
+
+test("冷启子项导航在切页后迟到，不改页面、连接或父完成提醒", async ({ page }) => {
+  const { root, reminder, expectOnlyChild } = await openChildWithPendingNavigation(page);
+  await expectOnlyChild(true);
+  await closeConversations(page);
+  await inspectHandbook(page);
+  await page.getByRole("button", { name: "原则", exact: true }).click();
+  const heading = page.getByRole("heading", { name: "原则", exact: true });
+  await expect(heading).toBeVisible();
+  await fixture(page, "release", navigationCommand, childId);
+  await expect.poll(() => fixture(page, "navigationResults")).toEqual(["session:A", childId]);
+  await expect(heading).toBeVisible();
+  await expect(page.locator(".subagent-conversation-switch:visible")).toHaveCount(0);
+  await page.getByRole("button", { name: "交付", exact: true }).click();
+  await page.getByRole("button", { name: "看板", exact: true }).click();
+  await expect(page.locator(".board-column--running").getByText("Board fact A")).toBeVisible();
+  await showConversations(page);
+  await expect(root).toBeVisible();
+  await expect(reminder).toBeVisible();
+  await expect(page.locator(".global-work-item[aria-current=page]")).toHaveCount(0);
+});
 test("Board and Session Rail complete independently after opening", async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 900 });
   await page.goto(url);
@@ -32,6 +175,7 @@ test("Board and Session Rail complete independently after opening", async ({ pag
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await fixture(page, "release", "query_changes", "A");
   await expect(page.locator(".board-column--running").getByText("Board fact A")).toBeVisible();
+  await showConversations(page);
   await expect(page.getByRole("button", { name: "Session fact A", exact: true })).toHaveCount(0);
   const railRequests = await calls(page, "get_session_rail_changes");
   expect(railRequests).toHaveLength(1);
@@ -56,6 +200,7 @@ test("governance navigation reads only its own catalog", async ({ page }) => {
   expect(await calls(page, "list_project_principles")).toHaveLength(0);
 
   await fixture(page, "hold", "inspect_project_openspec", "A");
+  await inspectHandbook(page);
   await page.getByRole("button", { name: "规范", exact: true }).click();
   await expect.poll(() => fixture(page, "pending", "inspect_project_openspec", "A")).toBe(1);
   expect(await calls(page, "list_project_principles")).toHaveLength(0);
@@ -75,6 +220,7 @@ test("Specs navigation lists directories without projection and reads the select
     await page.goto(url);
     await page.getByRole("button", { name: "Project A", exact: true }).click();
     await fixture(page, "specCatalog", keys);
+    await inspectHandbook(page);
     const enter = page.getByRole("button", { name: "规范", exact: true });
     await enter.click();
     await expect.poll(() => calls(page, "inspect_project_openspec").then(items => items.length)).toBe(1);
@@ -106,6 +252,7 @@ test("Specs navigation lists directories without projection and reads the select
       expect(await calls(page, "read_project_openspec_document")).toHaveLength(readsBeforeExpand.length + 1);
       await file.getByRole("button", { name: "提议修改", exact: true }).click();
       await expect.poll(() => fixture(page, "proposedSpecs")).toEqual([key + "/spec"]);
+      await inspectHandbook(page);
       await enter.click();
     }
   }
@@ -117,6 +264,7 @@ test("Specs file read failure stays on that file and retries without touching ot
   await page.goto(url);
   await page.getByRole("button", { name: "Project A", exact: true }).click();
   await fixture(page, "specCatalog", [target, other]);
+  await inspectHandbook(page);
   await page.getByRole("button", { name: "规范", exact: true }).click();
   for (const prefix of ["payments", "payments/refunds", "orders", "orders/refunds"]) {
     await page.getByRole("button", { name: `${prefix} 的子目录`, exact: true }).press("Enter");
@@ -146,6 +294,7 @@ test("Specs read results and failures stay with the originating project", async 
   await page.getByRole("button", { name: "Project A", exact: true }).click();
   await fixture(page, "specCatalog", [key], "A");
   await fixture(page, "specCatalog", [key], "B");
+  await inspectHandbook(page);
   await page.getByRole("button", { name: "规范", exact: true }).click();
   await fixture(page, "hold", "read_project_openspec_document", "A:" + key + "/spec");
   const file = page.locator(`article[data-session-drop-behavior-key="${key}/spec"]`);
@@ -153,6 +302,7 @@ test("Specs read results and failures stay with the originating project", async 
   await expect.poll(() => fixture(page, "pending", "read_project_openspec_document", "A:" + key + "/spec")).toBe(1);
 
   await fixture(page, "selectProject", "B");
+  await inspectHandbook(page);
   await page.getByRole("button", { name: "规范", exact: true }).click();
   const other = page.locator(`article[data-session-drop-behavior-key="${key}/spec"]`);
   await other.locator(".spec-card__toggle").press("Enter");
@@ -169,6 +319,7 @@ test("Board reads nothing for a Session update or delivered card, then recovers 
   await page.setViewportSize({ width: 1600, height: 900 });
   await page.goto(url);
   await page.getByRole("button", { name: "Project A", exact: true }).click();
+  await showConversations(page);
   await expect(page.getByRole("button", { name: "Session fact A", exact: true })).toBeVisible();
   const card = page.locator(".board-column--running");
   await expect(card.getByText("Board fact A")).toBeVisible();
@@ -225,6 +376,7 @@ test("an older Project gates on Host preparation and Rail can finish before Boar
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(library).toHaveCount(0);
   await expect.poll(() => fixture(page, "pending", "start_workspace_agent_discovery", "workspace")).toBe(1);
+  await showConversations(page);
   await expect(page.getByRole("button", { name: "Session fact A", exact: true })).toBeVisible();
   await expect(page.locator(".board-column--running").getByText("Board fact A")).toHaveCount(0);
   await fixture(page, "release", "query_changes", "A");
@@ -238,6 +390,7 @@ test("known receipt events advance the current Change without admitting an unkno
   await fixture(page, "publishExecution", "A", { revision: 1 }, false);
   await page.getByRole("button", { name: "Project A", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Restored Change A", exact: true })).toBeVisible();
+  await showConversations(page);
   await expect(page.getByRole("button", { name: "Session fact A", exact: true })).toBeVisible();
   await expect.poll(() => fixture(page, "executionRevision", "A", "execution:known")).toBe(1);
   const reads = async () => (await calls(page, "get_change_projection")).length;
@@ -378,7 +531,9 @@ test("a first Board page failure stays in its column and retries without reopeni
   await fixture(page, "fail", "query_changes", "A", "Initial Board query failed");
   await page.getByRole("button", { name: "Project A", exact: true }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
+  await showConversations(page);
   await expect(page.getByRole("button", { name: "Session fact A", exact: true })).toBeVisible();
+  await closeConversations(page);
   const column = page.locator(".board-column--running");
   await column.getByText("查看详情", { exact: true }).click();
   await expect(column.locator(".error-projection__details")).toContainText("Initial Board query failed");
@@ -447,9 +602,9 @@ for (const entry of ["settings", "application failure", "project failure"]) test
   await expect(failed).toContainText("/managed/A");
   await expect(dialog.getByText("Preview 运行数据")).toBeVisible();
   if (entry === "settings") {
-    const runtime = dialog.locator("details").filter({ has: page.getByText("Preview 运行数据", { exact: true }) });
-    await runtime.getByText("Preview 运行数据").click();
-    await runtime.getByRole("button", { name: "重新检查" }).click();
+    const runtime = dialog.getByRole("region", { name: "Preview 运行数据", exact: true });
+    await runtime.getByRole("button", { name: "Preview 运行数据", exact: true }).click();
+    await runtime.getByRole("button", { name: "重新检查 · Preview 运行数据", exact: true }).click();
     await expect(runtime).toContainText("当前格式");
     expect(await calls(page, "inspect_runtime_storage")).toHaveLength(1);
   }
@@ -514,6 +669,41 @@ async function confirmNewProject(page: import("@playwright/test").Page) {
   await consent.getByRole("button", { name: "确认并接管" }).click();
   return consent;
 }
+test("first project offers explicit Node discovery before registering and initializing the plan", async ({ page }) => {
+  await page.setViewportSize({ width: 420, height: 720 });
+  await page.goto(url + "?no-node");
+  await page.getByRole("button", { name: "添加项目" }).click();
+  const consent = page.getByRole("dialog", { name: "确认项目管理" });
+  await consent.getByLabel("方案 schema").selectOption("sdable");
+  const confirm = consent.getByRole("button", { name: "确认并接管" });
+  await expect(confirm).toBeDisabled();
+  expect(await calls(page, "probe_openspec_runtime")).toHaveLength(0);
+  expect(await calls(page, "register_project")).toHaveLength(0);
+  await consent.getByRole("button", { name: "检测 Node.js" }).click();
+  await expect(confirm).toBeEnabled();
+  expect(await calls(page, "probe_openspec_runtime")).toHaveLength(1);
+  expect(await calls(page, "initialize_project_openspec")).toHaveLength(0);
+  await confirm.click();
+  await expect(page.locator(".board-column--running").getByText("Board fact C")).toBeVisible();
+  expect(await calls(page, "initialize_project_openspec")).toHaveLength(1);
+});
+
+test("adding an existing plan allows manual Node selection without discovery or changing the schema", async ({ page }) => {
+  await page.goto(url + "?no-node&intake-existing");
+  await page.getByRole("button", { name: "添加项目" }).click();
+  const consent = page.getByRole("dialog", { name: "确认项目管理" });
+  await expect(consent.getByLabel("方案 schema")).toHaveCount(0);
+  const confirm = consent.getByRole("button", { name: "确认并接管" });
+  await expect(confirm).toBeDisabled();
+  await consent.getByRole("button", { name: "选择 Node 可执行文件…" }).click();
+  await expect(confirm).toBeEnabled();
+  await confirm.click();
+  await expect(page.locator(".board-column--running").getByText("Board fact C")).toBeVisible();
+  expect(await calls(page, "probe_openspec_runtime")).toHaveLength(0);
+  expect(await calls(page, "choose_node_runtime")).toHaveLength(1);
+  expect((await calls(page, "initialize_project_openspec")).map(call => call.args.schema)).toEqual(["schema-a"]);
+});
+
 test("new Project entry preserves a typed preparation refusal and its store cause", async ({ page }) => {
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto(url);

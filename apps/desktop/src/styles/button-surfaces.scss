@@ -18,47 +18,82 @@
   @include mixins.reduced-motion;
 }
 
-.button-cmp--purpose-entry {
-  min-height: 36px;
+.button-cmp--purpose-entry:where(:not(.button-cmp--flat)) {
+  --entry-size: var(--control-height-lg);
+  --action-rest-text: var(--color-text);
+  --action-rest-surface: var(--color-editor);
+  min-height: var(--entry-size);
   gap: var(--space-2);
-  --action-rest-border: var(--button-accent-border);
+  border: 0;
   border-radius: var(--radius-control);
-  --action-rest-surface: var(--button-accent-surface);
   padding: 0 var(--space-3);
-  --action-rest-text: var(--button-accent-text);
-  box-shadow: none;
+  box-shadow: var(--shadow-card);
+  font-weight: var(--font-weight-semibold);
+  &.button-cmp:not(.button-cmp--icon):has(> svg:first-child) { padding-inline-start: 0; }
+  &:is(:hover, :active):not(:disabled) {
+    background: var(--color-editor);
+    color: var(--color-accent-readable);
+    box-shadow: var(--shadow-overlay);
+  }
+  &:not(.button-cmp--icon) > svg:first-child {
+    flex: none;
+    box-sizing: border-box;
+    width: var(--entry-size);
+    height: var(--entry-size);
+    padding: calc((var(--entry-size) - 16px) / 2);
+    color: var(--color-accent-contrast);
+    border-radius: var(--radius-control);
+    background: color-mix(in srgb, var(--color-accent-deep) 80%, var(--color-text));
+    box-shadow: inset 0 0 0 1px var(--color-accent-light);
+    transition: background-color var(--motion-fast);
+  }
+  &:hover:not(:disabled):not(.button-cmp--icon) > svg:first-child { background: var(--color-accent-deep); }
+  &:active:not(:disabled):not(.button-cmp--icon) > svg:first-child { background: var(--color-accent); }
+}
+
+.button-cmp--purpose-entry.button-cmp--flat {
+  --action-rest-surface: var(--color-accent);
+  --action-rest-text: var(--color-accent-contrast);
+  border: 0;
+  border-radius: var(--radius-control);
+  font-weight: 600;
+  > svg { flex: none; }
+  &:hover:not(:disabled) { background: color-mix(in srgb, var(--color-accent) 90%, black); }
+  &:active:not(:disabled) { background: color-mix(in srgb, var(--color-accent) 76%, black); }
+  :where([data-theme="dark"]) & {
+    --action-rest-text: color-mix(in srgb, var(--color-accent-contrast) 80%, var(--color-accent));
+    &:hover:not(:disabled) { background: var(--color-accent-light); }
+    &:active:not(:disabled) { background: var(--color-accent-deep); }
+  }
 }
 
 .button-cmp--purpose-advance {
-  min-height: 32px;
+  min-height: var(--control-height-md);
   gap: var(--space-2);
-  --action-rest-border: var(--button-accent-border);
+  --action-rest-border: var(--button-advance-border);
   border-radius: var(--radius-control);
-  --action-rest-surface: var(--button-accent-surface);
+  --action-rest-surface: var(--button-advance-surface);
   padding: 0 10px;
   --action-rest-text: var(--button-accent-text);
   box-shadow: none;
 }
 
-.button-cmp--purpose-entry:hover:not(:disabled),
 .button-cmp--purpose-advance:hover:not(:disabled) {
   border-color: var(--button-accent-border-hover);
   background: var(--button-accent-surface-hover);
   box-shadow: none;
 }
 
-.button-cmp--purpose-entry:active:not(:disabled),
 .button-cmp--purpose-advance:active:not(:disabled) {
   border-color: var(--button-accent-border-hover);
   background: var(--button-accent-surface-pressed);
   box-shadow: none;
 }
 
-.button-cmp--purpose-entry svg,
 .button-cmp--purpose-advance svg { color: var(--button-accent-icon); }
 
 .button-cmp--purpose-manage {
-  min-height: 32px;
+  min-height: var(--control-height-md);
   gap: var(--space-2);
   --action-rest-border: var(--button-manage-border);
   border-radius: var(--radius-control);
@@ -75,7 +110,7 @@
 .button-cmp--purpose-manage:active:not(:disabled) { background: var(--button-manage-surface-pressed); }
 
 .button-cmp--purpose-assist {
-  min-height: 28px;
+  min-height: var(--control-height-sm);
 }
 
 .button-cmp--purpose-assist,
@@ -93,7 +128,7 @@
 }
 
 .button-cmp--purpose-remove {
-  min-height: 28px;
+  min-height: var(--control-height-sm);
   gap: 5px;
   --action-rest-border: var(--button-remove-border);
   border-radius: var(--radius-control);
@@ -114,12 +149,13 @@
   background: var(--button-remove-surface-pressed);
 }
 
-:is(.board-card__actions, .detail-workspace__header-actions) .button-cmp--purpose-remove:hover:not(:disabled):not(:active) {
+.detail-workspace__header-actions .button-cmp--purpose-remove:hover:not(:disabled):not(:active),
+.detail-workspace__footer .button-cmp--purpose-remove:hover:not(:disabled):not(:active) {
   border-color: var(--action-rest-border);
 }
 
 .button-cmp--purpose-destructive {
-  min-height: 32px;
+  min-height: var(--control-height-md);
   gap: var(--space-2);
   --action-rest-border: var(--button-danger-border);
   border-radius: var(--radius-control);
@@ -134,21 +170,21 @@
 .button-cmp--icon {
   width: 28px;
   height: 28px;
-  min-height: 28px;
+  min-height: var(--control-height-sm);
   padding: 0;
 }
 
 .button-cmp--purpose-entry.button-cmp--icon {
   width: 36px;
   height: 36px;
-  min-height: 36px;
+  min-height: var(--control-height-lg);
 }
 
 .button-cmp--purpose-advance.button-cmp--icon,
 .button-cmp--purpose-destructive.button-cmp--icon {
   width: 32px;
   height: 32px;
-  min-height: 32px;
+  min-height: var(--control-height-md);
 }
 
 .button-cmp--purpose-assist.button-cmp--icon {
@@ -207,21 +243,22 @@
 
 .board-main__header-actions,
 .detail-workspace__header-actions,
+.detail-workspace__footer,
 .execution-workspace__header-actions {
-  --action-height: 36px;
+  --action-height: var(--control-height-lg);
   --action-padding: 12px;
   --action-gap: 8px;
   --action-radius: var(--radius-control);
 }
 
 .board-card__actions {
-  --action-height: 32px;
-  --action-padding: 10px;
-  --action-gap: 8px;
-  --action-radius: var(--radius-control);
+  --action-height: var(--control-height-sm);
+  --action-padding: var(--space-2);
+  --action-gap: var(--space-1);
+  --action-radius: var(--radius-compact);
 }
 
-:is(.board-main__header-actions, .detail-workspace__header-actions, .execution-workspace__header-actions, .board-card__actions) {
+:is(.board-main__header-actions, .detail-workspace__header-actions, .detail-workspace__footer, .execution-workspace__header-actions, .board-card__actions) {
   .button-cmp,
   .button-cmp:hover,
   .button-cmp:active {
@@ -238,6 +275,13 @@
     width: var(--action-height);
     padding: 0;
   }
+}
+
+.button-cmp.chat-rail-new-session {
+  height: 38px;
+  border-radius: var(--radius-badge);
+  overflow: hidden;
+  > span { @include mixins.truncate; }
 }
 
 .refresh-region-heading { display: flex; align-items: center; gap: var(--space-2); }

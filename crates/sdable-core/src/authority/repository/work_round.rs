@@ -377,7 +377,7 @@ impl AuthorityRepository {
             ));
         }
         if let Some(change) = session.change_id() {
-            crate::project_storage::require_writable_change(&tx, project, change.as_str())?;
+            crate::authority_storage::require_writable_change(&tx, project, change.as_str())?;
             super::human_decisions::require_no_pending(&tx, change)?;
         }
         let mut handoff_source = None;

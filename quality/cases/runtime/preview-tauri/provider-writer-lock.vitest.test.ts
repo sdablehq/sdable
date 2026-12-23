@@ -9,7 +9,7 @@ import { stagePreviewTauriRuntime } from '../../../../previews/tauri/scripts/sta
 
 beforeAll(() => {
   if (!process.env.SDABLE_TEST_BUNDLE_WRITER_LOCK) {
-    const build = spawnSync('cargo', ['build', '-p', 'sdable-core', '--bin', 'bundle-writer-lock'], { encoding: 'utf8' });
+    const build = spawnSync('cargo', ['build', '-p', 'writer-lock', '--bin', 'bundle-writer-lock'], { encoding: 'utf8' });
     assert.equal(build.status, 0, build.stderr);
   }
 }, 120_000);

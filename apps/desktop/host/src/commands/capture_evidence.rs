@@ -7,6 +7,8 @@ use sha2::{Digest, Sha256};
 #[serde(untagged)]
 pub(super) enum SubmissionInput {
     Capture(CaptureReference),
+    Code(CodeReference),
+    Terminal(TerminalReference),
     Inline(InlineObservation),
 }
 
@@ -16,6 +18,56 @@ pub(super) struct InlineObservation {
     kind: EvidenceKind,
     summary: String,
     content: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct CodeReference {
+    kind: CodeKind,
+    summary: String,
+    path: String,
+    #[serde(default)]
+    commit: Option<String>,
+    #[serde(default)]
+    range: Option<RangeInput>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct TerminalReference {
+    kind: TerminalKind,
+    summary: String,
+    capture_id: String,
+    #[serde(default)]
+    range: Option<RangeInput>,
+}
+
+#[derive(Deserialize, Clone, Copy)]
+#[serde(rename_all = "camelCase")]
+enum CodeKind {
+    Code,
+}
+
+#[derive(Deserialize, Clone, Copy)]
+#[serde(rename_all = "camelCase")]
+enum TerminalKind {
+    Terminal,
+}
+
+#[derive(Deserialize, Clone, Copy)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct RangeInput {
+    start_line: u32,
+    end_line: u32,
+}
+
+impl RangeInput {
+    fn to_evidence_range(self) -> sdable_core::evidence::EvidenceRange {
+        sdable_core::evidence::EvidenceRange {
+            start_line: self.start_line,
+            end_line: self.end_line,
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -122,8 +174,11 @@ fn validate_original(
         agents::tool_rejection("Capture has no recorded verification basis; capture again")
     })?;
     crate::git::GitMaterialError::check_material_basis(
-        captured_basis, basis, "Capture was collected on a different verification basis",
-    ).map_err(ErrorInput::source)?;
+        captured_basis,
+        basis,
+        "Capture was collected on a different verification basis",
+    )
+    .map_err(ErrorInput::source)?;
     let expected = capture.image_sha256.as_deref().ok_or_else(|| {
         agents::tool_rejection("Capture has no original image digest; capture again")
     })?;
@@ -155,25 +210,217 @@ pub(super) fn submit(
     command: String,
     observer: Option<sdable_core::session::SessionId>,
 ) -> Result<serde_json::Value, ErrorInput> {
-    let SubmissionInput::Capture(reference) = input else {
-        let SubmissionInput::Inline(input) = input else {
-            unreachable!()
-        };
-        return submit_evidence_inner(
-            state,
-            project_id,
-            change_id,
-            EvidenceInput {
-                kind: input.kind,
-                summary: input.summary,
-                content: input.content,
-            },
-            bindings,
-            command,
-            observer,
-        )
-        .and_then(|r| serde_json::to_value(r).map_err(ErrorInput::from));
+    let reference = match input {
+        SubmissionInput::Inline(input) => {
+            if requires_source_reference(input.kind) {
+                return Err(agents::tool_rejection(
+                    "Code and terminal Evidence require a source reference; use kind=code with path or kind=terminal with captureId",
+                ));
+            }
+            return submit_evidence_inner(
+                state,
+                project_id,
+                change_id,
+                EvidenceInput {
+                    kind: input.kind,
+                    summary: input.summary,
+                    content: input.content,
+                },
+                bindings,
+                command,
+                observer,
+            )
+            .and_then(|r| serde_json::to_value(r).map_err(ErrorInput::from));
+        }
+        SubmissionInput::Code(input) => ReferenceSubmission::code(input)?,
+        SubmissionInput::Terminal(input) => ReferenceSubmission::terminal(input),
+        SubmissionInput::Capture(reference) => {
+            return submit_capture(
+                state, project_id, change_id, reference, bindings, command, observer,
+            );
+        }
     };
+    submit_reference(
+        state, project_id, change_id, reference, bindings, command, observer,
+    )
+}
+
+fn requires_source_reference(kind: EvidenceKind) -> bool {
+    matches!(kind, EvidenceKind::Code | EvidenceKind::Terminal)
+}
+
+const EVIDENCE_COMMIT_FIELD: &str = "evidence.commit";
+
+fn commit_field_rejection(message: String) -> ErrorInput {
+    agents::tool_rejection_data(
+        message.clone(),
+        serde_json::json!({"issues": [{"path": EVIDENCE_COMMIT_FIELD, "message": message}]}),
+    )
+}
+
+fn require_complete_commit(commit: &str) -> Result<(), ErrorInput> {
+    if crate::git::valid_oid(commit) {
+        return Ok(());
+    }
+    Err(commit_field_rejection(format!(
+        "{EVIDENCE_COMMIT_FIELD} must be the complete 40- or 64-character hexadecimal Git commit identity and cannot be all zeros; received {commit:?}. Provide the full commit hash, or omit {EVIDENCE_COMMIT_FIELD} to read the admission-time worktree."
+    )))
+}
+
+/// Git accepts object names case-insensitively but reports the canonical lowercase identity.
+pub(super) fn normalize_commit(commit: &str) -> String {
+    commit.to_ascii_lowercase()
+}
+
+/// Rejects an input that Git proved to be a prefix of a complete object identity.
+pub(super) fn abbreviated_commit_rejection(supplied: &str, resolved: &str) -> ErrorInput {
+    commit_field_rejection(format!(
+        "{EVIDENCE_COMMIT_FIELD} {supplied:?} is not the complete commit identity; Git resolved it to {resolved}. Provide the full commit hash, or omit {EVIDENCE_COMMIT_FIELD} to read the admission-time worktree."
+    ))
+}
+
+struct ReferenceSubmission {
+    kind: EvidenceKind,
+    summary: String,
+    reference: sdable_core::evidence::EvidenceReference,
+}
+
+impl ReferenceSubmission {
+    fn code(input: CodeReference) -> Result<Self, ErrorInput> {
+        match input.kind {
+            CodeKind::Code => {}
+        }
+        let CodeReference {
+            kind: _,
+            summary,
+            path,
+            commit,
+            range,
+        } = input;
+        if let Some(commit) = commit.as_deref() {
+            require_complete_commit(commit)?;
+        }
+        let commit = commit.map(|commit| normalize_commit(&commit));
+        let range = range.map(RangeInput::to_evidence_range);
+        Ok(Self {
+            kind: EvidenceKind::Code,
+            summary,
+            reference: match commit {
+                Some(commit) => sdable_core::evidence::EvidenceReference::CommitFile {
+                    path,
+                    commit,
+                    range,
+                },
+                None => sdable_core::evidence::EvidenceReference::WorktreeFile { path, range },
+            },
+        })
+    }
+
+    fn terminal(input: TerminalReference) -> Self {
+        match input.kind {
+            TerminalKind::Terminal => {}
+        }
+        let TerminalReference {
+            kind: _,
+            summary,
+            capture_id,
+            range,
+        } = input;
+        Self {
+            kind: EvidenceKind::Terminal,
+            summary,
+            reference: sdable_core::evidence::EvidenceReference::TerminalCapture {
+                capture_id,
+                range: range.map(RangeInput::to_evidence_range),
+            },
+        }
+    }
+}
+
+fn submit_reference(
+    state: &RegistryState,
+    project_id: String,
+    change_id: String,
+    submission: ReferenceSubmission,
+    bindings: Vec<sdable_core::evidence::EvidenceBindingInput>,
+    command: String,
+    observer: Option<sdable_core::session::SessionId>,
+) -> Result<serde_json::Value, ErrorInput> {
+    let summary = sdable_core::evidence::normalize_summary(&submission.summary)
+        .map_err(sdable_core::evidence::EvidenceError::into_admission_input)?;
+    let project = ProjectId::from(project_id.clone());
+    let change = sdable_core::authority::ChangeId::from(change_id.clone());
+    ensure_registered_project(state, &project)?;
+    let runtime = load_change_runtime(state, &project, &change)?;
+    let attempt = runtime
+        .attempt
+        .as_ref()
+        .ok_or_else(|| agents::tool_rejection("Evidence requires a bound Attempt"))?
+        .id
+        .clone();
+    if let Some(receipt) = state.change.authority.read_owned(&project, |repository| {
+        repository.replay_referenced_evidence(
+            &project,
+            &change,
+            submission.kind,
+            &submission.reference,
+            &summary,
+            &bindings,
+            &command,
+        )
+    })? {
+        return serde_json::to_value(receipt).map_err(ErrorInput::from);
+    }
+    let running = load_bound_running_runtime(state, &project, &change)?;
+    let source = registered_project_source(state, &project)?;
+    let workspace = state
+        .git
+        .execute_sync(|git| verified_change_workspace(git, &source, &running.change))?;
+    let workspace_id = running
+        .change
+        .workspace
+        .id
+        .as_ref()
+        .ok_or_else(|| agents::tool_rejection("Change has no Workspace identity"))?
+        .clone();
+    let (content, origin) = super::evidence_reference_source::resolve(
+        &super::evidence_reference_source::ReferenceContext {
+            state,
+            project: &project,
+            attempt: &attempt,
+            source: &source,
+            workspace: &workspace.path,
+            workspace_id: workspace_id.as_str(),
+            head: workspace.head.as_deref(),
+        },
+        &submission.reference,
+    )?;
+    submit_snapshot_inner(
+        state,
+        project_id,
+        change_id,
+        sdable_core::evidence::EvidenceSnapshot {
+            kind: submission.kind,
+            summary,
+            content,
+            origin: Some(origin),
+        },
+        bindings,
+        command,
+        observer,
+    )
+    .and_then(|result| serde_json::to_value(result).map_err(ErrorInput::from))
+}
+
+fn submit_capture(
+    state: &RegistryState,
+    project_id: String,
+    change_id: String,
+    reference: CaptureReference,
+    bindings: Vec<sdable_core::evidence::EvidenceBindingInput>,
+    _command: String,
+    observer: Option<sdable_core::session::SessionId>,
+) -> Result<serde_json::Value, ErrorInput> {
     let summary = sdable_core::evidence::normalize_summary(&reference.summary)
         .map_err(sdable_core::evidence::EvidenceError::into_admission_input)?;
     let project = ProjectId::from(project_id);
@@ -240,12 +487,14 @@ pub(super) fn submit(
             &basis,
             &command,
             |_| {
-                let current = attempt_verification_basis(state, &project, attempt, material_fingerprint)?;
+                let current =
+                    attempt_verification_basis(state, &project, attempt, material_fingerprint)?;
                 crate::git::GitMaterialError::check_material_basis(
                     &basis,
                     &current,
                     "Verification basis changed before Evidence admission",
-                ).map_err(ErrorInput::source)?;
+                )
+                .map_err(ErrorInput::source)?;
                 Ok(current)
             },
         )

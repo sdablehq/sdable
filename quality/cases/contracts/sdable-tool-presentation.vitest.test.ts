@@ -1,10 +1,16 @@
-import type React from "react";
+import { createElement, type ComponentType } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { AssistantActivity as Component } from "../../../apps/desktop/src/features/chat/AssistantActivity.tsx";
+import { zhCN } from "../../../apps/desktop/src/i18n/locales/zh-CN.ts";
+import { enUS } from "../../../apps/desktop/src/i18n/locales/en-US.ts";
 import { sdableToolNames, previewBrowserToolNames } from "../../../apps/desktop/src/types/toolNames.generated.ts";
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import { sdableToolLabel, sdableToolLabels } from "../../../apps/desktop/src/i18n/sdableToolLabels.ts";
 import { sdableMcpToolArguments, sdableMcpToolName, serializeActivityItem } from "../../../apps/desktop/src/features/chat/activityParts.ts";
 import type { SessionMessagePart } from "../../../apps/desktop/src/types/session.ts";
+
+const AssistantActivity = Component as ComponentType<any>;
 
 test("all production Sdable tools and registered Web tools have both action labels", () => {
   const names = [...sdableToolNames, ...previewBrowserToolNames];
@@ -59,12 +65,6 @@ test("real ACP Sdable wrapper supplies identity and exact Ready operation withou
 });
 
 test("actual activity components render localized headings without protocol names", async () => {
-  const { AssistantActivity: Component } = await import("../../../apps/desktop/src/features/chat/AssistantActivity.tsx");
-  const AssistantActivity = Component as React.ComponentType<any>;
-  const { createElement } = await import("react");
-  const { renderToStaticMarkup } = await import("react-dom/server");
-  const { zhCN } = await import("../../../apps/desktop/src/i18n/locales/zh-CN.ts");
-  const { enUS } = await import("../../../apps/desktop/src/i18n/locales/en-US.ts");
   for (const [name, zhLabel, enLabel] of [
     ["sdable_list_capabilities", "查看可用能力", "View available capabilities"],
     ["sdable_request_user_input", "请求用户输入", "Request user input"],
@@ -94,12 +94,6 @@ test("actual activity components render localized headings without protocol name
 });
 
 test("activity details retain their existing disclosure behavior", async () => {
-  const { AssistantActivity: Component } = await import("../../../apps/desktop/src/features/chat/AssistantActivity.tsx");
-  const AssistantActivity = Component as React.ComponentType<any>;
-  const { createElement } = await import("react");
-  const { renderToStaticMarkup } = await import("react-dom/server");
-  const { zhCN } = await import("../../../apps/desktop/src/i18n/locales/zh-CN.ts");
-  const { enUS } = await import("../../../apps/desktop/src/i18n/locales/en-US.ts");
   const disclosure = { groupOpen: () => true, itemOpen: () => true, setGroupOpen() {}, setItemOpen() {} };
   const item = {id:"call",kind:"toolCall",status:"incomplete",text:null,toolName:"mcp.sdable.sdable_connect_preview",toolData:{name:"mcp.sdable.sdable_connect_preview",kind:"other"},arguments:null,result:null};
   for (const copy of [zhCN, enUS]) {

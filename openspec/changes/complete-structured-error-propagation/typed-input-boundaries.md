@@ -65,7 +65,7 @@
 - Host 与实际 MCP 运输的 code、errorId 和完整 data 相等；NotFound 与 rawOsError=2 保留。
 - 3 次调用没有重放；两个失败在 ACP 中为 Incomplete tool facts。
 - 断言后落盘的 receipt 为 `structuredResponsesAsserted`；随后关闭失败，overallStatus=failed、cleanupStatus=failed、callerLeftStatus=notExecuted。
-- 关闭失败 errorId：`8f58c864-0ee9-4bf0-95f6-1fffda0dfeef`。原始 receipt、MCP 发现、ACP parts 与 Host 日志位于 `.runtime/typed-error-live-proof.json.diagnostics-92976-1792384664748769000/`。
+- 关闭失败 errorId：`REDACTED`。原始 receipt、MCP 发现、ACP parts 与 Host 日志位于 `.runtime/typed-error-live-proof.json.diagnostics-92976-1792384664748769000/`。
 
 该执行证明真实错误传递到 Agent，不证明连接关闭、调用方离开后收尾或正式原生 App 的 UI 操作。未执行 Native Cua、Human Accept、Current 推广、合并 init 或发布；完整 Core/Host Catalog 与前端 build 本批未重跑。运行结果尚未登记为 SDable Evidence。
 

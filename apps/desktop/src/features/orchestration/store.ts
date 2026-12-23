@@ -11,15 +11,31 @@ export interface HumanStart {
   source: { kind: "human"; commandId: string; startedAtMs: number; reason: string };
   result: unknown;
 }
-export interface Task { id: string; changeId: string; group: "work" | "blocked" | "settled"; waitingReason: string | null; operation: string | null; lastOperation: string | null; handedOver: boolean; settledReason: string | null; humanStart: HumanStart | null; acceptanceWait: AcceptPreflight | null }
+export interface Task { id: string; changeId: string; group: "work" | "blocked" | "settled"; waitingReason: string | null; operation: string | null; lastOperation: string | null; handedOver: boolean; settledReason: string | null; temporary: boolean; humanStart: HumanStart | null; acceptanceWait: AcceptPreflight | null }
 export interface AdoptionCandidate { projectId: string; changeId: string; revision: number; stage: "Running" | "Ready" }
-type Membership = Pick<Task, "changeId" | "group" | "handedOver"> & Partial<Pick<Task, "settledReason">>;
+export type QueueZone = "work" | "blocked" | "waiting" | "outside";
+export interface QueueObject {
+  kind: "change" | "initiative";
+  id: string;
+  title: string | null;
+  zone: QueueZone;
+  waitingPosition: number | null;
+  manuallyRemoved: boolean;
+  advancing: boolean;
+  members: { changeId: string; title?: string | null; stage: string; group: "work" | "blocked" | "settled" | null }[];
+}
+export interface QueueReceipt {
+  queue: QueueObject[];
+  admitted: boolean;
+  anchorMissing: boolean;
+}
+type Membership = Pick<Task, "changeId" | "group" | "handedOver" | "temporary"> & Partial<Pick<Task, "settledReason">>;
 export function isCurrentTask(task: Membership) {
   return !task.handedOver && task.group !== "settled" && task.settledReason == null;
 }
 interface Summary {
   snapshot: {
-    configuration: { projectId: string; revision: number; workLimit: number; blockedLimit: number; authorization: { policy: string } | null };
+    configuration: { projectId: string; revision: number; workLimit: number; blockedLimit: number; waitForHuman?: boolean; authorization: { policy: string } | null };
     tasks: Membership[];
     backpressure: boolean;
     humanStartCount: number;
@@ -83,7 +99,7 @@ function compact(value: Projection): Summary {
   return {
     snapshot: {
       configuration,
-      tasks: tasks.filter(isCurrentTask).map(({ changeId, group, handedOver }) => ({ changeId, group, handedOver })),
+      tasks: tasks.filter(isCurrentTask).map(({ changeId, group, handedOver, temporary }) => ({ changeId, group, handedOver, temporary })),
       backpressure,
       humanStartCount,
     },
@@ -220,18 +236,42 @@ async function mutate(projectId: string, key: string, operation: () => Promise<u
   return failure == null && current.state.summaryError == null && current.state.detailError == null;
 }
 
-export function adoptionBlockReason(candidate: AdoptionCandidate, value: Summary | null) {
+function holdsTemporarySlot(task: Summary["snapshot"]["tasks"][number] | Task) {
+  return task.temporary && !("humanStart" in task && task.humanStart);
+}
+export function adoptionBlockReason(candidate: Pick<AdoptionCandidate, "changeId"> & { stage?: string | null }, value: Summary | null) {
+  if (candidate.stage != null && candidate.stage !== "Running" && candidate.stage !== "Ready") return "notEligible" as const;
   if (!value) return "notRead" as const;
   const { configuration, tasks, backpressure } = value.snapshot;
   const current = tasks.filter(isCurrentTask);
   if (current.some(task => task.changeId === candidate.changeId)) return "alreadyManaged" as const;
   if (backpressure) return "backpressure" as const;
-  if (current.filter(task => task.group === "work").length >= configuration.workLimit) return "workFull" as const;
+  if (current.filter(task => task.group === "work" && !holdsTemporarySlot(task)).length >= configuration.workLimit) return "workFull" as const;
   return null;
 }
-export function control(projectId: string, operation: "play" | "pause" | "configure" | "handover" | "adopt", extra: { workLimit?: number; blockedLimit?: number; changeId?: string } = {}) {
+export function control(projectId: string, operation: "play" | "pause" | "configure" | "handover" | "adopt", extra: { workLimit?: number; blockedLimit?: number; waitForHuman?: boolean; changeId?: string } = {}) {
   const configuration = entry(projectId).state.summary?.snapshot.configuration;
   if (!configuration) return Promise.resolve(false);
   const key = operation === "adopt" ? `adopt:${extra.changeId}` : "control";
   return mutate(projectId, key, () => invoke("control_orchestration", { projectId, operation, expectedRevision: configuration.revision, policy: POLICY, ...extra }));
+}
+export function readOrchestrationQueue(projectId: string) {
+  return invoke<QueueObject[]>("get_orchestration_queue", { projectId }, { reportFailure: false });
+}
+export type QueueAnchor = { kind: QueueObject["kind"]; id: string };
+export function moveQueueObject(
+  projectId: string,
+  kind: QueueObject["kind"],
+  id: string,
+  target: QueueZone,
+  anchor: QueueAnchor | null,
+  commandId: string,
+) {
+  return invoke<QueueReceipt>("move_orchestration_queue_object", { projectId, commandId, kind, id, target, anchor }, { reportFailure: false });
+}
+export function advanceQueueObject(projectId: string, kind: QueueObject["kind"], id: string, commandId: string) {
+  return invoke<QueueReceipt>("advance_orchestration_object", { projectId, commandId, kind, id }, { reportFailure: false });
+}
+export function rebuildOrchestrationQueue(projectId: string) {
+  return mutate(projectId, "queue-rebuild", () => invoke("rebuild_orchestration_queue", { projectId }));
 }

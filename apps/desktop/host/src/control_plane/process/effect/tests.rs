@@ -1,5 +1,6 @@
 #![cfg(test)]
 use super::*;
+use crate::agents;
 use sdable_core::error::ErrorScope;
 use std::time::Instant;
 
@@ -27,8 +28,14 @@ fn observed_effect_cancellation_keeps_owner_error_identity() {
         ) -> Result<bool, ErrorInput> {
             Ok(true)
         }
-        fn cancellation(&self) -> Option<agents::ToolRequestCancellation> {
-            Some(self.cancellation.clone())
+        fn policy(&self) -> (&'static str, ErrorScope) {
+            ("fixture", ErrorScope::named("gitOperationCancelled"))
+        }
+        fn unsettled(&self) -> ErrorInput {
+            ErrorInput::message("unsettled fixture")
+        }
+        fn cancellation(&self) -> Option<sdable_core::command_execution::Cancellation<ErrorInput>> {
+            Some(self.cancellation.clone().into_control())
         }
     }
     struct Observer;

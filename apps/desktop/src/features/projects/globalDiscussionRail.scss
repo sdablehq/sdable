@@ -1,0 +1,14 @@
+@use "../../styles/mixins";
+
+.rail-annotation-edits > summary {
+  @include mixins.focus-ring;
+  min-height: 30px;
+  gap: 6px;
+  padding: 4px 7px 4px 8px;
+  border-radius: var(--radius-control);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+  &:hover { background: var(--color-hover); }
+  > span:first-child { flex: 1; }
+}
+.rail-annotation-edits[open] > summary .global-work-item__indicator { display: none; }

@@ -1,22 +1,63 @@
 use super::*;
 use crate::resource_owner::{self, CloseMode, ResourceContext, ResourcePhase, ResourceScope};
+use sdable_core::runtime_instance::{RuntimeInstanceId, RuntimeTarget, scoped_run_id};
+
+fn run_generation(binding: &AttemptServiceBinding) -> Option<&str> {
+    let attempt = binding.attempt_id.as_str();
+    attempt.starts_with("test:").then_some(attempt)
+}
+
+pub(crate) fn runtime_instance(binding: &AttemptServiceBinding) -> RuntimeInstanceId {
+    RuntimeInstanceId {
+        project_id: binding.project_id.as_str().into(),
+        work_id: binding.attempt_id.as_str().into(),
+        version: binding.runtime_basis_digest.clone(),
+        entry: binding.service_id.as_str().into(),
+        run_id: scoped_run_id(binding.attempt_id.as_str(), binding.service_id.as_str()),
+        generation: ResourceScope::generation_for(
+            binding.runtime_revision,
+            binding.orchestration_directory.as_deref(),
+            run_generation(binding),
+        ),
+    }
+}
+
+pub(crate) fn runtime_target(binding: &AttemptServiceBinding) -> Result<RuntimeTarget, ErrorInput> {
+    let preview = binding
+        .preview
+        .as_ref()
+        .ok_or("Preview service is not ready")?;
+    let surface_id = match preview.kind {
+        sdable_core::runtime::AttemptPreviewStateKind::Web => binding.runtime_instance_name.clone(),
+        sdable_core::runtime::AttemptPreviewStateKind::Tauri => preview
+            .native_surface_ref
+            .clone()
+            .ok_or("Preview native surface is unknown")?,
+    };
+    if surface_id.trim().is_empty() {
+        return Err("Preview surface is unknown".into());
+    }
+    Ok(RuntimeTarget {
+        instance: runtime_instance(binding),
+        presentation: preview.presentation,
+        surface_id,
+        endpoint: binding.endpoint.clone(),
+    })
+}
 
 pub(crate) fn scope(root: &Path, binding: &AttemptServiceBinding) -> ResourceScope {
-    let directory = run_directory(root, binding);
+    let instance = runtime_instance(binding);
+    let directory = root.join("attempts").join(instance.run_id);
     ResourceScope {
         record_path: directory.join("resource-owner.json"),
         run_directory: directory,
         workspace: binding.worktree_path.clone(),
-        project_id: binding.project_id.as_str().into(),
-        attempt_id: binding.attempt_id.as_str().into(),
-        service_id: binding.service_id.as_str().into(),
+        project_id: instance.project_id,
+        attempt_id: instance.work_id,
+        service_id: instance.entry,
         runtime_revision: binding.runtime_revision,
         orchestration_directory: binding.orchestration_directory.clone(),
-        run_generation: binding
-            .attempt_id
-            .as_str()
-            .starts_with("test:")
-            .then(|| binding.attempt_id.as_str().to_owned()),
+        run_generation: run_generation(binding).map(str::to_owned),
     }
 }
 

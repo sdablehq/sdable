@@ -8,10 +8,12 @@ use sdable_core::{
     },
 };
 use serde::Serialize;
+#[cfg(test)]
+use std::io::Write;
 use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, BTreeSet},
-    io::{BufRead, BufReader, Write},
+    io::{BufRead, BufReader},
     path::{Path, PathBuf},
     process::{Child, ChildStdin, Command, Stdio},
     sync::{
@@ -32,6 +34,12 @@ pub(crate) use permission::{
 };
 pub mod connection_capabilities;
 mod delegation;
+mod execution_binding;
+pub(crate) use execution_binding::adapter_uses_official_sdk;
+mod cursor_sdk;
+mod sdk_contract;
+mod sdk_host;
+use sdk_host::SdkHost;
 #[cfg(test)]
 #[path = "../../../../quality/cases/rust/desktop/agent_runtime/delegation_live_tests.rs"]
 mod delegation_live_tests;
@@ -45,8 +53,9 @@ mod provider_capabilities;
 pub(crate) use delegation::require_managed_delegation;
 #[cfg(test)]
 use delegation::validate_managed_delegation_runtime;
-pub(crate) use provider_capabilities::supports_durable_correction;
+pub(crate) use provider_capabilities::{adapter_uses_node_runtime, supports_durable_correction};
 mod model_discovery;
+pub(crate) use model_discovery::model_discovery_error;
 #[cfg(test)]
 #[path = "../../../../quality/cases/rust/desktop/agent_runtime/opencode_adaptation_tests.rs"]
 mod opencode_adaptation_tests;
@@ -66,6 +75,8 @@ use acp_contract::{
 use providers::{
     AcpProviderId, ProviderObservationChange, provider_definition, session_title_meta,
 };
+#[cfg(test)]
+use providers::{claude_acp_launch_config, codex_acp_launch_config};
 
 #[cfg(test)]
 #[path = "../../../../quality/cases/rust/desktop/agent_runtime/acp_content_live_tests.rs"]
@@ -141,7 +152,7 @@ pub(crate) use preparation::{
 };
 pub(crate) use supervisor::ConnectorOccupancy;
 
-pub(crate) use acp_host::ReworkPrompt;
+mod turn_material;
 use acp_host::*;
 #[cfg(any(test, feature = "definition-command-test-support"))]
 pub(crate) use acp_mcp_bridge::bridge_response;
@@ -151,6 +162,7 @@ use acp_transport::*;
 use acp_updates::*;
 pub use session_controller::*;
 use supervisor::*;
+pub(crate) use turn_material::TurnMaterial as ReworkPrompt;
 
 pub use acp_history_replay::ReplayedMessage;
 
@@ -191,128 +203,6 @@ impl From<AcpAuthMethod> for AgentAdvertisedAuthMethod {
 }
 
 impl SessionController {
-    pub(crate) fn discover_claude_models_with_budget(
-        &self,
-        node: &Path,
-        connector: &Path,
-        executable: &Path,
-        current_dir: &Path,
-        api_key: Option<&str>,
-        budget: agents::ModelDiscoveryBudget,
-    ) -> Result<Vec<agents::AgentModelOption>, ErrorInput> {
-        let mut config = claude_acp_launch_config(
-            node,
-            connector,
-            executable,
-            current_dir,
-            &current_dir.join("unused-sdable-mcp-host.mjs"),
-            api_key,
-        );
-        config.args = vec![connector.as_os_str().to_owned()];
-        self.discover_acp_models_with_budget(
-            &config,
-            current_dir,
-            agents::AgentPermissionMode::default(),
-            budget,
-        )
-    }
-
-    pub(crate) fn discover_cursor_models_with_budget(
-        &self,
-        node: Option<&Path>,
-        executable: &Path,
-        current_dir: &Path,
-        budget: agents::ModelDiscoveryBudget,
-    ) -> Result<Vec<agents::AgentModelOption>, ErrorInput> {
-        let config = direct_acp_launch_config(
-            "cursor",
-            "Cursor",
-            AcpProviderId::Cursor,
-            node,
-            executable,
-            &current_dir.join("unused-sdable-mcp-host.mjs"),
-        );
-        self.discover_acp_models_with_budget(
-            &config,
-            current_dir,
-            agents::AgentPermissionMode::RequestApproval,
-            budget,
-        )
-    }
-
-    pub(crate) fn read_cursor_model_parameters_with_budget(
-        &self,
-        node: Option<&Path>,
-        executable: &Path,
-        current_dir: &Path,
-        model: &str,
-        name: String,
-        description: Option<String>,
-        is_default: bool,
-        budget: agents::ModelDiscoveryBudget,
-    ) -> Result<agents::AgentModelOption, ErrorInput> {
-        let config = direct_acp_launch_config(
-            "cursor",
-            "Cursor",
-            AcpProviderId::Cursor,
-            node,
-            executable,
-            &current_dir.join("unused-sdable-mcp-host.mjs"),
-        );
-        let server = AcpServer::start_discovery(
-            &config,
-            config.default_model.as_str(),
-            agents::AgentPermissionMode::RequestApproval,
-            budget,
-            &self.runtime.owners,
-        )?;
-        let read =
-            server.read_model_parameters(current_dir, model, model, name, description, is_default);
-        let close = server.process.request_normal_close();
-        match (read, close) {
-            (Ok(option), Ok(())) => Ok(option),
-            (Err(primary), Ok(())) => Err(primary),
-            (Ok(_), Err(error)) => {
-                Err(error
-                    .context("Cursor model parameter session could not be released after reading"))
-            }
-            (Err(primary), Err(close_error)) => {
-                let mut primary =
-                    sdable_core::error::ErrorScope::named("refresh_agent_models").capture(primary);
-                primary.handling_failed(
-                    sdable_core::error::ErrorScope::named("agentTransportFailed")
-                        .capture(close_error),
-                );
-                Err(primary.into())
-            }
-        }
-    }
-
-    pub(crate) fn discover_custom_models_with_budget(
-        &self,
-        custom: &agents::CustomAgentDefinition,
-        executable: &Path,
-        node: Option<&Path>,
-        budget: agents::ModelDiscoveryBudget,
-    ) -> Result<Vec<agents::AgentModelOption>, ErrorInput> {
-        let current_dir = executable.parent().unwrap_or(Path::new("."));
-        let config = custom_acp_launch_config(
-            &custom.id,
-            &custom.name,
-            executable,
-            &custom.args,
-            &custom.env,
-            node,
-            &current_dir.join("unused-sdable-mcp-host.mjs"),
-        );
-        self.discover_acp_models_with_budget(
-            &config,
-            current_dir,
-            agents::AgentPermissionMode::RequestApproval,
-            budget,
-        )
-    }
-
     fn discover_acp_models_with_budget(
         &self,
         config: &AcpLaunchConfig,
@@ -343,10 +233,7 @@ mod context_mcp_tests;
 #[cfg(test)]
 mod controller_tests;
 #[cfg(all(test, unix))]
-#[path = "../../../../quality/cases/rust/desktop/agent_runtime/cursor_parameterized_live_tests.rs"]
-mod cursor_parameterized_live_tests;
 #[cfg(test)]
-mod cursor_tests;
 #[cfg(test)]
 mod custom_agent_tests;
 #[cfg(test)]

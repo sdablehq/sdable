@@ -7,7 +7,6 @@ pub struct AgentRuntimeOptionProbe {
     pub id: String,
     pub label: String,
     pub available: bool,
-    /// Whether this source was actually observed, or is known from a saved entry.
     pub checked: bool,
     pub version: Option<String>,
     pub executable_path: Option<PathBuf>,
@@ -20,13 +19,17 @@ pub(crate) fn runtime_option_probes_for_blocking(
     definitions: &[AgentIntegrationDefinition],
     configuration: &AgentConfiguration,
     node: Option<&Path>,
-) -> BTreeMap<String, Vec<AgentRuntimeOptionProbe>> {
+    resource_dir: &Path,
+    publish: impl Fn(&str, &AgentRuntimeOptionProbe) + Sync,
+) {
     runtime_option_probes_with(
         definitions,
         configuration,
         node,
+        resource_dir,
         resolve_many_from_login_shell_blocking,
-    )
+        publish,
+    );
 }
 
 #[expect(
@@ -37,8 +40,10 @@ fn runtime_option_probes_with(
     definitions: &[AgentIntegrationDefinition],
     configuration: &AgentConfiguration,
     node: Option<&Path>,
+    resource_dir: &Path,
     resolve: impl FnOnce(&[String]) -> Result<BTreeMap<String, Option<PathBuf>>, ErrorInput>,
-) -> BTreeMap<String, Vec<AgentRuntimeOptionProbe>> {
+    publish: impl Fn(&str, &AgentRuntimeOptionProbe) + Sync,
+) {
     let commands = definitions
         .iter()
         .filter(|definition| {
@@ -53,7 +58,11 @@ fn runtime_option_probes_with(
                 .iter()
                 .any(|option| !(definition.adapter == "codex" && option.id == CODEX_APP_RUNTIME))
         })
-        .filter_map(|definition| agent_definition(&definition.adapter))
+        .filter_map(|definition| {
+            (definition.adapter != "cursor")
+                .then(|| agent_definition(&definition.adapter))
+                .flatten()
+        })
         .map(|definition| definition.command.to_string())
         .collect::<BTreeSet<_>>()
         .into_iter()
@@ -63,24 +72,24 @@ fn runtime_option_probes_with(
     } else {
         resolve(&commands)
     };
-    let probes = std::thread::scope(|scope| {
-        let pending = definitions
-            .iter()
-            .map(|definition| {
-                let custom = configuration
-                    .custom_agents
-                    .iter()
-                    .find(|agent| agent.id == definition.adapter);
-                let handles = definition
-                    .runtime_options
-                    .iter()
-                    .map(|option| {
-                        let resolved = runtime_option_executable_from(
-                            &definition.adapter,
-                            &option.id,
-                            resolution.as_ref(),
-                        );
-                        let worker = scope.spawn(move || {
+    let publish = &publish;
+    std::thread::scope(|scope| {
+        for definition in definitions {
+            let custom = configuration
+                .custom_agents
+                .iter()
+                .find(|agent| agent.id == definition.adapter);
+            for option in &definition.runtime_options {
+                let resolved = runtime_option_executable_from(
+                    &definition.adapter,
+                    &option.id,
+                    resource_dir,
+                    resolution.as_ref(),
+                );
+                scope.spawn(move || {
+                    let probe = crate::response::unwind::sync(
+                        "runtime_option_probe",
+                        std::panic::AssertUnwindSafe(|| {
                             runtime_option_probe(
                                 &definition.adapter,
                                 option,
@@ -88,49 +97,39 @@ fn runtime_option_probes_with(
                                 resolved,
                                 node,
                             )
-                        });
-                        (option, worker)
-                    })
-                    .collect::<Vec<_>>();
-                (definition.adapter.clone(), handles)
-            })
-            .collect::<Vec<_>>();
-        pending
-            .into_iter()
-            .map(|(adapter, handles)| {
-                let options = handles
-                    .into_iter()
-                    .map(|(option, handle)| {
-                        handle.join().unwrap_or_else(|payload| {
-                            let error = crate::response::unwind::panic_failure(
-                                "runtime_option_probe",
-                                payload,
-                            );
-                            AgentRuntimeOptionProbe {
-                                id: option.id.clone(),
-                                label: option.label.clone(),
-                                available: false,
-                                checked: true,
-                                version: None,
-                                executable_path: None,
-                                detail: Some(error.technical_detail.clone()),
-                                diagnostic: Some(error.into()),
-                            }
-                        })
-                    })
-                    .collect();
-                (adapter, options)
-            })
-            .collect()
+                        }),
+                    )
+                    .unwrap_or_else(|error| AgentRuntimeOptionProbe {
+                        id: option.id.clone(),
+                        label: option.label.clone(),
+                        available: false,
+                        checked: true,
+                        version: None,
+                        executable_path: None,
+                        detail: Some(error.technical_detail.clone()),
+                        diagnostic: Some(error.into()),
+                    });
+                    publish(&definition.adapter, &probe);
+                });
+            }
+        }
     });
-    probes
 }
+
+#[cfg(feature = "native-acceptance-test-support")]
+pub(crate) static TEST_CODEX_APP_LOOKUP: std::sync::OnceLock<
+    fn() -> Result<Option<PathBuf>, ErrorInput>,
+> = std::sync::OnceLock::new();
 
 fn runtime_option_executable_from(
     adapter: &str,
     option_id: &str,
+    resource_dir: &Path,
     resolution: Result<&BTreeMap<String, Option<PathBuf>>, &ErrorInput>,
 ) -> Result<Option<PathBuf>, ErrorInput> {
+    if adapter == "cursor" {
+        return Ok(Some(resource_dir.join("sdable-cursor-sdk.mjs")));
+    }
     runtime_option_executable_with(
         adapter,
         option_id,
@@ -138,7 +137,13 @@ fn runtime_option_executable_from(
             let resolution = resolution.map_err(Clone::clone)?;
             Ok(resolution.get(command).cloned().flatten())
         },
-        || codex_app::executable().map(Some),
+        || {
+            #[cfg(feature = "native-acceptance-test-support")]
+            if let Some(resolve) = TEST_CODEX_APP_LOOKUP.get() {
+                return resolve();
+            }
+            codex_app::executable().map(Some)
+        },
     )
 }
 
@@ -164,6 +169,11 @@ pub(crate) fn runtime_option_probe(
         probe.executable_path = Some(custom.program.clone());
         return probe;
     }
+    if adapter == "cursor" && node.is_none() {
+        probe.detail =
+            Some("Cursor SDK detection requires the configured Node runtime".to_string());
+        return probe;
+    }
     match executable {
         Ok(Some(executable)) if executable.is_file() => {
             probe.executable_path = Some(executable.clone());
@@ -187,8 +197,6 @@ pub(crate) fn runtime_option_probe(
             probe.diagnostic = Some(error);
         }
         Ok(None) => {
-            // The login shell completed normally and reported no such command: a
-            // missing source is a successful observation, not a probe failure.
             probe.detail = Some(format!(
                 "{adapter} runtime {} was not found through the login shell",
                 option.id

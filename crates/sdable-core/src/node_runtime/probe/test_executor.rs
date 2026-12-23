@@ -17,7 +17,8 @@ impl crate::command_execution::CommandExecutor for TestCommandExecutor {
         timeout: Duration,
         _lease: Box<dyn Send>,
     ) -> Result<Output, ErrorInput> {
-        let mut diagnostic = ProbeDiagnostic::new(&command, timeout);
+        let mut diagnostic =
+            ProbeDiagnostic::new(&command, timeout, crate::node_runtime::probe_scope());
         command_output_in(&mut command, &mut diagnostic, &std::env::temp_dir())
     }
 }

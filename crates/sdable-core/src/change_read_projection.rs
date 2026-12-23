@@ -1,11 +1,11 @@
 use crate::{
-    authority::AttemptRecord,
+    authority::{AttemptRecord, RequirementRecord},
     candidate::CandidateRecord,
     candidate_gate::{CandidateGateResult, CandidateGateStore},
     change_runtime::ChangeRuntime,
     evidence::{
         EvidenceBinding, EvidenceBindingId, EvidenceId, EvidenceRecord, EvidenceStore,
-        review::{BindingFeedback, ReviewInput},
+        review::{BindingFeedback, ReviewInput, ReviewResult},
     },
 };
 use serde::{Deserialize, Serialize};
@@ -62,6 +62,7 @@ impl ChangeRuntime {
         current_input: Option<&ReviewInput>,
         selected_review: Option<&crate::evidence::review::EvidenceReview>,
         recorded: bool,
+        review_fixed: bool,
     ) -> ChangeReadProjection {
         let basis = self.change.candidate_basis.clone();
         let candidates: Vec<_> = self
@@ -110,89 +111,34 @@ impl ChangeRuntime {
             .filter(|_| recorded || input.is_some())
             .and_then(|review| review.result.as_ref());
         let bindings = if recorded {
-            let requirement_ids: BTreeSet<_> = self
-                .change
-                .requirements
-                .iter()
-                .map(|item| item.id.as_str())
-                .collect();
-            let evidence_ids: BTreeSet<_> = self
-                .evidence
-                .iter()
-                .filter(|item| Some(&item.attempt_id) == self.change.attempt_id.as_ref())
-                .map(|item| &item.id)
-                .collect();
-            self.evidence_bindings
-                .iter()
-                .filter(|binding| {
-                    requirement_ids.contains(binding.requirement_key.as_str())
-                        && evidence_ids.contains(&binding.evidence_id)
-                })
-                .cloned()
-                .collect()
+            recorded_requirement_bindings(
+                &self.change.requirements,
+                self.evidence.iter(),
+                self.evidence_bindings.iter(),
+                self.change.attempt_id.as_ref(),
+            )
         } else {
             input.map_or_else(Vec::new, |input| input.bindings.clone())
         };
-        let mut reviewed_bindings: BTreeMap<_, BTreeMap<_, _>> = BTreeMap::new();
-        if recorded && let Some(review) = selected_review {
-            for binding in &review.input.bindings {
-                reviewed_bindings
-                    .entry(binding.requirement_key.as_str())
-                    .or_default()
-                    .insert(&binding.id, binding);
-            }
-        }
+        let reviewed_bindings = if recorded {
+            selected_review
+                .map(|review| reviewed_bindings_by_requirement(&review.input.bindings))
+                .unwrap_or_default()
+        } else {
+            BTreeMap::new()
+        };
         let ready_basis = selected_review
             .filter(|_| recorded && self.change.stage == crate::authority::Stage::Ready)
             .map(|review| review.input.material_basis.as_str());
-        let requirement_evidence: Vec<_> = self
-            .change
-            .requirements
-            .iter()
-            .map(|requirement| {
-                let key = requirement.id.as_str();
-                let selected: Vec<_> = bindings
-                    .iter()
-                    .filter(|binding| binding.requirement_key == key)
-                    .collect();
-                let assessed = selected.iter().copied().filter(|binding| {
-                    ready_basis.is_none_or(|basis| binding.material_basis == basis)
-                });
-                let matching_bindings = !recorded
-                    || match reviewed_bindings.get(key) {
-                        Some(reviewed) => {
-                            assessed.clone().count() == reviewed.len()
-                                && assessed
-                                    .into_iter()
-                                    .all(|binding| reviewed.get(&binding.id) == Some(&binding))
-                        }
-                        None => assessed.count() == 0,
-                    };
-                let verdict = result.filter(|_| matching_bindings).and_then(|result| {
-                    result
-                        .verdicts
-                        .iter()
-                        .find(|verdict| verdict.requirement_key == key)
-                });
-                RequirementReadProjection {
-                    requirement_key: key.to_owned(),
-                    evidence_ids: selected
-                        .iter()
-                        .map(|binding| binding.evidence_id.clone())
-                        .collect(),
-                    binding_ids: selected.iter().map(|binding| binding.id.clone()).collect(),
-                    status: match verdict.map(|verdict| verdict.approved) {
-                        Some(true) => RequirementReadStatus::Approved,
-                        Some(false) => RequirementReadStatus::NotApproved,
-                        None => RequirementReadStatus::Unverified,
-                    },
-                    review_reason: verdict.map(|verdict| verdict.reason.clone()),
-                    review_summary: verdict.and_then(|verdict| verdict.summary.clone()),
-                    evidence_feedback: verdict
-                        .map_or_else(Vec::new, |verdict| verdict.evidence_feedback.clone()),
-                }
-            })
-            .collect();
+        let requirement_evidence = evaluate_requirements(
+            &self.change.requirements,
+            &bindings,
+            &reviewed_bindings,
+            ready_basis,
+            result,
+            recorded,
+            review_fixed,
+        );
         let selected_evidence: BTreeSet<_> = bindings
             .iter()
             .map(|binding| &binding.evidence_id)
@@ -260,6 +206,105 @@ impl ChangeRuntime {
                 .collect(),
         }
     }
+}
+
+/// Selects recorded bindings that belong to the Change's current requirements
+/// and Evidence from the current Attempt, shared by the detail reader and the
+/// Ready card summary.
+pub(crate) fn recorded_requirement_bindings<'a>(
+    requirements: &[RequirementRecord],
+    evidence: impl Iterator<Item = &'a EvidenceRecord>,
+    bindings: impl Iterator<Item = &'a EvidenceBinding>,
+    attempt_id: Option<&crate::authority::AttemptId>,
+) -> Vec<EvidenceBinding> {
+    let requirement_ids: BTreeSet<_> = requirements
+        .iter()
+        .map(|item| item.id.as_str())
+        .collect();
+    let evidence_ids: BTreeSet<_> = evidence
+        .filter(|item| Some(&item.attempt_id) == attempt_id)
+        .map(|item| &item.id)
+        .collect();
+    bindings
+        .filter(|binding| {
+            requirement_ids.contains(binding.requirement_key.as_str())
+                && evidence_ids.contains(&binding.evidence_id)
+        })
+        .cloned()
+        .collect()
+}
+
+pub(crate) fn reviewed_bindings_by_requirement<'a>(
+    review_bindings: &'a [EvidenceBinding],
+) -> BTreeMap<&'a str, BTreeMap<&'a EvidenceBindingId, &'a EvidenceBinding>> {
+    let mut reviewed = BTreeMap::new();
+    for binding in review_bindings {
+        reviewed
+            .entry(binding.requirement_key.as_str())
+            .or_insert_with(BTreeMap::new)
+            .insert(&binding.id, binding);
+    }
+    reviewed
+}
+
+/// Applies the requirement evidence assessment shared by the detail reader and
+/// the visible-page card summaries. Each current requirement contributes once.
+pub(crate) fn evaluate_requirements(
+    requirements: &[RequirementRecord],
+    bindings: &[EvidenceBinding],
+    reviewed_bindings: &BTreeMap<&str, BTreeMap<&EvidenceBindingId, &EvidenceBinding>>,
+    ready_basis: Option<&str>,
+    result: Option<&ReviewResult>,
+    recorded: bool,
+    review_fixed: bool,
+) -> Vec<RequirementReadProjection> {
+    requirements
+        .iter()
+        .map(|requirement| {
+            let key = requirement.id.as_str();
+            let selected: Vec<_> = bindings
+                .iter()
+                .filter(|binding| binding.requirement_key == key)
+                .collect();
+            let assessed = selected.iter().copied().filter(|binding| {
+                ready_basis.is_none_or(|basis| binding.material_basis == basis)
+            });
+            let matching_bindings = review_fixed
+                || !recorded
+                || match reviewed_bindings.get(key) {
+                    Some(reviewed) => {
+                        assessed.clone().count() == reviewed.len()
+                            && assessed
+                                .into_iter()
+                                .all(|binding| reviewed.get(&binding.id) == Some(&binding))
+                    }
+                    None => assessed.count() == 0,
+                };
+            let verdict = result.filter(|_| matching_bindings).and_then(|result| {
+                result
+                    .verdicts
+                    .iter()
+                    .find(|verdict| verdict.requirement_key == key)
+            });
+            RequirementReadProjection {
+                requirement_key: key.to_owned(),
+                evidence_ids: selected
+                    .iter()
+                    .map(|binding| binding.evidence_id.clone())
+                    .collect(),
+                binding_ids: selected.iter().map(|binding| binding.id.clone()).collect(),
+                status: match verdict.map(|verdict| verdict.approved) {
+                    Some(true) => RequirementReadStatus::Approved,
+                    Some(false) => RequirementReadStatus::NotApproved,
+                    None => RequirementReadStatus::Unverified,
+                },
+                review_reason: verdict.map(|verdict| verdict.reason.clone()),
+                review_summary: verdict.and_then(|verdict| verdict.summary.clone()),
+                evidence_feedback: verdict
+                    .map_or_else(Vec::new, |verdict| verdict.evidence_feedback.clone()),
+            }
+        })
+        .collect()
 }
 
 #[cfg(test)]

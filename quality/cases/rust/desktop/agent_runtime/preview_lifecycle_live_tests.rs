@@ -11,11 +11,12 @@ use crate::{
 };
 use sdable_core::{
     authority::{AttemptId, ChangeId},
+    runtime::ServiceRuntimeRef,
     runtime::{
         AttemptServiceBinding, ChangeRuntimeSelection, ProjectServiceConfiguration, RuntimeStore,
         ServiceBundleReference, ServiceRuntimeState,
     },
-    runtime_instance::{RuntimePresentationKind, ServiceRuntimeRef},
+    runtime_instance::RuntimePresentationKind,
     session::{AgentTurnStatus, TurnId},
 };
 

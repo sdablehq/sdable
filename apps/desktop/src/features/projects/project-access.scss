@@ -1,0 +1,102 @@
+@use "../../styles/mixins";
+
+.project-access-trigger {
+  @include mixins.focus-ring;
+  border: 0;
+  border-radius: var(--radius-compact);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+
+  &:hover:not(:disabled),
+  &[aria-expanded="true"] {
+    background: var(--color-hover);
+    color: var(--color-text);
+  }
+
+  &:disabled {
+    cursor: default;
+  }
+}
+
+.desk-brand :is(.project-access-trigger, .desk-brand__label) {
+  margin-inline-start: auto;
+  min-width: 0;
+  border-radius: var(--radius-compact);
+  height: 30px;
+  padding-inline: var(--space-2) var(--space-1);
+  gap: var(--space-1);
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-semibold);
+  color: inherit;
+  background: #ffffff18;
+  box-shadow: inset 0 0 0 1px #ffffff12;
+
+  > span { @include mixins.truncate; }
+  > svg { opacity: .75; }
+  &:hover:not(:disabled), &[aria-expanded="true"] {
+    color: inherit;
+    background: #ffffff2b;
+  }
+}
+
+.project-access-positioner {
+  z-index: calc(var(--z-workspace-rail) + 1);
+}
+
+.project-access-menu {
+  @include mixins.overlay-surface;
+  @include mixins.focus-ring;
+  display: grid;
+  width: max-content;
+  min-width: min(214px, calc(100vw - 16px));
+  max-width: min(340px, calc(100vw - 16px));
+  padding: 4px;
+  color: var(--color-text);
+  font-size: var(--font-size-body);
+
+  &__heading {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-2) 0;
+    svg { flex: none; color: var(--color-accent-readable); }
+    strong { font-weight: var(--font-weight-semibold); overflow-wrap: anywhere; }
+  }
+
+  &__path {
+    max-height: min(28vh, 144px);
+    overflow-y: auto;
+    margin: 0 9px 4px;
+    padding: var(--space-1) 0 var(--space-2);
+    border-bottom: 1px solid var(--color-border);
+    color: var(--color-text-muted);
+    font: var(--font-size-caption)/1.55 var(--font-family-mono);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    user-select: text;
+    cursor: text;
+  }
+
+  &__return {
+    @include mixins.focus-ring;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    height: 33px;
+    border: 0;
+    border-radius: var(--radius-mark);
+    background: transparent;
+    padding: 0 9px;
+    color: var(--color-text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+
+    svg { flex: none; color: var(--color-text-muted); }
+    &:hover, &:focus-visible { background: var(--color-hover); }
+  }
+}

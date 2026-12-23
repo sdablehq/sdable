@@ -1,17 +1,16 @@
 @use "../../styles/mixins";
 
 .execution-preview { position: relative; inset: auto; display: flex; flex-direction: column; margin: 0; padding: 0; border: 0; width: 100%; max-width: none; min-height: 0; overflow: auto; color: inherit; background: transparent; font: inherit; box-sizing: border-box;
-  &--expanded { @include mixins.overlay-surface; position: fixed; inset: 3vh 3vw; width: 94vw; height: 94vh; max-height: 94vh; padding: var(--space-3); }
   &::backdrop { background: color-mix(in srgb, var(--color-overlay) 60%, transparent); }
   [hidden] { display: none !important; }
-  nav, &__toolbar { display: flex; align-items: center; gap: var(--space-2); padding-block: var(--space-2); flex-wrap: nowrap; border-bottom: 1px solid var(--color-border); }
-  nav button { border: 0; background: transparent; color: var(--color-text-muted); cursor: pointer; padding: 6px 10px; }
-  nav button[aria-pressed=true] { color: var(--color-text); background: var(--color-hover); border-radius: var(--radius-badge); }
-  nav small { margin-left: auto; color: var(--color-text-muted); overflow-wrap: anywhere; }
+  &__toolbar nav, &__toolbar { display: flex; align-items: center; gap: var(--space-2); padding-block: var(--space-2); flex-wrap: nowrap; border-bottom: 1px solid var(--color-border); }
+  &__toolbar nav button { border: 0; background: transparent; color: var(--color-text-muted); cursor: pointer; padding: 6px 10px; }
+  &__toolbar nav button[aria-pressed=true] { color: var(--color-text); background: var(--color-hover); border-radius: var(--radius-badge); }
+  &__toolbar nav small { margin-left: auto; color: var(--color-text-muted); overflow-wrap: anywhere; }
   &__toolbar input { min-width: 100px; flex: 1; }
   &__picture { position: relative; flex: 1; display: flex; min-height: 0; }
   &__captures { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--space-4); padding-block: var(--space-4); overflow: auto; img { width: 100%; max-height: 220px; object-fit: contain; } article { min-width: 0; } }
-  article footer { display: flex; justify-content: space-between; padding: var(--space-2) 0; span { display: grid; gap: var(--space-1); overflow-wrap: anywhere; } small { color: var(--color-text-muted); } }
+  &__captures article footer { display: flex; justify-content: space-between; padding: var(--space-2) 0; span { display: grid; gap: var(--space-1); overflow-wrap: anywhere; } small { color: var(--color-text-muted); } }
   &__busy { position: absolute; inset: 0; display: grid; place-items: center; background: color-mix(in srgb, var(--color-overlay) 60%, transparent); color: var(--color-overlay-contrast); }
 }
 .execution-preview__toolbar input, .execution-preview__toolbar select,
@@ -20,7 +19,18 @@
 }
 .execution-workspace button:focus-visible, .execution-preview button:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 
-.execution-preview__toolbar { flex: 0 0 auto; min-width: 0; gap: 6px; }
+.execution-preview__toolbar { flex: 0 0 auto; min-width: 0; gap: 6px; padding: 5px 12px; flex-wrap: wrap; }
+.execution-preview--expanded .preview-browser__location { display: none; }
+.execution-preview--expanded .preview-browser__toolbar { padding: 4px 12px; }
+.execution-preview .work-pair .preview-browser__stage { min-height: 0; }
+// Keep the address bar and the annotation action reachable before the rail is dragged.
+.execution-preview .work-pair__main:has(.execution-preview__picture:not([hidden]) .preview-browser__toolbar) {
+  --tools-offset: 56px;
+  &:has(.preview-browser__tabs) { --tools-offset: 100px; }
+  .preview-tools { top: var(--tools-offset); max-height: calc(100% - var(--tools-offset) - 12px); }
+}
+.execution-preview .work-surface__body > p[role="status"] { margin: var(--space-3); color: var(--color-text-muted); }
+.execution-preview__captures, .preview-comparison { padding-inline: var(--space-3); }
 .execution-preview__toolbar nav { padding: 0; border: 0; flex: 0 0 auto; }
 .execution-preview__toolbar nav button { display: flex; align-items: center; gap: var(--space-1); white-space: nowrap; }
 .execution-preview__toolbar input { width: 0; min-width: 40px; }

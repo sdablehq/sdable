@@ -1,7 +1,9 @@
 use sdable_core::error::ErrorInput;
 use sdable_core::session::utf16_len;
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::Value;
+#[cfg(test)]
+use serde_json::json;
 
 const OPEN: &str = "<sdable>";
 const CLOSE: &str = "</sdable>";
@@ -41,19 +43,6 @@ pub(super) struct ReplayedUserFrame {
     pub(super) content: String,
     pub(super) images: Vec<String>,
     pub(super) image_offsets: Vec<usize>,
-}
-
-pub(super) fn supplement_block(
-    session_id: &str,
-    turn_id: &str,
-    user_event_id: &str,
-    body: &str,
-    text: &str,
-) -> Result<Value, ErrorInput> {
-    Ok(json!({
-        "type": "text",
-        "text": frame(session_id, turn_id, user_event_id, body, text)?
-    }))
 }
 
 pub(super) fn frame(

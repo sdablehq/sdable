@@ -68,5 +68,5 @@ export function useAgentIntents(desktop: boolean, catalog: unknown, fallback: st
     else if (!applicationStore.getState().intents.projection) void readConfiguredAgentIntents();
   }, [desktop, catalog]);
 
-  return { projection: state.projection, saving: state.saving, error: state.error ?? state.readError, refresh, save: saveConfiguredAgentIntents };
+  return { projection: state.projection, saving: state.saving, error: state.error ?? state.readError, saveError: state.error, readError: state.readError, refresh, save: saveConfiguredAgentIntents };
 }

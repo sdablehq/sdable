@@ -88,7 +88,9 @@ test("普通用户气泡默认原文，悬停或键盘聚焦后显示同风格�
   expect(iconRect.height).toBe(28);
   expect(Math.abs(iconRect.top + iconRect.height / 2 - firstLineCenter)).toBeLessThanOrEqual(2);
   expect(iconRect.right).toBeLessThanOrEqual(bubbleRect.left + 0.5);
-  expect(getComputedStyle(action).opacity).toBe("0");
+  // Browser contexts can retain a pointer over the bubble from a previous file.
+  await userEvent.hover(host!, { position: { x: 1, y: 1 } });
+  await vi.waitFor(() => expect(getComputedStyle(action).opacity).toBe("0"));
 
   button.focus();
   await vi.waitFor(() => expect(getComputedStyle(action).opacity).toBe("1"));

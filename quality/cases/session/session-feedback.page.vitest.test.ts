@@ -23,6 +23,9 @@ test("approval stays with its project and owning parent", async ({
   const project = page.getByRole("button", { name: "Evidence relationship audit. 1 pending approval" });
   await expect(project).toBeVisible();
   await project.click();
+  const conversations = page.locator("[data-conversations-trigger]");
+  await expect(conversations).toHaveAccessibleName(/1 pending approval/);
+  await conversations.click();
   const parent = page.locator("button.global-work-item").filter({ hasText: "Creation conversation", has: page.locator(".global-work-item__approval") });
   await expect(parent).toBeVisible();
   const workspace = page.locator(".app-shell > .projects-shell");
@@ -67,6 +70,7 @@ test("approval stays with its project and owning parent", async ({
     .screenshot({ path: outputPath("permission-dark.png") });
   await page.getByRole("button", { name: "Deny", exact: true }).click();
   await expect(page.locator(".global-work-item__approval")).toHaveCount(0);
+  await expect(conversations).not.toHaveAccessibleName(/pending approval/);
   expect(
     await page.evaluate(() => (window as any).requests.find(({ command }: { command: string }) => command === "process_session_interaction")?.args),
   ).toMatchObject({ projectId: "project:evidence-long", requestId: "approval:child", response: { outcome: "selected", optionId: "deny:child" } });
@@ -84,6 +88,7 @@ test("Settings Session archive returns both main panel and active navigation to 
   );
   await page.goto(url);
   await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.locator("[data-conversations-trigger]").click();
   await page
     .getByRole("button", { name: "Settings conversation", exact: true })
     .click();
@@ -100,6 +105,20 @@ test("Settings Session archive returns both main panel and active navigation to 
   await expect(page.locator(".chat-workspace")).toBeHidden();
   expect(errors).toEqual([]);
 });
+test("Settings discussion keeps a route back to the selected settings page", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("sdable.locale", "en-US"));
+  await page.goto(url);
+  await page.locator(".desk-rail").getByRole("button", {name: "Settings", exact: true}).click();
+  await page.locator("[data-conversations-trigger]").click();
+  await page.getByRole("button", { name: "Settings conversation", exact: true }).click();
+  await expect(page.locator(".chat-workspace")).toBeVisible();
+  const directory = page.locator(".desk-level .settings-frame__tabs");
+  await expect(directory.locator("[aria-current]")).toHaveCount(0);
+  await directory.getByRole("button", {name: "Appearance", exact: true}).click();
+  await expect(page.locator(".settings-pane--appearance")).toBeVisible();
+  await expect(page.locator(".chat-workspace")).toBeHidden();
+});
+
 test("New Session keeps the creation call in history without an unanchored card", async ({
   page }) => {
   const errors: string[] = [];
@@ -108,6 +127,7 @@ test("New Session keeps the creation call in history without an unanchored card"
     localStorage.setItem("sdable.locale", "en-US"),
   );
   await page.goto(url);
+  await page.locator("[data-conversations-trigger]").click();
   await page
     .getByRole("button", { name: "Creation conversation", exact: true })
     .click();
@@ -124,6 +144,7 @@ test("Settings Chat receives the same general input tool without a new Change fl
   );
   await page.goto(url + "&input=1");
   await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.locator("[data-conversations-trigger]").click();
   await page.getByRole("button", { name: /Settings conversation/ }).click();
   const dialog = page.getByRole("region", { name: "Question" });
   await expect(dialog).toContainText("Which theme do you prefer?");
@@ -175,6 +196,7 @@ test("cancelled history without an anchor adds no chat result", async ({
   );
   await page.goto(url + "&input=1");
   await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.locator("[data-conversations-trigger]").click();
   await page.getByRole("button", { name: /Settings conversation/ }).click();
   await page
     .getByRole("region", { name: "Question" })

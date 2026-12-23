@@ -4,13 +4,16 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{collections::BTreeMap, path::Path};
 
+mod change_write;
 #[cfg(any(test, feature = "test-support"))]
 mod import;
 mod materials;
 #[cfg(any(test, feature = "test-support"))]
 mod offline;
+pub mod terminal_capture;
 mod workspace_recovery;
 
+pub(crate) use change_write::require_writable_change;
 pub(crate) use workspace_recovery::read_pending_project_workspace_recoveries;
 
 pub(crate) mod read;

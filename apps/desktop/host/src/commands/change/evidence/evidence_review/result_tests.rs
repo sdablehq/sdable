@@ -303,13 +303,32 @@ fn provider_failure_reaches_ready_without_becoming_a_semantic_rejection() {
         .unwrap();
     let mut actions = ActionStore::default();
     let execution = actions.put(execution()).unwrap();
+    // These attempts target the same round. Keep its receipt across retries.
+    use sdable_core::work_round::{RoundStore, WorkReport, WorkRound};
+    let mut rounds = RoundStore::default();
+    rounds
+        .put_round(WorkRound::new(
+            execution.change_id.clone().unwrap(),
+            execution.attempt_id.clone().unwrap(),
+            0,
+            SessionId::from("worker".to_string()),
+            2,
+        ))
+        .unwrap();
+    let report = WorkReport {
+        author_summary: "Test fixture".into(),
+        verification: "Test fixture".into(),
+        unresolved_gaps: "Test fixture".into(),
+    };
     actions
-        .submit_ready_request(
+        .submit_work_round_submission(
+            &mut rounds,
             &execution.id,
             "first",
             &SessionId::from("worker".to_string()),
             &sdable_core::session::TurnId::from("worker-turn".to_string()),
             "test: fixture",
+            &report,
             2,
         )
         .unwrap();
@@ -331,26 +350,30 @@ fn provider_failure_reaches_ready_without_becoming_a_semantic_rejection() {
     );
     assert!(
         !actions
-            .submit_ready_request(
+            .submit_work_round_submission(
+                &mut rounds,
                 &execution.id,
                 "first",
                 &SessionId::from("worker".to_string()),
                 &sdable_core::session::TurnId::from("worker-turn".to_string()),
                 "test: fixture",
-                4
+                &report,
+                4,
             )
             .unwrap()
             .1
     );
     assert!(
         actions
-            .submit_ready_request(
+            .submit_work_round_submission(
+                &mut rounds,
                 &execution.id,
                 "second",
                 &SessionId::from("worker".to_string()),
                 &sdable_core::session::TurnId::from("worker-turn".to_string()),
                 "test: fixture",
-                5
+                &report,
+                5,
             )
             .is_err()
     );

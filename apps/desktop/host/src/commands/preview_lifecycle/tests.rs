@@ -53,7 +53,7 @@ fn stop_order_is_reverse_dependency_order_even_when_bindings_are_unordered() {
         &bindings
             .iter()
             .map(|binding| {
-                sdable_core::runtime_instance::ServiceRuntimeRef::new(
+                sdable_core::runtime::ServiceRuntimeRef::new(
                     binding.attempt_id.clone(),
                     binding.service_id.clone(),
                 )
@@ -76,7 +76,7 @@ fn stop_order_is_reverse_dependency_order_even_when_bindings_are_unordered() {
             &bindings
                 .iter()
                 .map(
-                    |binding| sdable_core::runtime_instance::ServiceRuntimeRef::new(
+                    |binding| sdable_core::runtime::ServiceRuntimeRef::new(
                         binding.attempt_id.clone(),
                         binding.service_id.clone()
                     )
@@ -128,7 +128,7 @@ fn release_plan_stops_services_without_agent_steps() {
         &bindings
             .iter()
             .map(|binding| {
-                sdable_core::runtime_instance::ServiceRuntimeRef::new(
+                sdable_core::runtime::ServiceRuntimeRef::new(
                     binding.attempt_id.clone(),
                     binding.service_id.clone(),
                 )

@@ -1,7 +1,9 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent, type PointerEvent, type WheelEvent } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent, type PointerEvent, type WheelEvent } from "react";
 import { ActionButton } from "../../../components/ui/ActionButton";
 import { IconButton } from "../../../components/ui/IconButton";
-import { RefreshIcon } from "../../../components/ui/icons";
+import { AreaNote } from "../../../components/ui/AreaNote";
+import { PreviewAnnotation } from "../previewAnnotation";
+import { EditIcon, RefreshIcon } from "../../../components/ui/icons";
 import { ErrorProjection } from "../../../components/ui/ErrorProjection";
 import type { Locale } from "../../../i18n/locales";
 import { copyText } from "../../../lib/clipboard";
@@ -28,6 +30,8 @@ function pointerButton(button: number): "left" | "middle" | "right" {
 export function PreviewBrowserPanel(p: Props) {
   const browser = usePreviewBrowserSession(p.projectId, p.attemptId, p.serviceId, p.visible);
   const zh = p.locale === "zh-CN";
+  const annotation=useContext(PreviewAnnotation);
+  const [marking,setMarking]=useState(false);
   const [address, setAddress] = useState("");
   const [localError, setLocalError] = useState<unknown>(null);
   const [proxyPosition, setProxyPosition] = useState({ x: 8, y: 8 });
@@ -60,6 +64,7 @@ export function PreviewBrowserPanel(p: Props) {
   useEffect(() => () => { controlAttemptRef.current += 1; invalidateQueuedInput(); }, []);
 
   useEffect(() => setAddress(view?.url ?? ""), [view?.url]);
+  useEffect(()=>{ setMarking(false); },[view?.pageId,view?.url,p.visible]);
   useEffect(() => {
     const pointer = pointerRef.current;
     if (pointer && surfaceRef.current?.hasPointerCapture(pointer.id)) surfaceRef.current.releasePointerCapture(pointer.id);
@@ -166,6 +171,7 @@ export function PreviewBrowserPanel(p: Props) {
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if(event.key==="Escape" && !event.nativeEvent.isComposing && event.currentTarget.closest("dialog:modal")) return;
     if (!canInput) { event.preventDefault(); return; }
     if (composingRef.current || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
     const clipboard = clipboardShortcut(event);
@@ -180,6 +186,7 @@ export function PreviewBrowserPanel(p: Props) {
   }
 
   function onKeyUp(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if(event.key==="Escape" && event.currentTarget.closest("dialog:modal")) return;
     if (!canInput) { event.preventDefault(); return; }
     if (composingRef.current || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
     if (clipboardShortcut(event)) { event.preventDefault(); return; }
@@ -235,6 +242,8 @@ export function PreviewBrowserPanel(p: Props) {
           submit({ kind: "navigate", url: address });
         }} />
       <IconButton purpose="assist" label={zh ? "刷新页面" : "Reload page"} disabled={!canInput} onClick={() => submit({ kind: "reload" })}><RefreshIcon aria-hidden="true" /></IconButton>
+      {annotation && <IconButton purpose="assist" label={annotation.draft?(zh?"有待确认的标记":"Review the pending annotation"):(zh?"标记修改位置":"Mark feedback area")}
+        aria-pressed={marking} disabled={!canInput||!!annotation.draft} onClick={()=>setMarking(!marking)}><EditIcon/></IconButton>}
       {browser.connection === "disconnected" || Boolean(browser.inputError)
         ? <ActionButton purpose="assist" onClick={reconnect}>{zh ? "重新连接" : "Reconnect"}</ActionButton>
         : null}
@@ -265,6 +274,9 @@ export function PreviewBrowserPanel(p: Props) {
         onInput={(event) => { if (!composingRef.current) event.currentTarget.value = ""; }}
         onKeyDown={onKeyDown} onKeyUp={onKeyUp} onCopy={(event) => { event.preventDefault(); void transferSelection(false); }}
         onCut={(event) => { event.preventDefault(); void transferSelection(true); }} onPaste={onPaste} />
+      {marking && annotation && canInput && view && <AreaNote zh={zh} viewport={view.viewport}
+        submitLabel={zh?"带到验收":"Review"} cancel={()=>setMarking(false)}
+        submit={(scene,note)=>annotation.propose(p.serviceId+" · "+scene,note)} />}
       {status && <div className="preview-browser__status" role="status">{status}</div>}
     </div>
     {view && <small className="preview-browser__location" title={view.url}>{view.url}</small>}

@@ -99,6 +99,12 @@ export async function installProjectWindowFixture(page: Page, installScenarioPag
       if (command === "list_agent_sessions" || command === "get_project_service_readiness") return [];
       if (command === "get_preview_runtime_status") return { services: [], operating: false, hasStartTargets: false, configurationChanged: false, execution: null,
         previewContext: { availability: "unavailable", reason: "Simulated window test has no Preview service", diagnostic: null, services: [], projectServices: [], selection: null } };
+      if (command === "get_change_summary_sync_revisions" || command === "read_empty_initiatives") return [];
+      if (command === "get_managed_card_markers") return { prepared: [], merged: [] };
+      if (command === "query_change_counts") return args.queries.map((query: { stage?: string }) => {
+        const count = projectProjection(args.projectId).changes.filter(item => !query.stage || item.change.stage === query.stage).length;
+        return { matchedCount: count, totalCount: count };
+      });
       if (command === "query_changes") {
         const items = projectProjection(args.projectId).changes.filter(item => !args.query.stage || item.change.stage === args.query.stage);
         return { items, nextCursor: null, matchedCount: items.length, totalCount: items.length, version: "fixture" };

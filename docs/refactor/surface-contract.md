@@ -349,8 +349,8 @@ Codex and Claude Code use managed official ACP connectors; Cursor and OpenCode
 use native `acp` entrypoints. DeepSeek and Pi have no conversation protocol
 enabled by the current Sdable integration. Installing a CLI or adding credentials
 does not make those registered configuration-only integrations chat-capable.
-The evaluated provider-specific limits are recorded in
-[macOS runtime verification](macos-runtime-reliability-verification.md).
+See [Agent capabilities](../public/agent-capabilities/overview.md) for the
+current provider-specific limits.
 
 Configuration tests independently report Runtime, Authentication, Connector
 and Protocol. `Connected` requires initialized ACP and a live Host connection;

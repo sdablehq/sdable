@@ -1,5 +1,5 @@
 import type { Locale } from "../i18n/locales";
-import definitions from "../../../../crates/sdable-core/src/error/catalog.json" with { type: "json" };
+import definitions from "../../../../contracts/errors/catalog.json" with { type: "json" };
 
 export const ERROR_CODES = Object.fromEntries(
   Object.entries(definitions).map(([key, descriptor]) => [key, descriptor.code]),

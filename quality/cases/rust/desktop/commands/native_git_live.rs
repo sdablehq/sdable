@@ -33,12 +33,13 @@ fn turn(
         .unwrap_or(workspace);
     let handler =
         super::acp_permission_live_tests::handler_for(approval_root, true, observations.clone());
+    let model = std::env::var("SDABLE_TEST_AGENT_MODEL").ok();
     let result = super::acp_permission_live_tests::run_bounded_turn_in_scope(
         host,
         workspace,
         provider,
+        model.as_deref(),
         None,
-        Some("low"),
         prompt,
         mode,
         handler,
@@ -46,6 +47,7 @@ fn turn(
         None,
         id,
         roots,
+        std::time::Duration::from_secs(180),
     );
     let mut permission_log = std::fs::OpenOptions::new()
         .create(true)
@@ -217,16 +219,27 @@ fn codex_native_git_commit_conflict_continue_and_explicit_abort_keep_original_se
         assert!(original_runtime.process.is_settled());
         assert!(!host.servers.lock().unwrap().contains_key(&id));
         let cold = AcpHost::start(config).unwrap();
-        let history = cold
-            .read_native_history_page(
+        let model = std::env::var("SDABLE_TEST_AGENT_MODEL").unwrap_or_default();
+        let history = match cold.history_read_mode(&id, &model, mode).unwrap() {
+            AgentHistoryReadMode::Paginated => cold.read_native_history_page(
                 &id,
                 &workspace,
-                "",
+                &model,
                 mode,
-                crate::agent_runtime::AgentNativeHistoryRequest::latest(&provider, 50),
-            )
-            .expect("cold original history");
-        assert!(matches!(history, AgentHistoryReadResult::Page(_)));
+                AgentNativeHistoryRequest::latest(&provider, 50),
+            ),
+            AgentHistoryReadMode::FullReplay => {
+                cold.read_full_history(&id, &provider, &workspace, &model, mode)
+            }
+            other => panic!("cannot read the original Git session with {other:?}"),
+        }
+        .expect("cold original history");
+        let messages = match history {
+            AgentHistoryReadResult::Page(page) => page.messages,
+            AgentHistoryReadResult::Replay(messages) => messages,
+            other => panic!("original Git session was not restored: {other:?}"),
+        };
+        assert!(messages.len() >= 6, "expected all three Git exchanges");
         let cold_runtime = cold.servers.lock().unwrap().get(&id).unwrap().clone();
         cold.stop_session_runtime(&id).unwrap();
         assert!(cold_runtime.process.is_settled());

@@ -37,6 +37,105 @@ fn negotiation_keeps_unknown_unsupported_and_failed_separate() {
     );
 }
 
+fn codex_steering_material() -> crate::agent_connectors::ConnectorLaunchMaterial {
+    crate::agent_connectors::ConnectorLaunchMaterial {
+        package: "@agentclientprotocol/codex-acp".into(),
+        version: "2.6.0".into(),
+        support: None,
+    }
+}
+
+fn codex_steering_declaration(
+    material: &crate::agent_connectors::ConnectorLaunchMaterial,
+) -> Value {
+    json!({
+        "agentInfo": {"name": material.package, "version": material.version},
+        "_meta": {"steering": {
+            "supported": true, "contractVersion": 1,
+            "boundary": "postModelRequest", "hostOwnedIdle": true
+        }}
+    })
+}
+
+#[test]
+fn steering_matrix_reads_supported_unknown_identity_and_undeclared_separately() {
+    let material = codex_steering_material();
+    let supported = steering_fact(
+        AcpProviderId::Codex,
+        "codex",
+        &codex_steering_declaration(&material),
+        Some(&material),
+    );
+    assert_eq!(supported.status, CapabilityStatus::Supported);
+
+    let undeclared = steering_fact(
+        AcpProviderId::Codex,
+        "codex",
+        &json!({"agentInfo": {"name": material.package, "version": material.version}}),
+        Some(&material),
+    );
+    assert_eq!(undeclared.status, CapabilityStatus::Unsupported);
+    assert!(undeclared.reason.unwrap().contains("did not declare"));
+
+    let unknown_identity = steering_fact(
+        AcpProviderId::Codex,
+        "codex",
+        &codex_steering_declaration(&material),
+        None,
+    );
+    assert_eq!(unknown_identity.status, CapabilityStatus::Unsupported);
+    assert!(
+        unknown_identity
+            .reason
+            .unwrap()
+            .contains("artifact identity is unknown")
+    );
+
+    let mut mismatched = codex_steering_declaration(&material);
+    mismatched["agentInfo"]["version"] = json!("2.5.0");
+    let identity_mismatch =
+        steering_fact(AcpProviderId::Codex, "codex", &mismatched, Some(&material));
+    assert_eq!(identity_mismatch.status, CapabilityStatus::Unsupported);
+    assert!(
+        identity_mismatch
+            .reason
+            .unwrap()
+            .contains("differs from the launched")
+    );
+
+    let foreign = steering_fact(
+        AcpProviderId::Codex,
+        "codex",
+        &json!({"agentInfo": {"name": material.package, "version": material.version},
+            "_meta": {"steering": {"supported": true, "contractVersion": 1,
+                "boundary": "claudeHooks", "hostOwnedIdle": true}}}),
+        Some(&material),
+    );
+    assert_eq!(foreign.status, CapabilityStatus::Unsupported);
+}
+
+#[test]
+fn opencode_steering_is_supported_by_its_own_declaration() {
+    let declared = json!({
+        "agentInfo": {"name": "OpenCode", "version": "2.5.1"},
+        "_meta": {"steering": {"supported": true}}
+    });
+    let fact = steering_fact(AcpProviderId::OpenCode, "opencode", &declared, None);
+    assert_eq!(fact.status, CapabilityStatus::Supported);
+
+    let undeclared = steering_fact(
+        AcpProviderId::OpenCode,
+        "opencode",
+        &json!({"agentInfo": {"name": "OpenCode", "version": "2.5.1"}}),
+        None,
+    );
+    assert_eq!(undeclared.status, CapabilityStatus::Unsupported);
+    assert!(undeclared.reason.unwrap().contains("did not declare"));
+
+    let unverified = steering_fact(AcpProviderId::Cursor, "cursor", &declared, None);
+    assert_eq!(unverified.status, CapabilityStatus::Unsupported);
+}
+
 #[test]
 fn upstream_codex_target_keeps_private_facts_unavailable() {
     let declared = json!({"agentInfo":{"version":"2.6.0"},"agentCapabilities":{

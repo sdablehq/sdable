@@ -12,3 +12,14 @@ export function readProjectOpenSpecDocument(projectId: string, key: string): Pro
 export function listProjectPrinciples(projectId: string): Promise<PrincipleRecord[]> {
   return invoke("list_project_principles", { projectId });
 }
+
+export function readDeliveryMarkdown(projectId: string, destinationRef: string | null, path: string) {
+  return invoke<string>("read_delivery_markdown", { projectId, destinationRef, path });
+}
+
+export type DiscussionOption = { source: string; title: string; enabled: boolean };
+export function deliveryDiscussion(
+  projectId: string, changeId: string, revision: number, decision?: Pick<DiscussionOption, "source" | "enabled">
+) {
+  return invoke<DiscussionOption | null>("delivery_discussion", { projectId, changeId, revision, ...decision });
+}

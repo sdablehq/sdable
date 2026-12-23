@@ -198,7 +198,7 @@ fn persist_and_reopen(
     path: &Path,
     configuration: NodeRuntimeConfiguration,
 ) -> NodeRuntimeConfiguration {
-    let identity = NodeRuntimeConfiguration::storage_identity();
+    let identity = crate::configuration_storage::node_runtime_identity();
     let db = rusqlite::Connection::open(path).unwrap();
     crate::configuration_storage::initialize_schema(&db).unwrap();
     crate::configuration_storage::insert_initial(

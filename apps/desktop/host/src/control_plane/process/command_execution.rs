@@ -14,7 +14,7 @@ use std::{
 type Check = Arc<dyn Fn() -> Result<(), ErrorInput> + Send + Sync>;
 struct HostCommandExecutor {
     cleanup: bool,
-    cancellation: Option<crate::agents::ToolRequestCancellation>,
+    cancellation: Option<sdable_core::command_execution::Cancellation<ErrorInput>>,
     check: Option<Check>,
 }
 impl HostCommandExecutor {
@@ -188,7 +188,7 @@ pub(crate) fn command_executor_for_cleanup() -> Arc<dyn CommandExecutor> {
     executor(true)
 }
 pub(crate) fn command_executor_for_request(
-    cancellation: Option<crate::agents::ToolRequestCancellation>,
+    cancellation: Option<sdable_core::command_execution::Cancellation<ErrorInput>>,
     check: Check,
 ) -> Arc<dyn CommandExecutor> {
     Arc::new(HostCommandExecutor {

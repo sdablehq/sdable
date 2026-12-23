@@ -28,7 +28,7 @@ describe("WorkRound touch reading", () => {
       await node.tap();
       const detail = page.locator(".work-round-details");
       await expect(detail).toBeVisible();
-      await expect(detail).toContainText("Round 1");
+      await expect(detail).toContainText("Submission 1");
       const bounds = await detail.boundingBox();
       const header = await page.locator(".workspace-page-header:visible").boundingBox();
       expect(bounds!.y).toBeGreaterThanOrEqual(header!.y + header!.height);

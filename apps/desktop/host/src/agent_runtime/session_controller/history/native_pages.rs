@@ -150,6 +150,8 @@ impl HistoryCache {
         let session = self.session(session_id)?;
         let mut state = session.lock()?;
         Self::validate_native_page(&state, &page.request, &projected)?;
+        let mut projected = projected;
+        Self::merge_native_history(&state, &page.request, &mut projected);
         Self::install_native_page_locked(&mut state, page, projected);
         session.changed.notify_all();
         Ok(())
@@ -179,13 +181,113 @@ impl HistoryCache {
         Ok(())
     }
 
+    pub(super) fn merge_native_history(
+        state: &HistoryState,
+        request: &AgentNativeHistoryRequest,
+        projected: &mut crate::agent_runtime::input_replay::ProjectedHistory,
+    ) {
+        let incoming = std::mem::take(&mut projected.messages);
+        projected.messages = incoming
+            .into_iter()
+            .map(|mut event| {
+                if request.scope == AgentNativeHistoryScope::Messages
+                    && state.local_ids.contains(&event.event_id)
+                {
+                    return event;
+                }
+                if let Some(index) = state
+                    .messages
+                    .iter()
+                    .position(|prior| prior.event_id == event.event_id)
+                {
+                    event.sequence = state.messages[index].sequence;
+                    let earlier_turns = request.scope == AgentNativeHistoryScope::Messages
+                        && request.cursor.is_some();
+                    let turn_order = event
+                        .provider_turns
+                        .iter()
+                        .map(|turn| turn.provider_turn_id.clone())
+                        .collect::<Vec<_>>();
+                    let mut turns = state.messages[index].provider_turns.clone();
+                    for turn in event.provider_turns {
+                        crate::agent_runtime::native_facts::merge_turn(&mut turns, turn);
+                    }
+                    if earlier_turns {
+                        turns.sort_by_key(|turn| {
+                            turn_order
+                                .iter()
+                                .position(|id| id == &turn.provider_turn_id)
+                                .unwrap_or(turn_order.len())
+                        });
+                    }
+                    event.provider_turns = turns;
+                    let previous = &state.messages[index];
+                    let mut parts =
+                        if request.scope == AgentNativeHistoryScope::ExactTurn || earlier_turns {
+                            Vec::new()
+                        } else {
+                            previous.parts.clone()
+                        };
+                    for part in event.parts {
+                        let merged = previous
+                            .parts
+                            .iter()
+                            .find(|old| old.id == part.id)
+                            .map_or(part.clone(), |old| merge_replayed_part(old, part));
+                        if let Some(at) = parts.iter().position(|old| old.id == merged.id) {
+                            parts[at] = merged;
+                        } else {
+                            parts.push(merged);
+                        }
+                    }
+                    if earlier_turns {
+                        for part in &previous.parts {
+                            if !parts.iter().any(|incoming| incoming.id == part.id) {
+                                parts.push(part.clone());
+                            }
+                        }
+                    }
+                    event.parts = parts;
+                    if previous.interrupted {
+                        event.interrupted = true;
+                    }
+                    if event.source.is_none() {
+                        event.source = previous.source.clone();
+                    }
+                    if event.provider_turn_id.is_none() {
+                        event.provider_turn_id = previous.provider_turn_id.clone();
+                    }
+                    if event.images.is_empty() && !previous.images.is_empty() {
+                        event.images = previous.images.clone();
+                        event.image_offsets = previous.image_offsets.clone();
+                    }
+                    if event.replaces_event_id.is_none() {
+                        event.replaces_event_id = previous.replaces_event_id.clone();
+                    }
+                    if event.kind == SessionEventKind::AssistantMessage {
+                        event.content = event
+                            .parts
+                            .iter()
+                            .filter(|part| {
+                                part.kind == sdable_core::session::SessionMessagePartKind::Text
+                            })
+                            .map(|part| part.text.as_str())
+                            .collect::<Vec<_>>()
+                            .join("");
+                    }
+                }
+                event
+            })
+            .collect();
+    }
+
     pub(super) fn install_native_page_locked(
         state: &mut HistoryState,
         page: AgentNativeHistoryPage,
         projected: crate::agent_runtime::input_replay::ProjectedHistory,
     ) {
         let request_key = request_key(&page.request);
-        let ids = projected
+        let mut ids = projected
             .messages
             .iter()
             .map(|event| event.event_id.clone())
@@ -195,85 +297,17 @@ impl HistoryCache {
         } else {
             state.messages.len()
         };
-        for mut event in projected.messages {
+        for event in projected.messages {
             if let Some(index) = state
                 .messages
                 .iter()
                 .position(|prior| prior.event_id == event.event_id)
             {
-                event.sequence = state.messages[index].sequence;
-                let earlier_turns = page.request.scope == AgentNativeHistoryScope::Messages
-                    && page.request.cursor.is_some();
-                let turn_order = event
-                    .provider_turns
-                    .iter()
-                    .map(|turn| turn.provider_turn_id.clone())
-                    .collect::<Vec<_>>();
-                let mut turns = state.messages[index].provider_turns.clone();
-                for turn in event.provider_turns {
-                    crate::agent_runtime::native_facts::merge_turn(&mut turns, turn);
-                }
-                if earlier_turns {
-                    turns.sort_by_key(|turn| {
-                        turn_order
-                            .iter()
-                            .position(|id| id == &turn.provider_turn_id)
-                            .unwrap_or(turn_order.len())
-                    });
-                }
-                event.provider_turns = turns;
-                let previous = &state.messages[index];
-                let mut parts =
-                    if page.request.scope == AgentNativeHistoryScope::ExactTurn || earlier_turns {
-                        Vec::new()
-                    } else {
-                        previous.parts.clone()
-                    };
-                for part in event.parts {
-                    let merged = previous
-                        .parts
-                        .iter()
-                        .find(|old| old.id == part.id)
-                        .map_or(part.clone(), |old| merge_replayed_part(old, part));
-                    if let Some(at) = parts.iter().position(|old| old.id == merged.id) {
-                        parts[at] = merged;
-                    } else {
-                        parts.push(merged);
-                    }
-                }
-                if earlier_turns {
-                    for part in &previous.parts {
-                        if !parts.iter().any(|incoming| incoming.id == part.id) {
-                            parts.push(part.clone());
-                        }
-                    }
-                }
-                event.parts = parts;
-                if previous.interrupted {
-                    event.interrupted = true;
-                }
-                if event.source.is_none() {
-                    event.source = previous.source.clone();
-                }
-                if event.provider_turn_id.is_none() {
-                    event.provider_turn_id = previous.provider_turn_id.clone();
-                }
-                if event.images.is_empty() && !previous.images.is_empty() {
-                    event.images = previous.images.clone();
-                }
-                if event.replaces_event_id.is_none() {
-                    event.replaces_event_id = previous.replaces_event_id.clone();
-                }
-                if event.kind == SessionEventKind::AssistantMessage {
-                    event.content = event
-                        .parts
-                        .iter()
-                        .filter(|part| {
-                            part.kind == sdable_core::session::SessionMessagePartKind::Text
-                        })
-                        .map(|part| part.text.as_str())
-                        .collect::<Vec<_>>()
-                        .join("");
+                if page.request.scope == AgentNativeHistoryScope::Messages
+                    && state.local_ids.contains(&event.event_id)
+                {
+                    insertion = index + 1;
+                    continue;
                 }
                 Arc::make_mut(&mut state.messages)[index] = event;
                 insertion = index + 1;
@@ -296,7 +330,15 @@ impl HistoryCache {
             .matched_input_turn_ids
             .extend(projected.matched_input_turn_ids);
         for (index, event) in Arc::make_mut(&mut state.messages).iter_mut().enumerate() {
-            event.sequence = index as u64;
+            event.sequence = (state.earlier + index) as u64;
+        }
+        if page.request.scope == AgentNativeHistoryScope::Messages && page.request.cursor.is_none()
+        {
+            for event in state.messages.iter() {
+                if state.local_ids.contains(&event.event_id) && !ids.contains(&event.event_id) {
+                    ids.push(event.event_id.clone());
+                }
+            }
         }
         for id in &ids {
             *state.message_revisions.entry(id.clone()).or_default() += 1;

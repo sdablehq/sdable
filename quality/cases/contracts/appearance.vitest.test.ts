@@ -10,7 +10,7 @@ function variable(values: Readonly<Record<string, string | undefined>>, key: str
 
 test("appearance validates complete independent themes and rejects unsafe imports atomically", () => {
   const value = defaultAppearance();
-  assert.equal(value.uiSize, 14);
+  assert.equal(value.uiSize, 12);
   assert.equal(value.codeSize, 12);
   assert.equal(validAppearance(value), true);
   value.contentFont = "serif";
@@ -41,7 +41,7 @@ test("appearance projection separates content, UI and code without redefining se
   value.codeSize = 20;
   const code = appearanceVariables(value, "light");
   assert.equal(code["--appearance-code-size"], "20px");
-  assert.equal(code["--appearance-ui-size"], "14px");
+  assert.equal(code["--appearance-ui-size"], "12px");
   assert.equal(code["--font-size-body"], undefined);
   assert.equal(code["--color-text"], "#1f2328", "defaults project the same palette as CSS");
 });

@@ -48,6 +48,7 @@ fn missing_unknown_and_invalid_material_fail_once_without_input_echo() {
         {
             let mut value = original.clone();
             value["environment"] = "production".into();
+            value["connectors"]["catalogTag"] = "stable".into();
             value["connectors"]["npmRegistry"] = "https://registry.example.invalid/".into();
             value
         },
@@ -167,6 +168,7 @@ fn network_sources_share_the_producer_loopback_boundary() {
 fn omitted_production_preview_is_disabled_and_refused() {
     let mut value: serde_json::Value = serde_json::from_str(EMBEDDED).unwrap();
     value["environment"] = "production".into();
+    value["connectors"]["catalogTag"] = "stable".into();
     value["connectors"]["npmRegistry"] = "https://registry.npmjs.org/".into();
     value["delivery"].as_object_mut().unwrap().remove("preview");
     let config = ApplicationConfiguration::decode(&value.to_string()).unwrap();

@@ -1,12 +1,16 @@
 use super::*;
 mod entrypoints;
 mod first_discovery;
-pub(crate) use first_discovery::FirstDiscoveryRecord;
+mod upgrade;
+use crate::control_plane::resource_closing::ResourceClosing;
 use crate::control_plane::task_supervisor::TaskOutcome;
-pub(crate) use entrypoints::RuntimeEntries;
+pub(crate) use entrypoints::{RuntimeEntries, RuntimeEntryStore};
+pub(crate) use first_discovery::FirstDiscoveryRecord;
+pub(crate) use first_discovery::after_ready;
 use sdable_core::error::{ErrorInput, ScopedError};
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::Ordering;
+pub(crate) use upgrade::reconcile;
 
 #[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -23,8 +27,12 @@ pub(super) struct AgentNodeAvailability {
 pub(crate) struct AgentAvailabilityObservation {
     pub(super) node: AgentNodeAvailability,
     pub(super) options: BTreeMap<String, Vec<agents::AgentRuntimeOptionProbe>>,
-    /// Source keys (`adapter:option`) with a probe currently in flight.
-    pub(super) checking: std::collections::BTreeSet<String>,
+    checking: BTreeMap<String, Arc<SourceCheck>>,
+}
+
+#[derive(Debug)]
+struct SourceCheck {
+    node_generation: u64,
 }
 
 impl AgentAvailabilityObservation {
@@ -32,18 +40,23 @@ impl AgentAvailabilityObservation {
         Self {
             node: AgentNodeAvailability::default(),
             options: BTreeMap::new(),
-            checking: std::collections::BTreeSet::new(),
+            checking: BTreeMap::new(),
         }
     }
 
     pub(super) fn checking_source(&self, adapter: &str, option: &str) -> bool {
+        self.checking.contains_key(&format!("{adapter}:{option}"))
+    }
+
+    fn owns_check(&self, key: &str, reservation: &Arc<SourceCheck>) -> bool {
         self.checking
-            .contains(&format!("{adapter}:{option}"))
+            .get(key)
+            .is_some_and(|owner| Arc::ptr_eq(owner, reservation))
     }
 
     pub(super) fn checking_options(&self, adapter: &str) -> Vec<String> {
         self.checking
-            .iter()
+            .keys()
             .filter_map(|key| {
                 key.strip_prefix(adapter)
                     .and_then(|rest| rest.strip_prefix(':'))
@@ -53,54 +66,20 @@ impl AgentAvailabilityObservation {
     }
 }
 
-pub(super) fn runtime_inputs_changed(
-    previous: &agents::AgentConfiguration,
-    next: &agents::AgentConfiguration,
-) -> bool {
-    let inputs = |configuration: &agents::AgentConfiguration| {
-        configuration
-            .custom_agents
-            .iter()
-            .map(|custom| {
-                (
-                    custom.id.clone(),
-                    custom.program.clone(),
-                    custom.args.clone(),
-                    custom.env.clone(),
-                )
-            })
-            .collect::<Vec<_>>()
-    };
-    inputs(previous) != inputs(next)
+fn custom_launch<'a>(
+    configuration: &'a agents::AgentConfiguration,
+    adapter: &str,
+) -> Option<(&'a Path, &'a [String], &'a BTreeMap<String, String>)> {
+    configuration
+        .custom_agents
+        .iter()
+        .find(|agent| agent.id == adapter)
+        .map(|agent| (agent.program.as_path(), agent.args.as_slice(), &agent.env))
 }
 
 impl Default for AgentAvailabilityObservation {
     fn default() -> Self {
         Self::unknown()
-    }
-}
-
-fn observe_with_inventory(
-    configuration: &agents::AgentConfiguration,
-    runtime: Result<sdable_core::node_runtime::NodeRuntimeStatus, ErrorInput>,
-    inventory: impl FnOnce(
-        &[agents::AgentIntegrationDefinition],
-        &agents::AgentConfiguration,
-        Option<&Path>,
-    ) -> BTreeMap<String, Vec<agents::AgentRuntimeOptionProbe>>,
-) -> AgentAvailabilityObservation {
-    let node = checked_node_availability(runtime);
-    let node_command = node
-        .ready
-        .then(|| node.command.clone())
-        .flatten()
-        .map(PathBuf::from);
-    let definitions = agents::integration_definitions_for(configuration);
-    let options = inventory(&definitions, configuration, node_command.as_deref());
-    AgentAvailabilityObservation {
-        node,
-        options,
-        checking: std::collections::BTreeSet::new(),
     }
 }
 
@@ -246,314 +225,267 @@ struct RefreshInput {
     configuration: agents::AgentConfiguration,
     node: sdable_core::node_runtime::NodeRuntimeConfiguration,
     generation: u64,
-    discovery_generation: Option<u64>,
 }
 
-impl RefreshInput {
-    fn begin(
-        configuration: &agents::AgentConfiguration,
-        node: &sdable_core::node_runtime::NodeRuntimeConfiguration,
-    ) -> Result<Self, ErrorInput> {
-        Ok(Self {
-            configuration: configuration.clone(),
-            node: node.clone(),
-            generation: 0,
-            discovery_generation: None,
-        })
-    }
-}
-
-struct RefreshLatch<'a> {
-    value: &'a AtomicBool,
-    release: bool,
-}
-
-impl Drop for RefreshLatch<'_> {
-    fn drop(&mut self) {
-        if self.release {
-            self.value.store(false, Ordering::SeqCst);
-        }
-    }
-}
-
-fn start_refresh<I>(
-    refreshing: &AtomicBool,
-    begin: impl FnOnce() -> Result<I, ErrorInput>,
-    submit: impl FnOnce(I) -> Result<(), ErrorInput>,
-) -> Result<(), ErrorInput> {
-    if refreshing.swap(true, Ordering::SeqCst) {
-        return Err(sdable_core::error::ErrorScope::named("refresh_agent_availability").message("An Agent environment check is already running; wait for it to settle before checking again").into());
-    }
-    let mut latch = RefreshLatch {
-        value: refreshing,
-        release: true,
-    };
-    let submitted = begin().and_then(submit);
-    if submitted.is_ok() {
-        latch.release = false;
-    }
-    submitted
-}
-
-fn finish_refresh(
-    refreshing: &AtomicBool,
-    publish: impl FnOnce() -> Result<(), ScopedError>,
-) -> Result<(), ScopedError> {
-    let _latch = RefreshLatch {
-        value: refreshing,
-        release: true,
-    };
-    publish()
-}
-
-fn set_checking(state: &RegistryState, adapter: &str, option: &str, checking: bool) {
-    if let Ok(mut observation) = state.agent_availability_observation.lock() {
+fn reserve(
+    state: &RegistryState,
+    reservation: &Arc<SourceCheck>,
+    mut targets: Vec<(String, String)>,
+) -> Result<Vec<(String, String)>, ErrorInput> {
+    let mut observation = state
+        .agent_availability_observation
+        .lock()
+        .map_err(|_| "Agent availability observation lock poisoned")?;
+    targets.retain(|(adapter, option)| {
         let key = format!("{adapter}:{option}");
-        if checking {
-            observation.checking.insert(key);
-        } else {
+        if let Some(owner) = observation.checking.get(&key)
+            && (owner.node_generation == reservation.node_generation || !builtin(adapter))
+        {
+            return false;
+        }
+        observation.checking.insert(key, reservation.clone());
+        true
+    });
+    state
+        .agent_availability_refreshing
+        .store(!observation.checking.is_empty(), Ordering::SeqCst);
+    Ok(targets)
+}
+
+fn release(state: &RegistryState, reservation: &Arc<SourceCheck>, targets: &[(String, String)]) {
+    let mut observation = state
+        .agent_availability_observation
+        .lock()
+        .expect("Agent availability observation lock");
+    for (adapter, option) in targets {
+        let key = format!("{adapter}:{option}");
+        if observation.owns_check(&key, reservation) {
             observation.checking.remove(&key);
         }
     }
+    state
+        .agent_availability_refreshing
+        .store(!observation.checking.is_empty(), Ordering::SeqCst);
 }
 
-fn refresh(state: &RegistryState, adapter: String, option_id: String) -> Result<(), ErrorInput> {
-    use crate::control_plane::task_supervisor::{TaskLifetime, supervisor};
-    use sdable_core::error::ErrorScope;
-    let scope = ErrorScope::named("refresh_agent_availability");
-    let app = state.app_handle.clone();
+fn refresh(state: &RegistryState, adapter: String, option: String) -> Result<(), ErrorInput> {
     state.exit_coordinator.admit(|| {
-        let receiver = supervisor(&app).map_err(ErrorInput::from)?;
-        start_refresh(
-            &state.agent_availability_refreshing,
-            || {
-                let configuration = state.agent_configuration.verified()?;
-                let node_configuration = state.node_runtime_configuration.verified()?;
-                selected_runtime_definition(&configuration, &adapter, &option_id)?;
-                let mut metadata = state
-                    .agent_metadata
-                    .lock()
-                    .map_err(|_| "Agent metadata lock poisoned")?;
-                let mut input = RefreshInput::begin(&configuration, &node_configuration)?;
-                if configuration.runtime_selection(&adapter).as_deref() == Some(option_id.as_str())
-                {
-                    if metadata.configured_entry(&adapter).is_ok() {
-                        input.discovery_generation = metadata.begin_model_refresh(&adapter)?;
-                        if input.discovery_generation.is_none() {
-                            return Ok(None);
-                        }
-                    } else {
-                        metadata.invalidate_models(&adapter);
-                    }
-                }
-                input.generation = state
-                    .agent_availability_generation
-                    .fetch_add(1, Ordering::SeqCst)
-                    + 1;
-                Ok(Some(input))
-            },
-            |input| {
-                let Some(input) = input else {
-                    state
-                        .agent_availability_refreshing
-                        .store(false, Ordering::SeqCst);
-                    return Ok(());
-                };
-                let configuration = input.configuration.clone();
-                let node_configuration = input.node.clone();
-                let adapter = adapter.clone();
-                let option_id = option_id.clone();
-                set_checking(state, &adapter, &option_id, true);
-                let settlement_app = app.clone();
-                let settlement_adapter = adapter.clone();
-                let settlement_option = option_id.clone();
-                receiver
-                    .submit(
-                        "agentAvailabilityRefresh",
-                        TaskLifetime::Work,
-                        async move {
-                            let result = crate::control_plane::blocking::run(
-                                "Agent availability observation",
-                                move || {
-                                    let runtime = node_configuration.execution_status();
-                                    let definition = selected_runtime_definition(
-                                        &configuration,
-                                        &adapter,
-                                        &option_id,
-                                    )?;
-                                    Ok(observe_with_inventory(
-                                        &configuration,
-                                        runtime,
-                                        |_, configuration, node| {
-                                            agents::runtime_option_probes_for_blocking(
-                                                &[definition],
-                                                configuration,
-                                                node,
-                                            )
-                                        },
-                                    ))
-                                },
-                            )
-                            .await
-                            .map_err(|error| scope.capture(error));
-                            TaskOutcome::from_scoped_result(result)
-                        },
-                        move |outcome| async move {
-                            let app = settlement_app;
-                            let state = app.state::<RegistryState>();
-                            set_checking(
-                                &state,
-                                &settlement_adapter,
-                                &settlement_option,
-                                false,
-                            );
-                            let outcome = outcome.and_then(|result| result);
-                            let settled =
-                                finish_refresh(&state.agent_availability_refreshing, || {
-                                    settle_check(outcome, |candidate| {
-                                        let configuration = state.agent_configuration.verified()?;
-                                        let mut store =
-                                            state.agent_availability_confirmations.lock()?;
-                                        state.sessions.publish_preparation_input(
-                                            &settlement_adapter,
-                                            |path_changed| {
-                                                let mut metadata = state
-                                                    .agent_metadata
-                                                    .lock()
-                                                    .map_err(|_| "Agent metadata lock poisoned")?;
-                                                if state
-                                                    .agent_availability_generation
-                                                    .load(Ordering::SeqCst)
-                                                    != input.generation
-                                                {
-                                                    return Ok(());
-                                                }
-                                                if input.discovery_generation.is_some_and(
-                                                    |generation| {
-                                                        !metadata.model_discovery_is_current(
-                                                            &settlement_adapter,
-                                                            generation,
-                                                        )
-                                                    },
-                                                ) {
-                                                    return Ok(());
-                                                }
-                                                if candidate.options.keys().any(|adapter| {
-                                                    configuration.runtime_selection(adapter)
-                                                        != input
-                                                            .configuration
-                                                            .runtime_selection(adapter)
-                                                }) {
-                                                    return Ok(());
-                                                }
-                                                if input.discovery_generation.is_none()
-                                                    && candidate
-                                                        .options
-                                                        .get(&settlement_adapter)
-                                                        .is_some_and(|options| {
-                                                            options.iter().any(|option| {
-                                                                Some(option.id.as_str())
-                                                                    == configuration
-                                                                        .runtime_selection(
-                                                                            &settlement_adapter,
-                                                                        )
-                                                                        .as_deref()
-                                                            })
-                                                        })
-                                                {
-                                                    metadata.invalidate_models(&settlement_adapter);
-                                                }
-                                                state
-                                            .agent_availability_observation
-                                            .lock()
-                                            .map_err(
-                                                |_| "Agent availability observation lock poisoned",
-                                            )?
-                                            .record(candidate);
-                                                let mut next = store.clone();
-                                                next.record(candidate, &input.configuration);
-                                                let changed = entry_path_changed(
-                                                    &store,
-                                                    &next,
-                                                    &configuration,
-                                                    &settlement_adapter,
-                                                );
-                                                store.commit(next)?;
-                                                *path_changed = changed;
-                                                for adapter in candidate.options.keys() {
-                                                    if let Ok(identity) = store
-                                                        .runtime_identity(&configuration, adapter)
-                                                    {
-                                                        if metadata
-                                                            .entries
-                                                            .get(adapter)
-                                                            .is_some_and(|entry| {
-                                                                entry.executable_path
-                                                                    != identity.executable_path
-                                                            })
-                                                        {
-                                                            metadata.invalidate_configuration(
-                                                                adapter,
-                                                            )?;
-                                                        }
-                                                        if let Some(entry) =
-                                                            metadata.entries.get_mut(adapter)
-                                                        {
-                                                            if entry.executable_path
-                                                                == identity.executable_path
-                                                            {
-                                                                entry.version = identity.version;
-                                                                entry.version_major =
-                                                                    identity.version_major;
-                                                                entry.probe.version = (!entry
-                                                                    .version
-                                                                    .is_empty())
-                                                                .then(|| entry.version.clone());
-                                                            }
-                                                        }
-                                                    }
-                                                }
-                                                if let Some(generation) = input.discovery_generation
-                                                {
-                                                    let diagnostic = candidate
-                                                        .options
-                                                        .values()
-                                                        .flatten()
-                                                        .find_map(|option| {
-                                                            option.diagnostic.clone()
-                                                        });
-                                                    if let Some(error) = diagnostic {
-                                                        metadata.finish_model_discovery(
-                                                            &settlement_adapter,
-                                                            generation,
-                                                            Err(error),
-                                                        );
-                                                    } else {
-                                                        metadata.stop_model_discovery(
-                                                            &settlement_adapter,
-                                                            generation,
-                                                        );
-                                                    }
-                                                }
-                                                metadata.persist(&state.agent_metadata_path)
-                                            },
-                                        )
-                                    })
-                                });
-                            let _ = app.emit(super::agent_model_discovery::CHANGED, ());
-                            if settled.is_ok() {
-                                super::agent_model_discovery::ensure_discovery(
-                                    app.clone(),
-                                    settlement_adapter,
-                                );
-                            }
-                            settled
-                        },
-                    )
-                    .map_err(ErrorInput::from)
-            },
+        let configuration = state.agent_configuration.verified()?;
+        let node = state.node_runtime_configuration.verified()?.clone();
+        selected_runtime_definition(&configuration, &adapter, &option)?;
+
+        let input = RefreshInput {
+            configuration: configuration.clone(),
+            node,
+            generation: state.agent_availability_generation.load(Ordering::SeqCst),
+        };
+        submit_checks(
+            state,
+            vec![(adapter, option)],
+            input,
+            "refresh_agent_availability",
         )
     })
+}
+
+fn submit_checks(
+    state: &RegistryState,
+    targets: Vec<(String, String)>,
+    input: RefreshInput,
+    operation: &'static str,
+) -> Result<(), ErrorInput> {
+    use crate::control_plane::task_supervisor::{TaskLifetime, supervisor};
+    let reservation = Arc::new(SourceCheck {
+        node_generation: input.generation,
+    });
+    let targets = reserve(state, &reservation, targets)?;
+    if targets.is_empty() {
+        return Ok(());
+    }
+    let work_reservation = reservation.clone();
+    let settlement_reservation = reservation.clone();
+    let scope = sdable_core::error::ErrorScope::named(operation);
+    let app = state.app_handle.clone();
+    let settlement_app = app.clone();
+    let remaining = Arc::new(Mutex::new(targets.clone()));
+    let settlement_targets = Arc::clone(&remaining);
+    let definitions = first_discovery::definitions_for_targets(&input.configuration, &targets);
+    let submitted = supervisor(&app).and_then(|owner| {
+        owner.submit(
+            "agentAvailabilityRefresh",
+            TaskLifetime::Work,
+            async move {
+                let result = crate::control_plane::blocking::run(
+                    "Agent availability observation",
+                    move || {
+                        let state = app.state::<RegistryState>();
+                        let node = checked_node_availability(input.node.execution_status());
+                        let command = node
+                            .command
+                            .as_deref()
+                            .filter(|_| node.ready)
+                            .map(Path::new);
+                        let failures = Mutex::new(Vec::new());
+                        agents::runtime_option_probes_for_blocking(
+                            &definitions,
+                            &input.configuration,
+                            command,
+                            &state.resource_dir,
+                            |adapter, probe| {
+                                if let Err(error) = publish_source(
+                                    &state,
+                                    &input,
+                                    &work_reservation,
+                                    adapter,
+                                    probe,
+                                ) {
+                                    failures.lock().unwrap().push(error);
+                                }
+                                let key = (adapter.to_string(), probe.id.clone());
+                                remaining.lock().unwrap().retain(|target| target != &key);
+                                release(&state, &work_reservation, &[key]);
+                                let _ = app.emit(super::agent_model_discovery::CHANGED, ());
+                            },
+                        );
+                        let mut errors = failures.into_inner().unwrap().into_iter();
+                        if let Some(primary) = errors.next() {
+                            let mut primary = scope.capture(primary);
+                            for failure in errors {
+                                primary.handling_failed(scope.capture(failure));
+                            }
+                            return Err(primary.into());
+                        }
+                        Ok(())
+                    },
+                )
+                .await
+                .map_err(|error| scope.capture(error));
+                TaskOutcome::from_scoped_result(result)
+            },
+            move |outcome| async move {
+                let state = settlement_app.state::<RegistryState>();
+                release(
+                    &state,
+                    &settlement_reservation,
+                    &settlement_targets.lock().unwrap(),
+                );
+                let _ = settlement_app.emit(super::agent_model_discovery::CHANGED, ());
+                outcome.and_then(|result| result)
+            },
+        )
+    });
+    if let Err(error) = submitted {
+        release(state, &reservation, &targets);
+        return Err(error.into());
+    }
+    Ok(())
+}
+
+fn publish_source(
+    state: &RegistryState,
+    input: &RefreshInput,
+    reservation: &Arc<SourceCheck>,
+    adapter: &str,
+    probe: &agents::AgentRuntimeOptionProbe,
+) -> Result<(), ErrorInput> {
+    if probe
+        .diagnostic
+        .as_ref()
+        .is_some_and(ResourceClosing::in_input)
+    {
+        return Ok(());
+    }
+    let configuration = state.agent_configuration.verified()?;
+    let node = state.node_runtime_configuration.verified()?;
+    if custom_launch(&configuration, adapter) != custom_launch(&input.configuration, adapter)
+        || (uses_node(adapter, probe)
+            && (input.generation != state.agent_availability_generation.load(Ordering::SeqCst)
+                || node.selected_command() != input.node.selected_command()))
+        || !state
+            .agent_availability_observation
+            .lock()
+            .map_err(|_| "Agent availability observation lock poisoned")?
+            .owns_check(&format!("{adapter}:{}", probe.id), reservation)
+    {
+        return Ok(());
+    }
+    let mut candidate = AgentAvailabilityObservation::unknown();
+    candidate
+        .options
+        .insert(adapter.to_owned(), vec![probe.clone()]);
+    let outcome = settle_check(Ok(candidate), |candidate| {
+        let mut store = state.agent_availability_confirmations.verified()?;
+        state
+            .sessions
+            .publish_preparation_input(adapter, |path_changed| {
+                let mut next = store.clone();
+                next.record(candidate, &configuration);
+                let changed = entry_path_changed(&store, &next, &configuration, adapter);
+                if probe.executable_path.is_some()
+                    && !configuration
+                        .custom_agents
+                        .iter()
+                        .any(|custom| custom.id == adapter)
+                {
+                    store.commit(next)?;
+                } else {
+                    store.flush_retired()?;
+                }
+                *path_changed = changed;
+                if changed || configuration.runtime_selection(adapter).as_deref() == Some(&probe.id)
+                {
+                    let mut metadata = state
+                        .agent_metadata
+                        .lock()
+                        .map_err(|_| "Agent metadata lock poisoned")?;
+                    if let Some(entry) = metadata.entries.get_mut(adapter)
+                        && let Ok(identity) = store.runtime_identity(&configuration, adapter)
+                    {
+                        if entry.executable_path != identity.executable_path {
+                            metadata.invalidate_configuration(adapter)?;
+                        } else {
+                            entry.version = identity.version;
+                            entry.version_major = identity.version_major;
+                            entry.probe.version =
+                                (!entry.version.is_empty()).then(|| entry.version.clone());
+                        }
+                        metadata.persist(&state.agent_metadata_path)?;
+                    }
+                }
+                Ok(())
+            })?;
+        state
+            .agent_availability_observation
+            .lock()
+            .map_err(|_| "Agent availability observation lock poisoned")?
+            .record(candidate);
+        if let Some(record) = state
+            .agent_connection_first_discovery
+            .lock()
+            .map_err(|_| "Agent first discovery schedule lock poisoned")?
+            .as_mut()
+        {
+            record.settle(
+                &state.agent_connection_first_discovery_path,
+                &configuration,
+                format!("{adapter}:{}", probe.id),
+            )?;
+        }
+        Ok(())
+    });
+    match outcome {
+        Err(error)
+            if probe.diagnostic.is_some()
+                && !ErrorInput::from(error.clone()).has_handling_failure() =>
+        {
+            crate::runtime_log::host_diagnostics::record_observation(
+                "agentSourceDiscovery",
+                serde_json::json!({"agent":adapter,"runtime":probe.id,"diagnostic":error.diagnostic_data()}),
+            );
+            Ok(())
+        }
+        other => other.map_err(ErrorInput::from),
+    }
 }
 
 pub(super) fn entry_path_changed(
@@ -661,9 +593,31 @@ pub async fn check_agent_runtime(
     })
 }
 
-pub(super) fn invalidate(state: &RegistryState) {
+pub(super) fn invalidate_custom(state: &RegistryState, changed: &[String]) {
+    let affected = |adapter: &str| changed.iter().any(|id| id == adapter);
     if let Ok(mut observation) = state.agent_availability_observation.lock() {
-        *observation = AgentAvailabilityObservation::unknown();
+        observation.options.retain(|adapter, _| !affected(adapter));
+        observation.checking.retain(|key, _| {
+            !key.split_once(':')
+                .is_some_and(|(adapter, _)| affected(adapter))
+        });
+    }
+}
+
+fn builtin(adapter: &str) -> bool {
+    agents::agent_ids().any(|id| id == adapter)
+}
+
+fn uses_node(adapter: &str, probe: &agents::AgentRuntimeOptionProbe) -> bool {
+    adapter == "cursor" || (probe.executable_path.is_some() && builtin(adapter))
+}
+
+pub(super) fn invalidate_node(state: &RegistryState) {
+    if let Ok(mut observation) = state.agent_availability_observation.lock() {
+        observation.options.retain(|adapter, options| {
+            options.retain(|option| !uses_node(adapter, option));
+            !options.is_empty()
+        });
     }
     state
         .agent_availability_generation

@@ -1,0 +1,39 @@
+.brand-lockup {
+  --mark-size: var(--brand-size);
+  display: inline-grid;
+  grid-auto-flow: column;
+  align-content: center;
+  align-items: center;
+  gap: var(--brand-gap);
+  color: white;
+  font-size: var(--brand-type);
+  pointer-events: none;
+  user-select: none;
+  img { width: var(--mark-size); height: var(--mark-size); }
+  strong { font-weight: inherit; }
+
+  // Align the visible peaks with the alphabetic baseline, not the SVG canvas.
+  @supports (text-box: trim-both cap alphabetic) {
+    &[data-folded="false"], &[data-placement="workspace"] {
+      align-items: end;
+      img {
+        margin-block: calc(-1 * var(--mark-size) * var(--brand-top))
+          calc(-1 * var(--mark-size) * var(--brand-bottom));
+      }
+      strong { text-box: trim-both cap alphabetic; }
+    }
+  }
+
+  &[data-folded="true"] strong { display: var(--brand-folded-word, none); }
+  &[data-placement="guide"] {
+    min-height: var(--brand-size);
+    @media (max-width: 760px) {
+      --mark-size: var(--compact-size);
+      gap: var(--compact-gap);
+      font-size: var(--compact-type);
+      min-height: 28px;
+    }
+  }
+  &[data-placement="workspace"] img { filter: brightness(0) invert(1); }
+  [data-theme="dark"] &[data-placement="workspace"] img { filter: none; }
+}

@@ -165,16 +165,7 @@ test("integrity overrides decisions and pending definition work does not mask ac
   });
   await expect.poll(() => bar.length).toBe(0);
   await update({ revision: { approved: false, proposal: {} } });
-  await expect
-    .element(bar.getByRole("status", { exact: false }))
-    .toHaveTextContent("等待确认定义修改");
-  await expect
-    .element(bar.getByRole("button", { name: "查看运行", exact: false }))
-    .toBeVisible();
-  await update({ activeTab: "runtime" });
-  await expect
-    .element(bar.getByRole("button", { name: "查看运行", exact: false }))
-    .toBeVisible();
+  await expect.poll(() => bar.length).toBe(0);
   await update({ state: running("idle", "实际阻塞") });
   await expect
     .element(bar.getByRole("status", { exact: false }))
@@ -215,8 +206,7 @@ test("navigation underlines only the actual destination tab name in both locales
   const bar = page.getBySelector(".change-detail-status");
   for (const [state, revision, zh, en] of [
     [running("idle", "reason"), null, "运行", "Runtime"],
-    [running("idle"), { approved: false, proposal: {} }, "运行", "Runtime"],
-    [ready("awaitingHuman"), null, "需求与验收", "Requirements & review"],
+    [ready("recoverable"), null, "运行", "Runtime"],
   ] as const) {
     for (const [locale, name] of [
       ["zh-CN", zh],

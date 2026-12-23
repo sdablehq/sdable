@@ -44,11 +44,19 @@ for (const mode of ["assistant", "human-and-assistant"] as const) test.each([100
       composerIdentity: `append-${length}-${mode}` })} /></>, { container: host! }));
     await draw();
     await expect.poll(() => host!.textContent, { timeout: 8_000 }).toContain(`message ${anchorPosition}`);
+    await vi.waitFor(() => expect(host!.querySelector(
+      "[data-restoring-reading], [data-window-placeholder], [data-markdown-waiting]",
+    )).toBeNull());
     await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
     const disclosure = host!.querySelector<HTMLDetailsElement>(`[data-reading-message="${anchorId}"] details`)!;
     expect(disclosure).not.toBeNull();
     flushSync(() => disclosure.querySelector<HTMLElement>("summary")!.click());
-    await vi.waitFor(() => expect(disclosure.open).toBe(true));
+    // The native open flag changes before React handles the toggle. Finish that
+    // render before counting work caused by appending a different message.
+    await vi.waitFor(() => {
+      expect(disclosure.open).toBe(true);
+      expect(disclosure.querySelector(":scope > :not(summary)")).not.toBeNull();
+    });
     await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
     const viewport = host!.querySelector<HTMLElement>(".assistant-thread__viewport")!;
     const anchor = host!.querySelector<HTMLElement>(`[data-reading-message="${anchorId}"]`)!;

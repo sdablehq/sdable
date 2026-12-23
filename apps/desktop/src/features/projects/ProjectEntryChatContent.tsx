@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useRef, type ReactNode } from "react";
+import { useMemo, useRef, type ReactNode } from "react";
+import { useStore } from "zustand";
+import { useFirstUseGuideChat } from "./FirstUseGuideChat";
 import { conversationIdentity } from "./conversationIdentity";
 import { useProjectScope } from "../../state/project/useProjectStore";
 import { AgentModelStatus } from "../../components/agent/AgentModelStatus";
@@ -26,7 +28,8 @@ import { useChatReadyBasis } from "../chat/useChatReadyBasis";
 import { useSessionViewActive } from "../chat/ChatWorkspace";
 import { ChatTurnCapabilities } from "../chat/ChatTurnCapabilities";
 import { selectionForTrigger, type AgentTrigger } from "../../types/agentIntent";
-import { abandonDefinitionPlan, confirmInitiative, ensureAgentModels, isDesktopShellAvailable, loadAgentDraftModelParameters, loadAgentIntentModelParameters, prepareChangesDraftTransport, warmAgentSession } from "../../lib/desktop";
+import { abandonDefinitionPlan, confirmInitiative, readInitiativeConfirmationProgress, warmAgentSession } from "../../lib/desktop";
+import { useComposer } from "./useComposer";
 import { isLegacySession, sessionChangeId } from "../../lib/sessionScope";
 import type { ProjectEntryModel } from "./useProjectEntryModel";
 import type { useProjectEntryAgentActions } from "./useProjectEntryAgentActions";
@@ -144,7 +147,10 @@ export function ProjectEntryChatContent({ subsessions, onOpenBlocker, conversati
   const chatChange = selectedChange?.id === chatChangeId ? selectedChange : null;
   const chatSummary = changes.find(change => change.id === chatChangeId);
   const capabilityChange = chatChange && (!chatSummary || chatChange.revision >= chatSummary.revision) ? chatChange : chatSummary;
-  const visibleConversation = useSessionViewActive() && Boolean(selectedChatSession);
+  const operationError = useStore(project.store, state => selectedChatSession
+    ? state.sessions.sessionOperations[selectedChatSession.id]?.error : null);
+  const activeView = useSessionViewActive();
+  const visibleConversation = activeView && Boolean(selectedChatSession);
   const isTerminalInConversation = (turn: typeof latestAgentTurn) => turn?.phase === "terminal" && turn.sessionId === selectedChatSession?.id;
   const hasTerminalTurn = isTerminalInConversation(latestAgentTurn) || model.sessionAgentTurns.some(isTerminalInConversation);
   const readyBasis = useChatReadyBasis(selectedChatSession?.projectId, chatChangeId,
@@ -152,86 +158,25 @@ export function ProjectEntryChatContent({ subsessions, onOpenBlocker, conversati
   const turnChange = readyBasis
     ? { id: readyBasis.changeId, projectId: readyBasis.projectId, stage: "Ready" as const, title: readyBasis.title }
     : capabilityChange ?? null;
-  const draftProject = conversation.selectedProject?.id;
-  const generalDiscussion = pendingSessionRequest?.trigger === "changesNewSession"
-    && !pendingSessionRequest.transportReserved && pendingSessionRequest.subject === null && !pendingSessionRequest.contextChangeIds?.length;
-  const draftChangeId = pendingSessionRequest?.trigger === "changeNewSession" && pendingSessionRequest.subject?.kind === "change"
-    ? pendingSessionRequest.subject.changeId : undefined;
-  const draftContextIds = pendingSessionRequest?.contextChangeIds?.join("\n");
-  const draftTransport = (generalDiscussion || draftChangeId) && agentSendAdmission(agentMetadata, activeAdapterId)
-    ? pendingSessionRequest?.instanceId : undefined;
-  const onDraftInput = useRef<(() => void) | null>(null);
-  const draftModelPreparations = useRef<Promise<string>[]>([]);
-  const draftInputIdentity = draftChangeId && pendingSessionRequest ? `${draftProject}:${pendingSessionRequest.instanceId}` : null;
-  const editedDraft = useRef<string | null>(null);
-  useEffect(() => {
-    if (!draftProject || !activeAdapterId || !draftTransport || !isDesktopShellAvailable()
-      || (agentPermissionMode !== "requestApproval" && agentPermissionMode !== "approveForMe")) return;
-    const options = draftChangeId ? {
-      changeId: draftChangeId,
-      ...(draftContextIds === undefined ? {} : { contextChangeIds: draftContextIds ? draftContextIds.split("\n") : [] }),
-    } : undefined;
-    let preparation: Promise<string | null> | undefined;
-    const prepare = () => {
-      preparation ??= prepareChangesDraftTransport(draftProject, activeAdapterId, draftTransport, agentPermissionMode, true, options).catch(() => null);
-    };
-    if (generalDiscussion) prepare();
-    else {
-      onDraftInput.current = prepare;
-      if (draftInputIdentity && editedDraft.current === draftInputIdentity) prepare();
-    }
-    return () => {
-      if (onDraftInput.current === prepare) onDraftInput.current = null;
-      void preparation?.then((reservation) => reservation
-        ? prepareChangesDraftTransport(draftProject, activeAdapterId, draftTransport, agentPermissionMode, false, { reservation })
-        : null).catch(() => {});
-      const modelPreparations = draftModelPreparations.current;
-      draftModelPreparations.current = [];
-      for (const modelPreparation of modelPreparations) {
-        void modelPreparation.then((reservation) =>
-          prepareChangesDraftTransport(draftProject, activeAdapterId, draftTransport, agentPermissionMode, false, { reservation }),
-        ).catch(() => {});
-      }
-    };
-  }, [draftProject, activeAdapterId, draftTransport, agentPermissionMode, draftChangeId, draftContextIds, generalDiscussion, draftInputIdentity]);
-
   const modelOnDemand = Boolean(activeAdapterId && agentMetadata.definitions
     .some(definition => definition.adapter === activeAdapterId && definition.modelDiscovery === "onDemand"));
-  const openModelMenu = () => {
-    if (modelOnDemand && activeAdapterId && isDesktopShellAvailable()) {
-      const pending = ensureAgentModels(activeAdapterId).catch(() => {});
-      if (activeAgentModel) void pending.then(() => chooseModel(activeAgentModel));
-    }
-  };
-  const chooseModel = (model: string) => {
-    if (!modelOnDemand || !activeAdapterId || !isDesktopShellAvailable()
-      || (agentPermissionMode !== "requestApproval" && agentPermissionMode !== "approveForMe")) return;
-    if (!selectedChatSession && pendingSessionRequest) {
-      // Only the draft transport owner can hand a prepared native session to the first Turn.
-      // Other draft spaces read the selected model's tiers through a temporary session instead.
-      if (!draftTransport) {
-        void loadAgentIntentModelParameters(activeAdapterId, model).catch(() => {});
-        return;
-      }
-      const options = draftChangeId ? {
-        changeId: draftChangeId,
-        ...(draftContextIds === undefined ? {} : { contextChangeIds: draftContextIds ? draftContextIds.split("\n") : [] }),
-      } : undefined;
-      if (!draftProject) return;
-      const preparation = loadAgentDraftModelParameters(draftProject, activeAdapterId, draftTransport, agentPermissionMode, model, options);
-      draftModelPreparations.current.push(preparation);
-      void preparation.catch(() => {});
-    } else if (selectedChatSession) {
-      void loadAgentIntentModelParameters(activeAdapterId, model).catch(() => {});
-    }
-  };
-
   const openBlockerRef = useRef(onOpenBlocker);
   openBlockerRef.current = onOpenBlocker;
   const blockerChangeId = selectedChatSession ? chatChangeId : null;
   const blockerInsertions = useMemo(() => blockerChangeId
     ? workRoundBlockerInsertions(chatEvents, locale, id => openBlockerRef.current?.(blockerChangeId, id))
     : [], [blockerChangeId, chatEvents, locale]);
+  const composerKey = conversationIdentity(project, selectedChatSession?.id ?? null, pendingSessionRequest);
+  const guide = useFirstUseGuideChat(composerKey);
+  const composerIdentity = `${composerKey}:${activeAdapterId}`;
+  const { openModelMenu, selectModel } = useComposer({
+    projectId: conversation.selectedProject?.id,
+    composerIdentity,
+    draft: pendingSessionRequest,
+    adapter: activeAdapterId,
+    permission: agentPermissionMode,
+    modelOnDemand,
+  });
   if (!selectedChatSession && !pendingSessionRequest) return null;
   const runtimeError = conversationAgentAvailable
     ? [sessionActivationError, selectedChatSession?.lastError, chatStartError]
@@ -240,8 +185,6 @@ export function ProjectEntryChatContent({ subsessions, onOpenBlocker, conversati
   const activeAgentAvailable = pendingSessionRequest && !pendingSessionRequest.adapter
     ? selectionForTrigger(model.intentState.projection, pendingSessionRequest.trigger)?.agent === activeAdapterId && intentAvailable(pendingSessionRequest.trigger) && agentAvailable(activeAdapterId)
     : agentAvailable(activeAdapterId);
-  const composerKey = conversationIdentity(project, selectedChatSession?.id ?? null, pendingSessionRequest);
-  const composerIdentity = `${composerKey}:${activeAdapterId}`;
   const initializationState = agentMetadata.initializationStates?.[activeAdapterId];
   const connectionRequired = initializationState === "unconfigured" || (!activeAdapterId && !conversationAgentAvailable);
   const observedDiscovery = agentMetadata.modelDiscovery?.[activeAdapterId];
@@ -296,6 +239,8 @@ export function ProjectEntryChatContent({ subsessions, onOpenBlocker, conversati
   };
   const content = <>
     <div className="chat-workspace__feedback">
+      {activeView && guide?.hint}
+      {operationError != null && !chatStartError && <ErrorProjection error={operationError} locale={locale} compact />}
       {!executionFeedback.hidePreparation && preparingSessionVisible && preparingSessionId === selectedChatSession?.id && <div className="session-runtime-status" role="status"><span>{displayAgentName ? t.agentPreparing(displayAgentName) : t.agentPreparingTurn}</span></div>}
       {runtimeError && <div className="session-runtime-error"><ErrorProjection error={runtimeError} locale={locale} compact />{selectedChatSession && <ActionButton purpose="assist" onClick={() => {
         setSessionActivationError(null);
@@ -307,11 +252,6 @@ export function ProjectEntryChatContent({ subsessions, onOpenBlocker, conversati
     </div>
     {chatChange && <DefinitionRevisionPanel key={chatChange.id} change={chatChange} t={t} mode="confirm" hideProposal={Boolean(selectedChatSession?.sessionSpace === "changes" && !selectedChatSession.parentSessionId)} />}
     <AssistantThread
-      onComposerInput={() => {
-        if (!draftInputIdentity) return;
-        editedDraft.current = draftInputIdentity;
-        onDraftInput.current?.();
-      }}
       projectId={model.selectedProject?.id}
       presentationStateScope={model.chatPresentationScope}
 
@@ -353,6 +293,7 @@ export function ProjectEntryChatContent({ subsessions, onOpenBlocker, conversati
       locale={locale}
       onActionExecutionNext={(execution) => publishAction({ key: "actionExecutionNext", execution })}
       onInteractionResponseRecorded={model.recordInteractionResponse}
+      emptyContent={activeView ? guide?.starter : undefined}
       emptyLabel={pendingSessionRequest?.emptyPrompt === "createPrinciple" ? t.chatEmptyCreatePrinciple : t.chatEmptyPrompt}
       inputPlaceholder={t.agentMessagePlaceholder}
       sendLabel={t.agentSend}
@@ -378,7 +319,7 @@ export function ProjectEntryChatContent({ subsessions, onOpenBlocker, conversati
       agentBound={Boolean(selectedChatSession)}
       onAgentChange={changePendingSessionAgent}
       models={activeAgentModels} initializationState={initializationState} modelDiscovery={modelDiscovery}
-      modelOnDemand={modelOnDemand} onModelMenuOpen={openModelMenu} onModelChoose={chooseModel}
+      modelOnDemand={modelOnDemand} onModelMenuOpen={openModelMenu} onModelChoose={selectModel}
       modelError={connectionRequired || initializing ? null : activeModelMissing ? t.agentModelUnavailable(requestedActiveAgentModel) : !agentMetadata.entries[activeAdapterId] ? t.agentConnectionRequired : !activeAgentModels ? chatStartError ? formatActionError(chatStartError, t.unknownError, locale) : null : null}
       retryModelsLabel={retryModelsLabel}
       onRetryModels={retryModels}
@@ -417,6 +358,9 @@ export function ProjectEntryChatContent({ subsessions, onOpenBlocker, conversati
       onOpenInitiativeMember: id => { setSelectedChangeId(id); setWorkspaceView("detail"); },
       onConfirmInitiative: selectedChatSession
         ? input => confirmInitiative(selectedChatSession.projectId, input)
+        : undefined,
+      onReadInitiativeProgress: selectedChatSession
+        ? input => readInitiativeConfirmationProgress(selectedChatSession.projectId, input)
         : undefined,
       materialRead: model.definitionMaterialRead, retainMaterials: model.retainDefinitionMaterials, retryMaterials: model.retryDefinitionMaterials, refreshMaterials: model.refreshDefinitionMaterials,
       locale, renderActions: renderDefinitionActions,

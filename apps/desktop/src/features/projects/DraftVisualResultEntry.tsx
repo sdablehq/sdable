@@ -4,6 +4,7 @@ import { IconButton } from "../../components/ui/IconButton";
 import type { Translation } from "../../i18n/locales";
 import type { Change } from "../../types/change";
 import type { useProjectDraftEditors } from "./useProjectDraftEditors";
+import { useUnsavedDraft } from "../../state/workspace/useWorkspaceStore";
 
 type DraftInput = { projectId: string; changeId: string; content: string };
 type SaveVisualResult = ReturnType<typeof useProjectDraftEditors>["addDraftVisualResult"];
@@ -33,6 +34,7 @@ export function DraftVisualResultEntry({ change, editor, busy, t }: {
   t: Translation;
 }) {
   const input = editor.input?.projectId === change.projectId && editor.input.changeId === change.id ? editor.input : null;
+  useUnsavedDraft(change.projectId, "draft-visual-result-input", Boolean(input?.content.trim()));
   return <div className="draft-requirement-entry">
     {input ? <div className="draft-requirement-editor">
       <input autoFocus value={input.content} disabled={busy} onChange={event => editor.update(event.target.value)}

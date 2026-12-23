@@ -1,8 +1,8 @@
 # Public materials verification
 
 - README English/Chinese local links resolve; build instructions retained separately.
-- Brand PNG was exported from the actual Projects header JSX and Paper Shaders GrainGradient parameters,
-  then visually inspected. It is not an invented product screenshot or a workflow proof.
+- Both READMEs use `docs/assets/sdable.svg`. Run `node quality/tools/export-readme-banner.ts --check` to verify
+  the banner and the three desktop backgrounds. The optional PNG comes from the same SVG.
 - Agent brand marks converged to one borderless vector registry; the removed raster
   tiles keep their provenance record in `THIRD_PARTY_NOTICES.md` and their collection
   license texts are digest-pinned under `third-party/asset-collections/`.

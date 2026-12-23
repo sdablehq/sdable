@@ -1,19 +1,19 @@
 import { inspectProductionArtifacts, inspectNativeExecutable } from "../../tooling/build/src/artifact-isolation.ts";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { spawnSync } from "node:child_process";
+import { inspectDependencyBoundary, repositoryFiles } from "./check-dependency-boundary.ts";
 import { inspectRustTestBoundary } from "./rust-test-boundary.ts";
+import { inspectProviderOwnership } from "./provider-ownership.ts";
 import { isJsTestFile } from "../tools/test-source-paths.ts";
 
 
 export function inspectQualityBoundary(root = process.cwd()) {
-  const listed = spawnSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "-z"], { cwd: root, encoding: "utf8" });
-  if (listed.status !== 0) throw new Error("Cannot inspect repository test boundary");
-  const files = [...new Set(listed.stdout.split("\0").filter(Boolean))].filter(file => existsSync(path.join(root, file)));
-  const issues: string[] = [];
+  const files = repositoryFiles(root);
+  const issues = inspectDependencyBoundary(root, files);
   const rust = inspectRustTestBoundary(root, files);
   issues.push(...rust.issues);
+  issues.push(...inspectProviderOwnership(root, files).issues);
   for (const file of files) {
     if (file.startsWith("quality/") || file.startsWith("third-party/")) continue;
     if (/^(test-results|playwright-report)\//.test(file)) {

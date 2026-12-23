@@ -70,7 +70,7 @@ Rust 两组结果存在重叠，不相加作为唯一用例数量。实际执行
 
 两次 Host 快照中，准备提示分别早于首个正式压缩 Part 14.516 秒和 19.502 秒；这是本次运行观察，不能用作固定时延承诺。三个 Turn 均未中断，最终完成临时 ACP runtime 清理。
 
-原始 metadata-only 证据保存为 [live-context-integration.json](evidence/live-context-integration.json)，SHA-256 为 `5c805be3df2c7221e38785fa1cedb9f122cff79fc1487fb67d2e5a95f12247da`；包含能力协商、Host 快照和恢复结果，不包含凭据、内部 prompt 或模型回复正文。本地执行日志为 `.test-results/context-integration-live.log`。该证据补齐合成代码的真实 Codex/ACP/Host 路径，不等于合成后原生 UI、真实权限交互及取消/断连全矩阵的验收。
+本地记录包含能力协商、Host 快照和恢复结果。复验覆盖真实 Codex、ACP 和 Host 链路，原生 UI、权限交互及取消和断连组合仍需分别验收。
 
 ## 保留的限制
 

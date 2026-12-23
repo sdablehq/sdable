@@ -56,3 +56,38 @@ test("无活跃候选或减少动态效果时立即静态显示", async () => {
   await view.rerender(<Harness candidate={a} fallback={a} eligible />);
   expect(title.dataset.active).toBe("false");
 });
+
+
+test("页面隐藏或标题离视口时停止扫光，恢复可见后按资格继续", async () => {
+  const visibility = Object.getOwnPropertyDescriptor(Document.prototype, "visibilityState");
+  const originalObserver = window.IntersectionObserver;
+  const callbacks: Array<(entries: Array<{ isIntersecting: boolean }>) => void> = [];
+  let state: DocumentVisibilityState = "visible";
+  Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
+  class FakeIntersectionObserver {
+    constructor(callback: (entries: Array<{ isIntersecting: boolean }>) => void) { callbacks.push(callback); }
+    observe() {}
+    disconnect() {}
+  }
+  window.IntersectionObserver = FakeIntersectionObserver as unknown as typeof IntersectionObserver;
+  try {
+    const a = { id: "a", label: "A" };
+    const view = await render(<Harness candidate={a} fallback={a} eligible />);
+    const title = view.container.querySelector<HTMLElement>('[data-testid="title"]')!;
+    await expect.poll(() => title.dataset.active).toBe("true");
+    await act(async () => { callbacks.at(-1)!([{ isIntersecting: false }]); });
+    await expect.poll(() => title.dataset.active).toBe("false");
+    await act(async () => { callbacks.at(-1)!([{ isIntersecting: true }]); });
+    await expect.poll(() => title.dataset.active).toBe("true");
+    state = "hidden";
+    await act(async () => { document.dispatchEvent(new Event("visibilitychange")); });
+    await expect.poll(() => title.dataset.active).toBe("false");
+    state = "visible";
+    await act(async () => { document.dispatchEvent(new Event("visibilitychange")); });
+    await expect.poll(() => title.dataset.active).toBe("true");
+  } finally {
+    window.IntersectionObserver = originalObserver;
+    if (visibility) Object.defineProperty(document, "visibilityState", visibility);
+    else delete (document as unknown as { visibilityState?: DocumentVisibilityState }).visibilityState;
+  }
+});

@@ -41,7 +41,7 @@ Host 使用测试构建配置，执行 `cargo test --locked --offline -p sdable-
 | 输入 | Agent 回执 | Host 和桌面观察 |
 | --- | --- | --- |
 | `data:application/octet-stream;base64,…` | 格式拒绝，工具调用记录为失败，说明要求图片 data URI | 0 条故障报告。浏览器回放该工具记录后为 0 个 toast。 |
-| 正确的 `data:image/png;base64,…`，目录只读 | 写入失败，返回 `Permission denied` 及 errorId | Host 产生 1 条故障报告。浏览器回放实际诊断快照后显示 1 个 30501 toast，重复读取仍为 1 个。从 toast 复制的 errorId 与 Agent 回报的 `dc896447-316d-48c3-b04d-7eb4d1f39964` 一致。 |
+| 正确的 `data:image/png;base64,…`，目录只读 | 写入失败，返回 `Permission denied` 及 errorId | Host 产生 1 条故障报告。浏览器回放实际诊断快照后显示 1 个 30501 toast，重复读取仍为 1 个。从 toast 复制的 errorId 与 Agent 回报的 `REDACTED` 一致。 |
 | 恢复写权限后再次提交 PNG | 成功，返回 Evidence ID 和内容摘要 | 三次调用合计 1 条故障报告。 |
 
 定向 Rust 测试执行了 `evidence::resources::` 和 `agent_runtime::acp_mcp_bridge::request::tests::`。新增回归用例通过生产图片保存函数、工具结果适配器和 MCP bridge 核对格式拒绝零上报、文件系统故障单次同源上报，以及恢复后的原件回读。桌面通知另外执行了 `application-error-boundaries.page.vitest.test.ts` 中的 MCP 拒绝和纯故障两项用例。真实 Agent 验证使用临时的原生 Host 测试入口，toast 计数来自 Chromium 中的桌面通知组件，原生 WebView 未开启。

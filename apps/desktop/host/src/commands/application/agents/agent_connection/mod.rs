@@ -78,6 +78,7 @@ pub async fn get_agent_catalog(
             let current = state.agent_configuration.verified()?;
             (current.clone(), current.revision()?.clone())
         };
+        super::agent_authentication::recover_key_presence(&state).await?;
         let availability = super::agent_availability::observed(&state).await;
         let mut metadata = state
             .agent_metadata
@@ -199,27 +200,7 @@ pub async fn get_agent_catalog(
 }
 
 #[tauri::command(root = "crate")]
-pub fn set_preferred_agents(
-    state: State<'_, RegistryState>,
-    adapters: Vec<String>,
-    expected_revision: sdable_core::managed_storage::Revision,
-) -> Result<
-    crate::config_store::ConfigurationView<agents::AgentConfiguration>,
-    crate::response::CommandError,
-> {
-    crate::command_error_scope!("set_preferred_agents", {
-        let mut configuration = state.agent_configuration.verified()?;
-        configuration.require_revision(&expected_revision)?;
-        let mut next = configuration.clone();
-        agents::set_preferred_agents(&mut next, adapters)?;
-        configuration.commit(next.clone())?;
-        Ok(configuration.view())
-    })
-}
-
-#[tauri::command(root = "crate")]
 pub fn set_custom_agents(
-    app: tauri::AppHandle,
     state: State<'_, RegistryState>,
     custom_agents: Vec<agents::CustomAgentDefinition>,
     expected_revision: sdable_core::managed_storage::Revision,
@@ -248,27 +229,86 @@ pub fn set_custom_agents(
                     != next.custom_agents.iter().find(|agent| &agent.id == id)
             })
             .collect::<Vec<_>>();
-        let machine_changed =
-            super::agent_availability::runtime_inputs_changed(&configuration, &next);
-        configuration.commit(next.clone())?;
-        for adapter in &changed {
-            state.sessions.invalidate(adapter);
-            super::session_realtime::publish_connection(&state, adapter);
+        commit_configuration(&state, &mut configuration, next, &changed)?;
+        super::agent_availability::invalidate_custom(&state, &changed);
+        Ok(configuration.view())
+    })
+}
+
+pub(super) fn revoke_verification(
+    sessions: &crate::agent_runtime::SessionController,
+    metadata: &Mutex<agents::AgentMetadataCache>,
+    path: &std::path::Path,
+    changed: &[String],
+) -> Result<(), ErrorInput> {
+    if changed.is_empty() {
+        return Ok(());
+    }
+    update_verification(sessions, metadata, path, changed, |_| {})
+}
+
+pub(super) fn update_verification(
+    sessions: &crate::agent_runtime::SessionController,
+    metadata: &Mutex<agents::AgentMetadataCache>,
+    path: &std::path::Path,
+    changed: &[String],
+    update: impl FnOnce(&mut agents::AgentMetadataCache),
+) -> Result<(), ErrorInput> {
+    {
+        let mut current = metadata
+            .lock()
+            .map_err(|_| "Agent metadata cache lock poisoned")?;
+        let mut next = current.clone();
+        for adapter in changed {
+            next.invalidate_configuration(adapter)?;
         }
-        if !changed.is_empty() {
-            let mut metadata = state
-                .agent_metadata
-                .lock()
-                .map_err(|_| "Agent metadata cache lock poisoned")?;
-            for adapter in &changed {
-                metadata.invalidate_configuration(adapter)?;
-            }
-            metadata.persist(&state.agent_metadata_path)?;
+        update(&mut next);
+        next.persist(path)?;
+        *current = next;
+    }
+    for adapter in changed {
+        sessions.invalidate(adapter);
+    }
+    Ok(())
+}
+
+fn commit_configuration(
+    state: &RegistryState,
+    configuration: &mut crate::config_store::ConfigurationRead<'_, agents::AgentConfiguration>,
+    next: agents::AgentConfiguration,
+    changed: &[String],
+) -> Result<(), ErrorInput> {
+    revoke_verification(
+        &state.sessions,
+        &state.agent_metadata,
+        &state.agent_metadata_path,
+        changed,
+    )?;
+    let saved = configuration.commit(next);
+    for adapter in changed {
+        super::session_realtime::publish_connection(state, adapter);
+    }
+    let _ = state
+        .app_handle
+        .emit(super::agent_model_discovery::CHANGED, ());
+    saved
+}
+
+pub(super) fn change_selection(
+    state: &RegistryState,
+    adapter: &str,
+    update: impl FnOnce(&mut agents::AgentConfiguration) -> Result<(), ErrorInput>,
+) -> Result<crate::config_store::ConfigurationView<agents::AgentConfiguration>, ErrorInput> {
+    state.sessions.with_idle_adapter(adapter, || {
+        let mut configuration = state.agent_configuration.verified()?;
+        let mut next = configuration.clone();
+        update(&mut next)?;
+        if configuration.runtime_selection(adapter) != next.runtime_selection(adapter)
+            || configuration.authentication_selection(adapter)
+                != next.authentication_selection(adapter)
+        {
+            commit_configuration(state, &mut configuration, next, &[adapter.to_owned()])?;
         }
-        if machine_changed {
-            super::agent_availability::invalidate(&state);
-        }
-        let _ = app.emit(super::agent_model_discovery::CHANGED, ());
         Ok(configuration.view())
     })
 }
@@ -483,22 +523,14 @@ pub async fn use_system_agent_executable(
     crate::response::CommandError,
 > {
     crate::command_error_scope!("use_system_agent_executable", async {
-        state.sessions.with_idle_adapter(&adapter, || {
-            {
-                let mut latest = state.agent_configuration.verified()?;
-                let runtime = agents::integration_definition(&adapter)
-                    .and_then(|definition| definition.runtime_options.first().cloned())
-                    .ok_or_else(|| format!("{adapter} has no selectable runtime"))
-                    .map_err(sdable_core::error::ErrorInput::message)?;
-                if latest.runtime_selection(&adapter).as_deref() == Some(runtime.id.as_str()) {
-                    return Ok(latest.view());
-                }
-                let mut next = latest.clone();
-                agents::set_runtime_selection(&mut next, &adapter, &runtime.id)?;
-                latest.commit(next)?;
-                invalidate_agent_configuration(&state, &adapter)?;
-            }
-            get_agent_configuration_inner(state.clone())
+        change_selection(&state, &adapter, |next| {
+            let runtime = next
+                .definition_for(&adapter)
+                .and_then(|definition| definition.runtime_options.into_iter().next())
+                .ok_or_else(|| {
+                    ErrorInput::message(format!("{adapter} has no selectable runtime"))
+                })?;
+            agents::set_runtime_selection(next, &adapter, &runtime.id)
         })
     })
 }
@@ -511,18 +543,8 @@ pub async fn use_codex_app_executable(
     crate::response::CommandError,
 > {
     crate::command_error_scope!("use_codex_app_executable", async {
-        state.sessions.with_idle_adapter("codex", || {
-            {
-                let mut latest = state.agent_configuration.verified()?;
-                if latest.runtime_selection("codex").as_deref() == Some("codex-app") {
-                    return Ok(latest.view());
-                }
-                let mut next = latest.clone();
-                agents::set_runtime_selection(&mut next, "codex", "codex-app")?;
-                latest.commit(next)?;
-                invalidate_agent_configuration(&state, "codex")?;
-            }
-            get_agent_configuration_inner(state.clone())
+        change_selection(&state, "codex", |next| {
+            agents::set_runtime_selection(next, "codex", "codex-app")
         })
     })
 }
@@ -539,53 +561,24 @@ pub fn get_agent_connector_status(
 mod connection_state_tests;
 
 #[tauri::command(root = "crate")]
-pub async fn prepare_changes_draft_transport(
+pub async fn release_agent_draft_scope(
     app: tauri::AppHandle,
     project_id: String,
     adapter: String,
     draft_id: String,
-    permission: agents::AgentPermissionMode,
-    enabled: bool,
-    change_id: Option<String>,
-    context_change_ids: Option<Vec<String>>,
-    reservation: Option<String>,
-) -> Result<Option<String>, crate::response::CommandError> {
-    crate::command_error_scope!("prepare_changes_draft_transport", async {
-        if permission == agents::AgentPermissionMode::FullAccess {
-            return Err("Full-access transport requires a submitted Turn".into());
-        }
+) -> Result<(), crate::response::CommandError> {
+    crate::command_error_scope!("release_agent_draft_scope", async {
         let draft = uuid::Uuid::parse_str(&draft_id).map_err(ErrorInput::source)?;
         let project = ProjectId::from(project_id);
-        if enabled {
+        control_plane::blocking::run("Release Agent draft scope", move || {
             let state = app.state::<RegistryState>();
-            prepare_agent_runtime(&state, adapter.clone()).await?;
-        }
-        control_plane::blocking::run("Changes draft transport", move || {
-            use sdable_core::session::{SessionSpace, SessionSubject};
-            let state = app.state::<RegistryState>();
-            if enabled {
-                ensure_registered_project(&state, &project)?;
-                let _start = super::command_support::begin_project_execution_start(&state, &project)?;
-                let subject = change_id.map(|change_id| SessionSubject::Change {
-                    change_id: change_id.into(),
-                });
-                let mut target = super::intent_agent_session::read_session_target(
-                    &state, project.clone(), SessionSpace::Changes, subject, context_change_ids,
-                )?;
-                target.adapter = adapter.clone();
-                let session = target.open_id(&format!("turn:{draft}:open"));
-                if state.sessions.session_owner(&session).is_err() {
-                    state.sessions.prepare_draft_transport(&project, &adapter, session.as_str(), permission)?;
-                }
-                return Ok(Some(session.as_str().to_owned()));
-            }
-            if let Some(reservation) = reservation {
-                let session = sdable_core::session::SessionId::from(reservation);
-                if state.sessions.session_owner(&session).is_err() {
-                    state.sessions.discard_draft_transports(&project, Some((session.as_str(), permission)))?;
-                }
-            }
-            Ok(None)
-        }).await
+            state.sessions.discard_draft_transports(
+                &project,
+                Some(&adapter),
+                Some(&draft.to_string()),
+            )?;
+            Ok::<(), ErrorInput>(())
+        })
+        .await
     })
 }

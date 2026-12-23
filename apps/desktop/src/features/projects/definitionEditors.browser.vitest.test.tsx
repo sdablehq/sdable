@@ -91,3 +91,58 @@ test("Running 描述编辑器以当前生效正文初始化", async () => {
   await userEvent.click(page.getByRole("button", { name: t.definitionEdit, exact: true }));
   assert.equal((page.getByRole("textbox", { name: t.changeDescription }).element() as HTMLTextAreaElement).value, "B description");
 });
+
+test("confirm 模式在修订提案从空到有再到空时保持 Hook 顺序", async () => {
+  const project = createProjectStore("P"); hooks.projects.set("P", project);
+  const change = changeFixture({ id: "D", projectId: "P", stage: "Running" });
+  const pending = { revision: 2, proposal: {}, approved: false } as NonNullable<typeof change.definitionRevision>;
+  const container = document.body.appendChild(document.createElement("div"));
+  const view = await renderComponent(createElement(DefinitionRevisionPanel, { change, t, mode: "confirm" }), { container });
+  assert.equal(container.querySelector(".definition-revision"), null);
+  await view.rerender(createElement(DefinitionRevisionPanel, { change: { ...change, definitionRevision: pending }, t, mode: "confirm" }));
+  assert.notEqual(container.querySelector(".definition-revision"), null);
+  await view.rerender(createElement(DefinitionRevisionPanel, { change, t, mode: "confirm" }));
+  assert.equal(container.querySelector(".definition-revision"), null);
+});
+
+test("同一需求的两处偏差随本次候选一次发回，上一版线索不自动带入", async () => {
+  const project = createProjectStore("P"); hooks.projects.set("P",project);
+  const change=changeFixture({id:"board",projectId:"P",stage:"Ready",candidateBasis:"candidate-2",revision:5,requirementKeys:["layout"]});
+  const writes: Array<{comments: ReviewDraft["comments"]; candidateBasis: string}> = [];
+  const reworks: number[]=[];
+  mockIPC((command,args)=>{
+    if (command === "get_change_review") return {candidateBasis:"candidate-2",revision:5,comments:{overall:"",requirements:{}}};
+    assert.equal(command,"save_change_review");
+    const input=args as typeof writes[number];
+    writes.push(input);
+    return {...input,revision:6};
+  });
+  const discuss=vi.fn(), explore=vi.fn();
+  await renderComponent(<ChangeReviewEditor change={change} t={t} inline dialogOpen={false} alternatives={{discuss, explore}}
+    basis={{projectId:"P",changeId:"board",stage:"Ready",candidateBasis:"candidate-2",revision:5,
+      requirementKeys:["layout"],scope:[{id:"layout",content:"Layout",versions:["v21"]}],
+      previous:{candidateBasis:"candidate-1",observations:[{id:"old",scene:"Before",comment:"Clue",requirement:"layout"}]}}}
+    renderRequirement={()=>null} onRework={async next => {reworks.push(next.revision);}}/>);
+  await userEvent.click(page.getByText("想改动约定，或尝试新方向？"));
+  const another = page.getByRole("button",{name:"另开探索"});
+  await userEvent.click(another);
+  await userEvent.click(page.getByRole("button",{name:"讨论本次约定"}));
+  assert.equal(discuss.mock.calls.length,1);
+  assert.equal(explore.mock.calls.length,1);
+  assert.equal(writes.length,0);
+  for (const [i,comment] of ["Button disappears late","Draft jumps"].entries()) {
+    await userEvent.click(page.getByRole("button",{name:"添加修改点"}));
+    await userEvent.fill(page.getByRole("textbox",{name:"场景"}).nth(i),"Open board " + i);
+    await userEvent.fill(page.getByRole("textbox",{name:"修改意见"}).nth(i),comment);
+  }
+  assert.equal((another.element() as HTMLButtonElement).disabled,true);
+  await userEvent.click(page.getByRole("button",{name:t.reviewSubmitRework,exact:true}));
+  await vi.waitFor(()=>assert.deepEqual(reworks,[6]));
+  assert.equal(writes.length,1);
+  assert.equal(writes[0]!.candidateBasis,"candidate-2");
+  const points = writes[0]!.comments.observations!;
+  assert.equal(points.length,2);
+  assert.notEqual(points[0]!.id,points[1]!.id);
+  assert.ok(points.every(p => p.original==="v21" && p.requirement==="layout"));
+  assert.deepEqual(points.map(p=>p.comment),["Button disappears late","Draft jumps"]);
+});

@@ -1,5 +1,5 @@
 import { invoke } from "./desktopInvoke";
-import type { AgentContentRange, AgentContentRangeRef, AgentEventPage, AgentPartPage, AgentTurnEventPage, DefinitionMaterialPage, DefinitionQualification } from "../types/session";
+import type { AgentContentRange, AgentContentRangeRef, AgentEventPage, AgentPartPage, AgentTurnEventPage, DefinitionMaterialPage, DefinitionQualification, InitiativeConfirmationProgress } from "../types/session";
 
 export async function listAgentEvents(sessionId: string, beforeCursor: string | null = null, limit = 50, retryHistory = false, restoreAgentHistory = true, includeDefinitionMaterials = true): Promise<AgentEventPage> {
   return invoke<AgentEventPage>("list_agent_events", { sessionId, beforeCursor, limit, retryHistory, restoreAgentHistory, includeDefinitionMaterials });
@@ -23,6 +23,15 @@ export async function confirmInitiative(projectId: string, input: {
   return invoke("confirm_initiative", {
     projectId, commandId: input.commandId,
     initiativePlanId: input.initiativeId, versionId: input.versionId, fingerprint: input.fingerprint,
+  });
+}
+
+export async function readInitiativeConfirmationProgress(projectId: string, input: {
+  commandId: string; initiativeId: string; versionId: string;
+}): Promise<InitiativeConfirmationProgress> {
+  return invoke("read_initiative_confirmation_progress", {
+    projectId, commandId: input.commandId,
+    initiativePlanId: input.initiativeId, versionId: input.versionId,
   });
 }
 

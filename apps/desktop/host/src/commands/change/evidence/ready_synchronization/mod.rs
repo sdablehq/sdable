@@ -36,10 +36,7 @@ pub(super) fn synchronize(
     let basis = match state.git.execute_sync(|native| {
         match native.synchronization_basis(workspace, target) {
             Ok(basis) => Ok(Ok(basis)),
-            Err(error) => Ok(Err(observation_failure_outcome(
-                error,
-                &workspace.path,
-            )?)),
+            Err(error) => Ok(Err(observation_failure_outcome(error, &workspace.path)?)),
         }
     })? {
         Ok(basis) => basis,
@@ -93,7 +90,7 @@ pub(super) fn synchronize(
             .with_business_scope(project.clone(), Some(change.clone()))
             .with_operation("readySynchronization")
             .with_executor(crate::control_plane::process::command_executor_for_request(
-                cancellation,
+                cancellation.map(|token| token.into_control()),
                 git_check.clone(),
             ))
             .with_request_check(git_check.clone());
@@ -136,28 +133,29 @@ impl RequestCheck {
             sdable_core::authority_storage::READ_DEADLINE,
             |repository| {
                 repository.with_read_snapshot(|repository| {
-                let change = repository.change(&self.project, &self.change)?;
-                let session = request
-                    .requester_session_id
-                    .as_ref()
-                    .ok_or("Ready has no requester Session")?;
-                let round = repository.current_work_round(&self.project, &self.change)?;
-                let actions = repository.actions_for_session(&self.project, session)?;
-                if round.is_none_or(|round| {
-                    round.round_id.as_str() != request.round_id.as_deref().unwrap_or("")
-                        || &round.worker_session_id != session
-                        || round.submission_id.is_some()
-                }) || actions.execution(&request.execution_id)
+                    let change = repository.change(&self.project, &self.change)?;
+                    let session = request
+                        .requester_session_id
+                        .as_ref()
+                        .ok_or("Ready has no requester Session")?;
+                    let round = repository.current_work_round(&self.project, &self.change)?;
+                    let actions = repository.actions_for_session(&self.project, session)?;
+                    if round.is_none_or(|round| {
+                        round.round_id.as_str() != request.round_id.as_deref().unwrap_or("")
+                            || &round.worker_session_id != session
+                            || round.submission_id.is_some()
+                    }) || actions
+                        .execution(&request.execution_id)
                         .is_none_or(|execution| {
                             execution.change_id.as_ref() != Some(&self.change)
                                 || execution.attempt_id != change.attempt_id
                         })
-                {
-                    return Err(agents::tool_rejection(
-                        "The original worker can no longer prepare Ready",
-                    ));
-                }
-                Ok(change)
+                    {
+                        return Err(agents::tool_rejection(
+                            "The original worker can no longer prepare Ready",
+                        ));
+                    }
+                    Ok(change)
                 })
             },
         )?;
@@ -251,7 +249,9 @@ fn material_changed_outcome(detail: &str) -> serde_json::Value {
     serde_json::json!({"status":"continue","reason":reason,"detail":detail,"instruction":instruction})
 }
 
-pub(in crate::commands) fn material_change_or_fault(error: ErrorInput) -> Result<serde_json::Value, ErrorInput> {
+pub(in crate::commands) fn material_change_or_fault(
+    error: ErrorInput,
+) -> Result<serde_json::Value, ErrorInput> {
     match crate::git::GitMaterialError::material_change(&error) {
         Some(detail) => Ok(material_changed_outcome(detail)),
         None => Err(error),

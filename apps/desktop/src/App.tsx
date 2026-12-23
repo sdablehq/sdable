@@ -26,6 +26,8 @@ import { ErrorProjection } from "./components/ui/ErrorProjection";
 import { ErrorProjectionList } from "./components/ui/ErrorProjectionList";
 import { toAppResponseError, type ApplicationCommandError } from "./lib/errors";
 import { useStoragePreparation } from "./features/projects/useStoragePreparation";
+import { ProjectReturnDialog } from "./features/projects/ProjectReturnDialog";
+import { useProjectReturn } from "./features/projects/useProjectReturn";
 import { StorageUpgradeSteps } from "./features/projects/StorageUpgradeSteps";
 import { projectClosingLabel, projectOpeningNodes, projectOpeningProgressIdentity, projectOpeningRemovalLabel } from "./features/projects/projectOpeningProgress";
 import { projectOpeningReadsReady, REQUIRED_OPENING_READS } from "./features/projects/projectOpeningRead";
@@ -129,6 +131,12 @@ export default function App() {
   const desktop = isDesktopShellAvailable();
   useEffect(() => desktop ? subscribeProjectDiscussionRailOrder(workspace, reportError) : undefined, [desktop, workspace]);
   const preparation = useStoragePreparation(selectedProject?.available ? selectedProject.id : null, selectedProject?.sourcePath ?? null, selectedProject?.managementPath ?? null, opening?.preparationAttempt ?? 0);
+  const projectReturn = useProjectReturn({
+    selectedProjectId,
+    getSelectedProjectId: () => workspace.store.getState().selectedProjectId,
+    selectProject,
+  });
+  const returnHoldsWorkspace = Boolean(projectReturn.request && selectedProjectId === projectReturn.request.projectId);
   useEffect(() => observeUpdateIntent(event => {
     if (event.kind === "started") {
       returnGeneration.current++;
@@ -170,9 +178,9 @@ export default function App() {
   const openingReady = !hostRequestChanged && projectOpeningReadsReady(openingReads, Boolean(opening?.setupTask));
   const openingFailures = preparation.returnPending ? [] : requiredReads.flatMap((read) => openingReads[read]?.status === "failed" ? [{ read, result: openingReads[read]! }] : []);
   const openingFailure = openingFailures[0]?.result ?? null;
-  const openingVisible = desktop && openingMatches && (!applicationReady || !projectReady || !openingReady);
-  const progressVisible = desktop && (!applicationReady || openingVisible);
-  const visibleProject = applicationReady && projectReady && setupReady && !openingVisible ? selectedProject : null;
+  const openingVisible = desktop && openingMatches && !returnHoldsWorkspace && (!applicationReady || !projectReady || !openingReady);
+  const progressVisible = desktop && !returnHoldsWorkspace && (!applicationReady || openingVisible);
+  const visibleProject = applicationReady && (projectReady || returnHoldsWorkspace) && setupReady && !openingVisible ? selectedProject : null;
   const workspaceVisible = desktop && Boolean(visibleProject?.available) && !exitRequest && !updateClose;
   useEffect(() => {
     if (!workspaceVisible) return;
@@ -475,7 +483,7 @@ export default function App() {
   return (
     <ProjectWindowLayoutProvider projectKey={visibleProject ? setupKey(visibleProject) : null}><div className={`app-shell${visibleProject ? " app-shell--workspace" : " app-shell--library"}${usesMacOSOverlayTitleBar ? " app-shell--macos-titlebar" : ""}`}>
       {applicationReady && <ProjectEntry
-        selectedProject={visibleProject} onProjectSelected={selectProject} openingIdentity={visibleProject && openingMatches ? opening?.identity : null}
+        selectedProject={visibleProject} onProjectSelected={selectProject} onReturnProject={projectReturn.beginProjectReturn} openingIdentity={visibleProject && openingMatches ? opening?.identity : null}
         onOpeningRead={reportOpeningRead} />}
       </div>
       {updateProgressVisible && <ProgressDialog title={updateCloseTitle} busy={!updateReturnVisible}
@@ -539,6 +547,9 @@ export default function App() {
         {preparationExitError && <ErrorProjection error={preparationExitError} />}
       </ProgressDialog>}
       {maintenanceOpen && <StorageMaintenance t={t} locale={locale} onClose={() => setMaintenanceOpen(false)} />}
+      <ProjectReturnDialog request={projectReturn.request} snapshot={projectReturn.snapshot}
+        failed={projectReturn.failed} errors={projectReturn.errors} locale={locale} t={t}
+        onRetry={projectReturn.retryProjectReturn} onReadAgain={projectReturn.readProjectReturn} />
       {exitRequest && <ProgressDialog title={t.appExitProgressTitle} closeLabel={t.close}
         dismissible={false} busy={exitInProgress || exitSubmitting} onClose={() => {}}
         status={exitInProgress ? (locale === "zh-CN" ? "进行中…" : "In progress…") : undefined}

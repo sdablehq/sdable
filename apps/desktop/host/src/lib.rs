@@ -23,6 +23,7 @@ mod attempt_runtime_removal;
 mod config_store;
 mod file_publication;
 mod preview_capture_files;
+mod preview_captures;
 #[cfg(target_os = "macos")]
 mod process_observation;
 mod startup_preparation;
@@ -135,12 +136,11 @@ pub struct RegistryState {
     pub agent_metadata_path: PathBuf,
     pub(crate) workspace_agent_discovery_started: std::sync::atomic::AtomicBool,
     pub(crate) agent_preparations: Mutex<commands::agent_preparation::AgentPreparations>,
-    pub(crate) agent_availability_confirmations:
-        crate::config_store::ConfigurationStore<commands::agent_availability::RuntimeEntries>,
+    pub(crate) agent_availability_confirmations: commands::agent_availability::RuntimeEntryStore,
     pub(crate) agent_availability_observation:
         Mutex<commands::agent_availability::AgentAvailabilityObservation>,
     pub(crate) agent_connection_first_discovery:
-        Mutex<commands::agent_availability::FirstDiscoveryRecord>,
+        Mutex<Option<commands::agent_availability::FirstDiscoveryRecord>>,
     pub agent_connection_first_discovery_path: PathBuf,
     pub agent_availability_refreshing: std::sync::atomic::AtomicBool,
     pub agent_availability_generation: std::sync::atomic::AtomicU64,
@@ -699,8 +699,17 @@ impl From<&Project> for ProjectView {
 
 mod commands;
 
+#[cfg(feature = "native-acceptance-test-support")]
+mod agent_upgrade_probe;
 mod app_bootstrap;
 mod app_initialization;
+#[cfg(any(
+    feature = "native-acceptance-test-support",
+    feature = "definition-command-test-support"
+))]
+mod isolated_host;
+#[cfg(feature = "native-acceptance-test-support")]
+pub use agent_upgrade_probe::run_agent_upgrade;
 #[cfg(target_os = "macos")]
 mod macos_quit;
 mod project_data;

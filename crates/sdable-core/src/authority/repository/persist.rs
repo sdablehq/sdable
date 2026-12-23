@@ -21,6 +21,10 @@ pub(super) fn delta(
                 [id.as_str()],
             )
             .map_err(error)?;
+            if old.delivery.is_some() {
+                crate::experiment::release_owner(db, &format!("definition:{}", id.as_str()))
+                    .map_err(error)?;
+            }
             for table in ["change_requirements", "change_definitions"] {
                 db.execute(
                     &format!("DELETE FROM {table} WHERE change_id=?1"),
@@ -30,6 +34,7 @@ pub(super) fn delta(
             }
             db.execute("DELETE FROM changes WHERE id=?1", [id.as_str()])
                 .map_err(error)?;
+            crate::orchestration::queue::forget_change(db, &old.project_id, id).map_err(error)?;
         }
         if !after.changes.contains_key(id)
             || (old.stage != Stage::Cancelled && after.changes[id].stage == Stage::Cancelled)
@@ -54,6 +59,13 @@ pub(super) fn delta(
             "id",
             id.as_str(),
         )?;
+        if old.stage == Stage::Draft && change.stage == Stage::Running && change.delivery.is_some() {
+            crate::session::SessionStore::freeze_worker_discussion(db, id).map_err(error)?;
+        }
+        if change.stage != old.stage {
+            crate::orchestration::queue::observe_change_readiness(db, &change.project_id, id)
+                .map_err(error)?;
+        }
         if change.definition_edit_revision != old.definition_edit_revision {
             db.execute(
                 "UPDATE changes SET definition_edit_revision=?1 WHERE id=?2",
@@ -74,8 +86,30 @@ pub(super) fn delta(
             )
             .map_err(error)?;
         }
+        if change.delivery != old.delivery {
+            let owner = format!("definition:{}", id.as_str());
+            if let Some(definition) = &change.delivery {
+                definition.pin(db, id)?;
+            }
+            if let Some(old) = &old.delivery {
+                for item in &old.materials {
+                    if !change
+                        .delivery
+                        .as_ref()
+                        .is_some_and(|d| d.materials.contains(item))
+                    {
+                        db.execute(
+                            "DELETE FROM exploration_holds WHERE owner=?1 AND version=?2",
+                            (&owner, &item.version),
+                        )
+                        .map_err(error)?;
+                    }
+                }
+            }
+        }
         if change.definition_fingerprint != old.definition_fingerprint
             || change.definition_documents != old.definition_documents
+            || change.delivery != old.delivery
             || change.spec_impacts != old.spec_impacts
         {
             write::update(
@@ -84,6 +118,7 @@ pub(super) fn delta(
                 &[
                     ("fingerprint", "definitionFingerprint"),
                     ("documents_json", "definitionDocuments"),
+                    ("delivery_json", "delivery"),
                     ("spec_impacts_json", "specImpacts"),
                 ],
                 &value,

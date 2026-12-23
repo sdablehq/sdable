@@ -70,6 +70,9 @@ fn report_with_projection<R: tauri::Runtime>(
         return error;
     }
     crate::runtime_log::host_diagnostics::record_component(&mut error, component);
+    if crate::commands::agent_preparation::is_connection_error(&error) {
+        return error;
+    }
     if let Some(diagnostics) = app.try_state::<crate::startup::StartupDiagnostics>() {
         let projection = diagnostic(component, &error);
         diagnostics.append_host(projection.clone());

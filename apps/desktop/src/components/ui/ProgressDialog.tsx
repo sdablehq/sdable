@@ -10,6 +10,7 @@ type Props = {
   startedAtMs?: number;
   finishedAtMs?: number | undefined;
   busy?: boolean;
+  compact?: boolean;
   closeLabel: string;
   dismissible?: boolean;
   focusTitleOnOpen?: boolean;
@@ -27,7 +28,7 @@ function setInitialFocusTarget(heading: HTMLHeadingElement | null) {
   return () => heading.removeAttribute("autofocus");
 }
 
-export function ProgressDialog({ title, context, startedAtMs, finishedAtMs, busy, closeLabel, dismissible = true, focusTitleOnOpen = false, onClose, actions, status, details, detailsLabel, children }: Props) {
+export function ProgressDialog({ title, context, startedAtMs, finishedAtMs, busy, compact = false, closeLabel, dismissible = true, focusTitleOnOpen = false, onClose, actions, status, details, detailsLabel, children }: Props) {
   const titleId = useId();
   const clockMs = useDisplayClock(finishedAtMs === undefined && startedAtMs !== undefined) ?? Date.now();
   const terminal = finishedAtMs !== undefined;
@@ -35,16 +36,18 @@ export function ProgressDialog({ title, context, startedAtMs, finishedAtMs, busy
   const active = busy ?? !terminal;
   return <Dialog className="action-execution-dialog" forceModal dismissOnBackdrop={false}
     labelledBy={titleId} busy={active} {...(dismissible ? { onClose } : {})}>
-    <div className="confirmation-card">
+    <div className={compact ? "confirmation-card confirmation-card--notice" : "confirmation-card"}>
       {dismissible && <DialogCloseButton label={closeLabel} onClick={onClose} />}
       <header className={`progress-dialog__header${dismissible ? " progress-dialog__header--dismissible" : ""}`}>
         <h2 id={titleId} tabIndex={focusTitleOnOpen ? -1 : undefined}
           ref={focusTitleOnOpen ? setInitialFocusTarget : undefined}>{title}</h2>
-        {context && <span className="progress-dialog__context eyebrow" title={context}>{context}</span>}
-        {startedAtMs !== undefined && <time className="progress-dialog__elapsed eyebrow" dateTime={`PT${elapsedSeconds}S`}>{elapsedSeconds}s</time>}
+        {startedAtMs !== undefined && <time className="progress-dialog__elapsed" dateTime={`PT${elapsedSeconds}S`}>{elapsedSeconds}s</time>}
+        {context && <span className="progress-dialog__context" title={context}>{context}</span>}
       </header>
-      <div className="action-execution-dialog__progress">{children}</div>
-      {details != null && detailsLabel && <ProgressDrawer label={detailsLabel}>{details}</ProgressDrawer>}
+      <div className="action-execution-dialog__progress">
+        {children}
+        {details != null && detailsLabel && <ProgressDrawer label={detailsLabel}>{details}</ProgressDrawer>}
+      </div>
       {(status || actions) && <div className="confirmation-actions progress-dialog__operations">
         {actions}
         {status && (active

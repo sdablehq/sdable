@@ -20,6 +20,7 @@ vi.mock("@assistant-ui/react", async () => {
   return ({
   useAui: () => ({ composer: { send } }),
   useAuiState: (select: (state: { composer: { canSend: boolean; attachments: unknown[] } }) => unknown) => select({ composer: { canSend: true, attachments: [] } }),
+  ComposerAttachmentByIndexProvider: () => null,
   ComposerPrimitive: { Attachments: () => null, Input: ({ submitMode: _submitMode, ...props }: Record<string, unknown>) => createElement("textarea", props) }, AttachmentPrimitive: {},
 });
 });

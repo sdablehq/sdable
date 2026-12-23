@@ -335,3 +335,189 @@ fn two_checked_edits_append_in_registration_order() {
         versions[2].version_id
     );
 }
+
+#[test]
+fn explicit_outcomes_reach_the_same_confirmed_draft_without_openspec_files() {
+    use crate::session::ProjectPlanConfirmationRoute;
+    let mut fixture = Fixture::open();
+    let project = ProjectId::from("project:publication".to_owned());
+    let db = fixture._directory.path().join("project.sqlite3");
+    fixture.review=serde_json::from_value(serde_json::json!({
+        "version":1,"locale":"en-US","title":"Search","description":"Find archived projects",
+        "delivery":{"plan":"Include archives in manual search","requirements":[
+            {"key":"find","content":"Manual search includes archived projects","scenarios":["Archive, restart, then search"]}],
+            "revision":{"kind":"proposed","text":"Archived projects stay searchable"}}
+    })).unwrap();
+    assert!(fixture.review.uses_delivery_only());
+    crate::session::validate_definition_review(&fixture.review).unwrap();
+    let repo = &fixture.repo;
+    let digest = "d".repeat(64);
+    repo.reserve_project_submission(
+        "submit",
+        None,
+        &fixture.review,
+        None,
+        Some(&digest),
+        "material",
+    )
+    .unwrap();
+    let version = repo
+        .publish_project_submission_with_initiative(
+            fixture.submission("submit", None),
+            None,
+            Some(&digest),
+            || Ok(()),
+            |_, _| {},
+        )
+        .unwrap();
+    let confirm = || {
+        repo.admit_project_plan_confirmation(
+            &version.plan_id,
+            &version.version_id,
+            &version.fingerprint,
+            "confirm",
+        )
+        .unwrap()
+    };
+    let ProjectPlanConfirmationRoute::Individual(mut command) = confirm() else {
+        panic!("not available")
+    };
+    let mut authority =
+        crate::authority_storage::AuthorityRepository::open_project(&db, &project).unwrap();
+    let observation = crate::authority::DraftGitObservation {
+        ref_name: "main".into(),
+        commit: "material".into(),
+    };
+    let target = command
+        .create_target(&mut authority, &project, &observation, None)
+        .unwrap();
+    assert_eq!(target.delivery, fixture.review.delivery);
+    assert_eq!(
+        target.requirements[0].kind,
+        crate::authority::RequirementKind::Outcome
+    );
+    assert!(target.definition_documents.is_none());
+    repo.bind_project_plan_confirmation_target("confirm", &target.id)
+        .unwrap();
+    command.change_id = Some(target.id.clone());
+    let action = authority
+        .admit_project_plan_creation_action(&project, &command, 3)
+        .unwrap();
+    assert_eq!(action.status, crate::action::ActionStatus::Completed);
+    let ProjectPlanConfirmationRoute::Individual(replayed) = confirm() else {
+        panic!("lost receipt")
+    };
+    assert_eq!(replayed.change_id.as_ref(), Some(&target.id));
+    assert_eq!(
+        authority.change(&project, &target.id).unwrap().delivery,
+        fixture.review.delivery
+    );
+    // Only the submitting turn can identify the discussion, never an arbitrary linked session.
+    let current = authority.change(&project, &target.id).unwrap();
+    let revision = current.revision;
+    assert!(
+        authority
+            .discussion_option(&project, &target.id, revision)
+            .unwrap()
+            .is_none()
+    );
+    let source = fixture.session.as_str();
+    authority
+        .db
+        .execute(
+            "INSERT INTO turns(id,session_id,event_id,status,phase,started_at_ms,revision)
+        VALUES('authoring',?1,'authoring',json_quote('running'),json_quote('accepted'),1,1)",
+            [source],
+        )
+        .unwrap();
+    authority
+        .db
+        .execute(
+            "INSERT INTO definition_plan_version_sources(request_id,turn_id)
+        VALUES('submit','authoring')",
+            [],
+        )
+        .unwrap();
+    let option = authority
+        .discussion_option(&project, &target.id, revision)
+        .unwrap()
+        .unwrap();
+    assert_eq!(option["source"], source);
+    assert_eq!(option["enabled"], false);
+    assert!(
+        authority
+            .set_discussion_option(&project, &target.id, revision, "other", true)
+            .is_err()
+    );
+    assert!(
+        authority
+            .set_discussion_option(&project, &target.id, revision + 1, source, true)
+            .is_err()
+    );
+    authority
+        .set_discussion_option(&project, &target.id, revision, source, true)
+        .unwrap();
+    assert_eq!(
+        authority
+            .discussion_option(&project, &target.id, revision)
+            .unwrap()
+            .unwrap()["enabled"],
+        true
+    );
+    authority
+        .set_discussion_option(&project, &target.id, revision, source, false)
+        .unwrap();
+    assert_eq!(
+        authority
+            .discussion_option(&project, &target.id, revision)
+            .unwrap()
+            .unwrap()["enabled"],
+        false
+    );
+    assert_eq!(authority.change(&project, &target.id).unwrap(), current);
+    authority
+        .set_discussion_option(&project, &target.id, revision, source, true)
+        .unwrap();
+    let active = authority
+        .begin_running_with_basis(
+            &project,
+            &target.id,
+            crate::authority::CommandId::from("activate".to_string()),
+            revision,
+            crate::authority::AttemptId::from("attempt".to_string()),
+            current.workspace.id.unwrap(),
+            "main".into(),
+            "material".into(),
+            "catalog".into(),
+            vec![],
+        )
+        .unwrap();
+    assert!(
+        authority
+            .set_discussion_option(&project, &target.id, revision, source, true)
+            .is_err()
+    );
+    let mut sessions = SessionStore::default();
+    let mut worker = sessions
+        .open_change_session(
+            &project,
+            target.id.clone(),
+            vec![],
+            crate::authority::Stage::Running,
+            active.attempt_id.clone(),
+            "codex".into(),
+            "worker".into(),
+        )
+        .unwrap();
+    worker.trigger = Some(crate::session::AgentTrigger::Run);
+    let background = authority.worker_discussion(&worker).unwrap().unwrap();
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&background).unwrap()["source"],
+        source
+    );
+    worker.trigger = Some(crate::session::AgentTrigger::EvidenceReview);
+    assert!(authority.worker_discussion(&worker).unwrap().is_none());
+    worker.trigger = Some(crate::session::AgentTrigger::Run);
+    worker.attempt_id = None;
+    assert!(authority.worker_discussion(&worker).unwrap().is_none());
+}

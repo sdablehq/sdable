@@ -5,6 +5,15 @@ import { failureNeedsError, type FailureSeverity } from "./failureSeverity.ts";
 import { AppResponseError, errorLocale, errorPresentation, toAppResponseError } from "./errors.ts";
 export { errorLocale } from "./errors.ts";
 
+export function isAgentConnectionFailure(data: unknown) {
+  if (!data || typeof data !== "object" || !("context" in data)) return false;
+  if ("handlingErrors" in data && Array.isArray(data.handlingErrors) && data.handlingErrors.length > 0) return false;
+  const context = data.context;
+  if (!context || typeof context !== "object" || !("agentConnectionStage" in context)) return false;
+  const stage = context.agentConnectionStage;
+  return stage === "runtime" || stage === "authentication" || stage === "component" || stage === "protocol";
+}
+
 export type ErrorReportOptions = {
   title?: string;
   locale?: Locale;
