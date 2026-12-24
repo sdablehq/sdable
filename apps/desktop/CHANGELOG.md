@@ -1,5 +1,15 @@
 # App changelog · 应用更新日志
 
+## Unreleased
+
+### English
+
+- **Agent connections.** In narrow windows, scroll the connection table horizontally to reach all controls. Save a new or replacement API key with Enter or Save before checking the connection.
+
+### 简体中文
+
+- **Agent 接入。** 窄窗口下可横向滚动整张接入配置表。输入或更换 API Key 后，按回车或点击「保存」，再检查连接。
+
 ## 0.2.3
 
 ### English

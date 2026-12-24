@@ -143,9 +143,11 @@ test("Provider 与 API key 配置后可显式准备，目录完成前仍不可�
     const layers = readyLayers(); layers.adapter = adapter; layers.nextAction = "authenticate";
     layers.install = { state: "ready", version: "1", detail: null };
     layers.authentication = { ...layers.authentication, state: "missing", options: [{ authenticationId: "auth", state: "unchecked", account: null, detail: null }] }; harness(layers);
-    const login = vi.fn(async () => null), configure = vi.fn(), connect = vi.fn(), view = await render(createElement(AgentConnectionsPanel, { ...renderPanel(layers).props, initialAdapter: adapter,
+    const login = vi.fn(async () => null), configure = vi.fn(), connect = vi.fn(), save = vi.fn(async () => true);
+    const draw = () => createElement(AgentConnectionsPanel, { ...renderPanel(layers).props, initialAdapter: adapter,
       definitions: [{ ...agentDefinitionFixture({ adapter: "codex", name: adapter, mode: "conversational", authenticationOptions: [{ id: "auth", label: "Auth", credentialKind, interaction }] }), adapter }],
-      onConnect: connect, onRunLogin: login, onOpenAuthConfiguration: configure }));
+      onConnect: connect, onRunLogin: login, onOpenAuthConfiguration: configure, onSaveApiKey: save });
+    const view = await render(draw());
     if (interaction === "providerConfiguration") {
       await userEvent.click(button(view.container, t.agentOpenConfiguration));
       assert.deepEqual(configure.mock.calls, [[adapter]]);
@@ -156,6 +158,14 @@ test("Provider 与 API key 配置后可显式准备，目录完成前仍不可�
       assert.ok(editor, "API key 采用实际内联凭据编辑器");
       await userEvent.fill(editor, "fixture-secret");
       assert.equal(editor.value, "fixture-secret");
+      assert.notInclude(view.container.textContent ?? "", t.agentRecheckAfterConfiguration);
+      await userEvent.click(button(view.container, t.save));
+      assert.deepEqual(save.mock.calls, [["codex", "fixture-secret"]]);
+      assert.notInclude(view.container.textContent ?? "", t.agentRecheckAfterConfiguration);
+      layers.authentication = { ...layers.authentication, state: "ready", options: [{ authenticationId: "auth", state: "ready", account: null, detail: null }] };
+      layers.nextAction = "connect";
+      await view.rerender(draw());
+      assert.include(view.container.textContent ?? "", "••••••••");
     }
     assert.equal(connect.mock.calls.length, 0);
     const recheck = button(view.container, t.agentRecheckAfterConfiguration); assert.equal(recheck.disabled, false);
