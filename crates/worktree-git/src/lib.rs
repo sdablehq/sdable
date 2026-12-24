@@ -8,13 +8,28 @@ mod allocation;
 mod cleanup;
 mod listing;
 mod operation;
+mod progress;
 mod registration;
 mod status;
 #[cfg(unix)]
 mod worker;
+#[cfg(windows)]
+#[path = "windows_worker.rs"]
+mod worker;
 pub use status::{Status, parse_status, status};
-#[cfg(unix)]
+pub use worker::monotonic_ns;
 pub use worker::remove_contents;
+
+pub fn remove_bound_contents(
+    path: &Path,
+    identity: DirectoryIdentity,
+    output: &mut dyn std::io::Write,
+) -> std::io::Result<()> {
+    let (device, file) = identity.local()?;
+    #[cfg(unix)]
+    let file = u64::try_from(file).map_err(|_| std::io::ErrorKind::InvalidData)?;
+    remove_contents(path, device, file, output)
+}
 
 pub use allocation::{Baseline, Checkout, verify_exact_commit};
 pub use cleanup::{Basis, Cleanup, DirectoryIdentity, Receipt, Stage};
@@ -154,7 +169,7 @@ impl Target {
         {
             boundary.push(component);
             if let Some(metadata) = entry(&boundary)? {
-                if metadata.is_symlink() {
+                if native_filesystem::is_link(&metadata) {
                     return Err(Error::ManagedPathOutsideRoot(boundary));
                 }
                 if !metadata.is_dir() {

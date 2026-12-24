@@ -15,7 +15,7 @@ pub fn run_if_requested() -> Option<i32> {
         let parse = |i: usize| {
             args[i]
                 .to_str()
-                .and_then(|s| s.parse::<u64>().ok())
+                .and_then(|s| s.parse::<u128>().ok())
                 .ok_or_else(|| {
                     io::Error::new(io::ErrorKind::InvalidInput, "invalid directory identity")
                 })
@@ -25,8 +25,12 @@ pub fn run_if_requested() -> Option<i32> {
         unix::nonblocking_stdout()?;
         remove_contents(
             Path::new(&args[2]),
-            parse(3)?,
-            parse(4)?,
+            parse(3)?
+                .try_into()
+                .map_err(|_| io::ErrorKind::InvalidInput)?,
+            parse(4)?
+                .try_into()
+                .map_err(|_| io::ErrorKind::InvalidInput)?,
             &mut stdout.lock(),
         )
     })();
@@ -55,15 +59,7 @@ mod unix {
         Ok(())
     }
 }
-#[cfg(unix)]
 use worktree_git::remove_contents;
-#[cfg(not(unix))]
-fn remove_contents(_: &Path, _: u64, _: u64, _: &mut dyn io::Write) -> io::Result<()> {
-    Err(io::Error::new(
-        io::ErrorKind::Unsupported,
-        "cleanup worker is not available on this platform",
-    ))
-}
 
 #[cfg(all(test, unix))]
 #[path = "cleanup_worker/tests.rs"]

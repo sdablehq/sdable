@@ -2734,6 +2734,7 @@ name = "native-filesystem"
 version = "0.1.0"
 dependencies = [
  "libc",
+ "serde",
  "tempfile",
  "windows-sys 0.61.2",
 ]
@@ -6628,10 +6629,12 @@ name = "worktree-git"
 version = "0.1.0"
 dependencies = [
  "libc",
+ "native-filesystem",
  "serde",
  "serde_json",
  "tempfile",
  "thiserror 2.0.19",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

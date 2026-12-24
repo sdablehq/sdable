@@ -1,28 +1,6 @@
 use super::*;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub struct DirectoryIdentity {
-    pub device: u64,
-    pub inode: u64,
-}
-
-impl DirectoryIdentity {
-    #[cfg(unix)]
-    fn read(metadata: &fs::Metadata) -> std::io::Result<Self> {
-        use std::os::unix::fs::MetadataExt;
-        Ok(Self {
-            device: metadata.dev(),
-            inode: metadata.ino(),
-        })
-    }
-    #[cfg(not(unix))]
-    fn read(_: &fs::Metadata) -> std::io::Result<Self> {
-        Err(std::io::Error::new(
-            std::io::ErrorKind::Unsupported,
-            "workspace directory identity is unsupported",
-        ))
-    }
-}
+pub use native_filesystem::DirectoryIdentity;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -43,7 +21,7 @@ pub enum Stage {
 }
 
 pub trait Cleanup: Git {
-    fn remove_contents(&self, path: &Path, metadata: &fs::Metadata) -> Result<(), Self::Error>;
+    fn remove_contents(&self, path: &Path, identity: DirectoryIdentity) -> Result<(), Self::Error>;
     fn stage(&self, _stage: Stage) -> Result<(), Self::Error> {
         Ok(())
     }
@@ -70,33 +48,20 @@ impl<'a> Basis<'a> {
 
 struct State {
     registration: Option<Registration>,
-    metadata: Option<fs::Metadata>,
+    workspace: Option<DirectoryIdentity>,
+    admin: Option<DirectoryIdentity>,
     head: Option<String>,
 }
 
 impl State {
     fn receipt<E>(&self, target: &Target) -> Result<Receipt, Error<E>> {
-        let workspace = self
-            .metadata
-            .as_ref()
-            .map(DirectoryIdentity::read)
-            .transpose()?;
-        let registration = if let Some(private) = &self.registration {
-            let metadata = fs::symlink_metadata(&private.git_dir)?;
-            if !metadata.is_dir() {
-                return Err(Error::WorktreeCollision(private.git_dir.clone()));
-            }
-            Some(DirectoryIdentity::read(&metadata)?)
-        } else {
-            None
-        };
         Ok(Receipt {
             path: target.path.clone(),
             common_dir: target.common.clone(),
             branch: target.branch.clone(),
             head: self.head.clone(),
-            workspace,
-            registration,
+            workspace: self.workspace,
+            registration: self.admin,
         })
     }
 }
@@ -124,10 +89,21 @@ impl Target {
                 ));
             }
         }
-        let metadata = entry(&self.path)?;
+        let workspace = match entry(&self.path)? {
+            None => None,
+            Some(meta) if meta.is_dir() && !native_filesystem::is_link(&meta) => {
+                Some(DirectoryIdentity::read(&self.path)?)
+            }
+            Some(_) => return Err(Error::ManagedPathOutsideRoot(self.path.clone())),
+        };
+        let admin = registration
+            .as_ref()
+            .map(|private| DirectoryIdentity::read(&private.git_dir))
+            .transpose()?;
         let state = State {
             registration,
-            metadata,
+            workspace,
+            admin,
             head,
         };
         if let Some(Basis::Pinned(original) | Basis::Owned(original)) = basis {
@@ -143,10 +119,7 @@ impl Target {
                 ));
             }
         }
-        if let Some(metadata) = &state.metadata {
-            if !metadata.is_dir() {
-                return Err(Error::ManagedPathOutsideRoot(self.path.clone()));
-            }
+        if state.workspace.is_some() {
             if let Some(private) = &state.registration {
                 if settled {
                     self.verify_material(git, private, state.head.as_deref())?;
@@ -171,7 +144,7 @@ impl Target {
         if checkout.path != self.path
             || checkout.common_dir != self.common
             || checkout.branch != self.branch
-            || state.metadata.is_none()
+            || state.workspace.is_none()
             || state.registration.as_ref().map(|r| &r.git_dir) != Some(&checkout.git_dir)
         {
             return Err(Error::WorkspaceIdentityMismatch(
@@ -194,7 +167,7 @@ impl Target {
         }
         verify_exact_commit(git, &self.source, commit)?;
         let state = self.state(git, Some(Basis::Pinned(receipt)))?;
-        if state.metadata.is_none() || state.registration.is_none() {
+        if state.workspace.is_none() || state.registration.is_none() {
             return Err(Error::WorkspaceIdentityMismatch(
                 "original checkout is missing".into(),
             ));
@@ -230,11 +203,16 @@ impl Target {
         authorize().map_err(Error::Command)?;
         let state = self.state(git, Some(basis))?;
         let snapshot = state.receipt(self)?;
-        if let Some(metadata) = &state.metadata {
+        if let Some(identity) = state.workspace {
+            if DirectoryIdentity::read(&self.path)? != identity {
+                return Err(Error::WorkspaceIdentityMismatch(
+                    "workspace changed before deletion".into(),
+                ));
+            }
             if state.registration.is_none() {
                 fs::remove_dir(&self.path)?;
             } else {
-                git.remove_contents(&self.path, metadata)
+                git.remove_contents(&self.path, identity)
                     .map_err(Error::Command)?;
             }
         }

@@ -10,13 +10,15 @@ pub struct Registration {
 
 pub fn resolve_cleanup_path<E>(path: &Path) -> Result<PathBuf, Error<E>> {
     match fs::symlink_metadata(path) {
-        Ok(metadata) if metadata.file_type().is_symlink() => path.canonicalize().map_err(|error| {
-            if error.kind() == std::io::ErrorKind::NotFound {
-                Error::ManagedPathOutsideRoot(path.to_path_buf())
-            } else {
-                Error::Io(error)
-            }
-        }),
+        Ok(metadata) if native_filesystem::is_link(&metadata) => {
+            path.canonicalize().map_err(|error| {
+                if error.kind() == std::io::ErrorKind::NotFound {
+                    Error::ManagedPathOutsideRoot(path.to_path_buf())
+                } else {
+                    Error::Io(error)
+                }
+            })
+        }
         Ok(_) => path.canonicalize().map_err(Error::Io),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
             let parent = path
@@ -34,7 +36,7 @@ pub fn resolve_cleanup_path<E>(path: &Path) -> Result<PathBuf, Error<E>> {
 
 pub(crate) fn read_state<E>(path: &Path) -> Result<String, Error<E>> {
     let metadata = fs::symlink_metadata(path).map_err(Error::Io)?;
-    if !metadata.is_file() || metadata.file_type().is_symlink() {
+    if !metadata.is_file() || native_filesystem::is_link(&metadata) {
         return Err(Error::WorkspaceIdentityMismatch(format!(
             "Git registration state is not a regular file: {}",
             path.display()
@@ -100,7 +102,7 @@ pub fn inspect_registration<G: Git>(
     }
     let root = common.join("worktrees");
     let entries = match fs::symlink_metadata(&root) {
-        Ok(metadata) if metadata.is_dir() && !metadata.file_type().is_symlink() => {
+        Ok(metadata) if metadata.is_dir() && !native_filesystem::is_link(&metadata) => {
             Some(fs::read_dir(&root).map_err(Error::Io)?)
         }
         Ok(_) => {
@@ -116,7 +118,7 @@ pub fn inspect_registration<G: Git>(
         let entry = entry.map_err(Error::Io)?;
         let dir = entry.path();
         let metadata = fs::symlink_metadata(&dir).map_err(Error::Io)?;
-        if !metadata.is_dir() || metadata.file_type().is_symlink() {
+        if !metadata.is_dir() || native_filesystem::is_link(&metadata) {
             return Err(Error::WorkspaceIdentityMismatch(format!(
                 "invalid Git administration directory: {}",
                 dir.display()

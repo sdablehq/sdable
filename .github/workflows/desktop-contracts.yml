@@ -56,6 +56,7 @@ jobs:
           run_contracts process-control --lib
           run_contracts process-supervisor --test portable
           run_contracts preview-integration-protocol --lib
+          run_contracts worktree-git --test isolated
           LC_ALL=C sort cases.txt > passed.txt
       - uses: actions/upload-artifact@v7
         with:
@@ -63,6 +64,8 @@ jobs:
           path: passed.txt
           if-no-files-found: error
           retention-days: 3
+      - name: Check native cleanup identities and retries
+        run: cargo test --locked -p worktree-git --test identity
       - name: Exercise Windows Job ownership
         if: runner.os == 'Windows'
         run: cargo test --locked -p process-supervisor --lib --test windows

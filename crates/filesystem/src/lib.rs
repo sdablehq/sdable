@@ -66,3 +66,50 @@ pub fn open_regular(path: &Path) -> io::Result<File> {
 fn regular(metadata: &Metadata) -> bool {
     metadata.is_file() && !is_link(metadata)
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(untagged, deny_unknown_fields)]
+pub enum DirectoryIdentity {
+    Unix {
+        device: u64,
+        inode: u64,
+    },
+    Windows {
+        volume: u64,
+        #[serde(rename = "windowsFileIdV1")]
+        file_id: [u8; 16],
+    },
+}
+
+impl DirectoryIdentity {
+    pub fn read(path: &Path) -> io::Result<Self> {
+        let (volume, file) = directory_identity(path)?;
+        #[cfg(unix)]
+        {
+            Ok(Self::Unix {
+                device: volume,
+                inode: u64::try_from(file).map_err(|_| io::ErrorKind::InvalidData)?,
+            })
+        }
+        #[cfg(windows)]
+        {
+            Ok(Self::Windows {
+                volume,
+                file_id: file.to_le_bytes(),
+            })
+        }
+    }
+
+    pub fn local(self) -> io::Result<Identity> {
+        match self {
+            #[cfg(unix)]
+            Self::Unix { device, inode } => Ok((device, inode.into())),
+            #[cfg(windows)]
+            Self::Windows { volume, file_id } => Ok((volume, u128::from_le_bytes(file_id))),
+            _ => Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "foreign directory identity",
+            )),
+        }
+    }
+}

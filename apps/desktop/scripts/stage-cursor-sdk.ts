@@ -1,6 +1,6 @@
-import { cp, mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { cp, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { dirname, join } from "node:path";
+import { dirname, join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const productRoot = fileURLToPath(new URL("..", import.meta.url));
@@ -11,7 +11,7 @@ async function packageDirectory(specifier: string, requiring: string): Promise<s
   try {
     const require = createRequire(requiring);
     const resolved = require.resolve(specifier);
-    const marker = "/node_modules/";
+    const marker = sep + "node_modules" + sep;
     const index = resolved.lastIndexOf(marker);
     if (index < 0) return undefined;
     const root = resolved.slice(0, index + marker.length);
@@ -48,19 +48,17 @@ export async function stageCursorSdk(): Promise<void> {
   if (!(await copyPackage("zod", requiring, "zod"))) {
     throw new Error("The Cursor SDK requires the workspace zod package to be installed");
   }
-  const scopeDirectory = dirname(sdk);
-  for (const entry of await readdir(scopeDirectory).catch(() => [])) {
-    if (!entry.startsWith("sdk-")) continue;
-    const source = join(scopeDirectory, entry);
-    if (!(await stat(source).catch(() => undefined))?.isDirectory()) continue;
-    const destination = join(targetRoot, "node_modules", "@cursor", entry);
-    await rm(destination, { recursive: true, force: true });
-    await mkdir(dirname(destination), { recursive: true });
-    await cp(source, destination, { recursive: true, dereference: true });
-  }
+  const native = "sdk-" + process.platform + "-" + process.arch;
+  const source = join(dirname(sdk), native);
+  const destination = join(targetRoot, "node_modules", "@cursor", native);
+  await cp(source, destination, { recursive: true, dereference: true });
+  const binary = JSON.parse(await readFile(join(destination, "package.json"), "utf8"));
   const manifest = JSON.parse(await readFile(join(targetRoot, "node_modules", "@cursor", "sdk", "package.json"), "utf8"));
   if (typeof manifest.version !== "string" || manifest.version.length === 0) {
     throw new Error("The staged Cursor SDK package has no version");
+  }
+  if (binary.name !== "@cursor/" + native || binary.version !== manifest.optionalDependencies?.[binary.name]) {
+    throw new Error("The staged Cursor SDK native package does not match the SDK");
   }
   const staged = await stat(join(targetRoot, "node_modules", "@cursor", "sdk", "dist", "esm", "index.js"));
   if (!staged.isFile()) {

@@ -1,13 +1,6 @@
 #![cfg(test)]
-#![cfg(unix)]
 
-use std::{
-    cell::Cell,
-    fs, io,
-    os::unix::fs::{MetadataExt, symlink},
-    path::Path,
-    process::Command,
-};
+use std::{cell::Cell, fs, io, path::Path, process::Command};
 use worktree_git::{Baseline, Basis, Cleanup, Error, Git, Receipt, Target, registrations};
 
 #[derive(Default)]
@@ -27,7 +20,8 @@ impl Git for LocalGit {
                 "stopped before removing branch",
             ));
         }
-        let out = Command::new("git")
+        let program = std::env::var_os("SDABLE_TEST_GIT_BIN").unwrap_or_else(|| "git".into());
+        let out = Command::new(program)
             .env("GIT_CONFIG_NOSYSTEM", "1")
             .env("GIT_CONFIG_GLOBAL", "/dev/null")
             .args([
@@ -52,9 +46,13 @@ impl Git for LocalGit {
 }
 
 impl Cleanup for LocalGit {
-    fn remove_contents(&self, path: &Path, metadata: &fs::Metadata) -> io::Result<()> {
+    fn remove_contents(
+        &self,
+        path: &Path,
+        identity: worktree_git::DirectoryIdentity,
+    ) -> io::Result<()> {
         self.deletions.set(self.deletions.get() + 1);
-        worktree_git::remove_contents(path, metadata.dev(), metadata.ino(), &mut io::sink())
+        worktree_git::remove_bound_contents(path, identity, &mut io::sink())
     }
 }
 
@@ -112,7 +110,10 @@ fn isolated_edits_survive_retry_and_peer_cleanup_after_restart() {
     assert_eq!(registrations(&git, source).unwrap().len(), 3);
     assert_eq!(fs::read_to_string(first.path.join("file")).unwrap(), "A");
     assert!(b.release(&git, Basis::Pinned(&receipt), || Ok(())).is_err());
-    symlink(source.join("private"), first.path.join("link")).unwrap();
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(source.join("private"), first.path.join("link")).unwrap();
+    #[cfg(windows)]
+    fs::write(first.path.join("untracked"), "private").unwrap();
     git.interrupt_ref.set(true);
     let result = a.release(&git, Basis::Pinned(&receipt), || Ok(()));
     assert!(
@@ -224,10 +225,25 @@ fn unsafe_roots_and_conflicting_registrations_do_not_allocate() {
         assert!(Target::bind(&git, source, Path::new(root), id, "versions/a").is_err());
     }
     let a = target(&git, source, "a");
-    symlink(outside.path(), source.join("scratch")).unwrap();
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(outside.path(), source.join("scratch")).unwrap();
+    #[cfg(windows)]
+    assert!(
+        Command::new("cmd.exe")
+            .current_dir(source)
+            .args(["/d", "/c", "mklink", "/J", "scratch"])
+            .arg(outside.path())
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
     assert!(a.ensure(&git, Baseline::Commit(&oid)).is_err());
     assert_eq!(fs::read_dir(outside.path()).unwrap().count(), 0);
+    #[cfg(unix)]
     fs::remove_file(source.join("scratch")).unwrap();
+    #[cfg(windows)]
+    fs::remove_dir(source.join("scratch")).unwrap();
     let peer = Target::bind(&git, source, Path::new("other"), "x", "versions/a").unwrap();
     peer.ensure(&git, Baseline::Commit(&oid)).unwrap();
     assert!(a.ensure(&git, Baseline::Commit(&oid)).is_err());

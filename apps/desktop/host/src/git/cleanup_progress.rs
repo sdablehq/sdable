@@ -55,18 +55,8 @@ struct Sample {
     last_success_monotonic_ns: u64,
 }
 
-#[cfg(unix)]
 fn monotonic_ns() -> Result<u64, ErrorInput> {
-    let mut value = std::mem::MaybeUninit::<libc::timespec>::uninit();
-    if unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, value.as_mut_ptr()) } != 0 {
-        return Err(ErrorInput::source(std::io::Error::last_os_error()));
-    }
-    let value = unsafe { value.assume_init() };
-    Ok((value.tv_sec as u64) * 1_000_000_000 + value.tv_nsec as u64)
-}
-#[cfg(not(unix))]
-fn monotonic_ns() -> Result<u64, ErrorInput> {
-    Err(ErrorInput::message("cleanup clock is unavailable"))
+    worktree_git::monotonic_ns().map_err(ErrorInput::source)
 }
 fn wall_ms() -> u64 {
     SystemTime::now()

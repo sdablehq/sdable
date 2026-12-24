@@ -1,4 +1,4 @@
-use std::time::{Duration, Instant};
+use super::progress::Progress;
 use std::{
     ffi::{CStr, CString},
     io::{self, Write},
@@ -51,48 +51,11 @@ fn same(a: &libc::stat, b: &libc::stat) -> bool {
 fn changed() -> io::Error {
     io::Error::other("cleanup entry identity changed")
 }
-fn monotonic_ns() -> io::Result<u64> {
+pub fn monotonic_ns() -> io::Result<u64> {
     let mut value = std::mem::MaybeUninit::<libc::timespec>::uninit();
     cvt(unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, value.as_mut_ptr()) })?;
     let value = unsafe { value.assume_init() };
     Ok((value.tv_sec as u64) * 1_000_000_000 + value.tv_nsec as u64)
-}
-struct Progress<'a> {
-    count: u64,
-    last_ns: Option<u64>,
-    published: Instant,
-    output: &'a mut dyn Write,
-}
-impl Progress<'_> {
-    fn removed(&mut self) -> io::Result<()> {
-        self.count += 1;
-        self.last_ns = Some(monotonic_ns()?);
-        if self.published.elapsed() >= Duration::from_millis(250) {
-            self.publish()?;
-        }
-        Ok(())
-    }
-    fn publish(&mut self) -> io::Result<()> {
-        if let Some(time) = self.last_ns {
-            let frame = format!(
-                "{{\"successful_deletions\":{},\"last_success_monotonic_ns\":{time}}}\n",
-                self.count
-            );
-            match self.output.write(frame.as_bytes()) {
-                Ok(n) if n == frame.len() => (),
-                Err(error) if error.kind() == io::ErrorKind::WouldBlock => (),
-                Ok(_) => {
-                    return Err(io::Error::new(
-                        io::ErrorKind::WriteZero,
-                        "partial cleanup sample",
-                    ));
-                }
-                Err(error) => return Err(error),
-            }
-            self.published = Instant::now();
-        }
-        Ok(())
-    }
 }
 struct Dir(*mut libc::DIR);
 impl Drop for Dir {
@@ -187,12 +150,7 @@ pub fn remove_contents(path: &Path, dev: u64, ino: u64, output: &mut dyn Write) 
     if stat.st_dev as u64 != dev || stat.st_ino as u64 != ino {
         return Err(changed());
     }
-    let mut progress = Progress {
-        count: 0,
-        last_ns: None,
-        published: Instant::now(),
-        output,
-    };
+    let mut progress = Progress::new(output);
     let result = walk(fd.as_raw_fd(), true, &mut progress);
     let publication = progress.publish();
     result.and(publication)?;

@@ -64,9 +64,4 @@ pub struct OwnedWorkspaceCleanup {
     pub remaining_failure: Option<crate::diagnostics::diagnostic_contract::DiagnosticEnvelope>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct DirectoryIdentity {
-    pub device: u64,
-    pub inode: u64,
-}
+pub use native_filesystem::DirectoryIdentity;

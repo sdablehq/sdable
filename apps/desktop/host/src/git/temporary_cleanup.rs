@@ -10,9 +10,9 @@ impl worktree_git::Cleanup for worktree::Runner<'_> {
     fn remove_contents(
         &self,
         path: &Path,
-        metadata: &fs::Metadata,
+        identity: DirectoryIdentity,
     ) -> Result<(), GitMaterialError> {
-        self.0.remove_workspace_contents(path, metadata)
+        self.0.remove_workspace_contents(path, identity)
     }
     fn stage(&self, stage: Stage) -> Result<(), GitMaterialError> {
         if let Some(progress) = &self.0.cleanup_progress {
@@ -111,15 +111,11 @@ impl Operation {
                 "original workspace registration ownership is unconfirmed".into(),
             ))
         })?;
-        let identity = |value: worktree_git::DirectoryIdentity| DirectoryIdentity {
-            device: value.device,
-            inode: value.inode,
-        };
         Ok(OwnedWorkspaceCleanup {
             workspace_id: id.to_owned(),
             common_directory: receipt.common_dir,
-            workspace: receipt.workspace.map(identity),
-            registration: receipt.registration.map(identity),
+            workspace: receipt.workspace,
+            registration: receipt.registration,
             branch_head: receipt.head,
             remaining_failure: None,
         })
@@ -131,16 +127,12 @@ impl Operation {
         basis: &OwnedWorkspaceCleanup,
     ) -> Result<(), GitMaterialError> {
         let target = worktree::target(self, source, &basis.workspace_id)?;
-        let identity = |value: DirectoryIdentity| worktree_git::DirectoryIdentity {
-            device: value.device,
-            inode: value.inode,
-        };
         let receipt = Receipt {
             path: target.path().to_owned(),
             branch: target.branch().to_owned(),
             common_dir: basis.common_directory.clone(),
-            workspace: basis.workspace.map(identity),
-            registration: basis.registration.map(identity),
+            workspace: basis.workspace,
+            registration: basis.registration,
             head: basis.branch_head.clone(),
         };
         Ok(
@@ -153,80 +145,70 @@ impl Operation {
     fn remove_workspace_contents(
         &self,
         path: &Path,
-        metadata: &fs::Metadata,
+        identity: DirectoryIdentity,
     ) -> Result<(), GitMaterialError> {
         use sdable_core::command_execution::CommandObserver;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::MetadataExt;
-            let progress = self.cleanup_progress.clone().ok_or_else(|| {
-                GitMaterialError::ReadFailed("cleanup requires an observed execution owner".into())
-            })?;
-            progress
-                .stage(CleanupStage::Deleting)
-                .map_err(execution::owner_failure)?;
-            progress.check().map_err(execution::owner_failure)?;
-            (self.check)().map_err(execution::owner_failure)?;
-            let timeout = self
-                .deadline
-                .checked_duration_since(Instant::now())
-                .ok_or(GitMaterialError::TimedOut("cleanup"))?;
-            let mut command = Command::new(std::env::current_exe().map_err(cleanup_read_failure)?);
-            #[cfg(test)]
-            if std::env::var_os("SDABLE_CLEANUP_WORKER_BIN").is_none() {
-                command
-                    .args([
-                        "--exact",
-                        "git::cleanup_worker::tests::worker_subprocess",
-                        "--nocapture",
-                        "--quiet",
-                    ])
-                    .env("SDABLE_TEST_CLEANUP_CHILD", "1")
-                    .env("SDABLE_TEST_CLEANUP_PATH", path)
-                    .env("SDABLE_TEST_CLEANUP_DEV", metadata.dev().to_string())
-                    .env("SDABLE_TEST_CLEANUP_INO", metadata.ino().to_string());
-            } else {
-                command
-                    .arg("--sdable-cleanup-worker")
-                    .arg(path)
-                    .arg(metadata.dev().to_string())
-                    .arg(metadata.ino().to_string());
-            }
-            #[cfg(not(test))]
+        let (device, file) = identity.local().map_err(cleanup_read_failure)?;
+        let progress = self.cleanup_progress.clone().ok_or_else(|| {
+            GitMaterialError::ReadFailed("cleanup requires an observed execution owner".into())
+        })?;
+        progress
+            .stage(CleanupStage::Deleting)
+            .map_err(execution::owner_failure)?;
+        progress.check().map_err(execution::owner_failure)?;
+        (self.check)().map_err(execution::owner_failure)?;
+        let timeout = self
+            .deadline
+            .checked_duration_since(Instant::now())
+            .ok_or(GitMaterialError::TimedOut("cleanup"))?;
+        let mut command = Command::new(std::env::current_exe().map_err(cleanup_read_failure)?);
+        #[cfg(test)]
+        if std::env::var_os("SDABLE_CLEANUP_WORKER_BIN").is_none() {
+            command
+                .args([
+                    "--exact",
+                    "git::cleanup_worker::tests::worker_subprocess",
+                    "--nocapture",
+                    "--quiet",
+                ])
+                .env("SDABLE_TEST_CLEANUP_CHILD", "1")
+                .env("SDABLE_TEST_CLEANUP_PATH", path)
+                .env("SDABLE_TEST_CLEANUP_DEV", device.to_string())
+                .env("SDABLE_TEST_CLEANUP_INO", file.to_string());
+        } else {
             command
                 .arg("--sdable-cleanup-worker")
                 .arg(path)
-                .arg(metadata.dev().to_string())
-                .arg(metadata.ino().to_string());
-            let output = self
-                .executor
-                .output_observed(
-                    command,
-                    None,
-                    timeout,
-                    Box::new((self.permit.clone(), self.workspace_write.clone())),
-                    progress.clone(),
-                )
-                .map_err(|error| execution::owner_failure(progress.stop(error)))?;
-            if !output.status.success() {
-                return Err(GitMaterialError::CommandFailed(format!(
-                    "workspace cleanup worker failed: {}",
-                    String::from_utf8_lossy(&output.stderr)
-                )));
-            }
-            (self.check)().map_err(execution::owner_failure)?;
-            progress
-                .finish_deletion()
-                .map_err(execution::owner_failure)?;
-            Ok(())
+                .arg(device.to_string())
+                .arg(file.to_string());
         }
-        #[cfg(not(unix))]
-        {
-            let _ = (path, metadata);
-            Err(GitMaterialError::ReadFailed(
-                "observed workspace cleanup is unavailable on this platform".into(),
-            ))
+        #[cfg(not(test))]
+        command
+            .arg("--sdable-cleanup-worker")
+            .arg(path)
+            .arg(device.to_string())
+            .arg(file.to_string());
+        let output = self
+            .executor
+            .output_observed(
+                command,
+                None,
+                timeout,
+                Box::new((self.permit.clone(), self.workspace_write.clone())),
+                progress.clone(),
+            )
+            .map_err(|error| execution::owner_failure(progress.stop(error)))?;
+        if !output.status.success() {
+            return Err(GitMaterialError::CommandFailed(format!(
+                "workspace cleanup worker failed: {}",
+                String::from_utf8_lossy(&output.stderr)
+            )));
         }
+        (self.check)().map_err(execution::owner_failure)?;
+        progress
+            .finish_deletion()
+            .map_err(execution::owner_failure)?;
+        Ok(())
     }
 
     pub(super) fn registration(
