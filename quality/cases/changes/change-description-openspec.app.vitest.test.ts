@@ -17,11 +17,11 @@ beforeAll(async () => {
   url = `${server.url}?scenario=evidence-long`;
 });
 
-async function install(page: import("@playwright/test").Page, installScenarioPageIpc: InstallScenarioPageIpc, empty = false, agentReady = true, stage: "Draft" | "Running" = "Draft", withServices = false, recovery = false, visualRequirements = false, locale: "en-US" | "zh-CN" = "en-US", derivedRequirements = false, activeDiscussion = false, agents?: { source: "codex" | "cursor"; target: "codex" | "cursor" }, measureWindow = false) {
+async function install(page: import("@playwright/test").Page, installScenarioPageIpc: InstallScenarioPageIpc, empty = false, agentReady = true, stage: "Draft" | "Running" = "Draft", withServices = false, recovery = false, visualRequirements = false, locale: "en-US" | "zh-CN" = "en-US", derivedRequirements = false, activeDiscussion = false, agents?: { source: "codex" | "cursor"; target: "codex" | "cursor" }, measureWindow = false, withReference = false) {
   const nativeWindow = activeDiscussion || measureWindow ? await installProjectWindowFixture(page, installScenarioPageIpc, { locale }) : undefined;
   const session = agentSessionFixture({ id: "session:independent", projectId: "project:evidence-long", adapter: agents?.source ?? "codex", status: "connected", trigger: "changesNewSession", title: "Independent running discussion", model: "model" });
   const turn = agentTurnFixture({ id: "turn:independent", sessionId: session.id, eventId: "event:independent", status: "running", phase: "streaming" });
-  await installScenarioPageIpc(page, ({measureWindow, empty, agentReady, stage, withServices, recovery, visualRequirements, locale, derivedRequirements, intents, snapshot, activeDiscussion, session, turn, agents}) => {
+  await installScenarioPageIpc(page, ({measureWindow, withReference, empty, agentReady, stage, withServices, recovery, visualRequirements, locale, derivedRequirements, intents, snapshot, activeDiscussion, session, turn, agents}) => {
     localStorage.setItem("sdable.locale", locale);
     (window as any).commands=[];
     let prepared = false;
@@ -96,6 +96,12 @@ async function install(page: import("@playwright/test").Page, installScenarioPag
           previewContext: { availability: "unavailable", reason: "No Preview in this controlled discussion case", diagnostic: null, services: [], projectServices: [], selection: null } };
       }
 
+      const original = { version: "home-v2", manifest: "pinned" };
+      if (withReference && command === "read_exploration" && args.query?.kind === "artifact" && args.query.version === original.version) {
+        return args.query.mode === "metadata"
+          ? { id: original.version, manifest: original.manifest, title: "首页布局", number: 2, kind: "document", entry: "layout.md", available: true, created: 1798090980000 }
+          : { files: [{ path: "layout.md", content: "# 首页布局\n\n最新变更显示在项目名称下方，保留筛选条件。" }], workspace: [] };
+      }
       async function readProjection(projectId: string, changeId: string) {
         const base = await fallback("get_change_projection", { projectId, changeId }) as ChangeProjection;
         const projection = structuredClone(base);
@@ -115,6 +121,11 @@ async function install(page: import("@playwright/test").Page, installScenarioPag
           requirements: [],
           definitionFingerprint: cleared ? null : "recorded",
         };
+        if (withReference) {
+          if (projection.change.definitionDocuments) {
+            projection.change.definitionDocuments.references = [{ original, requirements: ["保留筛选条件"] }];
+          } else projection.change.draftOriginals = [original];
+        }
         if (visualRequirements) {
           projection.change.requirements = ["Keep the complete card surface", "Preserve the second boundary"].map((content, index) => ({
             id: `visual-${index + 1}`, changeId, spec: "workflow", operation: "added",
@@ -154,7 +165,7 @@ async function install(page: import("@playwright/test").Page, installScenarioPag
       }
       if(command==="start_and_send_agent_message") return new Promise(()=>{});
       if(command==="list_project_services") return withServices ? [{id:"service:test", name:"Test service"}] : [];
-      if(command==="get_project_service_readiness") return withServices ? [{serviceId:"service:test", ready:true, blockers:[]}] : [];
+      if(command==="get_project_service_readiness") return withServices ? [{serviceId:"service:test", ready:true, checks:[]}] : [];
       if(command==="get_change_runtime_selection") return null;
       if(command==="get_agent_interaction" || command==="get_change_interactions" || command==="list_action_executions") return [];
       if (command === "update_change_draft") {
@@ -168,7 +179,7 @@ async function install(page: import("@playwright/test").Page, installScenarioPag
       if (command === "get_change_projection") return readProjection(args.projectId, args.changeId);
       return fallback(command, args);
     });
-  },{measureWindow, empty, agentReady, stage, withServices, recovery, visualRequirements, locale, derivedRequirements,
+  },{measureWindow, withReference, empty, agentReady, stage, withServices, recovery, visualRequirements, locale, derivedRequirements,
     snapshot: sessionRealtimeSnapshot(), intents: intentFixture({agent:agents?.target ?? "codex",model:"model",reasoningEffort:null,serviceTier:null,managedExecutionPermission:"requestApproval"}), activeDiscussion, session, turn, agents});
   return nativeWindow;
 }
@@ -232,9 +243,9 @@ test("missing OpenSpec keeps Description and does not invent an empty validated 
   await expect(page.getByRole("heading", { name: "Complete plan", exact: true })).toBeVisible();
   await expect(page.locator(".change-openspec .document-tabs")).toHaveCount(0);
   await expect(page.locator(".change-openspec").getByRole("tab")).toHaveCount(0);
-  const title = await page.locator(".change-openspec__title").boundingBox();
-  const nextSection = await page.locator(".change-definition-context").boundingBox();
-  expect(nextSection!.y - title!.y - title!.height).toBeLessThanOrEqual(8);
+  const header = await page.locator(".change-openspec__heading").boundingBox();
+  const status = await page.locator(".change-openspec .draft-plan-status").boundingBox();
+  expect(status!.y - header!.y - header!.height).toBeCloseTo(8, 0);
   await page.screenshot({path: outputPath("empty-openspec-expanded.png")});
 
 });
@@ -483,6 +494,9 @@ for (const theme of ["light", "dark"] as const) for (const custom of [false, tru
   await expect(units).toHaveCount(2);
   const card = page.locator(".stage-book__page");
   const surface = await card.evaluate(node => ({background: getComputedStyle(node).backgroundColor, shadow: getComputedStyle(node).boxShadow}));
+  for (const selector of [".stage-book__tabs", ".detail-workspace__footer"]) {
+    await expect(page.locator(selector)).toHaveCSS("background-color", surface.background);
+  }
   for (const unit of await units.all()) {
     await expect(unit).toHaveCSS("background-color", surface.background);
     await expect(unit).toHaveCSS("box-shadow", surface.shadow);
@@ -491,6 +505,58 @@ for (const theme of ["light", "dark"] as const) for (const custom of [false, tru
     await expect(unit).toHaveCSS("box-shadow", surface.shadow);
   }
   await page.screenshot({path: outputPath(`visual-system/draft-requirements-${theme}-${custom ? "custom" : "default"}.png`)});
+});
+
+test("Change creation and definition share a responsive settings column", async ({ page, installScenarioPageIpc, outputPath }) => {
+  const t = locales["zh-CN"];
+  await install(page, installScenarioPageIpc, false, true, "Draft", true, false, false, "zh-CN");
+  await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+  await page.goto(url);
+  await page.getByRole("button", { name: t.board, exact: true }).click();
+  const checkLayout = async (name: string, main: string, settings: string) => {
+    for (const width of [1280, 700]) {
+      await page.setViewportSize({ width, height: 800 });
+      const content = page.locator(main);
+      const sidebar = page.locator(settings);
+      await expect(sidebar).toBeVisible();
+      await page.screenshot({ path: outputPath(`visual-system/${name}-${width}.png`) });
+      const a = (await content.boundingBox())!;
+      const b = (await sidebar.boundingBox())!;
+      if (width === 1280) expect(b.x).toBeGreaterThanOrEqual(a.x + a.width - 1);
+      else expect(b.y).toBeGreaterThanOrEqual(a.y + a.height - 1);
+      expect(await sidebar.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+    }
+  };
+  await page.locator(".board-draft-add").click();
+  await checkLayout("create", ".change-drawer__content", ".creation-inspector");
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.locator(".board-card").filter({ hasText: "Intent and OpenSpec" }).click();
+  await page.getByRole("tab", { name: "定义", exact: true }).click();
+  await checkLayout("definition", ".change-definition > .draft-description-fields", ".change-definition-context");
+  const sidebar = page.locator(".change-definition-context");
+  await expect(sidebar.locator(".detail-principles")).toHaveText("暂无");
+  await expect(sidebar.getByRole("region", { name: "参考材料" })).toContainText("暂无");
+});
+
+for (const draft of [true, false]) test(`Change sidebar opens the pinned original from ${draft ? "a draft" : "a saved plan"}`, async ({ page, installScenarioPageIpc, outputPath }) => {
+  await install(page, installScenarioPageIpc, draft, true, "Draft", false, false, false, "zh-CN", false, false, undefined, false, true);
+  await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 1280, height: 880 });
+  await openPlan(page, "zh-CN");
+  const materials = page.locator(".change-definition-context").getByRole("region", { name: "参考材料" });
+  await expect(materials.locator(".change-thumbnail")).toContainText("保留筛选条件");
+  await expect(materials.getByRole("button", { name: "编辑参考材料" })).toHaveCount(draft ? 1 : 0);
+  if (!draft) {
+    await materials.getByText("关联验收项", { exact: false }).click();
+    await expect(materials.getByRole("listitem")).toHaveText("保留筛选条件");
+  }
+  await page.screenshot({ path: outputPath(`visual-system/materials-${draft ? "draft" : "saved"}.png`) });
+  await materials.getByRole("button", { name: /首页布局 定稿/ }).click();
+  const reader = page.getByRole("dialog", { name: "首页布局 · V2" });
+  await expect(reader).toContainText("保留筛选条件");
+  await page.keyboard.press("Escape");
+  await expect(reader).toHaveCount(0);
 });
 
 for (const uiSize of [12, 14]) test(`workspace aligns both edges and restores the directory and conversations at UI ${uiSize}`, async ({ page, installScenarioPageIpc, outputPath }) => {

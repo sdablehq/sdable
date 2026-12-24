@@ -370,7 +370,7 @@ export const enUS = {
     scenarioCount: (count: number) => `${count} scenario${count === 1 ? "" : "s"}`,
     emptyRequirements: "No Requirements",
     emptySpecs: "No Specs",
-    emptyPrinciples: "No Principles",
+    emptyPrinciples: "None",
     specSubdirectory: (path: string) => `Subdirectories of ${path}`,
     specsEmptyTitle: "No Specs yet",
     principlesEmptyTitle: "No Principles yet",

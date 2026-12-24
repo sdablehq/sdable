@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { MarkdownView } from "../../components/ui/MarkdownView";
 import type { DefinitionReference, LegacyScope, Original } from "../../types/change";
 import { ArtifactPreview, versionName } from "../exploration/ArtifactPreview";
@@ -113,6 +113,31 @@ function ResolvedOriginal({ project, item, zh, index, thumbnail }: Origin) {
       )}
     </div>
   );
+}
+
+export function ReferenceMaterials({ project, items, zh, action }: {
+  project: string;
+  items: readonly { original: Original; requirements?: string[] }[];
+  zh: boolean;
+  action?: ReactNode;
+}) {
+  const label = zh ? "参考材料" : "Reference materials";
+  return <section className="change-materials" aria-label={label}>
+    <div className="creation-heading">
+      <h3>{label}</h3>
+      {action}
+    </div>
+    {!items.length && <small className="muted">{zh ? "暂无" : "None"}</small>}
+    {items.map(({ original, requirements }, index) => (
+      <div className="material-entry" key={original.version}>
+        <OriginalView project={project} item={original} index={index} zh={zh} thumbnail />
+        {!!requirements?.length && <details className="material-requirements">
+          <summary>{zh ? "关联验收项" : "Linked requirements"} ({requirements.length})</summary>
+          <ul>{requirements.map(content => <li key={content}>{content}</li>)}</ul>
+        </details>}
+      </div>
+    ))}
+  </section>;
 }
 
 export function DefinitionReferences({ project, items, zh, label }: {

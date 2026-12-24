@@ -438,7 +438,10 @@ export function ProjectEntry({ selectedProject, onProjectSelected, onReturnProje
 
   function renderRequirements(change: Change) {
     return <section className="detail-section detail-section--requirements">
-      {canEditDraft(change) && <DraftVisualResultEntry change={change} editor={draftVisualResultEditor} busy={savingChange} t={t} />}
+      <header className="draft-requirements-heading">
+        <h3>{t.requirements} <span>{selectedRequirements.length}</span></h3>
+        {canEditDraft(change) && <DraftVisualResultEntry change={change} editor={draftVisualResultEditor} busy={savingChange} t={t} />}
+      </header>
       {selectedRequirements.length > 0 && <ol className="requirement-proof-list">{selectedRequirements.map((requirement, index) => <li className="requirement-proof" key={requirement.id}>
         <details open>
           <DisclosureSummary>
@@ -479,8 +482,10 @@ export function ProjectEntry({ selectedProject, onProjectSelected, onReturnProje
       .filter(action => action.changeId === change.id && action.kind === "approveAndRun")
       .sort((a, b) => b.startedAtMs - a.startedAtMs)[0] : undefined;
     const previousCheck = draftOpenSpecReceipt(latestStartup?.resultSummary);
-    return <><DraftOriginals key={change.id} change={change} zh={locale === "zh-CN"} editable={canEditDraft(change)}
-      busy={savingChange || Boolean(draftEditSection)} save={projectActions.saveDraftOriginals}/>{previousCheck && <DraftOpenSpecCheck check={previousCheck} t={t} historical />}<ChangeDefinitionSection change={change} locale={locale} t={t} editable={canEditDraft(change)} readOnly={!model.project.selectedDetail}
+    return <ChangeDefinitionSection change={change} locale={locale} t={t} editable={canEditDraft(change)} readOnly={!model.project.selectedDetail}
+      originals={<DraftOriginals key={change.id} change={change} zh={locale === "zh-CN"} editable={canEditDraft(change)}
+        busy={savingChange || Boolean(draftEditSection)} save={projectActions.saveDraftOriginals} />}
+      previousCheck={previousCheck && <DraftOpenSpecCheck check={previousCheck} t={t} historical />}
       operations={actionExecutions}
       previewEnabled={previewEnabled}
       runtimeSelectionEditable={capabilityIsAllowed(changeRuntimeById[change.id]?.capabilities.editRuntimeSelection ?? { status: "notApplicable" })}
@@ -491,7 +496,7 @@ export function ProjectEntry({ selectedProject, onProjectSelected, onReturnProje
       context={{ actions: renderContextChangeActions(change), content: renderContextChanges(change) }}
       refine={{ disabled: !intentAvailable("refinePlan") || !model.project.selectedDetail,
         onRequest: (direction) => { void sessionActions.refineChangePlan(change, (key, content) => setChatComposerDrafts((current) => ({ ...current, [key]: content })), direction); } }}
-      servicesRevision={serviceAssistantRevision} onServicesChanged={() => { void lifecycleActions.refreshExecutionReadiness(); }} /></>;
+      servicesRevision={serviceAssistantRevision} onServicesChanged={() => { void lifecycleActions.refreshExecutionReadiness(); }} />;
   }
 
   function renderDetailActions(change: Change) {

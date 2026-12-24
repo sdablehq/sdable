@@ -3,7 +3,7 @@ import type { Change, Original } from "../../types/change";
 import { useUnsavedDraft } from "../../state/workspace/useWorkspaceStore";
 import { useWork } from "../exploration/work";
 import { CreationMaterials } from "./CreationMaterials";
-import { LegacyScopeRead, OriginalView } from "./DefinitionReferences";
+import { LegacyScopeRead, ReferenceMaterials } from "./DefinitionReferences";
 
 type Props = {
   change: Change;
@@ -25,9 +25,8 @@ export function DraftOriginals({ change, editable, zh, busy, save }: Props) {
   }
   if (change.definitionDocuments) return null;
   const canEdit = editable && change.stage === "Draft";
-  if (!canEdit && !draftOriginals?.length && !draft) return null;
   const stale = draft && (!canEdit || draft.revision !== change.revision);
-  return <section className="definition-reference-scope">
+  return <section className="draft-originals">
     {draft ? <>
       <fieldset disabled={stale || busy}>
         <CreationMaterials project={projectId} zh={zh}
@@ -41,11 +40,11 @@ export function DraftOriginals({ change, editable, zh, busy, save }: Props) {
           {zh ? "保存参考材料" : "Save references"}
         </button>
       </div>
-    </> : <>
-      {draftOriginals?.map((item, index) => <OriginalView key={item.version} project={projectId} item={item} index={index} zh={zh} />)}
-      {canEdit && <button type="button" disabled={busy} onClick={() => edit({revision: change.revision, items: draftOriginals ?? []})}>
-        {draftOriginals?.length ? (zh ? "编辑参考材料" : "Edit references") : (zh ? "添加参考材料" : "Add references")}
-      </button>}
-    </>}
+    </> : <ReferenceMaterials project={projectId} zh={zh} items={draftOriginals?.map(original => ({ original })) ?? []}
+      action={canEdit && <button type="button" disabled={busy}
+        aria-label={draftOriginals?.length ? (zh ? "编辑参考材料" : "Edit references") : (zh ? "添加参考材料" : "Add references")}
+        onClick={() => edit({ revision: change.revision, items: draftOriginals ?? [] })}>
+        {draftOriginals?.length ? (zh ? "编辑" : "Edit") : (zh ? "添加" : "Add")}
+      </button>} />}
   </section>;
 }

@@ -370,7 +370,7 @@ export const zhCN = {
     scenarioCount: (count: number) => `${count} 个 Scenario`,
     emptyRequirements: "暂无验收项",
     emptySpecs: "没有 Spec",
-    emptyPrinciples: "没有 Principle",
+    emptyPrinciples: "暂无",
     specSubdirectory: (path: string) => `${path} 的子目录`,
     specsEmptyTitle: "暂无规范",
     principlesEmptyTitle: "暂无原则",

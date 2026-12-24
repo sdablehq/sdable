@@ -5,10 +5,8 @@
   min-height: 0;
   grid-template-rows: auto minmax(0, 1fr);
   overflow: hidden;
-  background: var(--color-surface);
-  container: creation / inline-size;
-  --paper-inset: clamp(24px, 4cqw, 72px);
-  --tint: color-mix(in srgb, var(--color-accent) 10%, var(--color-surface));
+  background: var(--color-surface-muted);
+  container: change-sheet / inline-size;
   --paper-text: calc(var(--font-size-body) + 2px);
 }
 .change-drawer__header {
@@ -25,22 +23,41 @@
   .button-cmp--flat { min-height: var(--control-height-md); padding: 0 var(--space-4); }
 }
 .change-drawer__body {
+  margin: var(--space-4) clamp(var(--space-2), 2.8cqi, 64px);
+  border-radius: var(--radius-card);
+  overflow: hidden;
+}
+.change-sheet {
+  --paper-inset: clamp(24px, 3.2cqi, 48px);
   display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(290px, 34%, 420px);
+  grid-template-columns: minmax(0, 1fr) clamp(274px, 32%, 380px);
+  min-width: 0;
   min-height: 0;
+  background: var(--color-surface-raised);
+}
+.change-inspector {
+  min-width: 0;
+  background: color-mix(in srgb, var(--color-surface-muted) 40%, var(--color-surface-raised));
+  border-inline-start: 1px solid var(--color-border-subtle);
+  padding: var(--paper-inset) clamp(18px, 2.4cqi, 32px);
+  overflow-wrap: anywhere;
+  h3 {
+    margin: 0 0 var(--space-3);
+    font-size: var(--font-size-heading);
+    font-weight: var(--font-weight-semibold);
+  }
 }
 .change-drawer__scroll, .creation-inspector { min-width: 0; overflow: auto; }
 .change-drawer__content {
   max-width: 920px;
   margin-inline: auto;
-  padding: calc(.9 * var(--paper-inset)) var(--paper-inset) var(--paper-inset);
+  padding: var(--paper-inset);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-6);
 }
-.change-drawer {
-  .creation-back, .creation-heading button, .creation-revision, .creation-inspector button:not([class]),
-  .material-empty, .material-remove {
+.change-drawer, .change-materials {
+  .creation-back, .creation-heading button, .material-picker button, .material-empty, .material-remove {
     display: inline-flex;
     align-items: center;
     gap: var(--space-1);
@@ -61,6 +78,10 @@
     outline: 2px solid var(--color-focus);
     outline-offset: 2px;
   }
+  .creation-heading { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .creation-heading h3 { margin: 0; }
+}
+.change-drawer {
   #new-change-title, .creation-plan textarea {
     width: 100%;
     min-width: 0;
@@ -91,13 +112,20 @@
     font-weight: var(--font-weight-semibold);
     small { margin: 0; font-weight: 400; font-size: var(--font-size-body); }
   }
-  .creation-heading { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-
 }
 .creation-inspector {
-  background: color-mix(in srgb, var(--color-surface-muted) 65%, var(--color-surface));
-  padding: clamp(20px, 2.6cqw, 40px);
-  overflow-wrap: anywhere;
+  .change-service-selector {
+    padding: var(--space-3) 0;
+    border-top: 1px solid var(--color-border-subtle);
+    border-radius: 0;
+    background: transparent;
+    > .draft-description-field__heading {
+      justify-content: flex-start;
+      font-size: var(--font-size-body);
+      color: var(--color-text);
+      gap: var(--space-2);
+    }
+  }
   .creation-settings h3 { margin-bottom: var(--space-3); }
   .detail-principle-choices { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
   .detail-principle-choice { white-space: normal; flex-wrap: wrap; }
@@ -114,7 +142,7 @@
   cursor: pointer;
   &::-webkit-details-marker { display: none; }
   &:hover { color: var(--color-accent-readable); }
-  span { margin-right: auto; }
+  span { margin-right: auto; font-weight: var(--font-weight-semibold); }
   small { font: inherit; color: var(--color-text-muted); }
   select {
     max-width: 53%;
@@ -125,7 +153,7 @@
     background: var(--color-surface-muted);
     border-radius: var(--radius-control);
   }
-  svg { flex: none; width: 17px; }
+  svg { flex: none; width: 17px; color: var(--color-text-muted); }
 }
 .change-materials {
   display: grid;
@@ -138,7 +166,7 @@
     justify-content: center;
     min-height: 72px;
     border: 1px dashed var(--color-border-strong);
-    background: var(--color-surface);
+    background: var(--color-surface-raised);
     border-radius: var(--radius-card);
   }
 }
@@ -154,10 +182,11 @@
 .material-entry {
   position: relative;
   .definition-reference-original {
+    --tint: color-mix(in srgb, var(--color-accent) 10%, var(--color-surface-raised));
     position: relative;
     border: 1px solid var(--color-border);
     border-radius: var(--radius-dialog);
-    background: var(--color-surface);
+    background: var(--color-surface-raised);
     padding: 8px;
     &:hover, &:focus-within { border-color: var(--color-accent); }
   }
@@ -167,9 +196,13 @@
     gap: 6px;
     width: 100%;
     padding: 8px 28px 4px 4px;
+    border: 0;
+    background: transparent;
+    font: inherit;
     color: var(--color-text);
     text-align: left;
-    &:hover { background: transparent; }
+    align-items: center;
+    strong { min-width: 0; overflow-wrap: anywhere; }
     &::after { content: ""; position: absolute; inset: 0; }
     span { padding: 1px 6px; border-radius: var(--radius-badge); font-size: var(--font-size-caption); color: var(--color-accent-readable); background: var(--tint); }
     small { flex-basis: 100%; color: var(--color-text-muted); font-variant-numeric: tabular-nums; }
@@ -187,10 +220,12 @@
   iframe { border: 0; }
   .experiment-report { padding: 18px; zoom: .65; }
 }
-@container creation (width < 740px) {
-  .change-drawer__body { display: block; overflow: auto; }
+@container change-sheet (width < 780px) {
+  .change-sheet { display: block; --paper-inset: var(--space-4); }
+  .change-inspector { padding: var(--paper-inset); border-inline-start: 0; border-top: 1px solid var(--color-border-subtle); }
+  .change-drawer__body { overflow: auto; }
   .change-drawer__scroll, .creation-inspector { overflow: visible; }
-  .change-drawer__content, .creation-inspector { padding: var(--space-4); gap: var(--space-4); }
+  .change-drawer__content { gap: var(--space-4); }
   .material-entry { max-width: 400px; }
   .change-drawer__header { gap: 4px; }
   .change-drawer__header .workspace-page-title { font-size: var(--font-size-body); padding-left: 6px; }

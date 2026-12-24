@@ -115,7 +115,7 @@ export function CreateChangeDrawer({
         />
       </header>
       <form
-        className="change-drawer__body"
+        className="change-drawer__body change-sheet"
         id="change-creation"
         onSubmit={(event) => {
           event.preventDefault();
@@ -152,7 +152,7 @@ export function CreateChangeDrawer({
             </label>
           </div>
         </div>
-        <aside className="creation-inspector">
+        <aside className="creation-inspector change-inspector">
           {actions.setOriginals && (
             <CreationMaterials
               project={projectId}
