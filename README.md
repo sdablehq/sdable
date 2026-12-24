@@ -88,7 +88,7 @@ On an Apple Silicon Mac, download the signed, Apple-notarized DMG from the [late
 | macOS on Apple silicon | Released | Use the signed download above. The migration branch also runs the shared contracts. |
 | Windows x64 | Development branch only | Native host build, storage, managed Git and process tests. Signed installation, upgrades and authenticated agent workflows are pending. |
 
-Windows Web capture tests exercise a local page. They do not enable managed Preview services, Apple containers or desktop automation. See the [verification record](openspec/changes/support-windows-macos/verification.md) before trying the branch on a disposable project.
+On this development branch, local Web services on Windows require Node.js and POSIX scripts require Git Bash. Use a disposable project. Isolated containers and native desktop control remain unavailable on Windows. See the [acceptance checklist](openspec/changes/support-windows-macos/remaining.md).
 
 ## Build from source
 

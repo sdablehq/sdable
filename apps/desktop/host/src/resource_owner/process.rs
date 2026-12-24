@@ -605,6 +605,31 @@ mod tests {
     }
 
     #[test]
+    fn workspace_roots_survive_protocol_round_trip_without_accessing_the_share() {
+        let root = tempfile::tempdir().unwrap();
+        let mut resource = scope(root.path());
+        #[cfg(windows)]
+        let absolute = [
+            r"C:\项目 1",
+            r"\\server\share\项目 1",
+            r"\\?\UNC\server\share\项目 1",
+        ];
+        #[cfg(unix)]
+        let absolute = ["/Volumes/shared/项目 1"];
+        for path in absolute {
+            resource.workspace = path.into();
+            let bytes = serde_json::to_vec(&resource).unwrap();
+            let decoded: ResourceScope = serde_json::from_slice(&bytes).unwrap();
+            decoded.validate_identity().unwrap();
+            assert_eq!(decoded.workspace.as_os_str(), std::ffi::OsStr::new(path));
+        }
+        for path in [r"C:relative", r"\rooted", "relative"] {
+            resource.workspace = path.into();
+            assert!(resource.validate_identity().is_err());
+        }
+    }
+
+    #[test]
     fn same_generation_is_recovered_and_stale_ticket_cannot_stop_it() {
         let root = tempfile::tempdir().unwrap();
         let scope = scope(root.path());

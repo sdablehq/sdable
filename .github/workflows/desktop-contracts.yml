@@ -201,6 +201,19 @@ jobs:
           quality/cases/contracts/agent-turn-failure.vitest.test.ts
           quality/cases/contracts/agent-turn-status.vitest.test.ts
           quality/cases/contracts/agent-connection-entry.vitest.test.ts
+      - name: Run Web annotations, experiment references and evidence readback
+        if: "!cancelled() && steps.workspace.outcome == 'success'"
+        timeout-minutes: 7
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo build --locked -p writer-lock --bin bundle-writer-lock
+          export SDABLE_BUNDLE_WRITER_LOCK="$(node -p "require('node:path').resolve('target/debug/bundle-writer-lock' + (process.platform === 'win32' ? '.exe' : ''))" | tr -d '\r')"
+          node quality/node_modules/vitest/vitest.mjs run --config quality/vitest.config.ts --maxWorkers=1 apps/desktop/src/features/exploration/WebAnnotations.browser.vitest.test.tsx apps/desktop/src/features/exploration/Experiments.browser.vitest.test.tsx apps/desktop/src/features/projects/ExperimentEdit.browser.vitest.test.tsx quality/cases/governance/evidence-original.browser.vitest.test.tsx
+      - name: Compile Host tests and restart Web through Tilt and linked desktop workers
+        if: "!cancelled() && steps.host.outcome == 'success'"
+        timeout-minutes: 15
+        run: node tooling/build/src/application-build-context.ts --env test run node quality/tools/tilt-lifecycle.ts
       - name: Compare storage, business and recovery cases to the catalog
         if: "!cancelled()"
         shell: bash

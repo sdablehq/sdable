@@ -100,6 +100,7 @@ fn history_preserves_the_same_receipt_on_its_actual_message_without_native_facts
     assert!(messages[0].provider_session_id.is_none());
 }
 
+#[cfg(unix)]
 #[test]
 fn non_codex_initialize_sends_the_thin_capability_over_the_actual_acp_transport() {
     use std::os::unix::fs::PermissionsExt;

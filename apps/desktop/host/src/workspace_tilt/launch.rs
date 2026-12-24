@@ -65,7 +65,12 @@ pub(super) fn spawn(
     let approved = (|| -> Result<(), ErrorInput> {
         use std::os::windows::io::AsHandle;
         let (group, activation) = process_supervisor::bind_suspended(child.as_handle())?;
-        let mut keeper = Command::new(std::env::current_exe()?);
+        #[cfg(not(test))]
+        let binary = std::env::current_exe()?;
+        #[cfg(test)]
+        let binary = std::env::var_os("SDABLE_TEST_WORKSPACE_WORKER")
+            .ok_or("Missing linked desktop Job keeper")?;
+        let mut keeper = Command::new(binary);
         keeper.arg("--sdable-job-watch");
         ownership::record_pid(owner, child.id(), group.persistent_receipt(keeper)?)?;
         activation.resume()?;

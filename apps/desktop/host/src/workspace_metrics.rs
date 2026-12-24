@@ -41,6 +41,8 @@ pub(super) struct Snapshot {
     sampled_at_ms: u64,
     acquired: Instant,
     rows: Vec<Row>,
+    #[cfg(windows)]
+    jobs: job::Observations,
 }
 static CACHE: LazyLock<Mutex<Option<Snapshot>>> = LazyLock::new(|| Mutex::new(None));
 
@@ -49,6 +51,10 @@ fn usable_cache(
     identities: &[ProcessIdentity],
     not_before: Option<Instant>,
 ) -> bool {
+    #[cfg(windows)]
+    if !sample.jobs.matches(identities) {
+        return false;
+    }
     sample.acquired.elapsed() < Duration::from_secs(2)
         && not_before.is_none_or(|start| sample.acquired >= start)
         && identities.iter().all(|identity| {
@@ -92,18 +98,22 @@ async fn snapshot_raw(
             )
         })?
         .as_ref()
-        .filter(|sample| usable_cache(sample, identities, not_before))
         .cloned();
-    if let Some(sample) = cached {
-        return Ok(sample);
+    if let Some(sample) = cached
+        .as_ref()
+        .filter(|sample| usable_cache(sample, identities, not_before))
+    {
+        return Ok(sample.clone());
     }
     #[cfg(unix)]
     let sample = collect_snapshot(process_sample_command()).await?;
     #[cfg(windows)]
     let sample = {
         let ids = identities.to_vec();
-        crate::control_plane::blocking::run("Preview Job metrics", move || windows_sample(&ids))
-            .await?
+        crate::control_plane::blocking::run("Preview Job metrics", move || {
+            job::windows_sample(&ids, cached.as_ref())
+        })
+        .await?
     };
     *CACHE.lock().map_err(|_| {
         sample_failure(
@@ -115,50 +125,8 @@ async fn snapshot_raw(
     Ok(sample)
 }
 
-#[cfg(windows)]
-fn windows_sample(identities: &[ProcessIdentity]) -> Result<Snapshot, ErrorInput> {
-    // The nested service Jobs come first, followed by their enclosing Tilt Job.
-    // Keep the most specific attribution and count each PID once.
-    let mut rows = std::collections::BTreeMap::new();
-    for identity in identities {
-        let leader = identity.supervisor_pid;
-        let Some(group) =
-            process_supervisor::Group::reopen(leader, &identity.supervisor_started_at, false)?
-        else {
-            continue;
-        };
-        for item in group.usage()? {
-            let pid = item.pid;
-            rows.entry(pid).or_insert_with(|| Row {
-                parent: if pid == leader { 0 } else { leader },
-                identity: ProcessMember {
-                    pid,
-                    group: leader,
-                    status: "running".into(),
-                    started: if pid == leader {
-                        identity.supervisor_started_at.clone()
-                    } else {
-                        item.created.to_string()
-                    },
-                },
-                metric: ProcessMetric {
-                    pid,
-                    name: item.name,
-                    cpu_cores: item.cpu_cores,
-                    rss_bytes: item.rss_bytes,
-                },
-            });
-        }
-    }
-    Ok(Snapshot {
-        sampled_at_ms: std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_err(ErrorInput::source)?
-            .as_millis() as u64,
-        acquired: Instant::now(),
-        rows: rows.into_values().collect(),
-    })
-}
+#[cfg(any(windows, test))]
+mod job;
 
 #[cfg(unix)]
 fn process_sample_command() -> Command {
@@ -168,6 +136,7 @@ fn process_sample_command() -> Command {
     command
 }
 
+#[cfg(unix)]
 async fn collect_snapshot(command: Command) -> Result<Snapshot, ErrorInput> {
     const TIMEOUT: Duration = Duration::from_secs(5);
     const STDERR_LIMIT: usize = 4096;

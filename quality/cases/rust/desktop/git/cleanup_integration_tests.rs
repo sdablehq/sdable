@@ -300,6 +300,7 @@ impl CommandExecutor for WorkerExecutor {
     }
 }
 
+#[cfg(unix)]
 #[test]
 fn observed_cleanup_recovers_after_worker_result_is_lost() {
     use std::os::unix::fs::symlink;

@@ -82,7 +82,13 @@ fn active_generation_is_false_for_a_settled_stopped_owner() {
     assert!(
         active_generation(&spec.runtime_root, &binding.project_id, &binding.attempt_id).unwrap()
     );
-    super::super::record_pid(&owner, 4242).unwrap();
+    super::super::record_pid(
+        &owner,
+        4242,
+        #[cfg(windows)]
+        "unverified-test-job".into(),
+    )
+    .unwrap();
     assert!(
         active_generation(&spec.runtime_root, &binding.project_id, &binding.attempt_id).unwrap()
     );

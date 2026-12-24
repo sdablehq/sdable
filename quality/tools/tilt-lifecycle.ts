@@ -1,0 +1,40 @@
+import { spawnSync } from "node:child_process";
+import { resolve } from "node:path";
+import { withTiltUpstream } from "../../third-party/tilt/scripts/tilt-upstream.ts";
+import { buildWriterLock } from "../../tooling/build/src/writer-lock-helper.ts";
+
+const root = process.cwd();
+const suffix = process.platform === "win32" ? ".exe" : "";
+const env = {
+  ...process.env,
+  SDABLE_TEST_WORKSPACE_WORKER: resolve(root, "target/debug/sdable-desktop" + suffix),
+  SDABLE_TEST_NODE: process.execPath,
+  SDABLE_BUNDLE_WRITER_LOCK: buildWriterLock(root),
+};
+
+await withTiltUpstream({
+  root: resolve(root, "third-party/tilt"),
+  command: async (path, args) => {
+    const result = spawnSync(path, args, { encoding: "utf8", windowsHide: true, timeout: 30000 });
+    if (result.error) throw result.error;
+    return { status: result.status, stdout: result.stdout };
+  },
+}, async ({ binary }) => {
+  const tests = [
+    "resource_owner::process::tests::workspace_roots_survive_protocol_round_trip_without_accessing_the_share",
+    "resource_owner::process::tests::same_generation_is_recovered_and_stale_ticket_cannot_stop_it",
+    "workspace_metrics::job::tests::orphan_cache_needs_a_matching_job_and_cpu_uses_the_latest_interval",
+    "workspace_metrics::tests::cached_observation_keeps_time_and_cannot_prove_new_owner_is_stopped",
+    "workspace_tilt::tests::live_preview_stop_start_reuses_workspace_and_releases_supervisor",
+  ];
+  const result = spawnSync("cargo", [
+    "test", "--locked", "-p", "sdable-desktop", "--lib", "--",
+    "--include-ignored", "--exact", "--test-threads=1", "--color", "never", ...tests,
+  ], { env: { ...env, SDABLE_TEST_TILT_ENTRY: binary }, encoding: "utf8", windowsHide: true,
+    stdio: ["ignore", "pipe", "inherit"] });
+  if (result.error) throw result.error;
+  console.log(result.stdout);
+  if (result.status !== 0 || tests.some(name => !result.stdout.includes("test " + name + " ... ok"))) {
+    throw new Error("Desktop Host metrics and Tilt lifecycle contracts failed");
+  }
+});

@@ -71,7 +71,18 @@ fn substituted_generation_cannot_read_external_material() {
     let binding = retained(root.path(), "linked");
     let directory = binding.orchestration_directory.as_ref().unwrap();
     fs::remove_dir_all(directory).unwrap();
+    #[cfg(unix)]
     std::os::unix::fs::symlink(external.path(), directory).unwrap();
+    #[cfg(windows)]
+    assert!(
+        std::process::Command::new("cmd.exe")
+            .args(["/D", "/C", "mklink", "/J"])
+            .arg(directory)
+            .arg(external.path())
+            .status()
+            .unwrap()
+            .success()
+    );
     fs::write(external.path().join("tilt.log"), "external").unwrap();
     let batches = logs(root.path(), &binding, &BTreeMap::new());
     assert!(batches[0].content.is_empty());

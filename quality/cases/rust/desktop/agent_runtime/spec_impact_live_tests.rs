@@ -378,6 +378,7 @@ fn codex_stops_direct_commit_when_later_inspection_finds_spec_impact() {
     );
 }
 
+#[cfg(unix)]
 #[test]
 #[ignore = "authorized authenticated Codex ACP; synthetic input/approval; isolated Git only"]
 fn codex_preserves_failed_commit_and_retries_only_after_explicit_continuation() {

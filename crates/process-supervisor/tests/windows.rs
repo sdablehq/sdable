@@ -153,7 +153,7 @@ fn receipt_survives_launcher_and_leader_exit() {
     let samples = recovered.usage().unwrap();
     let sample = samples.iter().find(|row| row.pid == leaf).unwrap();
     assert_eq!(sample.created, birth);
-    assert!(sample.rss_bytes > 0 && !sample.name.is_empty() && sample.cpu_cores.is_finite());
+    assert!(sample.rss_bytes > 0 && !sample.name.is_empty());
     assert!(!members.iter().any(|(member, _)| *member == pid));
     assert!(
         recovered

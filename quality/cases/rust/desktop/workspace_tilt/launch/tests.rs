@@ -1,4 +1,5 @@
 #![cfg(test)]
+#![cfg(unix)]
 use super::*;
 #[test]
 fn host_eof_before_approval_cannot_execute_child_effect() {

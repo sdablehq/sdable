@@ -4,6 +4,7 @@
 
 ### English
 
+- **Windows x64 development builds.** Test managed Git, local Web services and recovery on a disposable project. POSIX service scripts require Git Bash. Signed upgrades, isolated containers and native desktop control are pending.
 - **Web annotations.** Click an element or drag over a region in an experiment. Markers follow the page as you scroll, resize or compare views. If Sdable cannot identify the same target after a reload, it keeps the original selection and comment instead of guessing.
 - **Annotations in conversations.** Quote a note on its own, add a message or request an edit. The composer, queue and history show the selected annotations and the version they refer to. Later edits to the workspace leave sent references intact.
 - **Reopening an experiment.** Continue an edit in the original project conversation. If the queue rejects a message, your selected references stay in the draft for a retry.
@@ -13,6 +14,7 @@
 
 ### 简体中文
 
+- **Windows x64 开发构建。** 可在临时项目上试用受管 Git、本机 Web 服务与恢复。POSIX 服务脚本需要 Git Bash。签名升级、隔离容器和原生桌面控制尚未开放。
 - **网页批注。** 在实验预览中点选元素或拖框圈选区域。滚动、调整窗口或并排比较时，标记会跟随页面内容。重新加载后若无法确认原目标，仍保留原始选区和批注，不会猜测位置。
 - **会话引用。** 可以单独引用批注、附上文字，或直接请求修改。输入框、发送队列和会话历史都会显示所选批注及对应版本。工作区后续的修改不会改写已发送的引用。
 - **重开实验。** 重新打开实验后，可以在原项目会话里继续请求修改。消息入队被拒绝时，所选引用会留在草稿中，方便重试。

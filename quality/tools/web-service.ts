@@ -42,7 +42,11 @@ function call(request: ReturnType<typeof prepare>, action: string) {
     input: JSON.stringify({ ...request, action }), encoding: "utf8", timeout: 40000,
     env: { ...process.env, ZDOTDIR: workspace },
   });
-  if (reply.error) throw reply.error;
+  if (reply.error) {
+    const phases = reply.stderr?.split(/\r?\n/).filter(line => /^Web (contract|relay) [a-z=]+$/.test(line));
+    console.error("Web contract phases", action, phases, observeResource(request.resourceContext).phase);
+    throw reply.error;
+  }
   if (!reply.stdout) throw new Error("Bundle did not respond: " + reply.stderr.slice(-500));
   const envelope = JSON.parse(reply.stdout);
   if (reply.status !== 0 || envelope.error) throw new Error(envelope.error ?? "Bundle failed");

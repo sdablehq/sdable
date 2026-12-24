@@ -88,7 +88,7 @@
 | Apple 芯片的 macOS | 已发布 | 使用上方签名安装包。迁移分支另外运行双端共同场景。 |
 | Windows x64 | 仅开发分支 | 已验证宿主构建、存储、受管 Git 和进程场景。签名安装、升级和真实 Agent 登录流程待验收。 |
 
-Windows 的 Web 截图测试使用本地页面。受管预览服务、Apple 容器和原生桌面自动化尚未开放。试用前请查阅[验证记录](openspec/changes/support-windows-macos/verification.md)，使用可丢弃的测试项目。
+在开发分支上，Windows 本机 Web 服务使用 Node.js，执行 POSIX 脚本还需 Git Bash。请使用可丢弃的测试项目。隔离容器和原生桌面自动化未在 Windows 开放。详见[逐项验证范围](openspec/changes/support-windows-macos/remaining.md)。
 
 ## 从源码构建
 

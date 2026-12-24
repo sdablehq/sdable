@@ -5,6 +5,7 @@ import { dirname, basename, join, relative, resolve, sep, isAbsolute } from "nod
 import { randomUUID } from "node:crypto";
 import { stopTree, groupAlive } from "../runner/process-tree.ts";
 import { appendHandlingError, errorDiagnostics } from "@sdable/node-operations/error-diagnostics";
+import { withBuildOwner } from "@sdable/build-tools/build-cache";
 import { publishBytes } from "@sdable/node-operations/publication";
 
 export const browserOwner = "browser-chromium" as const;
@@ -112,7 +113,9 @@ export function chromiumInstallLocations(output: string): string[] {
   const lines = output.split(/\r?\n/).filter(line => /^\s*Install location:/.test(line));
   const locations = lines.map(line => line.replace(/^\s*Install location:\s*/, "").trim());
   const names = locations.map(file => basename(file));
-  if (locations.length !== 3 || new Set(locations).size !== 3 || locations.some(file => !isAbsolute(file)) ||
+  const expected = process.platform === "win32" ? 4 : 3;
+  if ((expected === 4 && !names.some(name => /^winldd-\d+$/.test(name))) ||
+      locations.length !== expected || new Set(locations).size !== expected || locations.some(file => !isAbsolute(file)) ||
       !names.some(name => /^chromium-\d+$/.test(name)) || !names.some(name => /^chromium_headless_shell-\d+$/.test(name)) ||
       !names.some(name => /^ffmpeg-\d+$/.test(name)) || new Set(locations.map(dirname)).size !== 1) {
     throw new Error("Unsupported Playwright chromium install --dry-run output; complete closure was not identified");
@@ -144,7 +147,8 @@ async function prepareChromiumMaterial(root: string, { signal, env = process.env
     for (const location of locations) {
       aborted(signal);
       if (!existsSync(join(location, "INSTALLATION_COMPLETE"))) continue;
-      if (process.platform !== "darwin") throw new Error("browser-chromium snapshots require copy-on-write support on this platform");
+      // Let Playwright install into the private staging root when cloning is unavailable.
+      if (process.platform !== "darwin") continue;
       await browserPreparationCommand("cp", ["-c", "-R", location, join(browsers, basename(location))], root, env, signal);
     }
     progress.stage = "install";
@@ -160,7 +164,9 @@ async function prepareChromiumMaterial(root: string, { signal, env = process.env
     const relativeRoot = relative(root, destination);
     const descriptorPath = join(relativeRoot, `${browserOwner}.json`);
     const descriptor: BrowserMaterial = { owner: browserOwner, packageVersion: version, browsersPath: join(relativeRoot, browserOwner), directories: locations.map(file => basename(file)) };
-    publishBytes(join(root, descriptorPath), `${JSON.stringify(descriptor)}\n`, { mode: "createNew" });
+    const publish = () => publishBytes(join(root, descriptorPath), `${JSON.stringify(descriptor)}\n`, { mode: "createNew" });
+    if (process.platform === "win32") await withBuildOwner(join(root, descriptorPath), publish);
+    else publish();
     return { roots: [join(relativeRoot, browserOwner)], descriptorPath };
   } catch (error) {
     const diagnostic = errorDiagnostics(error);

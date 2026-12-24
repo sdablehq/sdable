@@ -115,15 +115,26 @@ impl Group {
         if Instant::now() >= deadline {
             return Ok(false);
         }
+        // Job accounting may hit zero before Windows signals a terminated
+        // process. Keep the original birth times so PID reuse cannot delay us.
+        let mut pending = self.members()?;
         self.request_force()?;
-        while !self.is_empty()? {
+        loop {
+            while let Some(&(pid, created)) = pending.last() {
+                if live_birth(pid)? == Some(created) {
+                    break;
+                }
+                pending.pop();
+            }
+            if pending.is_empty() && self.is_empty()? {
+                return Ok(true);
+            }
             let wait = deadline.saturating_duration_since(Instant::now());
             if wait.is_zero() {
                 return Ok(false);
             }
             std::thread::sleep(wait.min(Duration::from_millis(5)));
         }
-        Ok(true)
     }
 }
 

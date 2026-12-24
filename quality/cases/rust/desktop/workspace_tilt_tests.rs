@@ -33,7 +33,7 @@ fn fixture_for_bundle(root: &Path, label: &str, bundle: ServiceBundleReference) 
             format_version: 1,
             name: "Web".into(),
             bundle,
-            configuration: serde_json::json!({"kind":"web","execution":{"kind":"hostProcess"},"workingDirectory":".","setup":"","start":format!("exec '{}' server.mjs",node.display()),"environment":format!("MARKER={label}"),"port":5173,"readiness":{"kind":"http","path":"/"},"timeoutSeconds":5}),
+            configuration: serde_json::json!({"kind":"web","execution":{"kind":"hostProcess"},"workingDirectory":".","setup":"","start":format!("exec '{}' server.mjs",node.to_string_lossy().replace('\\', "/").replace('\'', "'\\''")),"environment":format!("MARKER={label}"),"port":5173,"readiness":{"kind":"http","path":"/"},"timeoutSeconds":5}),
             depends_on_service_ids: vec![],
             presentation: Some(sdable_core::runtime_instance::RuntimePresentationKind::EmbeddedWeb),
             timeout_seconds: 5,
@@ -473,7 +473,8 @@ import { buildWriterLock } from './tooling/build/src/writer-lock-helper.ts';
 import { writePreviewMaterials } from './tooling/build/src/preview-materials.ts';
 const destination = process.argv[1];
 await stageWebService(destination);
-copyFileSync(buildWriterLock(process.cwd()), join(destination, 'service-bundle/bundle-writer-lock'));
+copyFileSync(process.env.SDABLE_BUNDLE_WRITER_LOCK || buildWriterLock(process.cwd()),
+  join(destination, 'service-bundle', process.platform === 'win32' ? 'bundle-writer-lock.exe' : 'bundle-writer-lock'));
 await writePreviewMaterials(destination, 'web', 'service-bundle/entry.mjs');"#,
         )
         .arg(&bundle)

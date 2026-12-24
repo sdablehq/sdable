@@ -455,6 +455,7 @@ pub fn run_web_contract() -> i32 {
         }
         let mut command = std::process::Command::new(&node);
         command.arg(entry);
+        eprintln!("Web contract received");
         let output = tauri::async_runtime::block_on(bundle_output(
             command,
             &request,
@@ -463,6 +464,7 @@ pub fn run_web_contract() -> i32 {
             (),
             false,
         ))?;
+        eprintln!("Web contract joined");
         std::io::stdout().write_all(&output.stdout)?;
         Ok(output.status.code().unwrap_or(1))
     };

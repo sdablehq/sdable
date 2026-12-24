@@ -18,6 +18,8 @@
 
 ### 桌面改动
 
+共同 Rust 场景按包名和完整测试名写入[双端用例目录](quality/catalog/desktop-contracts.txt)，并在原生任务中实际执行。两端都要与目录完全一致。依赖系统能力的测试另列，记录不可用行为及恢复条件。
+
 业务规则由两端共享，系统调用放在对应适配器。每个功能或修复都补一份可在两端执行的回归场景。运行 `pnpm check:architecture` 和 `pnpm typecheck`，核对[双端流水线](.github/workflows/desktop-contracts.yml)的原生任务及场景清单。诊断记录提交号、系统、架构、失败步骤、阶段和数字错误码，移除账户、本机路径、令牌和项目内容。未验证的能力在[验收清单](openspec/changes/support-windows-macos/tasks.md)中标注。
 
 ## 对外内容

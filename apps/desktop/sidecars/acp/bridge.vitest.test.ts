@@ -182,7 +182,7 @@ test("native transport sends normalized reasoning and retains exact automatic re
   });
   let output = ""; child.stdout.on("data", bytes => { output += bytes; });
   try {
-    const [code] = await once(child, "exit"); expect(code).toBe(0);
+    const [code] = await once(child, "close"); expect(code).toBe(0);
     const forwarded = output.trim().split("\n").map(line => JSON.parse(line));
     expect(forwarded).toEqual([packets[1], { method: "item/reasoning/summaryTextDelta", params: { threadId: "s", turnId: "t", itemId: "i", summaryIndex: 0, delta: "" } }, ...packets.slice(2)]);
     expect(facts.project("s", { sessionUpdate: "agent_thought_chunk", messageId: "i" })[0]?.content.text).toBe("\nActual text");

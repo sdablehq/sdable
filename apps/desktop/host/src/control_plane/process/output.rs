@@ -612,7 +612,11 @@ async fn run_owned(
             .ok_or_else(|| ErrorInput::message(format!("{label} stdin is unavailable")))?;
         tokio::time::timeout(
             execution_start.map_or(timeout, |started| timeout.saturating_sub(started.elapsed())),
-            stdin.write_all(&input),
+            async {
+                stdin.write_all(&input).await?;
+                // Windows pipe writes may still be queued when write_all returns.
+                stdin.shutdown().await
+            },
         )
         .await
         .map_err(|error| {

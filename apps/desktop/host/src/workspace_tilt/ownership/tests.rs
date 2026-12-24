@@ -10,10 +10,17 @@ fn recorded(root: &Path, pid: Option<u32>) -> (RunSpec, Store) {
     let store = claim(&spec, &path).unwrap();
     prepare(&store, &spec).unwrap();
     if let Some(pid) = pid {
-        record_pid(&store, pid).unwrap();
+        record_pid(
+            &store,
+            pid,
+            #[cfg(windows)]
+            "unverified-test-job".into(),
+        )
+        .unwrap();
     }
     (spec, store)
 }
+#[cfg(unix)]
 #[test]
 fn process_identity_pins_c_locale_and_keeps_command_offset() {
     let command = process_identity_command(std::process::id());
@@ -27,6 +34,7 @@ fn process_identity_pins_c_locale_and_keeps_command_offset() {
     assert!(observed.split_whitespace().count() >= 8);
 }
 
+#[cfg(unix)]
 #[test]
 fn live_unrelated_process_is_never_signalled_and_receipt_survives() {
     let root = tempfile::tempdir().unwrap();
@@ -42,6 +50,7 @@ fn live_unrelated_process_is_never_signalled_and_receipt_survives() {
     assert_eq!(before, fs::read(store.path()).unwrap());
     assert!(process_identity(std::process::id()).unwrap().is_some());
 }
+#[cfg(unix)]
 #[test]
 fn dead_owner_cleanup_is_idempotent_and_scope_mismatch_fails_closed() {
     let root = tempfile::tempdir().unwrap();

@@ -114,6 +114,7 @@ fn definition_generation_workspace_is_isolated_and_cleaned_by_exact_basis() {
     );
 }
 
+#[cfg(unix)]
 #[test]
 fn definition_generation_refuses_invalid_ids_and_redirected_parents() {
     let (root, commit) = source();
@@ -255,6 +256,7 @@ fn missing_directory_cleanup_removes_its_exact_stale_registration() {
     );
 }
 
+#[cfg(unix)]
 #[test]
 fn changed_commit_or_redirected_directory_is_retained() {
     let (root, commit) = source();

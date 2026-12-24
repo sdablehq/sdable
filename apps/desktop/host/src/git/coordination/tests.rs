@@ -6,6 +6,7 @@ use std::sync::{
     mpsc,
 };
 
+#[cfg(unix)]
 #[test]
 #[expect(
     clippy::disallowed_methods,

@@ -33,6 +33,11 @@ export function native(): void {
   });
   process.stdin.on("end", () => child.stdin.end());
   process.on("SIGTERM", () => child.kill("SIGTERM"));
-  child.on("error", error => { process.stderr.write(`${String(error)}\n`); process.exit(1); });
-  child.on("exit", code => { void sequence.finally(() => process.exit(code ?? 1)); });
+  child.on("error", error => { process.stderr.write(`${String(error)}\n`); process.exitCode = 1; });
+  // The exit event can precede the last stdout chunk on Windows. Close
+  // follows pipe EOF. Drain the queued HTTP observations and outbound writes.
+  child.once("close", code => {
+    process.stdin.destroy();
+    void sequence.finally(() => { process.exitCode ||= code ?? 1; });
+  });
 }

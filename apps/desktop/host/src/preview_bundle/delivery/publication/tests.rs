@@ -1,4 +1,5 @@
 #![cfg(test)]
+#![cfg(unix)]
 #![allow(
     clippy::disallowed_methods,
     reason = "Test roots drive and cancel caller waits around the real admitted component operation"

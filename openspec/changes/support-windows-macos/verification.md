@@ -2,7 +2,17 @@
 
 基线为 `dev@2069f98cd`，独立分支 `codex/windows-macos`。本地系统为 Apple Silicon macOS。各项放行状态见[清单](tasks.md)。原生任务的单项通过只覆盖对应场景。双端放行需同一提交的两端任务和清单比对全部通过。
 
-## 原生验证记录
+## 当前范围
+
+[18 项逐项核对](remaining.md)列出本轮变更与受控验收条件。[上轮双端基线](https://github.com/sdablehq/sdable/actions/runs/51550128432)验证了 25 项共同用例。本轮[固定目录](../../../quality/catalog/desktop-contracts.txt)包含 113 项。公开用例必须比对包名和完整测试名。其余平台专项、真实宿主、浏览器和安装测试单独运行。
+
+修正 Windows 的绝对路径夹具后，[Windows 原生任务](https://github.com/sdablehq/sdable/actions/runs/51564441499/job/159367642929)跑完 87 项 Core 用例。该次另有 Job 断言失败。后续测试按后代的 PID 与创建时间辨认进程，并允许系统控制台辅助进程存在。最后一个 Job 句柄关闭时以挂起进程已退出且业务标记未生成作为判断依据。
+
+本机 macOS 已通过 88 项离线 Agent、41 项 Chromium、11 项打包、4 项模拟语音和真实 Tilt 停启测试。两种平台的最终记录请按提交号查看 [Desktop contracts](https://github.com/sdablehq/sdable/actions/workflows/desktop-contracts.yml?query=branch%3Acodex%2Fwindows-macos)。只有两端原生任务及汇总均通过的提交才算双端通过。
+
+## 历史记录
+
+以下各轮中的限制与数字只描述当时的提交。当前支持范围见上表链接。
 
 ### 功能提交 f67660979
 
@@ -62,7 +72,7 @@
 4. 暂不开放 Windows 安装器更新清单。文件后缀和签名注释不能证明安装器来自可信构建，也不能证明它的目标架构。
 5. Windows 进程回滚不能确认退出时，向 ACP 返回子进程、Job 和原始错误。登记后重试清理。已确认清理的失败启动跳过业务退出码判断和 Provider 正常关闭通知，允许会话重试。
 
-## 独立复审与剩余条件
+## 早期独立复审与当时的剩余条件
 
 工作树删除前先检查嵌套仓库，凭据超时不再携带子进程内容，Windows 管道在拥塞时限时取消。强停必须核实子进程句柄的 Job 归属。无法跨进程重启验证的工作区恢复与持久 Preview 服务在启动前拒绝。服务探测与启动使用相同的 Shell 校验。Windows 录制与运行状态通过写锁助手同步父目录，提交结果未知时保留原有隔离和重读流程。
 

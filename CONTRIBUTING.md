@@ -33,6 +33,8 @@ version and changelog verification. See the [merge checks and local commands](do
 
 ### Desktop changes
 
+Add each shared Rust case to the [desktop catalog](quality/catalog/desktop-contracts.txt) by package and full test name, and run it in both native jobs. Both result lists must match the catalog exactly. Keep platform fixtures separate and test unsupported capabilities and recovery.
+
 Keep product rules in shared code. Put operating system calls in the owning adapter and add a shared regression case for each feature or fix. Run `pnpm check:architecture` and `pnpm typecheck`. Compare both native jobs and the case lists in [Desktop contracts](.github/workflows/desktop-contracts.yml). Report the commit, OS, architecture, failing step, phase and numeric error code. Remove account names, local paths, tokens and project content from diagnostics. Document unavailable capabilities in the [acceptance checklist](openspec/changes/support-windows-macos/tasks.md).
 
 ## Public content

@@ -1,4 +1,5 @@
 #![cfg(test)]
+#![cfg(unix)]
 use super::super::tests::{committed_repo, exact_head};
 use super::*;
 use sdable_core::command_execution::CommandExecutor;

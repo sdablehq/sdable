@@ -103,7 +103,16 @@ function makeAgent(agentId) {
           run.status = "cancelled";
         },
         async wait() {
-          await delay(30);
+          if (process.env.FAKE_CURSOR_WAIT_FOR_RELEASE === "1") {
+            const release = join(process.env.SDABLE_CURSOR_SDK_STATE_ROOT, "release-turn");
+            const deadline = Date.now() + 5000;
+            while (!existsSync(release) && run.status === "running") {
+              if (Date.now() >= deadline) throw new Error("Fixture turn was not released");
+              await delay(10);
+            }
+          } else {
+            await delay(30);
+          }
           if (run.status === "cancelled") return { id: runId, status: "cancelled", result: "partial" };
           return { id: runId, status: "finished", result: "reply", durationMs: 5 };
         },
@@ -264,7 +273,7 @@ async function openSession(bridge: Bridge, agentId?: string): Promise<void> {
 }
 
 test("event and receipt order both settle same-text appends by persistent sequence", async () => {
-  const bridge = await startBridge();
+  const bridge = await startBridge(undefined, { FAKE_CURSOR_WAIT_FOR_RELEASE: "1" });
   try {
     await openSession(bridge);
     const send = (await bridge.request("send", {
@@ -287,6 +296,7 @@ test("event and receipt order both settle same-text appends by persistent sequen
     expect(duplicate.outcome).toBe("complete_delivered");
     expect(duplicate.seq).toBe(first.seq);
 
+    await writeFile(join(bridge.root, "state", "release-turn"), "done");
     await waitForEvent(bridge, "turn-completed");
   } finally {
     bridge.close();

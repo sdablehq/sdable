@@ -52,6 +52,7 @@ fn process_sample_preserves_units_identity_and_rejects_invalid_rows() {
     assert!(parse("123 10 123 S Fri Oct 9 10:00:00 2026 NaN 2048 process").is_none());
 }
 
+#[cfg(unix)]
 #[test]
 fn process_sample_command_pins_c_locale_for_machine_readable_fields() {
     let command = process_sample_command();
@@ -63,6 +64,7 @@ fn process_sample_command_pins_c_locale_for_machine_readable_fields() {
     );
 }
 
+#[cfg(unix)]
 #[test]
 fn one_snapshot_selects_detached_groups_helpers_once_and_keeps_partial_identity_failure() {
     let root = tempfile::tempdir().unwrap();
@@ -150,6 +152,14 @@ fn one_snapshot_selects_detached_groups_helpers_once_and_keeps_partial_identity_
 #[test]
 fn cached_observation_keeps_time_and_cannot_prove_new_owner_is_stopped() {
     let snapshot = Snapshot {
+        #[cfg(windows)]
+        jobs: job::Observations {
+            owners: vec![ProcessIdentity {
+                supervisor_pid: 2,
+                supervisor_started_at: "birth".into(),
+            }],
+            ..Default::default()
+        },
         sampled_at_ms: 123,
         acquired: Instant::now(),
         rows: vec![row(2, 1, 2, "birth")],
@@ -242,6 +252,7 @@ fn group_selection_retains_orphans_and_excludes_zombies() {
     );
 }
 
+#[cfg(unix)]
 #[test]
 #[expect(
     clippy::disallowed_methods,
@@ -335,6 +346,7 @@ fn signal_termination_and_bounded_stderr_remain_distinct_from_exit_codes() {
     assert_eq!(sample["stderrTruncated"], true);
 }
 
+#[cfg(unix)]
 #[test]
 #[expect(
     clippy::disallowed_methods,

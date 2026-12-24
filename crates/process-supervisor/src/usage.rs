@@ -5,7 +5,6 @@ use windows_sys::Win32::{
     Foundation::{ERROR_INVALID_PARAMETER, FILETIME},
     System::{
         ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS},
-        SystemInformation::GetSystemTimeAsFileTime,
         Threading::{
             GetProcessTimes, OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
             PROCESS_SYNCHRONIZE, QueryFullProcessImageNameW,
@@ -17,7 +16,7 @@ pub struct Usage {
     pub pid: u32,
     pub created: u64,
     pub name: String,
-    pub cpu_cores: f64,
+    pub cpu_time: std::time::Duration,
     pub rss_bytes: u64,
 }
 
@@ -54,7 +53,7 @@ impl Group {
             let size = size_of::<PROCESS_MEMORY_COUNTERS>() as u32;
             let mut path = vec![0u16; 32768];
             let mut len = path.len() as u32;
-            let [mut birth, mut end, mut kernel, mut user, mut now] = [FILETIME::default(); 5];
+            let [mut birth, mut end, mut kernel, mut user] = [FILETIME::default(); 4];
             if unsafe {
                 GetProcessTimes(raw, &mut birth, &mut end, &mut kernel, &mut user) == 0
                     || K32GetProcessMemoryInfo(raw, &mut memory, size) == 0
@@ -71,17 +70,14 @@ impl Group {
                 }
                 return Err(error);
             }
-            unsafe { GetSystemTimeAsFileTime(&mut now) };
-            let elapsed = ticks(now).saturating_sub(created);
-            if elapsed == 0 {
-                continue;
-            }
             let path = String::from_utf16_lossy(&path[..len as usize]);
             rows.push(Usage {
                 pid,
                 created,
                 name: path.rsplit('\\').next().unwrap_or_default().to_owned(),
-                cpu_cores: (ticks(kernel) + ticks(user)) as f64 / elapsed as f64,
+                cpu_time: std::time::Duration::from_nanos(
+                    (ticks(kernel) + ticks(user)).saturating_mul(100),
+                ),
                 rss_bytes: memory.WorkingSetSize as u64,
             });
         }

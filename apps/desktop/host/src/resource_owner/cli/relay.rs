@@ -52,6 +52,8 @@ impl LaunchRelay {
 
     pub(crate) async fn serve(mut self) -> io::Result<()> {
         self.pipe.connect().await?;
+        #[cfg(all(debug_assertions, feature = "service-contract-test-support"))]
+        eprintln!("Web relay connected");
         tokio::time::timeout(Duration::from_secs(8), self.exchange())
             .await
             .map_err(|_| io::ErrorKind::TimedOut)?
@@ -75,7 +77,11 @@ impl LaunchRelay {
             return Err(io::ErrorKind::PermissionDenied.into());
         }
         // Registration must finish or roll back before the Bundle lease is released.
+        #[cfg(all(debug_assertions, feature = "service-contract-test-support"))]
+        eprintln!("Web relay registering");
         let result = execute_bytes(&bytes).ok();
+        #[cfg(all(debug_assertions, feature = "service-contract-test-support"))]
+        eprintln!("Web relay registered={}", result.is_some());
         let response = serde_json::to_vec(&result)?;
         self.pipe.write_u32_le(response.len() as u32).await?;
         self.pipe.write_all(&response).await?;
