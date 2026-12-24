@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { useApplicationStore } from "../../state/application/useApplicationStore";
 import { BrandLockup } from "../../components/ui/BrandLockup";
 import { DeskHandle } from "./DeskHandle";
 import { ProjectAccessLabel } from "./ProjectAccessMenu";
@@ -120,6 +121,9 @@ export function ProjectNavigation({
   ]);
   const nav = useDirectory(sidebar, active, enter, location, opened || menuOpen);
   const { root } = nav;
+  const updateAvailable = useApplicationStore(({ update: { status } }) =>
+    status.check.phase === "available" || status.phase === "ready");
+  const settingsLabel = updateAvailable ? t.settingsTitle + text(" · 有新版本，请查看「关于」", " · Update available in About") : t.settingsTitle;
   const discussionLabel = pendingApprovals ? t.discussion + " · " + t.pendingApprovals(pendingApprovals) : t.discussion;
   const labels = {
     home: text("首页", "Home"),
@@ -284,8 +288,9 @@ export function ProjectNavigation({
         <button
           type="button"
           className="desk-utility"
-          title={t.settingsTitle}
-          aria-label={t.settingsTitle}
+          data-update={updateAvailable || undefined}
+          title={settingsLabel}
+          aria-label={settingsLabel}
           aria-current={active === "settings" ? "page" : undefined}
           onPointerEnter={(event) => { if (active === "settings") nav.hover(event, "settings"); }}
           onPointerLeave={nav.leave}

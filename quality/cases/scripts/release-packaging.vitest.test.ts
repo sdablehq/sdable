@@ -59,3 +59,21 @@ test("App update overlay comes from the selected validated configuration", { tim
   const config = JSON.parse(readFileSync(output, "utf8"));
   assert.deepEqual(config, context.tauri);
 });
+
+test("production manifest resolves the App root and uses finalized bilingual notes", { timeout: 30_000 }, t => {
+  const { root, write } = releasePackagingFixture(t);
+  const version = readFileSync(resolve("apps/desktop/version.txt"), "utf8").trim();
+  const archive = write("Sdable.app.tar.gz", "fixture");
+  write("Sdable.app.tar.gz.sig", Buffer.from("untrusted comment: fixture signature").toString("base64"));
+  const output = join(root, "latest.json");
+  const env = {...process.env};
+  delete env[BUILD_CONFIGURATION_FILE_ENV];
+  const result = spawnSync(process.execPath, [resolve("apps/desktop/scripts/prepare-app-update-manifest.ts"),
+    "--env", "production", version, output, "darwin-aarch64=" + archive], { encoding: "utf8", env });
+  assert.equal(result.status, 0, result.stderr);
+  const manifest = JSON.parse(readFileSync(output, "utf8"));
+  assert.equal(manifest.version, version);
+  assert.match(manifest.notes, /### English/);
+  assert.match(manifest.notes, /### 简体中文/);
+  assert.equal(manifest.platforms["darwin-aarch64"].url, "https://github.com/sdablehq/sdable/releases/download/v" + version + "/Sdable.app.tar.gz");
+});

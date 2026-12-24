@@ -37,6 +37,7 @@ import { NodeRuntimePanel } from "./features/settings/NodeRuntimePanel";
 import { runNodeRuntimeAction } from "./state/application/nodeRuntime";
 import { setAgentSettingsError } from "./features/settings/useApplicationAgents";
 import { isNotAdmitted } from "./lib/lifecycleResult";
+import { useUpdateDiscovery } from "./features/settings/useUpdateDiscovery";
 import { observeUpdateIntent } from "./features/settings/updateReturnIntent";
 import { useLocale } from "./i18n";
 import type { Translation } from "./i18n/locales";
@@ -155,6 +156,7 @@ export default function App() {
       startupRuntime.start(getNodeRuntimeStatus);
     }
   }, [desktop, applicationReady]);
+  useUpdateDiscovery(desktop && applicationReady);
   const projectReady = !desktop || !selectedProject?.available || preparation.projectReady;
   const activePreparation = !applicationReady ? preparation.application : selectedProject?.available && !projectReady
     && preparation.project?.projectSourcePath === selectedProject.sourcePath
