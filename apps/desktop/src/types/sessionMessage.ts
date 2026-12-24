@@ -2,7 +2,7 @@ import type { AgentPermissionMode } from "./session.ts";
 import type { SessionContextEnvelope } from "./sessionContext.ts";
 
 export type SessionMessageInput = {
-  structured?: import("./structuredInput").StructuredInput;
+  structured?: import("./structuredInput.ts").StructuredInput;
   model: string;
   reasoningEffort: string | null;
   serviceTier: string | null;
