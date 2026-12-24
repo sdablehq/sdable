@@ -49,7 +49,7 @@ impl MaterialFixture {
             DefinitionPlanRepository, DefinitionReviewBundle, ProjectPlanSubmission,
         };
         let review = DefinitionReviewBundle {
-            delivery: None,
+            legacy_scope: None,
             version: 1,
             locale: "en-US".to_owned(),
             title: Some(title.to_owned()),
@@ -114,7 +114,7 @@ impl MaterialFixture {
             DefinitionPlanRepository, DefinitionReviewBundle, ProjectPlanSubmission,
         };
         let review = DefinitionReviewBundle {
-            delivery: None,
+            legacy_scope: None,
             version: 1,
             locale: "en-US".to_owned(),
             title: Some(title.to_owned()),
@@ -223,6 +223,7 @@ fn documents(
 ) -> sdable_core::authority::DefinitionDocuments {
     use sdable_core::authority::{DefinitionDocuments, DefinitionSpecDocument};
     DefinitionDocuments {
+        references: Vec::new(),
         files: Vec::new(),
         contexts,
         proposal: "## Why\n\nCheck material.\n\n## What Changes\n\n- Apply the delta.\n".to_owned(),

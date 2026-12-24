@@ -123,6 +123,7 @@ impl Fixture {
 
 pub(crate) fn documents() -> DefinitionDocuments {
     DefinitionDocuments {
+        references: Vec::new(),
         files: Vec::new(),
         contexts: Vec::new(),
         proposal: "confirmed proposal\n".into(),
@@ -792,6 +793,7 @@ fn external_files_are_written_by_path_and_retried_without_duplicating_effects() 
             });
         }
         DefinitionDocuments {
+            references: Vec::new(),
             files,
             contexts: Vec::new(),
             proposal: String::new(),
@@ -876,6 +878,7 @@ fn external_file_deletion_retries_after_interruption_without_recreating_the_file
             });
         }
         DefinitionDocuments {
+            references: Vec::new(),
             files,
             contexts: Vec::new(),
             proposal: String::new(),

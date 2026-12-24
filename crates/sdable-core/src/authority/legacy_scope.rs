@@ -1,11 +1,11 @@
+use super::references::Original;
 use super::*;
-use rusqlite::Connection;
 use std::collections::BTreeSet;
 
 /// A change may use the same original as another change, with its own commitments.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct DeliveryDefinition {
+pub struct LegacyScope {
     pub plan: String,
     #[serde(default)]
     pub requirements: Vec<Commitment>,
@@ -24,16 +24,6 @@ pub struct Commitment {
     pub scenarios: Vec<String>,
     #[serde(default)]
     pub versions: Vec<String>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct Original {
-    /// Optional historical locator. A publication is identified by version and manifest.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub space: String,
-    pub version: String,
-    pub manifest: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -67,11 +57,11 @@ pub fn valid_markdown_path(path: &str) -> bool {
             .any(|v| v.is_empty() || v == "." || v == ".." || v.eq_ignore_ascii_case(".git"))
 }
 
-impl DeliveryDefinition {
+impl LegacyScope {
     pub fn fingerprint(&self) -> String {
         stable_id(
             "delivery",
-            &serde_json::to_string(self).expect("Delivery definition is serializable"),
+            &serde_json::to_string(self).expect("Historical definition is serializable"),
         )
     }
 
@@ -81,7 +71,7 @@ impl DeliveryDefinition {
             || self.materials.len() > 64
             || serde_json::to_vec(self).map_or(true, |bytes| bytes.len() > 2 * 1024 * 1024)
         {
-            return Err(invalid("Invalid or excessive delivery definition"));
+            return Err(invalid("Invalid or excessive historical definition"));
         }
         let mut originals = BTreeSet::new();
         for m in &self.materials {
@@ -178,25 +168,11 @@ impl DeliveryDefinition {
             })
             .collect()
     }
-
-    pub(super) fn pin(&self, db: &Connection, id: &ChangeId) -> Result<(), AuthorityError> {
-        for original in &self.materials {
-            crate::experiment::hold_original(
-                db,
-                &original.space,
-                &original.version,
-                &original.manifest,
-                &format!("definition:{}", id.as_str()),
-            )
-            .map_err(|e| invalid(&e.as_error().to_string()).with_cause(e))?;
-        }
-        Ok(())
-    }
 }
 
 impl ChangeRecord {
-    pub fn verify_delivery(&self) -> Result<(), AuthorityError> {
-        if let Some(d) = &self.delivery {
+    pub fn verify_legacy_scope(&self) -> Result<(), AuthorityError> {
+        if let Some(d) = &self.legacy_scope {
             d.validate()?;
             let current: Vec<_> = self
                 .requirements
@@ -206,7 +182,7 @@ impl ChangeRecord {
                 .collect();
             if current != d.project(&self.id) {
                 return Err(invalid(
-                    "Delivery requirements differ from the confirmed scope",
+                    "Historical requirements differ from the confirmed scope",
                 ));
             }
         } else if self
@@ -214,7 +190,7 @@ impl ChangeRecord {
             .iter()
             .any(|r| r.kind == RequirementKind::Outcome)
         {
-            return Err(invalid("Missing delivery definition"));
+            return Err(invalid("Missing historical definition"));
         }
         Ok(())
     }

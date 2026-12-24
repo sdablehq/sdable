@@ -53,13 +53,14 @@ fn delivery_comparison_rejects_unexpected_values_and_missing_rows() {
          CREATE TABLE previous.change_definitions AS
             SELECT 'change' AS change_id, 'original' AS fingerprint, NULL AS documents_json, '[]' AS spec_impacts_json;
          CREATE TABLE main.change_definitions AS
-            SELECT *, NULL AS worker_discussion_json, NULL AS delivery_json FROM previous.change_definitions;",
+            SELECT *, NULL AS worker_discussion_json, NULL AS delivery_json, NULL AS draft_originals_json FROM previous.change_definitions;",
     ).unwrap();
     let (before, after) = projections(&db, "change_definitions", upgrade::DELIVERY_STEP.from);
     assert!(same_rows(&db, &before, &after).unwrap());
     for mutation in [
         "UPDATE main.change_definitions SET fingerprint='changed'",
         "UPDATE main.change_definitions SET delivery_json='{}'",
+        "UPDATE main.change_definitions SET draft_originals_json='[]'",
         "DELETE FROM main.change_definitions",
         "INSERT INTO main.change_definitions SELECT * FROM main.change_definitions",
     ] {
@@ -177,7 +178,9 @@ fn projections(original: &Connection, table: &str, version: u32) -> (String, Str
              WHERE object_kind <> 'initiative' OR object_id NOT IN
              (SELECT initiative_id FROM main.initiatives WHERE status <> 'Active')".into(),
         "change_definitions" if version < upgrade::DELIVERY_STEP.to =>
-            "SELECT *, NULL, NULL FROM previous.change_definitions".into(),
+            "SELECT *, NULL, NULL, NULL FROM previous.change_definitions".into(),
+        "change_definitions" if version < upgrade::DRAFT_ORIGINALS_STEP.to =>
+            "SELECT *, NULL FROM previous.change_definitions".into(),
         "exploration_files" if version < upgrade::WORKSPACE_STEP.to => {
             current.push_str(
                 " UNION ALL SELECT (

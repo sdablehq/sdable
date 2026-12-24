@@ -6,7 +6,7 @@ import { ProjectAccessLabel } from "./ProjectAccessMenu";
 import { useBrandControls } from "./useBrandControls";
 import { useWorkspaceOwner, useWorkspaceValue } from "../../state/workspace/useWorkspaceStore";
 import type { Locale, Translation } from "../../i18n/locales";
-import type { DeliveryPage } from "../../types/project";
+import type { ChangeListPage } from "../../types/project";
 import type { SessionSpace } from "../../types/session";
 import {
   BoardIcon,
@@ -44,7 +44,7 @@ type Props = {
   projectAccess: ReactNode;
   create: ReactNode;
   managed: ReactNode;
-  delivery: (view: DeliveryPage) => void;
+  openChangeList: (view: ChangeListPage) => void;
   book: (item: "principles" | "specs") => void;
   settings: () => void;
   pendingApprovals?: number;
@@ -67,7 +67,7 @@ export function ProjectNavigation({
   projectAccess,
   create,
   managed,
-  delivery,
+  openChangeList,
   book,
   settings,
   pendingApprovals = 0, unread,
@@ -96,7 +96,7 @@ export function ProjectNavigation({
     work,
     area,
     exploring,
-    delivery,
+    openChangeList,
     book,
     resume,
   });
@@ -337,9 +337,9 @@ export function ProjectNavigation({
           )}
           {root === "ship" && (
             <>
-              {row(t.board, <BoardIcon />, () => delivery("board"), selectedPage === "board")}
-              {row(t.allChanges, <SpecIcon />, () => delivery("allChanges"), selectedPage === "allChanges")}
-              {row(t.cancelledChanges, <CancelledIcon />, () => delivery("cancelled"), selectedPage === "cancelled")}
+              {row(t.board, <BoardIcon />, () => openChangeList("board"), selectedPage === "board")}
+              {row(t.allChanges, <SpecIcon />, () => openChangeList("allChanges"), selectedPage === "allChanges")}
+              {row(t.cancelledChanges, <CancelledIcon />, () => openChangeList("cancelled"), selectedPage === "cancelled")}
               {!!following.length && <h3>{text("正在跟进", "Following")}</h3>}
               {following.map((c) =>
                 row(

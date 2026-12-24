@@ -274,6 +274,16 @@ fn responsible_profile_assignment_cues_and_consultation_are_separate() {
     };
     assert!(change(&db, &p, &d, "bad", record("完全错误"), true).is_err());
     change(&db, &p, &d, "good", record("确认 B"), true).unwrap();
+    let notes = read::notes(&db, d.as_str(), 8, true).unwrap();
+    assert_eq!(notes[0]["category"], "idea");
+    assert_eq!(notes[0]["cited"], true);
+    db.execute(
+        "UPDATE exploration_notes SET kind='agreement' WHERE id=?1",
+        [notes[0]["id"].as_str().unwrap()],
+    )
+    .unwrap();
+    let history = read::notes(&db, d.as_str(), 8, true).unwrap();
+    assert_eq!(history, notes);
     assert!(change(&db, &p, &a, "late", assign(&d), false).is_err());
     let ask = change(
         &db,

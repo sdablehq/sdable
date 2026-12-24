@@ -8,6 +8,7 @@ use sdable_core::session::*;
 
 pub(crate) fn current_definition() -> (String, DefinitionDocuments) {
     let documents = DefinitionDocuments {
+        references: Vec::new(),
         files: Vec::new(),
         contexts: Vec::new(),
         proposal: "## Why\n\nReason".into(),

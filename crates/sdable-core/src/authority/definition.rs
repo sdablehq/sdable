@@ -68,7 +68,7 @@ impl AuthorityStore {
         requirement_keys: Vec<String>,
         principle_keys: Vec<String>,
         destination_ref: Option<String>,
-        delivery: Option<delivery::DeliveryDefinition>,
+        originals: Option<Vec<references::Original>>,
     ) -> Result<ChangeRecord, AuthorityError> {
         self.ensure_change_mutable(
             change_id,
@@ -100,9 +100,9 @@ impl AuthorityStore {
             principle_keys,
             destination_ref,
         );
-        if let Some(next) = &delivery {
-            next.validate()?;
-            payload.push_str(&next.fingerprint());
+        if let Some(next) = &originals {
+            references::validate_originals(next)?;
+            payload.push_str(&serde_json::to_string(next).expect("originals serialize"));
         }
         if let Some(outcome) = self.existing_command(&command_id, &payload)? {
             return match outcome {
@@ -134,20 +134,18 @@ impl AuthorityStore {
             || change.destination_ref != destination_ref
             || change.spec_keys != spec_keys
             || change.principle_keys != principle_keys;
-        let delivery_changed = delivery
+        let originals_changed = originals
             .as_ref()
-            .is_some_and(|d| change.delivery.as_ref() != Some(d));
-        if delivery_changed
-            && change.delivery.is_some()
-            && change.definition_documents.is_none()
-            && change.definition_fingerprint.is_none()
+            .is_some_and(|items| items != &change.draft_originals);
+        if originals_changed
+            && (change.legacy_scope.is_some() || change.definition_documents.is_some())
         {
             return Err(AuthorityError::ContentDecode(
-                "Finish saving the original workflow before changing delivery scope".into(),
+                "Revise the saved Definition to change its originals".into(),
             ));
         }
         let material_changed =
-            definition_inputs_changed || change.title != title || delivery_changed;
+            definition_inputs_changed || change.title != title || originals_changed;
         let invalidate_workspace = definition_inputs_changed
             && (change.workspace.state != WorkspaceState::Planned
                 || change.workspace.base_ref.is_some()
@@ -160,15 +158,8 @@ impl AuthorityStore {
         if change.definition_documents.is_none() {
             change.open_spec_change_name = Some(open_spec_change_name(&change.title, &change.id));
         }
-        let plain = change.definition_documents.is_none()
-            && change.definition_fingerprint.is_some()
-            && change.delivery.is_some();
-        if plain
-            && let Some(d) = change.delivery.as_mut()
-            && d.plan == change.description
-            && !description.is_empty()
-        {
-            d.plan = description.clone();
+        if let Some(items) = originals {
+            change.draft_originals = items;
         }
         change.description = description;
         change.spec_keys = spec_keys;
@@ -176,26 +167,6 @@ impl AuthorityStore {
         change.destination_ref = destination_ref;
         if definition_inputs_changed {
             invalidate_definition(change);
-        }
-        if delivery_changed && let Some(next) = delivery {
-            let mut outcomes = next.project(change_id);
-            outcomes.extend(
-                change
-                    .requirements
-                    .drain(..)
-                    .filter(|r| r.kind != RequirementKind::Outcome),
-            );
-            change.requirements = outcomes;
-            change.requirement_keys = change
-                .requirements
-                .iter()
-                .map(|r| r.id.as_str().to_string())
-                .collect();
-            if change.definition_documents.is_none() {
-                change.definition_fingerprint = Some(next.fingerprint());
-            }
-            change.delivery = Some(next);
-            change.verify_delivery()?;
         }
         if invalidate_workspace {
             change.workspace.state = WorkspaceState::Planned;
@@ -320,6 +291,7 @@ impl AuthorityStore {
             .changes
             .get_mut(change_id)
             .expect("change checked above");
+        documents.check_draft_originals(&change.draft_originals)?;
         let before = change.clone();
         change.workspace.state = WorkspaceState::Planned;
         change.workspace.base_ref = None;
@@ -330,9 +302,14 @@ impl AuthorityStore {
             commit: base_head,
         });
         change.definition_fingerprint = Some(fingerprint);
+        change.draft_originals.clear();
         change.definition_documents = Some(documents);
         change.spec_impacts = spec_impacts;
         project_definition_requirements(change, requirements)?;
+        if let Err(error) = change.verify_references() {
+            *change = before;
+            return Err(error);
+        }
         if change.definition_fingerprint != before.definition_fingerprint
             || change.definition_documents != before.definition_documents
             || change.spec_impacts != before.spec_impacts
@@ -419,9 +396,7 @@ impl AuthorityStore {
             .iter()
             .map(|requirement| requirement.id.as_str().to_string())
             .collect();
-        if change.definition_documents.is_some() || change.delivery.is_none() {
-            change.definition_fingerprint = None;
-        }
+        change.definition_fingerprint = None;
         change.spec_impacts.clear();
         advance_material_revision(change)?;
         let result = change.clone();
@@ -489,9 +464,7 @@ impl AuthorityStore {
             .iter()
             .map(|requirement| requirement.id.as_str().to_string())
             .collect();
-        if change.definition_documents.is_some() || change.delivery.is_none() {
-            change.definition_fingerprint = None;
-        }
+        change.definition_fingerprint = None;
         change.spec_impacts.clear();
         advance_material_revision(change)?;
         let result = change.clone();
@@ -765,7 +738,14 @@ impl AuthorityStore {
         if change.frozen_definition.is_some() {
             return Err(AuthorityError::FrozenChange(change_id.clone()));
         }
-        change.verify_delivery()?;
+        change.verify_legacy_scope()?;
+        if (change.legacy_scope.is_some()
+            || !change.draft_originals.is_empty()
+            || !change.references().is_empty())
+            && first_start_plan_issue(&change).is_some()
+        {
+            return Err(AuthorityError::ExecutionNotPrepared(change_id.clone()));
+        }
         if !change_has_saved_content(&change.description) {
             return Err(AuthorityError::EmptyChangeContent);
         }
@@ -854,12 +834,7 @@ pub(super) fn project_definition_requirements(
 }
 
 fn invalidate_definition(change: &mut ChangeRecord) {
-    change.definition_fingerprint =
-        if change.definition_documents.is_none() && change.definition_fingerprint.is_some() {
-            change.delivery.as_ref().map(|d| d.fingerprint())
-        } else {
-            None
-        };
+    change.definition_fingerprint = None;
     if change.stage == Stage::Draft {
         change.spec_impacts.clear();
         change

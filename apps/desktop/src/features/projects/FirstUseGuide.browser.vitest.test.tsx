@@ -155,7 +155,7 @@ function Harness({ current, target }: { current: Frame; target: Project }) {
     <ProjectDesk project={target} loadingChanges={false} selectedChangeId={null} changeStageLabel={stage => stage}
       onSelectChange={noop} pendingChangeOperations={{}} isDraftRunnable={() => false} onAdvanceDraft={noop}
       onWorkRoundPlayback={async () => {}} onPrepareAccept={noop} onOpenChange={noop} sessionDropChangeId={null}
-      onCreateChange={noop} activeSessionSpace="changes" onOpenBehavior={noop} onOpenDelivery={noop} behaviorPanel={null}
+      onCreateChange={noop} activeSessionSpace="changes" onOpenBehavior={noop} onOpenChangeList={noop} behaviorPanel={null}
       behaviorCount={null} behaviorHeaderActions={null} behaviorContent={null} settingsOpen={false} onOpenSettings={noop}
       work={work} exploring={current.view === "board"} t={t} locale={current.locale} chatRail={null}
       newConversation={<ActionButton type="button" purpose="entry" className="chat-rail-new-session" aria-label={t.newSession}

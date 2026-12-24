@@ -412,7 +412,7 @@ for (const stage of ["Draft", "Running"] as const) {
     await expect(editor).toBeVisible();
     await expect(description).toHaveCount(0);
     const after = await editor.boundingBox();
-    if (stage === "Draft") await expect(page.getByRole("button", {name: "Define delivery scope"})).toBeDisabled();
+    if (stage === "Draft") await expect(page.getByRole("button", {name: "Add references"})).toHaveCount(0);
     expect(Math.abs(before!.x - after!.x)).toBeLessThan(1);
     expect(Math.abs(before!.y - after!.y)).toBeLessThan(1);
     expect(Math.abs(before!.width - after!.width)).toBeLessThan(1);

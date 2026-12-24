@@ -94,7 +94,7 @@ impl AuthorityRepository {
                     at,
                 )?;
                 action.source_command_id = Some(command_id);
-                if command.version.review.uses_delivery_only() {
+                if command.version.review.is_legacy_standalone() {
                     for step in &mut action.steps {
                         step.status = match step.key.as_str() {
                             "prepareWorkspace" | "writeDocuments" => ActionStepStatus::Skipped,

@@ -47,7 +47,7 @@ Run a prototype in an isolated workspace. Mark an area and attach a comment dire
 
 </details>
 
-Multiple changes can reference the same snapshot. Edits to the working copy leave those references intact. If the requirements are already clear, create a change directly from the project.
+Several changes can reference the same snapshot. Select snapshots when creating a draft, then check which requirements refer to each snapshot when confirming the definition. Later edits to the working copy leave those references intact.
 
 ## Requirements and evidence
 

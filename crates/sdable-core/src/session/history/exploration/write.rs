@@ -103,7 +103,7 @@ fn note(db: &Connection, edit: &Edit, item: Note<'_>, stamp: i64) -> Result<(), 
         .transpose()?
         .flatten();
     let mut proposer = recorder.clone();
-    if edit.agent && (item.kind == "agreement" || item.quote.is_some()) {
+    if edit.agent && item.quote.is_some() {
         let (_, message) = lineage::version(db, version.ok_or_else(invalid)?, false)?;
         let e = message.entry.event;
         let quote = text(item.quote.ok_or_else(invalid)?, 2000)?;
@@ -116,16 +116,13 @@ fn note(db: &Connection, edit: &Edit, item: Note<'_>, stamp: i64) -> Result<(), 
         proposer = "human".into();
     }
     if let Some(replaces) = item.replaces {
-        let old: String = db
+        let _: String = db
             .query_row(
-                "SELECT kind FROM exploration_notes WHERE id=?1 AND space=?2",
+                "SELECT id FROM exploration_notes WHERE id=?1 AND space=?2",
                 params![replaces, item.space],
                 |r| r.get(0),
             )
             .map_err(persistence)?;
-        if edit.agent && old == "agreement" && item.kind != "agreement" {
-            return Err(invalid());
-        }
     }
     db.execute("INSERT INTO exploration_notes(id,space,kind,body,by_user,recorder,proposer,source,version,replaces,created)
         VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)",
@@ -352,7 +349,11 @@ pub(super) fn commit(db: &Connection, edit: &Edit) -> Result<(), SessionError> {
                 edit,
                 Note {
                     space,
-                    kind: category,
+                    kind: if category == "agreement" {
+                        "idea"
+                    } else {
+                        category
+                    },
                     body,
                     replaces: replaces.as_deref(),
                     quote: quote.as_deref(),

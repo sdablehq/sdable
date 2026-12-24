@@ -5,6 +5,7 @@ use std::{fs, path::PathBuf, process::Command};
 
 fn documents(capabilities: &[&str]) -> DefinitionDocuments {
     DefinitionDocuments {
+        references: Vec::new(),
         files: Vec::new(),
         contexts: Vec::new(),
         proposal: "## Why\n\nTrial archive.\n".into(),

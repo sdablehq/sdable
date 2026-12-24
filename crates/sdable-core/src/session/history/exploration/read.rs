@@ -67,7 +67,7 @@ pub(super) fn notes(
     limit: usize,
     current: bool,
 ) -> Result<Vec<Value>, SessionError> {
-    rows(db,"SELECT n.id,n.kind,n.body,n.recorder,n.proposer,n.source,n.version,n.replaces,n.created,new.id
+    rows(db,"SELECT n.id,CASE WHEN n.kind='agreement' THEN 'idea' ELSE n.kind END,n.body,n.recorder,n.proposer,n.source,n.version,n.replaces,n.created,new.id
         FROM exploration_notes n LEFT JOIN exploration_notes new ON new.replaces=n.id
         WHERE n.space=?1 AND (NOT ?3 OR new.id IS NULL) ORDER BY n.created DESC,n.rowid DESC LIMIT ?2",
         params![space,limit as i64,current],|r|Ok(json!({

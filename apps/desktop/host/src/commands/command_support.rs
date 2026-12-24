@@ -291,6 +291,17 @@ pub(super) fn definition_documents_schema_for_contract(
     schema
 }
 
+fn references_schema() -> serde_json::Value {
+    use serde_json::json;
+    let text = json!({"type":"string","minLength":1});
+    json!({"type":"array","maxItems":64,
+    "description":"Optional final originals for this Definition. For each exact version and manifest, list the unique, verbatim requirement contents that must match it. Do not add generic outcomes. Preserve existing links on revision unless changing scope. Omit for ordinary changes.",
+    "items":{"type":"object","additionalProperties":false,"required":["original","requirements"],"properties":{
+        "original":{"type":"object","additionalProperties":false,"required":["version","manifest"],"properties":{"space":text,"version":text,"manifest":text}},
+        "requirements":{"type":"array","minItems":1,"items":text}
+    }}})
+}
+
 pub(super) fn definition_documents_schema(workflow: DocumentsWorkflow) -> serde_json::Value {
     use sdable_core::authority::DefinitionDocuments;
 
@@ -300,6 +311,7 @@ pub(super) fn definition_documents_schema(workflow: DocumentsWorkflow) -> serde_
             "additionalProperties": false,
             "required": DefinitionDocuments::EXTERNAL_REQUIRED_FIELDS,
             "properties": {
+                "references": references_schema(),
                 "files": {
                     "type": "array",
                     "minItems": 1,
@@ -319,6 +331,7 @@ pub(super) fn definition_documents_schema(workflow: DocumentsWorkflow) -> serde_
     }
     let include_contexts = workflow.supports_contexts();
     let mut properties = serde_json::json!({
+        "references": references_schema(),
         "proposal": { "type": "string", "minLength": 1 },
         "specs": {
             "type": "array",

@@ -1,3 +1,4 @@
+import { DefinitionReferences } from "../projects/DefinitionReferences";
 import { useState } from "react";
 import { DisclosureSummary } from "../../components/ui/Disclosure";
 import { DocumentTabs } from "../../components/ui/DocumentTabs";
@@ -167,7 +168,7 @@ function AdoptionImpact({ proposal, locale }: { proposal: RevisionProposal; loca
       </>
       : <p>{impact.titleChanged
         ? draftBasis ? (zh ? "仅标题实际变化。变更描述、方案文档、变更状态及原有适用基础保持不变。" : "Only the title changes. The change description, plan documents, change stage and the existing basis remain unchanged.") : (zh ? "仅标题实际变化。变更描述、方案文档、变更状态、冻结 Definition、验收项、Candidate 与现有证明适用基础保持不变。" : "Only the title actually changes. The change description, plan documents, change stage, frozen Definition, Requirements, Candidate and existing evidence basis remain unchanged.")
-        : (zh ? "本次内容没有实际变化，变更状态与现有交付依据保持不变。" : "The proposal contains no actual changes; Change stage and existing delivery basis remain unchanged.")}</p>}
+        : (zh ? "本次内容没有实际变化，变更状态与已确认的定义保持不变。" : "This proposal leaves the stage and confirmed Definition unchanged.")}</p>}
   </section>;
 }
 
@@ -269,7 +270,8 @@ function RevisionToolbar({ showFull, onToggleFull, layout, onLayout, locale, com
   </div>;
 }
 
-export function DefinitionRevisionContent({ proposal, locale, hideTitle = false }: {
+export function DefinitionRevisionContent({ proposal, locale, projectId, hideTitle = false }: {
+  projectId?: string | null | undefined;
   hideTitle?: boolean;
   proposal: RevisionProposal | null | undefined;
   locale: Locale;
@@ -304,6 +306,11 @@ export function DefinitionRevisionContent({ proposal, locale, hideTitle = false 
     <DocumentTabs tabs={tabs} value={selected} onChange={setSelected}
       label={zh ? "方案修订审阅" : "Revision review"}
       className="definition-revision-content__panel" tabsClassName="definition-revision-content__tabs">
+      {selected === "overview" && documents && <>
+        <DefinitionReferences project={projectId ?? ""} items={review?.previousDocuments?.references} zh={zh} label={zh ? "修订前的定稿与验收范围" : "Previous originals and requirements"} />
+        <DefinitionReferences project={projectId ?? ""} items={documents.references} zh={zh} label={zh ? "修订后的定稿与验收范围" : "Proposed originals and requirements"} />
+        {Boolean(review?.previousDocuments?.references?.length) && !documents.references?.length && <p>{zh ? "本次修订将移除全部定稿引用。" : "This revision removes all original references."}</p>}
+      </>}
       {selected === "overview" && <RevisionOverview proposal={proposal} locale={locale} hideTitle={hideTitle} onNavigate={setSelected} />}
       {selected === "description" && (proposal.description === undefined
         ? <p className="muted">{draftBasis

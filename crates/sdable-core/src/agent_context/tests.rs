@@ -225,6 +225,7 @@ fn agent_input_preserves_instruction_context_and_user_boundaries() {
 fn external_definition_files_are_recorded_by_path_without_empty_builtin_documents() {
     let mut facts = facts();
     facts.change.as_mut().unwrap().definition_documents = Some(DefinitionDocuments {
+        references: Vec::new(),
         files: vec![
             crate::authority::DefinitionFileDocument {
                 path: "review.md".into(),
@@ -266,6 +267,7 @@ fn duplicate_definition_is_indexed_once_and_body_is_read_exactly() {
     let mut facts = facts();
     let content = "设计原文🙂".repeat(5_000);
     facts.change.as_mut().unwrap().definition_documents = Some(DefinitionDocuments {
+        references: Vec::new(),
         files: Vec::new(),
         contexts: Vec::new(),
         proposal: content.clone(),
@@ -365,6 +367,7 @@ fn recorded_and_edited_documents_stay_distinct_and_requirements_are_lossless() {
             content_fingerprint: "host-only".into(),
         });
     change.definition_documents = Some(DefinitionDocuments {
+        references: Vec::new(),
         files: Vec::new(),
         contexts: Vec::new(),
         proposal: "Approved original".into(),
@@ -515,17 +518,16 @@ fn directory_is_bounded_and_next_turn_rejects_previous_version() {
 fn original_pages_require_the_manifest_and_keep_scope_separate_from_the_publication() {
     let mut data = facts();
     let change = data.change.as_mut().unwrap();
-    let definition: crate::authority::delivery::DeliveryDefinition =
-        serde_json::from_value(json!({
-            "plan":"Board","materials":[{"space":"s","version":"v21","manifest":"pinned"}],
-            "requirements":[{"key":"entry","content":"Animate the button","versions":["v21"]}]
-        }))
-        .unwrap();
+    let definition: crate::authority::legacy_scope::LegacyScope = serde_json::from_value(json!({
+        "plan":"Board","materials":[{"space":"s","version":"v21","manifest":"pinned"}],
+        "requirements":[{"key":"entry","content":"Animate the button","versions":["v21"]}]
+    }))
+    .unwrap();
     change.requirements = definition.project(&change.id);
     let id = change.requirements[0].id.clone();
-    change.delivery = Some(definition);
+    change.legacy_scope = Some(definition);
     let assembly = AgentContextAssembly::new(&data).unwrap();
-    let link = &assembly.initial["change"]["delivery"]["obligations"][0];
+    let link = &assembly.initial["change"]["legacyScope"]["obligations"][0];
     assert_eq!(link["requirement"], id.as_str());
     assert_eq!(link["originals"][0], "v21");
     let (entry, inline) = assembly

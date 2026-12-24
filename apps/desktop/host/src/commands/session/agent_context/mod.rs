@@ -269,7 +269,7 @@ pub(super) fn append_context_tool(
         if facts
             .change
             .as_ref()
-            .is_some_and(|change| change.delivery.is_some())
+            .is_some_and(|change| change.legacy_scope.is_some())
             && current
                 .trigger
                 .is_some_and(|t| t.intent() == sdable_core::session::AgentIntent::Execute)
@@ -352,7 +352,10 @@ pub(super) fn append_context_tool(
                     start_index,
                 },
             ) if prepared_specs.is_some()
-                || facts.change.as_ref().is_some_and(|c| c.delivery.is_some())
+                || facts
+                    .change
+                    .as_ref()
+                    .is_some_and(|c| !c.originals().is_empty() || c.legacy_scope.is_some())
                 || requests
                     .iter()
                     .any(|item| item.reference.starts_with("plan:")) =>

@@ -42,6 +42,7 @@ CREATE TABLE change_definitions (
     change_id TEXT PRIMARY KEY NOT NULL REFERENCES changes(id),
     fingerprint TEXT,
     documents_json TEXT CHECK(documents_json IS NULL OR (json_valid(documents_json) AND json_type(documents_json)='object')),
+    draft_originals_json TEXT CHECK(draft_originals_json IS NULL OR (json_valid(draft_originals_json) AND json_type(draft_originals_json)='array')),
     worker_discussion_json TEXT CHECK(worker_discussion_json IS NULL OR (json_valid(worker_discussion_json) AND json_type(worker_discussion_json)='object')),
     delivery_json TEXT CHECK(delivery_json IS NULL OR (json_valid(delivery_json) AND json_type(delivery_json)='object')),
     spec_impacts_json TEXT NOT NULL CHECK((json_valid(spec_impacts_json) AND json_type(spec_impacts_json)='array'))

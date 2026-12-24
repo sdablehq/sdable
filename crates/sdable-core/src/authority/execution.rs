@@ -57,8 +57,12 @@ impl AuthorityStore {
                 to: Stage::Running,
             });
         }
-        change.verify_delivery()?;
-        if change.delivery.is_some() && first_start_plan_issue(&change).is_some() {
+        change.verify_legacy_scope()?;
+        if (change.legacy_scope.is_some()
+            || !change.draft_originals.is_empty()
+            || !change.references().is_empty())
+            && first_start_plan_issue(&change).is_some()
+        {
             return Err(AuthorityError::ExecutionNotPrepared(change_id.clone()));
         }
         if !change_has_saved_content(&change.description) {

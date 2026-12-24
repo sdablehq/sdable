@@ -3,58 +3,17 @@ use crate::authority_storage::{AuthorityRepository, error, read, write};
 use rusqlite::{Connection, OptionalExtension};
 
 impl AuthorityRepository {
-    pub fn check_proposed_originals(
-        &self,
-        project: &crate::ProjectId,
-        definition: &super::delivery::DeliveryDefinition,
-    ) -> Result<(), crate::error::ErrorInput> {
-        if !self
-            .db
-            .query_row(
-                &format!("SELECT EXISTS(SELECT 1 WHERE {}=?1)", read::PROJECT_OWNER),
-                [project.as_str()],
-                |row| row.get::<_, bool>(0),
-            )
-            .map_err(crate::error::ErrorInput::from)?
-        {
-            return Err(AuthorityError::ProjectMismatch.into());
-        }
-        for item in &definition.materials {
-            crate::experiment::publication(
-                &self.db,
-                &item.space,
-                &item.version,
-                &item.manifest,
-                None,
-            )?;
-        }
-        Ok(())
-    }
-
     pub fn change_original(
         &self,
         project: &ProjectId,
         change: &ChangeId,
         version: &str,
     ) -> Result<serde_json::Value, crate::error::ErrorInput> {
-        let saved: Option<String> = self
-            .db
-            .query_row(
-                &format!(
-                    "SELECT delivery_json FROM change_definitions WHERE change_id=?1 AND {}=?2",
-                    read::PROJECT_OWNER
-                ),
-                (change.as_str(), project.as_str()),
-                |row| row.get(0),
-            )
-            .optional()?
-            .flatten();
-        let definition: delivery::DeliveryDefinition =
-            serde_json::from_str(saved.as_deref().ok_or("Unknown delivery definition")?)?;
-        let original = definition
-            .materials
-            .iter()
-            .find(|m| m.version == version)
+        let record = self.change(project, change)?;
+        let original = record
+            .originals()
+            .into_iter()
+            .find(|item| item.version == version)
             .ok_or("No such original in this Change")?;
         crate::experiment::publication(
             &self.db,
@@ -84,8 +43,9 @@ impl AuthorityRepository {
                     description: change.description.clone(),
                     spec_keys: change.spec_keys.clone(),
                     requirement_keys: Vec::new(),
-                    delivery: change.delivery.clone(),
-                    pending_workflow: change.delivery.is_some()
+                    draft_originals: change.draft_originals.clone(),
+                    legacy_scope: change.legacy_scope.clone(),
+                    pending_workflow: change.legacy_scope.is_some()
                         && change.definition_fingerprint.is_none(),
                     principle_keys: change.principle_keys.clone(),
                     destination_ref: change.destination_ref.clone(),
@@ -205,7 +165,8 @@ impl AuthorityRepository {
 
         let input = CreateChangeInput {
             title: source.title.clone(),
-            delivery: source.delivery.clone(),
+            draft_originals: source.draft_originals.clone(),
+            legacy_scope: source.legacy_scope.clone(),
             pending_workflow: source.definition_documents.is_some(),
             description: source.description.clone(),
             destination_ref: Some(observation.ref_name.clone()),
@@ -308,6 +269,10 @@ impl AuthorityRepository {
         let tx = self
             .begin_project_write(project, crate::project_storage::BeginWritePolicy::ORDINARY)
             .map_err(error)?;
+        if input.legacy_scope.is_some() {
+            let payload = AuthorityStore::creation_payload_value(project, &input);
+            return replay(&tx, &command, &payload)?.ok_or(AuthorityError::DraftRequirementsUnsupported);
+        }
         let result = create_change_in(&tx, project, command, input, observation, pin, suffix)?;
         tx.commit().map_err(error)?;
         Ok(result)
@@ -494,9 +459,7 @@ fn persist_created(
     command: &CommandId,
     result: &ChangeRecord,
 ) -> Result<(), AuthorityError> {
-    if let Some(d) = &result.delivery {
-        d.pin(db, &result.id)?;
-    }
+    result.pin_originals(db)?;
     write::insert_project_change(db, &serde_json::to_value(result).map_err(error)?)?;
     db.execute(
         "INSERT INTO authority_command_receipts VALUES ('authority',?1,?2,'Change',?3)",

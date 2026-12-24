@@ -14,8 +14,8 @@ pub struct DefinitionReviewBundle {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub destination_ref: Option<String>,
     pub description: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub delivery: Option<crate::authority::delivery::DeliveryDefinition>,
+    #[serde(default, rename = "delivery", skip_serializing_if = "Option::is_none")]
+    pub legacy_scope: Option<crate::authority::legacy_scope::LegacyScope>,
     #[serde(default, deserialize_with = "strict_documents")]
     pub documents: DefinitionDocuments,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -47,6 +47,8 @@ struct StrictFileDocument {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct StrictDocuments {
     #[serde(default)]
+    references: Vec<crate::authority::references::DefinitionReference>,
+    #[serde(default)]
     proposal: String,
     #[serde(default)]
     specs: Vec<StrictSpecDocument>,
@@ -65,6 +67,7 @@ pub(crate) fn strict_documents<'de, D: Deserializer<'de>>(
 ) -> Result<DefinitionDocuments, D::Error> {
     let documents = StrictDocuments::deserialize(deserializer)?;
     Ok(DefinitionDocuments {
+        references: documents.references,
         proposal: documents.proposal,
         specs: documents
             .specs
@@ -96,8 +99,8 @@ pub(crate) fn strict_documents<'de, D: Deserializer<'de>>(
 }
 
 impl DefinitionReviewBundle {
-    pub fn uses_delivery_only(&self) -> bool {
-        self.delivery.is_some() && self.documents == DefinitionDocuments::default()
+    pub fn is_legacy_standalone(&self) -> bool {
+        self.legacy_scope.is_some() && self.documents == DefinitionDocuments::default()
     }
 
     pub fn validate_existing_intent(&self, description: &str) -> Result<(), String> {
@@ -148,9 +151,9 @@ pub(super) fn validate_definition_review_v1_shape(
     if review.locale.trim().is_empty() || review.description.trim().is_empty() {
         return Err("Definition review locale and Description are required".into());
     }
-    if let Some(definition) = &review.delivery {
+    if let Some(definition) = &review.legacy_scope {
         definition.validate().map_err(|e| e.to_string())?;
-        if review.uses_delivery_only() {
+        if review.is_legacy_standalone() {
             return Ok(());
         }
     }

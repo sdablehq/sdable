@@ -3,7 +3,8 @@ use super::*;
 #[derive(Debug, Clone, Default)]
 pub struct CreateChangeInput {
     pub title: String,
-    pub delivery: Option<delivery::DeliveryDefinition>,
+    pub draft_originals: Vec<references::Original>,
+    pub legacy_scope: Option<legacy_scope::LegacyScope>,
     // Host sets this while the selected workflow still has documents to validate.
     pub pending_workflow: bool,
     pub description: String,
@@ -22,7 +23,11 @@ impl CreateChangeInput {
         if !self.requirement_keys.is_empty() {
             return Err(AuthorityError::DraftRequirementsUnsupported);
         }
-        if let Some(definition) = &self.delivery {
+        references::validate_originals(&self.draft_originals)?;
+        if self.legacy_scope.is_some() && !self.draft_originals.is_empty() {
+            return Err(AuthorityError::DraftRequirementsUnsupported);
+        }
+        if let Some(definition) = &self.legacy_scope {
             definition.validate()?;
         }
         AuthorityStore::validate_context_capacity(&self.context_change_ids)
@@ -97,7 +102,8 @@ impl AuthorityStore {
                 principle_keys,
                 destination_ref,
                 context_change_ids,
-                delivery: None,
+                draft_originals: Vec::new(),
+                legacy_scope: None,
                 pending_workflow: false,
             },
             change_id,
@@ -130,13 +136,18 @@ impl AuthorityStore {
             input.destination_ref,
             input.context_change_ids
         );
-        if let Some(d) = &input.delivery {
+        if !input.draft_originals.is_empty() {
+            payload.push_str(
+                &serde_json::to_string(&input.draft_originals).expect("originals serialize"),
+            );
+        }
+        if let Some(d) = &input.legacy_scope {
             if input.pending_workflow {
                 payload.push_str("|workflow");
             }
             payload.push_str(&stable_id(
                 "delivery",
-                &serde_json::to_string(d).expect("serializable delivery"),
+                &serde_json::to_string(d).expect("serializable scope"),
             ));
         }
         payload
@@ -182,12 +193,12 @@ impl AuthorityStore {
         let now_ms = self.command_time_ms()?;
         let open_spec_name = open_spec_change_name(&input.title, &change_id);
         let fingerprint = input
-            .delivery
+            .legacy_scope
             .as_ref()
             .filter(|_| !input.pending_workflow)
             .map(|d| d.fingerprint());
         let requirements = input
-            .delivery
+            .legacy_scope
             .as_ref()
             .map(|d| d.project(&change_id))
             .unwrap_or_default();
@@ -209,7 +220,8 @@ impl AuthorityStore {
                 .iter()
                 .map(|r| r.id.as_str().to_owned())
                 .collect(),
-            delivery: input.delivery,
+            draft_originals: input.draft_originals,
+            legacy_scope: input.legacy_scope,
             requirements,
             principle_keys: input.principle_keys,
             context_change_ids: input.context_change_ids,

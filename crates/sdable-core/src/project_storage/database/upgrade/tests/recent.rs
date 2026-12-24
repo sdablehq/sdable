@@ -96,6 +96,7 @@ fn project_queue_source(
          ALTER TABLE initiatives_v7 RENAME TO initiatives;
          DROP TABLE orchestration_queue_entries;
          DROP TABLE terminal_capture_registrations;
+         ALTER TABLE change_definitions DROP COLUMN draft_originals_json;
          ALTER TABLE change_definitions DROP COLUMN worker_discussion_json;
          ALTER TABLE change_definitions DROP COLUMN delivery_json;
          ALTER TABLE change_requirements RENAME TO latest_requirements;
@@ -199,9 +200,10 @@ fn project_queue_step_seeds_the_original_order_and_reopens_without_reapplying() 
     migrate(&mut reopened, &project, &WORKSPACE_STEP).unwrap();
     migrate(&mut reopened, &project, &BLOB_SIZE_STEP).unwrap();
     migrate(&mut reopened, &project, &WORK_LINKS_STEP).unwrap();
+    migrate(&mut reopened, &project, &DRAFT_ORIGINALS_STEP).unwrap();
     drop(reopened);
     let opened = ProjectDatabase::open(&path, &project).unwrap();
-    assert_eq!(version(&opened).unwrap(), WORK_LINKS_STEP.to);
+    assert_eq!(version(&opened).unwrap(), DRAFT_ORIGINALS_STEP.to);
     assert_eq!(project_queue_rows(&opened, &project).len(), 2);
     let _ = ready;
 }
@@ -279,10 +281,11 @@ fn terminal_capture_step_registers_logs_without_changing_business_data() {
     migrate(&mut db, &project, &WORKSPACE_STEP).unwrap();
     migrate(&mut db, &project, &BLOB_SIZE_STEP).unwrap();
     migrate(&mut db, &project, &WORK_LINKS_STEP).unwrap();
+    migrate(&mut db, &project, &DRAFT_ORIGINALS_STEP).unwrap();
     drop(db);
 
     let reopened = ProjectDatabase::open(&path, &project).unwrap();
-    assert_eq!(version(&reopened).unwrap(), WORK_LINKS_STEP.to);
+    assert_eq!(version(&reopened).unwrap(), DRAFT_ORIGINALS_STEP.to);
     assert_eq!(project_queue_rows(&reopened, &project), before_rows);
     assert_eq!(change_rows(&reopened), before_changes);
     assert_eq!(
@@ -405,9 +408,10 @@ fn initiative_status_step_backfills_terminal_states_and_clears_active_references
     migrate(&mut db, &project, &WORKSPACE_STEP).unwrap();
     migrate(&mut db, &project, &BLOB_SIZE_STEP).unwrap();
     migrate(&mut db, &project, &WORK_LINKS_STEP).unwrap();
+    migrate(&mut db, &project, &DRAFT_ORIGINALS_STEP).unwrap();
     drop(db);
     let reopened = ProjectDatabase::open(&path, &project).unwrap();
-    assert_eq!(version(&reopened).unwrap(), WORK_LINKS_STEP.to);
+    assert_eq!(version(&reopened).unwrap(), DRAFT_ORIGINALS_STEP.to);
     assert_eq!(
         reopened
             .query_row(
@@ -444,6 +448,7 @@ fn session_history_upgrade_marks_existing_sessions_without_inventing_messages() 
     migrate(&mut db, &project, &WORKSPACE_STEP).unwrap();
     migrate(&mut db, &project, &BLOB_SIZE_STEP).unwrap();
     migrate(&mut db, &project, &WORK_LINKS_STEP).unwrap();
+    migrate(&mut db, &project, &DRAFT_ORIGINALS_STEP).unwrap();
     drop(db);
     let db = ProjectDatabase::open(&path, &project).unwrap();
     let gaps = db
@@ -490,6 +495,7 @@ fn workspace_upgrade_seeds_only_open_experiments_without_rewriting_snapshots() {
     migrate(&mut db, &project, &WORKSPACE_STEP).unwrap();
     migrate(&mut db, &project, &BLOB_SIZE_STEP).unwrap();
     migrate(&mut db, &project, &WORK_LINKS_STEP).unwrap();
+    migrate(&mut db, &project, &DRAFT_ORIGINALS_STEP).unwrap();
     drop(db);
     let db = ProjectDatabase::open(&path, &project).unwrap();
     assert_eq!(

@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import type { DeliveryDefinition, Original } from "../../types/change";
+import { MarkdownView } from "../../components/ui/MarkdownView";
+import type { DefinitionReference, LegacyScope, Original } from "../../types/change";
 import { ArtifactPreview, versionName } from "../exploration/ArtifactPreview";
 import { readVersion, time, type Version } from "../exploration/data";
 import { ArrowLeftIcon } from "../../components/ui/icons";
 import "../exploration/experiments.scss";
 import "../../components/ui/workViewport.scss";
-import "./delivery.scss";
+import "./definitionReferences.scss";
 
 type Origin = { project: string; item: Original; zh: boolean; thumbnail?: boolean; index: number };
 export function OriginalView(props: Origin) {
@@ -44,7 +45,7 @@ function ResolvedOriginal({ project, item, zh, index, thumbnail }: Origin) {
     };
   }, [project, item.version, item.manifest, attempt]);
   return (
-    <div className="delivery-original">
+    <div className="definition-reference-original">
       {thumbnail && version && (
         <div className="change-thumbnail" inert aria-hidden="true">
           <ArtifactPreview
@@ -91,7 +92,7 @@ function ResolvedOriginal({ project, item, zh, index, thumbnail }: Origin) {
       {version && open && (
         <dialog
           ref={reader}
-          className="work-viewport experiment-stage delivery-reader"
+          className="work-viewport experiment-stage definition-reference-reader"
           aria-label={versionName(version, zh)}
           onCancel={(event) => {
             event.preventDefault();
@@ -114,31 +115,49 @@ function ResolvedOriginal({ project, item, zh, index, thumbnail }: Origin) {
   );
 }
 
-export function DeliveryRead({
-  delivery,
+export function DefinitionReferences({ project, items, zh, label }: {
+  project: string;
+  items?: DefinitionReference[] | undefined;
+  zh: boolean;
+  label?: string;
+}) {
+  if (!items?.length) return null;
+  return <section className="definition-reference-scope">
+    <strong>{label ?? (zh ? "定稿与验收范围" : "Originals and requirements")}</strong>
+    {items.map(({ original, requirements }, index) => (
+      <div key={original.version} className="definition-reference-item">
+        <OriginalView project={project} item={original} index={index} zh={zh} />
+        <ul>{requirements.map((content) => <li key={content}>{content}</li>)}</ul>
+      </div>
+    ))}
+  </section>;
+}
+
+export function LegacyScopeRead({
+  legacyScope,
   project,
   zh,
   hidePlan = false,
 }: {
   hidePlan?: boolean;
-  delivery: DeliveryDefinition;
+  legacyScope: LegacyScope;
   project: string;
   zh: boolean;
 }) {
-  const { materials, requirements, revision } = delivery;
+  const { materials, requirements, revision } = legacyScope;
   return (
-    <section className="delivery-scope">
+    <section className="definition-reference-scope">
       {!hidePlan && (
         <>
-          <strong>{zh ? "交付方案" : "Delivery plan"}</strong>
-          <div className="delivery-prose">{delivery.plan}</div>
+          <strong>{zh ? "历史方案" : "Historical plan"}</strong>
+          <MarkdownView content={legacyScope.plan} />
         </>
       )}
       {materials.map((m, i) => (
         <OriginalView key={m.version} project={project} item={m} index={i} zh={zh} />
       ))}
       {requirements.map((r, i) => (
-        <div key={r.key} className="delivery-item">
+        <div key={r.key} className="definition-reference-item">
           <span>
             {i + 1}. {r.content}
           </span>

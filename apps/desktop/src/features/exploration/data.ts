@@ -22,7 +22,7 @@ export type DirectionIndex = {
   profiles: Profile[];
   links: { session: string; space: string; title: string | null; archived: boolean }[];
 };
-export type Category = "idea" | "finding" | "agreement";
+export type Category = "idea" | "finding";
 export type Insight = {
   id: string;
   category: Category;

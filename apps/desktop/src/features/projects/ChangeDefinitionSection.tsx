@@ -15,6 +15,7 @@ import { DefinitionDocumentContent } from "../definition/DefinitionDocumentConte
 import { AgentIntentPreview } from "../../components/agent/AgentIntentPreview";
 import { ChangeDefinitionSpecsContent } from "../definition/ChangeDefinitionSpecsContent";
 import { planActionTitle } from "./planActionTitle";
+import { DefinitionReferences } from "./DefinitionReferences";
 import { ChangeOpenSpec } from "./ChangeOpenSpec";
 import { DefinitionRevisionPanel } from "./DefinitionRevisionPanel";
 import { ChangePrincipleChoices } from "./ChangePrincipleChoices";
@@ -76,9 +77,10 @@ export function ChangeDefinitionSection({
           </section>
           {change.stage === "Draft" && <DraftPlanStatus change={change} operations={operations} locale={locale} t={t} />}
         </>}
-      {(!change.delivery || change.definitionDocuments) ? <ChangeOpenSpec key={change.id} current={planCurrent}
+      <DefinitionReferences project={change.projectId} items={change.definitionDocuments?.references} zh={locale === "zh-CN"} />
+      <ChangeOpenSpec key={change.id} current={planCurrent}
         documents={change.definitionDocuments ?? null} locale={locale} t={t}
-        action={refineAction} specs={<ChangeDefinitionSpecsContent change={change} locale={locale} t={t} />} /> : refineAction}
+        action={refineAction} specs={<ChangeDefinitionSpecsContent change={change} locale={locale} t={t} />} />
     </div>
     <div className="change-definition-context">
       <div className="draft-description-fields">

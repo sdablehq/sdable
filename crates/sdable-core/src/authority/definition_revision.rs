@@ -429,9 +429,12 @@ impl AuthorityStore {
                 .documents
                 .as_ref()
                 .ok_or("Changed documents are missing")?;
+            documents.check_draft_originals(&change.draft_originals)?;
             definition::project_definition_requirements(change, proposal.requirements.clone())
                 .map_err(ErrorInput::from)?;
             change.definition_documents = Some(documents.clone());
+            change.draft_originals.clear();
+            change.verify_references()?;
             change.definition_fingerprint = Some(definition_documents_fingerprint(documents));
             change.spec_impacts = proposal.spec_impacts.clone();
             if change.stage == Stage::Draft {

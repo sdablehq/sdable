@@ -182,7 +182,20 @@ test("external workflow file tabs support keyboard navigation", async () => {
     .find(node => node.textContent === "review.md")?.getAttribute("aria-selected")).toBe("true");
 });
 
-test("ordinary delivery plans show their scope and proposed revision without empty workflow sections", async () => {
+test("a confirmed definition shows the selected version and the exact requirement together", async () => {
+  const draft = review(delta);
+  const references = [{ original: { version: "v21", manifest: "digest" }, requirements: [requirementBody] }];
+  const parsed = definitionReviewSchema.parse({ ...draft, documents: { ...draft.documents, references } });
+  expect(parsed).not.toHaveProperty("delivery");
+  expect(definitionReviewSchema.safeParse({ ...draft, references }).success).toBe(false);
+  await render(<DefinitionReview review={parsed} locale="zh-CN" />);
+  const scope = document.querySelector(".definition-reference-item");
+  expect(scope?.textContent).toContain("v21");
+  expect(scope?.textContent).toContain(requirementBody);
+  expect(scope?.querySelector("textarea")).toBeNull();
+});
+
+test("historical plans show their scope and proposed revision without empty workflow sections", async () => {
   const draft = {
     title: "切换详情", description: "从看板进入详情并返回", locale: "zh-CN", version: 1,
     delivery: { plan: "从看板进入详情并返回", requirements: [
@@ -195,6 +208,6 @@ test("ordinary delivery plans show their scope and proposed revision without emp
   await render(<DefinitionReview review={parsed} locale="zh-CN" />);
   expect(document.body.textContent).toContain("操作栏随详情退场");
   expect(document.body.textContent).toContain("打开草稿时隐藏看板搜索");
-  expect(document.querySelector(".delivery-scope textarea")?.textContent).toBe("详情打开时隐藏看板操作");
+  expect(document.querySelector(".definition-reference-scope textarea")?.textContent).toBe("详情打开时隐藏看板操作");
   expect(document.querySelectorAll('[role="tab"]').length).toBe(2);
 });

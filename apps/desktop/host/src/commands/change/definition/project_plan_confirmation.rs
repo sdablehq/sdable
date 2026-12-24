@@ -49,7 +49,7 @@ pub(crate) fn projection(
             .creation_command_receipt(project, &command.creation_command())
             .map_err(ErrorInput::source)
     })?;
-    if command.version.review.uses_delivery_only()
+    if command.version.review.is_legacy_standalone()
         && action.as_ref().is_some_and(|a| {
             a.status == sdable_core::action::ActionStatus::Completed
                 && a.source_command_id.as_deref() == Some(command.command_id.as_str())
@@ -57,7 +57,7 @@ pub(crate) fn projection(
         })
         && let Some(receipt) = created_change.as_ref()
         && Some(&receipt.id) == command.change_id.as_ref()
-        && receipt.delivery == command.version.review.delivery
+        && receipt.legacy_scope == command.version.review.legacy_scope
     {
         result = Some(
             serde_json::json!({"status":"completed","actionExecutionId":action_id,
@@ -525,9 +525,9 @@ fn execute(
                     control_plane::now_ms()?,
                 )
             })?;
-    if review.uses_delivery_only() {
+    if review.is_legacy_standalone() {
         if action.status != sdable_core::action::ActionStatus::Completed {
-            return Err("Unfinished delivery definition".into());
+            return Err("Unfinished historical definition".into());
         }
         let _ = app.emit("sdable-action-execution-progress", &action);
         emit_change_projection_invalidation(state, project);

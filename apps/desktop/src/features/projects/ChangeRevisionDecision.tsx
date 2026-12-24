@@ -77,11 +77,11 @@ export function ChangeRevisionDecision({ projectId, changeId, revision, pending,
     {retry}{controls}{feedback}
   </div>;
   const dialog = open && <DefinitionPlanDialog locale={locale} title={itemTitle} onClose={() => setOpen(false)}>
-    <DefinitionRevisionContent proposal={data?.proposal ?? null} locale={locale} />
+    <DefinitionRevisionContent projectId={projectId} proposal={data?.proposal ?? null} locale={locale} />
   </DefinitionPlanDialog>;
   if (inline) return <section className="runtime-revision-decision">
     {turnStartedAtMs != null && <BlockerTime at={turnStartedAtMs} locale={locale} />}
-    <DefinitionRevisionContent proposal={data?.proposal ?? null} locale={locale} />
+    <DefinitionRevisionContent projectId={projectId} proposal={data?.proposal ?? null} locale={locale} />
     {retry}{controls}{feedback}
     {dialog}
   </section>;

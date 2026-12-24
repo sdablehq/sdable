@@ -224,6 +224,7 @@ fn partial_revision_validates_changed_documents_without_adopting_description() {
     let resources = PathBuf::from(std::env::var("SDABLE_TEST_RESOURCES").unwrap());
     let node = PathBuf::from(std::env::var("SDABLE_TEST_NODE").unwrap());
     let documents = DefinitionDocuments {
+            references: Vec::new(),
             files: Vec::new(),
         contexts: Vec::new(),
         proposal: "## Why\n\nRefine the plan.\n\n## What Changes\n\n- Update the plan.\n\n## Capabilities\n\n### New Capabilities\n\nNone.\n\n### Modified Capabilities\n\nNone.\n\n## Impact\n\nPlan only.\n".into(),
@@ -288,6 +289,7 @@ fn draft_document_validation_uses_prepared_material_without_execution_workspace(
     prepared.source_ref = Some("main".into());
     prepared.material_commit = test_git().resolve_ref(&fixture.source, "HEAD").unwrap();
     let documents = DefinitionDocuments {
+            references: Vec::new(),
             files: Vec::new(),
         contexts: Vec::new(),
         proposal: "## Why\n\nRefine the plan.\n\n## What Changes\n\n- Update the plan.\n\n## Capabilities\n\n### New Capabilities\n\nNone.\n\n### Modified Capabilities\n\nNone.\n\n## Impact\n\nPlan only.\n".into(),
@@ -365,13 +367,14 @@ fn write_external_workflow_project(root: &Path) {
 
 fn external_review(files: Vec<DefinitionFileDocument>) -> DefinitionReviewBundle {
     DefinitionReviewBundle {
-        delivery: None,
+        legacy_scope: None,
         version: 1,
         locale: "en-US".into(),
         title: None,
         destination_ref: None,
         description: "External review target".into(),
         documents: DefinitionDocuments {
+            references: Vec::new(),
             files,
             contexts: Vec::new(),
             proposal: String::new(),

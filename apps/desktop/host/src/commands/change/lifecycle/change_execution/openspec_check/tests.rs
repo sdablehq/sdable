@@ -24,6 +24,7 @@ fn draft_with_definition(
 
 fn documents() -> DefinitionDocuments {
     DefinitionDocuments {
+        references: Vec::new(),
         files: Vec::new(),
         contexts: Vec::new(),
         proposal: "proposal".into(),
@@ -109,20 +110,20 @@ fn a_current_definition_continues_to_the_exact_commit_check_and_a_mismatch_fails
 }
 
 #[test]
-fn standalone_delivery_starts_without_an_openspec_tree_but_mixed_plans_require_one() {
+fn legacy_cannot_replace_workflow_documents() {
     let workspace = tempfile::tempdir().unwrap();
-    let delivery: sdable_core::authority::delivery::DeliveryDefinition =
+    let legacy_scope: sdable_core::authority::legacy_scope::LegacyScope =
         serde_json::from_value(serde_json::json!({
             "plan": "Clarify the removal label",
             "requirements": [{"key": "LABEL", "content": "Print Remove from list"}]
         }))
         .unwrap();
-    let mut change = draft_with_definition(None, Some(delivery.fingerprint()));
+    let mut change = draft_with_definition(None, Some(legacy_scope.fingerprint()));
     change.open_spec_change_name = Some("clarify-removal".into());
-    change.requirements = delivery.project(&change.id);
-    change.delivery = Some(delivery);
-    assert!(plan_issue_check(&change).unwrap().is_none());
-    validate_workspace_context(&change, workspace.path()).unwrap();
+    change.requirements = legacy_scope.project(&change.id);
+    change.legacy_scope = Some(legacy_scope);
+    assert!(plan_issue_check(&change).unwrap().is_some());
+    assert!(validate_workspace_context(&change, workspace.path()).is_err());
     assert!(!workspace.path().join("openspec").exists());
 
     change.definition_fingerprint = Some("outdated".into());
@@ -233,6 +234,7 @@ fn formal_v1_projects_confirmed_documents_and_checks_the_pinned_context() {
     );
     fs::write(&pin, &retired).unwrap();
     let replacement = DefinitionDocuments {
+        references: Vec::new(),
         files: Vec::new(),
         contexts: Vec::new(),
         proposal: "replacement proposal".into(),
@@ -257,9 +259,9 @@ fn formal_v1_projects_confirmed_documents_and_checks_the_pinned_context() {
 }
 
 #[test]
-fn standalone_draft_qualifies_only_with_its_exact_confirmed_scope() {
+fn legacy_scope_is_readable_but_does_not_qualify_a_draft() {
     let mut change = draft_with_definition(None, None);
-    let d:sdable_core::authority::delivery::DeliveryDefinition=serde_json::from_value(
+    let d:sdable_core::authority::legacy_scope::LegacyScope=serde_json::from_value(
         serde_json::json!({"plan":"Search","requirements":[{"key":"archived","content":"Can find archived projects"}]})
     ).unwrap();
     change.requirements = d.project(&change.id);
@@ -269,13 +271,14 @@ fn standalone_draft_qualifies_only_with_its_exact_confirmed_scope() {
         .map(|r| r.id.as_str().to_owned())
         .collect();
     change.definition_fingerprint = Some(d.fingerprint());
-    change.delivery = Some(d);
-    assert!(matches!(plan_issue_check(&change), Ok(None)));
+    change.legacy_scope = Some(d);
+    assert!(matches!(plan_issue_check(&change), Ok(Some(_))));
     assert!(
         crate::commands::definition_documents::recovery::confirmed_files(&change)
             .unwrap()
             .is_empty()
     );
     change.requirements[0].content = "Changed without approval".into();
+    assert!(crate::commands::definition_documents::recovery::confirmed_files(&change).is_err());
     assert!(matches!(plan_issue_check(&change), Ok(Some(_))));
 }

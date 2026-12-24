@@ -1,18 +1,18 @@
 import { useState } from "react";
 import { AddIcon, AttachIcon, CloseIcon, TextIcon, GlobeIcon } from "../../components/ui/icons";
-import type { DeliveryDefinition } from "../../types/change";
+import type { Original } from "../../types/change";
 import type { Version } from "../exploration/data";
 import { versionName } from "../exploration/ArtifactPreview";
 import { useWork } from "../exploration/work";
-import { OriginalView } from "./DeliveryRead";
-import { attachOriginal, detachOriginal } from "./originalCommitments";
+import { OriginalView } from "./DefinitionReferences";
+import { attachOriginal, detachOriginal } from "./draftMaterials";
 
 type Props = {
   project: string;
   zh: boolean;
   versions: Version[];
-  value: DeliveryDefinition | undefined;
-  update: (next: DeliveryDefinition | undefined) => void;
+  value: Original[] | undefined;
+  update: (next: Original[] | undefined) => void;
 };
 
 export function CreationMaterials({ project, zh, versions, value, update }: Props) {
@@ -20,7 +20,7 @@ export function CreationMaterials({ project, zh, versions, value, update }: Prop
   const [picking, show] = useState(false);
   const [search, filter] = useState("");
   const available = versions.filter(
-    (v) => v.final && v.available && v.manifest && !value?.materials.some((m) => m.version === v.id),
+    (v) => v.final && v.available && v.manifest && !value?.some((m) => m.version === v.id),
   );
   const matches = available
     .filter((v) => v.title.toLowerCase().includes(search.trim().toLowerCase()))
@@ -75,7 +75,7 @@ export function CreationMaterials({ project, zh, versions, value, update }: Prop
                 type="button"
                 key={v.id}
                 onClick={() => {
-                  update(attachOriginal(value, { version: v.id, manifest: v.manifest! }, zh));
+                  update(attachOriginal(value, { version: v.id, manifest: v.manifest! }));
                   close();
                 }}
               >
@@ -88,13 +88,13 @@ export function CreationMaterials({ project, zh, versions, value, update }: Prop
           )}
         </div>
       )}
-      {!picking && !value?.materials.length && (
+      {!picking && !value?.length && (
         <button type="button" className="material-empty" onClick={() => show(true)}>
           <AttachIcon />
           {zh ? "从探索中选择定稿" : "Choose an original from exploration"}
         </button>
       )}
-      {value?.materials.map((m, index) => {
+      {value?.map((m, index) => {
         const name = versions.find((v) => v.id === m.version)?.title ?? String(index + 1);
         const remove = (zh ? "移除参考材料 " : "Remove reference ") + name;
         return (
@@ -110,22 +110,6 @@ export function CreationMaterials({ project, zh, versions, value, update }: Prop
               >
                 <CloseIcon />
               </button>
-            </div>
-            <div className="material-links">
-              {value.requirements.map(
-                (r, i) =>
-                  r.versions.includes(m.version) && (
-                    <button
-                      key={r.key}
-                      type="button"
-                      onClick={() => document.getElementById("outcome-" + r.key)?.focus()}
-                    >
-                      <AttachIcon />
-                      {zh ? "已关联验收项 " : "Linked requirement "}
-                      {i + 1}
-                    </button>
-                  ),
-              )}
             </div>
           </div>
         );

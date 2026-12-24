@@ -56,7 +56,7 @@ async function setup() {
     return <><div><button data-load onClick={() => setLoading(false)}>内容就绪</button><button data-filter onClick={() => workspace.filterBoardTime(projectId, another)}>切换筛选</button><button data-project onClick={() => setProject(projectId === "P" ? "Q" : "P")}>切换项目</button></div>
       <ProjectDesk project={{ id: projectId, name: "Scroll", sourcePath: "/fixture", managementPath: "/fixture/.sdable", sdablePath: "/fixture/.sdable", gitStatus: "existing", available: true }}
         loadingChanges={loading} selectedChangeId={selected} changeStageLabel={stage => stage} onSelectChange={id => workspace.selectChange(projectId, id)} pendingChangeOperations={{}} isDraftRunnable={() => true} onAdvanceDraft={noop} onWorkRoundPlayback={async () => {}} onPrepareAccept={noop} onOpenChange={() => workspace.selectView(projectId, "detail")}
-        sessionDropChangeId={null} onCreateChange={noop} activeSessionSpace="changes" onOpenBehavior={noop} onOpenDelivery={noop}
+        sessionDropChangeId={null} onCreateChange={noop} activeSessionSpace="changes" onOpenBehavior={noop} onOpenChangeList={noop}
         behaviorPanel={null} behaviorCount={null} behaviorHeaderActions={null} behaviorContent={null} chatRail={null} settingsOpen={false} onOpenSettings={noop} t={t}
         workspaceContent={route === "detail" ? detail : route === "chat" ? chat : undefined} />
     </>;

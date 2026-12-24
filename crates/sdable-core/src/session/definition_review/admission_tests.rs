@@ -10,13 +10,14 @@ fn external_document_files_validate_as_a_complete_set() {
         }
     }
     let bundle = |files: Vec<DefinitionFileDocument>| DefinitionReviewBundle {
-        delivery: None,
+        legacy_scope: None,
         version: 1,
         locale: "zh-CN".into(),
         title: None,
         destination_ref: None,
         description: "外部目标".into(),
         documents: DefinitionDocuments {
+            references: Vec::new(),
             files,
             contexts: Vec::new(),
             proposal: String::new(),
@@ -48,13 +49,14 @@ fn external_document_files_validate_as_a_complete_set() {
         "{escaping}"
     );
     let mixed = validate_definition_review(&DefinitionReviewBundle {
-        delivery: None,
+        legacy_scope: None,
         version: 1,
         locale: "zh-CN".into(),
         title: None,
         destination_ref: None,
         description: "外部目标".into(),
         documents: DefinitionDocuments {
+            references: Vec::new(),
             files: vec![file("review.md")],
             contexts: Vec::new(),
             proposal: "proposal".into(),
@@ -72,6 +74,7 @@ fn external_document_files_validate_as_a_complete_set() {
 fn workflows_reject_the_document_shape_they_do_not_use() {
     fn external() -> DefinitionDocuments {
         DefinitionDocuments {
+            references: Vec::new(),
             files: vec![DefinitionFileDocument {
                 path: "review.md".into(),
                 content: "review".into(),
@@ -85,6 +88,7 @@ fn workflows_reject_the_document_shape_they_do_not_use() {
     }
     fn official() -> DefinitionDocuments {
         DefinitionDocuments {
+            references: Vec::new(),
             files: Vec::new(),
             contexts: Vec::new(),
             proposal: "proposal".into(),
@@ -103,13 +107,14 @@ fn workflows_reject_the_document_shape_they_do_not_use() {
 #[test]
 fn proposed_description_preserves_identity_while_ordinary_generation_preserves_intent() {
     let review = DefinitionReviewBundle {
-        delivery: None,
+        legacy_scope: None,
         version: 1,
         locale: "zh-CN".into(),
         title: None,
         destination_ref: None,
         description: "拟议目标".into(),
         documents: DefinitionDocuments {
+            references: Vec::new(),
             files: Vec::new(),
             contexts: Vec::new(),
             proposal: "proposal".into(),

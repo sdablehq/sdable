@@ -168,6 +168,7 @@ fn startup_receipts_stay_complete_while_rework_inputs_remain_compact_after_refre
             )
             .unwrap();
         change.definition_documents = Some(DefinitionDocuments {
+            references: Vec::new(),
             files: Vec::new(),
             contexts: Vec::new(),
             proposal: long_definition.clone(),

@@ -41,5 +41,5 @@ export interface ManagedWorktree {
   head: string | null;
 }
 
-export type DeliveryPage = "board" | "allChanges" | "cancelled";
-export type ProjectWorkspaceView = DeliveryPage | "creation" | "detail" | "chat" | "preview" | "exploration";
+export type ChangeListPage = "board" | "allChanges" | "cancelled";
+export type ProjectWorkspaceView = ChangeListPage | "creation" | "detail" | "chat" | "preview" | "exploration";

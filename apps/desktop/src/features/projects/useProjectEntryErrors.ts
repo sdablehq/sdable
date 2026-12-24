@@ -1,4 +1,4 @@
-import { isDeliveryPage } from "./projectPageRoute";
+import { isChangeListPage } from "./projectPageRoute";
 import type { ApplicationCommandError } from "../../lib/errors";
 import type { ProjectWorkspaceView } from "../../types/project";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -9,7 +9,7 @@ type ProjectEntryErrorScope = {
 };
 
 export function projectEntryErrorTarget(scope: ProjectEntryErrorScope): "change" | "project" {
-  return scope.changeId && !isDeliveryPage(scope.workspaceView) && scope.workspaceView !== "creation" ? "change" : "project";
+  return scope.changeId && !isChangeListPage(scope.workspaceView) && scope.workspaceView !== "creation" ? "change" : "project";
 }
 
 export function useProjectEntryErrors(scope: ProjectEntryErrorScope) {

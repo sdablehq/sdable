@@ -298,8 +298,6 @@ pub fn run() {
             commands::change_draft::create_draft_from_cancelled_plan,
             commands::change_draft::set_change_context_changes,
             commands::change_draft::update_change_draft,
-            commands::change_draft::read_delivery_markdown,
-            commands::change_draft::delivery_discussion,
             commands::change_draft::add_visual_result_requirement,
             commands::change_draft::remove_change_requirement,
             commands::change_draft::delete_change,
@@ -392,7 +390,9 @@ pub fn run() {
             owner.poll();
         }
         if let tauri::RunEvent::ExitRequested { ref api, .. } = event {
-            app_handle.state::<commands::dictation::Dictation>().cancel();
+            app_handle
+                .state::<commands::dictation::Dictation>()
+                .cancel();
             if commands::app_exit::handle_exit_requested(app_handle) {
                 api.prevent_exit();
             }
@@ -403,7 +403,8 @@ pub fn run() {
             ..
         } = event
             && (restores_main_window_on_reopen(has_visible_windows)
-                || app_handle.get_webview_window(MAIN_WINDOW_LABEL)
+                || app_handle
+                    .get_webview_window(MAIN_WINDOW_LABEL)
                     .is_some_and(|main| main.is_minimized().unwrap_or(false)))
         {
             restore_main_window(app_handle);

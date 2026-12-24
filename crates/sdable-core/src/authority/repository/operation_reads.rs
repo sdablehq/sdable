@@ -245,22 +245,16 @@ impl AuthorityRepository {
             let mut scope=vec![];
             let mut previous=None;
             if stage==Stage::Ready {
-                let raw:Option<String>=reader.db.query_row("SELECT delivery_json FROM change_definitions WHERE change_id=?1",
-                    [change.as_str()],|row|row.get(0)).optional()?.flatten();
-                let definition:Option<crate::authority::delivery::DeliveryDefinition>=raw.as_deref().map(serde_json::from_str).transpose()?;
-                let mut references=std::collections::BTreeMap::new();
-                if let Some(d)=definition {
-                    for (record,req) in d.project(change).into_iter().zip(d.requirements) {
-                        references.insert(record.id.as_str().to_owned(),req.versions);
-                    }
-                }
-                let mut stmt=reader.db.prepare("SELECT id,content FROM change_requirements WHERE change_id=?1 ORDER BY ordinal")?;
-                let mut rows=stmt.query([change.as_str()])?;
-                while let Some(row)=rows.next()?{
-                    let id:String=row.get(0)?;
-                    let versions=references.remove(&id).unwrap_or_default();
-                    scope.push(serde_json::json!({"id":id,"content":row.get::<_,String>(1)?,"versions":versions}));
-                    requirement_keys.push(id);
+                let current: ChangeRecord = serde_json::from_value(
+                    read::project_change(&reader.db, change.as_str())?
+                        .ok_or_else(|| AuthorityError::ChangeNotFound(change.clone()))?
+                )?;
+                current.verify_references()?;
+                current.verify_legacy_scope()?;
+                for requirement in &current.requirements {
+                    let versions = current.original_versions(requirement);
+                    scope.push(serde_json::json!({"id":requirement.id,"content":requirement.content,"versions":versions}));
+                    requirement_keys.push(requirement.id.as_str().to_owned());
                 }
                 let last=reader.db.query_row(
                     "SELECT candidate_basis,comments_json FROM change_reviews WHERE change_id=?1 AND kind='submitted' ORDER BY ordinal DESC LIMIT 1",

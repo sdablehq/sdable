@@ -37,7 +37,10 @@ export interface ChangeGitGraph {
   commits: ChangeGitCommit[];
 }
 
+export type DefinitionReference = { original: Original; requirements: string[] };
+
 export interface DefinitionDocuments {
+  references?: DefinitionReference[];
   proposal: string;
   design: string;
   specs: { capability: string; content: string }[];
@@ -67,9 +70,9 @@ export interface DefinitionRevision {
   versionId?: string | null;
 }
 
-export type Original = { space?: string; version: string; manifest: string };
+export type Original = { space?: string | undefined; version: string; manifest: string };
 export type Commitment = { key: string; content: string; scenarios: string[]; versions: string[] };
-export type DeliveryDefinition = {
+export type LegacyScope = {
   plan: string;
   materials: Original[];
   requirements: Commitment[];
@@ -77,7 +80,8 @@ export type DeliveryDefinition = {
 };
 
 export interface Change {
-  delivery?: DeliveryDefinition | null;
+  draftOriginals?: Original[];
+  legacyScope?: LegacyScope | null;
   definitionRevision?: DefinitionRevision | null;
   id: string;
   projectId: string;

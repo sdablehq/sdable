@@ -18,7 +18,7 @@ import { beginActionRequest, closeAction, markActionResultKnown, updateDefinitio
 import { forgetDraftCreation, markDraftCreationFailed, retainDraftCreation } from "./draftCreationOperation";
 
 type FormCreationRequest = {
-  delivery?: import("../../types/change").DeliveryDefinition | undefined;
+  draftOriginals?: import("../../types/change").Original[] | undefined;
   commandId: string;
   title: string;
   description: string;
@@ -99,10 +99,10 @@ export function useProjectDraftEditors(scope: ProjectActionScope, edits: Project
     () => { if (matches()) closeDraftSectionEditor(); });
     if (matches()) setBranchConfirmation(null);
   }
-  async function saveDraftDelivery(change:Change, delivery:import("../../types/change").DeliveryDefinition, done:()=>void) {
-    const description = change.description.trim() || delivery.plan;
+  async function saveDraftOriginals(change:Change, draftOriginals:import("../../types/change").Original[], done:()=>void) {
+    const description = change.description;
     await writeDraft(change,()=>updateChangeDraft(target.projectId,change.id,change.revision,change.title,locale,
-      description,[...change.specKeys],[...change.principleKeys],change.destinationRef,delivery),done);
+      description,[...change.specKeys],[...change.principleKeys],change.destinationRef,draftOriginals),done);
   }
   async function saveDraftPrincipleKeys(change: Change, principleKeys: string[]) {
     const keys = [...principleKeys];
@@ -149,7 +149,7 @@ export function useProjectDraftEditors(scope: ProjectActionScope, edits: Project
     try {
       saved = await runProjectTask(target, "create", async () => {
         const value = await createChange(target.projectId, request.title, locale, request.description,
-          [...request.specKeys], [...request.principleKeys], request.destinationRef, [...request.contextChangeIds], request.commandId, ...(request.delivery ? [request.delivery] as const : []));
+          [...request.specKeys], [...request.principleKeys], request.destinationRef, [...request.contextChangeIds], request.commandId, ...(request.draftOriginals ? [request.draftOriginals] as const : []));
         publishProjectReceipt(target, "create", { kind: "change", value });
         return value;
       });
@@ -188,15 +188,13 @@ export function useProjectDraftEditors(scope: ProjectActionScope, edits: Project
     const destination = draft.destinationRef.trim() || scope.targetRef.trim() || null;
     const matches = edits.capture("creation");
     const signature = JSON.stringify([target.projectId, draft.title.trim(), draft.description.trim(), destination,
-      [...draft.specKeys], [...draft.principleKeys], [...draft.contextChangeIds],draft.delivery]);
+      [...draft.specKeys], [...draft.principleKeys], [...draft.contextChangeIds],draft.draftOriginals]);
     const commandId = pendingFormCommand.current?.signature === signature
       ? pendingFormCommand.current.commandId : crypto.randomUUID();
     pendingFormCommand.current = { signature, commandId };
     await startFormCreation({
-      delivery: draft.delivery || draft.description.trim()
-        ? { requirements: [], materials: [], ...draft.delivery, plan: draft.description.trim() || draft.title.trim() }
-        : undefined,
-      commandId, title: draft.title.trim(), description: draft.description.trim() || (draft.delivery ? draft.title.trim() : ""), destinationRef: destination,
+      draftOriginals: draft.draftOriginals,
+      commandId, title: draft.title.trim(), description: draft.description.trim(), destinationRef: destination,
       specKeys: [...draft.specKeys], principleKeys: [...draft.principleKeys], contextChangeIds: [...draft.contextChangeIds],
       selectedServiceIds: [...draft.selectedServiceIds], matches,
     });
@@ -333,7 +331,7 @@ export function useProjectDraftEditors(scope: ProjectActionScope, edits: Project
     branchConfirmation: branchConfirmation && branchConfirmation.projectId === selectedProject?.id && branchConfirmation.changeId === selectedChange?.id && branchConfirmation.revision === selectedChange.revision ? branchConfirmation : null,
     cancelBranchConfirmation: closeDraftSectionEditor,
     resetChangeEditor, openNewChangeEditor, openChangeProposal, openDraftSectionEditor, closeDraftSectionEditor,
-    saveDraftSection, saveDraftDelivery, saveDraftPrincipleKeys, addDraftVisualResult, removeDraftRequirement, deleteSelectedChange, createDraftFromPlan, saveChange, saveContextChanges,
+    saveDraftSection, saveDraftOriginals, saveDraftPrincipleKeys, addDraftVisualResult, removeDraftRequirement, deleteSelectedChange, createDraftFromPlan, saveChange, saveContextChanges,
     creatingDraftFromPlan: Boolean(selectedChange && tasks[`draftFromPlan:${selectedChange.id}`]?.pending),
     savingChange: Boolean(selectedChange ? tasks[`draft:${selectedChange.id}`]?.pending : tasks.create?.pending),
     deletingChangeId: Object.entries(tasks).find(([key, value]) => key.startsWith("delete:") && value.pending)?.[0].slice(7) ?? null,

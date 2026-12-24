@@ -226,10 +226,9 @@ impl AuthorityStore {
                 return Err("Invalid preview observation for this Candidate".into());
             }
             if let Some(version) = &point.original {
-                let linked = change.delivery.as_ref().is_some_and(|d| {
-                    d.project(id).iter().zip(&d.requirements).any(|(r, req)| {
-                        r.id.as_str() == point.requirement && req.versions.contains(version)
-                    })
+                let linked = change.requirements.iter().any(|r| {
+                    r.id.as_str() == point.requirement
+                        && change.original_versions(r).contains(version)
                 });
                 if !linked {
                     return Err("The original is outside this requirement".into());

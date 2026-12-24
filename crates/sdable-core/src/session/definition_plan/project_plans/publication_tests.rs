@@ -337,7 +337,7 @@ fn two_checked_edits_append_in_registration_order() {
 }
 
 #[test]
-fn explicit_outcomes_reach_the_same_confirmed_draft_without_openspec_files() {
+fn legacy_receipt_replays_but_does_not_authorize_a_new_start() {
     use crate::session::ProjectPlanConfirmationRoute;
     let mut fixture = Fixture::open();
     let project = ProjectId::from("project:publication".to_owned());
@@ -348,7 +348,7 @@ fn explicit_outcomes_reach_the_same_confirmed_draft_without_openspec_files() {
             {"key":"find","content":"Manual search includes archived projects","scenarios":["Archive, restart, then search"]}],
             "revision":{"kind":"proposed","text":"Archived projects stay searchable"}}
     })).unwrap();
-    assert!(fixture.review.uses_delivery_only());
+    assert!(fixture.review.is_legacy_standalone());
     crate::session::validate_definition_review(&fixture.review).unwrap();
     let repo = &fixture.repo;
     let digest = "d".repeat(64);
@@ -391,7 +391,7 @@ fn explicit_outcomes_reach_the_same_confirmed_draft_without_openspec_files() {
     let target = command
         .create_target(&mut authority, &project, &observation, None)
         .unwrap();
-    assert_eq!(target.delivery, fixture.review.delivery);
+    assert_eq!(target.legacy_scope, fixture.review.legacy_scope);
     assert_eq!(
         target.requirements[0].kind,
         crate::authority::RequirementKind::Outcome
@@ -409,75 +409,12 @@ fn explicit_outcomes_reach_the_same_confirmed_draft_without_openspec_files() {
     };
     assert_eq!(replayed.change_id.as_ref(), Some(&target.id));
     assert_eq!(
-        authority.change(&project, &target.id).unwrap().delivery,
-        fixture.review.delivery
+        authority.change(&project, &target.id).unwrap().legacy_scope,
+        fixture.review.legacy_scope
     );
-    // Only the submitting turn can identify the discussion, never an arbitrary linked session.
     let current = authority.change(&project, &target.id).unwrap();
     let revision = current.revision;
-    assert!(
-        authority
-            .discussion_option(&project, &target.id, revision)
-            .unwrap()
-            .is_none()
-    );
     let source = fixture.session.as_str();
-    authority
-        .db
-        .execute(
-            "INSERT INTO turns(id,session_id,event_id,status,phase,started_at_ms,revision)
-        VALUES('authoring',?1,'authoring',json_quote('running'),json_quote('accepted'),1,1)",
-            [source],
-        )
-        .unwrap();
-    authority
-        .db
-        .execute(
-            "INSERT INTO definition_plan_version_sources(request_id,turn_id)
-        VALUES('submit','authoring')",
-            [],
-        )
-        .unwrap();
-    let option = authority
-        .discussion_option(&project, &target.id, revision)
-        .unwrap()
-        .unwrap();
-    assert_eq!(option["source"], source);
-    assert_eq!(option["enabled"], false);
-    assert!(
-        authority
-            .set_discussion_option(&project, &target.id, revision, "other", true)
-            .is_err()
-    );
-    assert!(
-        authority
-            .set_discussion_option(&project, &target.id, revision + 1, source, true)
-            .is_err()
-    );
-    authority
-        .set_discussion_option(&project, &target.id, revision, source, true)
-        .unwrap();
-    assert_eq!(
-        authority
-            .discussion_option(&project, &target.id, revision)
-            .unwrap()
-            .unwrap()["enabled"],
-        true
-    );
-    authority
-        .set_discussion_option(&project, &target.id, revision, source, false)
-        .unwrap();
-    assert_eq!(
-        authority
-            .discussion_option(&project, &target.id, revision)
-            .unwrap()
-            .unwrap()["enabled"],
-        false
-    );
-    assert_eq!(authority.change(&project, &target.id).unwrap(), current);
-    authority
-        .set_discussion_option(&project, &target.id, revision, source, true)
-        .unwrap();
     let active = authority
         .begin_running_with_basis(
             &project,
@@ -491,12 +428,31 @@ fn explicit_outcomes_reach_the_same_confirmed_draft_without_openspec_files() {
             "catalog".into(),
             vec![],
         )
+        .unwrap_err();
+    assert!(active.as_error().to_string().contains("not prepared"));
+    let attempt = crate::authority::AttemptId::from("attempt".to_string());
+    let historical = serde_json::json!({"source":source,"excerpt":[]}).to_string();
+    authority
+        .db
+        .execute(
+            "INSERT INTO attempts(id,change_id,target_ref,state) VALUES(?1,?2,'main','Bound')",
+            (attempt.as_str(), target.id.as_str()),
+        )
         .unwrap();
-    assert!(
-        authority
-            .set_discussion_option(&project, &target.id, revision, source, true)
-            .is_err()
-    );
+    authority
+        .db
+        .execute(
+            "UPDATE changes SET stage='Running',current_attempt_id=?1 WHERE id=?2",
+            (attempt.as_str(), target.id.as_str()),
+        )
+        .unwrap();
+    authority
+        .db
+        .execute(
+            "UPDATE change_definitions SET worker_discussion_json=?1 WHERE change_id=?2",
+            (historical, target.id.as_str()),
+        )
+        .unwrap();
     let mut sessions = SessionStore::default();
     let mut worker = sessions
         .open_change_session(
@@ -504,7 +460,7 @@ fn explicit_outcomes_reach_the_same_confirmed_draft_without_openspec_files() {
             target.id.clone(),
             vec![],
             crate::authority::Stage::Running,
-            active.attempt_id.clone(),
+            Some(attempt),
             "codex".into(),
             "worker".into(),
         )

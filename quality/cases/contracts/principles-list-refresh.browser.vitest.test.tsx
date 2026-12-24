@@ -332,7 +332,7 @@ test("首次读取失败后标题数量保持未知并结束加载，成功后�
     project={{ id: "header", name: "header", available: true, sourcePath: "/source", managementPath: "/managed", sdablePath: "/managed", gitStatus: "existing" }}
     loadingChanges={false} selectedChangeId={null} changeStageLabel={stage => stage}
     onSelectChange={noop} pendingChangeOperations={{}} isDraftRunnable={() => false} onAdvanceDraft={noop} onWorkRoundPlayback={async () => {}} onPrepareAccept={noop} onOpenChange={noop} sessionDropChangeId={null} onCreateChange={noop}
-    onOpenSettings={noop} activeSessionSpace="principles" onOpenBehavior={noop} onOpenDelivery={noop}
+    onOpenSettings={noop} activeSessionSpace="principles" onOpenBehavior={noop} onOpenChangeList={noop}
     behaviorPanel="principles" behaviorCount={count} behaviorLoading={pending} behaviorHeaderActions={null}
     behaviorContent={null} chatRail={null} settingsOpen={false} t={t} />;
   await mount(board(null, true)); expect(container.querySelector(".board-main__count")?.textContent).toBe(t.loading);

@@ -1,17 +1,17 @@
 import type { SessionSpace } from "../../types/session";
-import type { DeliveryPage, ProjectWorkspaceView } from "../../types/project";
+import type { ChangeListPage, ProjectWorkspaceView } from "../../types/project";
 import type { SettingsSection } from "../settings/SettingsWorkspace";
 
 export type ProjectPageRoute = {
   space: SessionSpace;
   view: ProjectWorkspaceView;
-  returnTo?: DeliveryPage;
+  returnTo?: ChangeListPage;
   settingsSection: SettingsSection;
 };
 export type ProjectPageDestination = { space: SessionSpace; section?: SettingsSection }
-  | { space: "changes"; view: DeliveryPage };
+  | { space: "changes"; view: ChangeListPage };
 
-export function isDeliveryPage(view: ProjectWorkspaceView): view is DeliveryPage {
+export function isChangeListPage(view: ProjectWorkspaceView): view is ChangeListPage {
   return view === "board" || view === "allChanges" || view === "cancelled";
 }
 
@@ -27,7 +27,7 @@ export function projectPageWithView(current: ProjectPageRoute, view: ProjectWork
     : view === "board" ? (current.space === "guide" ? "changes" : current.space) : "changes";
   const route = { space, view, settingsSection: current.settingsSection };
   if (view !== "detail" && view !== "preview") return route;
-  const returnTo = current.space === "changes" && isDeliveryPage(current.view) ? current.view : current.returnTo ?? "board";
+  const returnTo = current.space === "changes" && isChangeListPage(current.view) ? current.view : current.returnTo ?? "board";
   return { ...route, returnTo };
 }
 

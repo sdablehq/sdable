@@ -48,10 +48,11 @@ fn source() -> (tempfile::TempDir, String, sdable_core::ProjectId, PathBuf) {
 
 fn review() -> DefinitionReviewBundle {
     DefinitionReviewBundle {
-        delivery: None,
+        legacy_scope: None,
         version: 1, locale: "en-US".into(), title: None, destination_ref: None,
         description: "Refine the target marker".into(),
         documents: DefinitionDocuments {
+            references: Vec::new(),
             files: Vec::new(),
             contexts: Vec::new(),
             proposal: "## Why\n\nClarify the marker.\n\n## What Changes\n\n- Refine the target marker.\n\n## Capabilities\n\n### Modified Capabilities\n- `material`: target marker.\n\n## Impact\n\nThe target material.\n".into(),

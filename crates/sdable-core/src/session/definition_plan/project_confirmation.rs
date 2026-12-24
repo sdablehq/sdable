@@ -219,8 +219,14 @@ impl ProjectPlanConfirmation {
             crate::authority::CreateChangeInput {
                 title: title.to_owned(),
                 description: review.description.clone(),
-                delivery: review.delivery.clone(),
-                pending_workflow: !review.uses_delivery_only(),
+                draft_originals: review
+                    .documents
+                    .references
+                    .iter()
+                    .map(|r| r.original.clone())
+                    .collect(),
+                legacy_scope: review.legacy_scope.clone(),
+                pending_workflow: !review.is_legacy_standalone(),
                 destination_ref: Some(observation.ref_name.clone()),
                 principle_keys: principles.to_vec(),
                 ..Default::default()

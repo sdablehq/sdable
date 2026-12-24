@@ -2,9 +2,31 @@
 use crate::ProjectId;
 use crate::authority::{
     CommandId, CreateChangeInput, RequirementDefinition, RequirementKind, RequirementOperation,
-    delivery::*,
+    legacy_scope::*, references::Original,
 };
 use crate::authority_storage::AuthorityRepository;
+
+fn historical_draft(
+    repo: &mut AuthorityRepository,
+    project: &ProjectId,
+    command: CommandId,
+    input: CreateChangeInput,
+) -> Result<super::ChangeRecord, super::AuthorityError> {
+    let tx = repo.db.transaction().unwrap();
+    let result = super::create_observed_draft_in(
+        &tx,
+        project,
+        command,
+        input,
+        &super::DraftGitObservation {
+            ref_name: "main".into(),
+            commit: "material".into(),
+        },
+        None,
+    )?;
+    tx.commit().unwrap();
+    Ok(result)
+}
 
 fn raw(id: &str, content: &str) -> Commitment {
     Commitment {
@@ -18,7 +40,8 @@ fn input(req: Commitment) -> CreateChangeInput {
     CreateChangeInput {
         title: "Board".into(),
         description: "Improve navigation".into(),
-        delivery: Some(DeliveryDefinition {
+        destination_ref: Some("main".into()),
+        legacy_scope: Some(LegacyScope {
             plan: "Read the proposal".into(),
             requirements: vec![req],
             materials: vec![],
@@ -47,15 +70,21 @@ fn direct_creation_replay_and_stable_local_and_imported_identities() {
     let mut repo = AuthorityRepository::create_project(&path, &project).unwrap();
     let cmd = CommandId::from("one".to_owned());
     let req = input(raw("read", "Can read"));
-    let created = repo
-        .create_change(&project, cmd.clone(), req.clone())
-        .unwrap();
-    assert!(crate::authority::first_start_qualified(&created));
+    assert!(
+        repo.create_change(&project, cmd.clone(), req.clone())
+            .is_err()
+    );
+    let created = historical_draft(&mut repo, &project, cmd.clone(), req.clone()).unwrap();
+    assert!(!crate::authority::first_start_qualified(&created));
     let mut pending = req.clone();
     pending.pending_workflow = true;
-    let waiting = repo
-        .create_change(&project, CommandId::from("pending".to_string()), pending)
-        .unwrap();
+    let waiting = historical_draft(
+        &mut repo,
+        &project,
+        CommandId::from("pending".to_string()),
+        pending,
+    )
+    .unwrap();
     assert!(!crate::authority::first_start_qualified(&waiting));
     assert_eq!(
         repo.creation_command_receipt(&project, &cmd)
@@ -71,9 +100,9 @@ fn direct_creation_replay_and_stable_local_and_imported_identities() {
     let mut repo = AuthorityRepository::open_project(&path, &project).unwrap();
     assert_eq!(repo.create_change(&project, cmd, req).unwrap(), created);
     let mut change = repo.change(&project, &created.id).unwrap();
-    assert_eq!(change.delivery, created.delivery);
+    assert_eq!(change.legacy_scope, created.legacy_scope);
     assert!(change.definition_documents.is_none());
-    let mut revised = change.delivery.clone().unwrap();
+    let mut revised = change.legacy_scope.clone().unwrap();
     revised.requirements[0].content = "Can read all".into();
     revised.requirements.insert(0, raw("update", "Can edit"));
     let projected = revised.project(&change.id);
@@ -93,9 +122,9 @@ fn direct_creation_replay_and_stable_local_and_imported_identities() {
         change.requirements,
         vec![before[0].clone(), before[2].clone(), before[1].clone()]
     );
-    change.verify_delivery().unwrap();
+    change.verify_legacy_scope().unwrap();
     change.requirements[0].content = "rewritten".into();
-    assert!(change.verify_delivery().is_err());
+    assert!(change.verify_legacy_scope().is_err());
     assert!(!crate::authority::first_start_qualified(&change));
 }
 
@@ -140,7 +169,7 @@ fn two_changes_keep_separate_responsibilities_after_more_snapshots_and_restart()
         .unwrap();
     let make = |area: &str| {
         let mut it = input(raw("match", area));
-        let d = it.delivery.as_mut().unwrap();
+        let d = it.legacy_scope.as_mut().unwrap();
         d.materials.push(Original {
             space: "space".into(),
             version: "v21".into(),
@@ -155,20 +184,84 @@ fn two_changes_keep_separate_responsibilities_after_more_snapshots_and_restart()
             .is_err()
     );
     extract(2).apply(&repo.db, "v21", origin()).unwrap();
-    repo.check_proposed_originals(&project, make("Layout").delivery.as_ref().unwrap())
-        .unwrap();
     let mut wrong = make("Layout");
-    wrong.delivery.as_mut().unwrap().materials[0].manifest = "wrong".into();
-    assert!(repo.create_change(&project, cmd("a"), wrong).is_err());
-    let a = repo
-        .create_change(&project, cmd("a"), make("Layout"))
-        .unwrap();
+    wrong.legacy_scope.as_mut().unwrap().materials[0].manifest = "wrong".into();
+    assert!(historical_draft(&mut repo, &project, cmd("a"), wrong).is_err());
+    let a = historical_draft(&mut repo, &project, cmd("a"), make("Layout")).unwrap();
     let mut standalone = make("Interaction");
-    standalone.delivery.as_mut().unwrap().materials[0]
+    standalone.legacy_scope.as_mut().unwrap().materials[0]
         .space
         .clear();
-    let b = repo.create_change(&project, cmd("b"), standalone).unwrap();
+    let b = historical_draft(&mut repo, &project, cmd("b"), standalone).unwrap();
     assert_ne!(a.requirement_keys, b.requirement_keys);
+    let original = Original {
+        space: String::new(),
+        version: "v21".into(),
+        manifest: manifest.clone(),
+    };
+    let draft = repo
+        .create_change(
+            &project,
+            cmd("reference-draft"),
+            CreateChangeInput {
+                title: "List".into(),
+                description: "Implement the list only".into(),
+                draft_originals: vec![original.clone()],
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    assert!(draft.legacy_scope.is_none() && draft.requirements.is_empty());
+    assert!(!crate::authority::first_start_qualified(&draft));
+    assert!(repo.db.query_row("SELECT delivery_json IS NULL AND draft_originals_json IS NOT NULL FROM change_definitions WHERE change_id=?1", [draft.id.as_str()], |row| row.get::<_,bool>(0)).unwrap());
+    assert_eq!(repo.change(&project, &draft.id).unwrap(), draft);
+    assert_eq!(
+        repo.creation_command_receipt(&project, &cmd("reference-draft"))
+            .unwrap(),
+        Some(draft.clone())
+    );
+    use crate::authority::{
+        DefinitionDocuments, definition_documents_fingerprint, references::DefinitionReference,
+    };
+    let docs = DefinitionDocuments {
+        proposal: "List".into(),
+        design: "Cards".into(),
+        tasks: "Build".into(),
+        references: vec![DefinitionReference {
+            original,
+            requirements: vec!["Layout".into()],
+        }],
+        ..Default::default()
+    };
+    let fingerprint = definition_documents_fingerprint(&docs);
+    let mut changed = docs.clone();
+    changed.references[0].original.version = "v22".into();
+    assert_ne!(definition_documents_fingerprint(&changed), fingerprint);
+    assert!(
+        changed
+            .check_draft_originals(&draft.draft_originals)
+            .is_err()
+    );
+    assert!(docs.validate_references(["Layout", "Layout"]).is_err());
+    assert!(docs.validate_references(["Interaction"]).is_err());
+    let saved = repo
+        .record_definition(
+            &project,
+            &draft.id,
+            cmd("save-reference"),
+            draft.revision,
+            "main".into(),
+            "commit".into(),
+            fingerprint,
+            docs,
+            vec![],
+            vec![import("Layout"), import("Interaction")],
+        )
+        .unwrap();
+    assert!(saved.draft_originals.is_empty());
+    assert!(crate::authority::first_start_qualified(&saved));
+    assert_eq!(saved.original_versions(&saved.requirements[0]), ["v21"]);
+    assert!(saved.original_versions(&saved.requirements[1]).is_empty());
     update(3).apply(&repo.db, "exp", origin()).unwrap();
     extract(4).apply(&repo.db, "v22", origin()).unwrap();
     FinishExperiment {
@@ -188,12 +281,21 @@ fn two_changes_keep_separate_responsibilities_after_more_snapshots_and_restart()
         a
     );
     assert!(
-        repo.create_change(&project, cmd("also-v21"), make("Other"))
-            .is_ok()
+        repo.create_change(
+            &project,
+            cmd("also-v21"),
+            CreateChangeInput {
+                title: "Other".into(),
+                draft_originals: draft.draft_originals.clone(),
+                ..Default::default()
+            }
+        )
+        .is_ok()
     );
-    for change in [a, b] {
+    assert_eq!(repo.change(&project, &saved.id).unwrap(), saved);
+    for change in [a, b, saved] {
         let actual = repo.change(&project, &change.id).unwrap();
-        assert_eq!(actual.delivery, change.delivery);
+        assert_eq!(actual.legacy_scope, change.legacy_scope);
         let published = repo.change_original(&project, &change.id, "v21").unwrap();
         assert_eq!(published["files"][0]["content"], "<button>1</button>");
         assert!(published.get("workspace").is_none());
@@ -213,76 +315,52 @@ fn two_changes_keep_separate_responsibilities_after_more_snapshots_and_restart()
 }
 
 #[test]
-fn committed_scope_edits_keep_requirement_identity_and_roll_back_invalid_sources() {
+fn draft_originals_cannot_grant_start_or_replace_legacy_scopes() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("project.sqlite");
     let project = ProjectId::from("p".to_owned());
     let mut repo = AuthorityRepository::create_project(&path, &project).unwrap();
-    let created = repo
-        .create_change(
-            &project,
-            CommandId::from("create".to_owned()),
-            input(raw("entry", "Can open")),
-        )
-        .unwrap();
-    let update = |repo: &mut AuthorityRepository, key: &str, rev, delivery| {
-        let cmd = CommandId::from(key.to_string());
-        repo.update_change(
-            &project,
-            &created.id,
-            std::slice::from_ref(&cmd),
-            &[],
-            |state| {
-                Ok(state.update_draft_definition(
-                    &project,
-                    &created.id,
-                    cmd.clone(),
-                    rev,
-                    "Board".into(),
-                    created.description.clone(),
-                    vec![],
-                    vec![],
-                    vec![],
-                    None,
-                    Some(delivery),
-                )?)
-            },
-        )
-    };
-    let mut revised = created.delivery.clone().unwrap();
-    revised.requirements[0].content = "Can open and close".into();
-    revised.requirements.insert(0, raw("search", "Can search"));
-    let edited = update(&mut repo, "edit", created.revision, revised.clone()).unwrap();
-    assert_eq!(edited.requirements[1].id, created.requirements[0].id);
-    assert_ne!(
-        edited.requirements[1].content_fingerprint,
-        created.requirements[0].content_fingerprint
+    let created = historical_draft(
+        &mut repo,
+        &project,
+        CommandId::from("create".to_owned()),
+        input(raw("entry", "Can open")),
+    )
+    .unwrap();
+    let cmd = CommandId::from("edit".to_owned());
+    let updated = repo.update_change(
+        &project,
+        &created.id,
+        std::slice::from_ref(&cmd),
+        &[],
+        |state| {
+            Ok(state.update_draft_definition(
+                &project,
+                &created.id,
+                cmd.clone(),
+                created.revision,
+                "Board".into(),
+                created.description.clone(),
+                vec![],
+                vec![],
+                vec![],
+                None,
+                Some(vec![Original {
+                    space: String::new(),
+                    version: "v".into(),
+                    manifest: "m".into(),
+                }]),
+            )?)
+        },
     );
-    assert_ne!(
-        created.definition_fingerprint,
-        edited.definition_fingerprint
-    );
-    assert_eq!(
-        update(&mut repo, "edit", created.revision, revised.clone()).unwrap(),
-        edited
-    );
-    assert!(update(&mut repo, "stale", created.revision, revised.clone()).is_err());
-    revised.materials.push(Original {
-        version: "unpublished".into(),
-        space: "x".into(),
-        manifest: "missing".into(),
-    });
-    revised.requirements[0].versions.push("unpublished".into());
-    assert!(update(&mut repo, "bad", edited.revision, revised).is_err());
-    drop(repo);
-    let repo = AuthorityRepository::open_project(&path, &project).unwrap();
-    assert_eq!(repo.change(&project, &created.id).unwrap(), edited);
-    assert!(crate::authority::first_start_qualified(&edited));
+    assert!(updated.is_err());
+    assert_eq!(repo.change(&project, &created.id).unwrap(), created);
+    assert!(!crate::authority::first_start_qualified(&created));
 }
 
 #[test]
 fn revision_proposals_are_copyable_and_paths_are_project_relative() {
-    let mut d = input(raw("path", "Navigation")).delivery.unwrap();
+    let mut d = input(raw("path", "Navigation")).legacy_scope.unwrap();
     for path in [
         "../secret.md",
         "/tmp/a.md",

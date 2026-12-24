@@ -1,4 +1,3 @@
-import { DeliveryFields, validScope } from "./DeliveryFields";
 import { ChangePrincipleChoices } from "./ChangePrincipleChoices";
 import { CatalogReadFeedback, type CatalogReadState } from "../behavior/CatalogReadFeedback";
 import { ActionButton } from "../../components/ui/ActionButton";
@@ -20,7 +19,7 @@ import { NewChangeServiceSelector } from "./ChangeServiceSelector";
 import { ChangeContextChoices } from "./ChangeContextChoices";
 
 type CreateChangeDraftActions = {
-  setDelivery?: (value: ChangeCreationDraft["delivery"]) => void;
+  setOriginals?: (value: ChangeCreationDraft["draftOriginals"]) => void;
   setTitle: (value: string) => void;
   setDescription: (value: string) => void;
   setDestinationRef: (value: string) => void;
@@ -68,7 +67,7 @@ export function CreateChangeDrawer({
       draft.principleKeys.includes(p.key) ||
       (p.legacyKey && draft.principleKeys.includes(p.legacyKey)),
   ).length;
-  const ready = Boolean(draft.title.trim()) && validScope(draft.delivery) && !saving;
+  const ready = Boolean(draft.title.trim()) && !saving;
   return (
     <section
       className="change-drawer"
@@ -137,7 +136,7 @@ export function CreateChangeDrawer({
             <label className="creation-plan" htmlFor="new-change-description">
               <span>
                 <EditIcon />
-                {zh ? "交付方案" : "Delivery plan"}
+                {zh ? "变更描述" : "Change description"}
               </span>
               <textarea
                 id="new-change-description"
@@ -151,26 +150,16 @@ export function CreateChangeDrawer({
                 onChange={(event) => actions.setDescription(event.target.value)}
               />
             </label>
-            {actions.setDelivery && (
-              <DeliveryFields
-                destination={destination || null}
-                value={draft.delivery}
-                versions={versions}
-                update={actions.setDelivery}
-                zh={zh}
-                project={projectId}
-              />
-            )}
           </div>
         </div>
         <aside className="creation-inspector">
-          {actions.setDelivery && (
+          {actions.setOriginals && (
             <CreationMaterials
               project={projectId}
               zh={zh}
               versions={versions}
-              value={draft.delivery}
-              update={actions.setDelivery}
+              value={draft.draftOriginals}
+              update={actions.setOriginals}
             />
           )}
           <section className="creation-settings">

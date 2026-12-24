@@ -15,7 +15,7 @@ import { LoadingState } from "../../components/ui/LoadingState";
 
 import { ChangeStateMark } from "./ChangeStateMark";
 import { PreviewComparison } from "./PreviewComparison";
-import { DeliveryDraft } from "./DeliveryDraft";
+import { DraftOriginals } from "./DraftOriginals";
 import { ManagedExecutionPreview } from "./ManagedExecutionPreview";
 import { DraftOpenSpecCheck } from "./DraftOpenSpecCheck";
 import { draftOpenSpecReceipt } from "./startupChecks";
@@ -100,7 +100,7 @@ import { workSectionLabels } from "./workSections";
 import { ChangeWorkspaceTabs, WorkspaceBack } from "./WorkspaceNavigation";
 
 import { capabilityIsAllowed, changeLifecycleOperationFor } from "./changeLifecycle";
-import { attachOriginal } from "./originalCommitments";
+import { attachOriginal } from "./draftMaterials";
 
 type ProjectEntryProps = {
   selectedProject: Project | null;
@@ -192,8 +192,8 @@ export function ProjectEntry({ selectedProject, onProjectSelected, onReturnProje
   const connectedSessionId = requestedWorkspaceView === "chat" ? viewedSubagent?.id ?? selectedChatSessionId : null;
   const exploration = useExploration(workspaceProjectId, desktop && Boolean(selectedProject?.available), locale === "zh-CN", workspaceView === "exploration",
     requestedWorkspaceView === "chat" && !viewedSubagent ? selectedChatSession : null, () => { navigatePage({ space: "changes" }); setWorkspaceView("exploration"); }, id => selectRailSession(null, id), original => {
-      const delivery = attachOriginal(changeCreationDraft.delivery, original, locale === "zh-CN");
-      if (delivery !== changeCreationDraft.delivery) patchChangeCreationDraft({ delivery });
+      const draftOriginals = attachOriginal(changeCreationDraft.draftOriginals, original);
+      if (draftOriginals !== changeCreationDraft.draftOriginals) patchChangeCreationDraft({ draftOriginals });
       openNewChangeEditor();
     }, { current: workspaceView === "detail" || workspaceView === "preview" || workspaceView === "chat" ? selectedChangeId : null, open: openDetailSection }, sessionActions.submitExplorationMessage, !!layer);
   const [railUnread, setRailUnread] = useState(false);
@@ -479,8 +479,8 @@ export function ProjectEntry({ selectedProject, onProjectSelected, onReturnProje
       .filter(action => action.changeId === change.id && action.kind === "approveAndRun")
       .sort((a, b) => b.startedAtMs - a.startedAtMs)[0] : undefined;
     const previousCheck = draftOpenSpecReceipt(latestStartup?.resultSummary);
-    return <><DeliveryDraft key={change.id} change={change} zh={locale === "zh-CN"} editable={canEditDraft(change)}
-      busy={savingChange || Boolean(draftEditSection)} save={projectActions.saveDraftDelivery}/>{previousCheck && <DraftOpenSpecCheck check={previousCheck} t={t} historical />}<ChangeDefinitionSection change={change} locale={locale} t={t} editable={canEditDraft(change)} readOnly={!model.project.selectedDetail}
+    return <><DraftOriginals key={change.id} change={change} zh={locale === "zh-CN"} editable={canEditDraft(change)}
+      busy={savingChange || Boolean(draftEditSection)} save={projectActions.saveDraftOriginals}/>{previousCheck && <DraftOpenSpecCheck check={previousCheck} t={t} historical />}<ChangeDefinitionSection change={change} locale={locale} t={t} editable={canEditDraft(change)} readOnly={!model.project.selectedDetail}
       operations={actionExecutions}
       previewEnabled={previewEnabled}
       runtimeSelectionEditable={capabilityIsAllowed(changeRuntimeById[change.id]?.capabilities.editRuntimeSelection ?? { status: "notApplicable" })}
@@ -531,7 +531,7 @@ export function ProjectEntry({ selectedProject, onProjectSelected, onReturnProje
 
   function renderPreviewDetail() {
     if (!selectedAttempt) return null;
-    return <ManagedExecutionPreview comparison={selectedChange && (selectedChange.delivery || selectedChange.stage === "Ready")
+    return <ManagedExecutionPreview comparison={selectedChange && (selectedChange.definitionDocuments?.references?.length || selectedChange.legacyScope || selectedChange.stage === "Ready")
       ? <PreviewComparison key={JSON.stringify([selectedChange.id,selectedChange.candidateBasis])} change={selectedChange} locale={locale} onRework={reworkChangeFor}
         discuss={() => sessionActions.openPendingSessionForChange(selectedChange)}
         explore={sessionActions.openChangesDraft}/> : null} visible={!layer && workspaceView === "preview"} projectId={selectedProject!.id} changeId={selectedChange!.id} services={selectedAttemptServices} selected={selectedAttemptService}
@@ -559,7 +559,7 @@ export function ProjectEntry({ selectedProject, onProjectSelected, onReturnProje
     if (workspaceView === "creation" && activeSessionSpace === "changes") return <CreateChangeDrawer projectId={selectedProject!.id}
       draft={changeCreationDraft} zh={locale === "zh-CN"}
       actions={{
-        setDelivery: (delivery) => patchChangeCreationDraft({delivery}),
+        setOriginals: (draftOriginals) => patchChangeCreationDraft({draftOriginals}),
         setTitle: (value) => patchChangeCreationDraft({ title: value }),
         setDescription: (value) => patchChangeCreationDraft({ description: value }),
         setDestinationRef: (value) => patchChangeCreationDraft({ destinationRef: value }),
@@ -787,7 +787,7 @@ export function ProjectEntry({ selectedProject, onProjectSelected, onReturnProje
         }}
         work={exploration.work} activeSessionSpace={activeSessionSpace} onExplore={exploration.open} exploring={workspaceView === "exploration"} inSpace={exploration.inSpace}
         onOpenBehavior={(panel) => { resetChangeEditor(); openBehaviorPanel(panel); }}
-        onOpenDelivery={view => navigatePage({ space: "changes", view })}
+        onOpenChangeList={view => navigatePage({ space: "changes", view })}
         behaviorPanel={behaviorPanel}
         behaviorCount={behaviorPanel === "specs" ? openSpec?.entries.length ?? null : principles?.length ?? null}
         behaviorLoading={behaviorPanel === "specs"

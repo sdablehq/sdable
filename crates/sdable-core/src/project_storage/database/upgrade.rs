@@ -392,6 +392,27 @@ fn inspect_v17(db: &Connection, project: &ProjectId) -> Result<()> {
     orchestration::inspect_current(db, project)
 }
 
+pub const DRAFT_ORIGINALS_STEP: ProjectLayoutStep = ProjectLayoutStep {
+    id: "project.layout.18-to-19",
+    from: 18,
+    to: 19,
+    inspect_source: inspect_v18,
+    convert: |db, project| {
+        inspect_v18(db, project)?;
+        db.execute_batch(DRAFT_ORIGINALS_LAYOUT).map_err(failure)
+    },
+    rebuilds_tables: false,
+};
+
+pub(super) const DRAFT_ORIGINALS_LAYOUT: &str = "ALTER TABLE change_definitions ADD COLUMN draft_originals_json TEXT CHECK(draft_originals_json IS NULL OR (json_valid(draft_originals_json) AND json_type(draft_originals_json)='array'));";
+
+fn inspect_v18(db: &Connection, project: &ProjectId) -> Result<()> {
+    validate_owner(db, project)?;
+    super::schema::verify_v18(db)?;
+    validate_configurations(db, project)?;
+    orchestration::inspect_current(db, project)
+}
+
 pub const STEPS: &[ProjectLayoutStep] = &[
     INITIATIVE_STEP,
     INITIATIVE_VIEW_SOURCE_STEP,
@@ -410,6 +431,7 @@ pub const STEPS: &[ProjectLayoutStep] = &[
     WORKSPACE_STEP,
     BLOB_SIZE_STEP,
     WORK_LINKS_STEP,
+    DRAFT_ORIGINALS_STEP,
 ];
 
 pub fn step_from(version: i64) -> Option<&'static ProjectLayoutStep> {

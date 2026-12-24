@@ -40,6 +40,7 @@ pub(super) fn qualify(
     change: &crate::authority::ChangeRecord,
 ) -> crate::authority::ChangeRecord {
     let documents = crate::authority::DefinitionDocuments {
+        references: Vec::new(),
         files: Vec::new(),
         contexts: Vec::new(),
         proposal: format!("{} proposal", change.title),
@@ -838,8 +839,9 @@ fn merged_markers_survive_reopen_and_keep_the_original_accept_source() {
             .unwrap();
     }
     drop(repo);
-    let repo = AuthorityRepository::open_project(&directory.path().join("project.sqlite"), &project)
-        .unwrap();
+    let repo =
+        AuthorityRepository::open_project(&directory.path().join("project.sqlite"), &project)
+            .unwrap();
     assert_eq!(
         repo.orchestration_read()
             .merged_markers(&[delegated.id.clone(), human.id])

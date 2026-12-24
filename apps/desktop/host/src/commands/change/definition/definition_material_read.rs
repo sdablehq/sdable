@@ -650,13 +650,14 @@ mod tests {
 
     fn review(with_specs: bool) -> DefinitionReviewBundle {
         DefinitionReviewBundle {
-            delivery: None,
+            legacy_scope: None,
             version: 1,
             locale: "zh-CN".into(),
             title: None,
             destination_ref: None,
             description: "目标".into(),
             documents: DefinitionDocuments {
+                references: Vec::new(),
                 files: Vec::new(),
                 contexts: Vec::new(),
                 proposal: "提案".into(),

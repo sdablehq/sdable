@@ -1,18 +1,14 @@
 import { PreviewConversation } from "../../components/preview/PreviewConversation";
-import { useState } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react/pure";
-import type { DeliveryDefinition } from "../../types/change";
-import { OriginalView } from "./DeliveryRead";
+import { DefinitionReferences, OriginalView } from "./DefinitionReferences";
 import { PreviewBrowserPanel } from "./previewBrowser/PreviewBrowserPanel";
 import { ReviewPoints } from "./ReviewPoints";
 import { changeFixture } from "../../../../../quality/fixtures/data/domain-data";
 import { ExecutionPreview } from "./ExecutionPreview";
 import { locales } from "../../i18n/locales";
 import type { AttemptServiceBinding } from "../../types/runtime";
-import { DeliveryDiscussion } from "./DeliveryDiscussion";
-import { DeliveryFields, validScope } from "./DeliveryFields";
 
 const { read } = vi.hoisted(() => ({ read: vi.fn() }));
 vi.mock("../../lib/desktopInvoke", () => ({ invoke: read }));
@@ -37,89 +33,19 @@ vi.mock("./previewBrowser/usePreviewBrowserSession", () => ({
 }));
 const button = (name: string) => page.getByRole("button", { name, exact: true });
 const field = (name: string) => page.getByLabelText(name);
-function Draft({ initial }: { initial?: DeliveryDefinition }) {
-  const [value, update] = useState(initial);
-  return (
-    <>
-      <DeliveryFields project="p" destination="main" zh value={value} update={update} />
-      <button disabled={!validScope(value)}>保存</button>
-      <output>{JSON.stringify(value)}</output>
-    </>
-  );
-}
-
 afterEach(async () => {
   await cleanup();
   vi.resetAllMocks();
 });
 
-test("a final original needs a scoped outcome, not a blanket promise to reproduce the whole thing", async () => {
-  const item = { space: "s", version: "b", manifest: "pin" };
-  const original = { title: "原稿", id: "b", number: 1, available: true, manifest: "pin" };
-  read.mockResolvedValue(original);
-  await render(<Draft initial={{ plan: "看板", materials: [item], requirements: [] }} />);
+test("a reference shows the exact scope without a second plan editor", async () => {
+  read.mockResolvedValue({ id: "b", title: "首页", number: 1, manifest: "pin", available: true });
+  await render(<DefinitionReferences project="p" zh items={[{
+    original: { version: "b", manifest: "pin" }, requirements: ["恢复列表滚动位置"],
+  }]} />);
+  await expect.element(page.getByText("恢复列表滚动位置")).toBeVisible();
   await expect.element(page.getByRole("button", { name: /原稿 1.*V1/ })).toBeVisible();
-  await expect.element(button("保存")).toBeDisabled();
-  expect(read).toHaveBeenCalledWith("read_exploration", {
-    projectId: "p",
-    query: { kind: "artifact", mode: "metadata", space: "", version: "b" },
-  });
-  await button("添加验收项").click();
-  await field("交付结果").fill("切入详情时隐藏看板操作");
-  await button("添加验收场景").click();
-  await expect.element(button("保存")).toBeDisabled();
-  await field("验收场景").fill("点开草稿，首帧不显示搜索");
-  await expect.element(button("保存")).toBeEnabled();
-  await field("依据原稿 1").click();
-  await expect.element(button("保存")).toBeDisabled();
-  await field("依据原稿 1").click();
-  const scope = JSON.parse(document.querySelector("output")!.textContent!);
-  expect(scope.materials).toEqual([item]);
-  expect(scope.requirements).toMatchObject([{ versions: ["b"], scenarios: ["点开草稿，首帧不显示搜索"] }]);
-});
-
-test("reading a project document retains the exact base and keeps edits local", async () => {
-  read.mockResolvedValue("# 旧约定");
-  await render(<Draft />);
-  await button("提出规范修订").click();
-  await expect.element(button("保存")).toBeDisabled();
-  await field("项目文档路径").fill("docs/board.md");
-  await button("读取原文").click();
-  await expect.element(page.getByRole("textbox", { name: "项目规范修订建议" })).toHaveValue("# 旧约定");
-  await page.getByRole("textbox", { name: "项目规范修订建议" }).fill("# 看板仅在总览提供搜索");
-  expect(read).toHaveBeenCalledExactlyOnceWith("read_delivery_markdown", {
-    projectId: "p",
-    destinationRef: "main",
-    path: "docs/board.md",
-  });
-  expect(JSON.parse(document.querySelector("output")!.textContent!).revision).toEqual({
-    kind: "markdown",
-    path: "docs/board.md",
-    original: "# 旧约定",
-    text: "# 看板仅在总览提供搜索",
-  });
-  read.mockResolvedValueOnce("# 更新后的约定");
-  await page.getByText(/对照已提交的原文/).click();
-  await button("重新读取原文，保留建议").click();
-  await expect.element(page.getByText("# 更新后的约定", { exact: true })).toBeVisible();
-  await expect.element(page.getByRole("textbox", { name: "项目规范修订建议" })).toHaveValue("# 看板仅在总览提供搜索");
-});
-
-test("the source discussion is off until the user opts in for this draft", async () => {
-  const current = { source: "origin", title: "Navigation", enabled: false };
-  read.mockResolvedValueOnce(current).mockResolvedValueOnce({ ...current, enabled: true });
-  await render(<DeliveryDiscussion zh change={{ id: "c", projectId: "p", revision: 9 }} />);
-  const toggle = page.getByRole("checkbox", { name: /让实施者参考开工前的讨论/ });
-  await expect.element(toggle).not.toBeChecked();
-  await toggle.click();
-  await expect.element(toggle).toBeChecked();
-  expect(read).toHaveBeenLastCalledWith("delivery_discussion", {
-    projectId: "p",
-    changeId: "c",
-    revision: 9,
-    source: "origin",
-    enabled: true,
-  });
+  expect(page.getByRole("textbox").query()).toBeNull();
 });
 
 test("switching between candidate and comparison preserves both working surfaces", async () => {

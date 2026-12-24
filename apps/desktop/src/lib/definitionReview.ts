@@ -21,8 +21,12 @@ const fileDocumentSchema = z
   })
   .strict();
 
+const original = z.object({ space: z.string().min(1).optional(), version: z.string().min(1), manifest: z.string().min(1) }).strict();
+const references = z.array(z.object({ original, requirements: z.array(z.string().min(1)).min(1).max(256) }).strict()).max(64);
+
 const documentsSchema = z
   .object({
+    references: references.optional(),
     proposal: z.string().default(""),
     specs: z.array(specDocumentSchema).default([]),
     contexts: z.array(contextDocumentSchema).optional(),
@@ -77,11 +81,12 @@ const schemaBindingSchema = z
   })
   .strict();
 
-const delivery = z
+// Only historical project plan receipts use this field.
+const legacyScope = z
   .object({
     plan: z.string().trim().min(1),
     materials: z
-      .array(z.object({ space: z.string().min(1), version: z.string().min(1), manifest: z.string().min(1) }).strict())
+      .array(original)
       .default([]),
     requirements: z
       .array(
@@ -108,7 +113,7 @@ const delivery = z
 
 export const definitionReviewSchema = z
   .object({
-    delivery: delivery.optional(),
+    delivery: legacyScope.optional(),
     version: z.literal(1),
     locale: z.enum(["en-US", "zh-CN"]),
     title: z.string().trim().min(1).optional(),
@@ -119,6 +124,7 @@ export const definitionReviewSchema = z
         documentsSchema,
         z
           .object({
+            references: z.undefined().optional(),
             proposal: z.literal(""),
             design: z.literal(""),
             tasks: z.literal(""),
@@ -141,7 +147,7 @@ export const definitionReviewSchema = z
       context.addIssue({
         code: "custom",
         path: ["documents"],
-        message: "Expected workflow documents or a delivery definition",
+        message: "Expected workflow documents or a historical plan",
       });
     }
   });

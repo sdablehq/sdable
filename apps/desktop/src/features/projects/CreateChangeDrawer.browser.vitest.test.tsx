@@ -5,7 +5,7 @@ import { cleanup, render } from "vitest-browser-react/pure";
 import { locales } from "../../i18n/locales";
 import { CreateChangeDrawer } from "./CreateChangeDrawer";
 import { emptyChangeCreationDraft, type ChangeCreationDraft } from "./changeCreationDraft";
-import { attachOriginal, detachOriginal } from "./originalCommitments";
+import { attachOriginal, detachOriginal } from "./draftMaterials";
 import "../../styles/app.scss";
 import "../../styles/button-surfaces.scss";
 
@@ -60,7 +60,7 @@ function Editor() {
         actions={{
           setTitle: (title) => patch({ title }),
           setDescription: (description) => patch({ description }),
-          setDelivery: (delivery) => patch({ delivery }),
+          setOriginals: (draftOriginals) => patch({ draftOriginals }),
           setDestinationRef: (destinationRef) => patch({ destinationRef }),
           setContextChangeIds: vi.fn(),
           setPrincipleKeys: vi.fn(),
@@ -84,30 +84,26 @@ afterEach(async () => {
 });
 const button = (name: string) => page.getByRole("button", { name, exact: true });
 
-test("a pinned original contributes one editable requirement without claiming other versions", () => {
-  const first = attachOriginal(undefined, item, false);
-  expect(attachOriginal(first, item, false)).toBe(first);
-  const next = attachOriginal(first, { version: "v2", manifest: "new" }, false);
-  expect(next.requirements.map((r) => r.versions)).toEqual([["v1"], ["v2"]]);
+test("a pinned original only selects a version", () => {
+  const first = attachOriginal(undefined, item);
+  expect(attachOriginal(first, item)).toBe(first);
+  const next = attachOriginal(first, { version: "v2", manifest: "new" });
+  expect(next.map((r) => r.version)).toEqual(["v1", "v2"]);
   expect(detachOriginal(next, "v2")).toEqual(first);
   expect(detachOriginal(first, "v1")).toBeUndefined();
-  expect(first.requirements[0]?.content).toContain("original");
+  expect(first).toEqual([item]);
 });
 
-test("create a change with a linked final version, edit its scope and keep edits on removal", async () => {
+test("add and remove an original without overwriting the description", async () => {
   await page.viewport(1180, 760);
   await render(<Editor />);
   await expect.element(button("创建变更")).toBeDisabled();
   await page.getByLabelText("标题").fill("界面调整");
   await expect.element(button("创建变更")).toBeEnabled();
-  await page.getByLabelText("交付方案").fill("按照主页定稿调整界面，保留现有数据和操作逻辑。");
+  await page.getByRole("textbox", { name: "变更描述" }).fill("按照主页定稿调整界面，保留现有数据和操作逻辑。");
   await button("添加参考材料").click();
   await button("主页调整 · V1").click();
-  await expect.element(page.getByLabelText("依据原稿 1 · 主页调整")).toBeChecked();
-  const outcome = page.getByLabelText("交付结果");
-  await button("已关联验收项 1").click();
-  expect(document.activeElement).toBe(outcome.element());
-  await outcome.fill("还原定稿中的主页布局、卡片样式和交互。");
+  expect(page.getByLabelText("交付结果").query()).toBeNull();
   await expect.element(page.getByRole("button", { name: /主页调整 定稿/ })).toBeVisible();
   await vi.waitFor(() => expect(document.querySelector(".change-thumbnail iframe")).not.toBeNull());
   await page.screenshot({ path: "../../../../../.test-results/create-change-composer.png" });
@@ -115,26 +111,15 @@ test("create a change with a linked final version, edit its scope and keep edits
   await expect.element(page.getByRole("dialog")).toBeVisible();
   await userEvent.keyboard("{Escape}");
   expect(cancel).not.toHaveBeenCalled();
-  await button("添加验收场景").click();
-  await expect.element(button("创建变更")).toBeDisabled();
-  await page.getByLabelText("验收场景").fill("打开主页后显示三列");
   await button("创建变更").click();
-  expect(create).toHaveBeenCalledWith(
-    expect.objectContaining({
-      delivery: expect.objectContaining({
-        materials: [item],
-        requirements: [expect.objectContaining({ versions: ["v1"], scenarios: ["打开主页后显示三列"] })],
-      }),
-    }),
-  );
+  expect(create).toHaveBeenCalledWith(expect.objectContaining({ draftOriginals: [item] }));
   await page.viewport(420, 700);
   expect(document.querySelector(".change-drawer__body")!.scrollWidth).toBeLessThanOrEqual(420);
   await button("移除参考材料 主页调整").click();
-  await expect.element(outcome).toHaveValue("还原定稿中的主页布局、卡片样式和交互。");
-  await expect.element(page.getByLabelText("验收场景")).toHaveValue("打开主页后显示三列");
+  await expect.element(page.getByRole("textbox", { name: "变更描述" })).toHaveValue("按照主页定稿调整界面，保留现有数据和操作逻辑。");
 });
 
-test("one acceptance item can reference two versions, and one original can serve both items", async () => {
+test("multiple selected originals generate no automatic commitments", async () => {
   await page.viewport(1060, 700);
   await render(<Editor />);
   await page.getByLabelText("标题").fill("核对主页与细节");
@@ -142,18 +127,9 @@ test("one acceptance item can reference two versions, and one original can serve
   await button("主页调整 · V1").click();
   await button("添加参考材料").click();
   await button("主页调整 · V2").click();
-  const first = page.getByRole("group", { name: "验收项 1", exact: true });
-  const other = page.getByRole("group", { name: "验收项 2", exact: true });
-  await first.getByRole("checkbox", { name: /主页调整 · V2/ }).click();
-  await other.getByRole("checkbox", { name: /主页调整 · V1/ }).click();
   await button("创建变更").click();
   expect(create).toHaveBeenCalledWith(expect.objectContaining({
-    delivery: expect.objectContaining({
-      materials: [item, { version: "v2", manifest: "second" }],
-      requirements: [
-        expect.objectContaining({ versions: ["v1", "v2"] }),
-        expect.objectContaining({ versions: ["v2", "v1"] }),
-      ],
-    }),
+    draftOriginals: [item, { version: "v2", manifest: "second" }],
   }));
+  expect(create.mock.calls[0]?.[0]).not.toHaveProperty("delivery");
 });
