@@ -23,7 +23,7 @@ export function SpaceOverview(props: Props) {
   const { project, space, revision, zh, index, save, chat, show } = props;
   const [detail, setDetail] = useState<Detail | null>(null);
   const [focus, setFocus] = useState<{ id: string; version?: string } | null>(null);
-  const edits = useEditRequests(props.turn);
+  const edits = useEditRequests(project);
   const experiments = detail?.experiments ?? [];
   const work = useWork();
   const openWork = (item: typeof focus) => {

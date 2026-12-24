@@ -1,3 +1,4 @@
+import { InputBlocks } from "./InputBlocks";
 import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import { ActionBarPrimitive, MessagePrimitive } from "@assistant-ui/react";
 import type { SessionEvent } from "../../types/session";
@@ -21,7 +22,7 @@ function delegatedDisplay(event: SessionEvent, parentId: string | null | undefin
   return <><small>{parentId ? locale === "zh-CN" ? "父 Agent" : "Parent Agent" : locale === "zh-CN" ? "子 Agent" : "Subagent"}</small><span>{inputMessageContent(event)}</span></>;
 }
 
-export function UserMessage({ event, project, preview, awaitingTranscript, sessionId, editable, editLabel, cancelLabel, sendLabel, onEdit, locale, delegatedParentSessionId, ordinaryContinuation = false, leadingAction }: { project?: ProjectStore | undefined; preview?: SessionMessageInput | undefined; event?: SessionEvent | undefined; awaitingTranscript: boolean; sessionId?: string | undefined; editable: boolean; editLabel: string; cancelLabel: string; sendLabel: string; onEdit?: ((eventId: string, content: string) => Promise<void>) | undefined; locale: Locale; delegatedParentSessionId?: string | null | undefined; ordinaryContinuation?: boolean; leadingAction?: ReactNode }) {
+export function UserMessage({ structured, event, project, preview, awaitingTranscript, sessionId, editable, editLabel, cancelLabel, sendLabel, onEdit, locale, delegatedParentSessionId, ordinaryContinuation = false, leadingAction }: { structured?: SessionMessageInput["structured"]; project?: ProjectStore | undefined; preview?: SessionMessageInput | undefined; event?: SessionEvent | undefined; awaitingTranscript: boolean; sessionId?: string | undefined; editable: boolean; editLabel: string; cancelLabel: string; sendLabel: string; onEdit?: ((eventId: string, content: string) => Promise<void>) | undefined; locale: Locale; delegatedParentSessionId?: string | null | undefined; ordinaryContinuation?: boolean; leadingAction?: ReactNode }) {
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(() => inputMessageContent(event));
   const [submitting, setSubmitting] = useState(false);
@@ -36,13 +37,13 @@ export function UserMessage({ event, project, preview, awaitingTranscript, sessi
   const humanPart = command ? event.parts.find(part => part.kind === "text" && part.id === `${event.eventId}:human`) : undefined;
   const textRange = event?.parts.find(part => part.kind === "text")?.displayRanges?.text;
   const bodyRange = event?.parts.length === 0 ? event.contentRange : undefined;
-  const rangedText = textRange ?? bodyRange;
+  const rangedText = structured ? undefined : textRange ?? bodyRange;
   const rangePrefix = rangedText && event ? (textRange ? event.parts.find(part => part.kind === "text")?.text ?? "" : event.content) : "";
   const handoff = project && sessionId && event && preview ? { project, sessionId, eventId: event.eventId } : undefined;
   const ranges = event?.imageRanges;
-  const plainText = event ? inputMessageContent(event) : "";
+  const plainText = structured?.text ?? (event ? inputMessageContent(event) : "");
   useUnsavedDraft(project?.projectId, "user-message-edit", editing && value !== plainText);
-  const readable = Boolean(event) && !command && !delegated && (Boolean(rangedText) || Boolean(plainText.trim()));
+  const readable = (!structured || !!structured.text) && Boolean(event) && !command && !delegated && (Boolean(rangedText) || Boolean(plainText.trim()));
 
   const [reading, setReading] = useState<"source" | "preview">("source");
   const [previewAttempt, setPreviewAttempt] = useState(0);
@@ -106,7 +107,7 @@ export function UserMessage({ event, project, preview, awaitingTranscript, sessi
     : null;
   const plainSource = <MessagePrimitive.Parts components={{ Text: UserMessageSourceText, Image: () => null }} />;
   const previewText = rangedText ? rangeText : plainText;
-  const source = rangedSource ?? plainSource;
+  const source = structured ? <p className="assistant-message__user-source">{structured.text}</p> : rangedSource ?? plainSource;
   const textReading = readingPreview && previewText !== undefined && (rangedText !== undefined || Boolean(previewText.trim()))
     ? <UserMessageMarkdownPreview text={previewText} attempt={previewAttempt} source={source} onStatus={reportPreviewStatus} />
     : source;
@@ -149,8 +150,9 @@ export function UserMessage({ event, project, preview, awaitingTranscript, sessi
                 </div></>;
             }}</MessagePrimitive.Parts></UserMessageDisclosure>
             : <SdableMessageStatic title={event.content} />
+          : structured && !structured.text && !orderedAvailable ? loadedImages
           : orderedAvailable && event
-            ? <UserInputSequence content={event.content} offsets={event.imageOffsets!} inlineImages={event.images ?? []}
+            ? <UserInputSequence content={structured?.text ?? event.content} offsets={event.imageOffsets!} inlineImages={event.images ?? []}
                 sessionId={sessionId} ranges={ranges ?? []}
                 readingPreview={readingPreview} attempt={previewAttempt} locale={locale}
                 imageName={locale === "zh-CN" ? "输入图片" : "Input image"}
@@ -159,9 +161,10 @@ export function UserMessage({ event, project, preview, awaitingTranscript, sessi
             : groupedImages
               ? <>{groupedMedia}{textReading}</>
               : <>{textReading}{loadedImages}</>}
-        {!groupedImages ? unloadedImages : null}</div>
+        {(!groupedImages || (structured && !structured.text)) ? unloadedImages : null}
+        {structured && <InputBlocks blocks={structured.blocks} locale={locale} />}</div>
     </div>
     </div>
-    {editable && onEdit && <ActionBarPrimitive.Root className="assistant-message__actions" autohide="always"><IconButton purpose="assist" className="assistant-message__edit-button" label={editLabel} onClick={() => { setValue(inputMessageContent(event)); setEditing(true); }}><EditIcon size={13} aria-hidden="true" /></IconButton></ActionBarPrimitive.Root>}
+    {!structured && editable && onEdit && <ActionBarPrimitive.Root className="assistant-message__actions" autohide="always"><IconButton purpose="assist" className="assistant-message__edit-button" label={editLabel} onClick={() => { setValue(inputMessageContent(event)); setEditing(true); }}><EditIcon size={13} aria-hidden="true" /></IconButton></ActionBarPrimitive.Root>}
   </>;
 }

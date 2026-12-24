@@ -723,6 +723,7 @@ fn original_input_remains_the_only_replay_identity_after_body_cleanup() {
         permission_mode: "requestApproval".into(),
     };
     let mut message = QueuedMessage {
+        structured: None,
         turn_id: TurnId::from("settled".to_owned()),
         transcript_sequence: None,
         input: original.clone(),

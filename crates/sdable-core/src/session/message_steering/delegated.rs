@@ -88,6 +88,7 @@ impl SessionStore {
             image_offsets: Vec::new(),
         };
         let message = QueuedMessage {
+            structured: None,
             turn_id: key,
             transcript_sequence: None,
             original_input_digest: Self::queued_input_digest(&input)?,

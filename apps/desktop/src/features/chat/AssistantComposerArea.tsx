@@ -1,3 +1,4 @@
+import { InputBlocks } from "./InputBlocks";
 import { useEffect, type MutableRefObject, type ReactNode, type RefObject } from "react";
 import type { AssistantRuntime } from "@assistant-ui/react";
 import type { AgentInitializationState, AgentModelDiscovery, AgentModelOption, AgentPermissionMode } from "../../types/session";
@@ -78,6 +79,7 @@ export function AssistantComposerArea(props: ComposerAreaProps) {
   const { projectId, composerKey, sessionId, runtime, locale } = props;
   const owner = useWorkspaceOwner();
   const draft = useWorkspaceValue(projectId, state => state.composerDrafts[composerKey] ?? "");
+  const blocks = useWorkspaceValue(projectId, state => sessionId ? state.composerBlocks[composerKey] : undefined);
   const writeDraft = (value: string) => owner.editComposerDrafts(projectId, current => ({ ...current, [composerKey]: value }));
   const copy = locales[locale];
 
@@ -118,6 +120,8 @@ export function AssistantComposerArea(props: ComposerAreaProps) {
             disabled={props.admitting || !props.sendReady}
             connectionRequired={props.connectionRequired} configureAgentLabel={props.configureAgentLabel}
             onConfigureAgent={props.onConfigureAgent} onStop={props.onStop} sending={props.isRunning}
+            inputBlocks={blocks?.length ? <InputBlocks locale={locale} blocks={blocks}
+              remove={index => owner.editComposerBlocks(projectId, composerKey, current => current.filter((_, i) => i !== index))} /> : null}
             draftText={draft} onDraftTextChange={(value) => { props.onDraftRevision(value); writeDraft(value); }}
             onSubmit={props.onSendSubmit} onAgentChange={props.onAgentChange}
             onSelectionChange={props.onSelectionChange} onPermissionModeChange={props.onPermissionModeChange} />}

@@ -414,17 +414,14 @@ test("the alternate action uses the existing conversation, then updates only the
   expect(sendEdit).toHaveBeenCalledTimes(1);
   const [session, body, route] = sendEdit.mock.calls[0]!;
   expect(session).toBe("publisher");
-  expect(body).toContain("记住阅读位置这一行，文字再小一点");
-  expect(body).toMatch(/1440 × 960 · \(\d+, \d+\)/);
-  expect(body).toContain("scroll(0, 0)");
+  expect(body).toMatchObject({
+    type: "annotation", mode: "edit",
+    target: { experiment: "e", workspaceRevision: 5, revision: 5, entry: "index.html" },
+    notes: [{ text: "记住阅读位置这一行，文字再小一点", screen: { width: 1440, height: 960 },
+      locator: expect.stringContaining("scroll(0, 0)"), capture: { entry: "index.html" } }],
+  });
   expect(route).toEqual({ kind: "conversation" });
-  expect(body).toContain('"experiment":"e"');
-  expect(body).toContain('"workspaceRevision":5');
-  expect(body).toContain("kind=workspace");
-  expect(body).not.toContain("kind=space");
-  expect(body).not.toContain('"artifact":');
-  expect(body).toContain('"revision":5');
-  expect(body).toContain("sdable_experiment_update");
+  expect(JSON.stringify(body)).not.toContain("sdable_experiment_update");
   expect(save).not.toHaveBeenCalled();
   expect(chat).not.toHaveBeenCalled();
   board.set({ ...original, revision: 6, workspace: { ...work, revision: 6, source: "publisher" } });
@@ -454,7 +451,7 @@ test("a failed edit keeps the selection and the draft, and retry reuses the same
   await expect.element(page.getByText("已发送 · 查看会话")).toBeVisible();
   expect(sendEdit).toHaveBeenLastCalledWith(
     "s",
-    expect.stringContaining("字号大一点"),
+    expect.objectContaining({ notes: [expect.objectContaining({ text: "字号大一点" })] }),
     expect.objectContaining({ kind: "fresh", space: "s" }),
   );
   expect(sendEdit.mock.calls[0]![2].request).toBe(sendEdit.mock.calls[1]![2].request);
@@ -633,8 +630,8 @@ test("one work surface goes from one to three different items and back with a si
   await expect.element(page.getByText("已发送 · 查看会话")).toBeVisible();
   expect(sendEdit).toHaveBeenCalledTimes(1);
   expect(sendEdit.mock.calls[0]![0]).toBe("s");
-  expect(sendEdit.mock.calls[0]![1]).toContain('"experiment":"other"');
-  expect(sendEdit.mock.calls[0]![1]).toContain('"workspaceRevision":5');
+  expect(sendEdit.mock.calls[0]![1].target.experiment).toBe("other");
+  expect(sendEdit.mock.calls[0]![1].target.workspaceRevision).toBe(5);
   expect(sendEdit.mock.calls[0]![2].kind).toBe("fresh");
   await button("移出工作面 · 卡片方案 · B").click();
   await button("移出工作面 · 卡片方案 · Findings · V1").click();
@@ -674,8 +671,8 @@ test("two live experiments can dispatch independently and the menu always goes b
   expect(sendEdit.mock.calls.map(([session]) => session)).toEqual(["s", "s"]);
   expect(sendEdit.mock.calls.map(([, , route]) => route.kind)).toEqual(["fresh", "fresh"]);
   expect(sendEdit.mock.calls[0]![2].request).not.toBe(sendEdit.mock.calls[1]![2].request);
-  expect(sendEdit.mock.calls[0]![1]).toContain('"experiment":"e"');
-  expect(sendEdit.mock.calls[1]![1]).toContain('"experiment":"other"');
+  expect(sendEdit.mock.calls[0]![1].target.experiment).toBe("e");
+  expect(sendEdit.mock.calls[1]![1].target.experiment).toBe("other");
   board.set({ ...first, revision: 6, workspace: { ...first.workspace, revision: 6, source: "worker-a" } });
   await board.refresh();
   await button("列表方案 · A").click();
@@ -683,7 +680,7 @@ test("two live experiments can dispatch independently and the menu always goes b
   await mark("解释这个取舍");
   await button("其他发送方式").click();
   await page.getByRole("menuitem", { name: /让 Nova 处理/ }).click();
-  expect(sendEdit).toHaveBeenLastCalledWith("s", expect.stringContaining("解释这个取舍"), { kind: "conversation" });
+  expect(sendEdit).toHaveBeenLastCalledWith("s", expect.objectContaining({ notes: [expect.objectContaining({ text: "解释这个取舍" })] }), { kind: "conversation" });
   await button("卡片方案 · B").click();
   await expect.element(button("标记画面")).toBeDisabled();
   chat.mockResolvedValueOnce(undefined);
@@ -797,13 +794,13 @@ test("a preview can quote into the linked chat or send a group of annotations on
   await button("保存批注").click();
   expect(quote).not.toHaveBeenCalled();
   await button("引用").click();
-  expect(quote).toHaveBeenCalledWith(expect.stringContaining("按钮换成灰色"));
+  expect(quote.mock.calls[0]![0]).toMatchObject({ type: "annotation", mode: "quote", notes: [{ text: "按钮换成灰色" }] });
   await button("收起对话").click();
   await mark("正文大一点");
   await button("引用全部").click();
   await expect.element(label("Draft")).toHaveValue("未发草稿");
   expect(open).toHaveBeenCalledTimes(1);
-  expect(quote).toHaveBeenLastCalledWith(expect.stringMatching(/按钮换成灰色[\s\S]*正文大一点/));
+  expect(quote.mock.calls.at(-1)?.[0]).toMatchObject({ mode: "quote", notes: [{ text: "按钮换成灰色" }, { text: "正文大一点" }] });
   expect(sendEdit).not.toHaveBeenCalled();
   expect(frame().clientWidth).toBe(width);
   expect(frame().contentWindow === original).toBe(true);
@@ -811,7 +808,7 @@ test("a preview can quote into the linked chat or send a group of annotations on
   await button("发送 2 处").click();
   await expect.element(page.getByText("已发送 · 查看会话")).toBeVisible();
   expect(sendEdit).toHaveBeenCalledTimes(1);
-  expect(sendEdit.mock.calls[0]![1]).toMatch(/按钮换成灰色[\s\S]*正文大一点/);
+  expect(sendEdit.mock.calls[0]![1]).toMatchObject({ mode: "edit", notes: [{ text: "按钮换成灰色" }, { text: "正文大一点" }] });
   expect(save).not.toHaveBeenCalled();
   expect(chat).not.toHaveBeenCalled();
   expect(frame().contentWindow === original).toBe(true);

@@ -216,6 +216,7 @@ pub(super) fn run(app: &tauri::AppHandle, root: &Path, node: &Path) {
             app.clone(),
             old.id.as_str().into(),
             "historical-human-turn".into(),
+            None,
             QueuedMessageInput {
                 image_offsets: Vec::new(),
                 intent_snapshot: None,

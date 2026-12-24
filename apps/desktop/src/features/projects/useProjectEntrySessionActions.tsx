@@ -1,3 +1,4 @@
+import { inputFields, type AnnotationBlock, type InputBlock } from "../../types/structuredInput";
 import type { EditRoute } from "../exploration/ExplorationPage";
 import { readSessionNavigation } from "./sessionNavigationRead";
 import { submitSessionQueue } from "../../state/project/sessionQueue";
@@ -515,16 +516,18 @@ export function useProjectEntrySessionActions(scope: SessionActionScope) {
     setNewSessionDragLine(null);
   }
 
-  function queueConversation(session: AgentSession, selection: AgentModelSelectionValue, permissionMode: AgentPermissionMode, content: string, images: string[], imageOffsets: number[], origin: "composer" | "inline") {
-    const input = { model: selection.model, reasoningEffort: selection.reasoningEffort, serviceTier: selection.serviceTier, content, images, imageOffsets, outputLocale: locale, permissionMode };
+  function queueConversation(session: AgentSession, selection: AgentModelSelectionValue, permissionMode: AgentPermissionMode, content: string, images: string[], imageOffsets: number[], origin: "composer" | "inline", blocks?: InputBlock[]) {
+    const input = { model: selection.model, reasoningEffort: selection.reasoningEffort, serviceTier: selection.serviceTier, ...inputFields(content, blocks), images, imageOffsets, outputLocale: locale, permissionMode };
     const observed = scope.projectScope.store.getState().sessions.histories[historyIdentity(session)]?.events;
     return submitSessionQueue(scope.projectScope, session.id, input, locale, agentAdmissionFailure(session.adapter), observed, origin);
   }
 
-  async function submitExplorationMessage(sessionId: string, content: string, route: EditRoute) {
+  async function submitExplorationMessage(sessionId: string, message: string | AnnotationBlock, route: EditRoute) {
+    const content = typeof message === "string" ? message : "";
+    const blocks = typeof message === "string" ? undefined : [message];
     const projectId = scope.projectScope.projectId;
     const failed = { kind: "admission-failed" } as const;
-    if (!sessionId || !content.trim()) return failed;
+    if (!sessionId || (!content.trim() && !blocks?.length)) return failed;
     const [session] = await listAgentSessions(projectId, sessionId);
     if (!session || session.id !== sessionId || scope.selectedProjectIdRef.current !== projectId
       || !canExplore(session, projectId)) return failed;
@@ -534,8 +537,8 @@ export function useProjectEntrySessionActions(scope: SessionActionScope) {
     const model = session.model ? session : defaults && defaults.agent === session.adapter ? defaults : session;
     const selection = { model: model.model ?? "", reasoningEffort: model.reasoningEffort, serviceTier: model.serviceTier };
     if (route.kind === "conversation") {
-      const result = await queueConversation(session, selection, permission, content, [], [], "inline");
-      return { ...result, sessionId };
+      const result = await queueConversation(session, selection, permission, content, [], [], "inline", blocks);
+      return { ...result, sessionId, turnId: result.queueSubmission?.turnId };
     }
     const blocked = agentAdmissionFailure(session.adapter);
     if (blocked) return blocked;
@@ -545,13 +548,13 @@ export function useProjectEntrySessionActions(scope: SessionActionScope) {
       const response = await startAndSendAgentMessage({
         projectId, sessionSpace: "changes", subject: null, trigger: "changesNewSession",
         adapter: session.adapter, ...selection, permissionMode: permission, outputLocale: locale,
-        turnId, content, images: [], imageOffsets: [],
+        turnId, ...inputFields(content, blocks), images: [], imageOffsets: [],
         placement: { kind: "exploration", source: session.id, space: route.space, title: route.title },
       });
       const target = response.session;
       if (target.id === sessionId || !canExplore(target, projectId) || target.adapter !== session.adapter) return failed;
       publishEstablishedSession(scope.projectScope, target, response.eventCount);
-      return { kind: "accepted" as const, sessionId: target.id };
+      return { kind: "accepted" as const, sessionId: target.id, turnId };
     } catch (reason) {
       if (!commandOutcomeIsUnknown(reason)) return { ...failed, reason: formatActionError(reason, t.unknownError) };
       return { kind: "unconfirmed" as const };
@@ -560,7 +563,7 @@ export function useProjectEntrySessionActions(scope: SessionActionScope) {
     }
   }
 
-  async function submitAgentMessage(content: string, images: string[], selection: AgentModelSelectionValue, fromDefinitionCard = false, messageTitle?: string, definitionTarget?: { planId: string; proposalEventId: string; fingerprint: string }, requestedTurnId?: string, humanInput?: PredefinedHumanInput, imageOffsets: number[] = []): Promise<AgentSubmissionResult> {
+  async function submitAgentMessage(content: string, images: string[], selection: AgentModelSelectionValue, fromDefinitionCard = false, messageTitle?: string, definitionTarget?: { planId: string; proposalEventId: string; fingerprint: string }, requestedTurnId?: string, humanInput?: PredefinedHumanInput, imageOffsets: number[] = [], blocks?: InputBlock[]): Promise<AgentSubmissionResult> {
     if (!selectedChatSession || selectedChatSession.status === "archived") return { kind: "admission-failed" };
     const permissionMode = scope.getAgentPermissionMode(selectedChatSession.id, selectedChatSession.adapter);
     if (permissionMode === null) return { kind: "admission-failed" };
@@ -571,7 +574,7 @@ export function useProjectEntrySessionActions(scope: SessionActionScope) {
         content, selection: { ...selection }, definitionTarget, permissionMode, outputLocale: locale }, messageTitle);
     }
     if (!fromDefinitionCard) {
-      return queueConversation(selectedChatSession, selection, permissionMode, content, images, imageOffsets, "composer");
+      return queueConversation(selectedChatSession, selection, permissionMode, content, images, imageOffsets, "composer", blocks);
     }
     if (sessionHasActiveTurn(selectedChatSession.id)) return { kind: "admission-failed" };
     const blocked = agentAdmissionFailure(selectedChatSession.adapter);

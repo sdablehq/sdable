@@ -6,7 +6,8 @@ export type { MessageAdmissionResult, SessionMessageInput } from "../types/sessi
 export type QueuedSessionMessage = { turnId: string; transcriptSequence?: number; revision: number; input: SessionMessageInput; state: "pending" | "suspended" | "dispatching" | "steering" | "uncertain" | "dispatched" | "removed" };
 export type SessionMessageQueue = { pauseReason?: "interrupted" | "failed" | "recovered" | "turnEnded" | "uncertain" | null; retryTurnId?: string | null; steering?: SteeringAvailability; paused: boolean; error: string | null; messages: QueuedSessionMessage[] };
 export async function enqueueSessionMessage(sessionId: string, turnId: string, input: SessionMessageInput): Promise<MessageAdmissionResult> {
-  return invoke("enqueue_session_message", { sessionId, turnId, input });
+  const { structured, ...message } = input;
+  return invoke("enqueue_session_message", { sessionId, turnId, input: message, ...(structured && { structured }) });
 }
 export async function listSessionMessages(sessionId: string): Promise<SessionMessageQueue> {
   return invoke("list_session_messages", { sessionId });

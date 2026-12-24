@@ -3,8 +3,9 @@ import type { ChatSurfaceState } from "../../state/workspace/workspaceStore";
 import { useWorkspaceValue } from "../../state/workspace/useWorkspaceStore";
 import type { SessionSpace } from "../../types/session";
 import type { Work, WorkTarget } from "../exploration/work";
+import { workSections } from "./workSections";
 
-export const sections = ["home", "try", "ship", "space", "book"] as const;
+export const sections = ["home", ...workSections, "book"] as const;
 export type Section = (typeof sections)[number];
 export type DeskRoot = Section | "settings";
 

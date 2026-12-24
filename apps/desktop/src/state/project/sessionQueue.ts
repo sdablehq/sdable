@@ -194,7 +194,9 @@ export function submitSessionQueue(project: ProjectStore, sessionId: string, inp
       }
       settleSessionRequest(project, request.turnId);
     }
-  });
+  }).then(result => origin === "inline" && result.kind === "accepted"
+    ? { ...result, queueSubmission: { sessionId, turnId: request.turnId } }
+    : result);
 }
 
 function applySteeringAdmission(project: ProjectStore, sessionId: string, turnId: string, admission: MessageAdmissionResult) {
