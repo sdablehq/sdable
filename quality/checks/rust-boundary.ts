@@ -47,12 +47,8 @@ function moduleId(owner: string, parts: string[]) {
   return scopes[id] ? id : scope(owner, owner + "/src/lib.rs");
 }
 
-const nativeCoreScopes = new Set([
-  "core/managed_storage", "core/project_storage", "core/storage_compatibility", "core/configuration_storage",
-]);
-
-function portableSource(owner: string, source: string, file: string) {
-  if (owner === core) return !nativeCoreScopes.has(source);
+function portableSource(owner: string, file: string) {
+  if (owner === core) return true;
   if (owner === "crates/node-runtime-probe") return !within(file, owner + "/src/platform");
   return ["crates/process-control", "crates/agent-transport", "crates/preview-integration-protocol"].includes(owner);
 }
@@ -106,7 +102,7 @@ export function rustBoundary(root: string, files: readonly string[]) {
     if (file === owner + "/src/lib.rs" || file === owner + "/src/main.rs") {
       for (const module of modules) guard.register(file, owner, scope(owner, owner + "/src/" + module));
     }
-    if (portableSource(owner, source, file)) {
+    if (portableSource(owner, file)) {
       if (platformCfg) {
         guard.issues.add(file + ": platform cfg outside native adapter in " + source);
       }

@@ -190,6 +190,7 @@ test("portable Rust domains reject native paths and target branches even on the 
     "Cargo.toml": '[workspace]\nresolver = "2"\nmembers = ["crates/*"]',
     "crates/sdable-core/Cargo.toml": '[package]\nname = "sdable-core"\nversion = "0.1.0"',
     "crates/sdable-core/src/lib.rs": "mod session;",
+    "crates/sdable-core/src/project_storage.rs": "use libc::statvfs;",
     "crates/sdable-core/src/session.rs": "#[cfg(not(unix))] use std::os::windows::ffi::OsStrExt as Wide;",
     "crates/node-runtime-probe/Cargo.toml": '[package]\nname = "node-runtime-probe"\nversion = "0.1.0"',
     "crates/node-runtime-probe/src/lib.rs": "mod platform; const WIN: bool = cfg!(windows);",
@@ -198,6 +199,7 @@ test("portable Rust domains reject native paths and target branches even on the 
     "crates/sdable-core/src/openspec.rs": '#[cfg_attr(target_os = "windows", inline)] fn f() {}',
   });
   expect(issues).toContain("native dependency in core/session via std::os::windows::ffi::OsStrExt");
+  expect(issues).toContain("native dependency in core/project_storage via libc::statvfs");
   expect(issues).toContain("platform cfg outside native adapter in core/session");
   expect(issues).toContain("platform cfg outside native adapter in core/openspec");
   expect(issues).toContain("platform cfg outside native adapter in crates/node-runtime-probe");

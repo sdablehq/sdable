@@ -460,7 +460,6 @@ impl AcpProcess {
         let facts = self.facts.lock().map_err(|_| "ACP close facts poisoned")?;
         if facts.child_status.is_none() && !self.close_notified.load(Ordering::Acquire) {
             if let Some(child) = child.as_mut() {
-                #[cfg(unix)]
                 if closing::child_has_exited(child)? {
                     return Ok(());
                 }

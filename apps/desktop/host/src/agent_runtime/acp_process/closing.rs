@@ -1,21 +1,10 @@
 use super::*;
 
-#[cfg(unix)]
 pub(super) fn child_has_exited(child: &Child) -> Result<bool, ErrorInput> {
-    let mut info: libc::siginfo_t = unsafe { std::mem::zeroed() };
-    let result = unsafe {
-        libc::waitid(
-            libc::P_PID,
-            child.id() as libc::id_t,
-            &mut info,
-            libc::WEXITED | libc::WNOHANG | libc::WNOWAIT,
-        )
-    };
-    if result != 0 {
-        return Err(ErrorInput::source(std::io::Error::last_os_error())
-            .context("Could not observe ACP child before normal-close notification"));
-    }
-    Ok(unsafe { info.si_pid() } != 0)
+    process_supervisor::child_exited(child).map_err(|error| {
+        ErrorInput::source(error)
+            .context("Could not observe ACP child before normal-close notification")
+    })
 }
 
 impl AcpProcess {
@@ -96,7 +85,6 @@ impl AcpProcess {
             if facts.protocol_complete {
                 return Ok(());
             }
-            #[cfg(unix)]
             if protocol.has_unsent_notifications_only() {
                 match self.child.try_lock() {
                     Ok(child) => {
@@ -253,17 +241,8 @@ impl AcpProcess {
                     {
                         scope.root_reaped();
                     }
-                    let forced_exit = {
-                        #[cfg(unix)]
-                        {
-                            use std::os::unix::process::ExitStatusExt;
-                            facts.force_started && status.signal() == Some(libc::SIGKILL)
-                        }
-                        #[cfg(not(unix))]
-                        {
-                            false
-                        }
-                    };
+                    let forced_exit =
+                        facts.force_started && process_supervisor::forced_exit(status);
                     if !status.success()
                         && !forced_exit
                         && !(self.close_notified.load(Ordering::Acquire)

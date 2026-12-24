@@ -16,7 +16,7 @@ pub(super) fn existing_directory(path: &Path) -> Result<PathBuf> {
             failure(e)
         }
     })?;
-    if metadata.file_type().is_symlink() || !metadata.is_dir() {
+    if native_filesystem::is_link(&metadata) || !metadata.is_dir() {
         return Err(ProjectStorageError::UnsafePath(path.into()));
     }
     fs::canonicalize(path).map_err(failure)
@@ -36,7 +36,7 @@ pub(super) fn check_path(root: &Path, path: &Path, must_exist: bool) -> Result<(
         };
         cursor.push(part);
         match fs::symlink_metadata(&cursor) {
-            Ok(metadata) if metadata.file_type().is_symlink() => {
+            Ok(metadata) if native_filesystem::is_link(&metadata) => {
                 return Err(ProjectStorageError::UnsafePath(cursor));
             }
             Ok(_) => {}
@@ -52,7 +52,7 @@ pub(super) fn check_path(root: &Path, path: &Path, must_exist: bool) -> Result<(
 
 pub(super) fn check_tree(root: &Path) -> Result<()> {
     let metadata = fs::symlink_metadata(root).map_err(failure)?;
-    if metadata.file_type().is_symlink() || (!metadata.is_file() && !metadata.is_dir()) {
+    if native_filesystem::is_link(&metadata) || (!metadata.is_file() && !metadata.is_dir()) {
         return Err(ProjectStorageError::UnsafePath(root.into()));
     }
     if metadata.is_dir() {
@@ -70,7 +70,7 @@ pub(super) fn sync_directory(path: &Path) -> Result<()> {
 }
 pub(super) fn sync_tree(path: &Path) -> Result<()> {
     let metadata = fs::symlink_metadata(path).map_err(failure)?;
-    if metadata.file_type().is_symlink() {
+    if native_filesystem::is_link(&metadata) {
         return Err(ProjectStorageError::UnsafePath(path.into()));
     }
     if metadata.is_dir() {
@@ -106,58 +106,15 @@ pub(super) fn read_json<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T
     serde_json::from_slice(&fs::read(path).map_err(failure)?).map_err(failure)
 }
 
-#[cfg(any(target_os = "macos", target_os = "linux"))]
 pub(super) fn rename_exclusive(source: &Path, destination: &Path) -> Result<()> {
-    use std::{ffi::CString, os::unix::ffi::OsStrExt};
-    let source = CString::new(source.as_os_str().as_bytes()).map_err(failure)?;
-    let destination = CString::new(destination.as_os_str().as_bytes()).map_err(failure)?;
-    #[cfg(target_os = "macos")]
-    unsafe extern "C" {
-        fn renamex_np(
-            from: *const std::ffi::c_char,
-            to: *const std::ffi::c_char,
-            flags: u32,
-        ) -> i32;
-    }
-    #[cfg(target_os = "linux")]
-    unsafe extern "C" {
-        fn renameat2(
-            from_fd: i32,
-            from: *const std::ffi::c_char,
-            to_fd: i32,
-            to: *const std::ffi::c_char,
-            flags: u32,
-        ) -> i32;
-    }
-    #[cfg(target_os = "macos")]
-    let result = unsafe { renamex_np(source.as_ptr(), destination.as_ptr(), 0x4) };
-    #[cfg(target_os = "linux")]
-    let result = unsafe { renameat2(-100, source.as_ptr(), -100, destination.as_ptr(), 0x1) };
-    if result == 0 {
-        Ok(())
-    } else {
-        Err(failure(io::Error::last_os_error()))
-    }
-}
-#[cfg(not(any(target_os = "macos", target_os = "linux")))]
-pub(super) fn rename_exclusive(_: &Path, _: &Path) -> Result<()> {
-    Err(ProjectStorageError::Unsupported(
-        "atomic non-replacing directory publication".into(),
-    ))
+    native_filesystem::rename_exclusive(source, destination).map_err(failure)
 }
 
-#[cfg(unix)]
 pub(super) fn directory_identity(path: &Path) -> Result<(String, String)> {
-    use std::os::unix::fs::MetadataExt;
-    let metadata = fs::symlink_metadata(path).map_err(failure)?;
-    if metadata.file_type().is_symlink() || !metadata.is_dir() {
-        return Err(ProjectStorageError::UnsafePath(path.into()));
-    }
-    Ok((metadata.dev().to_string(), metadata.ino().to_string()))
-}
-#[cfg(not(unix))]
-pub(super) fn directory_identity(_: &Path) -> Result<(String, String)> {
-    Err(ProjectStorageError::Unsupported(
-        "verified directory removal identity".into(),
-    ))
+    native_filesystem::directory_identity(path)
+        .map(native_filesystem::receipt)
+        .map_err(|error| match error.kind() {
+            io::ErrorKind::InvalidInput => ProjectStorageError::UnsafePath(path.into()),
+            _ => failure(error),
+        })
 }

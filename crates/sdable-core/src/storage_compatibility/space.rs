@@ -1,22 +1,15 @@
 use crate::project_storage::ProjectStorageError;
-use std::{ffi::CString, path::Path};
+use std::path::Path;
 
 pub fn preflight_storage_space(
     root: &Path,
     required_bytes: u64,
 ) -> Result<(), ProjectStorageError> {
-    use std::os::unix::ffi::OsStrExt;
-    let path = CString::new(root.as_os_str().as_bytes())
-        .map_err(|_| ProjectStorageError::UnsafePath(root.into()))?;
-    let mut information = std::mem::MaybeUninit::<libc::statvfs>::uninit();
-    if unsafe { libc::statvfs(path.as_ptr(), information.as_mut_ptr()) } != 0 {
-        return Err(std::io::Error::last_os_error().into());
-    }
-    let information = unsafe { information.assume_init() };
-    let available = (information.f_bavail as u64)
-        .checked_mul(information.f_frsize as u64)
-        .ok_or_else(|| {
-            ProjectStorageError::Invalid("Filesystem free-space report overflowed".into())
+    let available =
+        native_filesystem::available_space(root).map_err(|error| match error.kind() {
+            std::io::ErrorKind::InvalidInput => ProjectStorageError::UnsafePath(root.into()),
+            std::io::ErrorKind::InvalidData => ProjectStorageError::Invalid(error.to_string()),
+            _ => ProjectStorageError::from(error),
         })?;
     if available < required_bytes {
         return Err(ProjectStorageError::Conflict(format!(

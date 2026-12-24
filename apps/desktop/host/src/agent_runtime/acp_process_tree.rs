@@ -1,14 +1,4 @@
 use sdable_core::error::ErrorInput;
-use std::process::Command;
-
-pub(super) fn configure(command: &mut Command) {
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::CommandExt;
-        command.process_group(0);
-    }
-}
-
 #[cfg(target_os = "macos")]
 mod native {
     use super::*;
@@ -51,6 +41,9 @@ mod native {
         unknown: bool,
     }
     impl Scope {
+        pub(super) fn establish(group: process_supervisor::Group) -> Result<Self, ErrorInput> {
+            Self::new(group.leader())
+        }
         pub(super) fn new(pid: u32) -> Result<Self, ErrorInput> {
             let root =
                 observe(pid as i32)?.ok_or("ACP root identity unavailable before publication")?;
@@ -358,47 +351,62 @@ mod native {
     mod tests;
 }
 
-pub(super) struct ProcessScope {
-    #[cfg(target_os = "macos")]
-    native: native::Scope,
-}
-impl ProcessScope {
-    pub(super) fn establish(pid: u32) -> Result<Self, ErrorInput> {
-        #[cfg(target_os = "macos")]
-        {
-            Ok(Self {
-                native: native::Scope::new(pid)?,
-            })
+#[cfg(windows)]
+mod native {
+    use super::*;
+
+    pub(super) struct Scope(process_supervisor::Group);
+
+    impl Scope {
+        pub(super) fn establish(group: process_supervisor::Group) -> Result<Self, ErrorInput> {
+            Ok(Self(group))
         }
-        #[cfg(not(target_os = "macos"))]
-        {
-            let _ = pid;
-            Ok(Self {})
+
+        pub(super) fn refresh(&mut self) -> Result<bool, ErrorInput> {
+            self.0.is_empty().map_err(ErrorInput::from)
         }
+
+        pub(super) fn force(&mut self, deadline: std::time::Instant) -> Result<bool, ErrorInput> {
+            self.0.force(deadline).map_err(ErrorInput::from)
+        }
+
+        pub(super) fn root_reaped(&mut self) {}
     }
-    pub(super) fn observe(&mut self) -> Result<bool, ErrorInput> {
-        #[cfg(target_os = "macos")]
-        {
-            self.native.refresh()
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
+mod native {
+    use super::*;
+
+    pub(super) struct Scope;
+
+    impl Scope {
+        pub(super) fn establish(_: process_supervisor::Group) -> Result<Self, ErrorInput> {
+            Ok(Self)
         }
-        #[cfg(not(target_os = "macos"))]
-        {
+        pub(super) fn refresh(&mut self) -> Result<bool, ErrorInput> {
             Err("ACP controlled resource verification is unavailable on this platform".into())
         }
-    }
-    pub(super) fn root_reaped(&mut self) {
-        #[cfg(target_os = "macos")]
-        self.native.root_reaped();
-    }
-    pub(super) fn force(&mut self, deadline: std::time::Instant) -> Result<bool, ErrorInput> {
-        #[cfg(target_os = "macos")]
-        {
-            self.native.force(deadline)
-        }
-        #[cfg(not(target_os = "macos"))]
-        {
-            let _ = deadline;
+        pub(super) fn force(&mut self, _: std::time::Instant) -> Result<bool, ErrorInput> {
             Err("Verified ACP force close is unavailable on this platform".into())
         }
+        pub(super) fn root_reaped(&mut self) {}
+    }
+}
+
+pub(super) struct ProcessScope(native::Scope);
+
+impl ProcessScope {
+    pub(super) fn establish(group: process_supervisor::Group) -> Result<Self, ErrorInput> {
+        native::Scope::establish(group).map(Self)
+    }
+    pub(super) fn observe(&mut self) -> Result<bool, ErrorInput> {
+        self.0.refresh()
+    }
+    pub(super) fn root_reaped(&mut self) {
+        self.0.root_reaped()
+    }
+    pub(super) fn force(&mut self, deadline: std::time::Instant) -> Result<bool, ErrorInput> {
+        self.0.force(deadline)
     }
 }

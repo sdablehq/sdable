@@ -69,10 +69,9 @@ impl AcpProcessOwners {
                     .into(),
             );
         }
-        super::super::acp_process_tree::configure(command);
-        let mut child = command.spawn().map_err(ErrorInput::from)?;
+        let (mut child, group) = process_supervisor::spawn(command).map_err(ErrorInput::from)?;
         let pid = child.id();
-        let scope = ProcessScope::establish(pid)
+        let scope = ProcessScope::establish(group)
             .map_err(|error| ErrorScope::named("agentTransportFailed").capture(error));
         let input = child.stdin.take();
         let output = child.stdout.take();

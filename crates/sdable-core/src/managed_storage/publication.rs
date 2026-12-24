@@ -1,6 +1,6 @@
 use super::StorageError;
 use std::{
-    fs::{self, File, OpenOptions},
+    fs::{self, File},
     io::Write,
     path::{Path, PathBuf},
 };
@@ -71,7 +71,7 @@ pub(super) fn publish_bytes_inner<F: FaultHook>(
     }
     if mode == PublicationMode::Replace {
         match fs::symlink_metadata(target) {
-            Ok(metadata) if metadata.is_file() && !metadata.file_type().is_symlink() => {}
+            Ok(metadata) if metadata.is_file() && !native_filesystem::is_link(&metadata) => {}
             _ => {
                 return Err(StorageError::KnownUncommitted(
                     "target missing or not a regular file".into(),
@@ -79,12 +79,8 @@ pub(super) fn publish_bytes_inner<F: FaultHook>(
             }
         }
     }
-    let temporary = Temporary::create(target)?;
+    let (temporary, mut file) = Temporary::create(target)?;
     fault.before_write()?;
-    let mut file = OpenOptions::new()
-        .write(true)
-        .open(&temporary.path)
-        .map_err(known)?;
     file.write_all(bytes).map_err(known)?;
     file.sync_all().map_err(known)?;
     drop(file);
@@ -123,22 +119,15 @@ struct Temporary {
 }
 
 impl Temporary {
-    fn create(target: &Path) -> Result<Self, StorageError> {
+    fn create(target: &Path) -> Result<(Self, File), StorageError> {
         let name = target.file_name().ok_or(StorageError::InvalidIdentity)?;
         let parent = target.parent().ok_or(StorageError::InvalidIdentity)?;
         for _ in 0..8 {
             let mut temp_name = name.to_os_string();
             temp_name.push(format!(".{}.tmp", super::Revision::fresh()?.as_str()));
             let path = parent.join(temp_name);
-            let mut options = OpenOptions::new();
-            options.write(true).create_new(true);
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::OpenOptionsExt;
-                options.mode(0o600);
-            }
-            match options.open(&path) {
-                Ok(_) => return Ok(Self { path }),
+            match native_filesystem::private_file().open(&path) {
+                Ok(file) => return Ok((Self { path }, file)),
                 Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
                 Err(error) => return Err(known(error)),
             }

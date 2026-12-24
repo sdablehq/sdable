@@ -1,0 +1,216 @@
+use std::{
+    io,
+    os::windows::{
+        io::{AsRawHandle, FromRawHandle, OwnedHandle},
+        process::CommandExt,
+    },
+    process::{Child, Command, ExitStatus},
+    ptr::{null, null_mut},
+    time::{Duration, Instant},
+};
+use windows_sys::Win32::{
+    Foundation::{ERROR_NO_MORE_FILES, INVALID_HANDLE_VALUE, WAIT_OBJECT_0, WAIT_TIMEOUT},
+    System::{
+        Diagnostics::ToolHelp::{
+            CreateToolhelp32Snapshot, TH32CS_SNAPTHREAD, THREADENTRY32, Thread32First, Thread32Next,
+        },
+        JobObjects::{
+            AssignProcessToJobObject, CreateJobObjectW, JOBOBJECT_BASIC_ACCOUNTING_INFORMATION,
+            JobObjectBasicAccountingInformation, QueryInformationJobObject, TerminateJobObject,
+        },
+        Threading::{
+            CREATE_NO_WINDOW, CREATE_SUSPENDED, GetProcessIdOfThread, OpenThread, ResumeThread,
+            THREAD_QUERY_LIMITED_INFORMATION, THREAD_SUSPEND_RESUME, WaitForSingleObject,
+        },
+    },
+};
+
+const FORCED: u32 = 0xE000_0001;
+
+pub struct Group {
+    job: OwnedHandle,
+    leader: u32,
+}
+
+impl Group {
+    pub fn leader(&self) -> u32 {
+        self.leader
+    }
+
+    pub fn is_empty(&self) -> io::Result<bool> {
+        let mut info = JOBOBJECT_BASIC_ACCOUNTING_INFORMATION::default();
+        let ok = unsafe {
+            QueryInformationJobObject(
+                self.job.as_raw_handle(),
+                JobObjectBasicAccountingInformation,
+                (&mut info as *mut JOBOBJECT_BASIC_ACCOUNTING_INFORMATION).cast(),
+                size_of::<JOBOBJECT_BASIC_ACCOUNTING_INFORMATION>() as u32,
+                null_mut(),
+            )
+        };
+        if ok == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(info.ActiveProcesses == 0)
+    }
+
+    pub fn force(&self, deadline: Instant) -> io::Result<bool> {
+        if self.is_empty()? {
+            return Ok(true);
+        }
+        if Instant::now() >= deadline {
+            return Ok(false);
+        }
+        if unsafe { TerminateJobObject(self.job.as_raw_handle(), FORCED) } == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        while !self.is_empty()? {
+            let wait = deadline.saturating_duration_since(Instant::now());
+            if wait.is_zero() {
+                return Ok(false);
+            }
+            std::thread::sleep(wait.min(Duration::from_millis(5)));
+        }
+        Ok(true)
+    }
+}
+
+pub fn child_exited(child: &Child) -> io::Result<bool> {
+    match unsafe { WaitForSingleObject(child.as_raw_handle(), 0) } {
+        WAIT_OBJECT_0 => Ok(true),
+        WAIT_TIMEOUT => Ok(false),
+        _ => Err(io::Error::last_os_error()),
+    }
+}
+
+pub fn forced_exit(status: ExitStatus) -> bool {
+    status.code().is_some_and(|code| code as u32 == FORCED)
+}
+
+pub fn spawn(command: &mut Command) -> io::Result<(Child, Group)> {
+    spawn_with(command, activate)
+}
+
+fn spawn_with(
+    command: &mut Command,
+    activate: impl FnOnce(&Child) -> io::Result<()>,
+) -> io::Result<(Child, Group)> {
+    let raw = unsafe { CreateJobObjectW(null(), null()) };
+    if raw.is_null() {
+        return Err(io::Error::last_os_error());
+    }
+    let job = unsafe { OwnedHandle::from_raw_handle(raw) };
+    let launched = command
+        .creation_flags(CREATE_NO_WINDOW | CREATE_SUSPENDED)
+        .spawn();
+    command.creation_flags(0);
+    let mut child = launched?;
+    let group = Group {
+        job,
+        leader: child.id(),
+    };
+    let assigned =
+        unsafe { AssignProcessToJobObject(group.job.as_raw_handle(), child.as_raw_handle()) } != 0;
+    let start = if assigned {
+        activate(&child)
+    } else {
+        Err(io::Error::last_os_error())
+    };
+    if let Err(error) = start {
+        let cleanup = if assigned {
+            group
+                .force(Instant::now() + Duration::from_secs(5))
+                .and_then(|empty| {
+                    if empty {
+                        Ok(())
+                    } else {
+                        Err(io::ErrorKind::TimedOut.into())
+                    }
+                })
+        } else {
+            child.kill()
+        };
+        if let Err(cleanup) = cleanup {
+            let _ = child.kill();
+            return Err(io::Error::other(format!(
+                "Job setup failed: {error}. Child cleanup failed: {cleanup}"
+            )));
+        }
+        child.wait().map_err(|cleanup| {
+            io::Error::other(format!(
+                "Job setup failed: {error}. Reaping failed: {cleanup}"
+            ))
+        })?;
+        return Err(error);
+    }
+    Ok((child, group))
+}
+
+fn activate(child: &Child) -> io::Result<()> {
+    let thread = initial_thread(child)?;
+    if child_exited(child)? {
+        return Err(io::Error::other("Child exited before Job activation"));
+    }
+    let previous = unsafe { ResumeThread(thread.as_raw_handle()) };
+    match previous {
+        1 => Ok(()),
+        u32::MAX => Err(io::Error::last_os_error()),
+        _ => Err(io::Error::other(
+            "Suspended child thread changed before activation",
+        )),
+    }
+}
+
+fn initial_thread(child: &Child) -> io::Result<OwnedHandle> {
+    let raw = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0) };
+    if raw == INVALID_HANDLE_VALUE {
+        return Err(io::Error::last_os_error());
+    }
+    let snapshot = unsafe { OwnedHandle::from_raw_handle(raw) };
+    let mut entry = THREADENTRY32 {
+        dwSize: size_of::<THREADENTRY32>() as u32,
+        ..Default::default()
+    };
+    let mut found = None;
+    let mut ok = unsafe { Thread32First(snapshot.as_raw_handle(), &mut entry) };
+    while ok != 0 {
+        if (entry.dwSize as usize)
+            < std::mem::offset_of!(THREADENTRY32, th32OwnerProcessID) + size_of::<u32>()
+        {
+            return Err(io::Error::other("Missing thread owner"));
+        }
+        if entry.th32OwnerProcessID == child.id() {
+            if found.is_some() {
+                return Err(io::Error::other(
+                    "Cannot identify one suspended child thread",
+                ));
+            }
+            found = Some(entry.th32ThreadID);
+        }
+        entry.dwSize = size_of::<THREADENTRY32>() as u32;
+        ok = unsafe { Thread32Next(snapshot.as_raw_handle(), &mut entry) };
+    }
+    let end = io::Error::last_os_error();
+    if end.raw_os_error() != Some(ERROR_NO_MORE_FILES as i32) {
+        return Err(end);
+    }
+    let id = found.ok_or_else(|| io::Error::other("No suspended child thread"))?;
+    let raw = unsafe {
+        OpenThread(
+            THREAD_QUERY_LIMITED_INFORMATION | THREAD_SUSPEND_RESUME,
+            0,
+            id,
+        )
+    };
+    if raw.is_null() {
+        return Err(io::Error::last_os_error());
+    }
+    let thread = unsafe { OwnedHandle::from_raw_handle(raw) };
+    if unsafe { GetProcessIdOfThread(thread.as_raw_handle()) } != child.id() {
+        return Err(io::Error::other("Suspended thread owner changed"));
+    }
+    Ok(thread)
+}
+
+#[cfg(test)]
+mod tests;

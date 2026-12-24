@@ -207,7 +207,7 @@ enum State {
 }
 pub struct SqliteConfiguration<T> {
     path: PathBuf,
-    file_identity: (u64, u64),
+    file_identity: crate::project_storage::DatabaseIdentity,
     identity: ConfigurationIdentity,
     validate: Box<Validator<T>>,
     retired_fields: &'static [&'static str],
@@ -376,26 +376,12 @@ impl<T: Clone + Serialize + DeserializeOwned> SqliteConfiguration<T> {
         Ok(())
     }
 }
-fn file_identity(path: &Path) -> Result<(u64, u64)> {
-    let metadata = std::fs::symlink_metadata(path).map_err(|error| {
-        if error.kind() == std::io::ErrorKind::NotFound {
-            StorageError::Missing
-        } else {
-            StorageError::Io(error)
-        }
-    })?;
-    if !metadata.is_file() || metadata.file_type().is_symlink() {
-        return Err(StorageError::InvalidIdentity);
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::MetadataExt;
-        Ok((metadata.dev(), metadata.ino()))
-    }
-    #[cfg(not(unix))]
-    {
-        Err(StorageError::UnsupportedPlatform)
-    }
+fn file_identity(path: &Path) -> Result<crate::project_storage::DatabaseIdentity> {
+    native_filesystem::file_identity(path).map_err(|error| match error.kind() {
+        std::io::ErrorKind::NotFound => StorageError::Missing,
+        std::io::ErrorKind::InvalidInput => StorageError::InvalidIdentity,
+        _ => StorageError::Io(error),
+    })
 }
 
 #[cfg(test)]

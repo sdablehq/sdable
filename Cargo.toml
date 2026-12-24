@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/process-control", "crates/material-bundle", "crates/agent-transport", "crates/worktree-git", "crates/preview-integration-protocol", "crates/writer-lock", "crates/node-runtime-probe", "crates/speech-to-text", "crates/sdable-core", "apps/desktop/host", "previews/tauri/integration"]
+members = ["crates/filesystem", "crates/process-control", "crates/process-supervisor", "crates/material-bundle", "crates/agent-transport", "crates/worktree-git", "crates/preview-integration-protocol", "crates/writer-lock", "crates/node-runtime-probe", "crates/speech-to-text", "crates/sdable-core", "apps/desktop/host", "previews/tauri/integration"]
 
 [workspace.package]
 license = "Apache-2.0"

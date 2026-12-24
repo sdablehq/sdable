@@ -73,7 +73,6 @@ fn read_batch<E>(
     allow_unproduced: bool,
 ) -> std::io::Result<LogBatch<E>> {
     use std::io::{Read, Seek, SeekFrom};
-    use std::os::unix::fs::MetadataExt;
     if cursor.is_some_and(|c| c.anchor.len() > 32 || c.generation.len() > 128) {
         return Err(std::io::Error::new(
             std::io::ErrorKind::InvalidInput,
@@ -100,7 +99,8 @@ fn read_batch<E>(
         Err(error) => return Err(error),
     };
     let metadata = file.metadata()?;
-    let generation = format!("{}:{}", metadata.dev(), metadata.ino());
+    let (volume, index) = native_filesystem::receipt(native_filesystem::identity(&file)?);
+    let generation = format!("{volume}:{index}");
     let size = metadata.len();
     let mut continuous = cursor.is_some_and(|c| c.generation == generation && c.offset <= size);
     if let Some(c) = cursor.filter(|_| continuous) {
@@ -128,7 +128,8 @@ fn read_batch<E>(
     }
     // The diagnostic display filters whole records. Leave a partial final
     // record for the next page instead of splitting it across two cursors.
-    if source == "hostDiagnostics" && start + (bytes.len() as u64) < size
+    if source == "hostDiagnostics"
+        && start + (bytes.len() as u64) < size
         && let Some(end) = bytes.iter().rposition(|byte| *byte == b'\n')
     {
         bytes.truncate(end + 1);

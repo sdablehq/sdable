@@ -48,7 +48,7 @@ pub struct ProjectRemovalStore {
 impl ProjectRemovalStore {
     pub fn open(path: &Path) -> Result<Self> {
         let metadata = fs::symlink_metadata(path).map_err(failure)?;
-        if !metadata.is_file() || metadata.file_type().is_symlink() {
+        if !metadata.is_file() || native_filesystem::is_link(&metadata) {
             return Err(ProjectStorageError::UnsafePath(path.into()));
         }
         let path = path.canonicalize().map_err(failure)?;

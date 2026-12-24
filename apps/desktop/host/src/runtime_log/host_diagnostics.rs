@@ -225,14 +225,12 @@ impl Diagnostics {
     }
 
     fn retained_matches_writer(&self, writer: &Writer) -> io::Result<bool> {
-        use std::os::unix::fs::MetadataExt;
-        let retained = match fs::metadata(self.path.with_extension("log.1")) {
+        let retained = match native_filesystem::file_identity(&self.path.with_extension("log.1")) {
             Ok(retained) => retained,
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
             Err(error) => return Err(error),
         };
-        let owned = writer.file.metadata()?;
-        Ok(retained.is_file() && (retained.dev(), retained.ino()) == (owned.dev(), owned.ino()))
+        Ok(retained == native_filesystem::identity(&writer.file)?)
     }
 
     fn read_raw(&self, cursor: Option<&LogCursor>) -> io::Result<LogBatch> {

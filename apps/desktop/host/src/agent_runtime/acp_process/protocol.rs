@@ -60,7 +60,6 @@ impl CloseProtocol {
     pub(super) fn is_closed(&self, session: &str) -> bool {
         matches!(self.sessions.get(session), Some(SessionClose::Closed))
     }
-    #[cfg(unix)]
     pub(super) fn has_unsent_notifications_only(&self) -> bool {
         self.supported
             && self

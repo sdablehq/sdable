@@ -236,25 +236,10 @@ pub fn validate_owner(db: &Connection, project: &ProjectId) -> Result<()> {
     Ok(())
 }
 
-pub type DatabaseIdentity = (u64, u64);
+pub type DatabaseIdentity = native_filesystem::Identity;
 
 pub(crate) fn database_identity(path: &Path) -> std::io::Result<DatabaseIdentity> {
-    let metadata = std::fs::metadata(path)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::MetadataExt;
-        Ok((metadata.dev(), metadata.ino()))
-    }
-    #[cfg(not(unix))]
-    {
-        let modified = metadata
-            .modified()?
-            .duration_since(std::time::UNIX_EPOCH)?
-            .as_nanos()
-            .try_into()
-            .map_err(|_| std::io::Error::other("Project database timestamp is too large"))?;
-        Ok((metadata.len(), modified))
-    }
+    native_filesystem::file_identity(path)
 }
 
 pub fn bind_new_database_owner(db: &mut Connection, project: &ProjectId) -> Result<()> {

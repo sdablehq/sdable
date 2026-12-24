@@ -165,19 +165,13 @@ fn marker(directory: &Path, id: &str) -> Result<PathBuf, ErrorInput> {
     Ok(directory.join(format!("{PREFIX}{id}.png")))
 }
 
-#[cfg(unix)]
-fn regular(path: &Path) -> Result<(u64, u64), ErrorInput> {
-    use std::os::unix::fs::MetadataExt;
-    let metadata = fs::symlink_metadata(path)?;
-    if !metadata.is_file() || metadata.file_type().is_symlink() {
-        return Err("Capture pending operation requires a regular file".into());
-    }
-    Ok((metadata.dev(), metadata.ino()))
-}
-
-#[cfg(not(unix))]
-fn regular(_: &Path) -> Result<(u64, u64), ErrorInput> {
-    Err("Capture file operations require the supported Unix Host".into())
+fn regular(path: &Path) -> Result<native_filesystem::Identity, ErrorInput> {
+    native_filesystem::file_identity(path).map_err(|error| match error.kind() {
+        std::io::ErrorKind::InvalidInput => {
+            "Capture pending operation requires a regular file".into()
+        }
+        _ => ErrorInput::from(error),
+    })
 }
 
 fn not_found(error: &ErrorInput) -> bool {

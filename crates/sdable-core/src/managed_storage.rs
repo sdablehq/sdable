@@ -1,10 +1,9 @@
-
 mod publication;
 
 use crate::diagnostics::ErrorInput;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::{
-    fs::{self, OpenOptions},
+    fs,
     io::Read,
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
@@ -97,12 +96,11 @@ impl Revision {
     }
 
     pub fn fresh() -> Result<Self, StorageError> {
-        use std::io::Read;
+        use ring::rand::{SecureRandom, SystemRandom};
         let mut random = [0_u8; 24];
-        #[cfg(unix)]
-        fs::File::open("/dev/urandom")?.read_exact(&mut random)?;
-        #[cfg(not(unix))]
-        return Err(StorageError::UnsupportedPlatform);
+        SystemRandom::new().fill(&mut random).map_err(|_| {
+            std::io::Error::other("System entropy unavailable for storage revision")
+        })?;
         Ok(Self(
             random.iter().map(|byte| format!("{byte:02x}")).collect(),
         ))
@@ -484,7 +482,7 @@ where
 
 fn read_existing(path: &Path) -> Result<Vec<u8>, StorageError> {
     match fs::symlink_metadata(path) {
-        Ok(metadata) if !metadata.is_file() || metadata.file_type().is_symlink() => {
+        Ok(metadata) if !metadata.is_file() || native_filesystem::is_link(&metadata) => {
             return Err(StorageError::Corrupt(
                 "managed target is not a regular file".into(),
             ));
@@ -495,25 +493,7 @@ fn read_existing(path: &Path) -> Result<Vec<u8>, StorageError> {
         }
         Err(error) => return Err(StorageError::Io(error)),
     }
-    let mut options = OpenOptions::new();
-    options.read(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        #[cfg(target_os = "macos")]
-        const NOFOLLOW: i32 = 0x100;
-        #[cfg(target_os = "linux")]
-        const NOFOLLOW: i32 = 0o400000;
-        #[cfg(not(any(target_os = "macos", target_os = "linux")))]
-        const NOFOLLOW: i32 = 0;
-        options.custom_flags(NOFOLLOW);
-    }
-    match options.open(path).and_then(|mut file| {
-        if !file.metadata()?.is_file() {
-            return Err(std::io::Error::other(
-                "managed target is not a regular file",
-            ));
-        }
+    match native_filesystem::open_regular(path).and_then(|mut file| {
         let mut bytes = Vec::new();
         file.read_to_end(&mut bytes)?;
         Ok(bytes)
