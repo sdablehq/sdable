@@ -436,3 +436,50 @@ fn clones_share_one_owner_lock_and_publish_sequence() {
     let b = second.join().unwrap();
     assert_eq!(usize::from(a.is_ok()) + usize::from(b.is_ok()), 1);
 }
+
+#[test]
+fn replaced_temporary_is_neither_published_nor_removed() {
+    struct Substitute(std::path::PathBuf);
+    impl publication::FaultHook for Substitute {
+        fn before_write(&self) -> Result<(), StorageError> {
+            let entry = std::fs::read_dir(&self.0)
+                .unwrap()
+                .map(|entry| entry.unwrap().path())
+                .find(|path| path.extension().is_some_and(|ext| ext == "tmp"))
+                .unwrap();
+            std::fs::rename(&entry, self.0.join("moved")).unwrap();
+            std::fs::write(&entry, b"replacement").unwrap();
+            Ok(())
+        }
+    }
+    for mode in [PublicationMode::CreateNew, PublicationMode::Replace] {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("data");
+        if mode == PublicationMode::Replace {
+            std::fs::write(&path, b"before").unwrap();
+        }
+        let lease = WriterLease::try_acquire(&path).unwrap();
+        let error = publication::publish_bytes_inner(
+            &lease,
+            &path,
+            b"expected",
+            mode,
+            Substitute(root.path().to_owned()),
+        )
+        .unwrap_err();
+        assert!(matches!(
+            error.root_failure(),
+            StorageError::KnownUncommitted(_)
+        ));
+        assert_eq!(
+            std::fs::read(&path).ok(),
+            (mode == PublicationMode::Replace).then(|| b"before".to_vec())
+        );
+        let entry = std::fs::read_dir(root.path())
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .find(|path| path.extension().is_some_and(|ext| ext == "tmp"))
+            .unwrap();
+        assert_eq!(std::fs::read(entry).unwrap(), b"replacement");
+    }
+}

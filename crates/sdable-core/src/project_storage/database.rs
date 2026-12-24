@@ -129,9 +129,7 @@ impl ProjectDatabase {
             db.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")
                 .map_err(failure)?;
             db.close().map_err(|(_, error)| failure(error))?;
-            fs::File::open(path)
-                .and_then(|file| file.sync_all())
-                .map_err(failure)?;
+            native_filesystem::sync_file(path).map_err(failure)?;
             Ok(())
         })();
         if result.is_err() {

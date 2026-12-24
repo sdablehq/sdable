@@ -11,7 +11,10 @@ mod platform;
 #[path = "windows.rs"]
 mod platform;
 
-pub use platform::{available_space, identity, is_link, receipt, rename_exclusive};
+pub use platform::{
+    available_space, create_private, identity, is_link, prepare_directory_sync, receipt,
+    rename_exclusive, sync_file,
+};
 
 pub type Identity = (u64, u128);
 
@@ -38,13 +41,6 @@ fn path_identity(path: &Path, directory: bool) -> io::Result<Identity> {
         ));
     }
     platform::entry_identity(&entry)
-}
-
-pub fn private_file() -> OpenOptions {
-    let mut options = OpenOptions::new();
-    options.create_new(true).write(true);
-    platform::private(&mut options);
-    options
 }
 
 pub fn open_regular(path: &Path) -> io::Result<File> {

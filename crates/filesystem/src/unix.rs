@@ -31,8 +31,12 @@ pub fn receipt((device, inode): Identity) -> (String, String) {
     (device.to_string(), inode.to_string())
 }
 
-pub(super) fn private(options: &mut OpenOptions) {
-    options.mode(0o600);
+pub fn create_private(path: &Path) -> io::Result<File> {
+    OpenOptions::new()
+        .create_new(true)
+        .write(true)
+        .mode(0o600)
+        .open(path)
 }
 
 pub(super) fn no_follow(options: &mut OpenOptions) {
@@ -50,14 +54,13 @@ pub fn available_space(path: &Path) -> io::Result<u64> {
         return Err(io::Error::last_os_error());
     }
     let report = unsafe { report.assume_init() };
-    (report.f_bavail as u64)
-        .checked_mul(report.f_frsize as u64)
-        .ok_or_else(|| {
-            io::Error::new(
-                io::ErrorKind::InvalidData,
-                "Filesystem free-space report overflowed",
-            )
-        })
+    let bytes = u128::from(report.f_bavail) * u128::from(report.f_frsize);
+    u64::try_from(bytes).map_err(|_| {
+        io::Error::new(
+            io::ErrorKind::InvalidData,
+            "Filesystem free-space report overflowed",
+        )
+    })
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -87,4 +90,15 @@ pub fn rename_exclusive(source: &Path, destination: &Path) -> io::Result<()> {
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]
 pub fn rename_exclusive(_: &Path, _: &Path) -> io::Result<()> {
     Err(io::ErrorKind::Unsupported.into())
+}
+
+pub fn prepare_directory_sync(path: &Path) -> io::Result<File> {
+    OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_DIRECTORY)
+        .open(path)
+}
+
+pub fn sync_file(path: &Path) -> io::Result<()> {
+    open_regular(path)?.sync_all()
 }

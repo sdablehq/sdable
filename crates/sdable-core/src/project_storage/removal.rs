@@ -90,6 +90,7 @@ impl ProjectRemovalStore {
         if self.path.starts_with(&paths.management_root) {
             return Err(ProjectStorageError::UnsafePath(self.path.clone()));
         }
+        native_filesystem::prepare_directory_sync(&paths.management_root).map_err(failure)?;
         let (publication_id, directory_identity) = match fs::symlink_metadata(&paths.root) {
             Ok(_) => {
                 let manifest = paths.validate_active()?;
@@ -191,11 +192,17 @@ impl ProjectRemovalStore {
             RemovalPhase::DataRemoved | RemovalPhase::Completed => return Ok(receipt),
             RemovalPhase::Quiesced => {
                 verify_removal_target(&receipt, true)?;
+                if receipt.management_root.try_exists().map_err(failure)? {
+                    native_filesystem::prepare_directory_sync(&receipt.management_root)
+                        .map_err(failure)?;
+                }
                 receipt = self.advance(receipt, RemovalPhase::RemovingData)?;
             }
             RemovalPhase::RemovingData => {}
         }
         if verify_removal_target(&receipt, false)? {
+            let parent = native_filesystem::prepare_directory_sync(&receipt.management_root)
+                .map_err(failure)?;
             let root = receipt.management_root.join("data");
             let database = root.join("project.sqlite3");
             if database.exists() {
@@ -203,8 +210,8 @@ impl ProjectRemovalStore {
             }
             disk::check_tree(&root)?;
             fs::remove_dir_all(&root).map_err(failure)?;
-        }
-        if receipt.management_root.try_exists().map_err(failure)? {
+            parent.sync_all().map_err(failure)?;
+        } else if receipt.management_root.try_exists().map_err(failure)? {
             disk::existing_directory(&receipt.management_root)?;
             disk::sync_directory(&receipt.management_root)?;
         }

@@ -64,7 +64,7 @@ pub(super) fn check_tree(root: &Path) -> Result<()> {
 }
 
 pub(super) fn sync_directory(path: &Path) -> Result<()> {
-    fs::File::open(path)
+    native_filesystem::prepare_directory_sync(path)
         .and_then(|file| file.sync_all())
         .map_err(failure)
 }
@@ -79,9 +79,7 @@ pub(super) fn sync_tree(path: &Path) -> Result<()> {
         }
         sync_directory(path)
     } else if metadata.is_file() {
-        fs::File::open(path)
-            .and_then(|file| file.sync_all())
-            .map_err(failure)
+        native_filesystem::sync_file(path).map_err(failure)
     } else {
         Err(ProjectStorageError::UnsafePath(path.into()))
     }

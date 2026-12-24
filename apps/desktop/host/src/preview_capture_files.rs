@@ -1,6 +1,6 @@
 use sdable_core::diagnostics::ErrorInput;
 use std::{
-    fs::{self, File, OpenOptions},
+    fs::{self, OpenOptions},
     path::{Path, PathBuf},
     time::{SystemTime, UNIX_EPOCH},
 };
@@ -19,9 +19,10 @@ impl CreatedCapture {
     pub(crate) fn publish(&self) -> Result<(), ErrorInput> {
         self.directory.validate()?;
         regular(&self.staging_path)?;
-        File::open(&self.staging_path)?.sync_all()?;
+        native_filesystem::sync_file(&self.staging_path)?;
+        let parent = native_filesystem::prepare_directory_sync(&self.directory.directory)?;
         fs::hard_link(&self.staging_path, &self.file_path)?;
-        sync_directory(self.file_path.parent().ok_or("Capture has no parent")?)
+        parent.sync_all().map_err(ErrorInput::from)
     }
 }
 
@@ -57,7 +58,7 @@ impl CaptureDirectory {
     fn validate(&self) -> Result<(), ErrorInput> {
         for path in [&self.root, &self.collection, &self.run, &self.directory] {
             match fs::symlink_metadata(path) {
-                Ok(metadata) if metadata.is_dir() && !metadata.file_type().is_symlink() => {}
+                Ok(metadata) if metadata.is_dir() && !native_filesystem::is_link(&metadata) => {}
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
                 Ok(_) => return Err("Capture directory is redirected or not a directory".into()),
                 Err(error) => return Err(error.into()),
@@ -69,7 +70,10 @@ impl CaptureDirectory {
     pub(crate) fn begin_create(self) -> Result<CreatedCapture, ErrorInput> {
         let directory = &self.directory;
 
+        self.validate()?;
         fs::create_dir_all(directory)?;
+        self.validate()?;
+        let parent = native_filesystem::prepare_directory_sync(directory)?;
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_err(ErrorInput::source)?;
@@ -81,7 +85,7 @@ impl CaptureDirectory {
             .create_new(true)
             .open(&staging_path)?
             .sync_all()?;
-        sync_directory(directory)?;
+        parent.sync_all()?;
         Ok(CreatedCapture {
             directory: self,
             id,
@@ -104,8 +108,10 @@ impl CaptureDirectory {
             Err(error) if not_found(&error) => return Ok(()),
             Err(error) => return Err(error),
         }
+        self.validate()?;
+        let parent = native_filesystem::prepare_directory_sync(directory)?;
         fs::hard_link(&source, &pending)?;
-        sync_directory(directory)
+        parent.sync_all().map_err(ErrorInput::from)
     }
 
     pub(crate) fn recover(
@@ -119,6 +125,8 @@ impl CaptureDirectory {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
             Err(error) => return Err(error.into()),
         };
+        self.validate()?;
+        let parent = native_filesystem::prepare_directory_sync(directory)?;
         for entry in entries {
             let entry = entry?;
             let name = entry.file_name();
@@ -141,14 +149,14 @@ impl CaptureDirectory {
                     }
                     if !keep {
                         fs::remove_file(&original)?;
-                        sync_directory(directory)?;
+                        parent.sync_all()?;
                     }
                 }
                 Err(error) if not_found(&error) && !keep => {}
                 Err(error) => return Err(error),
             }
             fs::remove_file(&pending)?;
-            sync_directory(directory)?;
+            parent.sync_all()?;
         }
         Ok(())
     }
@@ -178,10 +186,6 @@ fn not_found(error: &ErrorInput) -> bool {
     error
         .find_source::<std::io::Error>()
         .is_some_and(|error| error.kind() == std::io::ErrorKind::NotFound)
-}
-
-fn sync_directory(directory: &Path) -> Result<(), ErrorInput> {
-    File::open(directory)?.sync_all().map_err(ErrorInput::from)
 }
 
 #[cfg(test)]

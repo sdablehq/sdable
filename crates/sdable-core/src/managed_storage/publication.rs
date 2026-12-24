@@ -79,11 +79,12 @@ pub(super) fn publish_bytes_inner<F: FaultHook>(
             }
         }
     }
+    let directory = prepare_parent(target).map_err(known)?;
     let (temporary, mut file) = Temporary::create(target)?;
     fault.before_write()?;
     file.write_all(bytes).map_err(known)?;
     file.sync_all().map_err(known)?;
-    drop(file);
+    temporary.verify(&temporary.path).map_err(known)?;
     match mode {
         PublicationMode::Replace => fs::rename(&temporary.path, target).map_err(known)?,
         PublicationMode::CreateNew => fs::hard_link(&temporary.path, target).map_err(|error| {
@@ -95,7 +96,10 @@ pub(super) fn publish_bytes_inner<F: FaultHook>(
         })?,
     }
     fault.after_publish()?;
-    sync_parent(target).map_err(|error| {
+    temporary.verify(target).map_err(|error| {
+        StorageError::CommitUncertain("published file identity changed".into()).with_cause(error)
+    })?;
+    directory.sync_all().map_err(|error| {
         StorageError::CommitUncertain("directory sync failed".into()).with_cause(error)
     })?;
     Ok(())
@@ -106,19 +110,30 @@ fn known(error: std::io::Error) -> StorageError {
 }
 
 pub(super) fn sync_parent(target: &Path) -> std::io::Result<()> {
-    File::open(
+    prepare_parent(target)?.sync_all()
+}
+
+fn prepare_parent(target: &Path) -> std::io::Result<File> {
+    native_filesystem::prepare_directory_sync(
         target
             .parent()
             .ok_or_else(|| std::io::Error::other("target has no parent"))?,
-    )?
-    .sync_all()
+    )
 }
 
 struct Temporary {
     path: PathBuf,
+    identity: native_filesystem::Identity,
 }
 
 impl Temporary {
+    fn verify(&self, path: &Path) -> std::io::Result<()> {
+        if native_filesystem::file_identity(path)? != self.identity {
+            return Err(std::io::Error::other("managed file identity changed"));
+        }
+        Ok(())
+    }
+
     fn create(target: &Path) -> Result<(Self, File), StorageError> {
         let name = target.file_name().ok_or(StorageError::InvalidIdentity)?;
         let parent = target.parent().ok_or(StorageError::InvalidIdentity)?;
@@ -126,8 +141,11 @@ impl Temporary {
             let mut temp_name = name.to_os_string();
             temp_name.push(format!(".{}.tmp", super::Revision::fresh()?.as_str()));
             let path = parent.join(temp_name);
-            match native_filesystem::private_file().open(&path) {
-                Ok(file) => return Ok((Self { path }, file)),
+            match native_filesystem::create_private(&path) {
+                Ok(file) => {
+                    let identity = native_filesystem::identity(&file).map_err(known)?;
+                    return Ok((Self { path, identity }, file));
+                }
                 Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
                 Err(error) => return Err(known(error)),
             }
@@ -140,6 +158,8 @@ impl Temporary {
 
 impl Drop for Temporary {
     fn drop(&mut self) {
-        let _ = fs::remove_file(&self.path);
+        if self.verify(&self.path).is_ok() {
+            let _ = fs::remove_file(&self.path);
+        }
     }
 }

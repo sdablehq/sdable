@@ -46,6 +46,8 @@ impl PreparedProjectData {
                 "Project data destination already exists".into(),
             ));
         }
+        let parent = native_filesystem::prepare_directory_sync(&prepared.target.management_root)
+            .map_err(failure)?;
         fs::create_dir(&prepared.staging.root).map_err(failure)?;
         disk::write_new_json(
             &prepared.staging.root.join("preparation.json"),
@@ -58,7 +60,7 @@ impl PreparedProjectData {
             fs::create_dir(directory).map_err(failure)?;
         }
         disk::sync_directory(&prepared.staging.root)?;
-        disk::sync_directory(&prepared.target.management_root)?;
+        parent.sync_all().map_err(failure)?;
         Ok(prepared)
     }
     pub fn resume(project: &Project, publication_id: &str) -> Result<Self> {
@@ -177,8 +179,10 @@ impl PreparedProjectData {
         }
         disk::sync_tree(&self.staging.root)?;
         disk::check_path(&self.target.management_root, &self.target.root, false)?;
+        let parent = native_filesystem::prepare_directory_sync(&self.target.management_root)
+            .map_err(failure)?;
         disk::rename_exclusive(&self.staging.root, &self.target.root)?;
-        disk::sync_directory(&self.target.management_root)?;
+        parent.sync_all().map_err(failure)?;
         self.target.validate_active()
     }
     fn layout(project: &Project, publication_id: &str) -> Result<Self> {

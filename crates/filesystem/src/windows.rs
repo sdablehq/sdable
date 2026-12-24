@@ -54,7 +54,80 @@ pub fn receipt((volume, file): Identity) -> (String, String) {
     (format!("windows-v1-{volume:016x}"), format!("{file:032x}"))
 }
 
-pub(super) fn private(_: &mut OpenOptions) {}
+pub fn create_private(path: &Path) -> io::Result<File> {
+    use std::{os::windows::io::FromRawHandle, ptr::null_mut};
+    use windows_sys::Win32::{
+        Foundation::{GENERIC_READ, GENERIC_WRITE, INVALID_HANDLE_VALUE, LocalFree},
+        Security::{
+            Authorization::{
+                ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
+            },
+            SECURITY_ATTRIBUTES,
+        },
+        Storage::FileSystem::{
+            CREATE_NEW, CreateFileW, FILE_ATTRIBUTE_NORMAL, FILE_SHARE_DELETE, FILE_SHARE_READ,
+            GetVolumeInformationByHandleW,
+        },
+        System::SystemServices::FILE_PERSISTENT_ACLS,
+    };
+    let name = rename_path(path)?;
+    let parent = entry(path.parent().ok_or(io::ErrorKind::InvalidInput)?)?;
+    let mut flags = 0;
+    if unsafe {
+        GetVolumeInformationByHandleW(
+            parent.as_raw_handle(),
+            null_mut(),
+            0,
+            null_mut(),
+            null_mut(),
+            &mut flags,
+            null_mut(),
+            0,
+        )
+    } == 0
+    {
+        return Err(io::Error::last_os_error());
+    }
+    if flags & FILE_PERSISTENT_ACLS == 0 {
+        return Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "Volume lacks persistent ACLs",
+        ));
+    }
+    let mut attributes = SECURITY_ATTRIBUTES {
+        nLength: size_of::<SECURITY_ATTRIBUTES>() as u32,
+        ..Default::default()
+    };
+    if unsafe {
+        ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            windows_sys::core::w!("D:P(A;;FA;;;OW)(A;;FA;;;SY)"),
+            SDDL_REVISION_1,
+            &mut attributes.lpSecurityDescriptor,
+            null_mut(),
+        )
+    } == 0
+    {
+        return Err(io::Error::last_os_error());
+    }
+    let handle = unsafe {
+        CreateFileW(
+            name.as_ptr(),
+            GENERIC_READ | GENERIC_WRITE,
+            FILE_SHARE_DELETE | FILE_SHARE_READ,
+            &attributes,
+            CREATE_NEW,
+            FILE_ATTRIBUTE_NORMAL,
+            null_mut(),
+        )
+    };
+    let result = if handle == INVALID_HANDLE_VALUE {
+        Err(io::Error::last_os_error())
+    } else {
+        Ok(unsafe { File::from_raw_handle(handle) })
+    };
+    unsafe { LocalFree(attributes.lpSecurityDescriptor) };
+    result
+}
 
 pub(super) fn no_follow(options: &mut OpenOptions) {
     options.custom_flags(FILE_FLAG_OPEN_REPARSE_POINT);
@@ -109,4 +182,30 @@ pub fn rename_exclusive(source: &Path, destination: &Path) -> io::Result<()> {
     } else {
         Ok(())
     }
+}
+
+pub fn prepare_directory_sync(path: &Path) -> io::Result<File> {
+    let directory = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
+        .open(path)?;
+    let metadata = directory.metadata()?;
+    if !metadata.is_dir() || is_link(&metadata) {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    directory.sync_all()?;
+    Ok(directory)
+}
+
+pub fn sync_file(path: &Path) -> io::Result<()> {
+    let file = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+        .open(path)?;
+    if !regular(&file.metadata()?) {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    file.sync_all()
 }

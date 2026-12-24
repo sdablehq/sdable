@@ -62,8 +62,8 @@ jobs:
         run: cargo test --locked -p node-runtime-probe --test probe
       - name: Test writer locks including platform-specific fixtures
         run: cargo test --locked -p writer-lock
-      - name: Check shared Core against the native SDK
-        run: cargo check --locked -p sdable-core --lib
+      - name: Verify Core storage against the native SDK
+        run: cargo test --locked -p sdable-core --test native_storage -- --nocapture
 
   parity:
     name: Desktop contract parity

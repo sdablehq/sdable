@@ -6,7 +6,7 @@ use std::{fs, io::Write};
 fn same_contents_do_not_authorize_a_replacement() {
     let root = tempfile::tempdir().unwrap();
     let path = root.path().join("资料 甲.db");
-    let mut file = private_file().open(&path).unwrap();
+    let mut file = create_private(&path).unwrap();
     file.write_all(b"abc").unwrap();
     let old = identity(&file).unwrap();
     assert_eq!(old, file_identity(&path).unwrap());
@@ -57,6 +57,7 @@ fn paths_retain_native_roots_and_components() {
         directory_identity(&nested).unwrap(),
         directory_identity(root.path()).unwrap()
     );
+    sync_file(&path).unwrap();
     let destination = nested.join("发布 file.txt");
     let id = file_identity(&path).unwrap();
     rename_exclusive(&path, &destination).unwrap();
