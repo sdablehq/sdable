@@ -66,7 +66,7 @@ for (const [label, args] of steps) {
     const application = join(targetRoot, profile, "bundle", "macos", `${productName}.app`);
     if (!existsSync(application)) throw new Error(`Tauri bundle is missing: ${application}`);
     await timeBuildStep("managed Git", async () =>
-      finalizeApplicationBundle(application, join(productRoot, ".runtime", "git")));
+      finalizeApplicationBundle(application, join(productRoot, ".runtime", "git"), join(productRoot, "host", "Entitlements.plist")));
     for (const image of mode === "app" ? [] : installerImages(targetRoot, profile, productName)) {
       await timeBuildStep("installer image", async () => patchInstallerImage(image, application, productName));
     }

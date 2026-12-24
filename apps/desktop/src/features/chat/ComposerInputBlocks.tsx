@@ -1,6 +1,7 @@
 import {
   useEffect,
   useLayoutEffect,
+  useImperativeHandle,
   useRef,
   type ClipboardEvent,
   type KeyboardEvent,
@@ -26,6 +27,7 @@ export type MarkerAttachment = { attachment: Attachment; index: number };
 
 type ComposerInputBlocksProps = {
   draft: string;
+  insertText?: import("react").Ref<(text: string) => void>;
   markerAttachments: readonly MarkerAttachment[];
   inputLabel: string;
   inputPlaceholder: string;
@@ -87,6 +89,7 @@ function AutoTextarea({
 
 export function ComposerInputBlocks({
   draft,
+  insertText,
   markerAttachments,
   inputLabel,
   inputPlaceholder,
@@ -107,6 +110,23 @@ export function ComposerInputBlocks({
     next[index] = value;
     onDraftChange(next.join(IMAGE_MARKER));
   };
+
+  useImperativeHandle(insertText, () => (transcript: string) => {
+    const index = caret.current.touched ? caret.current.blockIndex : blocks.length - 1;
+    const target = blockRefs.current[index] ?? blockRefs.current.at(-1);
+    if (!target) return;
+    const text = transcript.replaceAll(IMAGE_MARKER, "").replace(/\r\n?/g, "\n");
+    if (!text) return;
+    const start = caret.current.touched ? target.selectionStart : target.value.length;
+    const end = caret.current.touched ? target.selectionEnd : start;
+    target.focus();
+    const offset = start + text.length;
+    if (!applyMarkdownComposerEdit(target, { kind: "replace", start, end, replacement: text,
+      selectionStart: offset, selectionEnd: offset })) {
+      target.setRangeText(text, start, end, "end");
+      setBlock(blockRefs.current.indexOf(target), target.value);
+    }
+  });
 
   const updateCaret = (index: number, target: HTMLTextAreaElement) => {
     caret.current = {

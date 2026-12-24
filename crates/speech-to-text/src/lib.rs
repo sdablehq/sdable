@@ -1,7 +1,7 @@
 //! Offline dictation. Only explicit capture opens an input device.
 //! Keep the recognizer off the UI/audio threads and reuse it for consecutive clips.
 
-use handy_recorder::{CollectingSink, Recorder, RecorderConfig};
+use handy_recorder::{AudioChunk, CollectingSink, Recorder, RecorderConfig, Sink};
 use std::path::Path;
 use transcribe_cpp::{Feature, Model, RunOptions, Session};
 
@@ -27,26 +27,63 @@ pub enum Error {
 }
 
 /// Dropping an active capture discards it and closes the input device.
-pub struct Capture(Recorder<CollectingSink>);
+pub struct Capture(Recorder<SpeechSink>);
+
+pub struct SpeechSink {
+    audio: CollectingSink,
+    meter: Option<Box<dyn FnMut(f32) + Send>>,
+}
+
+impl Sink for SpeechSink {
+    fn process_chunk(&mut self, chunk: AudioChunk<'_>) {
+        self.audio.process_chunk(chunk);
+        if let Some(meter) = &mut self.meter {
+            let samples = &chunk.samples[..chunk.valid_frames];
+            let power = samples.iter().map(|s| s * s).sum::<f32>();
+            meter((power / samples.len().max(1) as f32).sqrt());
+        }
+    }
+}
 
 impl Capture {
     pub fn start(
         on_failure: impl FnOnce(handy_recorder::Error) + Send + 'static,
     ) -> Result<Self, Error> {
-        Self::from_recorder(Recorder::open_with_failure_handler(
-            RecorderConfig::speech(),
-            on_failure,
-        )?)
+        Self::open(
+            Recorder::open_with_failure_handler(RecorderConfig::speech(), on_failure)?,
+            None,
+        )
+    }
+
+    /// Reports mono RMS on the delivery thread. The callback must not block.
+    pub fn start_metered(
+        on_failure: impl FnOnce(handy_recorder::Error) + Send + 'static,
+        meter: impl FnMut(f32) + Send + 'static,
+    ) -> Result<Self, Error> {
+        Self::open(
+            Recorder::open_with_failure_handler(RecorderConfig::speech(), on_failure)?,
+            Some(Box::new(meter)),
+        )
     }
 
     /// Also accepts a recorder opened on a selected input device.
-    pub fn from_recorder(recorder: Recorder<CollectingSink>) -> Result<Self, Error> {
+    pub fn from_recorder(recorder: Recorder<SpeechSink>) -> Result<Self, Error> {
+        Self::open(recorder, None)
+    }
+
+    fn open(
+        recorder: Recorder<SpeechSink>,
+        meter: Option<Box<dyn FnMut(f32) + Send>>,
+    ) -> Result<Self, Error> {
         let format = recorder.info().format;
         if format.sample_rate != SAMPLE_RATE || format.channels != 1 {
             return Err(Error::Format);
         }
         recorder
-            .start(CollectingSink::new())
+            .start(SpeechSink {
+                audio: CollectingSink::new(),
+                meter,
+            })
             .map_err(|err| err.error)?;
         Ok(Self(recorder))
     }
@@ -61,7 +98,7 @@ impl Capture {
             });
         }
         self.0.close()?;
-        Ok(stopped.sink.into_samples())
+        Ok(stopped.sink.audio.into_samples())
     }
 }
 

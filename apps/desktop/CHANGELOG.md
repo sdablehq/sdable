@@ -5,10 +5,12 @@
 ### English
 
 - **Agent connections.** In narrow windows, scroll the connection table horizontally to reach all controls. Save a new or replacement API key with Enter or Save before checking the connection.
+- **On-device dictation.** Use the microphone in the composer to dictate editable text. Finish dictation to review your draft, then send it when ready. The first use requires a local speech model.
 
 ### 简体中文
 
 - **Agent 接入。** 窄窗口下可横向滚动整张接入配置表。输入或更换 API Key 后，按回车或点击「保存」，再检查连接。
+- **本地听写。** 点击输入框中的麦克风即可口述，完成后可编辑文字，再自行发送。首次使用需要安装本地语音模型。
 
 ## 0.2.3
 
