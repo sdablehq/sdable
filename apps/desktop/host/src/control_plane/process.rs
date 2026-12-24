@@ -120,6 +120,7 @@ pub(crate) async fn output_with_timeout_cleanup_async(
     run_output_with_timeout(command, None, timeout, label, None, true).await
 }
 
+#[cfg(feature = "native-acceptance-test-support")]
 pub(crate) async fn output_with_input_async(
     command: Command,
     input: Vec<u8>,
