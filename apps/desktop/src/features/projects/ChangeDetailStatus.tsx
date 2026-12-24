@@ -39,7 +39,7 @@ function ObservedChangeDetailStatus({ change, runtime, locale, onNavigate, proof
   const status = current ?? (terminal ? { text: terminalCopy[terminal.key][locale === "zh-CN" ? 0 : 1], proof: "", reason: null, attention: false, tab: null } : null);
   if (!status) return null;
   const labels = locale === "zh-CN"
-    ? { definition: "定义", requirements: "需求与验收", runtime: "运行", history: "记录" }
+    ? { definition: "定义", requirements: "验收项", runtime: "运行", history: "记录" }
     : { definition: "Definition", requirements: "Requirements & review", runtime: "Runtime", history: "History" };
   const target = status.tab;
   const reasonIdentity = JSON.stringify([runtime?.state.stage === "running" ? runtime.state.attention?.interactionIds : null, status.reason]);

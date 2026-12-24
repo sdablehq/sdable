@@ -48,7 +48,7 @@ async function setup() {
     const selected = useWorkspaceValue(projectId, state => state.selectedChangeId);
     const back = (delayed = false) => { setLoading(delayed); workspace.selectView(projectId, "board"); };
     const detail = <ChangeDetailWorkspace changeId={selected!} stage="Draft" sections={[{ id: "definition", label: "定义", content: <p>固定内容</p> }]}
-      labels={{ stageBook: "详情", sections: "详情内容" }} tabLabels={{ definition: "定义", requirements: "需求", runtime: "运行", history: "记录" }}
+      labels={{ stageBook: "详情", sections: "详情内容" }} tabLabels={{ definition: "定义", requirements: "验收项", runtime: "运行", history: "记录" }}
       viewState={{ activeTab: "definition", scrollTop: 0 }} onViewStateChange={noop}
       summary={<><button onClick={() => back()}>详情返回</button><button onClick={() => back(true)}>延迟内容返回</button><button onClick={() => workspace.selectView(projectId, "chat")}>打开聊天</button></>} />;
     const chat = <ProjectChatWorkspace projectId={projectId} chatSurface={{ kind: "closed" }} selectedSession={null} changes={[]} t={t} locale="zh-CN" sending={false}

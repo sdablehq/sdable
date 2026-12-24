@@ -9,7 +9,7 @@ import { AcceptInteractionProvider } from "./AcceptInteraction";
 import { ProjectEntryChatContent } from "./ProjectEntryChatContent";
 import { DisclosureSummary } from "../../components/ui/Disclosure";
 import { ChangeDefinitionSection } from "./ChangeDefinitionSection";
-import { DraftVisualResultEntry, useDraftVisualResultEditor } from "./DraftVisualResultEntry";
+import { DraftVisualResultEntry } from "./DraftVisualResultEntry";
 import { ChangeContextNames } from "./ChangeContextNames";
 import { LoadingState } from "../../components/ui/LoadingState";
 
@@ -22,14 +22,10 @@ import { draftOpenSpecReceipt } from "./startupChecks";
 import { ExecutionUnreadyDialog } from "./ExecutionUnreadyDialog";
 import { EvidenceOriginalDialog } from "./EvidenceOriginalDialog";
 
-import { projectReturnRisk, type ProjectReturnRisk } from "./projectReturnRisk";
-import { resolveAgentPermissionSelection } from "../../components/agent/resolveAgentPermissionSelection";
+import { useProjectReturnConfirmation } from "./useProjectReturnConfirmation";
 import { useDefinitionRecovery } from "../chat/useDefinitionRecovery";
 import { useProjectEntryModel } from "./useProjectEntryModel";
-import { useProjectEntryAgentActions } from "./useProjectEntryAgentActions";
-import { useProjectEntryLifecycleActions } from "./useProjectEntryLifecycleActions";
-import { useProjectEntryProjectActions } from "./useProjectEntryProjectActions";
-import { useProjectEntrySessionActions } from "./useProjectEntrySessionActions";
+import { useProjectEntryActions } from "./useProjectEntryActions";
 import { ActionGroup } from "../../components/ui/ActionGroup";
 import { ActionButton } from "../../components/ui/ActionButton";
 import { ObservedChangeDeletionDialog } from "./ObservedChangeDeletionDialog";
@@ -78,7 +74,7 @@ import { FirstUseGuide } from "./FirstUseGuide";
 import { getChangeNavigationSummary, inspectProjectIntake, presentAttemptPreview, readChangeProjection } from "../../lib/desktop";
 import type { Project, ProjectIntakePlan } from "../../types/project";
 import type { Change, ChangeSummary } from "../../types/change";
-import type { AgentPermissionMode, AgentSession, SessionSpace } from "../../types/session";
+import type { AgentSession, SessionSpace } from "../../types/session";
 import { initialChangeDetailTab, orderChangeDetailSections, type ChangeDetailTabId } from "./changeDetailPresentation";
 import { draftApproveAndRunEligible } from "./draftStartEligibility";
 import { useEffect, useRef, useState } from "react";
@@ -101,7 +97,7 @@ import type { ProjectOpeningIdentity, ProjectOpeningReadResult } from "./project
 import { ChangeWorkspaceTabs, WorkspaceBack } from "./WorkspaceNavigation";
 
 import { capabilityIsAllowed, changeLifecycleOperationFor } from "./changeLifecycle";
-import { emptyChangeCreationDraft, updateChangeCreationDraft, type ChangeCreationDraft } from "./changeCreationDraft";
+import { attachOriginal } from "./originalCommitments";
 
 type ProjectEntryProps = {
   selectedProject: Project | null;
@@ -114,13 +110,6 @@ export function ProjectEntry({ selectedProject, onProjectSelected, onReturnProje
   const previousProjectIdRef = useRef(selectedProject?.id ?? null);
   const workspaceOwner = useWorkspaceOwner();
   const workspaceProjectId = selectedProject?.id ?? "";
-  const changeCreationDraft = useWorkspaceValue(workspaceProjectId, state => state.changeCreationDraft);
-  const setChangeCreationDraft = (value: import("react").SetStateAction<ChangeCreationDraft>) => workspaceOwner.editCreationDraft(workspaceProjectId, value);
-  const patchChangeCreationDraft = (patch: Partial<ChangeCreationDraft>) => {
-    setChangeCreationDraft((current) => updateChangeCreationDraft(current, patch));
-  };
-  const resetChangeCreationDraft = () => setChangeCreationDraft(emptyChangeCreationDraft());
-  const replaceChangeCreationDraft = (draft: ChangeCreationDraft) => setChangeCreationDraft(updateChangeCreationDraft(emptyChangeCreationDraft(), draft));
   const [previewAgentBlockOpen, setPreviewAgentBlockOpen] = useState(false);
   const [presentingTauriPreview, setPresentingTauriPreview] = useState(false);
   const model = useProjectEntryModel({ selectedProject, onProjectSelected, openingIdentity, onOpeningRead });
@@ -161,148 +150,16 @@ export function ProjectEntry({ selectedProject, onProjectSelected, onReturnProje
   const setChatComposerDrafts = (value: import("react").SetStateAction<Record<string, string>>) => workspaceOwner.editComposerDrafts(workspaceProjectId, value);
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
   const [diagnosticsExecutionId, setDiagnosticsExecutionId] = useState<string | null>(null);
-  const [returnConfirmation, setReturnConfirmation] = useState<{ trigger: HTMLElement | null; risk: ProjectReturnRisk } | null>(null);
   const [pendingIntakePlan, setPendingIntakePlan] = useState<ProjectIntakePlan | null>(null);
-  const composerScopeId = model.navigation.selectedChatSessionId ?? `draft:${model.navigation.pendingSessionRequest?.instanceId ?? "pending"}`;
-  const preferredAgentPermissionMode = useWorkspaceValue(workspaceProjectId, state => state.composerPermissions[composerScopeId])
-    ?? workspaceOwner.readComposerPermission(workspaceProjectId, composerScopeId);
-  const setPreferredAgentPermissionMode = (mode: AgentPermissionMode) => workspaceOwner.editComposerPermission(workspaceProjectId, composerScopeId, mode);
-  const agentPermissionMode = resolveAgentPermissionSelection(model.application.agentMetadata.permissionModes?.[model.conversation.activeAdapterId] ?? [], preferredAgentPermissionMode);
-  const getAgentPermissionMode = (identity: string, adapter: string) => resolveAgentPermissionSelection(
-    model.application.agentMetadata.permissionModes?.[adapter] ?? [], workspaceOwner.readComposerPermission(workspaceProjectId, identity));
   const [editingContextChangeId, setEditingContextChangeId] = useState<string | null>(null);
   const [editingContextIds, setEditingContextIds] = useState<string[]>([]);
   const contextEdit = useRef({ projectId: workspaceProjectId, changeId: editingContextChangeId, ids: editingContextIds });
   contextEdit.current = { projectId: workspaceProjectId, changeId: editingContextChangeId, ids: editingContextIds };
-  const agentActions = useProjectEntryAgentActions({ desktop: model.application.desktop, settingsOpen: model.navigation.settingsOpen, t: model.application.t,
-    setChatSurface: model.navigation.setChatSurface });
-  const lifecycleActions = useProjectEntryLifecycleActions({
-    projectScope: model.project.projectScope,
-    selectedProject: model.project.selectedProject,
-    selectedChange: model.project.selectedChange,
-    selectedAttempt: model.project.selectedAttempt,
-    selectedAttemptService: model.project.selectedAttemptService,
-    changeRuntimeById: model.project.changeRuntimeById,
-    acceptProgress: model.acceptance.acceptProgress,
-    locale: model.application.locale,
-    t: model.application.t,
-    activeSessionSpace: model.navigation.activeSessionSpace,
-    selectedProjectIdRef: model.project.selectedProjectIdRef,
-    selectedChatSessionIdRef: model.navigation.selectedChatSessionIdRef,
-    setSelectedChangeId: model.navigation.setSelectedChangeId,
-    setSessionActivationError: model.conversation.setSessionActivationError,
-    setChatSurface: model.navigation.setChatSurface,
-    setWorkspaceView: model.navigation.setWorkspaceView,
-    setError: model.project.setError,
-    navigatePage: model.navigation.navigatePage,
-  });
-  const projectActions = useProjectEntryProjectActions({
-    continueReadyChange: change => lifecycleActions.resumeChangeFor(change, "rework"),
-    desktop: model.application.desktop,
-    projectScope: model.project.projectScope,
-    selectedProject: model.project.selectedProject,
-    selectedProjectIdRef: model.project.selectedProjectIdRef,
-    selectedChange: model.project.selectedChange,
-    selectedAttempt: model.project.selectedAttempt,
-    locale: model.application.locale,
-    t: model.application.t,
-    onProjectSelected: model.project.onProjectSelected,
-    setSelectedChangeId: model.navigation.setSelectedChangeId,
-    setWorkspaceView: model.navigation.setWorkspaceView,
-    setChatSurface: model.navigation.setChatSurface,
-    navigatePage: model.navigation.navigatePage,
-    pendingPath: model.editors.pendingPath,
-    setPendingPath: model.editors.setPendingPath,
-    pendingRebindProjectId: model.editors.pendingRebindProjectId,
-    setPendingRebindProjectId: model.editors.setPendingRebindProjectId,
-    removalProject: model.editors.removalProject,
-    setRemovalProject: model.editors.setRemovalProject,
-    setConfirmingOpenSpecRemoval: model.editors.setConfirmingOpenSpecRemoval,
-    setChangeDeleteConfirmation: model.editors.setChangeDeleteConfirmation,
-    changeDeleteConfirmation: model.editors.changeDeleteConfirmation,
-    principles: model.project.principles,
-    targetRef: model.editors.targetRef,
-    principleEditorKey: model.editors.principleEditorKey,
-    setPrincipleEditorKey: model.editors.setPrincipleEditorKey,
-    principleEditField: model.editors.principleEditField,
-    setPrincipleEditField: model.editors.setPrincipleEditField,
-    principleTitleDraft: model.editors.principleTitleDraft,
-    setPrincipleTitleDraft: model.editors.setPrincipleTitleDraft,
-    principleContentDraft: model.editors.principleContentDraft,
-    setPrincipleContentDraft: model.editors.setPrincipleContentDraft,
-    principleScopeDraft: model.editors.principleScopeDraft,
-    setPrincipleScopeDraft: model.editors.setPrincipleScopeDraft,
-    principleApplicationDraft: model.editors.principleApplicationDraft,
-    setPrincipleApplicationDraft: model.editors.setPrincipleApplicationDraft,
-    setDeletingPrincipleKey: model.editors.setDeletingPrincipleKey,
-    newChangeTitle: model.editors.newChangeTitle,
-    setNewChangeTitle: model.editors.setNewChangeTitle,
-    newChangeDescription: model.editors.newChangeDescription,
-    setNewChangeDescription: model.editors.setNewChangeDescription,
-    newChangeDestinationRef: model.editors.newChangeDestinationRef,
-    setNewChangeDestinationRef: model.editors.setNewChangeDestinationRef,
-    newChangeSpecKeys: model.editors.newChangeSpecKeys,
-    setNewChangeSpecKeys: model.editors.setNewChangeSpecKeys,
-    newChangePrincipleKeys: model.editors.newChangePrincipleKeys,
-    setNewChangePrincipleKeys: model.editors.setNewChangePrincipleKeys,
-    draftEditSection: model.editors.draftEditSection,
-    setDraftEditSection: model.editors.setDraftEditSection,
-    changeRuntimeById: model.project.changeRuntimeById,
-    runtimeRequestRevision: model.application.runtimeRequestRevision,
-    changeCreationDraft,
-    resetChangeCreationDraft,
-    replaceChangeCreationDraft,
-    refreshExecutionReadiness: lifecycleActions.refreshExecutionReadiness,
-    selectExecutionSession: lifecycleActions.selectExecutionSession,
-    setExecutionUnreadyComponents: lifecycleActions.setExecutionUnreadyComponents,
-  });
-  const draftVisualResultEditor = useDraftVisualResultEditor(projectActions.addDraftVisualResult);
-  const sessionActions = useProjectEntrySessionActions({
-    t: model.application.t,
-    locale: model.application.locale,
-    projectScope: model.project.projectScope,
-    selectedProject: model.project.selectedProject,
-    selectedProjectIdRef: model.project.selectedProjectIdRef,
-    setSelectedChangeId: model.navigation.setSelectedChangeId,
-    getSelectedChangeId: () => workspaceOwner.read(model.project.projectScope.projectId).selectedChangeId,
-    setChatSurface: model.navigation.setChatSurface,
-    chatRailChangeOrder: model.navigation.chatRailChangeOrder,
-    setChatRailChangeOrder: model.navigation.setChatRailChangeOrder,
-    chatRailSessionOrder: model.navigation.chatRailSessionOrder,
-    setChatRailSessionOrder: model.navigation.setChatRailSessionOrder,
-    setNewSessionDragLine: model.navigation.setNewSessionDragLine,
-    workspaceView: model.navigation.workspaceView,
-    setWorkspaceView: model.navigation.setWorkspaceView,
-    principles: model.project.principles,
-    beginAgentTurn: model.conversation.beginAgentTurn,
-    finishAgentTurn: model.conversation.finishAgentTurn,
-    sessionHasActiveTurn: model.conversation.sessionHasActiveTurn,
-    openSpec: model.project.openSpec,
-    setChatStartError: model.conversation.setChatStartError,
-    setSessionActivationError: model.conversation.setSessionActivationError,
-    behaviorPanel: model.navigation.behaviorPanel,
-    chatRailDrag: model.navigation.chatRailDrag,
-    newSessionPointer: model.navigation.newSessionPointer,
-    newSessionDragTarget: model.navigation.newSessionDragTarget,
-    suppressNewSessionClick: model.navigation.suppressNewSessionClick,
-    pendingSessionRequest: model.navigation.pendingSessionRequest,
-    selectedChatSessionIdRef: model.navigation.selectedChatSessionIdRef,
-    activeDraftSessionIdRef: model.navigation.activeDraftSessionIdRef,
-    initializedAgentSessions: model.conversation.initializedAgentSessions,
-    selectedChatSession: model.conversation.selectedChatSession,
-    agentMetadata: model.application.agentMetadata,
-    agentSessions: model.project.agentSessions,
-    applyAcceptProgress: model.acceptance.applyAcceptProgress,
-    captureAcceptRequest: model.acceptance.captureAcceptRequest,
-    evidenceReviewBySessionId: model.project.evidenceReviewBySessionId,
-    intentState: model.application.intentState,
-    observePendingAccept: model.acceptance.observePendingAccept,
-    refreshAgentCatalog: model.application.refreshAgentCatalog,
-    refreshAgentConfiguration: model.application.refreshAgentConfiguration,
-    refreshDefinitionMaterials: model.conversation.refreshDefinitionMaterials,
-    sessionEventCounts: model.project.sessionEventCounts,
-    getAgentPermissionMode,
-  });
+  const {
+    changeCreationDraft, patchChangeCreationDraft, resetChangeCreationDraft,
+    agentPermissionMode, setPreferredAgentPermissionMode, draftVisualResultEditor,
+    agentActions, lifecycleActions, projectActions, sessionActions,
+  } = useProjectEntryActions(model, workspaceProjectId);
   const { locale, t, projects, changeRuntimeById, agentSessions, actionExecutions, chatEvents, selectedChangeId, setSelectedChangeId, chatSurface, setChatSurface, chatRailChangeOrder, chatRailSessionOrder, expandedChatRailChanges, setExpandedChatRailChanges, collapsedChatRailChanges, setCollapsedChatRailChanges, newSessionDragLine, workspaceView: requestedWorkspaceView, setWorkspaceView, loadingChanges, openSpec, principles, evidenceDialog, setEvidenceDialog, targetRef, previewActivityKnown, previewTakeoverPending, capturingPreview, pendingPath, setPendingPath, pendingRebindProjectId, setPendingRebindProjectId, loading, aboutOpen, setAboutOpen, activeSessionSpace, navigatePage, settingsOpen, settingsSection: requestedSettingsSection, setSettingsSection, agentMetadata, sendingAgentMessage, activeAgentTurn, sessionHasActiveTurn, behaviorPanel, principleEditorKey, principleEditField, principleTitleDraft, setPrincipleTitleDraft, principleContentDraft, setPrincipleContentDraft, principleScopeDraft, setPrincipleScopeDraft, principleApplicationDraft, setPrincipleApplicationDraft, savingPrinciple, deletingPrincipleKey, setDeletingPrincipleKey, registering, removing, revealingWorktree, removalProject, setRemovalProject, deletingChangeId, changeDeleteConfirmation, setChangeDeleteConfirmation, newChangeTitle, setNewChangeTitle, newChangeDescription, setNewChangeDescription, newChangeDestinationRef, setNewChangeDestinationRef, draftEditSection, savingChange, pendingChangeOperations, archivingSessionId, error, changeViewError, setError, chatRailDrag, selectedChatSessionId, desktop, selectedChange, selectedAttempt, setSelectedPreviewServiceId, selectedAttemptServices, selectedAttemptService, initializedAgentSessions, behaviorSessions, selectedChatSession, selectedRequirements, targetRefOptions, changeStageLabel, evidenceKindLabel, refreshSelectedAttemptService, captureCurrentPreview, removePreviewCapture, resumeChangeFor, approveAndRunChange, chooseFolder, confirmManagement, resetChangeEditor, openNewChangeEditor, openChangeProposal, openDraftSectionEditor, closeDraftSectionEditor, saveDraftSection, deleteSelectedChange, saveChange, reworkChangeFor, confirmRemoveManagement, openAttemptWorktree, selectProject, openBehaviorPanel, editPrincipleField, cancelPrincipleEdit, savePrinciple, reclassifyPrinciple, removePrinciple, archiveSelectedAgentSession, openChangeSession, selectBehaviorSession, executeAcceptFor, openChangeChatWorkspace, selectRailChange, selectRailSession, startChatRailDrag, moveRailChange, dropRailChange, moveRailSession, dropRailSession, startNewSessionPointer, moveNewSessionPointer, finishNewSessionPointer, cancelNewSessionPointer, stopCurrentAgentTurn } = { ...model.application, ...model.project, ...model.navigation, ...model.conversation, ...model.editors, ...model.acceptance, ...agentActions, ...lifecycleActions, ...projectActions, ...sessionActions };
   const workspaceView = !previewEnabled && requestedWorkspaceView === "preview" ? "detail" : requestedWorkspaceView;
   const settingsSection = !previewEnabled && requestedSettingsSection === "preview" ? "general" : requestedSettingsSection;
@@ -330,10 +187,8 @@ export function ProjectEntry({ selectedProject, onProjectSelected, onReturnProje
   const connectedSessionId = workspaceView === "chat" ? viewedSubagent?.id ?? selectedChatSessionId : null;
   const exploration = useExploration(workspaceProjectId, desktop && Boolean(selectedProject?.available), locale === "zh-CN", workspaceView === "exploration",
     workspaceView === "chat" && !viewedSubagent ? selectedChatSession : null, () => { navigatePage({ space: "changes" }); setWorkspaceView("exploration"); }, id => selectRailSession(null, id), original => {
-      const delivery = changeCreationDraft.delivery ?? {plan: "", requirements: [], materials: []};
-      if (!delivery.materials.some(item => item.version === original.version)) {
-        patchChangeCreationDraft({ delivery: { ...delivery, materials: [...delivery.materials, original] } });
-      }
+      const delivery = attachOriginal(changeCreationDraft.delivery, original, locale === "zh-CN");
+      if (delivery !== changeCreationDraft.delivery) patchChangeCreationDraft({ delivery });
       openNewChangeEditor();
     }, { current: workspaceView === "detail" || workspaceView === "preview" || workspaceView === "chat" ? selectedChangeId : null, open: openDetailSection }, sessionActions.submitExplorationMessage);
   const completionReminders = useSessionCompletionReminders(desktop, selectedProject ? connectedSessionId : null);
@@ -345,6 +200,7 @@ export function ProjectEntry({ selectedProject, onProjectSelected, onReturnProje
   };
 
   const [principleSort, updatePrincipleSort] = usePrincipleSortPreference();
+  const { requestProjectReturn, projectReturnDialog } = useProjectReturnConfirmation(model, selectedProject, Object.keys(pendingChangeOperations).length > 0, onReturnProject);
   const [agentSettingsTarget, setAgentSettingsTarget] = useState<string | undefined>();
   function openAgentSettings(adapter?: string) {
     setAgentSettingsTarget(adapter);
@@ -373,25 +229,6 @@ export function ProjectEntry({ selectedProject, onProjectSelected, onReturnProje
   useUnsavedDraft(workspaceProjectId, "principle-editor-draft", principleInputDirty);
   useUnsavedDraft(workspaceProjectId, "change-context-draft", editingContextDirty);
 
-  function requestProjectReturn(trigger: HTMLElement | null) {
-    if (!selectedProject || !onReturnProject) return;
-    const state = workspaceOwner.read(selectedProject.id);
-    const risk = projectReturnRisk({
-      composerDrafts: state.composerDrafts,
-      reviewerInputs: state.reviewerInputs,
-      changeCreationDraft: state.changeCreationDraft,
-      unsavedDrafts: { ...state.unsavedDrafts, previewNotes: state.previewSaveFailed },
-      activeTurns: model.conversation.activeAgentTurns,
-      hasLiveAgentSessions: model.project.hasLiveAgentSessions,
-      pendingAccept: Object.keys(model.acceptance.pendingAcceptCommands).length > 0 || model.acceptance.acceptRecoveryPending,
-      pendingOperations: Object.keys(pendingChangeOperations).length > 0,
-    });
-    if (!risk.activeWork && !risk.unsavedInput) {
-      onReturnProject(selectedProject);
-      return;
-    }
-    setReturnConfirmation({ trigger, risk });
-  }
 
   const intentAvailable = (trigger: AgentTrigger) => Boolean(selectionForTrigger(model.application.intentState.projection, trigger));
   const completedToolRevision = (toolName: string) => chatEvents.reduce((count, event) => count + event.parts.filter((part) => part.kind === "toolCall" && part.toolName === toolName && part.status === "complete").length, 0);
@@ -762,7 +599,7 @@ export function ProjectEntry({ selectedProject, onProjectSelected, onReturnProje
             { id: "runtime", label: t.environmentTitle, content: runtimePanel },
             { id: "history", label: locale === "zh-CN" ? "记录" : "History", content: <ExecutionDecisions change={selectedChange} locale={locale} onOpenSession={sessionId => { setChatSurface({ kind: "established", sessionId }); setWorkspaceView("chat"); }} active={workspaceView === "detail" && detailViewState.activeTab === "history"} onInspectAction={executionId => setAcceptInspection({ projectId: selectedChange.projectId, changeId: selectedChange.id, commandId: "", executionId })} /> },
           ] satisfies DetailSection[])}
-          tabLabels={{ definition: locale === "zh-CN" ? "定义" : "Definition", requirements: locale === "zh-CN" ? "需求与验收" : "Requirements & review", runtime: locale === "zh-CN" ? "运行" : "Runtime", history: locale === "zh-CN" ? "记录" : "History" }}
+          tabLabels={{ definition: locale === "zh-CN" ? "定义" : "Definition", requirements: locale === "zh-CN" ? "验收项" : "Requirements & review", runtime: locale === "zh-CN" ? "运行" : "Runtime", history: locale === "zh-CN" ? "记录" : "History" }}
           labels={{ stageBook: t.detailStageBook, sections: t.detailSections }}
           viewState={detailViewState}
           onViewStateChange={(state) => setDetailViewStates((current) => ({ ...current, [detailViewKey]: state }))}
@@ -847,28 +684,7 @@ export function ProjectEntry({ selectedProject, onProjectSelected, onReturnProje
       {removalProject && (removing ? <ProgressDialog compact title={t.removeManagement} closeLabel={t.close} dismissible={false}
         busy status={t.removing} onClose={() => {}}><code className="project-management-dialog__path">{removalProject.sourcePath}</code></ProgressDialog>
         : <Dialog className="project-remove-dialog"><div className="confirmation-card project-management-dialog__card" role="dialog" aria-modal="true" aria-labelledby="project-remove-title"><h2 id="project-remove-title">{t.removeManagementTitle}</h2><strong>{removalProject.name}</strong><code className="project-management-dialog__path">{removalProject.sourcePath}</code><p className="project-management-dialog__description">{t.removeManagementDescription}</p><p className="project-management-dialog__description">{t.removeManagementRetain}</p><p className="project-management-dialog__description project-management-dialog__blocked">{t.removeManagementBlocked}</p><ErrorProjection error={registryError ?? error} fallback={t.unknownError} title={t.errorTitle} /><ActionGroup className="confirmation-actions" secondary={<ActionButton purpose="assist" onClick={() => { setRemovalProject(null); setError(null); }} disabled={removing}>{t.cancel}</ActionButton>} primary={<ActionButton purpose="destructive" onClick={() => void confirmRemoveManagement()} disabled={removing}>{removing ? t.removing : t.confirmRemoveManagement}</ActionButton>} /></div></Dialog>)}
-      {returnConfirmation && selectedProject && <Dialog className="project-return-dialog">
-        <div className="confirmation-card project-management-dialog__card" role="dialog" aria-modal="true" aria-labelledby="project-return-title">
-          <h2 id="project-return-title">{t.projectReturnConfirmTitle}</h2>
-          <strong>{selectedProject.name}</strong>
-          <code className="project-management-dialog__path">{selectedProject.sourcePath}</code>
-          <p className="project-management-dialog__description">{t.projectReturnImpact}</p>
-          {returnConfirmation.risk.activeWork && <p role="status">{t.projectReturnActiveWork}</p>}
-          {returnConfirmation.risk.unsavedInput && <p role="status">{t.projectReturnUnsavedInput}</p>}
-          <ActionGroup className="confirmation-actions"
-            secondary={<ActionButton autoFocus purpose="assist" onClick={() => {
-              const trigger = returnConfirmation.trigger;
-              setReturnConfirmation(null);
-              if (trigger?.isConnected) trigger.focus({ preventScroll: true });
-              else document.querySelector<HTMLElement>('[data-project-access-active="true"]')?.focus({ preventScroll: true });
-            }}>{t.cancel}</ActionButton>}
-            primary={<ActionButton purpose="manage" onClick={() => {
-              const target = selectedProject;
-              setReturnConfirmation(null);
-              if (target) onReturnProject?.(target);
-            }}>{t.backToProjects}</ActionButton>} />
-        </div>
-      </Dialog>}
+      {projectReturnDialog}
       {projectActions.branchConfirmation && <Dialog className="branch-confirm-dialog"><div className="confirmation-card" role="dialog" aria-modal="true" aria-labelledby="branch-confirm-title"><h2 id="branch-confirm-title">{t.confirmBranchChange}</h2><p>{projectActions.branchConfirmation.from ?? "HEAD"} → {projectActions.branchConfirmation.to ?? "HEAD"}</p><p className="muted">{t.branchChangeImpact}</p><ActionGroup className="confirmation-actions" secondary={<ActionButton autoFocus purpose="assist" onClick={projectActions.cancelBranchConfirmation} disabled={savingChange}>{t.cancel}</ActionButton>} primary={<ActionButton purpose="destructive" onClick={() => void saveDraftSection(true)} disabled={savingChange}>{savingChange ? t.savingDraft : t.confirmBranchChange}</ActionButton>} /></div></Dialog>}
       {lifecycleActions.approveAndRunDialog}
       {changeDeleteConfirmation && <ObservedChangeDeletionDialog state={changeDeleteConfirmation} t={t} english={locale === "en-US"} onClose={() => setChangeDeleteConfirmation(null)} onConfirm={() => void deleteSelectedChange(changeDeleteConfirmation.change, true, changeDeleteConfirmation.originalCleanup)} />}

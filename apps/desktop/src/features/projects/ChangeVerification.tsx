@@ -146,7 +146,7 @@ export function ChangeVerification(props: Props) {
   }
 
   function renderRequirement(requirement: Requirement, _index: number, reviewComment?: ReactNode) {
-    const heading = requirement.spec || requirement.content.split("\\n")[0] || (zh ? "交付需求" : "Outcome");
+    const heading = requirement.spec || requirement.content.split("\\n")[0] || (zh ? "验收项" : "Outcome");
     const originalIndex = props.requirements.findIndex(item => item.id === requirement.id);
     const index = originalIndex >= 0 ? originalIndex : _index;
     const projection = evidenceByKey.get(requirement.id);
@@ -165,7 +165,7 @@ export function ChangeVerification(props: Props) {
       key={requirement.id}
       data-requirement-key={requirement.id}
       data-expanded={isExpanded}
-      aria-label={`${zh ? "需求" : "Requirement"} ${index + 1} · ${heading}`}
+      aria-label={`${zh ? "验收项" : "验收项"} ${index + 1} · ${heading}`}
       ref={element => { if (element) rows.current.set(requirement.id, element); else rows.current.delete(requirement.id); }}>
       <div className="requirement-heading">
         <button type="button" className="requirement-title" aria-expanded={isExpanded} aria-controls={bodyId}
@@ -210,8 +210,8 @@ export function ChangeVerification(props: Props) {
     ? <ChangeReviewEditor key={props.change.id} change={props.change} requirements={orderedRequirements} t={props.t} onRework={props.onReworkReview} dialogOpen={props.reworkDialogOpen ?? false} onCloseDialog={props.onCloseReworkDialog} renderRequirement={renderRequirement} />
     : <ol className="execution-verification__list">{ordered.map(({ requirement, originalIndex }) => renderRequirement(requirement, originalIndex))}</ol>;
   return <>
-    {props.change.stage !== "Draft" && <section ref={root} className="execution-verification" aria-label={zh ? "需求与验收" : "Requirements and evidence"}>
-      <div className="execution-verification__totals" role="group" aria-label={zh ? "需求评定数量" : "Requirement assessment counts"}>
+    {props.change.stage !== "Draft" && <section ref={root} className="execution-verification" aria-label={zh ? "验收项" : "Requirements and evidence"}>
+      <div className="execution-verification__totals" role="group" aria-label={zh ? "验收项评定数量" : "Requirement assessment counts"}>
         <span className="execution-verification__total execution-verification__total--approved" data-status="approved">
           <StatusIcon status="approved" /><span>{statusLabel("approved", zh)}</span><strong>{totals.approved}</strong>
         </span>
@@ -234,7 +234,7 @@ export function ChangeVerification(props: Props) {
         materials={unboundEvidence.map((record, materialIndex) => unboundMaterialDetails(record, materialIndex, props, zh))} />
     </section>}
     {reasonTarget && reasonProjection && reason && <RequirementReviewReasonDialog
-      identity={`${zh ? "需求" : "Requirement"} ${props.requirements.indexOf(reasonTarget) + 1} · ${reasonTarget.spec || reasonTarget.content}`}
+      identity={`${zh ? "验收项" : "验收项"} ${props.requirements.indexOf(reasonTarget) + 1} · ${reasonTarget.spec || reasonTarget.content}`}
       status={reasonProjection.status} statusLabel={statusLabel(reasonProjection.status, zh)}
       reason={reason} historical={props.recordedReview === true && props.change.stage !== "Done"}
       locale={props.locale} t={props.t} onClose={() => setOpenReasonFor(null)} />}

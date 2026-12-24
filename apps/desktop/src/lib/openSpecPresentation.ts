@@ -2,10 +2,10 @@ import type { Locale } from "../i18n/locales";
 import { fromMarkdown } from "mdast-util-from-markdown";
 
 export const openSpecChineseKeywordMap = Object.freeze({
-  "ADDED Requirements": "新增需求",
-  "MODIFIED Requirements": "修改需求",
-  "REMOVED Requirements": "移除需求",
-  "RENAMED Requirements": "重命名需求",
+  "ADDED Requirements": "新增验收项",
+  "MODIFIED Requirements": "修改验收项",
+  "REMOVED Requirements": "移除验收项",
+  "RENAMED Requirements": "重命名验收项",
   "New Capabilities": "新增能力",
   "Modified Capabilities": "修改能力",
   "What Changes": "变更内容",
@@ -27,7 +27,7 @@ export const openSpecChineseKeywordMap = Object.freeze({
 } as const);
 
 const headingPrefixMap = Object.freeze({
-  "Requirement: ": "需求：",
+  "Requirement: ": "验收项：",
   "Scenario: ": "场景：",
 } as const);
 

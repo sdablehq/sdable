@@ -451,7 +451,7 @@ function gitWriteWaitFields(data: unknown, locale: Locale): { label: string; val
     [zh ? "占用类型" : "Occupancy", wait.kind === "receipt" ? (zh ? "持久回执" : "Persistent receipt") : wait.kind === "lease" ? (zh ? "短暂占用" : "Transient lease") : text(wait.kind)],
     [zh ? "原占用者" : "Original owner", `${text(owner.projectId)} / ${text(owner.commandId)}`],
     [zh ? "项目" : "Project", text(wait.projectId)],
-    ["Change", text(wait.changeId)],
+    [zh ? "变更" : "Change", text(wait.changeId)],
     [zh ? "操作" : "Operation", text(wait.operation)],
     [zh ? "步骤" : "Step", text(wait.step)],
     [zh ? "范围" : "Scope", text(wait.scope)],

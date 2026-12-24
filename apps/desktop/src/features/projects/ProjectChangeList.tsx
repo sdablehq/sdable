@@ -51,7 +51,7 @@ export function ProjectChangeList({ onClose, projectId, visible, onOpenChange, s
           {list.loading && !list.page && !list.error && <tr><td colSpan={3} className="project-change-list__empty">
             <span className="project-change-list__loading"><RefreshIcon className="project-change-list__spinner" size={16} aria-hidden="true" /><LoadingState inline label={t.loading} /></span>
           </td></tr>}
-          {list.page?.items.length === 0 && <tr><td colSpan={3} className="project-change-list__empty">{chinese ? "没有匹配的 Change" : "No matching Changes"}</td></tr>}
+          {list.page?.items.length === 0 && <tr><td colSpan={3} className="project-change-list__empty">{chinese ? "没有匹配的变更" : "No matching Changes"}</td></tr>}
           {list.page?.items.map(({ change }) => {
             const created = formatChangeTime(change.createdAtMs, "detail");
             return <tr key={change.id} className="project-change-list__row" onClick={event => { selectedRow.current = event.currentTarget.querySelector("button"); onOpenChange(change); }}>

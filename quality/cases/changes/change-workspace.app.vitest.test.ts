@@ -160,11 +160,11 @@ test("Draft header owns the only manual New Change, Vision preserves the draft a
   await page.getByRole("button", { name: "中文", exact: true }).click();
   await page.locator('[data-section="ship"]').press("ArrowRight");
   await page.getByRole("button", { name: "看板", exact: true }).click();
-  const localizedNewChange = page.locator(".board-column--draft .board-column__header").getByRole("button", { name: "新建 Change", exact: true });
+  const localizedNewChange = page.locator(".board-column--draft .board-column__header").getByRole("button", { name: "新建变更", exact: true });
   await expect(localizedNewChange).toBeVisible();
-  await checkCreationHint(page, "新建 Change");
+  await checkCreationHint(page, "新建变更");
   await localizedNewChange.click();
-  await expect(page.getByRole("region", { name: "新建 Change", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "新建变更", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   await page.locator('[data-section="book"]').press("ArrowRight");
   await page.getByRole("button", { name: "原则", exact: true }).click();
@@ -256,6 +256,8 @@ test.for(["Chat", "existing Change Detail"])("creation draft survives a visit to
   const selectedRef = await target.inputValue();
   await title.fill("Preserved title");
   await description.fill("## Kept description");
+  await drawer.locator("summary").filter({ hasText: "Principles" }).click();
+  await drawer.locator("summary").filter({ hasText: "Related Changes" }).click();
   await principle.check();
   await context.check();
 
@@ -271,6 +273,8 @@ test.for(["Chat", "existing Change Detail"])("creation draft survives a visit to
   await openCreationDraft(page);
   await expect(title).toHaveValue("Preserved title");
   await expect(description).toHaveValue("## Kept description");
+  await drawer.locator("summary").filter({ hasText: "Principles" }).click();
+  await drawer.locator("summary").filter({ hasText: "Related Changes" }).click();
   await expect(principle).toBeChecked();
   await expect(context).toBeChecked();
   await expect(target).toHaveValue(selectedRef);

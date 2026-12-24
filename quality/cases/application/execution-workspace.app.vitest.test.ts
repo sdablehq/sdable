@@ -105,7 +105,7 @@ test("real Detail shell preserves preclassified times and lane geometry in both 
     const nodes=page.locator(".execution-decisions__track > .execution-decisions__event");
     await expect(nodes).toHaveCount(6);
     const instant=nodes.filter({has:page.getByText("接纳证明", {exact:true})});
-    const long=nodes.filter({has:page.getByText("定义 Change", {exact:true})});
+    const long=nodes.filter({has:page.getByText("定义变更", {exact:true})});
     const unknown=nodes.filter({has:page.getByText("验证 Candidate", {exact:true})});
     const unfinished=nodes.filter({has:page.getByText("继续执行", {exact:true})});
     await expect(instant.locator(".execution-decisions__card-header small").filter({hasText:"结束"})).toContainText("结束");
@@ -311,7 +311,7 @@ test("record timeline reads exact events and their Action links", async ({page})
   await page.getByRole("tab", {name:"记录",exact:true}).click();
   const timeline = page.locator(".execution-decisions");
   await expect(timeline.locator(".execution-decisions__event")).toHaveCount(3);
-  await expect(timeline).not.toContainText("创建 Change");
+  await expect(timeline).not.toContainText("创建变更");
   const decision = timeline.locator(".execution-decisions__event").last();
   await decision.getByRole("button", {name:"查看过程与原件"}).click();
   await expect(decision).toContainText("先证明失败恢复");

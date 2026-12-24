@@ -6,7 +6,7 @@ export const boardQueryCopy = {
     rangeStart: "开始日期", rangeEnd: "结束日期", applyRange: "应用",
     invalidDateRange: "请选择有效的起止日期", nextChangePage: "下一页", firstChangePage: "返回最新",
     changePageUpdated: "列表已更新，已返回最新页", changePageRetry: "重试",
-    changePageStale: "以下为上次读取结果，尚未更新", selectedChanges: "已选 Change", loadMore: "加载更多",
+    changePageStale: "以下为上次读取结果，尚未更新", selectedChanges: "已选变更", loadMore: "加载更多",
     loadMoreLoading: "加载中", managedBadge: "托管",
     boardColumnReading: "正在读取", boardColumnUpdating: "正在更新；以下为上次读取结果，尚未更新",
   },

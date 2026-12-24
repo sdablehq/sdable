@@ -271,7 +271,7 @@ for (const locale of ["en-US", "zh-CN"] as const) test(`branch confirmation name
   const dialog=page.getByRole("dialog",{name:t.confirmBranchChange});
   await expect(dialog).toContainText(locale === "zh-CN" ? "变更描述和旧方案会保留" : "keeps the change description and the previous plan");
   await expect(dialog).toContainText(locale === "zh-CN" ? "旧方案将不再适用" : "The previous plan will no longer apply");
-  await expect(dialog).toContainText(locale === "zh-CN" ? "从中提取的需求会清空" : "the requirements taken from it will be cleared");
+  await expect(dialog).toContainText(locale === "zh-CN" ? "从中提取的验收项会清空" : "the requirements taken from it will be cleared");
   await dialog.getByRole("button",{name:t.cancel,exact:true}).click();
   expect(await page.evaluate(()=>(window as any).commands.filter((v:any)=>v.command==="update_change_draft"))).toEqual([]);
   await expect(target.locator(".draft-description-field__value")).toHaveText("main");

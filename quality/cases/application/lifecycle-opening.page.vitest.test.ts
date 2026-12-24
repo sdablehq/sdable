@@ -455,7 +455,7 @@ test("Cancelled 固定范围内从详情移除唯一项后返回，空列表和�
   await cards.getByText("Only cancelled item").click();
   await page.getByRole("button", { name: "移除", exact: true }).click();
   await page.getByRole("button", { name: "确认移除", exact: true }).click();
-  const progress = page.getByRole("dialog", { name: "移除这个 Change？" });
+  const progress = page.getByRole("dialog", { name: "移除这个变更？" });
   await expect(progress).toHaveAttribute("aria-busy", "false");
   await expect(progress.getByRole("listitem")).toHaveCount(6);
   await expect(progress.getByRole("listitem").filter({ hasText: "已完成" })).toHaveCount(6);

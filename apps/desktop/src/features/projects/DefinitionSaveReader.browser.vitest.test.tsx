@@ -138,11 +138,11 @@ test("A/B 资格与诊断按提案隔离，创建进度可收起重开并原位�
   expect(calls[2]).toEqual(calls[0]); expect(calls[1]?.commandId).toEqual(calls[0]?.commandId);
   await userEvent.click(progress().querySelector<HTMLButtonElement>('[aria-label="关闭"]')!);
   expect(progress()).toBeUndefined();
-  expect(button("打开 Change")).toBeTruthy();
+  expect(button("打开变更")).toBeTruthy();
   expect(dialog().querySelector(".definition-recovery, .plan-confirmation-card, .definition-save")).toBeNull();
   console.info("definition-save-observation", JSON.stringify({
     calls, roots: Array.from(roots, node => ({ step: node.getAttribute("data-step-id"), duration: node.querySelector("time")?.dateTime })),
-    created: "A Draft", finalStatus: button("打开 Change")?.textContent,
+    created: "A Draft", finalStatus: button("打开变更")?.textContent,
   }));
   expect(document.querySelector<HTMLTextAreaElement>('[aria-label="普通草稿"]')?.value).toBe("会话草稿");
 });
@@ -321,11 +321,11 @@ test("离开会话释放阅读与订阅，返回后保留创建回执并显式�
   await expect.poll(() => progress()?.textContent).toContain("Draft 已创建；完整方案尚未保存。");
   expect(progress().textContent).toContain("draft-binding-failed");
   expect(progress().textContent).toContain(savedDraft.title);
-  expect(button("打开 Change")).toBeUndefined();
+  expect(button("打开变更")).toBeUndefined();
   expect(calls).toHaveLength(1);
   await userEvent.click(progressButton("继续保存已确认方案")!);
   await expect.poll(() => progress()?.querySelector(".progress-dialog__operations")?.textContent).toBe("已完成");
-  for (const redundant of ["生成内容", "proposal.md", "增量 specs", "design.md", "tasks.md", savedDraft.title, "Change 已创建；完整方案已保存。"]) {
+  for (const redundant of ["生成内容", "proposal.md", "增量 specs", "design.md", "tasks.md", savedDraft.title, "变更已创建；完整方案已保存。"]) {
     expect(progress().textContent).not.toContain(redundant);
   }
   expect(calls.map(call => call.name)).toEqual(["confirm_definition_review", "get_definition_save_command", "confirm_definition_review"]);
@@ -337,7 +337,7 @@ test("离开会话释放阅读与订阅，返回后保留创建回执并显式�
   const finalStatus = progress().querySelector(".progress-dialog__operations")?.textContent;
   await userEvent.click(progress().querySelector<HTMLButtonElement>('[aria-label="关闭"]')!);
   expect(progress()).toBeUndefined();
-  await userEvent.click(button("打开 Change"));
+  await userEvent.click(button("打开变更"));
   expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(savedDraft.id);
   console.info("partial-definition-save-session-observation", JSON.stringify({ entries, materials, subscriptions, calls,
     createdChange: savedDraft.id, actionExecutionId: displayedAction, finalStatus }));

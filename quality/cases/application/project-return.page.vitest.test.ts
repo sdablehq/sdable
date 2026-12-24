@@ -367,8 +367,8 @@ test("活动会话尚未结束时的返回需要确认且取消保留现场", as
 
 test("新建变更抽屉仅改目标分支也视为未保存输入并要求确认", async ({ page }) => {
   await openBoard(page);
-  await page.getByRole("button", { name: "新建 Change", exact: true }).click();
-  await expect(page.locator("#change-title")).toHaveText("新建 Change");
+  await page.getByRole("button", { name: "新建变更", exact: true }).click();
+  await expect(page.locator("#change-title")).toHaveText("新建变更");
   const destination = page.locator("#new-change-destination");
   expect(await destination.locator("option").allTextContents()).toEqual(["HEAD", "main", "release"]);
   await destination.selectOption("release");
@@ -594,14 +594,14 @@ test("运行中描述编辑草稿触发返回确认且取消保留文本", async
   expect(await fixture(page, "selectedProject")).toBe("A");
 });
 
-test("Draft 关联 Change 勾选草稿触发返回确认且取消保留选择", async ({ page }) => {
+test("Draft 关联变更 勾选草稿触发返回确认且取消保留选择", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto(`${url}?draft-detail&context-choice`);
   await page.getByRole("button", { name: "Project A", exact: true }).click();
   await page.locator(".board-card").filter({ hasText: "Board fact A" }).click();
   await expect(page.locator('.change-workspaces[data-view="detail"]')).toBeVisible();
   if (process.env.VITE_CAPTURE_EXPLORATION) await page.screenshot({path: ".test-results/desk-draft.png"});
-  const contextSection = page.locator(".change-definition-context section.draft-description-field").filter({ has: page.locator(".config-label", { hasText: "关联 Change" }) });
+  const contextSection = page.locator(".change-definition-context section.draft-description-field").filter({ has: page.locator(".config-label", { hasText: "关联变更" }) });
   await contextSection.getByRole("button", { name: "编辑", exact: true }).click();
   const related = page.getByRole("checkbox", { name: "Related change A", exact: true });
   await expect(related).toBeVisible();
@@ -625,7 +625,7 @@ test("Draft 可视结果输入草稿触发返回确认且取消保留文本", as
   await page.getByRole("button", { name: "Project A", exact: true }).click();
   await page.locator(".board-card").filter({ hasText: "Board fact A" }).click();
   await expect(page.locator('.change-workspaces[data-view="detail"]')).toBeVisible();
-  await page.getByRole("tab", { name: "需求与验收", exact: true }).click();
+  await page.getByRole("tab", { name: "验收项", exact: true }).click();
   await page.getByRole("button", { name: "可视结果", exact: true }).click();
   const input = page.getByRole("textbox", { name: "可视结果", exact: true });
   await input.fill("待保存的可视结果");

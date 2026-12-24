@@ -153,7 +153,7 @@ test("Host material page currentSpecs reaches the reader and the requirements pa
   expect(spec.querySelector(".definition-spec-reading__capability")?.tagName).toBe("H3");
   const requirements = [...spec.querySelectorAll(".definition-spec-reading__requirement")];
   expect(requirements).toHaveLength(2);
-  expect(requirements[0]!.querySelector("h4")?.textContent).toContain("需求：Shared reader");
+  expect(requirements[0]!.querySelector("h4")?.textContent).toContain("验收项：Shared reader");
   expect(requirements[0]!.querySelector(".definition-spec-reading__scenario h5")?.textContent).toContain("场景：S8");
   expect(requirements[0]!.textContent).toContain("查看沿用的 7 个场景");
   expect(requirements[1]!.textContent).toContain("查看沿用的 1 个场景");
@@ -164,7 +164,7 @@ test("Host material page currentSpecs reaches the reader and the requirements pa
   await userEvent.click(h.tab("总览"));
   const overview = h.dialog()!.querySelector(".definition-spec-reading")!;
   expect(overview.querySelector(".definition-spec-reading__capability")?.tagName).toBe("H3");
-  expect(overview.querySelector(".definition-spec-reading__requirement h4")?.textContent).toContain("需求：Shared reader");
+  expect(overview.querySelector(".definition-spec-reading__requirement h4")?.textContent).toContain("验收项：Shared reader");
   expect(overview.querySelector(".definition-spec-reading__scenario h5")?.textContent).toContain("场景：S1");
 });
 

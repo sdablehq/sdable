@@ -191,7 +191,9 @@ export function useProjectDraftEditors(scope: ProjectActionScope, edits: Project
       ? pendingFormCommand.current.commandId : crypto.randomUUID();
     pendingFormCommand.current = { signature, commandId };
     await startFormCreation({
-      delivery: draft.delivery && { ...draft.delivery, plan: draft.description.trim() || draft.title.trim() },
+      delivery: draft.delivery || draft.description.trim()
+        ? { requirements: [], materials: [], ...draft.delivery, plan: draft.description.trim() || draft.title.trim() }
+        : undefined,
       commandId, title: draft.title.trim(), description: draft.description.trim() || (draft.delivery ? draft.title.trim() : ""), destinationRef: destination,
       specKeys: [...draft.specKeys], principleKeys: [...draft.principleKeys], contextChangeIds: [...draft.contextChangeIds],
       selectedServiceIds: [...draft.selectedServiceIds], matches,
