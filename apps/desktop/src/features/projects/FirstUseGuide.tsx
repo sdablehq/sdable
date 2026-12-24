@@ -10,7 +10,7 @@ import { AgentSettingsContent } from "../settings/AgentSettingsContent";
 import { conversationIdentity } from "./conversationIdentity";
 import { firstUseGuideAgentReady, firstUseGuideCreatedChangeId, firstUseGuideNodeReady, reducedMotionActive } from "./firstUseGuideBasis";
 import { FirstUseGuideChat, GuideFollowUp, GuideStarter, type GuideHint } from "./FirstUseGuideChat";
-import { FirstUseGuideConfig, type FirstUseGuideStep } from "./FirstUseGuideConfig";
+import { FirstUseGuideConfig, firstUseGuideSteps, type FirstUseGuideStep } from "./FirstUseGuideConfig";
 import { WorkspaceTour } from "./FirstUseGuideOverlay";
 import type { ProjectEntryModel } from "./useProjectEntryModel";
 import type { useProjectEntryAgentActions } from "./useProjectEntryAgentActions";
@@ -111,10 +111,11 @@ export function FirstUseGuide({ project, model, agentActions, projectActions, ch
   function configure(step: FirstUseGuideStep) {
     setPhase({ kind: "config", step });
   }
-  function next() {
+  function moveStep(direction: -1 | 1) {
     if (phase.kind !== "config") return;
-    if (phase.step === "agent") setPhase({ kind: "tour", previousDraftId: draft?.instanceId });
-    else configure(phase.step === "language" ? "node" : "agent");
+    const step = firstUseGuideSteps[firstUseGuideSteps.indexOf(phase.step) + direction];
+    if (step) configure(step);
+    else if (direction === 1) setPhase({ kind: "tour", previousDraftId: draft?.instanceId });
   }
 
   let hint: GuideHint | null = null;
@@ -148,8 +149,8 @@ export function FirstUseGuide({ project, model, agentActions, projectActions, ch
       agentReady={firstUseGuideAgentReady(intentState.projection)}
       saving={saving}
       error={saveError}
-      onNext={next}
-      onBack={() => configure(phase.step === "agent" ? "node" : "language")}
+      onNext={() => moveStep(1)}
+      onBack={() => moveStep(-1)}
       onSkip={skip} />}
     {enabled && phase.kind === "tour" && createPortal(<WorkspaceTour t={t} onSkip={skip} />, document.body)}
     {enabled && phase.kind === "farewell" && <div className="first-use-guide-toast" role="status">{t.firstUseGuideFarewell}</div>}

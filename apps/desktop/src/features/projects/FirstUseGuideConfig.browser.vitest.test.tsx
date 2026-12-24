@@ -138,8 +138,8 @@ test("language page offers two standard radios that apply the selection", async 
   const t = rendered.t;
   expect(document.querySelector("#first-use-guide-title")?.textContent).toBe(t.firstUseGuideLanguageTitle);
   expect(document.querySelector(".first-use-guide__brand")?.textContent).toBe(t.brand);
-  expect(document.querySelectorAll(".first-use-guide__steps li")).toHaveLength(3);
-  expect(document.querySelectorAll(".first-use-guide__step-line")).toHaveLength(2);
+  expect(document.querySelectorAll(".first-use-guide__steps li")).toHaveLength(4);
+  expect(document.querySelectorAll(".first-use-guide__step-line")).toHaveLength(3);
   const radios = document.querySelectorAll<HTMLInputElement>(".first-use-guide-language input[type='radio']");
   expect(radios).toHaveLength(2);
   expect(new Set(Array.from(radios, (radio) => radio.name))).toEqual(new Set(["first-use-guide-language"]));
@@ -280,6 +280,16 @@ test("narrow windows keep the language controls and navigation reachable", async
   expect(footer.bottom).toBeLessThanOrEqual(window.innerHeight);
   content.scrollTop = content.scrollHeight;
   expect(content.scrollTop).toBeGreaterThan(0);
+});
+
+test("overview works before runtime and Agent setup, even at minimum width", async () => {
+  await page.viewport(320, 540);
+  const { t, onNext } = await renderConfig({ step: "concepts", nodeReady: false, agentReady: false });
+  const bar = document.querySelector(".first-use-guide__steps")!;
+  expect(bar.scrollWidth).toBeLessThanOrEqual(bar.clientWidth);
+  expect(bar.getAttribute("aria-label")).toBe(t.firstUseGuideProgress(2, 4));
+  await page.getByRole("button", { name: t.nextGuide, exact: true }).click();
+  expect(onNext).toHaveBeenCalledTimes(1);
 });
 
 test("Node page shows the active entry, reveals candidates and continues when usable", async () => {

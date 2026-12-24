@@ -395,6 +395,7 @@ pub async fn enqueue_session_message(
     app: tauri::AppHandle,
     session_id: String,
     turn_id: String,
+    structured: Option<sdable_core::session::StructuredInput>,
     input: QueuedMessageInput,
 ) -> Result<SessionMessageAdmission, crate::response::CommandError> {
     crate::command_error_scope!("enqueue_session_message", async {
@@ -406,7 +407,7 @@ pub async fn enqueue_session_message(
         let enqueue_turn = turn_id.clone();
         let claim = crate::control_plane::blocking::run("Session queue admission", move || {
             let state = enqueue_app.state::<RegistryState>();
-            let claim = admission::enqueue(&state, &enqueue_id, enqueue_turn, input)?;
+            let claim = admission::enqueue(&state, &enqueue_id, enqueue_turn, input, structured)?;
             crate::runtime_log::agent_timing::phase(
                 "enqueued",
                 enqueue_id.as_str(),

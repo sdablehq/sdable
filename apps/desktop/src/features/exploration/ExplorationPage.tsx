@@ -7,12 +7,11 @@ import { SpaceOverview } from "./SpaceOverview";
 
 export type EditRoute = { kind: "conversation" } | { kind: "fresh"; space: string; title: string; request: string };
 type EditReceipt =
-  | { kind: "accepted" | "execution-failed"; sessionId: string }
+  | { kind: "accepted" | "execution-failed"; sessionId: string; turnId?: string | undefined }
   | { kind: "unconfirmed" }
   | { kind: "admission-failed"; reason?: string };
 export type ExplorationProps = {
-  sendEdit?: ((session: string, content: string, route: EditRoute) => Promise<EditReceipt>) | undefined;
-  turn?: { session: string; running: boolean } | undefined;
+  sendEdit?: ((session: string, content: string | import("../../types/structuredInput").AnnotationBlock, route: EditRoute) => Promise<EditReceipt>) | undefined;
   change?: ((target: import("./data").RelatedChange) => void) | undefined;
   fromChange?: boolean;
   adopt?: ((material: import("../../types/change").Original) => void) | undefined;

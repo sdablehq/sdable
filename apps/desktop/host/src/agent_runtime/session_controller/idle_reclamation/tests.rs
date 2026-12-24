@@ -21,6 +21,7 @@ fn paused_messages_are_preserved_but_unknown_and_admitted_work_still_protects_re
     let mut queue = MessageQueue {
         paused: true,
         messages: vec![QueuedMessage {
+            structured: None,
             turn_id: TurnId::from("turn".to_owned()),
             transcript_sequence: None,
             input: input.clone(),

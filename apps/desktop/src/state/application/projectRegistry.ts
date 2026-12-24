@@ -3,6 +3,7 @@ import type { Project } from "../../types/project";
 import { applicationStore, updateApplicationProjects } from "./applicationStore";
 import { createProjectionRead } from "../projectionRead";
 import { clearTurnErrorPreferences } from "../workspace/turnErrorPreferences";
+import { workspaceStore } from "../workspace/workspaceStore";
 
 const pending = new Map<string, Promise<unknown>>();
 function feedback(key: string, patch: Partial<{ pending: boolean; error: unknown }>) {
@@ -53,6 +54,7 @@ export function unregisterManagedProject(projectId: string) {
   const key = `remove:${projectId}`;
   return runRegistryTask(key, async () => {
     await unregisterProject(projectId);
+    try { workspaceStore.clearPreview(projectId); } catch { }
     try { clearTurnErrorPreferences(projectId); } catch {  }
     registryRead.invalidate();
     saved(key, null);

@@ -240,6 +240,9 @@ impl SessionController {
                 input.context["humanInteractions"] = self.interaction_answers_from(store, id)?;
                 Self::prepare_interaction_continuation(&mut input, continuation.as_ref())?;
             }
+            if let Some(blocks) = &message.structured {
+                blocks.apply(&mut input);
+            }
             PreparedAgentInput::new(
                 input,
                 AgentInputBinding {

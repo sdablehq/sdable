@@ -30,6 +30,8 @@ pub enum QueueMessageState {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct QueuedMessage {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub structured: Option<StructuredInput>,
     pub turn_id: TurnId,
     #[serde(default, skip_deserializing, skip_serializing_if = "Option::is_none")]
     pub transcript_sequence: Option<u64>,
@@ -157,6 +159,22 @@ impl SessionStore {
         turn_id: TurnId,
         input: QueuedMessageInput,
     ) -> Result<(), ErrorInput> {
+        self.enqueue_with_blocks(id, turn_id, input, None)
+    }
+
+    pub fn enqueue_with_blocks(
+        &mut self,
+        id: &SessionId,
+        turn_id: TurnId,
+        input: QueuedMessageInput,
+        structured: Option<StructuredInput>,
+    ) -> Result<(), ErrorInput> {
+        if let Some(blocks) = &structured {
+            if !self.session(id).is_some_and(|s| s.can_explore()) {
+                return Err("This session cannot receive experiment annotations".into());
+            }
+            blocks.validate(&input.content)?;
+        }
         if self
             .session(id)
             .and_then(|session| session.trigger.map(AgentTrigger::intent))
@@ -164,7 +182,7 @@ impl SessionStore {
         {
             return Err("Review Sessions only accept Host-controlled review turns".into());
         }
-        self.enqueue_message_inner(id, turn_id, input)
+        self.enqueue_message_inner(id, turn_id, input, structured)
     }
 
     pub fn enqueue_review_continuation(
@@ -176,7 +194,7 @@ impl SessionStore {
         if self.session(id).and_then(|s| s.trigger) != Some(AgentTrigger::EvidenceReview) {
             return Err("Continuation requires an independent reviewer".into());
         }
-        self.enqueue_message_inner(id, turn_id, input)
+        self.enqueue_message_inner(id, turn_id, input, None)
     }
 
     fn enqueue_message_inner(
@@ -184,6 +202,7 @@ impl SessionStore {
         id: &SessionId,
         turn_id: TurnId,
         input: QueuedMessageInput,
+        structured: Option<StructuredInput>,
     ) -> Result<(), ErrorInput> {
         self.editable_queue_owner(id).map_err(ErrorInput::message)?;
         if input
@@ -211,7 +230,10 @@ impl SessionStore {
                 .iter()
                 .find(|message| message.turn_id == turn_id)
             {
-                return if owner == id && existing.matches_original_input(&input)? {
+                return if owner == id
+                    && existing.structured == structured
+                    && existing.matches_original_input(&input)?
+                {
                     Ok(())
                 } else {
                     Err("Message identity already belongs to different input".into())
@@ -254,6 +276,7 @@ impl SessionStore {
             .any(|turn| &turn.session_id == id && !turn.status.is_terminal());
         let original_input_digest = Self::queued_input_digest(&input)?;
         queue.messages.push(QueuedMessage {
+            structured,
             turn_id: turn_id.clone(),
             transcript_sequence: None,
             original_input: input.clone(),
@@ -377,7 +400,8 @@ impl SessionStore {
             return Err("Message changed or dispatch started; refresh before editing".into());
         }
         if let Some(content) = content {
-            if content.len() > 64 * 1024
+            if message.structured.is_some()
+                || content.len() > 64 * 1024
                 || (content.trim().is_empty() && message.input.images.is_empty())
             {
                 return Err("Invalid message input".into());
@@ -390,6 +414,7 @@ impl SessionStore {
             message.input.image_offsets = image_offsets;
         } else {
             message.state = QueueMessageState::Removed;
+            message.structured = None;
             message.input.content.clear();
             message.input.images.clear();
             message.input.image_offsets.clear();

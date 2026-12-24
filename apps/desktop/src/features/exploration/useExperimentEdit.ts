@@ -1,43 +1,28 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import type { ExplorationProps, EditRoute } from "./ExplorationPage";
 import { isWorkingCopy, type Conversation, type Experiment, type PreviewContent } from "./data";
 import type { PreviewNote } from "../../state/workspace/workspaceStore";
-import { editMessage } from "./experimentEdit";
+import { annotationBlock } from "./experimentEdit";
+import { useWorkspaceOwner, useWorkspaceValue } from "../../state/workspace/useWorkspaceStore";
+import type { EditRequest } from "../../state/workspace/experimentPreview";
+import { inFlight, refreshEdit } from "./editProgress";
 
-type Request = {
-  origin: string;
-  session?: string;
-  revision: number;
-  phase: "sending" | "sent" | "running" | "finished" | "unknown";
-  previous: ExplorationProps["turn"];
-};
-// Leaving the preview must not re-enable Finish while the same edit is in flight.
-export function useEditRequests(turn: ExplorationProps["turn"]) {
-  const [requests, setRequests] = useState<Record<string, Request | undefined>>({});
+export function useEditRequests(project: string) {
+  const owner = useWorkspaceOwner();
+  const requests = useWorkspaceValue(project, (state) => state.preview.requests);
   useEffect(() => {
-    if (!turn) return;
-    setRequests((all) => {
-      let next = all;
-      for (const [experimentId, entry] of Object.entries(all)) {
-        if (!entry || entry.session !== turn.session || entry.previous === turn) continue;
-        if (next === all) next = { ...all };
-        next[experimentId] = { ...entry, previous: turn, phase: turn.running ? "running" : "finished" };
-      }
-      return next;
-    });
-  }, [turn, requests]);
+    for (const [id, entry] of Object.entries(owner.read(project).preview.requests)) {
+      if (entry) void refreshEdit(owner, project, id, entry, entry.turnId ? "unknown" : entry.phase);
+    }
+  }, [owner, project]);
   const editing = (experiment: Experiment) => {
     const request = requests[experiment.id];
-    return (
-      !!request &&
-      experiment.workspace?.revision === request.revision &&
-      (request.phase === "sending" || request.phase === "running" || request.phase === "sent")
-    );
+    return !!request && experiment.workspace?.revision === request.revision && inFlight(request);
   };
-  return { requests, setRequests, editing };
+  return { owner, project, requests, editing };
 }
 
-type Context = Pick<ExplorationProps, "zh" | "sendEdit" | "turn"> & {
+type Context = Pick<ExplorationProps, "zh" | "sendEdit"> & {
   edits: ReturnType<typeof useEditRequests>;
   current: PreviewContent | undefined;
   experiment: Experiment;
@@ -45,8 +30,8 @@ type Context = Pick<ExplorationProps, "zh" | "sendEdit" | "turn"> & {
   canEdit: boolean;
 };
 
-export function useExperimentEdit({ current, experiment, recipient, canEdit, zh, sendEdit, turn, edits }: Context) {
-  const { requests, setRequests } = edits;
+export function useExperimentEdit({ current, experiment, recipient, canEdit, zh, sendEdit, edits }: Context) {
+  const { owner, project, requests } = edits;
   const surface = useRef<HTMLDivElement>(null);
   const id = experiment.id;
   const state = current && isWorkingCopy(current) ? requests[id] : undefined;
@@ -54,9 +39,11 @@ export function useExperimentEdit({ current, experiment, recipient, canEdit, zh,
   const updated = changed && current.source === state.session;
   useEffect(() => {
     if (!changed) return;
-    const timer = setTimeout(() => setRequests((all) => (all[id] === state ? { ...all, [id]: undefined } : all)), 3200);
+    const timer = setTimeout(() => owner.updatePreview(project, (p) =>
+      p.requests[id] === state ? { ...p, requests: { ...p.requests, [id]: undefined } } : p,
+    ), 3200);
     return () => clearTimeout(timer);
-  }, [changed, id, state]);
+  }, [changed, id, state, owner, project]);
 
   const unavailable = zh
     ? "未能发送，请检查会话和 Agent 连接。"
@@ -73,9 +60,11 @@ export function useExperimentEdit({ current, experiment, recipient, canEdit, zh,
           ? "请先选择项目会话。还没有会话时，可从左上角新建并发送消息。"
           : "Choose a project conversation first. To start one, use New session and send a message.";
     if (!sendEdit || !notes.length) return unavailable;
-    const request: Request = { origin: recipient.id, revision: current.revision, phase: "sending", previous: turn };
-    const commit = (next?: Request) => setRequests((all) => ({ ...all, [id]: next }));
-    commit(request);
+    const request: EditRequest = { origin: recipient.id, revision: current.revision, phase: "sending" };
+    owner.updatePreview(project, (p) => ({ ...p, requests: { ...p.requests, [id]: request } }));
+    const commit = (next?: EditRequest) => owner.updatePreview(project, (p) =>
+      p.requests[id] === request ? { ...p, requests: { ...p.requests, [id]: next } } : p,
+    );
     try {
       const route: EditRoute =
         kind === "fresh"
@@ -88,7 +77,7 @@ export function useExperimentEdit({ current, experiment, recipient, canEdit, zh,
                 .join(""),
             }
           : { kind };
-      const result = await sendEdit(recipient.id, editMessage(experiment, current, notes, zh), route);
+      const result = await sendEdit(recipient.id, annotationBlock(experiment, current, notes, "edit"), route);
       if (result.kind === "unconfirmed") {
         commit();
         return zh ? "发送结果待确认。可用原批注重试。" : "Delivery unconfirmed. Retry with the original annotations.";
@@ -97,7 +86,12 @@ export function useExperimentEdit({ current, experiment, recipient, canEdit, zh,
         commit();
         return result.reason || unavailable;
       }
-      commit({ ...request, session: result.sessionId, phase: result.kind === "accepted" ? "sent" : "unknown" });
+      const accepted: EditRequest = {
+        ...request, session: result.sessionId, turnId: result.turnId,
+        phase: result.kind === "accepted" ? "sent" : "unknown",
+      };
+      commit(accepted);
+      void refreshEdit(owner, project, id, accepted, accepted.phase);
       return result.kind === "accepted"
         ? undefined
         : zh

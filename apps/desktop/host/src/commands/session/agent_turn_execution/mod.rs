@@ -520,6 +520,9 @@ pub(super) async fn execute_agent_message(
             let continuation =
                 admitted_sessions.interaction_continuation_for_turn(&session_id, &turn_id);
             let input_answers = prepare_interaction_input(&mut agent_input, continuation.as_ref())?;
+            if let Some(blocks) = admitted_sessions.queued_message(&session_id, &turn_id).and_then(|message| message.structured.as_ref()) {
+                blocks.apply(&mut agent_input);
+            }
             let binding = crate::agent_runtime::AgentInputBinding {
                 session_id: session_id.as_str().to_string(),
                 turn_id: turn_id.as_str().to_owned(),

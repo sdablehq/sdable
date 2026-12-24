@@ -592,6 +592,7 @@ export async function sendAgentMessage(sessionId: string, turnId: string, model:
 }
 
 type SessionStart = {
+  structured?: import("../types/structuredInput").StructuredInput;
   projectId: string;
   sessionSpace: SessionSpace;
   subject: SessionSubject | null;

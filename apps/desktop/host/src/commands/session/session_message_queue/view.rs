@@ -23,6 +23,8 @@ struct QueueMessageView {
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 struct QueueInputView {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    structured: Option<sdable_core::session::StructuredInput>,
     model: String,
     reasoning_effort: Option<String>,
     service_tier: Option<String>,
@@ -50,6 +52,7 @@ impl From<MessageQueue> for QueueView {
                         revision: message.revision,
                         state: message.state,
                         input: QueueInputView {
+                            structured: message.structured,
                             model: input.model,
                             reasoning_effort: input.reasoning_effort,
                             service_tier: input.service_tier,

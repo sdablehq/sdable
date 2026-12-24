@@ -736,6 +736,8 @@ pub use interaction_response::{
 mod lifecycle;
 
 pub(crate) use lifecycle::target_open_id;
+mod structured_input;
+pub use structured_input::StructuredInput;
 mod message_queue;
 mod message_steering;
 pub use message_steering::SteeringSettlement;

@@ -594,6 +594,17 @@ fn project_inputs(
         }
         projected.push(event);
     }
+    for event in &mut projected {
+        if event.kind == SessionEventKind::UserMessage
+            && let Some(raw) = event.event_id.strip_prefix("user:")
+            && let Some(blocks) = store
+                .queued_message(session_id, &TurnId::from(raw.to_owned()))
+                .and_then(|message| message.structured.as_ref())
+        {
+            event.content = blocks.plain_text();
+            event.parts.clear();
+        }
+    }
     Ok(ProjectedHistory {
         tool_observations,
         messages: projected,
