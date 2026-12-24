@@ -18,10 +18,10 @@
 
 ## 已接入本分支
 
-- [Rust 检查](../../../quality/checks/rust-boundary.ts) 使用 [syn 解析器](../../../quality/checks/rust-imports/src/main.rs) 读取目标条件和直接系统路径，不依赖检查机当前 OS。Core 默认拒绝 `cfg(unix)`、`cfg!(windows)`、目标系统条件和 `libc`、`std::os::windows` 等直接路径。存量的 managed_storage、project_storage、configuration_storage、storage_compatibility 四个范围仍持有原生操作，按 P07 迁出。通用进程控制、Agent 传输、预览集成协议与 Node 探测共用层也受检，Node 系统操作集中在 `src/platform/`。
+- [Rust 检查](../../../quality/checks/rust-boundary.ts) 使用 [syn 解析器](../../../quality/checks/rust-imports/src/main.rs) 读取目标条件和直接系统路径，不依赖检查机当前 OS。Core 默认拒绝 `cfg(unix)`、`cfg!(windows)`、目标系统条件和 `libc`、`std::os::windows` 等直接路径。已删除 managed_storage、project_storage、configuration_storage、storage_compatibility 四个范围的平台豁免。这些模块按依赖声明调用 native-filesystem，Core 不依赖 process-supervisor。通用进程控制、Agent 传输、预览集成协议与 Node 探测共用层也受检，Node 系统操作集中在 `src/platform/`。
 - [TypeScript 检查](../../../quality/checks/typescript-boundary.ts) 在 `ui/features` 拒绝直接读 `process.platform`、`navigator.platform`、`navigator.userAgent`、`navigator.userAgentData` 和直接导入系统探测、子进程模块。装饰选择留在应用组装处。规则覆盖常见静态语法，无法识别任意间接引用、运行时代码或所有宏展开。Host、脚本和预览的历史平台调用还需逐域迁移。
 - [边界反例](../../../quality/cases/scripts/dependency-boundary.vitest.test.ts) 必须证明跨系统导入和平台分支会失败，适配器和普通字符串能通过。新增规则沿用既有作用域声明，禁止逐文件、逐符号放行。
-- [双端工作流](../../../.github/workflows/desktop-contracts.yml) 在 PR、合并队列或手动执行时分别跑 macOS 与 Windows。对 [Node 共享测试](../../../crates/node-runtime-probe/tests/portable.rs)、Agent 传输、进程取消、Preview 集成协议四组比较完整通过名称，拒绝空集、忽略、失败、过滤和两端不相等。另跑写锁回归，包含平台专属场景，未做逐名比对。旧 Unix Shell 用例仅作附加验证。
+- [双端工作流](../../../.github/workflows/desktop-contracts.yml) 在 PR、合并队列或手动执行时分别跑 macOS 与 Windows。核对 Rust 编译器的主机架构后，对 [Node 共享测试](../../../crates/node-runtime-probe/tests/portable.rs)、[文件操作](../../../crates/filesystem/tests/portable.rs)、[进程监管](../../../crates/process-supervisor/tests/portable.rs)、Agent 传输、进程取消、Preview 集成协议六组比较完整通过名称，拒绝空集、忽略、失败、过滤和两端不相等。两端分别运行 Core 存储集成测试和写锁回归，Windows 另测 Job 激活失败、后代和作用域隔离。附加场景单独验收。旧 Unix Shell 用例仅作附加验证。
 - [依赖检查工作流](../../../.github/workflows/dependency-boundaries.yml) 继续在 Linux 做静态检查。`Desktop contract parity` 是新增汇总任务，远端是否要求通过由仓库规则集决定。本分支未修改远端设置。
 
 ## 目标合并门槛

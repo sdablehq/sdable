@@ -9,7 +9,7 @@
 - [架构与现状](design.md)以 dev 的 2069f98cd 为基线，首批目标为 macOS Apple Silicon 与原生 Windows x64。WSL 仅为可选执行环境候选。
 - [工程约束](engineering.md)定义功能和修复如何共用实现、如何在两台原生运行器证明相同结果、何时必须阻断。区分已接线与目标门槛。
 - [实施清单](tasks.md)按 ADR-0002 对每项变更给出复用依据、依赖、完成条件和未决风险。[调研](references.md)保留参照提交与不适用条件。
-- 本次可执行范围是首批工程基础，隔离 Node 探测的平台操作，给现有架构检查加反例，并搭建双端通用包测试。见[验证记录](verification.md)。
+- 已落地 Node 探测、构建目标表、原生文件身份与进程监管入口。Core 存储与 Host 的部分调用链已迁入，双端工作流检查共享用例和原生附加场景。见[验证记录](verification.md)。
 
 ## Capabilities
 
@@ -23,4 +23,4 @@
 
 ## Impact
 
-本分支的工程切片涉及 node-runtime-probe、quality、CI 和内部工程文档。后续迁移跨越 Core、Host、TS 服务、预览后端和构建。沿用 [依赖边界](../../../docs/dependency-boundaries.md) 与 [统一托管进程的现有方案](../unify-managed-process-execution/proposal.md)，不另立退出所有者。当前产品默认值、用户的 Shell 命令、项目布局、凭据和签名流程不变。
+本分支的工程切片涉及 node-runtime-probe、native-filesystem、process-supervisor、Core 存储、Host 日志与采集、ACP、构建清单、quality、CI 和内部工程文档。后续迁移跨越 Core、Host、TS 服务、预览后端和构建。沿用 [依赖边界](../../../docs/dependency-boundaries.md) 与 [统一托管进程的现有方案](../unify-managed-process-execution/proposal.md)，不另立退出所有者。当前产品默认值、用户的 Shell 命令、项目布局、凭据和签名流程不变。
