@@ -47,7 +47,9 @@ pub(crate) fn runtime_target(binding: &AttemptServiceBinding) -> Result<RuntimeT
 
 pub(crate) fn scope(root: &Path, binding: &AttemptServiceBinding) -> ResourceScope {
     let instance = runtime_instance(binding);
-    let directory = root.join("attempts").join(instance.run_id);
+    let directory = root
+        .join("attempts")
+        .join(native_filesystem::run_component(&instance.run_id));
     ResourceScope {
         record_path: directory.join("resource-owner.json"),
         run_directory: directory,

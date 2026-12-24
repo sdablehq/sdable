@@ -15,7 +15,7 @@ fn directory(
     service: &ServiceId,
 ) -> Result<CaptureDirectory, ErrorInput> {
     let run = sdable_core::runtime_instance::scoped_run_id(attempt.as_str(), service.as_str());
-    CaptureDirectory::bind(root, "attempts", &run)
+    CaptureDirectory::bind(root, "attempts", &native_filesystem::run_component(&run))
 }
 
 pub(crate) fn begin_create(
@@ -82,10 +82,10 @@ pub(crate) fn recover_before_activation(
         for entry in entries {
             let entry = entry?;
             let name = entry.file_name();
-            let Some((attempt, service)) = name.to_str().and_then(|name| name.rsplit_once("::"))
-            else {
+            let Some(run) = name.to_str().and_then(native_filesystem::run_identity) else {
                 continue;
             };
+            let (attempt, service) = run.rsplit_once("::").ok_or("Invalid capture owner")?;
             let service =
                 ServiceId::parse(service).map_err(sdable_core::error::ErrorInput::message)?;
             let attempt = AttemptId::from(attempt.to_owned());

@@ -439,7 +439,10 @@ impl PreviewProviderRegistry {
             instance.attempt_id.as_str(),
             instance.service_id.as_str()
         );
-        let directory = self.runtime_root.join("attempts").join(&run_id);
+        let directory = self
+            .runtime_root
+            .join("attempts")
+            .join(native_filesystem::run_component(&run_id));
         if begin_control {
             self.native_sessions.stop(&run_id);
         } else {
@@ -652,7 +655,8 @@ fn instance_key(binding: &AttemptServiceBinding) -> String {
     )
 }
 fn attempt_directory(root: &Path, binding: &AttemptServiceBinding) -> PathBuf {
-    root.join("attempts").join(instance_key(binding))
+    root.join("attempts")
+        .join(native_filesystem::run_component(&instance_key(binding)))
 }
 
 fn now_ms() -> Result<u64, ErrorInput> {

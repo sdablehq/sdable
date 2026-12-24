@@ -16,6 +16,9 @@ pub use platform::{
     rename_exclusive, sync_file,
 };
 
+mod run_path;
+pub use run_path::{run_component, run_identity};
+
 pub type Identity = (u64, u128);
 
 pub fn sync_directory(path: &Path) -> io::Result<()> {

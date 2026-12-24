@@ -111,7 +111,7 @@ impl ResourceScope {
             || (self.record_path != self.run_directory.join("resource-owner.json")
                 && !protocol::valid_helper_path(&self.record_path, &self.run_directory))
             || self.run_directory.file_name().and_then(|s| s.to_str())
-                != Some(self.run_id().as_str())
+                != Some(native_filesystem::run_component(&self.run_id()).as_str())
             || self.project_id.is_empty()
             || self.attempt_id.is_empty()
             || self.service_id.is_empty()
@@ -121,7 +121,7 @@ impl ResourceScope {
         }
         for directory in self.run_directory.ancestors().take(3) {
             match fs::symlink_metadata(directory) {
-                Ok(metadata) if metadata.is_dir() => {}
+                Ok(metadata) if metadata.is_dir() && !native_filesystem::is_link(&metadata) => {}
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
                 Err(error) => return Err(error.into()),
                 Ok(_) => return Err("Preview resource directory is redirected or unknown".into()),

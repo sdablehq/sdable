@@ -16,7 +16,9 @@ impl SettledRunTarget {
         attempt: &sdable_core::authority::AttemptId,
     ) -> Result<(), ErrorInput> {
         self.scope.validate()?;
-        let expected = root.join("attempts").join(self.scope.run_id());
+        let expected = root
+            .join("attempts")
+            .join(native_filesystem::run_component(&self.scope.run_id()));
         if self.scope.project_id != project.as_str()
             || self.scope.attempt_id != attempt.as_str()
             || self.scope.run_directory != expected
@@ -133,7 +135,7 @@ pub(crate) fn scopes_for_attempt_outcomes(
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
             Err(error) => return Err(error.into()),
         };
-        let prefix = format!("{}::", attempt.as_str());
+        let prefix = native_filesystem::run_component(&format!("{}::", attempt.as_str()));
         let mut candidates = Vec::new();
         for entry in entries {
             let entry = entry.map_err(ErrorInput::from)?;

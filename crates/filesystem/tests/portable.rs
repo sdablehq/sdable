@@ -114,3 +114,29 @@ fn shared_and_exclusive_locks_compete_without_truncation() {
     drop(writer);
     assert_eq!(std::fs::read(path).unwrap(), b"keep");
 }
+
+#[test]
+fn run_directory_round_trips_case_and_unicode_without_aliasing() {
+    use native_filesystem::{run_component, run_identity};
+    let root = tempfile::tempdir().unwrap();
+    let id = "Test-17::页面~a";
+    let key = run_component(id);
+    assert_eq!(run_identity(&key).as_deref(), Some(id));
+    assert!(run_identity(&run_component("../x::b")).is_none());
+    assert!(run_identity(&run_component("a::")).is_none());
+    let run = root.path().join(&key);
+    fs::create_dir(&run).unwrap();
+    fs::write(run.join("phase"), "ready").unwrap();
+    assert_eq!(
+        fs::read_to_string(root.path().join(run_component(id)).join("phase")).unwrap(),
+        "ready"
+    );
+    if cfg!(windows) {
+        assert_eq!(key, "run-v1-~54est-17~3a~3a~e9~a1~b5~e9~9d~a2~7ea");
+        assert!(run_identity("run-v1-~61~3a~3ab").is_none());
+        assert!(run_identity("run-v1-a~3a~3a~").is_none());
+        assert!(!root.path().join(run_component("test-17::页面~a")).exists());
+    } else {
+        assert_eq!(key, id);
+    }
+}

@@ -254,9 +254,12 @@ fn configured_path_and_discovered_entry_execute_without_a_version_gate() {
     let reopened: NodeRuntimeConfiguration = serde_json::from_slice(&bytes).unwrap();
     let confirmed = reopened.execution_status().unwrap();
     assert!(node_execution_basis(&confirmed).is_some());
-    configuration.select(Some("/another/node".into()));
+    let other = std::env::current_exe()
+        .unwrap()
+        .with_file_name(node_runtime_probe::node_binary_name());
+    configuration.select(Some(other.clone()));
     assert_eq!(
         configuration.execution_status().unwrap().command.as_deref(),
-        Some("/another/node")
+        other.to_str()
     );
 }

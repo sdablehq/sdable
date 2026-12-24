@@ -21,7 +21,9 @@ use std::{
 };
 
 pub(crate) fn run_directory(root: &Path, binding: &AttemptServiceBinding) -> PathBuf {
-    root.join("attempts").join(runtime_instance(binding).run_id)
+    root.join("attempts").join(native_filesystem::run_component(
+        &runtime_instance(binding).run_id,
+    ))
 }
 
 pub(crate) fn phase(root: &Path, binding: &AttemptServiceBinding) -> Option<String> {

@@ -61,13 +61,6 @@ jobs:
           run_contracts preview-integration-protocol --lib
           run_contracts worktree-git --test isolated
           run_contracts process-supervisor --test portable
-          LC_ALL=C sort cases.txt > passed.txt
-      - uses: actions/upload-artifact@v7
-        with:
-          name: contracts-${{ matrix.os }}
-          path: passed.txt
-          if-no-files-found: error
-          retention-days: 3
       - name: Check native cleanup identities and retries
         if: "!cancelled()"
         run: cargo test --locked -p worktree-git --test identity
@@ -161,6 +154,28 @@ jobs:
           node tooling/build/src/application-build-context.ts --env test run pnpm --filter @sdable/desktop run tauri bundle --debug --bundles nsis
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node quality/tools/windows-installer.ts
+
+      - name: Compare storage, business and recovery cases to the catalog
+        if: "!cancelled()"
+        shell: bash
+        run: |
+          set -euo pipefail
+          catalog=quality/catalog/desktop-contracts.txt
+          selected=()
+          while IFS= read -r test_name; do
+            selected+=("$test_name")
+          done < <(sed -n 's/^sdable-core:://p' "$catalog")
+          test "${#selected[@]}" -gt 0
+          cargo test --locked -p sdable-core --lib -- --exact --color never --format pretty "${selected[@]}" | tr -d '\r' | tee core.txt
+          awk '/^test [^ ]+ \.\.\. ok$/ {print "sdable-core::" $2}' core.txt >> cases.txt
+          LC_ALL=C sort cases.txt > passed.txt
+          diff -u "$catalog" passed.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: contracts-${{ matrix.os }}
+          path: passed.txt
+          if-no-files-found: error
+          retention-days: 3
 
   parity:
     name: Desktop contract parity

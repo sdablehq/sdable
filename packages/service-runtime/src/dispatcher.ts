@@ -1,6 +1,7 @@
 import { basename, isAbsolute, join } from 'node:path';
 import { ConfigurationRejection, legacyConfiguration } from './configuration.ts';
 import type { ServiceConfig } from './configuration.ts';
+import { runComponent } from './run-path.ts';
 import { withRunOperation } from './operation.ts';
 import type { RunDirectoryAuthorization } from './operation.ts';
 import type { ResourceContext } from './resource-types.ts';
@@ -48,7 +49,7 @@ export async function execute<C extends { kind: string } = ServiceConfig>(
   const { authorization } = options;
   if (runDirectory === undefined && !authorization && !runId && !resourceContext && !progressPath) return main();
   if (!runtimeRoot || !runDirectory || runDirectory === runtimeRoot || !runId?.trim() ||
-      (!authorization && basename(runDirectory) !== runId) ||
+      (!authorization && basename(runDirectory) !== runComponent(runId)) ||
       (progressPath !== undefined && progressPath !== join(runDirectory, 'phase'))) {
     throw new Error('Invalid Preview Run directory or identity');
   }
