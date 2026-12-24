@@ -45,6 +45,7 @@ fn lock_path(target: &Path) -> PathBuf {
 pub struct WriterLease {
     target: PathBuf,
     file: File,
+    released: bool,
 }
 
 impl WriterLease {
@@ -66,19 +67,33 @@ impl WriterLease {
                 {
                     return Err(LockError::InvalidIdentity);
                 }
-                Ok(Self { target, file })
+                Ok(Self {
+                    target,
+                    file,
+                    released: false,
+                })
             }
             Err(std::fs::TryLockError::WouldBlock) => Err(LockError::Busy),
             Err(std::fs::TryLockError::Error(error)) => Err(LockError::Io(error)),
         }
     }
 
-    pub fn release(self) -> std::io::Result<()> {
-        self.file.unlock()
+    pub fn release(mut self) -> std::io::Result<()> {
+        self.file.unlock()?;
+        self.released = true;
+        Ok(())
     }
 
     pub fn target(&self) -> &Path {
         &self.target
+    }
+}
+
+impl Drop for WriterLease {
+    fn drop(&mut self) {
+        if !self.released {
+            let _ = self.file.unlock();
+        }
     }
 }
 
@@ -87,3 +102,6 @@ pub fn normalized_target(target: &Path) -> Result<PathBuf, LockError> {
     let name = target.file_name().ok_or(LockError::InvalidIdentity)?;
     Ok(parent.canonicalize()?.join(name))
 }
+
+#[cfg(all(test, unix))]
+mod tests;

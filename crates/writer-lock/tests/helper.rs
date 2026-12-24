@@ -60,7 +60,7 @@ fn parent_aliases_contend_and_lock_symlinks_are_rejected() {
         Err(LockError::Busy)
     ));
     drop(lease);
-    assert!(WriterLease::try_acquire(&alias).is_ok());
+    drop(WriterLease::try_acquire(&alias).unwrap());
     let other = dir.path().join("other");
     symlink(
         lock_path_for(&target).unwrap(),

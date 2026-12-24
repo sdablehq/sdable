@@ -107,6 +107,7 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/sdable-pnpm" --ignore-scripts --no-audit --no-fund pnpm@11.5.0
           node -e "console.log(require('node:path').join(process.env.RUNNER_TEMP, 'sdable-pnpm', 'node_modules', '.bin'))" >> "$GITHUB_PATH"
       - name: Install frozen workspace
+        id: workspace
         run: pnpm install --frozen-lockfile
       - name: Verify generated types
         run: pnpm typecheck
@@ -128,14 +129,14 @@ jobs:
         timeout-minutes: 3
         run: node quality/tools/desktop-startup.ts
       - name: Verify native Tilt and notice material
-        if: "!cancelled()"
+        if: "!cancelled() && steps.workspace.outcome == 'success'"
         run: node third-party/tilt/scripts/check-tilt.ts
 
       - name: Exercise service script dialect and arguments
-        if: "!cancelled()"
+        if: "!cancelled() && steps.workspace.outcome == 'success'"
         run: node quality/tools/service-shell.ts
       - name: Capture static Web preview without a container
-        if: "!cancelled()"
+        if: "!cancelled() && steps.workspace.outcome == 'success'"
         env:
           PLAYWRIGHT_BROWSERS_PATH: "0"
         run: |
