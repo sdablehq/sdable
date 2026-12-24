@@ -43,7 +43,7 @@ pub(crate) fn settle_closed_sessions(
             for id in checked {
                 let current = sessions.session(id).ok_or_else(|| {
                     ErrorInput::message(format!(
-                        "会话关闭结果核验失败：{} 不在所属 Change 中",
+                        "会话关闭结果核验失败：{} 不在所属变更中",
                         id.as_str()
                     ))
                 })?;

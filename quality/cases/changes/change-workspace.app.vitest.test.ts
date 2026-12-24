@@ -70,7 +70,7 @@ test("Draft header owns the only manual New Change, Vision preserves the draft a
   await page.getByRole("tab", { name: "Definition", exact: true }).click();
   await expect(page.getByText("Linked context", { exact: true })).toBeVisible();
   await page.locator(".detail-workspace__footer").getByRole("button", { name: "New session", exact: true }).click();
-  await expect(page.locator(".board-main")).toContainText("Evidence 与 Requirement 关系展示");
+  await expect(page.getByRole("region", { name: "Chat", exact: true })).toContainText("Evidence 与 Requirement 关系展示");
   await composer.fill("Subject draft");
   await page.locator(".desk-create .chat-rail-new-session").click();
   await expect(composer).toBeFocused();
@@ -160,11 +160,11 @@ test("Draft header owns the only manual New Change, Vision preserves the draft a
   await page.getByRole("button", { name: "中文", exact: true }).click();
   await page.locator('[data-section="ship"]').press("ArrowRight");
   await page.getByRole("button", { name: "看板", exact: true }).click();
-  const localizedNewChange = page.locator(".board-column--draft .board-column__header").getByRole("button", { name: "新建 Change", exact: true });
+  const localizedNewChange = page.locator(".board-column--draft .board-column__header").getByRole("button", { name: "新建变更", exact: true });
   await expect(localizedNewChange).toBeVisible();
-  await checkCreationHint(page, "新建 Change");
+  await checkCreationHint(page, "新建变更");
   await localizedNewChange.click();
-  await expect(page.getByRole("region", { name: "新建 Change", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "新建变更", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   await page.locator('[data-section="book"]').press("ArrowRight");
   await page.getByRole("button", { name: "原则", exact: true }).click();
@@ -204,7 +204,8 @@ async function verifyVisionFromDraft(page: Page) {
   await expect(dialog.getByRole("heading", { name: "Revised" })).toBeVisible();
   await dialog.getByRole("button", { name: "Close", exact: true }).click();
   await page.keyboard.press("Escape");
-  await expect(page.locator('.desk-rail [data-section="home"]')).toHaveAttribute("aria-current","page");
+  await expect(page.locator('.desk-rail [data-section="ship"]')).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("region", { name: "Chat", exact: true })).toBeVisible();
 }
 
 async function loadCreationWorkspace(page: Page, installScenarioPageIpc: InstallScenarioPageIpc) {
@@ -256,6 +257,8 @@ test.for(["Chat", "existing Change Detail"])("creation draft survives a visit to
   const selectedRef = await target.inputValue();
   await title.fill("Preserved title");
   await description.fill("## Kept description");
+  await drawer.locator("summary").filter({ hasText: "Principles" }).click();
+  await drawer.locator("summary").filter({ hasText: "Related Changes" }).click();
   await principle.check();
   await context.check();
 
@@ -271,6 +274,8 @@ test.for(["Chat", "existing Change Detail"])("creation draft survives a visit to
   await openCreationDraft(page);
   await expect(title).toHaveValue("Preserved title");
   await expect(description).toHaveValue("## Kept description");
+  await drawer.locator("summary").filter({ hasText: "Principles" }).click();
+  await drawer.locator("summary").filter({ hasText: "Related Changes" }).click();
   await expect(principle).toBeChecked();
   await expect(context).toBeChecked();
   await expect(target).toHaveValue(selectedRef);
@@ -300,7 +305,7 @@ test("ordinary New session resets the previous unsent message", async ({ page, i
 });
 
 
-test("project-wide list stays mounted under the real Change detail workspace", async ({ page, installScenarioPageIpc }) => {
+test("project-wide list restores the filtered row and focus after returning from Change detail", async ({ page, installScenarioPageIpc }) => {
   await installScenarioPageIpc(page, () => {
     localStorage.setItem("sdable.locale", "en-US");
   }, null);
@@ -316,10 +321,11 @@ test("project-wide list stays mounted under the real Change detail workspace", a
   await expect(panel.locator(".project-change-list__rows")).toHaveAttribute("aria-busy", "false");
   await row.click();
   await expect(page.locator(".detail-workspace__header .workspace-entity-title")).toHaveText(title);
-  await expect(panel).toBeHidden();
-  await expect(panel.locator(".project-change-list__row")).toHaveCount(1);
+  await expect(panel).toHaveCount(0);
   await page.locator(".detail-workspace__header .workspace-view-back").click();
   await expect(panel).toBeVisible();
   await expect(panel.getByRole("searchbox")).toHaveValue(title);
+  await expect(panel.locator(".project-change-list__row")).toHaveCount(1);
+  await expect(row.locator("button")).toHaveText(title);
   await expect(row.locator("button")).toBeFocused();
 });

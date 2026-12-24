@@ -131,7 +131,7 @@ button.managed-corner-badge { transition: background-color var(--motion-control)
   width: 30px;
   height: 17px;
   background: var(--color-text-muted);
-  border-radius: var(--radius-round);
+  border-radius: var(--radius-pill);
 }
 .orchestration-switch::before {
   content: "";

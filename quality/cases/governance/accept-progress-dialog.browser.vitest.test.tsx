@@ -61,7 +61,7 @@ test("actual dialog shows checking, five domain results and final settlement bef
     .toBeVisible();
   await dialog.getByRole("button", { name: "进度详情", exact: true }).click();
   await dialog
-    .getByRole("button", { name: /生成已接受 Change/, exact: false })
+    .getByRole("button", { name: /生成已接受变更/, exact: false })
     .click();
   await expect.element(dialog).toMatchTextContent("真实结果 commitWorktree");
   await flushSync(() =>
@@ -230,7 +230,7 @@ test("explicit recovery keeps its new request and original receipt distinct afte
   const dialog = page.getByRole("dialog", { exact: false });
   await dialog.getByRole("button", { name: "进度详情", exact: true }).click();
   await dialog
-    .getByRole("button", { name: /生成已接受 Change/, exact: false })
+    .getByRole("button", { name: /生成已接受变更/, exact: false })
     .click();
   await expect.element(dialog).toMatchTextContent("真实结果 commitWorktree");
   await dialog
@@ -303,7 +303,7 @@ test("current Host recovery progress replaces an earlier failed command cache", 
     .toBeVisible();
   await dialog.getByRole("button", { name: "进度详情", exact: true }).click();
   await dialog
-    .getByRole("button", { name: /生成已接受 Change/, exact: false })
+    .getByRole("button", { name: /生成已接受变更/, exact: false })
     .click();
   await expect.element(dialog).toMatchTextContent("真实结果 commitWorktree");
   await expect
@@ -467,7 +467,7 @@ test("terminal receipt remains readable while a nonempty Action observation is s
     .toBe(0);
   await dialog.getByRole("button", { name: "进度详情", exact: true }).click();
   await dialog
-    .getByRole("button", { name: /生成已接受 Change/, exact: false })
+    .getByRole("button", { name: /生成已接受变更/, exact: false })
     .click();
   await expect.element(dialog).toMatchTextContent("真实结果 commitWorktree");
   expect(await (window as any).accepts).toEqual([]);
@@ -697,7 +697,7 @@ test("new Accept plan keeps confirmed closure before workspace cleanup", async (
   await rows.nth(4).getByRole("button", { exact: false }).click();
   await expect
     .element(dialog.getBySelector(".progress-drawer__content"))
-    .toMatchTextContent("关闭 Change 会话");
+    .toMatchTextContent("关闭变更会话");
 });
 vi.mock("@desktop/lib/desktop", async (original) => ({
   ...(await original<typeof import("@desktop/lib/desktop")>()),

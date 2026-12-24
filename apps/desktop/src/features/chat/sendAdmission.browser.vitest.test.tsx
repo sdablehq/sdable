@@ -38,6 +38,7 @@ async function mount(node: ReactNode) {
 const t = locales["zh-CN"];
 function composer(initializationState: "initializing" | "failed" | "authenticationRequired" | "ready") {
   return createElement(AssistantComposer, {
+    locale: "zh-CN",
     inputLabel: "输入消息", inputPlaceholder: "输入", sendLabel: "发送", stopLabel: "停止", attachmentLabel: "附件", removeAttachmentLabel: "移除",
     attachmentsEnabled: false, agentLabel: "Agent", agents: [{ id: "codex", name: "Codex" }], agent: "codex", agentBound: false,
     modelLabel: "模型", models: [agentModelFixture({ id: "model", name: "Model" })], model: "model", reasoningEffort: "", reasoningEffortLabel: "思考",

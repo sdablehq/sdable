@@ -25,7 +25,7 @@
     "scenario": "changeStaleRevision",
     "recoverable": true,
     "message": {
-      "zh-CN": "Change 已发生变化，请刷新后重试。",
+      "zh-CN": "变更已发生变化，请刷新后重试。",
       "en-US": "The Change has changed. Refresh and try again."
     }
   },
@@ -35,7 +35,7 @@
     "scenario": "changeTitleRequired",
     "recoverable": true,
     "message": {
-      "zh-CN": "请输入 Change 标题。",
+      "zh-CN": "请输入变更标题。",
       "en-US": "Enter a Change title."
     }
   },
@@ -45,7 +45,7 @@
     "scenario": "changeNotRegistered",
     "recoverable": false,
     "message": {
-      "zh-CN": "没有找到这个 Change。",
+      "zh-CN": "没有找到这个变更。",
       "en-US": "The Change could not be found."
     }
   },
@@ -55,7 +55,7 @@
     "scenario": "changeDraftRequired",
     "recoverable": false,
     "message": {
-      "zh-CN": "只有 Draft Change 可以执行 Approve & Run。",
+      "zh-CN": "只有 Draft 变更可以执行 Approve & Run。",
       "en-US": "Approve & Run requires a Draft Change."
     }
   },
@@ -65,7 +65,7 @@
     "scenario": "changeResumeUnavailable",
     "recoverable": false,
     "message": {
-      "zh-CN": "只有等待再次运行的 Running Change 可以恢复。",
+      "zh-CN": "只有等待再次运行的 Running 变更可以恢复。",
       "en-US": "Only a Running Change awaiting Run can be resumed."
     }
   },
@@ -115,7 +115,7 @@
     "scenario": "evidenceRunningRequired",
     "recoverable": false,
     "message": {
-      "zh-CN": "只有处于 Running 的 Change 才能处理 Evidence。",
+      "zh-CN": "只有处于 Running 的变更才能处理 Evidence。",
       "en-US": "Evidence can only be handled while the Change is Running."
     }
   },
@@ -185,7 +185,7 @@
     "scenario": "accept_change",
     "recoverable": false,
     "message": {
-      "zh-CN": "接纳 Change 失败。",
+      "zh-CN": "接纳变更失败。",
       "en-US": "Accept change failed."
     }
   },
@@ -217,6 +217,26 @@
     "message": {
       "zh-CN": "测试 Agent 配置失败。",
       "en-US": "Test agent configuration failed."
+    }
+  },
+  "start_dictation": {
+    "code": 90907,
+    "domain": "system",
+    "scenario": "start_dictation",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "无法启动或完成本地听写。",
+      "en-US": "Could not start or complete on-device dictation."
+    }
+  },
+  "control_dictation": {
+    "code": 90908,
+    "domain": "system",
+    "scenario": "control_dictation",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "无法操作当前听写。",
+      "en-US": "Could not control dictation."
     }
   },
   "pick_project_folder": {
@@ -735,7 +755,7 @@
     "scenario": "get_change_projection",
     "recoverable": false,
     "message": {
-      "zh-CN": "读取 Change 投影失败。",
+      "zh-CN": "读取变更投影失败。",
       "en-US": "Get change projection failed."
     }
   },
@@ -745,7 +765,7 @@
     "scenario": "get_change_verification",
     "recoverable": false,
     "message": {
-      "zh-CN": "读取 Change 的验证材料失败。",
+      "zh-CN": "读取变更的验证材料失败。",
       "en-US": "Get Change verification failed."
     }
   },
@@ -915,7 +935,7 @@
     "scenario": "create_change",
     "recoverable": false,
     "message": {
-      "zh-CN": "创建 Change 失败。",
+      "zh-CN": "创建变更失败。",
       "en-US": "Create change failed."
     }
   },
@@ -925,7 +945,7 @@
     "scenario": "set_change_context_changes",
     "recoverable": false,
     "message": {
-      "zh-CN": "设置 Change 关联上下文失败。",
+      "zh-CN": "设置变更关联上下文失败。",
       "en-US": "Set change context changes failed."
     }
   },
@@ -935,7 +955,7 @@
     "scenario": "update_change_draft",
     "recoverable": false,
     "message": {
-      "zh-CN": "更新 Change Draft 失败。",
+      "zh-CN": "更新变更 Draft 失败。",
       "en-US": "Update change draft failed."
     }
   },
@@ -945,7 +965,7 @@
     "scenario": "add_visual_result_requirement",
     "recoverable": false,
     "message": {
-      "zh-CN": "添加视觉结果需求失败。",
+      "zh-CN": "添加视觉结果验收项失败。",
       "en-US": "Add visual result requirement failed."
     }
   },
@@ -955,7 +975,7 @@
     "scenario": "remove_change_requirement",
     "recoverable": false,
     "message": {
-      "zh-CN": "移除 Change 需求失败。",
+      "zh-CN": "移除变更验收项失败。",
       "en-US": "Remove change requirement failed."
     }
   },
@@ -965,7 +985,7 @@
     "scenario": "delete_change",
     "recoverable": false,
     "message": {
-      "zh-CN": "删除 Change 失败。",
+      "zh-CN": "删除变更失败。",
       "en-US": "Delete change failed."
     }
   },
@@ -975,7 +995,7 @@
     "scenario": "remove_change",
     "recoverable": false,
     "message": {
-      "zh-CN": "移除 Change 失败。",
+      "zh-CN": "移除变更失败。",
       "en-US": "Remove change failed."
     }
   },
@@ -985,7 +1005,7 @@
     "scenario": "approve_and_run_change",
     "recoverable": false,
     "message": {
-      "zh-CN": "批准及运行 Change 失败。",
+      "zh-CN": "批准及运行变更失败。",
       "en-US": "Approve and run change failed."
     }
   },
@@ -995,7 +1015,7 @@
     "scenario": "get_change_git_graph",
     "recoverable": false,
     "message": {
-      "zh-CN": "读取 Change Git 关系图失败。",
+      "zh-CN": "读取变更 Git 关系图失败。",
       "en-US": "Get change git graph failed."
     }
   },
@@ -1005,7 +1025,7 @@
     "scenario": "get_change_review",
     "recoverable": false,
     "message": {
-      "zh-CN": "读取 Change 评审失败。",
+      "zh-CN": "读取变更评审失败。",
       "en-US": "Get change review failed."
     }
   },
@@ -1015,7 +1035,7 @@
     "scenario": "save_change_review",
     "recoverable": false,
     "message": {
-      "zh-CN": "保存 Change 评审失败。",
+      "zh-CN": "保存变更评审失败。",
       "en-US": "Save change review failed."
     }
   },
@@ -1025,7 +1045,7 @@
     "scenario": "get_change_history",
     "recoverable": false,
     "message": {
-      "zh-CN": "读取 Change 历程失败。",
+      "zh-CN": "读取变更历程失败。",
       "en-US": "Get Change history failed."
     }
   },
@@ -1035,7 +1055,7 @@
     "scenario": "get_change_history_detail",
     "recoverable": false,
     "message": {
-      "zh-CN": "读取 Change 历程正文失败。",
+      "zh-CN": "读取变更历程正文失败。",
       "en-US": "Get Change history detail failed."
     }
   },
@@ -1065,7 +1085,7 @@
     "scenario": "revise_running_definition",
     "recoverable": false,
     "message": {
-      "zh-CN": "修订 Running Change 的 Definition 失败。",
+      "zh-CN": "修订 Running 变更的 Definition 失败。",
       "en-US": "Revise running definition failed."
     }
   },
@@ -1075,7 +1095,7 @@
     "scenario": "rework_change_execution",
     "recoverable": false,
     "message": {
-      "zh-CN": "重新执行 Change 失败。",
+      "zh-CN": "重新执行变更失败。",
       "en-US": "Rework change execution failed."
     }
   },
@@ -1085,7 +1105,7 @@
     "scenario": "resume_change_execution",
     "recoverable": false,
     "message": {
-      "zh-CN": "恢复 Change 执行失败。",
+      "zh-CN": "恢复变更执行失败。",
       "en-US": "Resume change execution failed."
     }
   },
@@ -1095,7 +1115,7 @@
     "scenario": "get_change_execution_recovery",
     "recoverable": false,
     "message": {
-      "zh-CN": "读取 Change 工作区恢复依据失败。",
+      "zh-CN": "读取变更工作区恢复依据失败。",
       "en-US": "Read change workspace recovery basis failed."
     }
   },
@@ -1105,7 +1125,7 @@
     "scenario": "recover_change_execution",
     "recoverable": false,
     "message": {
-      "zh-CN": "重建 Change 工作区并恢复执行失败。",
+      "zh-CN": "重建变更工作区并恢复执行失败。",
       "en-US": "Rebuild change workspace and resume execution failed."
     }
   },
@@ -1115,7 +1135,7 @@
     "scenario": "preflight_change",
     "recoverable": false,
     "message": {
-      "zh-CN": "预检 Change 失败。",
+      "zh-CN": "预检变更失败。",
       "en-US": "Preflight change failed."
     }
   },
@@ -1205,7 +1225,7 @@
     "scenario": "choose_preview_requirement_path",
     "recoverable": false,
     "message": {
-      "zh-CN": "选择 Preview 需求路径失败。",
+      "zh-CN": "选择 Preview 验收项路径失败。",
       "en-US": "Choose preview requirement path failed."
     }
   },
@@ -1265,7 +1285,7 @@
     "scenario": "stop_change_execution",
     "recoverable": false,
     "message": {
-      "zh-CN": "停止 Change 执行失败。",
+      "zh-CN": "停止变更执行失败。",
       "en-US": "Stop change execution failed."
     }
   },
@@ -1275,7 +1295,7 @@
     "scenario": "stop_all_changes",
     "recoverable": false,
     "message": {
-      "zh-CN": "停止全部 Change 失败。",
+      "zh-CN": "停止全部变更失败。",
       "en-US": "Stop all changes failed."
     }
   },
@@ -1295,7 +1315,7 @@
     "scenario": "resume_change",
     "recoverable": false,
     "message": {
-      "zh-CN": "恢复 Change 失败。",
+      "zh-CN": "恢复变更失败。",
       "en-US": "Resume change failed."
     }
   },
@@ -1635,7 +1655,7 @@
     "scenario": "get_change_runtime_selection",
     "recoverable": false,
     "message": {
-      "zh-CN": "读取 Change 运行环境选择失败。",
+      "zh-CN": "读取变更运行环境选择失败。",
       "en-US": "Get change runtime selection failed."
     }
   },
@@ -1645,7 +1665,7 @@
     "scenario": "set_change_runtime_selection",
     "recoverable": false,
     "message": {
-      "zh-CN": "设置 Change 运行环境选择失败。",
+      "zh-CN": "设置变更运行环境选择失败。",
       "en-US": "Set change runtime selection failed."
     }
   },
@@ -2085,7 +2105,7 @@
     "scenario": "changeStartupFailed",
     "recoverable": true,
     "message": {
-      "zh-CN": "Change 启动失败",
+      "zh-CN": "变更启动失败",
       "en-US": "Change startup failed"
     }
   },
@@ -2095,7 +2115,7 @@
     "scenario": "changeAuthorityRejected",
     "recoverable": true,
     "message": {
-      "zh-CN": "Change 权威操作被拒绝",
+      "zh-CN": "变更权威操作被拒绝",
       "en-US": "Change authority operation rejected"
     }
   },
@@ -2105,7 +2125,7 @@
     "scenario": "changeCleanupConflict",
     "recoverable": true,
     "message": {
-      "zh-CN": "Change 清理请求发生冲突。",
+      "zh-CN": "变更清理请求发生冲突。",
       "en-US": "The Change cleanup request conflicts with current progress."
     }
   },
@@ -2115,7 +2135,7 @@
     "scenario": "changeCleanupRequestNotFound",
     "recoverable": true,
     "message": {
-      "zh-CN": "未找到原 Change 清理请求。",
+      "zh-CN": "未找到原变更清理请求。",
       "en-US": "The original Change cleanup request was not found."
     }
   },
@@ -2275,7 +2295,7 @@
     "scenario": "query_changes",
     "recoverable": true,
     "message": {
-      "zh-CN": "查询 Change 列表失败。",
+      "zh-CN": "查询变更列表失败。",
       "en-US": "Change list query failed."
     }
   },
@@ -2855,7 +2875,7 @@
     "scenario": "resolve_change_attention",
     "recoverable": false,
     "message": {
-      "zh-CN": "处理 Change 待处理事项失败。",
+      "zh-CN": "处理变更待处理事项失败。",
       "en-US": "Resolve change attention failed."
     }
   },
@@ -2865,7 +2885,7 @@
     "scenario": "get_change_interactions",
     "recoverable": true,
     "message": {
-      "zh-CN": "读取 Change 交互失败。",
+      "zh-CN": "读取变更交互失败。",
       "en-US": "Could not read Change interactions."
     }
   },

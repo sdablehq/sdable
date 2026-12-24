@@ -6,6 +6,10 @@ import { AgentModelSelection, AgentSelection, type AgentModelSelectionValue, typ
 import { AgentPermissionSelection } from "../../components/agent/AgentPermissionSelection";
 import { AgentIcon } from "../../components/agent/AgentIcon";
 import "./assistantComposer.scss";
+import { isDesktopShellAvailable } from "../../lib/desktop";
+import type { Locale } from "../../i18n/locales";
+import { VoiceInput } from "./VoiceInput";
+import { useSessionViewActive } from "./ChatWorkspace";
 import { ComposerInputBlocks, type ComposerCaret, type MarkerAttachment } from "./ComposerInputBlocks";
 import { composerImageOffsets, composerMarkers, insertImageMarkers, markerInsertionOrdinal, normalizeImageMarkers, removeImageMarker } from "./composerInputSequence";
 import type { AgentInitializationState, AgentModelDiscovery, AgentModelOption, AgentPermissionMode } from "../../types/session";
@@ -13,6 +17,7 @@ import { agentModelAdmission } from "../../components/agent/agentSendAdmission";
 
 type AssistantComposerProps = {
   inputBlocks?: import("react").ReactNode;
+  locale: Locale;
   inputLabel: string;
   inputPlaceholder: string;
   sendLabel: string;
@@ -67,8 +72,11 @@ type AssistantComposerProps = {
   imageOrderRef?: MutableRefObject<string[]> | undefined;
 };
 
-export function AssistantComposer({ inputBlocks, locked = false, modelReadOnly = false, inputLabel, inputPlaceholder, sendLabel, stopLabel, attachmentLabel, removeAttachmentLabel, attachmentsEnabled, agentLabel, agents, agent, agentBound, modelLabel, modelWarning, initializationState, modelDiscovery, modelLoadingLabel, modelFailureLabel, modelAuthenticationLabel, retryModelsLabel, onRetryModels, models, modelOnDemand, onModelMenuOpen, onModelChoose, model, reasoningEffort, reasoningEffortLabel, serviceTier = null, speedLabel, standardSpeedLabel, fastSpeedLabel, permissionModes = [], permissionMode, permissionModeLabel, requestApprovalLabel, approveForMeLabel, fullAccessLabel, disabled, connectionRequired = false, configureAgentLabel, onConfigureAgent, sending, onStop, draftText, onDraftTextChange, onSubmit, onAgentChange, onSelectionChange, onPermissionModeChange, imageOrderRef }: AssistantComposerProps) {
+export function AssistantComposer({ locale, inputBlocks, locked = false, modelReadOnly = false, inputLabel, inputPlaceholder, sendLabel, stopLabel, attachmentLabel, removeAttachmentLabel, attachmentsEnabled, agentLabel, agents, agent, agentBound, modelLabel, modelWarning, initializationState, modelDiscovery, modelLoadingLabel, modelFailureLabel, modelAuthenticationLabel, retryModelsLabel, onRetryModels, models, modelOnDemand, onModelMenuOpen, onModelChoose, model, reasoningEffort, reasoningEffortLabel, serviceTier = null, speedLabel, standardSpeedLabel, fastSpeedLabel, permissionModes = [], permissionMode, permissionModeLabel, requestApprovalLabel, approveForMeLabel, fullAccessLabel, disabled, connectionRequired = false, configureAgentLabel, onConfigureAgent, sending, onStop, draftText, onDraftTextChange, onSubmit, onAgentChange, onSelectionChange, onPermissionModeChange, imageOrderRef }: AssistantComposerProps) {
   const aui = useAui();
+  const active = useSessionViewActive();
+  const [dictating, setDictating] = useState(false);
+  const insertText = useRef<((text: string) => void) | null>(null);
   const attachments = useAuiState(state => state.composer.attachments);
   const canSend = useAuiState(state => state.composer.canSend);
   const hasAttachments = attachments.length > 0;
@@ -100,7 +108,7 @@ export function AssistantComposer({ inputBlocks, locked = false, modelReadOnly =
     return blocks.slice(0, current.blockIndex).reduce((total, block) => total + block.length, 0) + current.localOffset;
   };
   const submit = () => {
-    if (locked || disabled || !ready) return;
+    if (dictating || locked || disabled || !ready) return;
     const normalized = normalizeImageMarkers(draftRef.current, attachments.length);
     if (normalized !== draftRef.current) {
       aui.composer.setText(normalized);
@@ -156,13 +164,13 @@ export function AssistantComposer({ inputBlocks, locked = false, modelReadOnly =
     </div>
     <div className="assistant-composer__input-area">
       {inputBlocks}
-      <ComposerInputBlocks draft={draftText} markerAttachments={markerAttachments} inputLabel={inputLabel}
+      <ComposerInputBlocks insertText={insertText} draft={draftText} markerAttachments={markerAttachments} inputLabel={inputLabel}
         inputPlaceholder={inputPlaceholder} removeAttachmentLabel={removeAttachmentLabel}
         caret={caret} focusRequest={focusRequest}
         onDraftChange={(value) => { onDraftTextChange(value); }} onRemoveAttachment={(ordinal) => removeAttachment(ordinal, true)}
         onRemoveMarker={(ordinal) => removeAttachment(ordinal)} onFilesPasted={addFiles} onSubmit={submit} />
     </div>
-    <div className="assistant-composer__toolbar">
+    <div className="assistant-composer__toolbar" data-dictating={dictating}>
       <div className="assistant-composer__leading">
         {(agentBound || !connectionRequired) && <AgentSelection agents={agents} agent={agent} label={agentLabel} readOnly={sending || agentBound} onChange={onAgentChange} />}
         {!connectionRequired && attachmentsEnabled && <ComposerPrimitive.AddAttachment className="assistant-composer__icon-button" aria-label={attachmentLabel} onClick={() => { pendingCaret.current = caretContentOffset(); }}><AttachIcon size={16} aria-hidden="true" /></ComposerPrimitive.AddAttachment>}
@@ -172,8 +180,10 @@ export function AssistantComposer({ inputBlocks, locked = false, modelReadOnly =
         <AgentPermissionSelection supportedModes={permissionModes} value={permissionMode} label={permissionModeLabel} requestApprovalLabel={requestApprovalLabel} approveForMeLabel={approveForMeLabel} fullAccessLabel={fullAccessLabel} onChange={onPermissionModeChange} />
         <AgentModelSelection initializationState={initializationState} discovery={modelDiscovery} readOnly={modelReadOnly} loadingLabel={modelLoadingLabel} failureLabel={modelFailureLabel} authenticationLabel={modelAuthenticationLabel} retryLabel={retryModelsLabel} onRetry={onRetryModels} variant="composer" models={models} onDemand={modelOnDemand} onOpen={onModelMenuOpen} onChooseModel={onModelChoose} model={model} reasoningEffort={reasoningEffort} serviceTier={serviceTier} modelLabel={modelLabel} warning={modelWarning} reasoningEffortLabel={reasoningEffortLabel} speedLabel={speedLabel} standardSpeedLabel={standardSpeedLabel} fastSpeedLabel={fastSpeedLabel} disabled={selectionDisabled} onChange={onSelectionChange} />
         </>}
+        {active && !locked && isDesktopShellAvailable() && <VoiceInput locale={locale} onActive={setDictating}
+          onInsertText={text => insertText.current?.(text)} />}
         {sending && !hasInput ? <button type="button" className="assistant-composer__send assistant-composer__stop" aria-label={stopLabel} onClick={onStop}><span aria-hidden="true" /></button>
-          : <button type="submit" className="assistant-composer__send" disabled={disabled || !ready} aria-label={sendLabel}><SendIcon size={16} aria-hidden="true" /></button>}
+          : <button type="submit" className="assistant-composer__send" disabled={dictating || disabled || !ready} aria-label={sendLabel}><SendIcon size={16} aria-hidden="true" /></button>}
       </div>
     </div>
   </form>;

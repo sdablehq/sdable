@@ -16,7 +16,7 @@ function initialPageSize() {
   } catch { return 20; }
 }
 
-export function useProjectChangeList(projectId: string, enabled: boolean) {
+export function useProjectChangeList(projectId: string) {
   const workspace = useWorkspaceOwner();
   const selection = useWorkspaceValue(projectId, state => state.changeList);
   const [preferredPageSize] = useState(initialPageSize);
@@ -34,11 +34,8 @@ export function useProjectChangeList(projectId: string, enabled: boolean) {
   const key = changeQueryKey(query);
   const state = useStore(scope.store, data => data.queryPages[key] ?? emptyChangeQuery);
   const requestedRefresh = useRef(refresh);
-  useEffect(() => enabled
-    ? changeQueries.retain(scope, key, { identity: "project-change-list", query })
-    : undefined, [scope, key, query, enabled]);
+  useEffect(() => changeQueries.retain(scope, key, { identity: "project-change-list", query }), [scope, key, query]);
   useEffect(() => {
-    if (!enabled) return;
     const read = () => {
       if (ordinaryProjectionReadsPaused()) return;
       const cached = scope.store.getState().queryPages[key];
@@ -57,9 +54,9 @@ export function useProjectChangeList(projectId: string, enabled: boolean) {
     const timer = window.setTimeout(read, 180);
     const stop = subscribeReadAdmission(read);
     return () => { window.clearTimeout(timer); stop(); };
-  }, [scope, key, query, refresh, enabled]);
+  }, [scope, key, query, refresh]);
   return {
-    search, pageSize, loading: enabled && (state.loading || !state.page && !state.error),
+    key, search, pageSize, loading: state.loading || !state.page && !state.error,
     page: state.page,
     error: state.error ? toAppResponseError(state.error, "Change query failed") : null,
     setSearch: (value: string) => { setSearch(value); setRequestedPage(1); },

@@ -7,7 +7,7 @@ import { createWorkspaceStore } from "../../state/workspace/workspaceStore";
 import { WorkspaceStoreContext } from "../../state/workspace/useWorkspaceStore";
 import { changeFixture, changeRuntimeFixture } from "../../../../../quality/fixtures/data/domain-data";
 import { locales } from "../../i18n/locales";
-import { ProjectBoard } from "./ProjectBoard";
+import { ProjectDesk } from "./ProjectDesk";
 import { ChangeBoard } from "./ChangeBoard";
 import { Tooltip } from "@base-ui/react/tooltip";
 import type { ChangeListQuery } from "../../types/changeQuery";
@@ -44,10 +44,10 @@ test("actual Board keeps Running controls usable while Draft identity fails", as
   const workspace = createWorkspaceStore();
   container = document.body.appendChild(document.createElement("div"));
   await renderReact(<WorkspaceStoreContext.Provider value={workspace}>
-    <ProjectBoard project={{ id: "P", name: "Isolation", sourcePath: "/fixture", managementPath: "/fixture/.sdable", sdablePath: "/fixture/.sdable", gitStatus: "existing", available: true }}
+    <ProjectDesk project={{ id: "P", name: "Isolation", sourcePath: "/fixture", managementPath: "/fixture/.sdable", sdablePath: "/fixture/.sdable", gitStatus: "existing", available: true }}
       loadingChanges={false} selectedChangeId={null} changeStageLabel={stage => stage} onSelectChange={noop} pendingChangeOperations={{}} isDraftRunnable={() => true} onAdvanceDraft={noop} onWorkRoundPlayback={async () => { played++; }} onPrepareAccept={noop} onOpenChange={noop}
       sessionDropChangeId={null} onCreateChange={noop} activeSessionSpace="changes"
-      onOpenBehavior={noop} onCloseBehavior={noop} behaviorPanel={null} behaviorCount={null}
+      onOpenBehavior={noop} onOpenDelivery={noop} behaviorPanel={null} behaviorCount={null}
       behaviorHeaderActions={null} behaviorContent={null} chatRail={null} settingsOpen={false} onOpenSettings={noop} t={t} />
   </WorkspaceStoreContext.Provider>, { container: container! });
   const play = () => container!.querySelector<HTMLButtonElement>(`button[aria-label="${t.workRoundPlay}"]`);

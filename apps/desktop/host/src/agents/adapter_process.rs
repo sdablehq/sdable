@@ -160,13 +160,7 @@ pub(crate) fn api_key_env_name(adapter: &str) -> Result<&'static str, ErrorInput
 }
 
 #[cfg(target_os = "macos")]
-fn security_command() -> Command {
-    #[cfg(feature = "native-acceptance-test-support")]
-    if let Some(path) = crate::agent_upgrade_probe::TEST_SECURITY.get() {
-        return Command::new(path);
-    }
-    Command::new("security")
-}
+mod keychain;
 
 pub(crate) async fn store_agent_api_key(adapter: &str, api_key: &str) -> Result<(), ErrorInput> {
     api_key_env_name(adapter)?;
@@ -175,30 +169,9 @@ pub(crate) async fn store_agent_api_key(adapter: &str, api_key: &str) -> Result<
     }
     #[cfg(target_os = "macos")]
     {
-        let mut command = security_command();
-        command.args([
-            "add-generic-password",
-            "-U",
-            "-a",
-            adapter,
-            "-s",
-            API_KEY_SERVICE,
-            "-w",
-        ]);
-        let output = crate::control_plane::process::output_with_input_async(
-            command,
-            format!("{api_key}\n").into_bytes(),
-            Duration::from_secs(30),
-            "system Keychain write",
-        )
-        .await?;
-        return output.status.success().then_some(()).ok_or_else(|| {
-            ErrorInput::message(
-                first_nonempty_line(&String::from_utf8_lossy(&output.stderr))
-                    .unwrap_or_else(|| "system Keychain rejected the API key".to_string())
-                    .replace(api_key, "[redacted]"),
-            )
-        });
+        keychain::Item::new(API_KEY_SERVICE, adapter)
+            .save(api_key)
+            .await
     }
     #[cfg(not(target_os = "macos"))]
     Err("secure API key storage is currently available on macOS only".into())
@@ -208,32 +181,7 @@ pub(crate) async fn load_stored_api_key(adapter: &str) -> Result<Option<String>,
     api_key_env_name(adapter)?;
     #[cfg(target_os = "macos")]
     {
-        let mut command = security_command();
-        command.args([
-            "find-generic-password",
-            "-a",
-            adapter,
-            "-s",
-            API_KEY_SERVICE,
-            "-w",
-        ]);
-        let output = crate::control_plane::process::output_with_timeout_async(
-            command,
-            Duration::from_secs(15),
-            "system Keychain read",
-        )
-        .await?;
-        if output.status.success() {
-            let key = String::from_utf8_lossy(&output.stdout).trim().to_string();
-            return Ok((!key.is_empty()).then_some(key));
-        }
-        if output.status.code() == Some(44) {
-            return Ok(None);
-        }
-        return Err(ErrorInput::message(
-            first_nonempty_line(&String::from_utf8_lossy(&output.stderr))
-                .unwrap_or_else(|| "system Keychain could not read the API key".to_string()),
-        ));
+        keychain::Item::new(API_KEY_SERVICE, adapter).read().await
     }
     #[cfg(not(target_os = "macos"))]
     Ok(None)
@@ -243,29 +191,7 @@ pub(crate) async fn remove_stored_api_key(adapter: &str) -> Result<(), ErrorInpu
     api_key_env_name(adapter)?;
     #[cfg(target_os = "macos")]
     {
-        if load_stored_api_key(adapter).await?.is_none() {
-            return Ok(());
-        }
-        let mut command = security_command();
-        command.args([
-            "delete-generic-password",
-            "-a",
-            adapter,
-            "-s",
-            API_KEY_SERVICE,
-        ]);
-        let output = crate::control_plane::process::output_with_timeout_async(
-            command,
-            Duration::from_secs(15),
-            "system Keychain removal",
-        )
-        .await?;
-        return output.status.success().then_some(()).ok_or_else(|| {
-            ErrorInput::message(
-                first_nonempty_line(&String::from_utf8_lossy(&output.stderr))
-                    .unwrap_or_else(|| "system Keychain rejected API key removal".to_string()),
-            )
-        });
+        keychain::Item::new(API_KEY_SERVICE, adapter).remove().await
     }
     #[cfg(not(target_os = "macos"))]
     Err("secure API key storage is currently available on macOS only".into())

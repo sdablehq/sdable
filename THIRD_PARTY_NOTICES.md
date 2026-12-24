@@ -13,6 +13,8 @@ dependencies, or assets.
 | Agent brand marks | `apps/desktop/src/components/agent/AgentMark.tsx`, `apps/desktop/resources/third-party/asset-collections/`, `apps/desktop/resources/third-party/openai-brand/` | Collections under MIT and Apache-2.0 for five marks; OpenAI brand guidelines and Marks usage terms for the Codex mark. Not relicensed under Apache-2.0 |
 | Mermaid diagrams | `mermaid`, pinned to 11.17.2 | MIT; the dependency notice collector retains the installed package license and transitive dependency notices |
 | Fluent Emoji Flat globe | `apps/desktop/resources/third-party/fluent-emoji/` | MIT, copyright Microsoft Corporation; retained license text and pinned source |
+| Local dictation | [handy-recorder](https://crates.io/crates/handy-recorder), [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp) | MIT. The app includes their license texts and the notices for ggml, miniz and Silero VAD. |
+| Optional dictation model | [Qwen3-ASR 0.6B](https://huggingface.co/Qwen/Qwen3-ASR-0.6B), [Handy Q8_0 conversion](https://github.com/cjpais/Handy/blob/da0efb5e43273ce8bd5901362079726b9843d62d/src-tauri/src/catalog/catalog.json#L680-L739) | [Apache-2.0](LICENSE). The user downloads or imports the [pinned weights](crates/speech-to-text/README.md) separately. |
 | Dependencies, bundled runtimes and their notices | `apps/`, `previews/`, `connectors/`, `Cargo.toml`, and product-local notices | Each upstream license; see Distribution inventory below |
 
 Nothing in this file grants a trademark right, a brand-use permission, or a

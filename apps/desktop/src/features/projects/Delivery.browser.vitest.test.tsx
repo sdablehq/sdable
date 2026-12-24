@@ -64,9 +64,9 @@ test("a final original needs a scoped outcome, not a blanket promise to reproduc
     projectId: "p",
     query: { kind: "artifact", mode: "metadata", space: "", version: "b" },
   });
-  await button("添加需求").click();
+  await button("添加验收项").click();
   await field("交付结果").fill("切入详情时隐藏看板操作");
-  await button("添加场景").click();
+  await button("添加验收场景").click();
   await expect.element(button("保存")).toBeDisabled();
   await field("验收场景").fill("点开草稿，首帧不显示搜索");
   await expect.element(button("保存")).toBeEnabled();
@@ -272,7 +272,7 @@ test("web annotations stay scoped to one review until explicitly added to its ed
   expect(quote).toHaveBeenCalledWith(expect.stringContaining("这里少了返回箭头"));
   expect(update).not.toHaveBeenCalled();
   await expect.element(button("加入修改点")).toBeDisabled();
-  await field("标记对应的需求").selectOptions("需求 2");
+  await field("标记对应的验收项").selectOptions("验收项 2");
   await button("加入修改点").click();
   expect(update).toHaveBeenCalledWith([
     expect.objectContaining({

@@ -51,6 +51,7 @@ tauri-build = { version = "2.7.3", features = [] }
 cc = "1"
 
 [dependencies]
+speech-to-text = { path = "../../../crates/speech-to-text" }
 agent-transport = { path = "../../../crates/agent-transport" }
 worktree-git = { path = "../../../crates/worktree-git" }
 rusqlite_migration = "2.6.0"
@@ -90,3 +91,5 @@ tauri-plugin-single-instance = "2.4.4"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6.4"
+security-framework = "3.7.0"
+security-framework-sys = "2.17.0"

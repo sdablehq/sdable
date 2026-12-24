@@ -99,7 +99,7 @@ export function AssistantComposerArea(props: ComposerAreaProps) {
           <AgentInteractionView reader={props.interactions} locale={locale} surface="composer" includeBlockers sessionId={sessionId} subagentTitles={props.subagentTitles} />
         </div>}
         <div className="assistant-input-stack__composer">
-          {props.modelSelectionEnabled && <AssistantComposer locked={props.restoringQueue || props.pendingModal}
+          {props.modelSelectionEnabled && <AssistantComposer locale={locale} locked={props.restoringQueue || props.pendingModal}
             initializationState={props.initializationState} modelDiscovery={props.modelDiscovery}
             modelLoadingLabel={props.initializationState ? copy.agentInitializing(props.agents.find(value => value.id === props.agent)?.name ?? props.agent) : copy.agentCatalogLoading}
             modelAuthenticationLabel={copy.agentConnectionStateNeedsLogin}

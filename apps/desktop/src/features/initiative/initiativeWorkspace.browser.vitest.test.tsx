@@ -246,10 +246,10 @@ test("清理仅发送已展示候选，使用原回执标明确认期间开工�
   await userEvent.click(page.getByRole("button", { name: "放弃专项", exact: true }));
   const confirmation = page.getByRole("dialog", { name: "放弃专项" });
   const buttons = confirmation.getByRole("button").elements().map(button => button.textContent);
-  expect(buttons).toEqual(["取消", "放弃专项并删除 2 个未开工的 Change", "放弃专项"]);
+  expect(buttons).toEqual(["取消", "放弃专项并删除 2 个未开工的变更", "放弃专项"]);
   await expect.element(confirmation.getByText("B", { exact: true })).toBeVisible();
   await expect.element(confirmation.getByText("D", { exact: true })).toBeVisible();
-  await userEvent.click(confirmation.getByRole("button", { name: "放弃专项并删除 2 个未开工的 Change" }));
+  await userEvent.click(confirmation.getByRole("button", { name: "放弃专项并删除 2 个未开工的变更" }));
   expect(abandon).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ cleanup: ["B", "D"] }));
   const result = page.getByRole("dialog", { name: "专项放弃结果" });
   await expect.element(result.getByText("已保留")).toBeVisible();

@@ -299,7 +299,7 @@ export function ChangeBoard({
 
   const stages: readonly ChangeStage[] = view === "cancelled" ? ["Cancelled"] : MAIN_STAGES;
   const canRemove = view === "current" && Boolean(initiativeDrag?.initiativeId);
-  return <><div className={view === "cancelled" ? "board-cancelled-query" : "board-columns"} aria-label={view === "cancelled" ? changeStageLabel("Cancelled") : t.board}
+  return <><div className={view === "cancelled" ? "board-cancelled-query" : "board-columns"} aria-label={view === "cancelled" ? t.cancelledChanges : t.board}
     onDragOver={canRemove ? event => {
       if (event.target !== event.currentTarget) return;
       event.preventDefault();
@@ -311,7 +311,7 @@ export function ChangeBoard({
       void dropOutOfInitiative();
     } : undefined}>
     {stages.map((stage) => <BoardStagePage key={`${projectId}:${stage}`} projectId={projectId} stage={stage} range={range}
-      cancelledHeader={cancelledHeader} refreshRevision={refreshRevision + membershipRevision} label={stage === "Running" ? "Active" : changeStageLabel(stage)} t={t} renderCard={renderBoardCard}
+      cancelledHeader={cancelledHeader} refreshRevision={refreshRevision + membershipRevision} label={stage === "Cancelled" ? t.cancelledChanges : stage === "Running" ? "Active" : changeStageLabel(stage)} t={t} renderCard={renderBoardCard}
       onCreateChange={onCreateChange} highlight={highlight}
       onInitialPage={onInitialPage} onOpenInitiative={openInitiative} locale={locale}
       canInclude={view === "current" && Boolean(initiativeDrag && !initiativeDrag.initiativeId)}
@@ -329,7 +329,7 @@ export function ChangeBoard({
           ? (locale === "zh-CN" ? "纳入专项" : "Add to initiative")
           : (locale === "zh-CN" ? "移出专项" : "Remove from initiative")}</h2>
         <p>{membership.changeTitle} → {membership.initiativeTitle}</p>
-        {membership.kind === "remove" && <p>{locale === "zh-CN" ? "移出后将解除该 Change 的相连依赖。" : "Removing it also disconnects its dependencies."}</p>}
+        {membership.kind === "remove" && <p>{locale === "zh-CN" ? "移出后将解除该变更的相连依赖。" : "Removing it also disconnects its dependencies."}</p>}
         {membership.conflict && <section role="status" className="initiative-workspace__review">
           <p>{locale === "zh-CN" ? "确认依据已变化，已更新为当前事实，请重新确认。" : "The basis changed. Current facts are shown below; confirm again."}</p>
           <ul>{membership.record.members.map(member => <li key={member.changeId}>{member.title ?? member.changeId}</li>)}</ul>

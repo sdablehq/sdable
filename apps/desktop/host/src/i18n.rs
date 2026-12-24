@@ -29,7 +29,7 @@ pub fn definition_recorded(locale: OutputLocale) -> &'static str {
 
 pub fn preview_capture_rationale(locale: OutputLocale) -> &'static str {
     match locale {
-        OutputLocale::ZhCn => "Human 已选择此 Preview Capture 作为该 Requirement 的适用 Evidence。",
+        OutputLocale::ZhCn => "Human 已选择此 Preview Capture 作为该验收项的适用 Evidence。",
         OutputLocale::EnUs => {
             "The Human selected this Preview Capture as applicable Evidence for the Requirement."
         }
@@ -46,7 +46,7 @@ pub fn evidence_review_command_title(locale: OutputLocale) -> &'static str {
 pub fn advance_change_instruction(locale: OutputLocale) -> &'static str {
     match locale {
         OutputLocale::ZhCn => {
-            "请使用已注入的 Change 上下文推进已批准的 Running Change。只在其绑定的托管 Workspace 中工作，并持续完成实施与验证，直到 Sdable 权威状态达到 Ready；如果确实需要 Human 输入，请报告具体 blocker。必须保持已确认的 Description 与 OpenSpec 不变。"
+            "请使用已注入的变更上下文推进已批准的 Running 变更。只在其绑定的托管 Workspace 中工作，并持续完成实施与验证，直到 Sdable 权威状态达到 Ready；如果确实需要 Human 输入，请报告具体 blocker。必须保持已确认的 Description 与 OpenSpec 不变。"
         }
         OutputLocale::EnUs => {
             "Advance the approved Running Change using the injected Change context. Work only inside its bound managed Workspace. Continue through implementation and verification until Sdable authority reaches Ready, or report a concrete blocker that requires Human input. Preserve the confirmed Description and OpenSpec."
@@ -56,7 +56,7 @@ pub fn advance_change_instruction(locale: OutputLocale) -> &'static str {
 
 pub fn advance_change_summary(locale: OutputLocale) -> &'static str {
     match locale {
-        OutputLocale::ZhCn => "推进当前 Change",
+        OutputLocale::ZhCn => "推进当前变更",
         OutputLocale::EnUs => "Advance current Change",
     }
 }
@@ -104,7 +104,7 @@ pub fn provider_change_title(
     title: &str,
 ) -> String {
     match locale {
-        OutputLocale::ZhCn => format!("Sdable：{:?} Change {title}", stage),
+        OutputLocale::ZhCn => format!("Sdable：{:?} 变更 {title}", stage),
         OutputLocale::EnUs => format!("Sdable: {:?} Change {title}", stage),
     }
 }

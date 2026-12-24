@@ -12,7 +12,7 @@ export function CreatedChangeCard({ result, locale, onOpen }: { result: CreatedC
   const t = capabilityViews[locale];
   return <SdableCapabilityCard className="created-change-card" title={t.createdChangeTitle} status={t.created} aria-label={t.createdChangeTitle}
     details={hasMore ? { label: locale === "zh-CN" ? "查看完整介绍" : "Read full introduction", content: <MarkdownView content={result.introduction} /> } : undefined}
-    actions={<ActionButton purpose="advance" onClick={() => onOpen(result.id)}>{locale === "zh-CN" ? "打开 Change" : "Open Change"}</ActionButton>}>
+    actions={<ActionButton purpose="advance" onClick={() => onOpen(result.id)}>{locale === "zh-CN" ? "打开变更" : "Open Change"}</ActionButton>}>
     <h3>{result.title}</h3>
     <p className="created-change-card__summary">{introduction}{hasMore ? "…" : ""}</p>
   </SdableCapabilityCard>;

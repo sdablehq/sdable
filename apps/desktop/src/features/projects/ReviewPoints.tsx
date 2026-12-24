@@ -29,7 +29,7 @@ export function ReviewPoints({ value, update, busy, zh, change, basis, requireme
     basis?.scope ??
     ordered.map((r, index) => ({
       id: change.requirementKeys[index]!,
-      content: r?.content ?? (zh ? "需求 " : "Requirement ") + (index + 1),
+      content: r?.content ?? (zh ? "验收项 " : "Requirement ") + (index + 1),
       versions: r && r.kind === "outcome" ? (change.delivery?.requirements[outcomes.indexOf(r)]?.versions ?? []) : [],
     }));
   const selected = scope.length === 1 ? scope[0] : scope.find((r) => target?.note === point?.id && r.id === target?.id);
@@ -45,11 +45,11 @@ export function ReviewPoints({ value, update, busy, zh, change, basis, requireme
           <p>{point.comment}</p>
           {scope.length > 1 && (
             <select
-              aria-label={zh ? "标记对应的需求" : "Requirement for this annotation"}
+              aria-label={zh ? "标记对应的验收项" : "Requirement for this annotation"}
               value={selected?.id ?? ""}
               onChange={(event) => setTarget({ note: point.id, id: event.target.value })}
             >
-              <option value="">{zh ? "选择关联需求" : "Choose a requirement"}</option>
+              <option value="">{zh ? "选择关联验收项" : "Choose a requirement"}</option>
               {scope.map((r) => (
                 <option key={r.id} value={r.id}>
                   {r.content}
@@ -108,7 +108,7 @@ export function ReviewPoints({ value, update, busy, zh, change, basis, requireme
             </legend>
             <select
               value={point.requirement}
-              aria-label={zh ? "关联需求" : "Requirement"}
+              aria-label={zh ? "关联验收项" : "Requirement"}
               onChange={(e) => {
                 const r = scope.find((item) => item.id === e.target.value);
                 if (r) edit(point, { requirement: r.id, original: r.versions[0] });
@@ -126,7 +126,7 @@ export function ReviewPoints({ value, update, busy, zh, change, basis, requireme
                 value={point.original ?? ""}
                 onChange={(e) => edit(point, { original: e.target.value || undefined })}
               >
-                <option value="">{zh ? "仅关联需求" : "Requirement only"}</option>
+                <option value="">{zh ? "仅关联验收项" : "Requirement only"}</option>
                 {originals.map((v) => (
                   <option key={v} value={v}>
                     {zh ? "原稿" : "Original"} · {v}

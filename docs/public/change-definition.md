@@ -1,7 +1,7 @@
 ---
 type: Capability
-title: Change 的 Description 与 OpenSpec
-description: 用独立的用户意图与 OpenSpec 文档包表达 Change 并限定创建和编辑的目标。
+title: 变更描述与 OpenSpec
+description: 用独立的用户意图与 OpenSpec 文档包表达变更并限定创建和编辑的目标。
 tags: [sdable, change, openspec]
 status: stable
 generated:
@@ -23,11 +23,13 @@ sources:
 
 # 能力定义
 
-Change 使用 `title` 标识工作，使用 `description` 保存用户意图、愿景和边界。Description 可以粗略，无需预先写成完整执行方案。可选的 OpenSpec 文档包包含 Proposal、Design、Specs、Tasks，分别表达具体改动与影响、技术方案、行为要求与场景、实施步骤。该行为已进入 `change-definition` Current；具体 Change 仍需经过自己的确认、Ready 和 Human Accept，本文不代表任何 Change 已被验收。[^definition-delta]
+变更使用 `title` 标识工作，使用 `description` 保存用户意图、愿景和边界。Description 可以粗略，无需预先写成完整执行方案。可选的 OpenSpec 文档包包含 Proposal、Design、Specs、Tasks，分别表达具体改动与影响、技术方案、行为要求与场景、实施步骤。该行为已进入 `change-definition` Current；具体变更仍需经过自己的确认、Ready 和 Human Accept，本文不代表任何变更已被验收。[^definition-delta]
 
 # 展示与结果
 
-详情上方展示 Description，下方通过横向子 Tab 展示 OpenSpec。没有有效 OpenSpec 时保留 Description 并明确提示。主动更换基准分支需要二次确认；取消不写入，确认后清除整个 OpenSpec 及其派生 OpenSpec Requirements。单纯查看页面或同一分支出现新提交不触发这项清除。
+在「新建变更」中可以先填标题，也可以直接写交付方案。从定稿发起时，同一页面会预填参考材料和一个可编辑的验收项。在「参考材料」中添加定稿也会生成对应的验收项。勾选验收项下的材料即可关联具体版本。同一版本可以用于多个验收项，每份定稿至少需要关联一个验收项。
+
+详情上方展示 Description，下方通过横向子 Tab 展示 OpenSpec。没有有效 OpenSpec 时保留 Description 并明确提示。主动更换基准分支需要二次确认；取消不写入，确认后清除整个 OpenSpec 及其派生的验收项。单纯查看页面或同一分支出现新提交不触发这项清除。
 
 # Agent 入口与责任
 

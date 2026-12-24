@@ -5,6 +5,8 @@ target/
 **/.build/
 .playwright-mcp/
 .test-results/
+# Speech models are downloaded to application data or imported locally.
+*.gguf
 /quality/catalog/definitions.json.lock
 .pnpm-store/
 # Retired local state; never a runtime storage root.

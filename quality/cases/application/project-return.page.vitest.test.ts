@@ -47,6 +47,8 @@ test("一级入口记住各分区的实际页面，同级再点只收展目录",
   await expect(directory.locator(".desk-caption")).toHaveCount(0);
   await row("已取消").click();
   await expect(row("已取消")).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("main").getByRole("heading", { level: 1 })).toHaveText("已取消");
+  if (process.env.VITE_CAPTURE_EXPLORATION) await page.screenshot({path: ".test-results/desk-cancelled.png"});
   await root("手册").click();
   await expect(page.getByRole("heading", { name: "原则", exact: true })).toBeVisible();
   if (process.env.VITE_CAPTURE_EXPLORATION) await page.screenshot({path: ".test-results/desk-principles.png"});
@@ -72,26 +74,57 @@ test("一级入口记住各分区的实际页面，同级再点只收展目录",
   await expect(row("规范")).toHaveAttribute("aria-current", "page");
 });
 
-test("全部变更只从交付目录进入，切回看板或 Escape 都能返回", async ({page}) => {
+test("全部变更独立占用工作区，切换分区后恢复原页面", async ({page}) => {
   await openBoard(page);
   const links = page.locator(".desk-level");
   const all = links.getByRole("button", { name: "全部变更" });
   const board = links.getByRole("button", { name: "看板", exact: true });
   await expect(page.locator(".project-change-list__trigger")).toHaveCount(0);
   const list = page.locator(".project-change-list__panel");
+  const title = page.getByRole("main").getByRole("heading", { level: 1 });
+  await expect(title).toHaveText("看板");
+  const boardPosition = await title.boundingBox();
   await all.click();
   await expect(all).toHaveAttribute("aria-current", "page");
   await expect(list).toBeVisible();
+  await expect(title).toHaveText("全部变更");
+  expect(await title.boundingBox()).toMatchObject({ x: boardPosition!.x, y: boardPosition!.y });
+  await expect(page.locator(".board-overview, .board-time-filter")).toHaveCount(0);
+  await expect(list.getByRole("searchbox")).toBeFocused();
+  await expect(list.getByRole("button", { name: "Board fact A" })).toBeVisible();
   if (process.env.VITE_CAPTURE_EXPLORATION) await page.screenshot({path: ".test-results/desk-all.png"});
-  await expect(page.locator(".board-main__canvas")).toBeHidden();
+  await expect(page.locator(".board-main__canvas")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(all).toHaveAttribute("aria-current", "page");
+  await page.getByRole("button", { name: "手册", exact: true }).click();
+  await expect(list).toHaveCount(0);
+  await page.getByRole("button", { name: "交付", exact: true }).click();
+  await expect(all).toHaveAttribute("aria-current", "page");
+  await expect(title).toHaveText("全部变更");
   await board.click();
   await expect(board).toHaveAttribute("aria-current", "page");
-  await expect(list).toBeHidden();
-  await all.click();
-  await expect(all).toHaveAttribute("aria-current", "page");
-  await page.keyboard.press("Escape");
-  await expect(board).toHaveAttribute("aria-current", "page");
-  await expect(all).toBeFocused();
+  await expect(title).toHaveText("看板");
+  await expect(page.locator(".board-time-filter__trigger")).toBeVisible();
+  await expect(list).toHaveCount(0);
+});
+
+test("从全部变更进入详情再返回，保留搜索和选中行，不重新读取看板", async ({page}) => {
+  await openBoard(page);
+  const boardReads = async () => (await calls(page, "query_changes")).filter(call =>
+    (call.args.query as { stage?: string }).stage,
+  ).length;
+  const before = await boardReads();
+  await page.getByRole("button", { name: "全部变更", exact: true }).click();
+  const search = page.getByRole("searchbox");
+  await search.fill("Board fact");
+  const row = page.getByRole("table").getByRole("button", { name: "Board fact A" });
+  await row.click();
+  await expect(search).toHaveCount(0);
+  await expect(page.locator(".change-workspaces .workspace-entity-title")).toBeVisible();
+  await page.getByRole("button", { name: "返回全部变更" }).click();
+  await expect(search).toHaveValue("Board fact");
+  await expect(row).toBeFocused();
+  expect(await boardReads()).toBe(before);
 });
 
 test("看板用整个项目的活动区分执行、待答复与待验收，点击标题进入同一变更", async ({page}) => {
@@ -367,8 +400,8 @@ test("活动会话尚未结束时的返回需要确认且取消保留现场", as
 
 test("新建变更抽屉仅改目标分支也视为未保存输入并要求确认", async ({ page }) => {
   await openBoard(page);
-  await page.getByRole("button", { name: "新建 Change", exact: true }).click();
-  await expect(page.locator("#change-title")).toHaveText("新建 Change");
+  await page.getByRole("button", { name: "新建变更", exact: true }).click();
+  await expect(page.locator("#change-title")).toHaveText("新建变更");
   const destination = page.locator("#new-change-destination");
   expect(await destination.locator("option").allTextContents()).toEqual(["HEAD", "main", "release"]);
   await destination.selectOption("release");
@@ -601,7 +634,7 @@ test("Draft 关联 Change 勾选草稿触发返回确认且取消保留选择", 
   await page.locator(".board-card").filter({ hasText: "Board fact A" }).click();
   await expect(page.locator('.change-workspaces[data-view="detail"]')).toBeVisible();
   if (process.env.VITE_CAPTURE_EXPLORATION) await page.screenshot({path: ".test-results/desk-draft.png"});
-  const contextSection = page.locator(".change-definition-context section.draft-description-field").filter({ has: page.locator(".config-label", { hasText: "关联 Change" }) });
+  const contextSection = page.locator(".change-definition-context section.draft-description-field").filter({ has: page.locator(".config-label", { hasText: "关联变更" }) });
   await contextSection.getByRole("button", { name: "编辑", exact: true }).click();
   const related = page.getByRole("checkbox", { name: "Related change A", exact: true });
   await expect(related).toBeVisible();
@@ -625,7 +658,7 @@ test("Draft 可视结果输入草稿触发返回确认且取消保留文本", as
   await page.getByRole("button", { name: "Project A", exact: true }).click();
   await page.locator(".board-card").filter({ hasText: "Board fact A" }).click();
   await expect(page.locator('.change-workspaces[data-view="detail"]')).toBeVisible();
-  await page.getByRole("tab", { name: "需求与验收", exact: true }).click();
+  await page.getByRole("tab", { name: "验收项", exact: true }).click();
   await page.getByRole("button", { name: "可视结果", exact: true }).click();
   const input = page.getByRole("textbox", { name: "可视结果", exact: true });
   await input.fill("待保存的可视结果");
