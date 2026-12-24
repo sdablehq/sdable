@@ -1,0 +1,46 @@
+{
+  "binarySha256": "ef5468b18ef24504016fd5b0355fcdf5597fbee11554a5dfc83e5b8120b8b60f",
+  "buildInfoSha256": "c6ec38b69e7541a263c6c28b55c050a721e187f074bf28f6f55ab8a891bd140d",
+  "excluded": [
+    "github.com/fsnotify/fsevents",
+    "github.com/prometheus/procfs"
+  ],
+  "additional": [
+    {
+      "path": "github.com/Azure/go-ansiterm",
+      "version": "v0.0.0-20250102033503-faa5f7b0171c",
+      "texts": [
+        {
+          "file": "texts/db25a2687ca23d8a.txt",
+          "sha256": "db25a2687ca23d8aedd282353fd23f64f7a0a74b586549cc43080e0a6eabe7b0",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/Azure/go-ansiterm/LICENSE",
+          "originalPath": "vendor/github.com/Azure/go-ansiterm/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/Microsoft/go-winio",
+      "version": "v0.6.2",
+      "texts": [
+        {
+          "file": "texts/cf248820bf117837.txt",
+          "sha256": "cf248820bf1178370bb4f1670a59f8748d46bc96d0f64080cd631511c6046409",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/Microsoft/go-winio/LICENSE",
+          "originalPath": "vendor/github.com/Microsoft/go-winio/LICENSE"
+        }
+      ]
+    },
+    {
+      "path": "github.com/inconshreveable/mousetrap",
+      "version": "v1.1.0",
+      "texts": [
+        {
+          "file": "texts/4819582701f150b2.txt",
+          "sha256": "4819582701f150b28a563a6cd8ed0bf5a754e3c67b90ad38d78ba4131bf77795",
+          "url": "https://raw.githubusercontent.com/tilt-dev/tilt/2b3a4064c6ba84e86c93258c085b498e5364a44b/vendor/github.com/inconshreveable/mousetrap/LICENSE",
+          "originalPath": "vendor/github.com/inconshreveable/mousetrap/LICENSE"
+        }
+      ]
+    }
+  ]
+}

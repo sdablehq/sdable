@@ -9,12 +9,13 @@ export interface TiltDistribution {
   version: string; archiveSha256: string; binarySha256: string; url: string; platform: string;
 }
 export function readTiltDistribution(root: string, platform = `${process.platform}-${process.arch}`): TiltDistribution {
-  if (platform !== 'darwin-arm64') throw new Error(`Unsupported managed Tilt platform: ${platform}; requires darwin-arm64`);
-  const distribution = JSON.parse(readFileSync(join(root, 'distribution.json'), 'utf8')) as TiltDistribution;
+  const windows = platform === 'win32-x64';
+  if (!windows && platform !== 'darwin-arm64') throw new Error(`Unsupported managed Tilt platform: ${platform}; requires darwin-arm64 or win32-x64`);
+  const distribution = JSON.parse(readFileSync(join(root, windows ? 'distribution.windows-x64.json' : 'distribution.json'), 'utf8')) as TiltDistribution;
   const { version, archiveSha256, binarySha256, url } = distribution;
   if (distribution.platform !== platform || !/^\d+\.\d+\.\d+$/.test(version) ||
       ![archiveSha256, binarySha256].every(value => /^[a-f0-9]{64}$/.test(value)) ||
-      url !== `https://github.com/tilt-dev/tilt/releases/download/v${version}/tilt.${version}.mac.arm64.tar.gz`) {
+      url !== `https://github.com/tilt-dev/tilt/releases/download/v${version}/tilt.${version}.${windows ? 'windows.x86_64.zip' : 'mac.arm64.tar.gz'}`) {
     throw new Error('Invalid managed Tilt distribution declaration');
   }
   return distribution;
@@ -42,7 +43,9 @@ export async function withTiltUpstream<T>({ root, command, cacheRoot = defaultTi
   const { version, archiveSha256, binarySha256, url } = distribution;
   await mkdir(cacheRoot, { recursive: true });
   const temporary = await mkdtemp(join(cacheRoot, '.prepare-'));
-  const archive = join(cacheRoot, `${archiveSha256}.tar.gz`);
+  const windows = distribution.platform === 'win32-x64';
+  const executable = windows ? 'tilt.exe' : 'tilt';
+  const archive = join(cacheRoot, archiveSha256 + (windows ? '.zip' : '.tar.gz'));
   let failure: unknown;
   try {
     if (!await tiltFileMatches(archive, archiveSha256)) {
@@ -57,10 +60,13 @@ export async function withTiltUpstream<T>({ root, command, cacheRoot = defaultTi
     }
     aborted(signal);
     const options = signal ? { signal } : {};
-    const extraction = await command('/usr/bin/tar', ['-xzf', archive, '-C', temporary, 'tilt', 'LICENSE', 'README.md'], { kind: 'extract', ...options });
+    const tar = windows && process.platform === 'win32'
+      ? join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe')
+      : '/usr/bin/tar';
+    const extraction = await command(tar, [windows ? '-xf' : '-xzf', archive, '-C', temporary, executable, 'LICENSE', 'README.md'], { kind: 'extract', ...options });
     if (extraction.status !== 0) throw new Error('Tilt extraction failed');
     aborted(signal);
-    const binary = join(temporary, 'tilt');
+    const binary = join(temporary, executable);
     if (!await tiltFileMatches(binary, binarySha256)) throw new Error('Tilt binary checksum mismatch');
     const probe = await command(binary, ['version'], { kind: 'version', ...options });
     if (probe.status !== 0 || !probe.stdout.startsWith(`v${version},`)) throw new Error('Tilt version probe failed');

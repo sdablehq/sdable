@@ -65,18 +65,21 @@ jobs:
           if-no-files-found: error
           retention-days: 3
       - name: Check native cleanup identities and retries
+        if: "!cancelled()"
         run: cargo test --locked -p worktree-git --test identity
       - name: Test isolated Windows credentials
-        if: runner.os == 'Windows'
+        if: "!cancelled() && runner.os == 'Windows'"
         run: cargo test --locked -p credential-store
       - name: Exercise Windows Job ownership
-        if: runner.os == 'Windows'
+        if: "!cancelled() && runner.os == 'Windows'"
         run: cargo test --locked -p process-supervisor --lib --test windows
       - uses: actions/setup-node@v6
+        if: "!cancelled()"
         with:
           node-version: 24
           package-manager-cache: false
       - name: Probe the selected Node and npm installation
+        if: "!cancelled()"
         shell: bash
         run: |
           export SDABLE_TEST_NODE="$(node -p process.execPath | tr -d '\r')"
@@ -85,8 +88,10 @@ jobs:
         if: runner.os == 'macOS'
         run: cargo test --locked -p node-runtime-probe --test probe
       - name: Test writer locks including platform-specific fixtures
+        if: "!cancelled()"
         run: cargo test --locked -p writer-lock
       - name: Verify Core storage against the native SDK
+        if: "!cancelled()"
         run: cargo test --locked -p sdable-core --test native_storage -- --nocapture
 
   desktop:
@@ -124,6 +129,13 @@ jobs:
         run: node tooling/build/src/check-managed-git.ts
       - name: Compile and link desktop host
         run: node tooling/build/src/application-build-context.ts --env test run cargo build --locked -p sdable-desktop
+
+      - name: Start desktop and verify WebView IPC
+        timeout-minutes: 3
+        run: node quality/tools/desktop-startup.ts
+      - name: Verify native Tilt and notice material
+        if: "!cancelled()"
+        run: node third-party/tilt/scripts/check-tilt.ts
 
   parity:
     name: Desktop contract parity

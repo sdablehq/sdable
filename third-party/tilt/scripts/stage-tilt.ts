@@ -1,4 +1,4 @@
-import { publishBytes } from '@sdable/node-operations/publication';
+import { publishBuildOutput } from '@sdable/node-operations/publication';
 import { existsSync } from 'node:fs';
 import { copyFile, mkdir, readFile, rename, rm, stat } from 'node:fs/promises';
 import { createPrivateKey, createPublicKey, sign } from 'node:crypto';
@@ -49,22 +49,25 @@ export async function stageTilt({
   }
   return withBuildOwner(join(root, '.runtime/cache/build'), async () => {
     return withTiltUpstream({ root, ...(cacheRoot ? { cacheRoot } : {}), platform, fetchArchive, command: stageCommand }, async ({ directory: temporary, archive: cachedArchive, binary }) => {
-      readTiltNotices(binary, root);
+      const windows = platform === 'win32-x64';
+      const entry = windows ? 'tilt.exe' : 'tilt';
+      const dependencies = readTiltNotices(binary, root, windows);
       const source = JSON.parse(await readFile(join(root, 'manifest.json'), 'utf8')) as TiltNoticeManifest & { sourceRevision: string; sourceArchiveUrl: string; sourceArchiveSha256: string };
       const notices = [`Tilt ${version}\nUpstream binary: ${url}\nArchive SHA-256: ${archiveSha256}\nBinary SHA-256: ${binarySha256}\nSource revision: ${source.sourceRevision}\nSource archive: ${source.sourceArchiveUrl}\nSource archive SHA-256: ${source.sourceArchiveSha256}\n`,
         `Upstream LICENSE\n${await readFile(join(temporary, 'LICENSE'), 'utf8')}`,
         `Upstream README.md\n${await readFile(join(temporary, 'README.md'), 'utf8')}`];
-      for (const record of source.packages) {
-        notices.push(`${record.path} ${record.version}${record.replacement ? ` (replacement: ${record.replacement.path} ${record.replacement.version})` : ''}`);
-        for (const text of record.texts) {
-          notices.push(`Source: ${text.url}\nOriginal path: ${text.originalPath}\n${await readFile(join(root, text.file), 'utf8')}`);
+      for (const record of dependencies) {
+        notices.push(`${record.name} ${record.version}${record.replacement ? ` (replacement: ${record.replacement.path} ${record.replacement.version})` : ''}`);
+        for (const [index, path] of record.texts.entries()) {
+          const text = record.sources[index]!;
+          notices.push(`Source: ${text.url}\nOriginal path: ${text.basis}\n${await readFile(join(root, path.slice('third-party/tilt/'.length)), 'utf8')}`);
         }
       }
-      const artifactName = `${archiveSha256}.tar.gz`;
+      const artifactName = archiveSha256 + (windows ? '.zip' : '.tar.gz');
       const unsigned: Omit<TiltAsset, 'signature'> = {
-        schemaVersion: 1, version, platform: 'darwin', arch: 'aarch64', upstreamUrl: url,
+        schemaVersion: 1, version, platform: windows ? 'windows' : 'darwin', arch: windows ? 'x86_64' : 'aarch64', upstreamUrl: url,
         url: joinArtifactUrl(artifactBaseUrl, artifactName), sizeBytes: (await stat(cachedArchive)).size,
-        sha256: archiveSha256, binarySha256, entry: 'tilt', requiredFiles: ['tilt', 'LICENSE', 'README.md'],
+        sha256: archiveSha256, binarySha256, entry, requiredFiles: [entry, 'LICENSE', 'README.md'],
         noticesText: notices.join('\n\n'),
       };
       const asset: TiltAsset = { ...unsigned, signature: sign(null, Buffer.from(tiltAssetSigningPayload(unsigned)), privateKey).toString('base64') };
@@ -76,7 +79,7 @@ export async function stageTilt({
         finally { await rm(candidate, { force: true }); }
       }
       const catalog = join(output, catalogName);
-      publishBytes(catalog, JSON.stringify(asset, null, 2) + '\n', { mode: existsSync(catalog) ? 'replace' : 'createNew' });
+      publishBuildOutput(catalog, JSON.stringify(asset, null, 2) + '\n', { mode: existsSync(catalog) ? 'replace' : 'createNew' });
       console.log(`Prepared immutable Tilt ${version} (${archiveSha256})`);
       return asset;
     });

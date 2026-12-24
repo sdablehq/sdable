@@ -10,7 +10,12 @@ use std::{
 mod installation;
 #[cfg(test)]
 pub(crate) mod tests;
+mod windows_archive;
 
+#[cfg(windows)]
+const DISTRIBUTION: &str =
+    include_str!("../../../../third-party/tilt/distribution.windows-x64.json");
+#[cfg(not(windows))]
 const DISTRIBUTION: &str = include_str!("../../../../third-party/tilt/distribution.json");
 
 #[derive(Clone, Debug, Deserialize)]
@@ -131,7 +136,12 @@ impl ManagedTilt {
             || asset.sha256 != self.distribution.archive_sha256
             || asset.binary_sha256 != self.distribution.binary_sha256
             || asset.upstream_url != self.distribution.url
-            || self.distribution.platform != "darwin-arm64"
+            || self.distribution.platform
+                != if cfg!(windows) {
+                    "win32-x64"
+                } else {
+                    "darwin-arm64"
+                }
         {
             return Err("Tilt asset differs from this Host's supported upstream material".into());
         }
@@ -139,18 +149,21 @@ impl ManagedTilt {
     }
 
     fn validate_identity(&self, asset: &Asset) -> Result<(), ErrorInput> {
+        let (platform, entry) = match (std::env::consts::OS, std::env::consts::ARCH) {
+            ("windows", "x86_64") => ("windows", "tilt.exe"),
+            ("macos", "aarch64") => ("darwin", "tilt"),
+            _ => return Err("Unsupported Tilt target".into()),
+        };
         if asset.schema_version != 1
-            || asset.entry != "tilt"
-            || asset.required_files != ["tilt", "LICENSE", "README.md"]
+            || asset.entry != entry
+            || asset.required_files != [entry, "LICENSE", "README.md"]
             || !is_digest(&asset.sha256)
             || !is_digest(&asset.binary_sha256)
             || semver::Version::parse(&asset.version).is_err()
             || asset.size_bytes == 0
             || asset.notices_text.trim().is_empty()
-            || asset.platform != "darwin"
-            || asset.arch != "aarch64"
-            || std::env::consts::OS != "macos"
-            || std::env::consts::ARCH != "aarch64"
+            || asset.platform != platform
+            || asset.arch != std::env::consts::ARCH
         {
             return Err("Tilt asset identity or platform is unsupported".into());
         }
@@ -362,7 +375,7 @@ impl ManagedTilt {
 fn validate_files(directory: &Path, asset: &Asset) -> Result<(), ErrorInput> {
     for relative in &asset.required_files {
         let metadata = fs::symlink_metadata(directory.join(relative)).map_err(ErrorInput::from)?;
-        if !metadata.is_file() || metadata.file_type().is_symlink() {
+        if !metadata.is_file() || native_filesystem::is_link(&metadata) {
             return Err("Tilt asset is missing a required regular file".into());
         }
     }

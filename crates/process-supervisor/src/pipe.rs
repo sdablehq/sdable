@@ -21,6 +21,13 @@ pub fn try_write_frame(slot: &mut Option<ChildStdin>, data: &[u8]) -> io::Result
         Ok(n) if n == data.len() => Ok(true),
         Ok(0) => Ok(false),
         Err(error) if error.kind() == io::ErrorKind::WouldBlock => Ok(false),
+        #[cfg(windows)]
+        Err(error)
+            if error.raw_os_error()
+                == Some(windows_sys::Win32::Foundation::ERROR_PIPE_BUSY as i32) =>
+        {
+            Ok(false)
+        }
         Err(error) => Err(error),
         Ok(_) => {
             slot.take();

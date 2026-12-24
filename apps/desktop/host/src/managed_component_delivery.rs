@@ -321,7 +321,7 @@ pub(crate) fn verify_signature(
 }
 
 pub(crate) fn sync_directory(path: &Path) -> Result<(), ErrorInput> {
-    File::open(path)
+    native_filesystem::prepare_directory_sync(path)
         .and_then(|directory| directory.sync_all())
         .map_err(|error| {
             let detail = format!("could not sync Managed component directory: {error}");
@@ -334,7 +334,7 @@ fn sync_tree(path: &Path) -> Result<(), ErrorInput> {
         let detail = format!("could not inspect Managed component staging: {error}");
         ErrorInput::from(error).context(detail)
     })?;
-    if metadata.file_type().is_symlink() {
+    if native_filesystem::is_link(&metadata) {
         return Err("Managed component staging contains a symbolic link".into());
     }
     if metadata.is_dir() {
@@ -344,12 +344,13 @@ fn sync_tree(path: &Path) -> Result<(), ErrorInput> {
     } else if !metadata.is_file() {
         return Err("Managed component staging contains an unsupported file".into());
     }
-    File::open(path)
-        .and_then(|file| file.sync_all())
-        .map_err(|error| {
-            let detail = format!("could not sync Managed component staging: {error}");
-            ErrorInput::from(error).context(detail)
-        })
+    if metadata.is_dir() {
+        return sync_directory(path);
+    }
+    native_filesystem::sync_file(path).map_err(|error| {
+        let detail = format!("could not sync Managed component staging: {error}");
+        ErrorInput::from(error).context(detail)
+    })
 }
 
 fn ensure_absent(path: &Path) -> Result<(), ErrorInput> {
@@ -379,7 +380,7 @@ pub(crate) fn publish_staged_with(
     sync_tree(staging)?;
     before_rename()?;
     ensure_absent(destination)?;
-    fs::rename(staging, destination).map_err(|error| {
+    native_filesystem::rename_exclusive(staging, destination).map_err(|error| {
         let detail = format!("could not publish Managed component version: {error}");
         ErrorInput::from(error).context(detail)
     })?;

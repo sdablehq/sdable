@@ -22,14 +22,21 @@ export interface ThirdPartyNoticeRecord {
   sources: Array<{ url: string; basis: string }>;
 }
 
-export function readTiltNotices(binaryPath: string, sourceRoot = fileURLToPath(new URL('..', import.meta.url))): ThirdPartyNoticeRecord[] {
+export function readTiltNotices(binaryPath: string, sourceRoot = fileURLToPath(new URL('..', import.meta.url)), windows = false): ThirdPartyNoticeRecord[] {
   const manifestBytes = readFileSync(join(sourceRoot, 'manifest.json'));
   const manifest = JSON.parse(manifestBytes.toString('utf8')) as TiltNoticeManifest;
   const verify = (path: string, expected: string): void => {
     const data = readFileSync(path);
     if (createHash('sha256').update(data).digest('hex') !== expected) throw new Error(`Tilt notice basis digest mismatch: ${path}`);
   };
-  verify(binaryPath, manifest.binarySha256);
+  if (windows) {
+    const delta = JSON.parse(readFileSync(join(sourceRoot, 'manifest.windows-x64.json'), 'utf8')) as {
+      binarySha256: string; buildInfoSha256: string; excluded: string[]; additional: TiltNoticePackage[];
+    };
+    verify(binaryPath, delta.binarySha256);
+    verify(join(sourceRoot, 'buildinfo.windows-x64.txt'), delta.buildInfoSha256);
+    manifest.packages = manifest.packages.filter(item => !delta.excluded.includes(item.path)).concat(delta.additional);
+  } else verify(binaryPath, manifest.binarySha256);
   verify(join(sourceRoot, 'buildinfo.txt'), manifest.buildInfoSha256);
   verify(join(sourceRoot, 'vendor-modules.txt'), manifest.vendorModulesSha256);
   return manifest.packages.map(pkg => {

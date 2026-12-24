@@ -93,7 +93,11 @@ impl ManagedTilt {
             let archive = archive;
             let material = staging.path();
             download?;
-            delivery::unpack_archive(archive.path(), material)?;
+            if asset.entry == "tilt.exe" {
+                super::windows_archive::extract(archive.path(), material)?;
+            } else {
+                delivery::unpack_archive(archive.path(), material)?;
+            }
             crate::file_publication::publish_artifact(
                 &material.join("THIRD-PARTY-NOTICES.txt"),
                 asset.notices_text.as_bytes(),
