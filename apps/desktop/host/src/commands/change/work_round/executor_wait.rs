@@ -1,5 +1,6 @@
 use super::*;
 use super::{control::now, settlement};
+use crate::control_plane::{change::ProjectAuthorityRegistry, project_handle::ProjectLifecycle};
 use sdable_core::authority::Stage;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Mutex;
@@ -29,11 +30,6 @@ pub(crate) enum SaveWait {
 }
 
 pub(crate) trait ExecutorWaitHost {
-    fn wait_control(
-        &self,
-        project: &ProjectId,
-        change: &sdable_core::authority::ChangeId,
-    ) -> Result<Option<WorkflowControl>, ErrorInput>;
     fn save_wait(
         &self,
         project: &ProjectId,
@@ -52,15 +48,6 @@ pub(crate) trait ExecutorWaitHost {
         change: &sdable_core::authority::ChangeId,
         since: u64,
     ) -> Result<bool, ErrorInput>;
-    fn running_change_ids(
-        &self,
-        project: &ProjectId,
-    ) -> Result<Vec<sdable_core::authority::ChangeId>, ErrorInput>;
-    fn wait_target_adapter(
-        &self,
-        project: &ProjectId,
-        change: &sdable_core::authority::ChangeId,
-    ) -> Result<Option<String>, ErrorInput>;
     fn selected_adapter(&self, intent: agents::intents::AgentIntent) -> Option<String>;
     fn reviewer_adapter(
         &self,
@@ -265,16 +252,6 @@ fn worker_turn_started_since(
 }
 
 impl ExecutorWaitHost for RegistryState {
-    fn wait_control(
-        &self,
-        project: &ProjectId,
-        change: &sdable_core::authority::ChangeId,
-    ) -> Result<Option<WorkflowControl>, ErrorInput> {
-        self.change.authority.read_owned(project, |repository| {
-            repository.read_workflow_control(project, change)
-        })
-    }
-
     fn save_wait(
         &self,
         project: &ProjectId,
@@ -307,35 +284,6 @@ impl ExecutorWaitHost for RegistryState {
         since: u64,
     ) -> Result<bool, ErrorInput> {
         worker_turn_started_since(self, project, change, since)
-    }
-
-    fn running_change_ids(
-        &self,
-        project: &ProjectId,
-    ) -> Result<Vec<sdable_core::authority::ChangeId>, ErrorInput> {
-        let mut ids = Vec::new();
-        let mut after = String::new();
-        loop {
-            let page = self.change.authority.read_owned(project, |repository| {
-                repository
-                    .running_change_ids_page(project, &after, 200)
-                    .map_err(ErrorInput::from)
-            })?;
-            if page.is_empty() {
-                break;
-            }
-            after = page.last().expect("nonempty page").as_str().to_owned();
-            ids.extend(page);
-        }
-        Ok(ids)
-    }
-
-    fn wait_target_adapter(
-        &self,
-        project: &ProjectId,
-        change: &sdable_core::authority::ChangeId,
-    ) -> Result<Option<String>, ErrorInput> {
-        target_adapter_for_wait(self, project, change)
     }
 
     fn selected_adapter(&self, intent: agents::intents::AgentIntent) -> Option<String> {
@@ -746,67 +694,93 @@ pub(crate) fn wake_availability(state: &RegistryState, adapter: &str) {
     }
 }
 
-fn target_adapter_for_wait(
-    state: &RegistryState,
-    project: &ProjectId,
-    change: &sdable_core::authority::ChangeId,
-) -> Result<Option<String>, ErrorInput> {
-    if let Some(round) = current_worker(state, project, change)?
-        && (round.submission_id.is_some() || round.review_session_id.is_some())
-    {
-        return state.reviewer_adapter(project, change);
-    }
-    Ok(state.selected_adapter(EXECUTE))
+// Resolve persisted state under the activating project's own read permission.
+// Adapter selection and registration must happen after releasing the database reader.
+enum WaitTarget {
+    Selected(agents::intents::AgentIntent),
+    Reviewer(String),
 }
 
-fn rebuild_executor_waits_with<H: ExecutorWaitHost>(
-    host: &H,
+fn persisted_wait_target(
+    repository: &sdable_core::authority_storage::AuthorityRepository,
     project: &ProjectId,
-) -> Result<(), ErrorInput> {
-    for id in host.running_change_ids(project)? {
-        let waiting = host
-            .wait_control(project, &id)?
-            .is_some_and(|control| control.executor_wait().is_some());
-        if !waiting {
-            continue;
+    change: &sdable_core::authority::ChangeId,
+) -> Result<Option<WaitTarget>, ErrorInput> {
+    if !repository
+        .read_workflow_control(project, change)?
+        .is_some_and(|control| control.executor_wait().is_some())
+    {
+        return Ok(None);
+    }
+    if let Some(round) = repository.current_work_round(project, change)? {
+        if let Some(reviewer) = round.review_session_id {
+            let sessions = crate::agent_runtime::SessionController::read_in(
+                repository,
+                project,
+                &sdable_core::session::SessionReadScope::Session(reviewer.clone()),
+            )?;
+            if let Some(session) = sessions.session(&reviewer) {
+                return Ok(Some(WaitTarget::Reviewer(session.adapter)));
+            }
+            return Ok(Some(WaitTarget::Selected(REVIEW)));
         }
-        let Some(adapter) = host.wait_target_adapter(project, &id)? else {
-            continue;
-        };
-        if host.classify(&adapter).is_some() {
-            host.register_wait(project, &id, &adapter);
+        if round.submission_id.is_some() {
+            return Ok(Some(WaitTarget::Selected(REVIEW)));
         }
     }
-    Ok(())
+    Ok(Some(WaitTarget::Selected(EXECUTE)))
 }
 
 pub(crate) fn rebuild_executor_waits(
-    state: &RegistryState,
+    host: &impl ExecutorWaitHost,
+    authority: &ProjectAuthorityRegistry,
     project: &ProjectId,
+    lifecycle: &std::sync::Arc<ProjectLifecycle>,
 ) -> Result<(), ErrorInput> {
-    rebuild_executor_waits_with(state, project)
+    let mut after = String::new();
+    loop {
+        let page = authority.read_owned_recovery(project, lifecycle, |repository| {
+            repository
+                .running_change_ids_page(project, &after, 200)
+                .map_err(ErrorInput::from)
+        })?;
+        let Some(last) = page.last() else {
+            return Ok(());
+        };
+        after = last.as_str().to_owned();
+        for id in page {
+            let target = authority.read_owned_recovery(project, lifecycle, |repository| {
+                persisted_wait_target(repository, project, &id)
+            })?;
+            let adapter = match target {
+                Some(WaitTarget::Reviewer(adapter)) => Some(adapter),
+                Some(WaitTarget::Selected(intent)) => host.selected_adapter(intent),
+                None => continue,
+            };
+            if let Some(adapter) = adapter
+                && host.classify(&adapter).is_some()
+            {
+                host.register_wait(project, &id, &adapter);
+            }
+        }
+    }
 }
 
-fn forget_paused_waits_with<H: ExecutorWaitHost>(
-    host: &H,
+pub(crate) fn forget_paused_waits(
+    host: &impl ExecutorWaitHost,
+    authority: &ProjectAuthorityRegistry,
     project: &ProjectId,
+    lifecycle: &std::sync::Arc<ProjectLifecycle>,
 ) -> Result<(), ErrorInput> {
     for (owner, change) in host.waiting_changes(project) {
-        if host
-            .wait_control(&owner, &change)?
-            .is_some_and(|control| !control.playing)
-        {
+        let control = authority.read_owned_recovery(&owner, lifecycle, |repository| {
+            repository.read_workflow_control(&owner, &change)
+        })?;
+        if control.is_some_and(|control| !control.playing) {
             host.forget_wait(&owner, &change);
         }
     }
     Ok(())
-}
-
-pub(crate) fn forget_paused_waits(
-    state: &RegistryState,
-    project: &ProjectId,
-) -> Result<(), ErrorInput> {
-    forget_paused_waits_with(state, project)
 }
 
 #[cfg(test)]

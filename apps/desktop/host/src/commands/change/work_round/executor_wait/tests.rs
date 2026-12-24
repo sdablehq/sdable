@@ -74,7 +74,6 @@ fn ready_or_unproven_instances_keep_the_original_dispatch() {
 struct FakeHost {
     stage: Mutex<Option<Stage>>,
     control: Mutex<BTreeMap<ChangeId, WorkflowControl>>,
-    running: Mutex<Vec<ChangeId>>,
     execution: Mutex<Option<String>>,
     review: Mutex<Option<String>>,
     wait: Mutex<Option<ExecutorWait>>,
@@ -112,13 +111,6 @@ impl FakeHost {
 }
 
 impl ExecutorWaitHost for FakeHost {
-    fn wait_control(
-        &self,
-        _project: &ProjectId,
-        change: &ChangeId,
-    ) -> Result<Option<WorkflowControl>, ErrorInput> {
-        Ok(self.control.lock().unwrap().get(change).cloned())
-    }
     fn save_wait(
         &self,
         _project: &ProjectId,
@@ -174,16 +166,6 @@ impl ExecutorWaitHost for FakeHost {
         _since: u64,
     ) -> Result<bool, ErrorInput> {
         Ok(*self.turn_started.lock().unwrap())
-    }
-    fn running_change_ids(&self, _project: &ProjectId) -> Result<Vec<ChangeId>, ErrorInput> {
-        Ok(self.running.lock().unwrap().clone())
-    }
-    fn wait_target_adapter(
-        &self,
-        _project: &ProjectId,
-        _change: &ChangeId,
-    ) -> Result<Option<String>, ErrorInput> {
-        Ok(self.execution.lock().unwrap().clone())
     }
     fn selected_adapter(&self, _intent: agents::intents::AgentIntent) -> Option<String> {
         self.execution.lock().unwrap().clone()
@@ -358,76 +340,8 @@ fn clearing_a_wait_is_atomic_with_its_registration() {
     );
 }
 
-#[test]
-fn restart_rebuilds_only_persisted_waits_and_rereads_availability() {
-    let project = ProjectId::from("project:test".to_owned());
-    let waiting = ChangeId::from("change:waiting".to_owned());
-    let paused = ChangeId::from("change:paused".to_owned());
-    let host = FakeHost {
-        stage: Mutex::new(Some(Stage::Running)),
-        running: Mutex::new(vec![waiting.clone(), paused.clone()]),
-        execution: Mutex::new(Some("claude".to_owned())),
-        wait: Mutex::new(Some(ExecutorWait::Waiting)),
-        ..FakeHost::default()
-    };
-    host.set_control(
-        &waiting,
-        WorkflowControl::waiting(waiting.clone(), "executorWaiting", 1),
-    );
-    host.set_control(
-        &paused,
-        WorkflowControl::paused(paused.clone(), "humanPaused", 1),
-    );
-
-    rebuild_executor_waits_with(&host, &project).unwrap();
-    assert!(
-        host.registered(&project, &waiting),
-        "the persisted wait is reconstructed after a restart"
-    );
-    assert!(!host.registered(&project, &paused));
-
-    let available = FakeHost {
-        stage: Mutex::new(Some(Stage::Running)),
-        running: Mutex::new(vec![waiting.clone()]),
-        execution: Mutex::new(Some("claude".to_owned())),
-        wait: Mutex::new(None),
-        ..FakeHost::default()
-    };
-    available.set_control(
-        &waiting,
-        WorkflowControl::waiting(waiting.clone(), "executorWaiting", 1),
-    );
-    rebuild_executor_waits_with(&available, &project).unwrap();
-    assert!(
-        !available.registered(&project, &waiting),
-        "re-reading availability avoids waiting on a routable instance"
-    );
-}
-
-#[test]
-fn restart_pause_drops_only_the_paused_wake_registrations() {
-    let project = ProjectId::from("project:test".to_owned());
-    let paused = ChangeId::from("change:paused".to_owned());
-    let still_playing = ChangeId::from("change:playing".to_owned());
-    let host = FakeHost::default();
-    host.set_control(
-        &paused,
-        WorkflowControl::paused(paused.clone(), "hostRestart", 1),
-    );
-    host.set_control(
-        &still_playing,
-        WorkflowControl::waiting(still_playing.clone(), "executorWaiting", 1),
-    );
-    register_in(&host.waits, &project, &paused, "claude");
-    register_in(&host.waits, &project, &still_playing, "claude");
-
-    forget_paused_waits_with(&host, &project).unwrap();
-    assert!(!host.registered(&project, &paused));
-    assert!(
-        host.registered(&project, &still_playing),
-        "a Change that is still playing keeps its availability dependency"
-    );
-}
+#[path = "tests/activation.rs"]
+mod activation;
 
 struct RepositoryHost {
     repository: Mutex<Option<sdable_core::authority_storage::AuthorityRepository>>,
@@ -452,17 +366,6 @@ impl RepositoryHost {
 }
 
 impl ExecutorWaitHost for RepositoryHost {
-    fn wait_control(
-        &self,
-        project: &ProjectId,
-        change: &ChangeId,
-    ) -> Result<Option<WorkflowControl>, ErrorInput> {
-        let repository = self.repository.lock().unwrap();
-        repository
-            .as_ref()
-            .unwrap()
-            .read_workflow_control(project, change)
-    }
     fn save_wait(
         &self,
         project: &ProjectId,
@@ -490,16 +393,6 @@ impl ExecutorWaitHost for RepositoryHost {
         _since: u64,
     ) -> Result<bool, ErrorInput> {
         Ok(false)
-    }
-    fn running_change_ids(&self, _project: &ProjectId) -> Result<Vec<ChangeId>, ErrorInput> {
-        Ok(Vec::new())
-    }
-    fn wait_target_adapter(
-        &self,
-        _project: &ProjectId,
-        _change: &ChangeId,
-    ) -> Result<Option<String>, ErrorInput> {
-        Ok(self.execution.clone())
     }
     fn selected_adapter(&self, _intent: agents::intents::AgentIntent) -> Option<String> {
         self.execution.clone()

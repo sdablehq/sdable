@@ -177,7 +177,12 @@ pub(crate) fn run(
     }
 
     match capture_stage("postActivationRecovery.executorWaitRebuild", || {
-        crate::commands::work_round::executor_wait::rebuild_executor_waits(&state, project)
+        crate::commands::work_round::executor_wait::rebuild_executor_waits(
+            state,
+            &state.change.authority,
+            project,
+            lifecycle,
+        )
     }) {
         Ok(Ok(())) => {}
         Ok(Err(error)) => failures.push(PostActivationRecoveryFailure::from(
@@ -201,7 +206,12 @@ pub(crate) fn run(
                     .into_iter()
                     .map(PostActivationRecoveryFailure::from),
             );
-            match crate::commands::work_round::executor_wait::forget_paused_waits(&state, project) {
+            match crate::commands::work_round::executor_wait::forget_paused_waits(
+                state,
+                &state.change.authority,
+                project,
+                lifecycle,
+            ) {
                 Ok(()) => {}
                 Err(error) => failures.push(PostActivationRecoveryFailure::from(
                     WorkRoundActivationFailure::executor_wait(project, error),
