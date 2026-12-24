@@ -69,7 +69,7 @@ const server = createServer(async (request, response) => {
 });
 server.listen(1420, "127.0.0.1");
 await once(server, "listening");
-const child = spawn(join(process.cwd(), "target/debug", "sdable-desktop" + (process.platform === "win32" ? ".exe" : "")), [], {
+const child = spawn(process.argv[2] ?? join(process.cwd(), "target/debug", "sdable-desktop" + (process.platform === "win32" ? ".exe" : "")), [], {
   stdio: ["ignore", "ignore", "inherit"],
 });
 child.once("error", fail);

@@ -7,8 +7,12 @@
 - [Windows 共享与平台测试](https://github.com/sdablehq/sdable/actions/runs/51540985255/job/159289727959) 通过。七组共 25 个共同用例，包括 7 个工作树用例。另测目录替换、嵌套仓库、联接点、文件占用、凭据写读删除、Job 后代和激活失败、真实 Node 与 npm、写锁和 3 个 Core 存储场景。
 - [Windows 桌面构建](https://github.com/sdablehq/sdable/actions/runs/51540985255/job/159289728159) 完成冻结安装、类型校验、前端构建、隔离系统 Git 后的受管 Git 操作、宿主链接和真实清理工作进程。首次启动的 WebView 通过 IPC 报告 Inspect 阶段 90513，发现应用数据库仍用只读文件句柄刷盘，已改用原生文件和目录同步。
 - [修复后的 Windows 桌面任务](https://github.com/sdablehq/sdable/actions/runs/51542576636/job/159294926944) 全部通过。WebView 已出现应用外壳并经 IPC 返回测试环境配置。实测 0.37.7 版 Tilt 和 236 条声明、服务脚本中的中文与引号、无容器静态页面截图及滚动高度。此轮尚未包含录制回读。
+- 同一提交 `ee9b139f0` 的 [macOS](https://github.com/sdablehq/sdable/actions/runs/51542576636/job/159294927338) 与 [Windows](https://github.com/sdablehq/sdable/actions/runs/51542576636/job/159294927504) 原生测试均通过。从两份日志取出的 25 个共同用例名称排序后一致。该运行的 macOS 桌面任务当时仍在排队，不能记作整条流水线通过。
+- [Windows 进程专项](https://github.com/sdablehq/sdable/actions/runs/51543890258/job/159299267567) 的 4 个单元和 3 个 Job 集成用例通过，其中用仍存活的外部进程模拟 PID 已复用，验证错误归属被拒绝并验证重复停止。此任务另有 ACL 测试受 PowerShell 模块加载阻断，已将权限读取改为直接调用系统接口。P09 对应监管原语。跨宿主重启恢复仍属 P10 和 B01。
 - [macOS 早期契约测试](https://github.com/sdablehq/sdable/actions/runs/51536643419/job/159275495909) 通过。后续本机 macOS 并发复测 Git 和进程共 20 项通过。另一次首次安装、升级恢复、Git 缓存与进程回归 49 项通过，2 项需要独立数据库副本等条件而忽略。两组存在重叠。原先两次跨工作区缓存失效由测试共用 Git 实例引起，已分开测试实例，保留缓存断言。
 - 本机已验证 Windows x64 的 Rust 交叉检查、真实 macOS 受管 Git 和 Tilt、脚本参数及非零退出码。Web 测试启动本地静态站点，验证 540 × 900 全页截图、页面变化、两次 HTTP 录制和回读。受管服务、容器与原生自动化单列验收。
+
+本机 macOS 已链接测试环境的宿主并以真实清理子进程验证错误文件身份会被拒绝、正确身份可回收且保留 Git 元数据。脚本和质量规则测试 51 项通过。默认测试配置排除的受管 JSON、文件发布与 Shell 测试另行运行，3 个文件共 10 项通过，含提交状态未知后的恢复。独立复审已复核第二轮四处修改。
 
 ## 初期基线与本机复测
 

@@ -27,9 +27,6 @@ impl Owner {
         receipt: &EffectReceipt,
         basis: &WorkspaceRecoveryBasis,
     ) -> Result<Arc<Self>, ErrorInput> {
-        if cfg!(windows) {
-            return Err("Workspace recovery requires persistent Windows Job verification".into());
-        }
         Ok(Arc::new(Self {
             repository,
             gate,

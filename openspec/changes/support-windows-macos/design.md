@@ -27,6 +27,8 @@ flowchart TD
 
 ## 二、从现状到目标的责任迁移
 
+现状列以 `dev@2069f98cd` 为准。分支上的实际进度以[逐项验收](tasks.md)和[运行记录](verification.md)为准。
+
 下表均为迁移目标。仅 [验证记录](verification.md) 列出的部分已落地。路径从仓库根开始，`host/` 指 `apps/desktop/host/src/`。
 
 | 当前入口及问题 | 保留的共享职责 | 迁移后的系统边界 | 清单 |
@@ -51,7 +53,10 @@ crates/process-control/              取消、deadline，不引入 Host
 crates/process-supervisor/src/       受管进程能力
   lib.rs                             对外操作和结果
   unix.rs / windows.rs               操作系统实现
-crates/filesystem/src/               文件身份与安全发布
+crates/filesystem/src/               文件身份、受保护创建、同步与安全发布
+crates/writer-lock/                  写入租约和 Node 目录同步助手
+crates/credential-store/             Windows 用户凭据接口
+crates/worktree-git/                 Git 操作及带版本的清理回执
 crates/node-runtime-probe/src/       已有调用接口
   discovery.rs                       候选顺序、去重
   platform/mod.rs                    系统位置、名称、权限

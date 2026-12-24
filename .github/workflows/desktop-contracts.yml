@@ -157,6 +157,14 @@ jobs:
           node previews/web/scripts/install-preview-browser.ts
           node quality/tools/web-capture.ts
 
+      - name: Install, reopen and remove unsigned test bundle
+        if: success() && runner.os == 'Windows'
+        timeout-minutes: 12
+        run: |
+          node tooling/build/src/application-build-context.ts --env test run pnpm --filter @sdable/desktop run tauri bundle --debug --bundles nsis
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node quality/tools/windows-installer.ts
+
   parity:
     name: Desktop contract parity
     needs: [portable, desktop]

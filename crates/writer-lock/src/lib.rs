@@ -1,5 +1,5 @@
 use std::{
-    fs::{self, File, OpenOptions},
+    fs::{self, File},
     path::{Path, PathBuf},
 };
 
@@ -53,26 +53,21 @@ impl WriterLease {
         fs::create_dir_all(parent)?;
         let target = normalized_target(target)?;
         let lock_path = lock_path(&target);
-        if fs::symlink_metadata(&lock_path).is_ok_and(|meta| meta.file_type().is_symlink()) {
+        if fs::symlink_metadata(&lock_path)
+            .is_ok_and(|meta| !meta.is_file() || native_filesystem::is_link(&meta))
+        {
             return Err(LockError::InvalidIdentity);
         }
-        let mut options = OpenOptions::new();
-        options.read(true).write(true).create(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            #[cfg(target_os = "macos")]
-            const NOFOLLOW: i32 = 0x100;
-            #[cfg(target_os = "linux")]
-            const NOFOLLOW: i32 = 0o400000;
-            #[cfg(not(any(target_os = "macos", target_os = "linux")))]
-            const NOFOLLOW: i32 = 0;
-            options.custom_flags(NOFOLLOW);
-            options.mode(0o600);
-        }
-        let file = options.open(lock_path)?;
+        let file = native_filesystem::open_lock(&lock_path, false)?;
         match file.try_lock() {
-            Ok(()) => Ok(Self { target, file }),
+            Ok(()) => {
+                if native_filesystem::identity(&file)?
+                    != native_filesystem::file_identity(&lock_path)?
+                {
+                    return Err(LockError::InvalidIdentity);
+                }
+                Ok(Self { target, file })
+            }
             Err(std::fs::TryLockError::WouldBlock) => Err(LockError::Busy),
             Err(std::fs::TryLockError::Error(error)) => Err(LockError::Io(error)),
         }

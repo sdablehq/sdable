@@ -72,3 +72,27 @@ fn parent_aliases_contend_and_lock_symlinks_are_rejected() {
         Err(LockError::InvalidIdentity)
     ));
 }
+
+#[test]
+fn non_file_lock_is_rejected_and_sync_requires_an_absolute_directory() {
+    let root = tempfile::tempdir().unwrap();
+    let target = root.path().join("管理 data");
+    std::fs::create_dir(lock_path_for(&target).unwrap()).unwrap();
+    assert!(matches!(
+        WriterLease::try_acquire(&target),
+        Err(LockError::InvalidIdentity)
+    ));
+    let sync = |path: &std::path::Path| {
+        Command::new(HELPER)
+            .arg("--sync-directory")
+            .arg(path)
+            .output()
+            .unwrap()
+    };
+    let result = sync(root.path());
+    assert!(result.status.success());
+    assert_eq!(result.stdout, b"SYNCED\n");
+    assert!(!sync(std::path::Path::new(".")).status.success());
+    std::fs::write(&target, b"data").unwrap();
+    assert!(!sync(&target).status.success());
+}

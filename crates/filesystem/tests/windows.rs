@@ -12,7 +12,7 @@ fn private_file_dacl_is_protected_and_only_grants_owner_and_system() {
     sync_directory(directory.path()).unwrap();
     let script = r#"
         $ErrorActionPreference = 'Stop'
-        $acl = Get-Acl -LiteralPath $env:SDABLE_ACL_FIXTURE
+        $acl = [System.IO.File]::GetAccessControl($env:SDABLE_ACL_FIXTURE)
         if (!$acl.AreAccessRulesProtected) { exit 1 }
         $rules = $acl.GetAccessRules($true, $true, [System.Security.Principal.SecurityIdentifier])
         if ($rules.Count -ne 2) { exit 2 }
@@ -24,6 +24,7 @@ fn private_file_dacl_is_protected_and_only_grants_owner_and_system() {
     "#;
     let result = Command::new("powershell.exe")
         .args(["-NoProfile", "-NonInteractive", "-Command", script])
+        .env_remove("PSModulePath")
         .env("SDABLE_ACL_FIXTURE", file)
         .status()
         .unwrap();
