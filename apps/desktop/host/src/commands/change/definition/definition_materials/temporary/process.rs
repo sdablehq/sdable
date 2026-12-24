@@ -10,6 +10,7 @@ use std::{
 };
 
 const SETTLEMENT_BUDGET: Duration = Duration::from_secs(2);
+#[cfg(unix)]
 const GATE: &str = r#"IFS= read -r decision && [ "$decision" = GO ] || exit 125
 cd -- "$1" || exit 126
 shift
@@ -19,6 +20,7 @@ sdable_stderr=$3
 shift 3
 exec "$@" < "$sdable_input" > "$sdable_stdout" 2> "$sdable_stderr""#;
 
+#[cfg(unix)]
 const OBSERVED_GATE: &str = r#"IFS= read -r decision && [ "$decision" = GO ] || exit 125
 cd -- "$1" || exit 126
 shift
@@ -139,6 +141,7 @@ impl Drop for CommandLease {
     }
 }
 
+#[cfg(unix)]
 fn capture(path: &Path) -> Result<File, ErrorInput> {
     if fs::symlink_metadata(path)
         .is_ok_and(|metadata| !metadata.is_file() || metadata.file_type().is_symlink())
@@ -237,6 +240,9 @@ fn execute(
         }
     })();
     match (result, settlement) {
+        #[cfg(windows)]
+        (Ok(status), Ok(())) => Ok(status),
+        #[cfg(unix)]
         (Ok(status), Ok(())) => {
             let read = |name| {
                 fs::read(execution.scope.io.join(name)).map_err(|error| {
@@ -294,50 +300,67 @@ fn execute_leased(
         ));
     }
     record::directory(&execution.scope.io)?;
-    let stdout_path = execution.scope.io.join("stdout");
-    let stderr_path = execution.scope.io.join("stderr");
-    let input_path = execution.scope.io.join("stdin");
-    drop(capture(&stdout_path)?);
-    drop(capture(&stderr_path)?);
-    let mut input_file = capture(&input_path)?;
-    if let Some(input) = input {
-        input_file.write_all(&input).map_err(ErrorInput::from)?;
-    }
-    drop(input_file);
-    let cwd = command
-        .get_current_dir()
-        .map(Path::to_path_buf)
-        .unwrap_or(std::env::current_dir().map_err(ErrorInput::from)?);
-    if !cfg!(unix) {
-        return Err(failure(
-            "Definition requires an inherited process lease and a POSIX launch gate",
-        ));
-    }
-    let mut gated = Command::new("/bin/sh");
-    gated
-        .args([
-            "-c",
-            if observe_stdout { OBSERVED_GATE } else { GATE },
-            "sdable-definition-gate",
-        ])
-        .arg(cwd)
-        .arg(&input_path)
-        .arg(&stdout_path)
-        .arg(&stderr_path)
-        .arg(command.get_program());
-    gated
-        .args(command.get_args())
-        .current_dir(&execution.scope.source);
-    for (key, value) in command.get_envs() {
-        match value {
-            Some(value) => {
-                gated.env(key, value);
-            }
-            None => {
-                gated.env_remove(key);
+    #[cfg(unix)]
+    let (mut gated, payload) = {
+        let stdout_path = execution.scope.io.join("stdout");
+        let stderr_path = execution.scope.io.join("stderr");
+        let input_path = execution.scope.io.join("stdin");
+        drop(capture(&stdout_path)?);
+        drop(capture(&stderr_path)?);
+        let mut input_file = capture(&input_path)?;
+        if let Some(input) = input {
+            input_file.write_all(&input).map_err(ErrorInput::from)?;
+        }
+        drop(input_file);
+        let cwd = command
+            .get_current_dir()
+            .map(Path::to_path_buf)
+            .unwrap_or(std::env::current_dir().map_err(ErrorInput::from)?);
+        let mut gated = Command::new("/bin/sh");
+        gated
+            .args([
+                "-c",
+                if observe_stdout { OBSERVED_GATE } else { GATE },
+                "sdable-definition-gate",
+            ])
+            .arg(cwd)
+            .arg(&input_path)
+            .arg(&stdout_path)
+            .arg(&stderr_path)
+            .arg(command.get_program());
+        gated
+            .args(command.get_args())
+            .current_dir(&execution.scope.source);
+        for (key, value) in command.get_envs() {
+            match value {
+                Some(value) => {
+                    gated.env(key, value);
+                }
+                None => {
+                    gated.env_remove(key);
+                }
             }
         }
-    }
+        (gated, Some(b"GO\n".to_vec()))
+    };
+    // The Windows owner captures both pipes. It binds the suspended command to
+    // a Job and commits the durable receipt before resuming its first thread.
+    #[cfg(windows)]
+    let (mut gated, payload) = {
+        let mut direct = Command::new(command.get_program());
+        direct.args(command.get_args());
+        if let Some(cwd) = command.get_current_dir() {
+            direct.current_dir(cwd);
+        }
+        for (key, value) in command.get_envs() {
+            if let Some(value) = value {
+                direct.env(key, value);
+            } else {
+                direct.env_remove(key);
+            }
+        }
+        (direct, input)
+    };
     let xdg = execution.scope.io.join("xdg");
     record::directory(&xdg)?;
     gated
@@ -394,7 +417,7 @@ fn execute_leased(
         if let Some(observer) = observer {
             host_process::output_cleanup_controlled(
                 gated,
-                Some(b"GO\n".to_vec()),
+                payload,
                 Instant::now(),
                 timeout,
                 cancelled,
@@ -408,7 +431,7 @@ fn execute_leased(
         } else {
             host_process::output_for_acceptance(
                 gated,
-                Some(b"GO\n".to_vec()),
+                payload,
                 Instant::now(),
                 timeout,
                 cancelled,

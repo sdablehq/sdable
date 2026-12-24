@@ -90,14 +90,14 @@ mod ownership;
 #[cfg(target_os = "macos")]
 pub(crate) use output::credential_output;
 use output::run_output_with_timeout;
-#[cfg(windows)]
-pub(crate) use ownership::owned_job_start;
 pub(crate) use ownership::{
     ProcessActivityGuard, ProcessReader, active_process_count, active_process_ids, begin_exit,
     force_owned_child, request_stop, resume_admission, retire_owned_child,
     retire_owned_child_with_readers, spawn_owned, spawn_owned_for_cleanup, spawn_protocol_owned,
     start_owned_reader, start_owned_reader_with_settlement, wait_for_idle, wait_owned_child,
 };
+#[cfg(windows)]
+pub(crate) use ownership::{owned_job_receipt, spawn_protocol_suspended};
 
 pub(crate) async fn output_with_timeout_async(
     command: Command,

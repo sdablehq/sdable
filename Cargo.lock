@@ -3560,6 +3560,7 @@ version = "0.1.0"
 dependencies = [
  "libc",
  "tempfile",
+ "uuid",
  "windows-sys 0.61.2",
 ]
 

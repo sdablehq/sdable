@@ -10,9 +10,6 @@ pub(super) async fn run(
     locale: sdable_core::session_context::OutputLocale,
     command: String,
 ) -> Result<StartupOutcome<crate::ChangeStartResult>, StartupFailure> {
-    if cfg!(windows) {
-        return Err("Workspace recovery requires persistent Windows Job verification".into());
-    }
     let approval: RecoveryApproval =
         serde_json::from_str(&confirmation_basis).map_err(ErrorInput::from)?;
     if approval.project_id != project || approval.change_id != change || command.trim().is_empty() {

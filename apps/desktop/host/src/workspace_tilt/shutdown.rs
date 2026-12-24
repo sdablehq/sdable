@@ -119,7 +119,35 @@ pub(super) fn stop_resource_mode_blocking(
                 String::from_utf8_lossy(&output.stderr)
             )));
         }
+        #[cfg(windows)]
+        {
+            // Tilt disable can end a Windows worker without a Unix stop signal.
+            // Settle the registered service independently of that worker.
+            let config = crate::application_configuration::ApplicationConfiguration::embedded()
+                .map_err(ErrorInput::from)?;
+            let spec: RunSpec = serde_json::from_slice(&fs::read(directory.join("run.json"))?)
+                .map_err(ErrorInput::from)?;
+            if spec.directory != directory
+                || !spec.bindings.iter().any(|current| {
+                    current.project_id == binding.project_id
+                        && current.attempt_id == binding.attempt_id
+                        && current.service_id == binding.service_id
+                        && current.runtime_revision == binding.runtime_revision
+                })
+            {
+                return Err("Tilt service generation changed before cleanup".into());
+            }
+            let providers = crate::preview_provider::PreviewProviderRegistry::new(
+                spec.runtime_root,
+                config.delivery.preview(config.environment),
+            );
+            if !providers.stop_for_exit(binding, mode != CloseMode::Normal)? {
+                return Ok(false);
+            }
+        }
+        #[cfg(unix)]
         let deadline = Instant::now() + mode.budget();
+        #[cfg(unix)]
         loop {
             let observation = read_binding(&directory, binding.service_id.as_str())?;
             if cleanup_complete(&observation)? {
@@ -160,6 +188,11 @@ fn close_child_until(
     mode: CloseMode,
     deadline: Instant,
 ) -> Result<bool, ErrorInput> {
+    #[cfg(windows)]
+    if !ownership::close_windows(&session.owner, session.child.id(), mode, deadline)? {
+        return Ok(false);
+    }
+    #[cfg(unix)]
     let leader_running = session
         .child
         .try_wait()
@@ -205,6 +238,7 @@ fn close_child_until(
         }
         std::thread::sleep(Duration::from_millis(50));
     }
+    #[cfg(unix)]
     if !ownership::wait_group_stopped_until(session.child.id(), deadline)? {
         return Ok(false);
     }

@@ -1,9 +1,17 @@
 use super::*;
-use crate::control_plane::process::{ProcessActivityGuard, spawn_protocol_owned};
+use crate::control_plane::process::ProcessActivityGuard;
+#[cfg(unix)]
+use crate::control_plane::process::spawn_protocol_owned;
 use sdable_core::managed_storage::Snapshot;
 use sha2::{Digest, Sha256};
 use std::{ffi::OsStr, process::Child};
 
+#[cfg(windows)]
+pub(crate) fn protocol_command(program: &OsStr) -> Command {
+    Command::new(program)
+}
+
+#[cfg(unix)]
 pub(crate) fn protocol_command(program: &OsStr) -> Command {
     let mut command = Command::new("/bin/sh");
     command
@@ -237,7 +245,11 @@ fn spawn_protocol_raw(
         return Err("Preview resource is not active for a protocol helper".into());
     }
     command.stdin(Stdio::piped());
+    #[cfg(unix)]
     let (mut child, activity) = spawn_protocol_owned(command)?;
+    #[cfg(windows)]
+    let (mut child, activity, activation) =
+        crate::control_plane::process::spawn_protocol_suspended(command)?;
     let mut helper_ticket = None;
     let result = (|| -> Result<(), ErrorInput> {
         let pid = child.id();
@@ -266,10 +278,14 @@ fn spawn_protocol_raw(
         )
         .map_err(ErrorInput::from)?;
         helper_ticket = Some(ticket);
+        #[cfg(windows)]
+        return activation.resume().map_err(ErrorInput::from);
+        #[cfg(unix)]
         let gate = child
             .stdin
             .as_mut()
             .ok_or("Preview protocol gate is unavailable")?;
+        #[cfg(unix)]
         gate.write_all(b"GO\n").map_err(ErrorInput::from)
     })();
     match result {

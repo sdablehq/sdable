@@ -25,11 +25,16 @@ use windows_sys::Win32::{
     },
 };
 
+#[path = "persistent.rs"]
+mod persistent;
+pub use persistent::{live_birth, watch_job};
+
 const FORCED: u32 = 0xE000_0001;
 
 pub struct Group {
     job: OwnedHandle,
     leader: u32,
+    key: Option<String>,
 }
 
 impl Group {
@@ -54,9 +59,8 @@ impl Group {
     }
 
     pub fn leader_start(&self) -> io::Result<u64> {
-        use windows_sys::Win32::{
-            Foundation::FILETIME,
-            System::Threading::{GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION},
+        use windows_sys::Win32::System::Threading::{
+            OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
         };
         let raw = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, self.leader) };
         if raw.is_null() {
@@ -68,23 +72,7 @@ impl Group {
                 "Process no longer belongs to the registered Job",
             ));
         }
-        let mut start = FILETIME::default();
-        let mut end = FILETIME::default();
-        let mut kernel = FILETIME::default();
-        let mut user = FILETIME::default();
-        if unsafe {
-            GetProcessTimes(
-                process.as_raw_handle(),
-                &mut start,
-                &mut end,
-                &mut kernel,
-                &mut user,
-            )
-        } == 0
-        {
-            return Err(io::Error::last_os_error());
-        }
-        Ok(u64::from(start.dwHighDateTime) << 32 | u64::from(start.dwLowDateTime))
+        persistent::birth(process.as_raw_handle())
     }
 
     pub fn is_empty(&self) -> io::Result<bool> {
@@ -165,6 +153,7 @@ fn spawn_with(
     let group = Group {
         job,
         leader: child.id(),
+        key: None,
     };
     let assigned =
         unsafe { AssignProcessToJobObject(group.job.as_raw_handle(), child.as_raw_handle()) } != 0;
@@ -208,14 +197,18 @@ fn activate(child: &Child) -> io::Result<()> {
     if child_exited(child)? {
         return Err(io::Error::other("Child exited before Job activation"));
     }
-    Activation(thread).resume()
+    resume_thread(thread)
 }
 
-pub struct Activation(OwnedHandle);
+pub struct Activation(OwnedHandle, OwnedHandle);
 
 impl Activation {
     pub fn resume(self) -> io::Result<()> {
-        resume_thread(self.0)
+        resume_thread(self.0)?;
+        if unsafe { windows_sys::Win32::System::Threading::SetEvent(self.1.as_raw_handle()) } == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(())
     }
 }
 
@@ -242,11 +235,9 @@ pub fn bind_suspended(
     if leader == 0 {
         return Err(io::Error::last_os_error());
     }
-    let raw = unsafe { CreateJobObjectW(null(), null()) };
-    if raw.is_null() {
-        return Err(io::Error::last_os_error());
-    }
-    let job = unsafe { OwnedHandle::from_raw_handle(raw) };
+    let key = persistent::key(leader, process)?;
+    let job = persistent::create(&key)?;
+    let activated = persistent::activation(&key)?;
     if unsafe { AssignProcessToJobObject(job.as_raw_handle(), process) } == 0 {
         return Err(io::Error::last_os_error());
     }
@@ -254,7 +245,14 @@ pub fn bind_suspended(
     if unsafe { WaitForSingleObject(process, 0) } != WAIT_TIMEOUT {
         return Err(io::Error::other("Child exited before registration"));
     }
-    Ok((Group { job, leader }, Activation(thread)))
+    Ok((
+        Group {
+            job,
+            leader,
+            key: Some(key),
+        },
+        Activation(thread, activated),
+    ))
 }
 
 fn initial_thread(pid: u32) -> io::Result<OwnedHandle> {

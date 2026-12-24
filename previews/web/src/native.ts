@@ -95,7 +95,9 @@ export async function start(request: ServiceRequest, config: ServiceConfig) {
   writeFileSync((request.progressPath ?? join(request.runDirectory, 'phase')), 'prepare');
   const args = shellArguments(shell, script);
   const logPath = join(request.runDirectory, 'runtime.log');
-  const command = `exec ${quote(process.execPath)} ${quote(loggerPath)} ${quote(logPath)} ${quote(shell)} ${args.map(quote).join(' ')}`;
+  const command = process.platform === 'win32'
+    ? JSON.stringify([process.execPath, loggerPath, logPath, shell, ...args])
+    : `exec ${quote(process.execPath)} ${quote(loggerPath)} ${quote(logPath)} ${quote(shell)} ${args.map(quote).join(' ')}`;
   let record: ServiceObservation | undefined;
   let owner: ManagedJson<ServiceObservation> | undefined;
   try {

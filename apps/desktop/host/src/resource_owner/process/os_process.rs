@@ -48,16 +48,17 @@ pub(super) fn processes() -> Result<Vec<ProcessMember>, ErrorInput> {
         .collect())
 }
 
+#[cfg(unix)]
 pub(crate) fn group_members(identity: &ProcessIdentity) -> Result<Vec<ProcessMember>, ErrorInput> {
     group_members_in(identity, &processes()?)
 }
 
 #[cfg(windows)]
 pub(crate) fn process_identity(pid: u32) -> Result<ProcessIdentity, ErrorInput> {
-    let started = crate::control_plane::process::owned_job_start(pid)?;
+    let started = crate::control_plane::process::owned_job_receipt(pid)?;
     Ok(ProcessIdentity {
         supervisor_pid: pid,
-        supervisor_started_at: format!("win-job-v1-{started}"),
+        supervisor_started_at: started,
     })
 }
 
@@ -132,13 +133,50 @@ pub(crate) fn stop_group(identity: &ProcessIdentity, mode: CloseMode) -> Result<
 }
 
 #[cfg(windows)]
-pub(super) fn processes() -> Result<Vec<ProcessMember>, ErrorInput> {
-    Err("Cannot verify persistent process ownership without a Windows Job receipt".into())
+fn reopen(
+    identity: &ProcessIdentity,
+    stop: bool,
+) -> Result<Option<process_supervisor::Group>, ErrorInput> {
+    process_supervisor::Group::reopen(
+        identity.supervisor_pid,
+        &identity.supervisor_started_at,
+        stop,
+    )
+    .map_err(ErrorInput::from)
 }
 
 #[cfg(windows)]
-pub(crate) fn stop_group(_: &ProcessIdentity, _: CloseMode) -> Result<bool, ErrorInput> {
-    Err("Cannot stop an unverified Windows Job from a PID".into())
+pub(crate) fn group_members(identity: &ProcessIdentity) -> Result<Vec<ProcessMember>, ErrorInput> {
+    let Some(group) = reopen(identity, false)? else {
+        return Ok(Vec::new());
+    };
+    Ok(group
+        .members()?
+        .into_iter()
+        .map(|(pid, start)| ProcessMember {
+            pid,
+            group: identity.supervisor_pid,
+            status: "running".into(),
+            started: if pid == identity.supervisor_pid {
+                identity.supervisor_started_at.clone()
+            } else {
+                start.to_string()
+            },
+        })
+        .collect())
+}
+
+#[cfg(windows)]
+pub(crate) fn stop_group(identity: &ProcessIdentity, mode: CloseMode) -> Result<bool, ErrorInput> {
+    let Some(group) = reopen(identity, mode == CloseMode::Explicit)? else {
+        return Ok(true);
+    };
+    if mode == CloseMode::Normal {
+        return group.is_empty().map_err(ErrorInput::from);
+    }
+    group
+        .force(Instant::now() + Duration::from_secs(5))
+        .map_err(ErrorInput::from)
 }
 
 #[cfg(all(test, unix))]

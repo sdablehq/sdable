@@ -118,3 +118,39 @@ fn registration_precedes_business_execution() {
     assert_eq!(fs::read(marker).unwrap(), b"activated");
     until(|| group.is_empty().unwrap());
 }
+
+#[test]
+#[ignore = "requires the linked desktop Job watcher"]
+fn receipt_survives_launcher_and_leader_exit() {
+    use process_supervisor::{Group, bind_suspended, suspend};
+    use std::os::windows::io::AsHandle;
+    let root = tempfile::tempdir().unwrap();
+    let marker = root.path().join("leaf");
+    let mut cmd = command("job_still_owns_immediate_grandchild_after_parent_exits");
+    cmd.env("SDABLE_JOB_MIDDLE", &marker);
+    suspend(&mut cmd);
+    let mut parent = cmd.spawn().unwrap();
+    let pid = parent.id();
+    let (group, activation) = bind_suspended(parent.as_handle()).unwrap();
+    let mut watcher = Command::new(env::var_os("SDABLE_TEST_DESKTOP_BIN").unwrap());
+    watcher.arg("--sdable-job-watch");
+    let receipt = group.persistent_receipt(watcher).unwrap();
+    assert!(Group::reopen(pid + 1, &receipt, true).is_err());
+    assert!(Group::reopen(pid, "win-job-v1", true).is_err());
+    assert!(!marker.exists());
+    activation.resume().unwrap();
+    until(|| child_exited(&parent).unwrap() && marker.exists());
+    assert!(parent.wait().unwrap().success());
+    drop(parent);
+    drop(group);
+    let recovered = Group::reopen(pid, &receipt, true).unwrap().unwrap();
+    let members = recovered.members().unwrap();
+    assert_eq!(members.len(), 1);
+    assert_ne!(members[0].0, pid);
+    assert!(
+        recovered
+            .force(Instant::now() + Duration::from_secs(5))
+            .unwrap()
+    );
+    assert!(recovered.is_empty().unwrap());
+}

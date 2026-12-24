@@ -128,6 +128,9 @@ jobs:
         run: |
           export SDABLE_TEST_DESKTOP_BIN="$(node -p "require('node:path').resolve('target/debug/sdable-desktop' + (process.platform === 'win32' ? '.exe' : ''))" | tr -d '\r')"
           cargo test --locked -p worktree-git --test desktop_worker -- --ignored
+          if [[ "$RUNNER_OS" == "Windows" ]]; then
+            cargo test --locked -p process-supervisor --test windows -- --ignored
+          fi
       - name: Start desktop and verify WebView IPC
         timeout-minutes: 3
         run: node quality/tools/desktop-startup.ts
@@ -138,6 +141,11 @@ jobs:
       - name: Exercise service script dialect and arguments
         if: "!cancelled() && steps.workspace.outcome == 'success'"
         run: node quality/tools/service-shell.ts
+      - name: Exercise staged Web services and recover their ownership
+        timeout-minutes: 4
+        run: |
+          cargo build --locked -p writer-lock --bin bundle-writer-lock
+          node quality/tools/web-service.ts
       - name: Capture static Web preview without a container
         if: "!cancelled() && steps.workspace.outcome == 'success'"
         env:

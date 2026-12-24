@@ -81,7 +81,13 @@ fn family() -> (SessionStore, SessionId, TurnId, SessionId, TurnId) {
         .session
         .id;
     store
-        .bind_delegated_workspace(&child, "/test/workspace".into())
+        .bind_delegated_workspace(
+            &child,
+            std::env::temp_dir()
+                .join("test/workspace")
+                .to_string_lossy()
+                .into_owned(),
+        )
         .unwrap();
     let child_turn = TurnId::from("child-turn".to_owned());
     store
@@ -147,7 +153,13 @@ fn admitted_family() -> (SessionStore, SessionId, TurnId, SessionId) {
         .session
         .id;
     store
-        .bind_delegated_workspace(&child, "/test/workspace".into())
+        .bind_delegated_workspace(
+            &child,
+            std::env::temp_dir()
+                .join("test/workspace")
+                .to_string_lossy()
+                .into_owned(),
+        )
         .unwrap();
     (store, parent, source, child)
 }

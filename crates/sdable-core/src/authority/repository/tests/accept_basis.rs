@@ -474,7 +474,7 @@ fn prepared_accept_retains_parent_and_tree_across_restart_and_rejects_replacemen
         current_spec_paths: vec!["openspec/specs/one/spec.md".into()],
         original_workspace_cleanup: Some(crate::git_material::WorkspaceCleanupBasis {
             workspace_id: ready.workspace.id.as_ref().unwrap().as_str().into(),
-            common_directory: "/original/common.git".into(),
+            common_directory: dir.path().join("original/common.git"),
             commit: "original-workspace-commit".into(),
         }),
     });

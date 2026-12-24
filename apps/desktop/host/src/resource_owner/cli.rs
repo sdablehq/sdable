@@ -49,6 +49,14 @@ struct Failure {
 }
 
 pub fn run_if_requested() -> Option<i32> {
+    #[cfg(windows)]
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--sdable-job-watch")) {
+        let key = std::env::args_os()
+            .nth(2)
+            .and_then(|s| s.into_string().ok())
+            .unwrap_or_default();
+        return Some(i32::from(process_supervisor::watch_job(&key).is_err()));
+    }
     if std::env::args().nth(1).as_deref() != Some("--sdable-resource-cli") {
         return None;
     }
@@ -92,8 +100,15 @@ fn execute() -> Result<serde_json::Value, ErrorInput> {
     if bytes.len() > 1024 * 1024 {
         return Err("Preview resource request is too large".into());
     }
+    #[cfg(windows)]
+    if let Some(result) = relay::forward(&bytes) {
+        return result;
+    }
     execute_bytes(&bytes)
 }
+
+#[cfg(windows)]
+pub(crate) mod relay;
 
 fn execute_bytes(bytes: &[u8]) -> Result<serde_json::Value, ErrorInput> {
     let raw: serde_json::Value = serde_json::from_slice(&bytes).map_err(ErrorInput::from)?;

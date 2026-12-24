@@ -1,4 +1,6 @@
 mod cli;
+#[cfg(windows)]
+pub(crate) use cli::relay::LaunchRelay;
 mod process;
 mod storage;
 

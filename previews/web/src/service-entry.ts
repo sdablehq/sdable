@@ -16,10 +16,8 @@ const adapter: ServiceAdapter = {
       if (request.configuration.execution.kind === 'appleContainer') {
         const runner = join(dirname(fileURLToPath(import.meta.url)), '..', 'preview-host', 'sdable-preview-host');
         if (process.platform !== 'darwin' || !existsSync(runner)) error = 'Apple container runtime unavailable';
-      } else if (process.platform === 'win32') {
-        error = 'Windows Preview process ownership unavailable';
       } else {
-        try { userShell(); } catch { error = 'POSIX service shell unavailable'; }
+        try { userShell(); } catch (cause) { error = cause instanceof Error ? cause.message : 'POSIX service shell unavailable'; }
       }
       if (request.action === 'probe') return { ready: error === null, error };
       if (error) throw new Error(error);

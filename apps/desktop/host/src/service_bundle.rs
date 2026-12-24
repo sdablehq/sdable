@@ -90,15 +90,32 @@ async fn call_owned(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     let input = serde_json::to_vec(&request).map_err(ErrorInput::from)?;
-    let output = crate::control_plane::process::output_with_lease_async(
+    #[cfg(windows)]
+    let relay = crate::resource_owner::LaunchRelay::setup(&mut command, &request, node)?;
+    let pending = crate::control_plane::process::output_with_lease_async(
         command,
         Some(input),
         timeout,
         "Service Bundle",
         guard,
         cleanup,
-    )
-    .await?;
+    );
+    #[cfg(unix)]
+    let output = pending.await?;
+    #[cfg(windows)]
+    let output = if let Some(relay) = relay {
+        tokio::pin!(pending);
+        tokio::select! {
+            output = &mut pending => output?,
+            served = relay.serve() => {
+                let output = pending.await?;
+                served.map_err(ErrorInput::from)?;
+                output
+            }
+        }
+    } else {
+        pending.await?
+    };
     if let Ok(envelope) = serde_json::from_slice::<Value>(&output.stdout) {
         if envelope["protocolVersion"] == PROTOCOL_VERSION {
             if request["action"] == "validate" {

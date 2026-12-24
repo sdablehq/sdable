@@ -23,9 +23,21 @@ pub(super) enum Phase {
 pub(super) struct Owner {
     pub(super) phase: Phase,
     pid: Option<u32>,
+    #[cfg(windows)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    job: Option<WindowsOwner>,
     pub(super) tiltfile: PathBuf,
     pub(super) attempt_id: String,
 }
+#[cfg(windows)]
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct WindowsOwner {
+    host: u32,
+    birth: u64,
+    receipt: String,
+}
+
 pub(super) type Store = ManagedJson<Owner>;
 
 fn scope(binding: &AttemptServiceBinding) -> String {
@@ -81,6 +93,8 @@ pub(super) fn claim(spec: &RunSpec, path: &Path) -> Result<Store, ErrorInput> {
             Owner {
                 phase: Phase::Stopped,
                 pid: None,
+                #[cfg(windows)]
+                job: None,
                 tiltfile: spec.directory.join("Tiltfile"),
                 attempt_id: first.attempt_id.as_str().to_owned(),
             },
@@ -158,6 +172,8 @@ pub(super) fn prepare(store: &Store, spec: &RunSpec) -> Result<(), ErrorInput> {
             *owner = Owner {
                 phase: Phase::Prepared,
                 pid: None,
+                #[cfg(windows)]
+                job: None,
                 tiltfile: spec.directory.join("Tiltfile"),
                 attempt_id: spec.bindings[0].attempt_id.as_str().to_owned(),
             };
@@ -166,8 +182,22 @@ pub(super) fn prepare(store: &Store, spec: &RunSpec) -> Result<(), ErrorInput> {
         .map_err(ErrorInput::from)?;
     Ok(())
 }
-pub(super) fn record_pid(store: &Store, pid: u32) -> Result<(), ErrorInput> {
+pub(super) fn record_pid(
+    store: &Store,
+    pid: u32,
+    #[cfg(windows)] receipt: String,
+) -> Result<(), ErrorInput> {
     let snapshot = store.verified_snapshot().map_err(ErrorInput::from)?;
+    #[cfg(windows)]
+    let job = {
+        let host = std::process::id();
+        let birth = process_supervisor::live_birth(host)?.ok_or("Tilt Host is unavailable")?;
+        WindowsOwner {
+            host,
+            birth,
+            receipt,
+        }
+    };
     if snapshot.value.phase != Phase::Prepared {
         return Err("Tilt launch was not prepared".into());
     }
@@ -175,6 +205,10 @@ pub(super) fn record_pid(store: &Store, pid: u32) -> Result<(), ErrorInput> {
         .update(&snapshot.revision, |owner| {
             owner.phase = Phase::Spawned;
             owner.pid = Some(pid);
+            #[cfg(windows)]
+            {
+                owner.job = Some(job);
+            }
             Ok(())
         })
         .map_err(ErrorInput::from)?;
@@ -186,17 +220,23 @@ pub(super) fn stopped(store: &Store) -> Result<(), ErrorInput> {
         .update(&snapshot.revision, |owner| {
             owner.phase = Phase::Stopped;
             owner.pid = None;
+            #[cfg(windows)]
+            {
+                owner.job = None;
+            }
             Ok(())
         })
         .map_err(ErrorInput::from)?;
     Ok(())
 }
+#[cfg(unix)]
 fn process_identity_command(pid: u32) -> Command {
     let mut command = Command::new("/bin/ps");
     command.args(["-p", &pid.to_string(), "-o", "ppid=,pgid=,lstart=,command="]);
     command.env("LC_ALL", "C");
     command
 }
+#[cfg(unix)]
 fn process_identity(pid: u32) -> Result<Option<String>, ErrorInput> {
     let output = process_identity_command(pid)
         .output()
@@ -214,6 +254,7 @@ fn process_identity(pid: u32) -> Result<Option<String>, ErrorInput> {
         String::from_utf8_lossy(&output.stdout).trim().to_string(),
     ))
 }
+#[cfg(unix)]
 pub(super) fn wait_group_stopped_until(pid: u32, deadline: Instant) -> Result<bool, ErrorInput> {
     #[cfg(unix)]
     {
@@ -232,8 +273,34 @@ pub(super) fn wait_group_stopped_until(pid: u32, deadline: Instant) -> Result<bo
             std::thread::sleep(Duration::from_millis(100));
         }
     }
-    #[cfg(not(unix))]
-    Err("Tilt process ownership requires Unix process groups".into())
+}
+
+#[cfg(windows)]
+pub(super) fn close_windows(
+    store: &Store,
+    pid: u32,
+    mode: CloseMode,
+    deadline: Instant,
+) -> Result<bool, ErrorInput> {
+    let owner = store.verified_snapshot().map_err(ErrorInput::from)?.value;
+    if owner.pid != Some(pid) {
+        return Err("Unexpected Tilt process owner".into());
+    }
+    let job = owner.job.ok_or("Missing Windows Tilt Job receipt")?;
+    if job.host != std::process::id()
+        && process_supervisor::live_birth(job.host)? == Some(job.birth)
+    {
+        return Err("Tilt is owned by another live Host".into());
+    }
+    let explicit = mode != CloseMode::Normal;
+    let Some(group) = process_supervisor::Group::reopen(pid, &job.receipt, explicit)? else {
+        return Ok(true);
+    };
+    if explicit {
+        group.force(deadline).map_err(ErrorInput::from)
+    } else {
+        group.is_empty().map_err(ErrorInput::from)
+    }
 }
 fn recover(spec: &RunSpec, store: &Store) -> Result<(), ErrorInput> {
     if recover_mode(spec, store, CloseMode::Explicit)? {
@@ -295,6 +362,14 @@ pub(super) fn recover_mode(
             return Ok(false);
         }
     }
+    #[cfg(windows)]
+    let engine = close_windows(
+        store,
+        owner.pid.ok_or("Missing Tilt process identity")?,
+        mode,
+        Instant::now() + mode.budget(),
+    );
+    #[cfg(unix)]
     let engine = (|| {
         let pid = owner.pid.ok_or("Missing Tilt process identity")?;
         if let Some(observed) = process_identity(pid)? {

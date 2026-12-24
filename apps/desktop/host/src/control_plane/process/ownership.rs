@@ -371,7 +371,7 @@ impl Drop for ProcessActivityGuard {
 }
 
 #[cfg(windows)]
-pub(crate) fn owned_job_start(pid: u32) -> Result<u64, ErrorInput> {
+pub(crate) fn owned_job_receipt(pid: u32) -> Result<String, ErrorInput> {
     let records = OWNED
         .lock()
         .map_err(|_| "process ownership lock poisoned")?;
@@ -382,7 +382,14 @@ pub(crate) fn owned_job_start(pid: u32) -> Result<u64, ErrorInput> {
     if matching.next().is_some() {
         return Err("Ambiguous Windows Job ownership".into());
     }
-    record.group.leader_start().map_err(ErrorInput::from)
+    let record = record.clone();
+    drop(records);
+    let mut keeper = Command::new(std::env::current_exe()?);
+    keeper.arg("--sdable-job-watch");
+    record
+        .group
+        .persistent_receipt(keeper)
+        .map_err(ErrorInput::from)
 }
 
 pub(crate) fn begin_exit() -> Result<(), ErrorInput> {
@@ -426,6 +433,7 @@ fn spawn(
     command: &mut Command,
     kind: Kind,
     cleanup: bool,
+    #[cfg(windows)] deferred: Option<&mut Option<process_supervisor::Activation>>,
 ) -> Result<(Child, ProcessActivityGuard), ErrorInput> {
     with_admission(cleanup, |closing| {
         #[cfg(unix)]
@@ -452,7 +460,11 @@ fn spawn(
                 group,
             )?;
             #[cfg(windows)]
-            activation.resume()?;
+            if let Some(slot) = deferred {
+                *slot = Some(activation);
+            } else {
+                activation.resume()?;
+            }
             Ok(activity)
         };
         match register() {
@@ -468,17 +480,47 @@ fn spawn(
 pub(crate) fn spawn_owned(
     command: &mut Command,
 ) -> Result<(Child, ProcessActivityGuard), ErrorInput> {
-    spawn(command, Kind::Finite, false)
+    spawn(
+        command,
+        Kind::Finite,
+        false,
+        #[cfg(windows)]
+        None,
+    )
 }
 pub(crate) fn spawn_owned_for_cleanup(
     command: &mut Command,
 ) -> Result<(Child, ProcessActivityGuard), ErrorInput> {
-    spawn(command, Kind::Finite, true)
+    spawn(
+        command,
+        Kind::Finite,
+        true,
+        #[cfg(windows)]
+        None,
+    )
 }
 pub(crate) fn spawn_protocol_owned(
     command: &mut Command,
 ) -> Result<(Child, ProcessActivityGuard), ErrorInput> {
-    spawn(command, Kind::Protocol, false)
+    spawn(
+        command,
+        Kind::Protocol,
+        false,
+        #[cfg(windows)]
+        None,
+    )
+}
+#[cfg(windows)]
+pub(crate) fn spawn_protocol_suspended(
+    command: &mut Command,
+) -> Result<(Child, ProcessActivityGuard, process_supervisor::Activation), ErrorInput> {
+    let mut deferred = None;
+    let (child, activity) = spawn(command, Kind::Protocol, false, Some(&mut deferred))?;
+    Ok((
+        child,
+        activity,
+        deferred.ok_or("Missing Windows protocol activation")?,
+    ))
 }
 pub(crate) fn active_process_count() -> usize {
     EXECUTOR_COUNT.load(Ordering::Acquire)

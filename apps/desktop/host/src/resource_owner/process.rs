@@ -5,11 +5,12 @@ use sdable_core::{
 use serde::{Deserialize, Serialize};
 use std::{
     fs::{self, OpenOptions},
-    io::Write,
     path::{Path, PathBuf},
     process::{Command, Stdio},
 };
 
+#[cfg(unix)]
+use std::io::Write;
 mod api;
 mod observation;
 mod os_process;
@@ -34,6 +35,7 @@ pub(crate) use settlement::observe_run_settled;
 
 pub(super) const KIND: &str = "preview-resource-process";
 pub(super) const SCHEMA_VERSION: u32 = 1;
+#[cfg(unix)]
 const GATE: &str = r#"IFS= read -r decision && [ "$decision" = "GO" ] || exit 125; exec "$@""#;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -414,9 +416,6 @@ fn spawn_process_inner(
     log_path: &Path,
     fail_before_go: bool,
 ) -> Result<ProcessIdentity, ErrorInput> {
-    if cfg!(windows) {
-        return Err("Windows Preview process ownership unavailable".into());
-    }
     let owner = open(ticket)?;
     let current = owner.verified_snapshot().map_err(ErrorInput::from)?;
     if current.value.phase != ResourcePhase::Prepared || current.value.process.is_some() {
@@ -446,18 +445,46 @@ fn spawn_process_inner(
     if log_parent != run || log_path.file_name().is_none() {
         return Err("Preview log path escapes run directory".into());
     }
+    match fs::symlink_metadata(log_path) {
+        Ok(m) if m.is_file() && !native_filesystem::is_link(&m) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(e.into()),
+        _ => return Err("Preview log file is redirected".into()),
+    }
     let log = OpenOptions::new()
         .create(true)
         .append(true)
         .open(log_path)
         .map_err(ErrorInput::from)?;
-    let mut launched = Command::new("/bin/sh");
+    #[cfg(unix)]
+    let mut launched = {
+        let mut launch = Command::new("/bin/sh");
+        launch
+            .args(["-c", GATE, "sdable-preview-gate", "/bin/sh", "-c", command])
+            .stdin(Stdio::piped());
+        launch
+    };
+    #[cfg(windows)]
+    let mut launched = {
+        let argv: Vec<String> = serde_json::from_str(command).map_err(ErrorInput::from)?;
+        let program = Path::new(argv.first().ok_or("Missing Preview executable")?);
+        if !program.is_absolute()
+            || !program
+                .extension()
+                .is_some_and(|s| s.eq_ignore_ascii_case(std::ffi::OsStr::new("exe")))
+        {
+            return Err("Preview requires an absolute native executable".into());
+        }
+        let mut launch = Command::new(program);
+        launch.args(&argv[1..]).stdin(Stdio::null());
+        process_supervisor::suspend(&mut launch);
+        launch
+    };
     launched
-        .args(["-c", GATE, "sdable-preview-gate", "/bin/sh", "-c", command])
         .current_dir(cwd)
         .env_clear()
         .envs(env.iter().cloned())
-        .stdin(Stdio::piped())
+        .env_remove("SDABLE_PREVIEW_LAUNCH_PIPE")
         .stdout(Stdio::from(log.try_clone().map_err(ErrorInput::from)?))
         .stderr(Stdio::from(log));
     #[cfg(unix)]
@@ -466,13 +493,31 @@ fn spawn_process_inner(
         launched.process_group(0);
     }
     let mut child = launched.spawn().map_err(ErrorInput::from)?;
+    #[cfg(unix)]
     let Some(mut gate) = child.stdin.take() else {
         let primary = ErrorInput::from("Preview process gate is unavailable");
         return Err(reap_failed_launch(ticket, child, primary));
     };
     let pid = child.id();
     let result = (|| -> Result<ProcessIdentity, ErrorInput> {
+        #[cfg(unix)]
         let identity = process_identity(pid)?;
+        #[cfg(windows)]
+        let (identity, activation) = {
+            use std::os::windows::io::AsHandle;
+            let (group, activation) =
+                process_supervisor::bind_suspended(child.as_handle()).map_err(ErrorInput::from)?;
+            let mut keeper = Command::new(std::env::current_exe().map_err(ErrorInput::from)?);
+            keeper.arg("--sdable-job-watch");
+            let receipt = group.persistent_receipt(keeper).map_err(ErrorInput::from)?;
+            (
+                ProcessIdentity {
+                    supervisor_pid: pid,
+                    supervisor_started_at: receipt,
+                },
+                activation,
+            )
+        };
         owner
             .update(&current.revision, |record| {
                 record.phase = ResourcePhase::Spawned;
@@ -484,12 +529,16 @@ fn spawn_process_inner(
         if fail_before_go {
             return Err("Injected Preview registration failure before GO".into());
         }
+        #[cfg(windows)]
+        activation.resume().map_err(ErrorInput::from)?;
+        #[cfg(unix)]
         gate.write_all(b"GO\n").map_err(ErrorInput::from)?;
         Ok(identity)
     })();
     match result {
         Ok(identity) => Ok(identity),
         Err(primary) => {
+            #[cfg(unix)]
             drop(gate);
             Err(reap_failed_launch(ticket, child, primary))
         }
@@ -504,7 +553,7 @@ fn reap_failed_launch(
     let mut failures = vec![primary];
     match read(ticket) {
         Ok(record) => {
-            if let Some(process) = record.process {
+            if let Some(process) = record.process.filter(|p| p.supervisor_pid == child.id()) {
                 if let Err(error) = stop_group(&process, CloseMode::Explicit) {
                     failures.push(error);
                 }
@@ -536,7 +585,9 @@ mod tests {
     use std::{thread, time::Duration};
 
     fn scope(root: &Path) -> ResourceScope {
-        let run_directory = root.join("runtime/attempts/attempt::service");
+        let run_directory = root
+            .join("runtime/attempts")
+            .join(native_filesystem::run_component("attempt::service"));
         let workspace = root.join("workspace");
         fs::create_dir_all(&workspace).unwrap();
         let orchestration_directory = root.join("runtime/tilt/generation");

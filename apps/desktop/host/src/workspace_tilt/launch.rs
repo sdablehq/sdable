@@ -1,6 +1,8 @@
 use super::*;
 use sdable_core::error::ErrorInput;
+#[cfg(unix)]
 use std::io::Write;
+#[cfg(unix)]
 pub(super) const GATE: &str =
     r#"IFS= read -r decision && [ "$decision" = "GO" ] || exit 125; exec "$@""#;
 
@@ -21,10 +23,20 @@ pub(super) fn spawn(
     port: u16,
     owner: &ownership::Store,
 ) -> Result<Child, ErrorInput> {
-    let mut command = Command::new("/bin/sh");
+    #[cfg(unix)]
+    let mut command = {
+        let mut cmd = Command::new("/bin/sh");
+        cmd.args(["-c", GATE, "sdable-tilt-gate"])
+            .arg(&spec.tilt_binary);
+        cmd
+    };
+    #[cfg(windows)]
+    let mut command = {
+        let mut cmd = Command::new(&spec.tilt_binary);
+        process_supervisor::suspend(&mut cmd);
+        cmd
+    };
     command
-        .args(["-c", GATE, "sdable-tilt-gate"])
-        .arg(&spec.tilt_binary)
         .args([
             "up",
             "--stream",
@@ -49,6 +61,17 @@ pub(super) fn spawn(
         let detail = format!("Managed Tilt gate could not start: {e}");
         ErrorInput::from(e).context(detail)
     })?;
+    #[cfg(windows)]
+    let approved = (|| -> Result<(), ErrorInput> {
+        use std::os::windows::io::AsHandle;
+        let (group, activation) = process_supervisor::bind_suspended(child.as_handle())?;
+        let mut keeper = Command::new(std::env::current_exe()?);
+        keeper.arg("--sdable-job-watch");
+        ownership::record_pid(owner, child.id(), group.persistent_receipt(keeper)?)?;
+        activation.resume()?;
+        Ok(())
+    })();
+    #[cfg(unix)]
     let approved = ownership::record_pid(owner, child.id()).and_then(|()| {
         let mut input = child.stdin.take().ok_or("Tilt launch gate is missing")?;
         input.write_all(b"GO\n").map_err(ErrorInput::from)
