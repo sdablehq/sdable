@@ -514,7 +514,8 @@ for (const uiSize of [12, 14]) test(`workspace aligns both edges and restores th
   await expect(board.locator(".board-card__title").first()).toHaveCSS("font-size", uiSize + "px");
   await expect(main.locator("h1")).toHaveCSS("font-size", (uiSize + 6) + "px");
   await expect(entry).toHaveCSS("height", "40px");
-  await expect(entry).toHaveCSS("border-radius", "4px");
+  const controlRadius = await entry.evaluate(node => getComputedStyle(node).getPropertyValue("--radius-control").trim());
+  await expect(entry).toHaveCSS("border-radius", controlRadius);
   await expect(board.locator(".board-card-shell").first()).toHaveCSS("border-radius", "6px");
   const trackWidth = locale === "zh-CN" ? 56 : 68;
   for (const width of [3440, 1440, 1136, 1104, 960, 760]) {
@@ -608,7 +609,7 @@ for (const stage of ["Draft", "Running"] as const) for (const width of [700, 720
     const subject = { projectId: "project:evidence-long", changeId: "change:evidence-long" };
     const calls = (name: string) => page.evaluate(name => (window as any).commands
       .filter((item: { command: string }) => item.command === name).map((item: { args: object }) => item.args), name);
-    const header = page.locator(".change-workspaces > .workspace-page-header");
+    const header = page.locator(".change-workspaces > .workspace-page-header:visible, .conversation-layer .chat-workspace__header:visible");
     const footer = page.locator(".detail-workspace__footer:visible");
     const hits = async (locator: import("@playwright/test").Locator) => locator.evaluate((el: HTMLElement) => {
       const { x, y, width: w, height: h } = el.getBoundingClientRect();
@@ -616,7 +617,14 @@ for (const stage of ["Draft", "Running"] as const) for (const width of [700, 720
       return points.map(([dx, dy]) => el.contains(document.elementFromPoint(x + dx!, y + dy!)));
     });
     const checkShell = async (view: "detail" | "chat" | "preview") => {
-      await expect(page.locator(".change-workspaces")).toHaveAttribute("data-view", view);
+      if (view === "chat") {
+        await expect(page.locator("main.board-main")).toHaveAttribute("inert", "");
+        await expect(page.locator(".conversation-layer")).toBeVisible();
+        await expect(header.getByRole("tab", { name: t.discussion, exact: true })).toHaveAttribute("aria-selected", "true");
+      } else {
+        await expect(page.locator(".conversation-layer")).toHaveCount(0);
+        await expect(page.locator(".change-workspaces")).toHaveAttribute("data-view", view);
+      }
       await expect(header.locator("h2")).toHaveText("Intent and OpenSpec");
       await expect(header.locator(".workspace-entity-title")).toBeVisible();
       await expect(header.getByRole("tab", { name: t.changeDetail, exact: true })).toBeVisible();

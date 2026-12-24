@@ -10,7 +10,7 @@ import { locales, type Locale } from "../../i18n/locales";
 import { applicationStore } from "../../state/application/applicationStore";
 import { changeFixture } from "../../../../../quality/fixtures/data/domain-data";
 import { orchestrationCopy } from "./orchestrationCopy";
-import { ProjectBoard } from "../projects/ProjectBoard";
+import { ProjectDesk } from "../projects/ProjectDesk";
 import "../../styles/app.scss";
 import "../../styles/button-surfaces.scss";
 
@@ -70,9 +70,9 @@ async function mountBoard(width: number, uiSize: number, humanStartCount = 0, dr
   container = document.body.appendChild(document.createElement("div"));
 
   (await renderReact(<WorkspaceStoreContext.Provider value={workspace}>
-      <ProjectBoard project={{ id: "P", name: "Layout", sourcePath: "/fixture", managementPath: "/fixture/.sdable", sdablePath: "/fixture/.sdable", gitStatus: "existing", available: true }}
+      <ProjectDesk project={{ id: "P", name: "Layout", sourcePath: "/fixture", managementPath: "/fixture/.sdable", sdablePath: "/fixture/.sdable", gitStatus: "existing", available: true }}
         loadingChanges={false} selectedChangeId={null} changeStageLabel={stage => stage} onSelectChange={noop} pendingChangeOperations={{}} isDraftRunnable={() => true} onAdvanceDraft={draft?.advance ?? noop} onWorkRoundPlayback={async () => {}} onPrepareAccept={noop} onOpenChange={draft?.open ?? noop}
-        sessionDropChangeId={null} onCreateChange={noop} activeSessionSpace="changes" onOpenBehavior={noop} onCloseBehavior={noop}
+        sessionDropChangeId={null} onCreateChange={noop} activeSessionSpace="changes" onOpenBehavior={noop} onOpenDelivery={noop}
         behaviorPanel={null} behaviorCount={null} behaviorHeaderActions={null} behaviorContent={null} chatRail={null} settingsOpen={false} onOpenSettings={noop} locale={locale} t={locales[locale]} />
     </WorkspaceStoreContext.Provider>, { container: container! }));
   await vi.waitFor(() => { if (!document.querySelector(".orchestration-control")) throw new Error("managed block not mounted"); });

@@ -299,7 +299,7 @@ export function ChangeBoard({
 
   const stages: readonly ChangeStage[] = view === "cancelled" ? ["Cancelled"] : MAIN_STAGES;
   const canRemove = view === "current" && Boolean(initiativeDrag?.initiativeId);
-  return <><div className={view === "cancelled" ? "board-cancelled-query" : "board-columns"} aria-label={view === "cancelled" ? changeStageLabel("Cancelled") : t.board}
+  return <><div className={view === "cancelled" ? "board-cancelled-query" : "board-columns"} aria-label={view === "cancelled" ? t.cancelledChanges : t.board}
     onDragOver={canRemove ? event => {
       if (event.target !== event.currentTarget) return;
       event.preventDefault();
@@ -311,7 +311,7 @@ export function ChangeBoard({
       void dropOutOfInitiative();
     } : undefined}>
     {stages.map((stage) => <BoardStagePage key={`${projectId}:${stage}`} projectId={projectId} stage={stage} range={range}
-      cancelledHeader={cancelledHeader} refreshRevision={refreshRevision + membershipRevision} label={stage === "Running" ? "Active" : changeStageLabel(stage)} t={t} renderCard={renderBoardCard}
+      cancelledHeader={cancelledHeader} refreshRevision={refreshRevision + membershipRevision} label={stage === "Cancelled" ? t.cancelledChanges : stage === "Running" ? "Active" : changeStageLabel(stage)} t={t} renderCard={renderBoardCard}
       onCreateChange={onCreateChange} highlight={highlight}
       onInitialPage={onInitialPage} onOpenInitiative={openInitiative} locale={locale}
       canInclude={view === "current" && Boolean(initiativeDrag && !initiativeDrag.initiativeId)}

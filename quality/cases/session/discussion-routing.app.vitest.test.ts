@@ -150,7 +150,8 @@ async function current(page: Page, session: Discussion, draft = "") {
   await expect(rail(page)).toHaveCount(1);
   await expect(page.locator(".chat-workspace")).toHaveCount(1);
   await expect(page.locator(".detail-workspace__body:visible")).toHaveCount(0);
-  if (session.subject) await expect(page.locator(".change-workspaces")).toHaveAttribute("data-view", "chat");
+  await expect(page.locator(".conversation-layer .chat-workspace")).toBeVisible();
+  await expect(page.locator("main.board-main")).toHaveAttribute("inert");
   await expect(rail(page).locator('[aria-current="page"]')).toHaveCount(1);
   await expect(item(page, session)).toHaveAttribute("aria-current", "page");
   await expect(transcript(page)).toHaveCount(1);
@@ -250,24 +251,48 @@ for (const outcome of ["ready", "stopped"] as const) {
   });
 }
 
-test("Home and Deliver resume their own conversation without sending either draft", async ({ page, installScenarioPageIpc }) => {
+test("Switching conversations preserves the workspace and keeps drafts separate across tabs", async ({ page, installScenarioPageIpc, outputPath }) => {
   await openProject(page, installScenarioPageIpc);
+  const nav = page.locator(".desk-rail");
+  const active = nav.locator("[aria-current=page]");
+  await expect(active).toHaveAccessibleName("Deliver");
   await chooseSession(page, overall);
   await current(page, overall);
-  await composer(page).fill("Unsent in Home");
+  await composer(page).fill("Unsent project draft");
+  await page.screenshot({ path: outputPath("project-conversation.png") });
   await chooseSession(page, subject);
   await current(page, subject);
-  await composer(page).fill("Unsent in Deliver");
-  const rail = page.locator(".desk-rail");
-  await rail.getByRole("button", { name: "Home", exact: true }).click();
-  await current(page, overall, "Unsent in Home");
-  await rail.getByRole("button", { name: "Deliver", exact: true }).click();
-  await current(page, subject, "Unsent in Deliver");
-  await rail.getByRole("button", { name: "Settings", exact: true }).click();
+  await composer(page).fill("Unsent Change draft");
+  await page.setViewportSize({ width: 800, height: 760 });
+  await expect(page.locator(".conversation-close")).toBeInViewport();
+  const actions = page.locator(".conversation-layer .chat-workspace__side-trigger").filter({ hasText: "Session actions" });
+  await expect(actions).toHaveAttribute("aria-expanded", "false");
+  const reading = page.locator(".conversation-layer .chat-workspace__content");
+  await expect.poll(() => reading.evaluate(node => parseFloat(getComputedStyle(node).paddingInlineStart))).toBeGreaterThan(0);
+  await page.screenshot({ path: outputPath("change-conversation-narrow.png"), animations: "disabled" });
+  await actions.click();
+  await expect(page.locator(".conversation-layer .chat-workspace__side--right")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(actions).toHaveAttribute("aria-expanded", "false");
+  await expect(active).toHaveAccessibleName("Deliver");
+  await page.locator(".conversation-close").click();
+  await expect(page.locator(".conversation-layer")).toHaveCount(0);
+  await expect(active).toHaveAccessibleName("Deliver");
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await button(page, "Home").click();
+  await expect(page.locator(".conversation-layer")).toHaveCount(0);
+  await chooseSession(page, overall);
+  await current(page, overall, "Unsent project draft");
+  await expect(active).toHaveAccessibleName("Home");
+  await nav.getByRole("button", { name: "Deliver", exact: true }).click();
+  await expect(page.locator(".conversation-layer")).toHaveCount(0);
+  await chooseSession(page, subject);
+  await current(page, subject, "Unsent Change draft");
+  await nav.getByRole("button", { name: "Settings", exact: true }).click();
   await expect(page.locator(".settings-surface")).toBeVisible();
-  await rail.getByRole("button", { name: "Home", exact: true }).click();
-  await current(page, overall, "Unsent in Home");
-  await expect(rail.getByRole("button", { name: "Home", exact: true })).toHaveAttribute("aria-current", "page");
+  await nav.getByRole("button", { name: "Home", exact: true }).click();
+  await expect(page.locator(".conversation-layer")).toHaveCount(0);
+  await expect(active).toHaveAccessibleName("Home");
   expect(await page.evaluate(() => window.routeControl.sends)).toEqual([]);
 });
 
@@ -278,7 +303,7 @@ test("project and Change discussions keep independent histories and drafts throu
   await current(page, overall);
   await composer(page).fill("Draft overall");
   await dragHeader(page, ".chat-workspace__header");
-  await dragHeader(page, ".desk-brand");
+  await dragHeader(page, ".desk-brand__row");
   await current(page, overall, "Draft overall");
   await updateAnswer(page, overall, "Body overall live");
   await expect(transcript(page)).toContainText("Body overall live");

@@ -28,9 +28,10 @@ for (const space of ["Changes", "Settings"])
         if (space === "Settings") {
           await page.getByRole("button", { name: "Settings", exact: true }).click();
           await page.locator("[data-conversations-trigger]").click();
+          await expect(page.locator(".desk-drawer")).toBeVisible();
+          await expect(page.locator(".desk-drawer .chat-rail-new-session-region")).toHaveCount(0);
         }
-        const entry = space === "Settings" ? ".desk-drawer" : ".desk-create";
-        await page.locator(entry + " .chat-rail-new-session").click();
+        await page.locator(".desk-create .chat-rail-new-session").click();
         await expect(
           page.locator(".assistant-composer .agent-model-selection__trigger"),
         ).toHaveText(/Model · high/);

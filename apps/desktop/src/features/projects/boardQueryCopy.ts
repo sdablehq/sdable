@@ -1,6 +1,8 @@
 export const boardQueryCopy = {
   "zh-CN": {
-    boardFilter: "筛选", boardSearch: "搜索 title / description", timeFilter: "时间",
+    allChanges: "全部变更", cancelledChanges: "已取消",
+    backToAllChanges: "返回全部变更", backToCancelled: "返回已取消",
+    boardFilter: "筛选", changeListSearch: "搜索标题或描述", timeFilter: "时间",
     timeNow: "现在 (now)", timeTodayStart: "今天 00:00", time7DaysAgo: "7 天前", time30DaysAgo: "30 天前",
     today: "今天", last7Days: "最近 7 天", last30Days: "最近 30 天",
     rangeStart: "开始日期", rangeEnd: "结束日期", applyRange: "应用",
@@ -11,7 +13,9 @@ export const boardQueryCopy = {
     boardColumnReading: "正在读取", boardColumnUpdating: "正在更新；以下为上次读取结果，尚未更新",
   },
   "en-US": {
-    boardFilter: "Filter", boardSearch: "Search title / description", timeFilter: "Time",
+    allChanges: "All changes", cancelledChanges: "Cancelled",
+    backToAllChanges: "Back to all changes", backToCancelled: "Back to cancelled changes",
+    boardFilter: "Filter", changeListSearch: "Search title or description", timeFilter: "Time",
     timeNow: "Now", timeTodayStart: "Today 00:00", time7DaysAgo: "7 days ago", time30DaysAgo: "30 days ago",
     today: "Today", last7Days: "Last 7 days", last30Days: "Last 30 days",
     rangeStart: "Start date", rangeEnd: "End date", applyRange: "Apply",

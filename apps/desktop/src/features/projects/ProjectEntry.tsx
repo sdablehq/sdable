@@ -44,7 +44,8 @@ import { usePrincipleSortPreference } from "../behavior/usePrincipleSortPreferen
 import { AgentIntentPreviewContext } from "../../components/agent/AgentIntentPreview";
 import { displayTargetForTrigger, selectionForTrigger, type AgentTrigger } from "../../types/agentIntent";
 import { SettingsDirectory, type SettingsSection } from "../settings/SettingsWorkspace";
-import { ProjectBoard } from "./ProjectBoard";
+import { ProjectDesk } from "./ProjectDesk";
+import { newSessionTriggerForSpace } from "./agentIntents";
 import { NewSessionButton, ProjectSessionRail } from "./ProjectSessionRail";
 import { usePermissionAttention } from "../chat/permissionAttention";
 import { ChangeTimes } from "./ChangeTimes";
@@ -94,6 +95,8 @@ import { conversationIdentity } from "./conversationIdentity";
 import { canExplore, sessionChangeId } from "../../lib/sessionScope";
 import { useStartupDiagnostics } from "./useStartupDiagnostics";
 import type { ProjectOpeningIdentity, ProjectOpeningReadResult } from "./projectOpeningRead";
+import { deskRoot } from "./useDeskLocation";
+import { workSectionLabels } from "./workSections";
 import { ChangeWorkspaceTabs, WorkspaceBack } from "./WorkspaceNavigation";
 
 import { capabilityIsAllowed, changeLifecycleOperationFor } from "./changeLifecycle";
@@ -161,7 +164,9 @@ export function ProjectEntry({ selectedProject, onProjectSelected, onReturnProje
     agentActions, lifecycleActions, projectActions, sessionActions,
   } = useProjectEntryActions(model, workspaceProjectId);
   const { locale, t, projects, changeRuntimeById, agentSessions, actionExecutions, chatEvents, selectedChangeId, setSelectedChangeId, chatSurface, setChatSurface, chatRailChangeOrder, chatRailSessionOrder, expandedChatRailChanges, setExpandedChatRailChanges, collapsedChatRailChanges, setCollapsedChatRailChanges, newSessionDragLine, workspaceView: requestedWorkspaceView, setWorkspaceView, loadingChanges, openSpec, principles, evidenceDialog, setEvidenceDialog, targetRef, previewActivityKnown, previewTakeoverPending, capturingPreview, pendingPath, setPendingPath, pendingRebindProjectId, setPendingRebindProjectId, loading, aboutOpen, setAboutOpen, activeSessionSpace, navigatePage, settingsOpen, settingsSection: requestedSettingsSection, setSettingsSection, agentMetadata, sendingAgentMessage, activeAgentTurn, sessionHasActiveTurn, behaviorPanel, principleEditorKey, principleEditField, principleTitleDraft, setPrincipleTitleDraft, principleContentDraft, setPrincipleContentDraft, principleScopeDraft, setPrincipleScopeDraft, principleApplicationDraft, setPrincipleApplicationDraft, savingPrinciple, deletingPrincipleKey, setDeletingPrincipleKey, registering, removing, revealingWorktree, removalProject, setRemovalProject, deletingChangeId, changeDeleteConfirmation, setChangeDeleteConfirmation, newChangeTitle, setNewChangeTitle, newChangeDescription, setNewChangeDescription, newChangeDestinationRef, setNewChangeDestinationRef, draftEditSection, savingChange, pendingChangeOperations, archivingSessionId, error, changeViewError, setError, chatRailDrag, selectedChatSessionId, desktop, selectedChange, selectedAttempt, setSelectedPreviewServiceId, selectedAttemptServices, selectedAttemptService, initializedAgentSessions, behaviorSessions, selectedChatSession, selectedRequirements, targetRefOptions, changeStageLabel, evidenceKindLabel, refreshSelectedAttemptService, captureCurrentPreview, removePreviewCapture, resumeChangeFor, approveAndRunChange, chooseFolder, confirmManagement, resetChangeEditor, openNewChangeEditor, openChangeProposal, openDraftSectionEditor, closeDraftSectionEditor, saveDraftSection, deleteSelectedChange, saveChange, reworkChangeFor, confirmRemoveManagement, openAttemptWorktree, selectProject, openBehaviorPanel, editPrincipleField, cancelPrincipleEdit, savePrinciple, reclassifyPrinciple, removePrinciple, archiveSelectedAgentSession, openChangeSession, selectBehaviorSession, executeAcceptFor, openChangeChatWorkspace, selectRailChange, selectRailSession, startChatRailDrag, moveRailChange, dropRailChange, moveRailSession, dropRailSession, startNewSessionPointer, moveNewSessionPointer, finishNewSessionPointer, cancelNewSessionPointer, stopCurrentAgentTurn } = { ...model.application, ...model.project, ...model.navigation, ...model.conversation, ...model.editors, ...model.acceptance, ...agentActions, ...lifecycleActions, ...projectActions, ...sessionActions };
-  const workspaceView = !previewEnabled && requestedWorkspaceView === "preview" ? "detail" : requestedWorkspaceView;
+  const layer = useWorkspaceValue(workspaceProjectId, state => state.conversation);
+  const baseView = model.navigation.pageRoute.view;
+  const workspaceView = !previewEnabled && baseView === "preview" ? "detail" : baseView;
   const settingsSection = !previewEnabled && requestedSettingsSection === "preview" ? "general" : requestedSettingsSection;
   const openPreview = previewEnabled ? () => setWorkspaceView("preview") : undefined;
   const registryError = projectActions.projectRegistryError ? toAppResponseError(projectActions.projectRegistryError, model.application.t.unknownError) : null;
@@ -184,13 +189,15 @@ export function ProjectEntry({ selectedProject, onProjectSelected, onReturnProje
     selectRailSession(parent.subject?.kind === "change" ? parent.subject.changeId : null, parent.id, session);
   };
   const { openPrincipleEditor, closePrincipleEditor } = projectActions;
-  const connectedSessionId = workspaceView === "chat" ? viewedSubagent?.id ?? selectedChatSessionId : null;
+  const connectedSessionId = requestedWorkspaceView === "chat" ? viewedSubagent?.id ?? selectedChatSessionId : null;
   const exploration = useExploration(workspaceProjectId, desktop && Boolean(selectedProject?.available), locale === "zh-CN", workspaceView === "exploration",
-    workspaceView === "chat" && !viewedSubagent ? selectedChatSession : null, () => { navigatePage({ space: "changes" }); setWorkspaceView("exploration"); }, id => selectRailSession(null, id), original => {
+    requestedWorkspaceView === "chat" && !viewedSubagent ? selectedChatSession : null, () => { navigatePage({ space: "changes" }); setWorkspaceView("exploration"); }, id => selectRailSession(null, id), original => {
       const delivery = attachOriginal(changeCreationDraft.delivery, original, locale === "zh-CN");
       if (delivery !== changeCreationDraft.delivery) patchChangeCreationDraft({ delivery });
       openNewChangeEditor();
-    }, { current: workspaceView === "detail" || workspaceView === "preview" || workspaceView === "chat" ? selectedChangeId : null, open: openDetailSection }, sessionActions.submitExplorationMessage);
+    }, { current: workspaceView === "detail" || workspaceView === "preview" || workspaceView === "chat" ? selectedChangeId : null, open: openDetailSection }, sessionActions.submitExplorationMessage, !!layer);
+  const [railUnread, setRailUnread] = useState(false);
+  const pendingSessions = new Set(exploration.work.catalog.conversations.filter(item => item.pending).map(item => item.id));
   const completionReminders = useSessionCompletionReminders(desktop, selectedProject ? connectedSessionId : null);
   const conversationAgentAvailable = Object.values(model.application.intentState.projection?.resolutions ?? {}).some(value => value.selection !== null);
   const agentConfigurationAvailable = conversationAgentAvailable || Object.values(agentMetadata.initializationStates ?? {}).some(state => state !== "unconfigured");
@@ -283,13 +290,19 @@ export function ProjectEntry({ selectedProject, onProjectSelected, onReturnProje
   function returnFromWorkspace(sessionSpace?: SessionSpace) {
     clearActionPresentation();
     if (sessionSpace) navigatePage({ space: sessionSpace });
-    else { setSelectedChangeId(null); setWorkspaceView("board"); }
+    else { setSelectedChangeId(null); setWorkspaceView(model.navigation.pageRoute.returnTo ?? "board"); }
   }
 
   function openChangeBlocker(changeId: string, blockerId: string) {
     if (!selectedProject) return;
     setBlockerTarget({ projectId: selectedProject.id, changeId, blockerId });
     openDetailSection({ id: changeId, stage: "Running" }, "runtime");
+  }
+
+  function closeConversation() {
+    clearActionPresentation();
+    model.conversation.setChatStartError(null);
+    workspaceOwner.closeConversation(workspaceProjectId);
   }
 
   function returnToParent() {
@@ -311,7 +324,7 @@ export function ProjectEntry({ selectedProject, onProjectSelected, onReturnProje
         !selectedChatSession.parentSessionId && !isEvidenceReviewSession(selectedChatSession, reviews);
     },
     title: selectedChatSession?.title || t.discussion,
-    render: active => renderChatConversation(true, active),
+    render: active => layer ? null : renderChatConversation(true, active),
     quote: text => {
       const key = conversationIdentity(model.project.projectScope, selectedChatSession?.id ?? null, model.navigation.pendingSessionRequest);
       if (typeof text !== "string") {
@@ -322,7 +335,15 @@ export function ProjectEntry({ selectedProject, onProjectSelected, onReturnProje
     },
   };
   function renderChatConversation(embedded = false, previewActive?: boolean) {
-    return <ProjectChatWorkspace exploreAction={exploration.action} backLabel={exploration.back ? (locale === "zh-CN" ? "返回空间" : "Back to space") : t.backToBoard} projectId={selectedProject?.id} active={previewActive ?? (workspaceView === "chat")} preview={previewActive !== undefined} embedded={embedded} chatSurface={chatSurface} selectedSession={selectedChatSession} viewedSubagent={viewedSubagent} evidenceReviewBySessionId={reviews} reviewRevision={model.project.latestProjectionRevision.current} onReturnFromSubagent={returnToParent} changes={selectedChange ? [selectedChange] : model.project.changes} t={t} locale={locale} sending={sendingAgentMessage} archivingSessionId={archivingSessionId} content={<ProjectEntryChatContent onOpenBlocker={openChangeBlocker} subsessions={{ session: selectedChatSession, sessions: agentSessions, events: chatEvents, governanceEvents: model.conversation.chatGovernanceEvents, locale, permissionAttention, onOpenSubagent: openSubagent, active: !viewedSubagent }} conversation={projectEntryChatModel(model)} commands={{
+    const area = deskRoot(activeSessionSpace, workspaceView === "exploration" ? exploration.work.current : undefined);
+    const zh = locale === "zh-CN";
+    const section = { ...workSectionLabels(t), home: zh ? "首页" : "Home", book: zh ? "手册" : "Handbook", settings: t.settingsTitle }[area];
+    const change = layer ? layer.changeId : selectedChangeId;
+    function visit(view: "detail" | "preview") {
+      setSelectedChangeId(change);
+      setWorkspaceView(view);
+    }
+    return <ProjectChatWorkspace exploreAction={exploration.action} returnLabel={layer ? (zh ? "回到" : "Back to ") + section : undefined} projectId={selectedProject?.id} active={previewActive ?? (requestedWorkspaceView === "chat")} preview={previewActive !== undefined} embedded={embedded} chatSurface={chatSurface} selectedSession={selectedChatSession} viewedSubagent={viewedSubagent} evidenceReviewBySessionId={reviews} reviewRevision={model.project.latestProjectionRevision.current} onReturnFromSubagent={returnToParent} changes={selectedChange?.id === change ? [selectedChange] : model.project.changes} t={t} locale={locale} sending={sendingAgentMessage} archivingSessionId={archivingSessionId} content={<ProjectEntryChatContent onOpenBlocker={openChangeBlocker} subsessions={{ session: selectedChatSession, sessions: agentSessions, events: chatEvents, governanceEvents: model.conversation.chatGovernanceEvents, locale, permissionAttention, onOpenSubagent: openSubagent, active: !viewedSubagent }} conversation={projectEntryChatModel(model)} commands={{
         changePendingSessionAgent: agentActions.changePendingSessionAgent,
         connectAgent: agentActions.connectAgent,
         editInterruptedMessage: sessionActions.editInterruptedMessage,
@@ -333,17 +354,18 @@ export function ProjectEntry({ selectedProject, onProjectSelected, onReturnProje
         submitAgentMessage: sessionActions.submitAgentMessage,
         submitPendingAgentMessage: sessionActions.submitPendingAgentMessage,
         submitPlanConfirmation: sessionActions.submitPlanConfirmation,
-      }} definitionRecovery={definitionRecovery} agentPermissionMode={agentPermissionMode} setPreferredAgentPermissionMode={setPreferredAgentPermissionMode} sessionHasActiveWork={sessionHasActiveWork} openAgentSettings={openAgentSettings} openDetailSection={openDetailSection} publishAction={publishAction} />} onBack={exploration.back ?? returnFromWorkspace} onOpenDiscussion={() => { if (selectedChange) void openChangeChatWorkspace(selectedChange); }} onOpenDetail={() => setWorkspaceView("detail")} onOpenPreview={openPreview} onOpenSession={selectRailSession} onArchive={(session) => { void archiveSelectedAgentSession(session).then((closed) => { if (closed) returnFromWorkspace(session.sessionSpace ?? undefined); }); }} />;
+      }} definitionRecovery={definitionRecovery} agentPermissionMode={agentPermissionMode} setPreferredAgentPermissionMode={setPreferredAgentPermissionMode} sessionHasActiveWork={sessionHasActiveWork} openAgentSettings={openAgentSettings} openDetailSection={openDetailSection} publishAction={publishAction} />} onBack={layer ? closeConversation : returnFromWorkspace} onOpenDiscussion={() => { if (selectedChange?.id === change) void openChangeChatWorkspace(selectedChange); }} onOpenDetail={() => visit("detail")} onOpenPreview={previewEnabled ? () => visit("preview") : undefined} onOpenSession={selectRailSession} onArchive={(session) => { void archiveSelectedAgentSession(session).then((closed) => { if (closed) { if (layer) closeConversation(); else returnFromWorkspace(session.sessionSpace ?? undefined); } }); }} />;
   }
+  const openOverallSession = (sessionSpace: "settings" | "guide") =>
+    sessionActions.openPendingSession({ sessionSpace, subject: null, trigger: newSessionTriggerForSpace(sessionSpace) });
   function renderChatRail() {
     return <ProjectSessionRail
       projectId={selectedProject!.id} activeSpace={activeSessionSpace} behaviorSpace={behaviorPanel} sessions={agentSessions} evidenceReviewBySessionId={reviews} initializedSessions={initializedAgentSessions} behaviorSessions={behaviorSessions}
-      selectedChangeId={selectedChangeId} connectedSessionId={connectedSessionId} selectSubagent={openSubagent} completionReminders={completionReminders} permissionCounts={permissionCounts} changeOrder={chatRailChangeOrder} sessionOrder={chatRailSessionOrder} collapsedChanges={collapsedChatRailChanges} expandedChanges={expandedChatRailChanges} t={t}
+      selectedChangeId={layer ? layer.changeId : selectedChangeId} connectedSessionId={connectedSessionId} selectSubagent={openSubagent} completionReminders={completionReminders} pendingSessions={pendingSessions} onUnreadChange={setRailUnread} permissionCounts={permissionCounts} changeOrder={chatRailChangeOrder} sessionOrder={chatRailSessionOrder} collapsedChanges={collapsedChatRailChanges} expandedChanges={expandedChatRailChanges} t={t}
       identityColors={identityColors} linkedChangeId={linkedChangeId} onLinkChange={setLinkedChangeId}
-      intentReady={(scene) => draftAvailable(scene)}
+      intentReady={draftAvailable}
       agentConfigurationRequired={!agentConfigurationAvailable} onConfigureAgent={() => openAgentSettings()}
-      openPendingOverallSession={(space) => { sessionActions.openPendingSession({ sessionSpace: space, subject: null, trigger: space === "settings" ? "settingsNewSession" : "guideNewSession" }); }}
-      openPendingBehaviorSession={sessionActions.openNewSessionFromClick}
+      openPendingOverallSession={openOverallSession} openPendingBehaviorSession={sessionActions.openNewSessionFromClick}
       openNewSession={sessionActions.openNewSessionFromClick} selectBehaviorSession={selectBehaviorSession}
       selectOverallSession={(_space, sessionId) => selectRailSession(null, sessionId)}
       selectProjectSession={(sessionId, legacy) => { const session = initializedAgentSessions.find((item) => item.id === sessionId); if (legacy && session) selectBehaviorSession(session); else selectRailSession(null, sessionId); }}
@@ -512,7 +534,7 @@ export function ProjectEntry({ selectedProject, onProjectSelected, onReturnProje
     return <ManagedExecutionPreview comparison={selectedChange && (selectedChange.delivery || selectedChange.stage === "Ready")
       ? <PreviewComparison key={JSON.stringify([selectedChange.id,selectedChange.candidateBasis])} change={selectedChange} locale={locale} onRework={reworkChangeFor}
         discuss={() => sessionActions.openPendingSessionForChange(selectedChange)}
-        explore={sessionActions.openChangesDraft}/> : null} visible={workspaceView === "preview"} projectId={selectedProject!.id} changeId={selectedChange!.id} services={selectedAttemptServices} selected={selectedAttemptService}
+        explore={sessionActions.openChangesDraft}/> : null} visible={!layer && workspaceView === "preview"} projectId={selectedProject!.id} changeId={selectedChange!.id} services={selectedAttemptServices} selected={selectedAttemptService}
       locale={locale} t={t} captures={model.project.selectedAttemptCaptures} previewActivityKnown={previewActivityKnown} previewTakeoverPending={previewTakeoverPending}
       busy={capturingPreview} presenting={presentingTauriPreview}
       onService={setSelectedPreviewServiceId} onRefresh={() => { void refreshSelectedAttemptService(); }}
@@ -527,6 +549,10 @@ export function ProjectEntry({ selectedProject, onProjectSelected, onReturnProje
   const verificationVisible = verificationOpen && model.project.selectedDetail !== null && verificationChange !== null && verificationChange.stage !== "Draft"
     && (detailViewStates[verificationChange.id]?.activeTab ?? initialChangeDetailTab(verificationChange.stage)) === "requirements";
   const verificationRead = useChangeVerification(verificationChange, verificationOpen, verificationVisible);
+  const backLabel = exploration.back ? (locale === "zh-CN" ? "返回空间" : "Back to space")
+    : model.navigation.pageRoute.returnTo === "allChanges" ? t.backToAllChanges
+    : model.navigation.pageRoute.returnTo === "cancelled" ? t.backToCancelled : t.backToBoard;
+
   function renderWorkspaceContent() {
     if (workspaceView === "exploration") return exploration.body;
     if (workspaceView === "chat" && !selectedChange) return renderChatConversation();
@@ -544,7 +570,7 @@ export function ProjectEntry({ selectedProject, onProjectSelected, onReturnProje
       principles={principles} principlesRead={model.project.principlesRead} targetRefs={targetRefOptions} defaultTargetRef={targetRef} saving={savingChange} t={t}
       onCancel={resetChangeEditor} onCreate={() => void saveChange()} />;
     if (!selectedChange) return selectedChangeId && (workspaceView === "detail" || workspaceView === "preview") ? <div className="detail-workspace">
-      <header className="detail-workspace__header workspace-page-header" data-tauri-drag-region><WorkspaceBack t={t} label={exploration.back ? (locale === "zh-CN" ? "返回空间" : "Back to space") : t.backToBoard} onBack={exploration.back ?? (() => returnFromWorkspace())} /><h2>{t.loading}</h2></header>
+      <header className="detail-workspace__header workspace-page-header" data-tauri-drag-region><WorkspaceBack t={t} label={backLabel} onBack={exploration.back ?? (() => returnFromWorkspace())} /><h2>{t.loading}</h2></header>
       {model.project.unsupportedContentFormat ? <p className="muted" role="status">{locale === "zh-CN" ? "不支持的内容格式" : "Unsupported content format"}</p> : detailReadFeedback ?? <LoadingState label={t.loading} />}
     </div> : null;
     const canOpenChat = initializedAgentSessions.some((session) => sessionChangeId(session) === selectedChange.id && session.status !== "archived") || draftAvailable("changeNewSession");
@@ -586,7 +612,7 @@ export function ProjectEntry({ selectedProject, onProjectSelected, onReturnProje
       services={previewEnabled ? selectedAttemptServices : []} workspacePath={changeRuntimeById[selectedChange.id]?.workspacePath ?? null}
       revealingWorkspace={revealingWorktree} onOpenWorkspace={() => void openAttemptWorktree()} t={t} locale={locale} />;
     return <ChangeWorkspaceSurface key={selectedChange.id} view={workspaceView as "detail" | "chat" | "preview"} workRound={{ projectId: selectedChange.projectId, changeId: selectedChange.id, revision: selectedChange.revision, stage: selectedChange.stage }} header={
-      <header className="detail-workspace__header workspace-page-header" data-tauri-drag-region><WorkspaceBack t={t} label={exploration.back ? (locale === "zh-CN" ? "返回空间" : "Back to space") : t.backToBoard} onBack={exploration.back ?? (() => returnFromWorkspace())} /><div className="detail-workspace__heading" style={changeIdentityStyle(identityColors[selectedChange.id])}>{selectedChange.stage === "Draft" && draftEditSection === "title" ? <div className="detail-title-editor"><input autoFocus value={newChangeTitle} onChange={(event) => setNewChangeTitle(event.target.value)} onKeyDown={(event) => { if (event.nativeEvent.isComposing) return; if (event.key === "Enter") { event.preventDefault(); void saveDraftSection(); } else if (event.key === "Escape") { event.preventDefault(); closeDraftSectionEditor(); } }} aria-label={t.changeTitle} />{renderDraftEditButton(selectedChange, "title")}</div> : <div className="detail-title-row">{workspaceView !== "detail" && model.project.selectedDetail && <ChangeStateMark state={model.project.selectedDetail.state} label={selectedChange.stage} attentionLabel={t.changeNeedsAttention} />}<h2 className="workspace-entity-title" title={selectedChange.title}>{selectedChange.title}</h2>{renderDraftEditButton(selectedChange, "title")}</div>}</div>{workspaceTabs(workspaceView as "detail" | "chat" | "preview")}<WorkLinks kind="change" id={selectedChange.id} /></header>} stages={
+      <header className="detail-workspace__header workspace-page-header" data-tauri-drag-region><WorkspaceBack t={t} label={backLabel} onBack={exploration.back ?? (() => returnFromWorkspace())} /><div className="detail-workspace__heading" style={changeIdentityStyle(identityColors[selectedChange.id])}>{selectedChange.stage === "Draft" && draftEditSection === "title" ? <div className="detail-title-editor"><input autoFocus value={newChangeTitle} onChange={(event) => setNewChangeTitle(event.target.value)} onKeyDown={(event) => { if (event.nativeEvent.isComposing) return; if (event.key === "Enter") { event.preventDefault(); void saveDraftSection(); } else if (event.key === "Escape") { event.preventDefault(); closeDraftSectionEditor(); } }} aria-label={t.changeTitle} />{renderDraftEditButton(selectedChange, "title")}</div> : <div className="detail-title-row">{workspaceView !== "detail" && model.project.selectedDetail && <ChangeStateMark state={model.project.selectedDetail.state} label={selectedChange.stage} attentionLabel={t.changeNeedsAttention} />}<h2 className="workspace-entity-title" title={selectedChange.title}>{selectedChange.title}</h2>{renderDraftEditButton(selectedChange, "title")}</div>}</div>{workspaceTabs(workspaceView as "detail" | "chat" | "preview")}<WorkLinks kind="change" id={selectedChange.id} /></header>} stages={
       <ChangeStageTrack stage={selectedChange.stage} stageLabel={changeStageLabel}
         stageTime={stage => <ChangeTimes change={selectedChange} stage={stage} mode="track" />} />} detail={<ChangeDetailWorkspace
           key={selectedChange.id}
@@ -719,7 +745,7 @@ export function ProjectEntry({ selectedProject, onProjectSelected, onReturnProje
 
       {!selectedProject ? <ProjectLibrary projects={projects} loading={loading} addDisabled={!desktop || registering} t={t} startupDiagnostics={startupDiagnostics} permissionAttention={permissionAttention} desktopMissing={!desktop} registryError={pendingPath || removalProject ? null : registryError ?? error} onAddProject={chooseFolder} onSelectProject={(project) => { void selectProject(project); }} onRemoveProject={(project) => { setError(null); setRemovalProject(project); }} /> : <WorkspaceErrorBoundary key={selectedProject.id} title={t.workspaceErrorTitle} description={t.workspaceErrorDescription} retryLabel={t.retry}><EvidenceReviewScope projectId={selectedProject.id} changeId={selectedChangeId} revision={model.project.latestProjectionRevision.current} locale={locale} canNavigateRequirement={(changeId, requirementKey) => selectedChange?.projectId === selectedProject.id && selectedChange.id === changeId && selectedRequirements.some(requirement => requirement.id === requirementKey)} onNavigateRequirement={(changeId, requirementKey) => { if (selectedChange?.projectId === selectedProject.id && selectedChange.id === changeId) { setReviewRequirementTarget({ projectId: selectedProject.id, changeId, requirementKey }); openDetailSection(selectedChange, "requirements"); } }}><PreviewConversation.Provider value={previewHost}>
       <FirstUseGuide key={selectedProject.id} project={selectedProject} model={model} agentActions={agentActions} projectActions={projectActions}>
-      <ProjectBoard
+      <ProjectDesk
         locale={locale}
         key={`${selectedProject.id}:${openingIdentity?.attempt ?? 0}`}
         project={selectedProject}
@@ -742,39 +768,18 @@ export function ProjectEntry({ selectedProject, onProjectSelected, onReturnProje
         sessionDropChangeId={newSessionDragLine?.targetChangeId ?? null}
         onCreateChange={openNewChangeEditor}
         onOpenSettings={() => { resetChangeEditor(); navigatePage({ space: "settings" }); }}
-        newConversation={<NewSessionButton primary t={t} trigger="changesNewSession" pointer={activeSessionSpace === "changes"}
-          intentReady={scene => draftAvailable(scene)} agentConfigurationRequired={!agentConfigurationAvailable}
+        newConversation={<NewSessionButton primary t={t} trigger={newSessionTriggerForSpace(activeSessionSpace)} pointer={activeSessionSpace === "changes"}
+          intentReady={draftAvailable} agentConfigurationRequired={!agentConfigurationAvailable}
           onConfigureAgent={() => openAgentSettings()} startNewSessionPointer={startNewSessionPointer}
           moveNewSessionPointer={moveNewSessionPointer} finishNewSessionPointer={finishNewSessionPointer}
           cancelNewSessionPointer={cancelNewSessionPointer}
-          onClick={event => {
-            if (activeSessionSpace === "changes") sessionActions.openNewSessionFromClick(event);
-            else {
-              navigatePage({ space: "changes" });
-              sessionActions.openChangesDraft();
-            }
-          }} />}
+          onClick={activeSessionSpace === "settings" || activeSessionSpace === "guide"
+            ? () => openOverallSession(activeSessionSpace) : sessionActions.openNewSessionFromClick} />}
         onResume={place => {
           if (place.view === "creation") {
             openNewChangeEditor();
-          } else if (place.view === "chat") {
-            const { surface, change } = place;
-            if (surface.kind === "established") {
-              const session = agentSessions.find(item => item.id === surface.sessionId);
-              // A paged-out conversation can be reopened by id just like a rail entry.
-              if (session?.status === "archived") return false;
-              const child = surface.subagent && agentSessions.find(item => item.id === surface.subagent?.id && item.status !== "archived");
-              selectRailSession(change, surface.sessionId, child, true);
-            } else {
-              model.conversation.setChatStartError(null);
-              model.conversation.setSessionActivationError(null);
-              model.navigation.selectedChatSessionIdRef.current = null;
-              model.navigation.activeDraftSessionIdRef.current = null;
-              setSelectedChangeId(change);
-              setChatSurface(surface);
-            }
-            workspaceOwner.selectView(workspaceProjectId, "chat", place.area);
           } else {
+            navigatePage({ space: "changes", view: place.returnTo });
             setSelectedChangeId(place.change);
             setWorkspaceView(place.view);
           }
@@ -782,7 +787,7 @@ export function ProjectEntry({ selectedProject, onProjectSelected, onReturnProje
         }}
         work={exploration.work} activeSessionSpace={activeSessionSpace} onExplore={exploration.open} exploring={workspaceView === "exploration"} inSpace={exploration.inSpace}
         onOpenBehavior={(panel) => { resetChangeEditor(); openBehaviorPanel(panel); }}
-        onCloseBehavior={() => navigatePage({ space: "changes" })}
+        onOpenDelivery={view => navigatePage({ space: "changes", view })}
         behaviorPanel={behaviorPanel}
         behaviorCount={behaviorPanel === "specs" ? openSpec?.entries.length ?? null : principles?.length ?? null}
         behaviorLoading={behaviorPanel === "specs"
@@ -791,12 +796,14 @@ export function ProjectEntry({ selectedProject, onProjectSelected, onReturnProje
         behaviorHeaderActions={renderBehaviorHeaderActions()}
         behaviorContent={renderBehaviorContent()}
         workspaceContent={renderWorkspaceContent()}
+        conversation={layer && renderChatConversation()}
         pendingApprovals={projectApprovals.length}
+        unread={railUnread || exploration.work.catalog.conversations.some(item => !item.running && completionReminders.has(item.id))}
         chatRail={renderChatRail()}
         settingsOpen={settingsOpen}
         settingsDirectory={<SettingsDirectory t={t} section={settingsOpen ? settingsSection : null}
           previewEnabled={previewEnabled} onSectionChange={section => {
-            if (settingsOpen) selectSettingsSection(section);
+            if (settingsOpen && !layer) selectSettingsSection(section);
             else navigatePage({ space: "settings", section });
           }} />}
         settingsContent={settingsOpen ? settingsWorkspace : undefined}

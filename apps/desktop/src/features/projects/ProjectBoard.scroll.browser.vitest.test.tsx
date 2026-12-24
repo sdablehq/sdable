@@ -8,7 +8,7 @@ import { createWorkspaceStore } from "../../state/workspace/workspaceStore";
 import { WorkspaceStoreContext, useWorkspaceValue } from "../../state/workspace/useWorkspaceStore";
 import { changeFixture, changeRuntimeFixture } from "../../../../../quality/fixtures/data/domain-data";
 import { locales } from "../../i18n/locales";
-import { ProjectBoard } from "./ProjectBoard";
+import { ProjectDesk } from "./ProjectDesk";
 import { ChangeDetailWorkspace } from "./ChangeDetailWorkspace";
 import { ProjectChatWorkspace } from "./ProjectChatWorkspace";
 import type { ChangeListQuery } from "../../types/changeQuery";
@@ -54,9 +54,9 @@ async function setup() {
     const chat = <ProjectChatWorkspace projectId={projectId} chatSurface={{ kind: "closed" }} selectedSession={null} changes={[]} t={t} locale="zh-CN" sending={false}
       archivingSessionId={null} content={<p>聊天内容</p>} onBack={() => back()} onOpenDiscussion={noop} onOpenDetail={noop} onOpenPreview={noop} onArchive={noop} />;
     return <><div><button data-load onClick={() => setLoading(false)}>内容就绪</button><button data-filter onClick={() => workspace.filterBoardTime(projectId, another)}>切换筛选</button><button data-project onClick={() => setProject(projectId === "P" ? "Q" : "P")}>切换项目</button></div>
-      <ProjectBoard project={{ id: projectId, name: "Scroll", sourcePath: "/fixture", managementPath: "/fixture/.sdable", sdablePath: "/fixture/.sdable", gitStatus: "existing", available: true }}
+      <ProjectDesk project={{ id: projectId, name: "Scroll", sourcePath: "/fixture", managementPath: "/fixture/.sdable", sdablePath: "/fixture/.sdable", gitStatus: "existing", available: true }}
         loadingChanges={loading} selectedChangeId={selected} changeStageLabel={stage => stage} onSelectChange={id => workspace.selectChange(projectId, id)} pendingChangeOperations={{}} isDraftRunnable={() => true} onAdvanceDraft={noop} onWorkRoundPlayback={async () => {}} onPrepareAccept={noop} onOpenChange={() => workspace.selectView(projectId, "detail")}
-        sessionDropChangeId={null} onCreateChange={noop} activeSessionSpace="changes" onOpenBehavior={noop} onCloseBehavior={noop}
+        sessionDropChangeId={null} onCreateChange={noop} activeSessionSpace="changes" onOpenBehavior={noop} onOpenDelivery={noop}
         behaviorPanel={null} behaviorCount={null} behaviorHeaderActions={null} behaviorContent={null} chatRail={null} settingsOpen={false} onOpenSettings={noop} t={t}
         workspaceContent={route === "detail" ? detail : route === "chat" ? chat : undefined} />
     </>;

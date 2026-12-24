@@ -6,7 +6,7 @@ import { flushSync } from "react-dom";
 import { StrictMode, useEffect, useSyncExternalStore, type ComponentProps, type ReactNode } from "react";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { BehaviorWorkspace } from "../../../apps/desktop/src/features/behavior/BehaviorWorkspace";
-import { ProjectBoard } from "../../../apps/desktop/src/features/projects/ProjectBoard";
+import { ProjectDesk } from "../../../apps/desktop/src/features/projects/ProjectDesk";
 import { locales } from "../../../apps/desktop/src/i18n/locales";
 import { createProjectStore, type ProjectStore } from "../../../apps/desktop/src/state/project/projectStore";
 import { principleCatalogSurface, usePrinciplesListRead } from "../../../apps/desktop/src/features/projects/usePrinciplesListRead";
@@ -328,11 +328,11 @@ test.each(["success", "failure"])("切换项目后A的迟到%s只结算A，B的�
 
 test("首次读取失败后标题数量保持未知并结束加载，成功后显示实际数量", async () => {
   const noop = () => {};
-  const board = (count: number | null, pending: boolean) => <ProjectBoard
+  const board = (count: number | null, pending: boolean) => <ProjectDesk
     project={{ id: "header", name: "header", available: true, sourcePath: "/source", managementPath: "/managed", sdablePath: "/managed", gitStatus: "existing" }}
     loadingChanges={false} selectedChangeId={null} changeStageLabel={stage => stage}
     onSelectChange={noop} pendingChangeOperations={{}} isDraftRunnable={() => false} onAdvanceDraft={noop} onWorkRoundPlayback={async () => {}} onPrepareAccept={noop} onOpenChange={noop} sessionDropChangeId={null} onCreateChange={noop}
-    onOpenSettings={noop} activeSessionSpace="principles" onOpenBehavior={noop} onCloseBehavior={noop}
+    onOpenSettings={noop} activeSessionSpace="principles" onOpenBehavior={noop} onOpenDelivery={noop}
     behaviorPanel="principles" behaviorCount={count} behaviorLoading={pending} behaviorHeaderActions={null}
     behaviorContent={null} chatRail={null} settingsOpen={false} t={t} />;
   await mount(board(null, true)); expect(container.querySelector(".board-main__count")?.textContent).toBe(t.loading);

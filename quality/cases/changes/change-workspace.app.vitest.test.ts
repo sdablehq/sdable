@@ -70,7 +70,7 @@ test("Draft header owns the only manual New Change, Vision preserves the draft a
   await page.getByRole("tab", { name: "Definition", exact: true }).click();
   await expect(page.getByText("Linked context", { exact: true })).toBeVisible();
   await page.locator(".detail-workspace__footer").getByRole("button", { name: "New session", exact: true }).click();
-  await expect(page.locator(".board-main")).toContainText("Evidence 与 Requirement 关系展示");
+  await expect(page.getByRole("region", { name: "Chat", exact: true })).toContainText("Evidence 与 Requirement 关系展示");
   await composer.fill("Subject draft");
   await page.locator(".desk-create .chat-rail-new-session").click();
   await expect(composer).toBeFocused();
@@ -204,7 +204,8 @@ async function verifyVisionFromDraft(page: Page) {
   await expect(dialog.getByRole("heading", { name: "Revised" })).toBeVisible();
   await dialog.getByRole("button", { name: "Close", exact: true }).click();
   await page.keyboard.press("Escape");
-  await expect(page.locator('.desk-rail [data-section="home"]')).toHaveAttribute("aria-current","page");
+  await expect(page.locator('.desk-rail [data-section="ship"]')).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("region", { name: "Chat", exact: true })).toBeVisible();
 }
 
 async function loadCreationWorkspace(page: Page, installScenarioPageIpc: InstallScenarioPageIpc) {
@@ -304,7 +305,7 @@ test("ordinary New session resets the previous unsent message", async ({ page, i
 });
 
 
-test("project-wide list stays mounted under the real Change detail workspace", async ({ page, installScenarioPageIpc }) => {
+test("project-wide list restores the filtered row and focus after returning from Change detail", async ({ page, installScenarioPageIpc }) => {
   await installScenarioPageIpc(page, () => {
     localStorage.setItem("sdable.locale", "en-US");
   }, null);
@@ -320,10 +321,11 @@ test("project-wide list stays mounted under the real Change detail workspace", a
   await expect(panel.locator(".project-change-list__rows")).toHaveAttribute("aria-busy", "false");
   await row.click();
   await expect(page.locator(".detail-workspace__header .workspace-entity-title")).toHaveText(title);
-  await expect(panel).toBeHidden();
-  await expect(panel.locator(".project-change-list__row")).toHaveCount(1);
+  await expect(panel).toHaveCount(0);
   await page.locator(".detail-workspace__header .workspace-view-back").click();
   await expect(panel).toBeVisible();
   await expect(panel.getByRole("searchbox")).toHaveValue(title);
+  await expect(panel.locator(".project-change-list__row")).toHaveCount(1);
+  await expect(row.locator("button")).toHaveText(title);
   await expect(row.locator("button")).toBeFocused();
 });

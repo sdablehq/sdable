@@ -5,7 +5,7 @@ import { ErrorProjection } from "../../components/ui/ErrorProjection";
 import { useRailChangePage, type RailChangeIdentity } from "./useRailChangePage";
 import { ChangePageControls } from "./ChangePageControls";
 import { AgentIntentPreview } from "../../components/agent/AgentIntentPreview";
-import { useEffect, useMemo, useRef, useState, type DragEvent, type MouseEventHandler, type PointerEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type MouseEventHandler, type PointerEvent, type ReactNode } from "react";
 import { NewSessionIcon, SettingsIcon, CheckCircleIcon, CircleHintIcon, CircleIcon, SubtractIcon, PauseIcon, StopFilledIcon, CancelledIcon } from "../../components/ui/icons";
 import { DisclosureChevron } from "../../components/ui/Disclosure";
 import type { Translation } from "../../i18n/locales";
@@ -46,6 +46,8 @@ type ProjectSessionRailProps = {
   connectedSessionId: string | null;
   viewedSubagentId?: string | null | undefined;
   completionReminders?: ReadonlySet<string>;
+  onUnreadChange?: (unread: boolean) => void;
+  pendingSessions?: ReadonlySet<string>;
   permissionCounts?: Record<string, number>;
   changeOrder: string[];
   sessionOrder: Record<string, string[]>;
@@ -80,12 +82,15 @@ type ProjectSessionRailProps = {
   cancelNewSessionPointer: (event: PointerEvent<HTMLButtonElement>) => void;
 };
 
-function SessionIndicator({ active, completionPending = false, legacy = false, attention = false, t }: { active: boolean; completionPending?: boolean; legacy?: boolean; attention?: boolean; t: Translation }) {
+function SessionIndicator({ active, completionPending = false, legacy = false, attention = false, pending = false, t }: {
+  active: boolean; completionPending?: boolean; legacy?: boolean; attention?: boolean; pending?: boolean; t: Translation;
+}) {
   const indicator = sessionRailIndicator(active, completionPending);
-  if (!indicator && !legacy && !attention) return null;
+  const notice = pending ? t.agentAwaitingHuman : attention ? t.sessionNeedsAttention : null;
+  if (!indicator && !legacy && !notice) return null;
   return <span className="global-work-item__indicator">
     {indicator ? <span className={`global-work-item__${indicator}`} title={indicator === "running" ? t.sessionRunning : t.sessionCompletionPending} aria-label={indicator === "running" ? t.sessionRunning : t.sessionCompletionPending} /> : legacy ? <span className="global-work-item__legacy" title={t.legacySessions} aria-label={t.legacySessions} /> : null}
-    {attention && <span className="global-work-item__attention" title={t.sessionNeedsAttention} aria-label={t.sessionNeedsAttention} />}
+    {notice && <span className="global-work-item__attention" title={notice} aria-label={notice} />}
   </span>;
 }
 
@@ -252,6 +257,12 @@ export function ProjectSessionRail(props: ProjectSessionRailProps) {
     return [...ids];
   }, [activeSpace, behaviorSpace, overallSessions, behaviorSessions, pageRows, railInitialized, railChangeIds, boundWorkRoundSessionIds, isReview, childrenByParent]);
   const { activity: sessionActivity, error: activityError, retry: retryActivity } = useSessionActivity(scope, activitySessionIds);
+  // Completion events are app-wide. Only promote reminders belonging to this project's rail.
+  const hasUnread = activitySessionIds.some(id => completionReminders?.has(id) &&
+    !sessionActivity[id] && !childrenByParent.get(id)?.some(child => sessionActivity[child.id]) &&
+    !visibleFamilyRows.some(item => item.id === id && item.parentSessionId));
+  const { onUnreadChange } = props;
+  useLayoutEffect(() => { onUnreadChange?.(hasUnread); }, [hasUnread, onUnreadChange]);
   const activeSession = (id: string) => Boolean(sessionActivity[id] || childrenByParent.get(id)?.some(child => sessionActivity[child.id]));
   const currentSessionId = connectedSessionId ? props.viewedSubagentId ?? connectedSessionId : null;
   const rowProps = (id: string, modifier = "") => ({
@@ -392,7 +403,7 @@ export function ProjectSessionRail(props: ProjectSessionRailProps) {
           search={search} setSearch={next => workspace.searchRail(props.projectId, next)}
           separated={hasChangeGroups} collapsed={projectGroupCollapsed} scroll={scroll}
           onToggle={() => setCollapsedProjectGroups(current => ({ ...current, [props.projectId]: !projectGroupCollapsed }))}
-          surfaceEdit={id => connectedSessionId === id || activeSession(id) ||
+          surfaceEdit={id => connectedSessionId === id || activeSession(id) || props.pendingSessions?.has(id) ||
             Boolean(props.permissionCounts?.[id]) || Boolean(childrenByParent.get(id)?.some(child =>
               child.id === currentSessionId || child.lastError || props.permissionCounts?.[child.id]))}
           editIndicator={edits => <SessionIndicator active={false}
@@ -405,7 +416,7 @@ export function ProjectSessionRail(props: ProjectSessionRailProps) {
               onClick={() => props.selectProjectSession(session.id, legacy)}>
               <span className="global-work-item__title" title={title}><span>{title}</span></span>
               <ApprovalCount count={props.permissionCounts?.[session.id] ?? 0} t={t} />
-              <SessionIndicator active={activeSession(session.id)} completionPending={completionReminders?.has(session.id) ?? false} legacy={legacy} attention={Boolean(session.lastError)} t={t} />
+              <SessionIndicator active={activeSession(session.id)} completionPending={completionReminders?.has(session.id) ?? false} legacy={legacy} attention={Boolean(session.lastError)} pending={props.pendingSessions?.has(session.id) ?? false} t={t} />
             </button>);
           }} />
       </div>

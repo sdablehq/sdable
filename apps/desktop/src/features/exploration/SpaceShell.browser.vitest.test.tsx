@@ -8,7 +8,7 @@ import { WorkspaceStoreContext } from "../../state/workspace/useWorkspaceStore";
 import { createWorkspaceStore } from "../../state/workspace/workspaceStore";
 import { applicationStore } from "../../state/application/applicationStore";
 import { locales } from "../../i18n/locales";
-import { ProjectBoard } from "../projects/ProjectBoard";
+import { ProjectDesk } from "../projects/ProjectDesk";
 import { SessionRail } from "../projects/SessionRail";
 import { WorkPage } from "./WorkPage";
 import { emptyCatalog, type Work, type WorkTarget } from "./work";
@@ -140,7 +140,7 @@ function Shell({ projectName = "山岚笔记" }: { projectName?: string }) {
   };
   return (
     <div className="app-shell--macos-titlebar">
-      <ProjectBoard
+      <ProjectDesk
         project={{
           id: "P",
           name: projectName,
@@ -164,7 +164,7 @@ function Shell({ projectName = "山岚笔记" }: { projectName?: string }) {
         onCreateChange={noop}
         activeSessionSpace="changes"
         onOpenBehavior={noop}
-        onCloseBehavior={noop}
+        onOpenDelivery={noop}
         behaviorPanel={null}
         behaviorCount={null}
         behaviorHeaderActions={null}

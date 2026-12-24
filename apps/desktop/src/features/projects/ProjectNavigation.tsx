@@ -4,8 +4,9 @@ import { BrandLockup } from "../../components/ui/BrandLockup";
 import { DeskHandle } from "./DeskHandle";
 import { ProjectAccessLabel } from "./ProjectAccessMenu";
 import { useBrandControls } from "./useBrandControls";
-import { useWorkspaceValue } from "../../state/workspace/useWorkspaceStore";
+import { useWorkspaceOwner, useWorkspaceValue } from "../../state/workspace/useWorkspaceStore";
 import type { Locale, Translation } from "../../i18n/locales";
+import type { DeliveryPage } from "../../types/project";
 import type { SessionSpace } from "../../types/session";
 import {
   BoardIcon,
@@ -40,16 +41,14 @@ type Props = {
   work: Work | undefined;
   area: SessionSpace;
   exploring: boolean;
-  cancelled: boolean;
   projectAccess: ReactNode;
   create: ReactNode;
   managed: ReactNode;
-  board: (view: "current" | "cancelled") => void;
-  all: () => void;
-  listOpen: boolean;
+  delivery: (view: DeliveryPage) => void;
   book: (item: "principles" | "specs") => void;
   settings: () => void;
   pendingApprovals?: number;
+  unread?: boolean;
   settingsDirectory?: ReactNode;
   sidebar: ReturnType<typeof useDeskSidebar>;
   resume: ((place: WorkspacePlace) => boolean) | undefined;
@@ -65,22 +64,19 @@ export function ProjectNavigation({
   work,
   area,
   exploring,
-  cancelled,
   projectAccess,
   create,
   managed,
-  board,
+  delivery,
   book,
   settings,
-  pendingApprovals = 0,
+  pendingApprovals = 0, unread,
   settingsDirectory,
   sidebar,
   resume,
   menuOpen,
   sessions,
   opened,
-  all,
-  listOpen,
 }: Props) {
   const zh = locale === "zh-CN";
   const current = work?.current ?? { shelf: "sky" };
@@ -93,15 +89,14 @@ export function ProjectNavigation({
   const shelf = current.shelf;
   const { folded, compact } = sidebar;
   const identity = useBrandControls();
-  const { active, enter, chatId, changeId } = useDeskLocation({
+  const owner = useWorkspaceOwner();
+  const layer = useWorkspaceValue(project, state => state.conversation);
+  const { active, enter, changeId } = useDeskLocation({
     project,
     work,
     area,
     exploring,
-    listOpen,
-    cancelled,
-    board,
-    all,
+    delivery,
     book,
     resume,
   });
@@ -110,21 +105,26 @@ export function ProjectNavigation({
     active,
     route.space,
     route.view,
-    chatId,
+    !!layer,
     changeId,
     shelf,
     current.space,
     current.experiment,
     current.version,
-    listOpen,
-    cancelled,
+    route.returnTo,
   ]);
   const nav = useDirectory(sidebar, active, enter, location, opened || menuOpen);
   const { root } = nav;
   const updateAvailable = useApplicationStore(({ update: { status } }) =>
     status.check.phase === "available" || status.phase === "ready");
   const settingsLabel = updateAvailable ? t.settingsTitle + text(" · 有新版本，请查看「关于」", " · Update available in About") : t.settingsTitle;
-  const discussionLabel = pendingApprovals ? t.discussion + " · " + t.pendingApprovals(pendingApprovals) : t.discussion;
+  const needsReply = catalog.conversations.some(item => item.pending);
+  const attention = pendingApprovals > 0 || needsReply;
+  const discussionLabel = [
+    t.conversationTitle,
+    pendingApprovals ? t.pendingApprovals(pendingApprovals) : needsReply && (zh ? "待我处理" : "Needs me"),
+    unread && t.sessionCompletionPending,
+  ].filter(Boolean).join(" · ");
   const labels = {
     home: text("首页", "Home"),
     ...workSectionLabels(t),
@@ -138,7 +138,10 @@ export function ProjectNavigation({
       data-section={key}
       data-guide-anchor={key === "ship" ? "board" : undefined}
       disabled={!work && ["home", "try", "space"].includes(key)}
-      onClick={() => nav.activate(key)}
+      onClick={() => {
+        if (layer && key === active) owner.closeConversation(project);
+        else nav.activate(key);
+      }}
       onPointerEnter={(event) => nav.hover(event, key)}
       onPointerLeave={nav.leave}
       onPointerCancel={nav.leave}
@@ -162,7 +165,6 @@ export function ProjectNavigation({
     <button
       type="button"
       className="desk-entry"
-      aria-controls={action === all ? "project-change-list-panel" : undefined}
       key={key}
       title={label}
       onClick={() => {
@@ -178,12 +180,6 @@ export function ProjectNavigation({
   );
   const link = (key: Shelf, label: string, icon: ReactNode) =>
     row(label, icon, () => go({ shelf: key }), exploring && shelf === key && !current.space && !current.experiment);
-  const conversations = new Map(
-    root !== "home" ? [] : catalog.conversations.filter((c) => !c.dispatchOrigin).map((c) => [c.id, c]),
-  );
-  const chats = recent
-    .flatMap((r) => (r.kind === "conversation" && conversations.has(r.id) ? [conversations.get(r.id)!] : []))
-    .slice(0, 6);
   const spaces =
     root !== "space"
       ? []
@@ -210,6 +206,7 @@ export function ProjectNavigation({
           )
           .slice(0, 6);
   const selectedFollow = following.some((c) => c.id === changeId);
+  const selectedPage = active === "ship" && !selectedFollow ? route.returnTo ?? route.view : null;
   const collapse = text(!nav.visible ? "展开侧栏" : "收起侧栏", !nav.visible ? "Expand sidebar" : "Collapse sidebar");
   return (
     <aside className="project-navigation" aria-label={t.projectWorkspace} data-folded={folded}>
@@ -277,7 +274,9 @@ export function ProjectNavigation({
           type="button"
           className="desk-utility"
           data-conversations-trigger
-          data-pending={pendingApprovals > 0 || undefined}
+          data-pending={attention || undefined}
+          data-unread={(!attention && unread) || undefined}
+          data-conversation-open={!!layer || undefined}
           title={discussionLabel}
           aria-label={discussionLabel}
           aria-expanded={opened}
@@ -294,7 +293,7 @@ export function ProjectNavigation({
           aria-current={active === "settings" ? "page" : undefined}
           onPointerEnter={(event) => { if (active === "settings") nav.hover(event, "settings"); }}
           onPointerLeave={nav.leave}
-          onClick={active === "settings" && route.view === "board" ? nav.togglePanel : settings}
+          onClick={active === "settings" && route.view === "board" ? (layer ? () => owner.closeConversation(project) : nav.togglePanel) : settings}
         >
           <SettingsIcon />
         </button>
@@ -318,17 +317,6 @@ export function ProjectNavigation({
               {link("recent", text("最近", "Recent"), <FolderIcon />)}
               {link("pending", text("待我处理", "Needs me"), <InfoIcon />)}
               {link("running", t.railCurrentWork, <FlashIcon />)}
-              {row(text("全部会话", "All conversations"), <ConversationIcon />, sessions, opened)}
-              {!!chats.length && <h3>{text("最近会话", "Recent chats")}</h3>}
-              {chats.map((c) =>
-                row(
-                  c.title || t.untitledSession,
-                  <ConversationIcon />,
-                  () => open("conversation", c.id),
-                  active === "home" && chatId === c.id,
-                  c.id,
-                ),
-              )}
             </>
           )}
           {root === "try" && (
@@ -349,19 +337,9 @@ export function ProjectNavigation({
           )}
           {root === "ship" && (
             <>
-              {row(
-                t.board,
-                <BoardIcon />,
-                () => board("current"),
-                active === "ship" && !selectedFollow && !cancelled && !listOpen,
-              )}
-              {row(text("全部变更", "All changes"), <SpecIcon />, all, active === "ship" && listOpen)}
-              {row(
-                text("已取消", "Cancelled"),
-                <CancelledIcon />,
-                () => board("cancelled"),
-                active === "ship" && !selectedFollow && cancelled,
-              )}
+              {row(t.board, <BoardIcon />, () => delivery("board"), selectedPage === "board")}
+              {row(t.allChanges, <SpecIcon />, () => delivery("allChanges"), selectedPage === "allChanges")}
+              {row(t.cancelledChanges, <CancelledIcon />, () => delivery("cancelled"), selectedPage === "cancelled")}
               {!!following.length && <h3>{text("正在跟进", "Following")}</h3>}
               {following.map((c) =>
                 row(
