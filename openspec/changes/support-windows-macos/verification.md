@@ -4,6 +4,16 @@
 
 ## 原生验证记录
 
+### 功能提交 f67660979
+
+[macOS 桌面任务](https://github.com/sdablehq/sdable/actions/runs/51545373956/job/159304194119) 已通过。[Windows 原生任务](https://github.com/sdablehq/sdable/actions/runs/51545373956/job/159304194103) 已通过，含修复后的真实 ACL 检查，验证私有文件只向所有者和系统授予权限且不继承其他条目。两端的构建、工作树清理子进程、测试环境启动、WebView 渲染、IPC、Shell 脚本和两次 Web 录制回读均已执行。macOS 本机完整 Core 默认运行 1,237 项通过。单独执行默认忽略的十万与百万条历史分页用例也通过。
+
+[Windows 桌面任务](https://github.com/sdablehq/sdable/actions/runs/51545373956/job/159304194169) 通过了 NSIS 测试安装、PE 架构及资源检查、已安装宿主重开、WebView IPC 和卸载检查。只在临时 Windows Server 2022 运行器中使用无签名调试包，没有上传安装包。签名安装、真实用户升级、回滚及卸载后的用户数据保留仍须独立验证。
+
+该轮 macOS 共享任务在启动步骤前被取消，Windows 在安装验证后的包管理器收尾阶段长时间没有进展。另在本机 Apple Silicon 上使用相同的七组收集脚本，逐项核对 Windows 原生日志，25 个包名及用例名全部一致。工作流改为每个系统使用同一台临时运行器完成共享和桌面检查，Node 24 和 pnpm 11.5.0 版本不变。只有汇总任务成功才能证明整轮远端通过。
+
+### 先前各轮与修复过程
+
 - [Windows 共享与平台测试](https://github.com/sdablehq/sdable/actions/runs/51540985255/job/159289727959) 通过。七组共 25 个共同用例，包括 7 个工作树用例。另测目录替换、嵌套仓库、联接点、文件占用、凭据写读删除、Job 后代和激活失败、真实 Node 与 npm、写锁和 3 个 Core 存储场景。
 - [Windows 桌面构建](https://github.com/sdablehq/sdable/actions/runs/51540985255/job/159289728159) 完成冻结安装、类型校验、前端构建、隔离系统 Git 后的受管 Git 操作、宿主链接和真实清理工作进程。首次启动的 WebView 通过 IPC 报告 Inspect 阶段 90513，发现应用数据库仍用只读文件句柄刷盘，已改用原生文件和目录同步。
 - [修复后的 Windows 桌面任务](https://github.com/sdablehq/sdable/actions/runs/51542576636/job/159294926944) 全部通过。WebView 已出现应用外壳并经 IPC 返回测试环境配置。实测 0.37.7 版 Tilt 和 236 条声明、服务脚本中的中文与引号、无容器静态页面截图及滚动高度。此轮尚未包含录制回读。
