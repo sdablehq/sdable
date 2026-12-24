@@ -337,8 +337,11 @@ impl OpenSpecGateway {
 
         let node_directory = self.node_command.parent().unwrap_or_else(|| Path::new(""));
         let mut search_path = vec![node_directory.to_path_buf()];
-        #[cfg(unix)]
-        search_path.extend([PathBuf::from("/usr/bin"), PathBuf::from("/bin")]);
+        search_path.extend(
+            crate::node_runtime::system_search_directories()
+                .iter()
+                .map(PathBuf::from),
+        );
 
         let path = std::env::join_paths(search_path).map_err(|error| {
             command_error(

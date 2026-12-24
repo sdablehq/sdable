@@ -10,13 +10,13 @@ use std::{
 };
 
 pub use node_runtime_probe::configure_node_runtime_path;
-pub(crate) use node_runtime_probe::parse_node_version;
 #[cfg(test)]
 pub(crate) use node_runtime_probe::resolve_nvm_default;
 use node_runtime_probe::{
     NODE_TIMEOUT, NodeProbe, ProbeError, discover_node_paths, node_binary_name,
     node_command_is_executable, parse_stable_node_version, unique_candidates,
 };
+pub(crate) use node_runtime_probe::{parse_node_version, system_search_directories};
 
 mod probe;
 

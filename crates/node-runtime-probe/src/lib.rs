@@ -6,11 +6,11 @@ use std::{
 };
 
 mod discovery;
+mod platform;
 mod version;
 
-pub use discovery::{
-    discover_node_paths, node_binary_name, resolve_nvm_default, unique_candidates,
-};
+pub use discovery::{discover_node_paths, resolve_nvm_default, unique_candidates};
+pub use platform::{node_binary_name, system_search_directories};
 pub use version::{parse_node_version, parse_stable_node_version};
 
 pub const NODE_TIMEOUT: Duration = Duration::from_secs(2);
@@ -69,9 +69,7 @@ pub fn probe_npm_beside<E>(
     node: &Path,
     execute: impl FnOnce(Command, Duration) -> Result<Output, E>,
 ) -> Option<Observation> {
-    let command = node
-        .parent()?
-        .join(if cfg!(windows) { "npm.cmd" } else { "npm" });
+    let command = node.parent()?.join(platform::NPM_BINARY);
     if !command.is_file() {
         return None;
     }
@@ -103,15 +101,7 @@ pub fn node_command_is_executable(command: &Path) -> bool {
     if !metadata.is_file() {
         return false;
     }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        metadata.permissions().mode() & 0o111 != 0
-    }
-    #[cfg(not(unix))]
-    {
-        true
-    }
+    platform::has_execute_permission(&metadata)
 }
 
 pub fn configure_node_runtime_path(command: &mut Command, node: &Path) -> Result<(), String> {

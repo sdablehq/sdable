@@ -1,4 +1,4 @@
-use crate::parse_node_version;
+use crate::{node_binary_name, parse_node_version, platform};
 use std::{
     collections::BTreeSet,
     env, fs,
@@ -12,24 +12,7 @@ pub fn discover_node_paths() -> Vec<(PathBuf, &'static str)> {
             paths.push((directory.join(node_binary_name()), "environment"));
         }
     }
-    #[cfg(target_os = "macos")]
-    {
-        paths.push((PathBuf::from("/opt/homebrew/bin/node"), "homebrew"));
-        paths.push((PathBuf::from("/usr/local/bin/node"), "system"));
-    }
-    #[cfg(target_os = "linux")]
-    {
-        paths.push((PathBuf::from("/usr/local/bin/node"), "system"));
-        paths.push((PathBuf::from("/usr/bin/node"), "system"));
-        paths.push((
-            PathBuf::from("/home/linuxbrew/.linuxbrew/bin/node"),
-            "homebrew",
-        ));
-    }
-    #[cfg(target_os = "windows")]
-    if let Some(program_files) = env::var_os("ProgramFiles").map(PathBuf::from) {
-        paths.push((program_files.join("nodejs/node.exe"), "system"));
-    }
+    platform::add_system_candidates(&mut paths);
     if let Some(home) = env::var_os("HOME").map(PathBuf::from) {
         paths.push((home.join(".volta/bin/node"), "volta"));
         paths.push((home.join(".local/share/mise/shims/node"), "mise"));
@@ -55,10 +38,6 @@ pub fn unique_candidates<'a>(
         .into_iter()
         .filter(|(path, _)| seen.insert(path.canonicalize().unwrap_or_else(|_| path.clone())))
         .collect()
-}
-
-pub fn node_binary_name() -> &'static str {
-    if cfg!(windows) { "node.exe" } else { "node" }
 }
 
 pub fn resolve_nvm_default(nvm_root: &Path) -> Option<PathBuf> {
