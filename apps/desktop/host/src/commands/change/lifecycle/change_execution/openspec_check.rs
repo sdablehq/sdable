@@ -101,7 +101,7 @@ pub(super) fn inspect(
             return Ok(settled(CheckConclusion::NotApplicable {
                 reason: CheckReason::new(
                     "openSpecNotRequired",
-                    "当前方案使用独立的交付需求，无需校验 OpenSpec 文档",
+                    "当前方案使用独立的验收项，无需校验 OpenSpec 文档",
                 ),
             }));
         }

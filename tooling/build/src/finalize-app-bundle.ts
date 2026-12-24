@@ -21,7 +21,7 @@ export function resolveProductName(repositoryRoot: string, productRoot: string, 
   return base.productName;
 }
 
-export function finalizeApplicationBundle(bundlePath: string, runtimeSource: string): void {
+export function finalizeApplicationBundle(bundlePath: string, runtimeSource: string, entitlements: string): void {
   const resources = join(bundlePath, "Contents", "Resources");
   const destination = join(resources, "git");
   installGitRuntime(runtimeSource, destination);
@@ -30,7 +30,7 @@ export function finalizeApplicationBundle(bundlePath: string, runtimeSource: str
   }
   const identity = resolveSigningIdentity(bundlePath);
   signGitRuntime(destination, identity);
-  signApplicationBundle(bundlePath, identity);
+  signApplicationBundle(bundlePath, identity, entitlements);
 }
 
 export function installerImages(targetRoot: string, profile: string, productName: string): string[] {

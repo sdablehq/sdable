@@ -101,7 +101,6 @@
     gap: 8px;
   }
 }
-.delivery-adopt,
 .orchestration-capacity__review {
   display: flex;
   align-items: center;
@@ -127,4 +126,19 @@
   button + button {
     margin-left: 8px;
   }
+}
+
+.delivery-refs, .delivery-refs label, .delivery-refs button, .delivery-scope > button {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.delivery-refs label { flex-wrap: nowrap; }
+.delivery-refs button.delivery-remove {
+  display: inline-flex;
+  background: transparent;
+  border: 0;
+  color: var(--color-text-muted);
+  &:hover { background: var(--color-hover); }
 }

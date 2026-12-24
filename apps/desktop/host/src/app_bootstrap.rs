@@ -21,11 +21,13 @@ pub fn run() {
         .manage(Arc::new(control_plane::exit::ExitCoordinator::default()))
         .manage(startup_preparation::StartupPreparation::default())
         .manage(commands::native_preview::NativePreviewSetup::default())
+        .manage(commands::dictation::Dictation::default())
         .manage(commands::work_surface::WindowState::default())
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event
                 && minimizes_instead_of_closing(window.label())
             {
+                window.state::<commands::dictation::Dictation>().cancel();
                 api.prevent_close();
                 let _ = window.minimize();
             }
@@ -114,6 +116,10 @@ pub fn run() {
             startup_preparation::request_preparation_exit,
             storage_maintenance::inspection::inspect_storage_status,
             storage_maintenance::runtime::inspect_runtime_storage,
+            commands::dictation::model::get_dictation_model_status,
+            commands::dictation::model::remove_dictation_model,
+            commands::dictation::start_dictation,
+            commands::dictation::control_dictation,
             commands::agent_connection::pick_project_folder,
             commands::agent_connection::get_agent_catalog,
             commands::agent_availability::check_agent_runtime,
@@ -385,6 +391,7 @@ pub fn run() {
             owner.poll();
         }
         if let tauri::RunEvent::ExitRequested { ref api, .. } = event {
+            app_handle.state::<commands::dictation::Dictation>().cancel();
             if commands::app_exit::handle_exit_requested(app_handle) {
                 api.prevent_exit();
             }

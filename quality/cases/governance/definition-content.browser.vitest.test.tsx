@@ -19,7 +19,7 @@ test("review, detail, and historical reading share projection without changing r
   await expect
     .element(review)
     .toMatchTextContent("当 changed, MAYBE inspect original");
-  await expect.element(review).toMatchTextContent("新增需求");
+  await expect.element(review).toMatchTextContent("新增验收项");
   await expect
     .element(history)
     .toMatchTextContent("当 changed, MAYBE inspect original");
@@ -29,13 +29,13 @@ test("review, detail, and historical reading share projection without changing r
     .toMatchTextContent("当 changed, MAYBE inspect original");
   await current.getByRole("tab", { name: "Specs", exact: false }).click();
   await current.getBySelector(".spec-impact-row summary").click();
-  await expect.element(current).toMatchTextContent("新增需求");
+  await expect.element(current).toMatchTextContent("新增验收项");
   await expect.element(current).toMatchTextContent("Board");
   expect(await (window as any).first.proposal).toBe(
     "## Why\n\nWHEN changed, MAYBE inspect original",
   );
   await flushSync(() => (window as any).updateCurrent());
-  await expect.element(current).toMatchTextContent("修改需求");
-  await expect.element(history).toMatchTextContent("新增需求");
+  await expect.element(current).toMatchTextContent("修改验收项");
+  await expect.element(history).toMatchTextContent("新增验收项");
   await expect.element(history).not.toMatchTextContent("Second rule");
 });

@@ -159,15 +159,15 @@ function AdoptionImpact({ proposal, locale }: { proposal: RevisionProposal; loca
     {proposal.resultStage && <p>{zh ? `原确认命令的结果阶段：${proposal.resultStage}。` : `Stage recorded by the original confirmation: ${proposal.resultStage}.`}</p>}
     {impact.definitionChanged
       ? <>
-        <p>{proposal.stage === "Draft" ? (zh ? "采纳后保存修改，Change 保持 Draft。" : "Adoption saves the changes and keeps the Change in Draft.") : proposal.stage === "Running" ? (zh ? "采纳后更新 Definition，Change 保持 Running。" : "Adoption updates the Definition and keeps the Change Running.") : proposal.stage === "Ready" ? (zh ? "采纳后更新 Definition，Change 回到 Running。" : "Adoption updates the Definition and returns the Change to Running.") : (zh ? "阶段影响以原处理结果为准。" : "The recorded outcome determines the stage impact.")}</p>
+        <p>{proposal.stage === "Draft" ? (zh ? "采纳后保存修改，变更保持 Draft。" : "Adoption saves the changes and keeps the Change in Draft.") : proposal.stage === "Running" ? (zh ? "采纳后更新 Definition，变更保持 Running。" : "Adoption updates the Definition and keeps the Change Running.") : proposal.stage === "Ready" ? (zh ? "采纳后更新 Definition，变更回到 Running。" : "Adoption updates the Definition and returns the Change to Running.") : (zh ? "阶段影响以原处理结果为准。" : "The recorded outcome determines the stage impact.")}</p>
         <p>{impact.documentsChanged
-          ? (zh ? "需求会按修订后的方案重新提取。" : "Requirements will be taken from the revised plan.")
-          : (zh ? "这次修订保留原方案文档和需求。" : "This revision keeps the existing plan documents and requirements.")}</p>
+          ? (zh ? "验收项会按修订后的方案重新提取。" : "Requirements will be taken from the revised plan.")
+          : (zh ? "这次修订保留原方案文档和验收项。" : "This revision keeps the existing plan documents and requirements.")}</p>
         <p>{zh ? "旧证明保留为历史记录，不自动适用于新依据。" : "Existing evidence remains historical and does not automatically apply to the new basis."}</p>
       </>
       : <p>{impact.titleChanged
-        ? draftBasis ? (zh ? "仅标题实际变化。变更描述、方案文档、变更状态及原有适用基础保持不变。" : "Only the title changes. The change description, plan documents, change stage and the existing basis remain unchanged.") : (zh ? "仅标题实际变化。变更描述、方案文档、变更状态、冻结 Definition、Requirements、Candidate 与现有证明适用基础保持不变。" : "Only the title actually changes. The change description, plan documents, change stage, frozen Definition, Requirements, Candidate and existing evidence basis remain unchanged.")
-        : (zh ? "本次内容没有实际变化，Change 状态与现有交付依据保持不变。" : "The proposal contains no actual changes; Change stage and existing delivery basis remain unchanged.")}</p>}
+        ? draftBasis ? (zh ? "仅标题实际变化。变更描述、方案文档、变更状态及原有适用基础保持不变。" : "Only the title changes. The change description, plan documents, change stage and the existing basis remain unchanged.") : (zh ? "仅标题实际变化。变更描述、方案文档、变更状态、冻结 Definition、验收项、Candidate 与现有证明适用基础保持不变。" : "Only the title actually changes. The change description, plan documents, change stage, frozen Definition, Requirements, Candidate and existing evidence basis remain unchanged.")
+        : (zh ? "本次内容没有实际变化，变更状态与现有交付依据保持不变。" : "The proposal contains no actual changes; Change stage and existing delivery basis remain unchanged.")}</p>}
   </section>;
 }
 

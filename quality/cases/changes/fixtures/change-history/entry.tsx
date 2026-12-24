@@ -27,7 +27,7 @@ const node=(id:string,anchorEventId:string,sequence:number,title:string,override
 const decisionNode=node("decision:e1","e1",1,"Human 决策",{lane:"human",actor:{kind:"human"},content:{kind:"event",eventKind:"humanDecisionRecorded"},summaries:[label("按原始决定处理","Original decision")]});
 const actionFragment=node("action:action-1","e30",30,"确认后的启动过程",{lane:"system",timeKind:"longRunning",endRecorded:false,endAtMs:null,result:"unknown",fragment:true,memberCount:1,stepCount:1,content:{kind:"action",executionId:"action-1",key:"approveAndRun",domain:"change",status:"active",supersedesExecutionId:null}});
 const actionSettled=node("action:action-1","e33",33,"确认后的启动过程",{lane:"system",timeKind:"longRunning",endRecorded:true,endAtMs:300,durationMs:200,result:"failed",memberCount:4,stepCount:1,firstSequence:30,orderSequence:30,content:{kind:"action",executionId:"action-1",key:"approveAndRun",domain:"change",status:"failed",supersedesExecutionId:null}});
-const deletedNode=node("event:deleted","deleted",36,"删除 Change",{lane:"system",content:{kind:"event",eventKind:"changeDeleted"}});
+const deletedNode=node("event:deleted","deleted",36,"删除变更",{lane:"system",content:{kind:"event",eventKind:"changeDeleted"}});
 const deleted=summary("deleted",36,"changeDeleted",{kind:"cleanup",requestKey:"cleanup-1"});
 window.fixture = { version: 1, revision: 0,
       actionSummary: new URLSearchParams(search).has("action-summary"),

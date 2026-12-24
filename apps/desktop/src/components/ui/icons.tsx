@@ -37,6 +37,7 @@ import type { FluentIcon, FluentIconsProps } from "@fluentui/react-icons/headles
 import { AddRegular } from "@fluentui/react-icons/headless/svg/add";
 import { AppsRegular } from "@fluentui/react-icons/headless/svg/apps";
 import { ArrowSyncRegular } from "@fluentui/react-icons/headless/svg/arrow-sync";
+import { MicRegular } from "@fluentui/react-icons/headless/svg/mic";
 import { AttachRegular } from "@fluentui/react-icons/headless/svg/attach";
 import { BoxRegular } from "@fluentui/react-icons/headless/svg/box";
 import { ChatAddRegular } from "@fluentui/react-icons/headless/svg/chat-add";
@@ -95,6 +96,7 @@ export const AddIcon = projectIcon("AddIcon", AddRegular);
 export const AppIcon = projectIcon("AppIcon", AppsRegular);
 export const AppCliIcon = projectIcon("AppCliIcon", WindowAppsRegular);
 export const AttachIcon = projectIcon("AttachIcon", AttachRegular);
+export const MicIcon = projectIcon("MicIcon", MicRegular);
 export const CheckIcon = projectIcon("CheckIcon", CheckmarkRegular);
 export const CheckCircleIcon = projectIcon("CheckCircleIcon", CheckmarkCircleRegular);
 export const CircleIcon = projectIcon("CircleIcon", CircleRegular);

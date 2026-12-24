@@ -4,6 +4,8 @@ import type { useProjectEntryAgentActions } from "./useProjectEntryAgentActions"
 import type { useProjectEntryLifecycleActions } from "./useProjectEntryLifecycleActions";
 import type { useProjectEntryProjectActions } from "./useProjectEntryProjectActions";
 import { SettingsWorkspace, type SettingsSection } from "../settings/SettingsWorkspace";
+import { VoiceSettingsPanel } from "../settings/VoiceSettingsPanel";
+import { isDesktopShellAvailable } from "../../lib/desktop";
 import { SettingsGroup } from "../settings/SettingsGroup";
 import { AppearanceSettingsPanel } from "../settings/AppearanceSettingsPanel";
 import { AgentSettingsContent } from "../settings/AgentSettingsContent";
@@ -47,6 +49,7 @@ export function ProjectEntrySettings({
   return <SettingsWorkspace t={t} section={section}>
     {section === "general" && <div className="settings-pane settings-pane--general">
       <SettingsGroup title={t.language}><div className="settings-preference-row"><div className="settings-segmented" role="group" aria-label={t.language}><button type="button" className={locale === "zh-CN" ? "active" : ""} onClick={() => setLocale("zh-CN")}>{t.languageZh}</button><button type="button" className={locale === "en-US" ? "active" : ""} onClick={() => setLocale("en-US")}>{t.languageEn}</button></div></div></SettingsGroup>
+      {isDesktopShellAvailable() && <VoiceSettingsPanel t={t} />}
       {selectedProject && <ProjectGovernanceSettingsPanel key={selectedProject.id} projectId={selectedProject.id} t={t} />}
     </div>}
     {section === "appearance" && <div className="settings-pane settings-pane--appearance"><AppearanceSettingsPanel theme={theme} setTheme={setTheme} settings={appearanceSettings} locale={locale} projectId={selectedProject?.id} /></div>}

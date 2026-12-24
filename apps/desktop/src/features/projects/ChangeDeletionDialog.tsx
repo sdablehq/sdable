@@ -32,7 +32,7 @@ export function ChangeDeletionDialog({ state, progress, t, english, onClose, onC
       <p className="muted">{copy.deleteChangeDescription}</p>
       {state.impact?.completes && <p className="muted">{english
         ? `Deleting this Change also removes it from “${state.impact.title}” and completes that initiative.`
-        : `删除该 Change 将同时解除「${state.impact.title}」的成员关系并使专项完成。`}</p>}
+        : `删除该变更将同时解除「${state.impact.title}」的成员关系并使专项完成。`}</p>}
       {state.error != null && <ErrorProjection error={state.error} fallback={t.unknownError} />}
       <ActionGroup className="confirmation-actions"
         secondary={<ActionButton purpose="assist" onClick={onClose}>{t.cancel}</ActionButton>}

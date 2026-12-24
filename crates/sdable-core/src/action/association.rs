@@ -218,11 +218,11 @@ fn missing_domain_facts(action: &ActionExecution) -> &'static str {
         }
         ActionKey::VerifyCandidate => "验证需当前材料、配置和验证请求依据",
         ActionKey::AdmitEvidence => "提交 Evidence 需当前 Attempt、材料与原证据依据",
-        ActionKey::DefineChange => "Definition 资格需当前 Change 和确认依据",
+        ActionKey::DefineChange => "Definition 资格需当前变更和确认依据",
         ActionKey::ImplementChange
         | ActionKey::ApproveAndRun
         | ActionKey::ResumeChange
-        | ActionKey::AcceptChange => "当前 Change 及操作 owner 事实不可读取",
+        | ActionKey::AcceptChange => "当前变更及操作 owner 事实不可读取",
     }
 }
 
@@ -642,12 +642,12 @@ fn for_facts(
             | ActionKey::StopAll => unknown(missing_domain_facts(action)),
         }
     } else {
-        unknown("操作与当前 Change 没有可证明的关联")
+        unknown("操作与当前变更没有可证明的关联")
     };
     let continuation = if no_continuation(action) {
         ActionDecision::Known(CapabilityDecision::NotApplicable)
     } else if !associated {
-        unknown("操作与当前 Change 没有可证明的关联")
+        unknown("操作与当前变更没有可证明的关联")
     } else if action.kind == ActionKey::AcceptChange
         && action.status != ActionStatus::Active
         && matches!(facts.state, crate::change_runtime::ChangeRuntimeState::Done)

@@ -28,10 +28,10 @@ export function DefinitionSaveContent({ projectId, sessionId, command, actions, 
       commandId: command.commandId, definition: { kind: "save", sessionId, busy: false, readOnOpen: true } })}>{zh ? "查看保存进度" : "View save progress"}</ActionButton>
     {created && <section className="definition-save__result">
       <h3>{created.title}</h3>
-      <p>{saved ? zh ? "Change 已创建；完整方案已保存。" : "Change created; full Definition saved."
+      <p>{saved ? zh ? "变更已创建；完整方案已保存。" : "Change created; full Definition saved."
         : zh ? "Draft 已创建；完整方案尚未保存。" : "Draft created; full Definition is not saved."}</p>
       <MarkdownView content={created.description} />
-      <ActionButton purpose="advance" onClick={() => onOpenChange(created.id)}>{zh ? "打开 Change" : "Open Change"}</ActionButton>
+      <ActionButton purpose="advance" onClick={() => onOpenChange(created.id)}>{zh ? "打开变更" : "Open Change"}</ActionButton>
     </section>}
     {(result?.error ?? command.lastError) && <ErrorProjection error={result?.error ?? command.lastError} locale={locale} />}
     {canResumeDefinitionSave(result, execution) && <DefinitionRecoveryContent sessionId={sessionId} command={command} locale={locale} feedback={feedback} onResume={onResume} />}

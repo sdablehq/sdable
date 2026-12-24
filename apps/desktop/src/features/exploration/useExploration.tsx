@@ -3,6 +3,7 @@ import { canExplore } from "../../lib/sessionScope";
 import { listen } from "../../lib/events";
 import { useWorkspaceOwner } from "../../state/workspace/useWorkspaceStore";
 import { useProjectScope } from "../../state/project/useProjectStore";
+import type { SessionRealtimeEvent } from "../../types/sessionRealtime";
 import type { AgentSession } from "../../types/session";
 import { refreshSessionFamily } from "../projects/sessionNavigationRead";
 import { identity, readIndex, write, type DirectionIndex, type Write } from "./data";
@@ -43,6 +44,7 @@ export function useExploration(
   adopt?: (material: import("../../types/change").Original) => void,
   changes?: { current: string | null | undefined; open: (target: import("./data").RelatedChange) => void },
   sendEdit?: ExplorationProps["sendEdit"],
+  covered = false,
 ) {
   const owner = useWorkspaceOwner();
   const scope = useProjectScope(project || null);
@@ -59,12 +61,13 @@ export function useExploration(
   const canSave = session && canExplore(session, project);
   const index = data?.project === project ? data.index : empty;
   const show = (id: string | null) => {
+    opening.current++;
     setLocation({ project, space: id, work: id ? { shelf: "sky", space: id } : { shelf: "sky" } });
     setNotice(null);
-    if (!visible) navigate();
+    if (!visible || covered) navigate();
   };
   const latest = useRef({ session, show, visible });
-  latest.current = { session, show, visible };
+  latest.current = { session, show, visible: visible && !covered };
   useEffect(() => {
     setNotice(null);
     setError(false);
@@ -113,6 +116,10 @@ export function useExploration(
       listen<{ projectId: string }>("sdable-change-summaries-changed", ({ payload }) => {
         if (payload?.projectId === project) invalidateCatalog();
       }),
+      listen<SessionRealtimeEvent>("sdable-session-realtime", ({ payload }) => {
+        if (payload.projectId === project && (payload.kind === "interaction" || payload.kind === "permission"))
+          invalidateCatalog();
+      }),
       listen<Notice>("sdable-exploration-updated", ({ payload }) => {
         if (!active || payload.projectId !== project || !payload.agent) return;
         refresh((n) => n + 1);
@@ -151,7 +158,7 @@ export function useExploration(
     const current = owner.captureNavigation(project);
     await refreshSessionFamily(scope, id);
     if (call !== opening.current || !current() || owner.store.getState().selectedProjectId !== project) return;
-    setLocation({ project, space: spaceId, returnFrom: id });
+    setLocation(previous => ({ ...previous, returnFrom: id }));
     select(id);
   };
   const changeId = location.changeId;
@@ -168,9 +175,10 @@ export function useExploration(
         ? { shelf: "sky", space: spaceId }
         : { shelf: "sky" };
   const go = (work: WorkTarget) => {
+    opening.current++;
     setLocation({ project, space: work.space ?? null, work });
     setNotice(null);
-    if (!visible) navigate();
+    if (!visible || covered) navigate();
   };
   const catalog = useWorkCatalog(
     project,
@@ -192,7 +200,7 @@ export function useExploration(
     retry: () => refresh((n) => n + 1),
   };
   const saved = notice?.projectId === project && notice.source === session?.id ? notice.space : null;
-  const canReturn = location.project === project && spaceId && session && location.returnFrom === session.id;
+  const canReturn = !visible && location.project === project && spaceId && session && location.returnFrom === session.id;
   const backFromChange =
     spaceId && changeId && changeId === changes?.current
       ? () => {

@@ -18,10 +18,10 @@ export function ChangeWorkspaceFixture(props: Props) {
  header={<header className="detail-workspace__header workspace-page-header"><h2>Board 窗口访问</h2>{tabs}</header>}
  stages={<ChangeStageTrack stage={props.change.stage} stageLabel={s=>s} stageTime={()=>null}/>}
  detail={<ChangeDetailWorkspace changeId="c" stage={props.change.stage} labels={{stageBook:"阶段",sections:"详情内容"}} viewState={selection} onViewStateChange={setSelection}
- tabLabels={{definition:"定义",requirements:"需求与验收",runtime:"运行",history:"记录"}}
+ tabLabels={{definition:"定义",requirements:"验收项",runtime:"运行",history:"记录"}}
  sections={[
  {id:"definition",label:"定义",content:<><p>变更描述</p><DefinitionRevisionPanel change={props.change} t={props.t} mode="confirm" /></>},
- {id:"requirements",label:"需求与验收",content:<ChangeVerification {...props}/>},
+ {id:"requirements",label:"验收项",content:<ChangeVerification {...props}/>},
  {id:"runtime",label:"运行",content:<ChangeRuntimePanel {...props} active={view === "detail" && selection.activeTab === "runtime"}/>},
  {id:"history",label:"记录",content:<ExecutionDecisions change={props.change} locale={props.locale} active={view === "detail" && selection.activeTab === "history"}/>}]} />}
  discussion={<textarea aria-label="讨论草稿" defaultValue=""/>}

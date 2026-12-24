@@ -379,7 +379,6 @@ test("a conversation can start without a Space, link and unlink without cloning,
   );
   expect(visits(projectId).map(({ kind, id }) => [kind, id])).toEqual([
     ["experiment", "trial"],
-    ["conversation", "a"],
   ]);
   expect(visits("unrelated-project")).toEqual([]);
   await expect.element(page.getByRole("heading", { name: trial.title })).toBeVisible();

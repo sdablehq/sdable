@@ -56,7 +56,7 @@ for (const motion of ["no-preference", "reduce"] as const) test(`侧栏阅读在
   await expect(separator).toHaveAttribute("aria-valuenow", "96");
   await current.evaluate(el => { el.scrollTop = 92; });
   await list.evaluate(el => { el.scrollTop = 12; });
-  await list.getByRole("button", { name: "搜索全局讨论" }).click();
+  await list.getByRole("button", { name: "搜索项目会话" }).click();
   await expect(input).toBeFocused();
   await input.fill("design");
   await list.evaluate(el => { el.scrollTop = 184; });
@@ -99,7 +99,7 @@ for (const motion of ["no-preference", "reduce"] as const) test(`侧栏阅读在
   await expect(input).toHaveValue("design");
   await expect.poll(tops).toEqual([184, 92]);
   await input.press("Escape");
-  await expect(list.getByRole("button", { name: "搜索全局讨论" })).toBeFocused();
+  await expect(list.getByRole("button", { name: "搜索项目会话" })).toBeFocused();
   await expect.poll(tops).toEqual([12, 92]);
   console.log("separate Settings 137, clear search to", await tops(), "collapsed", await group.getAttribute("aria-expanded"));
 });
@@ -111,7 +111,7 @@ test("侧栏阅读在切换项目时隔离，等列表回填后恢复，用户�
   const list = page.locator(".chat-session-scroll");
   const rows = list.locator(".global-work-item");
   const query = list.getByRole("searchbox");
-  const search = list.getByRole("button", { name: "搜索全局讨论" });
+  const search = list.getByRole("button", { name: "搜索项目会话" });
   const top = () => list.evaluate(el => el.scrollTop);
   const command = "get_session_rail_changes";
   await search.click();
@@ -384,6 +384,78 @@ test("愿景窄窗按 Escape 只关闭弹窗并返回导航入口", async ({ pag
   await expect(rail).toBeFocused();
 });
 
+test("会话覆盖实验并保留原页面，抽屉未读只在查看后清除", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 820 });
+  await page.goto(url + "?conversation-layer");
+  await page.evaluate(() => localStorage.setItem("sdable:work-visits:A", JSON.stringify([
+    { kind: "conversation", id: "session:A", at: 2 }, { kind: "experiment", id: "test", at: 1 },
+  ])));
+  await page.getByRole("button", { name: "Project A", exact: true }).click();
+  const icon = page.locator("[data-conversations-trigger]");
+  const nav = page.locator(".desk-rail");
+  const directory = page.locator(".desk-level");
+  await nav.getByRole("button", { name: "首页" }).click();
+  await expect(directory).not.toContainText(/最近会话|全部会话/);
+  await expect(page.locator(".work-index")).toContainText("删除确认框");
+  await expect(page.locator(".work-index")).not.toContainText("Rail fact A");
+  await nav.getByRole("button", { name: "探索" }).click();
+  await directory.getByRole("button", { name: "删除确认框" }).click();
+  const experiment = page.locator(".experiment");
+  await expect(experiment).toBeVisible();
+  const original = await experiment.elementHandle();
+  await fixture(page, "completeSession", "session:B");
+  await expect(icon).not.toHaveAttribute("data-unread");
+  await fixture(page, "completeSession", "session:A");
+  await expect(icon).toHaveAttribute("data-unread", "true");
+  const dotColor = () => icon.evaluate(node => getComputedStyle(node, "::after").backgroundColor);
+  const unreadColor = await dotColor();
+  await fixture(page, "setPending", true);
+  await expect(icon).toHaveAttribute("data-pending", "true");
+  expect(await dotColor()).not.toBe(unreadColor);
+  await expect(icon).not.toHaveAttribute("data-unread");
+  await showDiscussions(page);
+  await expect(page.locator(".global-work-item__attention")).toHaveAttribute("title", "等待你处理");
+  await fixture(page, "setPending", false);
+  await expect(icon).toHaveAttribute("data-unread", "true");
+  const unread = page.locator(".global-work-item__completion-pending");
+  await expect(unread).toBeVisible();
+  await expect(unread).toHaveCSS("background-color", unreadColor);
+  await icon.click();
+  await experiment.getByRole("button", { name: "来源会话" }).click();
+  const layer = page.locator(".conversation-layer");
+  await expect(layer.locator(".conversation-mark")).toHaveText("会话");
+  await expect(icon).not.toHaveAttribute("data-unread");
+  await expect(nav.locator("[aria-current=page]")).toHaveText("探索");
+  await expect(directory.locator("[aria-current=page]")).toHaveText("删除确认框");
+  await expect(experiment).toBeHidden();
+  await expect(page.locator("main.board-main")).toHaveAttribute("inert");
+  const back = layer.getByRole("button", { name: "回到探索" });
+  await expect(back).toBeInViewport();
+  await page.setViewportSize({ width: 800, height: 760 });
+  await expect(back).toBeInViewport();
+  await expect(layer.locator(".chat-workspace__header")).toBeVisible();
+  await page.setViewportSize({ width: 1400, height: 820 });
+  await showDiscussions(page);
+  await page.keyboard.press("Escape");
+  await expect(layer).toBeVisible();
+  await back.click();
+  await expect(experiment).toBeVisible();
+  expect(await original!.evaluate(node => node.isConnected)).toBe(true);
+  await expect(experiment.getByRole("button", { name: "来源会话" })).toBeFocused();
+  await showDiscussions(page);
+  await page.getByRole("button", { name: "Rail fact A", exact: true }).click();
+  await expect(layer).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(layer).toHaveCount(0);
+  await expect(experiment).toBeVisible();
+  await experiment.getByRole("button", { name: "来源会话" }).click();
+  await expect(layer).toBeVisible();
+  await nav.getByRole("button", { name: "交付" }).click();
+  await expect(layer).toHaveCount(0);
+  await nav.getByRole("button", { name: "探索" }).click();
+  await expect(experiment).toBeVisible();
+});
+
 test("已选讨论回看愿景保留原会话和路由，不创建或发送", async ({ page }) => {
   await page.goto(url);
   await page.getByRole("button", { name: "Project A", exact: true }).click();
@@ -396,7 +468,7 @@ test("已选讨论回看愿景保留原会话和路由，不创建或发送", as
   await book.press("ArrowRight");
   await expect(page.locator(".desk-level")).toHaveAccessibleName("手册");
   await page.keyboard.press("Escape");
-  await expect(page.locator(".desk-level")).toHaveAccessibleName("首页");
+  await expect(page.locator(".desk-level")).toHaveAccessibleName("交付");
   expect((await selected()).chatSurface).toEqual(before.chatSurface);
   await handbook(page);
   await fixture(page, "vision", "A", "# 一年后\n\n" + "下一步\n\n".repeat(80));
@@ -455,7 +527,7 @@ test("Cancelled 固定范围内从详情移除唯一项后返回，空列表和�
   await cards.getByText("Only cancelled item").click();
   await page.getByRole("button", { name: "移除", exact: true }).click();
   await page.getByRole("button", { name: "确认移除", exact: true }).click();
-  const progress = page.getByRole("dialog", { name: "移除这个 Change？" });
+  const progress = page.getByRole("dialog", { name: "移除这个变更？" });
   await expect(progress).toHaveAttribute("aria-busy", "false");
   await expect(progress.getByRole("listitem")).toHaveCount(6);
   await expect(progress.getByRole("listitem").filter({ hasText: "已完成" })).toHaveCount(6);
@@ -483,11 +555,11 @@ test("Cancelled 从讨论进入与重进时只有顶层标题，延迟计数、�
   const header = page.locator(".board-main__header");
   const count = header.locator(".board-main__count");
   await expect.poll(() => fixture(page, "pending", "query_change_counts", "A:Cancelled")).toBe(1);
-  await expect(page.getByRole("heading", { name: "Cancelled", exact: true })).toHaveCount(1);
-  await expect(header.getByRole("heading")).toHaveText("Cancelled");
+  await expect(page.getByRole("heading", { name: "已取消", exact: true })).toHaveCount(1);
+  await expect(header.getByRole("heading")).toHaveText("已取消");
   await expect(header.getByRole("button")).toHaveCount(0);
   await expect(page.locator(".board-cancelled-query").getByRole("heading")).toHaveCount(0);
-  await expect(page.getByRole("region", { name: "Cancelled", exact: true })).toHaveCount(1);
+  await expect(page.getByRole("region", { name: "已取消", exact: true })).toHaveCount(1);
   await expect(count).toHaveText("—");
   await fixture(page, "release", "query_change_counts", "A:Cancelled");
   await expect(count).toHaveText("0 / 8");
@@ -500,5 +572,5 @@ test("Cancelled 从讨论进入与重进时只有顶层标题，延迟计数、�
   await feedback.getByRole("button", { name: "重试", exact: true }).click();
   await expect(feedback).toHaveCount(0);
   await expect(count).toHaveText("0 / 8");
-  await expect(page.getByRole("heading", { name: "Cancelled", exact: true })).toHaveCount(1);
+  await expect(page.getByRole("heading", { name: "已取消", exact: true })).toHaveCount(1);
 });

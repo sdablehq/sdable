@@ -19,7 +19,7 @@ import { ConversationActions } from "../exploration/useExploration";
 import { ChatWorkspace } from "../chat/ChatWorkspace";
 import { WorkPage } from "../exploration/WorkPage";
 import { emptyCatalog, type Work } from "../exploration/work";
-import { ProjectBoard } from "./ProjectBoard";
+import { ProjectDesk } from "./ProjectDesk";
 import { WorkspaceBack } from "./WorkspaceNavigation";
 import { useFirstUseGuideChat } from "./FirstUseGuideChat";
 import "../../styles/app.scss";
@@ -152,10 +152,10 @@ function Harness({ current, target }: { current: Frame; target: Project }) {
   const work: Work = { current: { shelf: "recent" }, project: target.id, catalog: emptyCatalog, zh: current.locale === "zh-CN",
     index: { links: [], spaces: [], profiles: [] }, recent: [], go: noop, open: openResult, save: saveResult, retry: noop, loading: false, error: false, ...current.work };
   return <FirstUseGuide key={current.runToken} project={target} model={modelFor(current, setLocale)} agentActions={agentActions} projectActions={projectActions}>
-    <ProjectBoard project={target} loadingChanges={false} selectedChangeId={null} changeStageLabel={stage => stage}
+    <ProjectDesk project={target} loadingChanges={false} selectedChangeId={null} changeStageLabel={stage => stage}
       onSelectChange={noop} pendingChangeOperations={{}} isDraftRunnable={() => false} onAdvanceDraft={noop}
       onWorkRoundPlayback={async () => {}} onPrepareAccept={noop} onOpenChange={noop} sessionDropChangeId={null}
-      onCreateChange={noop} activeSessionSpace="changes" onOpenBehavior={noop} onCloseBehavior={noop} behaviorPanel={null}
+      onCreateChange={noop} activeSessionSpace="changes" onOpenBehavior={noop} onOpenDelivery={noop} behaviorPanel={null}
       behaviorCount={null} behaviorHeaderActions={null} behaviorContent={null} settingsOpen={false} onOpenSettings={noop}
       work={work} exploring={current.view === "board"} t={t} locale={current.locale} chatRail={null}
       newConversation={<ActionButton type="button" purpose="entry" className="chat-rail-new-session" aria-label={t.newSession}

@@ -69,7 +69,7 @@ test("creation card renders its authoritative introduction and opens exactly its
     const { container } = await render(createElement(CreatedChangeCard, { result, locale: "zh-CN", onOpen: id => { opened = id; } }));
     assert.include(container.textContent, "真实标题");
     assert.include(container.textContent, "创建介绍");
-    const button = Array.from(container.querySelectorAll("button")).find(button => button.textContent?.includes("打开 Change"));
+    const button = Array.from(container.querySelectorAll("button")).find(button => button.textContent?.includes("打开变更"));
     assert.ok(button); button.click(); assert.equal(opened, "created");
 
 });

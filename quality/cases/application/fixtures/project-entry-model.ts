@@ -121,7 +121,11 @@ export function projectEntryModelFixture(overrides: Partial<ProjectEntryFixtureM
     setChatStartError: unexpected,
     aboutOpen: false,
     setAboutOpen: unexpected,
-    pageRoute: initialProjectPageRoute,
+    pageRoute: {
+      ...initialProjectPageRoute,
+      space: overrides.activeSessionSpace ?? initialProjectPageRoute.space,
+      view: overrides.workspaceView ?? initialProjectPageRoute.view,
+    },
     navigatePage: unexpected,
     activeSessionSpace: "changes",
     settingsOpen: false,

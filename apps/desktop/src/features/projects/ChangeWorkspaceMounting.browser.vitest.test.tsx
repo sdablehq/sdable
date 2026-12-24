@@ -96,11 +96,11 @@ function DetailHarness({ events }: { events: string[] }) {
   const [state, setState] = useState<{ activeTab: ChangeDetailTabId; scrollTop: number }>({ activeTab: "requirements", scrollTop: 0 });
   return <ChangeDetailWorkspace changeId="change" stage="Running" summary={<span>summary</span>}
     labels={{ stageBook: "阶段", sections: "详情内容" }}
-    tabLabels={{ definition: "定义", requirements: "需求与验收", runtime: "运行", history: "记录" }}
+    tabLabels={{ definition: "定义", requirements: "验收项", runtime: "运行", history: "记录" }}
     viewState={state} onViewStateChange={setState}
     sections={[
       { id: "definition", label: "定义", content: <Probe name="definition" events={events} /> },
-      { id: "requirements", label: "需求与验收", content: <Probe name="requirements" events={events} /> },
+      { id: "requirements", label: "验收项", content: <Probe name="requirements" events={events} /> },
       { id: "runtime", label: "运行", content: <Probe name="runtime" events={events} /> },
       { id: "history", label: "记录", content: <Probe name="history" events={events} /> },
     ]} />;
@@ -132,7 +132,7 @@ test("first entry mounts only the selected Detail tab and retains its reading st
   expect(container.querySelector('[data-probe="definition"]')).toBeNull();
   expect(container.querySelector('[data-probe="history"]')).toBeNull();
 
-  tab(container, "需求与验收")!.click();
+  tab(container, "验收项")!.click();
   await until(() => expect(container!.querySelector('[data-probe="requirements"]')!.textContent).toBe("requirements:1"));
   await until(() => expect(events.filter(event => event === "cleanup:runtime")).toHaveLength(1));
   expect(events.filter(event => event === "mount:requirements")).toHaveLength(2);
