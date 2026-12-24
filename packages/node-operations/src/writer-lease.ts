@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -5,6 +6,12 @@ import { fileURLToPath } from 'node:url';
 import { appendHandlingError } from './error-diagnostics.ts';
 
 const bundledHelper = join(dirname(fileURLToPath(import.meta.url)), process.platform === 'win32' ? 'bundle-writer-lock.exe' : 'bundle-writer-lock');
+
+const helperContext = new AsyncLocalStorage<string>();
+
+export function writerHelper(): string {
+  return helperContext.getStore() ?? bundledHelper;
+}
 
 export async function withWriterLease<T>(
   targetFile: string,
@@ -40,7 +47,7 @@ export async function withWriterLease<T>(
   try { await acquired; }
   catch (error) { child.kill(); throw error; }
   let outcome: { ok: true; value: T } | { ok: false; error: unknown };
-  try { outcome = { ok: true, value: await body() }; }
+  try { outcome = { ok: true, value: await helperContext.run(helperPath, body) }; }
   catch (error) { outcome = { ok: false, error }; }
   try {
     releasing = true;

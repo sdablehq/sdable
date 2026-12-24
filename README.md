@@ -81,6 +81,15 @@ Available options depend on the installed version, authentication, and capabilit
 
 On an Apple Silicon Mac, download the signed, Apple-notarized DMG from the [latest release](https://github.com/sdablehq/sdable/releases/latest). Open it and drag Sdable into Applications. Updates are manual. **Back up your project data before opening a project from 0.1.0.** See [installation, backups and rollback](docs/public/en-US/install.md).
 
+### Desktop support
+
+| Target | Availability | Checks |
+| --- | --- | --- |
+| macOS on Apple silicon | Released | Use the signed download above. The migration branch also runs the shared contracts. |
+| Windows x64 | Development branch only | Native host build, storage, managed Git and process tests. Signed installation, upgrades and authenticated agent workflows are pending. |
+
+Windows Web capture tests exercise a local page. They do not enable managed Preview services, Apple containers or desktop automation. See the [verification record](openspec/changes/support-windows-macos/verification.md) before trying the branch on a disposable project.
+
 ## Build from source
 
 Requires an Apple Silicon Mac, Xcode Command Line Tools, Node.js 24+, pnpm 11.5.0, and a stable Rust toolchain with 2024 edition support. Run these commands from the repository root.

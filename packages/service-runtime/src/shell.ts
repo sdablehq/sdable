@@ -1,4 +1,4 @@
-import { statSync } from 'node:fs';
+import { accessSync, constants, statSync } from 'node:fs';
 import { userInfo } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 
@@ -14,6 +14,9 @@ export function userShell(): string {
   }
   const shell = userInfo().shell;
   if (!shell || !isAbsolute(shell)) throw new Error('User login shell is invalid');
+  shellArguments(shell, '');
+  accessSync(shell, constants.X_OK);
+  if (!statSync(shell).isFile()) throw new Error('User login shell is not a file');
   return shell;
 }
 

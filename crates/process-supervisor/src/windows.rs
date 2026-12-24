@@ -37,19 +37,8 @@ impl Group {
         self.leader
     }
 
-    pub fn leader_start(&self) -> io::Result<u64> {
-        use windows_sys::Win32::{
-            Foundation::FILETIME,
-            System::{
-                JobObjects::IsProcessInJob,
-                Threading::{GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION},
-            },
-        };
-        let raw = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, self.leader) };
-        if raw.is_null() {
-            return Err(io::Error::last_os_error());
-        }
-        let process = unsafe { OwnedHandle::from_raw_handle(raw) };
+    pub fn contains(&self, process: std::os::windows::io::BorrowedHandle<'_>) -> io::Result<bool> {
+        use windows_sys::Win32::System::JobObjects::IsProcessInJob;
         let mut member = 0;
         if unsafe {
             IsProcessInJob(
@@ -61,7 +50,20 @@ impl Group {
         {
             return Err(io::Error::last_os_error());
         }
-        if member == 0 {
+        Ok(member != 0)
+    }
+
+    pub fn leader_start(&self) -> io::Result<u64> {
+        use windows_sys::Win32::{
+            Foundation::FILETIME,
+            System::Threading::{GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION},
+        };
+        let raw = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, self.leader) };
+        if raw.is_null() {
+            return Err(io::Error::last_os_error());
+        }
+        let process = unsafe { OwnedHandle::from_raw_handle(raw) };
+        if !self.contains(std::os::windows::io::AsHandle::as_handle(&process))? {
             return Err(io::Error::other(
                 "Process no longer belongs to the registered Job",
             ));

@@ -81,6 +81,15 @@
 
 在 Apple Silicon Mac 上下载[最新正式版](https://github.com/sdablehq/sdable/releases/latest)的 DMG，打开镜像，将 Sdable 拖入「应用程序」。安装包已签名并通过 Apple 公证。更新需手动安装。**从 0.1.0 升级时，请在首次打开旧项目之前备份项目数据。** 详见[安装、备份与回退](docs/public/install.md)。
 
+### 桌面支持范围
+
+| 目标 | 可用状态 | 验证范围 |
+| --- | --- | --- |
+| Apple 芯片的 macOS | 已发布 | 使用上方签名安装包。迁移分支另外运行双端共同场景。 |
+| Windows x64 | 仅开发分支 | 已验证宿主构建、存储、受管 Git 和进程场景。签名安装、升级和真实 Agent 登录流程待验收。 |
+
+Windows 的 Web 截图测试使用本地页面。受管预览服务、Apple 容器和原生桌面自动化尚未开放。试用前请查阅[验证记录](openspec/changes/support-windows-macos/verification.md)，使用可丢弃的测试项目。
+
 ## 从源码构建
 
 需要 Apple Silicon Mac、Xcode Command Line Tools、Node.js 24+、pnpm 11.5.0 和支持 Rust 2024 edition 的稳定工具链。以下命令在仓库根目录执行。

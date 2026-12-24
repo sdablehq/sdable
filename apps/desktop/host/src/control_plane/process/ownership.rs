@@ -844,9 +844,18 @@ pub(crate) fn force_owned_child(child: &mut Child, timeout: Duration) -> Result<
             let owned = OWNED
                 .lock()
                 .map_err(|_| "process ownership lock poisoned")?;
-            owned.values().find(|r| r.pid == child.id()).cloned()
-        }
-        .ok_or("Missing Windows Job registration")?;
+            use std::os::windows::io::AsHandle;
+            let mut registered = None;
+            for candidate in owned.values().filter(|record| record.pid == child.id()) {
+                if candidate.group.contains(child.as_handle())? {
+                    if registered.is_some() {
+                        return Err("Ambiguous Windows Job ownership".into());
+                    }
+                    registered = Some(candidate.clone());
+                }
+            }
+            registered.ok_or("Missing Windows Job registration")?
+        };
         if !record.group.force(deadline)? {
             return Ok(false);
         }

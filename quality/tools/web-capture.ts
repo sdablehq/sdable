@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -35,7 +36,28 @@ try {
     results.push(bytes);
   }
   assert.notDeepEqual(results[0], results[1]);
-  console.log("Verified local Web capture, full document height and changed content");
+  const preview = createRequire(join(process.cwd(), "previews/web/package.json"));
+  const record = join(directory, "browser", "preview-record.mjs");
+  preview("esbuild").buildSync({
+    entryPoints: ["previews/web/src/preview-record.ts"], bundle: true, platform: "node", format: "esm", outfile: record,
+  });
+  const helper = process.platform === "win32" ? "bundle-writer-lock.exe" : "bundle-writer-lock";
+  const service = join(directory, "service-bundle");
+  await mkdir(service);
+  await copyFile(join(process.env.CARGO_TARGET_DIR ?? "target", "debug", helper), join(service, helper));
+  const output = join(directory, "record.json");
+  const core = join(preview.resolve("playwright-core/package.json"), "..", "index.mjs");
+  await writeFile(join(directory, "index.html"), "<!doctype html><script>fetch('/payload.json')</script>");
+  for (const version of [1, 2]) {
+    await writeFile(join(directory, "payload.json"), JSON.stringify({ version }));
+    const { stdout } = await run(process.execPath, [record, origin, "/", output], {
+      env: { ...process.env, SDABLE_PLAYWRIGHT_CORE: core }, timeout: 45000, windowsHide: true,
+    });
+    assert.equal(JSON.parse(stdout).count, 1);
+    const stored = JSON.parse(await readFile(output, "utf8"));
+    assert.deepEqual(JSON.parse(stored.http[0].body), { version });
+  }
+  console.log("Verified local Web capture, full document height, changed content and recording replacement");
 } finally {
   if (server.exitCode === null && server.signalCode === null) {
     const closed = once(server, "close");

@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-26, windows-2022]
+        os: [macos-15, windows-2022]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -67,6 +67,9 @@ jobs:
       - name: Check native cleanup identities and retries
         if: "!cancelled()"
         run: cargo test --locked -p worktree-git --test identity
+      - name: Validate private ACLs and volume identity
+        if: "!cancelled() && runner.os == 'Windows'"
+        run: cargo test --locked -p native-filesystem --test windows
       - name: Test isolated Windows credentials
         if: "!cancelled() && runner.os == 'Windows'"
         run: cargo test --locked -p credential-store
@@ -99,7 +102,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-26, windows-2022]
+        os: [macos-15, windows-2022]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 55
     env:
@@ -150,6 +153,7 @@ jobs:
         env:
           PLAYWRIGHT_BROWSERS_PATH: "0"
         run: |
+          cargo build --locked -p writer-lock --bin bundle-writer-lock
           node previews/web/scripts/install-preview-browser.ts
           node quality/tools/web-capture.ts
 
@@ -168,4 +172,4 @@ jobs:
           pattern: contracts-*
           path: results
       - name: Verify identical shared cases on both platforms
-        run: diff -u results/contracts-macos-26/passed.txt results/contracts-windows-2022/passed.txt
+        run: diff -u results/contracts-macos-15/passed.txt results/contracts-windows-2022/passed.txt

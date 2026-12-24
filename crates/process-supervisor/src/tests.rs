@@ -81,3 +81,30 @@ fn windows_program_resolution_rejects_shell_and_relative_paths() {
             .success()
     );
 }
+
+#[test]
+fn reused_pid_outside_job_is_rejected_and_double_stop_is_safe() {
+    let mut cmd = Command::new(std::env::current_exe().unwrap());
+    cmd.arg("--list");
+    suspend(&mut cmd);
+    let mut child = cmd.spawn().unwrap();
+    let (mut group, activation) = bind_suspended(child.as_handle()).unwrap();
+    let original = group.leader();
+    let started = group.leader_start().unwrap();
+    group.leader = std::process::id();
+    let mismatch = group.leader_start();
+    group.leader = original;
+    let verified = group.leader_start();
+    drop(activation);
+    let deadline = Instant::now() + Duration::from_secs(5);
+    assert!(group.force(deadline).unwrap());
+    assert!(forced_exit(child.wait().unwrap()));
+    assert!(group.force(deadline).unwrap());
+    assert!(
+        mismatch
+            .unwrap_err()
+            .to_string()
+            .contains("no longer belongs")
+    );
+    assert_eq!(verified.unwrap(), started);
+}

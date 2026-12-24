@@ -16,6 +16,10 @@
 
 将范围明确的改动提交到独立分支，向 `main` 提交 PR 并与其保持同步。检查覆盖依赖边界、数据库布局与迁移、macOS 升级及重开。发布候选还要核对版本和更新日志。参见[合入检查与本地命令](docs/development.md#合入主分支)。
 
+### 桌面改动
+
+业务规则由两端共享，系统调用放在对应适配器。每个功能或修复都补一份可在两端执行的回归场景。运行 `pnpm check:architecture` 和 `pnpm typecheck`，核对[双端流水线](.github/workflows/desktop-contracts.yml)的原生任务及场景清单。诊断记录提交号、系统、架构、失败步骤、阶段和数字错误码，移除账户、本机路径、令牌和项目内容。未验证的能力在[验收清单](openspec/changes/support-windows-macos/tasks.md)中标注。
+
 ## 对外内容
 
 公开文档和贡献指南同步更新中英文版本，并保留双向链接。应用和连接器目录独立发布。在相应产品的 `CHANGELOG.md` 中按英文、简体中文的顺序写同一组变更，确保版本、代码标识和升级警告一致。详见[发布候选与定稿](docs/public/release-framework.md)。

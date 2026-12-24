@@ -31,6 +31,10 @@ The required checks cover dependency boundaries, database layout and migrations,
 and reopening an upgraded project on macOS. Release candidates also need product
 version and changelog verification. See the [merge checks and local commands](docs/development.md#合入主分支).
 
+### Desktop changes
+
+Keep product rules in shared code. Put operating system calls in the owning adapter and add a shared regression case for each feature or fix. Run `pnpm check:architecture` and `pnpm typecheck`. Compare both native jobs and the case lists in [Desktop contracts](.github/workflows/desktop-contracts.yml). Report the commit, OS, architecture, failing step, phase and numeric error code. Remove account names, local paths, tokens and project content from diagnostics. Document unavailable capabilities in the [acceptance checklist](openspec/changes/support-windows-macos/tasks.md).
+
 ## Public content
 
 Update both English and Simplified Chinese pages and keep the language links reciprocal.

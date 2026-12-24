@@ -3,7 +3,9 @@ import {
   closeSync, constants, existsSync, fstatSync, fsyncSync, linkSync,
   lstatSync, openSync, renameSync, unlinkSync, writeSync,
 } from 'node:fs';
-import { dirname } from 'node:path';
+import { dirname, isAbsolute, resolve } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { writerHelper } from './writer-lease.ts';
 
 function uncertain(error: unknown): unknown {
   if (error instanceof Error) Object.assign(error, { commitUncertain: true });
@@ -15,6 +17,16 @@ function hasCode(error: unknown, code: string): boolean {
 }
 
 export function syncParent(path: string): void {
+  if (process.platform === 'win32') {
+    const helper = writerHelper();
+    if (!isAbsolute(helper)) throw new Error('Expected absolute writer helper path');
+    const result = spawnSync(helper, ['--sync-directory', resolve(dirname(path))], {
+      encoding: 'utf8', windowsHide: true, timeout: 15000,
+    });
+    if (result.error) throw result.error;
+    if (result.status !== 0 || result.stdout.trim() !== 'SYNCED') throw new Error('Native directory sync failed');
+    return;
+  }
   const directory = openSync(dirname(path), 'r');
   try { fsyncSync(directory); }
   finally { closeSync(directory); }
@@ -54,6 +66,7 @@ function publish(path: string, value: string | Uint8Array, { mode = 'replace' }:
   if (mode === 'replace' && !existed) throw new Error('Publication target is missing');
   if (mode === 'createNew' && existed) throw new Error('Publication target already exists');
   const bytes = Buffer.isBuffer(value) ? value : Buffer.from(value);
+  if (durable && process.platform === 'win32') syncParent(path);
   const temporary = `${path}.${randomUUID()}.tmp`;
   const fd = openSync(temporary, 'wx', 0o600);
   let visible = false;

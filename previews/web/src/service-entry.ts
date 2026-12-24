@@ -11,15 +11,18 @@ const adapter: ServiceAdapter = {
   supports: (action, bundleId) => bundleId === 'web' && ['integration', 'probe', 'start', 'query', 'refresh'].includes(action),
   async execute(request) {
     if (request.action === 'integration') throw new Error('This Service has no integration planner');
-    if (request.action === 'probe') {
+    if (request.action === 'probe' || request.action === 'start') {
+      let error: string | null = null;
       if (request.configuration.execution.kind === 'appleContainer') {
         const runner = join(dirname(fileURLToPath(import.meta.url)), '..', 'preview-host', 'sdable-preview-host');
-        if (process.platform !== 'darwin' || !existsSync(runner)) return { ready: false, error: 'Apple container runtime unavailable' };
+        if (process.platform !== 'darwin' || !existsSync(runner)) error = 'Apple container runtime unavailable';
+      } else if (process.platform === 'win32') {
+        error = 'Windows Preview process ownership unavailable';
       } else {
-        try { userShell(); } catch { return { ready: false, error: 'POSIX service shell unavailable' }; }
-        if (process.platform === 'win32') return { ready: false, error: 'Windows Preview process ownership unavailable' };
+        try { userShell(); } catch { error = 'POSIX service shell unavailable'; }
       }
-      return { ready: true, error: null };
+      if (request.action === 'probe') return { ready: error === null, error };
+      if (error) throw new Error(error);
     }
     if (request.configuration.execution.kind === 'appleContainer') {
       if (process.platform !== 'darwin') throw new Error('Apple container runtime unavailable');

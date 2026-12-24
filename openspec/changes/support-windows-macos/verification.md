@@ -1,6 +1,16 @@
 # 双端工程验证
 
-基线为 `dev@2069f98cd`，独立分支 `codex/windows-macos`。本地系统为 Apple Silicon macOS。当前完成 [清单](tasks.md) 的 P01–P04 工程接线。P05–P07、P09、P10、P23、P24、B01、B02 仅完成部分调用链。
+基线为 `dev@2069f98cd`，独立分支 `codex/windows-macos`。本地系统为 Apple Silicon macOS。各项放行状态见[清单](tasks.md)。原生任务的单项通过只覆盖对应场景。双端放行需同一提交的两端任务和清单比对全部通过。
+
+## 原生验证记录
+
+- [Windows 共享与平台测试](https://github.com/sdablehq/sdable/actions/runs/51540985255/job/159289727959) 通过。七组共 25 个共同用例，包括 7 个工作树用例。另测目录替换、嵌套仓库、联接点、文件占用、凭据写读删除、Job 后代和激活失败、真实 Node 与 npm、写锁和 3 个 Core 存储场景。
+- [Windows 桌面构建](https://github.com/sdablehq/sdable/actions/runs/51540985255/job/159289728159) 完成冻结安装、类型校验、前端构建、隔离系统 Git 后的受管 Git 操作、宿主链接和真实清理工作进程。首次启动的 WebView 通过 IPC 报告 Inspect 阶段 90513，发现应用数据库仍用只读文件句柄刷盘，已改用原生文件和目录同步。
+- [修复后的 Windows 桌面任务](https://github.com/sdablehq/sdable/actions/runs/51542576636/job/159294926944) 全部通过。WebView 已出现应用外壳并经 IPC 返回测试环境配置。实测 0.37.7 版 Tilt 和 236 条声明、服务脚本中的中文与引号、无容器静态页面截图及滚动高度。此轮尚未包含录制回读。
+- [macOS 早期契约测试](https://github.com/sdablehq/sdable/actions/runs/51536643419/job/159275495909) 通过。后续本机 macOS 并发复测 Git 和进程共 20 项通过。另一次首次安装、升级恢复、Git 缓存与进程回归 49 项通过，2 项需要独立数据库副本等条件而忽略。两组存在重叠。原先两次跨工作区缓存失效由测试共用 Git 实例引起，已分开测试实例，保留缓存断言。
+- 本机已验证 Windows x64 的 Rust 交叉检查、真实 macOS 受管 Git 和 Tilt、脚本参数及非零退出码。Web 测试启动本地静态站点，验证 540 × 900 全页截图、页面变化、两次 HTTP 录制和回读。受管服务、容器与原生自动化单列验收。
+
+## 初期基线与本机复测
 
 | 检查 | 实际结果 | 证明范围 |
 |---|---|---|
@@ -38,8 +48,10 @@
 4. 暂不开放 Windows 安装器更新清单。文件后缀和签名注释不能证明安装器来自可信构建，也不能证明它的目标架构。
 5. Windows 进程回滚不能确认退出时，向 ACP 返回子进程、Job 和原始错误。登记后重试清理。已确认清理的失败启动跳过业务退出码判断和 Provider 正常关闭通知，允许会话重试。
 
-## 尚未验证
+## 独立复审与剩余条件
 
-本机已安装 Rust 的 `x86_64-pc-windows-msvc` 标准库。在 macOS 上对 native-filesystem、process-supervisor、agent-transport、node-runtime-probe、preview-integration-protocol、writer-lock 和 process-control 运行 `cargo check --locked --offline --target x86_64-pc-windows-msvc --tests` 通过。完整 Core 的本地交叉编译在 ring 和 libsqlite3-sys 的 C 编译阶段缺少 MSVC 目标头文件 `assert.h` 和 `stdlib.h`。此处没有 Windows 执行结果。
+工作树删除前先检查嵌套仓库，凭据超时不再携带子进程内容，Windows 管道在拥塞时限时取消。强停必须核实子进程句柄的 Job 归属。无法跨进程重启验证的工作区恢复与持久 Preview 服务在启动前拒绝。服务探测与启动使用相同的 Shell 校验。Windows 录制与运行状态通过写锁助手同步父目录，提交结果未知时保留原有隔离和重读流程。
 
-未推送分支、触发远端工作流或修改必需检查。尚未验收 Windows Host、实际 Agent、管道背压、应用登记与业务执行顺序、崩溃恢复、真实文件权限和进程回收。未验证安装器签名、升级、隔离容器和原生自动化。完整平台支持按 M1–M4 分别验收。
+排查启动故障先看任务名及阶段。未收到页面入口时检查测试服务端口 1420 和 WebView 环境。进入 Inspect 后核对数据目录权限与持久化错误码。保留原始数据库和恢复回执，不删除锁文件或重放结果未知的命令。公开报告仅附已脱敏的阶段、数字错误码和提交号。
+
+本分支仅触发只读权限的构建与测试。尚需真实共享卷与账户权限、跨重启进程所有权、四种 Provider 登录与业务闭环、原生桌面交互、隔离后端、签名安装与升级回退证据。未更改仓库必需检查、发布密钥、默认分支或正式发行物。
