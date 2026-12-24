@@ -1,5 +1,12 @@
 # Connector Catalog changelog · 连接器目录更新日志
 
+## [0.1.3](https://github.com/sdablehq/sdable/compare/connector-catalog-v0.1.2...connector-catalog-v0.1.3) (2026-12-24)
+
+
+### Bug Fixes
+
+* **desktop:** follow the system language and align bilingual release documentation ([dbf892d](https://github.com/sdablehq/sdable/commit/dbf892dc891e4a429abe4f56bdf27bfd3b02ceee))
+
 ## 0.1.2
 
 ### English
