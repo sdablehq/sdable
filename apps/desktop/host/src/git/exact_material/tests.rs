@@ -1,6 +1,7 @@
 #![cfg(test)]
 use super::super::tests::{committed_repo, test_session};
 use super::*;
+#[cfg(unix)]
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -79,10 +80,15 @@ fn changing_working_bytes_during_fingerprint_is_a_recoverable_material_change() 
         changed: AtomicBool::new(false),
         switch_on_cached_diff: false,
     });
-    let error = service.with_executor(executor).observe_material(source.path()).unwrap_err();
+    let error = service
+        .with_executor(executor)
+        .observe_material(source.path())
+        .unwrap_err();
     let outcome = crate::agents::continue_on_git_change::<serde_json::Value>(
-        Err(ErrorInput::source(error)), "Read current material again",
-    ).unwrap();
+        Err(ErrorInput::source(error)),
+        "Read current material again",
+    )
+    .unwrap();
     assert!(!outcome.is_error);
     let data = outcome.data.unwrap();
     assert_eq!(data["reason"], "basisChanged");
@@ -92,6 +98,7 @@ fn changing_working_bytes_during_fingerprint_is_a_recoverable_material_change() 
     assert_ne!(before, current);
 }
 
+#[cfg(unix)]
 #[test]
 fn changing_an_untracked_symlink_to_equal_content_invalidates_the_observation() {
     let source = committed_repo();
@@ -120,6 +127,7 @@ fn changing_an_untracked_symlink_to_equal_content_invalidates_the_observation() 
     assert_eq!(current.untracked[0].content.as_deref(), second.to_str());
 }
 
+#[cfg(unix)]
 #[test]
 fn changing_untracked_executable_mode_invalidates_the_observation() {
     let source = committed_repo();

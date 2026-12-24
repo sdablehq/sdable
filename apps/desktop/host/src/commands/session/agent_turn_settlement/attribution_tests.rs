@@ -41,6 +41,7 @@ fn submit(controller: &SessionController, session: &SessionId, turn: &str, call:
         .into()
 }
 
+#[cfg(unix)]
 #[test]
 fn attribution_rejection_normal_provider_end_fails_settlement_and_next_legal_turn_recovers() {
     use std::os::unix::fs::PermissionsExt;

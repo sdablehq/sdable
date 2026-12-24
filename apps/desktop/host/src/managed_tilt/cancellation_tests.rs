@@ -1,4 +1,5 @@
 #![cfg(test)]
+#![cfg(unix)]
 use super::*;
 use sdable_core::managed_storage::WriterLease;
 use std::{

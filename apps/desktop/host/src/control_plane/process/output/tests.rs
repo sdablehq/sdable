@@ -3,24 +3,6 @@
 use super::*;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
-pub(super) fn isolated(name: &str) -> bool {
-    if std::env::var_os("SDABLE_ISOLATED_OUTPUT_RECEPTION_TEST").is_some() {
-        return false;
-    }
-    let output = Command::new(std::env::current_exe().unwrap())
-        .args([name, "--test-threads=1", "--nocapture"])
-        .env("SDABLE_ISOLATED_OUTPUT_RECEPTION_TEST", "1")
-        .output()
-        .unwrap();
-    assert!(
-        output.status.success(),
-        "{} {}",
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr)
-    );
-    true
-}
-
 #[test]
 #[expect(
     clippy::disallowed_methods,

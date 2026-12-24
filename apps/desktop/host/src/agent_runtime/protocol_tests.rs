@@ -14,6 +14,7 @@ fn make_executable(path: &Path) {
     fs::set_permissions(path, permissions).expect("executable test script");
 }
 
+#[cfg(unix)]
 #[test]
 fn advertised_auth_methods_are_normalized_and_unadvertised_ones_fail_closed() {
     let temporary_root = tempfile::Builder::new()
@@ -108,6 +109,7 @@ createInterface({ input: process.stdin }).on('line', (line) => {
     temporary_root.close().expect("temporary ACP auth cleanup");
 }
 
+#[cfg(unix)]
 #[test]
 fn only_the_negotiated_protocol_version_may_proceed() {
     let start_with_version = |version: Option<i64>| {

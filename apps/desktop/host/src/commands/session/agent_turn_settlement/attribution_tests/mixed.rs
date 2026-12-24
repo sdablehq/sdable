@@ -1,6 +1,7 @@
 #![cfg(test)]
 use super::*;
 
+#[cfg(unix)]
 #[test]
 fn mixed_ordinary_and_material_results_complete_the_same_turn_with_one_sqlite_anchor() {
     use std::os::unix::fs::PermissionsExt;

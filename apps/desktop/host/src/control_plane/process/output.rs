@@ -786,6 +786,25 @@ pub(super) fn output_suffix(stdout: &[u8], stderr: &[u8]) -> String {
     }
 }
 #[cfg(test)]
+fn isolated(name: &str) -> bool {
+    if std::env::var_os("SDABLE_ISOLATED_OUTPUT_RECEPTION_TEST").is_some() {
+        return false;
+    }
+    let output = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([name, "--test-threads=1", "--nocapture"])
+        .env("SDABLE_ISOLATED_OUTPUT_RECEPTION_TEST", "1")
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{} {}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    true
+}
+
+#[cfg(test)]
 #[path = "output/material_tests.rs"]
 mod material_tests;
 #[cfg(test)]

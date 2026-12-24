@@ -28,9 +28,17 @@ test("production stdio MCP discovery preserves effects without treating unknown 
   let connection: Socket | undefined;
   let invocations = 0;
   let authenticated = false;
+  let closing = false;
+  const failures: Error[] = [];
+  const onTransportError = (error: NodeJS.ErrnoException) => {
+    if (closing && error.code === "ECONNRESET") return;
+    failures.push(error);
+  };
   const backend = createServer(socket => {
+    socket.on("error", onTransportError);
     connection = socket;
     const lines = createInterface({ input: socket });
+    lines.on("error", onTransportError);
     socket.once("close", () => lines.close());
     lines.on("line", line => {
       const request = JSON.parse(line);
@@ -45,9 +53,16 @@ test("production stdio MCP discovery preserves effects without treating unknown 
       socket.write(JSON.stringify({ id: request.id, result }) + "\n");
     });
   });
-  t.onTestFinished(() => backend[Symbol.asyncDispose]());
   const client = new Client({ name: "effects-client", version: "1" });
-  t.onTestFinished(() => client.close());
+  t.onTestFinished(async () => {
+    closing = true;
+    try {
+      await client.close();
+    } finally {
+      await backend[Symbol.asyncDispose]();
+    }
+    assert.deepEqual(failures, []);
+  });
   await buildApplicationRuntimeSidecars(resolve("apps/desktop"));
   const script = join(dir, "host.mjs");
   await copyFile(resolve("apps/desktop/.runtime/sdable-mcp-host.mjs"), script);

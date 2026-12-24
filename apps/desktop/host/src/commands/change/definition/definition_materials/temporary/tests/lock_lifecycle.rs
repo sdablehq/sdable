@@ -1,10 +1,14 @@
 #![cfg(test)]
 use super::*;
 use crate::commands::definition_materials::test_git;
+#[cfg(unix)]
 use std::io::{Read, Write};
+#[cfg(unix)]
 use std::os::fd::AsRawFd;
+#[cfg(unix)]
 use std::os::unix::{net::UnixStream, process::CommandExt};
 
+#[cfg(unix)]
 #[test]
 fn concurrent_fork_retains_use_lock_until_exec() {
     let (root, commit) = repository();
@@ -50,6 +54,7 @@ fn concurrent_fork_retains_use_lock_until_exec() {
         .unwrap();
 }
 
+#[cfg(unix)]
 #[test]
 fn direct_exit_retains_owner_until_inherited_use_lock_is_released() {
     let (root, commit) = repository();
@@ -141,6 +146,7 @@ os._exit(0)
     assert!(error.context["registeredProcess"].is_object());
 }
 
+#[cfg(unix)]
 #[test]
 fn concurrent_fork_handoff_waits_for_actual_release_within_the_original_budget() {
     let (root, commit) = repository();
@@ -190,6 +196,7 @@ fn concurrent_fork_handoff_waits_for_actual_release_within_the_original_budget()
     releaser.join().unwrap();
 }
 
+#[cfg(unix)]
 #[test]
 fn descendant_output_is_read_after_actual_release_without_replaying_the_command() {
     let (root, commit) = repository();
@@ -260,6 +267,7 @@ os._exit(0)
     clean(root.path(), owner);
 }
 
+#[cfg(unix)]
 #[test]
 fn command_timeout_settles_the_real_child_before_material_cleanup() {
     let (root, commit) = repository();
@@ -303,6 +311,7 @@ fn command_timeout_settles_the_real_child_before_material_cleanup() {
     clean(root.path(), owner);
 }
 
+#[cfg(unix)]
 #[test]
 fn direct_child_exit_does_not_leave_its_background_process_group_running() {
     let (root, commit) = repository();
@@ -335,6 +344,7 @@ fn direct_child_exit_does_not_leave_its_background_process_group_running() {
     clean(root.path(), "change:background");
 }
 
+#[cfg(unix)]
 #[test]
 fn observed_definition_command_receives_samples_after_durable_registration() {
     struct Observer {

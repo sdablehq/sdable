@@ -52,7 +52,7 @@ fn acceptance_executor() -> Arc<dyn sdable_core::command_execution::CommandExecu
 
 #[test]
 fn large_git_index_reaches_accept_snapshot_intact_and_failure_allows_retry() {
-    if tests::isolated("large_git_index_reaches_accept_snapshot_intact_and_failure_allows_retry") {
+    if isolated("large_git_index_reaches_accept_snapshot_intact_and_failure_allows_retry") {
         return;
     }
     let directory = tempfile::tempdir().unwrap();
@@ -144,7 +144,7 @@ fn large_git_index_reaches_accept_snapshot_intact_and_failure_allows_retry() {
 
 #[test]
 fn concurrent_binary_streams_preserve_complete_results_even_on_nonzero_exit() {
-    if tests::isolated("concurrent_binary_streams_preserve_complete_results_even_on_nonzero_exit") {
+    if isolated("concurrent_binary_streams_preserve_complete_results_even_on_nonzero_exit") {
         return;
     }
     let directory = tempfile::tempdir().unwrap();

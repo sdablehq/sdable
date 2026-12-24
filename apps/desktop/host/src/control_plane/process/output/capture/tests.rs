@@ -7,8 +7,7 @@ use super::*;
 
 #[test]
 fn diagnostic_projection_is_bounded_while_material_stays_exact() {
-    if super::super::tests::isolated("diagnostic_projection_is_bounded_while_material_stays_exact")
-    {
+    if super::super::isolated("diagnostic_projection_is_bounded_while_material_stays_exact") {
         return;
     }
     tauri::async_runtime::block_on(async {

@@ -72,7 +72,9 @@ fn installed_package_manifest_errors_keep_their_native_sources() {
 fn exact_declared_entry_never_falls_back_to_manifest_main() {
     let root = tempfile::tempdir().unwrap();
     let definition = fixture_definition("codex").unwrap();
-    let package = root.path().join("node_modules/@agentclientprotocol/codex-acp");
+    let package = root
+        .path()
+        .join("node_modules/@agentclientprotocol/codex-acp");
     fs::create_dir_all(&package).unwrap();
     fs::write(
         package.join("package.json"),
@@ -311,6 +313,7 @@ fn an_installed_older_build_keeps_working_without_a_bundled_offer() {
     assert!(entry_path(root.path(), "codex").unwrap().unwrap().is_file());
 }
 
+#[cfg(unix)]
 #[test]
 fn newer_installed_connector_is_not_a_downgrade_offer() {
     let root = tempfile::tempdir().unwrap();

@@ -220,7 +220,10 @@ fn queued_ready_rejects_a_new_workspace_turn_before_writing_and_can_retry() {
 
     let aliases = tempfile::tempdir().unwrap();
     let alias = aliases.path().join("same-workspace");
+    #[cfg(unix)]
     std::os::unix::fs::symlink(&workspace.path, &alias).unwrap();
+    #[cfg(windows)]
+    std::os::windows::fs::symlink_dir(&workspace.path, &alias).unwrap();
     let (send, receive) = mpsc::channel();
     host.observe_write_waits(Arc::new(move |notice| {
         let _ = send.send(notice);

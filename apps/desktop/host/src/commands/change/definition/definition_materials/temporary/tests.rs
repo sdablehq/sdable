@@ -222,6 +222,7 @@ fn raw_outcome_preserves_committed_result_and_retry_only_cleans_resources() {
     clean(root.path(), owner);
 }
 
+#[cfg(unix)]
 #[test]
 fn raw_committed_result_does_not_hide_an_ignored_probe_execution_failure() {
     let (root, commit) = repository();
@@ -355,6 +356,7 @@ fn cleanup_finishes_exact_orphan_branch_without_pruning_other_worktrees() {
         .unwrap();
 }
 
+#[cfg(unix)]
 #[test]
 fn temporary_allocation_does_not_execute_mutable_source_checkout_hooks() {
     use std::os::unix::fs::PermissionsExt;
@@ -482,13 +484,19 @@ fn unknown_ownership_active_pid_and_redirected_material_are_preserved() {
     fs::create_dir_all(record.workspace.parent().unwrap()).unwrap();
     let outside = tempfile::tempdir().unwrap();
     fs::write(outside.path().join("original"), "keep").unwrap();
+    #[cfg(unix)]
     std::os::unix::fs::symlink(outside.path(), &record.workspace).unwrap();
+    #[cfg(windows)]
+    std::os::windows::fs::symlink_dir(outside.path(), &record.workspace).unwrap();
     assert!(recover_material(&test_git(), root.path(), owner).is_err());
     assert_eq!(
         fs::read_to_string(outside.path().join("original")).unwrap(),
         "keep"
     );
+    #[cfg(unix)]
     fs::remove_file(record.workspace).unwrap();
+    #[cfg(windows)]
+    fs::remove_dir(record.workspace).unwrap();
     recover_material(&test_git(), root.path(), owner).unwrap();
     let unknown = root.path().join(".sdable/worktree/definition-unknown");
     fs::create_dir_all(&unknown).unwrap();
@@ -679,6 +687,7 @@ fn cross_process_lease_preserves_active_execution_then_allows_exact_recovery() {
     clean(root.path(), "change:exit-without-drop");
 }
 
+#[cfg(unix)]
 #[test]
 fn interrupted_birth_registration_requires_the_inherited_gate_lease_to_end() {
     use std::os::unix::process::CommandExt;

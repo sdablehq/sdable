@@ -21,6 +21,10 @@ await withTiltUpstream({
   },
 }, async ({ binary }) => {
   const tests = [
+    "control_plane::process::output::capture::tests::diagnostic_projection_is_bounded_while_material_stays_exact",
+    "resource_owner::process::protocol::tests::protocol_gate_preserves_stdin_after_durable_registration",
+    "resource_owner::process::protocol::tests::helper_recovers_after_volatile_activity_is_lost",
+    "resource_owner::process::protocol::tests::one_helper_identity_failure_does_not_skip_independent_cleanup",
     "resource_owner::process::tests::workspace_roots_survive_protocol_round_trip_without_accessing_the_share",
     "resource_owner::process::tests::same_generation_is_recovered_and_stale_ticket_cannot_stop_it",
     "workspace_metrics::job::tests::orphan_cache_needs_a_matching_job_and_cpu_uses_the_latest_interval",

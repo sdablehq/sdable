@@ -4,10 +4,22 @@ use super::tests::{committed_repo, exact_head};
 use super::*;
 use sdable_core::error::{ErrorInput, ErrorScope};
 use std::{
-    os::unix::process::ExitStatusExt,
     process::{ExitStatus, Output},
     sync::Arc,
 };
+
+fn exit_status(code: u8) -> ExitStatus {
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::ExitStatusExt;
+        ExitStatus::from_raw(i32::from(code) << 8)
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::ExitStatusExt;
+        ExitStatus::from_raw(u32::from(code))
+    }
+}
 
 type OutputStub =
     Arc<dyn Fn(&mut Command, Option<Vec<u8>>) -> Result<Output, ErrorInput> + Send + Sync>;
@@ -212,7 +224,7 @@ fn unreadable_or_missing_required_identity_is_not_a_successful_fact() {
         let executor: OutputStub = Arc::new(move |command, _| {
             if identity_query(&arguments(command)) {
                 return Ok(Output {
-                    status: ExitStatus::from_raw(0),
+                    status: exit_status(0),
                     stdout: bytes.clone(),
                     stderr: Vec::new(),
                 });
@@ -232,7 +244,7 @@ fn nonzero_exit_remains_a_command_failure_with_its_diagnostic() {
     let executor: OutputStub = Arc::new(move |command, _| {
         if identity_query(&arguments(command)) {
             return Ok(Output {
-                status: ExitStatus::from_raw(128 << 8),
+                status: exit_status(128),
                 stdout: Vec::new(),
                 stderr: b"controlled Git execution failure".to_vec(),
             });
@@ -352,7 +364,7 @@ fn copy_and_rename_records_keep_nul_pairs_and_exclude_only_owned_targets() {
     let executor: OutputStub = Arc::new(move |command, _| {
         if identity_query(&arguments(command)) {
             return Ok(Output {
-                status: ExitStatus::from_raw(0),
+                status: exit_status(0),
                 stdout: status.clone(),
                 stderr: Vec::new(),
             });
@@ -392,7 +404,7 @@ fn malformed_branch_headers_and_truncated_rename_are_read_failures() {
         let executor: OutputStub = Arc::new(move |command, _| {
             if identity_query(&arguments(command)) {
                 return Ok(Output {
-                    status: ExitStatus::from_raw(0),
+                    status: exit_status(0),
                     stdout: status.as_bytes().to_vec(),
                     stderr: Vec::new(),
                 });
@@ -419,7 +431,7 @@ fn symbolic_ref_distinguishes_detached_from_execution_and_parse_errors() {
         let executor: OutputStub = Arc::new(move |command, _| {
             if arguments(command).iter().any(|arg| arg == "symbolic-ref") {
                 return Ok(Output {
-                    status: ExitStatus::from_raw(code << 8),
+                    status: exit_status(code),
                     stdout: stdout.as_bytes().to_vec(),
                     stderr: b"controlled symbolic-ref result".to_vec(),
                 });
@@ -542,7 +554,7 @@ fn malformed_worktree_listing_is_not_a_registration_mismatch() {
             let args = arguments(command);
             if args.windows(2).any(|pair| pair == ["worktree", "list"]) {
                 return Ok(Output {
-                    status: ExitStatus::from_raw(0),
+                    status: exit_status(0),
                     stdout: stdout.clone(),
                     stderr: Vec::new(),
                 });
@@ -594,7 +606,7 @@ fn worktree_listing_preserves_explicit_branch_detached_bare_and_unborn_facts() {
                 .any(|pair| pair == ["worktree", "list"])
             {
                 return Ok(Output {
-                    status: ExitStatus::from_raw(0),
+                    status: exit_status(0),
                     stdout: stdout.clone(),
                     stderr: Vec::new(),
                 });

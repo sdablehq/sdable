@@ -291,16 +291,9 @@ fn spawn_protocol_raw(
     match result {
         Ok(()) => Ok((child, activity)),
         Err(primary) => {
-            child.stdin.take();
-            let mut failures = vec![primary];
-            if let Err(error) = child.kill() {
-                if error.kind() != std::io::ErrorKind::InvalidInput {
-                    failures.push(ErrorInput::from(error));
-                }
-            }
-            if let Err(error) = child.wait() {
-                failures.push(ErrorInput::from(error));
-            }
+            let mut failures = vec![crate::control_plane::process::rollback_launch(
+                child, primary,
+            )];
             if let Some(ticket) = helper_ticket {
                 if let Err(error) = super::stop_raw(&ticket, CloseMode::Explicit) {
                     failures.push(error);
@@ -321,14 +314,41 @@ fn spawn_protocol_raw(
 
 #[cfg(test)]
 mod tests {
+    #[cfg(unix)]
     use super::super::os_process::processes;
     use super::*;
+    #[cfg(windows)]
+    use std::io::Write;
     use std::{io::Read, time::Duration};
+
+    fn fixture(shell: &str, node: &str) -> Command {
+        #[cfg(unix)]
+        {
+            let _ = node;
+            let mut command = protocol_command(OsStr::new("/bin/sh"));
+            command.args(["-c", shell]);
+            command
+        }
+        #[cfg(windows)]
+        {
+            let _ = shell;
+            let program = std::env::var_os("SDABLE_TEST_NODE").unwrap_or_else(|| "node.exe".into());
+            let mut command = protocol_command(&program);
+            command.args(["-e", node]);
+            command
+        }
+    }
+
+    fn sleeper() -> Command {
+        fixture("exec /bin/sleep 30", "setTimeout(() => {}, 30000)")
+    }
 
     fn scope(root: &Path) -> ResourceScope {
         let workspace = root.join("workspace");
         fs::create_dir_all(&workspace).unwrap();
-        let run_directory = root.join("runtime/attempts/attempt::service");
+        let run_directory = root
+            .join("runtime/attempts")
+            .join(native_filesystem::run_component("attempt::service"));
         ResourceScope {
             record_path: run_directory.join("resource-owner.json"),
             run_directory,
@@ -347,10 +367,11 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let scope = scope(root.path());
         prepare(scope.clone()).unwrap();
-        let mut command = protocol_command(OsStr::new("/bin/sh"));
-        command
-            .args(["-c", "read -r value; printf '%s' \"$value\""])
-            .stdout(Stdio::piped());
+        let mut command = fixture(
+            r#"read -r value; printf '%s' "$value""#,
+            "process.stdout.write(require('node:fs').readFileSync(0, 'utf8').trimEnd())",
+        );
+        command.stdout(Stdio::piped());
         let (mut child, activity) = spawn_protocol(&mut command, &scope).unwrap();
         child
             .stdin
@@ -380,14 +401,16 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let scope = scope(root.path());
         prepare(scope.clone()).unwrap();
-        let mut command = protocol_command(OsStr::new("/bin/sh"));
-        command.args(["-c", "exec /bin/sleep 30"]);
+        let mut command = sleeper();
         let (child, activity) = spawn_protocol(&mut command, &scope).unwrap();
         let pid = child.id();
         drop(child);
         drop(activity);
         std::thread::sleep(Duration::from_millis(100));
+        #[cfg(unix)]
         assert!(processes().unwrap().iter().any(|entry| entry.pid == pid));
+        #[cfg(windows)]
+        assert!(process_supervisor::live_birth(pid).unwrap().is_some());
         stop(&scope.ticket(), CloseMode::Explicit).unwrap();
         let mut next = scope.clone();
         next.run_generation = Some("next".into());
@@ -395,8 +418,7 @@ mod tests {
         assert!(close_helpers(&scope, CloseMode::Explicit).unwrap());
         assert!(run_settled(&scope.run_directory).unwrap());
         assert_eq!(prepare(next.clone()).unwrap(), next.ticket());
-        let mut next_command = protocol_command(OsStr::new("/bin/sh"));
-        next_command.args(["-c", "exec /bin/sleep 30"]);
+        let mut next_command = sleeper();
         let (next_child, next_activity) = spawn_protocol(&mut next_command, &next).unwrap();
         drop(next_child);
         drop(next_activity);
@@ -410,8 +432,7 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let scope = scope(root.path());
         prepare(scope.clone()).unwrap();
-        let mut command = protocol_command(OsStr::new("/bin/sh"));
-        command.args(["-c", "exec /bin/sleep 30"]);
+        let mut command = sleeper();
         let (child, activity) = spawn_protocol(&mut command, &scope).unwrap();
         let child_pid = child.id();
         drop(child);
@@ -449,6 +470,9 @@ mod tests {
                 .to_string()
                 .contains("could not be settled")
         );
+        #[cfg(windows)]
+        assert_eq!(process_supervisor::live_birth(child_pid).unwrap(), None);
+        #[cfg(unix)]
         assert!(
             processes()
                 .unwrap()

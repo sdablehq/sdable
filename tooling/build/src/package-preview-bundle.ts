@@ -45,7 +45,9 @@ export async function packagePreviewBundle(options: PreviewPackageOptions): Prom
     } else {
       const temporary = join(dist, `.${artifactName}.${process.pid}.partial`);
       try {
-        const result = spawnSync('tar', ['-czf', temporary, '--options', 'gzip:!timestamp', '-C', resolve(stage), '.'], { encoding: 'utf8' });
+        // Git Bash prepends GNU tar on Windows. The bundle options require libarchive.
+        const tar = process.platform === 'win32' ? join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe') : '/usr/bin/tar';
+        const result = spawnSync(tar, ['-czf', temporary, '--options', 'gzip:!timestamp', '-C', resolve(stage), '.'], { encoding: 'utf8' });
         if (result.error || result.status !== 0) throw new Error(result.error?.message ?? result.stderr ?? 'Preview archive failed');
         material = { inputDigest, artifactName, sizeBytes: (await stat(temporary)).size, sha256: await sha256File(temporary) };
         await rename(temporary, artifact);

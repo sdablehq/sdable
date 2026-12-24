@@ -1,5 +1,4 @@
 #![cfg(test)]
-#[cfg(unix)]
 use super::*;
 #[cfg(unix)]
 use std::time::SystemTime;
