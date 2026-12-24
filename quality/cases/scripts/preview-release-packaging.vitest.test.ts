@@ -81,4 +81,26 @@ test("Preview release catalog verifies with the selected configuration public ke
   assert.equal(catalog.bundles.length, 1);
   assert.equal(catalog.bundles[0]!.url, `https://fixture.example/preview/preview-web-v${version}/bundle.tar.gz`);
   assert.equal(catalog.bundles[0]!.signature, sign(null, Buffer.from(signingPayload(basis)), privateKey).toString("base64"));
+  const publish = (name: string, existing: string, assetName: string) => {
+    const windows = { ...basis, platform: "windows", arch: "x86_64" };
+    const artifact = { ...windows, url: assetName, signature: sign(null, Buffer.from(signingPayload(windows)), privateKey).toString("base64") };
+    const next = write(name + ".json", JSON.stringify({ schemaVersion: 1, bundles: [artifact] }));
+    const path = join(root, name + "-catalog.json");
+    const run = spawnSync(process.execPath, [resolve("tooling/build/src/prepare-preview-release-catalog.ts"), "web", next, join(root, "preview-dist"), path, existing], {
+      encoding: "utf8", env: { ...process.env, [BUILD_CONFIGURATION_FILE_ENV]: contextFile },
+    });
+    return { run, path };
+  };
+  const conflict = publish("conflict", output, "bundle.tar.gz");
+  assert.match(conflict.run.stderr, /Duplicate Preview release asset/);
+  assert.equal(existsSync(conflict.path), false);
+  write("preview-dist/windows.tar.gz", assetBytes);
+  const merged = publish("windows", output, "windows.tar.gz");
+  assert.equal(merged.run.status, 0, merged.run.stderr);
+  const again = publish("repeat", merged.path, "windows.tar.gz");
+  assert.equal(again.run.status, 0, again.run.stderr);
+  const combined = JSON.parse(readFileSync(again.path, "utf8")) as typeof catalog;
+  assert.equal(combined.bundles.length, 2);
+  assert.deepEqual(combined.bundles[0], catalog.bundles[0]);
+  assert.equal(combined.bundles[1]!.url, "https://fixture.example/preview/preview-web-v" + version + "/windows.tar.gz");
 });

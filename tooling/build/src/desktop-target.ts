@@ -1,0 +1,36 @@
+const targets = [
+  {
+    nodeOS: "darwin", nodeArch: "arm64", triple: "aarch64-apple-darwin",
+    platform: "darwin", arch: "aarch64", suffix: "", resourceDirectory: "Contents/Resources",
+    updater: "darwin-aarch64", archives: [".app.tar.gz"],
+  },
+  {
+    nodeOS: "win32", nodeArch: "x64", triple: "x86_64-pc-windows-msvc",
+    platform: "windows", arch: "x86_64", suffix: ".exe", resourceDirectory: ".",
+    updater: "windows-x86_64", archives: [".msi", ".exe"],
+  },
+] as const;
+
+export function desktopTarget(os: string = process.platform, arch: string = process.arch) {
+  const target = targets.find(item => item.nodeOS === os && item.nodeArch === arch);
+  if (!target) throw new Error(`Unsupported desktop target: ${os}-${arch}`);
+  return target;
+}
+
+export function nativeBuildTarget() {
+  const target = desktopTarget();
+  const requested = process.env.CARGO_BUILD_TARGET;
+  if (requested && requested !== target.triple) {
+    throw new Error(`Native desktop build targets ${target.triple}, received ${requested}`);
+  }
+  return target;
+}
+
+export function requireUpdateAsset(platform: string, file: string) {
+  const extensions = platform === "darwin-x86_64"
+    ? [".app.tar.gz"]
+    : targets.find(item => item.updater === platform)?.archives;
+  if (!extensions || !extensions.some(extension => file.endsWith(extension))) {
+    throw new Error(`Invalid updater asset for ${platform}: ${file}`);
+  }
+}

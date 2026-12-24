@@ -1,3 +1,4 @@
+import { nativeBuildTarget } from "./desktop-target.ts";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
@@ -22,12 +23,12 @@ export function resolveProductName(repositoryRoot: string, productRoot: string, 
 }
 
 export function finalizeApplicationBundle(bundlePath: string, runtimeSource: string): void {
-  const resources = join(bundlePath, "Contents", "Resources");
-  const destination = join(resources, "git");
-  installGitRuntime(runtimeSource, destination);
-  if (process.platform !== "darwin") {
+  const target = nativeBuildTarget();
+  if (target.nodeOS !== "darwin") {
     throw new Error("Managed Git application packaging requires macOS");
   }
+  const destination = join(bundlePath, target.resourceDirectory, "git");
+  installGitRuntime(runtimeSource, destination);
   const identity = resolveSigningIdentity(bundlePath);
   signGitRuntime(destination, identity);
   signApplicationBundle(bundlePath, identity);
@@ -54,7 +55,7 @@ export function patchInstallerImage(image: string, bundlePath: string, productNa
       rmSync(installed, { recursive: true, force: true });
       run("/usr/bin/ditto", [bundlePath, installed]);
       run("/usr/bin/codesign", ["--verify", "--strict", installed]);
-      const runtime = join(installed, "Contents", "Resources", "git");
+      const runtime = join(installed, nativeBuildTarget().resourceDirectory, "git");
       if (!lstatSync(join(runtime, "bin", "git")).isFile() ||
           !lstatSync(join(runtime, "libexec", "git-core", "git-add")).isSymbolicLink()) {
         throw new Error("Installer image is missing the managed Git runtime layout");

@@ -82,8 +82,7 @@ function immutableUrl(entry: PreviewCatalogEntry, assetName: string): string {
 const entries = new Map<string, PreviewCatalogEntry>();
 if (existingPath) {
   for (const entry of readCatalog(existingPath).bundles) {
-    const key = validateEntry(entry, !selected.includes(entry.id));
-    if (selected.includes(entry.id)) continue;
+    const key = validateEntry(entry, false);
     const name = decodeURIComponent(new URL(entry.url).pathname.split("/").at(-1) ?? "");
     if (entry.url !== immutableUrl(entry, name) || entries.has(key)) throw new Error(`Invalid existing Preview catalog entry: ${key}`);
     entries.set(key, entry);
@@ -109,6 +108,11 @@ for (const entry of candidate.bundles) {
 }
 for (const id of selected) {
   if (![...newKeys].some(key => key.startsWith(`${id}:`))) throw new Error(`No candidate archive for ${id}`);
+}
+const urls = new Set<string>();
+for (const entry of entries.values()) {
+  if (urls.has(entry.url)) throw new Error("Duplicate Preview release asset: " + entry.url);
+  urls.add(entry.url);
 }
 const bundles = [...entries.entries()].sort(([left], [right]) => left.localeCompare(right)).map(([, entry]) => entry);
 publishBytes(outputPath, JSON.stringify({ schemaVersion: 1, bundles }, null, 2) + "\n", { mode: "createNew" });

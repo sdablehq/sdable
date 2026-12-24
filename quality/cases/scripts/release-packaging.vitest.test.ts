@@ -59,3 +59,27 @@ test("App update overlay comes from the selected validated configuration", { tim
   const config = JSON.parse(readFileSync(output, "utf8"));
   assert.deepEqual(config, context.tauri);
 });
+
+test("Windows metadata requires a matching artifact and signature before publication", { timeout: 30_000 }, t => {
+  const { root, write } = releasePackagingFixture(t);
+  const output = join(root, "latest.json");
+  const context = buildContext(write);
+  const run = (...artifacts: string[]) => spawnSync(process.execPath, [
+    resolve("apps/desktop/scripts/prepare-app-update-manifest.ts"), "0.0.1", output, ...artifacts,
+  ], { encoding: "utf8", env: { ...process.env, [BUILD_CONFIGURATION_FILE_ENV]: context.path } });
+  const file = join(root, "Sdable.msi");
+  const candidate = "windows-x86_64=" + file;
+  assert.match(run(candidate).stderr, /ENOENT/);
+  write("Sdable.msi", "fixture");
+  assert.match(run(candidate).stderr, /ENOENT/);
+  const signature = Buffer.from("untrusted comment: fixture signature").toString("base64");
+  write("Sdable.msi.sig", signature);
+  assert.match(run("darwin-aarch64=" + file).stderr, /Invalid updater asset/);
+  assert.match(run(candidate, candidate).stderr, /unique updater platform/);
+  assert.equal(existsSync(output), false);
+  const result = run(candidate);
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(JSON.parse(readFileSync(output, "utf8")).platforms, {
+    "windows-x86_64": { signature, url: "http://127.0.0.1:43180/app/v0.0.1/Sdable.msi" },
+  });
+});

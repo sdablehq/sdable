@@ -1,3 +1,4 @@
+import { nativeBuildTarget } from "./desktop-target.ts";
 import { syncBuildTreeIfChanged, withBuildOwner, writeBuildFileIfChanged } from "./build-cache.ts";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, readFileSync, readdirSync, copyFileSync, chmodSync, cpSync, writeFileSync, realpathSync, lstatSync } from 'node:fs';
 import { dirname, join, resolve, basename, relative, isAbsolute, sep } from 'node:path';
@@ -155,7 +156,7 @@ for (const item of bundledLicenses.packages) {
 }
 }
 if (cargoTargets.length) {
-const cargo = spawnSync('cargo',['metadata','--format-version','1','--locked','--offline','--filter-platform','aarch64-apple-darwin'],{cwd: repositoryRoot, encoding:'utf8',maxBuffer:32*1024*1024});
+const cargo = spawnSync('cargo',['metadata','--format-version','1','--locked','--offline','--filter-platform',nativeBuildTarget().triple],{cwd: repositoryRoot, encoding:'utf8',maxBuffer:32*1024*1024});
 if (cargo.status !== 0) throw new Error('Cargo metadata failed; fetch locked dependencies before staging notices');
 const metadata = JSON.parse(cargo.stdout) as CargoMetadata;
 const nodes = new Map(metadata.resolve.nodes.map(node=>[node.id,node]));

@@ -1,3 +1,4 @@
+import { requireUpdateAsset } from "../../../tooling/build/src/desktop-target.ts";
 import { publishBytes } from "@sdable/node-operations/publication";
 import { readFileSync, statSync } from 'node:fs';
 import { basename } from 'node:path';
@@ -8,7 +9,7 @@ const repositoryRoot = fileURLToPath(new URL('../../..', import.meta.url));
 const { resolved, remainingArgs } = await resolveApplicationBuildContext({ repositoryRoot, args: process.argv.slice(2) });
 const [version, output, ...artifacts] = remainingArgs;
 if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version ?? '') || !output || !artifacts.length) {
-  throw new Error('Usage: prepare-app-update-manifest.ts VERSION OUTPUT_JSON darwin-aarch64=APP_ARCHIVE [darwin-x86_64=APP_ARCHIVE]');
+  throw new Error('Usage: prepare-app-update-manifest.ts VERSION OUTPUT_JSON PLATFORM=APP_ARCHIVE [...]');
 }
 const platforms: Record<string, { signature: string; url: string }> = {};
 const assetNames = new Set<string>();
@@ -16,8 +17,9 @@ for (const argument of artifacts) {
   const separator = argument.indexOf('=');
   const platform = argument.slice(0,separator);
   const file = argument.slice(separator+1);
-  if (!['darwin-aarch64','darwin-x86_64'].includes(platform) || platforms[platform]) throw new Error('Expected a unique supported macOS platform');
-  if (!file.endsWith('.app.tar.gz') || !statSync(file).isFile()) throw new Error('Expected an existing Tauri .app.tar.gz artifact');
+  if (separator <= 0 || platforms[platform]) throw new Error('Expected a unique updater platform');
+  requireUpdateAsset(platform, file);
+  if (!statSync(file).isFile()) throw new Error('Expected an existing updater artifact');
   const assetName = basename(file);
   if (assetNames.has(assetName)) throw new Error(`Duplicate release asset filename: ${assetName}`);
   assetNames.add(assetName);

@@ -1,3 +1,4 @@
+import { nativeBuildTarget } from "./desktop-target.ts";
 import { createPrivateKey, createPublicKey, sign } from 'node:crypto';
 import { mkdir, readFile, rename, rm, stat } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
@@ -17,6 +18,7 @@ interface CachedArtifact { inputDigest: string; artifactName: string; sizeBytes:
 
 export async function packagePreviewBundle(options: PreviewPackageOptions): Promise<PreviewCatalogEntry> {
   const { id, productManifest, stage, dist, cache, entry, protocolVersion, signingKey, trustedPublicKeyContent, environment, configurationDigest } = options;
+  const target = nativeBuildTarget();
   const { version } = JSON.parse(await readFile(productManifest, 'utf8')) as { version: string };
   if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error(`Invalid ${id} product version`);
   const privateKey = createPrivateKey(await readFile(signingKey));
@@ -27,10 +29,10 @@ export async function packagePreviewBundle(options: PreviewPackageOptions): Prom
   await mkdir(dist, { recursive: true }); await mkdir(cache, { recursive: true });
   return withBuildOwner(join(cache, 'archive'), async () => {
     await writePreviewMaterials(stage, id, entry);
-    const artifactName = `sdable-preview-${id}-${version}-darwin-aarch64.tar.gz`;
+    const artifactName = `sdable-preview-${id}-${version}-${target.platform}-${target.arch}.tar.gz`;
     const artifact = join(dist, artifactName);
     const inputDigest = await digestBuildInputs({ namespace: 'preview-material-v4', values: [
-      ['id', id], ['version', version], ['protocol', protocolVersion], ['entry', entry],
+      ['target', target.triple], ['id', id], ['version', version], ['protocol', protocolVersion], ['entry', entry],
       ['environment', environment], ['application-configuration', configurationDigest],
     ], paths: [{ path: stage, label: 'material' }] });
     const cached = await readJsonIfPresent<CachedArtifact>(join(cache, 'archive.json'), { invalid: 'miss' });
@@ -49,7 +51,7 @@ export async function packagePreviewBundle(options: PreviewPackageOptions): Prom
       } finally { await rm(temporary, { force: true }); }
       await writeJsonAtomic(join(cache, 'archive.json'), material);
     }
-    const basis = { id, version, protocolVersion, platform: 'darwin', arch: 'aarch64', sizeBytes: material.sizeBytes, sha256: material.sha256, entry };
+    const basis = { id, version, protocolVersion, platform: target.platform, arch: target.arch, sizeBytes: material.sizeBytes, sha256: material.sha256, entry };
     const candidate = { ...basis, url: artifactName, signature: sign(null, Buffer.from(signingPayload(basis)), privateKey).toString('base64') };
     await writeJsonAtomic(join(dist, 'catalog-v1.json'), { schemaVersion: 1, bundles: [candidate] });
     console.log(`Packaged ${artifactName} (${candidate.sha256})`);

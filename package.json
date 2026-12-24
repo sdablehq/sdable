@@ -5,7 +5,7 @@
   "license": "Apache-2.0",
   "packageManager": "pnpm@11.5.0",
   "scripts": {
-    "setup": "pnpm install --frozen-lockfile && cargo fetch --locked --target aarch64-apple-darwin && pnpm --filter @sdable/desktop prepare:runtime",
+    "setup": "pnpm install --frozen-lockfile && node tooling/build/src/fetch-desktop-dependencies.ts && pnpm --filter @sdable/desktop prepare:runtime",
     "dev": "node tooling/build/src/application-build-context.ts run pnpm --filter @sdable/desktop dev",
     "build": "node tooling/build/src/application-build-context.ts sequence pnpm typecheck --then pnpm --filter @sdable/desktop build",
     "build:preview:web": "node tooling/build/src/application-build-context.ts run pnpm --filter @sdable/preview-web build",
