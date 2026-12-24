@@ -6,16 +6,17 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/sdablehq/sdable/releases/latest">Download for macOS</a> ·
   <a href="#build-from-source">Build from source</a> ·
   <a href="#agents">Agents</a> ·
-  <a href="docs/public/index.md">Docs (中文)</a> ·
+  <a href="docs/public/en-US/index.md">Docs</a> ·
   <a href="VISION.md">Vision</a> ·
   <a href="README.zh-CN.md">简体中文</a>
 </p>
 
 ![The Fieldnotes board with two changes running, one waiting for input, and two ready for acceptance](docs/assets/readme-board.png)
 
-> Screenshots show the development branch with a sample project, Fieldnotes. End-to-end testing from prototype to rework and acceptance is in progress. The [0.1.0 source preview](docs/public/source-preview.md) covers the earlier delivery workflow.
+> Screenshots use the Fieldnotes sample project. See the [App changelog](apps/desktop/CHANGELOG.md) for version details.
 
 ## Parallel development
 
@@ -74,11 +75,13 @@ Each review stays tied to the revision and evidence it evaluated. After rework, 
 | [OpenCode](openspec/specs/agent-collaboration/provider-opencode/spec.md) | ACP | Use locally configured models and provider-specific options |
 | [Cursor](openspec/specs/agent-collaboration/provider-cursor/spec.md) | Local SDK · Experimental | Model and parameter availability depends on SDK and account access |
 
-Available options depend on the installed version, authentication, and capabilities reported by the connection. See [agent capabilities and verification results](docs/public/agent-capabilities/overview.md) (中文).
+Available options depend on the installed version, authentication, and capabilities reported by the connection. See [agent capabilities and verification results](docs/public/en-US/agent-capabilities/overview.md).
+
+## Install and update
+
+On an Apple Silicon Mac, download the signed, Apple-notarized DMG from the [latest release](https://github.com/sdablehq/sdable/releases/latest). Open it and drag Sdable into Applications. Updates are manual. **Back up your project data before opening a project from 0.1.0.** See [installation, backups and rollback](docs/public/en-US/install.md).
 
 ## Build from source
-
-Sdable is available as a source preview. There is no signed installer yet.
 
 Requires an Apple Silicon Mac, Xcode Command Line Tools, Node.js 24+, pnpm 11.5.0, and a stable Rust toolchain with 2024 edition support. Run these commands from the repository root.
 
@@ -88,7 +91,7 @@ pnpm package:app
 open target/release/bundle/macos/Sdable.app
 ```
 
-On first launch, connect an agent and open a local Git project. Start a session to explore an idea or create a draft directly on the board.
+Open a local Git project and follow the guide to connect an agent. Start a session to explore an idea or create a draft directly on the board.
 
 ## Development
 
@@ -107,7 +110,7 @@ pnpm test:fast           # Run the fast test suite
 pnpm check:architecture  # Check module dependency boundaries
 ```
 
-[Development guide](docs/development.md) · [Architecture decisions](docs/adr/index.md) · [Test workbench](docs/public/testing-workbench.md) · [Contributing](CONTRIBUTING.md) · [Issues](https://github.com/sdablehq/sdable/issues) · [Security](SECURITY.md)
+[Development guide](docs/development.md) · [Architecture decisions](docs/adr/index.md) · [Test workbench](docs/public/en-US/testing-workbench.md) · [Contributing](CONTRIBUTING.md) · [Issues](https://github.com/sdablehq/sdable/issues) · [Security](SECURITY.md)
 
 ## License
 

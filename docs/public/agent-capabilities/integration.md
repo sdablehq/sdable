@@ -5,8 +5,8 @@ description: 以真实准入目录和统一生命周期覆盖共享工具及原�
 tags: [sdable, agent-capabilities]
 status: stable
 generated:
-  by: claude-code
-  at: "2026-12-01T03:49:29Z"
+  by: codex/gpt-6
+  at: "2026-12-24T03:23:50Z"
 sources:
   - id: sdable-baseline
     resource: "SDable repository at revision 729e4d2c8; apps/desktop/host/src/agent_runtime and openspec/specs/agent-collaboration"
@@ -18,6 +18,10 @@ sources:
     resource: "../../../openspec/specs/agent-collaboration/session-interactions/spec.md"
     title: 原生临时交互复用原请求响应边界的 Current 行为
 ---
+
+[English](../en-US/agent-capabilities/integration.md) · [文档首页](../index.md)
+
+> 下文的协议映射和实测范围以 0.1.0 源码预览为基线。0.2 系列的 Codex、Claude Code、OpenCode 使用 ACP，Cursor 使用实验性本地 SDK。当前连接方式见 [Agent 列表](../../../README.zh-CN.md#接入-agent)。
 
 # 能力发现
 

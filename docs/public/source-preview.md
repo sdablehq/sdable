@@ -5,8 +5,8 @@ description: 说明 Sdable 0.1.0 源码预览的支持范围、构建环境、�
 tags: [sdable, development, build, release]
 status: stable
 generated:
-  by: claude-code
-  at: "2026-12-01T03:49:29Z"
+  by: codex/gpt-6
+  at: "2026-12-24T03:23:50Z"
 sources:
   - id: package
     resource: ../../package.json
@@ -31,9 +31,11 @@ sources:
     title: macOS 发布准备与验收门禁
 ---
 
+[English](en-US/source-preview.md) · [文档首页](index.md)
+
 # 状态与范围
 
-Sdable 0.1.0 是源码预览版，尚无签名安装包或正式下载。本文只说明如何从源码构建和检查这份快照，不表示已经完成正式发布、Apple 签名、公证或真实 App/Agent 验收。
+本文仅保留 [0.1.0 源码预览](https://github.com/sdablehq/sdable/tree/v0.1.0)的历史构建记录。当前正式版请见[安装与升级](install.md)。本文只说明如何从源码构建和检查这份快照，不表示已经完成正式发布、Apple 签名、公证或真实 App/Agent 验收。
 
 首版生产 App 停用受管 Preview；Web 与 Tauri Preview Bundle 及其公开 Catalog 不在首版发布范围。Preview 相关命令仍可能用于测试材料，但不构成首版公开能力。[^distribution] [^macos]
 
@@ -96,7 +98,7 @@ pnpm package:dmg
 
 # 验证范围
 
-本文的命令、输入与产物路径按当前仓库脚本、配置和生产工作流核对；本次文档 Change 没有执行完整构建、打包或全量测试。构建指引应由总 Change 在最终快照复跑，并分别记录编译、执行、正式产物隔离和真实 App/Agent 验收结果。源码预览的构建成功不等于 Ready、Human Accept 或正式发布。
+本文的命令、输入与产物路径按 0.1.0 仓库脚本、配置和生产工作流核对；本次文档 Change 没有执行完整构建、打包或全量测试。构建指引应由总 Change 在最终快照复跑，并分别记录编译、执行、正式产物隔离和真实 App/Agent 验收结果。源码预览的构建成功不等于 Ready、Human Accept 或正式发布。
 
 [^package]: 根 `package.json` 固定 Node、pnpm 与各构建脚本。
 [^setup]: 准备入口按锁定依赖和实际资源准备 App 材料。

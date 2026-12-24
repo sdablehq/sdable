@@ -5,8 +5,8 @@ description: 说明 GitHub 发布工作流如何为每个已开放产品维护�
 tags: [sdable, development, release, github]
 status: stable
 generated:
-  by: claude
-  at: "2026-12-08T16:33:04Z"
+  by: codex/gpt-6
+  at: "2026-12-24T03:23:50Z"
 sources:
   - id: packages
     resource: ../../release-please-config.json
@@ -30,6 +30,8 @@ sources:
     resource: ../../.github/workflows/app-release-draft.yml
     title: App 安装包草稿工作流
 ---
+
+[English](en-US/release-framework.md) · [文档首页](index.md)
 
 # 发布候选与版本定稿
 
@@ -63,6 +65,10 @@ sources:
 
 维护者直接向候选分支提交版本或说明修订即可定稿。后续自动刷新会合并最新 `main`、保留这些提交，并在正文列出新增范围；版本与说明的取舍以最终候选文件为准。合并前的检查读取最终 `version.txt`、`package.json`、Release Please manifest、CHANGELOG 与产品镜像；App 还包括 `host/tauri.conf.json`、`host/Cargo.toml` 和根 `Cargo.lock`。不一致时检查指出具体文件并阻止合并。[^cli][^framework]
 
+## 双语更新日志
+
+在产品 `CHANGELOG.md` 的历史版本上方添加 `## Unreleased`，依次写 `### English` 和 `### 简体中文`，下一级标题用 `####`。工作流会把临时标题替换为候选版本。若没有预写说明，需在候选分支将自动收集的提交改写为双语定稿。应用和连接器目录分别校验语言顺序、正文、条目数量、行内代码与三段版本号。维护者还需核对术语、语义和升级风险。草稿和公开说明共用同一份定稿。
+
 ## 合并后的 App 安装包草稿
 
 App Release PR 合入 `main` 后，「App release draft」工作流只在该 PR 的候选分支合并时出包；普通 PR、关闭未合并的 PR、其他产品的候选与直接推送都不会启动 macOS 打包。工作流检出该 PR 的合并提交，核对版本文件、Release Please manifest、CHANGELOG 与产品镜像，再以 production 配置、严格 notices、Developer ID 签名和 updater 关闭状态构建 DMG，并完成公证、staple、`stapler validate` 与 Gatekeeper 检查。[^draftWorkflow]
@@ -76,6 +82,7 @@ App Release PR 合入 `main` 后，「App release draft」工作流只在该 PR 
 ```sh
 pnpm release:check
 pnpm release:candidate verify --product app
+pnpm release:candidate verify --product connector-catalog
 ```
 
 `release:check` 核对产品版本与 Release Please manifest 的一致性；`verify` 额外核对指定产品的 CHANGELOG 版本段落，供候选 PR 的合并检查使用。自动候选、Push 与 PR 创建由工作流使用 `RELEASE_PLEASE_TOKEN` 完成；候选 PR 由该凭据创建，合并检查才会随 PR 事件触发。本地命令不读取或保存凭据。[^cli]
