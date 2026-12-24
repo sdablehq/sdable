@@ -272,6 +272,7 @@ pub fn run() {
             commands::agent_interaction::open_agent_interaction_url,
             commands::external_url::open_external_url,
             commands::local_document::open_local_document,
+            commands::local_document::chat_image::read_chat_image,
             commands::agent_interaction::respond_agent_interaction,
             commands::agent_interaction::get_change_interactions,
             commands::agent_interaction::process_session_interaction,

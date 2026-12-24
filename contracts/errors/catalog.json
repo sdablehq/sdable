@@ -469,6 +469,16 @@
       "en-US": "Opening the local file failed."
     }
   },
+  "read_chat_image": {
+    "code": 90524,
+    "domain": "system",
+    "scenario": "read_chat_image",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "无法读取聊天图片。",
+      "en-US": "Could not read the chat image."
+    }
+  },
   "reveal_node_runtime_directory": {
     "code": 90510,
     "domain": "system",

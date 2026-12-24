@@ -3,6 +3,8 @@ use sdable_core::session::SessionId;
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
 
+pub(crate) mod chat_image;
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) enum Source {
