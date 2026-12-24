@@ -1,6 +1,6 @@
 # App changelog · 应用更新日志
 
-## Unreleased
+## 0.2.2
 
 ### English
 
