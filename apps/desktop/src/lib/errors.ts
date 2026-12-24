@@ -3,6 +3,7 @@ export { isNotAdmitted } from "./lifecycleResult.ts";
 export type ApplicationCommandError = AppResponseError | NotAdmitted;
 import { ERROR_CODES, errorMessage } from "./errorCatalog.ts";
 import { isAppResponse } from "./appResponse.ts";
+import { readLocale } from "../i18n/localePreference.ts";
 import type { Locale } from "../i18n/locales";
 
 import type { AppResponse } from "../types/errors.ts";
@@ -366,9 +367,7 @@ export function blockedAction(code: number, message: string, data: unknown = nul
 }
 
 export function errorLocale(locale?: Locale): Locale {
-  if (locale) return locale;
-  try { return typeof window !== "undefined" && window.localStorage.getItem("sdable.locale") === "en-US" ? "en-US" : "zh-CN"; }
-  catch { return "zh-CN"; }
+  return locale ?? readLocale();
 }
 
 export function toAppResponseError(reason: unknown, fallback: string, context?: Record<string, unknown>): ApplicationCommandError {

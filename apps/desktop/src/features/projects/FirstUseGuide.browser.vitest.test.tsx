@@ -456,7 +456,7 @@ test("a new project walks from configuration to the guide discussion and complet
   view = await renderReact(<Harness current={recent} target={activeProject} />, { container: host });
   const t = locales["zh-CN"];
   await vi.waitFor(() => expect(document.querySelector("#first-use-guide-title")?.textContent).toBe(t.firstUseGuideLanguageTitle));
-  expect(setLocale).toHaveBeenCalledWith("en-US");
+  expect(setLocale).not.toHaveBeenCalled();
   await capture("language");
   await page.getByRole("button", { name: t.nextGuide, exact: true }).click();
   await page.getByRole("button", { name: t.nextGuide, exact: true }).click();
@@ -610,6 +610,7 @@ test("English guide inserts the localized example and keeps the input editable",
   recent = frame({ locale: "en-US" });
   view = await renderReact(<Harness current={recent} target={activeProject} />, { container: host });
   await vi.waitFor(() => expect(document.querySelector("#first-use-guide-title")?.textContent).toBe(t.firstUseGuideLanguageTitle));
+  expect(setLocale).not.toHaveBeenCalled();
   await page.getByRole("button", { name: t.nextGuide, exact: true }).click();
   await page.getByRole("button", { name: t.nextGuide, exact: true }).click();
   await vi.waitFor(() => expect(document.querySelector("#first-use-guide-title")?.textContent).toBe(t.firstUseGuideAgentTitle));
