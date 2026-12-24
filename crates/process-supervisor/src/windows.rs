@@ -87,14 +87,15 @@ pub fn forced_exit(status: ExitStatus) -> bool {
     status.code().is_some_and(|code| code as u32 == FORCED)
 }
 
-pub fn spawn(command: &mut Command) -> io::Result<(Child, Group)> {
-    spawn_with(command, activate)
+pub fn spawn(command: &mut Command) -> io::Result<super::Launch> {
+    spawn_with(command, activate, rollback)
 }
 
 fn spawn_with(
     command: &mut Command,
     activate: impl FnOnce(&Child) -> io::Result<()>,
-) -> io::Result<(Child, Group)> {
+    cleanup: impl FnOnce(&mut Child, &Group, bool) -> io::Result<()>,
+) -> io::Result<super::Launch> {
     let raw = unsafe { CreateJobObjectW(null(), null()) };
     if raw.is_null() {
         return Err(io::Error::last_os_error());
@@ -117,33 +118,33 @@ fn spawn_with(
         Err(io::Error::last_os_error())
     };
     if let Err(error) = start {
-        let cleanup = if assigned {
-            group
-                .force(Instant::now() + Duration::from_secs(5))
-                .and_then(|empty| {
-                    if empty {
-                        Ok(())
-                    } else {
-                        Err(io::ErrorKind::TimedOut.into())
-                    }
-                })
-        } else {
-            child.kill()
-        };
-        if let Err(cleanup) = cleanup {
-            let _ = child.kill();
-            return Err(io::Error::other(format!(
-                "Job setup failed: {error}. Child cleanup failed: {cleanup}"
-            )));
+        if let Err(cleanup) = cleanup(&mut child, &group, assigned) {
+            let cause = io::Error::other(format!(
+                "Job setup failed: {error}. Cleanup pending: {cleanup}"
+            ));
+            return Ok(super::Launch::CleanupRequired(child, group, cause));
         }
-        child.wait().map_err(|cleanup| {
-            io::Error::other(format!(
-                "Job setup failed: {error}. Reaping failed: {cleanup}"
-            ))
-        })?;
         return Err(error);
     }
-    Ok((child, group))
+    Ok(super::Launch::Started(child, group))
+}
+
+fn rollback(child: &mut Child, group: &Group, assigned: bool) -> io::Result<()> {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    if assigned {
+        if !group.force(deadline)? {
+            return Err(io::ErrorKind::TimedOut.into());
+        }
+    } else if !child_exited(child)? {
+        child.kill()?;
+    }
+    while child.try_wait()?.is_none() {
+        if Instant::now() >= deadline {
+            return Err(io::ErrorKind::TimedOut.into());
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    Ok(())
 }
 
 fn activate(child: &Child) -> io::Result<()> {

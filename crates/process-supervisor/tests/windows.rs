@@ -1,6 +1,6 @@
 #![cfg(test)]
 #![cfg(windows)]
-use process_supervisor::{child_exited, forced_exit, spawn};
+use process_supervisor::{Launch, child_exited, forced_exit, spawn};
 use std::{
     env, fs,
     process::{Command, Stdio},
@@ -42,7 +42,11 @@ fn job_still_owns_immediate_grandchild_after_parent_exits() {
     }
     let root = tempfile::tempdir().unwrap();
     let marker = root.path().join("leaf");
-    let (mut parent, group) = spawn(command(case).env("SDABLE_JOB_MIDDLE", &marker)).unwrap();
+    let Launch::Started(mut parent, group) =
+        spawn(command(case).env("SDABLE_JOB_MIDDLE", &marker)).unwrap()
+    else {
+        panic!("launch failed")
+    };
     until(|| child_exited(&parent).unwrap() && marker.exists());
     assert!(parent.wait().unwrap().success());
     assert!(!group.is_empty().unwrap());
@@ -66,8 +70,12 @@ fn explicit_force_is_scoped_to_one_job() {
     }
     let mut cmd = command(case);
     cmd.env("SDABLE_JOB_SLEEP", "1");
-    let (mut first, group) = spawn(&mut cmd).unwrap();
-    let (mut other, second) = spawn(&mut cmd).unwrap();
+    let Launch::Started(mut first, group) = spawn(&mut cmd).unwrap() else {
+        panic!("launch failed")
+    };
+    let Launch::Started(mut other, second) = spawn(&mut cmd).unwrap() else {
+        panic!("launch failed")
+    };
     assert!(
         group
             .force(Instant::now() + Duration::from_secs(5))

@@ -69,7 +69,16 @@ impl AcpProcessOwners {
                     .into(),
             );
         }
-        let (mut child, group) = process_supervisor::spawn(command).map_err(ErrorInput::from)?;
+        let (mut child, group, launch_error) = match process_supervisor::spawn(command)
+            .map_err(ErrorInput::from)?
+        {
+            process_supervisor::Launch::Started(child, group) => (child, group, None),
+            process_supervisor::Launch::CleanupRequired(child, group, error) => (
+                child,
+                group,
+                Some(ErrorScope::named("agentTransportFailed").capture(ErrorInput::from(error))),
+            ),
+        };
         let pid = child.id();
         let scope = ProcessScope::establish(group)
             .map_err(|error| ErrorScope::named("agentTransportFailed").capture(error));
@@ -77,6 +86,7 @@ impl AcpProcessOwners {
         let output = child.stdout.take();
         let error_output = child.stderr.take();
         let process = Arc::new(AcpProcess {
+            startup_rollback: launch_error.is_some(),
             child: Mutex::new(Some(child)),
             workers: Arc::new(ProcessWorkers::new(label, session_id)),
             pid,
@@ -118,7 +128,7 @@ impl AcpProcessOwners {
             Ok(_) => None,
         };
         drop(state);
-        if let Some(mut primary) = acquisition_error {
+        if let Some(mut primary) = launch_error.or(acquisition_error) {
             if let Err(error) = process.begin_retirement() {
                 primary.handling_failed(ErrorScope::named("agentTransportFailed").capture(error));
             }

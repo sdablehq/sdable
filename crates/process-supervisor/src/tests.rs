@@ -15,10 +15,14 @@ fn activation_failure_reaps_suspended_child_without_running_it() {
     let mut command = Command::new(std::env::current_exe().unwrap());
     command.arg("activation_failure_reaps").env(key, &marker);
     let mut observed = None;
-    let result = spawn_with(&mut command, |child| {
-        observed = Some(child.as_handle().try_clone_to_owned()?);
-        Err(io::Error::other("activation rejected"))
-    });
+    let result = spawn_with(
+        &mut command,
+        |child| {
+            observed = Some(child.as_handle().try_clone_to_owned()?);
+            Err(io::Error::other("activation rejected"))
+        },
+        rollback,
+    );
     assert!(matches!(result, Err(error) if error.to_string() == "activation rejected"));
     let handle = observed.unwrap();
     assert_eq!(
@@ -26,4 +30,24 @@ fn activation_failure_reaps_suspended_child_without_running_it() {
         WAIT_OBJECT_0
     );
     assert!(!marker.exists());
+}
+
+#[test]
+fn failed_rollback_transfers_both_handles_for_retry() {
+    let mut cmd = Command::new(std::env::current_exe().unwrap());
+    cmd.arg("--list");
+    let result = spawn_with(
+        &mut cmd,
+        |_| Err(io::Error::other("activation rejected")),
+        |_, _, _| Err(io::Error::other("rollback interrupted")),
+    )
+    .unwrap();
+    let crate::Launch::CleanupRequired(mut child, group, error) = result else {
+        panic!("required cleanup was lost")
+    };
+    let live = !child_exited(&child).unwrap() && !group.is_empty().unwrap();
+    rollback(&mut child, &group, true).unwrap();
+    assert!(live);
+    assert!(group.is_empty().unwrap());
+    assert!(error.to_string().contains("rollback interrupted"));
 }

@@ -1,6 +1,6 @@
 #![cfg(test)]
 
-use process_supervisor::{child_exited, spawn};
+use process_supervisor::{Launch, child_exited, spawn};
 use std::{
     env, fs,
     io::{self, Read},
@@ -27,7 +27,9 @@ fn exit_observation_does_not_consume_the_child_status() {
         .env("SDABLE_SUPERVISOR_TEST_CHILD", &marker)
         .stdin(Stdio::piped())
         .stdout(Stdio::null());
-    let (mut child, group) = spawn(&mut command).unwrap();
+    let Launch::Started(mut child, group) = spawn(&mut command).unwrap() else {
+        panic!("launch failed")
+    };
     assert_eq!(child.id(), group.leader());
     let deadline = Instant::now() + Duration::from_secs(10);
     while !marker.exists() && Instant::now() < deadline {

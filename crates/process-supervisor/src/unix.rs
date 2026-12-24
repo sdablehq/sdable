@@ -14,10 +14,10 @@ impl Group {
     }
 }
 
-pub fn spawn(command: &mut Command) -> io::Result<(Child, Group)> {
+pub fn spawn(command: &mut Command) -> io::Result<super::Launch> {
     let child = command.process_group(0).spawn()?;
     let leader = child.id();
-    Ok((child, Group { leader }))
+    Ok(super::Launch::Started(child, Group { leader }))
 }
 
 pub fn child_exited(child: &Child) -> io::Result<bool> {

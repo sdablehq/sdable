@@ -178,3 +178,34 @@ fn busy_input_writer_cannot_make_shutdown_deadline_unbounded() {
     drop(writer);
     owners.shutdown(Duration::from_secs(2)).unwrap();
 }
+
+#[cfg(target_os = "macos")]
+#[test]
+fn interrupted_launch_rollback_reaps_without_notifying_and_releases_the_session() {
+    let owners = AcpProcessOwners::default();
+    let mut process = spawn_for_session(&owners, "exec sleep 20", "retry");
+    {
+        let mut state = owners.state.lock().unwrap();
+        state.processes.clear();
+        Arc::get_mut(&mut process).unwrap().startup_rollback = true;
+        state.processes.push(Arc::clone(&process));
+    }
+    process.prepare_normal().unwrap();
+    process.request_normal().unwrap();
+    process
+        .observe_until(Instant::now() + Duration::from_secs(3))
+        .unwrap();
+    assert!(process.is_settled());
+    assert!(!process.close_notified.load(Ordering::Acquire));
+    assert!(
+        process
+            .facts
+            .lock()
+            .unwrap()
+            .child_status
+            .is_some_and(|status| !status.success())
+    );
+    let next = spawn_for_session(&owners, "cat >/dev/null", "retry");
+    owners.shutdown(Duration::from_secs(2)).unwrap();
+    assert!(next.is_settled());
+}

@@ -154,6 +154,7 @@ fn finish_time(time: &mut (u64, Instant, Option<u64>)) {
     }
 }
 pub(super) struct AcpProcess {
+    startup_rollback: bool,
     child: Mutex<Option<Child>>,
     workers: Arc<ProcessWorkers>,
     pid: u32,
@@ -449,7 +450,7 @@ impl AcpProcess {
         }
     }
     fn notify_provider(&self) -> Result<(), ErrorInput> {
-        if self.close_notified.load(Ordering::Acquire) || self.is_open() {
+        if self.startup_rollback || self.close_notified.load(Ordering::Acquire) || self.is_open() {
             return Ok(());
         }
         let mut child = match self.child.try_lock() {

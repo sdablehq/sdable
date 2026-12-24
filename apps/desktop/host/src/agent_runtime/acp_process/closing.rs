@@ -244,6 +244,7 @@ impl AcpProcess {
                     let forced_exit =
                         facts.force_started && process_supervisor::forced_exit(status);
                     if !status.success()
+                        && !self.startup_rollback
                         && !forced_exit
                         && !(self.close_notified.load(Ordering::Acquire)
                             && self.provider.expected_connection_close(status))
@@ -296,6 +297,24 @@ impl AcpProcess {
         Ok(())
     }
     fn refresh_scope(&self) -> Result<bool, ErrorInput> {
+        if self.startup_rollback {
+            let mut child = match self.child.try_lock() {
+                Ok(child) => child,
+                Err(std::sync::TryLockError::WouldBlock) => return Ok(false),
+                Err(_) => return Err("ACP child lock poisoned".into()),
+            };
+            let child = child.as_mut().ok_or("ACP child ownership unavailable")?;
+            if !child_has_exited(child)? {
+                child.kill().map_err(ErrorInput::from)?;
+            }
+            return self
+                .scope
+                .lock()
+                .map_err(|_| "ACP scope lock poisoned")?
+                .as_mut()
+                .map_err(|reason| ErrorInput::from(reason.clone()))?
+                .force(Instant::now() + Duration::from_millis(5));
+        }
         self.scope
             .lock()
             .map_err(|_| "ACP scope lock poisoned")?
