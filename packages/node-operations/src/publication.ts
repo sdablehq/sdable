@@ -38,7 +38,17 @@ function regularTarget(path: string): boolean {
   }
 }
 
-export function publishBytes(path: string, value: string | Uint8Array, { mode = 'replace' }: { mode?: 'replace' | 'createNew' } = {}): void {
+type PublicationOptions = { mode?: 'replace' | 'createNew' };
+
+export function publishBytes(path: string, value: string | Uint8Array, options: PublicationOptions = {}): void {
+  publish(path, value, options, true);
+}
+
+export function publishBuildOutput(path: string, value: string | Uint8Array, options: PublicationOptions = {}): void {
+  publish(path, value, options, process.platform !== 'win32');
+}
+
+function publish(path: string, value: string | Uint8Array, { mode = 'replace' }: PublicationOptions, durable: boolean): void {
   if (!['replace', 'createNew'].includes(mode)) throw new Error('Unknown publication mode');
   const existed = regularTarget(path);
   if (mode === 'replace' && !existed) throw new Error('Publication target is missing');
@@ -55,7 +65,7 @@ export function publishBytes(path: string, value: string | Uint8Array, { mode = 
     else renameSync(temporary, path);
     visible = true;
     if (mode === 'createNew') unlinkSync(temporary);
-    syncParent(path);
+    if (durable) syncParent(path);
   } catch (error) {
     failure = visible ? uncertain(error) : error;
   }

@@ -13,9 +13,10 @@ export interface GitLicenseText {
 export interface GitDistribution {
   readonly schemaVersion: 1;
   readonly version: string;
-  readonly platform: "darwin-arm64";
-  readonly arch: "aarch64";
-  readonly minimumMacOS: string;
+  readonly platform: "darwin-arm64" | "win32-x64";
+  readonly arch: "aarch64" | "x86_64";
+  readonly minimumMacOS?: string;
+  readonly runtimeSha256?: string;
   readonly directory: string;
   readonly entry: string;
   readonly execPath: string;
@@ -45,8 +46,14 @@ const digestPattern = /^[a-f0-9]{64}$/;
 const versionPattern = /^\d+\.\d+\.\d+$/;
 const machOMagics = new Set([0xfeedface, 0xfeedfacf, 0xcafebabe, 0xbebafeca, 0xcafebabf, 0xbfbafeca]);
 
-export function readGitDistribution(root: string): GitDistribution {
-  const path = join(root, "third-party/git/distribution.json");
+export function gitDistributionPath(root: string, platform: string): string {
+  if (platform === "win32-x64") return join(root, "third-party/git/distribution.windows-x64.json");
+  if (platform === "darwin-arm64") return join(root, "third-party/git/distribution.json");
+  throw new Error("Unsupported managed Git platform: " + platform);
+}
+
+export function readGitDistribution(root: string, platform = process.platform + "-" + process.arch): GitDistribution {
+  const path = gitDistributionPath(root, platform);
   let text: string;
   try {
     text = readFileSyncNode(path, "utf8");
@@ -56,6 +63,7 @@ export function readGitDistribution(root: string): GitDistribution {
   }
   const distribution = JSON.parse(text) as GitDistribution;
   validateGitDistribution(distribution);
+  if (platform !== distribution.platform) throw new Error("Managed Git platform mismatch");
   return distribution;
 }
 
@@ -69,12 +77,14 @@ export function validateGitDistribution(distribution: GitDistribution): void {
     ...distribution.requiredEntries,
     ...distribution.excludedEntries,
   ];
-  if (distribution.schemaVersion !== 1 ||
-      distribution.platform !== "darwin-arm64" ||
-      distribution.arch !== "aarch64" ||
+  const mac = distribution.platform === "darwin-arm64" && distribution.arch === "aarch64" &&
+    /^\d+\.\d+(?:\.\d+)?$/.test(distribution.minimumMacOS ?? "") && distribution.url.endsWith("-macOS-arm64.tar.gz");
+  const windows = distribution.platform === "win32-x64" && distribution.arch === "x86_64" &&
+    distribution.entry === "cmd/git.exe" && distribution.url.endsWith("-windows-x64.tar.gz") &&
+    digestPattern.test(distribution.runtimeSha256 ?? "") && distribution.requiredEntries.includes("ucrt64/bin/git.exe");
+  if (distribution.schemaVersion !== 1 || !(mac || windows) ||
       !versionPattern.test(distribution.version) ||
-      !/^\d+\.\d+(?:\.\d+)?$/.test(distribution.minimumMacOS) ||
-      !/^https:\/\/github\.com\/desktop\/dugite-native\/releases\/download\/v[^/]+\/[^/]+-macOS-arm64\.tar\.gz$/.test(distribution.url) ||
+      !/^https:\/\/github\.com\/desktop\/dugite-native\/releases\/download\/v[^/]+\/[^/]+\.tar\.gz$/.test(distribution.url) ||
       !distribution.url.includes(`/download/v${distribution.version}/`) ||
       !distribution.url.includes(`-v${distribution.version}-`) ||
       !Number.isSafeInteger(distribution.archiveBytes) ||
@@ -157,7 +167,11 @@ export async function inspectGitRuntime(
     }
   }
   const entryMetadata = await lstat(layout.entry);
-  if ((entryMetadata.mode & 0o111) === 0) {
+  if (distribution.platform === "win32-x64" && verifyMaterialDigest &&
+      await fileDigest(join(runtimeRoot, "ucrt64/bin/git.exe")) !== distribution.runtimeSha256) {
+    throw new Error("Managed Git runtime executable differs from the locked distribution");
+  }
+  if (distribution.platform === "darwin-arm64" && (entryMetadata.mode & 0o111) === 0) {
     throw new Error(`Managed Git executable is not executable: ${layout.entry}`);
   }
   if (verifySignatures) await verifyRuntimeSignatures(layout);
@@ -180,6 +194,7 @@ async function inspectRequiredEntry(
     throw new Error(`Managed Git ${distribution.version} is missing ${relativePath}`, { cause: error });
   });
   if (metadata.isSymbolicLink()) {
+    if (distribution.platform === "win32-x64") throw new Error("Unexpected Windows Git link: " + relativePath);
     const target = await readlink(path);
     const resolved = resolve(join(path, "..", target));
     if (isAbsolute(target) || !within(root, resolved)) {
@@ -269,7 +284,7 @@ function isMachOMagic(header: Buffer): boolean {
 }
 
 function assertRelativePath(value: string): void {
-  if (!value || isAbsolute(value) || value.split(/[\\/]/).includes("..") ||
+  if (!value || value.includes(":") || value.includes("//") || isAbsolute(value) || value.split(/[\\/]/).includes("..") ||
       value.split(/[\\/]/).includes(".") || value.includes("\\") || value.endsWith("/")) {
     throw new Error(`Managed Git path is not a safe relative path: ${value}`);
   }

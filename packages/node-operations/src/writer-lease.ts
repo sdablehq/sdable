@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { appendHandlingError } from './error-diagnostics.ts';
 
-const bundledHelper = join(dirname(fileURLToPath(import.meta.url)), 'bundle-writer-lock');
+const bundledHelper = join(dirname(fileURLToPath(import.meta.url)), process.platform === 'win32' ? 'bundle-writer-lock.exe' : 'bundle-writer-lock');
 
 export async function withWriterLease<T>(
   targetFile: string,

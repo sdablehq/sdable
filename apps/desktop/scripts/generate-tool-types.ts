@@ -16,7 +16,7 @@ function toolNames(path: string): string[] {
 
 const temporary = mkdtempSync(join(tmpdir(), "sdable-tool-types-"));
 try {
-  const binary = join(temporary, "generate");
+  const binary = join(temporary, process.platform === "win32" ? "generate.exe" : "generate");
   const compile = spawnSync("rustc", ["--edition=2024", "scripts/generate-tool-types.rs", "-o", binary], { cwd: root, encoding: "utf8" });
   if (compile.status !== 0) throw new Error(compile.stderr || "Tool enum generator failed to compile");
   const run = spawnSync(binary, [], { encoding: "utf8" });

@@ -1,9 +1,10 @@
+import { buildCommand } from "./package-manager.ts";
 import { existsSync, readFileSync } from "node:fs";
 import { mkdir, mkdtemp, rename, rm } from "node:fs/promises";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { publishBytes } from "@sdable/node-operations/publication";
+import { publishBuildOutput } from "@sdable/node-operations/publication";
 import { withBuildOwner, writeBuildFileIfChanged } from "./build-cache.ts";
 import {
   loadApplicationConfiguration,
@@ -113,13 +114,13 @@ export async function resolveApplicationBuildContext({
     if (existsSync(directory)) await rm(directory, { recursive: true, force: true });
     const staging = await mkdtemp(join(outputParent, ".application-configuration-"));
     try {
-      publishBytes(join(staging, "host.json"), `${JSON.stringify(loaded.hostConfiguration, null, 2)}\n`, { mode: "createNew" });
-      publishBytes(join(staging, "tauri.json"), `${JSON.stringify(loaded.tauriConfiguration, null, 2)}\n`, { mode: "createNew" });
+      publishBuildOutput(join(staging, "host.json"), `${JSON.stringify(loaded.hostConfiguration, null, 2)}\n`, { mode: "createNew" });
+      publishBuildOutput(join(staging, "tauri.json"), `${JSON.stringify(loaded.tauriConfiguration, null, 2)}\n`, { mode: "createNew" });
       const stagedContext = { ...context,
         hostConfigurationFile: "host.json",
         tauriConfigurationFile: "tauri.json",
       };
-      publishBytes(join(staging, "build-context.json"), `${JSON.stringify(stagedContext, null, 2)}\n`, { mode: "createNew" });
+      publishBuildOutput(join(staging, "build-context.json"), `${JSON.stringify(stagedContext, null, 2)}\n`, { mode: "createNew" });
       await rename(staging, directory);
     } catch (error) {
       await rm(staging, { recursive: true, force: true });
@@ -162,7 +163,8 @@ export function applicationBuildContextFromEnvironment(
 }
 
 export function runCommand(command: string, args: readonly string[], env: NodeJS.ProcessEnv): number {
-  const result = spawnSync(command, [...args], { env, stdio: "inherit" });
+  const invocation = buildCommand(command, args, env);
+  const result = spawnSync(invocation.command, invocation.args, { env, stdio: "inherit" });
   if (result.error) throw result.error;
   return result.status ?? 1;
 }

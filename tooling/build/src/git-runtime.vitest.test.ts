@@ -114,7 +114,17 @@ describe("managed Git runtime declaration", () => {
     expect(() => validateGitDistribution(declaration({ entry: "../bin/git" }))).toThrow(/safe relative path/);
   });
 
-  test("rejects a non-arm64 platform", () => {
+  test("selects the pinned Windows archive and rejects a crossed identity", () => {
+    const windows = readGitDistribution(repositoryRoot, "win32-x64");
+    expect(windows.entry).toBe("cmd/git.exe");
+    expect(windows.arch).toBe("x86_64");
+    expect(() => validateGitDistribution({ ...windows, arch: "aarch64" })).toThrow();
+    expect(() => validateGitDistribution({ ...windows, url: declaration().url })).toThrow();
+    expect(() => validateGitDistribution({ ...windows, execPath: "D:/other" })).toThrow();
+    expect(() => readGitDistribution(repositoryRoot, "win32-arm64")).toThrow();
+  });
+
+  test("rejects an unknown platform", () => {
     expect(() => validateGitDistribution(declaration({ platform: "x64" as never }))).toThrow(/Invalid managed Git/);
   });
 });

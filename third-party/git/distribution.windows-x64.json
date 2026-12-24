@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "version": "2.56.1",
+  "platform": "win32-x64",
+  "arch": "x86_64",
+  "directory": "git",
+  "entry": "cmd/git.exe",
+  "execPath": "ucrt64/libexec/git-core",
+  "templates": "ucrt64/share/git-core/templates",
+  "systemConfig": "etc/gitconfig",
+  "url": "https://github.com/desktop/dugite-native/releases/download/v2.56.1/dugite-native-v2.56.1-238326e-windows-x64.tar.gz",
+  "archiveBytes": 47024188,
+  "archiveSha256": "e9fa2c78952aa2c2154c26dbd4999f93269896e9fc902fa9fe840412d4ffdb04",
+  "binarySha256": "177bc8a9af84fa3a400c694c975fda731d048279c074e1a93947ce8b067ebb48",
+  "license": "GPL-2.0-only",
+  "source": "https://github.com/git/git/tree/v2.56.1",
+  "packagingSource": "https://github.com/desktop/dugite-native/tree/v2.56.1",
+  "licenseTexts": [
+    {
+      "path": "COPYING",
+      "sha256": "5b2198d1645f767585e8a88ac0499b04472164c0d2da22e75ecf97ef443ab32e"
+    },
+    {
+      "path": "LICENSE-dugite-native",
+      "sha256": "db296f2f7f35bca3a174efb0eb392b3b17bd94b341851429a3dff411b1c2fc73"
+    }
+  ],
+  "requiredEntries": [
+    "cmd/git.exe",
+    "ucrt64/bin/git.exe",
+    "ucrt64/bin/libcurl-4.dll",
+    "ucrt64/bin/libiconv-2.dll",
+    "ucrt64/libexec/git-core/git-sh-setup",
+    "ucrt64/share/git-core/templates/description",
+    "etc/gitconfig",
+    "usr/bin/sh.exe",
+    "usr/bin/msys-2.0.dll"
+  ],
+  "excludedEntries": [
+    "ucrt64/libexec/git-core/git-lfs.exe",
+    "ucrt64/bin/git-credential-manager.exe",
+    "ucrt64/bin/git-credential-manager.exe.config",
+    "ucrt64/libexec/git-core/git-credential-wincred.exe"
+  ],
+  "runtimeSha256": "9bf8ee81d79f38a11eaf7799499a634c46a718e009a4a9b2b20b115804643302"
+}

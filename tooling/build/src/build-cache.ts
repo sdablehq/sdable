@@ -1,7 +1,7 @@
 import { withWriterLease } from "@sdable/node-operations/writer-lease";
 import { buildWriterLock } from "./writer-lock-helper.ts";
 import { fileURLToPath } from "node:url";
-import { publishBytes } from "@sdable/node-operations/publication";
+import { publishBuildOutput } from "@sdable/node-operations/publication";
 import { hasErrorCode } from "@sdable/node-operations/error-diagnostics";
 import { createHash, type Hash } from "node:crypto";
 import { chmodSync, createReadStream, existsSync } from "node:fs";
@@ -56,7 +56,7 @@ export async function withBuildOwner<T>(path: string, body: () => T | Promise<T>
 }
 
 export async function writeJsonAtomic(path: string, value: unknown): Promise<void> {
-  return withBuildOwner(path, () => publishBytes(path, `${JSON.stringify(value, null, 2)}\n`, {
+  return withBuildOwner(path, () => publishBuildOutput(path, `${JSON.stringify(value, null, 2)}\n`, {
     mode: existsSync(path) ? "replace" : "createNew",
   }));
 }
@@ -81,7 +81,7 @@ export async function writeBuildFileIfChanged(
   } catch (error) {
     if (!hasErrorCode(error, "ENOENT")) throw error;
   }
-  publishBytes(path, bytes, { mode: current ? "replace" : "createNew" });
+  publishBuildOutput(path, bytes, { mode: current ? "replace" : "createNew" });
   chmodSync(path, mode ?? (current ? current.mode & 0o777 : 0o644));
   return true;
 }

@@ -20,10 +20,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, windows-2022]
+        os: [macos-26, windows-2022]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
+      - name: Preserve source line endings on Windows
+        if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
@@ -71,19 +74,55 @@ jobs:
       - name: Verify Core storage against the native SDK
         run: cargo test --locked -p sdable-core --test native_storage -- --nocapture
 
+  desktop:
+    name: Desktop build (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 55
+    env:
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+    steps:
+      - name: Preserve source line endings on Windows
+        if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: pnpm/setup@v3
+        with:
+          version: 11.5.0
+          runtime: node@24
+      - name: Install frozen workspace
+        run: pnpm install --frozen-lockfile
+      - name: Verify generated types
+        run: pnpm typecheck
+      - name: Fetch native dependencies
+        run: node tooling/build/src/fetch-desktop-dependencies.ts
+      - name: Build desktop runtime and frontend
+        run: node tooling/build/src/application-build-context.ts --env test run pnpm --filter @sdable/desktop build
+      - name: Check managed Git without system Git
+        run: node tooling/build/src/check-managed-git.ts
+      - name: Compile and link desktop host
+        run: node tooling/build/src/application-build-context.ts --env test run cargo build --locked -p sdable-desktop
+
   parity:
     name: Desktop contract parity
-    needs: portable
+    needs: [portable, desktop]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: Require both native jobs to pass
-        if: needs.portable.result != 'success'
+        if: needs.portable.result != 'success' || needs.desktop.result != 'success'
         run: exit 1
       - uses: actions/download-artifact@v7
         with:
           pattern: contracts-*
           path: results
       - name: Verify identical shared cases on both platforms
-        run: diff -u results/contracts-macos-15/passed.txt results/contracts-windows-2022/passed.txt
+        run: diff -u results/contracts-macos-26/passed.txt results/contracts-windows-2022/passed.txt

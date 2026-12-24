@@ -1,4 +1,4 @@
-import { publishBytes } from "@sdable/node-operations/publication";
+import { publishBuildOutput } from "@sdable/node-operations/publication";
 import { hasErrorCode } from "@sdable/node-operations/error-diagnostics";
 import { createWriteStream } from "node:fs";
 import { lstat, mkdir, mkdtemp, readFile, readdir, rename, rm, stat } from "node:fs/promises";
@@ -8,7 +8,7 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { spawnSync } from "node:child_process";
 import {
-  fileDigest,
+  fileDigest, gitDistributionPath,
   inspectGitRuntime,
   readGitDistribution,
   type GitDistribution,
@@ -41,21 +41,23 @@ interface StageMarker {
 }
 
 export const defaultGitCacheRoot = (homeRoot = homedir()): string =>
-  join(homeRoot, "Library/Caches/Sdable-git-runtime");
+  process.platform === "win32" ? join(process.env.LOCALAPPDATA ?? join(homeRoot, "AppData", "Local"), "Sdable", "git-runtime") :
+    join(homeRoot, "Library/Caches/Sdable-git-runtime");
 
 export async function stageGitRuntime({
   repositoryRoot,
   output,
   cacheRoot = defaultGitCacheRoot(),
-  distribution = readGitDistribution(repositoryRoot),
+  distribution: supplied,
   archive,
   fetchArchive = fetch,
   platform = `${process.platform}-${process.arch}`,
 }: GitRuntimeStageOptions): Promise<GitRuntimeStageResult> {
+  const distribution = supplied ?? readGitDistribution(repositoryRoot, platform);
   if (platform !== distribution.platform) {
     throw new Error(`Managed Git requires ${distribution.platform}; this build targets ${platform}`);
   }
-  const distributionDigest = await sha256File(join(repositoryRoot, "third-party/git/distribution.json"));
+  const distributionDigest = await sha256File(gitDistributionPath(repositoryRoot, distribution.platform));
   const markerPath = join(dirname(output), "git-stage.json");
   if (await isCurrent(output, markerPath, distribution, distributionDigest)) {
     return { layout: await inspectGitRuntime(output, { distribution }), version: distribution.version, cached: true, archive: "" };
@@ -139,13 +141,13 @@ async function archiveMatches(path: string, distribution: GitDistribution): Prom
 }
 
 async function extractArchive(archive: string, staging: string, distribution: GitDistribution): Promise<void> {
-  const include = [
+  const include = distribution.platform === "win32-x64" ? ["./cmd", "./etc", "./ucrt64", "./usr"] : [
     distribution.entry,
     distribution.execPath,
     distribution.templates,
     distribution.systemConfig,
   ].map(value => `./${value}`);
-  const result = spawnSync("/usr/bin/tar", ["-xzf", archive, "-C", staging, ...include], {
+  const result = spawnSync(process.platform === "win32" ? "tar.exe" : "/usr/bin/tar", ["-xzf", archive, "-C", staging, ...include], {
     encoding: "utf8",
   });
   if (result.error) {
@@ -158,6 +160,10 @@ async function extractArchive(archive: string, staging: string, distribution: Gi
 
 async function pruneRuntime(staging: string, distribution: GitDistribution): Promise<void> {
   const excluded = new Set(distribution.excludedEntries);
+  if (distribution.platform === "win32-x64") {
+    for (const name of excluded) await rm(join(staging, name), { force: true });
+    return;
+  }
   const execPath = join(staging, distribution.execPath);
   for (const entry of await readdir(execPath, { withFileTypes: true })) {
     const relativePath = `${distribution.execPath}/${entry.name}`;
@@ -240,7 +246,7 @@ async function publishRuntime(
     archiveSha256: distribution.archiveSha256,
     binarySha256: distribution.binarySha256,
   };
-  publishBytes(markerPath, `${JSON.stringify(marker, null, 2)}\n`, {
+  publishBuildOutput(markerPath, `${JSON.stringify(marker, null, 2)}\n`, {
     mode: await pathExists(markerPath) ? "replace" : "createNew",
   });
 }

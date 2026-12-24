@@ -1,3 +1,4 @@
+import { buildCommand } from "../../../tooling/build/src/package-manager.ts";
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { join, resolve } from 'node:path';
@@ -24,11 +25,12 @@ if (debugBuild) {
 if (debugBuild || debugDev) args.splice(1, 0, '--features', 'desktop-automation');
 if (['dev', 'build'].includes(args[0] ?? '')) {
   const profile = debugBuild || debugDev ? 'debug' : 'release';
-  const targetRoot = resolve(repositoryRoot, process.env.CARGO_TARGET_DIR ?? 'target');
+  const targetRoot = resolve(repositoryRoot, process.env.CARGO_TARGET_DIR ?? 'target', process.env.CARGO_BUILD_TARGET ?? '');
   await stageGitRuntimeForApplication(repositoryRoot, productRoot);
   installGitRuntime(join(productRoot, '.runtime', 'git'), join(targetRoot, profile, 'git'));
 }
-const result = spawnSync('pnpm', ['exec', 'tauri', ...args], {
+const cli = buildCommand('pnpm', ['exec', 'tauri', ...args]);
+const result = spawnSync(cli.command, cli.args, {
   cwd: productRoot,
   stdio: 'inherit',
   env: {

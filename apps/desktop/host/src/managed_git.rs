@@ -5,7 +5,11 @@ use std::{
     path::{Component, Path, PathBuf},
 };
 
+#[cfg(not(windows))]
 const DISTRIBUTION: &str = include_str!("../../../../third-party/git/distribution.json");
+#[cfg(windows)]
+const DISTRIBUTION: &str =
+    include_str!("../../../../third-party/git/distribution.windows-x64.json");
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -35,11 +39,14 @@ impl Distribution {
     }
 
     fn validate(&self) -> Result<(), ErrorInput> {
+        let platform = match (std::env::consts::OS, std::env::consts::ARCH) {
+            ("macos", "aarch64") => "darwin-arm64",
+            ("windows", "x86_64") => "win32-x64",
+            _ => return Err(self.failure("unsupported runtime platform")),
+        };
         if self.schema_version != 1
-            || self.platform != "darwin-arm64"
-            || self.arch != "aarch64"
-            || std::env::consts::OS != "macos"
-            || std::env::consts::ARCH != "aarch64"
+            || self.platform != platform
+            || self.arch != std::env::consts::ARCH
             || semver::Version::parse(&self.version).is_err()
             || self.directory.contains(['/', '\\'])
             || self.directory.is_empty()
@@ -130,7 +137,7 @@ impl GitRuntimeDescriptor {
                 error,
             )
         })?;
-        if !metadata.is_dir() || metadata.file_type().is_symlink() {
+        if !metadata.is_dir() || native_filesystem::is_link(&metadata) {
             return Err(distribution.failure(format!(
                 "delivered directory is not a directory at {}",
                 declared_root.display()
@@ -208,7 +215,10 @@ fn verify_entry(
             error,
         )
     })?;
-    if metadata.file_type().is_symlink() {
+    if native_filesystem::is_link(&metadata) {
+        if distribution.platform == "win32-x64" {
+            return Err(distribution.failure(format!("unexpected Git reparse point: {relative}")));
+        }
         let target = fs::read_link(&path).map_err(|error| {
             distribution.io_failure(
                 format!("required entry {relative} could not be read"),
@@ -263,15 +273,15 @@ fn verify_executable(distribution: &Distribution, path: &Path) -> Result<(), Err
             error,
         )
     })?;
+    if !metadata.is_file() || native_filesystem::is_link(&metadata) {
+        return Err(distribution.failure(format!(
+            "executable is not a regular file at {}",
+            path.display()
+        )));
+    }
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        if !metadata.is_file() || metadata.file_type().is_symlink() {
-            return Err(distribution.failure(format!(
-                "executable is not a regular file at {}",
-                path.display()
-            )));
-        }
         if metadata.permissions().mode() & 0o111 == 0 {
             return Err(distribution.failure(format!(
                 "executable is not executable at {}",
@@ -290,7 +300,7 @@ fn verify_directory(
     let metadata = fs::symlink_metadata(path).map_err(|error| {
         distribution.io_failure(format!("{label} is missing at {}", path.display()), error)
     })?;
-    if !metadata.is_dir() || metadata.file_type().is_symlink() {
+    if !metadata.is_dir() || native_filesystem::is_link(&metadata) {
         return Err(
             distribution.failure(format!("{label} is not a directory at {}", path.display()))
         );
@@ -306,7 +316,7 @@ fn verify_regular_file(
     let metadata = fs::symlink_metadata(path).map_err(|error| {
         distribution.io_failure(format!("{label} is missing at {}", path.display()), error)
     })?;
-    if !metadata.is_file() || metadata.file_type().is_symlink() {
+    if !metadata.is_file() || native_filesystem::is_link(&metadata) {
         return Err(distribution.failure(format!(
             "{label} is not a regular file at {}",
             path.display()

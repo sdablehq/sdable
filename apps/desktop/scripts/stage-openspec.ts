@@ -1,4 +1,5 @@
-import { publishBytes } from "@sdable/node-operations/publication";
+import { buildCommand } from "../../../tooling/build/src/package-manager.ts";
+import { publishBuildOutput } from "@sdable/node-operations/publication";
 import { cp, mkdir, readFile, realpath, rm } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -88,7 +89,7 @@ await mkdir(stageRoot, { recursive: true });
 await cp(join(lockRoot, "package.json"), join(stageRoot, "package.json"));
 await cp(join(lockRoot, "package-lock.json"), join(stageRoot, "package-lock.json"));
 
-const result = spawnSync(
+const npm = buildCommand(
   "npm",
   [
     "ci",
@@ -99,6 +100,8 @@ const result = spawnSync(
     "--no-audit",
     "--no-fund",
   ],
+);
+const result = spawnSync(npm.command, npm.args,
   { cwd: root, stdio: "inherit" },
 );
 if (result.status !== 0) {
@@ -137,7 +140,7 @@ validateStagedGovernance(packageStage, sdableSchemaName, root);
 const packageDigest = fileDigest(join(packageStage, "package.json"));
 const cliDigest = fileDigest(join(packageStage, "bin", "openspec.js"));
 const runtimeTreeDigest = digestRuntimeTree(packageStage, join(stageRoot, "node_modules"));
-publishBytes(
+publishBuildOutput(
   join(stageRoot, "openspec-bundle.json"),
   JSON.stringify(
     {

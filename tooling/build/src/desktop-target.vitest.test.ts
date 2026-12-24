@@ -34,3 +34,21 @@ test("a cross-target build cannot stage native materials", () => {
     vi.unstubAllEnvs();
   }
 });
+
+test("Windows package managers use an argument vector without command shell interpretation", async () => {
+  const { buildCommand } = await import("./package-manager.ts");
+  const { mkdtempSync, writeFileSync, rmSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const root = mkdtempSync(join(tmpdir(), "manager path "));
+  try {
+    const script = join(root, "pnpm.cjs");
+    writeFileSync(script, "");
+    const args = ["exec", "hello world", "&", "a=b", "中文", "%PATH%"];
+    expect(buildCommand("pnpm", args, { npm_execpath: script }, "win32"))
+      .toEqual({ command: process.execPath, args: [script, ...args] });
+    expect(buildCommand("git", args, {}, "win32")).toEqual({ command: "git", args });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
