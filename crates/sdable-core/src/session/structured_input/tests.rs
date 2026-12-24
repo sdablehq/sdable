@@ -1,3 +1,5 @@
+#![cfg(test)]
+
 use super::*;
 use crate::project::ProjectId;
 use crate::session::*;
