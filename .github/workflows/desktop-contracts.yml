@@ -105,7 +105,17 @@ jobs:
         shell: bash
         run: |
           npm install --prefix "$RUNNER_TEMP/sdable-pnpm" --ignore-scripts --no-audit --no-fund pnpm@11.5.0
-          node -e "console.log(require('node:path').join(process.env.RUNNER_TEMP, 'sdable-pnpm', 'node_modules', '.bin'))" >> "$GITHUB_PATH"
+          node --input-type=module <<'NODE'
+          import { appendFileSync, readFileSync, realpathSync } from 'node:fs';
+          import { join } from 'node:path';
+          const location = join(process.env.RUNNER_TEMP, 'sdable-pnpm', 'node_modules');
+          const pkg = join(location, 'pnpm');
+          const { version, bin } = JSON.parse(readFileSync(join(pkg, 'package.json'), 'utf8'));
+          if (version !== '11.5.0') throw Error('Unexpected pnpm version');
+          const entry = realpathSync(join(pkg, bin.pnpm));
+          appendFileSync(process.env.GITHUB_PATH, join(location, '.bin') + '\n');
+          appendFileSync(process.env.GITHUB_ENV, 'npm_execpath=' + entry + '\n');
+          NODE
       - name: Install frozen workspace
         id: workspace
         run: pnpm install --frozen-lockfile
