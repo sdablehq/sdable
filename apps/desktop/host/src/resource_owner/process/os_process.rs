@@ -52,6 +52,16 @@ pub(crate) fn group_members(identity: &ProcessIdentity) -> Result<Vec<ProcessMem
     group_members_in(identity, &processes()?)
 }
 
+#[cfg(windows)]
+pub(crate) fn process_identity(pid: u32) -> Result<ProcessIdentity, ErrorInput> {
+    let started = crate::control_plane::process::owned_job_start(pid)?;
+    Ok(ProcessIdentity {
+        supervisor_pid: pid,
+        supervisor_started_at: format!("win-job-v1-{started}"),
+    })
+}
+
+#[cfg(unix)]
 pub(crate) fn process_identity(pid: u32) -> Result<ProcessIdentity, ErrorInput> {
     let member = processes()?
         .into_iter()

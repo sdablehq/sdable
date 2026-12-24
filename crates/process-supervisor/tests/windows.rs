@@ -109,6 +109,9 @@ fn registration_precedes_business_execution() {
     assert_eq!(group.leader(), child.id());
     thread::sleep(Duration::from_millis(150));
     assert!(!marker.exists());
+    let created = group.leader_start().unwrap();
+    assert!(created > 0);
+    assert_eq!(group.leader_start().unwrap(), created);
     assert!(!group.is_empty().unwrap());
     activation.resume().unwrap();
     assert!(child.wait().unwrap().success());

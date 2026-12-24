@@ -199,20 +199,17 @@ pub(crate) async fn store_agent_api_key(adapter: &str, api_key: &str) -> Result<
             credential_service()?,
             "-w",
         ]);
-        let output = crate::control_plane::process::output_with_input_async(
+        let output = crate::control_plane::process::credential_output(
             command,
-            format!("{api_key}\n").into_bytes(),
+            Some(format!("{api_key}\n").into_bytes()),
             Duration::from_secs(30),
-            "system Keychain write",
         )
         .await?;
-        return output.status.success().then_some(()).ok_or_else(|| {
-            ErrorInput::message(
-                first_nonempty_line(&String::from_utf8_lossy(&output.stderr))
-                    .unwrap_or_else(|| "system Keychain rejected the API key".to_string())
-                    .replace(api_key, "[redacted]"),
-            )
-        });
+        return output
+            .status
+            .success()
+            .then_some(())
+            .ok_or_else(|| ErrorInput::from("System Keychain rejected the API key"));
     }
     #[cfg(windows)]
     {
@@ -237,10 +234,10 @@ pub(crate) async fn load_stored_api_key(adapter: &str) -> Result<Option<String>,
             credential_service()?,
             "-w",
         ]);
-        let output = crate::control_plane::process::output_with_timeout_async(
+        let output = crate::control_plane::process::credential_output(
             command,
+            None,
             Duration::from_secs(15),
-            "system Keychain read",
         )
         .await?;
         if output.status.success() {
@@ -250,10 +247,7 @@ pub(crate) async fn load_stored_api_key(adapter: &str) -> Result<Option<String>,
         if output.status.code() == Some(44) {
             return Ok(None);
         }
-        return Err(ErrorInput::message(
-            first_nonempty_line(&String::from_utf8_lossy(&output.stderr))
-                .unwrap_or_else(|| "system Keychain could not read the API key".to_string()),
-        ));
+        return Err("System Keychain could not read the API key".into());
     }
     #[cfg(windows)]
     {
@@ -278,18 +272,17 @@ pub(crate) async fn remove_stored_api_key(adapter: &str) -> Result<(), ErrorInpu
             "-s",
             credential_service()?,
         ]);
-        let output = crate::control_plane::process::output_with_timeout_async(
+        let output = crate::control_plane::process::credential_output(
             command,
+            None,
             Duration::from_secs(15),
-            "system Keychain removal",
         )
         .await?;
-        return output.status.success().then_some(()).ok_or_else(|| {
-            ErrorInput::message(
-                first_nonempty_line(&String::from_utf8_lossy(&output.stderr))
-                    .unwrap_or_else(|| "system Keychain rejected API key removal".to_string()),
-            )
-        });
+        return output
+            .status
+            .success()
+            .then_some(())
+            .ok_or_else(|| ErrorInput::from("System Keychain rejected API key removal"));
     }
     #[cfg(windows)]
     {

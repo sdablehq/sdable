@@ -168,7 +168,7 @@ impl ProcessActivityGuard {
         let _owned = OWNED
             .lock()
             .map_err(|_| "process ownership lock poisoned")?;
-        if !self.0.reaped.load(Ordering::Acquire)
+        if (cfg!(windows) || !self.0.reaped.load(Ordering::Acquire))
             && (!self.is_closing() || self.0.forced.load(Ordering::Acquire))
         {
             self.kill_group_before_reap()?;
@@ -221,7 +221,6 @@ impl ProcessActivityGuard {
                 let Some(status) = child.try_wait()? else {
                     return Ok(None);
                 };
-                self.kill_group_before_reap()?;
                 self.0.reaped.store(true, Ordering::Release);
                 return Ok(Some(status));
             }
@@ -369,6 +368,21 @@ impl Drop for ProcessActivityGuard {
             }
         }
     }
+}
+
+#[cfg(windows)]
+pub(crate) fn owned_job_start(pid: u32) -> Result<u64, ErrorInput> {
+    let records = OWNED
+        .lock()
+        .map_err(|_| "process ownership lock poisoned")?;
+    let mut matching = records
+        .values()
+        .filter(|r| r.pid == pid && !r.reaped.load(Ordering::Acquire));
+    let record = matching.next().ok_or("Missing registered Windows Job")?;
+    if matching.next().is_some() {
+        return Err("Ambiguous Windows Job ownership".into());
+    }
+    record.group.leader_start().map_err(ErrorInput::from)
 }
 
 pub(crate) fn begin_exit() -> Result<(), ErrorInput> {
@@ -538,7 +552,9 @@ pub(super) fn notify_stop(
         if let Ok(mut failure) = record.failure.lock() {
             failure.take();
         }
-        if record.reaped.load(Ordering::Acquire) || record.group_killed.load(Ordering::Acquire) {
+        if (cfg!(unix) && record.reaped.load(Ordering::Acquire))
+            || record.group_killed.load(Ordering::Acquire)
+        {
             continue;
         }
         if !force && record.kind != Kind::Finite {
@@ -723,6 +739,10 @@ fn poll_retired_now(record: &Registration) -> Result<bool, ErrorInput> {
     if !reaped {
         return Ok(false);
     }
+    #[cfg(windows)]
+    if !record.group.is_empty()? {
+        return Ok(false);
+    }
     let mut pending = Vec::new();
     for mut reader in std::mem::take(&mut owner.readers) {
         match reader.try_finish() {
@@ -759,12 +779,7 @@ fn receive_retirement(activity: ProcessActivityGuard) {
             activity.record_failure(error.clone());
             super::tasks::report(ErrorScope::named("processTaskFailed").capture(error));
         }
-        if record
-            .retirement
-            .lock()
-            .as_ref()
-            .is_some_and(|owner| record.reaped.load(Ordering::Acquire) && owner.readers.is_empty())
-        {
+        if matches!(poll_retired_now(&record), Ok(true)) {
             record.retirement.lock().take();
         }
         drop(activity);
@@ -814,23 +829,29 @@ pub(crate) fn wait_owned_child(child: &mut Child, timeout: Duration) -> Result<b
     }
 }
 pub(crate) fn force_owned_child(child: &mut Child, timeout: Duration) -> Result<bool, ErrorInput> {
-    if child.try_wait().map_err(ErrorInput::from)?.is_some() {
-        return Ok(true);
-    }
     #[cfg(unix)]
-    signal_process_group_checked(child.id(), libc::SIGKILL)?;
+    {
+        if child.try_wait()?.is_some() {
+            return Ok(true);
+        }
+        signal_process_group_checked(child.id(), libc::SIGKILL)?;
+        wait_owned_child(child, timeout)
+    }
     #[cfg(windows)]
     {
-        let owned = OWNED
-            .lock()
-            .map_err(|_| "process ownership lock poisoned")?;
-        let record = owned
-            .values()
-            .find(|r| r.pid == child.id() && !r.reaped.load(Ordering::Acquire))
-            .ok_or("Missing Windows Job registration")?;
-        record.group.request_force()?;
+        let deadline = Instant::now() + timeout;
+        let record = {
+            let owned = OWNED
+                .lock()
+                .map_err(|_| "process ownership lock poisoned")?;
+            owned.values().find(|r| r.pid == child.id()).cloned()
+        }
+        .ok_or("Missing Windows Job registration")?;
+        if !record.group.force(deadline)? {
+            return Ok(false);
+        }
+        wait_owned_child(child, deadline.saturating_duration_since(Instant::now()))
     }
-    wait_owned_child(child, timeout)
 }
 #[cfg(unix)]
 fn signal_process_group_checked(pid: u32, signal: libc::c_int) -> Result<(), ErrorInput> {

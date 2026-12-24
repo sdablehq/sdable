@@ -54,9 +54,9 @@ jobs:
           run_contracts node-runtime-probe --test portable
           run_contracts agent-transport --test transport
           run_contracts process-control --lib
-          run_contracts process-supervisor --test portable
           run_contracts preview-integration-protocol --lib
           run_contracts worktree-git --test isolated
+          run_contracts process-supervisor --test portable
           LC_ALL=C sort cases.txt > passed.txt
       - uses: actions/upload-artifact@v7
         with:
@@ -130,6 +130,11 @@ jobs:
       - name: Compile and link desktop host
         run: node tooling/build/src/application-build-context.ts --env test run cargo build --locked -p sdable-desktop
 
+      - name: Verify linked host cleanup worker
+        shell: bash
+        run: |
+          export SDABLE_TEST_DESKTOP_BIN="$(node -p "require('node:path').resolve('target/debug/sdable-desktop' + (process.platform === 'win32' ? '.exe' : ''))" | tr -d '\r')"
+          cargo test --locked -p worktree-git --test desktop_worker -- --ignored
       - name: Start desktop and verify WebView IPC
         timeout-minutes: 3
         run: node quality/tools/desktop-startup.ts

@@ -32,7 +32,30 @@ pub(super) struct OwnedOutput {
     stderr: Option<Reader>,
     reaped: bool,
     group_pending: bool,
+    sensitive: bool,
     lease: Option<Box<dyn Send>>,
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) async fn credential_output(
+    command: Command,
+    input: Option<Vec<u8>>,
+    timeout: Duration,
+) -> Result<Output, ErrorInput> {
+    run_output(
+        true,
+        command,
+        input,
+        timeout,
+        "System credential store",
+        None,
+        false,
+        None,
+        None,
+        None,
+        None,
+    )
+    .await
 }
 
 pub(super) async fn run_output_with_timeout(
@@ -56,7 +79,7 @@ pub(super) async fn run_output_leased(
     lease: Option<Box<dyn Send>>,
 ) -> Result<Output, ErrorInput> {
     run_output(
-        command, input, timeout, label, register, cleanup, lease, None, None, None,
+        false, command, input, timeout, label, register, cleanup, lease, None, None, None,
     )
     .await
 }
@@ -68,6 +91,7 @@ pub(super) async fn run_output_with_deadline(
     label: &str,
 ) -> Result<Output, ErrorInput> {
     run_output(
+        false,
         command,
         None,
         timeout,
@@ -87,6 +111,7 @@ pub(super) async fn run_output_with_deadline(
     reason = "Finite output entry points share one existing resource owner; only model discovery supplies an absolute execution start"
 )]
 async fn run_output(
+    sensitive: bool,
     command: Command,
     input: Option<Vec<u8>>,
     timeout: Duration,
@@ -103,6 +128,7 @@ async fn run_output(
 ) -> Result<Output, ErrorInput> {
     let label = label.to_owned();
     let owner = Arc::new(Mutex::new(OwnedOutput {
+        sensitive,
         lease,
         ..Default::default()
     }));
@@ -224,6 +250,7 @@ pub(super) async fn run_controlled_effect<L: Send + 'static>(
     register: Registration,
 ) -> Result<Output, ErrorInput> {
     run_output(
+        false,
         command,
         input,
         timeout,
@@ -253,6 +280,7 @@ pub(super) async fn run_controlled_labeled<L: Send + 'static>(
     label: &str,
 ) -> Result<Output, ErrorInput> {
     run_output(
+        false,
         command,
         input,
         timeout,
@@ -281,6 +309,7 @@ pub(super) async fn run_observed<L: Send + 'static>(
     observe_stdout: bool,
 ) -> Result<Output, ErrorInput> {
     run_output(
+        false,
         command,
         input,
         timeout,
@@ -414,7 +443,11 @@ impl OwnedOutput {
         } else {
             Vec::new()
         };
-        Ok(output_suffix(&stdout, &stderr))
+        Ok(if self.sensitive {
+            String::new()
+        } else {
+            output_suffix(&stdout, &stderr)
+        })
     }
     async fn finish_cleanup(&mut self) -> Result<(), ErrorInput> {
         if self.child.is_some() {
@@ -541,7 +574,7 @@ async fn run_owned(
         )?;
         activity.retain_output(Arc::clone(&owner));
         owned.activity = Some(activity);
-        owned.group_pending = close_group;
+        owned.group_pending = cfg!(windows) || close_group;
         #[cfg(windows)]
         return Ok((pid, activation));
         #[cfg(unix)]

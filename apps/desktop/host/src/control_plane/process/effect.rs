@@ -2,7 +2,6 @@ use crate::control_plane;
 use sdable_core::command_execution::CommandExecutor;
 use sdable_core::error::ErrorInput;
 use std::{
-    io::{Seek, Write},
     process::{Command, Output},
     sync::{
         Arc, Mutex,
@@ -11,6 +10,7 @@ use std::{
     time::Duration,
 };
 
+#[cfg(unix)]
 const GATE: &str = "IFS= read -r decision && [ \"$decision\" = GO ] || exit 125\nsdable_input_fd=$1\nshift\nexec \"$@\" <&\"$sdable_input_fd\"";
 
 pub(crate) trait EffectOwner: Send + Sync {
@@ -46,6 +46,7 @@ struct Lease {
     settled: Arc<AtomicBool>,
     failure: Arc<Mutex<Option<ErrorInput>>>,
     exclusion: Option<Box<dyn Send>>,
+    #[cfg(unix)]
     _input: Arc<std::fs::File>,
 }
 
@@ -116,50 +117,56 @@ impl Executor {
         observe_stdout: bool,
     ) -> Result<Output, ErrorInput> {
         self.owner.check()?;
-        let mut input_file = tempfile::tempfile().map_err(ErrorInput::from)?;
-        if let Some(input) = input {
-            input_file.write_all(&input).map_err(ErrorInput::from)?;
-        }
-        input_file.rewind().map_err(ErrorInput::from)?;
-        let input_file = Arc::new(input_file);
-        let mut gated = Command::new("/bin/sh");
+        #[cfg(windows)]
+        let (gated, payload) = (command, input);
         #[cfg(unix)]
-        {
-            use std::os::{fd::AsRawFd, unix::process::CommandExt};
-            let held = input_file.clone();
-            let fd = held.as_raw_fd();
-            gated.args(["-c", GATE, "sdable-effect", &fd.to_string()]);
-            unsafe {
-                gated.pre_exec(move || {
-                    let flags = libc::fcntl(held.as_raw_fd(), libc::F_GETFD);
-                    if flags < 0
-                        || libc::fcntl(held.as_raw_fd(), libc::F_SETFD, flags & !libc::FD_CLOEXEC)
-                            < 0
-                    {
-                        return Err(std::io::Error::last_os_error());
+        let (gated, payload, input_file) = {
+            use std::io::{Seek, Write};
+            let mut input_file = tempfile::tempfile().map_err(ErrorInput::from)?;
+            if let Some(input) = input {
+                input_file.write_all(&input).map_err(ErrorInput::from)?;
+            }
+            input_file.rewind().map_err(ErrorInput::from)?;
+            let input_file = Arc::new(input_file);
+            let mut gated = Command::new("/bin/sh");
+            #[cfg(unix)]
+            {
+                use std::os::{fd::AsRawFd, unix::process::CommandExt};
+                let held = input_file.clone();
+                let fd = held.as_raw_fd();
+                gated.args(["-c", GATE, "sdable-effect", &fd.to_string()]);
+                unsafe {
+                    gated.pre_exec(move || {
+                        let flags = libc::fcntl(held.as_raw_fd(), libc::F_GETFD);
+                        if flags < 0
+                            || libc::fcntl(
+                                held.as_raw_fd(),
+                                libc::F_SETFD,
+                                flags & !libc::FD_CLOEXEC,
+                            ) < 0
+                        {
+                            return Err(std::io::Error::last_os_error());
+                        }
+                        Ok(())
+                    });
+                }
+            }
+            gated.arg(command.get_program()).args(command.get_args());
+            if let Some(cwd) = command.get_current_dir() {
+                gated.current_dir(cwd);
+            }
+            for (key, value) in command.get_envs() {
+                match value {
+                    Some(value) => {
+                        gated.env(key, value);
                     }
-                    Ok(())
-                });
-            }
-        }
-        #[cfg(not(unix))]
-        {
-            return Err("Owned effects have no verified process gate on this platform".into());
-        }
-        gated.arg(command.get_program()).args(command.get_args());
-        if let Some(cwd) = command.get_current_dir() {
-            gated.current_dir(cwd);
-        }
-        for (key, value) in command.get_envs() {
-            match value {
-                Some(value) => {
-                    gated.env(key, value);
-                }
-                None => {
-                    gated.env_remove(key);
+                    None => {
+                        gated.env_remove(key);
+                    }
                 }
             }
-        }
+            (gated, Some(b"GO\n".to_vec()), input_file)
+        };
         let cancelled = Arc::new(AtomicBool::new(false));
         let cancel = cancelled.clone();
         let _registration = self.owner.cancellation().map(|cancellation| {
@@ -174,6 +181,7 @@ impl Executor {
             settled: settled.clone(),
             failure: failure.clone(),
             exclusion: Some(exclusion),
+            #[cfg(unix)]
             _input: input_file,
         };
         let owner = self.owner.clone();
@@ -192,7 +200,7 @@ impl Executor {
                 if let Some(observer) = observer {
                     control_plane::process::output_cleanup_controlled(
                         gated,
-                        Some(b"GO\n".to_vec()),
+                        payload,
                         std::time::Instant::now(),
                         timeout,
                         cancelled,
@@ -206,7 +214,7 @@ impl Executor {
                 } else {
                     super::output::run_controlled_effect(
                         gated,
-                        Some(b"GO\n".to_vec()),
+                        payload,
                         std::time::Instant::now(),
                         timeout,
                         (cancelled, policy),

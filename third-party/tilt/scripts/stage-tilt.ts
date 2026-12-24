@@ -90,7 +90,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const { resolved, remainingArgs } = await resolveApplicationBuildContext({ repositoryRoot, args: process.argv.slice(2) });
   if (remainingArgs.length) throw new Error('stage-tilt does not accept positional arguments');
   const localTest = resolved.context.environment === 'test';
-  const localOutput = localTest ? localTiltStageOutput(resolved.context.configuration.delivery.tilt.catalogUrl) : {};
+  const catalog = resolved.context.configuration.delivery.tilt.catalogUrl;
+  const localOutput = localTest ? localTiltStageOutput(catalog) : { catalogName: basename(new URL(catalog).pathname) };
   await stageTilt({
     artifactBaseUrl: resolved.context.configuration.publishing.tilt.artifactBaseUrl,
     trustedPublicKeyContent: resolved.context.configuration.delivery.publicKey,

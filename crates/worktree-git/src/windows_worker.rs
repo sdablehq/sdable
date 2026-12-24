@@ -40,7 +40,7 @@ fn pin(path: &Path, deleting: bool) -> io::Result<File> {
     Ok(file)
 }
 
-fn walk(path: &Path, root: bool, progress: &mut Progress<'_>) -> io::Result<()> {
+fn walk(path: &Path, root: bool, inspect: bool, progress: &mut Progress<'_>) -> io::Result<()> {
     let entries = fs::read_dir(path)?.collect::<io::Result<Vec<_>>>()?;
     if !root
         && entries.iter().any(|entry| {
@@ -65,9 +65,12 @@ fn walk(path: &Path, root: bool, progress: &mut Progress<'_>) -> io::Result<()> 
         let pinned = pin(&child, true)?;
         let meta = pinned.metadata()?;
         if meta.is_dir() {
-            walk(&child, false, progress)?;
+            walk(&child, false, inspect, progress)?;
         } else if !meta.is_file() {
             return Err(io::ErrorKind::InvalidData.into());
+        }
+        if inspect {
+            continue;
         }
         let disposition = FILE_DISPOSITION_INFO { DeleteFile: true };
         if unsafe {
@@ -122,7 +125,8 @@ pub fn remove_contents(
         return Err(io::Error::other("workspace identity changed"));
     }
     let mut progress = Progress::new(output);
-    let result = walk(path, true, &mut progress);
+    walk(path, true, true, &mut progress)?;
+    let result = walk(path, true, false, &mut progress);
     let report = progress.publish();
     result.and(report)?;
     if native_filesystem::directory_identity(path)? != expected {

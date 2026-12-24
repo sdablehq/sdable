@@ -11,15 +11,26 @@ if (process.env.GITHUB_ACTIONS !== "true" || process.env.RUNNER_ENVIRONMENT !== 
 const root = resolve("apps/desktop/dist");
 const marker = "/startup-" + randomUUID();
 const probe = [
-  "let attempts = 0;",
+  "const marker = '" + marker + "';",
+  "let attempts = 0, last = '';",
+  "function stage(value) { if (last !== value) { last = value; void fetch(marker + '/' + value).catch(() => {}); } }",
+  "stage('script');",
+  "window.addEventListener('error', () => stage('page-error'));",
   "async function observe() {",
   "  try {",
-  "    if (!document.querySelector('#root button') || !window.__TAURI__?.core) throw Error();",
-  "    const response = await window.__TAURI__.core.invoke('get_application_configuration');",
+  "    const invoke = window.__TAURI__?.core?.invoke;",
+  "    if (!invoke) { stage('no-bridge'); throw Error(); }",
+  "    const result = await invoke('get_startup_preparation');",
+  "    const state = result?.code === 0 ? result.data : result;",
+  "    if (state?.status !== 'ready') {",
+  "      stage('prepare-' + state?.status + '-' + state?.phase + '-' + (state?.error?.code ?? 0)); throw Error();",
+  "    }",
+  "    if (!document.querySelector('#root .app-shell')) { stage('waiting-shell'); throw Error(); }",
+  "    const response = await invoke('get_application_configuration');",
   "    const config = response?.code === 0 ? response.data : response;",
-  "    if (config?.environment !== 'test') throw Error();",
-  "    await fetch('" + marker + "', { method: 'POST' });",
-  "  } catch { if (++attempts < 240) setTimeout(observe, 250); }",
+  "    if (config?.environment !== 'test') { stage('wrong-environment'); throw Error(); }",
+  "    await fetch(marker, { method: 'POST' });",
+  "  } catch { if (last === 'script') stage('ipc-failure'); if (++attempts < 240) setTimeout(observe, 250); }",
   "}",
   "void observe();",
 ].join("\n");
@@ -37,12 +48,20 @@ const server = createServer(async (request, response) => {
       report();
       return;
     }
+    if (request.url?.startsWith(marker + "/")) {
+      const stage = request.url.slice(marker.length + 1);
+      if (/^[a-zA-Z0-9_-]{1,96}$/.test(stage)) console.log("Startup stage", stage);
+      response.writeHead(204).end();
+      return;
+    }
     const path = decodeURIComponent(new URL(request.url ?? "/", "http://127.0.0.1").pathname);
     const file = resolve(root, path === "/" ? "index.html" : "." + path);
     if (!file.startsWith(root + sep) || request.method !== "GET") throw Error();
     const body = await readFile(file);
     response.setHeader("content-type", types[extname(file)] ?? "application/octet-stream");
-    response.end(path === "/" ? body.toString().replace("</body>", "<script>" + probe + "</script></body>") : body);
+    const index = path === "/" || path === "/index.html";
+    if (index) console.log("Serving desktop entry");
+    response.end(index ? body.toString().replace("</body>", "<script>" + probe + "</script></body>") : body);
   } catch {
     response.writeHead(404).end();
   }

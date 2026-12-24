@@ -91,10 +91,7 @@ fn git_cancellation_has_its_own_identity_and_keeps_acceptance_semantics() {
             failure.technical_detail,
             format!("{label} stopped by Human")
         );
-        assert_ne!(
-            unsafe { libc::kill(pid as i32, 0) },
-            0
-        );
+        assert_ne!(unsafe { libc::kill(pid as i32, 0) }, 0);
         assert!(!held.load(Ordering::Acquire));
         assert_eq!(ownership::active_process_count(), 0);
     }
@@ -718,4 +715,32 @@ fn observed_stop_with_unconfirmed_exit_retains_lease_until_actual_settlement() {
     assert!(!held.load(Ordering::Acquire));
     worker.join().unwrap();
     super::super::resume_admission();
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "The isolated test drives a real command timeout and waits for settlement"
+)]
+fn credential_timeout_excludes_captured_output() {
+    if isolated("credential_timeout_excludes_captured_output") {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let proof = dir.path().join("written");
+    let mut command = Command::new("/bin/sh");
+    command
+        .args([
+            "-c",
+            r#"printf synthetic-stdout; printf synthetic-stderr >&2; : > "$1"; exec /bin/sleep 20"#,
+            "fixture",
+        ])
+        .arg(&proof);
+    let error =
+        tauri::async_runtime::block_on(credential_output(command, None, Duration::from_secs(2)))
+            .unwrap_err();
+    assert!(proof.exists());
+    let message = format!("{error:?}");
+    assert!(!message.contains("synthetic-stdout") && !message.contains("synthetic-stderr"));
 }

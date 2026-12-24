@@ -1,7 +1,4 @@
-use std::{
-    io::{self, Write},
-    process::ChildStdin,
-};
+use std::{io, process::ChildStdin};
 
 pub fn try_write_frame(slot: &mut Option<ChildStdin>, data: &[u8]) -> io::Result<bool> {
     let input = slot.as_mut().ok_or(io::ErrorKind::BrokenPipe)?;
@@ -11,23 +8,23 @@ pub fn try_write_frame(slot: &mut Option<ChildStdin>, data: &[u8]) -> io::Result
             "lifecycle request exceeds the supported atomic pipe frame bound; input remains unchanged",
         ));
     }
-    let mode = nonblocking(input)?;
-    let written = input.write(data);
-    if let Err(error) = restore(input, mode) {
-        slot.take();
-        return Err(error);
-    }
+    #[cfg(unix)]
+    let written = {
+        use std::io::Write;
+        let mode = nonblocking(input)?;
+        let result = input.write(data);
+        if let Err(error) = restore(input, mode) {
+            slot.take();
+            return Err(error);
+        }
+        result
+    };
+    #[cfg(windows)]
+    let written = write_overlapped(input, data);
     match written {
         Ok(n) if n == data.len() => Ok(true),
         Ok(0) => Ok(false),
         Err(error) if error.kind() == io::ErrorKind::WouldBlock => Ok(false),
-        #[cfg(windows)]
-        Err(error)
-            if error.raw_os_error()
-                == Some(windows_sys::Win32::Foundation::ERROR_PIPE_BUSY as i32) =>
-        {
-            Ok(false)
-        }
         Err(error) => Err(error),
         Ok(_) => {
             slot.take();
@@ -74,18 +71,53 @@ fn limit(_: &ChildStdin) -> io::Result<usize> {
 }
 
 #[cfg(windows)]
-fn nonblocking(input: &ChildStdin) -> io::Result<u32> {
-    use windows_sys::Win32::System::Pipes::{PIPE_NOWAIT, PIPE_WAIT};
-    restore(input, PIPE_NOWAIT)?;
-    Ok(PIPE_WAIT)
-}
-
-#[cfg(windows)]
-fn restore(input: &ChildStdin, flags: u32) -> io::Result<()> {
-    use std::{os::windows::io::AsRawHandle, ptr::null};
-    use windows_sys::Win32::System::Pipes::SetNamedPipeHandleState;
-    if unsafe { SetNamedPipeHandleState(input.as_raw_handle(), &flags, null(), null()) } == 0 {
+fn write_overlapped(input: &ChildStdin, bytes: &[u8]) -> io::Result<usize> {
+    use std::{
+        os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle},
+        ptr::{null, null_mut},
+    };
+    use windows_sys::Win32::{
+        Foundation::{ERROR_IO_PENDING, ERROR_OPERATION_ABORTED},
+        Storage::FileSystem::WriteFile,
+        System::{
+            IO::{CancelIoEx, GetOverlappedResult, OVERLAPPED},
+            Threading::CreateEventW,
+        },
+    };
+    let handle = input.as_raw_handle();
+    let raw = unsafe { CreateEventW(null(), 1, 0, null()) };
+    if raw.is_null() {
         return Err(io::Error::last_os_error());
     }
-    Ok(())
+    let event = unsafe { OwnedHandle::from_raw_handle(raw) };
+    let mut request = OVERLAPPED {
+        hEvent: event.as_raw_handle(),
+        ..Default::default()
+    };
+    let mut count = 0;
+    if unsafe {
+        WriteFile(
+            handle,
+            bytes.as_ptr(),
+            bytes.len() as u32,
+            null_mut(),
+            &mut request,
+        )
+    } == 0
+    {
+        let error = io::Error::last_os_error();
+        if error.raw_os_error() != Some(ERROR_IO_PENDING as i32) {
+            return Err(error);
+        }
+        unsafe {
+            CancelIoEx(handle, &request);
+        }
+    }
+    if unsafe { GetOverlappedResult(handle, &request, &mut count, 1) } == 0 {
+        let error = io::Error::last_os_error();
+        if error.raw_os_error() != Some(ERROR_OPERATION_ABORTED as i32) {
+            return Err(error);
+        }
+    }
+    Ok(count as usize)
 }

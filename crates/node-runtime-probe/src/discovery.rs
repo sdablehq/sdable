@@ -39,7 +39,7 @@ pub fn resolve_nvm_default(nvm_root: &Path) -> Option<PathBuf> {
             command.is_file().then_some((parsed, name, command))
         })
         .collect::<Vec<_>>();
-    versions.sort_by(|left, right| right.0.cmp(&left.0));
+    versions.sort_by_key(|item| std::cmp::Reverse(item.0));
     let alias = fs::read_to_string(nvm_root.join("alias/default"))
         .ok()
         .map(|value| value.trim().to_string())

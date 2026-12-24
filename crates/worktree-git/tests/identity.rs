@@ -70,3 +70,22 @@ fn sharing_violation_and_junction_preserve_foreign_material() {
     assert!(remove_bound_contents(&root, id, &mut io::sink()).is_err());
     assert_eq!(fs::read(&protected).unwrap(), b"keep");
 }
+
+#[test]
+fn nested_repository_blocks_all_deletions_before_first_progress() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("work");
+    fs::create_dir(&root).unwrap();
+    let id = DirectoryIdentity::read(&root).unwrap();
+    fs::write(root.join("a"), "keep sibling").unwrap();
+    fs::create_dir_all(root.join("z/.git/objects")).unwrap();
+    fs::write(root.join("z/.git/objects/local"), "unpublished").unwrap();
+    let mut report = Vec::new();
+    assert!(remove_bound_contents(&root, id, &mut report).is_err());
+    assert!(report.is_empty());
+    assert_eq!(fs::read(root.join("a")).unwrap(), b"keep sibling");
+    assert_eq!(
+        fs::read(root.join("z/.git/objects/local")).unwrap(),
+        b"unpublished"
+    );
+}

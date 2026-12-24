@@ -83,8 +83,10 @@ export async function resolveConfigurationDomains(
   if (preview !== undefined && previewPublishing === undefined) {
     reject("publishing.preview", "structure_invalid");
   }
+  const tiltCatalog = source(input.delivery.tilt.catalogUrl, "delivery.tilt.catalogUrl", "component");
   const delivery = {
-    tilt: { catalogUrl: source(input.delivery.tilt.catalogUrl, "delivery.tilt.catalogUrl", "component") },
+    tilt: { catalogUrl: process.platform === "win32" && environment === "production"
+      ? new URL("catalog-windows-x86_64.json", tiltCatalog).href : tiltCatalog },
     ...(preview === undefined ? {} : { preview: { catalogUrl: source(preview.catalogUrl, "delivery.preview.catalogUrl", "component") } }),
     publicKey: await publicKey(input.delivery.publicKeyFile, "delivery.publicKeyFile", "component"),
     connectTimeoutSeconds: input.delivery.connectTimeoutSeconds,

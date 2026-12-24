@@ -87,7 +87,11 @@ pub(crate) use command_execution::{
 mod tasks;
 pub(crate) use tasks::{report as report_failure, wait_settled as wait_tasks_settled};
 mod ownership;
+#[cfg(target_os = "macos")]
+pub(crate) use output::credential_output;
 use output::run_output_with_timeout;
+#[cfg(windows)]
+pub(crate) use ownership::owned_job_start;
 pub(crate) use ownership::{
     ProcessActivityGuard, ProcessReader, active_process_count, active_process_ids, begin_exit,
     force_owned_child, request_stop, resume_admission, retire_owned_child,

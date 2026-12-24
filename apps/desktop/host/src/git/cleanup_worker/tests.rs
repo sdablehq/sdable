@@ -1,11 +1,13 @@
 #![cfg(test)]
 use super::remove_contents;
+#[cfg(unix)]
 use std::{
     fs,
     os::unix::fs::{MetadataExt, symlink},
     path::Path,
 };
 
+#[cfg(unix)]
 fn identity(path: &Path) -> (u64, u64) {
     let metadata = fs::metadata(path).unwrap();
     (metadata.dev(), metadata.ino())
@@ -25,6 +27,7 @@ fn worker_subprocess() {
         .unwrap()
         .parse()
         .unwrap();
+    #[cfg(unix)]
     super::unix::nonblocking_stdout().unwrap();
     let result = remove_contents(&path, dev, ino, &mut std::io::stdout().lock());
     match result {
@@ -36,6 +39,7 @@ fn worker_subprocess() {
     }
 }
 
+#[cfg(unix)]
 #[test]
 fn removes_only_workspace_entries_and_reports_real_successes() {
     let parent = tempfile::tempdir().unwrap();
@@ -65,6 +69,7 @@ fn removes_only_workspace_entries_and_reports_real_successes() {
     assert!(output.is_empty(), "missing entries are not counted");
 }
 
+#[cfg(unix)]
 #[test]
 fn rejects_changed_root_identity_before_removing_anything() {
     let root = tempfile::tempdir().unwrap();
@@ -76,6 +81,7 @@ fn rejects_changed_root_identity_before_removing_anything() {
     assert!(output.is_empty());
 }
 
+#[cfg(unix)]
 #[test]
 fn rejects_root_replacement_before_reporting_completion() {
     struct ReplaceRoot {

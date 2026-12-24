@@ -37,6 +37,54 @@ impl Group {
         self.leader
     }
 
+    pub fn leader_start(&self) -> io::Result<u64> {
+        use windows_sys::Win32::{
+            Foundation::FILETIME,
+            System::{
+                JobObjects::IsProcessInJob,
+                Threading::{GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION},
+            },
+        };
+        let raw = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, self.leader) };
+        if raw.is_null() {
+            return Err(io::Error::last_os_error());
+        }
+        let process = unsafe { OwnedHandle::from_raw_handle(raw) };
+        let mut member = 0;
+        if unsafe {
+            IsProcessInJob(
+                process.as_raw_handle(),
+                self.job.as_raw_handle(),
+                &mut member,
+            )
+        } == 0
+        {
+            return Err(io::Error::last_os_error());
+        }
+        if member == 0 {
+            return Err(io::Error::other(
+                "Process no longer belongs to the registered Job",
+            ));
+        }
+        let mut start = FILETIME::default();
+        let mut end = FILETIME::default();
+        let mut kernel = FILETIME::default();
+        let mut user = FILETIME::default();
+        if unsafe {
+            GetProcessTimes(
+                process.as_raw_handle(),
+                &mut start,
+                &mut end,
+                &mut kernel,
+                &mut user,
+            )
+        } == 0
+        {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(u64::from(start.dwHighDateTime) << 32 | u64::from(start.dwLowDateTime))
+    }
+
     pub fn is_empty(&self) -> io::Result<bool> {
         let mut info = JOBOBJECT_BASIC_ACCOUNTING_INFORMATION::default();
         let ok = unsafe {

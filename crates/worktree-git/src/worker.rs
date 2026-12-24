@@ -73,7 +73,7 @@ unsafe fn errno_ptr() -> *mut libc::c_int {
 unsafe fn errno_ptr() -> *mut libc::c_int {
     unsafe { libc::__errno_location() }
 }
-fn walk(fd: RawFd, root: bool, progress: &mut Progress<'_>) -> io::Result<()> {
+fn walk(fd: RawFd, root: bool, inspect: bool, progress: &mut Progress<'_>) -> io::Result<()> {
     let duplicate = cvt(unsafe { libc::dup(fd) })?;
     let dir = unsafe { libc::fdopendir(duplicate) };
     if dir.is_null() {
@@ -103,6 +103,11 @@ fn walk(fd: RawFd, root: bool, progress: &mut Progress<'_>) -> io::Result<()> {
         {
             continue;
         }
+        if name.to_bytes().eq_ignore_ascii_case(b".git") {
+            return Err(io::Error::other(
+                "nested Git repository requires manual review",
+            ));
+        }
         let before = match stat_at(fd, name) {
             Ok(s) => s,
             Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
@@ -118,7 +123,7 @@ fn walk(fd: RawFd, root: bool, progress: &mut Progress<'_>) -> io::Result<()> {
             if !same(&before, &stat_fd(child.as_raw_fd())?) {
                 return Err(changed());
             }
-            walk(child.as_raw_fd(), false, progress)?;
+            walk(child.as_raw_fd(), false, inspect, progress)?;
         }
         let current = match stat_at(fd, name) {
             Ok(s) => s,
@@ -127,6 +132,9 @@ fn walk(fd: RawFd, root: bool, progress: &mut Progress<'_>) -> io::Result<()> {
         };
         if !same(&before, &current) {
             return Err(changed());
+        }
+        if inspect {
+            continue;
         }
         let flags = if directory { libc::AT_REMOVEDIR } else { 0 };
         match cvt(unsafe { libc::unlinkat(fd, name.as_ptr(), flags) }) {
@@ -151,7 +159,9 @@ pub fn remove_contents(path: &Path, dev: u64, ino: u64, output: &mut dyn Write) 
         return Err(changed());
     }
     let mut progress = Progress::new(output);
-    let result = walk(fd.as_raw_fd(), true, &mut progress);
+    let scan = open_dir(fd.as_raw_fd(), c".")?;
+    walk(scan.as_raw_fd(), true, true, &mut progress)?;
+    let result = walk(fd.as_raw_fd(), true, false, &mut progress);
     let publication = progress.publish();
     result.and(publication)?;
     let current = open_dir(libc::AT_FDCWD, &path)?;

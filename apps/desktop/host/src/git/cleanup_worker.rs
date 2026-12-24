@@ -61,6 +61,6 @@ mod unix {
 }
 use worktree_git::remove_contents;
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 #[path = "cleanup_worker/tests.rs"]
 mod tests;
