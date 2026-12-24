@@ -19,7 +19,7 @@ sources:
 
 Keep public guides in `docs/public/` using Markdown and YAML front matter. Use `index.md` to group pages and reserve `log.md` for history. Only the root index declares `okf_version`. Other indexes have no front matter. Each concept has a nonempty `type`.[^okf]
 
-Keep existing Chinese URLs and add the same paths under `en-US/`. Link each pair both ways. Update both pages together, including warnings, examples, identifiers, platform limits and links. Preserve original licenses and attribution. The App and Connector Catalog have separate versions and bilingual changelogs.
+Keep existing Chinese URLs and add the same paths under `en-US/`. Link each pair both ways. Update both pages together, including warnings, examples, identifiers, platform limits and links. Preserve original licenses and attribution. The App and Connector Catalog have separate versions and generated English changelogs with optional Simplified Chinese translations. LLM mode requires both languages.
 
 # Sdable metadata
 

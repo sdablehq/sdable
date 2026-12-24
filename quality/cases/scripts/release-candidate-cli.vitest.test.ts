@@ -177,6 +177,78 @@ test("automatic and repeated requests return one candidate with version files an
   }
 }, 60_000);
 
+test("an injected generator is used in preparation and the PR previews the same reviewed translations", async () => {
+  const root = fixtureRepository();
+  try {
+    const prs = pullRequests();
+    const [outcome] = await prepareReleaseCandidates({
+      root, trigger: "push", products: ["app"], targetRef: "main", targetBranch: "main",
+      repository: { owner: "sdablehq", repo: "sdable" }, pullRequests: prs,
+      buildReleasePleaseCandidate: async () => ({ version: "0.1.1", updates: candidateUpdates(root, "0.1.1") }),
+      generateNotes: async ({ product, version, sources }) => {
+        assert.equal(product, "app");
+        assert.equal(version, "0.1.1");
+        return { changes: sources.map(({ category, id }) => ({
+          category, sources: [id], en: "Prepare release drafts.", zh: "准备发布草稿。",
+        })) };
+      },
+    });
+    assert.deepEqual(outcome?.warnings, []);
+    const body = prs.bodies.get(outcome!.pullRequestNumber!)!;
+    assert.match(body, /### ✨ New Features\n\n- Prepare release drafts\./);
+    assert.match(body, /### ✨ 新功能\n\n- 准备发布草稿。/);
+    assert.ok(body.indexOf("准备发布草稿。") < body.indexOf("## 发布候选"));
+    const changelog = git(root, ["show", "release-candidate--app:apps/desktop/CHANGELOG.md"]);
+    assert.match(changelog, /### 简体中文\n\n#### 新功能\n\n- 准备发布草稿。/);
+  } finally {
+    rmSync(join(root, ".."), { recursive: true, force: true });
+  }
+}, 30_000);
+
+test("bilingual retries reuse validated notes, protect edits and keep the remote unchanged on failure", async () => {
+  const root = fixtureRepository();
+  try {
+    const prs = pullRequests();
+    let calls = 0;
+    const prepare = (scope: string, fail = false) => prepareReleaseCandidates({
+      root, trigger: "push", products: ["app"], targetRef: "main", targetBranch: "main",
+      repository: { owner: "sdablehq", repo: "sdable" }, pullRequests: prs,
+      buildReleasePleaseCandidate: async () => ({ version: "0.1.1", updates: candidateUpdates(root, "0.1.1") }),
+      requireChinese: true, notesCacheScope: scope,
+      generateNotes: async ({ sources }) => {
+        calls++;
+        if (fail) throw new Error("service unavailable");
+        return { changes: sources.map(({ id, category }) => ({ sources: [id], category, en: "Draft", zh: "草稿" })) };
+      },
+    });
+    await prepare("one");
+    const original = git(root, ["rev-parse", "origin/release-candidate--app"]);
+    await prepare("one");
+    assert.equal(calls, 1);
+    assert.equal(git(root, ["rev-parse", "origin/release-candidate--app"]), original);
+    await assert.rejects(prepare("two", true), /service unavailable/);
+    assert.equal(git(root, ["rev-parse", "origin/release-candidate--app"]), original);
+    assert.equal(git(root, ["branch", "--show-current"]), "main");
+    await prepare("two");
+    assert.equal(calls, 3);
+    git(root, ["checkout", "release-candidate--app"]);
+    const file = "apps/desktop/CHANGELOG.md";
+    const notes = readFileSync(join(root, file), "utf8");
+    write(root, file, notes.replace("草稿", "人工定稿"));
+    commit(root, "docs: review Chinese wording");
+    git(root, ["push", "origin", "release-candidate--app"]);
+    git(root, ["checkout", "main"]);
+    await prepare("three", true);
+    assert.equal(calls, 3);
+    assert.match(git(root, ["show", "origin/release-candidate--app:" + file]), /人工定稿/);
+    write(root, file, "# App changelog\n\n## 0.1.0\n\n### English\n\n- English only.\n");
+    assert.equal(verifyReleaseProduct(root, "app").ok, true);
+    assert.equal(verifyReleaseProduct(root, "app", true).ok, false);
+  } finally {
+    rmSync(join(root, ".."), { recursive: true, force: true });
+  }
+}, 60_000);
+
 test("manual preparation backfills a shared-only candidate and reports an empty range", async () => {
   const root = fixtureRepository();
   try {
@@ -288,7 +360,8 @@ test("manual version edits remain the candidate version authority", async () => 
     const body = prs.bodies.get(first[0]?.pullRequestNumber ?? 0) ?? "";
     assert.match(body, /候选版本：`0\.2\.0`/);
     assert.doesNotMatch(body, /候选版本：`0\.1\.1`/);
-    assert.match(body, /## 0\.2\.0/);
+    assert.match(body, /## 交付说明 · 0\.2\.0/);
+    assert.match(body, /人工定稿/);
   } finally {
     rmSync(join(root, ".."), { recursive: true, force: true });
   }

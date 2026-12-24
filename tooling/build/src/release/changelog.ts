@@ -44,20 +44,29 @@ export function promoteUnreleased(content: string, version: string): string | un
   return content.replace(heading, `## ${version}`);
 }
 
-export function bilingualChangelogErrors(content: string, version: string): string[] {
+export function releaseChangelogErrors(content: string, version: string, requireChinese = false): string[] {
   const section = extractChangelogSection(content, version);
   if (!section) return [`缺少 ${version} 版本段落`];
   if (changelogVersions(content).filter(entry => entry === version).length !== 1) return [`重复版本 ${version}`];
   const [heading, english, chinese, extra] = section.replaceAll("\r\n", "\n").split(/^###[ \t]+/m);
   const en = english?.slice("English\n".length).trim();
   const zh = chinese?.slice("简体中文\n".length).trim();
+  const prose = (body: string) => body.replace(/^#{4,} .+$/gm, "").replace(/\[([^\]]*)\]\([^)]+\)/g, "$1");
+  if (!en || !/[a-z]/i.test(prose(en))) return [`${version} 需要填写英文更新说明`];
+  if (chinese === undefined && !requireChinese && english?.startsWith("English\n") && !heading?.trim().includes("\n")) {
+    return [];
+  }
   if (extra !== undefined || heading?.trim().includes("\n") ||
       !english?.startsWith("English\n") || !chinese?.startsWith("简体中文\n") ||
-      !en || !zh || !/[a-z]/i.test(en) || !/\p{Script=Han}/u.test(zh) || en === zh) {
+      !zh || !/\p{Script=Han}/u.test(prose(zh)) || en === zh) {
     return [`${version} 需要依次填写 ### English 和 ### 简体中文，子标题使用 ####`];
   }
   const bullets = (text: string) => text.match(/^[-*] /gm)?.length ?? 0;
   const identifiers = (text: string) => (text.match(/`[^`\n]+`|\b\d+\.\d+\.\d+\b/g) ?? []).sort().join("\n");
   return bullets(en) === bullets(zh) && identifiers(en) === identifiers(zh)
     ? [] : [`${version} 中英文条目数、版本号或代码标识不一致`];
+}
+
+export function bilingualChangelogErrors(content: string, version: string): string[] {
+  return releaseChangelogErrors(content, version, true);
 }

@@ -1,3 +1,4 @@
+import { renderReleaseNotes } from "./release-body.ts";
 import type { ReleaseBaseline, CandidateAction } from "./candidate.ts";
 
 export interface CandidateVerification {
@@ -22,7 +23,14 @@ export function renderCandidateBody(input: {
 }): string {
   const compareBase = input.baseline.tag ?? input.baseline.sha ?? input.targetSha;
   const compare = `https://github.com/${input.repository.owner}/${input.repository.repo}/compare/${compareBase}...${input.targetSha}`;
+  const notes = input.changelogSection && renderReleaseNotes(input.changelogSection);
   const lines = [
+    "## 交付说明" + (input.version ? " · " + input.version : ""),
+    "",
+    notes || "_请在候选分支补充对应版本的英文说明。_",
+    "",
+    "---",
+    "",
     "## 发布候选",
     "",
     `- 产品：\`${input.product}\``,
@@ -33,10 +41,6 @@ export function renderCandidateBody(input: {
     `- 处理：${input.reason}`,
     `- 版本一致性：${input.verification.ok ? "通过" : "未通过"}`,
     ...(input.verification.ok ? [] : ["", "### 校验失败", "", ...input.verification.failures.map(item => `- ${item}`)]),
-    "",
-    `## 交付说明（CHANGELOG${input.version ? ` \`${input.version}\`` : ""}）`,
-    "",
-    input.changelogSection ?? "_候选 CHANGELOG 尚无对应版本段落；请在候选分支补充版本与说明后重新请求。_",
     "",
     "## 待审提交（基线至目标）",
     "",
