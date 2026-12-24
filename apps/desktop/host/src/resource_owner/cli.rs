@@ -50,12 +50,8 @@ struct Failure {
 
 pub fn run_if_requested() -> Option<i32> {
     #[cfg(windows)]
-    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--sdable-job-watch")) {
-        let key = std::env::args_os()
-            .nth(2)
-            .and_then(|s| s.into_string().ok())
-            .unwrap_or_default();
-        return Some(i32::from(process_supervisor::watch_job(&key).is_err()));
+    if let Some(code) = crate::control_plane::process::watch_requested() {
+        return Some(code);
     }
     if std::env::args().nth(1).as_deref() != Some("--sdable-resource-cli") {
         return None;

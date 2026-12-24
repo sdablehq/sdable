@@ -49,9 +49,12 @@ impl Cleanup for LocalGit {
         &self,
         path: &Path,
         identity: worktree_git::DirectoryIdentity,
+        receipt: &worktree_git::Receipt,
     ) -> io::Result<()> {
         self.deletions.set(self.deletions.get() + 1);
-        worktree_git::remove_bound_contents(path, identity, &mut io::sink())
+        assert_eq!(receipt.path, path);
+        assert_eq!(receipt.workspace, Some(identity));
+        worktree_git::remove_registered_contents(receipt, &mut io::sink())
     }
 }
 

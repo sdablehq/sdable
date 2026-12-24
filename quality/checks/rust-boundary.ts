@@ -113,6 +113,11 @@ export function rustBoundary(root: string, files: readonly string[]) {
       }
     }
     for (const item of paths) {
+      const processOwner = host + "/src/control_plane/process";
+      if (owner === host && file !== processOwner + ".rs" && !within(file, processOwner)
+        && /^process_supervisor::(?:suspend|bind_suspended|watch_job|Activation|\*)(?:::|$)/.test(item)) {
+        guard.issues.add(file + ": native launch outside control_plane/process via " + item);
+      }
       const [first, ...rest] = resolveSuper(file, owner, item).split("::");
       const target = first === "crate" ? owner : aliases.get(owner)!.get(first!);
       if (!target) continue;

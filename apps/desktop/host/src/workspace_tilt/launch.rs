@@ -31,11 +31,7 @@ pub(super) fn spawn(
         cmd
     };
     #[cfg(windows)]
-    let mut command = {
-        let mut cmd = Command::new(&spec.tilt_binary);
-        process_supervisor::suspend(&mut cmd);
-        cmd
-    };
+    let mut command = Command::new(&spec.tilt_binary);
     command
         .args([
             "up",
@@ -52,27 +48,14 @@ pub(super) fn spawn(
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::CommandExt;
-        command.process_group(0);
-    }
-    let mut child = command.spawn().map_err(|e| {
+    let mut child = crate::control_plane::process::spawn_service(&mut command).map_err(|e| {
         let detail = format!("Managed Tilt gate could not start: {e}");
         ErrorInput::from(e).context(detail)
     })?;
     #[cfg(windows)]
     let approved = (|| -> Result<(), ErrorInput> {
-        use std::os::windows::io::AsHandle;
-        let (group, activation) = process_supervisor::bind_suspended(child.as_handle())?;
-        #[cfg(not(test))]
-        let binary = std::env::current_exe()?;
-        #[cfg(test)]
-        let binary = std::env::var_os("SDABLE_TEST_WORKSPACE_WORKER")
-            .ok_or("Missing linked desktop Job keeper")?;
-        let mut keeper = Command::new(binary);
-        keeper.arg("--sdable-job-watch");
-        ownership::record_pid(owner, child.id(), group.persistent_receipt(keeper)?)?;
+        let (receipt, activation) = crate::control_plane::process::pending_service(&child)?;
+        ownership::record_pid(owner, child.id(), receipt)?;
         activation.resume()?;
         Ok(())
     })();
@@ -82,9 +65,7 @@ pub(super) fn spawn(
         input.write_all(b"GO\n").map_err(ErrorInput::from)
     });
     if let Err(error) = approved {
-        let _ = child.kill();
-        let _ = child.wait();
-        return Err(error);
+        return Err(crate::control_plane::process::rollback_launch(child, error));
     }
     Ok(child)
 }

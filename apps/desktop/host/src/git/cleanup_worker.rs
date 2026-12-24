@@ -6,7 +6,7 @@ pub fn run_if_requested() -> Option<i32> {
         return None;
     }
     let result = (|| {
-        if args.len() != 5 {
+        if args.len() != if cfg!(windows) { 6 } else { 5 } {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
                 "expected path, device and inode",
@@ -23,6 +23,27 @@ pub fn run_if_requested() -> Option<i32> {
         let stdout = io::stdout();
         #[cfg(unix)]
         unix::nonblocking_stdout()?;
+        #[cfg(windows)]
+        {
+            let receipt: worktree_git::Receipt =
+                serde_json::from_str(args[5].to_str().ok_or(io::ErrorKind::InvalidInput)?)?;
+            if receipt.path != Path::new(&args[2])
+                || receipt
+                    .workspace
+                    .ok_or(io::ErrorKind::InvalidInput)?
+                    .local()?
+                    != (
+                        parse(3)?
+                            .try_into()
+                            .map_err(|_| io::ErrorKind::InvalidInput)?,
+                        parse(4)?,
+                    )
+            {
+                return Err(io::ErrorKind::InvalidInput.into());
+            }
+            worktree_git::remove_registered_contents(&receipt, &mut stdout.lock())
+        }
+        #[cfg(unix)]
         remove_contents(
             Path::new(&args[2]),
             parse(3)?
@@ -59,6 +80,7 @@ mod unix {
         Ok(())
     }
 }
+#[cfg(any(unix, test))]
 use worktree_git::remove_contents;
 
 #[cfg(test)]

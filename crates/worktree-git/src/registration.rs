@@ -56,6 +56,20 @@ fn reject_lock<E>(path: &Path) -> Result<(), Error<E>> {
     }
 }
 
+pub(crate) fn check_common_locks<E>(common: &Path, reference: &str) -> Result<(), Error<E>> {
+    for lock in ["packed-refs.lock", "config.lock", "shallow.lock"] {
+        reject_lock(&common.join(lock))?;
+    }
+    reject_lock(&common.join(format!("{reference}.lock")))
+}
+
+pub(crate) fn check_admin_locks<E>(dir: &Path) -> Result<(), Error<E>> {
+    for lock in ["locked", "index.lock", "HEAD.lock", "config.worktree.lock"] {
+        reject_lock(&dir.join(lock))?;
+    }
+    Ok(())
+}
+
 pub struct Inspection {
     pub registration: Option<Registration>,
     pub listed_head: Option<String>,
@@ -70,10 +84,7 @@ pub fn inspect_registration<G: Git>(
     require_material: bool,
 ) -> Result<Inspection, Error<G::Error>> {
     let reference = format!("refs/heads/{branch}");
-    for lock in ["packed-refs.lock", "config.lock", "shallow.lock"] {
-        reject_lock(&common.join(lock))?;
-    }
-    reject_lock(&common.join(format!("{reference}.lock")))?;
+    check_common_locks(common, &reference)?;
     let mut target_count = 0;
     let mut listed_head = None;
     for entry in registrations(git, source)? {
@@ -139,9 +150,7 @@ pub fn inspect_registration<G: Git>(
                 "multiple Git administration directories claim the recovery path".into(),
             ));
         }
-        for lock in ["locked", "index.lock", "HEAD.lock", "config.worktree.lock"] {
-            reject_lock(&dir.join(lock))?;
-        }
+        check_admin_locks(&dir)?;
         let head = if require_material {
             let operation = operation::observe_operation_at(&dir)?;
             if operation != GitWorktreeOperation::None {

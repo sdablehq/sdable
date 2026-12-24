@@ -12,6 +12,8 @@ pub use platform::{
 pub use platform::{Group, child_exited, forced_exit, spawn};
 
 mod pipe;
+#[cfg(windows)]
+pub use pipe::isolate_standard_pipes;
 pub use pipe::try_write_frame;
 
 pub enum Launch {

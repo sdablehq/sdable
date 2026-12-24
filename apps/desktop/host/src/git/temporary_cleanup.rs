@@ -11,8 +11,9 @@ impl worktree_git::Cleanup for worktree::Runner<'_> {
         &self,
         path: &Path,
         identity: DirectoryIdentity,
+        receipt: &worktree_git::Receipt,
     ) -> Result<(), GitMaterialError> {
-        self.0.remove_workspace_contents(path, identity)
+        self.0.remove_workspace_contents(path, identity, receipt)
     }
     fn stage(&self, stage: Stage) -> Result<(), GitMaterialError> {
         if let Some(progress) = &self.0.cleanup_progress {
@@ -146,6 +147,7 @@ impl Operation {
         &self,
         path: &Path,
         identity: DirectoryIdentity,
+        _receipt: &worktree_git::Receipt,
     ) -> Result<(), GitMaterialError> {
         use sdable_core::command_execution::CommandObserver;
         let (device, file) = identity.local().map_err(cleanup_read_failure)?;
@@ -188,6 +190,11 @@ impl Operation {
             .arg(path)
             .arg(device.to_string())
             .arg(file.to_string());
+        #[cfg(windows)]
+        command.arg(
+            serde_json::to_string(_receipt)
+                .map_err(|error| GitMaterialError::ReadFailed(error.to_string()))?,
+        );
         let output = self
             .executor
             .output_observed(

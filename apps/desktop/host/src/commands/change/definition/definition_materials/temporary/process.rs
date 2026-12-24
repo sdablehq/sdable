@@ -300,6 +300,10 @@ fn execute_leased(
         ));
     }
     record::directory(&execution.scope.io)?;
+    let pending_probe = cfg!(test)
+        && command.get_program() == "/bin/sleep"
+        && std::env::var("SDABLE_DEFINITION_MATERIAL_PROBE_MODE").as_deref() == Ok("pending");
+    let purpose = command_purpose(&command);
     #[cfg(unix)]
     let (mut gated, payload) = {
         let stdout_path = execution.scope.io.join("stdout");
@@ -346,21 +350,7 @@ fn execute_leased(
     // The Windows owner captures both pipes. It binds the suspended command to
     // a Job and commits the durable receipt before resuming its first thread.
     #[cfg(windows)]
-    let (mut gated, payload) = {
-        let mut direct = Command::new(command.get_program());
-        direct.args(command.get_args());
-        if let Some(cwd) = command.get_current_dir() {
-            direct.current_dir(cwd);
-        }
-        for (key, value) in command.get_envs() {
-            if let Some(value) = value {
-                direct.env(key, value);
-            } else {
-                direct.env_remove(key);
-            }
-        }
-        (direct, input)
-    };
+    let (mut gated, payload) = (command, input);
     let xdg = execution.scope.io.join("xdg");
     record::directory(&xdg)?;
     gated
@@ -379,14 +369,11 @@ fn execute_leased(
     };
     let execution = Arc::clone(execution);
     let registration = Arc::clone(&execution);
-    let pending_probe = cfg!(test)
-        && command.get_program() == "/bin/sleep"
-        && std::env::var("SDABLE_DEFINITION_MATERIAL_PROBE_MODE").as_deref() == Ok("pending");
     let held = CommandLease {
         use_lease: Some(lease),
         execution,
         _caller: caller,
-        purpose: command_purpose(&command),
+        purpose,
     };
     let register = Box::new(move |pid: u32| {
         #[cfg(test)]

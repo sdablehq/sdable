@@ -155,6 +155,12 @@ fn receipt_survives_launcher_and_leader_exit() {
     assert_eq!(sample.created, birth);
     assert!(sample.rss_bytes > 0 && !sample.name.is_empty());
     assert!(!members.iter().any(|(member, _)| *member == pid));
+    recovered.request_force().unwrap();
+    // A caller that arrives with no budget may finish only after the leaf exits.
+    if recovered.force(Instant::now()).unwrap() {
+        assert_ne!(process_supervisor::live_birth(leaf).unwrap(), Some(birth));
+    }
+    recovered.request_force().unwrap();
     assert!(
         recovered
             .force(Instant::now() + Duration::from_secs(5))
@@ -180,4 +186,39 @@ fn losing_launch_handles_before_keeper_registration_reaps_the_suspended_child() 
     child.wait().unwrap();
     assert_eq!(process_supervisor::live_birth(child.id()).unwrap(), None);
     assert!(!marker.exists());
+}
+
+#[test]
+fn worker_does_not_pass_incoming_pipes_to_long_lived_services() {
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::Foundation::{GetHandleInformation, HANDLE_FLAG_INHERIT};
+    let case = "worker_does_not_pass_incoming_pipes_to_long_lived_services";
+    if env::var_os("SDABLE_PIPE_TEST").is_some() {
+        process_supervisor::isolate_standard_pipes().unwrap();
+        for handle in [
+            std::io::stdin().as_raw_handle(),
+            std::io::stdout().as_raw_handle(),
+            std::io::stderr().as_raw_handle(),
+        ] {
+            let mut flags = 0;
+            assert_ne!(unsafe { GetHandleInformation(handle, &mut flags) }, 0);
+            assert_eq!(flags & HANDLE_FLAG_INHERIT, 0);
+        }
+        println!("still writable");
+        return;
+    }
+    let output = command(case)
+        .env("SDABLE_PIPE_TEST", "1")
+        .arg("--nocapture")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert!(
+        String::from_utf8(output.stdout)
+            .unwrap()
+            .contains("still writable")
+    );
 }

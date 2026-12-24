@@ -58,6 +58,16 @@ try {
   copyFileSync(resolve(process.env.CARGO_TARGET_DIR ?? "target", "debug", helper), join(service, helper));
   writeFileSync(join(workspace, "server.cjs"),
     "require('node:http').createServer((_, res) => res.end('ready')).listen(+process.env.PORT, '127.0.0.1');");
+  // This staged bundle has no isolation runtime on either host. A request for
+  // isolation must not acquire a local process even when Git Bash is installed.
+  const isolated = prepare("isolated");
+  const noRuntime = { ...isolated, configuration: { ...isolated.configuration,
+    execution: template("web").execution } };
+  assert.equal(noRuntime.configuration.execution.kind, "appleContainer");
+  assert.deepEqual(call(noRuntime, "probe"), { ready: false, error: "Apple container runtime unavailable" });
+  assert.throws(() => call(noRuntime, "start"), /Apple container runtime unavailable/);
+  assert.equal(observeResource(isolated.resourceContext).phase, "prepared");
+  assert.ok(stopResource(isolated.resourceContext));
   const one = prepare("one");
   const two = prepare("two");
   const first = call(one, "start");

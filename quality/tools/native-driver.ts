@@ -3,6 +3,7 @@ import { readFileSync, readdirSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import { template } from "@sdable/service-runtime/configuration";
+import { createTauriServiceAdapter } from "../../previews/tauri/src/service-adapter.ts";
 import { execute } from "../../previews/tauri/src/service-entry.ts";
 
 // Verifying a Node binding does not authorize desktop input or install a Host driver.
@@ -36,6 +37,15 @@ const result = await execute(request) as { ready: boolean };
 assert.equal(result.ready, distribution.platform === process.platform + "-" + process.arch);
 if (windows) {
   assert.equal(result.ready, false);
+  const adapter = createTauriServiceAdapter();
+  for (const action of ["start", "computer", "capture", "nativeTool"]) {
+    assert.ok(adapter.supports(action, "tauri"));
+    await assert.rejects(adapter.execute({
+      ...request, action, runtimeRoot: root, runDirectory: join(root, "unused"),
+      runId: "probe::tauri", workspace: root, serviceId: "tauri",
+      resourceContext: { resourceHostPath: "", resourceTicket: { recordPath: "", generation: "" } },
+    }), /requires the managed macOS arm64 driver/);
+  }
   console.log("Native input remains disabled without a verified Windows Host driver");
 }
 console.log("Verified pinned native SDK", native.version, target, files);

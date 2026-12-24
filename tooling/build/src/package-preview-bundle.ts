@@ -1,4 +1,4 @@
-import { nativeBuildTarget } from "./desktop-target.ts";
+import { nativeBuildTarget, requirePreviewTarget } from "./desktop-target.ts";
 import { createPrivateKey, createPublicKey, sign } from 'node:crypto';
 import { mkdir, readFile, rename, rm, stat } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
@@ -19,6 +19,7 @@ interface CachedArtifact { inputDigest: string; artifactName: string; sizeBytes:
 export async function packagePreviewBundle(options: PreviewPackageOptions): Promise<PreviewCatalogEntry> {
   const { id, productManifest, stage, dist, cache, entry, protocolVersion, signingKey, trustedPublicKeyContent, environment, configurationDigest } = options;
   const target = nativeBuildTarget();
+  requirePreviewTarget(id, target.platform, target.arch);
   const { version } = JSON.parse(await readFile(productManifest, 'utf8')) as { version: string };
   if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error(`Invalid ${id} product version`);
   const privateKey = createPrivateKey(await readFile(signingKey));

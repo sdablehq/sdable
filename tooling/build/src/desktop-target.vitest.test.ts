@@ -1,5 +1,5 @@
 import { expect, test, vi } from "vitest";
-import { desktopTarget, nativeBuildTarget, requireUpdateAsset } from "./desktop-target.ts";
+import { desktopTarget, nativeBuildTarget, requirePreviewTarget, requireUpdateAsset } from "./desktop-target.ts";
 
 test("Node host identity maps to Cargo, delivery and updater consistently", () => {
   const mac = desktopTarget("darwin", "arm64");
@@ -19,8 +19,10 @@ test("Node host identity maps to Cargo, delivery and updater consistently", () =
 
 test("updates retain existing Intel Mac assets and reject cross-platform material", () => {
   requireUpdateAsset("darwin-x86_64", "App.app.tar.gz");
-  requireUpdateAsset("windows-x86_64", "App.msi");
-  requireUpdateAsset("windows-x86_64", "App-setup.exe");
+  requireUpdateAsset("windows-x86_64", "App_1.0.0_x64-setup.exe");
+  for (const file of ["App.msi", "App.exe", "App_1.0.0_arm64-setup.exe"]) {
+    expect(() => requireUpdateAsset("windows-x86_64", file)).toThrow();
+  }
   expect(() => requireUpdateAsset("windows-x86_64", "App.app.tar.gz")).toThrow();
   expect(() => requireUpdateAsset("darwin-aarch64", "App.exe")).toThrow();
   expect(() => requireUpdateAsset("linux-x86_64", "App.exe")).toThrow();
@@ -51,4 +53,12 @@ test("Windows package managers use an argument vector without command shell inte
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("Preview publication requires a supported runtime on the named target", () => {
+  requirePreviewTarget("web", "windows", "x86_64");
+  requirePreviewTarget("web", "darwin", "aarch64");
+  requirePreviewTarget("tauri", "darwin", "aarch64");
+  expect(() => requirePreviewTarget("web", "windows", "aarch64")).toThrow();
+  expect(() => requirePreviewTarget("tauri", "windows", "x86_64")).toThrow();
 });

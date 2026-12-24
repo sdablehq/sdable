@@ -42,6 +42,7 @@ pub struct Group {
     job: OwnedHandle,
     leader: u32,
     key: Option<String>,
+    stopping: std::sync::Mutex<Option<Vec<(u32, u64)>>>,
     durable: Arc<AtomicBool>,
 }
 
@@ -83,7 +84,7 @@ impl Group {
         persistent::birth(process.as_raw_handle())
     }
 
-    pub fn is_empty(&self) -> io::Result<bool> {
+    fn inactive(&self) -> io::Result<bool> {
         let mut info = JOBOBJECT_BASIC_ACCOUNTING_INFORMATION::default();
         let ok = unsafe {
             QueryInformationJobObject(
@@ -100,11 +101,40 @@ impl Group {
         Ok(info.ActiveProcesses == 0)
     }
 
+    pub fn is_empty(&self) -> io::Result<bool> {
+        if !self.inactive()? {
+            return Ok(false);
+        }
+        // Windows may account the Job as empty before signalling the process.
+        // An expired waiter must leave that observation for the next caller.
+        let mut stopping = self
+            .stopping
+            .lock()
+            .map_err(|_| io::Error::other("Job observation lock poisoned"))?;
+        if let Some(pending) = stopping.as_mut() {
+            while let Some(&(pid, created)) = pending.last() {
+                if live_birth(pid)? == Some(created) {
+                    return Ok(false);
+                }
+                pending.pop();
+            }
+        }
+        Ok(true)
+    }
+
     pub fn request_force(&self) -> io::Result<()> {
-        if !self.is_empty()? && unsafe { TerminateJobObject(self.job.as_raw_handle(), FORCED) } == 0
-        {
+        let mut stopping = self
+            .stopping
+            .lock()
+            .map_err(|_| io::Error::other("Job observation lock poisoned"))?;
+        if stopping.is_some() || self.inactive()? {
+            return Ok(());
+        }
+        let pending = self.members()?;
+        if unsafe { TerminateJobObject(self.job.as_raw_handle(), FORCED) } == 0 {
             return Err(io::Error::last_os_error());
         }
+        *stopping = Some(pending);
         Ok(())
     }
 
@@ -115,26 +145,15 @@ impl Group {
         if Instant::now() >= deadline {
             return Ok(false);
         }
-        // Job accounting may hit zero before Windows signals a terminated
-        // process. Keep the original birth times so PID reuse cannot delay us.
-        let mut pending = self.members()?;
         self.request_force()?;
-        loop {
-            while let Some(&(pid, created)) = pending.last() {
-                if live_birth(pid)? == Some(created) {
-                    break;
-                }
-                pending.pop();
-            }
-            if pending.is_empty() && self.is_empty()? {
-                return Ok(true);
-            }
+        while !self.is_empty()? {
             let wait = deadline.saturating_duration_since(Instant::now());
             if wait.is_zero() {
                 return Ok(false);
             }
             std::thread::sleep(wait.min(Duration::from_millis(5)));
         }
+        Ok(true)
     }
 }
 
@@ -173,6 +192,7 @@ fn spawn_with(
         job,
         leader: child.id(),
         key: None,
+        stopping: Default::default(),
         durable: Arc::default(),
     };
     let assigned =
@@ -285,6 +305,7 @@ pub fn bind_suspended(
             job,
             leader,
             key: Some(key),
+            stopping: Default::default(),
             durable: durable.clone(),
         },
         Activation {

@@ -109,15 +109,22 @@ export async function browserPreparationCommand(command: string, args: string[],
   return stdout;
 }
 
+export function completeBrowserSet(names: unknown, platform: NodeJS.Platform = process.platform): boolean {
+  const required = new Set(["chromium", "chromium_headless_shell", "ffmpeg"]);
+  if (platform === "win32") required.add("winldd");
+  if (!Array.isArray(names) || names.length !== required.size) return false;
+  for (const name of names) {
+    const match = typeof name === "string" && /^([a-z_]+)-\d+$/.exec(name);
+    if (!match || !required.delete(match[1]!)) return false;
+  }
+  return required.size === 0;
+}
+
 export function chromiumInstallLocations(output: string): string[] {
   const lines = output.split(/\r?\n/).filter(line => /^\s*Install location:/.test(line));
   const locations = lines.map(line => line.replace(/^\s*Install location:\s*/, "").trim());
-  const names = locations.map(file => basename(file));
-  const expected = process.platform === "win32" ? 4 : 3;
-  if ((expected === 4 && !names.some(name => /^winldd-\d+$/.test(name))) ||
-      locations.length !== expected || new Set(locations).size !== expected || locations.some(file => !isAbsolute(file)) ||
-      !names.some(name => /^chromium-\d+$/.test(name)) || !names.some(name => /^chromium_headless_shell-\d+$/.test(name)) ||
-      !names.some(name => /^ffmpeg-\d+$/.test(name)) || new Set(locations.map(dirname)).size !== 1) {
+  if (!completeBrowserSet(locations.map(file => basename(file))) ||
+      locations.some(file => !isAbsolute(file)) || new Set(locations.map(dirname)).size !== 1) {
     throw new Error("Unsupported Playwright chromium install --dry-run output; complete closure was not identified");
   }
   return locations;
@@ -190,12 +197,12 @@ export function readChromiumMaterial(root: string, descriptorPath: string): Brow
     return absolute;
   };
   const descriptor: BrowserMaterial = JSON.parse(readFileSync(inside(descriptorPath), "utf8"));
-  if (descriptor.owner !== browserOwner || descriptor.packageVersion !== playwrightVersion(root) || !Array.isArray(descriptor.directories) || descriptor.directories.length !== 3 ||
+  if (descriptor.owner !== browserOwner || descriptor.packageVersion !== playwrightVersion(root) || !completeBrowserSet(descriptor.directories) ||
       isAbsolute(descriptor.browsersPath) || descriptor.browsersPath.split(/[\\/]/).includes("..") ||
-      !descriptor.browsersPath.startsWith(".runtime/test-inputs/")) throw new Error("Invalid browser-chromium material descriptor");
+      !descriptor.browsersPath.startsWith(join(".runtime", "test-inputs") + sep)) throw new Error("Invalid browser-chromium material descriptor");
   const browsers = inside(descriptor.browsersPath);
   for (const directory of descriptor.directories) {
-    if (!/^(chromium|chromium_headless_shell|ffmpeg)-\d+$/.test(directory) || !existsSync(join(inside(join(browsers, directory)), "INSTALLATION_COMPLETE"))) throw new Error(`Incomplete browser material: ${directory}`);
+    if (!existsSync(join(inside(join(browsers, directory)), "INSTALLATION_COMPLETE"))) throw new Error(`Incomplete browser material: ${directory}`);
   }
   return descriptor;
 }

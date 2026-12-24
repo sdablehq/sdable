@@ -67,13 +67,14 @@ test("Windows updater cannot publish an unverified installer", { timeout: 30_000
   const run = (...artifacts: string[]) => spawnSync(process.execPath, [
     resolve("apps/desktop/scripts/prepare-app-update-manifest.ts"), "0.0.1", output, ...artifacts,
   ], { encoding: "utf8", env: { ...process.env, [BUILD_CONFIGURATION_FILE_ENV]: context.path } });
-  const file = join(root, "Sdable.msi");
+  const file = join(root, "Sdable_0.0.1_x64-setup.exe");
   const candidate = "windows-x86_64=" + file;
+  assert.match(run("windows-x86_64=Sdable.msi").stderr, /Invalid updater asset/);
   assert.match(run(candidate).stderr, /ENOENT/);
-  write("Sdable.msi", "fixture");
+  write("Sdable_0.0.1_x64-setup.exe", "fixture");
   assert.match(run(candidate).stderr, /ENOENT/);
   const signature = Buffer.from("untrusted comment: fixture signature").toString("base64");
-  write("Sdable.msi.sig", signature);
+  write("Sdable_0.0.1_x64-setup.exe.sig", signature);
   assert.match(run("darwin-aarch64=" + file).stderr, /Invalid updater asset/);
   const result = run(candidate);
   assert.notEqual(result.status, 0);

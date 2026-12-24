@@ -26,10 +26,17 @@ test("each Preview product publishes an archive with its own version and signatu
     protocolVersion: 1, signingKey, trustedPublicKeyContent, environment: "test", configurationDigest,
   });
   const web = await bundle("web", webManifest);
-  const tauri = await bundle("tauri", tauriManifest);
   assert.equal(web.version, "0.1.0");
-  assert.equal(tauri.version, "0.1.1");
-  for (const entry of [web, tauri]) {
+  const entries = [web];
+  if (process.platform === "win32") {
+    assert.equal(web.platform, "windows");
+    await assert.rejects(bundle("tauri", tauriManifest), /Unsupported Preview target/);
+  } else {
+    const tauri = await bundle("tauri", tauriManifest);
+    assert.equal(tauri.version, "0.1.1");
+    entries.push(tauri);
+  }
+  for (const entry of entries) {
     assert.ok(verify(null, Buffer.from(signingPayload(entry)), publicKey, Buffer.from(entry.signature, "base64")));
     assert.ok(existsSync(join(root, "previews", entry.id, "dist", entry.url)));
   }
@@ -81,8 +88,8 @@ test("Preview release catalog verifies with the selected configuration public ke
   assert.equal(catalog.bundles.length, 1);
   assert.equal(catalog.bundles[0]!.url, `https://fixture.example/preview/preview-web-v${version}/bundle.tar.gz`);
   assert.equal(catalog.bundles[0]!.signature, sign(null, Buffer.from(signingPayload(basis)), privateKey).toString("base64"));
-  const publish = (name: string, existing: string, assetName: string) => {
-    const windows = { ...basis, platform: "windows", arch: "x86_64" };
+  const publish = (name: string, existing: string, assetName: string, arch = "x86_64") => {
+    const windows = { ...basis, platform: "windows", arch };
     const artifact = { ...windows, url: assetName, signature: sign(null, Buffer.from(signingPayload(windows)), privateKey).toString("base64") };
     const next = write(name + ".json", JSON.stringify({ schemaVersion: 1, bundles: [artifact] }));
     const path = join(root, name + "-catalog.json");
@@ -95,6 +102,9 @@ test("Preview release catalog verifies with the selected configuration public ke
   assert.match(conflict.run.stderr, /Duplicate Preview release asset/);
   assert.equal(existsSync(conflict.path), false);
   write("preview-dist/windows.tar.gz", assetBytes);
+  const wrong = publish("wrong", output, "windows.tar.gz", "aarch64");
+  assert.match(wrong.run.stderr, /Unsupported Preview target/);
+  assert.equal(existsSync(wrong.path), false);
   const merged = publish("windows", output, "windows.tar.gz");
   assert.equal(merged.run.status, 0, merged.run.stderr);
   const again = publish("repeat", merged.path, "windows.tar.gz");

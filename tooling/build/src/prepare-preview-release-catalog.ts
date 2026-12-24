@@ -1,11 +1,11 @@
-import { withBuildOwner } from "./build-cache.ts";
+import { requirePreviewTarget } from "./desktop-target.ts";
 import { publishBytes } from "@sdable/node-operations/publication";
 import { createPublicKey, verify } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { joinArtifactUrl, resolveApplicationBuildContext } from "./application-build-context.ts";
-import { sha256File } from "./build-cache.ts";
+import { sha256File, withBuildOwner } from "./build-cache.ts";
 import {
   signingPayload,
   type PreviewBundleSignatureSource,
@@ -95,6 +95,7 @@ const newKeys = new Set<string>();
 for (const entry of candidate.bundles) {
   if (!selected.includes(entry.id)) continue;
   const key = validateEntry(entry);
+  requirePreviewTarget(entry.id, entry.platform, entry.arch);
   if (newKeys.has(key)) throw new Error(`Duplicate candidate Preview: ${key}`);
   newKeys.add(key);
   const assetName = entry.url;

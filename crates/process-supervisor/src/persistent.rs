@@ -187,6 +187,7 @@ impl Group {
             job: unsafe { OwnedHandle::from_raw_handle(raw) },
             leader: pid,
             key: Some(key.to_owned()),
+            stopping: Default::default(),
             durable: Arc::new(AtomicBool::new(true)),
         };
         if group.member_ids()?.contains(&pid) && group.leader_start()? != created {

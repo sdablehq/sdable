@@ -477,7 +477,6 @@ fn spawn_process_inner(
         }
         let mut launch = Command::new(program);
         launch.args(&argv[1..]).stdin(Stdio::null());
-        process_supervisor::suspend(&mut launch);
         launch
     };
     launched
@@ -487,12 +486,8 @@ fn spawn_process_inner(
         .env_remove("SDABLE_PREVIEW_LAUNCH_PIPE")
         .stdout(Stdio::from(log.try_clone().map_err(ErrorInput::from)?))
         .stderr(Stdio::from(log));
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::CommandExt;
-        launched.process_group(0);
-    }
-    let mut child = launched.spawn().map_err(ErrorInput::from)?;
+    let mut child =
+        crate::control_plane::process::spawn_service(&mut launched).map_err(ErrorInput::from)?;
     #[cfg(unix)]
     let Some(mut gate) = child.stdin.take() else {
         let primary = ErrorInput::from("Preview process gate is unavailable");
@@ -504,12 +499,7 @@ fn spawn_process_inner(
         let identity = process_identity(pid)?;
         #[cfg(windows)]
         let (identity, activation) = {
-            use std::os::windows::io::AsHandle;
-            let (group, activation) =
-                process_supervisor::bind_suspended(child.as_handle()).map_err(ErrorInput::from)?;
-            let mut keeper = Command::new(std::env::current_exe().map_err(ErrorInput::from)?);
-            keeper.arg("--sdable-job-watch");
-            let receipt = group.persistent_receipt(keeper).map_err(ErrorInput::from)?;
+            let (receipt, activation) = crate::control_plane::process::pending_service(&child)?;
             (
                 ProcessIdentity {
                     supervisor_pid: pid,
@@ -547,7 +537,7 @@ fn spawn_process_inner(
 
 fn reap_failed_launch(
     ticket: &ResourceTicket,
-    mut child: std::process::Child,
+    child: std::process::Child,
     primary: ErrorInput,
 ) -> ErrorInput {
     let mut failures = vec![primary];
@@ -561,22 +551,15 @@ fn reap_failed_launch(
         }
         Err(error) => failures.push(error),
     }
-    if let Err(error) = child.kill() {
-        if error.kind() != std::io::ErrorKind::InvalidInput {
-            failures.push(ErrorInput::from(error));
-        }
-    }
-    if let Err(error) = child.wait() {
-        failures.push(ErrorInput::from(error));
-    }
-    if failures.len() == 1 {
+    let failure = if failures.len() == 1 {
         failures.remove(0)
     } else {
         ErrorInput::combined(
             "Preview registration failed and cleanup also failed",
             failures,
         )
-    }
+    };
+    crate::control_plane::process::rollback_launch(child, failure)
 }
 
 #[cfg(test)]

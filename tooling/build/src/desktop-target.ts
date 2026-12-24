@@ -7,7 +7,7 @@ const targets = [
   {
     nodeOS: "win32", nodeArch: "x64", triple: "x86_64-pc-windows-msvc",
     platform: "windows", arch: "x86_64", suffix: ".exe", resourceDirectory: ".",
-    updater: "windows-x86_64", releaseCheck: "signed-nsis", archives: [".msi", ".exe"],
+    updater: "windows-x86_64", releaseCheck: "signed-nsis", archives: ["_x64-setup.exe"],
   },
 ] as const;
 
@@ -40,4 +40,13 @@ export function requireUpdaterRelease(platform: string) {
   const target = targets.find(item => item.updater === platform);
   if (!target) throw new Error("Unknown updater release target");
   return target.releaseCheck;
+}
+
+// Check both when creating an archive and when importing a signed candidate.
+// Existing catalogs can still contain historical targets.
+export function requirePreviewTarget(id: string, platform: string, arch: string) {
+  const target = targets.find(item => item.platform === platform && item.arch === arch);
+  if (!target || (id !== "web" && !(id === "tauri" && target.nodeOS === "darwin"))) {
+    throw new Error("Unsupported Preview target: " + [id, platform, arch].join("/"));
+  }
 }

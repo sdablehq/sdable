@@ -50,6 +50,10 @@ pub(crate) fn execution_timed_out(
 }
 
 mod command_execution;
+mod launch;
+#[cfg(windows)]
+pub(crate) use launch::{pending_service, watch_requested};
+pub(crate) use launch::{rollback_launch, spawn_service};
 
 #[cfg(test)]
 pub(crate) fn isolated_process_test(case: &str) -> bool {

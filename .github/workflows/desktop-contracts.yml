@@ -141,6 +141,7 @@ jobs:
         shell: bash
         run: |
           export SDABLE_TEST_DESKTOP_BIN="$(node -p "require('node:path').resolve('target/debug/sdable-desktop' + (process.platform === 'win32' ? '.exe' : ''))" | tr -d '\r')"
+          cargo test --locked -p worktree-git --lib
           cargo test --locked -p worktree-git --test desktop_worker -- --ignored
           if [[ "$RUNNER_OS" == "Windows" ]]; then
             cargo test --locked -p process-supervisor --test windows -- --ignored
@@ -179,9 +180,6 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node quality/tools/windows-installer.ts
 
-      - name: Compile independent speech package and exercise fake recorder
-        if: "!cancelled()"
-        run: cargo test --locked -p speech-to-text --lib
       - name: Verify ephemeral updater signatures and reject tampering
         if: "!cancelled() && steps.workspace.outcome == 'success'"
         run: node quality/tools/update-signature.ts
@@ -210,6 +208,14 @@ jobs:
           cargo build --locked -p writer-lock --bin bundle-writer-lock
           export SDABLE_BUNDLE_WRITER_LOCK="$(node -p "require('node:path').resolve('target/debug/bundle-writer-lock' + (process.platform === 'win32' ? '.exe' : ''))" | tr -d '\r')"
           node quality/node_modules/vitest/vitest.mjs run --config quality/vitest.config.ts --maxWorkers=1 apps/desktop/src/features/exploration/WebAnnotations.browser.vitest.test.tsx apps/desktop/src/features/exploration/Experiments.browser.vitest.test.tsx apps/desktop/src/features/projects/ExperimentEdit.browser.vitest.test.tsx quality/cases/governance/evidence-original.browser.vitest.test.tsx
+      - name: Verify release selection and signed Preview candidates on the native host
+        if: "!cancelled() && steps.workspace.outcome == 'success'"
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo build --locked -p writer-lock --bin bundle-writer-lock
+          export SDABLE_BUNDLE_WRITER_LOCK="$(node -p "require('node:path').resolve('target/debug/bundle-writer-lock' + (process.platform === 'win32' ? '.exe' : ''))" | tr -d '\r')"
+          node quality/node_modules/vitest/vitest.mjs run --config quality/vitest.config.ts --maxWorkers=1 quality/cases/scripts/browser-material.vitest.test.ts quality/cases/scripts/release-packaging.vitest.test.ts quality/cases/scripts/preview-release-packaging.vitest.test.ts tooling/build/src/desktop-target.vitest.test.ts tooling/build/src/windows-release.vitest.test.ts
       - name: Compile Host tests and restart Web through Tilt and linked desktop workers
         if: "!cancelled() && steps.host.outcome == 'success'"
         timeout-minutes: 15
@@ -229,6 +235,10 @@ jobs:
           awk '/^test [^ ]+ \.\.\. ok$/ {print "sdable-core::" $2}' core.txt >> cases.txt
           LC_ALL=C sort cases.txt > passed.txt
           diff -u "$catalog" passed.txt
+      - name: Compile independent speech package and exercise fake recorder
+        if: "!cancelled()"
+        timeout-minutes: 10
+        run: cargo test --locked -p speech-to-text --lib -- --test-threads=1
       - uses: actions/upload-artifact@v7
         with:
           name: contracts-${{ matrix.os }}

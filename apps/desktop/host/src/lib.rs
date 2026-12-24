@@ -69,6 +69,8 @@ mod application_configuration;
 mod control_plane;
 mod git;
 mod resource_owner;
+#[cfg(windows)]
+pub use resource_owner::isolate_standard_pipes;
 pub use resource_owner::run_if_requested as run_resource_owner;
 #[cfg(all(debug_assertions, feature = "service-contract-test-support"))]
 pub use service_bundle::run_web_contract;

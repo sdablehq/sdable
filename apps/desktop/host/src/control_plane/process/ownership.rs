@@ -384,12 +384,7 @@ pub(crate) fn owned_job_receipt(pid: u32) -> Result<String, ErrorInput> {
     }
     let record = record.clone();
     drop(records);
-    let mut keeper = Command::new(std::env::current_exe()?);
-    keeper.arg("--sdable-job-watch");
-    record
-        .group
-        .persistent_receipt(keeper)
-        .map_err(ErrorInput::from)
+    super::launch::retain(&record.group)
 }
 
 pub(crate) fn begin_exit() -> Result<(), ErrorInput> {
@@ -435,7 +430,7 @@ fn spawn(
     cleanup: bool,
     #[cfg(windows)] deferred: Option<&mut Option<process_supervisor::Activation>>,
 ) -> Result<(Child, ProcessActivityGuard), ErrorInput> {
-    with_admission(cleanup, |closing| {
+    let (child, registration) = with_admission(cleanup, |closing| {
         #[cfg(unix)]
         {
             use std::os::unix::process::CommandExt;
@@ -446,7 +441,7 @@ fn spawn(
         let launched = command.spawn();
         #[cfg(windows)]
         std::os::windows::process::CommandExt::creation_flags(command, 0);
-        let mut child = launched.map_err(ErrorInput::from)?;
+        let child = launched.map_err(ErrorInput::from)?;
         let register = || -> Result<ProcessActivityGuard, ErrorInput> {
             #[cfg(windows)]
             let (group, activation) = process_supervisor::bind_suspended(
@@ -467,15 +462,13 @@ fn spawn(
             }
             Ok(activity)
         };
-        match register() {
-            Ok(activity) => Ok((child, activity)),
-            Err(error) => {
-                let _ = child.kill();
-                let _ = child.wait();
-                Err(error)
-            }
-        }
-    })
+        let registration = register();
+        Ok((child, registration))
+    })?;
+    match registration {
+        Ok(activity) => Ok((child, activity)),
+        Err(error) => Err(super::rollback_launch(child, error)),
+    }
 }
 pub(crate) fn spawn_owned(
     command: &mut Command,
@@ -523,7 +516,7 @@ pub(crate) fn spawn_protocol_suspended(
     ))
 }
 pub(crate) fn active_process_count() -> usize {
-    EXECUTOR_COUNT.load(Ordering::Acquire)
+    EXECUTOR_COUNT.load(Ordering::Acquire) + super::launch::pending()
 }
 pub(crate) fn active_process_ids() -> Result<Vec<u32>, ErrorInput> {
     Ok(OWNED
@@ -557,6 +550,9 @@ pub(super) fn capture_stop(
     mode: crate::control_plane::shutdown::StopMode,
 ) -> Result<ProcessCloseObservation, ErrorInput> {
     begin_exit()?;
+    if super::launch::retry() != 0 {
+        return Err("A failed launch is still being reaped".into());
+    }
     if mode == crate::control_plane::shutdown::StopMode::Force {
         *ADMISSION
             .lock()

@@ -21,7 +21,12 @@ pub enum Stage {
 }
 
 pub trait Cleanup: Git {
-    fn remove_contents(&self, path: &Path, identity: DirectoryIdentity) -> Result<(), Self::Error>;
+    fn remove_contents(
+        &self,
+        path: &Path,
+        identity: DirectoryIdentity,
+        receipt: &Receipt,
+    ) -> Result<(), Self::Error>;
     fn stage(&self, _stage: Stage) -> Result<(), Self::Error> {
         Ok(())
     }
@@ -212,7 +217,7 @@ impl Target {
             if state.registration.is_none() {
                 fs::remove_dir(&self.path)?;
             } else {
-                git.remove_contents(&self.path, identity)
+                git.remove_contents(&self.path, identity, &snapshot)
                     .map_err(Error::Command)?;
             }
         }

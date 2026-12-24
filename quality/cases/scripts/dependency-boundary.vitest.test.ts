@@ -218,3 +218,15 @@ test("features consume capabilities without directly detecting the platform", ()
   }
   expect(issues).not.toContain("other.ts");
 });
+
+test("only the process owner may activate a suspended child", { timeout: 30000 }, () => {
+  const issues = inspect(rustBoundary, {
+    "Cargo.toml": '[workspace]\nresolver = "2"\nmembers = ["apps/desktop/host"]',
+    "apps/desktop/host/Cargo.toml": '[package]\nname = "sdable-desktop"\nversion = "0.1.0"',
+    "apps/desktop/host/src/lib.rs": "mod resource_owner;",
+    "apps/desktop/host/src/resource_owner/leak.rs": "use process_supervisor::bind_suspended as start;",
+    "apps/desktop/host/src/control_plane/process/launch.rs": "use process_supervisor::bind_suspended;",
+  });
+  expect(issues).toContain("leak.rs: native launch outside control_plane/process");
+  expect(issues).not.toContain("launch.rs: native launch");
+});

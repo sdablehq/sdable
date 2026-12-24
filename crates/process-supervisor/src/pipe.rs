@@ -1,5 +1,33 @@
 use std::{io, process::ChildStdin};
 
+/// Keep the incoming protocol pipes private before starting worker threads.
+/// Redirecting a descendant's standard handles does not exclude unrelated
+/// inheritable handles from CreateProcess. A long-lived service would otherwise
+/// keep the original caller waiting for EOF after its command already exited.
+#[cfg(windows)]
+pub fn isolate_standard_pipes() -> io::Result<()> {
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::{
+        Foundation::{HANDLE_FLAG_INHERIT, INVALID_HANDLE_VALUE, SetHandleInformation},
+        Storage::FileSystem::{FILE_TYPE_PIPE, GetFileType},
+    };
+    for handle in [
+        io::stdin().as_raw_handle(),
+        io::stdout().as_raw_handle(),
+        io::stderr().as_raw_handle(),
+    ] {
+        if handle.is_null() || handle == INVALID_HANDLE_VALUE {
+            continue;
+        }
+        if unsafe { GetFileType(handle) } == FILE_TYPE_PIPE
+            && unsafe { SetHandleInformation(handle, HANDLE_FLAG_INHERIT, 0) } == 0
+        {
+            return Err(io::Error::last_os_error());
+        }
+    }
+    Ok(())
+}
+
 pub fn try_write_frame(slot: &mut Option<ChildStdin>, data: &[u8]) -> io::Result<bool> {
     let input = slot.as_mut().ok_or(io::ErrorKind::BrokenPipe)?;
     if data.is_empty() || data.len() > limit(input)? {

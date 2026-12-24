@@ -20,6 +20,21 @@ pub use status::{Status, parse_status, status};
 pub use worker::monotonic_ns;
 pub use worker::remove_contents;
 
+/// Production cleanup always carries the registration observed by the Git owner.
+pub fn remove_registered_contents(
+    receipt: &cleanup::Receipt,
+    output: &mut dyn std::io::Write,
+) -> std::io::Result<()> {
+    let identity = receipt.workspace.ok_or(std::io::ErrorKind::InvalidInput)?;
+    #[cfg(windows)]
+    {
+        let (volume, id) = identity.local()?;
+        worker::remove_checked(&receipt.path, volume, id, output, Some(receipt))
+    }
+    #[cfg(unix)]
+    remove_bound_contents(&receipt.path, identity, output)
+}
+
 pub fn remove_bound_contents(
     path: &Path,
     identity: DirectoryIdentity,
