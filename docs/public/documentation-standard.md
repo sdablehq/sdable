@@ -6,16 +6,22 @@ tags: [sdable, agent-capabilities]
 status: stable
 generated:
   by: codex/gpt-6
-  at: "2026-12-11T07:27:47Z"
+  at: "2026-12-24T03:23:50Z"
 sources:
   - id: okf
     resource: https://github.com/GoogleCloudPlatform/open-knowledge-format/blob/main/SPEC.md
     title: Open Knowledge Format v0.2
 ---
 
+[English](en-US/documentation-standard.md) · [文档首页](index.md)
+
 # 适用范围
 
 新建或实质性改写的对外技术文档采用 Open Knowledge Format（OKF）v0.2。默认文档包为 `docs/public/`；独立发布包须明确根目录。内部施工日志、OpenSpec 和许可证保持各自用途，不强制迁入此包。
+
+# 中英文同步
+
+中文保留原路径，英文使用 `en-US/` 下的对应路径，页面双向链接。同次更新两份文档，核对示例、警告、平台限制、命令、版本号与链接。应用和连接器目录分别维护自己的双语更新日志。
 
 # 格式
 

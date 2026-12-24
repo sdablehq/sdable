@@ -1,31 +1,82 @@
-# App changelog
+# App changelog · 应用更新日志
+
+## Unreleased
+
+### English
+
+- **First launch.** Projects and the setup guide now use the same language. With no valid saved preference, Chinese system languages select Simplified Chinese and other languages select English. Opening the guide no longer saves a language for you.
+- **Your preference.** Choose a language in the guide or under Settings → General. Project details and error messages follow your choice. It stays in effect when you return to Projects or restart Sdable.
+- **Documentation.** Installation instructions, public guides, contribution guidelines and the App and Connector Catalog changelogs are now available in English and Simplified Chinese.
+
+**Upgrading from 0.1.0?** Back up your Sdable project data before opening a project. The upgrade to database layout 18 is one-way. To roll back, restore your original backup. Projects already on 0.2.0 use the same layout.
+
+### 简体中文
+
+- **首次启动。** 项目列表和配置引导现在使用同一种语言。没有有效偏好时，中文系统使用简体中文，其他系统语言使用英文。打开引导不会自动保存语言偏好。
+- **手动选择。** 在引导或「设置 → 通用」中切换语言，项目详情和错误提示会沿用你的选择。返回项目列表或重启 Sdable 后，选择仍然有效。
+- **文档。** 安装说明、公开指南、贡献指南，以及应用和连接器目录的更新日志均提供简体中文和英文版本。
+
+**从 0.1.0 升级？** 请在打开项目之前备份 Sdable 项目数据。项目数据库将单向升级到布局 18，回退时需要恢复原备份。已使用 0.2.0 的项目沿用相同布局。
 
 ## [0.2.0](https://github.com/sdablehq/sdable/compare/v0.1.0...v0.2.0)
 
+### English
+
+Branch a conversation, try several prototypes in parallel, then send the version you choose to an agent for implementation and review. If you already know what you need, start a change directly from a project document. [Feature overview](https://github.com/sdablehq/sdable/pull/2)
+
+#### Before you upgrade
+
+- **Back up your Sdable project data before opening an existing project.** Sdable upgrades the project database to layout 18. Earlier versions cannot open the upgraded database. To roll back, restore the backup you made before upgrading.
+- **Session history.** Saved messages and images stay on your Mac and remain available offline. The original provider determines how much older history can be restored. Gaps are marked.
+- **Availability.** Experiments support self-contained web pages and Markdown reports. Standalone Web and Tauri Preview bundles are not included. Cursor now uses an experimental local SDK. Available models, parameters and actions depend on your installed version and account permissions.
+
+#### What's new
+
+- **Spaces.** Branch from an existing session and keep the shared context. Each conversation can continue independently. Record findings and decisions in the space so other agents can look them up.
+- **Experiments and snapshots.** Edit prototypes in isolated workspaces, annotate a region of the preview, and compare a working copy with a saved snapshot. Further edits leave snapshots referenced by other changes intact.
+- **Review by requirement.** Create a draft from a committed Markdown document or a saved snapshot. Link scenarios and source material to each requirement. Review results, terminal output and screenshots by revision. Send several comments on a candidate back together and check each one on the next pass. Large files, animations and scenarios that cannot be replayed still need human review.
+- **Initiatives and managed mode.** Arrange changes and dependencies on a canvas. Set separate limits for running and blocked work. When a task needs your input, the next queued task can start. Choose to review before merging if you want managed work to wait for your approval.
+- **Workspace and connections.** Skip the guide during initial setup or try a Chinese or English example. Switch between sessions, spaces and the delivery board in the sidebar. Model choices, mid-run instructions and permission options depend on the connection.
+
+#### Improvements and fixes
+
+- Fixed a background recovery failure (20513) when opening a project for the first time or reopening it. Sdable restores worker and reviewer wait states and clears wait registrations for paused tasks.
+- Delivery plans now refer to the project workflow and specific versions of source material. Two identical drafts keep separate identities.
+- Each change in an initiative can save and resume interrupted delivery independently. Deleting a change clears its membership. The initiative closes when all member changes finish.
+- Improved migration of older projects and the display of permission requests. Fixed notification compatibility with Safari 16.4. The desktop app uses its bundled Git runtime.
+
+#### Developer compatibility
+
+- Custom workflows that omit `apply` require all declared artifacts, including wildcard paths. Use exact paths and `Context` and `Capability` identifiers. Paths cannot begin or end with whitespace. A revision may change just the title or description. If you supply `documents`, include the complete set. For older requests reserved without a registered version, submit a new request identity if you receive `plan-request-unverifiable`.
+- Unloaded specification entries no longer include `characters`. Use `read_context` or `read_context_batch` for the text or exact character count. Read `paused` from the top level of managed status. Persistent configuration no longer stores `paused` or `pauseReason`.
+- Each product has its own release PR. The `release:mark` and `release:pr` commands, `release:impact`, and per-change release intent files have been removed.
+
+### 简体中文
+
 现在可以从同一段对话分出多个方向，并行试做和比较原型，再把选定的版本交给 Agent 实施和复核。需求已经明确时，也可以直接从项目文档创建变更。[查看本次集成](https://github.com/sdablehq/sdable/pull/2)
 
-### 升级前须知
+#### 升级前须知
 
 - **项目数据**　项目数据库升级到布局 18。请在首次打开旧项目之前备份 Sdable 项目数据。旧版无法直接打开升级后的数据库，回退时请使用升级前的备份。
 - **会话历史**　已保存的消息和图片留在本地项目中，离线也能查阅。旧会话可补回的内容取决于原连接提供的历史，缺失部分会标明。
-- **可用范围**　「尝试」目前支持自包含网页和 Markdown 报告。独立的 Web 和 Tauri Preview 安装包不随本次 App 发布。Cursor 改用实验性的本地 SDK，模型、参数和可用操作取决于本机版本与账号权限。
+- **可用范围**　「实验」目前支持自包含网页和 Markdown 报告。独立的 Web 和 Tauri Preview 安装包不随本次 App 发布。Cursor 改用实验性的本地 SDK，模型、参数和可用操作取决于本机版本与账号权限。
 
-### 新增
+#### 新增
 
 - **探索空间**　从已有会话分叉，保留共同的上下文。会话可以分别继续。在空间的公共记录中保存发现和约定，其他 Agent 可以查阅当时的决策依据。
-- **尝试与定稿**　在隔离的工作区里修改原型、圈选批注、并排比较工作稿与定稿。继续修改时，已经被其他变更引用的定稿保持原样。
+- **实验与定稿**　在隔离的工作区里修改原型、圈选批注、并排比较工作稿与定稿。继续修改时，已经被其他变更引用的定稿保持原样。
 - **按需求交付**　从项目中已提交的 Markdown 文档或空间定稿创建草稿。为每条需求指定场景和原稿，按代码版本查看复核结论、终端记录与截图。同一候选版本的多处修改意见可以一次发回，下一次复核时再逐项查看。大文件、交互动效和无法重放的场景仍需人工核对。
 - **专项与托管**　在画布上编排多项变更及其依赖。分别设置运行和阻塞名额，任务等待输入时，队列中的下一项可以开始。选择「合入前等我确认」后，托管在复核完成后等你验收。
-- **工作区与连接**　首次配置后可跳过导览，也可以从中文或英文示例开始。可以从侧栏切换会话、空间和交付看板。模型选择、执行中追加指令和权限选项按各连接的实际能力显示。
+- **工作区与连接**　首次配置时可跳过引导，也可以从中文或英文示例开始。可以从侧栏切换会话、空间和交付看板。模型选择、执行中追加指令和权限选项按各连接的实际能力显示。
 
-### 改进与修复
+#### 改进与修复
 
 - 修复首次打开或重新打开项目时后台恢复失败（20513）的问题。现在可以正确恢复执行与评审的等待状态，并清理已暂停任务的等待记录。
 - 交付方案绑定项目工作流和具体材料版本。创建两份内容相同的草稿时，各自保留独立身份。
 - 专项成员可以分别保存和恢复中断的交付，删除变更时同步解除所属关系。全部成员完成后，专项自动完结。
 - 改进旧项目迁移和权限请求展示，修复 Safari 16.4 的通知兼容问题。桌面应用使用随包提供的 Git 运行时。
 
-### 开发者兼容性
+#### 开发者兼容性
 
 - 自定义工作流省略 `apply` 时，所有声明的产物都必须提交，包括通配路径。路径首尾不能带空白。创建和编辑方案时，请使用准确的材料路径及 `Context` 和 `Capability` 标识。修订可以只改标题或说明，传入 `documents` 时须提供完整材料。仅预留而未登记版本的旧请求若返回 `plan-request-unverifiable`，请用新的请求身份重提。
 - 规范目录中尚未载入正文的条目不再提供 `characters`。需要正文或精确字符数时，使用 `read_context` 或 `read_context_batch`。托管状态从响应顶层的 `paused` 读取，持久配置不再保存 `paused` 和 `pauseReason`。
@@ -33,4 +84,10 @@
 
 ## 0.1.0
 
-- 首个源码预览版本。
+### English
+
+First source preview.
+
+### 简体中文
+
+首个源码预览版本。

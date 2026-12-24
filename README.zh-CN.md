@@ -6,6 +6,7 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/sdablehq/sdable/releases/latest">下载 macOS 版</a> ·
   <a href="#从源码构建">从源码构建</a> ·
   <a href="#接入-agent">接入 Agent</a> ·
   <a href="docs/public/index.md">文档</a> ·
@@ -15,7 +16,7 @@
 
 ![Fieldnotes 交付看板。两项变更正在执行，一项等待答复，两项待验收](docs/assets/readme-board-zh-CN.png)
 
-> 截图来自开发分支，使用示例项目 Fieldnotes。从原型定稿到返工、验收的完整流程仍在联调。[0.1.0 源码预览版](docs/public/source-preview.md)仅包含早期交付流程。
+> 截图使用示例项目 Fieldnotes，功能以[当前版本说明](apps/desktop/CHANGELOG.md)为准。
 
 ## 并行开发
 
@@ -76,9 +77,11 @@
 
 可用能力取决于本机版本、登录状态和连接实际声明的选项。详见 [Agent 能力与验证记录](docs/public/agent-capabilities/overview.md)。
 
-## 从源码构建
+## 安装与升级
 
-目前提供源码预览，尚无签名安装包。
+在 Apple Silicon Mac 上下载[最新正式版](https://github.com/sdablehq/sdable/releases/latest)的 DMG，打开镜像，将 Sdable 拖入「应用程序」。安装包已签名并通过 Apple 公证。更新需手动安装。**从 0.1.0 升级时，请在首次打开旧项目之前备份项目数据。** 详见[安装、备份与回退](docs/public/install.md)。
+
+## 从源码构建
 
 需要 Apple Silicon Mac、Xcode Command Line Tools、Node.js 24+、pnpm 11.5.0 和支持 Rust 2024 edition 的稳定工具链。以下命令在仓库根目录执行。
 
@@ -88,7 +91,7 @@ pnpm package:app
 open target/release/bundle/macos/Sdable.app
 ```
 
-首次启动时连接一个 Agent，打开本地 Git 项目。可以从新建会话开始探索，也可以直接在交付看板上创建草稿。
+打开本地 Git 项目，再按引导配置 Agent。可以从新建会话开始探索，也可以直接在交付看板上创建草稿。
 
 ## 开发
 
@@ -107,7 +110,7 @@ pnpm test:fast           # 快速测试
 pnpm check:architecture  # 检查模块依赖边界
 ```
 
-[开发与构建](docs/development.md) · [架构决策](docs/adr/index.md) · [测试工作台](docs/public/testing-workbench.md) · [参与贡献](CONTRIBUTING.md) · [问题反馈](https://github.com/sdablehq/sdable/issues) · [安全](SECURITY.md)
+[开发与构建](docs/development.md) · [架构决策](docs/adr/index.md) · [测试工作台](docs/public/testing-workbench.md) · [参与贡献](CONTRIBUTING.zh-CN.md) · [问题反馈](https://github.com/sdablehq/sdable/issues) · [安全](SECURITY.md)
 
 ## 许可
 

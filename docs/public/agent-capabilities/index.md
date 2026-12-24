@@ -1,5 +1,9 @@
 # Agent 能力
 
+[English](../en-US/agent-capabilities/index.md) · [文档首页](../index.md)
+
+以下为 0.1.0 历史验证基线。0.2 系列的 Cursor 连接改用实验性本地 SDK。
+
 - [能力模型](overview.md) — 能力总表及 Sdable、ACP、Agent 的职责。
 - [用户交互](human-interaction.md) — 选择题、表单和 URL 的契约与映射。
 - [权限与治理](authority.md) — 操作许可和领域工具的接入边界。

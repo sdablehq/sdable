@@ -28,7 +28,7 @@ import {
   renderCandidateBody,
   type CandidateVerification,
 } from "./candidate-body.ts";
-import { extractChangelogSection } from "./changelog.ts";
+import { bilingualChangelogErrors, extractChangelogSection } from "./changelog.ts";
 import { inspectReleaseFramework, type ReleaseFramework, type ReleaseProduct } from "./framework.ts";
 import type { CandidatePullRequests } from "./candidate-github.ts";
 import { augmentReleasePleaseUpdates, readReleaseFile, versionFileUpdates, type ReleaseUpdate } from "./updates.ts";
@@ -74,9 +74,10 @@ export function verifyReleaseProduct(root: string, productId: string): ReleasePr
     if (!product) return { ok: false, failures: [`缺少产品：${productId}`] };
     const changelog = readReleaseFile(root, `${product.root}/CHANGELOG.md`);
     const changelogSection = extractChangelogSection(changelog, product.version);
-    const failures = changelogSection
-      ? []
-      : [`${product.root}/CHANGELOG.md: 缺少 ${product.version} 版本段落`];
+    const issues = productId === "app" || productId === "connector-catalog"
+      ? bilingualChangelogErrors(changelog, product.version)
+      : changelogSection ? [] : [`缺少 ${product.version} 版本段落`];
+    const failures = issues.map(issue => `${product.root}/CHANGELOG.md: ${issue}`);
     return {
       ok: failures.length === 0,
       failures,

@@ -6,7 +6,7 @@ tags: [sdable, change, openspec]
 status: stable
 generated:
   by: codex/gpt-6
-  at: "2026-12-01T10:36:49Z"
+  at: "2026-12-24T03:23:50Z"
 sources:
   - id: definition-delta
     resource: ../../openspec/specs/change-definition/fixed-material/spec.md
@@ -18,6 +18,8 @@ sources:
     resource: ../../openspec/specs/change-definition/delivery/spec.md
     title: Human 确认后由 Host 直接保存完整方案的 Current 行为
 ---
+
+[English](en-US/change-definition.md) · [文档首页](index.md)
 
 # 能力定义
 

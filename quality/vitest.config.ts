@@ -7,7 +7,7 @@ import { configDefaults, defineConfig } from "vitest/config";
 import { repositoryRoot } from "./config/test-paths.ts";
 import { deferredVitestFiles, deferredBrowserFiles } from "./deferred/service-preview.ts";
 
-const browserProvider = playwright({ contextOptions: { permissions: ["clipboard-read", "clipboard-write"] } });
+const browserProvider = playwright({ contextOptions: { locale: "zh-CN", permissions: ["clipboard-read", "clipboard-write"] } });
 delete browserProvider.prewarm;
 
 const excludes = (prefix = "") => [
