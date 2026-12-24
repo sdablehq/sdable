@@ -59,7 +59,9 @@ pub fn run() {
                 let _ = wait_app.emit("sdable-git-write-wait", projection);
             })).map_err(|error| sdable_core::error::ErrorScope::named("startupInitializationFailed").capture(error))?;
             let configuration = application_configuration::ApplicationConfiguration::embedded()?;
-            app.manage(commands::app_update::AppUpdate::new(configuration.environment, configuration.updater));
+            let updater = commands::app_update::AppUpdate::new(configuration.environment, configuration.updater);
+            updater.observe_restart(app.handle());
+            app.manage(updater);
             app.manage(startup::StartupDiagnostics::default());
             startup::install_host_diagnostics(app.handle());
             sdable_core::project_storage::observation::install_write_observer(

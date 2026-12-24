@@ -24,7 +24,7 @@ Starting in 0.2.1, the project list and first-use guide share one language. A sa
 
 # Update safely
 
-Install updates manually. Before opening a project from **0.1.0**, quit Sdable, back up your repository including uncommitted work, and make a separate, private copy of the entire `~/Library/Application Support/com.sdable.desktop/` folder if you use the standard production location. Keep any data stored elsewhere with its corresponding project. Check that the backup is readable. A Git clone alone omits local sessions and databases.
+Install 0.2.3 or later manually once. Use Settings → About to review, download and install subsequent updates when you are ready to restart. Before opening a project from **0.1.0**, quit Sdable, back up your repository including uncommitted work, and make a separate, private copy of the entire `~/Library/Application Support/com.sdable.desktop/` folder if you use the standard production location. Keep any data stored elsewhere with its corresponding project. Check that the backup is readable. A Git clone alone omits local sessions and databases.
 
 The first open upgrades old projects to database layout 18. Versions 0.2.0 and 0.2.1 use the same layout. Replace the app in Applications and confirm its version in **Settings → About**. Reopen a project and check its contents.
 

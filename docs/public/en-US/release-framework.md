@@ -53,7 +53,7 @@ pnpm release:candidate verify --product connector-catalog
 
 # Deliver a draft
 
-Merging the App release PR starts a production build from the merge commit. The workflow checks notices, Developer ID signing, notarization, stapling and Gatekeeper. Automatic updates are disabled. It retains the DMG and build record and verifies the uploaded asset by downloading and comparing SHA-256.[^draftWorkflow][^draft]
+Merging the App release PR starts a production build from the merge commit. The workflow checks notices, Developer ID signing, notarization, stapling and Gatekeeper. The final App from the verified DMG is archived and signed for in-app updates. The workflow retains the DMG, archive, signature, manifest and build record and checks the downloaded SHA-256 of each attachment. After publication, a separate workflow verifies the public downloads and signature before advancing the app-updates branch.[^draftWorkflow][^draft]
 
 A retry can use the retained material, including from a specified earlier run. A published release, a different commit for the tag or conflicting installer bytes stop delivery. Check the installed application before publishing the draft. Local simulation cannot certify Apple signing, live agents or the public download.
 

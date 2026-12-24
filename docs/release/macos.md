@@ -1,7 +1,6 @@
 # macOS release preparation
 
-Status: release rehearsal; no public release established. The initial public source
-snapshot targets `sdablehq/sdable`; do not push this repository's history by default.
+Sdable 0.2.3 enables in-app updates for Apple Silicon. Earlier installations need one manual DMG upgrade.
 
 ## App release draft
 
@@ -38,25 +37,24 @@ point and asks the user to confirm before stopping it. Failed download,
 verification or stopping keeps the application open. Retry does not restart
 stopped work.
 
-The selected application configuration supplies the updater endpoint and public key.
-The production profile must contain the confirmed release values before a production
-overlay can be generated. The Tauri updater key remains independent from Apple code
-signing and Preview Bundle signing. Never commit private keys.
+The production profile pins the public key and the HTTPS address of the
+app-updates branch. Store its signing key in the SDABLE_APP_UPDATER_V1
+Actions secret. Never change the key without a migration plan for existing
+installations. The Apple identity and component keys are separate.
 
-```sh
-node apps/desktop/scripts/prepare-app-update-config.ts /tmp/sdable-update.json --env production
-```
+After notarization run bash .github/scripts/package-update.sh with the updater
+signing key supplied to the signer. It reads the verified DMG, checks the bundle
+and Git runtime, and archives the mounted application with symlinks intact.
+The release job requires all four artifacts, retains their digests and downloads
+the draft attachments to verify them. Never publish a DMG-only draft.
 
-Supported App package commands carry the generated overlay into Tauri. Supply
-`TAURI_SIGNING_PRIVATE_KEY` securely to the build environment. A release must include signed updater archives for every
-supported architecture, their signatures, and `latest.json`. The metadata uses the
-Tauri static JSON schema with `version`, `notes`, `pub_date`, and `platforms` entries
-for `darwin-aarch64` and, only if actually built and tested, `darwin-x86_64`.
-Each platform entry has an immutable versioned HTTPS archive URL and the contents
-of its `.sig` file. Publish metadata only after all referenced artifacts are present.
-
-The updater metadata endpoint comes from the selected application configuration;
-it must point to the verified production release location before shipping.
+Publishing a stable App release runs app-update-feed.yml. It downloads the
+public update files, verifies their digests, signature, signed version and URL,
+then advances the app-updates branch without a force push. Retry a failed
+promotion with the published tag using workflow_dispatch. To pause distribution,
+restore the previous verified latest.json in a new feed commit and suspend
+promotion of the affected tag. Users who already downloaded the affected package
+must be warned separately. Never roll back project databases automatically.
 
 ## Preview Bundles
 

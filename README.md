@@ -79,7 +79,7 @@ Available options depend on the installed version, authentication, and capabilit
 
 ## Install and update
 
-On an Apple Silicon Mac, download the signed, Apple-notarized DMG from the [latest release](https://github.com/sdablehq/sdable/releases/latest). Open it and drag Sdable into Applications. Updates are manual. **Back up your project data before opening a project from 0.1.0.** See [installation, backups and rollback](docs/public/en-US/install.md).
+On an Apple Silicon Mac, download the signed, Apple-notarized DMG from the [latest release](https://github.com/sdablehq/sdable/releases/latest). Open it and drag Sdable into Applications. Install 0.2.3 or later manually once. Use Settings → About to review, download and install subsequent updates when you are ready to restart. **Back up your project data before opening a project from 0.1.0.** See [installation, backups and rollback](docs/public/en-US/install.md).
 
 ## Build from source
 

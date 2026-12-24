@@ -230,7 +230,7 @@
       height: 38px;
       margin-inline: var(--space-1);
     }
-    &[data-conversations-trigger][data-pending] {
+    &[data-conversations-trigger][data-pending], &[data-update] {
       position: relative;
       &::after {
         content: "";

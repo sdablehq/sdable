@@ -104,7 +104,9 @@ export async function loadApplicationConfiguration({ repositoryRoot, environment
   const { publishing: _publishing, ...hostConfiguration } = configuration;
   const host: HostApplicationConfiguration = hostConfiguration;
   const tauriConfiguration: TauriConfigurationOverlay = {
-    bundle: { createUpdaterArtifacts: configuration.updater.enabled },
+    // The updater archive must include managed Git and the final app signature.
+    // Build it only after finalizing the bundle, never during Tauri build.
+    bundle: { createUpdaterArtifacts: false },
     plugins: { updater: {
       pubkey: configuration.updater.publicKey ?? "",
       endpoints: configuration.updater.enabled ? [configuration.updater.endpoint!] : [],
