@@ -1,0 +1,70 @@
+name: Desktop contracts
+
+on:
+  pull_request:
+  merge_group:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  portable:
+    name: Portable contracts (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Run shared contracts and record passing cases
+        shell: bash
+        run: |
+          set -euo pipefail
+          run_contracts() {
+            local package="$1"
+            shift
+            cargo test --locked -p "$package" "$@" -- --format pretty --color never | tr -d '\r' | tee results.txt
+            grep -Eq '^test result: ok\. [1-9][0-9]* passed; 0 failed; 0 ignored; 0 measured; 0 filtered out;' results.txt
+            awk -v suite="$package" '/^test [^ ]+ \.\.\. ok$/ {print suite "::" $2}' results.txt > suite.txt
+            test "$(wc -l < suite.txt)" -eq "$(awk '/^test result:/ {print $4}' results.txt)"
+            cat suite.txt >> cases.txt
+          }
+          : > cases.txt
+          run_contracts node-runtime-probe --test portable
+          run_contracts agent-transport --test transport
+          run_contracts process-control --lib
+          run_contracts preview-integration-protocol --lib
+          LC_ALL=C sort cases.txt > passed.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: contracts-${{ matrix.os }}
+          path: passed.txt
+          if-no-files-found: error
+          retention-days: 3
+      - name: Run Unix-specific Node fixtures
+        if: runner.os == 'macOS'
+        run: cargo test --locked -p node-runtime-probe --test probe
+      - name: Test writer locks including platform-specific fixtures
+        run: cargo test --locked -p writer-lock
+
+  parity:
+    name: Desktop contract parity
+    needs: portable
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require both native jobs to pass
+        if: needs.portable.result != 'success'
+        run: exit 1
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: contracts-*
+          path: results
+      - name: Verify identical shared cases on both platforms
+        run: diff -u results/contracts-macos-15/passed.txt results/contracts-windows-2022/passed.txt

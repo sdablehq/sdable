@@ -1,5 +1,7 @@
 # 依赖边界
 
+[Windows 与 macOS 工程约束](../openspec/changes/support-windows-macos/engineering.md)列出当前平台检查的范围、双端测试矩阵及新增功能和修复的验收方法。可从[现状与目标对照](../openspec/changes/support-windows-macos/design.md)查找每类系统操作的归属。
+
 [依赖清单](../quality/config/dependency-scopes.ts)声明每个包或模块的层级和允许直接使用的其他范围。第一项是层级，后面每一项都是有方向的依赖。没有登记的新范围、未声明的跨范围依赖和违反层级的声明都会失败。同层也需逐项声明。
 
 | 层级 | 可声明的依赖 | 当前例子 |

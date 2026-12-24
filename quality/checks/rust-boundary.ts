@@ -26,7 +26,7 @@ function rustImports(root: string, files: string[]) {
   const output = execFileSync("cargo", [
     "run", "--quiet", "--offline", "--locked", "--manifest-path", manifest,
   ], { cwd: root, encoding: "utf8", input: JSON.stringify(files), maxBuffer: 32 * 1024 * 1024 });
-  return output.split("\n").filter(Boolean).map(line => JSON.parse(line) as [string, string[], string[], string[]]);
+  return output.split("\n").filter(Boolean).map(line => JSON.parse(line) as [string, string[], string[], string[], boolean]);
 }
 
 function resolveSuper(file: string, owner: string, dependency: string) {
@@ -45,6 +45,16 @@ function moduleId(owner: string, parts: string[]) {
   if (!parts[0] || !/^[a-z_]/.test(parts[0])) return scope(owner, owner + "/src/lib.rs");
   const id = scope(owner, owner + "/src/" + parts.join("/"));
   return scopes[id] ? id : scope(owner, owner + "/src/lib.rs");
+}
+
+const nativeCoreScopes = new Set([
+  "core/managed_storage", "core/project_storage", "core/storage_compatibility", "core/configuration_storage",
+]);
+
+function portableSource(owner: string, source: string, file: string) {
+  if (owner === core) return !nativeCoreScopes.has(source);
+  if (owner === "crates/node-runtime-probe") return !within(file, owner + "/src/platform");
+  return ["crates/process-control", "crates/agent-transport", "crates/preview-integration-protocol"].includes(owner);
 }
 
 export function rustBoundary(root: string, files: readonly string[]) {
@@ -90,11 +100,21 @@ export function rustBoundary(root: string, files: readonly string[]) {
   }
 
   const sources = files.filter(file => file.endsWith(".rs") && ownerOf(file) && !isRustTestFile(file));
-  for (const [file, paths, includes, modules] of rustImports(root, sources)) {
+  for (const [file, paths, includes, modules, platformCfg] of rustImports(root, sources)) {
     const owner = ownerOf(file)!;
     const source = guard.register(file, owner);
     if (file === owner + "/src/lib.rs" || file === owner + "/src/main.rs") {
       for (const module of modules) guard.register(file, owner, scope(owner, owner + "/src/" + module));
+    }
+    if (portableSource(owner, source, file)) {
+      if (platformCfg) {
+        guard.issues.add(file + ": platform cfg outside native adapter in " + source);
+      }
+      for (const item of paths) {
+        if (/^(?:std::os::(?:unix|windows|macos|linux)|libc|windows|windows_sys|objc2)(?:::|$)/.test(item)) {
+          guard.issues.add(file + ": native dependency in " + source + " via " + item);
+        }
+      }
     }
     for (const item of paths) {
       const [first, ...rest] = resolveSuper(file, owner, item).split("::");

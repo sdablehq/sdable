@@ -184,3 +184,35 @@ test("TS checks package declarations, new domains and individual static imports 
   expect(issues).not.toContain("fiction");
   expect(issues).not.toContain("fake");
 });
+
+test("portable Rust domains reject native paths and target branches even on the other host", { timeout: 30_000 }, () => {
+  const issues = inspect(rustBoundary, {
+    "Cargo.toml": '[workspace]\nresolver = "2"\nmembers = ["crates/*"]',
+    "crates/sdable-core/Cargo.toml": '[package]\nname = "sdable-core"\nversion = "0.1.0"',
+    "crates/sdable-core/src/lib.rs": "mod session;",
+    "crates/sdable-core/src/session.rs": "#[cfg(not(unix))] use std::os::windows::ffi::OsStrExt as Wide;",
+    "crates/node-runtime-probe/Cargo.toml": '[package]\nname = "node-runtime-probe"\nversion = "0.1.0"',
+    "crates/node-runtime-probe/src/lib.rs": "mod platform; const WIN: bool = cfg!(windows);",
+    "crates/node-runtime-probe/src/platform/mod.rs": "#[cfg(unix)] use std::os::unix::fs::PermissionsExt;",
+    "crates/sdable-core/src/experiment.rs": 'const TEXT: &str = "cfg!(windows)";',
+    "crates/sdable-core/src/openspec.rs": '#[cfg_attr(target_os = "windows", inline)] fn f() {}',
+  });
+  expect(issues).toContain("native dependency in core/session via std::os::windows::ffi::OsStrExt");
+  expect(issues).toContain("platform cfg outside native adapter in core/session");
+  expect(issues).toContain("platform cfg outside native adapter in core/openspec");
+  expect(issues).toContain("platform cfg outside native adapter in crates/node-runtime-probe");
+  expect(issues).not.toContain("platform/mod.rs");
+  expect(issues).not.toContain("experiment.rs");
+});
+
+test("features consume capabilities without directly detecting the platform", () => {
+  const issues = inspect(typescriptBoundary, {
+    "apps/desktop/package.json": '{"name":"@sdable/desktop"}',
+    "apps/desktop/src/features/chat/view.tsx": 'const os = navigator["platform"] || process.platform; import("node:os");',
+    "apps/desktop/src/features/chat/other.ts": 'const example = "navigator.userAgent";',
+  });
+  for (const name of ["navigator.platform", "process.platform", "node:os"]) {
+    expect(issues).toContain("direct platform access in ui/features/chat via " + name);
+  }
+  expect(issues).not.toContain("other.ts");
+});

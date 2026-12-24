@@ -8,6 +8,7 @@ use syn::{
 struct Imports {
     paths: BTreeSet<String>,
     files: BTreeSet<String>,
+    platform_cfg: bool,
 }
 
 fn identifier(value: &syn::Ident) -> String {
@@ -21,6 +22,19 @@ fn test_only(attrs: &[Attribute]) -> bool {
                 .parse_args::<syn::Ident>()
                 .is_ok_and(|name| name == "test")
     })
+}
+
+fn platform_condition(meta: &syn::Meta) -> bool {
+    if let syn::Meta::List(list) = meta {
+        return list
+            .parse_args_with(
+                syn::punctuated::Punctuated::<syn::Meta, syn::Token![,]>::parse_terminated,
+            )
+            .is_ok_and(|items| items.iter().any(platform_condition));
+    }
+    ["unix", "windows", "target_os", "target_family"]
+        .iter()
+        .any(|name| meta.path().is_ident(name))
 }
 
 impl Imports {
@@ -55,10 +69,16 @@ impl<'ast> Visit<'ast> for Imports {
     }
 
     fn visit_item_use(&mut self, item: &ItemUse) {
+        for attr in &item.attrs {
+            self.visit_attribute(attr);
+        }
         self.collect("", &item.tree);
     }
 
     fn visit_item_extern_crate(&mut self, item: &ItemExternCrate) {
+        for attr in &item.attrs {
+            self.visit_attribute(attr);
+        }
         self.paths.insert(identifier(&item.ident));
     }
 
@@ -76,6 +96,9 @@ impl<'ast> Visit<'ast> for Imports {
     }
 
     fn visit_attribute(&mut self, attr: &Attribute) {
+        if attr.path().is_ident("cfg") || attr.path().is_ident("cfg_attr") {
+            self.platform_cfg |= platform_condition(&attr.meta);
+        }
         if attr.path().is_ident("path")
             && let syn::Meta::NameValue(meta) = &attr.meta
             && let Expr::Lit(expr) = &meta.value
@@ -86,6 +109,11 @@ impl<'ast> Visit<'ast> for Imports {
     }
 
     fn visit_macro(&mut self, mac: &Macro) {
+        if mac.path.is_ident("cfg") {
+            self.platform_cfg |= mac
+                .parse_body::<syn::Meta>()
+                .is_ok_and(|meta| platform_condition(&meta));
+        }
         if mac.path.segments.last().is_some_and(|s| {
             matches!(
                 s.ident.to_string().as_str(),
@@ -119,7 +147,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .collect();
         println!(
             "{}",
-            serde_json::to_string(&(file, imports.paths, imports.files, modules))?
+            serde_json::to_string(&(
+                file,
+                imports.paths,
+                imports.files,
+                modules,
+                imports.platform_cfg
+            ))?
         );
     }
     Ok(())

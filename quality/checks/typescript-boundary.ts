@@ -4,7 +4,7 @@ import { parseSync, Visitor, type ESTree } from "vite";
 import { isJsTestFile } from "../tools/test-source-paths.ts";
 import { Boundary, desktop, within } from "./dependency-policy.ts";
 
-export function imports(file: string, source: string) {
+export function imports(file: string, source: string, platformRead?: (name: string) => void) {
   const parsed = parseSync(file, source);
   if (parsed.errors.length) throw new Error(`${file}: ${parsed.errors.map(error => error.message).join(", ")}`);
   const dependencies = new Set<string>();
@@ -13,6 +13,14 @@ export function imports(file: string, source: string) {
     if (node?.type === "TemplateLiteral" && !node.expressions.length) dependencies.add(node.quasis[0]!.value.cooked!);
   }
   new Visitor({
+    MemberExpression(node) {
+      if (!platformRead || node.object.type !== "Identifier") return;
+      const property = !node.computed && node.property.type === "Identifier" ? node.property.name
+        : node.computed && node.property.type === "Literal" ? node.property.value : undefined;
+      if (typeof property !== "string") return;
+      const name = node.object.name + "." + property;
+      if (["navigator.platform", "navigator.userAgent", "navigator.userAgentData", "process.platform"].includes(name)) platformRead(name);
+    },
     ImportDeclaration: node => add(node.source),
     ExportNamedDeclaration: node => add(node.source),
     ExportAllDeclaration: node => add(node.source),
@@ -96,8 +104,11 @@ export function typescriptBoundary(root: string, files: readonly string[]) {
     }
     if (!/\.[cm]?[jt]sx?$/.test(file)) continue;
     const source = guard.register(file, owner);
-    for (const specifier of imports(file, readFileSync(path.join(root, file), "utf8"))) {
+    const feature = within(source, "ui/features");
+    const reportPlatform = (name: string) => guard.issues.add(file + ": direct platform access in " + source + " via " + name);
+    for (const specifier of imports(file, readFileSync(path.join(root, file), "utf8"), feature ? reportPlatform : undefined)) {
       const request = specifier.split(/[?#]/)[0]!;
+      if (feature && ["node:os", "os", "child_process", "node:child_process", "@tauri-apps/plugin-os"].includes(request)) reportPlatform(request);
       if (request.startsWith(".") || request.startsWith("/")) {
         guard.file(root, file, owner, path.resolve(root, path.dirname(file), request), specifier);
         continue;
