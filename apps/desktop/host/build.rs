@@ -35,5 +35,14 @@ fn main() {
         std::path::PathBuf::from(std::env::var_os("OUT_DIR").expect("Cargo output directory"));
     std::fs::copy(configuration, output.join("application-configuration.json"))
         .expect("Could not embed the application configuration input");
-    tauri_build::build()
+    tauri_build::build();
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows")
+        && std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc")
+    {
+        // Tauri passes resource.lib only to binary targets. Cargo's lib test
+        // harness also loads the dialog APIs and needs the same v6 manifest.
+        let resource = output.join("resource.lib");
+        assert!(resource.is_file(), "Missing Tauri desktop resources");
+        println!("cargo:rustc-link-search=native={}", output.display());
+    }
 }

@@ -16,6 +16,12 @@ use std::{
 use tauri::{Emitter, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
+// Link Tauri's compiled Windows resources for the unit-test executable only.
+// The application binary already receives them from tauri-build.
+#[cfg(all(test, windows, target_env = "msvc"))]
+#[link(name = "resource")]
+unsafe extern "C" {}
+
 mod application_http;
 mod application_storage;
 pub use application_storage::definition::validate_current_application;

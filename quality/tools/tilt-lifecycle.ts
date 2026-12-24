@@ -37,7 +37,10 @@ await withTiltUpstream({
   ], { env: { ...env, SDABLE_TEST_TILT_ENTRY: binary }, encoding: "utf8", windowsHide: true,
     stdio: ["ignore", "pipe", "inherit"] });
   if (result.error) throw result.error;
-  console.log(result.stdout);
+  if (result.stdout) console.log(result.stdout);
+  if (result.status !== 0 && !result.stdout?.includes("running ")) {
+    throw new Error("Desktop Host test executable did not start. See Cargo loader or linker diagnostics above.");
+  }
   if (result.status !== 0 || tests.some(name => !result.stdout.includes("test " + name + " ... ok"))) {
     throw new Error("Desktop Host metrics and Tilt lifecycle contracts failed");
   }
