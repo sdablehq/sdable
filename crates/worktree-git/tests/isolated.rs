@@ -45,16 +45,9 @@ impl Git for LocalGit {
 }
 
 impl Cleanup for LocalGit {
-    fn remove_contents(
-        &self,
-        path: &Path,
-        identity: worktree_git::DirectoryIdentity,
-        receipt: &worktree_git::Receipt,
-    ) -> io::Result<()> {
+    fn remove_contents(&self, removal: &worktree_git::Removal) -> io::Result<()> {
         self.deletions.set(self.deletions.get() + 1);
-        assert_eq!(receipt.path, path);
-        assert_eq!(receipt.workspace, Some(identity));
-        worktree_git::remove_registered_contents(receipt, &mut io::sink())
+        worktree_git::remove_registered_contents(removal, &mut io::sink())
     }
 }
 
@@ -327,4 +320,47 @@ fn copied_registration_and_pending_operation_block_release() {
     assert!(a.release(&git, Basis::Pinned(&receipt), || Ok(())).is_err());
     assert_eq!(git.deletions.get(), 0);
     assert!(checkout.path.join("file").exists());
+}
+
+#[test]
+fn owned_conflicting_rebase_requires_the_original_branch() {
+    let git = LocalGit::default();
+    let (repo, oid) = repository(&git);
+    let source = repo.path();
+    let target = target(&git, source, "conflict");
+    let checkout = target.ensure(&git, Baseline::Commit(&oid)).unwrap();
+    for (root, value) in [(source, "main change"), (&checkout.path, "other change")] {
+        fs::write(root.join("file"), value).unwrap();
+        git.run(root, &["commit", "-am", value]).unwrap();
+    }
+    let receipt = target.owned_receipt(&git, |_| Ok(())).unwrap();
+    assert!(
+        git.run(&checkout.path, &["rebase", "--merge", "main"])
+            .is_err()
+    );
+    let branch = checkout.git_dir.join("rebase-merge/head-name");
+    let original = fs::read(&branch).unwrap();
+    assert!(
+        target
+            .release(&git, Basis::Pinned(&receipt), || Ok(()))
+            .is_err()
+    );
+    fs::write(&branch, "refs/heads/other").unwrap();
+    assert!(
+        target
+            .release(&git, Basis::Owned(&receipt), || Ok(()))
+            .is_err()
+    );
+    assert!(checkout.path.join("file").is_file());
+    assert_eq!(git.deletions.get(), 0);
+    fs::write(branch, original).unwrap();
+    target
+        .release(&git, Basis::Owned(&receipt), || Ok(()))
+        .unwrap();
+    target.verify_removed(&git).unwrap();
+    assert_eq!(git.deletions.get(), 1);
+    assert_eq!(
+        fs::read_to_string(source.join("file")).unwrap(),
+        "main change"
+    );
 }

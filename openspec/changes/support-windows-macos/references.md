@@ -21,8 +21,8 @@
 | 检查点 | 实现时发生的偏移 | 本轮处理和验证入口 |
 |---|---|---|
 | 启动与退出 | 临时工作树、Tilt 和 Web 各自拼接 Job 守护进程，部分失败路径在准入锁内等待。Windows 重建命令还会丢掉清空环境的设置 | [进程入口](../../../apps/desktop/host/src/control_plane/process/launch.rs) 集中 Job 保活、持久服务启动和失败回收。保留原始命令。登记失败后限时回收，无法确认退出的子进程保留原句柄。用 [依赖检查](../../../quality/checks/rust-boundary.ts) 约束宿主直接调用原生启动方法 |
-| 停止后再等待 | 一次等待超时会丢掉正在退出的成员清单 | [Windows 监管器](../../../crates/process-supervisor/src/windows.rs) 在同一组对象保留成员及创建时间，重复停止继续等待。[原生测试](../../../crates/process-supervisor/tests/windows.rs) 包含发起强停后等待超时再加入。跨宿主重开只恢复持久化的 Job 身份 |
-| 删除授权 | 只核对根目录身份会漏掉原地重绑、分支改变和预扫描期间新出现的锁 | [Windows 删除入口](../../../crates/worktree-git/src/windows_worker.rs) 在预扫描后重查登记、锁和分支，持有元数据文件句柄。拒绝 WSL 共享路径。[真实宿主测试](../../../crates/worktree-git/tests/desktop_worker.rs) 核对拒绝后仍保留文件。这里没有对整个仓库加事务锁 |
+| 停止后再等待 | 一次等待超时会丢掉正在退出的成员清单 | [Windows 监管器](../../../crates/process-supervisor/src/windows.rs) 保留成员及创建时间。持久服务由常驻进程执行停止并等待退出，重开 Job 后的请求仍等待同一次停止。[原生测试](../../../crates/process-supervisor/tests/windows.rs) 包含只读查询拒绝强停、请求强停、零等待预算和重新打开 Job 后再次等待 |
+| 删除授权 | 只核对根目录身份会漏掉原地重绑、分支改变和预扫描期间新出现的锁 | [Windows 删除入口](../../../crates/worktree-git/src/windows_worker.rs) 在预扫描后重查登记、锁和分支，持有元数据文件句柄。绑定目标时拒绝 WSL 共享路径。共享层决定是否允许丢弃冲突 rebase，并传递本次获准的 HEAD 和操作状态。原生层只复核是否变化。[真实宿主测试](../../../crates/worktree-git/tests/desktop_worker.rs) 核对拒绝后仍保留文件。这里没有对整个仓库加事务锁 |
 | 支持范围 | 将静态网页、离线桥接、无签名安装通过外推到全功能会高估双端覆盖 | [逐项证据](remaining.md) 分开记录本机 Web、强隔离和原生输入。实际认证、硬件、签名更新和真实共享卷仍需单独证明 |
 
 **保留的差异**。Sdable 在允许业务进程执行前需要先持久化归属，宿主重启后还要找到原有服务。Windows 使用挂起启动、Job 和回执，macOS 沿用进程组与启动门。直接照搬 Orca 依赖当前子进程对象的停止方式，无法独立满足这两条要求。业务调用方决定何时允许执行、何时升级到强停，系统层负责执行和观察。受管 Git 在删除后继续用 Git 自身复核并完成注册清理。

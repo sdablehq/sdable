@@ -187,6 +187,7 @@ impl Group {
             job: unsafe { OwnedHandle::from_raw_handle(raw) },
             leader: pid,
             key: Some(key.to_owned()),
+            can_stop: stop,
             stopping: Default::default(),
             durable: Arc::new(AtomicBool::new(true)),
         };
@@ -194,6 +195,47 @@ impl Group {
             return Err(io::Error::other("Job leader creation time changed"));
         }
         Ok(Some(group))
+    }
+
+    // Only the keeper observes termination of a durable Job. All callers,
+    // even after reopening in a different process, join that same operation.
+    fn stop_event(&self, access: u32) -> io::Result<Option<OwnedHandle>> {
+        let key = self.key.as_deref().ok_or(io::ErrorKind::InvalidInput)?;
+        let raw = unsafe { OpenEventW(access, 0, name(key, "-stop").as_ptr()) };
+        if raw.is_null() {
+            let error = io::Error::last_os_error();
+            if error.raw_os_error() == Some(ERROR_FILE_NOT_FOUND as i32) {
+                return Ok(None);
+            }
+            return Err(error);
+        }
+        Ok(Some(unsafe { OwnedHandle::from_raw_handle(raw) }))
+    }
+
+    pub(super) fn keeper_stopping(&self) -> io::Result<bool> {
+        use windows_sys::Win32::System::Threading::SYNCHRONIZATION_SYNCHRONIZE;
+        let Some(stop) = self.stop_event(SYNCHRONIZATION_SYNCHRONIZE)? else {
+            return Ok(false);
+        };
+        match unsafe { WaitForSingleObject(stop.as_raw_handle(), 0) } {
+            WAIT_OBJECT_0 => Ok(true),
+            WAIT_TIMEOUT => Ok(false),
+            _ => Err(io::Error::last_os_error()),
+        }
+    }
+
+    pub(super) fn signal_keeper(&self) -> io::Result<()> {
+        let Some(stop) = self.stop_event(EVENT_MODIFY_STATE)? else {
+            return if self.inactive()? {
+                Ok(())
+            } else {
+                Err(io::Error::other("Missing Windows Job keeper"))
+            };
+        };
+        if unsafe { SetEvent(stop.as_raw_handle()) } == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(())
     }
 
     fn member_ids(&self) -> io::Result<Vec<u32>> {
@@ -271,7 +313,8 @@ impl Group {
 
 pub fn watch_job(key: &str) -> io::Result<()> {
     let (pid, _) = parse(key)?;
-    let group = Group::reopen(pid, key, false)?.ok_or(io::ErrorKind::NotFound)?;
+    let group = Group::reopen(pid, key, true)?.ok_or(io::ErrorKind::NotFound)?;
+    let stop = unique(unsafe { CreateEventW(null(), 1, 0, name(key, "-stop").as_ptr()) })?;
     let ready = name(key, "-ready");
     let raw = unsafe { OpenEventW(EVENT_MODIFY_STATE, 0, ready.as_ptr()) };
     if raw.is_null() {
@@ -295,11 +338,30 @@ pub fn watch_job(key: &str) -> io::Result<()> {
     }
     // If registration crashes before activation, release the last handle to
     // the kill-on-close job rather than retaining a suspended child forever.
-    if unsafe { WaitForSingleObject(signal.as_raw_handle(), 30_000) } != WAIT_OBJECT_0 {
-        return Err(io::ErrorKind::TimedOut.into());
+    use windows_sys::Win32::System::Threading::WaitForMultipleObjects;
+    let handles = [stop.as_raw_handle(), signal.as_raw_handle()];
+    match unsafe { WaitForMultipleObjects(2, handles.as_ptr(), 0, 30_000) } {
+        WAIT_OBJECT_0 => {}
+        value if value == WAIT_OBJECT_0 + 1 => {
+            while !group.observed_empty()? {
+                match unsafe { WaitForSingleObject(stop.as_raw_handle(), 200) } {
+                    WAIT_TIMEOUT => continue,
+                    WAIT_OBJECT_0 => break,
+                    _ => return Err(io::Error::last_os_error()),
+                }
+            }
+            if group.observed_empty()? {
+                return Ok(());
+            }
+        }
+        WAIT_TIMEOUT => return Err(io::ErrorKind::TimedOut.into()),
+        _ => return Err(io::Error::last_os_error()),
     }
-    while !group.is_empty()? {
-        std::thread::sleep(Duration::from_millis(200));
+    // Hold the signalled event until all original process identities have
+    // exited. Losing a waiter never resets the observation or reissues a kill.
+    group.terminate_locally()?;
+    while !group.observed_empty()? {
+        std::thread::sleep(Duration::from_millis(5));
     }
     Ok(())
 }

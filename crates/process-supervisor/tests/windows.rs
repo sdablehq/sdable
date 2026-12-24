@@ -155,11 +155,18 @@ fn receipt_survives_launcher_and_leader_exit() {
     assert_eq!(sample.created, birth);
     assert!(sample.rss_bytes > 0 && !sample.name.is_empty());
     assert!(!members.iter().any(|(member, _)| *member == pid));
+    let observer = Group::reopen(pid, &receipt, false).unwrap().unwrap();
+    assert_eq!(
+        observer.request_force().unwrap_err().kind(),
+        std::io::ErrorKind::PermissionDenied
+    );
     recovered.request_force().unwrap();
     // A caller that arrives with no budget may finish only after the leaf exits.
     if recovered.force(Instant::now()).unwrap() {
         assert_ne!(process_supervisor::live_birth(leaf).unwrap(), Some(birth));
     }
+    drop(recovered);
+    let recovered = Group::reopen(pid, &receipt, true).unwrap().unwrap();
     recovered.request_force().unwrap();
     assert!(
         recovered
@@ -167,6 +174,7 @@ fn receipt_survives_launcher_and_leader_exit() {
             .unwrap()
     );
     assert!(recovered.is_empty().unwrap());
+    assert!(observer.is_empty().unwrap());
     assert_eq!(process_supervisor::live_birth(leaf).unwrap(), None);
 }
 

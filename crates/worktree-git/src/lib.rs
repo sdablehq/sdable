@@ -22,14 +22,15 @@ pub use worker::remove_contents;
 
 /// Production cleanup always carries the registration observed by the Git owner.
 pub fn remove_registered_contents(
-    receipt: &cleanup::Receipt,
+    removal: &Removal,
     output: &mut dyn std::io::Write,
 ) -> std::io::Result<()> {
+    let receipt = &removal.receipt;
     let identity = receipt.workspace.ok_or(std::io::ErrorKind::InvalidInput)?;
     #[cfg(windows)]
     {
         let (volume, id) = identity.local()?;
-        worker::remove_checked(&receipt.path, volume, id, output, Some(receipt))
+        worker::remove_checked(&receipt.path, volume, id, output, Some(removal))
     }
     #[cfg(unix)]
     remove_bound_contents(&receipt.path, identity, output)
@@ -47,7 +48,7 @@ pub fn remove_bound_contents(
 }
 
 pub use allocation::{Baseline, Checkout, verify_exact_commit};
-pub use cleanup::{Basis, Cleanup, DirectoryIdentity, Receipt, Stage};
+pub use cleanup::{Basis, Cleanup, DirectoryIdentity, Receipt, Removal, Stage};
 pub use listing::{WorktreeRegistration, branch_head, registrations};
 pub use operation::{GitWorktreeOperation, observe_operation_at};
 pub use registration::{Inspection, Registration, inspect_registration, resolve_cleanup_path};
@@ -158,7 +159,11 @@ impl Target {
         id: &str,
         branch: &str,
     ) -> Result<Self, Error<G::Error>> {
+        #[cfg(windows)]
+        worker::require_native_path(source)?;
         let source = source.canonicalize()?;
+        #[cfg(windows)]
+        worker::require_native_path(&source)?;
         if relative_root.as_os_str().is_empty()
             || relative_root
                 .components()
@@ -201,6 +206,10 @@ impl Target {
     }
 
     fn check_root<G: Git>(&self, git: &G) -> Result<(), Error<G::Error>> {
+        #[cfg(windows)]
+        for path in [&self.source, &self.path, &self.common] {
+            worker::require_native_path(path)?;
+        }
         if git_path(git, &self.source, "--show-toplevel")? != self.source
             || git_path(git, &self.source, "--git-common-dir")? != self.common
             || self.path.starts_with(&self.common)

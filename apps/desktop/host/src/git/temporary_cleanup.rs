@@ -1,5 +1,5 @@
 use super::*;
-use sdable_core::git_material::{DirectoryIdentity, OwnedWorkspaceCleanup};
+use sdable_core::git_material::OwnedWorkspaceCleanup;
 use worktree_git::{Basis, Receipt, Stage};
 
 fn exact(commit: &str) -> Basis<'_> {
@@ -7,13 +7,8 @@ fn exact(commit: &str) -> Basis<'_> {
 }
 
 impl worktree_git::Cleanup for worktree::Runner<'_> {
-    fn remove_contents(
-        &self,
-        path: &Path,
-        identity: DirectoryIdentity,
-        receipt: &worktree_git::Receipt,
-    ) -> Result<(), GitMaterialError> {
-        self.0.remove_workspace_contents(path, identity, receipt)
+    fn remove_contents(&self, removal: &worktree_git::Removal) -> Result<(), GitMaterialError> {
+        self.0.remove_workspace_contents(removal)
     }
     fn stage(&self, stage: Stage) -> Result<(), GitMaterialError> {
         if let Some(progress) = &self.0.cleanup_progress {
@@ -145,11 +140,13 @@ impl Operation {
 
     fn remove_workspace_contents(
         &self,
-        path: &Path,
-        identity: DirectoryIdentity,
-        _receipt: &worktree_git::Receipt,
+        removal: &worktree_git::Removal,
     ) -> Result<(), GitMaterialError> {
         use sdable_core::command_execution::CommandObserver;
+        let path = &removal.receipt.path;
+        let identity = removal.receipt.workspace.ok_or_else(|| {
+            GitMaterialError::WorkspaceIdentityMismatch("missing checkout identity".into())
+        })?;
         let (device, file) = identity.local().map_err(cleanup_read_failure)?;
         let progress = self.cleanup_progress.clone().ok_or_else(|| {
             GitMaterialError::ReadFailed("cleanup requires an observed execution owner".into())
@@ -192,7 +189,7 @@ impl Operation {
             .arg(file.to_string());
         #[cfg(windows)]
         command.arg(
-            serde_json::to_string(_receipt)
+            serde_json::to_string(removal)
                 .map_err(|error| GitMaterialError::ReadFailed(error.to_string()))?,
         );
         let output = self

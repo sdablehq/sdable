@@ -20,13 +20,43 @@ pub enum Stage {
     Complete,
 }
 
+/// Ephemeral authorization for one removal pass. Never persisted as a receipt.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Removal {
+    pub receipt: Receipt,
+    pub checkout_head: String,
+    pub operation: GitWorktreeOperation,
+}
+
+impl Removal {
+    fn capture<E>(receipt: &Receipt, admin: &Path, settled: bool) -> Result<Self, Error<E>> {
+        let checkout_head = registration::read_state::<E>(&admin.join("HEAD"))?
+            .trim_end_matches(['\r', '\n'])
+            .to_owned();
+        let operation = observe_operation_at(admin)?;
+        let reference = format!("refs/heads/{}", receipt.branch);
+        let attached = checkout_head == format!("ref: {reference}");
+        let owned_rebase = matches!(&operation,
+            GitWorktreeOperation::Rebase { branch, original_head, .. }
+            if branch == &reference && Some(original_head) == receipt.head.as_ref() && valid_oid(&checkout_head));
+        if settled && operation != GitWorktreeOperation::None
+            || !(attached || !settled && owned_rebase)
+        {
+            return Err(Error::WorkspaceIdentityMismatch(
+                "checkout state no longer matches cleanup authorization".into(),
+            ));
+        }
+        Ok(Self {
+            receipt: receipt.clone(),
+            checkout_head,
+            operation,
+        })
+    }
+}
+
 pub trait Cleanup: Git {
-    fn remove_contents(
-        &self,
-        path: &Path,
-        identity: DirectoryIdentity,
-        receipt: &Receipt,
-    ) -> Result<(), Self::Error>;
+    fn remove_contents(&self, removal: &Removal) -> Result<(), Self::Error>;
     fn stage(&self, _stage: Stage) -> Result<(), Self::Error> {
         Ok(())
     }
@@ -208,22 +238,34 @@ impl Target {
         authorize().map_err(Error::Command)?;
         let state = self.state(git, Some(basis))?;
         let snapshot = state.receipt(self)?;
+        let removal = state
+            .registration
+            .as_ref()
+            .filter(|_| state.workspace.is_some())
+            .map(|private| Removal::capture(&snapshot, &private.git_dir, basis.settled()))
+            .transpose()?;
         if let Some(identity) = state.workspace {
             if DirectoryIdentity::read(&self.path)? != identity {
                 return Err(Error::WorkspaceIdentityMismatch(
                     "workspace changed before deletion".into(),
                 ));
             }
-            if state.registration.is_none() {
-                fs::remove_dir(&self.path)?;
+            if let Some(authorization) = &removal {
+                git.remove_contents(authorization).map_err(Error::Command)?;
             } else {
-                git.remove_contents(&self.path, identity, &snapshot)
-                    .map_err(Error::Command)?;
+                fs::remove_dir(&self.path)?;
             }
         }
         git.stage(Stage::GitFinalization).map_err(Error::Command)?;
         if state.registration.is_some() {
             let after = self.state(git, Some(basis))?;
+            if let (Some(original), Some(current)) = (&removal, &after.registration)
+                && Removal::capture(&snapshot, &current.git_dir, basis.settled())? != *original
+            {
+                return Err(Error::WorkspaceIdentityMismatch(
+                    "checkout state changed during deletion".into(),
+                ));
+            }
             if after.registration != state.registration || after.receipt(self)? != snapshot {
                 return Err(Error::WorkspaceIdentityMismatch(
                     "workspace registration changed after file deletion".into(),

@@ -104,13 +104,14 @@ pub fn remove_contents(
 
 #[path = "windows_registration.rs"]
 mod registration;
+pub(crate) use registration::require_native_path;
 
 pub(super) fn remove_checked(
     path: &Path,
     volume: u64,
     file: u128,
     output: &mut dyn Write,
-    receipt: Option<&crate::Receipt>,
+    removal: Option<&crate::Removal>,
 ) -> io::Result<()> {
     registration::require_native_path(path)?;
     if !path.is_absolute() || path.file_name().is_none() {
@@ -142,7 +143,7 @@ pub(super) fn remove_checked(
     walk(path, true, true, &mut progress)?;
     // Scanning a large checkout may have taken minutes. Re-authorize after it,
     // hold metadata through the destructive pass and leave .git to Git itself.
-    let _registration = receipt.map(registration::protect).transpose()?;
+    let _registration = removal.map(registration::protect).transpose()?;
     let result = walk(path, true, false, &mut progress);
     let report = progress.publish();
     result.and(report)?;

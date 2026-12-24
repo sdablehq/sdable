@@ -33,7 +33,14 @@ fn actual_worker_requires_current_receipt_and_reports_removal() {
             .arg(device.to_string())
             .arg(id.to_string());
         if cfg!(windows) {
-            command.arg(serde_json::to_string(&receipt).unwrap());
+            command.arg(
+                serde_json::to_string(&worktree_git::Removal {
+                    receipt: receipt.clone(),
+                    checkout_head: "ref: refs/heads/test".into(),
+                    operation: worktree_git::GitWorktreeOperation::None,
+                })
+                .unwrap(),
+            );
         }
         command.output().unwrap()
     };

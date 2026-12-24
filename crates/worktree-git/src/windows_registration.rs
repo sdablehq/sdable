@@ -1,11 +1,11 @@
 use super::*;
 use crate::{
-    GitWorktreeOperation, Receipt,
+    Receipt, Removal,
     registration::{check_admin_locks, check_common_locks},
 };
 use std::path::{Component, Prefix};
 
-pub(super) fn require_native_path(path: &Path) -> io::Result<()> {
+pub(crate) fn require_native_path(path: &Path) -> io::Result<()> {
     if let Some(Component::Prefix(prefix)) = path.components().next() {
         match prefix.kind() {
             Prefix::UNC(server, _) | Prefix::VerbatimUNC(server, _) => {
@@ -101,7 +101,8 @@ fn check_tip(receipt: &Receipt, reference: &str, guard: &mut Vec<File>) -> io::R
     Ok(())
 }
 
-pub(super) fn protect(receipt: &Receipt) -> io::Result<Vec<File>> {
+pub(super) fn protect(removal: &Removal) -> io::Result<Vec<File>> {
+    let receipt = &removal.receipt;
     let root = &receipt.path;
     let common = &receipt.common_dir;
     require_native_path(common)?;
@@ -128,9 +129,9 @@ pub(super) fn protect(receipt: &Receipt) -> io::Result<Vec<File>> {
     if !Path::new(&backlink).is_absolute()
         || Path::new(&backlink).canonicalize()? != root.join(".git")
         || admin.join(owner).canonicalize()? != *common
-        || head != format!("ref: {reference}")
+        || head != removal.checkout_head
         || crate::observe_operation_at::<io::Error>(&admin).map_err(io::Error::other)?
-            != GitWorktreeOperation::None
+            != removal.operation
     {
         return Err(invalid());
     }

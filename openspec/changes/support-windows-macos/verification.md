@@ -4,11 +4,13 @@
 
 ## 当前范围
 
-[18 项逐项核对](remaining.md)列出本轮变更与受控验收条件。[上轮双端基线](https://github.com/sdablehq/sdable/actions/runs/51550128432)验证了 25 项共同用例。本轮[固定目录](../../../quality/catalog/desktop-contracts.txt)包含 113 项。公开用例必须比对包名和完整测试名。其余平台专项、真实宿主、浏览器和安装测试单独运行。
+[18 项逐项核对](remaining.md)列出本轮变更与受控验收条件。[上轮双端基线](https://github.com/sdablehq/sdable/actions/runs/51550128432)验证了 25 项共同用例。本轮[固定目录](../../../quality/catalog/desktop-contracts.txt)包含 114 项，新增真实 Git 冲突 rebase 的已授权清理及归属不符拒绝用例。公开用例必须比对包名和完整测试名。其余平台专项、真实宿主、浏览器和安装测试单独运行。
 
 修正 Windows 的绝对路径夹具后，[Windows 原生任务](https://github.com/sdablehq/sdable/actions/runs/51564441499/job/159367642929)跑完 87 项 Core 用例。该次另有 Job 断言失败。后续测试按后代的 PID 与创建时间辨认进程，并允许系统控制台辅助进程存在。最后一个 Job 句柄关闭时以挂起进程已退出且业务标记未生成作为判断依据。
 
-本机 macOS 已通过 88 项离线 Agent、41 项 Chromium、11 项打包、4 项模拟语音和真实 Tilt 停启测试。两种平台的最终记录请按提交号查看 [Desktop contracts](https://github.com/sdablehq/sdable/actions/workflows/desktop-contracts.yml?query=branch%3Acodex%2Fwindows-macos)。只有两端原生任务及汇总均通过的提交才算双端通过。
+[030f0d273 的 macOS 任务](https://github.com/sdablehq/sdable/actions/runs/51571161159/job/159389953241)通过。当轮 Windows 暂存 Web 服务测试失败，后续运行中断。
+
+本机 macOS 已通过 88 项离线 Agent、41 项 Chromium、12 项打包、1 项浏览器物料、4 项模拟语音和真实 Tilt 停启测试。两种平台的最终记录请按提交号查看 [Desktop contracts](https://github.com/sdablehq/sdable/actions/workflows/desktop-contracts.yml?query=branch%3Acodex%2Fwindows-macos)。只有两端原生任务及汇总均通过的提交才算双端通过。
 
 ## 历史记录
 

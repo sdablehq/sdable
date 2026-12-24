@@ -42,6 +42,7 @@ pub struct Group {
     job: OwnedHandle,
     leader: u32,
     key: Option<String>,
+    can_stop: bool,
     stopping: std::sync::Mutex<Option<Vec<(u32, u64)>>>,
     durable: Arc<AtomicBool>,
 }
@@ -102,6 +103,16 @@ impl Group {
     }
 
     pub fn is_empty(&self) -> io::Result<bool> {
+        if !self.observed_empty()? {
+            return Ok(false);
+        }
+        if self.durable.load(Ordering::Acquire) {
+            return Ok(!self.keeper_stopping()?);
+        }
+        Ok(true)
+    }
+
+    fn observed_empty(&self) -> io::Result<bool> {
         if !self.inactive()? {
             return Ok(false);
         }
@@ -123,6 +134,16 @@ impl Group {
     }
 
     pub fn request_force(&self) -> io::Result<()> {
+        if !self.can_stop {
+            return Err(io::ErrorKind::PermissionDenied.into());
+        }
+        if self.durable.load(Ordering::Acquire) {
+            return self.signal_keeper();
+        }
+        self.terminate_locally()
+    }
+
+    fn terminate_locally(&self) -> io::Result<()> {
         let mut stopping = self
             .stopping
             .lock()
@@ -192,6 +213,7 @@ fn spawn_with(
         job,
         leader: child.id(),
         key: None,
+        can_stop: true,
         stopping: Default::default(),
         durable: Arc::default(),
     };
@@ -305,6 +327,7 @@ pub fn bind_suspended(
             job,
             leader,
             key: Some(key),
+            can_stop: true,
             stopping: Default::default(),
             durable: durable.clone(),
         },

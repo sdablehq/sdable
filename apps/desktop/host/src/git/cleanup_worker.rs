@@ -25,8 +25,9 @@ pub fn run_if_requested() -> Option<i32> {
         unix::nonblocking_stdout()?;
         #[cfg(windows)]
         {
-            let receipt: worktree_git::Receipt =
+            let removal: worktree_git::Removal =
                 serde_json::from_str(args[5].to_str().ok_or(io::ErrorKind::InvalidInput)?)?;
+            let receipt = &removal.receipt;
             if receipt.path != Path::new(&args[2])
                 || receipt
                     .workspace
@@ -41,7 +42,7 @@ pub fn run_if_requested() -> Option<i32> {
             {
                 return Err(io::ErrorKind::InvalidInput.into());
             }
-            worktree_git::remove_registered_contents(&receipt, &mut stdout.lock())
+            worktree_git::remove_registered_contents(&removal, &mut stdout.lock())
         }
         #[cfg(unix)]
         remove_contents(
