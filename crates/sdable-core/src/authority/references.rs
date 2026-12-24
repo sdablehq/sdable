@@ -132,29 +132,12 @@ impl ChangeRecord {
 
     pub fn verify_references(&self) -> Result<(), AuthorityError> {
         if let Some(documents) = &self.definition_documents {
-            documents.validate_references(
-                self.requirements
-                    .iter()
-                    .filter(|r| r.kind != RequirementKind::Outcome)
-                    .map(|r| r.content.as_str()),
-            )?;
+            documents.validate_references(self.requirements.iter().map(|r| r.content.as_str()))?;
         }
         Ok(())
     }
 
     pub fn original_versions(&self, requirement: &RequirementRecord) -> Vec<String> {
-        if requirement.kind == RequirementKind::Outcome {
-            if let Some(d) = &self.legacy_scope {
-                return d
-                    .project(&self.id)
-                    .iter()
-                    .zip(&d.requirements)
-                    .find(|(r, _)| r.id == requirement.id)
-                    .map(|(_, req)| req.versions.clone())
-                    .unwrap_or_default();
-            }
-            return Vec::new();
-        }
         self.references()
             .iter()
             .filter(|r| r.requirements.contains(&requirement.content))
@@ -164,12 +147,11 @@ impl ChangeRecord {
 
     pub fn originals(&self) -> Vec<&Original> {
         let mut items: Vec<_> = self.references().iter().map(|r| &r.original).collect();
-        items.extend(self.legacy_scope.iter().flat_map(|d| d.materials.iter()));
         items.extend(&self.draft_originals);
         items
     }
 
-    pub(super) fn pin_originals(&self, db: &Connection) -> Result<(), AuthorityError> {
+    pub(crate) fn pin_originals(&self, db: &Connection) -> Result<(), AuthorityError> {
         let owner = format!("definition:{}", self.id.as_str());
         for item in self.originals() {
             crate::experiment::hold_original(

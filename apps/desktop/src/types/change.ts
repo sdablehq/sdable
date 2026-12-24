@@ -71,17 +71,8 @@ export interface DefinitionRevision {
 }
 
 export type Original = { space?: string | undefined; version: string; manifest: string };
-export type Commitment = { key: string; content: string; scenarios: string[]; versions: string[] };
-export type LegacyScope = {
-  plan: string;
-  materials: Original[];
-  requirements: Commitment[];
-  revision?: {kind: "proposed"; text: string} | {kind: "markdown"; path: string; original: string; text: string} | undefined;
-};
-
 export interface Change {
   draftOriginals?: Original[];
-  legacyScope?: LegacyScope | null;
   definitionRevision?: DefinitionRevision | null;
   id: string;
   projectId: string;
@@ -112,7 +103,7 @@ export interface Change {
 }
 
 export type RequirementOperation = "added" | "modified" | "removed";
-export type RequirementKind = "openSpec" | "visualResult" | "outcome";
+export type RequirementKind = "openSpec" | "visualResult";
 
 export interface Requirement {
   id: string;

@@ -65,12 +65,6 @@ pub(super) fn inspect(
     if let Some(check) = plan_issue_check(change)? {
         return Ok(check);
     }
-    if let Some(d) = change.legacy_scope.as_ref() {
-        change.verify_legacy_scope().map_err(ErrorInput::source)?;
-        state.git.execute_sync(|git| {
-            crate::commands::change_draft::validate_legacy_scope(git, source, commit, d)
-        })?;
-    }
     if !change.originals().is_empty() {
         state
             .change

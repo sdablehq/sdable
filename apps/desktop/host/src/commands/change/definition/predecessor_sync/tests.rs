@@ -63,7 +63,6 @@ impl Fixture {
 
     fn plan(&self, request: &str, title: &str, documents: DefinitionDocuments) -> (String, String) {
         let review = DefinitionReviewBundle {
-            legacy_scope: None,
             version: 1,
             locale: "en-US".to_owned(),
             title: Some(title.to_owned()),
@@ -418,7 +417,6 @@ fn parallel_requirement_writes_report_the_conflicting_branches() {
 
 fn review(title: &str, documents: DefinitionDocuments) -> DefinitionReviewBundle {
     DefinitionReviewBundle {
-        legacy_scope: None,
         version: 1,
         locale: "en-US".to_owned(),
         title: Some(title.to_owned()),

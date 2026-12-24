@@ -56,7 +56,6 @@ fn test_validate_revision(
 
 fn review(description: &str) -> DefinitionReviewBundle {
     DefinitionReviewBundle {
-        legacy_scope: None,
         version: 1, locale: "zh-CN".into(), title: None, destination_ref: None,
         description: description.into(),
         documents: DefinitionDocuments {

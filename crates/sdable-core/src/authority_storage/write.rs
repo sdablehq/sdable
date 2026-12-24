@@ -442,7 +442,6 @@ fn insert_change_with_fields(
             ("change_id", "id"),
             ("fingerprint", "definitionFingerprint"),
             ("documents_json", "definitionDocuments"),
-            ("delivery_json", "legacyScope"),
             ("draft_originals_json", "draftOriginals"),
             ("spec_impacts_json", "specImpacts"),
         ],

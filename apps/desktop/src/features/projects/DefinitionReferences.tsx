@@ -1,7 +1,6 @@
 import { ObjectIcon } from "../exploration/WorkObject";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { MarkdownView } from "../../components/ui/MarkdownView";
-import type { DefinitionReference, LegacyScope, Original } from "../../types/change";
+import type { DefinitionReference, Original } from "../../types/change";
 import { ArtifactPreview, versionName } from "../exploration/ArtifactPreview";
 import { readVersion, time, type Version } from "../exploration/data";
 import { ArrowLeftIcon } from "../../components/ui/icons";
@@ -158,68 +157,4 @@ export function DefinitionReferences({ project, items, zh, label }: {
       </div>
     ))}
   </section>;
-}
-
-export function LegacyScopeRead({
-  legacyScope,
-  project,
-  zh,
-  hidePlan = false,
-}: {
-  hidePlan?: boolean;
-  legacyScope: LegacyScope;
-  project: string;
-  zh: boolean;
-}) {
-  const { materials, requirements, revision } = legacyScope;
-  return (
-    <section className="definition-reference-scope">
-      {!hidePlan && (
-        <>
-          <strong>{zh ? "历史方案" : "Historical plan"}</strong>
-          <MarkdownView content={legacyScope.plan} />
-        </>
-      )}
-      {materials.map((m, i) => (
-        <OriginalView key={m.version} project={project} item={m} index={i} zh={zh} />
-      ))}
-      {requirements.map((r, i) => (
-        <div key={r.key} className="definition-reference-item">
-          <span>
-            {i + 1}. {r.content}
-          </span>
-          {materials.map(
-            (m, j) =>
-              r.versions.includes(m.version) && (
-                <small key={m.version}>
-                  {zh ? "原稿 " : "Original "}
-                  {j + 1}
-                </small>
-              ),
-          )}
-          {r.scenarios.map((s, j) => (
-            <p key={j}>{s}</p>
-          ))}
-        </div>
-      ))}
-      {revision && (
-        <details>
-          <summary>{zh ? "项目规范修订建议 · 尚未写入" : "Proposed specification · not applied"}</summary>
-          {revision.kind === "markdown" && (
-            <>
-              <b>{revision.path}</b>
-              <pre>{revision.original}</pre>
-            </>
-          )}
-          <textarea
-            readOnly
-            rows={6}
-            aria-label={zh ? "建议内容" : "Proposed text"}
-            value={revision.text}
-            onFocus={(e) => e.target.select()}
-          />
-        </details>
-      )}
-    </section>
-  );
 }

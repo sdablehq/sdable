@@ -544,7 +544,7 @@ export function ProjectEntry({ selectedProject, onProjectSelected, onReturnProje
 
   function renderPreviewDetail() {
     if (!selectedAttempt) return null;
-    return <ManagedExecutionPreview comparison={selectedChange && (selectedChange.definitionDocuments?.references?.length || selectedChange.legacyScope || selectedChange.stage === "Ready")
+    return <ManagedExecutionPreview comparison={selectedChange && (selectedChange.definitionDocuments?.references?.length || selectedChange.stage === "Ready")
       ? <PreviewComparison key={JSON.stringify([selectedChange.id,selectedChange.candidateBasis])} change={selectedChange} locale={locale} onRework={reworkChangeFor}
         discuss={() => sessionActions.openPendingSessionForChange(selectedChange)}
         explore={sessionActions.openChangesDraft}/> : null} visible={!layer && workspaceView === "preview"} projectId={selectedProject!.id} changeId={selectedChange!.id} services={selectedAttemptServices} selected={selectedAttemptService}
@@ -627,7 +627,7 @@ export function ProjectEntry({ selectedProject, onProjectSelected, onReturnProje
       revealingWorkspace={revealingWorktree} onOpenWorkspace={() => void openAttemptWorktree()} t={t} locale={locale} />;
     return <ChangeWorkspaceSurface key={selectedChange.id} view={workspaceView as "detail" | "chat" | "preview"} workRound={{ projectId: selectedChange.projectId, changeId: selectedChange.id, revision: selectedChange.revision, stage: selectedChange.stage }} header={
       <header className="detail-workspace__header workspace-page-header" data-tauri-drag-region><WorkspaceBack t={t} label={backLabel} onBack={exploration.back ?? (() => returnFromWorkspace())} /><div className="detail-workspace__heading" style={changeIdentityStyle(identityColors[selectedChange.id])}>{selectedChange.stage === "Draft" && draftEditSection === "title" ? <div className="detail-title-editor"><input autoFocus value={newChangeTitle} onChange={(event) => setNewChangeTitle(event.target.value)} onKeyDown={(event) => { if (event.nativeEvent.isComposing) return; if (event.key === "Enter") { event.preventDefault(); void saveDraftSection(); } else if (event.key === "Escape") { event.preventDefault(); closeDraftSectionEditor(); } }} aria-label={t.changeTitle} />{renderDraftEditButton(selectedChange, "title")}</div> : <div className="detail-title-row">{workspaceView !== "detail" && model.project.selectedDetail && <ChangeStateMark state={model.project.selectedDetail.state} label={selectedChange.stage} attentionLabel={t.changeNeedsAttention} />}<ObjectIcon kind="change" size={17} /><h2 className="workspace-entity-title" title={selectedChange.title}>{selectedChange.title}</h2>{renderDraftEditButton(selectedChange, "title")}</div>}</div>{workspaceTabs(workspaceView as "detail" | "chat" | "preview")}<WorkLinks kind="change" id={selectedChange.id}
-        editMaterials={canEditDraft(selectedChange) && !draftEditSection && !savingChange && !selectedChange.legacyScope && !selectedChange.definitionDocuments ? () => {
+        editMaterials={canEditDraft(selectedChange) && !draftEditSection && !savingChange && (!selectedChange.definitionDocuments || (!selectedChange.definitionFingerprint && selectedChange.draftOriginals?.length)) ? () => {
           openDetailSection(selectedChange, "definition");
           setMaterialEditor(selectedChange.id);
         } : undefined}

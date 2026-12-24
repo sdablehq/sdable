@@ -81,75 +81,16 @@ const schemaBindingSchema = z
   })
   .strict();
 
-// Only historical project plan receipts use this field.
-const legacyScope = z
-  .object({
-    plan: z.string().trim().min(1),
-    materials: z
-      .array(original)
-      .default([]),
-    requirements: z
-      .array(
-        z
-          .object({
-            key: z.string().min(1),
-            content: z.string().min(1),
-            scenarios: z.array(z.string()).default([]),
-            versions: z.array(z.string()).default([]),
-          })
-          .strict(),
-      )
-      .default([]),
-    revision: z
-      .discriminatedUnion("kind", [
-        z.object({ kind: z.literal("proposed"), text: z.string().min(1) }).strict(),
-        z
-          .object({ kind: z.literal("markdown"), path: z.string().min(1), original: z.string(), text: z.string().min(1) })
-          .strict(),
-      ])
-      .optional(),
-  })
-  .strict();
-
 export const definitionReviewSchema = z
   .object({
-    delivery: legacyScope.optional(),
     version: z.literal(1),
     locale: z.enum(["en-US", "zh-CN"]),
     title: z.string().trim().min(1).optional(),
     destinationRef: z.string().trim().min(1).optional(),
     description: z.string().min(1),
-    documents: z
-      .union([
-        documentsSchema,
-        z
-          .object({
-            references: z.undefined().optional(),
-            proposal: z.literal(""),
-            design: z.literal(""),
-            tasks: z.literal(""),
-            specs: z.array(z.never()).length(0),
-            contexts: z.undefined().optional(),
-            files: z.undefined().optional(),
-          })
-          .strict(),
-      ])
-      .default({ proposal: "", specs: [], design: "", tasks: "" }),
+    documents: documentsSchema,
     schemaBinding: schemaBindingSchema.optional(),
   })
-  .strict()
-  .superRefine((review, context) => {
-    if (
-      !review.delivery &&
-      !review.documents.proposal &&
-      !("files" in review.documents && review.documents.files?.length)
-    ) {
-      context.addIssue({
-        code: "custom",
-        path: ["documents"],
-        message: "Expected workflow documents or a historical plan",
-      });
-    }
-  });
+  .strict();
 
 export type DefinitionReview = z.infer<typeof definitionReviewSchema>;

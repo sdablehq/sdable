@@ -650,7 +650,6 @@ mod tests {
 
     fn review(with_specs: bool) -> DefinitionReviewBundle {
         DefinitionReviewBundle {
-            legacy_scope: None,
             version: 1,
             locale: "zh-CN".into(),
             title: None,

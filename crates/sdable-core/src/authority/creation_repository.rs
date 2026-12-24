@@ -48,21 +48,6 @@ impl AuthorityRepository {
                     .optional()
                     .map_err(error)?
                     .flatten();
-                let input = CreateChangeInput {
-                    initial_space,
-                    source_session: None,
-                    title: change.title.clone(),
-                    description: change.description.clone(),
-                    spec_keys: change.spec_keys.clone(),
-                    requirement_keys: Vec::new(),
-                    draft_originals: change.draft_originals.clone(),
-                    legacy_scope: change.legacy_scope.clone(),
-                    pending_workflow: change.legacy_scope.is_some()
-                        && change.definition_fingerprint.is_none(),
-                    principle_keys: change.principle_keys.clone(),
-                    destination_ref: change.destination_ref.clone(),
-                    context_change_ids: change.context_change_ids.clone(),
-                };
                 let mut scope = AuthorityStore::default();
                 scope.command_payloads.insert(command.clone(), payload);
                 scope
@@ -70,7 +55,7 @@ impl AuthorityRepository {
                     .insert(command.clone(), CommandOutcome::Change(change.clone()));
                 scope.existing_command(
                     command,
-                    &AuthorityStore::creation_payload_value(project, &input),
+                    &AuthorityStore::receipt_creation_payload(&change, initial_space),
                 )?;
                 Ok(Some(change))
             }
@@ -178,8 +163,6 @@ impl AuthorityRepository {
         let input = CreateChangeInput {
             title: source.title.clone(),
             draft_originals: source.draft_originals.clone(),
-            legacy_scope: source.legacy_scope.clone(),
-            pending_workflow: source.definition_documents.is_some(),
             description: source.description.clone(),
             destination_ref: Some(observation.ref_name.clone()),
             ..Default::default()
@@ -281,11 +264,6 @@ impl AuthorityRepository {
         let tx = self
             .begin_project_write(project, crate::project_storage::BeginWritePolicy::ORDINARY)
             .map_err(error)?;
-        if input.legacy_scope.is_some() {
-            let payload = AuthorityStore::creation_payload_value(project, &input);
-            return replay(&tx, &command, &payload)?
-                .ok_or(AuthorityError::DraftRequirementsUnsupported);
-        }
         let result = create_change_in(&tx, project, command, input, observation, pin, suffix)?;
         tx.commit().map_err(error)?;
         Ok(result)

@@ -14,9 +14,7 @@ pub struct DefinitionReviewBundle {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub destination_ref: Option<String>,
     pub description: String,
-    #[serde(default, rename = "delivery", skip_serializing_if = "Option::is_none")]
-    pub legacy_scope: Option<crate::authority::legacy_scope::LegacyScope>,
-    #[serde(default, deserialize_with = "strict_documents")]
+    #[serde(deserialize_with = "strict_documents")]
     pub documents: DefinitionDocuments,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub schema_binding: Option<SchemaBinding>,
@@ -99,10 +97,6 @@ pub(crate) fn strict_documents<'de, D: Deserializer<'de>>(
 }
 
 impl DefinitionReviewBundle {
-    pub fn is_legacy_standalone(&self) -> bool {
-        self.legacy_scope.is_some() && self.documents == DefinitionDocuments::default()
-    }
-
     pub fn validate_existing_intent(&self, description: &str) -> Result<(), String> {
         self.validate_existing_identity()?;
         self.validate_description(description)
@@ -150,12 +144,6 @@ pub(super) fn validate_definition_review_v1_shape(
     }
     if review.locale.trim().is_empty() || review.description.trim().is_empty() {
         return Err("Definition review locale and Description are required".into());
-    }
-    if let Some(definition) = &review.legacy_scope {
-        definition.validate().map_err(|e| e.to_string())?;
-        if review.is_legacy_standalone() {
-            return Ok(());
-        }
     }
     validate_documents_shape(&review.documents)
 }

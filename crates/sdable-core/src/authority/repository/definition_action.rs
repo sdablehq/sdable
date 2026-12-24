@@ -94,19 +94,6 @@ impl AuthorityRepository {
                     at,
                 )?;
                 action.source_command_id = Some(command_id);
-                if command.version.review.is_legacy_standalone() {
-                    for step in &mut action.steps {
-                        step.status = match step.key.as_str() {
-                            "prepareWorkspace" | "writeDocuments" => ActionStepStatus::Skipped,
-                            _ => ActionStepStatus::Completed,
-                        };
-                        step.started_at_ms = Some(at);
-                        step.finished_at_ms = Some(at);
-                    }
-                    action.complete();
-                    action.updated_at_ms = at;
-                    return actions.put(action).map_err(ErrorInput::from);
-                }
                 if let Some(step) = action
                     .steps
                     .iter_mut()

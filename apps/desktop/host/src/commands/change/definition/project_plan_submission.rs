@@ -529,12 +529,7 @@ fn replay_request(
         id,
         digest,
         |version| {
-            let mut schema = schema_for_workflow(edit, input::replay_workflow(version));
-            if version.review.legacy_scope.is_some() {
-                let review = &mut schema["properties"]["review"];
-                review["properties"]["delivery"] = input::legacy_scope_schema();
-                review["required"] = serde_json::json!(["version","locale","title","description"]);
-            }
+            let schema = schema_for_workflow(edit, input::replay_workflow(version));
             definition_input::validate_shape(arguments, &schema, "")
             .map_err(replay_conflict)
         },
@@ -636,12 +631,18 @@ mod tests {
     #[test]
     fn published_tools_only_accept_references_inside_workflow_documents() {
         for (workflow, mut docs) in [
-            (DocumentsWorkflow::Sdable, serde_json::json!({
-                "proposal":"List", "design":"Cards", "tasks":"Build", "specs":[]
-            })),
-            (DocumentsWorkflow::External, serde_json::json!({
-                "files":[{"path":"review.md","content":"List"}]
-            })),
+            (
+                DocumentsWorkflow::Sdable,
+                serde_json::json!({
+                    "proposal":"List", "design":"Cards", "tasks":"Build", "specs":[]
+                }),
+            ),
+            (
+                DocumentsWorkflow::External,
+                serde_json::json!({
+                    "files":[{"path":"review.md","content":"List"}]
+                }),
+            ),
         ] {
             let schema = schema_for_workflow(false, workflow);
             docs["references"] = serde_json::json!([{

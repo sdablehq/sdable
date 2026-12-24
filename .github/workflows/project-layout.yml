@@ -20,7 +20,7 @@ jobs:
           BASE_COMMIT: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
         run: python3 quality/checks/project-layout.py "$BASE_COMMIT"
       - name: Verify Project database migrations
-        run: cargo test --locked -p sdable-core --lib project_storage::database::upgrade
+        run: cargo test --locked -p sdable-core --lib -- project_storage::database::upgrade authority_storage::upgrade_v21
 
   desktop-project-upgrade:
     name: Desktop project upgrade and reopen

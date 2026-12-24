@@ -143,7 +143,6 @@ pub(super) fn materialize_retained_body(
         }
     }
     let review = sdable_core::session::DefinitionReviewBundle {
-        legacy_scope: None,
         version: 1,
         locale: output_locale.key().to_owned(),
         title: Some(change.title.clone()),

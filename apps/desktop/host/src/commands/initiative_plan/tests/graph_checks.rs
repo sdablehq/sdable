@@ -49,7 +49,6 @@ impl MaterialFixture {
             DefinitionPlanRepository, DefinitionReviewBundle, ProjectPlanSubmission,
         };
         let review = DefinitionReviewBundle {
-            legacy_scope: None,
             version: 1,
             locale: "en-US".to_owned(),
             title: Some(title.to_owned()),
@@ -114,7 +113,6 @@ impl MaterialFixture {
             DefinitionPlanRepository, DefinitionReviewBundle, ProjectPlanSubmission,
         };
         let review = DefinitionReviewBundle {
-            legacy_scope: None,
             version: 1,
             locale: "en-US".to_owned(),
             title: Some(title.to_owned()),

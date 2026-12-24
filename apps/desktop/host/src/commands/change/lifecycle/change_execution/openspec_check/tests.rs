@@ -110,32 +110,6 @@ fn a_current_definition_continues_to_the_exact_commit_check_and_a_mismatch_fails
 }
 
 #[test]
-fn legacy_cannot_replace_workflow_documents() {
-    let workspace = tempfile::tempdir().unwrap();
-    let legacy_scope: sdable_core::authority::legacy_scope::LegacyScope =
-        serde_json::from_value(serde_json::json!({
-            "plan": "Clarify the removal label",
-            "requirements": [{"key": "LABEL", "content": "Print Remove from list"}]
-        }))
-        .unwrap();
-    let mut change = draft_with_definition(None, Some(legacy_scope.fingerprint()));
-    change.open_spec_change_name = Some("clarify-removal".into());
-    change.requirements = legacy_scope.project(&change.id);
-    change.legacy_scope = Some(legacy_scope);
-    assert!(plan_issue_check(&change).unwrap().is_some());
-    assert!(validate_workspace_context(&change, workspace.path()).is_err());
-    assert!(!workspace.path().join("openspec").exists());
-
-    change.definition_fingerprint = Some("outdated".into());
-    assert!(plan_issue_check(&change).unwrap().is_some());
-    let docs = documents();
-    change.definition_fingerprint = Some(definition_documents_fingerprint(&docs));
-    change.definition_documents = Some(docs);
-    assert!(plan_issue_check(&change).unwrap().is_none());
-    assert!(validate_workspace_context(&change, workspace.path()).is_err());
-}
-
-#[test]
 fn formal_v1_projects_confirmed_documents_and_checks_the_pinned_context() {
     use crate::commands::definition_revision::definition_projection_target::tests::{
         Fixture, documents,
@@ -256,29 +230,4 @@ fn formal_v1_projects_confirmed_documents_and_checks_the_pinned_context() {
         fs::read_to_string(root.join("proposal.md")).unwrap(),
         documents.proposal
     );
-}
-
-#[test]
-fn legacy_scope_is_readable_but_does_not_qualify_a_draft() {
-    let mut change = draft_with_definition(None, None);
-    let d:sdable_core::authority::legacy_scope::LegacyScope=serde_json::from_value(
-        serde_json::json!({"plan":"Search","requirements":[{"key":"archived","content":"Can find archived projects"}]})
-    ).unwrap();
-    change.requirements = d.project(&change.id);
-    change.requirement_keys = change
-        .requirements
-        .iter()
-        .map(|r| r.id.as_str().to_owned())
-        .collect();
-    change.definition_fingerprint = Some(d.fingerprint());
-    change.legacy_scope = Some(d);
-    assert!(matches!(plan_issue_check(&change), Ok(Some(_))));
-    assert!(
-        crate::commands::definition_documents::recovery::confirmed_files(&change)
-            .unwrap()
-            .is_empty()
-    );
-    change.requirements[0].content = "Changed without approval".into();
-    assert!(crate::commands::definition_documents::recovery::confirmed_files(&change).is_err());
-    assert!(matches!(plan_issue_check(&change), Ok(Some(_))));
 }

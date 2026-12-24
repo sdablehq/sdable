@@ -98,7 +98,6 @@ pub(super) fn delta(
         }
         if change.definition_fingerprint != old.definition_fingerprint
             || change.definition_documents != old.definition_documents
-            || change.legacy_scope != old.legacy_scope
             || change.draft_originals != old.draft_originals
             || change.spec_impacts != old.spec_impacts
         {
@@ -108,7 +107,6 @@ pub(super) fn delta(
                 &[
                     ("fingerprint", "definitionFingerprint"),
                     ("documents_json", "definitionDocuments"),
-                    ("delivery_json", "legacyScope"),
                     ("draft_originals_json", "draftOriginals"),
                     ("spec_impacts_json", "specImpacts"),
                 ],

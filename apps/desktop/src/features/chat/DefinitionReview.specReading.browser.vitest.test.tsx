@@ -195,19 +195,10 @@ test("a confirmed definition shows the selected version and the exact requiremen
   expect(scope?.querySelector("textarea")).toBeNull();
 });
 
-test("historical plans show their scope and proposed revision without empty workflow sections", async () => {
-  const draft = {
-    title: "切换详情", description: "从看板进入详情并返回", locale: "zh-CN", version: 1,
-    delivery: { plan: "从看板进入详情并返回", requirements: [
-      {key:"open", content:"操作栏随详情退场", scenarios:["打开草稿时隐藏看板搜索"]},
-    ], revision:{kind:"proposed",text:"详情打开时隐藏看板操作"} },
-  };
-  const parsed = definitionReviewSchema.parse(draft);
-  expect(definitionReviewSchema.safeParse({...draft,delivery:undefined}).success).toBe(false);
-  expect(definitionReviewSchema.parse({...draft,documents:{proposal:"",specs:[],design:"",tasks:""}})).toEqual(parsed);
-  await render(<DefinitionReview review={parsed} locale="zh-CN" />);
-  expect(document.body.textContent).toContain("操作栏随详情退场");
-  expect(document.body.textContent).toContain("打开草稿时隐藏看板搜索");
-  expect(document.querySelector(".definition-reference-scope textarea")?.textContent).toBe("详情打开时隐藏看板操作");
-  expect(document.querySelectorAll('[role="tab"]').length).toBe(2);
+test("reviews require workflow documents and reject a second scope", () => {
+  const draft = { title: "切换详情", description: "从看板进入详情并返回", locale: "zh-CN", version: 1 };
+  const documents = { proposal: "详情", design: "切换", tasks: "验证返回" };
+  expect(definitionReviewSchema.safeParse(draft).success).toBe(false);
+  expect(definitionReviewSchema.safeParse({ ...draft, documents }).success).toBe(true);
+  expect(definitionReviewSchema.safeParse({ ...draft, documents, delivery: { plan: "其他方案" } }).success).toBe(false);
 });

@@ -29,7 +29,7 @@ export function ReviewPoints({ value, update, busy, zh, change, basis, requireme
     ordered.map((r, index) => ({
       id: change.requirementKeys[index]!,
       content: r?.content ?? (zh ? "验收项 " : "Requirement ") + (index + 1),
-      versions: r?.kind === "outcome" ? [] : (change.definitionDocuments?.references ?? []).filter((ref) => r && ref.requirements.includes(r.content)).map((ref) => ref.original.version),
+      versions: (change.definitionDocuments?.references ?? []).filter((ref) => r && ref.requirements.includes(r.content)).map((ref) => ref.original.version),
     }));
   const selected = scope.length === 1 ? scope[0] : scope.find((r) => target?.note === point?.id && r.id === target?.id);
   const edit = (item: ReviewObservation, patch: Partial<ReviewObservation>) =>

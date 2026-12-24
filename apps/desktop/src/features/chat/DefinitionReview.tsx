@@ -1,4 +1,4 @@
-import { DefinitionReferences, LegacyScopeRead } from "../projects/DefinitionReferences";
+import { DefinitionReferences } from "../projects/DefinitionReferences";
 import { useDefinitionReading } from "./useDefinitionState";
 import { type ReactNode } from "react";
 import { DocumentTabs } from "../../components/ui/DocumentTabs";
@@ -39,8 +39,7 @@ export function DefinitionReview({ projectId, review, locale, actions, proposalE
   const expandDetails = (value: boolean) => remember({ expanded: value });
   const contexts = review.documents.contexts ?? [];
   const files = review.documents.files ?? [];
-  const { delivery: historicalScope } = review;
-  const external = files.length > 0 || Boolean(historicalScope && !review.documents.proposal);
+  const external = files.length > 0;
   const fileSection = (path: string) => `file:${encodeURIComponent(path)}` as const;
   const tabs = external
     ? [
@@ -76,8 +75,7 @@ export function DefinitionReview({ projectId, review, locale, actions, proposalE
           <h2>{review.title}</h2>
         </section>}
         {overview && <DefinitionReferences project={projectId ?? ""} items={review.documents.references} zh={locale === "zh-CN"} />}
-        {overview && historicalScope && <LegacyScopeRead legacyScope={historicalScope} project={projectId ?? ""} zh={locale === "zh-CN"} />}
-        {show("description") && (!overview || historicalScope?.plan !== review.description) && <section className="definition-review__section" data-overview={overview ? "true" : undefined}>
+        {show("description") && <section className="definition-review__section" data-overview={overview ? "true" : undefined}>
           {overview && <h2 className="definition-review__section-title">{t.definitionReviewDescription}</h2>}
           <div className="definition-review__section-body">
             <DefinitionDocumentContent content={review.description} locale={locale} kind="description" className="assistant-markdown" />

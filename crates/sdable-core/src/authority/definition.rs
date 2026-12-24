@@ -138,7 +138,8 @@ impl AuthorityStore {
             .as_ref()
             .is_some_and(|items| items != &change.draft_originals);
         if originals_changed
-            && (change.legacy_scope.is_some() || change.definition_documents.is_some())
+            && change.definition_documents.is_some()
+            && (change.definition_fingerprint.is_some() || change.draft_originals.is_empty())
         {
             return Err(AuthorityError::ContentDecode(
                 "Revise the saved Definition to change its originals".into(),
@@ -738,10 +739,7 @@ impl AuthorityStore {
         if change.frozen_definition.is_some() {
             return Err(AuthorityError::FrozenChange(change_id.clone()));
         }
-        change.verify_legacy_scope()?;
-        if (change.legacy_scope.is_some()
-            || !change.draft_originals.is_empty()
-            || !change.references().is_empty())
+        if (!change.draft_originals.is_empty() || !change.references().is_empty())
             && first_start_plan_issue(&change).is_some()
         {
             return Err(AuthorityError::ExecutionNotPrepared(change_id.clone()));

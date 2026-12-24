@@ -11,8 +11,7 @@ use serde_json::json;
 pub(super) fn strip_later_project_layouts(db: &Connection) {
     db.execute_batch(
         "ALTER TABLE change_definitions DROP COLUMN draft_originals_json;
-         ALTER TABLE change_definitions DROP COLUMN worker_discussion_json;
-         ALTER TABLE change_definitions DROP COLUMN delivery_json;
+         DROP TABLE project_upgrade_archive;
          ALTER TABLE change_requirements RENAME TO latest_requirements;
          CREATE TABLE change_requirements (
     id TEXT PRIMARY KEY NOT NULL,

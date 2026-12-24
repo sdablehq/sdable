@@ -81,7 +81,6 @@ pub(super) fn definition(db: &Connection, id: &str) -> Result<Option<Value>, Aut
         &[
             ("fingerprint", "definitionFingerprint"),
             ("documents_json", "definitionDocuments"),
-            ("delivery_json", "legacyScope"),
             ("draft_originals_json", "draftOriginals"),
             ("spec_impacts_json", "specImpacts"),
         ],
@@ -122,7 +121,7 @@ fn change_with_owner(
             .map_err(unsupported)?
             .ok_or_else(unsupported_format)?;
         for (key, value) in definition.as_object().unwrap() {
-            if !matches!(key.as_str(), "legacyScope" | "draftOriginals") || !value.is_null() {
+            if key != "draftOriginals" || !value.is_null() {
                 result[key] = value.clone();
             }
         }

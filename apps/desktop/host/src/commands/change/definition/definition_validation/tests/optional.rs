@@ -367,7 +367,6 @@ fn write_external_workflow_project(root: &Path) {
 
 fn external_review(files: Vec<DefinitionFileDocument>) -> DefinitionReviewBundle {
     DefinitionReviewBundle {
-        legacy_scope: None,
         version: 1,
         locale: "en-US".into(),
         title: None,

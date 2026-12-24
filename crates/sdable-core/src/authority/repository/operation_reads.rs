@@ -250,7 +250,6 @@ impl AuthorityRepository {
                         .ok_or_else(|| AuthorityError::ChangeNotFound(change.clone()))?
                 )?;
                 current.verify_references()?;
-                current.verify_legacy_scope()?;
                 for requirement in &current.requirements {
                     let versions = current.original_versions(requirement);
                     scope.push(serde_json::json!({"id":requirement.id,"content":requirement.content,"versions":versions}));

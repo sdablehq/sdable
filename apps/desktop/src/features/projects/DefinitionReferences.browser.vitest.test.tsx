@@ -4,6 +4,7 @@ import { page, userEvent } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react/pure";
 import { DefinitionReferences, OriginalView } from "./DefinitionReferences";
 import { PreviewBrowserPanel } from "./previewBrowser/PreviewBrowserPanel";
+import { DraftOriginals } from "./DraftOriginals";
 import { ReviewPoints } from "./ReviewPoints";
 import { changeFixture } from "../../../../../quality/fixtures/data/domain-data";
 import { ExecutionPreview } from "./ExecutionPreview";
@@ -11,6 +12,7 @@ import { locales } from "../../i18n/locales";
 import type { AttemptServiceBinding } from "../../types/runtime";
 
 const { read } = vi.hoisted(() => ({ read: vi.fn() }));
+vi.mock("../../state/workspace/useWorkspaceStore", () => ({ useUnsavedDraft: vi.fn() }));
 vi.mock("../../lib/desktopInvoke", () => ({ invoke: read }));
 
 vi.mock("./previewBrowser/usePreviewBrowserSession", () => ({
@@ -46,6 +48,21 @@ test("a reference shows the exact scope without a second plan editor", async () 
   await expect.element(page.getByText("恢复列表滚动位置")).toBeVisible();
   await expect.element(page.getByRole("button", { name: /原稿 1.*V1/ })).toBeVisible();
   expect(page.getByRole("textbox").query()).toBeNull();
+});
+
+test("a draft keeps unlinked originals editable beside its unsigned documents", async () => {
+  read.mockResolvedValue({ id: "b", title: "首页", number: 1, manifest: "pin", available: true });
+  const change = changeFixture({
+    id: "c", projectId: "p", stage: "Draft", definitionFingerprint: null,
+    definitionDocuments: { proposal: "P", design: "D", specs: [], tasks: "T" },
+    draftOriginals: [{ version: "b", manifest: "pin" }],
+  });
+  const save = vi.fn();
+  await render(<DraftOriginals change={change} zh editable busy={false} save={save} />);
+  await button("编辑参考材料").click();
+  await page.getByRole("button", { name: /移除/ }).click();
+  await button("保存参考材料").click();
+  expect(save).toHaveBeenCalledWith(change, [], expect.any(Function));
 });
 
 test("switching between candidate and comparison preserves both working surfaces", async () => {

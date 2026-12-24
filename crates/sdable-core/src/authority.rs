@@ -247,8 +247,6 @@ pub struct ChangeRecord {
     pub definition_fingerprint: Option<String>,
     #[serde(default)]
     pub definition_documents: Option<DefinitionDocuments>,
-    #[serde(default, alias = "delivery", skip_serializing_if = "Option::is_none")]
-    pub legacy_scope: Option<legacy_scope::LegacyScope>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub draft_originals: Vec<references::Original>,
     #[serde(default)]
@@ -299,7 +297,6 @@ pub enum RequirementKind {
     #[default]
     OpenSpec,
     VisualResult,
-    Outcome,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -779,7 +776,6 @@ mod definition;
 pub mod definition_revision;
 mod effects;
 mod execution;
-pub mod legacy_scope;
 pub mod references;
 #[cfg(test)]
 mod references_tests;

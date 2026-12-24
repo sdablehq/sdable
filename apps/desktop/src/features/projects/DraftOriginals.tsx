@@ -3,7 +3,7 @@ import type { Change, Original } from "../../types/change";
 import { useUnsavedDraft } from "../../state/workspace/useWorkspaceStore";
 import { useWork } from "../exploration/work";
 import { CreationMaterials } from "./CreationMaterials";
-import { LegacyScopeRead, ReferenceMaterials } from "./DefinitionReferences";
+import { ReferenceMaterials } from "./DefinitionReferences";
 
 type Props = {
   requested?: boolean;
@@ -16,27 +16,24 @@ type Props = {
 };
 
 export function DraftOriginals({ change, editable, zh, busy, save, requested, handled }: Props) {
-  const { projectId, legacyScope, draftOriginals } = change;
+  const { projectId, draftOriginals } = change;
+  const locked = Boolean(change.definitionDocuments && (change.definitionFingerprint || !draftOriginals?.length));
   const work = useWork();
   const [draft, edit] = useState<{ revision: number; items: Original[] }>();
   const anchor = useRef<HTMLElement>(null);
   useEffect(() => {
     if (!requested) return;
     handled?.();
-    if (!editable || legacyScope || change.definitionDocuments || busy || change.stage !== "Draft") return;
+    if (!editable || locked || busy || change.stage !== "Draft") return;
     edit(current => current ?? {revision: change.revision, items: draftOriginals ?? []});
     anchor.current?.scrollIntoView({block:"nearest"});
-  }, [requested, handled, editable, busy, change, legacyScope, draftOriginals]);
+  }, [requested, handled, editable, busy, locked, change, draftOriginals]);
   useUnsavedDraft(projectId, "draft-originals", Boolean(draft));
-  if (legacyScope) {
-    const duplicate = legacyScope.plan === change.description;
-    if (duplicate && !legacyScope.requirements.length && !legacyScope.materials.length && !legacyScope.revision) return null;
-    return <LegacyScopeRead project={projectId} legacyScope={legacyScope} zh={zh} hidePlan={duplicate} />;
-  }
-  if (change.definitionDocuments) return null;
+  if (locked) return null;
   const canEdit = editable && change.stage === "Draft";
   const stale = draft && (!canEdit || draft.revision !== change.revision);
   return <section ref={anchor} className="draft-originals">
+    {change.definitionDocuments && <p>{zh ? "以下材料尚未关联验收项，请在确认定义时关联或移除。" : "Link these originals to requirements when confirming the definition, or remove them."}</p>}
     {draft ? <>
       <fieldset disabled={stale || busy}>
         <CreationMaterials project={projectId} zh={zh} openPicker space={work?.catalog.changeSpaces.find(row=>row.change===change.id)?.space}

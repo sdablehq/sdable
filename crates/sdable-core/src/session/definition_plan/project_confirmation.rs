@@ -236,8 +236,6 @@ impl ProjectPlanConfirmation {
                     .iter()
                     .map(|r| r.original.clone())
                     .collect(),
-                legacy_scope: review.legacy_scope.clone(),
-                pending_workflow: !review.is_legacy_standalone(),
                 destination_ref: Some(observation.ref_name.clone()),
                 principle_keys: principles.to_vec(),
                 ..Default::default()

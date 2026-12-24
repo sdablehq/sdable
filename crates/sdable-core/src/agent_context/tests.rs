@@ -518,18 +518,14 @@ fn directory_is_bounded_and_next_turn_rejects_previous_version() {
 fn original_pages_require_the_manifest_and_keep_scope_separate_from_the_publication() {
     let mut data = facts();
     let change = data.change.as_mut().unwrap();
-    let definition: crate::authority::legacy_scope::LegacyScope = serde_json::from_value(json!({
-        "plan":"Board","materials":[{"space":"s","version":"v21","manifest":"pinned"}],
-        "requirements":[{"key":"entry","content":"Animate the button","versions":["v21"]}]
-    }))
-    .unwrap();
-    change.requirements = definition.project(&change.id);
-    let id = change.requirements[0].id.clone();
-    change.legacy_scope = Some(definition);
+    change.definition_documents = Some(crate::authority::DefinitionDocuments {
+        references:serde_json::from_value(json!([{"original":{"space":"s","version":"v21","manifest":"pinned"},"requirements":["Animate the button"]}])).unwrap(),
+        ..Default::default()
+    });
     let assembly = AgentContextAssembly::new(&data).unwrap();
-    let link = &assembly.initial["change"]["legacyScope"]["obligations"][0];
-    assert_eq!(link["requirement"], id.as_str());
-    assert_eq!(link["originals"][0], "v21");
+    let link = &assembly.initial["change"]["definitionReferences"][0];
+    assert_eq!(link["requirements"][0], "Animate the button");
+    assert_eq!(link["original"]["version"], "v21");
     let (entry, inline) = assembly
         .materials
         .values()

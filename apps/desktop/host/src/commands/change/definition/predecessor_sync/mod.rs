@@ -326,7 +326,6 @@ impl<'a> BaselineBuilder<'a> {
         material: &InitiativeMemberMaterial,
     ) -> Result<(), ErrorInput> {
         let review = DefinitionReviewBundle {
-            legacy_scope: None,
             version: 1,
             locale: "en-US".to_owned(),
             title: Some(material.title.clone()),

@@ -68,7 +68,6 @@ export function ChangeDefinitionSection({
   return <div className="change-sheet change-definition">
     <div className="draft-description-fields">
       {previousCheck}
-      {change.legacyScope && originals}
       {!readOnly && change.stage === "Running"
         ? <DefinitionRevisionPanel key={`description:${change.id}`} change={change} t={t} inlineDescription mode="current" />
         : <>
@@ -88,10 +87,9 @@ export function ChangeDefinitionSection({
         action={refineAction} specs={<ChangeDefinitionSpecsContent change={change} locale={locale} t={t} />} />
     </div>
     <aside className="change-definition-context change-inspector">
-      <WorkProperties kind="change" id={change.id} showReferences={Boolean(change.legacyScope)} />
-      {change.definitionDocuments
-        ? <ReferenceMaterials project={change.projectId} items={change.definitionDocuments.references ?? []} zh={locale === "zh-CN"} />
-        : !change.legacyScope && originals}
+      <WorkProperties kind="change" id={change.id} showReferences={false} />
+      {change.definitionDocuments && <ReferenceMaterials project={change.projectId} items={change.definitionDocuments.references ?? []} zh={locale === "zh-CN"} />}
+      {originals}
       <h3>{locale === "zh-CN" ? "变更设置" : "Change settings"}</h3>
       <div className="draft-description-fields">
         <section className="draft-description-field">

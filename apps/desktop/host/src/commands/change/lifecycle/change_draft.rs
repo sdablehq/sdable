@@ -796,27 +796,3 @@ pub(super) fn publish_committed_rework(
 #[cfg(test)]
 #[path = "change_draft/tests.rs"]
 mod tests;
-
-pub(super) fn validate_legacy_scope(
-    git: &crate::git::GitSession,
-    source: &std::path::Path,
-    commit: &str,
-    definition: &sdable_core::authority::legacy_scope::LegacyScope,
-) -> Result<(), ErrorInput> {
-    definition.validate().map_err(ErrorInput::source)?;
-    if let Some(sdable_core::authority::legacy_scope::SpecRevision::Markdown {
-        path,
-        original,
-        ..
-    }) = &definition.revision
-    {
-        let files = git
-            .read_selected_commit_files(source, commit, std::slice::from_ref(path))
-            .map_err(ErrorInput::source)?;
-        if files.get(std::path::Path::new(path)).map(|s| s.as_slice()) != Some(original.as_bytes())
-        {
-            return Err("The selected Markdown document changed. Read the committed version before confirming.".into());
-        }
-    }
-    Ok(())
-}

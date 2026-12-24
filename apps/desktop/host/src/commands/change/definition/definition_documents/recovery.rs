@@ -15,13 +15,7 @@ pub(crate) fn confirmed_files(
     change: &ChangeRecord,
 ) -> Result<BTreeMap<String, String>, ErrorInput> {
     let Some(documents) = &change.definition_documents else {
-        if let Some(scope) = &change.legacy_scope {
-            change.verify_legacy_scope().map_err(ErrorInput::source)?;
-            if change.definition_fingerprint.as_deref() != Some(scope.fingerprint().as_str()) {
-                return Err("Historical definition differs from its confirmed content".into());
-            }
-        }
-        if (change.definition_fingerprint.is_some() && change.legacy_scope.is_none())
+        if change.definition_fingerprint.is_some()
             || change
                 .requirements
                 .iter()

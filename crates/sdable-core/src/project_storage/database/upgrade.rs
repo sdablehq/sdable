@@ -434,6 +434,28 @@ pub const WORK_OWNERSHIP_STEP: ProjectLayoutStep = ProjectLayoutStep {
     rebuilds_tables: false,
 };
 
+pub(super) const DEFINITION_ONLY_LAYOUT: &str = include_str!("upgrade/definition_only.sql");
+
+fn inspect_v20(db: &Connection, project: &ProjectId) -> Result<()> {
+    validate_owner(db, project)?;
+    super::schema::verify_v20(db)?;
+    validate_configurations(db, project)?;
+    orchestration::inspect_current(db, project)
+}
+
+pub const DEFINITION_ONLY_STEP: ProjectLayoutStep = ProjectLayoutStep {
+    id: "project.layout.20-to-21",
+    from: 20,
+    to: 21,
+    inspect_source: inspect_v20,
+    convert: |db, project| {
+        inspect_v20(db, project)?;
+        db.execute_batch(DEFINITION_ONLY_LAYOUT).map_err(failure)?;
+        crate::authority_storage::upgrade_v21::convert(db, project)
+    },
+    rebuilds_tables: true,
+};
+
 pub const STEPS: &[ProjectLayoutStep] = &[
     INITIATIVE_STEP,
     INITIATIVE_VIEW_SOURCE_STEP,
@@ -454,6 +476,7 @@ pub const STEPS: &[ProjectLayoutStep] = &[
     WORK_LINKS_STEP,
     DRAFT_ORIGINALS_STEP,
     WORK_OWNERSHIP_STEP,
+    DEFINITION_ONLY_STEP,
 ];
 
 pub fn step_from(version: i64) -> Option<&'static ProjectLayoutStep> {
@@ -639,3 +662,5 @@ fn add_view_sources(tx: &Connection, project: &ProjectId) -> Result<()> {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+pub(crate) use tests::historical;

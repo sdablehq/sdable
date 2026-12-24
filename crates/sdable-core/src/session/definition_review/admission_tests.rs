@@ -10,7 +10,6 @@ fn external_document_files_validate_as_a_complete_set() {
         }
     }
     let bundle = |files: Vec<DefinitionFileDocument>| DefinitionReviewBundle {
-        legacy_scope: None,
         version: 1,
         locale: "zh-CN".into(),
         title: None,
@@ -49,7 +48,6 @@ fn external_document_files_validate_as_a_complete_set() {
         "{escaping}"
     );
     let mixed = validate_definition_review(&DefinitionReviewBundle {
-        legacy_scope: None,
         version: 1,
         locale: "zh-CN".into(),
         title: None,
@@ -107,7 +105,6 @@ fn workflows_reject_the_document_shape_they_do_not_use() {
 #[test]
 fn proposed_description_preserves_identity_while_ordinary_generation_preserves_intent() {
     let review = DefinitionReviewBundle {
-        legacy_scope: None,
         version: 1,
         locale: "zh-CN".into(),
         title: None,

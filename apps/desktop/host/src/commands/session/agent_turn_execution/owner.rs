@@ -129,10 +129,8 @@ pub(super) async fn review_originals(
         let state=app.state::<RegistryState>();
         state.change.authority.read_owned(&project,|repo|{
             let current=repo.change(&project,&change)?;
-            let legacy_scope=current.legacy_scope.as_ref();
-            if legacy_scope.is_none() && current.references().is_empty() {return Ok(None)}
+            if current.references().is_empty() {return Ok(None)}
             current.verify_references()?;
-            current.verify_legacy_scope()?;
             if current.requirements!=requirements || current.frozen_definition.as_ref().map(|f|f.revision)!=frozen {
                 return Err("Definition has changed since review admission".into());
             }
@@ -149,18 +147,9 @@ pub(super) async fn review_originals(
                 originals.push(serde_json::json!({"version":item.version,"manifest":item.manifest,
                     "entry":value["entry"],"publication":content,"incomplete":content.len()!=text.len()}));
             }
-            let revision=legacy_scope.and_then(|d|d.revision.as_ref()).map(|revision|{
-                use sdable_core::authority::legacy_scope::SpecRevision;
-                let text=match revision{
-                    SpecRevision::Proposed{text} | SpecRevision::Markdown{text,..}=>text
-                };
-                serde_json::json!({"proposed":text.chars().take(8192).collect::<String>(),"incomplete":text.chars().count()>8192})
-            });
             let links:Vec<_>=requirements.iter()
                 .map(|r|serde_json::json!({"requirement":r.id,"originals":current.original_versions(r)})).collect();
-            Ok(Some(serde_json::json!({"links":links,"originals":originals,"revision":revision,
-                "plan":legacy_scope.map(|d|d.plan.chars().take(8192).collect::<String>()),
-                "planIncomplete":legacy_scope.is_some_and(|d|d.plan.chars().count()>8192)})))
+            Ok(Some(serde_json::json!({"links":links,"originals":originals})))
         })
     }).await
 }
