@@ -8,7 +8,8 @@ import { ErrorProjectionList } from "../../components/ui/ErrorProjectionList";
 import { invoke } from "../../lib/desktop";
 import { listen } from "../../lib/events";
 import { toAppResponseError } from "../../lib/errors";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { automaticChecks, setAutomaticChecks, localizedNotes } from "./updatePreferences";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { reportedOperation } from "../../lib/errorReporting";
 import { ActionButton } from "../../components/ui/ActionButton";
@@ -52,6 +53,8 @@ function acquireUpdate() {
 
 export function AppUpdatePanel({ locale }: { locale: Locale }) {
   const zh = locale === "zh-CN";
+  const [automatic, setAutomatic] = useState(automaticChecks);
+  const [saveFailed, setSaveFailed] = useState(false);
   const t = locales[locale];
   const { status, error, pending, loaded, checkPending } = useApplicationStore(data => data.update);
   updateErrorLabel = zh ? "更新操作失败。" : "Update action failed.";
@@ -147,6 +150,25 @@ export function AppUpdatePanel({ locale }: { locale: Locale }) {
         statusLabel={disabled ? t.statusCheckNotApplicable : status.check.phase === "checking" ? t.statusCheckRunning : status.check.error ? t.statusCheckFailed : ["current", "available"].includes(status.check.phase) ? t.statusCheckPassed : t.statusCheckPending}
         detail={description ?? (status.check.phase === "checking" ? t.statusCheckRunning : status.check.error ? t.statusCheckFailed : t.statusCheckPending)} />
     </StatusList>}
+    {loaded && !disabled && <>
+      {status.check.phase === "available" && status.check.notes && <details className="settings-supporting">
+        <summary>{zh ? "更新内容" : "Release notes"}</summary>
+        <p style={{whiteSpace:"pre-wrap", overflowWrap:"anywhere"}}>{localizedNotes(status.check.notes, locale)}</p>
+      </details>}
+      <SettingsRow label={<label htmlFor="automatic-app-checks">{zh ? "自动检查更新" : "Automatically check for updates"}</label>}
+        description={saveFailed ? (zh ? "无法保存偏好设置。" : "Could not save preference.") :
+          (zh ? "启动后及每隔 24 小时检查一次。下载和安装由你决定。" : "Check at startup and every 24 hours. You choose when to download and install.")}>
+        <input id="automatic-app-checks" type="checkbox" checked={automatic} onChange={event => {
+          const value = event.currentTarget.checked;
+          const saved = setAutomaticChecks(value);
+          setSaveFailed(!saved);
+          if (saved) setAutomatic(value);
+        }} />
+      </SettingsRow>
+      {(uncertain || status.error || status.check.error) && <p className="settings-supporting" style={{overflowWrap:"anywhere", userSelect:"text"}}>
+        {zh ? "也可以从发布页手动安装。" : "You can also install manually from the releases page."} https://github.com/sdablehq/sdable/releases
+      </p>}
+    </>}
     <ErrorProjectionList errors={[error, status.error, status.check.error].filter(value => value !== null)} compact locale={locale} />
   </div>;
 }

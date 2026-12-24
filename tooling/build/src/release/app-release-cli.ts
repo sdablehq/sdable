@@ -1,3 +1,4 @@
+import { updateAssets } from "./update-assets.ts";
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { ReleaseCandidateError } from "./candidate.ts";
@@ -157,6 +158,9 @@ function material(args: readonly string[], root: string): void {
     sha256: sha256Hex(content),
     runUrl,
     dmg,
+    ...(options.get("updates") === "required" ? {
+      updates: Object.fromEntries(updateAssets(root, version).map(a => [a.assetName, a.sha256])),
+    } : {}),
   };
   mkdirSync(dirname(output), { recursive: true });
   writeFileSync(output, renderDeliveryMaterial(value));
@@ -199,12 +203,17 @@ async function deliver(args: readonly string[], root: string, environment: NodeJ
     sha256: value.sha256,
     runUrl: value.runUrl,
   });
+  if (options.get("updates") === "required" && !value.updates) {
+    throw new ReleaseCandidateError("invalid_material", "Missing App update material");
+  }
+  const updates = value.updates ? updateAssets(root, value.version, value.updates) : [];
   const result = await deliverAppDraft({
     version: value.version,
     commit: value.commit,
     assetName: value.assetName,
     content,
     body,
+    updates,
   }, createGitHubDraftGateway({
     ...repositoryFromEnvironment(environment),
     apiUrl: environment.GITHUB_API_URL,

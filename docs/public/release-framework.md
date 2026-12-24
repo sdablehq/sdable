@@ -71,9 +71,9 @@ sources:
 
 ## 合并后的 App 安装包草稿
 
-App Release PR 合入 `main` 后，「App release draft」工作流只在该 PR 的候选分支合并时出包；普通 PR、关闭未合并的 PR、其他产品的候选与直接推送都不会启动 macOS 打包。工作流检出该 PR 的合并提交，核对版本文件、Release Please manifest、CHANGELOG 与产品镜像，再以 production 配置、严格 notices、Developer ID 签名和 updater 关闭状态构建 DMG，并完成公证、staple、`stapler validate` 与 Gatekeeper 检查。[^draftWorkflow]
+App Release PR 合入 `main` 后，「App release draft」工作流只在该 PR 的候选分支合并时出包；普通 PR、关闭未合并的 PR、其他产品的候选与直接推送都不会启动 macOS 打包。工作流检出该 PR 的合并提交，核对版本文件、Release Please manifest、CHANGELOG 与产品镜像，再以 production 配置、严格 notices、Developer ID 签名和正式更新公钥构建 DMG，并完成公证、staple、`stapler validate` 与 Gatekeeper 检查。[^draftWorkflow]
 
-通过验证的 DMG 原字节计算 SHA-256。工作流先把 DMG 与版本、合并提交、附件名、摘要、运行链接组成构建材料保存为 Actions artifact，再创建或补齐同版本 `v<version>` 的 Release 草稿。草稿正文记录合并提交、定稿说明、附件名、SHA-256 与构建记录；上传后回读远端附件并下载核对字节摘要，Step Summary 给出草稿链接。工作流不会公开 Release，维护者验包后在 Releases 页面点击 Publish release。[^draft]
+从已公证的 DMG 提取最终 App，保留内置 Git 和签名，生成带版本签名的更新归档和双语清单。四个附件分别校验 SHA-256 并留存，发布后由独立工作流验证公开下载和签名，再推进 app-updates 分支。工作流先把 DMG 与版本、合并提交、附件名、摘要、运行链接组成构建材料保存为 Actions artifact，再创建或补齐同版本 `v<version>` 的 Release 草稿。草稿正文记录合并提交、定稿说明、附件名、SHA-256 与构建记录；上传后回读远端附件并下载核对字节摘要，Step Summary 给出草稿链接。工作流不会公开 Release，维护者验包后在 Releases 页面点击 Publish release。[^draft]
 
 同版本重试先回读已有 tag、Release 目标提交与附件：相同提交和摘要复用既有结果，缺件用本次验证的同一批字节补传，上传响应未知时以远端回读为准；补齐或复用附件后同步刷新草稿正文。对原合并提交重新运行或 GitHub 重跑时优先复用已保存的构建材料；手动跨运行可指定原运行 ID（`material-run-id`），材料过期或没有留存时才重新构建验证。已公开的 Release、同 tag 不同提交以及同名不同摘要的附件会报告冲突并保留现场，不会覆盖。公证或最终验证失败时停在打包阶段，不创建或上传草稿；修复运行条件后可对原合并提交重新运行工作流重建验证。真实 Apple 签名、公证、GitHub 草稿下载与原生安装验收需要具备发布凭据的环境单独记录。[^draft]
 

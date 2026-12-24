@@ -1,0 +1,29 @@
+name: Publish App update feed
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        type: string
+        required: true
+        description: Published App tag to verify and promote
+permissions:
+  contents: write
+concurrency:
+  group: sdable-app-feed
+  cancel-in-progress: false
+jobs:
+  promote:
+    if: github.repository == 'sdablehq/sdable' && (github.event_name == 'workflow_dispatch' || (startsWith(github.event.release.tag_name, 'v') && !github.event.release.prerelease))
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+      - run: sudo apt-get update -qq && sudo apt-get install -y minisign
+      - name: Verify public bytes and advance the App feed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag || github.event.release.tag_name }}
+        run: bash .github/scripts/publish-app-feed.sh "$RELEASE_TAG"

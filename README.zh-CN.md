@@ -79,7 +79,7 @@
 
 ## 安装与升级
 
-在 Apple Silicon Mac 上下载[最新正式版](https://github.com/sdablehq/sdable/releases/latest)的 DMG，打开镜像，将 Sdable 拖入「应用程序」。安装包已签名并通过 Apple 公证。更新需手动安装。**从 0.1.0 升级时，请在首次打开旧项目之前备份项目数据。** 详见[安装、备份与回退](docs/public/install.md)。
+在 Apple Silicon Mac 上下载[最新正式版](https://github.com/sdablehq/sdable/releases/latest)的 DMG，打开镜像，将 Sdable 拖入「应用程序」。安装包已签名并通过 Apple 公证。旧版用户请先手动安装 0.2.3 或更高版本。此后可在「设置 → 关于」查看新版说明、下载更新并选择重启时间。**从 0.1.0 升级时，请在首次打开旧项目之前备份项目数据。** 详见[安装、备份与回退](docs/public/install.md)。
 
 ## 从源码构建
 
