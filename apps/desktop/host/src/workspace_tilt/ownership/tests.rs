@@ -301,17 +301,17 @@ fn current_tilt_owner_retains_entire_run_after_service_settles() {
     let (spec, owner) = recorded(root.path(), None);
     let service_run = crate::service_bundle::run_directory(&spec.runtime_root, &spec.bindings[0]);
     fs::create_dir_all(&service_run).unwrap();
-    fs::write(
-        service_run.join("service.json"),
-        serde_json::to_vec(&spec.services[0]).unwrap(),
-    )
-    .unwrap();
     let mut binding = spec.bindings[0].clone();
     binding.orchestration_directory = Some(spec.directory.clone());
     let ticket = crate::resource_owner::prepare(crate::service_bundle::resource_scope(
         &spec.runtime_root,
         &binding,
     ))
+    .unwrap();
+    fs::write(
+        service_run.join("service.json"),
+        serde_json::to_vec(&spec.services[0]).unwrap(),
+    )
     .unwrap();
     assert!(
         crate::resource_owner::stop(&ticket, crate::resource_owner::CloseMode::Normal).unwrap()

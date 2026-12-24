@@ -29,7 +29,10 @@ export function createTauriServiceAdapter(driverCall?: CuaCall): ServiceAdapter 
     supports: (action, bundleId) => bundleId === 'tauri' && ['integration', 'probe', 'start', 'query', 'refresh', 'computer', 'capture', 'nativeScope', 'nativeTool', 'releaseComputer', 'present'].includes(action),
     async execute(request) {
       if (request.action === 'integration') return integration(request);
-      if (request.action === 'probe') return { ready: process.platform === 'darwin', error: process.platform === 'darwin' ? null : 'macOS required' };
+      const supported = process.platform === 'darwin' && process.arch === 'arm64';
+      const unsupported = 'Native Preview requires the managed macOS arm64 driver';
+      if (request.action === 'probe') return { ready: supported, error: supported ? null : unsupported };
+      if (!supported) throw new Error(unsupported);
       const action = request.action === 'query' ? 'refresh' : request.action as PreviewProviderAction;
       const config = request.configuration;
       const payload: PreviewProviderRequest = {

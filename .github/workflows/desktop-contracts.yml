@@ -92,6 +92,8 @@ jobs:
         run: cargo test --locked -p writer-lock
       - name: Verify Core storage against the native SDK
         if: "!cancelled()"
+        env:
+          SDABLE_REQUIRE_NATIVE_SYNC: "1"
         run: cargo test --locked -p sdable-core --test native_storage -- --nocapture
 
       - name: Install pinned pnpm in the temporary runner directory
@@ -121,7 +123,8 @@ jobs:
       - name: Check managed Git without system Git
         run: node tooling/build/src/check-managed-git.ts
       - name: Compile and link desktop host
-        run: node tooling/build/src/application-build-context.ts --env test run cargo build --locked -p sdable-desktop
+        id: host
+        run: node tooling/build/src/application-build-context.ts --env test run cargo build --locked -p sdable-desktop --features service-contract-test-support
 
       - name: Verify linked host cleanup worker
         shell: bash
@@ -142,6 +145,7 @@ jobs:
         if: "!cancelled() && steps.workspace.outcome == 'success'"
         run: node quality/tools/service-shell.ts
       - name: Exercise staged Web services and recover their ownership
+        if: "!cancelled() && steps.host.outcome == 'success'"
         timeout-minutes: 4
         run: |
           cargo build --locked -p writer-lock --bin bundle-writer-lock
@@ -156,13 +160,22 @@ jobs:
           node quality/tools/web-capture.ts
 
       - name: Install, reopen and remove unsigned test bundle
-        if: success() && runner.os == 'Windows'
+        if: "!cancelled() && steps.host.outcome == 'success' && runner.os == 'Windows'"
         timeout-minutes: 12
         run: |
           node tooling/build/src/application-build-context.ts --env test run pnpm --filter @sdable/desktop run tauri bundle --debug --bundles nsis
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node quality/tools/windows-installer.ts
 
+      - name: Compile independent speech package and exercise fake recorder
+        if: "!cancelled()"
+        run: cargo test --locked -p speech-to-text --lib
+      - name: Verify ephemeral updater signatures and reject tampering
+        if: "!cancelled() && steps.workspace.outcome == 'success'"
+        run: node quality/tools/update-signature.ts
+      - name: Inspect pinned native SDK and gate unverified desktop control
+        if: "!cancelled() && steps.workspace.outcome == 'success'"
+        run: node quality/tools/native-driver.ts
       - name: Compare storage, business and recovery cases to the catalog
         if: "!cancelled()"
         shell: bash

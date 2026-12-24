@@ -36,7 +36,7 @@ function prepare(serviceId: string, revision = 1) {
 }
 
 function call(request: ReturnType<typeof prepare>, action: string) {
-  const reply = spawnSync(process.execPath, [join(service, "entry.mjs")], {
+  const reply = spawnSync(resourceHostPath, ["--sdable-web-contract", process.execPath, join(service, "entry.mjs")], {
     input: JSON.stringify({ ...request, action }), encoding: "utf8", timeout: 40000,
     env: { ...process.env, ZDOTDIR: workspace },
   });

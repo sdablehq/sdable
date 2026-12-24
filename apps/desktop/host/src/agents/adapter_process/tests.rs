@@ -231,3 +231,28 @@ fn cli_failure_redacts_plaintext_and_json_through_response_without_losing_diagno
         );
     }
 }
+
+#[test]
+#[cfg(target_os = "macos")]
+fn keychain_only_reports_absence_for_not_found_and_never_echoes_rejected_content() {
+    assert_eq!(keychain_result(Some(44), b"").unwrap(), None);
+    assert_eq!(
+        keychain_result(Some(0), b" fixture \n").unwrap().as_deref(),
+        Some(" fixture ")
+    );
+    for code in [None, Some(1), Some(128)] {
+        let failure = keychain_result(code, b"fixture").unwrap_err();
+        assert!(!format!("{failure:?}").contains("fixture"));
+    }
+    for invalid in [
+        b"".as_slice(),
+        b"\n",
+        b"fixture\nother\n",
+        b"fixture\0",
+        b"fixture\xff",
+    ] {
+        assert!(
+            !format!("{:?}", keychain_result(Some(0), invalid).unwrap_err()).contains("fixture")
+        );
+    }
+}

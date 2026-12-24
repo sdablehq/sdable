@@ -1,0 +1,41 @@
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync, realpathSync } from "node:fs";
+import { createRequire } from "node:module";
+import { join, resolve } from "node:path";
+import { template } from "@sdable/service-runtime/configuration";
+import { execute } from "../../previews/tauri/src/service-entry.ts";
+
+// Verifying a Node binding does not authorize desktop input or install a Host driver.
+const root = resolve("previews/tauri");
+const distribution = JSON.parse(readFileSync(join(root, "third-party/cua/distribution.json"), "utf8"));
+const sdk = realpathSync(join(root, "node_modules/@trycua/cua-driver/package.json"));
+const manifest = JSON.parse(readFileSync(sdk, "utf8"));
+const windows = process.platform === "win32";
+const target = windows ? "win32-x64-msvc" : "darwin-arm64";
+const binding = "@trycua/cua-driver-" + target;
+assert.equal(manifest.version, distribution.version);
+assert.equal(manifest.optionalDependencies[binding], distribution.version);
+const directory = createRequire(sdk).resolve.paths(binding)?.map(dir => join(dir, binding))
+  .find(dir => { try { return !!realpathSync(join(dir, "package.json")); } catch { return false; } });
+assert.ok(directory);
+const native = JSON.parse(readFileSync(join(directory, "package.json"), "utf8"));
+assert.equal(native.version, distribution.version);
+assert.deepEqual(native.os, [process.platform]);
+assert.deepEqual(native.cpu, [process.arch]);
+const files = readdirSync(directory).filter(file => /\.(node|dll|dylib)$/.test(file));
+assert.ok(files.some(file => file.endsWith(".node")));
+assert.ok(files.some(file => file.endsWith(windows ? ".dll" : ".dylib")));
+if (windows) for (const file of files) {
+  const pe: Buffer = readFileSync(join(directory, file));
+  const offset = pe.readUInt32LE(60);
+  assert.equal(pe.readUInt32LE(offset), 0x4550);
+  assert.equal(pe.readUInt16LE(offset + 4), 0x8664);
+}
+const request = { protocolVersion: 1, bundleId: "tauri", configuration: template("tauri"), action: "probe" };
+const result = await execute(request) as { ready: boolean };
+assert.equal(result.ready, distribution.platform === process.platform + "-" + process.arch);
+if (windows) {
+  assert.equal(result.ready, false);
+  console.log("Native input remains disabled without a verified Windows Host driver");
+}
+console.log("Verified pinned native SDK", native.version, target, files);

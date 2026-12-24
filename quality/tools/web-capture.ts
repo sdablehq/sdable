@@ -36,6 +36,16 @@ try {
     results.push(bytes);
   }
   assert.notDeepEqual(results[0], results[1]);
+  for (const scale of [1.5, 2]) {
+    const output = join(directory, "scaled-" + scale + ".png");
+    await run(process.execPath, [
+      "previews/web/src/preview-capture.ts", origin, "/", output, "--viewport", "540x360",
+      "--device-scale-factor", String(scale),
+    ], { timeout: 45000, windowsHide: true });
+    const bytes = await readFile(output);
+    assert.equal(bytes.readUInt32BE(16), 540 * scale);
+    assert.equal(bytes.readUInt32BE(20), 900 * scale);
+  }
   const preview = createRequire(join(process.cwd(), "previews/web/package.json"));
   const record = join(directory, "browser", "preview-record.mjs");
   preview("esbuild").buildSync({
@@ -57,7 +67,7 @@ try {
     const stored = JSON.parse(await readFile(output, "utf8"));
     assert.deepEqual(JSON.parse(stored.http[0].body), { version });
   }
-  console.log("Verified local Web capture, full document height, changed content and recording replacement");
+  console.log("Verified local Web capture, full document height at 1x/1.5x/2x, changed content and recording replacement");
 } finally {
   if (server.exitCode === null && server.signalCode === null) {
     const closed = once(server, "close");

@@ -1,3 +1,7 @@
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
 use std::{
     io,
     os::windows::{
@@ -35,6 +39,7 @@ pub struct Group {
     job: OwnedHandle,
     leader: u32,
     key: Option<String>,
+    durable: Arc<AtomicBool>,
 }
 
 impl Group {
@@ -154,6 +159,7 @@ fn spawn_with(
         job,
         leader: child.id(),
         key: None,
+        durable: Arc::default(),
     };
     let assigned =
         unsafe { AssignProcessToJobObject(group.job.as_raw_handle(), child.as_raw_handle()) } != 0;
@@ -200,12 +206,23 @@ fn activate(child: &Child) -> io::Result<()> {
     resume_thread(thread)
 }
 
-pub struct Activation(OwnedHandle, OwnedHandle);
+pub struct Activation {
+    thread: OwnedHandle,
+    signal: OwnedHandle,
+    job: OwnedHandle,
+    durable: Arc<AtomicBool>,
+}
 
 impl Activation {
     pub fn resume(self) -> io::Result<()> {
-        resume_thread(self.0)?;
-        if unsafe { windows_sys::Win32::System::Threading::SetEvent(self.1.as_raw_handle()) } == 0 {
+        resume_thread(self.thread)?;
+        if !self.durable.load(Ordering::Acquire) {
+            // Ordinary commands retain their existing shutdown contract.
+            persistent::kill_on_close(&self.job, false)?;
+        }
+        if unsafe { windows_sys::Win32::System::Threading::SetEvent(self.signal.as_raw_handle()) }
+            == 0
+        {
             return Err(io::Error::last_os_error());
         }
         Ok(())
@@ -238,6 +255,10 @@ pub fn bind_suspended(
     let key = persistent::key(leader, process)?;
     let job = persistent::create(&key)?;
     let activated = persistent::activation(&key)?;
+    // A launcher crash at any point after assignment must release a suspended child.
+    persistent::kill_on_close(&job, true)?;
+    let durable = Arc::new(AtomicBool::new(false));
+    let activation_job = job.try_clone()?;
     if unsafe { AssignProcessToJobObject(job.as_raw_handle(), process) } == 0 {
         return Err(io::Error::last_os_error());
     }
@@ -250,8 +271,14 @@ pub fn bind_suspended(
             job,
             leader,
             key: Some(key),
+            durable: durable.clone(),
         },
-        Activation(thread, activated),
+        Activation {
+            thread,
+            signal: activated,
+            job: activation_job,
+            durable,
+        },
     ))
 }
 

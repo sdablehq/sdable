@@ -110,6 +110,7 @@ export const scopes: Record<string, Scope> = {
   "crates/credential-store": [generic],
   "crates/filesystem": [generic],
   "crates/material-bundle": [generic],
+  "crates/update-verifier": [generic],
   "crates/node-runtime-probe": [generic],
   "crates/preview-integration-protocol": [generic],
   "crates/process-control": [generic],

@@ -45,7 +45,7 @@ impl Entry {
     }
 
     pub fn store(&self, value: &str) -> io::Result<()> {
-        if value.is_empty()
+        if value.trim().is_empty()
             || value.contains(['\0', '\r', '\n'])
             || value.len() > CRED_MAX_CREDENTIAL_BLOB_SIZE as usize
         {
@@ -83,7 +83,7 @@ impl Entry {
             let data = unsafe { std::slice::from_raw_parts(bytes, size as usize) };
             std::str::from_utf8(data)
                 .ok()
-                .filter(|s| !s.contains(['\0', '\r', '\n']))
+                .filter(|s| !s.trim().is_empty() && !s.contains(['\0', '\r', '\n']))
                 .map(|s| Some(s.to_owned()))
                 .ok_or_else(|| io::Error::from(io::ErrorKind::InvalidData))
         };

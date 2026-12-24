@@ -118,6 +118,25 @@ pub(super) fn activation(key: &str) -> io::Result<OwnedHandle> {
     unique(unsafe { CreateEventW(null(), 1, 0, name.as_ptr()) })
 }
 
+pub(super) fn kill_on_close(job: &OwnedHandle, enabled: bool) -> io::Result<()> {
+    let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+    if enabled {
+        limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+    }
+    if unsafe {
+        SetInformationJobObject(
+            job.as_raw_handle(),
+            JobObjectExtendedLimitInformation,
+            (&limits as *const JOBOBJECT_EXTENDED_LIMIT_INFORMATION).cast(),
+            size_of_val(&limits) as u32,
+        )
+    } == 0
+    {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(())
+}
+
 impl Group {
     pub fn persistent_receipt(&self, mut keeper: Command) -> io::Result<String> {
         let key = self.key.as_deref().ok_or(io::ErrorKind::Unsupported)?;
@@ -142,19 +161,7 @@ impl Group {
                 "Windows Job keeper did not register",
             ));
         }
-        let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
-        limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-        if unsafe {
-            SetInformationJobObject(
-                self.job.as_raw_handle(),
-                JobObjectExtendedLimitInformation,
-                (&limits as *const JOBOBJECT_EXTENDED_LIMIT_INFORMATION).cast(),
-                size_of_val(&limits) as u32,
-            )
-        } == 0
-        {
-            return Err(io::Error::last_os_error());
-        }
+        self.durable.store(true, Ordering::Release);
         Ok(key.to_owned())
     }
 
@@ -180,6 +187,7 @@ impl Group {
             job: unsafe { OwnedHandle::from_raw_handle(raw) },
             leader: pid,
             key: Some(key.to_owned()),
+            durable: Arc::new(AtomicBool::new(true)),
         };
         if group.member_ids()?.contains(&pid) && group.leader_start()? != created {
             return Err(io::Error::other("Job leader creation time changed"));
@@ -225,20 +233,38 @@ impl Group {
     }
 
     pub fn members(&self) -> io::Result<Vec<(u32, u64)>> {
-        self.member_ids()?
-            .into_iter()
-            .map(|pid| {
-                let raw = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
-                if raw.is_null() {
-                    return Err(io::Error::last_os_error());
+        let mut members = Vec::new();
+        for pid in self.member_ids()? {
+            let raw = unsafe {
+                OpenProcess(
+                    PROCESS_QUERY_LIMITED_INFORMATION
+                        | windows_sys::Win32::System::Threading::PROCESS_SYNCHRONIZE,
+                    0,
+                    pid,
+                )
+            };
+            if raw.is_null() {
+                let error = io::Error::last_os_error();
+                if error.raw_os_error()
+                    == Some(windows_sys::Win32::Foundation::ERROR_INVALID_PARAMETER as i32)
+                    && !self.member_ids()?.contains(&pid)
+                {
+                    continue;
                 }
-                let process = unsafe { OwnedHandle::from_raw_handle(raw) };
-                if !self.contains(process.as_handle())? {
-                    return Err(io::Error::other("Windows Job membership changed"));
-                }
-                Ok((pid, birth(process.as_raw_handle())?))
-            })
-            .collect()
+                return Err(error);
+            }
+            let process = unsafe { OwnedHandle::from_raw_handle(raw) };
+            match unsafe { WaitForSingleObject(process.as_raw_handle(), 0) } {
+                WAIT_OBJECT_0 => continue,
+                WAIT_TIMEOUT => {}
+                _ => return Err(io::Error::last_os_error()),
+            }
+            if !self.contains(process.as_handle())? {
+                return Err(io::Error::other("Windows Job membership changed"));
+            }
+            members.push((pid, birth(process.as_raw_handle())?));
+        }
+        Ok(members)
     }
 }
 

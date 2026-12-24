@@ -1,3 +1,4 @@
+import { withBuildOwner } from "./build-cache.ts";
 import { publishBytes } from "@sdable/node-operations/publication";
 import { createPublicKey, verify } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
@@ -115,5 +116,5 @@ for (const entry of entries.values()) {
   urls.add(entry.url);
 }
 const bundles = [...entries.entries()].sort(([left], [right]) => left.localeCompare(right)).map(([, entry]) => entry);
-publishBytes(outputPath, JSON.stringify({ schemaVersion: 1, bundles }, null, 2) + "\n", { mode: "createNew" });
+await withBuildOwner(outputPath, () => publishBytes(outputPath, JSON.stringify({ schemaVersion: 1, bundles }, null, 2) + "\n", { mode: "createNew" }));
 console.log(`Prepared ${bundles.length} signed Preview catalog entries at ${outputPath}; no upload or publication occurred.`);

@@ -28,7 +28,7 @@ fn until(mut ready: impl FnMut() -> bool) {
 fn job_still_owns_immediate_grandchild_after_parent_exits() {
     let case = "job_still_owns_immediate_grandchild_after_parent_exits";
     if let Some(marker) = env::var_os("SDABLE_JOB_LEAF") {
-        fs::write(marker, b"started").unwrap();
+        fs::write(marker, std::process::id().to_string()).unwrap();
         thread::sleep(Duration::from_secs(30));
         return;
     }
@@ -144,13 +144,34 @@ fn receipt_survives_launcher_and_leader_exit() {
     drop(parent);
     drop(group);
     let recovered = Group::reopen(pid, &receipt, true).unwrap().unwrap();
+    let leaf: u32 = fs::read_to_string(&marker).unwrap().parse().unwrap();
+    let birth = process_supervisor::live_birth(leaf).unwrap().unwrap();
     let members = recovered.members().unwrap();
-    assert_eq!(members.len(), 1);
-    assert_ne!(members[0].0, pid);
+    // A Windows console helper may also belong to the Job. Match the actual
+    // grandchild by both PID and creation time, and exclude the exited leader.
+    assert!(members.contains(&(leaf, birth)));
+    assert!(!members.iter().any(|(member, _)| *member == pid));
     assert!(
         recovered
             .force(Instant::now() + Duration::from_secs(5))
             .unwrap()
     );
     assert!(recovered.is_empty().unwrap());
+    assert_eq!(process_supervisor::live_birth(leaf).unwrap(), None);
+}
+
+#[test]
+fn losing_launch_handles_before_keeper_registration_reaps_the_suspended_child() {
+    use process_supervisor::{bind_suspended, suspend};
+    use std::os::windows::io::AsHandle;
+    let root = tempfile::tempdir().unwrap();
+    let marker = root.path().join("unexpected");
+    let mut cmd = command("registration_precedes_business_execution");
+    cmd.env("SDABLE_ACTIVATION_TEST", &marker);
+    suspend(&mut cmd);
+    let mut child = cmd.spawn().unwrap();
+    drop(bind_suspended(child.as_handle()).unwrap());
+    until(|| child_exited(&child).unwrap());
+    assert!(!child.wait().unwrap().success());
+    assert!(!marker.exists());
 }

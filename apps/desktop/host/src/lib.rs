@@ -70,6 +70,8 @@ mod control_plane;
 mod git;
 mod resource_owner;
 pub use resource_owner::run_if_requested as run_resource_owner;
+#[cfg(all(debug_assertions, feature = "service-contract-test-support"))]
+pub use service_bundle::run_web_contract;
 mod i18n;
 mod managed_component_delivery;
 pub mod managed_git;
@@ -166,12 +168,8 @@ pub struct RegistryState {
         Mutex<BTreeMap<String, BTreeMap<(ProjectId, sdable_core::authority::ChangeId), u64>>>,
     pub(crate) startup_resume_in_flight:
         Mutex<BTreeSet<(ProjectId, sdable_core::authority::ChangeId)>>,
-    pub(crate) orchestration_executor_waiters: Mutex<
-        BTreeMap<
-            (ProjectId, sdable_core::authority::ChangeId),
-            Arc<tokio::sync::Notify>,
-        >,
-    >,
+    pub(crate) orchestration_executor_waiters:
+        Mutex<BTreeMap<(ProjectId, sdable_core::authority::ChangeId), Arc<tokio::sync::Notify>>>,
     pub(crate) action_journal: project_data::ProjectJournals,
     pub(crate) project_data: Mutex<BTreeMap<ProjectId, project_data::ActiveProjectData>>,
     pub(crate) project_removals: Mutex<sdable_core::project_storage::ProjectRemovalStore>,
@@ -264,7 +262,8 @@ pub struct ExecutionRegistry {
     pub(crate) closing_accepts: BTreeSet<(ProjectId, sdable_core::authority::ChangeId)>,
     pub(crate) cleaning_changes: BTreeSet<(ProjectId, sdable_core::authority::ChangeId)>,
     pub(crate) approved_definitions: BTreeSet<(ProjectId, sdable_core::authority::ChangeId)>,
-    pub(crate) project_plan_generations: BTreeMap<(ProjectId, sdable_core::session::SessionId), usize>,
+    pub(crate) project_plan_generations:
+        BTreeMap<(ProjectId, sdable_core::session::SessionId), usize>,
     pub(crate) definition_save_owners: BTreeMap<(ProjectId, String), Arc<std::sync::OnceLock<()>>>,
     pub starting_projects: BTreeMap<ProjectId, u32>,
     stopping_changes: BTreeSet<(ProjectId, sdable_core::authority::ChangeId)>,
@@ -495,8 +494,8 @@ impl ExecutionRegistry {
         }
         if !resume_cleanup
             && self
-            .cleaning_changes
-            .contains(&(project.clone(), change.clone()))
+                .cleaning_changes
+                .contains(&(project.clone(), change.clone()))
         {
             return Err(change_admission_conflict(
                 project,

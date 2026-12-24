@@ -82,40 +82,10 @@ async fn call_owned(
             "Service runtime execution requires its bound workspace",
         ));
     }
-    let mut command = registry
+    let command = registry
         .service_command(node, &[entry.into_os_string()], workspace, cleanup)
         .await?;
-    command
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    let input = serde_json::to_vec(&request).map_err(ErrorInput::from)?;
-    #[cfg(windows)]
-    let relay = crate::resource_owner::LaunchRelay::setup(&mut command, &request, node)?;
-    let pending = crate::control_plane::process::output_with_lease_async(
-        command,
-        Some(input),
-        timeout,
-        "Service Bundle",
-        guard,
-        cleanup,
-    );
-    #[cfg(unix)]
-    let output = pending.await?;
-    #[cfg(windows)]
-    let output = if let Some(relay) = relay {
-        tokio::pin!(pending);
-        tokio::select! {
-            output = &mut pending => output?,
-            served = relay.serve() => {
-                let output = pending.await?;
-                served.map_err(ErrorInput::from)?;
-                output
-            }
-        }
-    } else {
-        pending.await?
-    };
+    let output = bundle_output(command, &request, node, timeout, guard, cleanup).await?;
     if let Ok(envelope) = serde_json::from_slice::<Value>(&output.stdout) {
         if envelope["protocolVersion"] == PROTOCOL_VERSION {
             if request["action"] == "validate" {
@@ -421,3 +391,86 @@ mod recovery_tests;
 #[cfg(test)]
 #[path = "../../../../quality/cases/rust/desktop/service_bundle_tests.rs"]
 pub(crate) mod tests;
+
+async fn bundle_output<L: Send + 'static>(
+    mut command: std::process::Command,
+    request: &Value,
+    node: &Path,
+    timeout: Duration,
+    guard: L,
+    cleanup: bool,
+) -> Result<std::process::Output, ErrorInput> {
+    #[cfg(unix)]
+    let _ = node;
+    command
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let input = serde_json::to_vec(request).map_err(ErrorInput::from)?;
+    #[cfg(windows)]
+    let relay = crate::resource_owner::LaunchRelay::setup(&mut command, request, node)?;
+    let pending = crate::control_plane::process::output_with_lease_async(
+        command,
+        Some(input),
+        timeout,
+        "Service Bundle",
+        guard,
+        cleanup,
+    );
+    #[cfg(unix)]
+    let output = pending.await?;
+    #[cfg(windows)]
+    let output = if let Some(relay) = relay {
+        tokio::pin!(pending);
+        tokio::select! {
+            output = &mut pending => output?,
+            served = relay.serve() => {
+                let output = pending.await?;
+                served.map_err(ErrorInput::from)?;
+                output
+            }
+        }
+    } else {
+        pending.await?
+    };
+    Ok(output)
+}
+
+#[cfg(all(debug_assertions, feature = "service-contract-test-support"))]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "Isolated contract executable joins its bounded test command"
+)]
+pub fn run_web_contract() -> i32 {
+    use std::io::{Read, Write};
+    let execute = || -> Result<i32, ErrorInput> {
+        let mut args = std::env::args_os().skip(2);
+        let node = PathBuf::from(args.next().ok_or("Missing Node fixture")?);
+        let entry = PathBuf::from(args.next().ok_or("Missing staged entry")?);
+        let mut input = Vec::new();
+        std::io::stdin().take(1024 * 1024).read_to_end(&mut input)?;
+        let request: Value = serde_json::from_slice(&input).map_err(ErrorInput::from)?;
+        if request["bundleId"] != "web" || !node.is_absolute() || !entry.is_absolute() {
+            return Err("Invalid staged Web fixture".into());
+        }
+        let mut command = std::process::Command::new(&node);
+        command.arg(entry);
+        let output = tauri::async_runtime::block_on(bundle_output(
+            command,
+            &request,
+            &node,
+            Duration::from_secs(35),
+            (),
+            false,
+        ))?;
+        std::io::stdout().write_all(&output.stdout)?;
+        Ok(output.status.code().unwrap_or(1))
+    };
+    match execute() {
+        Ok(code) => code,
+        Err(e) => {
+            eprintln!("Web contract failed: {}", e.as_error());
+            1
+        }
+    }
+}

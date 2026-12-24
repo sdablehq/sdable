@@ -17,12 +17,19 @@ let output: string | undefined;
 let fixturesPath: string | undefined;
 let boundary: string | undefined;
 let viewport: string | undefined;
+let deviceScaleFactor = 1;
 let clock: string | undefined;
 for (let index = 0; index < argv.length; index += 1) {
   const value = argv[index];
   if (value === "--fixtures") fixturesPath = argv[++index];
   else if (value === "--boundary") boundary = argv[++index];
   else if (value === "--viewport") viewport = argv[++index];
+  else if (value === "--device-scale-factor") {
+    deviceScaleFactor = Number(argv[++index]);
+    if (!Number.isFinite(deviceScaleFactor) || deviceScaleFactor < 1 || deviceScaleFactor > 3) {
+      throw new Error("Invalid device scale factor");
+    }
+  }
   else if (value === "--clock") clock = argv[++index];
   else if (!endpoint) endpoint = value;
   else if (!route) route = value;
@@ -45,7 +52,7 @@ const { chromium } = await import(pathToFileURL(corePath).href) as typeof import
 const browser = await chromium.launch({ headless: true });
 try {
   const parsedViewport = viewport ? parseViewport(viewport) : { width: 1440, height: 960 };
-  const context = await browser.newContext({ viewport: parsedViewport, deviceScaleFactor: 1 });
+  const context = await browser.newContext({ viewport: parsedViewport, deviceScaleFactor });
   if (fixtures?.boundary === "tauriIpc") {
     await context.addInitScript(buildIpcStubSource(fixtures.ipc));
   } else if (fixtures?.boundary === "httpFetch") {

@@ -292,15 +292,21 @@ pub(super) fn close_windows(
     {
         return Err("Tilt is owned by another live Host".into());
     }
-    let explicit = mode != CloseMode::Normal;
-    let Some(group) = process_supervisor::Group::reopen(pid, &job.receipt, explicit)? else {
+    let Some(group) = process_supervisor::Group::reopen(pid, &job.receipt, true)? else {
         return Ok(true);
     };
-    if explicit {
-        group.force(deadline).map_err(ErrorInput::from)
-    } else {
-        group.is_empty().map_err(ErrorInput::from)
+    // Normal retirement is admitted only after all resources were disabled
+    // and settled. A healthy idle Tilt daemon otherwise never exits on Windows.
+    if mode == CloseMode::Normal {
+        let grace = deadline.min(Instant::now() + Duration::from_secs(1));
+        while Instant::now() < grace {
+            if group.is_empty()? {
+                return Ok(true);
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
     }
+    group.force(deadline).map_err(ErrorInput::from)
 }
 fn recover(spec: &RunSpec, store: &Store) -> Result<(), ErrorInput> {
     if recover_mode(spec, store, CloseMode::Explicit)? {
@@ -361,6 +367,13 @@ pub(super) fn recover_mode(
         if pending && errors.is_empty() {
             return Ok(false);
         }
+    }
+    #[cfg(windows)]
+    if mode == CloseMode::Normal && !errors.is_empty() {
+        return Err(ErrorInput::combined(
+            "Tilt cleanup could not verify all resources",
+            errors,
+        ));
     }
     #[cfg(windows)]
     let engine = close_windows(

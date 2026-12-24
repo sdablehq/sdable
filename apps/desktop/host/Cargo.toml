@@ -18,6 +18,7 @@ name = "sdable_desktop_lib"
 crate-type = ["rlib"]
 
 [features]
+service-contract-test-support = []
 desktop-automation = ["dep:tauri-plugin-wdio", "dep:tauri-plugin-wdio-webdriver"]
 native-acceptance-test-support = []
 definition-command-test-support = ["sdable-core/test-support"]

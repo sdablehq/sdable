@@ -142,7 +142,15 @@ pub(super) fn stop_resource_mode_blocking(
                 config.delivery.preview(config.environment),
             );
             if !providers.stop_for_exit(binding, mode != CloseMode::Normal)? {
-                return Ok(false);
+                if mode != CloseMode::Normal {
+                    return Ok(false);
+                }
+                // The admitted close has already requested Tilt disable. Give
+                // its worker a grace period, then settle only the matching ticket.
+                std::thread::sleep(Duration::from_secs(1));
+                if !providers.stop_for_exit(binding, true)? {
+                    return Ok(false);
+                }
             }
         }
         #[cfg(unix)]
@@ -188,6 +196,10 @@ fn close_child_until(
     mode: CloseMode,
     deadline: Instant,
 ) -> Result<bool, ErrorInput> {
+    #[cfg(windows)]
+    if mode == CloseMode::Normal && !session.resources.is_empty() {
+        return Ok(false);
+    }
     #[cfg(windows)]
     if !ownership::close_windows(&session.owner, session.child.id(), mode, deadline)? {
         return Ok(false);

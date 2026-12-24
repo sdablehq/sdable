@@ -2,7 +2,9 @@ import { nativeBuildTarget } from "../../../tooling/build/src/desktop-target.ts"
 import { spawnSync } from "node:child_process";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
-import { existsSync } from "node:fs";
+import { applicationBuildContextFromEnvironment } from "../../../tooling/build/src/application-build-context.ts";
+import { signingConfiguration, verifyWindowsInstaller } from "../../../tooling/build/src/windows-release.ts";
+import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 const productRoot = fileURLToPath(new URL("..", import.meta.url));
@@ -44,6 +46,11 @@ if (!debug && !isCI && process.env.SDABLE_RELEASE_NOTICES !== "1" && !hasIncreme
 }
 
 const buildArgs = [join(productRoot, "scripts/tauri.ts"), "build"];
+const signedWindowsRelease = windows && !debug && applicationBuildContextFromEnvironment().context.environment === "production";
+if (signedWindowsRelease) {
+  const config = { bundle: { windows: signingConfiguration(tauriEnv) } };
+  buildArgs.push("--config", JSON.stringify(config));
+}
 if (debug) buildArgs.push("--debug");
 if (bundle) buildArgs.push("--bundles", bundle);
 if (debug) buildArgs.push(...options);
@@ -72,6 +79,10 @@ for (const [label, args] of steps) {
       const installers = readdirSync(folder).filter(name => name.startsWith(productName + "_") && name.endsWith("_x64-setup.exe"));
       if (installers.length !== 1 || !statSync(join(folder, installers[0]!)).isFile()) {
         throw new Error("Expected one Windows x64 NSIS installer");
+      }
+      if (signedWindowsRelease) {
+        const { version } = JSON.parse(readFileSync(join(productRoot, "host/tauri.conf.json"), "utf8"));
+        verifyWindowsInstaller(join(folder, installers[0]!), version);
       }
       continue;
     }

@@ -1,3 +1,4 @@
+import { withBuildOwner } from "../../../tooling/build/src/build-cache.ts";
 import { publishBytes } from "@sdable/node-operations/publication";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
@@ -10,4 +11,4 @@ const { resolved, remainingArgs } = await resolveApplicationBuildContext({
 });
 const [output] = remainingArgs;
 if (!output) throw new Error("Usage: node scripts/prepare-app-update-config.ts OUTPUT_JSON [--env test|production]");
-publishBytes(resolve(output), `${JSON.stringify(resolved.context.tauriConfiguration, null, 2)}\n`, { mode: "createNew" });
+await withBuildOwner(resolve(output), () => publishBytes(resolve(output), `${JSON.stringify(resolved.context.tauriConfiguration, null, 2)}\n`, { mode: "createNew" }));

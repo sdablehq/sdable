@@ -2,12 +2,12 @@ const targets = [
   {
     nodeOS: "darwin", nodeArch: "arm64", triple: "aarch64-apple-darwin",
     platform: "darwin", arch: "aarch64", suffix: "", resourceDirectory: "Contents/Resources",
-    updater: "darwin-aarch64", releaseEnabled: true, archives: [".app.tar.gz"],
+    updater: "darwin-aarch64", releaseCheck: "archive", archives: [".app.tar.gz"],
   },
   {
     nodeOS: "win32", nodeArch: "x64", triple: "x86_64-pc-windows-msvc",
     platform: "windows", arch: "x86_64", suffix: ".exe", resourceDirectory: ".",
-    updater: "windows-x86_64", releaseEnabled: false, archives: [".msi", ".exe"],
+    updater: "windows-x86_64", releaseCheck: "signed-nsis", archives: [".msi", ".exe"],
   },
 ] as const;
 
@@ -36,8 +36,8 @@ export function requireUpdateAsset(platform: string, file: string) {
 }
 
 export function requireUpdaterRelease(platform: string) {
-  if (platform === "darwin-x86_64") return;
-  if (!targets.find(item => item.updater === platform)?.releaseEnabled) {
-    throw new Error("Installer verification is not enabled for " + platform);
-  }
+  if (platform === "darwin-x86_64") return "archive";
+  const target = targets.find(item => item.updater === platform);
+  if (!target) throw new Error("Unknown updater release target");
+  return target.releaseCheck;
 }

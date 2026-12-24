@@ -34,6 +34,9 @@ fn temporary_entry_is_scoped_and_deletion_is_idempotent() {
     );
     let entry = Entry::new(&service, "fixture").unwrap();
     assert!(entry.read().unwrap().is_none());
+    for invalid in ["", " ", "one\ntwo", "invalid\0"] {
+        assert!(entry.store(invalid).is_err());
+    }
     entry.store("fixture 一").unwrap();
     let first = entry.read();
     let peer = Entry::new(&service, "peer").unwrap().read();

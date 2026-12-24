@@ -121,7 +121,8 @@ fn live_tilt_two_attempts_isolate_ports_logs_and_cleanup() {
     let node = sdable_core::node_runtime::detect_node_runtime(
         crate::control_plane::process::command_executor().as_ref(),
         &sdable_core::node_runtime::NodeRuntimeConfiguration::default(),
-    ).unwrap();
+    )
+    .unwrap();
     assert!(
         tauri::async_runtime::block_on(
             bundles.install(crate::preview_bundle::PreviewBundleId::Web, &node)
@@ -489,7 +490,13 @@ await writePreviewMaterials(destination, 'web', 'service-bundle/entry.mjs');"#,
         r#"{"expand":true}"#,
     )
     .unwrap();
-    crate::preview_bundle::PreviewBundleRegistry::seed_test_installation(&bundle_root, crate::preview_bundle::PreviewBundleId::Web, "2.0.0", &[], &"a".repeat(64));
+    crate::preview_bundle::PreviewBundleRegistry::seed_test_installation(
+        &bundle_root,
+        crate::preview_bundle::PreviewBundleId::Web,
+        "2.0.0",
+        &[],
+        &"a".repeat(64),
+    );
     let marker = spec.preparation.workspace.join("retained-material.txt");
     fs::write(&marker, "retained").unwrap();
     let first =
@@ -553,7 +560,13 @@ await writePreviewMaterials(destination, 'web', 'service-bundle/entry.mjs');"#,
 #[test]
 fn supervisor_output_is_incremental_and_preserves_source_identity() {
     let root = tempfile::tempdir().unwrap();
-    assert!(supervisor_logs(root.path(), &BTreeMap::new()).is_empty());
+    let missing = supervisor_logs(root.path(), &BTreeMap::new());
+    assert_eq!(missing.len(), 2);
+    assert!(
+        missing.iter().all(|batch| batch.error.is_some()
+            && batch.cursor.is_none()
+            && batch.content.is_empty())
+    );
     fs::write(root.path().join("tilt.log"), "Starting Tilt\n").unwrap();
     fs::write(root.path().join("tilt-error.log"), "diagnostic\n").unwrap();
     let first = supervisor_logs(root.path(), &BTreeMap::new());

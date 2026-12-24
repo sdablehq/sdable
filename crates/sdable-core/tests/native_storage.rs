@@ -20,6 +20,10 @@ fn publication_syncs_or_leaves_the_target_untouched() {
     let create = publish_bytes(&lease, &path, b"first", PublicationMode::CreateNew);
     if let Err(error) = sync {
         assert!(cfg!(windows), "missing directory sync: {error}");
+        assert!(
+            std::env::var_os("SDABLE_REQUIRE_NATIVE_SYNC").is_none(),
+            "Native acceptance requires successful directory sync: {error}"
+        );
         eprintln!("Checking safe rejection on this filesystem: {error}");
         assert!(matches!(
             create.unwrap_err().root_failure(),
@@ -62,6 +66,10 @@ fn removal_checks_sync_before_admission_and_recovers_after_restart() {
     let data = project.management_path.join("data");
     if let Err(error) = sync {
         assert!(cfg!(windows), "missing directory sync: {error}");
+        assert!(
+            std::env::var_os("SDABLE_REQUIRE_NATIVE_SYNC").is_none(),
+            "Native acceptance requires successful directory sync: {error}"
+        );
         eprintln!("Checking safe rejection on this filesystem: {error}");
         assert!(PreparedProjectData::create(&project, "create").is_err());
         assert_eq!(fs::read_dir(&project.management_path).unwrap().count(), 0);

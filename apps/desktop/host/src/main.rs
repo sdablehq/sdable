@@ -1,4 +1,9 @@
 fn main() {
+    #[cfg(all(debug_assertions, feature = "service-contract-test-support"))]
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--sdable-web-contract"))
+    {
+        std::process::exit(sdable_desktop_lib::run_web_contract());
+    }
     if let Some(code) = sdable_desktop_lib::run_cleanup_worker() {
         std::process::exit(code);
     }
