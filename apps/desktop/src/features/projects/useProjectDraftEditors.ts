@@ -18,6 +18,7 @@ import { beginActionRequest, closeAction, markActionResultKnown, updateDefinitio
 import { forgetDraftCreation, markDraftCreationFailed, retainDraftCreation } from "./draftCreationOperation";
 
 type FormCreationRequest = {
+  initialSpace?: string | undefined;
   draftOriginals?: import("../../types/change").Original[] | undefined;
   commandId: string;
   title: string;
@@ -149,7 +150,7 @@ export function useProjectDraftEditors(scope: ProjectActionScope, edits: Project
     try {
       saved = await runProjectTask(target, "create", async () => {
         const value = await createChange(target.projectId, request.title, locale, request.description,
-          [...request.specKeys], [...request.principleKeys], request.destinationRef, [...request.contextChangeIds], request.commandId, ...(request.draftOriginals ? [request.draftOriginals] as const : []));
+          [...request.specKeys], [...request.principleKeys], request.destinationRef, [...request.contextChangeIds], request.commandId, request.draftOriginals, request.initialSpace);
         publishProjectReceipt(target, "create", { kind: "change", value });
         return value;
       });
@@ -188,11 +189,12 @@ export function useProjectDraftEditors(scope: ProjectActionScope, edits: Project
     const destination = draft.destinationRef.trim() || scope.targetRef.trim() || null;
     const matches = edits.capture("creation");
     const signature = JSON.stringify([target.projectId, draft.title.trim(), draft.description.trim(), destination,
-      [...draft.specKeys], [...draft.principleKeys], [...draft.contextChangeIds],draft.draftOriginals]);
+      [...draft.specKeys], [...draft.principleKeys], [...draft.contextChangeIds],draft.draftOriginals, draft.initialSpace]);
     const commandId = pendingFormCommand.current?.signature === signature
       ? pendingFormCommand.current.commandId : crypto.randomUUID();
     pendingFormCommand.current = { signature, commandId };
     await startFormCreation({
+      initialSpace: draft.initialSpace,
       draftOriginals: draft.draftOriginals,
       commandId, title: draft.title.trim(), description: draft.description.trim(), destinationRef: destination,
       specKeys: [...draft.specKeys], principleKeys: [...draft.principleKeys], contextChangeIds: [...draft.contextChangeIds],

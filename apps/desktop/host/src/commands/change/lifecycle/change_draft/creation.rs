@@ -229,6 +229,7 @@ pub(super) async fn create_change(
     principle_keys: Option<Vec<String>>,
     destination_ref: Option<String>,
     context_change_ids: Option<Vec<String>>,
+    initial_space: Option<String>,
     draft_originals: Option<Vec<sdable_core::authority::references::Original>>,
     output_locale: sdable_core::session_context::OutputLocale,
 ) -> crate::response::AppResponse {
@@ -263,6 +264,7 @@ pub(super) async fn create_change(
                     sdable_core::authority::CommandId::from(command_id.clone()),
                     sdable_core::authority::CreateChangeInput {
                         title,
+                        initial_space,
                         draft_originals: draft_originals.unwrap_or_default(),
                         description: description.ok_or("description is required")?,
                         spec_keys: spec_keys.unwrap_or_default(),

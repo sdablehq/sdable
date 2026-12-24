@@ -1,5 +1,6 @@
+import { ObjectIcon } from "./WorkObject";
 import { useLayoutEffect, useRef, useState } from "react";
-import { AddIcon, GlobeIcon, LightbulbIcon, TextIcon, FolderIcon } from "../../components/ui/icons";
+import { AddIcon, GlobeIcon, LightbulbIcon, TextIcon } from "../../components/ui/icons";
 import { time, type Experiment, type Version, type Space } from "./data";
 import type { ExplorationProps } from "./ExplorationPage";
 import { WorkLinks } from "./WorkLinks";
@@ -74,13 +75,11 @@ export function Experiments({ space, experiments, zh, open, save, retry, unavail
     }
   };
   const names = new Map(work?.index.spaces.map((s) => [s.id, s.title]));
-  const associations = new Map<string, string[]>();
+  const homes = new Map<string, string>();
   for (const link of work?.catalog.experimentSpaces ?? []) {
     const name = names.get(link.space);
     if (!name || link.space === space.id) continue;
-    const titles = associations.get(link.experiment) ?? [];
-    titles.push(name);
-    associations.set(link.experiment, titles);
+    homes.set(link.experiment, name);
   }
   const folder = (item: Experiment) => {
     const current = item.workspace ?? [...item.versions].reverse().find((v) => v.available);
@@ -88,10 +87,10 @@ export function Experiments({ space, experiments, zh, open, save, retry, unavail
     return (
       <div className="experiment-folder" data-experiment-id={item.id} data-kind={kind} key={item.id}>
         <button className="experiment-open" type="button" disabled={busy} onClick={() => open({ id: item.id })}>
-          <strong title={item.title}>{item.title}</strong>
+          <strong title={item.title}><ObjectIcon kind="experiment" /> {item.title}</strong>
           {current && current.title !== item.title && <small title={current.title}>{current.title}</small>}
-          {associations.has(item.id) && (
-            <small className="work-associations">{associations.get(item.id)?.join(" · ")}</small>
+          {homes.has(item.id) && (
+            <small className="work-associations"><ObjectIcon kind="space" size={13} /> {zh ? "所属空间 · " : "Space · "}{homes.get(item.id)}</small>
           )}
           <span>
             {kind === "web" ? <GlobeIcon /> : kind === "document" ? <TextIcon /> : <LightbulbIcon />}
@@ -181,7 +180,7 @@ export function Experiments({ space, experiments, zh, open, save, retry, unavail
       {failed && <p role="alert">{zh ? "未能新建实验，请重试。" : "Unable to start. Try again."}</p>}
       {!experiments.length && !creating && (
         <p className="experiment-empty">
-          <FolderIcon aria-hidden="true" />
+          <ObjectIcon kind="experiment" />
           {zh ? "还没有实验" : "No experiments yet"}
         </p>
       )}
@@ -335,8 +334,8 @@ export function SpaceChoice({
   onChange: (v: string) => void;
 }) {
   return (
-    <select aria-label={zh ? "关联空间" : "Link space"} value={value} onChange={(e) => onChange(e.currentTarget.value)}>
-      <option value="">{zh ? "暂不关联空间" : "No space"}</option>
+    <select aria-label={zh ? "所属空间" : "Space"} value={value} onChange={(e) => onChange(e.currentTarget.value)}>
+      <option value="">{zh ? "未归入空间" : "No space"}</option>
       {index.spaces
         .filter((s) => !s.archived)
         .map((s) => (

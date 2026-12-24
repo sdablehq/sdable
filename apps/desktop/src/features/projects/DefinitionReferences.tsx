@@ -1,3 +1,4 @@
+import { ObjectIcon } from "../exploration/WorkObject";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { MarkdownView } from "../../components/ui/MarkdownView";
 import type { DefinitionReference, LegacyScope, Original } from "../../types/change";
@@ -67,6 +68,7 @@ function ResolvedOriginal({ project, item, zh, index, thumbnail }: Origin) {
         title={item.version}
         onClick={() => (version ? setOpen(!open) : retry((n) => n + 1))}
       >
+        <ObjectIcon kind="artifact" />
         {thumbnail && version ? (
           <>
             <strong>{version.title}</strong>

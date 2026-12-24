@@ -353,13 +353,13 @@ test.each([false, true])("Cancelled 方案重试保留命令身份，导航已�
   else expect(opened).toHaveBeenCalledExactlyOnceWith(draft);
 });
 
-test.each([false, true])("项目与空间复用创建命令并保留规范、原则和参考材料，带定稿 %s", async withOriginal => {
+test.each([false, true])("空间内新建变更时独立提交所属空间与参考材料，带外部定稿 %s", async withOriginal => {
   const h = harness();
   const created = changeFixture({ id: "draft", projectId: h.id, stage: "Draft" });
   const materials = withOriginal ? [{ space: "navigation", version: "original", manifest: "digest" }] : [];
   const plan = "切换详情后回到原卡片";
   h.setDraft({ ...h.getDraft(), description: plan, specKeys: ["navigation"], principleKeys: ["focus"],
-    destinationRef: "main", draftOriginals: materials });
+    destinationRef: "main", initialSpace: "search", draftOriginals: materials });
   const inputs: unknown[] = [];
   mockIPC((name, args) => {
     if (name === "create_change") { inputs.push(args); return created; }
@@ -371,7 +371,7 @@ test.each([false, true])("项目与空间复用创建命令并保留规范、原
   expect(inputs[0]).not.toHaveProperty("delivery");
   expect(inputs).toEqual([expect.objectContaining({
     projectId: h.id, destinationRef: "main", specKeys: ["navigation"], principleKeys: ["focus"],
-    description: plan, commandId: expect.any(String), ...(withOriginal ? { draftOriginals: materials } : {}),
+    description: plan, initialSpace: "search", commandId: expect.any(String), ...(withOriginal ? { draftOriginals: materials } : {}),
   })]);
   expect(h.target.store.getState().operations.receipts.create).toEqual({ kind:"change", value:created });
 });

@@ -10,3 +10,4 @@
 | [ADR-0006](ADR-0006-experiment-and-delivery.md) | Experiments, artifact versions, delivery definitions and acceptance through Preview |
 | [ADR-0007](ADR-0007-web-annotation-anchors.md) | Web annotation capture and content-relative positioning in Experiment |
 | [ADR-0008](ADR-0008-structured-user-input.md) | Structured annotations in user messages and Agent delivery |
+| [ADR-0009](ADR-0009-work-ownership.md) | Space ownership, source conversations and cross-space references |

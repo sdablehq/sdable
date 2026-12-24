@@ -212,11 +212,22 @@ impl ProjectPlanConfirmation {
             .as_deref()
             .filter(|title| !title.trim().is_empty())
             .ok_or_else(|| fail("Project plan title is missing"))?;
+        let source_session = db
+            .query_row(
+                "SELECT t.session_id FROM definition_plan_project_receipts r
+             JOIN definition_plan_version_sources v ON v.request_id=r.request_id
+             JOIN turns t ON t.id=v.turn_id WHERE r.version_id=?1",
+                [&self.version.version_id],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(fail)?;
         crate::authority::create_observed_draft_in(
             db,
             project,
             self.creation_command(),
             crate::authority::CreateChangeInput {
+                source_session,
                 title: title.to_owned(),
                 description: review.description.clone(),
                 draft_originals: review

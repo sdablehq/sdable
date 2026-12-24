@@ -2,7 +2,7 @@ import { useState } from "react";
 import { GuidePage } from "../projects/GuideWorkspace";
 import { Popover } from "@base-ui/react/popover";
 import { usePopupContainer } from "../../components/ui/PopupContainer";
-import { BoardIcon, ConversationIcon, FolderIcon, LightbulbIcon, TextIcon, GlobeIcon } from "../../components/ui/icons";
+import { ObjectIcon } from "./WorkObject";
 import { ExperimentView } from "./Experiments";
 import { Experiments, SpaceChoice } from "./ExperimentList";
 import { useEditRequests } from "./useExperimentEdit";
@@ -39,7 +39,7 @@ export function StartFromSession({
       }}
     >
       <Popover.Trigger aria-label={label}>
-        <LightbulbIcon size={16} />
+        <ObjectIcon kind="experiment" size={16} />
         {label}
       </Popover.Trigger>
       <Popover.Portal {...popup}>
@@ -88,13 +88,6 @@ export function StartFromSession({
   );
 }
 
-const icons = {
-  conversation: ConversationIcon,
-  experiment: LightbulbIcon,
-  space: FolderIcon,
-  change: BoardIcon,
-  artifact: TextIcon,
-};
 export function destinations(work: Work) {
   const {
     catalog,
@@ -247,7 +240,6 @@ export function WorkPage({ work, ...props }: Props) {
           />
         ) : rows.length ? (
           rows.map((row) => {
-            const Icon = row.web ? GlobeIcon : icons[row.kind];
             return (
               <button
                 type="button"
@@ -255,7 +247,7 @@ export function WorkPage({ work, ...props }: Props) {
                 className="work-index-row"
                 onClick={() => open(row.kind, row.id)}
               >
-                <Icon />
+                <ObjectIcon kind={row.kind} />
                 <span>{row.title}</span>
                 <small>{row.label}</small>
                 {row.at && <time>{time(row.at, zh)}</time>}

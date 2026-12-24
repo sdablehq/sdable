@@ -413,6 +413,27 @@ fn inspect_v18(db: &Connection, project: &ProjectId) -> Result<()> {
     orchestration::inspect_current(db, project)
 }
 
+pub(super) const WORK_OWNERSHIP_LAYOUT: &str = include_str!("upgrade/work_ownership.sql");
+
+fn inspect_v19(db: &Connection, project: &ProjectId) -> Result<()> {
+    validate_owner(db, project)?;
+    super::schema::verify_v19(db)?;
+    validate_configurations(db, project)?;
+    orchestration::inspect_current(db, project)
+}
+
+pub const WORK_OWNERSHIP_STEP: ProjectLayoutStep = ProjectLayoutStep {
+    id: "project.layout.19-to-20",
+    from: 19,
+    to: 20,
+    inspect_source: inspect_v19,
+    convert: |db, project| {
+        inspect_v19(db, project)?;
+        db.execute_batch(WORK_OWNERSHIP_LAYOUT).map_err(failure)
+    },
+    rebuilds_tables: false,
+};
+
 pub const STEPS: &[ProjectLayoutStep] = &[
     INITIATIVE_STEP,
     INITIATIVE_VIEW_SOURCE_STEP,
@@ -432,6 +453,7 @@ pub const STEPS: &[ProjectLayoutStep] = &[
     BLOB_SIZE_STEP,
     WORK_LINKS_STEP,
     DRAFT_ORIGINALS_STEP,
+    WORK_OWNERSHIP_STEP,
 ];
 
 pub fn step_from(version: i64) -> Option<&'static ProjectLayoutStep> {

@@ -1,3 +1,4 @@
+import { ObjectIcon } from "../exploration/WorkObject";
 import { ChangePrincipleChoices } from "./ChangePrincipleChoices";
 import { CatalogReadFeedback, type CatalogReadState } from "../behavior/CatalogReadFeedback";
 import { ActionButton } from "../../components/ui/ActionButton";
@@ -19,6 +20,7 @@ import { NewChangeServiceSelector } from "./ChangeServiceSelector";
 import { ChangeContextChoices } from "./ChangeContextChoices";
 
 type CreateChangeDraftActions = {
+  setSpace?: (value: string | undefined) => void;
   setOriginals?: (value: ChangeCreationDraft["draftOriginals"]) => void;
   setTitle: (value: string) => void;
   setDescription: (value: string) => void;
@@ -67,7 +69,9 @@ export function CreateChangeDrawer({
       draft.principleKeys.includes(p.key) ||
       (p.legacyKey && draft.principleKeys.includes(p.legacyKey)),
   ).length;
-  const ready = Boolean(draft.title.trim()) && !saving;
+  const spaces = work?.project === projectId ? work.index.spaces.filter(s => !s.archived) : [];
+  const missingSpace = !!draft.initialSpace && !spaces.some(s => s.id === draft.initialSpace);
+  const ready = Boolean(draft.title.trim()) && !saving && !missingSpace;
   return (
     <section
       className="change-drawer"
@@ -157,6 +161,7 @@ export function CreateChangeDrawer({
             <CreationMaterials
               project={projectId}
               zh={zh}
+              space={draft.initialSpace}
               versions={versions}
               value={draft.draftOriginals}
               update={actions.setOriginals}
@@ -164,6 +169,16 @@ export function CreateChangeDrawer({
           )}
           <section className="creation-settings">
             <h3>{zh ? "变更设置" : "Change settings"}</h3>
+            {actions.setSpace && (spaces.length > 0 || missingSpace) && <label className="creation-setting" htmlFor="new-change-space">
+              <ObjectIcon kind="space" />
+              <span>{zh ? "所属空间" : "Space"}</span>
+              <select id="new-change-space" value={draft.initialSpace ?? ""} disabled={saving}
+                onChange={(event) => actions.setSpace?.(event.target.value || undefined)}>
+                <option value="">{zh ? "未归入空间" : "No space"}</option>
+                {missingSpace && <option value={draft.initialSpace} disabled>{zh ? "空间不可用，请重新选择" : "Space unavailable, choose again"}</option>}
+                {spaces.map(space => <option key={space.id} value={space.id}>{space.title}</option>)}
+              </select>
+            </label>}
             <label className="creation-setting" htmlFor="new-change-destination">
               <GuideIcon />
               <span>{zh ? "目标分支" : t.targetRef}</span>

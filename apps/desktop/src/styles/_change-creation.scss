@@ -127,6 +127,7 @@
     }
   }
   .creation-settings h3 { margin-bottom: var(--space-3); }
+  .creation-setting + .creation-setting { border-top: 1px solid var(--color-border-subtle); }
   .detail-principle-choices { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
   .detail-principle-choice { white-space: normal; flex-wrap: wrap; }
   details { border-top: 1px solid var(--color-border-subtle); }

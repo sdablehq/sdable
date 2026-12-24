@@ -1,3 +1,4 @@
+import { ObjectReference, type WorkItem } from "./WorkObject";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { SendIcon } from "../../components/ui/icons";
 import type { ExplorationProps } from "./ExplorationPage";
@@ -22,11 +23,11 @@ export function stageLabel(stage: RelatedChange["stage"], zh: boolean) {
       : stage;
 }
 
-type Item = { key: string; stamp: number } & ({ note: Insight } | { verb: string; title: string });
+type Item = { key: string; stamp: number } & ({ note: Insight } | { verb: string; target: WorkItem });
 function collect(detail: Detail, zh: boolean) {
   const items: Item[] = [];
-  const add = (key: string, stamp: number | null | undefined, verb: string, title: string) => {
-    if (stamp != null && Number.isFinite(stamp)) items.push({ key, stamp, verb, title });
+  const add = (key: string, stamp: number | null | undefined, verb: string, title: string, kind: WorkItem["kind"], id: string, unavailable = false) => {
+    if (stamp != null && Number.isFinite(stamp)) items.push({ key, stamp, verb, target:{kind,id,title,unavailable} });
   };
   // Notes arrive newest first, even for two writes within the same millisecond.
   for (const note of [...detail.notes].reverse()) {
@@ -38,12 +39,12 @@ function collect(detail: Detail, zh: boolean) {
       "s" + thread.id,
       thread.attached,
       thread.source ? (zh ? "分叉会话" : "Branched") : zh ? "关联会话" : "Linked conversation",
-      thread.title || (zh ? "未命名会话" : "Untitled conversation"),
+      thread.title || (zh ? "未命名会话" : "Untitled conversation"), "conversation", thread.id, thread.archived,
     );
   }
   const titles = new Map<string, string>();
   for (const exp of detail.experiments ?? []) {
-    add("start" + exp.id, exp.created, zh ? "新建实验" : "Started experiment", exp.title);
+    add("start" + exp.id, exp.created, zh ? "新建实验" : "Started experiment", exp.title, "experiment", exp.id);
     for (const version of exp.versions) {
       const title = version.snapshot ? version.title : version.title + " · V" + version.number;
       titles.set(version.id, title);
@@ -51,10 +52,10 @@ function collect(detail: Detail, zh: boolean) {
         "v" + version.id,
         version.created,
         version.snapshot ? (zh ? "提取成果" : "Extracted artifact") : zh ? "发布成果" : "Published",
-        title,
+        title, "artifact", version.id, !version.available,
       );
     }
-    add("end" + exp.id, exp.finished, zh ? "结束实验" : "Finished experiment", exp.title);
+    add("end" + exp.id, exp.finished, zh ? "结束实验" : "Finished experiment", exp.title, "experiment", exp.id);
   }
   for (const [n, decision] of (detail.decisions ?? []).entries()) {
     const name = titles.get(decision.version);
@@ -63,16 +64,16 @@ function collect(detail: Detail, zh: boolean) {
         "decision" + n,
         decision.created,
         decision.action === "finalize" ? (zh ? "定稿" : "Finalized") : zh ? "留存" : "Retained",
-        name,
+        name, "artifact", decision.version,
       );
   }
   for (const change of detail.changes ?? []) {
-    add("created" + change.id, change.created, zh ? "创建变更" : "Created change", change.title);
+    add("created" + change.id, change.created, zh ? "创建变更" : "Created change", change.title, "change", change.id);
     const times = change.times ?? {};
     for (const stage of ["Draft", "Running", "Ready", "Done", "Cancelled"] as const) {
       const stamp = times[stage] ?? (change.stage === stage ? change.entered : null);
       if (stage === "Draft" && change.created != null && stamp === change.created) continue;
-      add(stage + change.id, stamp, (zh ? "变更 · " : "Change · ") + stageLabel(stage, zh), change.title);
+      add(stage + change.id, stamp, (zh ? "变更 · " : "Change · ") + stageLabel(stage, zh), change.title, "change", change.id);
     }
   }
   return items.sort((a, b) => a.stamp - b.stamp);
@@ -308,7 +309,7 @@ export function SharedRecord({
                   <div className="space-fact" data-activity={item.key} key={item.key}>
                     <time>{time(item.stamp, zh)}</time>
                     <span>{item.verb}</span>
-                    <span title={item.title}>{item.title}</span>
+                    <ObjectReference item={item.target} />
                   </div>
                 ),
               )}

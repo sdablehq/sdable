@@ -30,6 +30,10 @@ pub(super) fn strip_later_project_layouts(db: &Connection) {
          DROP TABLE latest_requirements;
          DROP TABLE exploration_dispatches;
          DROP TABLE exploration_workspace_files; DROP TABLE exploration_workspaces;
+         DROP TABLE IF EXISTS exploration_change_origins;
+         DROP TABLE IF EXISTS exploration_prior_changes;
+         DROP TABLE IF EXISTS exploration_change_homes;
+         DROP TABLE IF EXISTS exploration_experiment_homes;
          DROP VIEW IF EXISTS related_space_changes; DROP TABLE IF EXISTS experiment_changes; DROP TABLE IF EXISTS experiment_spaces; DROP TABLE IF EXISTS change_spaces;
          DROP TABLE exploration_steps; DROP TABLE exploration_files;
          DROP TABLE exploration_blobs; DROP TABLE exploration_holds;

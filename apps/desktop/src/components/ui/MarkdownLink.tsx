@@ -1,3 +1,4 @@
+import { WorkMention, workDestination } from "../../features/exploration/WorkMention";
 import { useId, useRef, useState, type ComponentPropsWithoutRef, type MouseEvent } from "react";
 import { externalWebUrl, openExternalUrl } from "../../lib/externalUrl";
 import { canOpenLocalDocument, openLocalDocument, type LocalDocumentSource } from "../../lib/localDocument";
@@ -78,6 +79,7 @@ export function MarkdownLink({ href, children, title, node }: Props) {
   const [failure, setFailure] = useState<unknown>(null);
   const [copied, setCopied] = useState(false);
   const targetId = useId();
+  if (href && workDestination.test(href)) return <WorkMention href={href}>{children}</WorkMention>;
   if (!url) {
     const file = localFileReference(href);
     if (!file) return <span title={href}>{children}</span>;

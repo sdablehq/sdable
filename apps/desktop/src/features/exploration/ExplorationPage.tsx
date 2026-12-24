@@ -1,3 +1,4 @@
+import { ObjectIcon } from "./WorkObject";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeftIcon, ChevronDownIcon, LightbulbIcon, SearchIcon, PersonIcon } from "../../components/ui/icons";
 import { arrange, partition } from "./attention";
@@ -77,7 +78,7 @@ function Sky({
               >
                 <span className="explore-drop">
                   {state && <small>{state}</small>}
-                  <strong>{space.title}</strong>
+                  <strong><ObjectIcon kind="space" /> {space.title}</strong>
                   <span>{name}</span>
                 </span>
               </button>

@@ -212,6 +212,13 @@
     summary { cursor: pointer; color: var(--color-text-muted); }
     ul { padding-inline-start: var(--space-4); margin-block: var(--space-2) 0; }
   }
+  > .work-properties {
+    margin: 0 0 var(--space-4);
+    padding: 0 0 var(--space-3);
+    border-bottom: 1px solid var(--color-border-subtle);
+    dt { color: var(--color-text); font-weight: var(--font-weight-semibold); }
+    dd { justify-content: end; }
+  }
   > .draft-originals {
     padding-bottom: var(--space-4);
     margin-bottom: var(--space-5);

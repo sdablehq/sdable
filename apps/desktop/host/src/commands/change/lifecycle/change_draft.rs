@@ -23,6 +23,7 @@ pub async fn create_change(
     principle_keys: Option<Vec<String>>,
     destination_ref: Option<String>,
     context_change_ids: Option<Vec<String>>,
+    initial_space: Option<String>,
     draft_originals: Option<Vec<sdable_core::authority::references::Original>>,
     output_locale: sdable_core::session_context::OutputLocale,
 ) -> crate::response::AppResponse {
@@ -36,6 +37,7 @@ pub async fn create_change(
         principle_keys,
         destination_ref,
         context_change_ids,
+        initial_space,
         draft_originals,
         output_locale,
     )
@@ -126,6 +128,7 @@ pub(super) fn retain_formal_pin(
 }
 
 pub(crate) fn create_change_result(
+    source_session: Option<String>,
     state: &RegistryState,
     project_id: String,
     title: String,
@@ -156,6 +159,7 @@ pub(crate) fn create_change_result(
             sdable_core::authority::CommandId::from(command_id),
             sdable_core::authority::CreateChangeInput {
                 title,
+                source_session,
                 description: description.ok_or("description is required")?,
                 spec_keys: spec_keys.unwrap_or_default(),
                 principle_keys: principle_keys.unwrap_or_default(),

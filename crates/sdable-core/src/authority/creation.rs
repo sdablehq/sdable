@@ -2,6 +2,8 @@ use super::*;
 
 #[derive(Debug, Clone, Default)]
 pub struct CreateChangeInput {
+    pub initial_space: Option<String>,
+    pub source_session: Option<String>,
     pub title: String,
     pub draft_originals: Vec<references::Original>,
     pub legacy_scope: Option<legacy_scope::LegacyScope>,
@@ -105,6 +107,8 @@ impl AuthorityStore {
                 draft_originals: Vec::new(),
                 legacy_scope: None,
                 pending_workflow: false,
+                initial_space: None,
+                source_session: None,
             },
             change_id,
             false,
@@ -136,6 +140,9 @@ impl AuthorityStore {
             input.destination_ref,
             input.context_change_ids
         );
+        if let Some(space) = &input.initial_space {
+            payload.push_str(&format!("|space:{space:?}"));
+        }
         if !input.draft_originals.is_empty() {
             payload.push_str(
                 &serde_json::to_string(&input.draft_originals).expect("originals serialize"),

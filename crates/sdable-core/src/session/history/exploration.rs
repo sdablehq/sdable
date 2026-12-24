@@ -55,6 +55,8 @@ pub enum ExplorationAction {
         space: String,
     },
     SetRelation {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        from: Option<String>,
         space: Option<String>,
         experiment: Option<String>,
         change: Option<String>,

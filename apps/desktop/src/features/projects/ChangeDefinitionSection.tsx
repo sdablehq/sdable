@@ -1,3 +1,4 @@
+import { WorkProperties } from "../exploration/WorkObject";
 import { PreparedCheckbox } from "../orchestration/OrchestrationControls";
 import { useId, useState, type ReactNode } from "react";
 import type { Locale, Translation } from "../../i18n/locales";
@@ -87,6 +88,7 @@ export function ChangeDefinitionSection({
         action={refineAction} specs={<ChangeDefinitionSpecsContent change={change} locale={locale} t={t} />} />
     </div>
     <aside className="change-definition-context change-inspector">
+      <WorkProperties kind="change" id={change.id} showReferences={Boolean(change.legacyScope)} />
       {change.definitionDocuments
         ? <ReferenceMaterials project={change.projectId} items={change.definitionDocuments.references ?? []} zh={locale === "zh-CN"} />
         : !change.legacyScope && originals}

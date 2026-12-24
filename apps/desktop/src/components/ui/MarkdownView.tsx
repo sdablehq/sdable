@@ -1,3 +1,4 @@
+import { workDestination } from "../../features/exploration/WorkMention";
 import { MarkdownLink } from "./MarkdownLink";
 import { MarkdownReferenceSourceProvider, useMarkdownReferenceSource } from "./markdownReferenceSource";
 import { MarkdownImage } from "./MarkdownImage";
@@ -31,8 +32,11 @@ const components: Components = {
 };
 
 const chatComponents: Components = { ...components, img: MarkdownImage };
+function documentUrlTransform(url: string, key: string) {
+  return key === "href" && workDestination.test(url) ? url : defaultUrlTransform(url);
+}
 function chatUrlTransform(url: string, key: string) {
-  return defaultUrlTransform(key === "src" ? localImageDestination(url) : url);
+  return documentUrlTransform(key === "src" ? localImageDestination(url) : url, key);
 }
 
 type MarkdownViewProps = {
@@ -50,7 +54,7 @@ export const MarkdownView = memo(function MarkdownView({ className, content, gen
   const body = <GeneratingContext.Provider value={generating}>
     <div className={["markdown-content", className].filter(Boolean).join(" ")}>
       <ReactMarkdown components={chat ? chatComponents : components} remarkPlugins={[remarkGfm]}
-        urlTransform={chat ? chatUrlTransform : defaultUrlTransform}>{markdown}</ReactMarkdown>
+        urlTransform={chat ? chatUrlTransform : documentUrlTransform}>{markdown}</ReactMarkdown>
     </div>
   </GeneratingContext.Provider>;
   return source ? <MarkdownReferenceSourceProvider value={source}>{body}</MarkdownReferenceSourceProvider> : body;

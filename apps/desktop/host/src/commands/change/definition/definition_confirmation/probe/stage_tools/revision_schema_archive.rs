@@ -32,6 +32,7 @@ pub(super) fn run(app: &tauri::AppHandle, state: &RegistryState, fixture: &Fixtu
     git(source, &["commit", "-m", "select formal workflow"]);
     let destination = git(source, &["rev-parse", "HEAD"]);
     let draft = crate::commands::change_draft::create_change_result(
+        None,
         state,
         project.as_str().into(),
         "Fixed archive recovery".into(),

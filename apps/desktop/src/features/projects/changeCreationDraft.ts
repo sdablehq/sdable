@@ -1,4 +1,5 @@
 export type ChangeCreationDraft = {
+  initialSpace?: string | undefined;
   draftOriginals?: import("../../types/change").Original[] | undefined;
   title: string;
   description: string;
@@ -39,7 +40,7 @@ export function updateChangeCreationDraft(draft: ChangeCreationDraft, patch: Par
 }
 
 export function changeCreationDraftHasInput(draft: ChangeCreationDraft): boolean {
-  return Boolean(draft.draftOriginals?.length || draft.title.trim() || draft.description.trim() || draft.destinationRef.trim())
+  return Boolean(draft.initialSpace || draft.draftOriginals?.length || draft.title.trim() || draft.description.trim() || draft.destinationRef.trim())
     || draft.specKeys.length > 0
     || draft.principleKeys.length > 0
     || draft.contextChangeIds.length > 0

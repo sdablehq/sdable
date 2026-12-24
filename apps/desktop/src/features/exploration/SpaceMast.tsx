@@ -1,3 +1,4 @@
+import { ObjectIcon } from "./WorkObject";
 import { WorkLinks } from "./WorkLinks";
 import {
   ArchiveIcon,
@@ -45,7 +46,7 @@ export function SpaceMast({ space, owner, busy, goBack, mark, assigning, toggleO
           <ArrowLeftIcon />
         </button>
         <h1 data-tauri-drag-region title={space.title}>
-          {space.title}
+          <ObjectIcon kind="space" /> {space.title}
         </h1>
         {toggleOwner ? (
           <button

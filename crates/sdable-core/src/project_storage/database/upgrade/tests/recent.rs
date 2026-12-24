@@ -116,6 +116,10 @@ fn project_queue_source(
          DROP TABLE latest_requirements;
          DROP TABLE exploration_dispatches;
          DROP TABLE exploration_workspace_files; DROP TABLE exploration_workspaces;
+         DROP TABLE IF EXISTS exploration_change_origins;
+         DROP TABLE IF EXISTS exploration_prior_changes;
+         DROP TABLE IF EXISTS exploration_change_homes;
+         DROP TABLE IF EXISTS exploration_experiment_homes;
          DROP VIEW IF EXISTS related_space_changes; DROP TABLE IF EXISTS experiment_changes; DROP TABLE IF EXISTS experiment_spaces; DROP TABLE IF EXISTS change_spaces;
          DROP TABLE exploration_steps; DROP TABLE exploration_files;
          DROP TABLE exploration_blobs; DROP TABLE exploration_holds;
@@ -201,9 +205,10 @@ fn project_queue_step_seeds_the_original_order_and_reopens_without_reapplying() 
     migrate(&mut reopened, &project, &BLOB_SIZE_STEP).unwrap();
     migrate(&mut reopened, &project, &WORK_LINKS_STEP).unwrap();
     migrate(&mut reopened, &project, &DRAFT_ORIGINALS_STEP).unwrap();
+    migrate(&mut reopened, &project, &WORK_OWNERSHIP_STEP).unwrap();
     drop(reopened);
     let opened = ProjectDatabase::open(&path, &project).unwrap();
-    assert_eq!(version(&opened).unwrap(), DRAFT_ORIGINALS_STEP.to);
+    assert_eq!(version(&opened).unwrap(), WORK_OWNERSHIP_STEP.to);
     assert_eq!(project_queue_rows(&opened, &project).len(), 2);
     let _ = ready;
 }
@@ -248,6 +253,68 @@ fn project_queue_step_rolls_back_the_table_and_entries_on_failure() {
 }
 
 #[test]
+fn ownership_migration_preserves_ambiguous_links_without_guessing_a_home() {
+    let temp = tempfile::tempdir().unwrap();
+    let (path, project, mut db) = historical(temp.path(), &[]);
+    for step in STEPS
+        .iter()
+        .take_while(|s| s.from < WORK_OWNERSHIP_STEP.from)
+    {
+        migrate(&mut db, &project, step).unwrap();
+    }
+    db.execute_batch("INSERT INTO exploration_profiles(id,name) VALUES('n','Nova');
+        INSERT INTO exploration_spaces(id,owner,title,created,provisional) VALUES('a','n','A',1,0),('b','n','B',2,0);
+        INSERT INTO exploration_experiments(id,origin_space,title,created,revision) VALUES('x','a','X',1,1),('y','b','Y',2,1);
+        INSERT INTO experiment_spaces VALUES('x','a'),('x','b'),('y','b');
+        INSERT INTO changes(id,title,description,stage,execution_state,revision,stage_entry_times_json,spec_keys_json,principle_keys_json,workspace_id,workspace_state,workspace_revision)
+        SELECT id,title,'','Ready','idle',1,'{\"Ready\":48}','[]','[]',id,'planned',0 FROM exploration_experiments;
+        INSERT INTO change_spaces VALUES('x','a',1),('x','b',1),('y','a',0),('y','b',1);
+        INSERT INTO experiment_changes VALUES('x','y');").unwrap();
+    migrate(&mut db, &project, &WORK_OWNERSHIP_STEP).unwrap();
+    drop(db);
+    let db = ProjectDatabase::open(&path, &project).unwrap();
+    assert_eq!(
+        db.query_row(
+            "SELECT group_concat(change_id||space) FROM exploration_change_homes",
+            [],
+            |r| r.get::<_, String>(0)
+        )
+        .unwrap(),
+        "yb"
+    );
+    assert_eq!(
+        db.query_row(
+            "SELECT count(*) FROM exploration_prior_changes WHERE change_id='x'",
+            [],
+            |r| r.get::<_, i64>(0)
+        )
+        .unwrap(),
+        2
+    );
+    assert_eq!(
+        db.query_row("SELECT count(*) FROM experiment_changes", [], |r| r
+            .get::<_, i64>(0))
+            .unwrap(),
+        1
+    );
+    assert_eq!(
+        db.query_row(
+            "SELECT group_concat(experiment||space) FROM exploration_experiment_homes",
+            [],
+            |r| r.get::<_, String>(0)
+        )
+        .unwrap(),
+        "yb"
+    );
+    assert_eq!(
+        db.query_row("SELECT count(*) FROM experiment_spaces", [], |r| r
+            .get::<_, i64>(0))
+            .unwrap(),
+        3
+    );
+}
+
+#[test]
 fn terminal_capture_step_registers_logs_without_changing_business_data() {
     let (_directory, path, project, independent, ready) =
         project_queue_source("terminal-capture-upgrade");
@@ -282,10 +349,11 @@ fn terminal_capture_step_registers_logs_without_changing_business_data() {
     migrate(&mut db, &project, &BLOB_SIZE_STEP).unwrap();
     migrate(&mut db, &project, &WORK_LINKS_STEP).unwrap();
     migrate(&mut db, &project, &DRAFT_ORIGINALS_STEP).unwrap();
+    migrate(&mut db, &project, &WORK_OWNERSHIP_STEP).unwrap();
     drop(db);
 
     let reopened = ProjectDatabase::open(&path, &project).unwrap();
-    assert_eq!(version(&reopened).unwrap(), DRAFT_ORIGINALS_STEP.to);
+    assert_eq!(version(&reopened).unwrap(), WORK_OWNERSHIP_STEP.to);
     assert_eq!(project_queue_rows(&reopened, &project), before_rows);
     assert_eq!(change_rows(&reopened), before_changes);
     assert_eq!(
@@ -409,9 +477,10 @@ fn initiative_status_step_backfills_terminal_states_and_clears_active_references
     migrate(&mut db, &project, &BLOB_SIZE_STEP).unwrap();
     migrate(&mut db, &project, &WORK_LINKS_STEP).unwrap();
     migrate(&mut db, &project, &DRAFT_ORIGINALS_STEP).unwrap();
+    migrate(&mut db, &project, &WORK_OWNERSHIP_STEP).unwrap();
     drop(db);
     let reopened = ProjectDatabase::open(&path, &project).unwrap();
-    assert_eq!(version(&reopened).unwrap(), DRAFT_ORIGINALS_STEP.to);
+    assert_eq!(version(&reopened).unwrap(), WORK_OWNERSHIP_STEP.to);
     assert_eq!(
         reopened
             .query_row(
@@ -449,6 +518,7 @@ fn session_history_upgrade_marks_existing_sessions_without_inventing_messages() 
     migrate(&mut db, &project, &BLOB_SIZE_STEP).unwrap();
     migrate(&mut db, &project, &WORK_LINKS_STEP).unwrap();
     migrate(&mut db, &project, &DRAFT_ORIGINALS_STEP).unwrap();
+    migrate(&mut db, &project, &WORK_OWNERSHIP_STEP).unwrap();
     drop(db);
     let db = ProjectDatabase::open(&path, &project).unwrap();
     let gaps = db
@@ -496,6 +566,7 @@ fn workspace_upgrade_seeds_only_open_experiments_without_rewriting_snapshots() {
     migrate(&mut db, &project, &BLOB_SIZE_STEP).unwrap();
     migrate(&mut db, &project, &WORK_LINKS_STEP).unwrap();
     migrate(&mut db, &project, &DRAFT_ORIGINALS_STEP).unwrap();
+    migrate(&mut db, &project, &WORK_OWNERSHIP_STEP).unwrap();
     drop(db);
     let db = ProjectDatabase::open(&path, &project).unwrap();
     assert_eq!(

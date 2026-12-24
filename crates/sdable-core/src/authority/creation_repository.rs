@@ -38,7 +38,19 @@ impl AuthorityRepository {
         };
         match serde_json::from_str::<CommandOutcome>(&outcome).map_err(error)? {
             CommandOutcome::Change(change) if &change.project_id == project => {
+                let initial_space = self
+                    .db
+                    .query_row(
+                        "SELECT initial_space FROM exploration_change_origins WHERE change_id=?1",
+                        [change.id.as_str()],
+                        |r| r.get(0),
+                    )
+                    .optional()
+                    .map_err(error)?
+                    .flatten();
                 let input = CreateChangeInput {
+                    initial_space,
+                    source_session: None,
                     title: change.title.clone(),
                     description: change.description.clone(),
                     spec_keys: change.spec_keys.clone(),
@@ -271,7 +283,8 @@ impl AuthorityRepository {
             .map_err(error)?;
         if input.legacy_scope.is_some() {
             let payload = AuthorityStore::creation_payload_value(project, &input);
-            return replay(&tx, &command, &payload)?.ok_or(AuthorityError::DraftRequirementsUnsupported);
+            return replay(&tx, &command, &payload)?
+                .ok_or(AuthorityError::DraftRequirementsUnsupported);
         }
         let result = create_change_in(&tx, project, command, input, observation, pin, suffix)?;
         tx.commit().map_err(error)?;
@@ -317,8 +330,27 @@ fn create_change_in(
         return Ok(replay);
     }
     let id = allocate_change_id(db, &mut suffix)?;
+    let placement = (input.initial_space.clone(), input.source_session.clone());
     let result = scope.create_change_input(project, command.clone(), input, id, true)?;
     persist_created(db, &scope, &command, &result)?;
+    if placement.0.is_some() || placement.1.is_some() {
+        let (space, source) = placement;
+        db.execute("INSERT INTO exploration_change_origins(change_id,source,initial_space) VALUES(?1,?2,?3)",
+            rusqlite::params![result.id.as_str(),source,space]).map_err(error)?;
+        let assigned = db
+            .execute(
+                "INSERT INTO exploration_change_homes(change_id,space)
+             SELECT ?1,id FROM exploration_spaces WHERE NOT archived AND
+             id=coalesce(?2,(SELECT space FROM exploration_sessions WHERE session=?3))",
+                rusqlite::params![result.id.as_str(), space, source],
+            )
+            .map_err(error)?;
+        if space.is_some() && assigned != 1 {
+            return Err(AuthorityError::ContentDecode(
+                "The selected space is unavailable".into(),
+            ));
+        }
+    }
     let result = if let Some((ref_name, commit)) = observation {
         let current = scope
             .changes

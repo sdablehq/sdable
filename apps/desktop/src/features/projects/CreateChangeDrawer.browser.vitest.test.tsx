@@ -35,7 +35,8 @@ p::before{content:"";display:block;background:#78b8ad;width:55px;height:7px;marg
 vi.mock("../exploration/work", () => ({
   useWork: () => ({
     project: "p",
-    catalog: { experiments: [{ versions: [version, second, { ...version, id: "v3", final: false }] }] },
+    index: { spaces: [] },
+    catalog: { experimentSpaces: [], experiments: [{ versions: [version, second, { ...version, id: "v3", final: false }] }] },
   }),
 }));
 vi.mock("./ChangeContextChoices", () => ({ ChangeContextChoices: () => null }));

@@ -105,7 +105,7 @@
       padding-top: var(--space-4);
       strong {
         font-size: var(--font-size-question);
-        padding-right: 54px;
+        padding-right: 78px;
       }
     }
     button.work-links {
@@ -186,33 +186,21 @@ button.work-links {
     color: var(--color-danger);
   }
 }
-.work-link-scroll {
-  overflow: auto;
-  > div {
-    display: grid;
+.work-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-1);
+  button {
+    display: flex;
     align-items: center;
-    grid-template-columns: 5em minmax(0, 1fr) 32px;
-    min-height: 38px;
-    gap: var(--space-1);
-    small {
-      color: var(--color-text-muted);
-      font-size: var(--font-size-caption);
-    }
-    button:first-of-type {
-      @include mixins.truncate;
-      text-align: left;
-    }
-    button[aria-pressed] {
-      display: grid;
-      place-items: center;
-    }
-    button[aria-pressed="true"] {
-      color: var(--color-accent-readable);
-    }
-    &[data-linked="true"] + div[data-linked="false"] {
-      border-top: 1px solid var(--color-border);
-    }
+    gap: var(--space-2);
+    text-align: start;
+    padding-inline: var(--space-2);
+    span { @include mixins.truncate; flex: 1; }
+    > svg { flex: none; }
   }
+  small { @include mixins.truncate; color: var(--color-text-muted); max-width: 50%; }
+  > small { max-width: 100%; padding: var(--space-2); }
 }
 .work-start {
   display: grid;

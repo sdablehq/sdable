@@ -1,3 +1,4 @@
+import { ObjectIcon } from "../exploration/WorkObject";
 import { IconButton } from "../../components/ui/IconButton";
 import { useLayoutEffect, useRef } from "react";
 import { Pagination } from "../../components/ui/Pagination";
@@ -68,7 +69,7 @@ export function ProjectChangeList({ projectId, onOpenChange, stageLabel, t }: {
           {list.page?.items.map(({ change }) => {
             const created = formatChangeTime(change.createdAtMs, "detail");
             return <tr key={change.id} className="project-change-list__row" onClick={() => { selected.current = change.id; onOpenChange(change); }}>
-              <td><button type="button" data-change-id={change.id} className="project-change-list__title" title={change.title}>{change.title}</button></td>
+              <td><button type="button" data-change-id={change.id} className="project-change-list__title" title={change.title}><ObjectIcon kind="change" /> {change.title}</button></td>
               <td><time dateTime={created.dateTime}>{created.text || (chinese ? "创建时间未知" : "Unknown creation time")}</time></td>
               <td><span className="project-change-list__stage" data-stage={change.stage}>{stageLabel(change.stage)}</span></td>
             </tr>;

@@ -147,6 +147,7 @@ pub(super) fn commit(db: &Connection, edit: &Edit) -> Result<(), SessionError> {
     }
     match &edit.action {
         SetRelation {
+            from,
             space,
             experiment,
             change,
@@ -154,6 +155,7 @@ pub(super) fn commit(db: &Connection, edit: &Edit) -> Result<(), SessionError> {
         } => {
             relations::update(
                 db,
+                from.as_deref(),
                 space.as_deref(),
                 experiment.as_deref(),
                 change.as_deref(),
@@ -161,6 +163,29 @@ pub(super) fn commit(db: &Connection, edit: &Edit) -> Result<(), SessionError> {
             )?;
         }
         Experiment(operation) => {
+            let inherited;
+            let operation = if edit.agent
+                && let crate::experiment::Operation::StartExperiment { space, title } =
+                    operation.as_ref()
+                && space.is_empty()
+            {
+                let home = db
+                    .query_row(
+                        "SELECT space FROM exploration_sessions WHERE session=?1",
+                        [session()?],
+                        |r| r.get(0),
+                    )
+                    .optional()
+                    .map_err(persistence)?
+                    .unwrap_or_default();
+                inherited = crate::experiment::Operation::StartExperiment {
+                    space: home,
+                    title: title.clone(),
+                };
+                &inherited
+            } else {
+                operation.as_ref()
+            };
             if !operation.space().is_empty() {
                 active(db, operation.space())?;
             }

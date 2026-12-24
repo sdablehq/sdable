@@ -1,3 +1,9 @@
+import { LayerDiagonalRegular } from "@fluentui/react-icons/headless/svg/layer-diagonal";
+import { CompassNorthwestRegular } from "@fluentui/react-icons/headless/svg/compass-northwest";
+import { BeakerRegular } from "@fluentui/react-icons/headless/svg/beaker";
+import { ComposeRegular } from "@fluentui/react-icons/headless/svg/compose";
+import { DocumentCheckmarkRegular } from "@fluentui/react-icons/headless/svg/document-checkmark";
+import { ConnectedRegular } from "@fluentui/react-icons/headless/svg/connected";
 import { StarFilled, StarRegular } from "@fluentui/react-icons/headless/svg/star";
 import { ArchiveRegular } from "@fluentui/react-icons/headless/svg/archive";
 import { FlagRegular } from "@fluentui/react-icons/headless/svg/flag";
@@ -159,3 +165,9 @@ export const FilterIcon = projectIcon("FilterIcon", FilterRegular);
 export const SortIcon = projectIcon("SortIcon", ArrowSortRegular);
 
 export const FlowchartIcon = projectIcon("FlowchartIcon", FlowchartRegular);
+export const LayerDiagonalIcon = projectIcon("LayerDiagonalIcon", LayerDiagonalRegular);
+export const CompassNorthwestIcon = projectIcon("CompassNorthwestIcon", CompassNorthwestRegular);
+export const BeakerIcon = projectIcon("BeakerIcon", BeakerRegular);
+export const ComposeIcon = projectIcon("ComposeIcon", ComposeRegular);
+export const DocumentCheckmarkIcon = projectIcon("DocumentCheckmarkIcon", DocumentCheckmarkRegular);
+export const ConnectedIcon = projectIcon("ConnectedIcon", ConnectedRegular);
