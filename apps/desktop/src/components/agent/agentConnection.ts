@@ -145,7 +145,10 @@ export function useAgentConnectionAction(options: {
   const canInstallCandidate = canProbeCandidate && candidate !== null;
   const independentLifecycle = layers?.nextAction === "connect" || layers?.nextAction === "authenticate";
   const lifecycleBusy = busy && !(checking && !installing && operation !== "refreshing" && independentLifecycle);
-  const busyLabel = checking && !installing ? t.agentConnectorCheckingCandidate : t.agentConnectorDownloading;
+  const busyLabel = operation === "connect" ? t.agentConnecting
+    : operation === "refreshing" ? t.agentRuntimeChecking
+    : operation === "login" ? t.agentAuthenticationLoading
+    : checking && !installing ? t.agentConnectorCheckingCandidate : t.agentConnectorDownloading;
   const label = layers && ["install", "repair"].includes(layers.nextAction) && candidate ? t.agentConnectorInstallCandidate(candidate.version) : layers ? connectionActionLabel(layers, t) : null;
   const managedConnector = useApplicationStore(data => data.agentCatalog.definitions.find(item => item.adapter === adapter)?.connectionProtocol?.delivery === "managed");
   useEffect(() => {

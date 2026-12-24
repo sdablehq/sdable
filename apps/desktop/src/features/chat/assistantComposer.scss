@@ -8,13 +8,14 @@
     @include chatWatermark.clip;
   }
 
+  .assistant-composer__agent-watermark {
+    @include chatWatermark.mark;
+    svg { display: block; width: 100%; height: 100%; }
+  }
+
   .assistant-composer__input-area {
     min-width: 0;
-
-    textarea {
-      display: block;
-      padding-right: 52px;
-    }
+    textarea { display: block; padding-right: 52px; }
   }
 
   .agent-model-selection__status[aria-busy="true"]::before {
@@ -41,18 +42,6 @@
     .error-copy, .action-button { flex-shrink: 0; }
   }
 
-  .assistant-composer__agent-watermark {
-    @include chatWatermark.mark;
-
-    svg {
-      display: block;
-      width: 100%;
-      height: 100%;
-    }
-  }
-}
-
-.assistant-composer {
   .assistant-composer__blocks,
   .assistant-composer__block { display: flex; flex-direction: column; min-width: 0; }
   .assistant-composer__blocks:has(.assistant-composer__attachment) textarea { min-height: 1lh; }

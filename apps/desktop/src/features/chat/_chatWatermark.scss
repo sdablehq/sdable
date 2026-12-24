@@ -10,8 +10,9 @@
   border-radius: 0;
   background: none;
   box-shadow: none;
-  color: var(--color-text);
-  opacity: 0.24;
+  color: var(--color-agent-mark-provided);
+  opacity: 0.45;
+  [data-theme="dark"] & { opacity: 0.4; }
   transform: rotate(8deg);
   pointer-events: none;
   user-select: none;

@@ -1164,6 +1164,7 @@ export const zhCN = {
     agentConnectionStateNeedsRepair: "连接组件需要修复",
     agentConnectionStateNeedsLogin: "需要认证",
     agentConnectionStateNotReady: "尚未就绪",
+    agentConnectionFailed: (agent: string) => `无法连接 ${agent}`,
     agentConnectionInstallMissingDetail: "连接组件尚未下载；安装后即可连接。",
     agentConnectionInstallRepairDetail: "已安装的连接组件无法通过校验；重新安装即可修复。",
     agentConnectionInstallUpdateDetail: "已安装的连接组件可用；可以更新到目录中的版本。",

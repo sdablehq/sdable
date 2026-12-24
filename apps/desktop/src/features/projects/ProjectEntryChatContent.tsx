@@ -22,7 +22,7 @@ import { AssistantThread } from "../chat/AssistantThread";
 import { workRoundBlockerInsertions } from "../chat/workRoundBlockerInsertions";
 import { projectExecutionFeedback } from "../chat/executionFeedback";
 import { AgentHistoryStatus } from "../chat/AgentHistoryStatus";
-import { AgentConnectionNotice } from "../chat/AgentConnectionNotice";
+import { AgentConnectionNotice, ComposerNotice } from "../chat/AgentConnectionNotice";
 import { connectionLayersFor } from "../../components/agent/agentConnection";
 import { useChatReadyBasis } from "../chat/useChatReadyBasis";
 import { useSessionViewActive } from "../chat/ChatWorkspace";
@@ -198,6 +198,20 @@ export function ProjectEntryChatContent({ subsessions, onOpenBlocker, conversati
   const retryModelsLabel = discoveryFailed ? t.settings : t.retry;
   const initializing = initializationState === "initializing" || initializationState === "failed";
   const legacySession = Boolean(selectedChatSession && (isLegacySession(selectedChatSession) || !selectedChatSession.trigger));
+  const layers = connectionLayersFor(agentMetadata, activeAdapterId);
+  // Startup probes release their transport. An admitted send acquires its own connection.
+  const connectsOnSend = layers?.nextAction === "connect" && !layers.connectionWarning
+    && layers.authentication.state === "ready" && agentAvailable(activeAdapterId)
+    && (layers.connection.state === "disconnected" || layers.connection.state === "connecting");
+  const composerNotice = legacySession
+    ? <ComposerNotice title={locale === "zh-CN" ? "历史会话缺少意图身份，请新建会话继续。" : "This historical conversation has no intent identity. Start a new session to continue."}
+        actions={<ActionButton purpose="advance" onClick={openNewSession}>{t.newSession}</ActionButton>} />
+    : connectionRequired ? <ComposerNotice title={t.composerAgentUnavailable} />
+    : activeAdapterId && !initializing && layers && !connectsOnSend
+      ? <AgentConnectionNotice adapter={activeAdapterId} layers={layers} t={t}
+          agentName={agentMetadata.definitions.find(definition => definition.adapter === activeAdapterId)?.name ?? activeAdapterId}
+          onConnect={connectAgent} onRunLogin={openAgentLogin} onAuthenticate={openAgentSettings} onRecheck={connectAgent} />
+      : null;
   const visibleTurnStartedAtMs = activeAgentTurn
     && (activeAgentTurn.sessionId === selectedChatSession?.id
       || activeAgentTurn.streamSessionId === activeDraftSessionIdRef.current)
@@ -271,9 +285,7 @@ export function ProjectEntryChatContent({ subsessions, onOpenBlocker, conversati
       historyContent={selectedChatSession ? () => <AgentHistoryStatus hideEstablishing={executionFeedback.hideEstablishing || composerKey.startsWith("draft:")} hideLoading={executionFeedback.ownsWaiting || chatEvents.length > 0 || composerKey.startsWith("draft:")} hideNotStarted={executionFeedback.ownsWaiting || chatEvents.length > 0} history={model.chatHistory} readError={model.chatHistoryError} governanceEvents={[]} locale={locale} onRetry={model.retryChatHistory} /> : undefined}
       hideEmptyHistory={Boolean(selectedChatSession && (model.chatHistory?.kind !== "loaded"))}
       threadFooter={<>{selectedChatSession && sessionHasActiveWork(selectedChatSession.id) && !sessionHasActiveTurn(selectedChatSession.id) && <ActionButton purpose="destructive" onClick={() => void stopCurrentAgentTurn()}>{t.agentStop}</ActionButton>}</>}
-      composerNotice={legacySession ? <div className="agent-connection-notice" role="status"><span>{locale === "zh-CN" ? "历史会话缺少意图身份，请新建会话继续。" : "This historical conversation has no intent identity. Start a new session to continue."}</span><ActionButton purpose="advance" onClick={openNewSession}>{t.newSession}</ActionButton></div> : connectionRequired
-        ? <div className="agent-connection-notice" role="status"><span className="agent-connection-notice__state">{t.composerAgentUnavailable}</span>{legacySession && <ActionButton purpose="advance" onClick={() => openAgentSettings(activeAdapterId)}>{t.composerConfigureAgent}</ActionButton>}</div>
-        : activeAdapterId && !initializing && connectionLayersFor(agentMetadata, activeAdapterId) ? <AgentConnectionNotice adapter={activeAdapterId} agentName={agentMetadata.definitions.find((definition) => definition.adapter === activeAdapterId)?.name ?? activeAdapterId} layers={connectionLayersFor(agentMetadata, activeAdapterId)} t={t} onConnect={(adapter) => void connectAgent(adapter)} onRunLogin={openAgentLogin} onAuthenticate={(adapter) => openAgentSettings(adapter)} onRecheck={(adapter) => void connectAgent(adapter)} /> : null}
+      composerNotice={composerNotice}
       connectionRequired={connectionRequired}
       configureAgentLabel={t.composerConfigureAgent}
       onConfigureAgent={() => openAgentSettings(activeAdapterId)}

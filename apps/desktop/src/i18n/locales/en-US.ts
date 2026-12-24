@@ -1164,6 +1164,7 @@ export const enUS = {
     agentConnectionStateNeedsRepair: "Connection component needs repair",
     agentConnectionStateNeedsLogin: "Authentication required",
     agentConnectionStateNotReady: "Not ready yet",
+    agentConnectionFailed: (agent: string) => `Couldn’t connect to ${agent}`,
     agentConnectionInstallMissingDetail: "Install the connector to continue setup.",
     agentConnectionInstallRepairDetail: "The installed connection component fails verification; installing it again repairs it.",
     agentConnectionInstallUpdateDetail: "The installed connection component works; a newer catalog version can be installed.",

@@ -323,7 +323,16 @@ test("聊天字号字重遵循内容角色，品牌水印仅作不可点击装�
   const clip = watermark.closest<HTMLElement>(".assistant-composer__agent-clip")!;
   expect(clip.getAttribute("aria-hidden")).toBe("true");
   expect(getComputedStyle(watermark).pointerEvents).toBe("none");
-  expect(parseFloat(getComputedStyle(watermark).opacity)).toBeCloseTo(0.24, 2);
+  for (const theme of ["light", "dark"]) {
+    surface.host.dataset.theme = theme;
+    const mark = getComputedStyle(watermark);
+    const background = getComputedStyle(watermark.closest(".assistant-composer")!).backgroundColor;
+    const channel = (rgb: string) => Number(rgb.match(/\d+/)![0]) / 255;
+    const luminance = (gray: number) => gray <= .04045 ? gray / 12.92 : ((gray + .055) / 1.055) ** 2.4;
+    const base = channel(background);
+    const ink = base + (channel(mark.color) - base) * Number(mark.opacity);
+    expect((luminance(Math.max(base, ink)) + .05) / (luminance(Math.min(base, ink)) + .05)).toBeGreaterThanOrEqual(3);
+  }
   expect(getComputedStyle(watermark).transform).not.toBe("none");
   expect(getComputedStyle(watermark).backgroundColor).toBe("rgba(0, 0, 0, 0)");
   expect(surface.host.querySelector(".assistant-composer__icon-button")).not.toBeNull();
