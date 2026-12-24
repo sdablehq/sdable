@@ -45,7 +45,7 @@ function commit(root: string, message: string): string {
 
 function productFiles(root: string, id: string, path: string, version: string, app = false): void {
   write(root, `${path}/version.txt`, `${version}\n`);
-  write(root, `${path}/CHANGELOG.md`, `# ${id} changelog\n\n## ${version}\n\n- fixture\n`);
+  write(root, `${path}/CHANGELOG.md`, `# ${id} changelog\n\n## ${version}\n\n### English\n\n- fixture\n\n### 简体中文\n\n- 示例变更\n`);
   write(root, `${path}/package.json`, JSON.stringify({ name: `@sdable/${id}`, version, sdableDelivery: { id } }, null, 2) + "\n");
   if (app) {
     write(root, `${path}/host/tauri.conf.json`, JSON.stringify({ version }, null, 2) + "\n");

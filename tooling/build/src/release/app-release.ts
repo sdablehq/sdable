@@ -173,21 +173,19 @@ export function renderAppDraftBody(input: {
   readonly runUrl: string;
 }): string {
   return [
-    "## App 安装包",
+    "**macOS · Apple Silicon**  ·  English / 简体中文",
     "",
-    `- 版本：\`${input.version}\``,
-    `- 合并提交：\`${input.commit}\``,
-    `- 附件：\`${input.assetName}\``,
-    `- SHA-256：\`${input.sha256}\``,
-    `- 构建记录：${input.runUrl}`,
+    "Open the signed, Apple-notarized DMG and drag Sdable into Applications. Install updates manually.",
     "",
-    "## 定稿说明",
+    "打开已签名并通过 Apple 公证的 DMG，将 Sdable 拖入「应用程序」。本版本需要手动更新。",
     "",
-    input.notes,
+    `- Version · 版本  \`${input.version}\``,
+    `- Source · 源码  \`${input.commit}\``,
+    `- Installer · 安装包  \`${input.assetName}\``,
+    `- SHA-256  \`${input.sha256}\``,
+    `- Build · 构建记录  ${input.runUrl}`,
     "",
-    "---",
-    "",
-    "此草稿由发布工作流从合并提交构建并校验附件摘要。维护者验包后在 Releases 页面点击 Publish release 公开。",
+    input.notes.trim(),
     "",
   ].join("\n");
 }

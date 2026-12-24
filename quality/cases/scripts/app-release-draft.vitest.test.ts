@@ -43,7 +43,7 @@ function write(root: string, path: string, content: string): void {
 
 function product(root: string, id: string, path: string, version: string, app = false): void {
   write(root, `${path}/version.txt`, `${version}\n`);
-  write(root, `${path}/CHANGELOG.md`, `# ${id} changelog\n\n## ${version}\n\n- fixture change\n`);
+  write(root, `${path}/CHANGELOG.md`, `# ${id} changelog\n\n## ${version}\n\n### English\n\n- fixture change\n\n### 简体中文\n\n- 示例变更\n`);
   write(root, `${path}/package.json`, `${JSON.stringify({ name: `@sdable/${id}`, version, sdableDelivery: { id } }, null, 2)}\n`);
   if (app) {
     write(root, `${path}/host/tauri.conf.json`, `${JSON.stringify({ version }, null, 2)}\n`);
@@ -289,7 +289,8 @@ test("draft body records the merged commit, finalized notes, asset and verified 
   assert.match(body, /Sdable_0\.1\.1_aarch64\.dmg/);
   assert.match(body, new RegExp("c".repeat(64)));
   assert.match(body, /actions\/runs\/1/);
-  assert.match(body, /Publish release/);
+  assert.match(body, /Installer · 安装包/);
+  assert.doesNotMatch(body, /Publish release|此草稿/);
 });
 
 test("a new verified DMG is delivered as a draft and its remote bytes are checked", async () => {

@@ -28,9 +28,36 @@ export function changelogVersions(content: string): string[] {
 
 export function prependChangelogSection(content: string, version: string, entries: readonly string[]): string {
   if (extractChangelogSection(content, version)) return content;
+  const reviewed = promoteUnreleased(content, version);
+  if (reviewed) return reviewed;
   const lines = [`## ${version}`, "", "### 待审提交", "", ...entries.map(entry => `- ${entry}`), ""].join("\n");
   const heading = /^#\s+.*\n/.exec(content);
   if (!heading) return `${lines}\n${content}`.trimEnd() + "\n";
   const index = heading[0].length;
   return `${content.slice(0, index)}\n${lines}\n${content.slice(index)}`.trimEnd() + "\n";
+}
+
+// A maintainer can write the two translations together before Release Please assigns a version.
+export function promoteUnreleased(content: string, version: string): string | undefined {
+  const heading = /^## Unreleased[ \t]*\r?$/m;
+  if (!heading.test(content) || extractChangelogSection(content, version)) return undefined;
+  return content.replace(heading, `## ${version}`);
+}
+
+export function bilingualChangelogErrors(content: string, version: string): string[] {
+  const section = extractChangelogSection(content, version);
+  if (!section) return [`缺少 ${version} 版本段落`];
+  if (changelogVersions(content).filter(entry => entry === version).length !== 1) return [`重复版本 ${version}`];
+  const [heading, english, chinese, extra] = section.replaceAll("\r\n", "\n").split(/^###[ \t]+/m);
+  const en = english?.slice("English\n".length).trim();
+  const zh = chinese?.slice("简体中文\n".length).trim();
+  if (extra !== undefined || heading?.trim().includes("\n") ||
+      !english?.startsWith("English\n") || !chinese?.startsWith("简体中文\n") ||
+      !en || !zh || !/[a-z]/i.test(en) || !/\p{Script=Han}/u.test(zh) || en === zh) {
+    return [`${version} 需要依次填写 ### English 和 ### 简体中文，子标题使用 ####`];
+  }
+  const bullets = (text: string) => text.match(/^[-*] /gm)?.length ?? 0;
+  const identifiers = (text: string) => (text.match(/`[^`\n]+`|\b\d+\.\d+\.\d+\b/g) ?? []).sort().join("\n");
+  return bullets(en) === bullets(zh) && identifiers(en) === identifiers(zh)
+    ? [] : [`${version} 中英文条目数、版本号或代码标识不一致`];
 }
