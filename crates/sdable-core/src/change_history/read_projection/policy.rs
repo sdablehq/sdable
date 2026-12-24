@@ -33,14 +33,14 @@ pub(super) fn action_policy(key: ActionKey) -> Policy {
             D::Main,
             T::LongRunning,
             L::System,
-            "定义 Change",
+            "定义变更",
             "Define Change",
         ),
         ActionKey::ImplementChange => policy(
             D::Main,
             T::LongRunning,
             L::System,
-            "实施 Change",
+            "实施变更",
             "Implement Change",
         ),
         ActionKey::VerifyCandidate => policy(
@@ -140,7 +140,7 @@ pub(super) fn event_policy(data: &HistoryData) -> Policy {
             D::Main,
             T::Instant,
             L::Neutral,
-            "创建 Change",
+            "创建变更",
             "Change created",
         ),
         E::DraftUpdated { .. } => policy(
@@ -172,7 +172,7 @@ pub(super) fn event_policy(data: &HistoryData) -> Policy {
             D::Main,
             T::Instant,
             L::System,
-            "Change 阶段变化",
+            "变更阶段变化",
             "Change stage changed",
         ),
         E::ExecutionStateChanged { .. } => policy(
@@ -341,7 +341,7 @@ pub(super) fn event_policy(data: &HistoryData) -> Policy {
             D::Main,
             T::Instant,
             L::System,
-            "Change 已删除",
+            "变更已删除",
             "Change deleted",
         ),
     }

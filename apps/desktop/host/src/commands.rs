@@ -40,6 +40,8 @@ fn verification_basis_from_store(
         })
 }
 
+#[path = "commands/application/dictation/mod.rs"]
+pub(crate) mod dictation;
 #[path = "commands/application/agents/agent_authentication.rs"]
 pub(super) mod agent_authentication;
 #[path = "commands/application/agents/agent_availability/mod.rs"]

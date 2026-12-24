@@ -1,5 +1,21 @@
 # App changelog · 应用更新日志
 
+## Unreleased
+
+### English
+
+- **Creating a change.** Start with a title or write a delivery plan straight away. Adding a finalized version as reference material creates an editable acceptance item. You can link several versions to one item or reuse a version across items.
+- **Delivery navigation.** Switch between the board, all changes and cancelled changes from the sidebar. The conversation panel shows unread activity.
+- **Agent connections.** Fixed a macOS Keychain issue that could save an empty or incomplete API key. If your key was affected, enter it again and press Enter or click Save. In narrow windows, scroll the connection table horizontally to reach all controls.
+- **On-device dictation.** Use the microphone in the composer to dictate editable text. Finish dictation to review your draft, then send it when ready. First use requires a local speech model (about 850 MB).
+
+### 简体中文
+
+- **新建变更。** 可以先填标题，也可以直接写交付方案。添加定稿作为参考材料时，会生成一条可编辑的验收项。同一验收项能关联多个版本，同一版本也能用于多个验收项。
+- **交付导航。** 在侧栏可直接切换看板、全部变更和已取消的变更。会话入口会提示未读动态。
+- **Agent 接入。** 修复了 macOS 钥匙串可能存入空密钥或截断 API Key 的问题。受影响的用户请重新输入密钥，按回车或点击「保存」。窄窗口下可横向滚动整张接入配置表。
+- **本地听写。** 点击输入框中的麦克风即可口述，完成后可编辑文字，再自行发送。首次使用需要安装约 850 MB 的本地语音模型。
+
 ## 0.2.3
 
 ### English

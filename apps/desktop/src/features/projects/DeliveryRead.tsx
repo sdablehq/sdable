@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import type { DeliveryDefinition, Original } from "../../types/change";
 import { ArtifactPreview, versionName } from "../exploration/ArtifactPreview";
-import { readVersion, type Version } from "../exploration/data";
+import { readVersion, time, type Version } from "../exploration/data";
 import { ArrowLeftIcon } from "../../components/ui/icons";
 import "../exploration/experiments.scss";
 import "../../components/ui/workViewport.scss";
 import "./delivery.scss";
 
-type Origin = { project: string; item: Original; zh: boolean; index: number };
+type Origin = { project: string; item: Original; zh: boolean; thumbnail?: boolean; index: number };
 export function OriginalView(props: Origin) {
   if (!props.project)
     return (
@@ -18,7 +18,7 @@ export function OriginalView(props: Origin) {
   return <ResolvedOriginal key={JSON.stringify([props.project, props.item])} {...props} />;
 }
 
-function ResolvedOriginal({ project, item, zh, index }: Origin) {
+function ResolvedOriginal({ project, item, zh, index, thumbnail }: Origin) {
   const [version, setVersion] = useState<Version | null>();
   const [open, setOpen] = useState(false);
   const reader = useRef<HTMLDialogElement>(null);
@@ -45,6 +45,19 @@ function ResolvedOriginal({ project, item, zh, index }: Origin) {
   }, [project, item.version, item.manifest, attempt]);
   return (
     <div className="delivery-original">
+      {thumbnail && version && (
+        <div className="change-thumbnail" inert aria-hidden="true">
+          <ArtifactPreview
+            project={project}
+            space=""
+            version={version}
+            zh={zh}
+            viewport={{ width: 1200, height: 675 }}
+            versions={[]}
+            visit={() => {}}
+          />
+        </div>
+      )}
       <button
         type="button"
         aria-haspopup="dialog"
@@ -53,17 +66,27 @@ function ResolvedOriginal({ project, item, zh, index }: Origin) {
         title={item.version}
         onClick={() => (version ? setOpen(!open) : retry((n) => n + 1))}
       >
-        {zh ? "原稿 " : "Original "}
-        {index + 1} ·{" "}
-        {version
-          ? versionName(version, zh)
-          : version === null
-            ? zh
-              ? "无法读取，重试"
-              : "Unavailable, retry"
-            : zh
-              ? "读取中"
-              : "Loading"}
+        {thumbnail && version ? (
+          <>
+            <strong>{version.title}</strong>
+            <span>{zh ? "定稿" : "Final"}</span>
+            <small>{time(version.created, zh)}</small>
+          </>
+        ) : (
+          <>
+            {zh ? "原稿 " : "Original "}
+            {index + 1} ·{" "}
+            {version
+              ? versionName(version, zh)
+              : version === null
+                ? zh
+                  ? "无法读取，重试"
+                  : "Unavailable, retry"
+                : zh
+                  ? "读取中"
+                  : "Loading"}
+          </>
+        )}
       </button>
       {version && open && (
         <dialog
@@ -83,14 +106,7 @@ function ResolvedOriginal({ project, item, zh, index }: Origin) {
             <strong>{versionName(version, zh)}</strong>
           </header>
           <div className="experiment-preview">
-            <ArtifactPreview
-              project={project}
-              space=""
-              version={version}
-              zh={zh}
-              versions={[]}
-              visit={() => {}}
-            />
+            <ArtifactPreview project={project} space="" version={version} zh={zh} versions={[]} visit={() => {}} />
           </div>
         </dialog>
       )}

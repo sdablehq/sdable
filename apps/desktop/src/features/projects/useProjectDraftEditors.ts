@@ -1,3 +1,4 @@
+import { useWorkspaceOwner } from "../../state/workspace/useWorkspaceStore";
 import { useRef, useState } from "react";
 import { useStore } from "zustand";
 import { addVisualResultRequirement, createChange, createDraftFromCancelledPlan, deleteChange, getChangeSummary, getDraftCreationCommand, readChangeDeleteImpact, removeChange, removeChangeRequirement, setChangeContextChanges, updateChangeDraft } from "../../lib/desktop";
@@ -30,6 +31,7 @@ type FormCreationRequest = {
 };
 
 export function useProjectDraftEditors(scope: ProjectActionScope, edits: ProjectEditIdentity) {
+  const workspace = useWorkspaceOwner();
   const { projectScope: target, selectedProject, selectedChange, locale } = scope;
   const tasks = useStore(target.store, data => data.operations.tasks);
   const draftFromPlanCommands = useRef(new Map<string, string>());
@@ -191,7 +193,9 @@ export function useProjectDraftEditors(scope: ProjectActionScope, edits: Project
       ? pendingFormCommand.current.commandId : crypto.randomUUID();
     pendingFormCommand.current = { signature, commandId };
     await startFormCreation({
-      delivery: draft.delivery && { ...draft.delivery, plan: draft.description.trim() || draft.title.trim() },
+      delivery: draft.delivery || draft.description.trim()
+        ? { requirements: [], materials: [], ...draft.delivery, plan: draft.description.trim() || draft.title.trim() }
+        : undefined,
       commandId, title: draft.title.trim(), description: draft.description.trim() || (draft.delivery ? draft.title.trim() : ""), destinationRef: destination,
       specKeys: [...draft.specKeys], principleKeys: [...draft.principleKeys], contextChangeIds: [...draft.contextChangeIds],
       selectedServiceIds: [...draft.selectedServiceIds], matches,
@@ -298,7 +302,7 @@ export function useProjectDraftEditors(scope: ProjectActionScope, edits: Project
     const deleted = (remainingWorkspaceFailure?: import("../../types/cleanup").CleanupResult["remainingWorkspaceFailure"], cleanupStatusUnknown = false) => {
       if (!matches()) return;
       edits.advance("deletion");
-      if (edits.latest.current.selectedChange?.id === change.id) { scope.setSelectedChangeId(null); scope.setWorkspaceView("board"); }
+      if (edits.latest.current.selectedChange?.id === change.id) { scope.setSelectedChangeId(null); scope.setWorkspaceView(workspace.read(target.projectId).route.returnTo ?? "board"); }
       scope.setChangeDeleteConfirmation({ change, status: "deleted", ...(impact ? { impact } : {}), ...(originalCleanup ? { originalCleanup } : {}), ...(cleanupStatusUnknown ? { cleanupStatusUnknown } : {}), ...(remainingWorkspaceFailure ? { remainingWorkspaceFailure } : {}) });
     };
     try {

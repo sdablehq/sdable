@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { emit } from "@tauri-apps/api/event";
@@ -35,19 +35,16 @@ function deferredPage() {
 
 function ListFixture({ zh = false }) {
   const [visible, setVisible] = useState(false);
-  const trigger = useRef<HTMLButtonElement>(null);
   return <>
-    <button ref={trigger} type="button" onClick={() => setVisible(true)}>All changes</button>
-    <main className="board-main board-main--list" style={{ height: 440, width: 720 }}>
-      <ProjectChangeList projectId={projectId} visible={visible} onClose={() => {
-        setVisible(false);
-        trigger.current?.focus();
-      }} onOpenChange={vi.fn()} stageLabel={stage => stage} t={locales[zh ? "zh-CN" : "en-US"]} />
+    <button type="button" onClick={() => setVisible(true)}>All changes</button>
+    <button type="button" onClick={() => setVisible(false)}>Other page</button>
+    <main className="board-main" style={{ height: 440, width: 720 }}>
+      {visible && <ProjectChangeList projectId={projectId} onOpenChange={vi.fn()} stageLabel={stage => stage} t={locales[zh ? "zh-CN" : "en-US"]} />}
     </main>
   </>;
 }
 
-test.each([12, 14])("选择全部变更后聚焦搜索，Escape 回到导航，UI %i", async size => {
+test.each([12, 14])("选择全部变更后聚焦搜索，Escape 保留当前页面，UI %i", async size => {
   projectId = "drawer:" + crypto.randomUUID();
   const workspace = createWorkspaceStore();
   workspace.selectProject(projectId);
@@ -66,8 +63,8 @@ test.each([12, 14])("选择全部变更后聚焦搜索，Escape 回到导航，U
   await userEvent.keyboard("{Enter}");
   await expect.element(page.getByRole("searchbox")).toHaveFocus();
   await userEvent.keyboard("{Escape}");
-  await expect.element(page.getByRole("searchbox")).not.toBeInTheDocument();
-  expect(document.activeElement).toBe(trigger);
+  await expect.element(page.getByRole("heading", { name: "全部变更" })).toBeVisible();
+  await expect.element(page.getByRole("searchbox")).toHaveFocus();
 });
 
 test("opens lazily, shows the first read, and reuses the selected page on reopen", async () => {
@@ -112,7 +109,8 @@ test("opens lazily, shows the first read, and reuses the selected page on reopen
   });
   first.resolve(result);
   await expect.element(page.getByRole("button", { name: "Cached change" })).toBeVisible();
-  await page.getByRole("button", { name: locales["en-US"].backToBoard }).click();
+  await expect.element(page.getByRole("heading", { name: "All changes" })).toBeVisible();
+  await page.getByRole("button", { name: "Other page" }).click();
   await page.getByRole("button", { name: "All changes" }).click();
   await expect.element(page.getByRole("button", { name: "Cached change" })).toBeVisible();
   await vi.advanceTimersByTimeAsync(220);

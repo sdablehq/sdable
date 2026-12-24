@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
-import type { ChatSurfaceState } from "../../state/workspace/workspaceStore";
 import { useWorkspaceValue } from "../../state/workspace/useWorkspaceStore";
+import type { DeliveryPage } from "../../types/project";
+import { isDeliveryPage } from "./projectPageRoute";
 import type { SessionSpace } from "../../types/session";
 import type { Work, WorkTarget } from "../exploration/work";
 import { workSections } from "./workSections";
@@ -10,13 +11,12 @@ export type Section = (typeof sections)[number];
 export type DeskRoot = Section | "settings";
 
 export type WorkspacePlace =
-  | { view: "chat"; area: SessionSpace; change: string | null; surface: Exclude<ChatSurfaceState, { kind: "closed" }> }
-  | { view: "detail" | "preview"; change: string }
+  | { view: "detail" | "preview"; change: string; returnTo: DeliveryPage }
   | { view: "creation" };
 type Place =
   | WorkspacePlace
   | { view: "work"; target: WorkTarget }
-  | { view: "board"; list: boolean; cancelled: boolean }
+  | { view: DeliveryPage }
   | { view: "handbook"; panel: "specs" | "principles" };
 
 type Props = {
@@ -24,10 +24,7 @@ type Props = {
   area: SessionSpace;
   work: Work | undefined;
   exploring: boolean;
-  listOpen: boolean;
-  cancelled: boolean;
-  board: (view: "current" | "cancelled") => void;
-  all: () => void;
+  delivery: (view: DeliveryPage) => void;
   book: (panel: "specs" | "principles") => void;
   resume: ((place: WorkspacePlace) => boolean) | undefined;
 };
@@ -50,6 +47,12 @@ function sectionForWork(target: WorkTarget): Section {
   }
 }
 
+export function deskRoot(area: SessionSpace, target?: WorkTarget): DeskRoot {
+  if (target) return sectionForWork(target);
+  if (area === "settings") return "settings";
+  return area === "changes" ? "ship" : "book";
+}
+
 function availableTarget(target: WorkTarget, work: Work): WorkTarget {
   const { space, experiment, version } = target;
   if (space && !work.index.spaces.some((item) => item.id === space)) return { shelf: "sky" };
@@ -61,53 +64,39 @@ function availableTarget(target: WorkTarget, work: Work): WorkTarget {
 }
 
 // Remember destinations, never callbacks, rendered trees or a parallel copy of the catalog.
-// ProjectBoard is keyed by the project's opening. Peeks never commit a location.
+// ProjectDesk is keyed by the project's opening. Peeks never commit a location.
 export function useDeskLocation({
   project,
   area,
   work,
   exploring,
-  listOpen,
-  cancelled,
-  board,
-  all,
+  delivery,
   book,
   resume,
 }: Props) {
-  const { view } = useWorkspaceValue(project, (state) => state.route);
+  const { view, returnTo = "board" } = useWorkspaceValue(project, (state) => state.route);
   const change = useWorkspaceValue(project, (state) => state.selectedChangeId);
-  const surface = useWorkspaceValue(project, (state) => state.chatSurface);
   const current = work?.current;
-  const active: DeskRoot =
-    exploring && current
-      ? sectionForWork(current)
-      : area === "settings"
-        ? "settings"
-        : area !== "changes"
-          ? "book"
-          : view === "chat" && !change
-            ? "home"
-            : "ship";
+  const active = deskRoot(area, exploring ? current : undefined);
   const history = useRef<Partial<Record<Section, Place>>>({});
 
   useLayoutEffect(() => {
     if (active === "settings") return;
     if (exploring && current) history.current[active] = { view: "work", target: current };
-    else if (view === "chat" && surface.kind !== "closed") history.current[active] = { view, area, change, surface };
     else if (view === "creation") history.current[active] = { view };
-    else if ((view === "detail" || view === "preview") && change) history.current[active] = { view, change };
+    else if ((view === "detail" || view === "preview") && change) history.current[active] = { view, change, returnTo };
     else if (area === "principles" || area === "specs") history.current.book = { view: "handbook", panel: area };
-    else if (view === "board") history.current.ship = { view, list: listOpen, cancelled };
-  }, [active, area, cancelled, change, current, exploring, listOpen, surface, view]);
+    else if (isDeliveryPage(view)) history.current.ship = { view };
+  }, [active, area, change, current, exploring, returnTo, view]);
 
   function enter(section: Section) {
     const place = history.current[section];
     if (place) {
       switch (place.view) {
         case "board":
-          if (place.list && !place.cancelled) all();
-          else board(place.cancelled ? "cancelled" : "current");
-          return;
+        case "allChanges":
+        case "cancelled":
+          return delivery(place.view);
         case "handbook":
           return book(place.panel);
         case "work":
@@ -125,7 +114,7 @@ export function useDeskLocation({
       case "space":
         return work?.go({ shelf: "sky" });
       case "ship":
-        return board("current");
+        return delivery("board");
       case "book":
         return book("principles");
     }
@@ -134,7 +123,6 @@ export function useDeskLocation({
   return {
     active,
     enter,
-    changeId: view === "board" || exploring ? null : change,
-    chatId: view === "chat" && surface.kind === "established" ? surface.sessionId : null,
+    changeId: isDeliveryPage(view) || exploring ? null : change,
   };
 }

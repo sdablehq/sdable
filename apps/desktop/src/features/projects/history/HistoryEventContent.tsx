@@ -19,8 +19,8 @@ import "./HistoryEventContent.scss";
 const adaptedKinds = new Set(["definitionConfirmed", "definitionRevisionRecorded", "humanAttentionRaised", "humanDecisionRecorded", "evidenceRecorded", "actionStarted", "actionStepRecorded", "actionSettled", "actionObservationPreserved"]);
 const labels: Record<string, [string, string]> = {
   title: ["标题", "Title"], description: ["描述", "Description"], specKeys: ["Spec", "Specs"],
-  specImpacts: ["Spec 影响", "Spec impact"], requirements: ["需求", "Requirements"],
-  principleKeys: ["原则", "Principles"], contextChangeIds: ["关联 Change", "Related Changes"],
+  specImpacts: ["Spec 影响", "Spec impact"], requirements: ["验收项", "Requirements"],
+  principleKeys: ["原则", "Principles"], contextChangeIds: ["关联变更", "Related Changes"],
   destinationRef: ["目标分支", "Destination"], definitionDocuments: ["定义文档", "Definition documents"],
   definitionFingerprint: ["定义指纹", "Definition fingerprint"], frozen: ["冻结依据", "Frozen basis"],
   documents: ["文档", "Documents"], fields: ["修改字段", "Changed fields"], record: ["记录", "Record"],
@@ -122,7 +122,7 @@ function RecordedDocuments({ documents, locale }: { documents: Documents; locale
   }
   return <div className="execution-decisions__documents">
     <section><h4>{zh ? "提案" : "Proposal"}</h4><DefinitionDocumentContent content={documents.proposal} locale={locale} /></section>
-    <section><h4>{zh ? "需求" : "Specs"}</h4><DefinitionSpecsContent specs={documents.specs} locale={locale} emptyMessage={zh ? "Specs 为空" : "No specs"} /></section>
+    <section><h4>{zh ? "验收项" : "Specs"}</h4><DefinitionSpecsContent specs={documents.specs} locale={locale} emptyMessage={zh ? "Specs 为空" : "No specs"} /></section>
     <section><h4>{zh ? "设计" : "Design"}</h4><DefinitionDocumentContent content={documents.design} locale={locale} /></section>
     <section><h4>{zh ? "任务" : "Tasks"}</h4><DefinitionDocumentContent content={documents.tasks} locale={locale} /></section>
   </div>;

@@ -13,3 +13,15 @@ test("obsolete Guide page destinations resolve to Changes without altering discu
     assert.equal(navigateProjectPage(initialProjectPageRoute,{space}).space,space);
   }
 });
+
+test("delivery pages have independent routes and keep their origin across detail tabs", () => {
+  for (const view of ["board", "allChanges", "cancelled"] as const) {
+    const page = navigateProjectPage(initialProjectPageRoute, { space: "changes", view });
+    assert.equal(page.view, view);
+    const detail = projectPageWithView(page, "detail");
+    const preview = projectPageWithView(detail, "preview");
+    assert.equal(preview.returnTo, view);
+    assert.deepEqual(projectPageWithView(preview, preview.returnTo!), page);
+    assert.deepEqual(navigateProjectPage(preview, { space: "changes", view: "board" }), initialProjectPageRoute);
+  }
+});

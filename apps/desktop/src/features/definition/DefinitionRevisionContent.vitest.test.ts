@@ -82,7 +82,7 @@ test("all nonempty field combinations offer the shared tabs and show persisted i
     assert.match(html, />描述<\/button>/);
     assert.match(html, />Proposal<\/button>/);
     assert.doesNotMatch(html, />变更<\/button>/);
-    assert.match(html, mask & 6 ? /Change 回到 Running/ : /仅标题实际变化/);
+    assert.match(html, mask & 6 ? /变更回到 Running/ : /仅标题实际变化/);
     assert.doesNotMatch(html, /<textarea\b|<input(?![^>]*\bdisabled\b)/);
   }
 });
@@ -117,8 +117,8 @@ test("delivery impact reads the Core definitionChanged field without recombining
     const html = render({ stage: "Ready", description: "Proposed Description", review: { previousDescription: "Recorded Description",
       impact: { titleChanged: false, descriptionChanged: true, documentsChanged: false, definitionChanged } } });
     if (definitionChanged) {
-      assert.match(html, /采纳后更新 Definition，Change 回到 Running/);
-      assert.match(html, /保留原方案文档和需求/);
+      assert.match(html, /采纳后更新 Definition，变更回到 Running/);
+      assert.match(html, /保留原方案文档和验收项/);
     } else {
       assert.doesNotMatch(html, /采纳后更新冻结 Definition|回到 Running/);
     }
@@ -129,8 +129,8 @@ test("delivery impact reads the Core definitionChanged field without recombining
 test("Draft impact uses saved basis and remains Draft", () => {
   const html = render({ stage: "Draft", description: "New", review: { previousDescription: "Saved",
     impact: { titleChanged: false, descriptionChanged: true, documentsChanged: false, definitionChanged: true } } });
-  assert.match(html, /保留原方案文档和需求/);
-  assert.match(html, /Change 保持 Draft/);
+  assert.match(html, /保留原方案文档和验收项/);
+  assert.match(html, /变更保持 Draft/);
   assert.doesNotMatch(html, /更新冻结 Definition|回到 Running/);
 });
 
@@ -148,7 +148,7 @@ test("a recorded review displays an originally absent OpenSpec", () => {
   for (const locale of ["zh-CN", "en-US"] as const) {
     const html = render(proposal, locale);
     assert.match(html, locale === "zh-CN" ? /此前没有保存方案文档/ : /There were no saved plan documents/);
-    assert.match(html, locale === "zh-CN" ? /需求会按修订后的方案重新提取/ : /Requirements will be taken from the revised plan/);
+    assert.match(html, locale === "zh-CN" ? /验收项会按修订后的方案重新提取/ : /Requirements will be taken from the revised plan/);
     assert.doesNotMatch(html, /历史信息缺失|未记录|Historical information is missing|were not recorded/);
   }
 });

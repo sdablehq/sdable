@@ -19,7 +19,7 @@ test("confirmed Definition displays execution progress and its created Change", 
   await page.getByRole("button", { name: "确认", exact: true }).click();
   const execution = page.getBySelector(".action-execution-card");
   const created = page.getBySelector(".created-change-card");
-  await expect.element(execution).toMatchTextContent("定义 Change");
+  await expect.element(execution).toMatchTextContent("定义变更");
   await expect.element(execution).toMatchTextContent("进行中");
   await expect.element(execution).toMatchTextContent("spec.md");
   await expect.element(created).toMatchTextContent("已创建");

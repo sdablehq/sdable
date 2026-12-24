@@ -31,7 +31,12 @@ export type BundleOperation = { id: string; operation: "install" | "upgrade" | "
 export type ApplicationAgentOperation = "checking" | "installing" | "refreshing" | "configuration" | "connect" | "login" | "credentials" | "models";
 export type NativePermissions = Record<"accessibility" | "screenRecording", boolean> & { checks: import("../../types/checks").CheckItem[] };
 
+export type VoiceModelState =
+  | { phase: import("../../lib/dictation").ModelStatus | "checking" | "removing" | "failed" | "downloadFailed" | "removeFailed" }
+  | { phase: "downloading"; id: string; percent: number };
+
 export type ApplicationData = {
+  voiceModel: VoiceModelState | null;
   projects: Project[];
   projectOperations: Record<string, { pending: boolean; error: unknown; receipt: Project | null }>;
   agentConfiguration: AgentConfiguration | null;
@@ -72,6 +77,7 @@ export type ApplicationData = {
 
 export function createApplicationStore() {
   return createStore<ApplicationData>(() => ({
+    voiceModel: null,
     projects: [], projectOperations: {}, agentConfiguration: null, agentCatalog: { configurationRevision: "", entries: {}, definitions: [] },
     agentFeedback: { catalogHistorical: false, catalogReadError: null, settingsError: null, operations: {}, connectorChecks: {} },
     runtime: null, runtimeHistorical: false, runtimeRefreshing: false, runtimeBusy: false, runtimeSettingsError: null,

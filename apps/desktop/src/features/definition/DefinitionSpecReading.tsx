@@ -307,7 +307,7 @@ function RevisionSpecBlock({ comparison, locale }: { comparison: SpecDocumentCom
     {changed.map((requirement, index) => <RequirementReading key={index} requirement={requirement} locale={locale} />)}
     {unchanged.length > 0 && <details className="definition-spec-reading__unchanged">
       <DisclosureSummary>{zh
-        ? `未修改的 ${unchanged.length} 条需求`
+        ? `未修改的 ${unchanged.length} 个验收项`
         : `${unchanged.length} unchanged requirements`}</DisclosureSummary>
       {unchanged.map((requirement, index) => <UnchangedRequirement key={index} requirement={requirement} locale={locale} />)}
     </details>}

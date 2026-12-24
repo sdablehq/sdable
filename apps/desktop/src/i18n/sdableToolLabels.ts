@@ -55,7 +55,7 @@ export const sdableToolLabels = {
   sdable_prepare_terminal_capture: ["申请验证日志", "Prepare verification log"],
   sdable_submit_evidence: ["提交验证证据", "Submit evidence"],
   sdable_submit_evidence_review: ["提交证明复核结论", "Submit evidence review"],
-  sdable_bind_evidence: ["关联证据与需求", "Link evidence to requirements"],
+  sdable_bind_evidence: ["关联证据与验收项", "Link evidence to requirements"],
   sdable_verify_candidate: ["运行交付验证", "Run candidate verification"],
   sdable_read_ready_receipt: ["查看交付回执", "View readiness receipt"],
   sdable_submit_ready_request: ["提交交付验收", "Submit for ready review"],

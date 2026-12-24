@@ -329,7 +329,7 @@ export function InitiativeWorkspace({ projectId, initiativeId, locale, initial, 
             <ActionButton purpose="assist" disabled={busy || Boolean(abandonCommand)} onClick={() => setCleanup(undefined)}>{t.cancel}</ActionButton>
             <ActionButton purpose="destructive" busy={busy && abandonCommand?.removing === true}
               disabled={!cleanup.length || busy || abandonCommand?.removing === false} onClick={() => void abandon(true)}>
-              {zh ? `放弃专项并删除 ${cleanup.length} 个未开工的 Change` : `Abandon and delete ${cleanup.length} unstarted Changes`}
+              {zh ? `放弃专项并删除 ${cleanup.length} 个未开工的变更` : `Abandon and delete ${cleanup.length} unstarted Changes`}
             </ActionButton>
             <ActionButton purpose="destructive" busy={busy && abandonCommand?.removing === false}
               disabled={busy || abandonCommand?.removing === true} onClick={() => void abandon(false)}>{zh ? "放弃专项" : "Abandon initiative"}</ActionButton>

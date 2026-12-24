@@ -88,7 +88,7 @@ function collect(kind: string, name: string, version: string, directory: string,
   if (seen.has(id)) return;
   seen.add(id);
   const destination = `${kind}/${name.replaceAll('/', '__')}@${version}`;
-  const files = readdirSync(directory, {withFileTypes:true}).filter(entry => entry.isFile() && /^(licen[cs]e|notice|thirdpartynotices|copying|copyright|unlicense)([._-]|$)/i.test(entry.name));
+  const files = readdirSync(directory, {withFileTypes:true}).filter(entry => entry.isFile() && /^(licen[cs]e|notice|third[._-]?party[._-]?(?:notices|licen[cs]es)|copying|copyright|unlicense)([._-]|$)/i.test(entry.name));
   mkdirSync(join(stageOutput,destination), {recursive:true});
   for (const file of files) copyNotice(join(directory,file.name),join(stageOutput,destination,file.name));
   const extra = supplemental[id] ?? [];

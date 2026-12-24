@@ -33,7 +33,7 @@ function relatedPanel(title = "Related Changes") {
   });
 }
 for (const [locale, title, empty] of [
-  ["zh-CN", "关联 Change", "暂无"],
+  ["zh-CN", "关联变更", "暂无"],
   ["en-US", "Related Changes", "None"],
 ] as const) {
   test(`concise related Change label and empty state in ${locale}`, async () => {
@@ -191,14 +191,15 @@ test("failed candidate page retries without losing selected identities", async (
 test("new Change reuses the concise scrollable candidate selector", async () => {
   await openDefinition({ locale: "zh-CN", creation: true });
   const field = page.getBySelector(".change-drawer__context");
+  await field.getBySelector("summary").click();
   await expect
     .element(field.getBySelector(".change-drawer__field-label"))
-    .toHaveTextContent("关联 Change");
+    .toHaveTextContent("关联变更");
   await expect
     .poll(() => field.getByText("供后续会话使用", { exact: false }).length)
     .toBe(0);
   const options = field.getByRole("group", {
-    name: "关联 Change",
+    name: "关联变更",
     exact: true,
   });
   await expect

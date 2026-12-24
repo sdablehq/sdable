@@ -38,6 +38,10 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "macOS": {
+      "minimumSystemVersion": "11.0",
+      "entitlements": "Entitlements.plist"
+    },
     "icon": [
       "../../../assets/brand/icons/icon.png"
     ],

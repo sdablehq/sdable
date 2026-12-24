@@ -259,15 +259,15 @@ test("推进中在工作区显示加载行并隐藏把手，临时占用独立�
   value.snapshot.humanStartCount = 1;
   value.snapshot.tasks = ["work-a", "work-b"].map(id => task(id));
   const queue: QueueObject[] = [
-    queueObject("advancing", "waiting", { advancing: true, title: "推进中的 Change" }),
+    queueObject("advancing", "waiting", { advancing: true, title: "推进中的变更" }),
     queueObject("work-a", "work"),
     queueObject("work-b", "work"),
   ];
   mockIPC(command => command === "get_orchestration" ? structuredClone(value) : 0, queue);
   await mount(<OrchestrationControls projectId={projectId} onOpenChange={() => {}} />);
   await openManagement();
-  await expect.poll(() => row("推进中的 Change") != null).toBe(true);
-  const loadingRow = row("推进中的 Change");
+  await expect.poll(() => row("推进中的变更") != null).toBe(true);
+  const loadingRow = row("推进中的变更");
   expect(loadingRow.closest("[data-queue-zone]")!.getAttribute("data-queue-zone")).toBe("work");
   expect(loadingRow.querySelector<HTMLElement>(".orchestration-queue__handle")!.hasAttribute("data-hidden")).toBe(true);
   expect(loadingRow.draggable).toBe(false);

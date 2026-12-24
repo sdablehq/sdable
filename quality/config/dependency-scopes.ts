@@ -7,7 +7,7 @@ type Scope = readonly [typeof generic | typeof shared | typeof product, ...strin
 export const scopes: Record<string, Scope> = {
   "apps/desktop": [product, "apps/desktop/host", "assets/brand", "host/agent_runtime", "packages/node-operations",
     "packages/preview-contracts", "tooling/build", "ui/actions", "ui/fixtures"],
-  "apps/desktop/host": [product, "crates/agent-transport", "crates/sdable-core", "crates/worktree-git",
+  "apps/desktop/host": [product, "crates/agent-transport", "crates/sdable-core", "crates/speech-to-text", "crates/worktree-git",
     "host/agents"],
   "assets/brand": [product],
   "connectors/catalog": [product],
@@ -148,7 +148,7 @@ export const scopes: Record<string, Scope> = {
     "host/resource_owner", "host/response", "host/storage_upgrade", "host/workspace_tilt"],
   "host/automation": [product, "apps/desktop/host"],
   "host/check_projection": [product, "core/checks", "core/error", "host/response"],
-  "host/commands": [product, "core/authority/delivery", "apps/desktop", "core/acceptance", "core/action", "core/agent_context",
+  "host/commands": [product, "crates/speech-to-text", "core/authority/delivery", "apps/desktop", "core/acceptance", "core/action", "core/agent_context",
     "core/authority", "core/authority_storage", "core/candidate", "core/change_context", "core/change_history",
     "core/change_read_projection", "core/change_runtime", "core/checks", "core/command_execution",
     "core/configuration_storage", "core/error", "core/evidence", "core/git_material", "core/guide",

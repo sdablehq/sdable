@@ -1,3 +1,4 @@
+import { newSessionPointerActions } from "./newSessionPointer";
 import { inputFields, type AnnotationBlock, type InputBlock } from "../../types/structuredInput";
 import type { EditRoute } from "../exploration/ExplorationPage";
 import { readSessionNavigation } from "./sessionNavigationRead";
@@ -12,11 +13,11 @@ import { publishEstablishedSession, type ProjectStore } from "../../state/projec
 import { sendDefinitionPlanRequest, submitDefinitionPlanAdjustment } from "./definitionPlanAdjustment";
 import { definitionSaveCommandId, retainDefinitionSaveResult, submitDefinitionSave } from "./definitionSaveSubmission";
 import { executeQualifiedAccept, type AcceptPendingCommand, type CaptureAcceptRequest } from "./acceptExecution";
-import { confirmDefinitionReview, getDefinitionSaveCommand, getSessionNavigationProjection, getChangeSummary, invoke } from "../../lib/desktop";
+import { confirmDefinitionReview, getDefinitionSaveCommand, getSessionNavigationProjection, invoke } from "../../lib/desktop";
 import { displayTargetForTrigger, selectionForTrigger, type AgentTrigger, type IntentProjection } from "../../types/agentIntent";
 import { planActionTitle } from "./planActionTitle";
 import { predefinedMessageFields, type PredefinedHumanInput } from "../../lib/predefinedMessage";
-import { useRef, type DragEvent, type MouseEvent, type PointerEvent, type RefObject, type SetStateAction } from "react";
+import { useRef, type DragEvent, type MouseEvent, type RefObject, type SetStateAction } from "react";
 import { archiveAgentSession, cancelAgentTurn, deleteAgentSession, editInterruptedAgentMessage, listAgentSessions, listAgentTurns, listSessionMessages, sendAgentMessage, startAndSendAgentMessage } from "../../lib/desktop";
 import { clearTurnErrorPreferences } from "../../state/workspace/turnErrorPreferences";
 import type { AcceptPreflight, ChangeSummary as Change } from "../../types/change";
@@ -43,11 +44,6 @@ type ChatRailDrag =
   | { kind: "change"; id: string }
   | { kind: "session"; id: string; changeId: string };
 
-
-
-
-
-
 function moveToTarget(order: string[], sourceId: string, targetId: string, availableIds: string[]) {
   const normalized = [...order.filter((id) => availableIds.includes(id)), ...availableIds.filter((id) => !order.includes(id))];
   if (sourceId === targetId) return normalized;
@@ -56,8 +52,6 @@ function moveToTarget(order: string[], sourceId: string, targetId: string, avail
   next.splice(targetIndex < 0 ? next.length : targetIndex, 0, sourceId);
   return next;
 }
-
-
 
 export type SessionActionScope = {
   locale: Locale; t: Translation; projectScope: ProjectStore; selectedProject: Project | null;
@@ -68,7 +62,7 @@ export type SessionActionScope = {
   chatRailChangeOrder: string[]; setChatRailChangeOrder: (value: SetStateAction<string[]>) => void;
   chatRailSessionOrder: Record<string, string[]>; setChatRailSessionOrder: (value: SetStateAction<Record<string, string[]>>) => void;
   setNewSessionDragLine: (value: { startX: number; startY: number; endX: number; endY: number; targetChangeId: string | null } | null) => void;
-  workspaceView: ProjectWorkspaceView; setWorkspaceView: (value: ProjectWorkspaceView) => void;
+  workspaceView: ProjectWorkspaceView; setWorkspaceView: (value: ProjectWorkspaceView, chatChangeId?: string | null) => void;
   openSpec: OpenSpecSpecDirectory | null;
   principles: PrincipleRecord[] | null;
   beginAgentTurn: (turn: AgentTurnStarted & { requestedTurnId?: string }) => void;
@@ -99,7 +93,7 @@ export function useProjectEntrySessionActions(scope: SessionActionScope) {
   const workspaceViewRef = useRef(scope.workspaceView);
   workspaceViewRef.current = scope.workspaceView;
 
-  const { selectedProject, t, setSelectedChangeId, setChatSurface, chatRailChangeOrder, setChatRailChangeOrder, chatRailSessionOrder, setChatRailSessionOrder, setNewSessionDragLine, setWorkspaceView, openSpec, principles, beginAgentTurn, finishAgentTurn, sessionHasActiveTurn, setChatStartError, setSessionActivationError, behaviorPanel,  chatRailDrag, newSessionPointer, newSessionDragTarget, suppressNewSessionClick, pendingSessionRequest, selectedChatSessionIdRef, activeDraftSessionIdRef, selectedChatSession } = scope;
+  const { selectedProject, t, setSelectedChangeId, setChatSurface, chatRailChangeOrder, setChatRailChangeOrder, chatRailSessionOrder, setChatRailSessionOrder, setWorkspaceView, beginAgentTurn, finishAgentTurn, sessionHasActiveTurn, setChatStartError, setSessionActivationError, behaviorPanel,  chatRailDrag, suppressNewSessionClick, pendingSessionRequest, selectedChatSessionIdRef, activeDraftSessionIdRef, selectedChatSession } = scope;
   const sessionOperations = useStore(scope.projectScope.store, data => data.sessions.sessionOperations);
   const selectedOperations = selectedChatSession ? sessionOperations[selectedChatSession.id] : undefined;
   const archivingSessionId = selectedOperations?.archiving ? selectedChatSession!.id
@@ -214,7 +208,6 @@ export function useProjectEntrySessionActions(scope: SessionActionScope) {
   }
 
   function openChangesDraft() {
-    setSelectedChangeId(null);
     openPendingSession({
       sessionSpace: "changes",
       subject: null,
@@ -224,7 +217,6 @@ export function useProjectEntrySessionActions(scope: SessionActionScope) {
   }
 
   function openPendingSessionForChange(change: Change, contextChangeIds: string[] = change.contextChangeIds, preserveWorkspace = false) {
-    setSelectedChangeId(change.id);
     return openPendingSession({
       sessionSpace: "changes",
       subject: { kind: "change", changeId: change.id },
@@ -247,7 +239,6 @@ export function useProjectEntrySessionActions(scope: SessionActionScope) {
     const resolved = selectionForTrigger(scope.intentState.projection, trigger);
     if (!resolved) return;
     const selection = { model: resolved.model, reasoningEffort: resolved.reasoningEffort, serviceTier: resolved.serviceTier };
-    setSelectedChangeId(change.id);
     const draft = openPendingSession({ sessionSpace: "changes", subject: { kind: "change", changeId: change.id }, contextChangeIds: change.contextChangeIds, trigger });
     if (!draft) return;
     updateSessionData(scope.projectScope, current => ({ ...current, refineDrafts: { ...current.refineDrafts, [change.id]: draft.instanceId } }));
@@ -267,7 +258,6 @@ export function useProjectEntrySessionActions(scope: SessionActionScope) {
 
   function openPendingBehaviorSession(subject: SessionSubject | null = null, emptyPrompt?: ChatDraft["emptyPrompt"]) {
     if (!behaviorPanel) return;
-    setSelectedChangeId(null);
     openPendingSession({
       sessionSpace: behaviorPanel,
       subject,
@@ -289,8 +279,7 @@ export function useProjectEntrySessionActions(scope: SessionActionScope) {
     setChatStartError(null);
     setSessionActivationError(null);
     setChatSurface({ kind: "established", sessionId: session.id });
-    setSelectedChangeId(null);
-    setWorkspaceView("chat");
+    setWorkspaceView("chat", null);
   }
 
   function openPendingSession(request: NewChatDraft, preserveWorkspace = false) {
@@ -305,7 +294,7 @@ export function useProjectEntrySessionActions(scope: SessionActionScope) {
     activeDraftSessionIdRef.current = null;
     setChatStartError(null);
     setSessionActivationError(null);
-    if (!preserveWorkspace) setWorkspaceView("chat");
+    if (!preserveWorkspace) setWorkspaceView("chat", draft.subject?.kind === "change" ? draft.subject.changeId : null);
     return draft;
   }
 
@@ -358,12 +347,12 @@ export function useProjectEntrySessionActions(scope: SessionActionScope) {
   }
 
   async function openChangeChatWorkspace(change: Change, inPreview?: () => boolean) {
-    setSelectedChangeId(change.id);
+    if (inPreview) setSelectedChangeId(change.id);
     const isCurrent = beginDiscussionRead(change.projectId);
     setChatStartError(null);
     setSessionActivationError(null);
     if (pendingSessionRequest?.subject?.kind === "change" && pendingSessionRequest.subject.changeId === change.id) {
-      if (!inPreview) setWorkspaceView("chat");
+      if (!inPreview) setWorkspaceView("chat", change.id);
       return true;
     }
     try {
@@ -402,8 +391,7 @@ export function useProjectEntrySessionActions(scope: SessionActionScope) {
     setSessionActivationError(null);
     setChatSurface({ kind: "established", sessionId, ...(subagent && { subagent }) });
     selectedChatSessionIdRef.current = sessionId;
-    setSelectedChangeId(changeId);
-    if (!preserveWorkspace) setWorkspaceView("chat");
+    if (!preserveWorkspace) setWorkspaceView("chat", changeId);
   }
 
   function startChatRailDrag(event: DragEvent<HTMLElement>, drag: ChatRailDrag) {
@@ -439,81 +427,6 @@ export function useProjectEntrySessionActions(scope: SessionActionScope) {
     event.preventDefault();
     event.stopPropagation();
     chatRailDrag.current = null;
-  }
-
-  function findNewSessionDropTarget(clientX: number, clientY: number) {
-    const element = document.elementFromPoint(clientX, clientY);
-    const behavior = element?.closest<HTMLElement>("[data-session-drop-behavior-kind][data-session-drop-behavior-key]");
-    if (behavior?.dataset.sessionDropBehaviorKind && behavior.dataset.sessionDropBehaviorKey) {
-      return `${behavior.dataset.sessionDropBehaviorKind}:${behavior.dataset.sessionDropBehaviorKey}`;
-    }
-    return element?.closest<HTMLElement>("[data-session-drop-change-id]")?.dataset.sessionDropChangeId ?? null;
-  }
-
-  function startNewSessionPointer(event: PointerEvent<HTMLButtonElement>) {
-    if (event.button !== 0) return;
-    suppressNewSessionClick.current = false;
-    const bounds = event.currentTarget.getBoundingClientRect();
-    event.currentTarget.setPointerCapture(event.pointerId);
-    newSessionPointer.current = {
-      pointerId: event.pointerId,
-      startX: event.clientX,
-      startY: event.clientY,
-      anchorX: bounds.left + 17,
-      anchorY: bounds.top + bounds.height / 2,
-      dragging: false,
-    };
-  }
-
-  function moveNewSessionPointer(event: PointerEvent<HTMLButtonElement>) {
-    const pointer = newSessionPointer.current;
-    if (!pointer || pointer.pointerId !== event.pointerId) return;
-    const distance = Math.hypot(event.clientX - pointer.startX, event.clientY - pointer.startY);
-    if (!pointer.dragging && distance < 5) return;
-    pointer.dragging = true;
-    suppressNewSessionClick.current = true;
-    const targetChangeId = findNewSessionDropTarget(event.clientX, event.clientY);
-    newSessionDragTarget.current = targetChangeId;
-    setNewSessionDragLine({ startX: pointer.anchorX, startY: pointer.anchorY, endX: event.clientX, endY: event.clientY, targetChangeId });
-  }
-
-  function finishNewSessionPointer(event: PointerEvent<HTMLButtonElement>) {
-    const pointer = newSessionPointer.current;
-    if (!pointer || pointer.pointerId !== event.pointerId) return;
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
-    const wasDragging = pointer.dragging;
-    const targetChangeId = newSessionDragTarget.current;
-    newSessionPointer.current = null;
-    newSessionDragTarget.current = null;
-    setNewSessionDragLine(null);
-    if (!wasDragging) return;
-    if (behaviorPanel && targetChangeId) {
-      const separator = targetChangeId.indexOf(":");
-      const kind = targetChangeId.slice(0, separator);
-      const key = targetChangeId.slice(separator + 1);
-      if (kind === "principle") {
-        const principle = principles?.find((item) => item.key === key);
-        if (principle) openPendingBehaviorSession({ kind: "principle", key });
-      } else if (kind === "spec") {
-        const spec = openSpec?.entries.find((item) => item.key === key);
-        if (spec) openPendingBehaviorSession({ kind: "spec", key });
-      }
-      return;
-    }
-    const projectId = selectedProject?.id;
-    if (!targetChangeId || !projectId) return;
-    const isCurrent = beginDiscussionRead(projectId);
-    void getChangeSummary(projectId, targetChangeId).then(change => {
-      if (isCurrent()) openPendingSessionForChange(change);
-    }).catch(reason => {
-      if (isCurrent()) setChatStartError(toAppResponseError(reason, t.unknownError));
-    });
-  }
-
-  function cancelNewSessionPointer() {
-    newSessionPointer.current = null;
-    newSessionDragTarget.current = null;
-    setNewSessionDragLine(null);
   }
 
   function queueConversation(session: AgentSession, selection: AgentModelSelectionValue, permissionMode: AgentPermissionMode, content: string, images: string[], imageOffsets: number[], origin: "composer" | "inline", blocks?: InputBlock[]) {
@@ -913,6 +826,5 @@ export function useProjectEntrySessionActions(scope: SessionActionScope) {
     } catch {  }
   }
 
-
-  return { archivingSessionId, deletingSessionId, archiveSelectedAgentSession, refineChangePlan, openChangeSession, activateDraftTurn, openNewSession, openNewSessionFromClick, openChangesDraft, openPendingSessionForChange, openPendingBehaviorSession, reconcileEstablishedSessionAfterTurnFailure, selectBehaviorSession, openPendingSession, deleteSelectedAgentSession, executeAcceptFor, openChangeChatWorkspace, openPreviewSession, persistChatRailLayout, selectRailChange, selectRailSession, startChatRailDrag, moveRailChange, dropRailChange, moveRailSession, dropRailSession, startNewSessionPointer, moveNewSessionPointer, finishNewSessionPointer, cancelNewSessionPointer, submitPlanConfirmation, submitAgentMessage, submitExplorationMessage, editInterruptedMessage, submitPendingAgentMessage, stopCurrentAgentTurn };
+  return { archivingSessionId, deletingSessionId, archiveSelectedAgentSession, refineChangePlan, openChangeSession, activateDraftTurn, openNewSession, openNewSessionFromClick, openChangesDraft, openPendingSessionForChange, openPendingBehaviorSession, reconcileEstablishedSessionAfterTurnFailure, selectBehaviorSession, openPendingSession, deleteSelectedAgentSession, executeAcceptFor, openChangeChatWorkspace, openPreviewSession, persistChatRailLayout, selectRailChange, selectRailSession, startChatRailDrag, moveRailChange, dropRailChange, moveRailSession, dropRailSession, ...newSessionPointerActions(scope, beginDiscussionRead, openPendingBehaviorSession, openPendingSessionForChange), submitPlanConfirmation, submitAgentMessage, submitExplorationMessage, editInterruptedMessage, submitPendingAgentMessage, stopCurrentAgentTurn };
 }
