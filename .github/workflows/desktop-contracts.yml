@@ -172,16 +172,9 @@ jobs:
           node previews/web/scripts/install-preview-browser.ts
           node quality/tools/web-capture.ts
 
-      - name: Install, reopen and remove unsigned test bundle
-        if: "!cancelled() && steps.host.outcome == 'success' && runner.os == 'Windows'"
-        timeout-minutes: 12
-        run: |
-          node tooling/build/src/application-build-context.ts --env test run pnpm --filter @sdable/desktop run tauri bundle --debug --bundles nsis
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          node quality/tools/windows-installer.ts
-
       - name: Verify ephemeral updater signatures and reject tampering
         if: "!cancelled() && steps.workspace.outcome == 'success'"
+        timeout-minutes: 4
         run: node quality/tools/update-signature.ts
       - name: Inspect pinned native SDK and gate unverified desktop control
         if: "!cancelled() && steps.workspace.outcome == 'success'"
@@ -239,6 +232,16 @@ jobs:
         if: "!cancelled()"
         timeout-minutes: 10
         run: cargo test --locked -p speech-to-text --lib -- --test-threads=1
+      # Exercise shell registration and uninstall only after running the
+      # host and worker tests against the original runner environment.
+      - name: Install, reopen and remove unsigned test bundle
+        if: "!cancelled() && steps.host.outcome == 'success' && runner.os == 'Windows'"
+        timeout-minutes: 12
+        run: |
+          node tooling/build/src/application-build-context.ts --env test run pnpm --filter @sdable/desktop run tauri bundle --debug --bundles nsis
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node quality/tools/windows-installer.ts
+
       - uses: actions/upload-artifact@v7
         with:
           name: contracts-${{ matrix.os }}
