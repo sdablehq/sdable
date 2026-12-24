@@ -97,7 +97,14 @@ async fn snapshot_raw(
     if let Some(sample) = cached {
         return Ok(sample);
     }
+    #[cfg(unix)]
     let sample = collect_snapshot(process_sample_command()).await?;
+    #[cfg(windows)]
+    let sample = {
+        let ids = identities.to_vec();
+        crate::control_plane::blocking::run("Preview Job metrics", move || windows_sample(&ids))
+            .await?
+    };
     *CACHE.lock().map_err(|_| {
         sample_failure(
             "cachePublish",
@@ -108,6 +115,52 @@ async fn snapshot_raw(
     Ok(sample)
 }
 
+#[cfg(windows)]
+fn windows_sample(identities: &[ProcessIdentity]) -> Result<Snapshot, ErrorInput> {
+    // The nested service Jobs come first, followed by their enclosing Tilt Job.
+    // Keep the most specific attribution and count each PID once.
+    let mut rows = std::collections::BTreeMap::new();
+    for identity in identities {
+        let leader = identity.supervisor_pid;
+        let Some(group) =
+            process_supervisor::Group::reopen(leader, &identity.supervisor_started_at, false)?
+        else {
+            continue;
+        };
+        for item in group.usage()? {
+            let pid = item.pid;
+            rows.entry(pid).or_insert_with(|| Row {
+                parent: if pid == leader { 0 } else { leader },
+                identity: ProcessMember {
+                    pid,
+                    group: leader,
+                    status: "running".into(),
+                    started: if pid == leader {
+                        identity.supervisor_started_at.clone()
+                    } else {
+                        item.created.to_string()
+                    },
+                },
+                metric: ProcessMetric {
+                    pid,
+                    name: item.name,
+                    cpu_cores: item.cpu_cores,
+                    rss_bytes: item.rss_bytes,
+                },
+            });
+        }
+    }
+    Ok(Snapshot {
+        sampled_at_ms: std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_err(ErrorInput::source)?
+            .as_millis() as u64,
+        acquired: Instant::now(),
+        rows: rows.into_values().collect(),
+    })
+}
+
+#[cfg(unix)]
 fn process_sample_command() -> Command {
     let mut command = Command::new("/bin/ps");
     command.args(["-axo", "pid=,ppid=,pgid=,stat=,lstart=,%cpu=,rss=,comm="]);

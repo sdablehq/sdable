@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { once } from "node:events";
+import { setTimeout as delay } from "node:timers/promises";
+import { spawn, spawnSync } from "node:child_process";
+import { readFileSync, copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { runComponent } from "@sdable/service-runtime/run-path";
@@ -58,6 +60,17 @@ try {
   assert.equal(first.state, "ready");
   assert.equal(call(one, "query").endpoint, first.endpoint);
   assert.equal(call(one, "start").endpoint, first.endpoint);
+  const path = join(one.runDirectory, "observation.json");
+  const original = readFileSync(path);
+  const observation = JSON.parse(original.toString("utf8"));
+  for (const altered of [{ ...observation, schemaVersion: 99 }, { ...observation, owner: { ...observation.owner, instanceKey: two.runId } }]) {
+    const bytes = JSON.stringify(altered);
+    writeFileSync(path, bytes);
+    try {
+      assert.throws(() => call(one, "query"), altered.schemaVersion === 99 ? /FutureVersion/ : /kind, owner, or revision mismatch/);
+      assert.equal(readFileSync(path, "utf8"), bytes);
+    } finally { writeFileSync(path, original); }
+  }
   const second = call(two, "start");
   assert.equal(second.state, "ready");
   assert.notEqual(first.endpoint, second.endpoint);
@@ -75,7 +88,26 @@ try {
   assert.equal(await (await fetch(second.endpoint, { signal: AbortSignal.timeout(3000) })).text(), "ready");
   assert.ok(stopResource(two.resourceContext));
   assert.ok(stopResource(two.resourceContext));
-  console.log("Verified staged Web Bundle start, restart query, concurrent servers, conflict and stale ticket rejection");
+  const pending = prepare("cancel");
+  pending.configuration.start = quote(process.execPath.replaceAll("\\", "/")) + " waiting.cjs";
+  writeFileSync(join(workspace, "waiting.cjs"), "setTimeout(() => {}, 45000);");
+  const launch = spawn(resourceHostPath, ["--sdable-web-contract", process.execPath, join(service, "entry.mjs")], {
+    env: { ...process.env, ZDOTDIR: workspace }, windowsHide: true, timeout: 40000,
+  });
+  const exited = once(launch, "close");
+  let reply = "";
+  launch.stdout.on("data", bytes => { reply += String(bytes); });
+  launch.stderr.resume();
+  launch.stdin.end(JSON.stringify({ ...pending, action: "start" }));
+  const deadline = Date.now() + 12000;
+  while (observeResource(pending.resourceContext).phase === "prepared" && Date.now() < deadline) await delay(100);
+  assert.equal(observeResource(pending.resourceContext).phase, "spawned");
+  assert.ok(stopResource(pending.resourceContext));
+  const [status] = await exited;
+  assert.equal(status, 1);
+  assert.match(JSON.parse(reply).error, /exited during/);
+  assert.equal(observeResource(pending.resourceContext).phase, "stopped");
+  console.log("Verified Web Bundle lifecycle, cancellation, restart, concurrent servers, port conflict, version and ownership rejection");
 } finally {
   const errors = [];
   for (const context of active.values()) {

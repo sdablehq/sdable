@@ -247,7 +247,7 @@ export const scopes: Record<string, Scope> = {
     "core/preferences", "core/principle", "core/project_storage", "core/storage_compatibility", "host/agents",
     "host/application_storage", "host/lib", "host/resource_owner", "host/response"],
   "host/storage_upgrade": [product, "core/error", "host/response"],
-  "host/workspace_metrics": [product, "core/error", "core/session_context", "host/control_plane",
+  "host/workspace_metrics": [product, "crates/process-supervisor", "core/error", "core/session_context", "host/control_plane",
     "host/resource_owner", "host/response"],
   "host/workspace_tilt": [product, "crates/filesystem", "crates/process-supervisor", "core/action", "core/authority", "core/error", "core/lib", "core/managed_storage",
     "core/runtime", "host/agents", "host/application_configuration", "host/control_plane", "host/file_publication",

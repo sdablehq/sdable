@@ -61,7 +61,7 @@ if (!debug && !windows) steps.push(["bundle check", ["tooling/build/src/check-ta
 
 for (const [label, args] of steps) {
   const command = process.execPath;
-  console.log(`\n$ ${command} ${args.join(" ")}`);
+  console.log(`\n$ ${command} ${args.map((value, index) => args[index - 1] === "--config" ? "[configuration]" : value).join(" ")}`);
   const result = await timeBuildStep(label, () => spawnSync(command, args, {
     cwd: repositoryRoot,
     env: tauriEnv,

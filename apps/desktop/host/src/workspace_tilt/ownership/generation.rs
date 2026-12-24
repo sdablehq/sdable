@@ -82,6 +82,8 @@ pub(in crate::workspace_tilt) struct RecordedObservation {
     pub directory: PathBuf,
     pub phase: Phase,
     pub pid: Option<u32>,
+    #[cfg(windows)]
+    pub job: Option<String>,
 }
 
 pub(in crate::workspace_tilt) fn recorded_observation(
@@ -108,6 +110,8 @@ pub(in crate::workspace_tilt) fn recorded_observation(
             directory: directory(&owner, &path, attempt)?,
             phase: owner.phase,
             pid: owner.pid,
+            #[cfg(windows)]
+            job: owner.job.map(|j| j.receipt),
         }))
     })()
     .map_err(|error| {

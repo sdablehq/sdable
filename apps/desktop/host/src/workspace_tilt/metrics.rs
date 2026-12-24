@@ -198,7 +198,24 @@ where
                     && receipt.phase == ownership::Phase::Spawned
             })
         });
-    let sample = acquire(before.identities(), live.map(|tilt| tilt.started_at)).await?;
+    let identities = before.identities();
+    #[cfg(windows)]
+    let identities = {
+        let mut ids = identities;
+        if let Some(tilt) = live {
+            let receipt = before
+                .receipt
+                .as_ref()
+                .and_then(|r| r.job.clone())
+                .ok_or("Missing Tilt Job identity")?;
+            ids.push(ProcessIdentity {
+                supervisor_pid: tilt.pid,
+                supervisor_started_at: receipt,
+            });
+        }
+        ids
+    };
+    let sample = acquire(identities, live.map(|tilt| tilt.started_at)).await?;
     let mut result = crate::workspace_metrics::select(
         &sample,
         &before.resources,

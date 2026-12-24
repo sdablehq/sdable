@@ -97,6 +97,8 @@ jobs:
         run: cargo test --locked -p sdable-core --test native_storage -- --nocapture
 
       - name: Install pinned pnpm in the temporary runner directory
+        id: pnpm
+        if: "!cancelled()"
         shell: bash
         run: |
           npm install --prefix "$RUNNER_TEMP/sdable-pnpm" --ignore-scripts --no-audit --no-fund pnpm@11.5.0
@@ -112,21 +114,30 @@ jobs:
           appendFileSync(process.env.GITHUB_ENV, 'npm_execpath=' + entry + '\n');
           NODE
       - name: Install frozen workspace
+        if: "!cancelled() && steps.pnpm.outcome == 'success'"
         id: workspace
         run: pnpm install --frozen-lockfile
       - name: Verify generated types
+        if: "!cancelled() && steps.workspace.outcome == 'success'"
         run: pnpm typecheck
       - name: Fetch native dependencies
+        id: dependencies
+        if: "!cancelled() && steps.workspace.outcome == 'success'"
         run: node tooling/build/src/fetch-desktop-dependencies.ts
       - name: Build desktop runtime and frontend
+        id: frontend
+        if: "!cancelled() && steps.dependencies.outcome == 'success'"
         run: node tooling/build/src/application-build-context.ts --env test run pnpm --filter @sdable/desktop build
       - name: Check managed Git without system Git
+        if: "!cancelled() && steps.dependencies.outcome == 'success'"
         run: node tooling/build/src/check-managed-git.ts
       - name: Compile and link desktop host
+        if: "!cancelled() && steps.frontend.outcome == 'success'"
         id: host
         run: node tooling/build/src/application-build-context.ts --env test run cargo build --locked -p sdable-desktop --features service-contract-test-support
 
       - name: Verify linked host cleanup worker
+        if: "!cancelled() && steps.host.outcome == 'success'"
         shell: bash
         run: |
           export SDABLE_TEST_DESKTOP_BIN="$(node -p "require('node:path').resolve('target/debug/sdable-desktop' + (process.platform === 'win32' ? '.exe' : ''))" | tr -d '\r')"
@@ -135,6 +146,7 @@ jobs:
             cargo test --locked -p process-supervisor --test windows -- --ignored
           fi
       - name: Start desktop and verify WebView IPC
+        if: "!cancelled() && steps.host.outcome == 'success'"
         timeout-minutes: 3
         run: node quality/tools/desktop-startup.ts
       - name: Verify native Tilt and notice material
@@ -176,6 +188,19 @@ jobs:
       - name: Inspect pinned native SDK and gate unverified desktop control
         if: "!cancelled() && steps.workspace.outcome == 'success'"
         run: node quality/tools/native-driver.ts
+      - name: Exercise offline provider bridges, cancellation and MCP identity
+        if: "!cancelled() && steps.workspace.outcome == 'success'"
+        timeout-minutes: 6
+        run: >-
+          node quality/node_modules/vitest/vitest.mjs run --config quality/vitest.config.ts --maxWorkers=2 apps/desktop/sidecars/acp
+          quality/cases/contracts/cursor-sdk-bridge-process.vitest.test.ts
+          quality/cases/contracts/cursor-sdk-bridge.vitest.test.ts
+          quality/cases/contracts/acp-plan-activity.vitest.test.ts
+          quality/cases/contracts/mcp-tool-annotations.vitest.test.ts
+          quality/cases/contracts/mcp-bridge-client.vitest.test.ts
+          quality/cases/contracts/agent-turn-failure.vitest.test.ts
+          quality/cases/contracts/agent-turn-status.vitest.test.ts
+          quality/cases/contracts/agent-connection-entry.vitest.test.ts
       - name: Compare storage, business and recovery cases to the catalog
         if: "!cancelled()"
         shell: bash

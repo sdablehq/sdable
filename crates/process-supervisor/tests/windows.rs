@@ -150,6 +150,10 @@ fn receipt_survives_launcher_and_leader_exit() {
     // A Windows console helper may also belong to the Job. Match the actual
     // grandchild by both PID and creation time, and exclude the exited leader.
     assert!(members.contains(&(leaf, birth)));
+    let samples = recovered.usage().unwrap();
+    let sample = samples.iter().find(|row| row.pid == leaf).unwrap();
+    assert_eq!(sample.created, birth);
+    assert!(sample.rss_bytes > 0 && !sample.name.is_empty() && sample.cpu_cores.is_finite());
     assert!(!members.iter().any(|(member, _)| *member == pid));
     assert!(
         recovered
@@ -172,6 +176,8 @@ fn losing_launch_handles_before_keeper_registration_reaps_the_suspended_child() 
     let mut child = cmd.spawn().unwrap();
     drop(bind_suspended(child.as_handle()).unwrap());
     until(|| child_exited(&child).unwrap());
-    assert!(!child.wait().unwrap().success());
+    // Closing the last Job handle can terminate a suspended process with code zero.
+    child.wait().unwrap();
+    assert_eq!(process_supervisor::live_birth(child.id()).unwrap(), None);
     assert!(!marker.exists());
 }

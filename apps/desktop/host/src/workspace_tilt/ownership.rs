@@ -276,12 +276,7 @@ pub(super) fn wait_group_stopped_until(pid: u32, deadline: Instant) -> Result<bo
 }
 
 #[cfg(windows)]
-pub(super) fn close_windows(
-    store: &Store,
-    pid: u32,
-    mode: CloseMode,
-    deadline: Instant,
-) -> Result<bool, ErrorInput> {
+fn windows_group(store: &Store, pid: u32) -> Result<Option<process_supervisor::Group>, ErrorInput> {
     let owner = store.verified_snapshot().map_err(ErrorInput::from)?.value;
     if owner.pid != Some(pid) {
         return Err("Unexpected Tilt process owner".into());
@@ -292,7 +287,17 @@ pub(super) fn close_windows(
     {
         return Err("Tilt is owned by another live Host".into());
     }
-    let Some(group) = process_supervisor::Group::reopen(pid, &job.receipt, true)? else {
+    process_supervisor::Group::reopen(pid, &job.receipt, true).map_err(ErrorInput::from)
+}
+
+#[cfg(windows)]
+pub(super) fn close_windows(
+    store: &Store,
+    pid: u32,
+    mode: CloseMode,
+    deadline: Instant,
+) -> Result<bool, ErrorInput> {
+    let Some(group) = windows_group(store, pid)? else {
         return Ok(true);
     };
     // Normal retirement is admitted only after all resources were disabled
@@ -351,6 +356,10 @@ pub(super) fn recover_mode(
     }
     let config = crate::application_configuration::ApplicationConfiguration::embedded()
         .map_err(ErrorInput::from)?;
+    #[cfg(windows)]
+    let pid = owner.pid.ok_or("Missing Tilt process identity")?;
+    #[cfg(windows)]
+    let _verified = windows_group(store, pid)?;
     let mut errors = Vec::new();
     let mut pending = false;
     if mode == CloseMode::Normal {
@@ -362,6 +371,21 @@ pub(super) fn recover_mode(
             match providers.stop_for_exit(binding, false) {
                 Ok(closed) => pending |= !closed,
                 Err(error) => errors.push(error),
+            }
+        }
+        #[cfg(windows)]
+        if pending && errors.is_empty() {
+            // No in-memory Session remains to run Tilt disable. The caller
+            // admitted shutdown and the original Host has gone away. Keep the
+            // exact generation and recheck the owner before escalation.
+            std::thread::sleep(Duration::from_secs(1));
+            let _rechecked = windows_group(store, pid)?;
+            pending = false;
+            for binding in prior.bindings.iter().rev() {
+                match providers.stop_for_exit(binding, true) {
+                    Ok(closed) => pending |= !closed,
+                    Err(error) => errors.push(error),
+                }
             }
         }
         if pending && errors.is_empty() {

@@ -31,7 +31,10 @@ use windows_sys::Win32::{
 
 #[path = "persistent.rs"]
 mod persistent;
+#[path = "usage.rs"]
+mod usage;
 pub use persistent::{live_birth, watch_job};
+pub use usage::Usage;
 
 const FORCED: u32 = 0xE000_0001;
 

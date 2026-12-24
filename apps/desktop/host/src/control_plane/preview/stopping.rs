@@ -5,8 +5,8 @@ use sdable_core::{
     action::ActionStepStatus as Step,
     authority::AttemptId,
     error::ErrorInput,
-    runtime::{AttemptServiceBinding, ServiceRuntimeState as RuntimeState},
     runtime::ServiceRuntimeRef,
+    runtime::{AttemptServiceBinding, ServiceRuntimeState as RuntimeState},
 };
 use std::{
     collections::BTreeMap,
@@ -419,6 +419,19 @@ fn close_attempt_services_with_recovery(
                 )),
                 (Err(error), _) => Err(error),
                 (_, Err(error)) => Err(error.clone()),
+                #[cfg(windows)]
+                (Ok(false), Ok(true)) if !force => {
+                    // Tilt may have finished the originally pending close.
+                    // The exact ticket is checked again under the instance
+                    // operation lock, without escalating an unrelated owner.
+                    let scope = &targets[&instance].1;
+                    controller
+                        .try_with_instance_operation(&instance, || {
+                            providers.close_scope(scope, false)
+                        })
+                        .map(|closed| closed.unwrap_or(false))
+                        .map_err(stop_failure)
+                }
                 (Ok(service), Ok(supervisor)) => Ok(service && *supervisor),
             };
             let mut completion = result;

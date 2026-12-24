@@ -6,6 +6,7 @@ test("Windows production requires a pinned signer and a secure timestamp service
   const env = { SDABLE_WINDOWS_SIGNER_THUMBPRINT: "a".repeat(40), SDABLE_WINDOWS_TIMESTAMP_URL: "https://timestamp.example.org" };
   expect(signingConfiguration(env).digestAlgorithm).toBe("sha256");
   expect(() => signingConfiguration({ ...env, SDABLE_WINDOWS_TIMESTAMP_URL: "http://timestamp.example.org" })).toThrow();
+  expect(() => signingConfiguration({ ...env, SDABLE_WINDOWS_TIMESTAMP_URL: "https://timestamp.example.org/?access=example" })).toThrow();
   expect(() => verifyWindowsInstaller("Sdable_1.0.0_x64-setup.exe", "2.0.0")).toThrow();
 });
 

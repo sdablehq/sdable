@@ -8,8 +8,10 @@ export function signingConfiguration(env: NodeJS.ProcessEnv) {
   if (!certificateThumbprint || !/^[0-9A-F]{40}$/.test(certificateThumbprint)) {
     throw new Error("Windows release requires a pinned signing certificate");
   }
-  const timestampUrl = new URL(env.SDABLE_WINDOWS_TIMESTAMP_URL ?? "");
-  if (timestampUrl.protocol !== "https:" || timestampUrl.username || timestampUrl.password) {
+  let timestampUrl: URL;
+  try { timestampUrl = new URL(env.SDABLE_WINDOWS_TIMESTAMP_URL ?? ""); }
+  catch { throw new Error("Invalid Windows timestamp URL"); }
+  if (timestampUrl.protocol !== "https:" || timestampUrl.username || timestampUrl.password || timestampUrl.search || timestampUrl.hash) {
     throw new Error("Invalid Windows timestamp URL");
   }
   return { certificateThumbprint, timestampUrl: timestampUrl.href, digestAlgorithm: "sha256", tsp: true };
