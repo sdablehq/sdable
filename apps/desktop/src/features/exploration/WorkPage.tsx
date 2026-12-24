@@ -153,11 +153,11 @@ export function destinations(work: Work) {
   });
 }
 
-type Props = Pick<ExplorationProps, "turn" | "sendEdit" | "chat" | "adopt"> & { work: Work };
+type Props = Pick<ExplorationProps, "sendEdit" | "chat" | "adopt"> & { work: Work };
 export function WorkPage({ work, ...props }: Props) {
   const { zh, current, catalog, index, save, retry, project, open, go } = work;
   const { shelf, version } = current;
-  const edits = useEditRequests(props.turn);
+  const edits = useEditRequests(project);
   const [query, search] = useState("");
   if (shelf === "guide") return <GuidePage project={project} />;
   const names = zh

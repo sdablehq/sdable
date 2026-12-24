@@ -1,3 +1,4 @@
+import { InputBlocks } from "./InputBlocks";
 import { ErrorProjection } from "../../components/ui/ErrorProjection";
 import { Fragment, useEffect } from "react";
 import { useStore } from "zustand";
@@ -65,9 +66,10 @@ export function SessionMessageQueue({ projectId, sessionId, locale, onEdit, edit
     {surfaceRows.map(row => <Fragment key={row.turnId}>
       <div className="session-message-queue__row" data-turn-id={row.turnId}>
         {row.label && <span className="session-message-queue__status" role="status">{row.label}</span>}
-        {row.input?.content && <details className="session-message-queue__reader">
+        {row.input?.structured && <InputBlocks blocks={row.input.structured.blocks} locale={locale} />}
+        {(row.input?.structured?.text ?? row.input?.content) && <details className="session-message-queue__reader">
           <DisclosureSummary>
-            <span className="session-message-queue__content session-message-queue__body">{row.input.content}</span>
+            <span className="session-message-queue__content session-message-queue__body">{row.input?.structured?.text ?? row.input?.content}</span>
           </DisclosureSummary>
         </details>}
         {row.input && row.input.images.length > 0 && <span className="session-message-queue__images">{t.pendingInputImages(row.input.images.length)}</span>}

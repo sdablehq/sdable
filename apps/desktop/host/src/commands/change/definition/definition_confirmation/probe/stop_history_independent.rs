@@ -126,6 +126,7 @@ pub(super) fn observe(
             app.clone(),
             session.id.as_str().into(),
             "independent-human-turn".into(),
+            None,
             QueuedMessageInput {
                 image_offsets: Vec::new(),
                 intent_snapshot: None,

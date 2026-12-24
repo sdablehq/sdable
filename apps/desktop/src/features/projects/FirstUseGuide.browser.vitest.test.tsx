@@ -202,16 +202,97 @@ afterEach(async () => {
   delete document.documentElement.dataset.theme;
 });
 
-async function openTour(locale: Locale = "zh-CN") {
+async function advanceToAgent(t: (typeof locales)[Locale]) {
+  for (const title of [t.firstUseGuideConcepts, t.firstUseGuideNodeTitle, t.firstUseGuideAgentTitle]) {
+    await page.getByRole("button", { name: t.nextGuide, exact: true }).click();
+    await expect.element(page.getByRole("dialog", { name: title })).toBeVisible();
+  }
+}
+
+async function openConcepts(locale: Locale = "zh-CN", captureConfig = false) {
   recent = frame({ locale });
   view = await renderReact(<Harness current={recent} target={activeProject} />, { container: host });
   const t = locales[locale];
+  if (captureConfig && import.meta.env.VITE_CAPTURE_GUIDE) {
+    await expect.element(page.getByText(t.firstUseGuideLanguageTitle)).toBeVisible();
+    await document.fonts.ready;
+    await capture("concepts-config");
+  }
+  await page.getByRole("button", { name: t.nextGuide, exact: true }).click();
+  await expect.element(page.getByRole("dialog", { name: t.firstUseGuideConcepts })).toBeVisible();
+  return t;
+}
+
+async function openTour(locale: Locale = "zh-CN") {
+  const t = await openConcepts(locale);
   await page.getByRole("button", { name: t.nextGuide, exact: true }).click();
   await page.getByRole("button", { name: t.nextGuide, exact: true }).click();
   await page.getByRole("button", { name: t.firstUseGuideEnter, exact: true }).click();
   await expect.element(page.getByText(t.firstUseGuideStart)).toBeVisible();
   return t;
 }
+
+test.each([
+  ["zh-CN", "desktop"], ["en-US", "desktop"],
+  ["zh-CN", "compact"], ["en-US", "compact"],
+] as const)("concepts appear before the session spotlight in %s (%s)", async (locale, layout) => {
+  const compact = layout === "compact";
+  const t = await openConcepts(locale, locale === "zh-CN" && !compact);
+  document.documentElement.dataset.theme = compact ? "dark" : "light";
+  if (compact) await page.viewport(560, 400);
+  await document.fonts.ready;
+  const dialog = page.getByRole("dialog", { name: t.firstUseGuideConcepts });
+  const brand = document.querySelector(".first-use-guide__brand")!;
+  expect(brand.textContent).toBe(t.brand);
+  const panel = document.querySelector(".first-use-guide__panel")!.getBoundingClientRect();
+  const bar = document.querySelector(".first-use-guide__steps")!;
+  expect(bar.getAttribute("aria-label")).toBe(t.firstUseGuideProgress(2, 4));
+  expect([...bar.querySelectorAll(".first-use-guide__step-label")].map(label => label.textContent)).toEqual([
+    t.firstUseGuideStepLanguage, t.firstUseGuideStepConcepts, t.firstUseGuideStepNode, t.firstUseGuideStepAgent,
+  ]);
+  expect(bar.querySelector('[aria-current="step"] .first-use-guide__step-label')?.textContent).toBe(t.firstUseGuideStepConcepts);
+  expect(bar.scrollWidth).toBeLessThanOrEqual(bar.clientWidth);
+  if (!compact) {
+    expect(getComputedStyle(brand).backgroundImage).toContain("/assets/brand/guide.svg");
+    expect(brand.getBoundingClientRect().right).toBeCloseTo(panel.left);
+  } else {
+    expect(brand.getBoundingClientRect().bottom).toBeCloseTo(panel.top);
+  }
+  const nav = [...document.querySelectorAll('.desk-rail [data-section]:is([data-section="try"], [data-section="ship"], [data-section="space"])')];
+  const rows = [...document.querySelectorAll(".guide-concepts section")];
+  expect(rows.map(row => row.querySelector("strong")?.textContent)).toEqual(
+    locale === "zh-CN" ? ["探索", "交付", "空间"] : ["Explore", "Deliver", "Spaces"],
+  );
+  expect(rows.map(row => row.querySelector("h2")?.textContent)).toEqual([
+    t.firstUseGuideExploreQuestion, t.firstUseGuideDeliverQuestion, t.firstUseGuideSpaceQuestion,
+  ]);
+  expect(nav).toHaveLength(rows.length);
+  rows.forEach((row, index) => {
+    const entry = nav[index]!;
+    expect(row.querySelector("strong")?.textContent).toBe(entry.getAttribute("aria-label"));
+    expect(row.querySelector("svg")!.innerHTML).toBe(entry.querySelector("svg")!.innerHTML);
+  });
+  expect(document.querySelector(".first-use-guide-ring, .first-use-guide-bubble")).toBeNull();
+  const proceed = dialog.getByRole("button", { name: t.nextGuide, exact: true });
+  await expect.element(proceed).toHaveFocus();
+  const body = document.querySelector(".first-use-guide__content")!;
+  expect(body.scrollWidth).toBeLessThanOrEqual(body.clientWidth);
+  expect(body.scrollHeight).toBeLessThanOrEqual(body.clientHeight);
+  expect(proceed.element().getBoundingClientRect().bottom).toBeLessThanOrEqual(innerHeight);
+  await capture("concepts-" + layout + "-" + locale);
+  await userEvent.keyboard("{Enter}");
+  await expect.element(page.getByRole("dialog", { name: t.firstUseGuideNodeTitle })).toBeVisible();
+  expect(bar.getAttribute("aria-label")).toBe(t.firstUseGuideProgress(3, 4));
+  expect(document.querySelector(".first-use-guide-ring, .first-use-guide-bubble")).toBeNull();
+  expect(desktop.complete).not.toHaveBeenCalled();
+});
+
+test("skipping from concepts ends the guide without prompting for a session", async () => {
+  const t = await openConcepts();
+  await page.getByRole("button", { name: t.firstUseGuideSkip, exact: true }).click();
+  await vi.waitFor(() => expect(desktop.complete).toHaveBeenCalledWith(true));
+  expect(document.querySelector(".guide-concepts, .first-use-guide-ring, .first-use-guide-bubble")).toBeNull();
+});
 
 function submitted(content: string, outcome: Frame["outcome"] = "completed") {
   return frame({
@@ -458,9 +539,7 @@ test("a new project walks from configuration to the guide discussion and complet
   await vi.waitFor(() => expect(document.querySelector("#first-use-guide-title")?.textContent).toBe(t.firstUseGuideLanguageTitle));
   expect(setLocale).not.toHaveBeenCalled();
   await capture("language");
-  await page.getByRole("button", { name: t.nextGuide, exact: true }).click();
-  await page.getByRole("button", { name: t.nextGuide, exact: true }).click();
-  await vi.waitFor(() => expect(document.querySelector("#first-use-guide-title")?.textContent).toBe(t.firstUseGuideAgentTitle));
+  await advanceToAgent(t);
   await page.getByRole("button", { name: t.firstUseGuideEnter, exact: true }).click();
   await vi.waitFor(() => expect(document.querySelector(".first-use-guide-ring")).not.toBeNull());
   expect(document.querySelector(".first-use-guide-blocker")).toBeNull();
@@ -504,23 +583,23 @@ test("a new project walks from configuration to the guide discussion and complet
 });
 
 test("going back keeps the saved configuration and does not mark the guide complete", async () => {
-  view = await renderReact(<Harness current={recent} target={activeProject} />, { container: host });
-  const t = locales["zh-CN"];
-  await vi.waitFor(() => expect(document.querySelector("#first-use-guide-title")?.textContent).toBe(t.firstUseGuideLanguageTitle));
-  await page.getByRole("button", { name: t.nextGuide, exact: true }).click();
-  await vi.waitFor(() => expect(document.querySelector("#first-use-guide-title")?.textContent).toBe(t.firstUseGuideNodeTitle));
-  await page.getByRole("button", { name: t.firstUseGuideBack, exact: true }).click();
-  await vi.waitFor(() => expect(document.querySelector("#first-use-guide-title")?.textContent).toBe(t.firstUseGuideLanguageTitle));
+  const t = await openConcepts();
+  const titles = [t.firstUseGuideLanguageTitle, t.firstUseGuideConcepts, t.firstUseGuideNodeTitle, t.firstUseGuideAgentTitle];
+  async function navigate(button: string, step: number) {
+    await page.getByRole("button", { name: button, exact: true }).click();
+    await expect.element(page.getByRole("dialog", { name: titles[step - 1]! })).toBeVisible();
+    expect(document.querySelector(".first-use-guide__steps")?.getAttribute("aria-label")).toBe(t.firstUseGuideProgress(step, 4));
+  }
+  await navigate(t.firstUseGuideBack, 1);
   expect(document.querySelector<HTMLInputElement>(".first-use-guide-language input[value='zh-CN']")?.checked).toBe(true);
-  await page.getByRole("button", { name: t.nextGuide, exact: true }).click();
-  await vi.waitFor(() => expect(document.body.textContent).toContain("/opt/node/bin/node"));
-  await page.getByRole("button", { name: t.nextGuide, exact: true }).click();
-  await vi.waitFor(() => expect(document.querySelector("#first-use-guide-title")?.textContent).toBe(t.firstUseGuideAgentTitle));
-  await page.getByRole("button", { name: t.firstUseGuideBack, exact: true }).click();
-  await vi.waitFor(() => expect(document.querySelector("#first-use-guide-title")?.textContent).toBe(t.firstUseGuideNodeTitle));
+  await navigate(t.nextGuide, 2);
+  await navigate(t.nextGuide, 3);
   expect(document.body.textContent).toContain("/opt/node/bin/node");
-  await page.getByRole("button", { name: t.firstUseGuideBack, exact: true }).click();
-  await vi.waitFor(() => expect(document.querySelector("#first-use-guide-title")?.textContent).toBe(t.firstUseGuideLanguageTitle));
+  await navigate(t.nextGuide, 4);
+  await navigate(t.firstUseGuideBack, 3);
+  expect(document.body.textContent).toContain("/opt/node/bin/node");
+  await navigate(t.firstUseGuideBack, 2);
+  await navigate(t.firstUseGuideBack, 1);
   expect(desktop.complete).not.toHaveBeenCalled();
 });
 
@@ -529,9 +608,7 @@ test("a failed completion keeps the guide open and a retry finishes it", async (
   view = await renderReact(<Harness current={recent} target={activeProject} />, { container: host });
   const t = locales["zh-CN"];
   await vi.waitFor(() => expect(document.querySelector("#first-use-guide-title")?.textContent).toBe(t.firstUseGuideLanguageTitle));
-  await page.getByRole("button", { name: t.nextGuide, exact: true }).click();
-  await page.getByRole("button", { name: t.nextGuide, exact: true }).click();
-  await vi.waitFor(() => expect(document.querySelector("#first-use-guide-title")?.textContent).toBe(t.firstUseGuideAgentTitle));
+  await advanceToAgent(t);
   await page.getByRole("button", { name: t.firstUseGuideSkip, exact: true }).click();
   await vi.waitFor(() => expect(document.querySelector(".first-use-guide__error .error-projection")).not.toBeNull());
   expect(document.querySelector(".first-use-guide")).not.toBeNull();
@@ -545,9 +622,7 @@ test("skipping from the Agent page writes the application completion bit and clo
   view = await renderReact(<Harness current={recent} target={activeProject} />, { container: host });
   const t = locales["zh-CN"];
   await vi.waitFor(() => expect(document.querySelector("#first-use-guide-title")?.textContent).toBe(t.firstUseGuideLanguageTitle));
-  await page.getByRole("button", { name: t.nextGuide, exact: true }).click();
-  await page.getByRole("button", { name: t.nextGuide, exact: true }).click();
-  await vi.waitFor(() => expect(document.querySelector("#first-use-guide-title")?.textContent).toBe(t.firstUseGuideAgentTitle));
+  await advanceToAgent(t);
   await page.getByRole("button", { name: t.firstUseGuideSkip, exact: true }).click();
   await vi.waitFor(() => expect(desktop.complete).toHaveBeenCalledWith(true));
   await vi.waitFor(() => expect(document.querySelector(".first-use-guide")).toBeNull());
@@ -558,9 +633,7 @@ test("switching to another established session after inserting the example leave
   const existing = { id: "old-session", trigger: "changesNewSession", sessionSpace: "changes", subject: null } as unknown as EntrySession;
   view = await renderReact(<Harness current={recent} target={activeProject} />, { container: host });
   await vi.waitFor(() => expect(document.querySelector("#first-use-guide-title")?.textContent).toBe(t.firstUseGuideLanguageTitle));
-  await page.getByRole("button", { name: t.nextGuide, exact: true }).click();
-  await page.getByRole("button", { name: t.nextGuide, exact: true }).click();
-  await vi.waitFor(() => expect(document.querySelector("#first-use-guide-title")?.textContent).toBe(t.firstUseGuideAgentTitle));
+  await advanceToAgent(t);
   await page.getByRole("button", { name: t.firstUseGuideEnter, exact: true }).click();
   await vi.waitFor(() => expect(document.querySelector(".first-use-guide-ring")).not.toBeNull());
   const draft = { instanceId: "draft-switch", sessionSpace: "changes" as const, subject: null, contextChangeIds: [], trigger: "changesNewSession" as const };
@@ -611,9 +684,7 @@ test("English guide inserts the localized example and keeps the input editable",
   view = await renderReact(<Harness current={recent} target={activeProject} />, { container: host });
   await vi.waitFor(() => expect(document.querySelector("#first-use-guide-title")?.textContent).toBe(t.firstUseGuideLanguageTitle));
   expect(setLocale).not.toHaveBeenCalled();
-  await page.getByRole("button", { name: t.nextGuide, exact: true }).click();
-  await page.getByRole("button", { name: t.nextGuide, exact: true }).click();
-  await vi.waitFor(() => expect(document.querySelector("#first-use-guide-title")?.textContent).toBe(t.firstUseGuideAgentTitle));
+  await advanceToAgent(t);
   await page.getByRole("button", { name: t.firstUseGuideEnter, exact: true }).click();
   await vi.waitFor(() => expect(document.querySelector(".first-use-guide-ring")).not.toBeNull());
   const draft = { instanceId: "draft-en", sessionSpace: "changes" as const, subject: null, contextChangeIds: [], trigger: "changesNewSession" as const };

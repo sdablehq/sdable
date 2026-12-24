@@ -1,4 +1,5 @@
-import { ProjectWork, emptyCatalog } from "./work";
+import { ProjectWork, emptyCatalog, type Work } from "./work";
+import { WorkPage } from "./WorkPage";
 import { visits } from "./recent";
 import { useState } from "react";
 import { afterEach, test, expect, vi } from "vitest";
@@ -8,6 +9,7 @@ import { page } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react/pure";
 import { WorkspaceStoreContext } from "../../state/workspace/useWorkspaceStore";
 import { createWorkspaceStore } from "../../state/workspace/workspaceStore";
+import { previewKey } from "../../state/workspace/experimentPreview";
 import { agentSessionFixture } from "../../../../../quality/fixtures/data/domain-data";
 import { useExploration } from "./useExploration";
 import type { DirectionIndex } from "./data";
@@ -17,6 +19,7 @@ afterEach(async () => {
   await cleanup();
   clearMocks();
   localStorage.removeItem("sdable:work-visits:" + projectId);
+  localStorage.removeItem(previewKey(projectId));
 });
 
 const person = "Alex";
@@ -186,6 +189,88 @@ test("a reopened chat finds its persisted experiment without a live notice or a 
   await button("打开实验 · 文案对照").click();
   await expect.element(page.getByRole("heading", { name: trial.title })).toBeVisible();
   expect(commands).not.toHaveBeenCalledWith("update_exploration");
+});
+
+test("a reopened standalone experiment sends the next annotations from the original project conversation", async () => {
+  let owner = createWorkspaceStore(() => localStorage);
+  owner.selectProject(projectId);
+  const trial = {
+    id: "trial", title: "主页调整", revision: 3, space: "", finished: null, created: 1, source: null, versions: [],
+    workspace: {
+      id: "trial", title: "主页调整", revision: 3, source: "edit", entry: "index.html", kind: "web" as const, created: 3,
+    },
+  };
+  const other = { id: "other", title: "其他会话", space: null, running: false, pending: false };
+  const edit = { ...other, id: "edit", title: "批注修改", dispatchOrigin: "original" };
+  const original = { ...other, id: "original", title: "主页讨论" };
+  const sendEdit = vi.fn().mockResolvedValue({ kind: "accepted", sessionId: "next-edit", turnId: "next-turn" });
+  let phase = "streaming";
+  mockIPC((command) => {
+    if (command === "list_agent_turns") return [{ id: "unrelated", phase: "streaming" }, { id: "next-turn", phase }];
+    return { files: [{ path: "index.html", content: "<button>首页</button>" }], workspace: [] };
+  });
+  const preview = (conversations: Work["catalog"]["conversations"]) => {
+    const work: Work = {
+      project: projectId, zh: true, index: context, loading: false, error: false, recent: [],
+      current: { shelf: "trials", experiment: trial.id },
+      catalog: { ...emptyCatalog, experiments: [trial], conversations },
+      go: vi.fn(), open: vi.fn(), retry: vi.fn(), save: vi.fn(),
+    };
+    return (
+      <WorkspaceStoreContext.Provider value={owner}>
+        <ProjectWork.Provider value={work}>
+          <div style={{ width: 980, height: 620 }}>
+            <WorkPage work={work} chat={vi.fn()} sendEdit={sendEdit} />
+          </div>
+        </ProjectWork.Provider>
+      </WorkspaceStoreContext.Provider>
+    );
+  };
+  await page.viewport(1050, 700);
+  const view = await render(preview([other, edit, original]));
+  const reopen = async () => {
+    await view.rerender(<></>);
+    owner = createWorkspaceStore(() => localStorage);
+    owner.selectProject(projectId);
+    await view.rerender(preview([other, edit, original]));
+  };
+  const choice = page.getByLabelText("选择会话");
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await expect.element(choice).toHaveValue("original");
+  await button("标记画面").click();
+  await page.getByRole("group", { name: "圈选画面" }).click();
+  await page.getByLabelText("标记说明").fill("更新描述");
+  await reopen();
+  await expect.element(page.getByLabelText("标记说明")).toHaveValue("更新描述");
+  await expect.element(page.getByText("请重新圈选位置")).toBeVisible();
+  await page.getByRole("group", { name: "圈选画面" }).click();
+  await button("保存批注").click();
+  await reopen();
+  await expect.element(page.getByText("更新描述")).toBeVisible();
+  await expect.poll(() => document.querySelector(".experiment-notes__pin:not([hidden])")).toBeTruthy();
+  await button("收起批注").click();
+  await reopen();
+  await expect.element(button("批注 · 1")).toHaveAttribute("aria-expanded", "false");
+  await button("批注 · 1").click();
+  await button("发送").click();
+  expect(sendEdit).toHaveBeenCalledExactlyOnceWith(
+    "original", expect.objectContaining({ target: expect.objectContaining({ workspaceRevision: 3 }) }), expect.objectContaining({ kind: "fresh" }),
+  );
+  await expect.element(button("正在修改 · 查看会话")).toBeVisible();
+  await reopen();
+  await expect.element(button("正在修改 · 查看会话")).toBeVisible();
+  await expect.element(button("标记画面")).toBeDisabled();
+  expect(button("批注 · 1").query()).toBeNull();
+  phase = "terminal";
+  await reopen();
+  await expect.element(button("查看回复")).toBeVisible();
+  await expect.element(button("标记画面")).toBeEnabled();
+  expect(sendEdit).toHaveBeenCalledTimes(1);
+  await view.rerender(preview([other, edit, { ...original, space }]));
+  await expect.element(choice).toHaveValue("");
+  await choice.selectOptions("其他会话");
+  await reopen();
+  await expect.element(choice).toHaveValue("other");
 });
 
 test("two independent experiments from a project chat open side by side without a Space or another write", async () => {

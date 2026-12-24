@@ -22,6 +22,7 @@ pub(super) struct IntentSessionAdmission {
 
 #[derive(Clone)]
 pub(super) struct FirstQueuedMessage {
+    pub structured: Option<sdable_core::session::StructuredInput>,
     pub placement: Option<sdable_core::session::SessionPlacement>,
     pub turn_id: sdable_core::session::TurnId,
     pub content: String,
@@ -123,7 +124,7 @@ impl FirstReplay {
             permission_mode: self.first.permission_mode.clone(),
             ..original.clone()
         };
-        if !queued.matches_original_input(&input)? {
+        if queued.structured != self.first.structured || !queued.matches_original_input(&input)? {
             return Err("Message identity already belongs to different input".into());
         }
         Ok(Some(sdable_core::session_controller::EnsuredSession {
@@ -416,7 +417,7 @@ fn admit_prepared_intent_session(
                 let snapshot = intent_guard
                     .turn_snapshot(&selected)
                     .map_err(ErrorInput::message)?;
-                next.enqueue_message(
+                next.enqueue_with_blocks(
                     &selected.id,
                     first.turn_id,
                     sdable_core::session::QueuedMessageInput {
@@ -430,6 +431,7 @@ fn admit_prepared_intent_session(
                         output_locale: first.output_locale,
                         permission_mode: first.permission_mode,
                     },
+                    first.structured,
                 )?;
                 selected = next
                     .session(&selected.id)
@@ -790,6 +792,7 @@ mod tests {
             tier: None,
             command: "open".into(),
             first: FirstQueuedMessage {
+                structured: None,
                 placement: None,
                 image_offsets: Vec::new(),
                 turn_id: turn,

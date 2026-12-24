@@ -1,7 +1,23 @@
 .experiment-notes {
   min-height: 0;
   overflow: hidden;
+  &__layer {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    overflow: hidden;
+    pointer-events: none;
+  }
+  &__region {
+    position: absolute;
+    &[data-selected="true"][data-box="true"] {
+      outline: 2px solid var(--color-accent-readable);
+      border-radius: 3px;
+    }
+  }
   &__pin:not([hidden]) {
+    left: 50%;
+    top: 50%;
     position: absolute;
     z-index: 2;
     display: grid;

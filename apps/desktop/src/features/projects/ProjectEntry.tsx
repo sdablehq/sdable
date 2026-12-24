@@ -380,7 +380,7 @@ export function ProjectEntry({ selectedProject, onProjectSelected, onReturnProje
       composerDrafts: state.composerDrafts,
       reviewerInputs: state.reviewerInputs,
       changeCreationDraft: state.changeCreationDraft,
-      unsavedDrafts: { ...state.unsavedDrafts, previewNotes: Object.keys(state.previewNotes).length > 0 },
+      unsavedDrafts: { ...state.unsavedDrafts, previewNotes: state.previewSaveFailed },
       activeTurns: model.conversation.activeAgentTurns,
       hasLiveAgentSessions: model.project.hasLiveAgentSessions,
       pendingAccept: Object.keys(model.acceptance.pendingAcceptCommands).length > 0 || model.acceptance.acceptRecoveryPending,
@@ -477,6 +477,10 @@ export function ProjectEntry({ selectedProject, onProjectSelected, onReturnProje
     render: active => renderChatConversation(true, active),
     quote: text => {
       const key = conversationIdentity(model.project.projectScope, selectedChatSession?.id ?? null, model.navigation.pendingSessionRequest);
+      if (typeof text !== "string") {
+        workspaceOwner.editComposerBlocks(workspaceProjectId, key, items => [...items, text]);
+        return;
+      }
       setChatComposerDrafts(current => ({ ...current, [key]: [current[key], text].filter(Boolean).join("\n\n") }));
     },
   };

@@ -558,6 +558,7 @@ pub async fn start_and_send_agent_message(
     state: State<'_, RegistryState>,
     project_id: String,
     placement: Option<sdable_core::session::SessionPlacement>,
+    structured: Option<sdable_core::session::StructuredInput>,
     session_space: sdable_core::session::SessionSpace,
     subject: Option<sdable_core::session::SessionSubject>,
     context_change_ids: Option<Vec<String>>,
@@ -578,6 +579,9 @@ pub async fn start_and_send_agent_message(
 ) -> Result<crate::response::AppResponse, crate::response::CommandError> {
     Box::pin(async move {
         crate::command_error_scope!("start_and_send_agent_message", async {
+            if structured.is_some() && message_source.is_some_and(|source| source != sdable_core::session::SessionMessageSource::Composer) {
+                return Err(ErrorInput::message("Structured inputs require a user message").into());
+            }
             if message_human_input.as_ref().is_some_and(|input| input.task_bytes.is_none()) {
                 return Err(ErrorInput::message("A submitted Human direction must be part of the request body").into());
             }
@@ -615,6 +619,7 @@ pub async fn start_and_send_agent_message(
                         format!("{turn_id}:open"),
                         super::intent_agent_session::FirstQueuedMessage {
                             placement: placement.clone(),
+                            structured,
                             turn_id: turn,
                             content,
                             images,
