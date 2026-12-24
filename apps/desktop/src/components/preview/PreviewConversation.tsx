@@ -2,6 +2,7 @@ import { Activity, createContext, useContext, useLayoutEffect, useRef, useState,
 import { ConversationIcon } from "../ui/icons";
 import "./previewConversation.scss";
 
+type Quote = string | import("../../types/structuredInput").AnnotationBlock;
 export type PreviewSubject = { session: string } | { change: string };
 
 // The project owns navigation, permissions and message admission. Preview only
@@ -11,7 +12,7 @@ export type PreviewHost = {
   matches: (subject: PreviewSubject) => boolean;
   title: string;
   render: (active: boolean) => ReactNode;
-  quote: (text: string) => void;
+  quote: (text: Quote) => void;
 };
 export const PreviewConversation = createContext<PreviewHost | null>(null);
 
@@ -31,31 +32,31 @@ export function usePreviewConversation(
   const phase = state?.key === key ? state.phase : undefined;
   const showing = !!phase && phase !== "hidden";
   const matched = !!(subject && host?.matches(subject));
-  const pendingQuote = useRef<string | undefined>(undefined);
+  const pendingQuote = useRef<Quote[]>([]);
   useLayoutEffect(() => {
     setState(undefined);
     return () => {
       request.current++;
-      pendingQuote.current = undefined;
+      pendingQuote.current = [];
     };
   }, [key]);
   useLayoutEffect(() => {
-    if (host && matched && phase === "ready" && pendingQuote.current) {
+    if (host && matched && phase === "ready" && pendingQuote.current.length) {
       const text = pendingQuote.current;
-      pendingQuote.current = undefined;
-      host.quote(text);
+      pendingQuote.current = [];
+      text.forEach(item => host.quote(item));
     }
   }, [host, matched, phase]);
   const close = () => {
     request.current++;
-    pendingQuote.current = undefined;
+    pendingQuote.current = [];
     if (key) setState({ key, phase: "hidden" });
     trigger.current?.focus({ preventScroll: true });
   };
-  const open = async (quote?: string) => {
+  const open = async (quote?: Quote) => {
     if (!host || !key || !subject) return;
     if (phase === "loading") {
-      if (quote) pendingQuote.current = [pendingQuote.current, quote].filter(Boolean).join("\n\n");
+      if (quote) pendingQuote.current.push(quote);
       return;
     }
     if (!showing) beforeOpen?.();
@@ -66,7 +67,7 @@ export function usePreviewConversation(
     }
     const ticket = ++request.current;
     const current = () => ticket === request.current;
-    pendingQuote.current = quote;
+    if (quote) pendingQuote.current = [quote];
     setState({ key, phase: "loading" });
     const ok = await host.open(subject, current).catch(() => false);
     if (current()) setState({ key, phase: ok ? "ready" : "failed" });
@@ -105,7 +106,7 @@ export function usePreviewConversation(
         {error ? (
           <>
             {zh ? "无法打开关联会话" : "Conversation unavailable"}
-            <button type="button" onClick={() => void open(pendingQuote.current)}>
+            <button type="button" onClick={() => void open()}>
               {zh ? "重试" : "Retry"}
             </button>
           </>

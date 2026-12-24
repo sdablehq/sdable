@@ -68,7 +68,9 @@ $first-use-guide-toast-layer: calc(var(--z-dialog) - 2);
   color: var(--color-text-muted);
   font-size: var(--font-size-label);
 
-  li { display: inline-flex; align-items: center; gap: 8px; }
+  li { display: inline-flex; align-items: center; gap: var(--space-2); }
+  li:not(:last-child) { flex: 0 1 auto; min-width: 0; }
+  .first-use-guide__step-mark, .first-use-guide__step-label { flex: none; }
   li.is-current { color: var(--color-accent-readable); }
 }
 
@@ -373,10 +375,15 @@ $first-use-guide-toast-layer: calc(var(--z-dialog) - 2);
   }
   .first-use-guide__header, .first-use-guide__content, .first-use-guide__footer { padding-inline: var(--space-4); }
 }
-@media (max-width: 480px) {
+@media (max-width: 540px) {
   .first-use-guide__steps { justify-content: space-between; gap: var(--space-1); }
   .first-use-guide__steps li { gap: var(--space-1); }
   .first-use-guide__step-line { display: none; }
   .first-use-guide__step-label { font-size: var(--font-size-caption); }
+}
+@media (max-width: 380px) {
+  .first-use-guide__steps li { flex-direction: column; }
+}
+@media (max-width: 480px) {
   .first-use-guide__footer { flex-direction: column; gap: var(--space-1); justify-content: center; }
 }

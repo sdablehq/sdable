@@ -28,6 +28,7 @@ import { emptyCatalog, type Shelf, type Work } from "../exploration/work";
 import { ProjectVision } from "./ProjectVision";
 import { sections, useDeskLocation, type Section, type WorkspacePlace } from "./useDeskLocation";
 import { useDirectory, type useDeskSidebar } from "./useDeskSidebar";
+import { workSectionIcons, workSectionLabels, workSections } from "./workSections";
 import "./projectNavigation.scss";
 
 type Props = {
@@ -122,9 +123,7 @@ export function ProjectNavigation({
   const discussionLabel = pendingApprovals ? t.discussion + " · " + t.pendingApprovals(pendingApprovals) : t.discussion;
   const labels = {
     home: text("首页", "Home"),
-    try: text("探索", "Explore"),
-    ship: text("交付", "Deliver"),
-    space: text("空间", "Spaces"),
+    ...workSectionLabels(t),
     book: text("手册", "Handbook"),
     settings: t.settingsTitle,
   };
@@ -263,9 +262,10 @@ export function ProjectNavigation({
             <path d="M2.5 9 10 2.5 17.5 9v8H12v-5H8v5H2.5Z" strokeLinejoin="round" />
           </svg>,
         )}
-        {rootItem("try", <LightbulbIcon />)}
-        {rootItem("ship", <BoardIcon />)}
-        {rootItem("space", <FolderIcon />)}
+        {workSections.map(key => {
+          const Icon = workSectionIcons[key];
+          return rootItem(key, <Icon />);
+        })}
         {rootItem("book", <PrincipleIcon />)}
         <div className="desk-release" />
         {folded && projectAccess}

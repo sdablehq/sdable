@@ -10,6 +10,7 @@ import { ExplorationPage, type ExplorationProps } from "./ExplorationPage";
 import { FromConversation } from "./FromConversation";
 import { sessionExperiment, useWorkCatalog, type Work, type WorkTarget } from "./work";
 import { WorkPage, StartFromSession } from "./WorkPage";
+import { observeEditTurn } from "./editProgress";
 import "./exploration.scss";
 import "./work.scss";
 
@@ -44,7 +45,6 @@ export function useExploration(
   sendEdit?: ExplorationProps["sendEdit"],
 ) {
   const owner = useWorkspaceOwner();
-  const [turn, setTurn] = useState<ExplorationProps["turn"]>();
   const scope = useProjectScope(project || null);
   const [location, setLocation] = useState<Location>({ project, space: null });
   const [revision, refresh] = useState(0);
@@ -128,11 +128,10 @@ export function useExploration(
       ...["sdable-agent-turn-started", "sdable-agent-turn-finished"].map((event) =>
         listen<{ sessionId: string; session?: {projectId?: string} }>(event, ({ payload }) => {
           if (!active || (payload?.session?.projectId && payload.session.projectId !== project)) return;
-          if (latest.current.visible) {
-            if (payload?.sessionId)
-              setTurn({ session: payload.sessionId, running: event === "sdable-agent-turn-started" });
-            refresh((n) => n + 1);
-          } else invalidateCatalog();
+          if (payload?.sessionId)
+            observeEditTurn(owner, project, payload.sessionId, event === "sdable-agent-turn-started");
+          if (latest.current.visible) refresh((n) => n + 1);
+          else invalidateCatalog();
         }),
       ),
     ];
@@ -141,7 +140,7 @@ export function useExploration(
       clearTimeout(timer);
       for (const subscription of subscriptions) void subscription.then((stop) => stop()).catch(() => undefined);
     };
-  }, [enabled, project]);
+  }, [enabled, project, owner]);
   const save: Write = async (action, source) => {
     const target = await write(project, action, source);
     refresh((n) => n + 1);
@@ -215,7 +214,7 @@ export function useExploration(
       visible &&
       (current.experiment ||
         ["guide", "recent", "pending", "running", "trials", "artifacts"].includes(current.shelf)) ? (
-        <WorkPage key={project} work={work} adopt={adopt} chat={chat} turn={turn} sendEdit={sendEdit} />
+        <WorkPage key={project} work={work} adopt={adopt} chat={chat} sendEdit={sendEdit} />
       ) : visible ? (
         <ExplorationPage
           adopt={adopt}
@@ -239,7 +238,6 @@ export function useExploration(
           retry={() => refresh((n) => n + 1)}
           revision={revision + changeRevision}
           chat={chat}
-          turn={turn}
           sendEdit={sendEdit}
           save={save}
         />

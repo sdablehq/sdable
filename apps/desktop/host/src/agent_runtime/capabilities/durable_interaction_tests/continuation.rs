@@ -187,6 +187,7 @@ fn actual_prompt_preserves_continuation_identity_without_duplicating_answer() {
         .prepare_steering_input(
             &source,
             &QueuedMessage {
+                structured: None,
                 turn_id: turn_id.clone(),
                 transcript_sequence: None,
                 input: queued_input.clone(),

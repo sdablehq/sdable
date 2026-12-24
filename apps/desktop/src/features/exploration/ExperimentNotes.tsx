@@ -4,7 +4,8 @@ import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "re
 import { useWorkspaceOwner, useWorkspaceValue } from "../../state/workspace/useWorkspaceStore";
 import type { PreviewNote } from "../../state/workspace/workspaceStore";
 import { ChevronDownIcon, ConversationIcon } from "../../components/ui/icons";
-import { formatNotes, locatePoint } from "./experimentEdit";
+import { locationHint, type Area } from "../../lib/annotations/capture";
+import { captureWebArea, observeWebAreas } from "../../lib/annotations/webPreview";
 import type { WorkingCopy } from "./data";
 import "./experimentNotes.scss";
 
@@ -15,50 +16,57 @@ type Props = {
   version: WorkingCopy | undefined;
   zh: boolean;
   owner: string;
+  recipient: string | undefined;
   surface: RefObject<HTMLDivElement | null>;
   canEdit: boolean;
   busy: boolean;
   onShow: () => void;
-  quote: ((text: string) => void) | undefined;
+  quote: ((notes: PreviewNote[]) => void) | undefined;
   submit: (notes: PreviewNote[], kind: EditRoute["kind"]) => Promise<string | undefined>;
 };
 const empty: PreviewNote[] = [];
 
-// A marker is only drawn at the original viewport and scroll position, with a
-// matching element under it. An unlocatable note stays readable in the list.
-function Marker({ note, index, surface }: Pick<Props, "surface"> & { note: PreviewNote; index: number }) {
-  const pin = useRef<HTMLSpanElement>(null);
+function Markers({ rows, entry, selected }: { rows: PreviewNote[]; entry: string; selected: number }) {
+  const layer = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    const node = pin.current;
-    const frame = surface.current?.querySelector("iframe");
-    if (!node || !frame || !note.locator) return;
-    let active = true;
-    let located = false;
-    const position = () => {
-      const rect = frame.getBoundingClientRect();
-      const parent = node.parentElement!.getBoundingClientRect();
-      node.hidden =
-        !located || !rect.width || frame.clientWidth !== note.screen.width || frame.clientHeight !== note.screen.height;
-      node.style.left = rect.left - parent.left + (note.point.x * rect.width) / note.screen.width + "px";
-      node.style.top = rect.top - parent.top + (note.point.y * rect.height) / note.screen.height + "px";
-    };
-    void locatePoint(surface.current, note.point).then((locator) => {
-      if (!active) return;
-      located = locator === note.locator;
-      position();
+    const container = layer.current;
+    const surface = container?.parentElement;
+    if (!container || !surface) return;
+    const items = rows.flatMap(({ capture }, index) => {
+      const region = container.children[index] as HTMLElement;
+      const pin = region.firstElementChild as HTMLElement;
+      region.hidden = pin.hidden = true;
+      if (capture?.entry !== entry || !capture.anchor) return [];
+      return [{ region, pin, anchor: capture.anchor }];
     });
-    const observer = new ResizeObserver(position);
-    observer.observe(frame);
-    observer.observe(node.parentElement!);
-    return () => {
-      active = false;
-      observer.disconnect();
-    };
-  }, [surface, note]);
+    if (!items.length) return;
+    return observeWebAreas(
+      surface,
+      items.map((item) => item.anchor),
+      (areas) => {
+        items.forEach(({ region, pin }, i) => {
+          const area = areas[i];
+          region.hidden = pin.hidden = !area;
+          if (!area) return;
+          region.style.left = area.x + "px";
+          region.style.top = area.y + "px";
+          region.style.width = area.width + "px";
+          region.style.height = area.height + "px";
+          region.dataset.box = String(area.width > 0 && area.height > 0);
+        });
+      },
+    );
+  }, [entry, rows]);
   return (
-    <span className="experiment-notes__pin" ref={pin} hidden aria-hidden="true">
-      {index + 1}
-    </span>
+    <div className="experiment-notes__layer" ref={layer} aria-hidden="true">
+      {rows.map((note, index) => (
+        <span key={note.id} className="experiment-notes__region" data-selected={index === selected} hidden>
+          <span className="experiment-notes__pin" hidden>
+            {index + 1}
+          </span>
+        </span>
+      ))}
+    </div>
   );
 }
 
@@ -68,6 +76,7 @@ export function useExperimentNotes({
   version,
   zh,
   owner,
+  recipient,
   surface,
   canEdit,
   busy,
@@ -78,37 +87,60 @@ export function useExperimentNotes({
   const workspace = useWorkspaceOwner();
   const portal = useRef<HTMLDivElement>(null);
   const key = JSON.stringify([experiment, version?.id]);
-  const rows = useWorkspaceValue(project, (state) => state.previewNotes[key] ?? empty);
-  const change = (update: (notes: PreviewNote[]) => PreviewNote[]) => workspace.editPreviewNotes(project, key, update);
-  const [opened, show] = useState("");
+  const batch = useWorkspaceValue(project, (state) => state.preview.annotations[key]);
+  const saveFailed = useWorkspaceValue(project, (state) => state.previewSaveFailed);
+  const rows = batch?.rows ?? empty;
+  const open = !!batch?.open && !!rows.length;
+  const change = (update: (notes: PreviewNote[]) => PreviewNote[], visible?: boolean) =>
+    workspace.updatePreview(project, (state) => {
+      const annotations = { ...state.annotations };
+      const previous = annotations[key];
+      const next = update(previous?.rows ?? []);
+      if (next.length) annotations[key] = { rows: next, open: visible ?? previous?.open ?? false };
+      else delete annotations[key];
+      return { ...state, annotations };
+    });
   const [selected, select] = useState("");
   const [failure, setFailure] = useState<{ key: string; reason: string }>();
   const error = failure?.key === key ? failure.reason : "";
   const fail = (reason: string) => setFailure({ key, reason });
   const pending = useRef(new Set<string>());
-  const open = opened === key && !!rows.length;
-  const close = () => show((active) => (active === key ? "" : active));
+  const close = () => {
+    if (open) change((list) => list, false);
+  };
   useEffect(() => {
-    show("");
     setFailure(undefined);
-  }, [key]);
+  }, [key, recipient]);
   const stale = zh ? "工作区已更新，请核对并重新圈选。" : "The workspace changed. Check it and mark the area again.";
   const outdated = rows.some((note) => note.revision !== version?.revision);
+  const selection = useRef<ReturnType<typeof captureWebArea> | undefined>(undefined);
+  const capture = (area: Area) => {
+    if (version) selection.current = captureWebArea(surface.current, version.entry, area);
+  };
   const save = async (scene: string, text: string, point: PreviewNote["point"], screen: PreviewNote["screen"]) => {
     if (!canEdit || !version || outdated) return stale;
-    const locator = await locatePoint(surface.current, point);
-    const item = { id: crypto.randomUUID(), revision: version.revision, scene, text, point, screen, locator };
-    change((list) => [...list, item]);
+    const original = await selection.current;
+    if (!original || original.entry !== version.entry) return stale;
+    const item: PreviewNote = {
+      id: crypto.randomUUID(),
+      revision: version.revision,
+      scene,
+      text,
+      point,
+      screen,
+      capture: original,
+      locator: locationHint(original.anchor),
+    };
+    change((list) => [...list, item], true);
     select(item.id);
     fail("");
     onShow();
-    show(key);
     return undefined;
   };
   const reference = (notes: PreviewNote[]) => {
     if (!quote || !version) return;
     close();
-    quote(formatNotes(notes));
+    quote(notes);
   };
   const send = async (kind: EditRoute["kind"]) => {
     if (!canEdit || outdated || pending.current.has(key) || busy || !rows.length) return;
@@ -122,7 +154,6 @@ export function useExperimentNotes({
       }
       const sent = new Set(rows.map((row) => row.id));
       change((list) => list.filter((row) => !sent.has(row.id)));
-      close();
     } finally {
       pending.current.delete(key);
     }
@@ -133,12 +164,13 @@ export function useExperimentNotes({
   );
   const name = zh ? "批注" : "Annotations";
   return {
+    capture,
     save,
     close,
     open,
     title: name + " · " + rows.length,
     left: !!rows.length && rows.at(-1)!.point.x > rows.at(-1)!.screen.width / 2,
-    markers: open && !outdated && rows.map((row, i) => <Marker note={row} index={i} surface={surface} key={row.id} />),
+    markers: open && !outdated && version && <Markers rows={rows} entry={version.entry} selected={index} />,
     toggle: !!rows.length && (
       <button
         type="button"
@@ -147,7 +179,7 @@ export function useExperimentNotes({
         title={name}
         onClick={() => {
           if (!open) onShow();
-          show(open ? "" : key);
+          change((list) => list, !open);
         }}
       >
         <ConversationIcon aria-hidden="true" />
@@ -185,7 +217,10 @@ export function useExperimentNotes({
                   <span>{row.text}</span>
                 </button>
                 <div>
-                  <small title={row.locator}>{row.scene}</small>
+                  <small title={row.locator}>
+                    {!row.capture?.anchor && (zh ? "仅原始位置 · " : "Original position only · ")}
+                    {row.scene}
+                  </small>
                   {quote && (
                     <button type="button" onClick={() => reference([row])}>
                       {zh ? "引用" : "Quote"}
@@ -203,6 +238,13 @@ export function useExperimentNotes({
             ))}
           </ol>
           {error && <p role="alert">{error}</p>}
+          {saveFailed && (
+            <p role="alert">
+              {zh
+                ? "批注未能保存到本机，请在退出应用前复制。"
+                : "Could not save locally. Copy your annotations before quitting."}
+            </p>
+          )}
           {(!canEdit || outdated) && <p>{stale}</p>}
           <footer>
             {quote && rows.length > 1 && (

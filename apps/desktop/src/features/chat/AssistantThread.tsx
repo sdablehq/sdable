@@ -1,3 +1,4 @@
+import type { InputBlock } from "../../types/structuredInput";
 import { IconButton } from "../../components/ui/IconButton";
 import { ActionButton } from "../../components/ui/ActionButton";
 import { CopyIcon } from "../../components/ui/icons";
@@ -125,7 +126,7 @@ type AssistantThreadProps = {
   sessionId?: string | undefined;
   submissionPending?: boolean;
   runningStartedAtMs?: number | null;
-  onSend?: ((content: string, images: string[], selection: AgentModelSelectionValue, imageOffsets: number[]) => Promise<AgentSubmissionResult>) | undefined;
+  onSend?: ((content: string, images: string[], selection: AgentModelSelectionValue, imageOffsets: number[], blocks?: InputBlock[]) => Promise<AgentSubmissionResult>) | undefined;
   onCancel?: (() => Promise<void>) | undefined;
   onEdit?: ((eventId: string, content: string, selection: AgentModelSelectionValue) => Promise<void>) | undefined;
   editLabel: string;
@@ -176,7 +177,7 @@ type AssistantThreadProps = {
 const imageAttachmentAdapter = new SimpleImageAttachmentAdapter();
 const emptyGovernanceEvents: SessionEvent[] = [];
 
-type PendingComposerSubmission = ComposerSubmissionSnapshot & { id: string };
+type PendingComposerSubmission = ComposerSubmissionSnapshot & { id: string; blocks?: InputBlock[] | undefined };
 
 
 
@@ -422,13 +423,34 @@ export function AssistantThread({ events: storedEvents, executionFeedback, agent
   };
 
 
+  const clearSentBlocks = (blocks: InputBlock[]) => {
+    workspaceOwner.editComposerBlocks(inputProjectId, composerKey, current => current.filter(block => !blocks.includes(block)));
+  };
   const beginComposerSubmission = () => {
     const composer = runtimeRef.current?.thread.composer;
-    if (pendingModal || !sendReady || !composer || !onSend || !composer.getState().canSend || activeSubmissionRef.current || restoringQueueRef.current) return false;
+    if (pendingModal || !sendReady || !composer || !onSend || activeSubmissionRef.current || restoringQueueRef.current) return false;
+    const blocks = sessionId ? workspaceOwner.read(inputProjectId).composerBlocks[composerKey] : undefined;
+    if (blocks?.length && !composer.getState().text.trim() && !composer.getState().attachments.length) {
+      activeSubmissionRef.current = crypto.randomUUID();
+      setAdmitting(true);
+      followOutput();
+      void onSend("", [], activeInputSelection, [], blocks).then(result => {
+        if (result.kind !== "admission-failed") clearSentBlocks(blocks);
+        else if (result.queueSubmission && workspaceOwner.read(inputProjectId).composerBlocks[composerKey] === blocks) {
+          completeQueueDraftRecovery(inputProject, result.queueSubmission.sessionId, result.queueSubmission.turnId);
+        }
+      }).catch(() => {}).finally(() => {
+        activeSubmissionRef.current = null;
+        if (mountedRef.current) setAdmitting(false);
+      });
+      return false;
+    }
+    if (!composer.getState().canSend) return false;
     const submissionId = `composer:${crypto.randomUUID()}`;
     const draftRevision = draftRevisionRef.current;
     pendingSubmissionRef.current = {
       id: submissionId,
+      blocks,
       composerIdentity,
       draft: composer.getState().text,
       draftRevision: draftRevision + 1,
@@ -479,7 +501,11 @@ export function AssistantThread({ events: storedEvents, executionFeedback, agent
         }
         let result: AgentSubmissionResult;
         try {
-          result = await onSend(content, images, activeInputSelection, imageOffsets);
+          const blocks = pending?.blocks;
+          result = blocks?.length
+            ? await onSend(content, images, activeInputSelection, imageOffsets, blocks)
+            : await onSend(content, images, activeInputSelection, imageOffsets);
+          if (blocks && result.kind !== "admission-failed") clearSentBlocks(blocks);
         } catch {
           activeSubmissionRef.current = null;
           if (mountedRef.current) setAdmitting(false);
@@ -539,7 +565,9 @@ export function AssistantThread({ events: storedEvents, executionFeedback, agent
       const composer = runtime.thread.composer;
       await composer.reset();
       if (!mountedRef.current || runtimeRef.current !== runtime) return;
-      const restored = draftWithImageOffsets(message.input.content, message.input.imageOffsets ?? []);
+      const blocks = message.input.structured?.blocks;
+      if (blocks) workspaceOwner.editComposerBlocks(inputProjectId, composerKey, current => [...current, ...blocks]);
+      const restored = draftWithImageOffsets(message.input.structured?.text ?? message.input.content, message.input.imageOffsets ?? []);
       writeComposerDraft(restored);
       composer.setText(restored);
       for (const [index, image] of message.input.images.entries()) {
@@ -736,7 +764,7 @@ export function AssistantThread({ events: storedEvents, executionFeedback, agent
                         ? <Fragment key={item.id}>{insertionById.get(item.id)?.content}</Fragment> : null)}
                     {isTail && renderEventCapabilitiesRef.current?.(ownerEventId)}
                   </> : <>
-                  <UserMessage event={event} project={inputProject} preview={inputPreview} awaitingTranscript={queueTranscript.awaitingTranscript.has(message.id)} sessionId={sessionId} ordinaryContinuation={ordinaryContinuationIds.has(message.id)} editable={message.id === editableEventId && eventById.has(message.id)} editLabel={editLabel} cancelLabel={editCancelLabel} sendLabel={sendLabel} onEdit={onEditRef.current ? (eventId, content) => { followOutput(); return onEditRef.current!(eventId, content, activeInputSelection); } : undefined} locale={locale} delegatedParentSessionId={delegatedParentSessionId}
+                  <UserMessage structured={heldInput?.input.structured ?? inputPreview?.structured ?? inputRow?.input?.structured} event={event} project={inputProject} preview={inputPreview} awaitingTranscript={queueTranscript.awaitingTranscript.has(message.id)} sessionId={sessionId} ordinaryContinuation={ordinaryContinuationIds.has(message.id)} editable={message.id === editableEventId && eventById.has(message.id)} editLabel={editLabel} cancelLabel={editCancelLabel} sendLabel={sendLabel} onEdit={onEditRef.current ? (eventId, content) => { followOutput(); return onEditRef.current!(eventId, content, activeInputSelection); } : undefined} locale={locale} delegatedParentSessionId={delegatedParentSessionId}
                     leadingAction={sessionId && !readOnly && heldInput?.state === "uncertain" && event.source === "composer"
                       ? <SteeringResendAction projectId={inputProjectId} sessionId={sessionId} message={heldInput} locale={locale} />
                       : undefined} />

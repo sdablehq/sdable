@@ -5,12 +5,16 @@ import "./areaNote.scss";
 
 type Viewport = { width: number; height: number };
 type Corner = { x: number; y: number };
+type SelectionArea = Corner & Viewport;
 type Box = { a: Corner; b: Corner; screen: Viewport; fit: number; left: number; top: number };
 type Props = {
   zh: boolean;
+  draft?: string | undefined;
+  onDraft?: ((text: string) => void) | undefined;
   viewport?: Viewport | undefined;
   shrinkOnly?: boolean;
   submitLabel: string;
+  onSelect?: ((area: SelectionArea) => void) | undefined;
   submit: (scene: string, note: string, center: Corner, screen: Viewport) => Promise<void | string> | void;
   failureLabel?: string;
   cancel: () => void;
@@ -24,15 +28,35 @@ function corner(event: PointerEvent, box: Omit<Box, "a" | "b">): Corner {
   };
 }
 
+function selection({ a, b }: Pick<Box, "a" | "b">): SelectionArea {
+  return {
+    x: Math.min(a.x, b.x),
+    y: Math.min(a.y, b.y),
+    width: Math.abs(b.x - a.x),
+    height: Math.abs(b.y - a.y),
+  };
+}
+
 function projection(width: number, height: number, screen: Viewport, shrinkOnly?: boolean) {
   const fit = Math.min(width / screen.width, height / screen.height, shrinkOnly ? 1 : Infinity);
   return { screen, fit, left: (width - screen.width * fit) / 2, top: (height - screen.height * fit) / 2 };
 }
 
-export function AreaNote({ zh, viewport, shrinkOnly, submitLabel, submit, cancel, failureLabel }: Props) {
+export function AreaNote({
+  zh,
+  viewport,
+  shrinkOnly,
+  onSelect,
+  submitLabel,
+  submit,
+  cancel,
+  failureLabel,
+  draft,
+  onDraft,
+}: Props) {
   const floating = useFloatingPosition<HTMLFormElement>();
   const [box, setBox] = useState<Box>();
-  const [comment, setComment] = useState("");
+  const [comment, setComment] = useState(draft ?? "");
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState("");
   const [finished, setFinished] = useState(false);
@@ -77,10 +101,7 @@ export function AreaNote({ zh, viewport, shrinkOnly, submitLabel, submit, cancel
     if (!box || event.pointerId !== pointer.current) return;
     setBox({ ...box, b: corner(event, box) });
   }
-  const x = box ? Math.min(box.a.x, box.b.x) : 0;
-  const y = box ? Math.min(box.a.y, box.b.y) : 0;
-  const width = box ? Math.abs(box.b.x - box.a.x) : 0;
-  const height = box ? Math.abs(box.b.y - box.a.y) : 0;
+  const { x, y, width, height } = box ? selection(box) : { x: 0, y: 0, width: 0, height: 0 };
   const scene = box
     ? `${box.screen.width} × ${box.screen.height} · (${x}, ${y})${width && height ? " – (" + (x + width) + ", " + (y + height) + ")" : ""}`
     : "";
@@ -124,8 +145,11 @@ export function AreaNote({ zh, viewport, shrinkOnly, submitLabel, submit, cancel
         }}
         onPointerUp={(e) => {
           if (e.pointerId !== pointer.current) return;
-          move(e);
           pointer.current = null;
+          if (!box) return;
+          const finalBox = { ...box, b: corner(e, box) };
+          setBox(finalBox);
+          onSelect?.(selection(finalBox));
           setFinished(true);
           requestAnimationFrame(() => editor.current?.focus({ preventScroll: true }));
         }}
@@ -157,7 +181,7 @@ export function AreaNote({ zh, viewport, shrinkOnly, submitLabel, submit, cancel
         }}
       >
         <FloatingGrip zh={zh} floating={floating} />
-        {finished && box ? (
+        {(finished && box) || comment ? (
           <>
             <input
               ref={editor}
@@ -165,6 +189,7 @@ export function AreaNote({ zh, viewport, shrinkOnly, submitLabel, submit, cancel
               value={comment}
               onChange={(e) => {
                 setComment(e.target.value);
+                onDraft?.(e.target.value);
                 setFailure("");
               }}
               onKeyDown={(event) => {
@@ -176,9 +201,13 @@ export function AreaNote({ zh, viewport, shrinkOnly, submitLabel, submit, cancel
               maxLength={3000}
               placeholder={zh ? "这里想怎么改？" : "What would you change here?"}
             />
-            <button type="submit" disabled={busy || !comment.trim()}>
-              {submitLabel}
-            </button>
+            {finished && box ? (
+              <button type="submit" disabled={busy || !comment.trim()}>
+                {submitLabel}
+              </button>
+            ) : (
+              <span>{zh ? "请重新圈选位置" : "Mark the area again"}</span>
+            )}
           </>
         ) : (
           <span>{zh ? "拖动画框，或点一下标记位置" : "Drag to outline an area or click a point"}</span>

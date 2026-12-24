@@ -461,6 +461,7 @@ fn child_with_pending_input_cannot_be_resumed_by_followup() {
     store.pause_message_queue(&child.id, None);
     let queue = store.message_queues.get_mut(&child.id).unwrap();
     queue.messages.push(QueuedMessage {
+        structured: None,
         turn_id: TurnId::from("pending:child".to_string()),
         transcript_sequence: None,
         input: QueuedMessageInput {

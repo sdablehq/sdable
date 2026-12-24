@@ -8,3 +8,5 @@
 | [ADR-0004](ADR-0004-profile-memory.md) | Profile memory, session lineage and cross-session awareness |
 | [ADR-0005](ADR-0005-space-and-consensus.md) | Space ownership, shared records and the scope of agreements |
 | [ADR-0006](ADR-0006-experiment-and-delivery.md) | Experiments, artifact versions, delivery definitions and acceptance through Preview |
+| [ADR-0007](ADR-0007-web-annotation-anchors.md) | Web annotation capture and content-relative positioning in Experiment |
+| [ADR-0008](ADR-0008-structured-user-input.md) | Structured annotations in user messages and Agent delivery |

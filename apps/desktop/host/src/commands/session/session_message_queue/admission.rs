@@ -11,13 +11,14 @@ pub(super) fn enqueue(
     id: &SessionId,
     turn: TurnId,
     input: QueuedMessageInput,
+    structured: Option<sdable_core::session::StructuredInput>,
 ) -> Result<Result<Option<SteeringClaim>, ErrorInput>, ErrorInput> {
     let candidate = state.sessions.steering_candidate(id);
     super::bound_workspace::require_available_for_input(state, id, &turn)?;
     mutate_admitted(state, id, |store| {
         let input = prepare_input(state, store, id, &turn, input)?;
         let replay = store.queued_message(id, &turn).is_some();
-        store.enqueue_message(id, turn.clone(), input)?;
+        store.enqueue_with_blocks(id, turn.clone(), input, structured)?;
         if replay || !crate::agent_runtime::SessionController::steering_turn_active(store, id) {
             return Ok(Ok(None));
         }

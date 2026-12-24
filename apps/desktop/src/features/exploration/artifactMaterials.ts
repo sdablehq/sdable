@@ -1,3 +1,4 @@
+import webProbe from "../../lib/annotations/webProbe.js?raw";
 import type { Material } from "./data";
 
 const media = new Map(
@@ -163,22 +164,9 @@ export function isolatedPage(entry: string, html: string, files: Material[]) {
   const frame = page.createElement("iframe");
   frame.setAttribute("sandbox", "allow-scripts");
   frame.setAttribute("referrerpolicy", "no-referrer");
-  // Only report the structural path under a user-selected point. The page
-  // never receives the annotation, session identity, or any host capability.
   const probe = page.createElement("script");
-  probe.textContent = `addEventListener("message", event => {
-    const {type, x, y} = event.data || {};
-    if (type !== "sdable-point" || !event.ports[0]) return;
-    let node = document.elementFromPoint(x, y);
-    const path = [];
-    while (node && path.length < 8) {
-      const parent = node.parentElement;
-      path.unshift([node.localName, parent ? Array.prototype.indexOf.call(parent.children, node)+1 : 1]);
-      node = parent;
-    }
-    event.ports[0].postMessage([Math.round(scrollX), Math.round(scrollY), path]);
-  });`;
-  page.head.appendChild(probe);
+  probe.textContent = webProbe;
+  page.head.prepend(probe);
   frame.srcdoc = "<!doctype html>" + page.documentElement.outerHTML;
   return (
     "<!doctype html>" +

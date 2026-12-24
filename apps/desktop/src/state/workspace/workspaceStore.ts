@@ -1,3 +1,4 @@
+import type { InputBlock } from "../../types/structuredInput";
 import { createStore } from "zustand/vanilla";
 import { initialProjectPageRoute, navigateProjectPage, projectPageWithView, type ProjectPageDestination } from "../../features/projects/projectPageRoute";
 import { emptyChangeCreationDraft, type ChangeCreationDraft } from "../../features/projects/changeCreationDraft";
@@ -10,28 +11,22 @@ import type { AgentModelSelectionValue } from "../../components/agent/AgentModel
 import { boardTimePreset, type BoardTimeSelection, type boardTimeRange } from "../../features/projects/boardTimeRange";
 import { createDefinitionState, type DefinitionState } from "./definitionState";
 import type { WorkRoundReading } from "../../features/projects/useWorkRoundReading";
+import { emptyPreview, previewKey, restorePreview, savePreview, type ExperimentPreview, type PreviewStorage } from "./experimentPreview";
+export type { PreviewNote } from "./experimentPreview";
 
 export type ChatSurfaceState =
   | { kind: "closed" }
   | { kind: "draft"; draft: ChatDraft }
   | { kind: "established"; sessionId: string; subagent?: AgentSession };
 
-export type PreviewNote = {
-  revision: number;
-  id: string;
-  scene: string;
-  text: string;
-  locator: string;
-  point: { x: number; y: number };
-  screen: { width: number; height: number };
-};
-
 export type WorkspaceProjectState = {
-  previewNotes: Record<string, PreviewNote[]>;
+  preview: ExperimentPreview;
+  previewSaveFailed: boolean;
   route: typeof initialProjectPageRoute;
   selectedChangeId: string | null;
   chatSurface: ChatSurfaceState;
   composerDrafts: Record<string, string>;
+  composerBlocks: Record<string, InputBlock[]>;
   reviewerInputs: Record<string, { text: string; version: number; pending: boolean; uncertainTurn: { id: string; version: number } | null; error: unknown | null }>;
   detailViewStates: Record<string, { activeTab: ChangeDetailTabId; scrollTop: number }>;
   changeCreationDraft: ChangeCreationDraft;
@@ -69,7 +64,9 @@ export function createWorkspaceProjectState(): WorkspaceProjectState {
     selectedChangeId: null,
     chatSurface: { kind: "closed" },
     composerDrafts: {},
-    previewNotes: {},
+    composerBlocks: {},
+    preview: emptyPreview(),
+    previewSaveFailed: false,
     reviewerInputs: {},
     detailViewStates: {},
     changeCreationDraft: emptyChangeCreationDraft(),
@@ -96,7 +93,7 @@ const emptyProject = createWorkspaceProjectState();
 type Update<T> = T | ((current: T) => T);
 const resolve = <T>(value: Update<T>, current: T): T => typeof value === "function" ? (value as (current: T) => T)(current) : value;
 
-export function createWorkspaceStore() {
+export function createWorkspaceStore(storage?: PreviewStorage) {
   const workRoundReadings = new Map<string, WorkRoundReading>();
   const store = createStore<WorkspaceData>(() => ({
     selectedProjectId: null, projects: {}, definition: createDefinitionState(),
@@ -121,7 +118,13 @@ export function createWorkspaceStore() {
       };
     },
     readComposerPermission,
-    selectProject(projectId: string | null) { store.setState({ selectedProjectId: projectId }); },
+    selectProject(projectId: string | null) {
+      if (projectId && storage && !store.getState().projects[projectId]) {
+        const preview = restorePreview(storage, projectId);
+        update(projectId, current => ({ ...current, preview }));
+      }
+      store.setState({ selectedProjectId: projectId });
+    },
     navigate(projectId: string, destination: ProjectPageDestination) {
       update(projectId, current => ({
         ...current, route: navigateProjectPage(current.route, destination),
@@ -140,13 +143,24 @@ export function createWorkspaceStore() {
     selectChat(projectId: string, surface: Update<ChatSurfaceState>) {
       update(projectId, current => ({ ...current, chatSurface: resolve(surface, current.chatSurface) }));
     },
-    editPreviewNotes(projectId: string, key: string, edit: (notes: PreviewNote[]) => PreviewNote[]) {
-      update(projectId, current => {
-        const previewNotes = { ...current.previewNotes };
-        const next = edit(previewNotes[key] ?? []);
-        if (next.length) previewNotes[key] = next;
-        else delete previewNotes[key];
-        return { ...current, previewNotes };
+    updatePreview(projectId: string, edit: (value: ExperimentPreview) => ExperimentPreview) {
+      const current = read(projectId).preview;
+      const preview = edit(current);
+      if (preview === current) return;
+      const previewSaveFailed = !!storage && !savePreview(storage, projectId, preview);
+      update(projectId, state => ({ ...state, preview, previewSaveFailed }));
+    },
+    clearPreview(projectId: string) {
+      update(projectId, state => ({ ...state, preview: emptyPreview(), previewSaveFailed: false }));
+      storage?.().removeItem(previewKey(projectId));
+    },
+    editComposerBlocks(projectId: string, key: string, edit: (items: InputBlock[]) => InputBlock[]) {
+      update(projectId, state => {
+        const composerBlocks = { ...state.composerBlocks };
+        const next = edit(composerBlocks[key] ?? []);
+        if (next.length) composerBlocks[key] = next;
+        else delete composerBlocks[key];
+        return { ...state, composerBlocks };
       });
     },
     editComposerDrafts(projectId: string, drafts: Update<WorkspaceProjectState["composerDrafts"]>) {
@@ -239,5 +253,5 @@ export function createWorkspaceStore() {
 }
 
 export type WorkspaceStore = ReturnType<typeof createWorkspaceStore>;
-export const workspaceStore = createWorkspaceStore();
+export const workspaceStore = createWorkspaceStore(() => localStorage);
 export function workspaceProject(data: WorkspaceData, projectId: string) { return data.projects[projectId] ?? emptyProject; }

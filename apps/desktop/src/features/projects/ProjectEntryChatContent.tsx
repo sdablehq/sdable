@@ -307,7 +307,7 @@ export function ProjectEntryChatContent({ subsessions, onOpenBlocker, conversati
       isRunning={sendingAgentMessage}
       runningStartedAtMs={visibleTurnStartedAtMs}
       onSend={legacySession || !activeAgentAvailable ? undefined : selectedChatSession
-        ? selectedChatSession.status === "archived" || Boolean(sessionActivationError) ? undefined : (content, images, selection, imageOffsets) => submitAgentMessage(content, images, selection, false, undefined, undefined, undefined, undefined, imageOffsets)
+        ? selectedChatSession.status === "archived" || Boolean(sessionActivationError) ? undefined : (content, images, selection, imageOffsets, blocks) => submitAgentMessage(content, images, selection, false, undefined, undefined, undefined, undefined, imageOffsets, blocks)
         : pendingSessionRequest ? (content, images, selection, imageOffsets) => submitPendingAgentMessage(content, images, selection, pendingSessionRequest, "composer", undefined, undefined, imageOffsets) : undefined}
       onCancel={sendingAgentMessage && (selectedChatSession || activeDraftSessionIdRef.current) ? stopCurrentAgentTurn : undefined}
       onEdit={activeAgentAvailable && durableCorrectionAvailable(selectedChatSession?.adapter) ? editInterruptedMessage : undefined}

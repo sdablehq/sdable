@@ -165,6 +165,7 @@ async function setup(
   );
   const view = await render(board(0));
   return {
+    workspace,
     set: (next: Experiment) => {
       latest = next;
     },

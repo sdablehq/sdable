@@ -62,9 +62,11 @@ const base: Version = {
   available: true,
 };
 
-function Surface({ sendEdit, select }: { sendEdit: ExplorationProps["sendEdit"]; select: (id: string) => void }) {
-  const nav = useExploration(projectId, true, true, true, null, () => {}, select, undefined, undefined, sendEdit);
-  return <div style={{ width: 950, height: 620 }}>{nav.body}</div>;
+function Surface({ sendEdit, select, visible }: {
+  sendEdit: ExplorationProps["sendEdit"]; select: (id: string) => void; visible: boolean;
+}) {
+  const nav = useExploration(projectId, true, true, visible, null, () => {}, select, undefined, undefined, sendEdit);
+  return <div style={{ width: 950, height: 620 }}>{visible && nav.body}</div>;
 }
 const button = (name: string | RegExp) => page.getByRole("button", { name });
 
@@ -76,6 +78,7 @@ test.each(["fresh", "conversation"] as const)(
     h.workspace.editComposerPermission(projectId, sessionId, "requestApproval");
     const select = vi.fn();
     const enqueue = vi.fn();
+    let started = false;
     const experiment: Experiment = {
       id: "try",
       space: "s",
@@ -118,6 +121,10 @@ test.each(["fresh", "conversation"] as const)(
           reads(args);
           return [session];
         }
+        if (command === "list_agent_turns" && data.sessionId === targetId)
+          return started ? [{ id: enqueue.mock.calls[0]![0].turnId, phase: "streaming" }] : [];
+        if (command === "list_session_messages" && data.sessionId === targetId)
+          return { messages: [{ turnId: enqueue.mock.calls[0]![0].turnId, state: "pending" }] };
         if (mode === "conversation" && command === "enqueue_session_message") {
           enqueue(args);
           return { outcome: "queued" };
@@ -131,11 +138,12 @@ test.each(["fresh", "conversation"] as const)(
       { shouldMockEvents: true },
     );
     const actions = await h.render();
-    await render(
+    const surface = (visible: boolean) => (
       <WorkspaceStoreContext.Provider value={h.workspace}>
-        <Surface sendEdit={actions.submitExplorationMessage} select={select} />
-      </WorkspaceStoreContext.Provider>,
+        <Surface sendEdit={actions.submitExplorationMessage} select={select} visible={visible} />
+      </WorkspaceStoreContext.Provider>
     );
+    const view = await render(surface(true));
     await button(/阅读体验/).click();
     await button(/段落布局/).click();
     await button("沉浸模式").click();
@@ -157,19 +165,28 @@ test.each(["fresh", "conversation"] as const)(
       model: "selected",
       reasoningEffort: "high",
       permissionMode: "requestApproval",
-      content: expect.stringContaining("把按钮改小"),
+      content: "把按钮改小",
     };
     expect(enqueue).toHaveBeenCalledWith(
-      expect.objectContaining(mode === "fresh" ? {
+      expect.objectContaining({ structured: expect.objectContaining({ text: "", blocks: [expect.objectContaining({ mode: "edit", type: "annotation" })] }), ...(mode === "fresh" ? {
         projectId, ...input, adapter: "codex", trigger: "changesNewSession",
         turnId: expect.stringMatching(/^turn:annotation-/),
         placement: { kind: "exploration", source: sessionId, space: "s", title: "批注修改 · 段落布局" },
       } : {
         sessionId: targetId, turnId: expect.stringMatching(/^turn:/), input: expect.objectContaining(input),
-      }),
+      }) }),
     );
+    await button("退出沉浸").click();
+    await view.rerender(surface(false));
+    started = true;
     await emit("sdable-agent-turn-started", { sessionId: targetId, streamSessionId: targetId });
+    await expect.poll(() => h.workspace.read(projectId).preview.requests.try?.phase).toBe("running");
+    await view.rerender(surface(true));
+    await button(/段落布局/).click();
+    await button("沉浸模式").click();
     await expect.element(page.getByText("正在修改 · 查看会话")).toBeVisible();
+    await expect.element(button("标记画面")).toBeDisabled();
+    expect(enqueue).toHaveBeenCalledTimes(1);
     await emit("sdable-agent-turn-finished", { sessionId: "another", streamSessionId: "another" });
     await expect.element(page.getByText("正在修改 · 查看会话")).toBeVisible();
     experiment.workspace = { ...experiment.workspace!, revision: 3, source: targetId };

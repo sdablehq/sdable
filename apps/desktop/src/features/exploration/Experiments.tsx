@@ -1,4 +1,5 @@
 import { useWork } from "./work";
+import { useWorkspaceOwner, useWorkspaceValue } from "../../state/workspace/useWorkspaceStore";
 import { identity } from "./data";
 import { WorkLinks } from "./WorkLinks";
 import { useEffect, useState } from "react";
@@ -10,7 +11,7 @@ import { WorkSurface } from "../../components/ui/WorkSurface";
 import { contents, useExperimentSurface } from "./useExperimentSurface";
 import { WorkPair } from "../../components/ui/WorkPair";
 import { usePreviewConversation } from "../../components/preview/PreviewConversation";
-import { editRecipient } from "./experimentEdit";
+import { annotationBlock, editRecipient } from "./experimentEdit";
 import { useWorkViewport, WorkZoom } from "../../components/ui/WorkViewport";
 import { AreaNote } from "../../components/ui/AreaNote";
 import {
@@ -50,7 +51,7 @@ type Props = Pick<ExplorationProps, "adopt" | "zh" | "save" | "retry" | "project
 type Mode = { kind: "preview" } | { kind: "edit"; snapshot: Experiment; version?: WorkingCopy };
 
 type ViewProps = Props &
-  Pick<ExplorationProps, "sendEdit" | "turn"> & {
+  Pick<ExplorationProps, "sendEdit"> & {
     edits: ReturnType<typeof useEditRequests>;
     conversations: Conversation[];
     reading: boolean;
@@ -64,7 +65,6 @@ export function ExperimentView({
   conversations: scopedConversations,
   edits,
   sendEdit,
-  turn,
   reading,
   ownerName: scopedOwner,
   adopt,
@@ -132,18 +132,35 @@ export function ExperimentView({
   const projectSessions = work?.catalog.conversations ?? [];
   const unassigned = !experiment.originSpace && !experiment.source && !space.id;
   const choices = unassigned ? projectSessions.filter((s) => !s.dispatchOrigin && !s.space) : [];
-  const [choice, choose] = useState<{ id: string; session: string }>();
+  const workspace = useWorkspaceOwner();
+  const draft = useWorkspaceValue(project, (state) => state.preview.drafts[id]);
+  const rememberDraft = (text: string) => workspace.updatePreview(project, (p) => {
+    if ((p.drafts[id] ?? "") === text) return p;
+    const drafts = { ...p.drafts };
+    if (text) drafts[id] = text;
+    else delete drafts[id];
+    return { ...p, drafts };
+  });
+  const cancelMark = () => {
+    if (marking === "edit") rememberDraft("");
+    setMarking(null);
+  };
+  const selection = useWorkspaceValue(project, (state) => state.preview.recipients[id]);
+  const author = unassigned
+    ? projectSessions.find((s) => s.id === experiment.workspace?.source && !s.space)
+    : undefined;
+  const selectedSession = selection ?? author?.dispatchOrigin ?? author?.id;
   const conversations: Conversation[] =
     work && !space.id
-      ? projectSessions
-          .filter((s) =>
-            unassigned
-              ? s.id === (choice?.id === id ? choice.session : undefined) && !s.space && !s.dispatchOrigin
-              : s.id === experiment.source ||
+      ? (unassigned
+          ? choices.filter((s) => s.id === selectedSession)
+          : projectSessions.filter(
+              (s) =>
+                s.id === experiment.source ||
                 s.dispatchOrigin === experiment.source ||
                 (s.space && s.space === origin?.id),
-          )
-          .map((s) => ({ ...s, archived: false, source: null, gap: false, inherited: 0 }))
+            )
+        ).map((s) => ({ ...s, archived: false, source: null, gap: false, inherited: 0 }))
       : scopedConversations;
   const recipient =
     conversations.find((item) => !item.archived && item.id === talkingTo) ??
@@ -158,16 +175,17 @@ export function ExperimentView({
     experiment,
     recipient,
     zh,
-    turn,
     sendEdit,
     canEdit: !!working && editable && !busy && !failed,
   });
   const canRequest = !!working && editable;
   const [saved, setSaved] = useState(false);
   useEffect(() => {
-    setMarking(null);
+    const resume = preview && canRequest && !!workspace.read(project).preview.drafts[id];
+    setMarking(resume ? "edit" : null);
+    setMarkRevision(resume ? working?.revision : undefined);
     setSaved(false);
-  }, [current?.id, preview]);
+  }, [current?.id, preview, id, project, workspace, canRequest]);
   useEffect(() => {
     if (!saved) return;
     const timeout = setTimeout(() => setSaved(false), 2400);
@@ -244,6 +262,7 @@ export function ExperimentView({
     version: working,
     zh,
     owner: ownerName,
+    recipient: recipient?.id,
     surface: edit.surface,
     canEdit: canRequest,
     busy: busy || failed || edit.busy,
@@ -253,9 +272,8 @@ export function ExperimentView({
       if (!docked) rememberViewport();
     },
     quote:
-      conversation.available && current
-        ? (text) =>
-            void conversation.open(reference(surface.items.find((item) => item.id === current.id)!) + "\n" + text)
+      conversation.available && working
+        ? (rows) => void conversation.open(annotationBlock(experiment, working, rows, "quote"))
         : undefined,
   });
   const status = useFloatingPosition<HTMLDivElement>({ enabled: preview && !!current });
@@ -387,9 +405,10 @@ export function ExperimentView({
             title={canRequest ? (zh ? "圈选修改" : "Mark for editing") : zh ? "记到公共记录" : "Save note"}
             aria-label={zh ? "标记画面" : "Mark an area"}
             onClick={() => {
+              if (marking) return cancelMark();
               notes.close();
               setMarkRevision(working?.revision);
-              setMarking(marking ? null : canRequest ? "edit" : "record");
+              setMarking(canRequest ? "edit" : "record");
             }}
           >
             <EditIcon />
@@ -466,7 +485,8 @@ export function ExperimentView({
             value={recipient?.id ?? ""}
             onChange={(event) => {
               keepConversation(undefined);
-              choose({ id, session: event.target.value });
+              const session = event.target.value;
+              workspace.updatePreview(project, (p) => ({ ...p, recipients: { ...p.recipients, [id]: session } }));
             }}
           >
             <option value="">{zh ? "选择会话" : "Choose conversation"}</option>
@@ -586,7 +606,10 @@ export function ExperimentView({
                           zh={zh}
                           viewport={viewport}
                           shrinkOnly
-                          cancel={() => setMarking(null)}
+                          draft={marking === "edit" ? draft : undefined}
+                          onSelect={marking === "edit" ? notes.capture : undefined}
+                          onDraft={marking === "edit" ? rememberDraft : undefined}
+                          cancel={cancelMark}
                           submitLabel={
                             marking === "edit"
                               ? zh
