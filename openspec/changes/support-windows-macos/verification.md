@@ -10,6 +10,8 @@
 
 [030f0d273 的 macOS 任务](https://github.com/sdablehq/sdable/actions/runs/51571161159/job/159389953241)通过。当轮 Windows 暂存 Web 服务测试失败，后续运行中断。
 
+[5ff0b0a70 的 Windows 任务](https://github.com/sdablehq/sdable/actions/runs/51577601237/job/159411575406)通过共同清单、实际 Job 重开、Web 生命周期、Chromium、模拟语音、临时更新签名与无签名安装。该轮 MCP 测试退出、打包工具选择与宿主测试编译失败，macOS 排队取消。后续将协议助手和诊断输出纳入宿主验证。
+
 本机 macOS 已通过 88 项离线 Agent、41 项 Chromium、12 项打包、1 项浏览器物料、4 项模拟语音和真实 Tilt 停启测试。两种平台的最终记录请按提交号查看 [Desktop contracts](https://github.com/sdablehq/sdable/actions/workflows/desktop-contracts.yml?query=branch%3Acodex%2Fwindows-macos)。只有两端原生任务及汇总均通过的提交才算双端通过。
 
 ## 历史记录

@@ -37,12 +37,21 @@ impl Removal {
         let operation = observe_operation_at(admin)?;
         let reference = format!("refs/heads/{}", receipt.branch);
         let attached = checkout_head == format!("ref: {reference}");
-        let owned_rebase = matches!(&operation,
-            GitWorktreeOperation::Rebase { branch, original_head, .. }
-            if branch == &reference && Some(original_head) == receipt.head.as_ref() && valid_oid(&checkout_head));
-        if settled && operation != GitWorktreeOperation::None
-            || !(attached || !settled && owned_rebase)
-        {
+        let authorized = match &operation {
+            GitWorktreeOperation::Rebase {
+                branch,
+                original_head,
+                ..
+            } => {
+                !settled
+                    && branch == &reference
+                    && Some(original_head) == receipt.head.as_ref()
+                    && (attached || valid_oid(&checkout_head))
+            }
+            GitWorktreeOperation::None => attached,
+            _ => !settled && attached,
+        };
+        if !authorized {
             return Err(Error::WorkspaceIdentityMismatch(
                 "checkout state no longer matches cleanup authorization".into(),
             ));

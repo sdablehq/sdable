@@ -352,8 +352,27 @@ fn owned_conflicting_rebase_requires_the_original_branch() {
             .is_err()
     );
     assert!(checkout.path.join("file").is_file());
-    assert_eq!(git.deletions.get(), 0);
+    let head = checkout.git_dir.join("HEAD");
+    let detached = fs::read(&head).unwrap();
+    fs::write(&head, format!("ref: refs/heads/{}\n", receipt.branch)).unwrap();
+    assert!(
+        target
+            .release(&git, Basis::Owned(&receipt), || Ok(()))
+            .is_err()
+    );
     fs::write(branch, original).unwrap();
+    let start = checkout.git_dir.join("rebase-merge/orig-head");
+    let actual = fs::read(&start).unwrap();
+    fs::write(&start, &oid).unwrap();
+    assert!(
+        target
+            .release(&git, Basis::Owned(&receipt), || Ok(()))
+            .is_err()
+    );
+    assert_eq!(git.deletions.get(), 0);
+    assert!(checkout.path.join("file").is_file());
+    fs::write(start, actual).unwrap();
+    fs::write(head, detached).unwrap();
     target
         .release(&git, Basis::Owned(&receipt), || Ok(()))
         .unwrap();
