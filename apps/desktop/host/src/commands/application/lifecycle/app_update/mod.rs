@@ -16,6 +16,7 @@ use tauri_plugin_updater::Update;
 
 mod close_delivery;
 mod discovery;
+mod release;
 
 #[derive(Clone, Default, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -473,6 +474,10 @@ async fn download<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Result<(), Er
             )
             .await
             .map_err(ErrorInput::source)?;
+        // The SDK authenticated both the bytes and the trusted comment.
+        if owner.environment == crate::application_configuration::Environment::Production {
+            release::verify_version(&update.signature, &update.version)?;
+        }
         *owner
             .package
             .lock()
@@ -561,7 +566,7 @@ pub(crate) async fn restart_after_uncertain_install(
 ) -> Result<(), crate::response::CommandError> {
     crate::command_error_scope!("restart_after_uncertain_install", async {
         let owner = app.state::<AppUpdate>();
-        let operation = owner.begin_install_operation()?;
+        let _operation = owner.begin_install_operation()?;
         if owner
             .status
             .lock()
@@ -581,40 +586,12 @@ pub(crate) async fn restart_after_uncertain_install(
         if read_exit_snapshot(&app).await?.is_active() {
             return Err("Restart postponed: active work requires normal exit confirmation or an explicit stop before checking the uncertain installation".into());
         }
-        let admission = state.exit_coordinator.begin_update()?;
-        receive_update_return(
-            ErrorScope::named("restart_after_uncertain_install"),
-            async {
-                let _fence = UpdateFence(app.clone());
-                state.sessions.fence_connections()?;
-                if read_exit_snapshot(&app).await?.is_active() {
-                    return Err("Restart postponed: work became active before the restart fence; stop it and review again".into());
-                }
-                let stopped = supervised_update_close(
-                    &app,
-                    &admission.request_id,
-                    admission.resumed,
-                    Arc::clone(&operation),
-                ).await?;
-                require_stopped_for_update(
-                    &stopped,
-                    ErrorScope::named("restart_after_uncertain_install"),
-                )?;
-                let remaining = close_live_remaining(&app, &admission.request_id, &state)?;
-                if !remaining.is_empty() {
-                    return Err("Restart postponed: live owners have not settled".into());
-                }
-                state.exit_coordinator.allow_update_once(&admission.request_id)?;
-                let _ = app_exit::publish_exit_request(&app);
-                app.restart();
-            },
-            || async {
-                if app.state::<Arc<ExitCoordinator>>().is_accepting()? {
-                    crate::startup_preparation::resume_after_cancelled_exit(&app).await?;
-                }
-                Ok(())
-            },
-        ).await
+        // Uncertain installation retains its original admission and permission.
+        if state.exit_coordinator.is_accepting()? {
+            return Err("Installation no longer owns the restart. Quit and reopen Sdable.".into());
+        }
+        release::require_executable()?;
+        app.restart();
     })
 }
 
@@ -682,10 +659,16 @@ where
     }
 }
 
-struct UpdateFence(tauri::AppHandle);
+struct UpdateFence {
+    app: tauri::AppHandle,
+    reopen: bool,
+}
 impl Drop for UpdateFence {
     fn drop(&mut self) {
-        let state = self.0.state::<RegistryState>();
+        if !self.reopen {
+            return;
+        }
+        let state = self.app.state::<RegistryState>();
         if state.exit_coordinator.finish_update() {
             crate::control_plane::process::resume_admission();
             state.sessions.resume_connection_admission();
@@ -723,7 +706,7 @@ async fn install_if_allowed(
     receive_update_return(
         ErrorScope::named("install_app_update"),
         async {
-    let _fence = UpdateFence(app.clone());
+    let mut fence = UpdateFence { app: app.clone(), reopen: true };
     if app
         .state::<crate::startup_preparation::StartupPreparation>()
         .is_preparing()
@@ -763,8 +746,12 @@ async fn install_if_allowed(
             .lock()
             .map_err(|_| "update package lock poisoned")?;
         let (update, bytes) = package.as_ref().ok_or("verified update is unavailable")?;
+        release::remember(app, &update.version)?;
+        // Keep AllowOnce and the connection fence until restart, including on
+        // failure or unwind once the installer may have touched the bundle.
+        fence.reopen = false;
+        status.phase = "installationUncertain".into();
         if let Err(error) = update.install(bytes) {
-            status.phase = "installationUncertain".into();
             return Err(ErrorInput::source(error).context(format!("Installation returned an error after the app bundle may have changed. Restart Sdable and check its version before another update")));
         }
     }

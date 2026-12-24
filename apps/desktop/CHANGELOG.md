@@ -1,5 +1,21 @@
 # App changelog · 应用更新日志
 
+## Unreleased
+
+### English
+
+- **In-app updates.** Install 0.2.3 from the DMG once. Sdable checks for future versions at startup and every 24 hours. You can turn checks off or check manually in Settings → About.
+- **You choose when to restart.** Review release notes and download a signed update while you work. If work is active, Sdable asks before stopping it to install and restart.
+
+**Upgrading from 0.1.0?** Back up your project and local Sdable data first. Versions 0.2.0 through 0.2.3 share database layout 18.
+
+### 简体中文
+
+- **应用内更新。** 请先通过 DMG 安装 0.2.3。此后 Sdable 会在启动时和每隔 24 小时检查新版，也可以在「设置 → 关于」关闭自动检查或手动检查。
+- **自行决定重启时间。** 工作时即可阅读更新说明和下载签名更新包。点击「更新并重启」时，如果有任务运行，Sdable 会先询问是否停止任务。
+
+**从 0.1.0 升级前请备份项目和本机 Sdable 数据。** 0.2.0 至 0.2.3 沿用数据库布局 18。
+
 ## 0.2.2
 
 ### English

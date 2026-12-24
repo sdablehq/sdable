@@ -9,7 +9,7 @@ import {ErrorNotifications} from "@desktop/components/ui/ErrorNotifications";
 declare const window: Window & {calls:{command:string;args:InvokeArgs|undefined}[];currentUpdate:import("@desktop/state/application/applicationStore").UpdateStatus;nextCheck:import("@desktop/state/application/applicationStore").UpdateStatus["check"];finishCheck:()=>void};
 export function mountFixture(container: HTMLElement, search: string) {
 
-function updateCheck(phase:string,version:string|null,error:AppResponse|null=null){return {phase,version,error};}
+function updateCheck(phase:string,version:string|null,error:AppResponse|null=null){return {phase,version,error,notes: version ? "### English\n\n- Download now\n\n### 简体中文\n\n- 随时下载更新包" : null};}
 function noConfirmation():typeof confirmation|null{return null;}
 const mode = new URLSearchParams(search).get("mode") ?? "";
 window.calls = [];

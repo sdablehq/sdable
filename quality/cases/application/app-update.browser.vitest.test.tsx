@@ -398,3 +398,18 @@ test("a disabled updater explains the configuration and offers no update action"
   expect(commands.length).toBeGreaterThan(0);
   expect(new Set(commands)).toEqual(new Set(["get_app_update"]));
 });
+
+test("About persists the automatic check preference and shows localized notes without downloading", async () => {
+  await mount();
+  const toggle = page.getByRole("checkbox", { name: "自动检查更新" });
+  await expect.element(toggle).toBeChecked();
+  await toggle.click();
+  await expect.element(toggle).not.toBeChecked();
+  expect(localStorage.getItem("sdable.app.automaticUpdateChecks")).toBe("off");
+  await page.getByRole("button", { name: "检查更新", exact: true }).click();
+  await page.getByText("更新内容").click();
+  await expect.element(page.getByText("随时下载更新包", { exact: false })).toBeVisible();
+  expect(document.body.textContent).not.toContain("Download now");
+  expect((window as any).calls.some((call: any) => call.command === "download_app_update")).toBe(false);
+  await toggle.click();
+});

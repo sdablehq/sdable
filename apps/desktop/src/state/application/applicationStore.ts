@@ -25,7 +25,7 @@ export type UpdateConfirmation = { operationId: string; revision: number; scopeD
 export type UpdateStatus = {
   phase: string; disabledReason: string | null; version: string | null; downloaded: number; total: number | null;
   error: AppResponse | null; confirmation: UpdateConfirmation | null;
-  check: { phase: string; version: string | null; error: AppResponse | null };
+  check: { phase: string; version: string | null; notes?: string | null; error: AppResponse | null };
 };
 export type BundleOperation = { id: string; operation: "install" | "upgrade" | "uninstall" | "cleanup" | "check" };
 export type ApplicationAgentOperation = "checking" | "installing" | "refreshing" | "configuration" | "connect" | "login" | "credentials" | "models";

@@ -6,7 +6,9 @@
     "publicKeyFile": "packages/preview-contracts/resources/preview-bundle-public-key.txt"
   },
   "updater": {
-    "enabled": false
+    "enabled": true,
+    "endpoint": "https://raw.githubusercontent.com/sdablehq/sdable/app-updates/latest.json",
+    "publicKeyFile": "config/app-updater-v1.pub"
   },
   "connectors": {
     "catalogTag": "stable",

@@ -1,3 +1,4 @@
+import { verifyReleaseProduct } from "../../../tooling/build/src/release/candidate-cli.ts";
 import { publishBytes } from "@sdable/node-operations/publication";
 import { readFileSync, statSync } from 'node:fs';
 import { basename } from 'node:path';
@@ -25,5 +26,11 @@ for (const argument of artifacts) {
   if (!Buffer.from(signature,'base64').toString().startsWith('untrusted comment:')) throw new Error('Expected Tauri updater signature contents');
   platforms[platform] = { signature, url:joinArtifactUrl(resolved.context.configuration.publishing.updater.artifactBaseUrl, `v${version}`, assetName) };
 }
-publishBytes(output,JSON.stringify({version,notes:'See the release notes for this version.',pub_date:new Date().toISOString(),platforms},null,2)+'\n',{mode:'createNew'});
+let notes = "See the release notes for this version.";
+if (resolved.context.environment === "production") {
+  const product = verifyReleaseProduct(repositoryRoot, "app");
+  if (!product.ok || product.version !== version || !product.changelogSection) throw new Error("Unverified App release notes or version");
+  notes = product.changelogSection;
+}
+publishBytes(output,JSON.stringify({version,notes,pub_date:new Date().toISOString(),platforms},null,2)+'\n',{mode:'createNew'});
 console.log('Prepared App update metadata; no artifact was uploaded or published.');

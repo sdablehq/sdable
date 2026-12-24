@@ -835,3 +835,21 @@ test("the delivery command builds the draft from the verified material and recor
   assert.match(summaryText, /releases\/7/);
   assert.match(summaryText, /已新建草稿/);
 });
+
+test("draft delivery verifies the complete updater set and retries without uploading twice", async () => {
+  const remote = fakeGateway();
+  const input = {
+    version: "0.2.3", commit: commitA, body: "release",
+    assetName: "Sdable.dmg", content: Buffer.from("installer"),
+    updates: ["Sdable.app.tar.gz", "Sdable.app.tar.gz.sig", "latest.json"].map(assetName =>
+      ({ assetName, content: Buffer.from(assetName) })),
+  };
+  await deliverAppDraft(input, remote.gateway);
+  await deliverAppDraft(input, remote.gateway);
+  assert.equal(remote.uploads.length, 4);
+  assert.equal(remote.downloads.length, 8);
+  await assert.rejects(deliverAppDraft({ ...input, updates: [
+    { assetName: "latest.json", content: Buffer.from("conflict") },
+  ] }, remote.gateway));
+  assert.equal(remote.uploads.length, 4);
+});
