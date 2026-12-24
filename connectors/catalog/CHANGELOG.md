@@ -1,11 +1,14 @@
 # Connector Catalog changelog · 连接器目录更新日志
 
-## [0.1.3](https://github.com/sdablehq/sdable/compare/connector-catalog-v0.1.2...connector-catalog-v0.1.3) (2026-12-24)
+## 0.1.3
 
+### English
 
-### Bug Fixes
+- The catalog changelog now covers all prior versions in English and Simplified Chinese. The catalog data, schema and connector versions are unchanged.
 
-* **desktop:** follow the system language and align bilingual release documentation ([dbf892d](https://github.com/sdablehq/sdable/commit/dbf892dc891e4a429abe4f56bdf27bfd3b02ceee))
+### 简体中文
+
+- 连接器目录的历史更新日志现已提供英文和简体中文版本。目录数据、数据格式和连接器版本均保持不变。
 
 ## 0.1.2
 
