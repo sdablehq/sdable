@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { extractChangelogSection, prependChangelogSection } from "./changelog.ts";
+import { extractChangelogSection, prependChangelogSection, promoteUnreleased } from "./changelog.ts";
 import { ReleaseCandidateError } from "./candidate.ts";
 import type { ReleaseFramework, ReleaseProduct } from "./framework.ts";
 
@@ -112,7 +112,7 @@ export function idempotentChangelogUpdate(update: ReleaseUpdate, version: string
     updater: {
       updateContent(content) {
         if (extractChangelogSection(content, version)) return content;
-        return update.updater.updateContent(content);
+        return promoteUnreleased(content, version) ?? update.updater.updateContent(content);
       },
     },
   };

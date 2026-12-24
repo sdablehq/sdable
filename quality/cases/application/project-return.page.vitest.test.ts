@@ -1,5 +1,5 @@
 import { browserFixtureConfig, prepareBrowserFixture, type PreparedBrowserFixture } from "../../config/browser-fixture.ts";
-import { beforeAll, afterAll } from "vitest";
+import { beforeAll, afterAll, describe } from "vitest";
 import { test } from "../../fixtures/browser/ui-test.ts";
 import { expect, type Page } from "@playwright/test";
 
@@ -404,6 +404,31 @@ test("返回关闭读取失败显示原因，重新读取完成后返回 Project
   await expect(page.locator(".project-item")).toHaveCount(2);
   await expect(page.getByRole("dialog", { name: "返回项目列表失败" })).toHaveCount(0);
   expect(await fixture(page, "selectedProject")).toBeNull();
+});
+
+describe("英文系统首次启动", () => {
+  test.override("contextOptions", { locale: "en-US" });
+
+  test("Projects 跟随系统，在设置切换后返回和重新加载都沿用手动选择", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto(url);
+    const title = page.locator(".project-library__group-title");
+    await expect(title).toHaveText("Local projects");
+    expect(await page.evaluate(() => localStorage.getItem("sdable.locale"))).toBeNull();
+    await page.getByRole("button", { name: "Project A", exact: true }).click();
+    await page.locator(".desk-rail").getByRole("button", { name: "Settings", exact: true }).click();
+    await page.locator(".settings-frame__tabs").getByRole("button", { name: "General", exact: true }).click();
+    await page.getByRole("group", { name: "Language", exact: true }).getByRole("button", { name: "中文" }).click();
+    await expect(page.locator("html")).toHaveAttribute("lang", "zh-CN");
+    await openProjectMenu(page);
+    await page.locator(".project-access-menu").getByRole("button", { name: "返回项目列表", exact: true }).click();
+    await expect.poll(() => calls(page, "close_project_activation")).toHaveLength(1);
+    await fixture(page, "completeClose", "A");
+    await expect(title).toHaveText("本地项目");
+    await page.reload();
+    await expect(title).toHaveText("本地项目");
+    expect(await page.evaluate(() => localStorage.getItem("sdable.locale"))).toBe("zh-CN");
+  });
 });
 
 test("Projects 条目保持紧凑，窗口变矮时仅滚动项目列表", async ({ page }) => {

@@ -4,9 +4,12 @@ okf_version: "0.2"
 
 # Sdable 对外技术文档
 
-Sdable 0.1.0 是源码预览版，尚无签名安装包或正式下载。
+[English](en-US/index.md) · [下载最新正式版](https://github.com/sdablehq/sdable/releases/latest) · [参与贡献](../../CONTRIBUTING.zh-CN.md)
 
-- [0.1.0 源码预览与构建](source-preview.md) — 支持范围、环境、输入、命令与预期产物。
+- [安装、备份与回退](install.md) — Apple Silicon Mac 的签名安装包、手动更新与旧版项目升级。
+- [应用更新日志](../../apps/desktop/CHANGELOG.md) · [连接器目录更新日志](../../connectors/catalog/CHANGELOG.md)
+
+- [0.1.0 源码预览与构建](source-preview.md) — 历史版本的构建环境、命令与预期产物。
 - [Change 的 Description 与 OpenSpec](change-definition.md) — 用户意图、具体方案与编辑边界。
 - [Agent 能力](agent-capabilities/index.md) — 能力分类、Agent 映射与支持边界。
 - [测试工作台](testing-workbench.md) — 本地编辑、统一执行与证据边界。

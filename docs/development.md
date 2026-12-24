@@ -1,7 +1,6 @@
 # 开发与构建说明
 
-面向源码预览使用者的环境、输入、命令和预期产物见
-[0.1.0 源码预览与构建](public/source-preview.md)。本文保留仓库内部的工程说明，避免与公开指南形成第二套构建入口。
+使用正式版请查阅[安装、备份与回退](public/install.md)，开发环境见[从源码构建](../README.zh-CN.md#从源码构建)。[0.1.0 源码预览](public/source-preview.md)仅保留历史构建说明。
 
 ## OpenSpec 运行时
 
@@ -10,6 +9,28 @@ OpenSpec 驱动的项目初始化、Current 语义和语义写入要求 Node.js 
 当前构建从应用环境、标准路径和常见版本管理器位置解析已有 Node。用户可在 Settings 选择其他已检测运行时或显式可执行文件。Settings 不在挂载时探测；实际 OpenSpec 操作校验持久选择，低于下限时明确失败，不静默回退。Sdable 不下载 Node；缺少运行时会阻止依赖 OpenSpec 的操作，而不是阻止项目进入。
 
 本机测试材料由 `pnpm local-delivery:prepare` 显式准备；App 启动不自动准备或启动本机来源服务。
+
+## 合入主分支
+
+通过拉取请求合入 `main`。合并前同步最新的 `main`，等待当前提交的必需检查完成。普通贡献和发布候选都运行前三项。最后一项在普通 PR 上按条件跳过，发布候选必须实际通过。
+
+| GitHub 检查 | 验证内容 |
+| --- | --- |
+| [Rust and TypeScript dependency boundaries](../.github/workflows/dependency-boundaries.yml) | 生产模块依赖方向和违规反例 |
+| [Project SQLite layout and migration](../.github/workflows/project-layout.yml) | 用目标分支与待合入内容分别建库，比对布局和版本，运行核心迁移用例 |
+| [Desktop project upgrade and reopen](../.github/workflows/project-layout.yml) | 在 macOS 上运行历史库副本、带数据样例和异常数据反例，验证桌面端升级、数据保留和重开 |
+| [Verify release candidate](../.github/workflows/release-candidate.yml) | 校验对应产品的版本、清单、更新说明及镜像文件 |
+
+在完整克隆的 Apple Silicon Mac 上，从仓库根目录复验数据库检查。先同步远端引用，并确保本地包含已发布的 `v0.1.0` 对应提交。
+
+```sh
+pnpm run setup
+python3 quality/checks/project-layout.py origin/main
+cargo test --locked -p sdable-core --lib project_storage::database::upgrade
+python3 quality/checks/project-layout.py --desktop-upgrade
+```
+
+最后一条命令在临时目录用已发布的 `v0.1.0` 源码创建布局 1 的空项目，并把副本交给桌面端。另一个带数据样例包含变更草稿、方案回执和项目原则。反例会故意改变字段、写入意外默认值、删除或重复记录。三条指定用例必须分别报告成功。若用例改名，同步更新[检查入口](../quality/checks/project-layout.py)并检查运行日志中的实际用例。无需提供个人数据库、Agent 账户或签名凭据。
 
 ## 检查入口
 

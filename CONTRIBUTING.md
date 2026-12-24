@@ -1,7 +1,8 @@
 # Contributing
 
-Sdable 0.1.0 is a source preview. There is no signed installer or official
-download yet; build and test from source.
+[简体中文](CONTRIBUTING.zh-CN.md) · [Install and update](docs/public/en-US/install.md) · [Public documentation](docs/public/en-US/index.md)
+
+The [latest release](https://github.com/sdablehq/sdable/releases/latest) includes a signed, Apple-notarized DMG for Apple Silicon Macs. For development, build from source and use an isolated test project.
 
 For work on the next version, start with the [product principles](docs/adr/ADR-0003-product-principles.md)
 for exploration and delivery. Use the [engineering principles](docs/adr/ADR-0002-engineering-principles.md)
@@ -20,10 +21,23 @@ OpenSpec Change before implementation. Keep implementation, scenarios and checks
 
 ## Build and test
 
-See [0.1.0 source preview and build](docs/public/source-preview.md) for the
-environment, inputs, commands and expected artifacts. Use the checks relevant to
-your change; describe what you verified, including native or credentialed paths
-you could not test.
+Set up an Apple Silicon Mac using the [source build guide](README.md#build-from-source).
+From the repository root run `pnpm setup`, `pnpm typecheck` and the tests relevant to your change.
+Describe what you verified and any untested native or credentialed paths.
+See the [test workbench](docs/public/en-US/testing-workbench.md).
+
+Open a pull request against `main` and keep it up to date with the base branch.
+The required checks cover dependency boundaries, database layout and migrations,
+and reopening an upgraded project on macOS. Release candidates also need product
+version and changelog verification. See the [merge checks and local commands](docs/development.md#合入主分支).
+
+## Public content
+
+Update both English and Simplified Chinese pages and keep the language links reciprocal.
+The App and Connector Catalog have independent releases. Write matching entries in
+the relevant product's `CHANGELOG.md`, English first, then Simplified Chinese.
+Keep versions, code identifiers and upgrade warnings consistent.
+See [release candidates and review](docs/public/en-US/release-framework.md).
 
 ## Code review
 

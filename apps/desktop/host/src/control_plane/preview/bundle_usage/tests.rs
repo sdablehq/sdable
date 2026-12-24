@@ -59,15 +59,21 @@ fn runtime_with_binding(state: ServiceRuntimeState) -> RuntimeStore {
     runtime
 }
 
-fn write_unsettled(root: &Path, bundle: &str) -> PathBuf {
+fn prepare_run(root: &Path, bundle: &str) -> (PathBuf, crate::resource_owner::ResourceTicket) {
     let run = root.join("attempts/attempt::web");
-    fs::create_dir_all(&run).unwrap();
+    // Production establishes durable ownership before publishing service.json.
+    let ticket = crate::resource_owner::prepare(resource_scope(&run)).unwrap();
+    write_service(&run, bundle);
+    (run, ticket)
+}
+
+fn write_service(run: &Path, bundle: &str) {
+    fs::create_dir_all(run).unwrap();
     fs::write(
         run.join("service.json"),
         serde_json::to_vec(&service(bundle)).unwrap(),
     )
     .unwrap();
-    run
 }
 
 fn resource_scope(run_directory: &Path) -> crate::resource_owner::ResourceScope {
@@ -122,7 +128,8 @@ fn runtime_states_use_frozen_bundle_and_release_only_after_stop() {
 fn project_receipts_protect_bundle_after_restart() {
     let dir = tempfile::tempdir().unwrap();
     let global_root = dir.path().join("preview-runtime");
-    let legacy = write_unsettled(&global_root, "tauri");
+    let legacy = global_root.join("attempts/attempt::web");
+    write_service(&legacy, "tauri");
     fs::write(legacy.join("settled.json"), br#"{"stopped":true}"#).unwrap();
     fs::create_dir_all(dir.path().join("registered")).unwrap();
     let project = Project {
@@ -137,7 +144,7 @@ fn project_receipts_protect_bundle_after_restart() {
         .unwrap()
         .resources
         .join("runtime");
-    let run = write_unsettled(&project_root, "web");
+    let (run, ticket) = prepare_run(&project_root, "web");
     let occupied = || {
         collect_occupied(&[project.clone()], &[], |_| {
             panic!("inactive Project must not open RuntimeStore")
@@ -147,7 +154,6 @@ fn project_receipts_protect_bundle_after_restart() {
     assert_eq!(occupied(), BTreeSet::from(["web".to_string()]));
     fs::write(run.join("settled.json"), br#"{"stopped":false}"#).unwrap();
     assert_eq!(occupied(), BTreeSet::from(["web".to_string()]));
-    let ticket = crate::resource_owner::prepare(resource_scope(&run)).unwrap();
     fs::write(run.join("settled.json"), br#"{"stopped":true}"#).unwrap();
     assert_eq!(occupied(), BTreeSet::from(["web".to_string()]));
     assert!(
@@ -157,7 +163,7 @@ fn project_receipts_protect_bundle_after_restart() {
     assert!(legacy.join("service.json").is_file());
     assert!(legacy.join("settled.json").is_file());
     let active_root = dir.path().join("removed-project-runtime");
-    write_unsettled(&active_root, "tauri");
+    prepare_run(&active_root, "tauri");
     assert_eq!(
         collect_occupied(
             &[],
@@ -219,8 +225,20 @@ fn startup_test_retains_bundle_until_cleanup() {
 #[test]
 fn invalid_settlement_never_proves_cleanup() {
     let dir = tempfile::tempdir().unwrap();
-    let run = write_unsettled(dir.path(), "web");
-    crate::resource_owner::prepare(resource_scope(&run)).unwrap();
+    let (run, _) = prepare_run(dir.path(), "web");
     fs::write(run.join("resource-owner.json"), b"not-json").unwrap();
     assert!(crate::service_bundle::occupied_bundle_ids(dir.path()).is_err());
+}
+
+#[test]
+fn published_service_without_an_owner_cannot_be_adopted_or_treated_as_stopped() {
+    let dir = tempfile::tempdir().unwrap();
+    let run = dir.path().join("attempts/attempt::web");
+    write_service(&run, "web");
+    let original = fs::read(run.join("service.json")).unwrap();
+    fs::write(run.join("settled.json"), br#"{"stopped":true}"#).unwrap();
+    assert!(crate::service_bundle::occupied_bundle_ids(dir.path()).is_err());
+    assert!(crate::resource_owner::prepare(resource_scope(&run)).is_err());
+    assert!(!run.join("resource-owner.json").exists());
+    assert_eq!(fs::read(run.join("service.json")).unwrap(), original);
 }

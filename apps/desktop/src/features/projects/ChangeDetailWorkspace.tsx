@@ -11,7 +11,7 @@ import { Dialog, DialogCloseButton } from "../../components/ui/Dialog";
 import { CommitIdentity } from "../../components/ui/CommitIdentity";
 import { CopyCommitButton } from "../../components/ui/CopyCommitButton";
 import { shortCommit } from "../../lib/commitIdentity";
-import { locales, type Locale } from "../../i18n/locales";
+import { useLocale } from "../../i18n";
 import type { ChangeGitGraph, ChangeStage } from "../../types/change";
 import "./changeGitGraph.css";
 
@@ -61,8 +61,7 @@ export function DraftGitSummary({ projectId, changeId, revision }: DraftGitSumma
   const [lastObservation, setLastObservation] = useState<{ projectId: string; changeId: string; graph: ChangeGitGraph }>();
   const [gitHistoryOpen, setGitHistoryOpen] = useState(false);
   const [refreshRevision, setRefreshRevision] = useState(0);
-  const locale: Locale = window.localStorage.getItem("sdable.locale") === "en-US" ? "en-US" : "zh-CN";
-  const gitCopy = locales[locale];
+  const { locale, t: gitCopy } = useLocale();
 
   useEffect(() => {
     let active = true;

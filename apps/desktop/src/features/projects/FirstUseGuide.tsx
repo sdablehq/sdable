@@ -8,7 +8,7 @@ import { canExplore } from "../../lib/sessionScope";
 import type { Project } from "../../types/project";
 import { AgentSettingsContent } from "../settings/AgentSettingsContent";
 import { conversationIdentity } from "./conversationIdentity";
-import { firstUseGuideAgentReady, firstUseGuideCreatedChangeId, firstUseGuideNodeReady, hasSavedLocalePreference, reducedMotionActive } from "./firstUseGuideBasis";
+import { firstUseGuideAgentReady, firstUseGuideCreatedChangeId, firstUseGuideNodeReady, reducedMotionActive } from "./firstUseGuideBasis";
 import { FirstUseGuideChat, GuideFollowUp, GuideStarter, type GuideHint } from "./FirstUseGuideChat";
 import { FirstUseGuideConfig, type FirstUseGuideStep } from "./FirstUseGuideConfig";
 import { WorkspaceTour } from "./FirstUseGuideOverlay";
@@ -41,8 +41,6 @@ export function FirstUseGuide({ project, model, agentActions, projectActions, ch
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<unknown>(null);
   const completionStarted = useRef(false);
-  const applyLocale = useRef(setLocale);
-  useEffect(() => { applyLocale.current = setLocale; }, [setLocale]);
   const enabled = desktop && project.available;
   const loading = phase.kind === "loading";
 
@@ -56,7 +54,6 @@ export function FirstUseGuide({ project, model, agentActions, projectActions, ch
           setPhase({ kind: "done" });
           return;
         }
-        if (!hasSavedLocalePreference()) applyLocale.current("en-US");
         setPhase({ kind: "config", step: "language" });
       })
       .catch((error: unknown) => { if (active) setPhase({ kind: "error", error }); });

@@ -5,8 +5,8 @@ description: 按 OpenSpec 场景维护测试范围，在冻结材料上执行并
 tags: [sdable, testing, engineering]
 status: draft
 generated:
-  by: claude-code
-  at: "2026-12-01T03:49:29Z"
+  by: codex/gpt-6
+  at: "2026-12-24T03:23:50Z"
 sources:
   - id: behavior
     resource: ../../openspec/specs/release-verification/catalog/spec.md
@@ -30,6 +30,8 @@ sources:
     resource: ../../tsconfig.base.json
     title: 共享 TypeScript 严格检查配置
 ---
+
+[English](en-US/testing-workbench.md) · [文档首页](index.md)
 
 # 能力与责任边界
 

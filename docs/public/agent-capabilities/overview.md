@@ -5,8 +5,8 @@ description: 以 Sdable 能力为中心通过 ACP 适配不同 Agent 并提供�
 tags: [sdable, agent-capabilities]
 status: stable
 generated:
-  by: claude-code
-  at: "2026-12-02T06:37:49Z"
+  by: codex/gpt-6
+  at: "2026-12-24T03:23:50Z"
 sources:
   - id: sdable-baseline
     resource: "SDable repository at revision 72b8a8d90; apps/desktop/host/src/agent_runtime and openspec/specs/agent-collaboration"
@@ -21,6 +21,10 @@ sources:
     resource: "../../../openspec/specs/agent-collaboration/provider-protocol/spec.md"
     title: ACP 协议与能力协商的 Current 行为
 ---
+
+[English](../en-US/agent-capabilities/overview.md) · [文档首页](../index.md)
+
+> 下文的协议映射和实测范围以 0.1.0 源码预览为基线。0.2 系列的 Codex、Claude Code、OpenCode 使用 ACP，Cursor 使用实验性本地 SDK。当前连接方式见 [Agent 列表](../../../README.zh-CN.md#接入-agent)。
 
 # 定义
 

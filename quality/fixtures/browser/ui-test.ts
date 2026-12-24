@@ -22,7 +22,7 @@ export const test = base
   .extend("contextOptions", {} as BrowserContextOptions)
   .extend("actionTimeout", 5_000)
   .extend("context", async ({ browser, contextOptions, actionTimeout }, { onCleanup }) => {
-    const context = await browser.newContext(contextOptions);
+    const context = await browser.newContext({ locale: "zh-CN", ...contextOptions });
     context.setDefaultTimeout(actionTimeout);
     onCleanup(() => context.close());
     return context;
