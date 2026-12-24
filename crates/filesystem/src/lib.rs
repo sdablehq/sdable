@@ -18,6 +18,10 @@ pub use platform::{
 
 pub type Identity = (u64, u128);
 
+pub fn sync_directory(path: &Path) -> io::Result<()> {
+    prepare_directory_sync(path)?.sync_all()
+}
+
 pub fn file_identity(path: &Path) -> io::Result<Identity> {
     path_identity(path, false)
 }

@@ -204,9 +204,7 @@ fn upgrade_ledgers(paths: &[std::path::PathBuf], directory: &Path) -> Result<(),
 }
 
 fn sync_directory(path: &Path) -> Result<(), ErrorInput> {
-    fs::File::open(path)
-        .and_then(|directory| directory.sync_all())
-        .map_err(ErrorInput::source)
+    native_filesystem::sync_directory(path).map_err(ErrorInput::source)
 }
 
 fn durable_write(path: &Path, bytes: &[u8]) -> Result<(), ErrorInput> {

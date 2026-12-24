@@ -387,8 +387,7 @@ pub(crate) fn remove_durable(path: &Path) -> Result<(), ErrorInput> {
     sync_parent(path)
 }
 fn sync_parent(path: &Path) -> Result<(), ErrorInput> {
-    fs::File::open(path.parent().ok_or("Principle path has no parent")?)
-        .and_then(|file| file.sync_all())
+    native_filesystem::sync_directory(path.parent().ok_or("Principle path has no parent")?)
         .map_err(ErrorInput::from)
 }
 

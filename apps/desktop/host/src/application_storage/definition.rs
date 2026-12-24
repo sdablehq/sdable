@@ -153,7 +153,9 @@ impl StorageUpgradePackage for Package<'_> {
         staged
             .persist_noclobber(backup)
             .map_err(|e| PREPARATION_SCOPE.source(e))?;
-        persistence::sync(parent).map_err(failure)?;
+        native_filesystem::sync_directory(parent)
+            .map_err(error)
+            .map_err(failure)?;
         on_phase("Convert".into())?;
         db.execute_batch("PRAGMA synchronous=FULL;")
             .map_err(|e| PREPARATION_SCOPE.source(e))?;

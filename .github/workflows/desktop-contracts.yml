@@ -142,6 +142,17 @@ jobs:
         if: "!cancelled()"
         run: node third-party/tilt/scripts/check-tilt.ts
 
+      - name: Exercise service script dialect and arguments
+        if: "!cancelled()"
+        run: node quality/tools/service-shell.ts
+      - name: Capture static Web preview without a container
+        if: "!cancelled()"
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: "0"
+        run: |
+          node previews/web/scripts/install-preview-browser.ts
+          node quality/tools/web-capture.ts
+
   parity:
     name: Desktop contract parity
     needs: [portable, desktop]

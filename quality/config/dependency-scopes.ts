@@ -132,7 +132,7 @@ export const scopes: Record<string, Scope> = {
     "host/agent_connectors", "host/agent_runtime", "host/app_initialization", "host/application_storage",
     "host/commands", "host/control_plane", "host/isolated_host", "host/lib", "host/project_data", "host/response",
     "host/runtime_log", "host/startup_preparation"],
-  "host/agents": [product, "crates/credential-store", "host/application_configuration", "core/command_execution", "core/configuration_storage", "core/error", "core/evidence",
+  "host/agents": [product, "crates/process-supervisor", "crates/credential-store", "host/application_configuration", "core/command_execution", "core/configuration_storage", "core/error", "core/evidence",
     "core/managed_storage", "core/node_runtime", "core/session", "host/agent_runtime", "host/agent_upgrade_probe",
     "host/control_plane", "host/file_publication", "host/git", "host/native_preview", "host/preview_browser",
     "host/response"],

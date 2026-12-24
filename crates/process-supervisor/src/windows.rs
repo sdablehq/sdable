@@ -308,3 +308,39 @@ fn initial_thread(pid: u32) -> io::Result<OwnedHandle> {
 
 #[cfg(test)]
 mod tests;
+
+pub fn resolve_native_program(name: &str) -> Option<std::path::PathBuf> {
+    let mut roots = Vec::new();
+    if let Some(path) = std::env::var_os("Path") {
+        roots.extend(std::env::split_paths(&path));
+    }
+    if let Some(home) = std::env::var_os("USERPROFILE")
+        .map(std::path::PathBuf::from)
+        .filter(|path| path.is_absolute())
+    {
+        roots.push(home.join(".local/bin"));
+        roots.push(home.join("scoop/shims"));
+    }
+    native_in(name, roots)
+}
+
+fn native_in(name: &str, roots: Vec<std::path::PathBuf>) -> Option<std::path::PathBuf> {
+    if name.is_empty()
+        || !name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+    {
+        return None;
+    }
+    let suffix = std::path::Path::new(name).extension();
+    let executable = match suffix {
+        None if !name.starts_with('.') => format!("{name}.exe"),
+        Some(ext) if ext.eq_ignore_ascii_case(std::ffi::OsStr::new("exe")) => name.to_owned(),
+        _ => return None,
+    };
+    roots
+        .into_iter()
+        .filter(|p| p.is_absolute())
+        .map(|p| p.join(&executable))
+        .find(|p| p.is_file())
+}

@@ -290,7 +290,5 @@ fn sync_parent(path: &Path) -> Result<(), ErrorInput> {
     let parent = path
         .parent()
         .ok_or_else(|| failure("Definition generation parent is missing"))?;
-    fs::File::open(parent)
-        .and_then(|dir| dir.sync_all())
-        .map_err(ErrorInput::from)
+    native_filesystem::sync_directory(parent).map_err(ErrorInput::from)
 }

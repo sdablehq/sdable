@@ -95,13 +95,11 @@ impl ChangeController {
     ) -> Result<(), ErrorInput> {
         let lease = self.resources.lock(project)?;
         let root = lease.as_ref().expect("open materials");
-        let references = self
-            .authority
-            .read_owned(project, |authority| {
-                authority
-                    .retained_image_references(project, change)
-                    .map_err(ErrorInput::from)
-            })?;
+        let references = self.authority.read_owned(project, |authority| {
+            authority
+                .retained_image_references(project, change)
+                .map_err(ErrorInput::from)
+        })?;
         collect_unreferenced(root, &references)
     }
 }
@@ -133,9 +131,7 @@ fn collect_unreferenced(
         }
         std::fs::remove_file(entry.path()).map_err(ErrorInput::from)?;
     }
-    std::fs::File::open(root)
-        .and_then(|file| file.sync_all())
-        .map_err(ErrorInput::from)
+    native_filesystem::sync_directory(root).map_err(ErrorInput::from)
 }
 #[cfg(test)]
 mod tests;

@@ -35,7 +35,7 @@ pub(crate) fn project_scoped_documents(
 }
 
 fn sync_directory(path: &Path) -> Result<(), ErrorInput> {
-    fs::File::open(path)?.sync_all()?;
+    native_filesystem::sync_directory(path)?;
     Ok(())
 }
 

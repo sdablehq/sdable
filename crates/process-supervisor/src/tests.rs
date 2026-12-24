@@ -51,3 +51,33 @@ fn failed_rollback_transfers_both_handles_for_retry() {
     assert!(group.is_empty().unwrap());
     assert!(error.to_string().contains("rollback interrupted"));
 }
+
+#[test]
+fn windows_program_resolution_rejects_shell_and_relative_paths() {
+    let temp = tempfile::tempdir().unwrap();
+    let tools = temp.path().join("程序 A");
+    std::fs::create_dir(&tools).unwrap();
+    let search = || vec![".".into(), tools.clone()];
+    std::fs::write(tools.join("fixture.cmd"), "exit 99").unwrap();
+    assert!(native_in("fixture", search()).is_none());
+    std::fs::copy(std::env::current_exe().unwrap(), tools.join("fixture.exe")).unwrap();
+    for invalid in [
+        "fixture.cmd",
+        "../fixture",
+        r"..\fixture",
+        "fixture&exit",
+        "fixture.ps1",
+    ] {
+        assert!(native_in(invalid, search()).is_none());
+    }
+    let executable = native_in("fixture", search()).unwrap();
+    assert_eq!(executable, tools.join("fixture.exe"));
+    assert!(
+        Command::new(executable)
+            .arg("--list")
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
+}

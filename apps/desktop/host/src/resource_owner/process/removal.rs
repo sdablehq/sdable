@@ -205,17 +205,14 @@ pub(crate) fn cleanup_unpublished_scope(scope: &ResourceScope) -> Result<(), Err
         for file in files {
             fs::remove_file(file).map_err(ErrorInput::from)?;
         }
-        fs::File::open(&scope.run_directory)
-            .and_then(|file| file.sync_all())
-            .map_err(ErrorInput::from)?;
+        native_filesystem::sync_directory(&scope.run_directory).map_err(ErrorInput::from)?;
         fs::remove_dir(&scope.run_directory).map_err(ErrorInput::from)?;
-        fs::File::open(
+        native_filesystem::sync_directory(
             scope
                 .run_directory
                 .parent()
                 .ok_or("Invalid Service scope parent")?,
         )
-        .and_then(|file| file.sync_all())
         .map_err(ErrorInput::from)
     })())
 }

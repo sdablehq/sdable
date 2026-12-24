@@ -51,9 +51,7 @@ pub(super) fn save_receipt(path: &Path, receipt: &Receipt) -> Result<()> {
     .map_err(error)
 }
 pub(super) fn sync(path: &Path) -> Result<()> {
-    fs::File::open(path)
-        .and_then(|f| f.sync_all())
-        .map_err(error)
+    native_filesystem::sync_file(path).map_err(error)
 }
 
 pub(crate) fn backup_database(source: &Connection, target: &Path) -> Result<()> {

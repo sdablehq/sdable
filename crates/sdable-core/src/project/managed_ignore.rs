@@ -40,8 +40,7 @@ pub fn upgrade_project_managed_ignore(
         .map_err(|error| RegistryError::from_cause(RegistryError::Persistence, error))?;
     temp.persist(&path)
         .map_err(|error| RegistryError::from_cause(RegistryError::Persistence, error.error))?;
-    fs::File::open(&root)
-        .and_then(|dir| dir.sync_all())
+    native_filesystem::sync_directory(&root)
         .map_err(|error| RegistryError::from_cause(RegistryError::Persistence, error))?;
     if fs::read(&path)
         .map_err(|error| RegistryError::from_cause(RegistryError::Persistence, error))?

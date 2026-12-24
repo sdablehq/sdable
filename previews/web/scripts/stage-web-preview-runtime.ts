@@ -1,10 +1,15 @@
-import { copyFileSync, mkdirSync } from 'node:fs';
+import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { productRoot, stageRoot } from './composition.ts';
 
 export async function stageWebPreviewRuntime(destination = stageRoot): Promise<void> {
-  if (process.platform !== 'darwin' || process.arch !== 'arm64') throw new Error('Web Preview runtime currently builds only on macOS arm64');
+  if (process.platform === 'win32' && process.arch === 'x64') {
+    mkdirSync(destination, { recursive: true });
+    writeFileSync(join(destination, 'preview-capabilities.json'), JSON.stringify({ expand: false }) + '\n');
+    return;
+  }
+  if (process.platform !== 'darwin' || process.arch !== 'arm64') throw new Error('Unsupported Web Preview target');
   const nativeRoot = join(productRoot, 'native');
   execFileSync('swift', ['build', '--package-path', nativeRoot, '-c', 'release'], { cwd: productRoot, stdio: 'inherit' });
   const executable = join(destination, 'preview-host/sdable-preview-host');

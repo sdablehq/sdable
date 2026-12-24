@@ -30,7 +30,7 @@ export async function stageWebNotices(): Promise<void> {
     repositoryRoot, productManifest: manifest, output: join(runtimeRoot, 'notices'),
     strict: process.env.SDABLE_RELEASE_NOTICES === '1',
     cargoTargets: targets.filter(target => target.kind === 'cargo').map(target => ({ ...target, manifest: resolve(productRoot, target.manifest) })),
-    swiftPackages: targets.filter(target => target.kind === 'swift').map(target => dirname(resolve(productRoot, target.manifest))),
+    swiftPackages: process.platform !== 'darwin' ? [] : targets.filter(target => target.kind === 'swift').map(target => dirname(resolve(productRoot, target.manifest))),
   });
   if (summary.strictFailed) throw new Error('Web Preview release notices are incomplete');
 }

@@ -46,7 +46,7 @@ try {
   const check = validateFixtureSet(set);
   if (!check.ok) throw new Error(`recording produced no usable fixture set: ${check.error}`);
   await withWriterLease(output, () => publishBytes(output, JSON.stringify(set, null, 2) + "\n", { mode: existsSync(output) ? "replace" : "createNew" }), {
-    helperPath: join(scriptDirectory, "..", "service-bundle", "bundle-writer-lock"),
+    helperPath: join(scriptDirectory, "..", "service-bundle", process.platform === "win32" ? "bundle-writer-lock.exe" : "bundle-writer-lock"),
   });
   process.stdout.write(JSON.stringify({ count: set.http.length, digest: digestFixtureSet(set), output }));
 } finally {

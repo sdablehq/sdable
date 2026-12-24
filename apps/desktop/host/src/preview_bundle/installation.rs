@@ -109,11 +109,9 @@ fn identity(id: PreviewBundleId) -> Identity {
 }
 
 fn sync_directory(path: &Path) -> Result<(), ErrorInput> {
-    fs::File::open(path)
-        .and_then(|directory| directory.sync_all())
-        .map_err(|error| {
-            ErrorInput::from(error).context("Could not sync Bundle material directory")
-        })
+    native_filesystem::sync_directory(path).map_err(|error| {
+        ErrorInput::from(error).context("Could not sync Bundle material directory")
+    })
 }
 
 pub(super) fn record_path(root: &Path, id: PreviewBundleId) -> PathBuf {
@@ -239,19 +237,17 @@ impl PreviewBundleRegistry {
         });
         let committed = match result {
             Ok(snapshot) => Ok(snapshot.value),
-            Err(error) => {
-                match read_record(root, id) {
-                    Ok(observed) if observed.as_ref() == Some(&candidate) => Ok(candidate),
-                    Ok(_) => Err(ErrorInput::from(error)
-                        .context("Bundle installation publication did not commit")),
-                    Err(handling) => Err(with_handling(
-                        ErrorScope::named("storageMaintenance"),
-                        ErrorInput::from(error)
-                            .context("Bundle installation publication could not be confirmed"),
-                        handling,
-                    )),
-                }
-            }
+            Err(error) => match read_record(root, id) {
+                Ok(observed) if observed.as_ref() == Some(&candidate) => Ok(candidate),
+                Ok(_) => Err(ErrorInput::from(error)
+                    .context("Bundle installation publication did not commit")),
+                Err(handling) => Err(with_handling(
+                    ErrorScope::named("storageMaintenance"),
+                    ErrorInput::from(error)
+                        .context("Bundle installation publication could not be confirmed"),
+                    handling,
+                )),
+            },
         }?;
         self.invalidate_observations();
         Ok(committed)
@@ -281,7 +277,12 @@ impl PreviewBundleRegistry {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
             Err(error) => return Err(error.into()),
         };
-        if entries.next().transpose().map_err(ErrorInput::from)?.is_some() {
+        if entries
+            .next()
+            .transpose()
+            .map_err(ErrorInput::from)?
+            .is_some()
+        {
             return Err(
                 "Preview Bundle material has no installation record; original files retained"
                     .into(),

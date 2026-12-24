@@ -6,7 +6,7 @@ mod platform;
 mod platform;
 
 #[cfg(windows)]
-pub use platform::{Activation, bind_suspended, suspend};
+pub use platform::{Activation, bind_suspended, resolve_native_program, suspend};
 pub use platform::{Group, child_exited, forced_exit, spawn};
 
 mod pipe;

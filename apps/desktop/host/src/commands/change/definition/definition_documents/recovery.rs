@@ -213,9 +213,7 @@ pub(crate) fn restore(
         staged
             .persist_noclobber(&destination)
             .map_err(|error| ErrorInput::from(error.error))?;
-        fs::File::open(&parent)
-            .and_then(|file| file.sync_all())
-            .map_err(ErrorInput::from)?;
+        native_filesystem::sync_directory(&parent).map_err(ErrorInput::from)?;
     }
     restore_contexts(workspace, change)?;
     validate_files(workspace, change, &expected, true)
@@ -249,9 +247,7 @@ fn restore_contexts(workspace: &Path, change: &ChangeRecord) -> Result<(), Error
         staged
             .persist_noclobber(&destination)
             .map_err(|error| ErrorInput::from(error.error))?;
-        fs::File::open(&parent)
-            .and_then(|file| file.sync_all())
-            .map_err(ErrorInput::from)?;
+        native_filesystem::sync_directory(&parent).map_err(ErrorInput::from)?;
     }
     Ok(())
 }

@@ -15,6 +15,22 @@ pub(crate) async fn resolve_from_login_shell(command: &str) -> Result<Option<Pat
     resolve_with_shell(Path::new(&shell), command, SHELL_TIMEOUT).await
 }
 
+#[cfg(windows)]
+async fn resolve_many_from_login_shell(
+    commands: &[String],
+) -> Result<BTreeMap<String, Option<PathBuf>>, ErrorInput> {
+    Ok(commands
+        .iter()
+        .map(|name| {
+            (
+                name.clone(),
+                process_supervisor::resolve_native_program(name),
+            )
+        })
+        .collect())
+}
+
+#[cfg(unix)]
 async fn resolve_many_from_login_shell(
     commands: &[String],
 ) -> Result<BTreeMap<String, Option<PathBuf>>, ErrorInput> {

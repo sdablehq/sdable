@@ -61,8 +61,7 @@ impl StorageUpgradePackage for Package<'_> {
         staged
             .persist_noclobber(&backup)
             .map_err(|e| PREPARATION_SCOPE.source(e))?;
-        std::fs::File::open(&self.paths.root)
-            .and_then(|dir| dir.sync_all())
+        native_filesystem::sync_directory(&self.paths.root)
             .map_err(|e| PREPARATION_SCOPE.source(e))?;
         phase("Convert".into())?;
         let mut db =

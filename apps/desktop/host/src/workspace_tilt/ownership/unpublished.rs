@@ -27,11 +27,8 @@ pub(in crate::workspace_tilt) fn cleanup(path: &Path, root: &Path) -> Result<(),
     for file in files {
         fs::remove_file(file).map_err(ErrorInput::from)?;
     }
-    fs::File::open(directory)
-        .and_then(|file| file.sync_all())
-        .map_err(ErrorInput::from)?;
+    native_filesystem::sync_directory(directory).map_err(ErrorInput::from)?;
     fs::remove_dir(directory).map_err(ErrorInput::from)?;
-    fs::File::open(directory.parent().ok_or("Invalid Tilt scope parent")?)
-        .and_then(|file| file.sync_all())
+    native_filesystem::sync_directory(directory.parent().ok_or("Invalid Tilt scope parent")?)
         .map_err(ErrorInput::from)
 }

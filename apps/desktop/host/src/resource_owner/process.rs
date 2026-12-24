@@ -414,6 +414,9 @@ fn spawn_process_inner(
     log_path: &Path,
     fail_before_go: bool,
 ) -> Result<ProcessIdentity, ErrorInput> {
+    if cfg!(windows) {
+        return Err("Windows Preview process ownership unavailable".into());
+    }
     let owner = open(ticket)?;
     let current = owner.verified_snapshot().map_err(ErrorInput::from)?;
     if current.value.phase != ResourcePhase::Prepared || current.value.process.is_some() {

@@ -150,7 +150,7 @@ pub(super) fn recover(root: &Path, git: &std::sync::Arc<crate::git::Git>) -> Res
     )?;
     backup_database(&app_database, &backup.join("global.sqlite3"))?;
     backup_database(&paths.database, &backup.join("project.sqlite3"))?;
-    persistence::sync(&backup)?;
+    native_filesystem::sync_directory(&backup).map_err(error)?;
     if new.is_none() {
         target_store
             .update(&target.revision, |store| {

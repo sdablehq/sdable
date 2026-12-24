@@ -1,11 +1,15 @@
 #![cfg(test)]
 use super::*;
-use crate::git::tests::{committed_repo, test_session};
+use crate::git::tests::committed_repo;
 use sdable_core::git_material::GitObservation;
 use std::sync::{
     Arc,
     atomic::{AtomicUsize, Ordering},
 };
+
+fn test_session() -> GitSession {
+    Git::new(crate::control_plane::process::command_executor()).session()
+}
 
 struct CountingExecutor(Arc<AtomicUsize>);
 
@@ -77,7 +81,19 @@ fn alias_and_real_path_share_the_canonical_workspace_key() {
     let folder = committed_repo();
     let aliases = tempfile::tempdir().expect("alias parent");
     let alias = aliases.path().join("workspace");
+    #[cfg(unix)]
     std::os::unix::fs::symlink(folder.path(), &alias).expect("alias");
+    #[cfg(windows)]
+    assert!(
+        std::process::Command::new("cmd.exe")
+            .current_dir(aliases.path())
+            .args(["/d", "/c", "mklink", "/J", "workspace"])
+            .arg(folder.path())
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
     let session = test_session();
     let observed = session.observe_display(&alias).expect("alias observation");
     let reused = session

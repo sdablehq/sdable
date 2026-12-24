@@ -124,15 +124,6 @@ pub(crate) async fn output_with_timeout_cleanup_async(
     run_output_with_timeout(command, None, timeout, label, None, true).await
 }
 
-pub(crate) async fn output_with_input_async(
-    command: Command,
-    input: Vec<u8>,
-    timeout: Duration,
-    label: &str,
-) -> Result<Output, ErrorInput> {
-    run_output_with_timeout(command, Some(input), timeout, label, None, false).await
-}
-
 pub(crate) async fn output_with_lease_async<L: Send + 'static>(
     command: Command,
     input: Option<Vec<u8>>,

@@ -247,9 +247,7 @@ fn store_root(store: &RemovalStore) -> Result<&Path, ErrorInput> {
         .ok_or_else(|| "Invalid Attempt removal store path".into())
 }
 fn sync_directory(path: &Path) -> Result<(), ErrorInput> {
-    fs::File::open(path)
-        .and_then(|file| file.sync_all())
-        .map_err(ErrorInput::from)
+    native_filesystem::sync_directory(path).map_err(ErrorInput::from)
 }
 fn retire(target: &RetirementTarget) -> Result<(), ErrorInput> {
     match (

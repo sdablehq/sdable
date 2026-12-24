@@ -114,11 +114,9 @@ impl ActionJournal {
                 ErrorInput::from(error).context("could not append action execution")
             })?;
         if let Some(parent) = self.path.parent() {
-            fs::File::open(parent)
-                .and_then(|directory| directory.sync_all())
-                .map_err(|error| {
-                    ErrorInput::from(error).context("could not sync action journal directory")
-                })?;
+            native_filesystem::sync_directory(parent).map_err(|error| {
+                ErrorInput::from(error).context("could not sync action journal directory")
+            })?;
         }
         Ok(())
     }
