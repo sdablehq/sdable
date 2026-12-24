@@ -60,7 +60,7 @@ test("App update overlay comes from the selected validated configuration", { tim
   assert.deepEqual(config, context.tauri);
 });
 
-test("Windows metadata requires a matching artifact and signature before publication", { timeout: 30_000 }, t => {
+test("Windows updater cannot publish an unverified installer", { timeout: 30_000 }, t => {
   const { root, write } = releasePackagingFixture(t);
   const output = join(root, "latest.json");
   const context = buildContext(write);
@@ -75,11 +75,8 @@ test("Windows metadata requires a matching artifact and signature before publica
   const signature = Buffer.from("untrusted comment: fixture signature").toString("base64");
   write("Sdable.msi.sig", signature);
   assert.match(run("darwin-aarch64=" + file).stderr, /Invalid updater asset/);
-  assert.match(run(candidate, candidate).stderr, /unique updater platform/);
-  assert.equal(existsSync(output), false);
   const result = run(candidate);
-  assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual(JSON.parse(readFileSync(output, "utf8")).platforms, {
-    "windows-x86_64": { signature, url: "http://127.0.0.1:43180/app/v0.0.1/Sdable.msi" },
-  });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /Installer verification is not enabled/);
+  assert.equal(existsSync(output), false);
 });

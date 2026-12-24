@@ -1,4 +1,4 @@
-import { requireUpdateAsset } from "../../../tooling/build/src/desktop-target.ts";
+import { requireUpdateAsset, requireUpdaterRelease } from "../../../tooling/build/src/desktop-target.ts";
 import { publishBytes } from "@sdable/node-operations/publication";
 import { readFileSync, statSync } from 'node:fs';
 import { basename } from 'node:path';
@@ -25,6 +25,7 @@ for (const argument of artifacts) {
   assetNames.add(assetName);
   const signature = readFileSync(`${file}.sig`,'utf8').trim();
   if (!Buffer.from(signature,'base64').toString().startsWith('untrusted comment:')) throw new Error('Expected Tauri updater signature contents');
+  requireUpdaterRelease(platform);
   platforms[platform] = { signature, url:joinArtifactUrl(resolved.context.configuration.publishing.updater.artifactBaseUrl, `v${version}`, assetName) };
 }
 publishBytes(output,JSON.stringify({version,notes:'See the release notes for this version.',pub_date:new Date().toISOString(),platforms},null,2)+'\n',{mode:'createNew'});
