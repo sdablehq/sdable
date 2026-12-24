@@ -255,7 +255,7 @@ impl Target {
             }
             git.run(
                 &self.source,
-                &["worktree", "remove", "--force", self.path_arg()?],
+                &["worktree", "remove", "--force", &self.path_arg()?],
             )
             .map_err(Error::Command)?;
         }

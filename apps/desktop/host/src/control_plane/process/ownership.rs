@@ -35,6 +35,8 @@ static EXECUTOR_COUNT: AtomicUsize = AtomicUsize::new(0);
 struct Registration {
     identity: u64,
     pid: u32,
+    #[cfg(windows)]
+    group: process_supervisor::Group,
     kind: Kind,
     closing: AtomicBool,
     forced: AtomicBool,
@@ -78,10 +80,17 @@ impl Drop for ReceptionGuard {
 }
 
 impl ProcessActivityGuard {
-    pub(super) fn register(pid: u32, kind: Kind, closing: bool) -> Result<Self, ErrorInput> {
+    pub(super) fn register(
+        pid: u32,
+        kind: Kind,
+        closing: bool,
+        #[cfg(windows)] group: process_supervisor::Group,
+    ) -> Result<Self, ErrorInput> {
         let record = Arc::new(Registration {
             identity: NEXT_ID.fetch_add(1, Ordering::Relaxed),
             pid,
+            #[cfg(windows)]
+            group,
             kind,
             closing: AtomicBool::new(closing),
             forced: AtomicBool::new(false),
@@ -122,8 +131,7 @@ impl ProcessActivityGuard {
         }
         #[cfg(not(unix))]
         {
-            let _ = status;
-            false
+            self.close_signal_sent() && process_supervisor::forced_exit(status)
         }
     }
     pub(crate) fn begin_close(&self) -> Result<(), ErrorInput> {
@@ -169,6 +177,9 @@ impl ProcessActivityGuard {
     }
     fn kill_group_before_reap(&self) -> Result<(), ErrorInput> {
         if !self.0.group_killed.load(Ordering::Acquire) {
+            #[cfg(windows)]
+            self.0.group.request_force()?;
+            #[cfg(unix)]
             if let Err(error) = signal_process_group_checked(self.0.pid, libc::SIGKILL) {
                 if !confirmed_exited_group(self.0.pid, &error)? {
                     return Err(error);
@@ -205,8 +216,15 @@ impl ProcessActivityGuard {
                 }
                 self.kill_group_before_reap()?;
             }
-            #[cfg(not(unix))]
-            return Err("Non-reaping process observation is unavailable on this platform".into());
+            #[cfg(windows)]
+            {
+                let Some(status) = child.try_wait()? else {
+                    return Ok(None);
+                };
+                self.kill_group_before_reap()?;
+                self.0.reaped.store(true, Ordering::Release);
+                return Ok(Some(status));
+            }
         }
         let status = child.try_wait().map_err(ErrorInput::from)?;
         if status.is_some() {
@@ -233,7 +251,7 @@ impl ProcessActivityGuard {
         }
         #[cfg(not(unix))]
         {
-            Err("Process-group observation is unavailable on this platform".into())
+            Ok(!self.0.group.is_empty()?)
         }
     }
     pub(super) fn failure_recorder(&self) -> impl Fn(ErrorInput) + Send + 'static {
@@ -401,8 +419,29 @@ fn spawn(
             use std::os::unix::process::CommandExt;
             command.process_group(0);
         }
-        let mut child = command.spawn().map_err(ErrorInput::from)?;
-        match ProcessActivityGuard::register(child.id(), kind, closing) {
+        #[cfg(windows)]
+        process_supervisor::suspend(command);
+        let launched = command.spawn();
+        #[cfg(windows)]
+        std::os::windows::process::CommandExt::creation_flags(command, 0);
+        let mut child = launched.map_err(ErrorInput::from)?;
+        let register = || -> Result<ProcessActivityGuard, ErrorInput> {
+            #[cfg(windows)]
+            let (group, activation) = process_supervisor::bind_suspended(
+                std::os::windows::io::AsHandle::as_handle(&child),
+            )?;
+            let activity = ProcessActivityGuard::register(
+                child.id(),
+                kind,
+                closing,
+                #[cfg(windows)]
+                group,
+            )?;
+            #[cfg(windows)]
+            activation.resume()?;
+            Ok(activity)
+        };
+        match register() {
             Ok(activity) => Ok((child, activity)),
             Err(error) => {
                 let _ = child.kill();
@@ -505,8 +544,18 @@ pub(super) fn notify_stop(
         if !force && record.kind != Kind::Finite {
             continue;
         }
-        let signal = if force { libc::SIGKILL } else { libc::SIGTERM };
-        if let Err(error) = signal_process_group_checked(record.pid, signal) {
+        #[cfg(unix)]
+        let result = signal_process_group_checked(
+            record.pid,
+            if force { libc::SIGKILL } else { libc::SIGTERM },
+        );
+        #[cfg(windows)]
+        let result = if force {
+            record.group.request_force().map_err(ErrorInput::from)
+        } else {
+            continue;
+        };
+        if let Err(error) = result {
             record.failure(error);
         } else {
             record
@@ -768,7 +817,19 @@ pub(crate) fn force_owned_child(child: &mut Child, timeout: Duration) -> Result<
     if child.try_wait().map_err(ErrorInput::from)?.is_some() {
         return Ok(true);
     }
+    #[cfg(unix)]
     signal_process_group_checked(child.id(), libc::SIGKILL)?;
+    #[cfg(windows)]
+    {
+        let owned = OWNED
+            .lock()
+            .map_err(|_| "process ownership lock poisoned")?;
+        let record = owned
+            .values()
+            .find(|r| r.pid == child.id() && !r.reaped.load(Ordering::Acquire))
+            .ok_or("Missing Windows Job registration")?;
+        record.group.request_force()?;
+    }
     wait_owned_child(child, timeout)
 }
 #[cfg(unix)]
@@ -781,8 +842,4 @@ fn signal_process_group_checked(pid: u32, signal: libc::c_int) -> Result<(), Err
         }
     }
     Ok(())
-}
-#[cfg(not(unix))]
-fn signal_process_group_checked(_pid: u32, _signal: libc::c_int) -> Result<(), ErrorInput> {
-    Err("Process-group stop is unavailable on this platform".into())
 }

@@ -120,7 +120,8 @@ impl Target {
         if entry(&self.path)?.is_some() {
             return Err(Error::WorktreeCollision(self.path.clone()));
         }
-        let path = self.path_arg()?;
+        let arg = self.path_arg()?;
+        let path = arg.as_str();
         let args = match baseline {
             Baseline::Commit(oid) => ["worktree", "add", "-b", &self.branch, path, oid],
             Baseline::Unborn(_) => ["worktree", "add", "--orphan", "-b", &self.branch, path],

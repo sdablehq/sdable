@@ -90,8 +90,8 @@ impl CloseProtocol {
                 Err(std::sync::TryLockError::WouldBlock) => return Ok(false),
                 Err(_) => return Err("ACP stdin lock poisoned".into()),
             };
-            let input = input
-                .as_mut()
+            input
+                .as_ref()
                 .ok_or("ACP input closed before negotiated Session release")?;
             let id = self.next_id.fetch_add(1, Ordering::Relaxed) as i64;
             let (sender, response) = mpsc::channel();
@@ -100,7 +100,9 @@ impl CloseProtocol {
                 .map_err(|_| "ACP request lock poisoned")?
                 .insert(id, sender);
             let frame = json!({"jsonrpc":"2.0", "id":id, "method":"session/close", "params":{"sessionId":session}});
-            match atomic_close_write(input, frame) {
+            let mut bytes = serde_json::to_vec(&frame).map_err(ErrorInput::from)?;
+            bytes.push(b'\n');
+            match process_supervisor::try_write_frame(&mut input, &bytes) {
                 Ok(true) => {}
                 Ok(false) => {
                     self.pending
@@ -114,7 +116,9 @@ impl CloseProtocol {
                         .lock()
                         .map_err(|_| "ACP request lock poisoned")?
                         .remove(&id);
-                    return Err(error);
+                    return Err(
+                        ErrorInput::source(error).context("Could not send ACP Session release")
+                    );
                 }
             }
             *close = SessionClose::Waiting { id, response };
@@ -159,63 +163,5 @@ impl CloseProtocol {
             }
         }
         Ok(complete)
-    }
-}
-
-fn atomic_close_write(input: &mut ChildStdin, frame: Value) -> Result<bool, ErrorInput> {
-    #[cfg(unix)]
-    {
-        use std::os::fd::AsRawFd;
-        let fd = input.as_raw_fd();
-        let mut bytes = serde_json::to_vec(&frame).map_err(ErrorInput::from)?;
-        bytes.push(b'\n');
-        let bound = unsafe { libc::fpathconf(fd, libc::_PC_PIPE_BUF) };
-        if bound < 1 {
-            return Err(ErrorInput::source(std::io::Error::last_os_error())
-                .context("Cannot establish ACP atomic pipe write bound"));
-        }
-        if bytes.len() > bound as usize {
-            return Err("ACP lifecycle request exceeds the supported atomic pipe frame bound; input remains unchanged".into());
-        }
-        let flags = unsafe { libc::fcntl(fd, libc::F_GETFL) };
-        if flags < 0 {
-            return Err(ErrorInput::source(std::io::Error::last_os_error()));
-        }
-        if unsafe { libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK) } < 0 {
-            return Err(ErrorInput::source(std::io::Error::last_os_error()));
-        }
-        let written = unsafe { libc::write(fd, bytes.as_ptr().cast(), bytes.len()) };
-        let result = if written == bytes.len() as isize {
-            Ok(true)
-        } else if written < 0 {
-            let error = std::io::Error::last_os_error();
-            if error.kind() == std::io::ErrorKind::WouldBlock {
-                Ok(false)
-            } else {
-                Err(ErrorInput::source(error))
-            }
-        } else {
-            Err("ACP lifecycle pipe violated its atomic write bound; partial protocol outcome retained".into())
-        };
-        if unsafe { libc::fcntl(fd, libc::F_SETFL, flags) } < 0 {
-            let restore = ErrorScope::named("agentTransportFailed").capture(
-                ErrorInput::source(std::io::Error::last_os_error())
-                    .context("Could not restore ACP input pipe flags"),
-            );
-            return Err(match result {
-                Err(input) => {
-                    let mut primary = ErrorScope::named("agentTransportFailed").capture(input);
-                    primary.handling_failed(restore);
-                    primary.into()
-                }
-                Ok(_) => restore.into(),
-            });
-        }
-        result
-    }
-    #[cfg(not(unix))]
-    {
-        let _ = (input, frame);
-        Err("Bounded ACP lifecycle writes are unavailable on this platform".into())
     }
 }

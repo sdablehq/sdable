@@ -499,6 +499,8 @@ async fn run_owned(
         use std::os::unix::process::CommandExt;
         command.process_group(0);
     }
+    #[cfg(windows)]
+    process_supervisor::suspend(&mut command);
     let mut command = tokio::process::Command::from(command);
     command
         .stdin(if input.is_some() {
@@ -519,19 +521,39 @@ async fn run_owned(
             .as_ref()
             .and_then(|child| child.id())
             .ok_or("Started command has no owned process identity")?;
+        #[cfg(windows)]
+        let (group, activation) = {
+            let handle = owned
+                .child
+                .as_ref()
+                .and_then(|child| child.raw_handle())
+                .ok_or("Missing child process handle")?;
+            process_supervisor::bind_suspended(unsafe {
+                std::os::windows::io::BorrowedHandle::borrow_raw(handle)
+            })?
+        };
         let activity = ProcessActivityGuard::register(
             pid,
             if cleanup { Kind::Cleanup } else { Kind::Finite },
             closing,
+            #[cfg(windows)]
+            group,
         )?;
         activity.retain_output(Arc::clone(&owner));
         owned.activity = Some(activity);
         owned.group_pending = close_group;
+        #[cfg(windows)]
+        return Ok((pid, activation));
+        #[cfg(unix)]
         Ok(pid)
     })?;
+    #[cfg(windows)]
+    let (pid, activation) = pid;
     if let Some(register) = register {
         register(pid)?;
     }
+    #[cfg(windows)]
+    activation.resume()?;
     let stdout = owned.child.as_mut().and_then(|child| child.stdout.take());
     let stderr = owned.child.as_mut().and_then(|child| child.stderr.take());
     let activity = owned.activity.as_ref().expect("registered output owner");

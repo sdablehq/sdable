@@ -66,9 +66,21 @@ jobs:
           retention-days: 3
       - name: Check native cleanup identities and retries
         run: cargo test --locked -p worktree-git --test identity
+      - name: Test isolated Windows credentials
+        if: runner.os == 'Windows'
+        run: cargo test --locked -p credential-store
       - name: Exercise Windows Job ownership
         if: runner.os == 'Windows'
         run: cargo test --locked -p process-supervisor --lib --test windows
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Probe the selected Node and npm installation
+        shell: bash
+        run: |
+          export SDABLE_TEST_NODE="$(node -p process.execPath | tr -d '\r')"
+          cargo test --locked -p node-runtime-probe --test installed -- --ignored
       - name: Run Unix-specific Node fixtures
         if: runner.os == 'macOS'
         run: cargo test --locked -p node-runtime-probe --test probe

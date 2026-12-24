@@ -32,8 +32,7 @@ impl Git for LocalGit {
                 "-c",
                 "core.hooksPath=/dev/null",
             ])
-            .arg("-C")
-            .arg(cwd)
+            .current_dir(cwd)
             .args(args)
             .output()?;
         if !out.status.success() {
@@ -244,6 +243,18 @@ fn unsafe_roots_and_conflicting_registrations_do_not_allocate() {
     fs::remove_file(source.join("scratch")).unwrap();
     #[cfg(windows)]
     fs::remove_dir(source.join("scratch")).unwrap();
+    #[cfg(windows)]
+    for id in [
+        "con.txt",
+        "COM2",
+        "aux",
+        "sub:stream",
+        "GIT~1",
+        "target.",
+        "trailing ",
+    ] {
+        assert!(Target::bind(&git, source, Path::new("scratch"), id, "versions/b").is_err());
+    }
     let peer = Target::bind(&git, source, Path::new("other"), "x", "versions/a").unwrap();
     peer.ensure(&git, Baseline::Commit(&oid)).unwrap();
     assert!(a.ensure(&git, Baseline::Commit(&oid)).is_err());

@@ -95,6 +95,46 @@ pub struct Target {
     branch: String,
 }
 
+fn valid_component(name: &std::ffi::OsStr) -> bool {
+    if name.eq_ignore_ascii_case(std::ffi::OsStr::new(".git")) {
+        return false;
+    }
+    #[cfg(windows)]
+    {
+        let Some(name) = name.to_str() else {
+            return false;
+        };
+        if name.ends_with([' ', '.'])
+            || name.contains([':', '*', '?', '"', '<', '>', '|'])
+            || name.chars().any(char::is_control)
+        {
+            return false;
+        }
+        let stem = name
+            .split('.')
+            .next()
+            .unwrap_or_default()
+            .trim_end()
+            .to_ascii_uppercase();
+        if matches!(
+            stem.as_str(),
+            "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$" | "GIT~1"
+        ) || stem
+            .strip_prefix("COM")
+            .or_else(|| stem.strip_prefix("LPT"))
+            .is_some_and(|d| {
+                matches!(
+                    d,
+                    "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
+                )
+            })
+        {
+            return false;
+        }
+    }
+    true
+}
+
 impl Target {
     pub fn bind<G: Git>(
         git: &G,
@@ -114,11 +154,7 @@ impl Target {
             || relative_root
                 .components()
                 .chain(Path::new(id).components())
-                .any(|c| {
-                    c.as_os_str()
-                        .as_encoded_bytes()
-                        .eq_ignore_ascii_case(b".git")
-                })
+                .any(|c| !valid_component(c.as_os_str()))
         {
             return Err(Error::ManagedPathOutsideRoot(relative_root.join(id)));
         }
@@ -196,9 +232,13 @@ impl Target {
     fn reference(&self) -> String {
         format!("refs/heads/{}", self.branch)
     }
-    fn path_arg<E>(&self) -> Result<&str, Error<E>> {
-        self.path
-            .to_str()
-            .ok_or_else(|| Error::ManagedPathOutsideRoot(self.path.clone()))
+    fn path_arg<E>(&self) -> Result<String, Error<E>> {
+        let relative = self
+            .path
+            .strip_prefix(&self.source)
+            .ok()
+            .and_then(Path::to_str)
+            .ok_or_else(|| Error::ManagedPathOutsideRoot(self.path.clone()))?;
+        Ok(format!("./{relative}"))
     }
 }

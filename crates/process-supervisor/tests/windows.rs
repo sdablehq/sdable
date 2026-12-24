@@ -90,3 +90,28 @@ fn explicit_force_is_scoped_to_one_job() {
     );
     assert!(forced_exit(other.wait().unwrap()));
 }
+
+#[test]
+fn registration_precedes_business_execution() {
+    use process_supervisor::{bind_suspended, suspend};
+    use std::os::windows::io::AsHandle;
+    if let Some(path) = env::var_os("SDABLE_ACTIVATION_TEST") {
+        fs::write(path, b"activated").unwrap();
+        return;
+    }
+    let root = tempfile::tempdir().unwrap();
+    let marker = root.path().join("activation");
+    let mut cmd = command("registration_precedes_business_execution");
+    cmd.env("SDABLE_ACTIVATION_TEST", &marker);
+    suspend(&mut cmd);
+    let mut child = cmd.spawn().unwrap();
+    let (group, activation) = bind_suspended(child.as_handle()).unwrap();
+    assert_eq!(group.leader(), child.id());
+    thread::sleep(Duration::from_millis(150));
+    assert!(!marker.exists());
+    assert!(!group.is_empty().unwrap());
+    activation.resume().unwrap();
+    assert!(child.wait().unwrap().success());
+    assert_eq!(fs::read(marker).unwrap(), b"activated");
+    until(|| group.is_empty().unwrap());
+}

@@ -93,3 +93,24 @@ fn linked_directories_are_not_authoritative() {
     assert!(directory_identity(&link).is_err());
     assert!(directory_identity(&target).is_ok());
 }
+
+#[test]
+fn shared_and_exclusive_locks_compete_without_truncation() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("租约.lock");
+    assert!(native_filesystem::open_lock(&path, true).is_err());
+    let first = native_filesystem::open_lock(&path, false).unwrap();
+    std::fs::write(&path, b"keep").unwrap();
+    first.try_lock_shared().unwrap();
+    let other = native_filesystem::open_lock(&path, true).unwrap();
+    other.try_lock_shared().unwrap();
+    let writer = native_filesystem::open_lock(&path, false).unwrap();
+    assert!(matches!(
+        writer.try_lock(),
+        Err(std::fs::TryLockError::WouldBlock)
+    ));
+    drop((first, other));
+    writer.try_lock().unwrap();
+    drop(writer);
+    assert_eq!(std::fs::read(path).unwrap(), b"keep");
+}

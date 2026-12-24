@@ -69,11 +69,7 @@ pub fn probe_npm_beside<E>(
     node: &Path,
     execute: impl FnOnce(Command, Duration) -> Result<Output, E>,
 ) -> Option<Observation> {
-    let command = node.parent()?.join(platform::NPM_BINARY);
-    if !command.is_file() {
-        return None;
-    }
-    let mut probe = Command::new(&command);
+    let (command, mut probe) = platform::npm_probe(node)?;
     configure_node_runtime_path(&mut probe, node).ok()?;
     probe.arg("--version");
     let output = execute(probe, NPM_TIMEOUT).ok()?;
@@ -92,7 +88,7 @@ pub fn probe_npm_beside<E>(
 }
 
 pub fn node_command_is_executable(command: &Path) -> bool {
-    if !command.is_absolute() {
+    if !command.is_absolute() || !platform::executable_name(command) {
         return false;
     }
     let Ok(metadata) = fs::metadata(command) else {
@@ -111,7 +107,7 @@ pub fn configure_node_runtime_path(command: &mut Command, node: &Path) -> Result
     let mut paths = vec![directory.to_path_buf()];
     let explicit_path = command
         .get_envs()
-        .find(|(key, _)| *key == "PATH")
+        .find(|(key, _)| platform::search_key(key))
         .map(|(_, value)| value.map(std::ffi::OsStr::to_os_string));
     let path = explicit_path.unwrap_or_else(|| env::var_os("PATH"));
     if let Some(path) = path {

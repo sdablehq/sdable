@@ -43,6 +43,27 @@ fn path_identity(path: &Path, directory: bool) -> io::Result<Identity> {
     platform::entry_identity(&entry)
 }
 
+pub fn open_lock(path: &Path, existing: bool) -> io::Result<File> {
+    let mut options = OpenOptions::new();
+    options.read(true).write(true);
+    platform::no_follow(&mut options);
+    let file = match options.open(path) {
+        Err(error) if !existing && error.kind() == io::ErrorKind::NotFound => {
+            match create_private(path) {
+                Ok(created) => drop(created),
+                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+                Err(error) => return Err(error),
+            }
+            options.open(path)?
+        }
+        other => other?,
+    };
+    if !regular(&file.metadata()?) || identity(&file)? != file_identity(path)? {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    Ok(file)
+}
+
 pub fn open_regular(path: &Path) -> io::Result<File> {
     if !regular(&fs::symlink_metadata(path)?) {
         return Err(io::Error::new(

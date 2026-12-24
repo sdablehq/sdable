@@ -8,25 +8,12 @@ use std::{
 pub fn discover_node_paths() -> Vec<(PathBuf, &'static str)> {
     let mut paths = Vec::<(PathBuf, &'static str)>::new();
     if let Some(path) = env::var_os("PATH") {
-        for directory in env::split_paths(&path) {
+        for directory in env::split_paths(&path).filter(|p| p.is_absolute()) {
             paths.push((directory.join(node_binary_name()), "environment"));
         }
     }
     platform::add_system_candidates(&mut paths);
-    if let Some(home) = env::var_os("HOME").map(PathBuf::from) {
-        paths.push((home.join(".volta/bin/node"), "volta"));
-        paths.push((home.join(".local/share/mise/shims/node"), "mise"));
-        paths.push((home.join(".asdf/shims/node"), "asdf"));
-        paths.push((
-            home.join(".local/share/fnm/aliases/default/bin/node"),
-            "fnm",
-        ));
-        paths.push((home.join(".fnm/aliases/default/bin/node"), "fnm"));
-        if let Some(default) = resolve_nvm_default(&home.join(".nvm")) {
-            paths.push((default, "nvm"));
-        }
-    }
-
+    platform::add_user_candidates(&mut paths);
     unique_candidates(paths.into_iter().filter(|(path, _)| path.is_file()))
 }
 

@@ -63,27 +63,15 @@ impl std::error::Error for ServiceUseBusy {}
 
 impl PreviewBundleRegistry {
     pub(crate) fn service_guard(&self, exclusive: bool) -> Result<ServiceUseGuard, ErrorInput> {
-        use std::os::fd::AsRawFd;
         std::fs::create_dir_all(&self.root).map_err(ErrorInput::from)?;
-        let file = std::fs::OpenOptions::new()
-            .read(true)
-            .write(true)
-            .create(true)
-            .truncate(false)
-            .open(self.root.join(".service-use.lock"))
-            .map_err(ErrorInput::from)?;
-        if unsafe {
-            libc::flock(
-                file.as_raw_fd(),
-                (if exclusive {
-                    libc::LOCK_EX
-                } else {
-                    libc::LOCK_SH
-                }) | libc::LOCK_NB,
-            )
-        } != 0
-        {
-            let error = std::io::Error::last_os_error();
+        let file = native_filesystem::open_lock(&self.root.join(".service-use.lock"), false)?;
+        let result = if exclusive {
+            file.try_lock()
+        } else {
+            file.try_lock_shared()
+        };
+        if let Err(failure) = result {
+            let error = std::io::Error::from(failure);
             if error.kind() == std::io::ErrorKind::WouldBlock {
                 return Err(ErrorInput::source(ServiceUseBusy));
             }

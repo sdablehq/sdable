@@ -1,10 +1,6 @@
 use super::*;
 use std::{
-    fs::{File, OpenOptions},
-    os::{
-        fd::{AsRawFd, IntoRawFd},
-        unix::{fs::OpenOptionsExt, process::CommandExt},
-    },
+    fs::File,
     process::Command,
     time::{Duration, Instant},
 };
@@ -38,25 +34,14 @@ impl UseLease {
 
     pub fn acquire(scope: &record::Scope, existing: bool) -> Result<Self, ErrorInput> {
         let path = scope.record.with_extension("use.lock");
-        let mut options = OpenOptions::new();
-        options
-            .read(true)
-            .write(true)
-            .create(!existing)
-            .truncate(false)
-            .custom_flags(libc::O_NOFOLLOW)
-            .mode(0o600);
-        let file = options.open(&path).map_err(|error| {
+        let file = native_filesystem::open_lock(&path, existing).map_err(|error| {
             ErrorInput::from(error).context(format!(
                 "Definition process-use lock is unavailable: {}",
                 path.display()
             ))
         })?;
-        if !file.metadata().map_err(ErrorInput::from)?.is_file() {
-            return Err(failure("Definition process-use lock is not a regular file"));
-        }
-        if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
-            let error = std::io::Error::last_os_error();
+        if let Err(failure) = file.try_lock() {
+            let error = std::io::Error::from(failure);
             let detail = if error.kind() == std::io::ErrorKind::WouldBlock {
                 "Definition command still occupies its process-use lock"
             } else {
@@ -67,7 +52,9 @@ impl UseLease {
         Ok(Self(file))
     }
 
+    #[cfg(unix)]
     pub fn inherit(&self, command: &mut Command) {
+        use std::os::{fd::AsRawFd, unix::process::CommandExt};
         let descriptor = self.0.as_raw_fd();
         unsafe {
             command.pre_exec(move || {
@@ -82,7 +69,14 @@ impl UseLease {
         }
     }
 
+    #[cfg(windows)]
     pub fn release(self) -> Result<(), ErrorInput> {
+        self.0.unlock().map_err(ErrorInput::from)
+    }
+
+    #[cfg(unix)]
+    pub fn release(self) -> Result<(), ErrorInput> {
+        use std::os::fd::IntoRawFd;
         if unsafe { libc::close(self.0.into_raw_fd()) } != 0 {
             return Err(ErrorInput::from(std::io::Error::last_os_error()));
         }

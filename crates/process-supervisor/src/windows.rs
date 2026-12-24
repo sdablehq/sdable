@@ -54,6 +54,14 @@ impl Group {
         Ok(info.ActiveProcesses == 0)
     }
 
+    pub fn request_force(&self) -> io::Result<()> {
+        if !self.is_empty()? && unsafe { TerminateJobObject(self.job.as_raw_handle(), FORCED) } == 0
+        {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(())
+    }
+
     pub fn force(&self, deadline: Instant) -> io::Result<bool> {
         if self.is_empty()? {
             return Ok(true);
@@ -61,9 +69,7 @@ impl Group {
         if Instant::now() >= deadline {
             return Ok(false);
         }
-        if unsafe { TerminateJobObject(self.job.as_raw_handle(), FORCED) } == 0 {
-            return Err(io::Error::last_os_error());
-        }
+        self.request_force()?;
         while !self.is_empty()? {
             let wait = deadline.saturating_duration_since(Instant::now());
             if wait.is_zero() {
@@ -148,10 +154,22 @@ fn rollback(child: &mut Child, group: &Group, assigned: bool) -> io::Result<()> 
 }
 
 fn activate(child: &Child) -> io::Result<()> {
-    let thread = initial_thread(child)?;
+    let thread = initial_thread(child.id())?;
     if child_exited(child)? {
         return Err(io::Error::other("Child exited before Job activation"));
     }
+    Activation(thread).resume()
+}
+
+pub struct Activation(OwnedHandle);
+
+impl Activation {
+    pub fn resume(self) -> io::Result<()> {
+        resume_thread(self.0)
+    }
+}
+
+fn resume_thread(thread: OwnedHandle) -> io::Result<()> {
     let previous = unsafe { ResumeThread(thread.as_raw_handle()) };
     match previous {
         1 => Ok(()),
@@ -162,7 +180,34 @@ fn activate(child: &Child) -> io::Result<()> {
     }
 }
 
-fn initial_thread(child: &Child) -> io::Result<OwnedHandle> {
+pub fn suspend(command: &mut Command) {
+    command.creation_flags(CREATE_NO_WINDOW | CREATE_SUSPENDED);
+}
+
+pub fn bind_suspended(
+    handle: std::os::windows::io::BorrowedHandle<'_>,
+) -> io::Result<(Group, Activation)> {
+    let process = handle.as_raw_handle();
+    let leader = unsafe { windows_sys::Win32::System::Threading::GetProcessId(process) };
+    if leader == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    let raw = unsafe { CreateJobObjectW(null(), null()) };
+    if raw.is_null() {
+        return Err(io::Error::last_os_error());
+    }
+    let job = unsafe { OwnedHandle::from_raw_handle(raw) };
+    if unsafe { AssignProcessToJobObject(job.as_raw_handle(), process) } == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    let thread = initial_thread(leader)?;
+    if unsafe { WaitForSingleObject(process, 0) } != WAIT_TIMEOUT {
+        return Err(io::Error::other("Child exited before registration"));
+    }
+    Ok((Group { job, leader }, Activation(thread)))
+}
+
+fn initial_thread(pid: u32) -> io::Result<OwnedHandle> {
     let raw = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0) };
     if raw == INVALID_HANDLE_VALUE {
         return Err(io::Error::last_os_error());
@@ -180,7 +225,7 @@ fn initial_thread(child: &Child) -> io::Result<OwnedHandle> {
         {
             return Err(io::Error::other("Missing thread owner"));
         }
-        if entry.th32OwnerProcessID == child.id() {
+        if entry.th32OwnerProcessID == pid {
             if found.is_some() {
                 return Err(io::Error::other(
                     "Cannot identify one suspended child thread",
@@ -207,7 +252,7 @@ fn initial_thread(child: &Child) -> io::Result<OwnedHandle> {
         return Err(io::Error::last_os_error());
     }
     let thread = unsafe { OwnedHandle::from_raw_handle(raw) };
-    if unsafe { GetProcessIdOfThread(thread.as_raw_handle()) } != child.id() {
+    if unsafe { GetProcessIdOfThread(thread.as_raw_handle()) } != pid {
         return Err(io::Error::other("Suspended thread owner changed"));
     }
     Ok(thread)

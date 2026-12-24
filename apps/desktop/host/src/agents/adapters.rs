@@ -64,7 +64,8 @@ async fn authentication_probe(
                 authenticated: false,
                 account: None,
                 detail: Some(
-                    "the selected API key is not present in the system Keychain".to_string(),
+                    "the selected API key is not present in the system credential store"
+                        .to_string(),
                 ),
                 checked: true,
             },

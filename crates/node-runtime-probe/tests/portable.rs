@@ -58,10 +58,27 @@ fn adjacent_npm_keeps_the_selected_directory_first() {
     let npm = dir.join(if cfg!(windows) { "npm.cmd" } else { "npm" });
     assert!(probe_npm_beside(&node, |_, _| success("unexpected")).is_none());
     fs::write(&npm, "").unwrap();
+    #[cfg(windows)]
+    let npm = {
+        assert!(probe_npm_beside(&node, |_, _| success("unexpected")).is_none());
+        assert!(!node_command_is_executable(&npm));
+        let cli = dir.join("node_modules/npm/bin/npm-cli.js");
+        fs::create_dir_all(cli.parent().unwrap()).unwrap();
+        fs::write(&cli, "").unwrap();
+        cli
+    };
     let observed = probe_npm_beside(&node, |cmd, limit| {
-        assert_eq!(cmd.get_program(), npm.as_os_str());
         assert_eq!(limit, NPM_TIMEOUT);
-        assert_eq!(cmd.get_args().collect::<Vec<_>>(), ["--version"]);
+        if cfg!(windows) {
+            assert_eq!(cmd.get_program(), node.as_os_str());
+            assert_eq!(
+                cmd.get_args().collect::<Vec<_>>(),
+                [npm.as_os_str(), std::ffi::OsStr::new("--version")]
+            );
+        } else {
+            assert_eq!(cmd.get_program(), npm.as_os_str());
+            assert_eq!(cmd.get_args().collect::<Vec<_>>(), ["--version"]);
+        }
         success("11.1.0\r\n")
     })
     .unwrap();
@@ -69,11 +86,14 @@ fn adjacent_npm_keeps_the_selected_directory_first() {
     assert_eq!(observed.version, "11.1.0");
     let mut cmd = Command::new(&node);
     let other = root.path().join("other");
-    cmd.env("PATH", env::join_paths([&other]).unwrap());
+    cmd.env(
+        if cfg!(windows) { "Path" } else { "PATH" },
+        env::join_paths([&other]).unwrap(),
+    );
     configure_node_runtime_path(&mut cmd, &node).unwrap();
     let path = cmd
         .get_envs()
-        .find(|(key, _)| *key == "PATH")
+        .find(|(key, _)| key.eq_ignore_ascii_case(std::ffi::OsStr::new("PATH")))
         .unwrap()
         .1
         .unwrap();

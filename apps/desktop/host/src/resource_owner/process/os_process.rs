@@ -15,12 +15,14 @@ pub struct ProcessMember {
     pub started: String,
 }
 
+#[cfg(unix)]
 fn process_table_command() -> Command {
     let mut command = Command::new("/bin/ps");
     command.env("LC_ALL", "C");
     command
 }
 
+#[cfg(unix)]
 pub(super) fn processes() -> Result<Vec<ProcessMember>, ErrorInput> {
     let output = process_table_command()
         .args(["-axo", "pid=,pgid=,stat=,lstart="])
@@ -80,6 +82,7 @@ pub(crate) fn group_members_in(
         .collect())
 }
 
+#[cfg(unix)]
 pub(crate) fn stop_group(identity: &ProcessIdentity, mode: CloseMode) -> Result<bool, ErrorInput> {
     let signals = if mode == CloseMode::Normal {
         vec![(libc::SIGTERM, Duration::from_secs(3))]
@@ -118,7 +121,17 @@ pub(crate) fn stop_group(identity: &ProcessIdentity, mode: CloseMode) -> Result<
     }
 }
 
-#[cfg(test)]
+#[cfg(windows)]
+pub(super) fn processes() -> Result<Vec<ProcessMember>, ErrorInput> {
+    Err("Cannot verify persistent process ownership without a Windows Job receipt".into())
+}
+
+#[cfg(windows)]
+pub(crate) fn stop_group(_: &ProcessIdentity, _: CloseMode) -> Result<bool, ErrorInput> {
+    Err("Cannot stop an unverified Windows Job from a PID".into())
+}
+
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
 

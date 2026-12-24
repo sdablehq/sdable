@@ -308,6 +308,11 @@ fn execute_leased(
         .get_current_dir()
         .map(Path::to_path_buf)
         .unwrap_or(std::env::current_dir().map_err(ErrorInput::from)?);
+    if !cfg!(unix) {
+        return Err(failure(
+            "Definition requires an inherited process lease and a POSIX launch gate",
+        ));
+    }
     let mut gated = Command::new("/bin/sh");
     gated
         .args([
@@ -339,6 +344,7 @@ fn execute_leased(
         .env("XDG_DATA_HOME", &xdg)
         .env("XDG_CONFIG_HOME", &xdg);
     gated.env("OPENSPEC_TELEMETRY", "0");
+    #[cfg(unix)]
     lease.inherit(&mut gated);
     record.cleanup_complete = false;
     record.launch_pending = true;

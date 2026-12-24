@@ -5,7 +5,12 @@ mod platform;
 #[path = "windows.rs"]
 mod platform;
 
+#[cfg(windows)]
+pub use platform::{Activation, bind_suspended, suspend};
 pub use platform::{Group, child_exited, forced_exit, spawn};
+
+mod pipe;
+pub use pipe::try_write_frame;
 
 pub enum Launch {
     Started(std::process::Child, Group),

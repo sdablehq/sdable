@@ -146,7 +146,21 @@ impl Drop for RegisteredProbe {
     }
 }
 
-pub(super) const API_KEY_SERVICE: &str = "com.sdable.harness.agent-api-key";
+#[cfg(any(target_os = "macos", windows))]
+fn credential_service() -> Result<&'static str, ErrorInput> {
+    use crate::application_configuration::{ApplicationConfiguration, Environment};
+    let configuration = ApplicationConfiguration::embedded()
+        .map_err(|_| ErrorInput::message("Cannot determine credential environment".to_string()))?;
+    Ok(match configuration.environment {
+        Environment::Production => "com.sdable.harness.agent-api-key",
+        Environment::Test => "com.sdable.harness.agent-api-key.test",
+    })
+}
+
+#[cfg(windows)]
+fn credential(adapter: &str) -> Result<credential_store::Entry, ErrorInput> {
+    credential_store::Entry::new(credential_service()?, adapter).map_err(ErrorInput::source)
+}
 
 pub(crate) fn api_key_env_name(adapter: &str) -> Result<&'static str, ErrorInput> {
     match adapter {
@@ -165,13 +179,13 @@ fn security_command() -> Command {
     if let Some(path) = crate::agent_upgrade_probe::TEST_SECURITY.get() {
         return Command::new(path);
     }
-    Command::new("security")
+    Command::new("/usr/bin/security")
 }
 
 pub(crate) async fn store_agent_api_key(adapter: &str, api_key: &str) -> Result<(), ErrorInput> {
     api_key_env_name(adapter)?;
-    if api_key.trim().is_empty() {
-        return Err("API key cannot be empty".into());
+    if api_key.trim().is_empty() || api_key.contains(['\0', '\r', '\n']) {
+        return Err("API key must be a single non-empty line".into());
     }
     #[cfg(target_os = "macos")]
     {
@@ -182,7 +196,7 @@ pub(crate) async fn store_agent_api_key(adapter: &str, api_key: &str) -> Result<
             "-a",
             adapter,
             "-s",
-            API_KEY_SERVICE,
+            credential_service()?,
             "-w",
         ]);
         let output = crate::control_plane::process::output_with_input_async(
@@ -200,8 +214,14 @@ pub(crate) async fn store_agent_api_key(adapter: &str, api_key: &str) -> Result<
             )
         });
     }
-    #[cfg(not(target_os = "macos"))]
-    Err("secure API key storage is currently available on macOS only".into())
+    #[cfg(windows)]
+    {
+        credential(adapter)?
+            .store(api_key)
+            .map_err(ErrorInput::source)
+    }
+    #[cfg(not(any(target_os = "macos", windows)))]
+    Err("secure API key storage is unavailable".into())
 }
 
 pub(crate) async fn load_stored_api_key(adapter: &str) -> Result<Option<String>, ErrorInput> {
@@ -214,7 +234,7 @@ pub(crate) async fn load_stored_api_key(adapter: &str) -> Result<Option<String>,
             "-a",
             adapter,
             "-s",
-            API_KEY_SERVICE,
+            credential_service()?,
             "-w",
         ]);
         let output = crate::control_plane::process::output_with_timeout_async(
@@ -235,7 +255,11 @@ pub(crate) async fn load_stored_api_key(adapter: &str) -> Result<Option<String>,
                 .unwrap_or_else(|| "system Keychain could not read the API key".to_string()),
         ));
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(windows)]
+    {
+        credential(adapter)?.read().map_err(ErrorInput::source)
+    }
+    #[cfg(not(any(target_os = "macos", windows)))]
     Ok(None)
 }
 
@@ -252,7 +276,7 @@ pub(crate) async fn remove_stored_api_key(adapter: &str) -> Result<(), ErrorInpu
             "-a",
             adapter,
             "-s",
-            API_KEY_SERVICE,
+            credential_service()?,
         ]);
         let output = crate::control_plane::process::output_with_timeout_async(
             command,
@@ -267,8 +291,12 @@ pub(crate) async fn remove_stored_api_key(adapter: &str) -> Result<(), ErrorInpu
             )
         });
     }
-    #[cfg(not(target_os = "macos"))]
-    Err("secure API key storage is currently available on macOS only".into())
+    #[cfg(windows)]
+    {
+        credential(adapter)?.remove().map_err(ErrorInput::source)
+    }
+    #[cfg(not(any(target_os = "macos", windows)))]
+    Err("secure API key storage is unavailable".into())
 }
 
 pub(crate) async fn launch_login(
@@ -356,7 +384,8 @@ pub(crate) async fn launch_login(
         let mut command = Command::new(executable);
         command.args(arguments);
         if let Some(node) = node {
-            sdable_core::node_runtime::configure_node_runtime_path(&mut command, node)?;
+            sdable_core::node_runtime::configure_node_runtime_path(&mut command, node)
+                .map_err(ErrorInput::message)?;
         }
         command.spawn().map(|_| ()).map_err(ErrorInput::from)
     }
