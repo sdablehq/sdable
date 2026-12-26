@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -8,7 +9,7 @@ import { execute } from "../../previews/tauri/src/service-entry.ts";
 
 // Verifying a Node binding does not authorize desktop input or install a Host driver.
 const root = resolve("previews/tauri");
-const distribution = JSON.parse(readFileSync(join(root, "third-party/cua/distribution.json"), "utf8"));
+const distribution = JSON.parse(readFileSync(join(root, "../../third-party/cua/distribution.json"), "utf8"));
 const sdk = realpathSync(join(root, "node_modules/@trycua/cua-driver/package.json"));
 const manifest = JSON.parse(readFileSync(sdk, "utf8"));
 const windows = process.platform === "win32";
@@ -26,8 +27,11 @@ assert.deepEqual(native.cpu, [process.arch]);
 const files = readdirSync(directory).filter(file => /\.(node|dll|dylib)$/.test(file));
 assert.ok(files.some(file => file.endsWith(".node")));
 assert.ok(files.some(file => file.endsWith(windows ? ".dll" : ".dylib")));
+const windowsDistribution = JSON.parse(readFileSync(join(root, "../../third-party/cua/distribution.windows-x64.json"), "utf8"));
+assert.equal(windowsDistribution.version, manifest.version);
 if (windows) for (const file of files) {
   const pe: Buffer = readFileSync(join(directory, file));
+  assert.equal(createHash("sha256").update(pe).digest("hex"), windowsDistribution.files[file]);
   const offset = pe.readUInt32LE(60);
   assert.equal(pe.readUInt32LE(offset), 0x4550);
   assert.equal(pe.readUInt16LE(offset + 4), 0x8664);

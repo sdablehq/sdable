@@ -8,7 +8,7 @@ OpenSpec 驱动的项目初始化、Current 语义和语义写入要求 Node.js 
 
 当前构建从应用环境、标准路径和常见版本管理器位置解析已有 Node。用户可在 Settings 选择其他已检测运行时或显式可执行文件。Settings 不在挂载时探测；实际 OpenSpec 操作校验持久选择，低于下限时明确失败，不静默回退。Sdable 不下载 Node；缺少运行时会阻止依赖 OpenSpec 的操作，而不是阻止项目进入。
 
-本机测试材料由 `pnpm local-delivery:prepare` 显式准备；App 启动不自动准备或启动本机来源服务。
+本机测试材料由 `pnpm local-delivery:prepare` 显式准备。需要测试原生窗口控制时加 `--with-cua`，也可以单独运行 `pnpm local-delivery:cua`。命令优先取缓存，缺少时下载当前平台固定版本并校验。随后在测试 App 的「设置 → 运行时 → 基础组件」安装 CUA。App 启动时不会自动准备这些文件。Windows 目前仅验证物料，尚未启用原生控制。
 
 ## 合入主分支
 

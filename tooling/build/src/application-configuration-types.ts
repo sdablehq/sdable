@@ -1,6 +1,7 @@
 export type ApplicationEnvironment = "test" | "production";
 
 export interface DeliveryConfiguration {
+  readonly cuaArchive?: string;
   readonly tilt: { readonly catalogUrl: string };
   readonly preview?: { readonly catalogUrl: string };
   readonly publicKey: string;

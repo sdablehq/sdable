@@ -31,6 +31,7 @@ struct Session {
     scope: Value,
     resource_scope: ResourceScope,
     runtime: Runtime,
+    _driver: crate::managed_cua::Driver,
     _bundle_guard: ServiceUseGuard,
 }
 
@@ -121,6 +122,7 @@ impl NativeSessions {
 
     pub(crate) fn authorize(
         &self,
+        driver: crate::managed_cua::Driver,
         bundle: &Path,
         node: &Path,
         binding: &AttemptServiceBinding,
@@ -153,6 +155,7 @@ impl NativeSessions {
         let mut slot = slot.try_lock().map_err(|_| "Native Preview is busy")?;
         slot.take();
         *slot = Some(Session::start(
+            driver,
             bundle,
             node,
             basis,
@@ -300,6 +303,7 @@ impl Session {
     }
 
     fn start(
+        driver: crate::managed_cua::Driver,
         bundle: &Path,
         node: &Path,
         basis: String,
@@ -310,11 +314,7 @@ impl Session {
         change_name: &str,
         lease: &str,
     ) -> Result<Self, ErrorInput> {
-        let runtime = Runtime::start_bounded(
-            &bundle.join("preview-tauri/cua-driver"),
-            manifest,
-            Some(resource_scope),
-        )?;
+        let runtime = Runtime::start_bounded(&driver.path, manifest, Some(resource_scope))?;
         let channel = NativeChannel::start(bundle, node, &runtime.socket(), Some(resource_scope))?;
         Ok(Self {
             indicator: None,
@@ -325,6 +325,7 @@ impl Session {
             scope: scope.clone(),
             resource_scope: resource_scope.clone(),
             runtime,
+            _driver: driver,
             _bundle_guard: bundle_guard,
         })
     }

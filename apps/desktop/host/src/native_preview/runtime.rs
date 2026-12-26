@@ -80,8 +80,13 @@ impl Runtime {
         manifest: Option<&Value>,
         resource_scope: Option<&ResourceScope>,
     ) -> Result<Self, ErrorInput> {
+        // Having a driver package does not establish window ownership or a
+        // working private channel on another target.
+        if !cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+            return Err("Native Preview control is unavailable on this platform".into());
+        }
         if !driver.is_file() {
-            return Err("Installed Tauri Bundle lacks Cua; upgrade it in Settings".into());
+            return Err("Install CUA in Settings before using native control".into());
         }
         let directory = tempfile::Builder::new()
             .prefix("sd-cua-")

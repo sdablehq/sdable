@@ -12,6 +12,8 @@ flowchart TD
   H -->|领域请求与观察结果| C["Core 会话、交付、验收"]
   H --> P["进程监管、程序发现、凭据、窗口"]
   H --> S["服务与 Preview 协调"]
+  H --> D["基础组件管理 · Tilt、CUA"]
+  S -->|按需取得使用权| D
   C --> F["通用存储与 Git 契约"]
   S --> B["Web 或原生 Bundle"]
   B -->|已有资源票据与 CLI| H
@@ -41,7 +43,7 @@ flowchart TD
 | [Node](../../../crates/node-runtime-probe/src/discovery.rs)、OpenSpec、Agent 和 [Shell](../../../packages/service-runtime/src/shell.ts) 混用程序位置、命令和脚本 | 选用哪个入口、发现顺序、参数含义和原始命令文本 | `node-runtime-probe/src/platform` 选择系统目录与程序名。Shell 适配器单独处理命令方言。直接调用传程序与参数数组 | P01、P11、P12 |
 | [Agent 适配器](../../../apps/desktop/host/src/agents/adapter_process.rs) 管凭据，Codex App 发现依赖 Mac | ACP/MCP、连接协商、会话恢复、消息队列和结算 | `host/agents` 内分离安装发现和系统凭据，独立于具体 Agent 的协议实现。优先复用成熟凭据库 | P13、P14 |
 | [Web 入口](../../../previews/web/src/service-entry.ts) 对本地与容器统一拒绝非 Mac，打包强制编译 Swift | DAG、就绪、日志、捕获、批注、工作树绑定与证据 | `service-runtime` 保留共享协议。`previews/web` 将本机、Apple 容器和待选 Windows 隔离后端分别探测和打包 | P17–P20、B03 |
-| [原生预览](../../../apps/desktop/host/src/native_preview/runtime.rs) 使用 Unix Socket，[驱动打包](../../../previews/tauri/scripts/stage-cua-sdk.ts) 限定 Darwin ARM64 | 目标窗口身份、交接、输入互斥、采集和撤销 | 原生 Bundle 自有 IPC、驱动、系统授权和指示器适配器。独立于 Web 隔离后端 | P21、B04 |
+| [原生预览](../../../apps/desktop/host/src/native_preview/runtime.rs) 使用 Unix Socket，[驱动打包](../../../previews/tauri/scripts/stage-cua-sdk.ts) 限定 Darwin ARM64 | 目标窗口身份、交接、输入互斥、采集和撤销 | Host 管理 CUA 安装及会话使用权。原生 Bundle 持有客户端 SDK 和窗口适配器。独立于 Web 隔离后端 | P21、B04 |
 | [Git](../../../apps/desktop/host/src/managed_git.rs)、[Tilt](../../../apps/desktop/host/src/managed_tilt.rs)、[更新](../../../apps/desktop/scripts/prepare-app-update-manifest.ts) 写死目标 | 版本、完整性、签名、许可、安装事务和恢复 | [构建目标表](../../../tooling/build/src/desktop-target.ts) 负责目标映射。后续让各入口依次接入签名器、运行时匹配与安装。分开 App、连接器、预览组件的版本 | P04、P05、P22–P25 |
 
 ## 三、模块组织和稳定接口

@@ -28,7 +28,7 @@ fn lease_reuses_one_channel_and_replacement_or_failure_requires_observation() {
     let root = tempfile::tempdir().unwrap();
     let native = root.path().join("preview-tauri");
     std::fs::create_dir(&native).unwrap();
-    let driver = native.join("cua-driver");
+    let driver = root.path().join("cua-driver");
     std::fs::write(&driver, "#!/usr/bin/env python3\nimport sys,socket\ns=socket.socket(socket.AF_UNIX)\ns.bind(sys.argv[sys.argv.index('--socket')+1]);s.listen()\nsys.stdin.buffer.read()\n").unwrap();
     std::fs::set_permissions(&driver, std::fs::Permissions::from_mode(0o755)).unwrap();
     std::fs::write(native.join("worker.mjs"), "import readline from 'node:readline'; let n=0; for await(const l of readline.createInterface({input:process.stdin})) {const q=JSON.parse(l); console.log(JSON.stringify(q.arguments.action==='reject'?{protocolVersion:1,rejection:{message:'target outside bound process'}}:q.arguments.action==='fail'?{protocolVersion:1,error:'fixture transport lost',fatal:true,diagnostics:{name:'Error',message:'fixture transport lost',causes:[{name:'Error',message:'original worker cause',code:'EIO'}]}}:{protocolVersion:1,result:{n:++n,pid:process.pid}}));}").unwrap();
@@ -42,6 +42,7 @@ fn lease_reuses_one_channel_and_replacement_or_failure_requires_observation() {
     let authorize = |lease: &str| {
         sessions
             .authorize(
+                crate::managed_cua::Driver::fixture(driver.clone()),
                 root.path(),
                 Path::new("node"),
                 &binding,
@@ -139,7 +140,7 @@ fn exit_retains_a_refusing_native_daemon_until_explicit_force() {
     let root = tempfile::tempdir().unwrap();
     let native = root.path().join("preview-tauri");
     std::fs::create_dir(&native).unwrap();
-    let driver = native.join("cua-driver");
+    let driver = root.path().join("cua-driver");
     std::fs::write(&driver, "#!/usr/bin/env python3\nimport sys,socket,time\ns=socket.socket(socket.AF_UNIX)\ns.bind(sys.argv[sys.argv.index('--socket')+1]);s.listen()\nsys.stdin.buffer.read()\nwhile True: time.sleep(1)\n").unwrap();
     std::fs::set_permissions(&driver, std::fs::Permissions::from_mode(0o755)).unwrap();
     let received = root.path().join("received");
@@ -162,6 +163,7 @@ fn exit_retains_a_refusing_native_daemon_until_explicit_force() {
     );
     sessions
         .authorize(
+            crate::managed_cua::Driver::fixture(driver.clone()),
             root.path(),
             Path::new("node"),
             &binding,

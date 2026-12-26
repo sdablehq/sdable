@@ -1,3 +1,4 @@
+import { pathToFileURL } from "node:url";
 import { findDesktopTarget, productionFeedTarget } from "./desktop-target.ts";
 import { readFile } from "node:fs/promises";
 import { isAbsolute, join, resolve } from "node:path";
@@ -108,7 +109,11 @@ export async function loadApplicationConfiguration({ repositoryRoot, environment
   // served yet. Only the client projections opt out of production discovery.
   const host: HostApplicationConfiguration = environment === "production" && target?.updater !== productionFeedTarget
     ? { ...hostConfiguration, updater: { enabled: false, requestTimeoutSeconds: configuration.updater.requestTimeoutSeconds } }
-    : hostConfiguration;
+    : environment === "test" && target
+      ? { ...hostConfiguration, delivery: { ...hostConfiguration.delivery, cuaArchive: pathToFileURL(
+          join(root, ".runtime/local-delivery/cua", target.nodeOS + "-" + target.nodeArch, "driver.archive"),
+        ).href } }
+      : hostConfiguration;
   const tauriConfiguration: TauriConfigurationOverlay = {
     // The updater archive must include managed Git and the final app signature.
     // Build it only after finalizing the bundle, never during Tauri build.
@@ -122,7 +127,7 @@ export async function loadApplicationConfiguration({ repositoryRoot, environment
   };
   const inputDigest = await digestBuildInputs({
     namespace: "application-configuration-v1",
-    values: [["effective-configuration", canonical(configuration)], ["client-updater", canonical(host.updater)]],
+    values: [["effective-configuration", canonical(configuration)], ["client", canonical(host)]],
   });
   return freeze({ configuration, hostConfiguration: host, tauriConfiguration, inputDigest, sources });
 }

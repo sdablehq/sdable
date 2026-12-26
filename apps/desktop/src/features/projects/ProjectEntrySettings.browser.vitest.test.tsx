@@ -40,6 +40,7 @@ function installIPC() {
     if (command === "get_workspace_preparation") return { command: "" };
     if (command === "list_preview_bundles") return [];
     if (command === "list_tilt") return tilt;
+    if (command === "manage_cua") return { version: "0.28.2", installed: false, valid: false, controlSupported: true };
     if (command === "list_project_services") return [];
     if (command === "get_project_runtime_targets") return ["HEAD", "main"];
     if (command === "plugin:app|version") return "1.2.3";
@@ -92,6 +93,11 @@ test("设置分区可读取通用、外观、工作区、运行时与关于，�
     await expect.poll(() => calls.includes("get_workspace_preparation")).toBe(true);
     await screen.getByRole("button", { name: t.settingsRuntime, exact: true }).click();
     await expect.element(screen.getByRole("heading", { name: t.nodeRuntimeTitle, exact: true })).toBeVisible();
+    await expect.element(screen.getByRole("heading", { name: t.baseComponentsTitle })).toBeVisible();
+    await expect.element(screen.getByText(t.cuaDescription)).toBeVisible();
+    expect(calls).toContain("list_tilt");
+    expect(calls).toContain("manage_cua");
+    expect(calls).not.toContain("list_preview_bundles");
     await expect.element(screen.getByText("v24.15.0", { exact: true })).toBeVisible();
     await expect.element(screen.getByText("1.4.0", { exact: true })).toBeVisible();
     await screen.getByRole("button", { name: t.about, exact: true }).click();
@@ -116,7 +122,8 @@ test("启用预览时工作区读取预览运行时且预览分区可进入", as
     await expect.element(screen.getByRole("region", { name: t.previewBundlesTitle, exact: true })).toBeVisible();
     await expect.element(screen.getByRole("button", { name: t.settingsPreview, exact: true })).toHaveAttribute("aria-current", "page");
     expect(calls).toContain("list_preview_bundles");
-    expect(calls).toContain("list_tilt");
+    expect(calls).not.toContain("list_tilt");
+    expect(calls).not.toContain("manage_cua");
     await screen.getByRole("button", { name: t.environmentTitle, exact: true }).click();
     await expect.poll(() => calls.includes("list_project_services") && calls.includes("get_project_runtime_targets")).toBe(true);
     await expect.element(screen.getByRole("button", { name: t.environmentTitle, exact: true })).toHaveAttribute("aria-current", "page");

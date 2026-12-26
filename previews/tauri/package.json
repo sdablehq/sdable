@@ -41,7 +41,7 @@
       }
     ],
     "resources": [
-      "third-party/cua",
+      "../../third-party/cua/LICENSE.md",
       "../../LICENSE",
       "../../TRADEMARK.md",
       "../../THIRD_PARTY_NOTICES.md"

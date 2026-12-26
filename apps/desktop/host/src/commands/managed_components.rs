@@ -84,3 +84,44 @@ pub async fn uninstall_tilt(
         owner.uninstall(guard).await
     })
 }
+
+#[derive(serde::Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum CuaAction {
+    Status,
+    Install,
+    Remove,
+}
+
+#[tauri::command(root = "crate")]
+pub async fn manage_cua(
+    state: State<'_, RegistryState>,
+    action: CuaAction,
+) -> Result<crate::managed_cua::Status, crate::response::CommandError> {
+    crate::command_error_scope!("manage_cua", async {
+        let owner = crate::managed_cua::ManagedCua::new(&state.management_root);
+        let config = &state.application_configuration;
+        let env = config.environment;
+        let source = config.delivery.cua_archive.clone();
+        let network = config.delivery.network();
+        let tasks = crate::managed_component_delivery::DeliveryTasks::for_app(&state.app_handle)?;
+        tasks
+            .observe(
+                "Manage CUA",
+                sdable_core::error::ErrorScope::named("storageMaintenance"),
+                async move {
+                    if action == CuaAction::Install {
+                        owner.install(env, source, network).await?;
+                    }
+                    control_plane::blocking::run("CUA installation status", move || {
+                        if action == CuaAction::Remove {
+                            owner.remove()?;
+                        }
+                        owner.status()
+                    })
+                    .await
+                },
+            )
+            .await
+    })
+}

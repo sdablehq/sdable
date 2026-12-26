@@ -7,6 +7,7 @@ import { publishBytes } from "@sdable/node-operations/publication";
 import { appendHandlingError } from "@sdable/node-operations/error-diagnostics";
 import { withBuildOwner } from "./build-cache.ts";
 import { resolveApplicationBuildContext, type ApplicationBuildContext } from "./application-build-context.ts";
+import { prepareLocalCua } from "./stage-cua-driver.ts";
 import { prepareLocalComponents, type LocalComponentInputs } from "./prepare-local-delivery-materials.ts";
 
 export class LocalDeliveryPreparationError extends Error {
@@ -20,6 +21,7 @@ export class LocalDeliveryPreparationError extends Error {
 }
 
 export interface LocalDeliveryPreparationOptions extends LocalComponentInputs {
+  readonly withCua?: boolean;
   readonly repositoryRoot: string;
   readonly context: ApplicationBuildContext;
 }
@@ -43,6 +45,11 @@ export async function prepareLocalDelivery(options: LocalDeliveryPreparationOpti
     report("preparing");
     try {
       const components = await prepareLocalComponents(root, context, options);
+      if (options.withCua) {
+        stage = "cua";
+        report("preparing");
+        await prepareLocalCua(root);
+      }
       stage = "publication";
       report("preparing");
       for (const file of components.archives) {
@@ -73,8 +80,10 @@ async function run(): Promise<void> {
   const { resolved, remainingArgs } = await resolveApplicationBuildContext({ repositoryRoot, args: process.argv.slice(2) });
   const [operation, ...args] = remainingArgs;
   const options: Record<string, string> = {};
+  let withCua = false;
   for (let index = 0; index < args.length; index++) {
     const arg = args[index]!;
+    if (arg === "--with-cua") { withCua = true; continue; }
     if (!["--tilt-catalog", "--web-catalog", "--tauri-catalog"].includes(arg) || !args[index + 1] || args[index + 1]!.startsWith("--")) throw new Error("Unknown or missing local preparation argument");
     options[arg] = args[++index]!;
   }
@@ -82,9 +91,9 @@ async function run(): Promise<void> {
   if (context.environment !== "test") throw new Error("Local delivery entry only accepts test configuration");
   if (operation === "prepare") {
     const input = Object.fromEntries(Object.entries(options).map(([name, value]) => [name.slice(2).replace(/-([a-z])/g, (_, letter: string) => letter.toUpperCase()), value]));
-    const result = await prepareLocalDelivery({ repositoryRoot, context, ...input });
+    const result = await prepareLocalDelivery({ repositoryRoot, context, withCua, ...input });
     console.log(`Prepared local signed material: ${result.reportFile}`);
-  } else throw new Error("Usage: prepare-local-delivery.ts prepare [--tilt-catalog FILE --web-catalog FILE --tauri-catalog FILE]");
+  } else throw new Error("Usage: prepare-local-delivery.ts prepare [--with-cua] [--tilt-catalog FILE --web-catalog FILE --tauri-catalog FILE]");
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await run();

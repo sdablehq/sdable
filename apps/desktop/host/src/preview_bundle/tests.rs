@@ -121,12 +121,6 @@ fn tauri_bundle_is_verified_and_published_atomically() {
         }
         append(
             &mut builder,
-            "preview-tauri/cua-driver",
-            b"native-adapter\n",
-            0o755,
-        );
-        append(
-            &mut builder,
             "preview-tauri/integration",
             b"integration-adapter\n",
             0o755,
@@ -194,10 +188,10 @@ fn tauri_bundle_is_verified_and_published_atomically() {
         assert!(installed.installed);
         assert!(registry.entry(PreviewBundleId::Tauri).unwrap().is_file());
         assert!(
-            registry
+            !registry
                 .bundle_dir(PreviewBundleId::Tauri, "0.1.1")
                 .join("preview-tauri/cua-driver")
-                .is_file()
+                .exists()
         );
         assert!(
             !fs::read_dir(directory.path().join("installed"))

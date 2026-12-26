@@ -78,7 +78,7 @@ fn dropped_publication_wait_keeps_service_exclusion_and_settles_preparing_on_suc
             let node = sdable_core::node_runtime::NodeRuntimeStatus {
                 available: true,
                 supported: true,
-                command: None,
+                command: Some("/managed/node".into()),
                 version: Some("v24.15.0".into()),
                 minimum_version: "20.19.0".into(),
                 source: None,

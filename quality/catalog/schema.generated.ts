@@ -45,6 +45,7 @@ export interface SdableTestCatalog {
       | "cursor-tools"
       | "opencode-tools"
       | "native-node"
+      | "cua-driver"
     )[];
     id: string;
     title: string;

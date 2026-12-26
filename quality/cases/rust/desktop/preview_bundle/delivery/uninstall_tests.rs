@@ -159,6 +159,8 @@ fn uninstall_commit_failure_preserves_complete_old_material() {
             &[],
             &"0".repeat(64),
         );
+        // Fault the commit, after creating the same lock as a prior installation.
+        drop(registry.service_guard(true).unwrap());
         let mut permissions = fs::metadata(&registry.root).unwrap().permissions();
         permissions.set_mode(0o500);
         fs::set_permissions(&registry.root, permissions).unwrap();
@@ -217,6 +219,8 @@ fn settlement_write_failure_keeps_detached_operation_and_primary_error() {
             .begin_uninstall_operation(PreviewBundleId::Tauri)
             .unwrap();
         fs::remove_dir_all(registry.bundle_root(PreviewBundleId::Tauri)).unwrap();
+        // Fault the commit, after creating the same lock as a prior installation.
+        drop(registry.service_guard(true).unwrap());
         let mut permissions = fs::metadata(&registry.root).unwrap().permissions();
         permissions.set_mode(0o500);
         fs::set_permissions(&registry.root, permissions).unwrap();

@@ -13,7 +13,7 @@ import {
 } from './runtime-material.ts';
 
 export const openSpecRuntimeOwner = 'openspec-runtime' as const;
-export const productOwners = ['desktop-build', 'resource-host', openSpecRuntimeOwner, 'preview-tauri', 'preview-web', 'desktop-app', 'legacy-preview-archives', 'cargo-nextest', 'codex-tools', 'claude-tools', 'cursor-tools', 'opencode-tools', 'native-node'] as const;
+export const productOwners = ['desktop-build', 'resource-host', openSpecRuntimeOwner, 'preview-tauri', 'preview-web', 'desktop-app', 'legacy-preview-archives', 'cargo-nextest', 'codex-tools', 'claude-tools', 'cursor-tools', 'opencode-tools', 'native-node', 'cua-driver'] as const;
 export type ProductOwner = typeof productOwners[number];
 export { productDescriptorEnv } from './runtime-material.ts';
 export interface ProductMaterial { owner: ProductOwner; paths: Record<string, string>; external: Array<{ name: string; path?: string; digest?: string; limitation: string }> }
@@ -70,6 +70,20 @@ export async function prepareProduct(root: string, owner: ProductOwner, signal?:
         const value = env[name]; if (!value) throw new Error(`Missing external capability: ${name}`);
         const file = realpathSync(resolve(root, value)); if (!statSync(file).isFile()) throw new Error(`External capability is not a file: ${name}`);
         external.push({ name, path: file, digest: createHash('sha256').update(readFileSync(file)).digest('hex'), limitation: '仅核对工具文件身份；安装闭包、认证会话、远程服务与执行能力未冻结。' });
+      }
+    } else if (owner === 'cua-driver') {
+      const target = process.platform + '-' + process.arch;
+      const supplied = env.SDABLE_TEST_CUA_ROOT;
+      if (!supplied) await run(process.execPath, ['tooling/build/src/stage-cua-driver.ts']);
+      const source = resolve(root, supplied ?? join('.runtime/local-delivery/cua', target));
+      const windows = process.platform === 'win32';
+      const pin = JSON.parse(readFileSync(join(root, 'third-party/cua', windows ? 'distribution.windows-x64.json' : 'distribution.json'), 'utf8'));
+      if (pin.platform !== target) throw new Error('Unsupported CUA driver target');
+      const files: Record<string, string> = windows ? pin.files : { 'cua-driver': pin.binarySha256 };
+      for (const [name, expected] of Object.entries(files)) {
+        const file = join(source, name);
+        if (createHash('sha256').update(readFileSync(file)).digest('hex') !== expected) throw new Error('Invalid CUA input: ' + name);
+        await copy(name, file);
       }
     } else if (owner === 'legacy-preview-archives') {
       for (const name of ['SDABLE_TEST_OLD_TAURI_ARCHIVE', 'SDABLE_TEST_OLD_WEB_ARCHIVE']) {
@@ -163,6 +177,7 @@ export function productEnvironment(root: string, descriptorPath: string, owner: 
     const raw = JSON.parse(readFileSync(file, 'utf8'));
     Object.assign(projected, { SDABLE_BUILD_CONFIGURATION_FILE: file, SDABLE_BUILD_CONFIGURATION_DIGEST: raw.inputDigest, SDABLE_APPLICATION_CONFIGURATION_FILE: join(resolve(file, '..'), raw.hostConfigurationFile) });
   }
+  if (owner === 'cua-driver') projected.SDABLE_TEST_CUA_ROOT = resolve(root, descriptor.paths[process.platform === 'win32' ? 'cua-driver.exe' : 'cua-driver']!, '..');
   if (owner === 'preview-tauri') projected.SDABLE_TEST_PREVIEW_TAURI_ROOT = join(root, descriptor.paths.stage!);
   if (owner === 'cargo-nextest') projected.SDABLE_NEXTEST_PATH = join(root, descriptor.paths['cargo-nextest']!);
   if (owner === 'legacy-preview-archives') for (const [name, file] of Object.entries(descriptor.paths)) projected[name] = join(root, file);

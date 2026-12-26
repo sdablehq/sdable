@@ -7,6 +7,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { test, type TestContext } from "vitest";
 import type { ApplicationBuildContext } from "./application-build-context.ts";
+import { prepareLocalDelivery } from "./prepare-local-delivery.ts";
 import { prepareLocalComponents } from "./prepare-local-delivery-materials.ts";
 import { signingPayload } from "./preview-bundle-signature.ts";
 import { tiltAssetSigningPayload } from "../../../third-party/tilt/scripts/tilt-asset.ts";
@@ -82,4 +83,13 @@ test("component preparation reuses signed payloads and rejects tampering before 
   catalog.noticesText += " tampered signed text";
   await writeFile(input.tiltCatalog, JSON.stringify(catalog));
   await assert.rejects(prepareLocalComponents(input.root, input.context), /signature/);
+});
+
+test("local delivery only requires CUA materials on explicit request", async t => {
+  const { root, context } = await fixture(t);
+  const result = await prepareLocalDelivery({ repositoryRoot: root, context });
+  assert.equal(JSON.parse(await readFile(result.reportFile, "utf8")).status, "complete");
+  assert.equal(existsSync(join(root, ".runtime/local-delivery/cua")), false);
+  await assert.rejects(prepareLocalDelivery({ repositoryRoot: root, context, withCua: true }),
+    /Local delivery preparation failed at cua/);
 });

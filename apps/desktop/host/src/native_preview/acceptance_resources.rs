@@ -14,9 +14,9 @@ pub(super) fn repository_root() -> PathBuf {
 }
 
 pub(super) fn staged_driver() -> PathBuf {
-    let root = std::env::var_os("SDABLE_TEST_PREVIEW_TAURI_ROOT")
+    let root = std::env::var_os("SDABLE_TEST_CUA_ROOT")
         .map(PathBuf::from)
         .filter(|path| path.is_absolute() && path.is_dir())
-        .expect("explicit preview-tauri material root is required for native acceptance");
-    root.join("preview-tauri/cua-driver")
+        .expect("explicit CUA material root is required for native acceptance");
+    root.join(if cfg!(windows) { "cua-driver.exe" } else { "cua-driver" })
 }

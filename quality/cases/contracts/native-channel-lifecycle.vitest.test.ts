@@ -10,7 +10,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createInterface } from 'node:readline';
 import { setTimeout as delay } from 'node:timers/promises';
 import { stagePreviewTauriRuntime } from '../../../previews/tauri/scripts/stage-preview-tauri.ts';
-import { stageCuaDriver } from '../../../previews/tauri/scripts/stage-cua-driver.ts';
+import { stageCuaDriver } from '../../../tooling/build/src/stage-cua-driver.ts';
 import { withCua, type CuaCall } from '../../../previews/tauri/src/cua-sdk.ts';
 
 const repository = fileURLToPath(new URL('../../..', import.meta.url));
@@ -33,7 +33,7 @@ const test = base
   .extend('driverTemplate', { scope: 'file' }, async ({}, { onCleanup }) => {
     const root = mkdtempSync(join(tmpdir(), 'sdable-cua-driver-template-'));
     onCleanup(() => rmSync(root, { recursive: true, force: true }));
-    await stageCuaDriver({ root: join(repository, 'previews/tauri'), destination: root });
+    await stageCuaDriver({ root: repository, destination: root });
     return root;
   });
 

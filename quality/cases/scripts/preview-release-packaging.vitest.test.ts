@@ -32,10 +32,19 @@ test("each Preview product publishes an archive with its own version and signatu
     assert.equal(web.platform, "windows");
     await assert.rejects(bundle("tauri", tauriManifest), /Unsupported Preview target/);
   } else {
+    await assert.rejects(bundle("tauri", tauriManifest), /Missing CUA material/);
+    const sdk = "node_modules/@trycua/cua-driver-darwin-arm64/";
+    for (const file of [sdk + "cua_driver_node_runtime.node", sdk + "libcua_driver_sdk.dylib"]) {
+      write("previews/tauri/stage/preview-tauri/" + file, "fixture");
+    }
     const tauri = await bundle("tauri", tauriManifest);
     assert.equal(tauri.version, "0.1.1");
     entries.push(tauri);
+    write("previews/tauri/stage/preview-tauri/cua-driver", "unexpected");
+    await assert.rejects(bundle("tauri", tauriManifest), /installed by the Host/);
   }
+  write("previews/web/stage/other/cua-driver.exe", "unexpected");
+  await assert.rejects(bundle("web", webManifest), /installed by the Host/);
   for (const entry of entries) {
     assert.ok(verify(null, Buffer.from(signingPayload(entry)), publicKey, Buffer.from(entry.signature, "base64")));
     assert.ok(existsSync(join(root, "previews", entry.id, "dist", entry.url)));

@@ -1,3 +1,4 @@
+import { BaseComponentsPanel } from "../settings/BaseComponentsPanel";
 import { useState } from "react";
 import type { ProjectEntryModel } from "./useProjectEntryModel";
 import type { useProjectEntryAgentActions } from "./useProjectEntryAgentActions";
@@ -56,7 +57,7 @@ export function ProjectEntrySettings({
     {section === "agents" && <div className="settings-pane settings-pane--agents"><AgentSettingsContent model={model} agentActions={agentActions} initialAdapter={agentSettingsTarget} projectId={selectedProject?.id} onOpenRuntimeSettings={() => onSectionChange("runtime")} /></div>}
     {section === "workspace" && selectedProject && <WorkspaceSettingsPanel previewEnabled={previewEnabled} bundleRevision={settingsBundleRevision} key={selectedProject.id} projectId={selectedProject.id} targetRefs={targetRefOptions} serviceRevision={serviceAssistantRevision} onServiceChange={lifecycleActions.refreshPreviewRuntime} t={t} />}
     {previewEnabled && <div hidden={section !== "preview"}><PreviewBundlesPanel active={section === "preview"} t={t} nodeVersion={runtime?.node.version} onOpenRuntime={() => onSectionChange("runtime")} onBundlesChange={() => setSettingsBundleRevision(value => value + 1)} /></div>}
-    {section === "runtime" && <div className="settings-pane settings-pane--runtime"><NodeRuntimePanel historical={model.application.runtimeHistorical} runtime={runtime} refreshing={runtimeRefreshing} busy={runtimeBusy} error={runtimeSettingsError} onRefresh={() => void projectActions.refreshNodeRuntime()} onSelect={(command) => void projectActions.changeNodeRuntime(command)} onChoose={() => void projectActions.pickNodeRuntime()} t={t} /></div>}
+    {section === "runtime" && <div className="settings-pane settings-pane--runtime"><NodeRuntimePanel historical={model.application.runtimeHistorical} runtime={runtime} refreshing={runtimeRefreshing} busy={runtimeBusy} error={runtimeSettingsError} onRefresh={() => void projectActions.refreshNodeRuntime()} onSelect={(command) => void projectActions.changeNodeRuntime(command)} onChoose={() => void projectActions.pickNodeRuntime()} t={t} /><BaseComponentsPanel t={t} active /></div>}
     {section === "about" && <AboutSettingsPanel t={t} locale={locale} />}
   </SettingsWorkspace>;
 }

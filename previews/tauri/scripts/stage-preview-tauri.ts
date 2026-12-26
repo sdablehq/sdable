@@ -4,7 +4,6 @@ import { cp, mkdir, rm } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { stageCuaDriver } from './stage-cua-driver.ts';
 import { signCuaSdkNativeLibraries } from './stage-cua-sdk.ts';
 import { productRoot, repositoryRoot, runtimeRoot, stageRoot, stagePreviewTauriRuntime } from './composition.ts';
 export { stagePreviewTauriRuntime } from './composition.ts';
@@ -13,7 +12,6 @@ export async function buildTauriPreview(): Promise<void> {
   if (process.platform !== 'darwin' || process.arch !== 'arm64') throw new Error('Tauri Preview currently builds only on macOS arm64');
   await rm(stageRoot, { recursive: true, force: true }); await mkdir(stageRoot, { recursive: true });
   const destination = join(stageRoot, 'preview-tauri');
-  await stageCuaDriver({ root: productRoot, destination });
   await stagePreviewTauriRuntime();
   stageBundleWriterLock(repositoryRoot, join(stageRoot, 'service-bundle'));
   await cp(join(productRoot, 'src/preview-capabilities.json'), join(stageRoot, 'preview-capabilities.json'));

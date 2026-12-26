@@ -29,7 +29,7 @@ export async function packagePreviewBundle(options: PreviewPackageOptions): Prom
   }
   await mkdir(dist, { recursive: true }); await mkdir(cache, { recursive: true });
   return withBuildOwner(join(cache, 'archive'), async () => {
-    await writePreviewMaterials(stage, id, entry);
+    await writePreviewMaterials(stage, id, entry, target.nodeOS + "-" + target.nodeArch);
     const artifactName = `sdable-preview-${id}-${version}-${target.platform}-${target.arch}.tar.gz`;
     const artifact = join(dist, artifactName);
     const inputDigest = await digestBuildInputs({ namespace: 'preview-material-v4', values: [

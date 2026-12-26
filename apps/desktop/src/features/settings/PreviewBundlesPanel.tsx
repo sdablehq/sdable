@@ -21,7 +21,6 @@ import { invoke, checkPreviewBundles, installPreviewBundle, listPreviewBundles, 
 import { toAppResponseError } from "../../lib/errors";
 import type { PreviewBundleStatus } from "../../types/runtime";
 import { useProjectionSignal } from "../../actions/projections";
-import { TiltComponentPanel } from "./TiltComponentPanel";
 
 type Props = { t: Translation; active?: boolean; nodeVersion?: string | null | undefined; onOpenRuntime?: () => void; onBundlesChange?: () => void };
 function publishBundles(patch: Partial<ReturnType<typeof applicationStore.getState>["bundles"]>) {
@@ -141,7 +140,7 @@ export function PreviewBundlesPanel({ t, active = true, nodeVersion, onOpenRunti
     try { await invoke("reveal_preview_bundle_directory", { bundleId: id }); }
     catch {  }
   }
-  return <><TiltComponentPanel t={t} active={active}/><section className="preview-settings-panel__bundles" aria-label={t.previewBundlesTitle}>
+  return <><section className="preview-settings-panel__bundles" aria-label={t.previewBundlesTitle}>
     <div hidden={selected !== undefined}>
     <header className="preview-bundles-heading"><div className="preview-bundles-heading__title"><h2 className="settings-section-title">{t.previewBundlesTitle}</h2>{bundles.some(bundle => bundle.sourceKind === "test") && <span className="status-chip">{t.previewBundleLocalTest}</span>}</div><IconButton purpose="assist" label={t.refreshRuntime} disabled={busy !== null} onClick={() => void check()}><RefreshIcon size={14} aria-hidden="true" /></IconButton></header>
     {loading && <p role="status">{t.previewComponentLoading}</p>}

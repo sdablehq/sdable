@@ -29,6 +29,7 @@ pub struct ProviderStart {
 pub struct PreviewProviderRegistry {
     runtime_root: PathBuf,
     bundles: PreviewBundleRegistry,
+    cua: Option<crate::managed_cua::ManagedCua>,
     computer_workers: crate::preview_browser::BrowserWorkers,
     native_sessions: crate::native_preview::NativeSessions,
 }
@@ -102,11 +103,24 @@ impl PreviewProviderRegistry {
         config: crate::application_configuration::ComponentDeliveryConfiguration,
     ) -> Self {
         Self {
+            cua: None,
             bundles: PreviewBundleRegistry::from_configuration(bundle_root, config),
             runtime_root,
             computer_workers: crate::preview_browser::BrowserWorkers::default(),
             native_sessions: crate::native_preview::NativeSessions::default(),
         }
+    }
+
+    pub(crate) fn with_components(mut self, management_root: &Path) -> Self {
+        self.cua = Some(crate::managed_cua::ManagedCua::new(management_root));
+        self
+    }
+
+    fn acquire_cua(&self) -> Result<crate::managed_cua::Driver, ErrorInput> {
+        self.cua
+            .as_ref()
+            .ok_or("Host components are unavailable")?
+            .acquire()
     }
 
     pub(crate) fn with_runtime_root(&self, runtime_root: PathBuf) -> Self {
@@ -231,12 +245,11 @@ impl PreviewProviderRegistry {
         } else if service.presentation == Some(RuntimePresentationKind::NativeWindow)
             && action == "capture"
         {
-            let driver = self
-                .bundles
-                .service_root(&service.bundle)?
-                .join("preview-tauri/cua-driver");
+            let _guard = self.bundles.service_guard(false)?;
+            self.bundles.service_root(&service.bundle)?;
+            let driver = self.acquire_cua()?;
             let resource_scope = crate::service_bundle::resource_scope(&self.runtime_root, binding);
-            crate::native_preview::with_runtime(&driver, Some(&resource_scope), |socket| {
+            crate::native_preview::with_runtime(&driver.path, Some(&resource_scope), |socket| {
                 let mut arguments = arguments.clone();
                 arguments
                     .as_object_mut()
@@ -518,6 +531,7 @@ impl PreviewProviderRegistry {
             return Err("Native scope changed during authorization; reconnect".into());
         }
         self.native_sessions.authorize(
+            self.acquire_cua()?,
             &self.bundles.service_root(&service.bundle)?,
             node,
             binding,

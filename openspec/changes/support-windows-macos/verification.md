@@ -10,6 +10,13 @@
 - **合入本地 dev@39a8a5559 后**。macOS 实跑的 114 项与[固定目录](../../../quality/catalog/desktop-contracts.txt)一致。跟随 dev 的规则调整，用“引用不产生归属”替换已删除的旧场景。宿主定向回归通过 162 项、忽略 5 项，另跑 15 项宿主与 Tilt 集成测试，其中包含新增的聊天图片和语音模型用例。另有 22 项 Host 配置与更新、88 项离线 Agent、82 项 Chromium、56 项构建与发布测试通过。各套件有交集。
 - **独立复审**。生产更新发现按实际发布源限定平台，Host 与 Tauri 共用该决策。发布工具和客户端共用签名版本校验。Windows 聊天图片在解析文件前检查合成路径，拒绝共享路径、映射网络盘和重解析点。Windows MSVC 目标的文件、进程、凭据、Node 探测、Git 和更新校验六个包及测试通过本机 Clippy 检查。合并后尚未在 Windows 原生执行，不能把上轮双端结果沿用到本轮。
 
+### P20 与 P21 本机验证
+
+- `node quality/tools/container-isolation.ts` 在 macOS arm64 的本机 Docker Linux 引擎运行。脚本要求已缓存固定摘要的 BusyBox 镜像，缺少时不会拉取。镜像 1,911,167 字节，首次、并发、重启到 HTTP 就绪各为 462、179、149 毫秒。非特权只读挂载与临时数据隔离通过，结束后测试容器为零。单次测量不含引擎启动与拉取，不能证明 Windows 或 WSL 的隔离和性能。
+- [上游 0.28.2](https://github.com/trycua/cua/releases/expanded_assets/cua-driver-rs-v0.28.2) 有 Windows x64 发行包。核对 ZIP、五个 PE 文件及 npm 客户端绑定。Windows 只验证了物料，尚未运行驱动。Tauri Preview 仍只在 macOS arm64 构建。
+- `node quality/tools/managed-cua.ts` 优先复用本地缓存，缺失时下载两端固定归档。三项测试通过，包括双端解包和篡改检测、拒绝包内驱动、macOS 临时安装、离线复用、多会话占用和卸载。未操作用户桌面。开发环境可独立运行 `pnpm local-delivery:cua`，或用 `pnpm local-delivery:prepare --with-cua` 同时准备其他组件。
+- Host 定向测试通过 60 项，默认忽略的两项真实归档测试由上述脚本显式执行。配置、组件设置、错误重试、打包边界、SDK 暂存与导入在本机单独验证。未触发线上工作流，未用生产安装验证网络交付。
+
 ### 之前各轮的修复记录
 
 修正 Windows 的绝对路径夹具后，[Windows 原生任务](https://github.com/sdablehq/sdable/actions/runs/51564441499/job/159367642929)跑完 87 项 Core 用例。该次另有 Job 断言失败。后续测试按后代的 PID 与创建时间辨认进程，并允许系统控制台辅助进程存在。最后一个 Job 句柄关闭时以挂起进程已退出且业务标记未生成作为判断依据。

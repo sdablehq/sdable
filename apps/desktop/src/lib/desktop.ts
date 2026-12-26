@@ -77,6 +77,11 @@ export async function checkTilt(): Promise<TiltStatus> {
 export async function listTilt(): Promise<TiltStatus> {
   return invoke<TiltStatus>("list_tilt");
 }
+export type CuaStatus = { version: string; installed: boolean; valid: boolean; controlSupported: boolean };
+export function manageCua(action: "status" | "install" | "remove") {
+  return invoke<CuaStatus>("manage_cua", { action }, { reportFailure: false });
+}
+
 export async function installTilt(): Promise<TiltStatus> {
   return invoke<TiltStatus>("install_tilt");
 }

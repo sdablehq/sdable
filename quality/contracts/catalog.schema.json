@@ -85,7 +85,7 @@
           "materialInputs"
         ],
         "properties": {
-          "materialInputs": { "type": "array", "uniqueItems": true, "items": { "enum": ["browser-chromium", "tilt", "desktop-build", "resource-host", "openspec-runtime", "preview-tauri", "preview-web", "desktop-app", "legacy-preview-archives", "cargo-nextest", "codex-tools", "claude-tools", "cursor-tools", "opencode-tools", "native-node"] } },
+          "materialInputs": { "type": "array", "uniqueItems": true, "items": { "enum": ["browser-chromium", "tilt", "desktop-build", "resource-host", "openspec-runtime", "preview-tauri", "preview-web", "desktop-app", "legacy-preview-archives", "cargo-nextest", "codex-tools", "claude-tools", "cursor-tools", "opencode-tools", "native-node", "cua-driver"] } },
           "id": {
             "type": "string",
             "pattern": "^[a-z][a-z0-9-]*$"

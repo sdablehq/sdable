@@ -66,6 +66,7 @@ pub(crate) struct CatalogConfiguration {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct DeliveryConfiguration {
     tilt: CatalogConfiguration,
+    pub(crate) cua_archive: Option<String>,
     preview: Option<CatalogConfiguration>,
     public_key: String,
     connect_timeout_seconds: NonZeroU32,
@@ -95,10 +96,13 @@ impl DeliveryConfiguration {
                 .map(|catalog| catalog.catalog_url.clone())
                 .unwrap_or_default(),
             public_key: self.public_key.clone(),
-            network: DownloadConfiguration {
-                connect_timeout_seconds: self.connect_timeout_seconds.get(),
-                request_timeout_seconds: self.request_timeout_seconds.get(),
-            },
+            network: self.network(),
+        }
+    }
+    pub(crate) fn network(&self) -> DownloadConfiguration {
+        DownloadConfiguration {
+            connect_timeout_seconds: self.connect_timeout_seconds.get(),
+            request_timeout_seconds: self.request_timeout_seconds.get(),
         }
     }
     pub(crate) fn tilt(&self, environment: Environment) -> ComponentDeliveryConfiguration {
@@ -186,7 +190,10 @@ impl ApplicationConfiguration {
             .is_some_and(|preview| preview.catalog_url.trim().is_empty())
             || (config.environment == Environment::Test && !config.preview_enabled())
         {
-            return Err(invalid(environment.as_deref(), "delivery.preview.catalogUrl"));
+            return Err(invalid(
+                environment.as_deref(),
+                "delivery.preview.catalogUrl",
+            ));
         }
         if config.delivery.connect_timeout_seconds.get()
             > config.delivery.request_timeout_seconds.get()
@@ -220,7 +227,8 @@ impl ApplicationConfiguration {
         if self.preview_enabled() {
             Ok(())
         } else {
-            Err(ErrorScope::named("previewDisabled").rejection("Preview is disabled by this App build"))
+            Err(ErrorScope::named("previewDisabled")
+                .rejection("Preview is disabled by this App build"))
         }
     }
 

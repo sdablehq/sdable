@@ -35,8 +35,7 @@ export async function stageTauriNotices(): Promise<void> {
     repositoryRoot, productManifest: manifest, output: join(runtimeRoot, 'notices'), strict: process.env.SDABLE_RELEASE_NOTICES === '1',
     cargoTargets: targets.filter(target => target.kind === 'cargo').map(target => ({ ...target, manifest: resolve(productRoot, target.manifest) })),
     swiftPackages: targets.filter(target => target.kind === 'swift').map(target => dirname(resolve(productRoot, target.manifest))),
-    supplementalLicenseFiles: [{ file: 'cua/LICENSE.md', source: join(productRoot, 'third-party/cua/LICENSE.md') }],
-    supplementalAssets: [{ source: join(productRoot, 'third-party/cua'), destination: 'third-party/cua' }],
+    supplementalLicenseFiles: [{ file: 'cua/LICENSE.md', source: join(repositoryRoot, 'third-party/cua/LICENSE.md') }],
   });
   if (summary.strictFailed) throw new Error('Tauri Preview release notices are incomplete');
 }

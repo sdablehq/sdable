@@ -1,13 +1,11 @@
 import {spawnSync} from 'node:child_process';
 import {readFileSync,writeFileSync} from 'node:fs';
 const path = new URL('../../../packages/preview-contracts/src/native-tools.json', import.meta.url);
-const driver = new URL('../.runtime/stage/preview-tauri/cua-driver',import.meta.url).pathname;
+import { prepareLocalCua } from '@sdable/build-tools/stage-cua-driver';
+const {driver, version: expected} = await prepareLocalCua();
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
-const distribution: unknown = JSON.parse(readFileSync(new URL('../third-party/cua/distribution.json',import.meta.url),'utf8'));
-if (!isRecord(distribution) || typeof distribution.version !== 'string') throw new Error('Invalid Cua distribution pin');
-const expected = distribution.version;
 const version=spawnSync(driver,['--version'],{encoding:'utf8'});
 if(version.status!==0 || !version.stdout.includes(expected))throw new Error('Cua driver version does not match distribution pin');
 const catalog: unknown = JSON.parse(readFileSync(path,'utf8'));

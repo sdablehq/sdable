@@ -31,7 +31,7 @@ sys.stdin.buffer.read()
 "#,
             root.path().join("driver-pids").to_str().unwrap()
         );
-        executable(&native.join("cua-driver"), &driver);
+        executable(&root.path().join("cua-driver"), &driver);
         fs::write(
             native.join("worker.mjs"),
             r#"import fs from 'node:fs';
@@ -101,6 +101,7 @@ for line in sys.stdin:
     fn authorize(&self, lease: &str, title: &str) {
         self.sessions
             .authorize(
+                crate::managed_cua::Driver::fixture(self.root.path().join("cua-driver")),
                 self.root.path(),
                 Path::new("node"),
                 &self.binding,

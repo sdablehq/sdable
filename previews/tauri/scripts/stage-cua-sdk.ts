@@ -1,11 +1,12 @@
+import { createHash } from "node:crypto";
 import { cp, mkdir, readFile, realpath, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
 import { dirname, join, relative, sep } from "node:path";
 
-const runtimePackages = [
+const packagesFor = (binding: string) => [
   { name: "@trycua/cua-driver", version: "0.28.2" },
-  { name: "@trycua/cua-driver-darwin-arm64", version: "0.28.2" },
+  { name: binding, version: "0.28.2" },
   { name: "@ubjs/core", version: "0.31.0-3" },
   { name: "@ubjs/node", version: "0.31.0-3" },
 ] as const;
@@ -48,10 +49,15 @@ export async function stageCuaSdkRuntime(
   previewDirectory: string,
   { platform = `${process.platform}-${process.arch}` }: { platform?: string } = {},
 ): Promise<void> {
-  if (platform !== "darwin-arm64") {
+  const windows = platform === "win32-x64";
+  if (!windows && platform !== "darwin-arm64") {
     throw new Error(`Official CUA SDK staging is unsupported on ${platform}`);
   }
-  const distribution = JSON.parse(await readFile(join(root, "third-party/cua/distribution.json"), "utf8")) as { version?: string };
+  const binding = windows ? "@trycua/cua-driver-win32-x64-msvc" : "@trycua/cua-driver-darwin-arm64";
+  const runtimePackages = packagesFor(binding);
+  const manifest = windows ? "distribution.windows-x64.json" : "distribution.json";
+  const distribution = JSON.parse(await readFile(join(root, "../../third-party/cua", manifest), "utf8"));
+  if (windows && distribution.platform !== platform) throw new Error("Wrong CUA distribution target");
   if (distribution.version !== runtimePackages[0].version || runtimePackages[1].version !== distribution.version) {
     throw new Error(`Official CUA SDK version ${runtimePackages[0].version} does not match Host driver version ${String(distribution.version)}`);
   }
@@ -69,7 +75,7 @@ export async function stageCuaSdkRuntime(
   const sdkDependencies = sdkManifest.dependencies as Record<string, string> | undefined;
   const sdkOptional = sdkManifest.optionalDependencies as Record<string, string> | undefined;
   if (sdkDependencies?.["@ubjs/core"] !== "0.31.0-3" || sdkDependencies?.["@ubjs/node"] !== "0.31.0-3" ||
-      sdkOptional?.["@trycua/cua-driver-darwin-arm64"] !== "0.28.2") {
+      sdkOptional?.[binding] !== "0.28.2") {
     throw new Error("Official CUA SDK dependency versions do not match the locked runtime closure");
   }
 
@@ -87,25 +93,28 @@ export async function stageCuaSdkRuntime(
     });
   }
 
-  const nativePackage = join(nodeModuleRoot, "@trycua/cua-driver-darwin-arm64");
-  const nativeManifest = manifests.get("@trycua/cua-driver-darwin-arm64")!;
-  if (!Array.isArray(nativeManifest.os) || !nativeManifest.os.includes("darwin") ||
-      !Array.isArray(nativeManifest.cpu) || !nativeManifest.cpu.includes("arm64")) {
-    throw new Error("Official CUA native package does not declare darwin-arm64 support");
+  const nativePackage = join(nodeModuleRoot, binding);
+  const nativeManifest = manifests.get(binding)!;
+  if (!Array.isArray(nativeManifest.os) || !nativeManifest.os.includes(windows ? "win32" : "darwin") ||
+      !Array.isArray(nativeManifest.cpu) || !nativeManifest.cpu.includes(windows ? "x64" : "arm64")) {
+    throw new Error("Official CUA native package does not declare " + platform + " support");
   }
-  for (const name of ["cua_driver_node_runtime.node", "libcua_driver_sdk.dylib"]) {
+  for (const name of ["cua_driver_node_runtime.node", windows ? "cua_driver_sdk.dll" : "libcua_driver_sdk.dylib"]) {
     try {
-      await realpath(join(nativePackage, name));
+      const bytes = await readFile(join(nativePackage, name));
+      if (windows && createHash("sha256").update(bytes).digest("hex") !== distribution.files?.[name]) {
+        throw new Error("CUA SDK differs from pinned Host archive: " + name);
+      }
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") throw new Error(`Official CUA native package is missing ${name}`);
       throw error;
     }
   }
 
-  const licensePath = join(root, "third-party/cua/LICENSE.md");
+  const licensePath = join(root, "../../third-party/cua/LICENSE.md");
   await cp(licensePath, join(nodeModuleRoot, "@trycua/cua-driver", "LICENSE.md"));
   const mplPath = join(root, "../../tooling/build/resources/licenses/66a3107d5ad6a058.txt");
-  await cp(mplPath, join(nodeModuleRoot, "@trycua/cua-driver-darwin-arm64", "LICENSE-MPL-2.0.txt"));
+  await cp(mplPath, join(nativePackage, "LICENSE-MPL-2.0.txt"));
   await cp(mplPath, join(nodeModuleRoot, "@ubjs/core", "LICENSE-MPL-2.0.txt"));
   await cp(mplPath, join(nodeModuleRoot, "@ubjs/node", "LICENSE-MPL-2.0.txt"));
 }

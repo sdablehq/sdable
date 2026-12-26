@@ -1,3 +1,4 @@
+import { excludeCua } from "../../tooling/build/src/cua-materials.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -32,6 +33,7 @@ try {
     "sdable-mcp-host.mjs", "sdable-acp-bridge.mjs", "sdable-cursor-sdk.mjs"]) {
     assert.ok(statSync(join(destination, file)).isFile(), file);
   }
+  excludeCua(readdirSync(destination, { recursive: true, encoding: "utf8" }));
   const header = readFileSync(binary);
   verifyX64Image(header);
   inspectNsisPayload(join(folder, installers[0]!), path => assert.ok(header.equals(readFileSync(path))));

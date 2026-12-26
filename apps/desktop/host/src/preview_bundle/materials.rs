@@ -42,12 +42,12 @@ pub(super) fn validate(
         if !safe_path(file) || !paths.insert(file.as_str()) {
             return Err("Preview Bundle materials contain an invalid or duplicate path".into());
         }
-        let metadata = fs::metadata(directory.join(file)).map_err(|error| {
+        let metadata = fs::symlink_metadata(directory.join(file)).map_err(|error| {
             sdable_core::error::ErrorInput::from(error).context(format!(
                 "Preview Bundle required material is missing: {file}"
             ))
         })?;
-        if !metadata.is_file() {
+        if !metadata.is_file() || native_filesystem::is_link(&metadata) {
             return Err(MaterialsFailure::message(format!(
                 "Preview Bundle required material is not a file: {file}"
             )));

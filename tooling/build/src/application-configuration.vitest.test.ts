@@ -144,6 +144,7 @@ test("offline valid production and enabled test updater produce one Host/platfor
   assert.equal(result.tauriConfiguration.plugins.updater.pubkey, result.hostConfiguration.updater.publicKey);
   assert.deepEqual(result.tauriConfiguration.plugins.updater.endpoints, [result.hostConfiguration.updater.endpoint]);
   assert.equal(result.tauriConfiguration.plugins.updater.dangerousInsecureTransportProtocol, false);
+  assert.equal(windows.hostConfiguration.delivery.cuaArchive, undefined);
   const local = fixture();
   local.profile.updater = { enabled: true, endpoint: "http://[::1]:43180/updater/latest.json", publicKeyFile: "fixture-updater.pub" };
   local.setProfile();
@@ -237,4 +238,15 @@ test("the production App can omit Preview delivery and publishing together", asy
   delete local.profile.publishing.preview;
   local.setProfile();
   await assert.rejects(local.load(), configurationFailure("delivery.preview", "structure_invalid"));
+});
+
+test("local CUA install sources follow the Host target independently of Preview", async () => {
+  const input = fixture();
+  for (const [os, arch] of [["win32", "x64"], ["darwin", "arm64"]] as const) {
+    const result = await loadApplicationConfiguration({
+      repositoryRoot: root, environment: "test", inputReader: input.inputReader, target: desktopTarget(os, arch),
+    });
+    assert.equal(fileURLToPath(result.hostConfiguration.delivery.cuaArchive!),
+      join(root, ".runtime/local-delivery/cua", os + "-" + arch, "driver.archive"));
+  }
 });

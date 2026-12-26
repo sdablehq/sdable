@@ -28,6 +28,7 @@
     "package:preview:web": "node tooling/build/src/application-build-context.ts run pnpm --filter @sdable/preview-web package",
     "package:preview:tauri": "node tooling/build/src/application-build-context.ts run pnpm --filter @sdable/preview-tauri package",
     "package:preview": "node tooling/build/src/application-build-context.ts run pnpm --filter @sdable/preview-web --filter @sdable/preview-tauri package",
+    "local-delivery:cua": "node tooling/build/src/stage-cua-driver.ts",
     "local-delivery:prepare": "node tooling/build/src/prepare-local-delivery.ts --env test prepare",
     "quality:setup": "node quality/tools/setup.ts",
     "quality:workbench": "node quality/workbench/server.ts",

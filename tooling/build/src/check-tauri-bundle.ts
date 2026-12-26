@@ -1,3 +1,4 @@
+import { excludeCua } from "./cua-materials.ts";
 import { inspectNativeExecutable, inspectProductionArtifacts } from "./artifact-isolation.ts";
 import { verifyApplicationStorage } from "./storage-distribution.ts";
 import { inspectManagedOpenSpecRuntime } from "./openspec-runtime.ts";
@@ -51,6 +52,7 @@ for (const forbidden of ["acp", "codex-connector", "deepseek", "tilt"]) {
   }
 }
 
+excludeCua(fs.readdirSync(resources, { recursive: true, encoding: "utf8" }));
 for (const forbidden of ["preview-host", "preview-capture", "preview-tauri"]) {
   if (fs.existsSync(path.join(resources, forbidden))) {
     throw new Error(`Preview runtime resources must be downloaded independently: ${forbidden}`);

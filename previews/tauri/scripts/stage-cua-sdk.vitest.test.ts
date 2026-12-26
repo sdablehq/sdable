@@ -23,8 +23,10 @@ async function assertNoSymlinks(root: string): Promise<void> {
 }
 
 async function fixtureRoot(t: TestContext): Promise<string> {
-  const root = await mkdtemp(join(tmpdir(), "sdable-cua-sdk-packages-"));
-  t.onTestFinished(() => rm(root, { recursive: true, force: true }));
+  const temporary = await mkdtemp(join(tmpdir(), "sdable-cua-sdk-packages-"));
+  const root = join(temporary, "previews/tauri");
+  await mkdir(root, { recursive: true });
+  t.onTestFinished(() => rm(temporary, { recursive: true, force: true }));
   await writeFile(join(root, "package.json"), JSON.stringify({ type: "module" }));
   for (const [name, version] of officialPackages) {
     const directory = join(root, "node_modules", name);
@@ -43,10 +45,10 @@ async function fixtureRoot(t: TestContext): Promise<string> {
   }
   await writeFile(join(root, "node_modules/@trycua/cua-driver-darwin-arm64/cua_driver_node_runtime.node"), "fixture");
   await writeFile(join(root, "node_modules/@trycua/cua-driver-darwin-arm64/libcua_driver_sdk.dylib"), "fixture");
-  await mkdir(join(root, "third-party/cua"), { recursive: true });
+  await mkdir(join(root, "../../third-party/cua"), { recursive: true });
   await mkdir(join(root, "third-party/licenses"), { recursive: true });
-  await writeFile(join(root, "third-party/cua/distribution.json"), JSON.stringify({ version: "0.28.2" }));
-  await writeFile(join(root, "third-party/cua/LICENSE.md"), "MIT fixture\n");
+  await writeFile(join(root, "../../third-party/cua/distribution.json"), JSON.stringify({ version: "0.28.2" }));
+  await writeFile(join(root, "../../third-party/cua/LICENSE.md"), "MIT fixture\n");
   await writeFile(join(root, "third-party/licenses/66a3107d5ad6a058.txt"), "MPL fixture\n");
   return root;
 }
@@ -93,7 +95,7 @@ try {
   assert.ok(entries.includes("cua_driver_node_runtime.node"));
   assert.ok(entries.includes("libcua_driver_sdk.dylib"));
   assert.ok(!entries.some(name => /linux|win32|darwin-x64/.test(name)));
-  assert.equal(await readFile(join(stagedRoot, "@trycua/cua-driver/LICENSE.md"), "utf8"), await readFile(join(root, "previews/tauri/third-party/cua/LICENSE.md"), "utf8"));
+  assert.equal(await readFile(join(stagedRoot, "@trycua/cua-driver/LICENSE.md"), "utf8"), await readFile(join(root, "third-party/cua/LICENSE.md"), "utf8"));
   assert.match(await readFile(join(stagedRoot, "@trycua/cua-driver-darwin-arm64/node-runtime-NOTICE.md"), "utf8"), /Mozilla Public License 2\.0/);
   for (const name of ["@trycua/cua-driver-darwin-arm64", "@ubjs/core", "@ubjs/node"]) {
     assert.match(await readFile(join(stagedRoot, name, "LICENSE-MPL-2.0.txt"), "utf8"), /Mozilla Public License/);
@@ -126,7 +128,7 @@ test("SDK staging rejects missing, mismatched and unsupported runtime packages",
     dependencies: { "@ubjs/core": "0.31.0-3", "@ubjs/node": "0.31.0-3" },
     optionalDependencies: { "@trycua/cua-driver-darwin-arm64": "0.28.2" },
   }));
-  await writeFile(join(root, "third-party/cua/distribution.json"), JSON.stringify({ version: "0.29.0" }));
+  await writeFile(join(root, "../../third-party/cua/distribution.json"), JSON.stringify({ version: "0.29.0" }));
   await assert.rejects(stageCuaSdkRuntime(root, destination), /does not match Host driver version 0\.29\.0/);
 
   await assert.rejects(stageCuaSdkRuntime(root, destination, { platform: "linux-x64" }), /unsupported on linux-x64/);

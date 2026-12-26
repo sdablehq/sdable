@@ -58,3 +58,15 @@ fn materials_failure_retains_identity_through_diagnostic_and_command_consumers()
     assert_eq!(command.error_id(), Some(identity.as_str()));
     assert_eq!(command.code.get(), 50521);
 }
+
+#[test]
+fn tauri_materials_validate_without_a_bundled_driver() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let entry = "preview-tauri/provider.mjs";
+    fs::create_dir(root.join("preview-tauri")).unwrap();
+    fs::write(root.join(entry), "fixture").unwrap();
+    let material = serde_json::json!({"schemaVersion":1,"id":"tauri","entry":entry,"requiredFiles":[entry]});
+    fs::write(root.join("bundle-materials.json"), material.to_string()).unwrap();
+    validate(root, PreviewBundleId::Tauri, entry).unwrap();
+}

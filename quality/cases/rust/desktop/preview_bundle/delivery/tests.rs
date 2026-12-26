@@ -46,7 +46,6 @@ fn write_version_directory(directory: &Path, id: PreviewBundleId, version: &str)
     .unwrap();
     fs::write(directory.join("service-bundle/entry.mjs"), "export {};").unwrap();
     fs::write(directory.join("preview-tauri/integration"), "planner").unwrap();
-    fs::write(directory.join("preview-tauri/cua-driver"), "native-adapter").unwrap();
     for module in ["cua-computer.mjs", "cua-sdk.mjs", "worker.mjs"] {
         fs::write(directory.join("preview-tauri").join(module), "export {};").unwrap();
     }
@@ -337,12 +336,6 @@ fn signed_catalog_controls_candidate_refresh_upgrade_and_uninstall() {
             };
             append(&mut builder, path, contents, 0o644);
         }
-        append(
-            &mut builder,
-            "preview-tauri/cua-driver",
-            b"native-adapter\n",
-            0o755,
-        );
         for module in ["cua-computer.mjs", "cua-sdk.mjs", "worker.mjs"] {
             append(
                 &mut builder,
