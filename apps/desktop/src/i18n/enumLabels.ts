@@ -25,10 +25,10 @@ export const processStateLabels = {
 } satisfies Record<PreviewServiceState, Labels>;
 export const acceptStepLabels = {
   archiveOpenSpec: ["归档方案", "Archive plan"],
-  commitWorktree: ["生成已接受 Change 的收束提交", "Create the accepted Change commit"],
+  commitWorktree: ["生成已接受变更的收束提交", "Create the accepted Change commit"],
   fastForwardDestination: ["快进目标分支", "Fast-forward the destination branch"],
   cleanupWorktree: ["清理托管工作区", "Clean up the managed worktree"],
-  stopChangeSessions: ["关闭 Change 会话", "Close Change sessions"],
+  stopChangeSessions: ["关闭变更会话", "Close Change sessions"],
 } satisfies Record<AcceptStep, Labels>;
 export const acceptStepStateLabels = {
   pending: ["待执行", "Pending"], active: ["执行中", "In progress"],

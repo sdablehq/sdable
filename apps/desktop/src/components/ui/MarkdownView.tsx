@@ -1,8 +1,11 @@
+import { workDestination } from "./MarkdownMention";
 import { MarkdownLink } from "./MarkdownLink";
-import { MarkdownReferenceSourceProvider } from "./markdownReferenceSource";
+import { MarkdownReferenceSourceProvider, useMarkdownReferenceSource } from "./markdownReferenceSource";
+import { MarkdownImage } from "./MarkdownImage";
+import { localImageDestination } from "../../lib/markdownImagePath";
 import type { LocalDocumentSource } from "../../lib/localDocument";
 import "./markdown.scss";
-import ReactMarkdown from "react-markdown";
+import ReactMarkdown, { defaultUrlTransform } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { expandMarkdownDocumentFences } from "../../lib/markdown";
 import { createContext, memo, useContext, useMemo, isValidElement, type ReactElement, type ComponentProps } from "react";
@@ -28,6 +31,14 @@ const components: Components = {
   td: MarkdownTableCell,
 };
 
+const chatComponents: Components = { ...components, img: MarkdownImage };
+function documentUrlTransform(url: string, key: string) {
+  return key === "href" && workDestination.test(url) ? url : defaultUrlTransform(url);
+}
+function chatUrlTransform(url: string, key: string) {
+  return documentUrlTransform(key === "src" ? localImageDestination(url) : url, key);
+}
+
 type MarkdownViewProps = {
   className?: string;
   content: string;
@@ -38,6 +49,13 @@ type MarkdownViewProps = {
 
 export const MarkdownView = memo(function MarkdownView({ className, content, generating = false, preserveSource = false, source }: MarkdownViewProps) {
   const markdown = useMemo(() => preserveSource ? content : expandMarkdownDocumentFences(content), [content, preserveSource]);
-  const body = <GeneratingContext.Provider value={generating}><div className={["markdown-content", className].filter(Boolean).join(" ")}><ReactMarkdown components={components} remarkPlugins={[remarkGfm]}>{markdown}</ReactMarkdown></div></GeneratingContext.Provider>;
+  const inherited = useMarkdownReferenceSource();
+  const chat = (source ?? inherited)?.kind === "session";
+  const body = <GeneratingContext.Provider value={generating}>
+    <div className={["markdown-content", className].filter(Boolean).join(" ")}>
+      <ReactMarkdown components={chat ? chatComponents : components} remarkPlugins={[remarkGfm]}
+        urlTransform={chat ? chatUrlTransform : documentUrlTransform}>{markdown}</ReactMarkdown>
+    </div>
+  </GeneratingContext.Provider>;
   return source ? <MarkdownReferenceSourceProvider value={source}>{body}</MarkdownReferenceSourceProvider> : body;
 });

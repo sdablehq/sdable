@@ -11,9 +11,9 @@ export const executionRecoveryCopy = {
     source: "恢复来源",
     sourceName: (source: Source) => source === "managedBranch" ? "原托管分支的提交" : "原批准执行的提交（后续进度不会恢复）",
     loss: "恢复限制：",
-    approvalBoundary: "本次批准只适用于所展示的 Change、Attempt、Workspace 修订与精确恢复材料；若依据变化，必须重新读取并确认。",
+    approvalBoundary: "本次批准只适用于所展示的变更、Attempt、Workspace 修订与精确恢复材料；若依据变化，必须重新读取并确认。",
     incomplete: "恢复资料不完整，请重新读取。",
-    mismatch: "读取的 Change 或操作与当前请求不符，请重新读取。",
+    mismatch: "读取的变更或操作与当前请求不符，请重新读取。",
     steps: { workspaceUsers: "收束旧工作区使用者", workspaceRebuild: "重建托管工作区", workspaceCommit: "登记工作区修订" },
   },
   "en-US": {

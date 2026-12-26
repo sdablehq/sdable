@@ -1,3 +1,4 @@
+import { desktopTarget } from "./desktop-target.ts";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -128,7 +129,18 @@ test("offline valid production and enabled test updater produce one Host/platfor
   const production = fixture("production");
   production.profile.updater = { enabled: true, endpoint: "https://updates.example.invalid/latest.json", publicKeyFile: "fixture-updater.pub" };
   production.setProfile();
-  const result = await production.load();
+  const productionFor = (os: string, arch: string) => loadApplicationConfiguration({
+    repositoryRoot: root, environment: "production", inputReader: production.inputReader, target: desktopTarget(os, arch),
+  });
+  const result = await productionFor("darwin", "arm64");
+  const windows = await productionFor("win32", "x64");
+  assert.equal(windows.configuration.updater.enabled, true);
+  assert.equal(windows.hostConfiguration.updater.enabled, false);
+  assert.equal(windows.hostConfiguration.updater.endpoint, undefined);
+  assert.deepEqual(windows.tauriConfiguration.plugins.updater.endpoints, []);
+  assert.equal(windows.tauriConfiguration.plugins.updater.pubkey, "");
+  assert.notEqual(windows.inputDigest, result.inputDigest);
+  assert.equal(result.hostConfiguration.updater.enabled, true);
   assert.equal(result.tauriConfiguration.plugins.updater.pubkey, result.hostConfiguration.updater.publicKey);
   assert.deepEqual(result.tauriConfiguration.plugins.updater.endpoints, [result.hostConfiguration.updater.endpoint]);
   assert.equal(result.tauriConfiguration.plugins.updater.dangerousInsecureTransportProtocol, false);

@@ -30,7 +30,7 @@ function mockIPC(handler: typeof respond) {
 }
 
 const t = locales["zh-CN"];
-const stopChangeSessions = "停止此 Change 的会话和运行资源";
+const stopChangeSessions = "停止此变更的会话和运行资源";
 
 function VisibleWorkRoundProgress() {
   const { scope, value } = useWorkRoundControl();
@@ -89,7 +89,7 @@ test("Header 区分普通色推进切换和红色方块的 Change 暂停", async
   expect(pauseSize).toBe(16);
   expect(toggleIcon.getBoundingClientRect().width).toBe(pauseSize);
   expect(getComputedStyle(toggle).backgroundColor).toBe(pauseBackground);
-  expect(pause.closest('[role="group"]')?.getAttribute("aria-label")).toBe("Change 组合停止");
+  expect(pause.closest('[role="group"]')?.getAttribute("aria-label")).toBe("变更组合停止");
   expect(ui.container.textContent).not.toContain("暂停只影响");
   expect(ui.container.textContent).not.toContain("停止全部覆盖");
   await userEvent.click(ui.button(t.workRoundPause)!);

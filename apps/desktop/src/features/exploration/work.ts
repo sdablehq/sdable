@@ -20,6 +20,7 @@ export type Work = {
   open: (kind: Destination, id: string) => void;
   recent: Visit[];
   save: Write;
+  createChange?: ((space: string) => void) | undefined;
 };
 export function sessionExperiment(work: Work, session: string) {
   const notified = work.experimentNotice?.session === session ? work.experimentNotice.experiment : undefined;
@@ -80,7 +81,7 @@ export function useWorkCatalog(
     };
   }, [enabled, project, revision, visible, conversation, change]);
   // Track one deliberate destination. Repainting a parent or a background turn
-  // never changes visit order. Dispatch sessions are filtered by the catalog.
+  // never changes visit order. A conversation covers the current destination.
   const kind: Destination | undefined = visible
     ? page.version
       ? "artifact"
@@ -89,12 +90,8 @@ export function useWorkCatalog(
         : page.space
           ? "space"
           : undefined
-    : conversation
-      ? "conversation"
-      : change
-        ? "change"
-        : undefined;
-  const id = visible ? (page.version ?? page.experiment ?? page.space) : (conversation ?? change);
+    : change ? "change" : undefined;
+  const id = visible ? (page.version ?? page.experiment ?? page.space) : change;
   useEffect(() => {
     if (!enabled) return;
     if (kind && id) visit(project, kind, id);

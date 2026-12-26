@@ -5,6 +5,41 @@
 ### English
 
 - **Windows x64 development builds.** Test managed Git, local Web services and recovery on a disposable project. POSIX service scripts require Git Bash. Signed upgrades, isolated containers and native desktop control are pending.
+- **Chat.** After a restart, you can send a message directly when your agent is ready. Connection notices, approvals and questions now share one panel above the composer.
+- **Creating a change.** Select snapshots as references while drafting. Confirm which requirements use each snapshot when reviewing the definition. Selecting a snapshot no longer creates an acceptance item.
+- **Delivery navigation.** Switch between the board, all changes and cancelled changes from the sidebar. The conversation panel shows unread activity.
+- **Agent connections.** Fixed a macOS Keychain issue that could save an empty or incomplete API key. If your key was affected, enter it again and press Enter or click Save. In narrow windows, scroll the connection table horizontally to reach all controls.
+- **On-device dictation.** Use the microphone in the composer to dictate editable text. Finish dictation to review your draft, then send it when ready. First use requires a local speech model (about 850 MB).
+
+### 简体中文
+
+- **Windows x64 开发构建。** 可在临时项目上试用受管 Git、本机 Web 服务与恢复。POSIX 服务脚本需要 Git Bash。签名升级、隔离容器和原生桌面控制尚未开放。
+- **对话。** 重启后，Agent 就绪即可直接发送消息，无需手动连接。连接提示、权限审批和提问现在共用输入框上方的一个面板。
+- **新建变更。** 可在草稿中选择定稿作为参考材料，确认定义时核对每份定稿对应的验收项。添加定稿不再自动生成验收项。
+- **交付导航。** 在侧栏可直接切换看板、全部变更和已取消的变更。会话入口会提示未读动态。
+- **Agent 接入。** 修复了 macOS 钥匙串可能存入空密钥或截断 API Key 的问题。受影响的用户请重新输入密钥，按回车或点击「保存」。窄窗口下可横向滚动整张接入配置表。
+- **本地听写。** 点击输入框中的麦克风即可口述，完成后可编辑文字，再自行发送。首次使用需要安装约 850 MB 的本地语音模型。
+
+## 0.2.3
+
+### English
+
+- **In-app updates.** Install 0.2.3 from the DMG once. Sdable checks for future versions at startup and every 24 hours. You can turn checks off or check manually in Settings → About.
+- **You choose when to restart.** Review release notes and download a signed update while you work. If work is active, Sdable asks before stopping it to install and restart.
+
+**Upgrading from 0.1.0?** Back up your project and local Sdable data first. Versions 0.2.0 through 0.2.3 share database layout 18.
+
+### 简体中文
+
+- **应用内更新。** 请先通过 DMG 安装 0.2.3。此后 Sdable 会在启动时和每隔 24 小时检查新版，也可以在「设置 → 关于」关闭自动检查或手动检查。
+- **自行决定重启时间。** 工作时即可阅读更新说明和下载签名更新包。点击「更新并重启」时，如果有任务运行，Sdable 会先询问是否停止任务。
+
+**从 0.1.0 升级前请备份项目和本机 Sdable 数据。** 0.2.0 至 0.2.3 沿用数据库布局 18。
+
+## 0.2.2
+
+### English
+
 - **Web annotations.** Click an element or drag over a region in an experiment. Markers follow the page as you scroll, resize or compare views. If Sdable cannot identify the same target after a reload, it keeps the original selection and comment instead of guessing.
 - **Annotations in conversations.** Quote a note on its own, add a message or request an edit. The composer, queue and history show the selected annotations and the version they refer to. Later edits to the workspace leave sent references intact.
 - **Reopening an experiment.** Continue an edit in the original project conversation. If the queue rejects a message, your selected references stay in the draft for a retry.
@@ -14,7 +49,6 @@
 
 ### 简体中文
 
-- **Windows x64 开发构建。** 可在临时项目上试用受管 Git、本机 Web 服务与恢复。POSIX 服务脚本需要 Git Bash。签名升级、隔离容器和原生桌面控制尚未开放。
 - **网页批注。** 在实验预览中点选元素或拖框圈选区域。滚动、调整窗口或并排比较时，标记会跟随页面内容。重新加载后若无法确认原目标，仍保留原始选区和批注，不会猜测位置。
 - **会话引用。** 可以单独引用批注、附上文字，或直接请求修改。输入框、发送队列和会话历史都会显示所选批注及对应版本。工作区后续的修改不会改写已发送的引用。
 - **重开实验。** 重新打开实验后，可以在原项目会话里继续请求修改。消息入队被拒绝时，所选引用会留在草稿中，方便重试。

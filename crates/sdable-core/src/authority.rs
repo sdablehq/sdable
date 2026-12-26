@@ -126,9 +126,11 @@ pub struct DefinitionFileDocument {
     pub content: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct DefinitionDocuments {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub references: Vec<references::DefinitionReference>,
     #[serde(default)]
     pub proposal: String,
     #[serde(default)]
@@ -245,8 +247,8 @@ pub struct ChangeRecord {
     pub definition_fingerprint: Option<String>,
     #[serde(default)]
     pub definition_documents: Option<DefinitionDocuments>,
-    #[serde(default,skip_serializing_if="Option::is_none")]
-    pub delivery: Option<delivery::DeliveryDefinition>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub draft_originals: Vec<references::Original>,
     #[serde(default)]
     pub predecessor_change_id: Option<ChangeId>,
     #[serde(default)]
@@ -295,7 +297,6 @@ pub enum RequirementKind {
     #[default]
     OpenSpec,
     VisualResult,
-    Outcome,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -763,21 +764,21 @@ pub(crate) use repository::human_decisions::WAITING_SQL as HUMAN_DECISION_WAIT_S
 pub use repository::{
     ActionRecoveryFailure, AuthorityTransaction, ChangeCard, ChangeCardBatch, ChangeCardRecord,
     ChangeCountProjection, ChangeLifecycleObservation, ChangeListProjection, ChangeListQuery,
-    ChangeListRecord, ChangeQueryPage, ChangeRequirementSummary, ChangeSummaryBatch, ChatReadyBasis,
-    CommittedTurnReceipt, DefinitionRevisionReview, DraftStartBasis, RailChangePage,
-    RecordedProofs, RequirementSummary, ReviewFacts, ReworkReviewBasis, RoundSubmissionDisplay,
-    WorkRoundHistory, WorkRoundHistoryItem,
+    ChangeListRecord, ChangeQueryPage, ChangeRequirementSummary, ChangeSummaryBatch,
+    ChatReadyBasis, CommittedTurnReceipt, DefinitionRevisionReview, DraftStartBasis,
+    RailChangePage, RecordedProofs, RequirementSummary, ReviewFacts, ReworkReviewBasis,
+    RoundSubmissionDisplay, WorkRoundHistory, WorkRoundHistoryItem,
 };
 pub use repository::{
     HumanDecisionItem, HumanDecisionPending, HumanDecisionProjection, HumanDecisionWait,
 };
 mod definition;
-pub mod delivery;
-#[cfg(test)]
-mod delivery_tests;
 pub mod definition_revision;
 mod effects;
 mod execution;
+pub mod references;
+#[cfg(test)]
+mod references_tests;
 mod workspace_recovery;
 pub use workspace_recovery::WorkspaceRecoveryBasis;
 pub(crate) use workspace_recovery::pending_for as pending_workspace_recovery_for;

@@ -167,7 +167,7 @@ test("a Delete invalidates the cursor, clears old pages, and reloads the termina
   await page.getByRole("button", { name: "主线", exact: true }).click();
   await expect
     .element(page.getBySelector(".execution-decisions__event"))
-    .toMatchTextContent("删除 Change");
+    .toMatchTextContent("删除变更");
   await expect
     .element(page.getBySelector(".execution-decisions"))
     .not.toMatchTextContent("Human 决策");

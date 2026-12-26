@@ -478,8 +478,8 @@ pub(super) async fn execute_agent_message(
                         owner::review_image_resources(&app, &session.project_id).await?;
                     let (mut materials, originals) =
                         super::evidence_review::review_materials(&review.input, &image_resources)?;
-                    if let Some(delivery)=owner::review_delivery(&app,&review.input).await? {
-                        materials["delivery"]=delivery;
+                    if let Some(originals)=owner::review_originals(&app,&review.input).await? {
+                        materials["definitionReferences"]=originals;
                     }
                     if display.kind == sdable_core::session::SessionEventKind::UserMessage {
                         provider_images = originals;

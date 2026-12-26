@@ -36,6 +36,7 @@ import type { IntentProjection } from "../../types/agentIntent";
 import type { AgentEventPage, AgentMetadataCache, AgentPartPage, AgentSession, AgentTurn } from "../../types/session";
 import type { Project } from "../../types/project";
 import "../../styles/app.scss";
+import "../../styles/button-surfaces.scss";
 
 const layoutStyle = document.createElement("style");
 layoutStyle.textContent = ".assistant-thread { height: 640px !important; } .assistant-thread__viewport { max-height: 520px; }";
@@ -108,6 +109,7 @@ async function surface(session: AgentSession | null = null, metadata = catalog(B
     if (command === "list_action_executions" && options.withPreview) return [];
     if (command === "read_project_plan_entry" && options.withPreview) return { epoch: "test", sessionRevision: 0, available: false };
     if (command === "get_agent_catalog") return applicationStore.getState().agentCatalog;
+    if (command === "prepare_agent_target") return "connected";
     if (command === "get_agent_connector_updates") return [];
     if (command === "release_agent_draft_scope") return null;
     if (command === "get_projection_invalidation_revision") return 1;
@@ -325,6 +327,83 @@ test("已有会话详情返回前正文区保持空白", async () => {
 
   releaseDetails();
   await expect.poll(() => container?.textContent).toContain("原会话保留的正文");
+});
+
+for (const restored of [false, true]) test(`启动探测结束后 Codex 无需手动连接即可发送一次：恢复会话=${restored}`, async () => {
+  const session = { ...bound(), status: "disconnected" as const };
+  const h = await surface(restored ? session : null, catalog(false), undefined, {
+    emptyQueue: true, send: () => restored ? null : { code: 0, message: "", data: { session, eventCount: 1 } },
+  });
+  if (!restored) click("打开空白会话");
+  await expect.poll(() => container!.querySelector("textarea")).toBeTruthy();
+  expect(container!.querySelector(".agent-connection-notice")).toBeNull();
+  typeMessage("直接发送");
+  click(locales["zh-CN"].agentSend);
+  const send = restored ? "enqueue_session_message" : "start_and_send_agent_message";
+  await expect.poll(() => h.calls.filter(call => call.command === send).length).toBe(1);
+  expect(h.calls.some(call => call.command === "prepare_agent_target")).toBe(false);
+});
+
+test("Codex 真实连接失败保留重试与诊断，恢复后保留草稿且不自动发送", async () => {
+  const metadata = catalog(false);
+  const t = locales["zh-CN"];
+  await browserPage.viewport(1200, 760);
+  metadata.definitions.find(definition => definition.adapter === "codex")!.name = "Codex";
+  const layer = metadata.connectionLayers!.find(value => value.adapter === "codex")!;
+  layer.connection = { state: "failed", detail: "Protocol handshake failed", version: null };
+  layer.maintenance = { action: "refreshUpdate", detail: layer.connection.detail };
+  const h = await surface(null, metadata, undefined, { withWorkspace: true, emptyQueue: true });
+  container!.style.width = "1180px";
+  click("打开空白会话");
+  typeMessage("保留草稿");
+  const notice = container!.querySelector<HTMLElement>(".agent-connection-notice")!;
+  expect(notice.textContent).toContain(t.agentConnectionFailed("Codex"));
+  expect(notice.textContent).toContain("Protocol handshake failed");
+  expect(button(t.retry).disabled).toBe(false);
+  expect(button(t.copyConnectionDiagnostic)).toBeTruthy();
+  const composer = container!.querySelector(".assistant-composer")!;
+  const extension = notice.closest<HTMLElement>(".assistant-input-stack__extension")!;
+  await Promise.all(extension.getAnimations().map(animation => animation.finished));
+  const inputArea = container!.querySelector<HTMLElement>(".assistant-thread__input-area")!;
+  for (const [width, theme] of [[1180, "light"], [1180, "dark"], [360, "light"]] as const) {
+    container!.dataset.theme = theme;
+    container!.style.width = `${width}px`;
+    await painted();
+    await Promise.all(extension.getAnimations({ subtree: true }).filter(animation => animation instanceof CSSTransition).map(animation => animation.finished));
+    const style = getComputedStyle(composer);
+    for (const property of ["backgroundColor", "boxShadow", "borderTopLeftRadius", "borderTopRightRadius"] as const) {
+      expect(getComputedStyle(extension)[property]).toBe(style[property]);
+    }
+    if (theme === "dark") {
+      expect(style.backgroundColor).toBe("rgb(54, 54, 54)");
+    } else {
+      expect(style.boxShadow).not.toBe("none");
+      expect(style.boxShadow).toContain("0px 0px 0px 1px");
+    }
+    const bounds = composer.getBoundingClientRect();
+    const send = composer.querySelector(".assistant-composer__send")!.getBoundingClientRect();
+    const permission = composer.querySelector(".agent-permission-selection")!.getBoundingClientRect();
+    expect(permission.top).toBeCloseTo(send.top, 1);
+    expect(send.width).toBe(28);
+    expect(bounds.width).toBeGreaterThan(0);
+    expect(extension.getBoundingClientRect().right).toBeCloseTo(bounds.right - 10, 1);
+    expect(extension.getBoundingClientRect().left).toBeCloseTo(bounds.left + 10, 1);
+    expect(extension.getBoundingClientRect().bottom).toBeCloseTo(bounds.top + 12, 1);
+    expect(button(t.retry).getBoundingClientRect().bottom).toBeLessThanOrEqual(bounds.top);
+    expect(notice.scrollWidth).toBeLessThanOrEqual(notice.clientWidth);
+    if (import.meta.env.VITE_CAPTURE_COMPOSER) await browserPage.screenshot({
+      element: inputArea,
+      path: "../../../../../.test-results/composer-extension-" + (theme === "dark" ? theme : width) + ".png",
+    });
+  }
+  delete container!.dataset.theme;
+  click(t.retry);
+  await expect.poll(() => h.calls.filter(call => call.command === "prepare_agent_target").map(call => call.args.adapter)).toEqual(["codex"]);
+  flushSync(() => applicationStore.setState({ agentCatalog: catalog(true) }));
+  expect(container!.querySelector(".agent-connection-notice")).toBeNull();
+  expect(extension.getBoundingClientRect().height).toBe(0);
+  expect(container!.querySelector("textarea")!.value).toBe("保留草稿");
+  expect(h.calls.some(call => call.command === "start_and_send_agent_message")).toBe(false);
 });
 
 test("已安装且认证成功但不具备会话能力的 Provider 不提供可工作输入或选择，表单提交也不派发", async () => {

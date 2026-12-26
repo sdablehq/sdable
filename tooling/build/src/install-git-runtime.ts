@@ -29,9 +29,10 @@ export function signGitRuntime(runtimeRoot: string, identity?: string): void {
   }
 }
 
-export function signApplicationBundle(bundle: string, identity?: string): void {
+export function signApplicationBundle(bundle: string, identity: string | undefined, entitlements: string): void {
   const resolved = identity ?? resolveSigningIdentity(bundle);
-  signCode(bundle, resolved);
+  // Re-signing after Git installation replaces the original Tauri signature.
+  signCode(bundle, resolved, entitlements);
   verifyCode(bundle, ["--strict"]);
 }
 
@@ -88,10 +89,11 @@ function isMachO(path: string): boolean {
   }
 }
 
-function signCode(target: string, identity: string): void {
-  const args = identity === "-"
-    ? ["--force", "--sign", "-", target]
-    : ["--force", "--sign", identity, "--options", "runtime", "--timestamp", target];
+function signCode(target: string, identity: string, entitlements?: string): void {
+  const args = ["--force", "--sign", identity];
+  if (identity !== "-") args.push("--options", "runtime", "--timestamp");
+  if (entitlements) args.push("--entitlements", entitlements);
+  args.push(target);
   const signed = spawnSync("/usr/bin/codesign", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
   if (signed.error || signed.status !== 0) {
     throw new Error(signed.error?.message ?? signed.stderr ?? `Could not sign ${target}`);

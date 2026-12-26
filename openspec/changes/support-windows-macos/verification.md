@@ -1,10 +1,16 @@
 # 双端工程验证
 
-基线为 `dev@2069f98cd`，独立分支 `codex/windows-macos`。本地系统为 Apple Silicon macOS。各项放行状态见[清单](tasks.md)。原生任务的单项通过只覆盖对应场景。双端放行需同一提交的两端任务和清单比对全部通过。
+初始基线为 `dev@2069f98cd`，独立分支 `codex/windows-macos`。本地系统为 Apple Silicon macOS。各项放行状态见[清单](tasks.md)。原生任务的单项通过只覆盖对应场景。双端放行需同一提交的两端任务和清单比对全部通过。
 
 ## 当前范围
 
-[18 项逐项核对](remaining.md)列出本轮变更与受控验收条件。[上轮双端基线](https://github.com/sdablehq/sdable/actions/runs/51550128432)验证了 25 项共同用例。本轮[固定目录](../../../quality/catalog/desktop-contracts.txt)包含 114 项，新增真实 Git 冲突 rebase 的已授权清理及归属不符拒绝用例。公开用例必须比对包名和完整测试名。其余平台专项、真实宿主、浏览器和安装测试单独运行。
+[18 项逐项核对](remaining.md)列出工程进度、尚缺实现与受控验收条件。
+
+- **合并前**。[20d4cb925 的双端任务和清单比对](https://github.com/sdablehq/sdable/actions/runs/51591878813)均通过。两端逐项比对 27 个通用契约和 87 个 Core 场景，另运行宿主、Agent、浏览器和打包测试。Windows 测的是无签名安装包。
+- **合入本地 dev@39a8a5559 后**。macOS 实跑的 114 项与[固定目录](../../../quality/catalog/desktop-contracts.txt)一致。跟随 dev 的规则调整，用“引用不产生归属”替换已删除的旧场景。宿主定向回归通过 162 项、忽略 5 项，另跑 15 项宿主与 Tilt 集成测试，其中包含新增的聊天图片和语音模型用例。另有 22 项 Host 配置与更新、88 项离线 Agent、82 项 Chromium、56 项构建与发布测试通过。各套件有交集。
+- **独立复审**。生产更新发现按实际发布源限定平台，Host 与 Tauri 共用该决策。发布工具和客户端共用签名版本校验。Windows 聊天图片在解析文件前检查合成路径，拒绝共享路径、映射网络盘和重解析点。Windows MSVC 目标的文件、进程、凭据、Node 探测、Git 和更新校验六个包及测试通过本机 Clippy 检查。合并后尚未在 Windows 原生执行，不能把上轮双端结果沿用到本轮。
+
+### 之前各轮的修复记录
 
 修正 Windows 的绝对路径夹具后，[Windows 原生任务](https://github.com/sdablehq/sdable/actions/runs/51564441499/job/159367642929)跑完 87 项 Core 用例。该次另有 Job 断言失败。后续测试按后代的 PID 与创建时间辨认进程，并允许系统控制台辅助进程存在。最后一个 Job 句柄关闭时以挂起进程已退出且业务标记未生成作为判断依据。
 

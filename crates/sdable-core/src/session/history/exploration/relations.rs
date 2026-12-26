@@ -1,4 +1,3 @@
-//! Optional project links have no effect on access, versions, or work lifecycle.
 use super::read::rows;
 use super::*;
 
@@ -30,53 +29,81 @@ pub(super) fn check_access(
 
 pub(super) fn update(
     db: &Connection,
+    from: Option<&str>,
     space: Option<&str>,
     experiment: Option<&str>,
     change: Option<&str>,
     linked: bool,
 ) -> Result<(), SessionError> {
-    if let Some(space) = space {
-        super::write::active(db, space)?;
-    }
-    match (space, experiment, change) {
-        (Some(space), Some(x), None) => {
-            db.execute(if linked {
-                "INSERT INTO experiment_spaces(experiment,space) VALUES(?1,?2) ON CONFLICT DO NOTHING"
-            } else {
-                "DELETE FROM experiment_spaces WHERE experiment=?1 AND space=?2"
-            },params![x,space]).map_err(persistence)?;
-        }
-        (Some(space), None, Some(c)) => {
-            db.execute(
-                "INSERT INTO change_spaces(change_id,space,linked) VALUES(?1,?2,?3)
-                ON CONFLICT(change_id,space) DO UPDATE SET linked=excluded.linked",
-                params![c, space, linked],
-            )
-            .map_err(persistence)?;
-        }
-        (None, Some(x), Some(c)) => {
-            db.execute(if linked {
-                "INSERT INTO experiment_changes(experiment,change_id) VALUES(?1,?2) ON CONFLICT DO NOTHING"
-            } else {
-                "DELETE FROM experiment_changes WHERE experiment=?1 AND change_id=?2"
-            },params![x,c]).map_err(persistence)?;
-        }
+    let space = space.ok_or_else(invalid)?;
+    super::write::active(db, space)?;
+    let (table, key, id) = match (experiment, change) {
+        (Some(id), None) => ("exploration_experiment_homes", "experiment", id),
+        (None, Some(id)) => ("exploration_change_homes", "change_id", id),
         _ => return Err(invalid()),
+    };
+    let current: Option<String> = db
+        .query_row(
+            &format!("SELECT space FROM {table} WHERE {key}=?1"),
+            [id],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(persistence)?;
+    if linked {
+        if current.as_deref() == Some(space) {
+            return Ok(());
+        }
+        if current.as_deref() != from {
+            return Err(invalid());
+        }
+        if let Some(previous) = from {
+            super::write::active(db, previous)?;
+        }
+        db.execute(
+            &format!(
+                "INSERT INTO {table}({key},space) VALUES(?1,?2)
+            ON CONFLICT({key}) DO UPDATE SET space=excluded.space"
+            ),
+            params![id, space],
+        )
+        .map_err(persistence)?;
+    } else {
+        if from.is_some() || current.as_deref() != Some(space) {
+            return Err(invalid());
+        }
+        db.execute(
+            &format!("DELETE FROM {table} WHERE {key}=?1 AND space=?2"),
+            params![id, space],
+        )
+        .map_err(persistence)?;
     }
     Ok(())
 }
 
-// A single metadata query for navigation. File contents and chat history are lazy.
 pub(super) fn catalog(db: &Connection) -> Result<Value, SessionError> {
     let experiment_spaces = rows(
         db,
-        "SELECT experiment,space FROM experiment_spaces ORDER BY rowid",
+        "SELECT experiment,space FROM exploration_experiment_homes ORDER BY rowid",
         [],
         |r| Ok(json!({"experiment":r.get::<_,String>(0)?,"space":r.get::<_,String>(1)?})),
     )?;
-    let change_spaces = rows(db, "SELECT id,space FROM related_space_changes", [], |r| {
-        Ok(json!({"change":r.get::<_,String>(0)?,"space":r.get::<_,String>(1)?}))
-    })?;
+    let change_spaces = rows(
+        db,
+        "SELECT change_id,space FROM exploration_change_homes",
+        [],
+        |r| Ok(json!({"change":r.get::<_,String>(0)?,"space":r.get::<_,String>(1)?})),
+    )?;
+    let prior_spaces = rows(db, "SELECT 'change',change_id,space FROM exploration_prior_changes
+        UNION ALL SELECT 'experiment',experiment,space FROM experiment_spaces
+        WHERE experiment IN (SELECT experiment FROM experiment_spaces GROUP BY experiment HAVING count(*)>1)",
+        [], |r| Ok(json!({"kind":r.get::<_,String>(0)?,"id":r.get::<_,String>(1)?,"space":r.get::<_,String>(2)?})))?;
+    let sources = rows(
+        db,
+        "SELECT change_id,source FROM exploration_change_origins WHERE source IS NOT NULL",
+        [],
+        |r| Ok(json!({"change":r.get::<_,String>(0)?,"session":r.get::<_,String>(1)?})),
+    )?;
     let experiment_changes = rows(
         db,
         "SELECT experiment,change_id FROM experiment_changes ORDER BY rowid",
@@ -115,6 +142,6 @@ pub(super) fn catalog(db: &Connection) -> Result<Value, SessionError> {
     Ok(
         json!({"conversations":conversations,"experiments":crate::experiment::list(db,"").map_err(persistence)?,
         "changes":changes,"experimentSpaces":experiment_spaces,"changeSpaces":change_spaces,
-        "experimentChanges":experiment_changes,"references":references}),
+        "priorSpaces":prior_spaces,"changeSources":sources,"experimentChanges":experiment_changes,"references":references}),
     )
 }

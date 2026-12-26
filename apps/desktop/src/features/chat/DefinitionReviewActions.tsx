@@ -156,7 +156,7 @@ export function DefinitionReviewActions({ proposalEventId, review, placement = "
           if (creationStarted) { setProgressOpen(true); return; }
           if (fingerprint && canConfirm) startCreation(fingerprint);
         }}>
-        {creationComplete ? (zh ? "打开 Change" : "Open Change")
+        {creationComplete ? (zh ? "打开变更" : "Open Change")
           : creationStarted ? (zh ? "创建中" : "Creating")
           : zh ? "确认并创建" : "Confirm and create"}
       </ActionButton>}

@@ -41,8 +41,9 @@
 .agent-requirement-status--loading svg { animation: agent-refresh-spin .8s linear infinite; }
 
 .agent-connection-table { --connection-label: 104px; --connection-action: minmax(112px, 180px); display: grid; grid-template-columns: minmax(0, 1fr); overflow: hidden; border: 1px solid var(--color-border); border-radius: var(--radius-card); background: var(--color-surface); }
-.agent-connection-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px var(--space-3); border: 1px solid var(--color-border-subtle); border-radius: var(--radius-card); background: var(--color-surface-muted); }
-.agent-connection-summary > .agent-connection-table { flex: 1 1 100%; min-width: 0; }
+.agent-connection-summary { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px var(--space-3); border: 1px solid var(--color-border-subtle); border-radius: var(--radius-card); background: var(--color-surface-muted); }
+.agent-connection-table-scroll { flex: 1 1 100%; min-width: 0; overflow-x: auto; }
+.agent-connection-table-scroll > .agent-connection-table { min-width: 640px; }
 .agent-connection-summary__detail { flex-basis: 100%; color: var(--color-text-muted); font-size: var(--font-size-caption); }
 
 .agent-connection-summary > .status-list-layout { flex-basis: 100%; }
@@ -81,23 +82,10 @@
 .agent-auth-option__prepared,
 .agent-auth-option__editor { display: flex; width: 100%; min-width: 0; align-items: center; justify-content: flex-end; gap: var(--space-2); }
 .agent-auth-option__prepared .agent-requirement-status { margin-right: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.agent-auth-option__editor input { min-width: 160px; height: 24px; flex: 1; border: 1px solid var(--color-border); border-radius: var(--radius-control); outline: none; box-shadow: none; background: var(--color-surface-muted); padding: var(--space-half) 7px; color: var(--color-text); font: var(--font-size-code)/1.3 var(--font-family-mono); }
+.agent-auth-option__editor input { min-width: 160px; height: var(--control-height-md); flex: 1; border: 1px solid var(--color-border); border-radius: var(--radius-control); outline: none; box-shadow: none; background: var(--color-surface-muted); padding: var(--space-half) 7px; color: var(--color-text); font: var(--font-size-code)/1.3 var(--font-family-mono); }
 .agent-api-key-removal { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: 10px var(--space-3); color: var(--color-text-muted); font-size: var(--font-size-caption); }
 .agent-api-key-removal > div { display: flex; flex: 0 0 auto; gap: 7px; }
 
-@media (max-width: 760px) {
-  .agent-connection-table__group,
-  .agent-connection-table__row { grid-template-columns: var(--connection-label) minmax(0, 1fr); }
-  .agent-connection-table__group-content { grid-column: 2 / -1; }
-  .agent-connection-table__actions { grid-column: 2; justify-content: flex-start; padding-top: 0; }
-  .agent-runtime-cards { grid-auto-flow: row; grid-template-columns: minmax(0, 1fr); }
-
-  .agent-auth-option__prepared,
-  .agent-auth-option__editor { flex-wrap: wrap; }
-  .agent-api-key-removal { align-items: flex-start; flex-direction: column; }
-}
-
-.agent-auth-option__prepared .agent-requirement-status { overflow: visible; }
 .agent-connection-table__value { justify-content: flex-start; flex-wrap: wrap; }
 
 .agent-connections-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }

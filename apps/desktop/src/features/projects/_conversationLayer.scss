@@ -1,0 +1,72 @@
+@use "../../styles/mixins";
+
+.board-workspace-surface > main[inert] { visibility: hidden; }
+.conversation-layer {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-workspace-overlay);
+  container: conversation / inline-size;
+  background: var(--workspace-side-surface);
+  .chat-workspace {
+    --chat-workspace-header-height: auto;
+    --chat-side-compact: min(160px, 36cqi);
+    background: var(--workspace-side-surface);
+  }
+  .chat-workspace__conversation {
+    background: var(--color-editor);
+    border-start-start-radius: var(--radius-card);
+    box-shadow: 0 2px 18px -3px var(--workspace-main-shadow-color);
+  }
+  .chat-workspace__conversation[data-compact="true"][data-sides="true"] .chat-workspace__content {
+    padding-inline: var(--space-4);
+  }
+  .chat-workspace__header {
+    align-items: center;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    padding-block: var(--space-1);
+  }
+}
+.conversation-mark, .conversation-actions, .conversation-close {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.conversation-mark {
+  color: var(--color-accent-readable);
+  font-weight: var(--font-weight-semibold);
+  svg {
+    width: 30px;
+    height: 30px;
+    padding: 5px;
+    border-radius: var(--radius-control);
+    background: var(--color-accent);
+    color: var(--color-accent-contrast);
+  }
+  &::after {
+    content: "";
+    width: var(--stroke-default);
+    height: 17px;
+    margin-inline: var(--space-1);
+    background: var(--color-border-strong);
+  }
+}
+.conversation-actions { max-width: 55cqi; min-width: 0; justify-content: end; }
+.conversation-close {
+  @include mixins.focus-ring;
+  flex: none;
+  gap: var(--space-1);
+  padding: var(--space-2);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--color-text-muted);
+  &:hover { color: var(--color-text); background: var(--color-hover); }
+}
+@container conversation (max-width: 720px) {
+  .conversation-close span, .conversation-mark::after { display: none; }
+  .conversation-mark { font-size: 0; gap: 0; }
+  .conversation-actions > .explore-chat { max-width: 100%; flex-wrap: wrap; }
+  .conversation-actions { display: contents; }
+  .conversation-actions > :not(.conversation-close) { grid-column: 1 / -1; grid-row: 2; }
+  .conversation-close { grid-area: 1 / 3; }
+}

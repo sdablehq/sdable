@@ -14,6 +14,8 @@ import { AppResponseError, sourceErrorId } from "../../lib/errors";
 import type { AgentConnectionLayers, AgentMetadataCache } from "../../types/session";
 import { agentConfigurationFixture, agentConnectionLayersFixture, agentDefinitionFixture } from "../../../../../quality/fixtures/data/domain-data";
 import "../../styles/app.scss";
+import "../../styles/button-surfaces.scss";
+import "./SettingsGroup.scss";
 
 const t = locales["zh-CN"];
 const cursor = agentDefinitionFixture({ adapter: "cursor", name: "Cursor", mode: "conversational",
@@ -112,6 +114,60 @@ const codex = agentDefinitionFixture({ adapter: "codex", name: "Codex", mode: "c
   authenticationOptions: [{ id: "account", label: "Account", credentialKind: "account", interaction: "login" },
     { id: "key", label: "API Key", credentialKind: "apiKey", interaction: "secretEditor" }] });
 
+test("窄设置栏的 Codex 密钥输入框和保存按钮均可操作", async () => {
+  mockIPC(() => null);
+  await page.viewport(1100, 820);
+  const layers = agentConnectionLayersFixture({ adapter: "codex", nextAction: "authenticate",
+    connection: { state: "disconnected", detail: null, version: null },
+    authentication: { state: "missing", methods: [], detail: null, options: [
+      { authenticationId: "key", state: "missing", account: null, detail: null }] } });
+  const save = vi.fn(async () => true), connect = vi.fn();
+  const view = await render(<div className="settings-frame__pane" style={{ width: 460 }}>
+    {panel(layers, { definitions: [codex], configuration: agentConfigurationFixture({ authenticationSelections: { codex: "key" } }),
+      onSaveApiKey: save, onConnect: connect })}
+  </div>);
+  const input = view.container.querySelector<HTMLInputElement>('input[type="password"]')!;
+  const row = input.closest(".agent-auth-option")!;
+  const pane = view.container.querySelector<HTMLElement>(".settings-frame__pane")!;
+  const scroll = pane.querySelector<HTMLElement>(".agent-connection-table-scroll")!;
+  assert.equal(pane.scrollWidth, pane.clientWidth);
+  assert.isAbove(scroll.scrollWidth, scroll.clientWidth);
+  assert.isAtLeast(input.getBoundingClientRect().width, 160);
+  assert.isAtMost(row.scrollWidth, row.clientWidth + 1);
+  assert.isTrue(button(row, t.save).disabled);
+  await userEvent.click(input);
+  assert.isAbove(scroll.scrollLeft, 0);
+  await userEvent.fill(input, "  ");
+  await userEvent.keyboard("{Enter}");
+  assert.isEmpty(save.mock.calls);
+  await userEvent.fill(input, "fixture-key");
+  await userEvent.click(button(row, t.save));
+  assert.deepEqual(save.mock.calls, [["codex", "fixture-key"]]);
+  assert.isEmpty(connect.mock.calls);
+});
+
+test("输入期间回读到旧密钥，保留草稿直到取消并阻止用旧密钥连接", async () => {
+  mockIPC(() => null);
+  const save = vi.fn(async () => true);
+  const draw = (state: "unchecked" | "ready") => panel(agentConnectionLayersFixture({
+    adapter: "codex", nextAction: state === "ready" ? "connect" : "authenticate",
+    connection: { state: "disconnected", detail: null, version: null },
+    authentication: { state: state === "ready" ? "ready" : "unknown", methods: [], detail: null,
+      options: [{ authenticationId: "key", state, account: null, detail: null }] },
+  }), { definitions: [codex], configuration: agentConfigurationFixture({ authenticationSelections: { codex: "key" } }),
+    onSaveApiKey: save });
+  const view = await render(draw("unchecked"));
+  const input = () => view.container.querySelector<HTMLInputElement>('input[type="password"]');
+  await userEvent.fill(input()!, "new-fixture-key");
+  await view.rerender(draw("ready"));
+  assert.equal(input()?.value, "new-fixture-key");
+  assert.isTrue(button(view.container, t.agentConnectionActionConnect).disabled);
+  await userEvent.click(button(view.container, t.cancel));
+  assert.isEmpty(save.mock.calls);
+  assert.isNull(input());
+  assert.isFalse(button(view.container, t.agentConnectionActionConnect).disabled);
+});
+
 test("同页唯一认证组完成登录、刷新、切换、取消、保存、替换和删除", async () => {
   const calls: string[] = [];
   mockIPC(command => { calls.push(command); return null; });
@@ -147,15 +203,21 @@ test("同页唯一认证组完成登录、刷新、切换、取消、保存、�
   await userEvent.fill(password(), "cancel-key");
   await userEvent.click(button(key, t.cancel));
   assert.isNull(password());
+  assert.notInclude(key.textContent ?? "", t.agentRecheckAfterConfiguration);
   assert.isEmpty(save.mock.calls);
   await userEvent.click(button(key, t.agentApiKey));
   assert.equal(password().value, "");
   await userEvent.fill(password(), "first-key");
-  await userEvent.click(button(key, t.save));
+  await userEvent.keyboard("{Enter}");
+  assert.deepEqual(save.mock.calls, [["codex", "first-key"]]);
+  layers.nextAction = "connect";
   await view.rerender(draw("key", true));
   assert.include(key.textContent ?? "", "••••••••");
+  assert.isFalse(button(root, t.agentConnectionActionConnect).disabled);
   await userEvent.click(button(key, t.agentReplaceApiKey));
   await userEvent.fill(password(), "second-key");
+  assert.notInclude(key.textContent ?? "", t.agentRecheckAfterConfiguration);
+  assert.isTrue(button(root, t.agentConnectionActionConnect).disabled);
   await userEvent.click(button(key, t.save));
   assert.deepEqual(save.mock.calls, [["codex", "first-key"], ["codex", "second-key"]]);
   await userEvent.click(button(key, t.agentRemoveApiKey));
@@ -202,7 +264,10 @@ test("CLI 已连接时单独刷新 App，宽窄窗来源等宽、图标名称与
     await page.viewport(width, 820);
     const left = cli.getBoundingClientRect(), right = app.getBoundingClientRect();
     assert.closeTo(left.width, right.width, 1);
-    assert.equal(right.top > left.top, width === 420);
+    assert.closeTo(right.top, left.top, 1);
+    const scroll = root.querySelector<HTMLElement>(".agent-connection-table-scroll")!;
+    assert.equal(scroll.scrollWidth > scroll.clientWidth, width === 420);
+    assert.isAtMost(scroll.getBoundingClientRect().right, width);
     for (const item of [cli, app]) {
       const card = item.closest(".agent-runtime-card")!;
       const cardRect = card.getBoundingClientRect();
@@ -221,7 +286,7 @@ test("CLI 已连接时单独刷新 App，宽窄窗来源等宽、图标名称与
     assert.ok(details);
     if (!details.hasAttribute("open")) await userEvent.click(details.querySelector("summary")!);
     assert.isAtLeast(details.getBoundingClientRect().top, right.bottom);
-    assert.isAtMost(details.getBoundingClientRect().right, width);
+    assert.isAtMost(details.getBoundingClientRect().right, scroll.getBoundingClientRect().left + scroll.scrollWidth - scroll.scrollLeft);
   }
   await userEvent.click(app);
   assert.isEmpty(switchApp.mock.calls);

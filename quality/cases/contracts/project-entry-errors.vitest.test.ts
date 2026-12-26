@@ -10,6 +10,8 @@ test("Change Detail and Chat failures stay inside their Change workspace", () =>
 
 test("Board and project-level failures keep project ownership", () => {
   assert.equal(projectEntryErrorTarget({ changeId: "change:previous", workspaceView: "creation" }), "project");
-  assert.equal(projectEntryErrorTarget({ changeId: "change:stale", workspaceView: "board" }), "project");
+  for (const workspaceView of ["board", "allChanges", "cancelled"] as const) {
+    assert.equal(projectEntryErrorTarget({ changeId: "change:stale", workspaceView }), "project");
+  }
   assert.equal(projectEntryErrorTarget({ changeId: null, workspaceView: "chat" }), "project");
 });

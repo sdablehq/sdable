@@ -208,7 +208,7 @@ test("the original command keeps the exact progress entry and partial creation t
   expect(roots?.querySelector("time")?.dateTime).toMatch(/^PT1(?:\.0+)?S$/);
 
   expect(card().querySelector(".sdable-capability-card")).toBeNull();
-  select("打开 Change"); expect(onOpen).toHaveBeenCalledWith("created");
+  select("打开变更"); expect(onOpen).toHaveBeenCalledWith("created");
   flushSync(() => document.querySelector<HTMLButtonElement>(".dialog-close-button")!.click());
   expect(container.querySelector('.definition-plan-entry button')?.textContent).toBe("方案");
   openEntry();
@@ -511,7 +511,7 @@ test("the same Definition execution keeps its title and status position through 
   for (const [state, label] of [["active", "进行中"], ["completed", "已完成"], ["failed", "失败"]] as const) {
     await render(state);
     expect(container.querySelector(".sdable-capability-card__header")).toBe(header);
-    expect(header.querySelector("strong")?.textContent).toBe("定义 Change");
+    expect(header.querySelector("strong")?.textContent).toBe("定义变更");
     expect(header.querySelector('[role="status"]')).toBe(status);
     expect(status.textContent).toBe(label);
     expect(container.textContent).not.toMatch(/已确认|Ready|Accept/);
@@ -519,10 +519,10 @@ test("the same Definition execution keeps its title and status position through 
   const open = vi.fn();
   (await renderReact(<CreatedChangeCard locale="zh-CN" result={{ id: "created:original", projectId: "test-project", title: "真实回执中的名称", introduction: "真实回执中的介绍" }} onOpen={open} />, { container: container! }));
   const created = container.querySelector(".sdable-capability-card__header")!;
-  expect(created.querySelector("strong")?.textContent).toBe("创建 Change");
+  expect(created.querySelector("strong")?.textContent).toBe("创建变更");
   expect(created.querySelector('[role="status"]')?.textContent).toBe("已创建");
   expect(container.querySelector("h3")?.textContent).toBe("真实回执中的名称");
   expect(open).not.toHaveBeenCalled();
-  click("打开 Change");
+  click("打开变更");
   expect(open).toHaveBeenCalledExactlyOnceWith("created:original");
 });

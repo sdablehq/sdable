@@ -155,7 +155,7 @@ test("结论行以复核理由入口开头，完整理由弹窗返回原入口",
   await userEvent.click(entry);
   const dialog = document.querySelector<HTMLElement>(".requirement-reason-dialog")!;
   expect(dialog.textContent).toContain("复核理由");
-  expect(dialog.textContent).toContain("需求 2 · session/settings");
+  expect(dialog.textContent).toContain("验收项 2 · session/settings");
   expect(dialog.textContent).toContain("未通过");
   expect(dialog.textContent).toContain("强制退出后的恢复仍缺少读回记录。");
   await userEvent.keyboard("{Escape}");

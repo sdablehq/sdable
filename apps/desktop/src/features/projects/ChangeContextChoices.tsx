@@ -1,3 +1,5 @@
+import { useEffect, useRef } from "react";
+import { ObjectIcon } from "../exploration/WorkObject";
 import type { Translation } from "../../i18n/locales";
 import { useChangeQueryPage } from "./useChangeQueryPage";
 import { ChangePageControls } from "./ChangePageControls";
@@ -16,6 +18,8 @@ type Props = {
 };
 
 export function ChangeContextChoices({ projectId, t, ownerId, selectedIds, emptyLabel, onChange }: Props) {
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (ownerId) root.current?.scrollIntoView({ block: "nearest" }); }, [ownerId]);
   const query = useChangeQueryPage(projectId, { excludeStage: "Cancelled", limit: 50 });
   const options = (query.page?.items.map((item) => item.change) ?? []).filter((change) => change.id !== ownerId);
 
@@ -28,7 +32,7 @@ export function ChangeContextChoices({ projectId, t, ownerId, selectedIds, empty
     onChange([...selectedIds, id]);
   }
 
-  return <div className="draft-inline-choices change-context-choices" aria-busy={query.loading}>
+  return <div ref={root} className="draft-inline-choices change-context-choices" aria-busy={query.loading}>
     {selectedIds.length > 0 && <div>
       <strong>{t.selectedChanges}</strong>
       <ChangeContextNames projectId={projectId} ids={selectedIds} t={t} />
@@ -38,7 +42,7 @@ export function ChangeContextChoices({ projectId, t, ownerId, selectedIds, empty
       {query.page && options.length === 0 && <small>{emptyLabel}</small>}
       {options.map((change) => <label className="choice-row" key={change.id}>
         <input type="checkbox" checked={selectedIds.includes(change.id)} disabled={!selectedIds.includes(change.id) && selectedIds.length >= MAX_CONTEXT_CHANGES} onChange={(event) => toggle(change.id, event.target.checked)} />
-        <span>{change.title}</span>
+        <span><ObjectIcon kind="change" /> {change.title}</span>
       </label>)}
     </div>
     <ChangePageControls query={query} t={t} />

@@ -16,7 +16,7 @@ fn success_and_failure_use_the_code_data_message_contract() {
         )),
     );
     assert_eq!(failure.completed().code, 40_003);
-    assert_eq!(failure.completed().message, "没有找到这个 Change。");
+    assert_eq!(failure.completed().message, "没有找到这个变更。");
     assert!(failure.completed().data["errorId"].as_str().is_some());
     assert_eq!(
         failure.completed().data["technicalDetail"],

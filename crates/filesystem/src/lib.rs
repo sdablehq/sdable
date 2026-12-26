@@ -11,6 +11,9 @@ mod platform;
 #[path = "windows.rs"]
 mod platform;
 
+#[cfg(windows)]
+pub use platform::require_local_path;
+
 pub use platform::{
     available_space, create_private, identity, is_link, prepare_directory_sync, receipt,
     rename_exclusive, sync_file,

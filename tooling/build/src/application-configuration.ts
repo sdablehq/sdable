@@ -1,3 +1,4 @@
+import { findDesktopTarget, productionFeedTarget } from "./desktop-target.ts";
 import { readFile } from "node:fs/promises";
 import { isAbsolute, join, resolve } from "node:path";
 import { hasErrorCode } from "@sdable/node-operations/error-diagnostics";
@@ -52,7 +53,8 @@ const localFields = new Set([
   "publishing.tilt.artifactBaseUrl", "publishing.preview.artifactBaseUrl", "publishing.updater.artifactBaseUrl",
 ]);
 
-export async function loadApplicationConfiguration({ repositoryRoot, environment, inputReader = fileReader }: {
+export async function loadApplicationConfiguration({ repositoryRoot, environment, inputReader = fileReader, target = findDesktopTarget() }: {
+  readonly target?: ReturnType<typeof findDesktopTarget>;
   readonly repositoryRoot: string;
   readonly environment: ApplicationEnvironment;
   readonly inputReader?: ConfigurationInputReader;
@@ -102,19 +104,25 @@ export async function loadApplicationConfiguration({ repositoryRoot, environment
   validateConfigurationStructure(merged, { environment, source: profile, sources }, "complete");
   const configuration = await resolveConfigurationDomains(merged, { environment, repositoryRoot: root, sources, profile, reader: inputReader });
   const { publishing: _publishing, ...hostConfiguration } = configuration;
-  const host: HostApplicationConfiguration = hostConfiguration;
+  // Packaging still verifies signed candidates, even on a target that is not
+  // served yet. Only the client projections opt out of production discovery.
+  const host: HostApplicationConfiguration = environment === "production" && target?.updater !== productionFeedTarget
+    ? { ...hostConfiguration, updater: { enabled: false, requestTimeoutSeconds: configuration.updater.requestTimeoutSeconds } }
+    : hostConfiguration;
   const tauriConfiguration: TauriConfigurationOverlay = {
-    bundle: { createUpdaterArtifacts: configuration.updater.enabled },
+    // The updater archive must include managed Git and the final app signature.
+    // Build it only after finalizing the bundle, never during Tauri build.
+    bundle: { createUpdaterArtifacts: false },
     plugins: { updater: {
-      pubkey: configuration.updater.publicKey ?? "",
-      endpoints: configuration.updater.enabled ? [configuration.updater.endpoint!] : [],
-      dangerousInsecureTransportProtocol: configuration.updater.enabled && environment === "test" &&
-        new URL(configuration.updater.endpoint!).protocol === "http:",
+      pubkey: host.updater.publicKey ?? "",
+      endpoints: host.updater.enabled ? [host.updater.endpoint!] : [],
+      dangerousInsecureTransportProtocol: host.updater.enabled && environment === "test" &&
+        new URL(host.updater.endpoint!).protocol === "http:",
     } },
   };
   const inputDigest = await digestBuildInputs({
     namespace: "application-configuration-v1",
-    values: [["effective-configuration", canonical(configuration)]],
+    values: [["effective-configuration", canonical(configuration)], ["client-updater", canonical(host.updater)]],
   });
   return freeze({ configuration, hostConfiguration: host, tauriConfiguration, inputDigest, sources });
 }

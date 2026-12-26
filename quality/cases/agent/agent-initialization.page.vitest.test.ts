@@ -10,7 +10,7 @@ beforeAll(async () => {
   server = await prepareBrowserFixture(mergeConfig(browserFixtureConfig(new URL("./fixtures/agent-initialization/entry.tsx", import.meta.url)), {
     resolve: { alias: [
       "useProjectEntryModel", "useProjectEntrySessionActions", "useProjectEntryLifecycleActions",
-      "useProjectEntryProjectActions", "ProjectBoard",
+      "useProjectEntryProjectActions", "ProjectDesk",
       "ChangeDefinitionSection", "ChangeDetailStatus", "ChangeTimes", "DefinitionRevisionPanel",
     ].map(name => ({
       find: new RegExp("^.*/" + name + "$"),
@@ -95,7 +95,8 @@ test("initialization projections preserve draft identity and existing attachment
   const input = blocks.first();
   await input.fill("Draft with image");
   const chooser=page.waitForEvent("filechooser");
-  await page.locator(".assistant-composer__icon-button").click();
+  const addAttachment = page.getByRole("button", { name: "添加附件", exact: true });
+  await addAttachment.click();
   await (await chooser).setFiles({name:"fixture.png",mimeType:"image/png",buffer:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=","base64")});
   await expect(page.locator(".assistant-composer__attachment")).toHaveCount(1);
   await expect(blocks).toHaveCount(2);
@@ -105,7 +106,7 @@ test("initialization projections preserve draft identity and existing attachment
   await expect(page.locator(".agent-selection")).toContainText("OpenCode");
   expect(await page.evaluate(()=>(window as any).runtimeSelection)).toEqual({effort:"medium",tier:null});
   await expect(page.locator(".assistant-composer")).toContainText("正在初始化 OpenCode");
-  await expect(page.locator(".assistant-composer__icon-button")).toHaveCount(0);
+  await expect(addAttachment).toHaveCount(0);
   await expect(page.locator(".assistant-composer__attachment")).toHaveCount(1);
   await expect(input).toHaveValue("Draft with image");
   expect(await input.evaluate(node=>(node as any).identityProbe)).toBe("same-composer");

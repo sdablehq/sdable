@@ -36,7 +36,10 @@ pub(super) struct OwnedOutput {
     lease: Option<Box<dyn Send>>,
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(all(
+    target_os = "macos",
+    any(test, feature = "native-acceptance-test-support")
+))]
 pub(crate) async fn credential_output(
     command: Command,
     input: Option<Vec<u8>>,

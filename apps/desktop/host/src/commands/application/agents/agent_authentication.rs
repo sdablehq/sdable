@@ -279,8 +279,11 @@ fn record_api_key_presence(
     }
 }
 
-async fn refresh_key_presence(state: &RegistryState, adapter: &str) -> Result<(), ErrorInput> {
-    let stored = agents::load_stored_api_key(adapter).await?.is_some();
+async fn refresh_key_presence(
+    state: &RegistryState,
+    adapter: &str,
+) -> Result<Option<String>, ErrorInput> {
+    let stored = agents::load_stored_api_key(adapter).await?;
     let mut metadata = state
         .agent_metadata
         .lock()
@@ -288,13 +291,21 @@ async fn refresh_key_presence(state: &RegistryState, adapter: &str) -> Result<()
     record_api_key_presence(
         &mut metadata,
         adapter,
-        if stored {
+        if stored.is_some() {
             AuthState::Ready
         } else {
             AuthState::Missing
         },
     );
-    metadata.persist(&state.agent_metadata_path)
+    metadata.persist(&state.agent_metadata_path)?;
+    Ok(stored)
+}
+
+fn verify_key_change(expected: Option<&str>, stored: Option<&str>) -> Result<(), ErrorInput> {
+    if expected != stored {
+        return Err("System Keychain did not retain the requested API key change".into());
+    }
+    Ok(())
 }
 
 pub(super) async fn recover_key_presence(state: &RegistryState) -> Result<(), ErrorInput> {
@@ -396,7 +407,7 @@ async fn change_api_key(
             Err(primary.into())
         }
         (Err(error), _) | (_, Err(error)) => Err(error),
-        _ => Ok(()),
+        (Ok(()), Ok(stored)) => verify_key_change(key, stored.as_deref()),
     }
 }
 
@@ -443,4 +454,25 @@ pub async fn remove_agent_api_key(
         change_api_key(&state, &adapter, None).await?;
         state.agent_configuration.view()
     })
+}
+
+#[cfg(test)]
+mod key_tests {
+    use super::verify_key_change;
+
+    #[test]
+    fn api_key_change_requires_exact_readback_without_disclosing_either_value() {
+        let original = "private-fixture";
+        let replacement = "private-fixture-longer";
+        assert!(verify_key_change(None, None).is_ok());
+        assert!(verify_key_change(Some(replacement), Some(replacement)).is_ok());
+        for (expected, stored) in [
+            (Some(replacement), None),
+            (Some(replacement), Some(original)),
+            (None, Some(original)),
+        ] {
+            let error = verify_key_change(expected, stored).unwrap_err();
+            assert!(!error.as_error().to_string().contains(original));
+        }
+    }
 }

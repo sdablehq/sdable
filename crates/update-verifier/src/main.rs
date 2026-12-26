@@ -16,10 +16,13 @@ fn verify(bytes: &[u8], key: &str, signature: &str) -> Result<(), Box<dyn std::e
 
 fn run() -> Result<(), Box<dyn std::error::Error>> {
     let path = env::args_os().nth(1).ok_or("Missing update artifact")?;
+    let version = env::args().nth(2).ok_or("Missing update version")?;
     let mut input = String::new();
     io::stdin().take(16384).read_to_string(&mut input)?;
     let (key, signature) = input.split_once('\n').ok_or("Missing signature")?;
-    verify(&fs::read(path)?, key, signature)
+    verify(&fs::read(path)?, key, signature)?;
+    update_verifier::verify_version(signature.trim(), &version)?;
+    Ok(())
 }
 
 fn main() -> ExitCode {

@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Sdable",
-  "version": "0.2.1",
+  "version": "0.2.3",
   "identifier": "com.sdable.desktop",
   "build": {
     "beforeDevCommand": "pnpm dev",
@@ -38,6 +38,10 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "macOS": {
+      "minimumSystemVersion": "11.0",
+      "entitlements": "Entitlements.plist"
+    },
     "icon": [
       "../../../assets/brand/icons/icon.png"
     ],

@@ -52,7 +52,7 @@ test("卡片原地读取 Review 并在明确确认后提交", async () => {
   await userEvent.click([...document.querySelectorAll("button")].find(button => button.textContent === "返工")!);
   await vi.waitFor(() => expect(document.querySelector("dialog[open]")).not.toBeNull());
   await vi.waitFor(() => expect(document.querySelector("dialog")?.textContent).toContain("原意见"));
-  expect(document.querySelector("dialog")?.textContent).toContain("需求 2");
+  expect(document.querySelector("dialog")?.textContent).toContain("验收项 2");
   expect(document.body.textContent).toContain("Board remains visible");
   expect(projection.read).toHaveBeenCalledExactlyOnceWith("rework-p", "rework-c");
   const submit = () => [...document.querySelectorAll("button")].find(button => button.textContent === locales["zh-CN"].reviewSubmitRework);

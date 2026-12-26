@@ -87,6 +87,59 @@ fn short_identity_atomic_creation_and_original_response_replay() {
 }
 
 #[test]
+fn assignment_is_atomic_and_replay_preserves_the_new_home() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("placement.sqlite3");
+    let mut repo = AuthorityRepository::create_project(&path, &project()).unwrap();
+    repo.db.execute_batch("INSERT INTO exploration_profiles(id,name) VALUES('n','Nova');
+        INSERT INTO exploration_spaces(id,owner,title,created,provisional) VALUES('a','n','A',1,0),('b','n','B',2,0);").unwrap();
+    let placed = |id: &str| CreateChangeInput {
+        initial_space: Some(id.into()),
+        ..input()
+    };
+    assert!(
+        repo.create_change(&project(), command("bad"), placed("missing"))
+            .is_err()
+    );
+    assert_eq!(count(&repo.db, "changes"), 0);
+    let change = repo
+        .create_change(&project(), command("one"), placed("a"))
+        .unwrap();
+    assert_eq!(
+        repo.db
+            .execute(
+                "UPDATE exploration_change_homes SET space='b' WHERE space='a'",
+                []
+            )
+            .unwrap(),
+        1
+    );
+    assert_eq!(
+        repo.creation_command_receipt(&project(), &command("one"))
+            .unwrap(),
+        Some(change.clone())
+    );
+    assert_eq!(
+        repo.create_change(&project(), command("one"), placed("a"))
+            .unwrap(),
+        change
+    );
+    assert!(
+        repo.create_change(&project(), command("one"), placed("b"))
+            .is_err()
+    );
+    assert_eq!(
+        repo.db
+            .query_row("SELECT space FROM exploration_change_homes", [], |r| r
+                .get::<_, String>(
+                0
+            ))
+            .unwrap(),
+        "b"
+    );
+}
+
+#[test]
 fn concurrent_distinct_create_commands_commit_independent_drafts_and_receipts() {
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("authority.sqlite3");
@@ -542,6 +595,7 @@ fn cancelled_plan_creates_independent_drafts_and_replays_after_reopen_and_source
         .update_change(&project(), &source.id, &[], &[], |store| {
             let mut next = store.changes[&source.id].clone();
             let documents = DefinitionDocuments {
+                references: Vec::new(),
                 files: Vec::new(),
                 contexts: Vec::new(),
                 proposal: "Plan".into(),

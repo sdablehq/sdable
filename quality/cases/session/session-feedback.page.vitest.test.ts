@@ -113,7 +113,7 @@ test("Settings discussion keeps a route back to the selected settings page", asy
   await page.getByRole("button", { name: "Settings conversation", exact: true }).click();
   await expect(page.locator(".chat-workspace")).toBeVisible();
   const directory = page.locator(".desk-level .settings-frame__tabs");
-  await expect(directory.locator("[aria-current]")).toHaveCount(0);
+  await expect(directory.locator("[aria-current]")).toHaveCount(1);
   await directory.getByRole("button", {name: "Appearance", exact: true}).click();
   await expect(page.locator(".settings-pane--appearance")).toBeVisible();
   await expect(page.locator(".chat-workspace")).toBeHidden();

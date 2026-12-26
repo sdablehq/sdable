@@ -83,7 +83,7 @@ test("完整方案创建结果从会话方案入口读取，重新打开仍关�
     const dialog = document.querySelector<HTMLDialogElement>("dialog")!;
     expect(dialog.checkVisibility()).toBe(true);
     expect(dialog.querySelector(".definition-review")?.getAttribute("data-proposal-event-id")).toBe(proposalEventId);
-    for (const text of [review.description, review.documents.proposal, review.documents.design, review.documents.tasks, review.documents.specs[0]!.content, "完整方案已保存", "Change 已创建；完整方案已保存。"]) {
+    for (const text of [review.description, review.documents.proposal, review.documents.design, review.documents.tasks, review.documents.specs[0]!.content, "完整方案已保存", "变更已创建；完整方案已保存。"]) {
       await vi.waitFor(() => expect(dialog.textContent).toContain(text));
     }
     expect(dialog.querySelectorAll(".definition-save")).toHaveLength(1);
@@ -98,7 +98,7 @@ test("完整方案创建结果从会话方案入口读取，重新打开仍关�
     await userEvent.click(entry);
     const dialog = await assertOriginalResult();
     if (reopen) {
-      await userEvent.click([...dialog.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "打开 Change")!);
+      await userEvent.click([...dialog.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "打开变更")!);
       expect(onSelect).toHaveBeenCalledExactlyOnceWith(save.changeId);
       expect(onNavigate).toHaveBeenCalledExactlyOnceWith("detail");
     }

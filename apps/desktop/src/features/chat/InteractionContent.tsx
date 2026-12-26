@@ -20,7 +20,7 @@ export function InteractionDescription({request, locale}: {request: AgentInterac
   if (payload.kind === "questions") return <>{payload.arguments.questions.map(question => <p key={question.id}>{question.question}</p>)}</>;
   if (payload.kind === "form" || payload.kind === "url") return <MarkdownView content={payload.arguments.message}/>;
   if (payload.kind !== "definitionRevision") return null;
-  return <DefinitionRevisionContent key={payload.arguments.proposalFingerprint} proposal={proposal} locale={locale}/>;
+  return <DefinitionRevisionContent projectId={request.projectId} key={payload.arguments.proposalFingerprint} proposal={proposal} locale={locale}/>;
 }
 function DefinitionProgressButton({request, locale, busy = false}: {request: AgentInteractionRequest; locale: Locale; busy?: boolean}) {
   const { projectId } = request;

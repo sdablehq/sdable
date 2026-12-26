@@ -454,6 +454,6 @@ vi.mock(
   () => import("./fixtures/subagent-delegation/useProjectEntrySessionActions"),
 );
 vi.mock(
-  "@desktop/features/projects/ProjectBoard",
-  () => import("./fixtures/subagent-delegation/ProjectBoard"),
+  "@desktop/features/projects/ProjectDesk",
+  () => import("./fixtures/subagent-delegation/ProjectDesk"),
 );

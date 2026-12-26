@@ -58,7 +58,7 @@ test("the overview lists the actual change, rationale and consequence and naviga
   expect(document.body.textContent).toContain("New title");
   expect(document.body.textContent).toContain("Recorded reason.");
   expect(document.body.textContent).toContain("capability · Shared reader");
-  expect(document.body.textContent).toContain("Change 回到 Running");
+  expect(document.body.textContent).toContain("变更回到 Running");
   expect(document.body.textContent).not.toContain("确认采纳");
 
   await userEvent.click([...document.querySelectorAll<HTMLButtonElement>("button")]
@@ -84,9 +84,9 @@ test("a previously proposed Requirement is carried while one changed Scenario sh
   expect(document.body.textContent).toContain("场景：S1");
 
   const unchanged = [...document.querySelectorAll<HTMLElement>(".definition-spec-reading__unchanged")]
-    .find(node => node.textContent?.includes("未修改的 1 条需求"))!;
+    .find(node => node.textContent?.includes("未修改的 1 个验收项"))!;
   expect(unchanged).toBeTruthy();
-  expect(unchanged.textContent).toContain("需求：Stable");
+  expect(unchanged.textContent).toContain("验收项：Stable");
   expect(document.querySelector('.definition-spec-reading__requirement[data-operation="added"]')).toBeNull();
 });
 

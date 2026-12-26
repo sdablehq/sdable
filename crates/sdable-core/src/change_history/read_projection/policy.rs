@@ -33,14 +33,14 @@ pub(super) fn action_policy(key: ActionKey) -> Policy {
             D::Main,
             T::LongRunning,
             L::System,
-            "定义 Change",
+            "定义变更",
             "Define Change",
         ),
         ActionKey::ImplementChange => policy(
             D::Main,
             T::LongRunning,
             L::System,
-            "实施 Change",
+            "实施变更",
             "Implement Change",
         ),
         ActionKey::VerifyCandidate => policy(
@@ -129,6 +129,13 @@ pub(super) fn event_policy(data: &HistoryData) -> Policy {
     use HistoryLane as L;
     use HistoryTimeKind as T;
     match data {
+        E::ImportedNote { .. } => policy(
+            D::Main,
+            T::Instant,
+            L::Neutral,
+            "导入的历史记录",
+            "Imported note",
+        ),
         E::ImportedBaseline { .. } => policy(
             D::Main,
             T::Instant,
@@ -140,7 +147,7 @@ pub(super) fn event_policy(data: &HistoryData) -> Policy {
             D::Main,
             T::Instant,
             L::Neutral,
-            "创建 Change",
+            "创建变更",
             "Change created",
         ),
         E::DraftUpdated { .. } => policy(
@@ -172,7 +179,7 @@ pub(super) fn event_policy(data: &HistoryData) -> Policy {
             D::Main,
             T::Instant,
             L::System,
-            "Change 阶段变化",
+            "变更阶段变化",
             "Change stage changed",
         ),
         E::ExecutionStateChanged { .. } => policy(
@@ -341,7 +348,7 @@ pub(super) fn event_policy(data: &HistoryData) -> Policy {
             D::Main,
             T::Instant,
             L::System,
-            "Change 已删除",
+            "变更已删除",
             "Change deleted",
         ),
     }
@@ -399,6 +406,7 @@ pub(super) fn outcome(data: &HistoryData) -> HistoryResult {
 
 pub(super) fn summaries(data: &HistoryData) -> Vec<HistoryLocalizedText> {
     match data {
+        HistoryData::ImportedNote { text } => vec![localized(text, text)],
         HistoryData::ActionObservationPreserved { .. } => vec![localized(
             "保留原计划、结果、诊断与已知时间；本记录不表示本轮执行成功。",
             "Original plan, result, diagnostics and known times; this observation does not establish the current execution's success.",

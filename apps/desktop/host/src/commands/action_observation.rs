@@ -184,7 +184,7 @@ pub async fn get_action_observation(
                     ));
                     association::unreadable(
                         &action,
-                        "Change 有未完成的持久提交，无法判断原操作继续资格",
+                        "变更有未完成的持久提交，无法判断原操作继续资格",
                     )
                 }
                 Some(Ok(current)) => {
@@ -268,7 +268,7 @@ pub async fn get_action_observation(
                 }
                 Some(Err(error)) => {
                     diagnostic = Some(error);
-                    association::unreadable(&action, "Change 当前事实读取失败，请重试")
+                    association::unreadable(&action, "变更当前事实读取失败，请重试")
                 }
                 None if action.kind == sdable_core::action::ActionKey::StopAll => {
                     match state.execution_registry.lock() {

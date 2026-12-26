@@ -80,7 +80,7 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.SDABLE_APP_UPDATER_V1 }}
         run: node scripts/release-app.ts validate-inputs
 
       - name: Verify release source
@@ -113,7 +113,7 @@ jobs:
         id: retained
         run: |
           set -euo pipefail
-          if [ -f release/app-dmg/delivery-material.json ] && ls target/release/bundle/dmg/*.dmg >/dev/null 2>&1; then
+          if [ -f target/release/bundle/updater/latest.json ] && [ -f release/app-dmg/delivery-material.json ] && ls target/release/bundle/dmg/*.dmg >/dev/null 2>&1; then
             echo "found=true" >> "$GITHUB_OUTPUT"
           else
             echo "found=false" >> "$GITHUB_OUTPUT"
@@ -129,8 +129,6 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           # A retry can target a release commit older than this workflow.
@@ -146,6 +144,12 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: node scripts/release-app.ts notarize
 
+      - name: Sign final App update archive
+        if: steps.retained.outputs.found != 'true'
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.SDABLE_APP_UPDATER_V1 }}
+        run: bash .github/scripts/package-update.sh
+
       - name: Record digest and build material
         id: material
         if: steps.retained.outputs.found != 'true'
@@ -153,7 +157,7 @@ jobs:
           SDABLE_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
-          node scripts/release-app.ts material \
+          node scripts/release-app.ts material --updates required \
             --version "${{ steps.verify.outputs.version }}" \
             --commit "${{ needs.detect.outputs.commit }}" \
             --run-url "$SDABLE_RUN_URL" \
@@ -167,6 +171,7 @@ jobs:
           name: sdable-app-dmg-${{ needs.detect.outputs.commit }}
           path: |
             target/release/bundle/dmg/*.dmg
+            target/release/bundle/updater/*
             release/app-dmg/delivery-material.json
           if-no-files-found: error
           retention-days: 7
@@ -176,7 +181,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
-        run: node scripts/release-app.ts deliver --material release/app-dmg/delivery-material.json
+        run: node scripts/release-app.ts deliver --updates required --material release/app-dmg/delivery-material.json
 
       - name: Record failure stage
         if: failure()

@@ -1,3 +1,4 @@
+import { updateAssets } from "./update-assets.ts";
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { ReleaseCandidateError } from "./candidate.ts";
@@ -157,6 +158,9 @@ function material(args: readonly string[], root: string): void {
     sha256: sha256Hex(content),
     runUrl,
     dmg,
+    ...(options.get("updates") === "required" ? {
+      updates: Object.fromEntries(updateAssets(root, version).map(a => [a.assetName, a.sha256])),
+    } : {}),
   };
   mkdirSync(dirname(output), { recursive: true });
   writeFileSync(output, renderDeliveryMaterial(value));
@@ -191,22 +195,28 @@ async function deliver(args: readonly string[], root: string, environment: NodeJ
   if (source.version !== value.version) {
     throw new ReleaseCandidateError("material_changed", `构建材料版本 ${value.version} 与检出提交版本 ${source.version} 不一致`);
   }
+  const repository = repositoryFromEnvironment(environment);
   const body = renderAppDraftBody({
     version: value.version,
     commit: value.commit,
     notes: source.notes,
     assetName: value.assetName,
     sha256: value.sha256,
-    runUrl: value.runUrl,
+    repository: repository.owner + "/" + repository.repo,
   });
+  if (options.get("updates") === "required" && !value.updates) {
+    throw new ReleaseCandidateError("invalid_material", "Missing App update material");
+  }
+  const updates = value.updates ? updateAssets(root, value.version, value.updates) : [];
   const result = await deliverAppDraft({
     version: value.version,
     commit: value.commit,
     assetName: value.assetName,
     content,
     body,
+    updates,
   }, createGitHubDraftGateway({
-    ...repositoryFromEnvironment(environment),
+    ...repository,
     apiUrl: environment.GITHUB_API_URL,
     uploadUrl: environment.SDABLE_RELEASE_UPLOAD_URL,
   }));

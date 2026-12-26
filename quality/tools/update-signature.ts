@@ -13,8 +13,8 @@ function signer(args: string[]) {
   if (result.error) throw result.error;
   assert.equal(result.status, 0, "Ephemeral updater fixture creation failed");
 }
-function verified(publicKey: string, signature: string) {
-  const result = spawnSync("cargo", ["run", "--locked", "--quiet", "-p", "update-verifier", "--", file],
+function verified(publicKey: string, signature: string, version = "1.0.0") {
+  const result = spawnSync("cargo", ["run", "--locked", "--quiet", "-p", "update-verifier", "--", file, version],
     { input: publicKey + "\n" + signature, env, timeout: 120000, stdio: ["pipe", "ignore", "ignore"] });
   if (result.error) throw result.error;
   assert.ok(result.status === 0 || result.status === 1);
@@ -28,6 +28,7 @@ try {
   const publicKey = readFileSync(key + ".pub", "utf8").trim();
   const signature = readFileSync(file + ".sig", "utf8").trim();
   assert.ok(verified(publicKey, signature));
+  assert.equal(verified(publicKey, signature, "1.0.1"), false);
   assert.equal(verified(publicKey, signature.slice(0, -10)), false);
   writeFileSync(file, "second");
   assert.equal(verified(publicKey, signature), false);

@@ -13,6 +13,8 @@ fn main() {
             .flag("-fobjc-arc")
             .compile("sdable_window_controls");
         println!("cargo:rustc-link-lib=framework=AppKit");
+        // handy-recorder 0.1.2 references CoreAudio symbols introduced in macOS 14.2.
+        println!("cargo:rustc-link-arg=-Wl,-weak_framework,CoreAudio");
     }
     println!("cargo:rerun-if-changed=src/agents/tool_contract.rs");
     println!("cargo:rerun-if-changed=../src/types/toolNames.generated.ts");

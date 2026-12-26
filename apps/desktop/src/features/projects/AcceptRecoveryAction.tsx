@@ -20,7 +20,7 @@ export function AcceptRecoveryAction({ projectId, changeId, executionId, command
   const sameOwner = active && (read.value?.actionExecution?.sourceCommandId ?? commandId) === active.commandId;
   const done = !issue && read.value?.stage === "Done";
   return <div role="status">
-    {done && <p>{zh ? "当前 Change 已完成；原操作结果保持不变。" : "The Change is complete; the original operation result remains unchanged."}</p>}
+    {done && <p>{zh ? "当前变更已完成；原操作结果保持不变。" : "The Change is complete; the original operation result remains unchanged."}</p>}
     {sameOwner && <p>{zh ? "原验收执行仍由 Host 持有。" : "The Host still owns the original acceptance execution."}</p>}
     {recovery && <RecoveryButton key={recovery.recoveryBasis} target={recovery} t={t} />}
     {issue ? <>

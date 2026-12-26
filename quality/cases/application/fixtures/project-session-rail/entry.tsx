@@ -292,7 +292,7 @@ mockIPC(
       };
     }
     if (command === "get_project_session_page") {
-      const rows = projectPageSessions();
+      const rows = search.has("empty-sessions") ? [] : projectPageSessions();
       const cursor = isRecord(args.cursor) ? args.cursor.sessionId : undefined;
       const start = typeof cursor === "string" ? Number(cursor) : 0;
       const sessions = rows.slice(start, start + 10);

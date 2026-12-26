@@ -1,7 +1,12 @@
 import { createHash } from "node:crypto";
+import { changelogVersions } from "./changelog.ts";
+import { readReleaseFile } from "./updates.ts";
+import { withComparison } from "./release-body.ts";
 import { ReleaseCandidateError, candidateBranch } from "./candidate.ts";
 import { runGit } from "./candidate-git.ts";
 import { verifyReleaseProduct } from "./candidate-cli.ts";
+
+export { renderAppDraftBody } from "./release-body.ts";
 
 export const appReleaseProduct = "app";
 export const appReleaseTargetBranch = "main";
@@ -57,6 +62,7 @@ export interface AppDraftDeliveryInput {
   readonly commit: string;
   readonly assetName: string;
   readonly content: Uint8Array;
+  readonly updates?: readonly { assetName: string; content: Uint8Array }[];
   readonly body: string;
 }
 
@@ -76,6 +82,7 @@ export interface AppDraftMaterial {
   readonly sha256: string;
   readonly runUrl: string;
   readonly dmg: string;
+  readonly updates?: Record<string, string>;
 }
 
 export function normalizeCommit(value: string | null | undefined): string | undefined {
@@ -164,32 +171,6 @@ export function resolveRetainedMaterialSource(input: {
   return { restore: false, reason: "fresh_run" };
 }
 
-export function renderAppDraftBody(input: {
-  readonly version: string;
-  readonly commit: string;
-  readonly notes: string;
-  readonly assetName: string;
-  readonly sha256: string;
-  readonly runUrl: string;
-}): string {
-  return [
-    "**macOS · Apple Silicon**  ·  English / 简体中文",
-    "",
-    "Open the signed, Apple-notarized DMG and drag Sdable into Applications. Install updates manually.",
-    "",
-    "打开已签名并通过 Apple 公证的 DMG，将 Sdable 拖入「应用程序」。本版本需要手动更新。",
-    "",
-    `- Version · 版本  \`${input.version}\``,
-    `- Source · 源码  \`${input.commit}\``,
-    `- Installer · 安装包  \`${input.assetName}\``,
-    `- SHA-256  \`${input.sha256}\``,
-    `- Build · 构建记录  ${input.runUrl}`,
-    "",
-    input.notes.trim(),
-    "",
-  ].join("\n");
-}
-
 export function inspectAppReleaseSource(input: {
   readonly root: string;
   readonly commit: string;
@@ -217,7 +198,9 @@ export function inspectAppReleaseSource(input: {
       failures: verification.failures,
     });
   }
-  return { version: verification.version, notes: verification.changelogSection };
+  const versions = changelogVersions(readReleaseFile(input.root, "apps/desktop/CHANGELOG.md"));
+  const previous = versions[versions.indexOf(verification.version) + 1];
+  return { version: verification.version, notes: withComparison(verification.changelogSection, verification.version, previous) };
 }
 
 export function renderDeliveryMaterial(material: AppDraftMaterial): string {
@@ -253,6 +236,12 @@ export function parseDeliveryMaterial(value: unknown): AppDraftMaterial {
   }
   if (!dmg?.trim()) {
     throw new ReleaseCandidateError("invalid_material", "构建材料缺少 DMG 路径");
+  }
+  if (value.updates !== undefined) {
+    if (!isRecord(value.updates) || Object.values(value.updates).some(hash => typeof hash !== "string" || !/^[0-9a-f]{64}$/.test(hash))) {
+      throw new ReleaseCandidateError("invalid_material", "Invalid updater digests");
+    }
+    return { version, commit, assetName, sha256, runUrl, dmg, updates: value.updates as Record<string, string> };
   }
   return { version, commit, assetName, sha256, runUrl, dmg };
 }
@@ -403,11 +392,15 @@ export async function deliverAppDraft(
     release = existing;
     status = "reused";
   }
-  const asset = release.assets.find(item => item.name === input.assetName);
-  if (asset) {
-    await verifyRemoteAsset(gateway, asset, input, expected);
-  } else {
-    await uploadAndVerify(gateway, release, input, expected);
+  const batch = [input, ...(input.updates ?? []).map(update => ({ ...input, ...update }))];
+  // Check all existing attachments before filling gaps on a retry.
+  for (const item of batch) {
+    const asset = release.assets.find(asset => asset.name === item.assetName);
+    if (asset) await verifyRemoteAsset(gateway, asset, item, sha256Hex(item.content));
+  }
+  for (const item of batch) {
+    if (release.assets.some(asset => asset.name === item.assetName)) continue;
+    await uploadAndVerify(gateway, release, item, sha256Hex(item.content));
     if (status === "reused") status = "completed";
   }
   if (existing) {

@@ -10,7 +10,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AddIcon, AppCliIcon, AppIcon, CheckIcon, CliIcon, CodeIcon, EditIcon, RefreshIcon, WarningIcon } from "../../components/ui/icons";
 import { ActionButton } from "../../components/ui/ActionButton";
 import { ActionGroup } from "../../components/ui/ActionGroup";
-import { EditDecisionGroup } from "../../components/ui/EditDecisionGroup";
 import { SourceExplanation } from "../../components/ui/SourceExplanation";
 import { ErrorProjection } from "../../components/ui/ErrorProjection";
 import { IconButton } from "../../components/ui/IconButton";
@@ -238,8 +237,10 @@ export function AgentConnectionsPanel({
 
   const selectedAuthenticationStatus = selectedAuthenticationStatuses.find((candidate) => candidate.authenticationId === selectedAuthenticationId) ?? null;
   const selectedAuthenticationOption = authenticationOptions.find((candidate) => candidate.id === selectedAuthenticationId) ?? null;
-  const apiKeyEditorOpen = selectedAuthenticationOption?.credentialKind === "apiKey"
+  const apiKeySelected = selectedAuthenticationOption?.credentialKind === "apiKey";
+  const apiKeyEditorOpen = apiKeySelected
     && (editingApiKey || (selectedAuthenticationStatus?.state !== "ready" && !apiKeyEditorDismissed));
+  const apiKeyPending = apiKeySelected && (apiKeyEditorOpen || selectedAuthenticationStatus?.state !== "ready");
 
   const runtimeAvailability = layers?.availability.options ?? [];
   const runtimeOptions = definition?.runtimeOptions ?? [];
@@ -366,7 +367,7 @@ export function AgentConnectionsPanel({
     {!connectionOwnsCatalog && (selectedDiscovery?.state === "failed" || selectedDiscovery?.state === "loading") && <AgentModelStatus
       discovery={{ ...selectedDiscovery, diagnostic: modelDiscoveryDiagnostics?.[selected] ?? selectedDiscovery.diagnostic ?? null }}
       loadingLabel={t.agentCatalogLoading} failureLabel={t.agentCatalogFailed} retryLabel={t.agentReinitialize}
-      onRetry={onRetryModels ? () => onRetryModels(selected) : undefined} />}
+      onRetry={onRetryModels && !apiKeyPending ? () => onRetryModels(selected) : undefined} />}
     <ErrorProjection error={observationError} fallback={t.unknownError} title={t.errorTitle} />
     <ErrorProjection error={error === observationError ? null : error} fallback={t.unknownError} title={t.errorTitle} />
 
@@ -374,6 +375,7 @@ export function AgentConnectionsPanel({
     {!awaitingConfiguration && definition && <div className="agent-console__agent-settings" data-locked={settingsLocked ? "true" : undefined}>
     <section className="agent-connection-section" aria-label={t.agentConnections}>
     <div className="agent-connection-summary">
+    <div className="agent-connection-table-scroll">
     <div className="agent-connection-table">
       <div className="agent-connection-table__row">
         <div className="agent-connection-table__label">{t.agentRuntime}</div>
@@ -427,10 +429,18 @@ export function AgentConnectionsPanel({
               </label>
               <div className="agent-auth-option__control" inert={settingsLocked || undefined}>
                 {option.credentialKind === "apiKey" && isSelected ? <>
-                    {apiKeyEditorOpen ? <div className="agent-auth-option__editor">
-                      <input type="password" ref={focusApiKey} autoComplete="off" value={apiKey} onChange={(event) => setApiKey(event.target.value)} placeholder={selectedAuthenticationStatus?.state === "ready" ? t.agentReplaceApiKey : t.agentApiKey} aria-label={t.agentApiKey} />
-                      <EditDecisionGroup className="edit-decision-group--inline" confirmLabel={t.save} cancelLabel={t.cancel} onConfirm={() => void updateApiKey("save")} onCancel={() => { setApiKey(""); setEditingApiKey(false); setApiKeyEditorDismissed(true); }} confirmDisabled={!apiKey.trim()} busy={operationBusy} />
-                    </div> : <div className="agent-auth-option__prepared">
+                    {apiKeyEditorOpen ? <form className="agent-auth-option__editor" onSubmit={event => {
+                      event.preventDefault();
+                      if (apiKey.trim() && !operationBusy) void updateApiKey("save");
+                    }}>
+                      <input type="password" ref={focusApiKey} autoComplete="off" value={apiKey}
+                        onFocus={event => event.currentTarget.form?.scrollIntoView({ block: "nearest", inline: "nearest" })}
+                        onChange={event => { setEditingApiKey(true); setApiKey(event.target.value); }}
+                        placeholder={selectedAuthenticationStatus?.state === "ready" ? t.agentReplaceApiKey : t.agentApiKey} aria-label={t.agentApiKey} />
+                      <ActionGroup
+                        secondary={<ActionButton type="button" purpose="assist" disabled={operationBusy} onClick={() => { setApiKey(""); setEditingApiKey(false); setApiKeyEditorDismissed(true); }}>{t.cancel}</ActionButton>}
+                        primary={<ActionButton type="submit" purpose="advance" disabled={operationBusy || !apiKey.trim()}>{t.save}</ActionButton>} />
+                    </form> : <div className="agent-auth-option__prepared">
                       <span className={selectedAuthenticationStatus?.state === "ready" ? "agent-requirement-status agent-requirement-status--ready" : "agent-requirement-status"}>{selectedAuthenticationStatus?.state === "ready" && <CheckIcon size={14} aria-hidden="true" />}{selectedAuthenticationStatus?.state === "ready" ? "••••••••" : !selectedAuthenticationStatus || selectedAuthenticationStatus.state === "unchecked" ? t.projectionNotChecked : selectedAuthenticationStatus?.state === "error" ? t.agentAuthenticationCheckFailed : t.agentApiKeyNotConfigured}</span>
                       <IconButton purpose="assist" label={selectedAuthenticationStatus?.state === "ready" ? t.agentReplaceApiKey : t.agentApiKey} onClick={() => { apiKeyFocusRequested.current = true; setEditingApiKey(true); setApiKeyEditorDismissed(false); }} disabled={operationBusy}><EditIcon size={14} aria-hidden="true" /></IconButton>
                       {selectedAuthenticationStatus?.state === "ready" && <ActionButton purpose="assist" onClick={() => setConfirmingApiKeyRemoval(true)} disabled={operationBusy}>{t.agentRemoveApiKey}</ActionButton>}
@@ -440,7 +450,7 @@ export function AgentConnectionsPanel({
                 {isSelected && authenticationActionsEnabled && option.credentialKind === "account" && <IconButton purpose="assist" label={t.agentRefreshAuthentication} onClick={() => { void refreshAccountAuthentication(selected, option.id); }} disabled={operationBusy || refreshingAuthentication === `${selected}:${option.id}`}><RefreshIcon size={14} aria-hidden="true" /></IconButton>}
                     {isSelected && authenticationActionsEnabled && (option.interaction === "providerConfiguration" || status?.state !== "ready") && <ActionButton purpose="assist" onClick={() => { if (option.interaction === "providerConfiguration") { if (configuration?.customAgents.some(agent => agent.id === selected)) setCustomDialogOpen(true); else onOpenAuthConfiguration(selected); return; } if (option.interaction === "login" && option.credentialKind === "account") void onRunLogin(selected); }} disabled={operationBusy}>{option.interaction === "providerConfiguration" ? t.agentOpenConfiguration : t.agentConnectionActionLogin}</ActionButton>}
                   </div>}
-                {isSelected && definition?.mode === "conversational" && (option.interaction === "providerConfiguration" || option.interaction === "secretEditor") && <ActionButton purpose="assist" onClick={() => onConnect(selected)} disabled={Boolean(operationBusy || settingsLocked || layers?.configurationLocked)}>{t.agentRecheckAfterConfiguration}</ActionButton>}
+                {isSelected && definition?.mode === "conversational" && (option.interaction === "providerConfiguration" || (option.interaction === "secretEditor" && !apiKeyPending)) && <ActionButton purpose="assist" onClick={() => onConnect(selected)} disabled={Boolean(operationBusy || settingsLocked || layers?.configurationLocked)}>{t.agentRecheckAfterConfiguration}</ActionButton>}
               </div>
               {isSelected && <ErrorProjection error={credentialError} fallback={t.unknownError} title={t.errorTitle} compact width="100%" />}
               {isSelected && <ErrorProjection error={authenticationError} fallback={t.unknownError} title={t.errorTitle} compact width="100%" />}
@@ -475,12 +485,13 @@ export function AgentConnectionsPanel({
         </div>
         <div className="agent-connection-table__actions">
           {connectionOwnsCatalog && onRetryModels
-            ? <ActionButton type="button" purpose="entry" disabled={operationBusy || settingsLocked} onClick={() => onRetryModels(selected)}>{t.retry}</ActionButton>
-            : layers?.nextAction === "connect" && <ActionButton type="button" purpose="entry" disabled={operationBusy || settingsLocked} onClick={() => onConnect(selected)}>{layers.connection.state === "failed" ? t.retry : t.agentConnectionActionConnect}</ActionButton>}
+            ? <ActionButton type="button" purpose="entry" disabled={operationBusy || settingsLocked || apiKeyPending} onClick={() => onRetryModels(selected)}>{t.retry}</ActionButton>
+            : layers?.nextAction === "connect" && <ActionButton type="button" purpose="entry" disabled={operationBusy || settingsLocked || apiKeyPending} onClick={() => onConnect(selected)}>{layers.connection.state === "failed" ? t.retry : t.agentConnectionActionConnect}</ActionButton>}
           {connectionDiagnostic && (layers?.connection.state === "failed" || layers?.availability.repair) && <ErrorCopyButton projection={connectionDiagnostic} copyLabel={t.copyConnectionDiagnostic} compact={false} />}
         </div>
       </div>
       </>}
+    </div>
     </div>
     {!showConfigurationTable && statusNotice && <small className="agent-connection-summary__detail agent-connection-table__condition" role="status">{statusNotice}</small>}
     {!showConfigurationTable && layers && warningRow !== "runtime" && warningRow !== "component" && (layers.nextAction === "node" || layers.availability.state === "unknown")

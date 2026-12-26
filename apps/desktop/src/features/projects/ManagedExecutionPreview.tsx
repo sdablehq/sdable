@@ -184,7 +184,7 @@ function ManagedPreviewTarget(p: Props & { scope: ProjectStore; target: RuntimeT
       serviceId={selected.serviceId} locale={p.locale} activityKnown={p.previewActivityKnown}
       automationBusy={p.busy} takeoverPending={p.previewTakeoverPending} visible={visible} />
     : null;
-  return <><ExecutionPreview {...p} captureFeedback={captureFeedback} emptyMessage={missingTargets ? (zh ? "当前预览没有服务目标。请为此 Change 选择服务，或配置项目默认服务；已冻结的 Attempt 保留原服务选择。" : "No service targets for this Preview. Select services for this Change or configure Project defaults; a frozen Attempt keeps its original selection.") : undefined} services={services} selected={selected} browser={browser}
+  return <><ExecutionPreview {...p} captureFeedback={captureFeedback} emptyMessage={missingTargets ? (zh ? "当前预览没有服务目标。请为此变更选择服务，或配置项目默认服务；已冻结的 Attempt 保留原服务选择。" : "No service targets for this Preview. Select services for this Change or configure Project defaults; a frozen Attempt keeps its original selection.") : undefined} services={services} selected={selected} browser={browser}
     progress={<>{p.progress}{readError != null && <ErrorProjection error={readError} locale={p.locale} compact />}</>}
     lifecycle={<>
       {started

@@ -1,3 +1,4 @@
+import { useApplicationStore } from "../../state/application/useApplicationStore";
 import type { ReactNode } from "react";
 import type { Translation } from "../../i18n/locales";
 
@@ -13,11 +14,13 @@ export function SettingsDirectory({ t, section, previewEnabled, onSectionChange 
   previewEnabled: boolean;
   onSectionChange: (section: SettingsSection) => void;
 }) {
+  const version = useApplicationStore(({ update: { status } }) =>
+    status.check.phase === "available" ? status.check.version : status.phase === "ready" ? status.version : null);
   return <div className="settings-frame__tabs">
     {(Object.keys(names) as SettingsSection[]).filter(item => previewEnabled || item !== "preview").map(item =>
       <button key={item} type="button" className="desk-entry" aria-current={section === item ? "page" : undefined}
         onClick={() => onSectionChange(item)}>
-        <span>{t[names[item]]}</span>
+        <span>{t[names[item]]}{item === "about" && version ? " · " + version : ""}</span>
       </button>
     )}
   </div>;

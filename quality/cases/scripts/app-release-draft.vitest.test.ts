@@ -288,7 +288,8 @@ test("draft body records the merged commit, finalized notes, asset and verified 
   assert.match(body, /用户可见说明/);
   assert.match(body, /Sdable_0\.1\.1_aarch64\.dmg/);
   assert.match(body, new RegExp("c".repeat(64)));
-  assert.match(body, /actions\/runs\/1/);
+  assert.doesNotMatch(body, /actions\/runs\/1|构建记录|Local build|本机构建/);
+  assert.match(body, /<details>\n<summary>Download verification/);
   assert.match(body, /Installer · 安装包/);
   assert.doesNotMatch(body, /Publish release|此草稿/);
 });
@@ -827,11 +828,30 @@ test("the delivery command builds the draft from the verified material and recor
   const draft = JSON.parse(create.body.toString()) as Record<string, unknown>;
   assert.equal(draft.target_commitish, commit);
   assert.equal(draft.draft, true);
-  assert.match(String(draft.body), /## 0\.1\.1/);
+  assert.match(String(draft.body), /releases\/download\/v0\.1\.1\/Sdable_0\.1\.1_aarch64\.dmg/);
+  assert.doesNotMatch(String(draft.body), /^## 0\.1\.1|actions\/runs\//m);
   assert.match(String(draft.body), /fixture change/);
   assert.match(String(draft.body), /Sdable_0\.1\.1_aarch64\.dmg/);
   assert.match(String(draft.body), new RegExp(sha256Hex(content)));
   const summaryText = readFileSync(summary, "utf8");
   assert.match(summaryText, /releases\/7/);
   assert.match(summaryText, /已新建草稿/);
+});
+
+test("draft delivery verifies the complete updater set and retries without uploading twice", async () => {
+  const remote = fakeGateway();
+  const input = {
+    version: "0.2.3", commit: commitA, body: "release",
+    assetName: "Sdable.dmg", content: Buffer.from("installer"),
+    updates: ["Sdable.app.tar.gz", "Sdable.app.tar.gz.sig", "latest.json"].map(assetName =>
+      ({ assetName, content: Buffer.from(assetName) })),
+  };
+  await deliverAppDraft(input, remote.gateway);
+  await deliverAppDraft(input, remote.gateway);
+  assert.equal(remote.uploads.length, 4);
+  assert.equal(remote.downloads.length, 8);
+  await assert.rejects(deliverAppDraft({ ...input, updates: [
+    { assetName: "latest.json", content: Buffer.from("conflict") },
+  ] }, remote.gateway));
+  assert.equal(remote.uploads.length, 4);
 });

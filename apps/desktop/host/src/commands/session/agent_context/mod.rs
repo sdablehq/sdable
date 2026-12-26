@@ -266,27 +266,6 @@ pub(super) fn append_context_tool(
                     });
             }
         }
-        if facts
-            .change
-            .as_ref()
-            .is_some_and(|change| change.delivery.is_some())
-            && current
-                .trigger
-                .is_some_and(|t| t.intent() == sdable_core::session::AgentIntent::Execute)
-            && let Some(content) = state
-                .change
-                .authority
-                .read_owned(&current.project_id, |repo| repo.worker_discussion(&current))?
-        {
-            facts
-                .semantic_documents
-                .push(sdable_core::session_context::ContextDocument {
-                    kind: "workerDiscussion".into(),
-                    key: "atStart".into(),
-                    path: String::new(),
-                    content,
-                });
-        }
         let fingerprint = context_fingerprint(&facts)?;
         let mut cached = cache.lock().map_err(|_| "Context snapshot lock poisoned")?;
         if preparation_changed
@@ -352,7 +331,10 @@ pub(super) fn append_context_tool(
                     start_index,
                 },
             ) if prepared_specs.is_some()
-                || facts.change.as_ref().is_some_and(|c| c.delivery.is_some())
+                || facts
+                    .change
+                    .as_ref()
+                    .is_some_and(|c| !c.originals().is_empty())
                 || requests
                     .iter()
                     .any(|item| item.reference.starts_with("plan:")) =>

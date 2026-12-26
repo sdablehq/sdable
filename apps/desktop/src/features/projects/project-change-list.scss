@@ -1,9 +1,18 @@
-.board-main--list {
-  grid-template-rows: minmax(0, 1fr);
-  > :is(.board-main__header, .board-main__content, .board-main__feedback-slot) { display: none; }
+.project-change-list__panel {
+  grid-row: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
 }
-.project-change-list__panel:not([hidden]) { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-.project-change-list__header { display: flex; align-items: center; gap: var(--space-2); }
+.project-change-list__header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  h1 { font-size: var(--font-size-board-title); }
+}
+.project-change-list__search:focus-within { border-color: var(--color-focus); }
 .project-change-list__search { display: flex; margin-inline-start: auto; align-items: center; width: clamp(200px, 32%, 300px); max-width: 100%; height: 32px; border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--color-surface-subtle); }
 .project-change-list__search input { width: 100%; min-width: 0; padding: 0 0 0 10px; border: 0; outline: none; background: transparent; color: var(--color-text); font: inherit; font-size: var(--font-size-caption); }
 .project-change-list__search input::placeholder { color: var(--color-text-muted); }
@@ -25,7 +34,7 @@
 .project-change-list__table .project-change-list__empty { height: 120px; text-align: center; color: var(--color-text-muted); font-size: var(--font-size-caption); }
 .project-change-list__panel footer { display: flex; justify-content: flex-end; padding: var(--space-3) var(--workspace-axis); border-top: 1px solid var(--color-border); }
 .project-change-list__error { padding: var(--space-2) var(--space-5); }
-.project-change-list button:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.project-change-list__panel button:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 @media (max-width: 700px) { .project-change-list__date-column { width: 160px; } .project-change-list__stage-column { width: 110px; } .project-change-list__table :is(th, td) { padding-inline: var(--space-3); } }
 
 .project-change-list__loading { display: inline-flex; align-items: center; gap: 8px; }

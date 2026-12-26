@@ -3,7 +3,7 @@ import { useContext, useEffect, useState } from "react";
 import { type Locale, locales } from "../../i18n/locales";
 import { readReworkReviewBasis, type ReworkReviewBasis } from "../../lib/changeOperationReads";
 import type { Change, ChangeSummary } from "../../types/change";
-import { DeliveryRead } from "./DeliveryRead";
+import { DefinitionReferences } from "../definition/DefinitionReferences";
 import { ChangeReviewEditor } from "./ChangeReviewEditor";
 
 export function PreviewComparison({
@@ -38,7 +38,7 @@ export function PreviewComparison({
   }, [projectId, id, stage, candidateBasis, revision]);
   return (
     <>
-      {change.delivery && <DeliveryRead project={projectId} delivery={change.delivery} zh={locale === "zh-CN"} />}
+      <DefinitionReferences project={projectId} items={change.definitionDocuments?.references} zh={locale === "zh-CN"} />
       {stage === "Ready" && (
         <ChangeReviewEditor
           change={change}

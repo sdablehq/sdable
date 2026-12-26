@@ -174,13 +174,7 @@ pub(crate) fn api_key_env_name(adapter: &str) -> Result<&'static str, ErrorInput
 }
 
 #[cfg(target_os = "macos")]
-fn security_command() -> Command {
-    #[cfg(feature = "native-acceptance-test-support")]
-    if let Some(path) = crate::agent_upgrade_probe::TEST_SECURITY.get() {
-        return Command::new(path);
-    }
-    Command::new("/usr/bin/security")
-}
+mod keychain;
 
 pub(crate) async fn store_agent_api_key(adapter: &str, api_key: &str) -> Result<(), ErrorInput> {
     api_key_env_name(adapter)?;
@@ -189,27 +183,9 @@ pub(crate) async fn store_agent_api_key(adapter: &str, api_key: &str) -> Result<
     }
     #[cfg(target_os = "macos")]
     {
-        let mut command = security_command();
-        command.args([
-            "add-generic-password",
-            "-U",
-            "-a",
-            adapter,
-            "-s",
-            credential_service()?,
-            "-w",
-        ]);
-        let output = crate::control_plane::process::credential_output(
-            command,
-            Some(format!("{api_key}\n").into_bytes()),
-            Duration::from_secs(30),
-        )
-        .await?;
-        return output
-            .status
-            .success()
-            .then_some(())
-            .ok_or_else(|| ErrorInput::from("System Keychain rejected the API key"));
+        keychain::Item::new(credential_service()?, adapter)
+            .save(api_key)
+            .await
     }
     #[cfg(windows)]
     {
@@ -221,43 +197,13 @@ pub(crate) async fn store_agent_api_key(adapter: &str, api_key: &str) -> Result<
     Err("secure API key storage is unavailable".into())
 }
 
-#[cfg(target_os = "macos")]
-fn keychain_result(status: Option<i32>, stdout: &[u8]) -> Result<Option<String>, ErrorInput> {
-    if status == Some(44) {
-        return Ok(None);
-    }
-    if status != Some(0) {
-        return Err("System Keychain could not read the API key".into());
-    }
-    let line =
-        std::str::from_utf8(stdout).map_err(|_| ErrorInput::from("Invalid Keychain encoding"))?;
-    let key = line.strip_suffix('\n').unwrap_or(line);
-    if key.trim().is_empty() || key.contains(['\0', '\n', '\r']) {
-        return Err("Invalid Keychain response".into());
-    }
-    Ok(Some(key.to_owned()))
-}
-
 pub(crate) async fn load_stored_api_key(adapter: &str) -> Result<Option<String>, ErrorInput> {
     api_key_env_name(adapter)?;
     #[cfg(target_os = "macos")]
     {
-        let mut command = security_command();
-        command.args([
-            "find-generic-password",
-            "-a",
-            adapter,
-            "-s",
-            credential_service()?,
-            "-w",
-        ]);
-        let output = crate::control_plane::process::credential_output(
-            command,
-            None,
-            Duration::from_secs(15),
-        )
-        .await?;
-        return keychain_result(output.status.code(), &output.stdout);
+        keychain::Item::new(credential_service()?, adapter)
+            .read()
+            .await
     }
     #[cfg(windows)]
     {
@@ -271,23 +217,9 @@ pub(crate) async fn remove_stored_api_key(adapter: &str) -> Result<(), ErrorInpu
     api_key_env_name(adapter)?;
     #[cfg(target_os = "macos")]
     {
-        let mut command = security_command();
-        command.args([
-            "delete-generic-password",
-            "-a",
-            adapter,
-            "-s",
-            credential_service()?,
-        ]);
-        let output = crate::control_plane::process::credential_output(
-            command,
-            None,
-            Duration::from_secs(15),
-        )
-        .await?;
-        return matches!(output.status.code(), Some(0 | 44))
-            .then_some(())
-            .ok_or_else(|| ErrorInput::from("System Keychain rejected API key removal"));
+        keychain::Item::new(credential_service()?, adapter)
+            .remove()
+            .await
     }
     #[cfg(windows)]
     {

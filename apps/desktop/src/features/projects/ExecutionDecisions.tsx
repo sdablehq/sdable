@@ -145,7 +145,7 @@ export function ExecutionDecisions({ change, locale, active, onInspectAction, on
     </article>;
   }
   const selectedSlot = reading.mode === "timeline" ? reading.main : reading.raw;
-  return <section ref={root} className="execution-decisions" aria-label={zh ? "Change 历程" : "Change history"}>
+  return <section ref={root} className="execution-decisions" aria-label={zh ? "变更历程" : "Change history"}>
     <div className="execution-decisions__view-switch" role="group" aria-label={zh ? "记录视图" : "History view"}>
       <button type="button" aria-pressed={reading.mode === "timeline"} onClick={() => reading.setMode("timeline")}>{zh ? "主线" : "Timeline"}</button>
       <button type="button" aria-pressed={reading.mode === "raw"} onClick={() => reading.setMode("raw")}>{zh ? "原始事件" : "Raw events"}</button>

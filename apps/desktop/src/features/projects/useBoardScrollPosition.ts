@@ -1,14 +1,15 @@
-import { useCallback, useRef } from "react";
+import { useCallback, type RefObject } from "react";
 import { useWorkspaceOwner } from "../../state/workspace/useWorkspaceStore";
 
-export function useBoardScrollPosition(projectId: string, identity: string, enabled: boolean) {
+export type BoardOrigin = { projectId: string; identity: string; changeId: string; blocker: boolean };
+
+export function useBoardScrollPosition(projectId: string, identity: string, origin: RefObject<BoardOrigin | null>) {
   const workspace = useWorkspaceOwner();
-  const origin = useRef<{ projectId: string; identity: string; changeId: string; blocker: boolean } | null>(null);
   const rememberCard = (changeId: string, blocker = false) => {
     origin.current = { projectId, identity, changeId, blocker };
   };
   const canvasRef = useCallback((canvas: HTMLDivElement | null) => {
-    if (!canvas || !enabled) return;
+    if (!canvas) return;
     const previous = origin.current;
     origin.current = null;
     let pending = previous?.projectId === projectId && previous.identity === identity ? previous : null;
@@ -64,6 +65,6 @@ export function useBoardScrollPosition(projectId: string, identity: string, enab
       canvas.removeEventListener("pointerdown", takeControl);
       canvas.removeEventListener("keydown", takeControl);
     };
-  }, [workspace, projectId, identity, enabled]);
+  }, [workspace, projectId, identity, origin]);
   return { canvasRef, rememberCard };
 }

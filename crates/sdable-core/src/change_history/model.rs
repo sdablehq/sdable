@@ -107,6 +107,9 @@ pub struct DefinitionContent {
     deny_unknown_fields
 )]
 pub enum HistoryData {
+    ImportedNote {
+        text: String,
+    },
     ImportedBaseline {
         revision: Revision,
         stage: Stage,
@@ -245,6 +248,7 @@ where
 impl HistoryData {
     pub fn kind(&self) -> &'static str {
         match self {
+            Self::ImportedNote { .. } => "importedNote",
             Self::ImportedBaseline { .. } => "importedBaseline",
             Self::ChangeCreated { .. } => "changeCreated",
             Self::DraftUpdated { .. } => "draftUpdated",

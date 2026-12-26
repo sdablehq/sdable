@@ -56,10 +56,10 @@ fn test_validate_revision(
 
 fn review(description: &str) -> DefinitionReviewBundle {
     DefinitionReviewBundle {
-        delivery: None,
         version: 1, locale: "zh-CN".into(), title: None, destination_ref: None,
         description: description.into(),
         documents: DefinitionDocuments {
+            references: Vec::new(),
             files: Vec::new(),
             contexts: Vec::new(),
             proposal: "## Why\n\nReview a revised intent.\n\n## What Changes\n\n- Admit a proposed intent.\n\n## Capabilities\n\n### New Capabilities\n- `admission`: review intent.\n\n## Impact\n\nDefinition admission.\n".into(),

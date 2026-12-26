@@ -1,7 +1,7 @@
 import { Activity, useEffect, useState, type ReactNode } from "react";
 import { getChangeGitGraph } from "../../lib/desktop";
 import { IconButton } from "../../components/ui/IconButton";
-import { RefreshIcon } from "../../components/ui/icons";
+import { CheckCircleIcon, CliIcon, RefreshIcon, SpecIcon, TextIcon } from "../../components/ui/icons";
 import { LoadingState } from "../../components/ui/LoadingState";
 import { GitMaterialChangeNotice } from "../../components/ui/GitMaterialChangeNotice";
 import { isGitMaterialChange, type GitMaterialChange } from "../../lib/lifecycleResult";
@@ -23,6 +23,8 @@ type GitGraphState =
   | { status: "ready" }
   | { status: "changed"; projectId: string; changeId: string; change: GitMaterialChange }
   | { status: "unknown" };
+
+const tabIcons = { definition: TextIcon, requirements: CheckCircleIcon, runtime: CliIcon, history: SpecIcon };
 
 type DetailSection = {
   id: ChangeDetailSectionId;
@@ -138,7 +140,12 @@ export function ChangeDetailWorkspace({
         <div className="stage-book__workspace">
           {summary != null && <div className="stage-book__summary">{summary}</div>}
           <nav className="stage-book__tabs change-card-tabs" role="tablist" aria-label={labels.sections}>
-            {tabs.map((tab) => <button type="button" role="tab" id={`${changeId}-tab-${tab.id}`} aria-controls={`${changeId}-panel-${tab.id}`} aria-selected={tab.id === selectedTab.id} className={tab.id === selectedTab.id ? "is-active" : ""} onClick={() => openTab(tab.id)} key={tab.id}>{tabLabels[tab.id]}</button>)}
+            {tabs.map((tab) => {
+              const Icon = tabIcons[tab.id];
+              return <button type="button" role="tab" id={`${changeId}-tab-${tab.id}`} aria-controls={`${changeId}-panel-${tab.id}`} aria-selected={tab.id === selectedTab.id} className={tab.id === selectedTab.id ? "is-active" : ""} onClick={() => openTab(tab.id)} key={tab.id}>
+                <Icon size={16} aria-hidden="true" />{tabLabels[tab.id]}
+              </button>;
+            })}
           </nav>
           <article className="stage-book__page change-card-surface">
             {tabs.map((tab) => (tab.id === selectedTab.id || enteredTabs.has(tab.id)) && <Activity key={tab.id} mode={tab.id === selectedTab.id ? "visible" : "hidden"}>

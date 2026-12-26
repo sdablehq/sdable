@@ -31,7 +31,7 @@ export function subscribeHistoryGovernance(project: ProjectStore, owner: History
   stops.push(subscribeProjectionSignals(signal => {
     const session = owner.argsRef.current.session;
     if (!session || signal.reason !== "visibility" || signal.projectId && signal.projectId !== session.projectId) return;
-    // A non-delivery discussion has no plan reader to recover missed interaction events.
+    // A discussion without a Change has no plan reader to recover missed interaction events.
     if (session.sessionSpace !== "changes" && !owner.materialConsumers) refreshOrdinary();
     refresh();
   }));

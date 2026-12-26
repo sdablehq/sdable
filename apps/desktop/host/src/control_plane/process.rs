@@ -91,7 +91,7 @@ pub(crate) use command_execution::{
 mod tasks;
 pub(crate) use tasks::{report as report_failure, wait_settled as wait_tasks_settled};
 mod ownership;
-#[cfg(target_os = "macos")]
+#[cfg(all(target_os = "macos", feature = "native-acceptance-test-support"))]
 pub(crate) use output::credential_output;
 use output::run_output_with_timeout;
 pub(crate) use ownership::{

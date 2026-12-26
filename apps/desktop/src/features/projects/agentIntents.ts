@@ -1,7 +1,7 @@
 import type { SessionSpace } from "../../types/session";
 import type { AgentTrigger } from "../../types/agentIntent";
 
-export function newSessionTriggerForSpace(space: SessionSpace, changeBound = false): AgentTrigger {
+export function newSessionTriggerForSpace(space: SessionSpace, changeBound = false): Extract<AgentTrigger, `${string}NewSession`> {
   switch (space) {
     case "changes": return changeBound ? "changeNewSession" : "changesNewSession";
     case "specs": return "specsNewSession";

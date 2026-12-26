@@ -314,12 +314,13 @@ export async function revealAttemptWorktree(projectId: string, attemptId: string
   return invoke("reveal_attempt_worktree", { projectId, attemptId });
 }
 
-export async function createChange(projectId: string, title: string, outputLocale: Locale, description = "", specKeys: string[] = [], principleKeys: string[] = [], destinationRef: string | null = null, contextChangeIds: string[] = [], commandId: string = crypto.randomUUID(), delivery?: import("../types/change").DeliveryDefinition): Promise<Change> {
+export async function createChange(projectId: string, title: string, outputLocale: Locale, description = "", specKeys: string[] = [], principleKeys: string[] = [], destinationRef: string | null = null, contextChangeIds: string[] = [], commandId: string = crypto.randomUUID(), draftOriginals?: import("../types/change").Original[], initialSpace?: string): Promise<Change> {
   return invoke<Change>("create_change", {
     projectId,
     title,
     commandId,
-    ...(delivery ? { delivery } : {}),
+    ...(initialSpace ? { initialSpace } : {}),
+    ...(draftOriginals?.length ? { draftOriginals } : {}),
     description,
     specKeys,
     principleKeys,
@@ -337,7 +338,7 @@ export async function setChangeContextChanges(projectId: string, changeId: strin
   return invoke<Change>("set_change_context_changes", { projectId, changeId, contextChangeIds, expectedRevision, outputLocale, commandId: crypto.randomUUID() });
 }
 
-export async function updateChangeDraft(projectId: string, changeId: string, expectedRevision: number, title: string, outputLocale: Locale, description = "", specKeys: string[] = [], principleKeys: string[] = [], destinationRef: string | null = null, delivery?: import("../types/change").DeliveryDefinition): Promise<Change> {
+export async function updateChangeDraft(projectId: string, changeId: string, expectedRevision: number, title: string, outputLocale: Locale, description = "", specKeys: string[] = [], principleKeys: string[] = [], destinationRef: string | null = null, draftOriginals?: import("../types/change").Original[]): Promise<Change> {
   return invoke<Change>("update_change_draft", {
     projectId,
     changeId,
@@ -347,7 +348,7 @@ export async function updateChangeDraft(projectId: string, changeId: string, exp
     specKeys,
     principleKeys,
     destinationRef,
-    ...(delivery ? {delivery} : {}),
+    ...(draftOriginals ? { draftOriginals } : {}),
     commandId: crypto.randomUUID(),
     outputLocale,
   });

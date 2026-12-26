@@ -1,14 +1,14 @@
 export const capabilityViews = {
   "zh-CN": {
     capture: "Capture",
-    createdChangeTitle: "创建 Change",
+    createdChangeTitle: "创建变更",
     created: "已创建",
     executionResult: "执行结果",
     executionStatus: { active: "进行中", needsInput: "等待输入", completed: "已完成", failed: "失败", cancelled: "已取消" },
     observation: "Agent 捕获的观察材料",
     unavailable: "截图无法读取",
     loading: "正在读取截图…",
-    boundary: "截图是观察材料，不等同于 Evidence 已接纳或需求已满足。",
+    boundary: "截图是观察材料，不等同于 Evidence 已接纳或验收项已满足。",
     ready: "Ready · 待验收",
     blocker: "Blocker · 需要处理",
     blockerDescription: "阻塞说明",

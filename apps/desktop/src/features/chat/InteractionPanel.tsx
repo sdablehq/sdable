@@ -1,6 +1,13 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import "./agent-interaction-panel.scss";
 
+export function AssistantInputStack({ extension, children }: { extension: ReactNode; children: ReactNode }) {
+  return <div className="assistant-input-stack">
+    {extension && <div className="assistant-input-stack__extension">{extension}</div>}
+    <div className="assistant-input-stack__composer">{children}</div>
+  </div>;
+}
+
 export function InteractionPanel({ title, busy, onCancel, children, className = "", showTitle = true, focusPanel = false, autoFocus = true }: {
   title?: string; busy: boolean; onCancel?: (() => void) | undefined; children: ReactNode; className?: string; showTitle?: boolean; focusPanel?: boolean; autoFocus?: boolean;
 }) {

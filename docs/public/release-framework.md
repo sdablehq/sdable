@@ -65,15 +65,21 @@ sources:
 
 维护者直接向候选分支提交版本或说明修订即可定稿。后续自动刷新会合并最新 `main`、保留这些提交，并在正文列出新增范围；版本与说明的取舍以最终候选文件为准。合并前的检查读取最终 `version.txt`、`package.json`、Release Please manifest、CHANGELOG 与产品镜像；App 还包括 `host/tauri.conf.json`、`host/Cargo.toml` 和根 `Cargo.lock`。不一致时检查指出具体文件并阻止合并。[^cli][^framework]
 
-## 双语更新日志
+## 自动生成更新说明
 
-在产品 `CHANGELOG.md` 的历史版本上方添加 `## Unreleased`，依次写 `### English` 和 `### 简体中文`，下一级标题用 `####`。工作流会把临时标题替换为候选版本。若没有预写说明，需在候选分支将自动收集的提交改写为双语定稿。应用和连接器目录分别校验语言顺序、正文、条目数量、行内代码与三段版本号。维护者还需核对术语、语义和升级风险。草稿和公开说明共用同一份定稿。
+App 与连接器目录默认从 Release Please 选出的产品提交生成英文说明。请用英文写清用户能感知的变化。`feat`、`perf`、`fix` 分别对应新功能、体验优化、问题修复，回退和不兼容变化放入重要提醒。文档、构建、重构、测试等内部变动默认只在审阅区出现。空分类不显示。首次发布或手动补建时如无可展示内容，请在候选分支补充英文正文后再合并。
+
+如需自行撰写，在产品 `CHANGELOG.md` 历史版本上方添加 `## Unreleased`，依次写 `### English` 和可选的 `### 简体中文`。每种语言可先写一句亮点，再按需使用 `#### Important Notes`、`#### New Features`、`#### Improvements`、`#### Bug Fixes`，对应中文为重要提醒、新功能、体验优化、问题修复。中文存在时会检查顺序、正文、条目数、行内代码与三段版本号。请另行核对语义和升级风险。
+
+工作流优先采用预写内容，替换临时版本标题。无人工修订时每次刷新都从目标提交重建。候选分支上人工编辑过的文件会被保留，需核对审阅区的新增提交并自行补入。英文单语版本在中文界面显示英文。
+
+仓库开启 `RELEASE_NOTES_MODE=llm` 后，准备工作流把筛选后的条目发送给维护者配置的兼容服务，生成中英文亮点与分类条目。两种语言均为必填，人工修订和预写说明也要满足双语检查。相同输入复用已校验的候选说明。生成失败时请修复后重新准备，合并前确认候选包含目标提交。构建与交付使用已合并的说明，无需模型。
 
 ## 合并后的 App 安装包草稿
 
-App Release PR 合入 `main` 后，「App release draft」工作流只在该 PR 的候选分支合并时出包；普通 PR、关闭未合并的 PR、其他产品的候选与直接推送都不会启动 macOS 打包。工作流检出该 PR 的合并提交，核对版本文件、Release Please manifest、CHANGELOG 与产品镜像，再以 production 配置、严格 notices、Developer ID 签名和 updater 关闭状态构建 DMG，并完成公证、staple、`stapler validate` 与 Gatekeeper 检查。[^draftWorkflow]
+App Release PR 合入 `main` 后，「App release draft」工作流只在该 PR 的候选分支合并时出包；普通 PR、关闭未合并的 PR、其他产品的候选与直接推送都不会启动 macOS 打包。工作流检出该 PR 的合并提交，核对版本文件、Release Please manifest、CHANGELOG 与产品镜像，再以 production 配置、严格 notices、Developer ID 签名和正式更新公钥构建 DMG，并完成公证、staple、`stapler validate` 与 Gatekeeper 检查。[^draftWorkflow]
 
-通过验证的 DMG 原字节计算 SHA-256。工作流先把 DMG 与版本、合并提交、附件名、摘要、运行链接组成构建材料保存为 Actions artifact，再创建或补齐同版本 `v<version>` 的 Release 草稿。草稿正文记录合并提交、定稿说明、附件名、SHA-256 与构建记录；上传后回读远端附件并下载核对字节摘要，Step Summary 给出草稿链接。工作流不会公开 Release，维护者验包后在 Releases 页面点击 Publish release。[^draft]
+从已公证的 DMG 提取最终 App，保留内置 Git 和签名，生成带版本签名的更新归档和含定稿说明的清单。四个附件分别校验 SHA-256 并留存，发布后由独立工作流验证公开下载和签名，再推进 app-updates 分支。工作流先把 DMG 与版本、合并提交、附件名、摘要、运行链接组成构建材料保存为 Actions artifact，再创建或补齐同版本 `v<version>` 的 Release 草稿。草稿先给出下载入口与定稿说明，再显示安装升级方式和可用的版本对比。源码、签名和安装包摘要折叠在下载校验区，构建地点和运行链接保留在内部材料中。上传后回读远端附件并下载核对字节摘要，Step Summary 给出草稿链接。工作流不会公开 Release，维护者验包后在 Releases 页面点击 Publish release。[^draft]
 
 同版本重试先回读已有 tag、Release 目标提交与附件：相同提交和摘要复用既有结果，缺件用本次验证的同一批字节补传，上传响应未知时以远端回读为准；补齐或复用附件后同步刷新草稿正文。对原合并提交重新运行或 GitHub 重跑时优先复用已保存的构建材料；手动跨运行可指定原运行 ID（`material-run-id`），材料过期或没有留存时才重新构建验证。已公开的 Release、同 tag 不同提交以及同名不同摘要的附件会报告冲突并保留现场，不会覆盖。公证或最终验证失败时停在打包阶段，不创建或上传草稿；修复运行条件后可对原合并提交重新运行工作流重建验证。真实 Apple 签名、公证、GitHub 草稿下载与原生安装验收需要具备发布凭据的环境单独记录。[^draft]
 

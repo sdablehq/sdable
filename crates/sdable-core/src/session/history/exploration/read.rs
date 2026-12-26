@@ -67,7 +67,7 @@ pub(super) fn notes(
     limit: usize,
     current: bool,
 ) -> Result<Vec<Value>, SessionError> {
-    rows(db,"SELECT n.id,n.kind,n.body,n.recorder,n.proposer,n.source,n.version,n.replaces,n.created,new.id
+    rows(db,"SELECT n.id,CASE WHEN n.kind='agreement' THEN 'idea' ELSE n.kind END,n.body,n.recorder,n.proposer,n.source,n.version,n.replaces,n.created,new.id
         FROM exploration_notes n LEFT JOIN exploration_notes new ON new.replaces=n.id
         WHERE n.space=?1 AND (NOT ?3 OR new.id IS NULL) ORDER BY n.created DESC,n.rowid DESC LIMIT ?2",
         params![space,limit as i64,current],|r|Ok(json!({
@@ -109,7 +109,7 @@ pub(super) fn questions(
 fn related_changes(db: &Connection, space: &str) -> Result<Vec<Value>, SessionError> {
     rows(
         db,
-        "WITH related(id) AS (SELECT id FROM related_space_changes WHERE space=?1)
+        "WITH related(id) AS (SELECT change_id FROM exploration_change_homes WHERE space=?1)
         SELECT c.id,c.title,c.stage,c.created_at_ms,c.stage_entered_at_ms,i.title,c.stage_entry_times_json
           FROM related JOIN changes c ON c.id=related.id
           LEFT JOIN initiative_membership m ON m.change_id=c.id
@@ -133,7 +133,7 @@ fn space(db: &Connection, id: &str) -> Result<Value, SessionError> {
         "archived":string(r,5)?=="\"archived\"","inherited":num(r,6)?, "dispatchOrigin":opt(r,7)?})))?;
     let decisions = rows(
         db,
-        "SELECT s.action,s.result,s.created FROM experiment_spaces x
+        "SELECT s.action,s.result,s.created FROM exploration_experiment_homes x
             JOIN exploration_steps s ON s.experiment=x.experiment
             WHERE x.space=?1 AND s.action IN ('retain','finalize')
             ORDER BY s.created DESC,s.rowid DESC",

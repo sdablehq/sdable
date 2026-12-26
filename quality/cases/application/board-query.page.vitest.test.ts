@@ -173,7 +173,7 @@ test("list page size survives an actual page reload", async ({ page }) => {
 test("list search exposes an empty result", async ({ page }) => {
   const panel = await openList(page);
   await panel.getByRole("searchbox").fill("no match");
-  await expect(panel.getByText("没有匹配的 Change")).toBeVisible();
+  await expect(panel.getByText("没有匹配的变更")).toBeVisible();
   await expect(panel.locator(".project-change-list__row")).toHaveCount(0);
 });
 

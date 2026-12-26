@@ -14,7 +14,7 @@ PUBLISHED_SOURCE = "e2a67b02a5a106b7e007615f8c6e6088f0451855"
 DESKTOP_TESTS = (
     "project_data::upgrade::copy_tests::original_project_copy_reopens_through_host_preserving_every_source_table",
     "project_data::upgrade::copy_tests::published_project_reopens_with_its_draft_definition_and_receipts",
-    "project_data::upgrade::copy_tests::delivery_comparison_rejects_unexpected_values_and_missing_rows",
+    "project_data::upgrade::copy_tests::definition_comparison_rejects_unexpected_values_and_missing_rows",
 )
 TOKENS = re.compile(
     r"""(?P<skip>\s+|--[^\n]*|/\*.*?\*/)|'(?:''|[^'])*'|"(?:""|[^"])*"|"""

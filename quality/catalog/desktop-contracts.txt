@@ -102,7 +102,7 @@ sdable-core::session::delegation::continuation::tests::pending_result_delivery_s
 sdable-core::session::history::exploration::tests::experiments::isolated_mutations_require_local_decision_integrity_and_matching_owner
 sdable-core::session::history::exploration::tests::experiments::only_explicit_extraction_creates_material_and_snapshots_survive_edits_restart_and_finish
 sdable-core::session::history::exploration::tests::experiments::project_work_survives_linking_and_unlinking_without_copying_or_granting_access
-sdable-core::session::history::exploration::tests::experiments::space_shows_related_changes_once_and_excludes_similar_titles
+sdable-core::session::history::exploration::tests::experiments::references_do_not_assign_changes_and_direct_experiment_links_are_rejected
 sdable-core::session::history::exploration::tests::versioned_fork_across_replacement_backfill_restart_and_nested_fork
 worktree-git::busy_unknown_locked_and_replaced_targets_are_retained
 worktree-git::copied_registration_and_pending_operation_block_release

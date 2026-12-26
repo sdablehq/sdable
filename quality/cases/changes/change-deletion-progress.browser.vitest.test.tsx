@@ -15,7 +15,7 @@ test("deletion dialog renders real snapshots, failure, retry and completion", as
   );
   await render(<DeletionFixture />);
   const dialog = page.getByRole("dialog", { exact: false });
-  await expect.element(dialog).toMatchTextContent("删除这个 Change？");
+  await expect.element(dialog).toMatchTextContent("删除这个变更？");
   await expect.element(dialog).not.toMatchTextContent("NAME MUST NOT APPEAR");
   await expect
     .poll(

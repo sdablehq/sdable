@@ -22,7 +22,7 @@ export function resolveProductName(repositoryRoot: string, productRoot: string, 
   return base.productName;
 }
 
-export function finalizeApplicationBundle(bundlePath: string, runtimeSource: string): void {
+export function finalizeApplicationBundle(bundlePath: string, runtimeSource: string, entitlements: string): void {
   const target = nativeBuildTarget();
   if (target.nodeOS !== "darwin") {
     throw new Error("Managed Git application packaging requires macOS");
@@ -31,7 +31,7 @@ export function finalizeApplicationBundle(bundlePath: string, runtimeSource: str
   installGitRuntime(runtimeSource, destination);
   const identity = resolveSigningIdentity(bundlePath);
   signGitRuntime(destination, identity);
-  signApplicationBundle(bundlePath, identity);
+  signApplicationBundle(bundlePath, identity, entitlements);
 }
 
 export function installerImages(targetRoot: string, profile: string, productName: string): string[] {

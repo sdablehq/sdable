@@ -47,3 +47,37 @@ fn aliases_resolve_to_volume_identity_without_folding_case_sensitive_names() {
     let canonical = fs::canonicalize(&file).unwrap();
     assert_eq!(file_identity(&canonical).unwrap(), id);
 }
+
+#[test]
+fn automatic_reads_require_a_local_drive_without_redirects() {
+    use native_filesystem::require_local_path;
+    use std::path::Path;
+    for workspace in [
+        r"\\host\share",
+        r"\\?\UNC\host\share",
+        r"\\.\C:\workspace",
+        r"C:relative",
+    ] {
+        let image = Path::new(workspace).join("preview.png");
+        assert_eq!(
+            require_local_path(&image).unwrap_err().kind(),
+            std::io::ErrorKind::InvalidInput
+        );
+    }
+    let root = tempfile::tempdir().unwrap();
+    let real = root.path().join("real");
+    fs::create_dir(&real).unwrap();
+    let file = real.join("preview.png");
+    fs::write(&file, b"fixture").unwrap();
+    require_local_path(&file).unwrap();
+    require_local_path(&fs::canonicalize(&file).unwrap()).unwrap();
+    assert!(
+        Command::new("cmd.exe")
+            .current_dir(root.path())
+            .args(["/d", "/c", "mklink", "/J", "alias", "real"])
+            .status()
+            .unwrap()
+            .success()
+    );
+    assert!(require_local_path(&root.path().join("alias/preview.png")).is_err());
+}

@@ -53,10 +53,10 @@ const sameIdentity = (
 
 const copy = {
   "zh-CN": {
-    label: "需求摘要",
-    loading: "正在读取需求摘要…",
-    unknown: "需求摘要未知",
-    error: "需求摘要读取失败",
+    label: "验收项摘要",
+    loading: "正在读取验收项摘要…",
+    unknown: "验收项摘要未知",
+    error: "验收项摘要读取失败",
     retry: "重试",
     approved: "已通过",
     notApproved: "未通过",

@@ -21,6 +21,12 @@ await withTiltUpstream({
   },
 }, async ({ binary }) => {
   const tests = [
+    "commands::local_document::chat_image::tests::reads_session_relative_sibling_and_absolute_images_by_content",
+    "commands::local_document::chat_image::tests::refuses_a_small_file_with_oversize_canvas_dimensions",
+    "commands::local_document::chat_image::tests::refuses_non_images_network_paths_missing_and_oversize_files",
+    "commands::dictation::model::tests::removing_the_managed_copy_respects_active_dictation_and_preserves_other_files",
+    "commands::dictation::model::tests::only_allows_https_model_delivery_hosts",
+    "commands::dictation::model::tests::rejects_unverified_model_before_inference",
     "control_plane::process::output::capture::tests::diagnostic_projection_is_bounded_while_material_stays_exact",
     "resource_owner::process::protocol::tests::protocol_gate_preserves_stdin_after_durable_registration",
     "resource_owner::process::protocol::tests::helper_recovers_after_volatile_activity_is_lost",

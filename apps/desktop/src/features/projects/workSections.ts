@@ -1,12 +1,12 @@
-import { BoardIcon, FolderIcon, LightbulbIcon } from "../../components/ui/icons";
+import { ExploreIcon, ChangeIcon, SpaceIcon } from "../exploration/WorkObject";
 import type { Translation } from "../../i18n/locales";
 
 export const workSections = ["try", "ship", "space"] as const;
 
 export const workSectionIcons = {
-  try: LightbulbIcon,
-  ship: BoardIcon,
-  space: FolderIcon,
+  try: ExploreIcon,
+  ship: ChangeIcon,
+  space: SpaceIcon,
 };
 
 export function workSectionLabels(t: Translation) {

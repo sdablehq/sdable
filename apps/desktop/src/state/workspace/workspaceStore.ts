@@ -25,6 +25,7 @@ export type WorkspaceProjectState = {
   route: typeof initialProjectPageRoute;
   selectedChangeId: string | null;
   chatSurface: ChatSurfaceState;
+  conversation: { changeId: string | null; previous: ChatSurfaceState } | null;
   composerDrafts: Record<string, string>;
   composerBlocks: Record<string, InputBlock[]>;
   reviewerInputs: Record<string, { text: string; version: number; pending: boolean; uncertainTurn: { id: string; version: number } | null; error: unknown | null }>;
@@ -42,10 +43,11 @@ export type WorkspaceProjectState = {
   identityColors: Record<string, number>;
   composerSelections: Record<string, AgentModelSelectionValue>;
   composerPermissions: Record<string, AgentPermissionMode>;
-  board: { view: "current" | "cancelled"; time: BoardTimeSelection };
+  board: { time: BoardTimeSelection };
   boardScroll: { identity: string; left: number; top: number } | null;
   queryPositions: Record<string, QueryPosition>;
   changeList: { search: string; page: number; pageSize: number | null };
+  changeListPosition: { key: string; top: number; changeId: string | null } | null;
 };
 export type QueryPosition = {
   key: string; scopeKey: string; cursor: string | null; range: ReturnType<typeof boardTimeRange>;
@@ -63,6 +65,7 @@ export function createWorkspaceProjectState(): WorkspaceProjectState {
     route: initialProjectPageRoute,
     selectedChangeId: null,
     chatSurface: { kind: "closed" },
+    conversation: null,
     composerDrafts: {},
     composerBlocks: {},
     preview: emptyPreview(),
@@ -82,10 +85,11 @@ export function createWorkspaceProjectState(): WorkspaceProjectState {
     identityColors: {},
     composerSelections: {},
     composerPermissions: {},
-    board: { view: "current", time: boardTimePreset("7") },
+    board: { time: boardTimePreset("7") },
     boardScroll: null,
     queryPositions: {},
     changeList: { search: "", page: 1, pageSize: null },
+    changeListPosition: null,
   };
 }
 
@@ -128,11 +132,25 @@ export function createWorkspaceStore(storage?: PreviewStorage) {
     navigate(projectId: string, destination: ProjectPageDestination) {
       update(projectId, current => ({
         ...current, route: navigateProjectPage(current.route, destination),
-        selectedChangeId: null, chatSurface: { kind: "closed" },
+        selectedChangeId: null, chatSurface: { kind: "closed" }, conversation: null,
       }));
     },
+    showConversation(projectId: string, changeId: string | null, previous: ChatSurfaceState) {
+      update(projectId, current => ({
+        ...current,
+        conversation: { changeId, previous: current.conversation?.previous ?? previous },
+      }));
+    },
+    closeConversation(projectId: string) {
+      update(projectId, current => current.conversation
+        ? { ...current, chatSurface: current.conversation.previous, conversation: null }
+        : current);
+    },
     selectView(projectId: string, view: Update<ProjectWorkspaceView>, space?: SessionSpace | null) {
-      update(projectId, current => ({ ...current, route: projectPageWithView(current.route, resolve(view, current.route.view), space) }));
+      update(projectId, current => ({
+        ...current, route: projectPageWithView(current.route, resolve(view, current.route.view), space),
+        ...(current.conversation && { conversation: null, chatSurface: { kind: "closed" as const } }),
+      }));
     },
     selectSettingsSection(projectId: string, section: Update<SettingsSection>) {
       update(projectId, current => ({ ...current, route: { ...current.route, settingsSection: resolve(section, current.route.settingsSection) } }));
@@ -229,9 +247,6 @@ export function createWorkspaceStore(storage?: PreviewStorage) {
         ...current.composerPermissions, [identity]: resolve(value, readComposerPermission(projectId, identity)),
       } }));
     },
-    chooseBoardView(projectId: string, view: WorkspaceProjectState["board"]["view"]) {
-      update(projectId, current => ({ ...current, board: { ...current.board, view } }));
-    },
     filterBoardTime(projectId: string, time: BoardTimeSelection) {
       update(projectId, current => ({ ...current, board: { ...current.board, time } }));
     },
@@ -245,6 +260,9 @@ export function createWorkspaceStore(storage?: PreviewStorage) {
         else delete queryPositions[key];
         return { ...current, queryPositions };
       });
+    },
+    rememberChangeListPosition(projectId: string, position: WorkspaceProjectState["changeListPosition"]) {
+      update(projectId, current => ({ ...current, changeListPosition: position }));
     },
     filterChangeList(projectId: string, patch: Partial<WorkspaceProjectState["changeList"]>) {
       update(projectId, current => ({ ...current, changeList: { ...current.changeList, ...patch } }));

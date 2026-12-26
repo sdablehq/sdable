@@ -9,7 +9,7 @@ import type { WorkflowControl } from "../../lib/workRound";
 import "./workRoundPresentation.scss";
 
 const changeStopCopy = {
-  "zh-CN": { group: "Change 组合停止", stop: "停止此 Change 的会话和运行资源", failed: "停止 Change 失败" },
+  "zh-CN": { group: "变更组合停止", stop: "停止此变更的会话和运行资源", failed: "停止变更失败" },
   "en-US": { group: "Change stop controls", stop: "Stop this Change’s sessions and runtime resources", failed: "Failed to stop Change" },
 } as const;
 

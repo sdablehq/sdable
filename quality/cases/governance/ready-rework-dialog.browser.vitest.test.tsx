@@ -43,10 +43,10 @@ test("Ready Rework keeps one draft through cancel, failed submit and a refreshed
     .toBe(1);
   await expect
     .element(dialog.getBySelector(".change-review-dialog__items"))
-    .toMatchTextContent("需求 3");
+    .toMatchTextContent("验收项 3");
   await expect
     .element(dialog.getBySelector(".change-review-dialog__items"))
-    .not.toMatchTextContent("需求 1");
+    .not.toMatchTextContent("验收项 1");
   await dialog
     .getByRole("textbox", { name: "整体意见（可选）", exact: false })
     .fill("请补齐失败路径");
@@ -132,7 +132,7 @@ test("Ready opinions are edited only in Rework and saved drafts survive remount"
     .toBe(1);
   await expect
     .element(dialog.getBySelector(".change-review-dialog__items"))
-    .toHaveTextContent("需求需求 3第三条的原有意见");
+    .toHaveTextContent("验收项验收项 3第三条的原有意见");
   expect(await (window as any).saveCalls).toBe(0);
   expect(await (window as any).reworkCalls).toEqual([]);
   await dialog

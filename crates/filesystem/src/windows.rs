@@ -209,3 +209,39 @@ pub fn sync_file(path: &Path) -> io::Result<()> {
     }
     file.sync_all()
 }
+
+/// Reject UNC, device namespaces, mapped network drives and redirects before
+/// canonicalizing a path supplied for automatic local content display.
+pub fn require_local_path(path: &Path) -> io::Result<()> {
+    use std::path::{Component, Prefix};
+    use windows_sys::Win32::{
+        Storage::FileSystem::GetDriveTypeW,
+        System::WindowsProgramming::{DRIVE_CDROM, DRIVE_FIXED, DRIVE_RAMDISK, DRIVE_REMOVABLE},
+    };
+    let mut parts = path.components();
+    let Some(Component::Prefix(prefix)) = parts.next() else {
+        return Err(io::ErrorKind::InvalidInput.into());
+    };
+    let (Prefix::Disk(letter) | Prefix::VerbatimDisk(letter), Some(Component::RootDir)) =
+        (prefix.kind(), parts.next())
+    else {
+        return Err(io::ErrorKind::InvalidInput.into());
+    };
+    let root = [letter as u16, b':' as u16, b'\\' as u16, 0];
+    if !matches!(
+        unsafe { GetDriveTypeW(root.as_ptr()) },
+        DRIVE_FIXED | DRIVE_REMOVABLE | DRIVE_RAMDISK | DRIVE_CDROM
+    ) {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    // Check each component before looking up the next one. Inspecting just the
+    // leaf would already follow a junction or symlink in a parent directory.
+    let mut current = std::path::PathBuf::new();
+    for part in path.components() {
+        current.push(part);
+        if matches!(part, Component::Normal(_)) && is_link(&fs::symlink_metadata(&current)?) {
+            return Err(io::ErrorKind::InvalidInput.into());
+        }
+    }
+    Ok(())
+}

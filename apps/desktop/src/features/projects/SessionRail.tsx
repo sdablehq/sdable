@@ -81,7 +81,6 @@ export function SessionRail({ space, label, newSessionControl, children }: Sessi
   }, [space]);
 
   if(work)return <div className="desk-session-body">
-    {space!=="changes"&&<div className="chat-rail-new-session-region">{newSessionControl}</div>}
     <aside className="chat-session-rail change-session-rail" aria-label={label}>
       <div className="session-rail-viewport"><div className="session-rail-panel" key={space}>{children}</div></div>
     </aside>

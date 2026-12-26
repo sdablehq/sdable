@@ -100,12 +100,12 @@ test.skipIf(!endpoint)("同次正式Reviewer绑定结算驱动共享聊天、Rai
         startNewSessionPointer={noop} moveNewSessionPointer={noop} finishNewSessionPointer={noop} cancelNewSessionPointer={noop} />
       <section className="live-main"><EvidenceReviewScope projectId={projectId} changeId={changeId} revision={revision} locale="zh-CN"><ChangeWorkspaceSurface view={view} stages={null} preview={null}
         detail={detail && <ChangeDetailWorkspace changeId={changeId} stage={detail.change.stage}
-          viewState={detailState} onViewStateChange={setDetailState} tabLabels={{ definition: "定义", requirements: "需求与验收", runtime: "运行", history: "记录" }} labels={{ stageBook: t.detailStageBook, sections: t.detailSections }}
+          viewState={detailState} onViewStateChange={setDetailState} tabLabels={{ definition: "定义", requirements: "验收项", runtime: "运行", history: "记录" }} labels={{ stageBook: t.detailStageBook, sections: t.detailSections }}
           sections={[
             { id: "definition", label: "定义", content: <ChangeDefinitionSection change={detail.change} locale="zh-CN" t={t} editable={false} runtimeSelectionEditable={false} readOnly previewEnabled={false}
               description={{ editing: false, value: detail.change.description, onChange: noop, actions: null }} target={{ editing: false, value: detail.change.destinationRef ?? "", defaultRef: "main", options: ["main"], onChange: noop, actions: null }}
               principles={{ items: [], saving: false, onChange: noop }} context={{ actions: null, content: null }} refine={{ disabled: true, onRequest: noop }} servicesRevision={0} onServicesChanged={noop} /> },
-            { id: "requirements", label: "需求与验收", content: <><ChangeCodeReviewSummary change={detail.change} /><ChangeDefinitionSpecsContent change={detail.change} locale="zh-CN" t={t} /></> },
+            { id: "requirements", label: "验收项", content: <><ChangeCodeReviewSummary change={detail.change} /><ChangeDefinitionSpecsContent change={detail.change} locale="zh-CN" t={t} /></> },
             { id: "runtime", label: "运行", content: <ChangeRuntimePanel change={detail.change} runtime={detail} active={view === "detail" && detailState.activeTab === "runtime"} services={[]} workspacePath={detail.workspacePath} revealingWorkspace={false} onOpenWorkspace={noop} t={t} locale="zh-CN" /> },
             { id: "history", label: "记录", content: <ExecutionDecisions change={detail.change} locale="zh-CN" active={view === "detail" && detailState.activeTab === "history"} onOpenSession={id => { selected.push(id); select(sessions.find(row => row.id === id)!); setView("chat"); }} /> },
           ]} />}
@@ -301,7 +301,7 @@ test.skipIf(!endpoint)("同次正式Reviewer绑定结算驱动共享聊天、Rai
   };
   await expect.poll(() => visiblePanel()?.textContent).toContain(projection.change.description);
   cleanDetail(); await observeDetail("detailDefinitionSuccess");
-  await page.getByRole("tab", { name: "需求与验收", exact: true }).click();
+  await page.getByRole("tab", { name: "验收项", exact: true }).click();
   await expect.poll(() => visiblePanel().querySelector(".change-code-review__conclusion")?.textContent).toBe("代码未通过");
   await userEvent.click(visiblePanel().querySelector<HTMLButtonElement>(".change-code-review__action")!);
   await expect.poll(() => document.querySelector(".reviewer-review-popover")?.textContent).toContain("Controlled formal rejection");

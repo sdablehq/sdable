@@ -11,6 +11,7 @@ mod materials;
 #[cfg(any(test, feature = "test-support"))]
 mod offline;
 pub mod terminal_capture;
+pub(crate) mod upgrade_v21;
 mod workspace_recovery;
 
 pub(crate) use change_write::require_writable_change;

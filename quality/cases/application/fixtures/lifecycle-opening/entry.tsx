@@ -16,6 +16,8 @@ import { agentSessionFixture, changeFixture, changeRuntimeFixture } from "../../
     import { errorReporter } from "@desktop/lib/errorReporting";
     import seed from "@desktop/fixtures/evidence-long.json";
     const previewEnabled = !new URLSearchParams(location.search).has("noPreview");
+    const layerCase = new URLSearchParams(location.search).has("conversation-layer");
+    let needsReply = false;
     const railReading = new URLSearchParams(location.search).has("rail-reading");
     const defaults = Object.fromEntries(seed.ipc.map(item => [item.command, item.value]));
     const projects:Project[] = ["A", "B"].map(id => ({ id, name: "Project " + id, available: true,
@@ -59,6 +61,13 @@ import { agentSessionFixture, changeFixture, changeRuntimeFixture } from "../../
     const emptyExit=():AppExitRequest|null=>null;
     const fixture = {
       calls,errors,exit:emptyExit(),
+      completeSession(sessionId: string) {
+        return emit("sdable-agent-turn-updated", { id: "finished:" + sessionId, sessionId, phase: "terminal", status: "completed", outcome: "completed" });
+      },
+      setPending(value: boolean) {
+        needsReply = value;
+        return emit("sdable-exploration-updated", { projectId: "A", agent: true });
+      },
       workspace() { return workspaceStore.store.getState(); },
       selectProject(projectId: string | null) { workspaceStore.selectProject(projectId); },
       boardTitle(projectId: string, title: string) { boardTitles.set(projectId, title); },
@@ -110,7 +119,15 @@ import { agentSessionFixture, changeFixture, changeRuntimeFixture } from "../../
         }
         if (command === "list_projects") return structuredClone(projects);
         if (command === "read_empty_initiatives") return [];
+        if (layerCase && (command === "get_session_navigation_projection" || command === "get_project_related_projection")) {
+          const row = projection("A").sessions[0]!;
+          return command === "get_session_navigation_projection" ? row : { revision: 1, sessions: [row] };
+        }
         if (command === "read_exploration") {
+          if (layerCase && (args.query as { kind: string }).kind === "catalog") return {
+            experiments: [{ id: "test", title: "删除确认框", space: "", source: "session:A", revision: 1, created: 10, finished: null, versions: [] }],
+            conversations: [{ id: "session:A", title: "Rail fact A", space: null, pending: needsReply, running: false }],
+          };
           if ((args.query as { kind: string }).kind === "catalog") return {
             experiments: [], changes: [], conversations: [], experimentSpaces: [], changeSpaces: [], experimentChanges: [], references: [],
           };

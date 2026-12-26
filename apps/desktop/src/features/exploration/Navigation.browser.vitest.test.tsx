@@ -1,4 +1,5 @@
-import { ProjectWork, emptyCatalog, type Work } from "./work";
+import { ProjectWorkProvider } from "./WorkMention";
+import { emptyCatalog, type Work } from "./work";
 import { WorkPage } from "./WorkPage";
 import { visits } from "./recent";
 import { useState } from "react";
@@ -86,7 +87,7 @@ function Shell() {
     },
   );
   return (
-    <ProjectWork.Provider value={nav.work}>
+    <ProjectWorkProvider value={nav.work}>
       <div style={{ height: 650, width: 720 }}>
         {visible ? (
           nav.body
@@ -102,7 +103,7 @@ function Shell() {
           </>
         )}
       </div>
-    </ProjectWork.Provider>
+    </ProjectWorkProvider>
   );
 }
 test("an agent can save without stealing focus, only the originating chat follows an explicit switch", async () => {
@@ -218,11 +219,11 @@ test("a reopened standalone experiment sends the next annotations from the origi
     };
     return (
       <WorkspaceStoreContext.Provider value={owner}>
-        <ProjectWork.Provider value={work}>
+        <ProjectWorkProvider value={work}>
           <div style={{ width: 980, height: 620 }}>
             <WorkPage work={work} chat={vi.fn()} sendEdit={sendEdit} />
           </div>
-        </ProjectWork.Provider>
+        </ProjectWorkProvider>
       </WorkspaceStoreContext.Provider>
     );
   };
@@ -366,9 +367,12 @@ test("a conversation can start without a Space, link and unlink without cloning,
     action: { kind: "startExperiment", space: "", title: trial.title },
   });
   await button("关联").click();
-  await button("关联 语音输入").click();
-  await button("解除关联 语音输入").click();
-  await expect.element(button("关联 语音输入")).toBeEnabled();
+  await button("移入空间").click();
+  await button("语音输入").click();
+  await expect.element(page.getByRole("link", {name: "语音输入"})).toBeVisible();
+  await button("关联").click();
+  await button("移出空间").click();
+  await expect.element(page.getByText("未归入空间",{exact:true})).toBeVisible();
   expect(actions.mock.calls.slice(1).map(([arg]) => arg.action)).toEqual(
     [true, false].map((value) => ({
       kind: "setRelation",
@@ -379,7 +383,6 @@ test("a conversation can start without a Space, link and unlink without cloning,
   );
   expect(visits(projectId).map(({ kind, id }) => [kind, id])).toEqual([
     ["experiment", "trial"],
-    ["conversation", "a"],
   ]);
   expect(visits("unrelated-project")).toEqual([]);
   await expect.element(page.getByRole("heading", { name: trial.title })).toBeVisible();

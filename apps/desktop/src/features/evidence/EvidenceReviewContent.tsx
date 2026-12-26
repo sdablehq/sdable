@@ -61,13 +61,13 @@ export function EvidenceReviewContent({ review, locale, onNavigateRequirement, r
         {...(review.failureDiagnostic == null ? { summary: zh ? "本次复核未完成。" : "This review did not complete." } : {})} />
       {review.failure && review.failureDiagnostic === null && <small>{zh ? "本记录未保存结构化诊断。" : "This record has no structured diagnostic."}</small>}
     </section>}
-    {review.requirements.length === 0 && <p>{zh ? "本轮未记录冻结需求。" : "This review has no recorded frozen requirements."}</p>}
+    {review.requirements.length === 0 && <p>{zh ? "本轮未记录冻结验收项。" : "This review has no recorded frozen requirements."}</p>}
     <ol className="evidence-review-requirements">{review.requirements.map((requirement, index) => {
       const verdict = review.verdicts?.find(item => item.requirementKey === requirement.id);
       const bindings = review.bindings.filter(binding => binding.requirementKey === requirement.id);
       const navigate = onNavigateRequirement?.(requirement.id);
       return <li key={requirement.id} data-requirement-key={requirement.id}>
-        <header><h3>{zh ? "需求" : "Requirement"} {index + 1}</h3><span className={verdict ? `evidence-review-status evidence-review-status--${verdict.approved ? "approved" : "changesRequested"}` : "muted"}>{verdict ? verdict.approved ? (zh ? "通过" : "Approved") : (zh ? "未通过" : "Not approved") : (zh ? "未记录逐需求结论" : "No recorded requirement conclusion")}</span>{navigate && <ActionButton purpose="assist" onClick={navigate}>{zh ? "在 Change 中查看此需求" : "View this requirement in Change"}</ActionButton>}</header>
+        <header><h3>{zh ? "验收项" : "Requirement"} {index + 1}</h3><span className={verdict ? `evidence-review-status evidence-review-status--${verdict.approved ? "approved" : "changesRequested"}` : "muted"}>{verdict ? verdict.approved ? (zh ? "通过" : "Approved") : (zh ? "未通过" : "Not approved") : (zh ? "未记录逐项结论" : "No recorded requirement conclusion")}</span>{navigate && <ActionButton purpose="assist" onClick={navigate}>{zh ? "在变更中查看此验收项" : "View this requirement in Change"}</ActionButton>}</header>
         <details className="evidence-review-commitment" {...disclosure(`commitment:${requirement.id}`, true)}><DisclosureSummary>{zh ? "冻结承诺" : "Frozen commitment"}</DisclosureSummary>
           <MarkdownView preserveSource content={requirementReadingMarkdown(requirement, zh ? "场景" : "Scenario")} />
         </details>

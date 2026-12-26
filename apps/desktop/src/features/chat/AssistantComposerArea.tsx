@@ -8,6 +8,7 @@ import { ActionButton } from "../../components/ui/ActionButton";
 import { ErrorProjection } from "../../components/ui/ErrorProjection";
 import { locales, type Locale } from "../../i18n/locales";
 import { AgentInteractionView } from "./AgentInteraction";
+import { AssistantInputStack } from "./InteractionPanel";
 import { AssistantComposer } from "./AssistantComposer";
 import type { useAgentInteractions } from "./useAgentInteractions";
 
@@ -90,43 +91,39 @@ export function AssistantComposerArea(props: ComposerAreaProps) {
 
   return (
     <div className="assistant-thread__input-area" ref={props.inputAreaRef}>
-      {props.modelError && <div className="assistant-thread__model-error"><ErrorProjection error={props.modelError} locale={locale} compact />{props.onRetryModels && props.retryModelsLabel && <ActionButton purpose="assist" onClick={props.onRetryModels}>{props.retryModelsLabel}</ActionButton>}</div>}
-      {props.composerNotice}
       {props.queueSurface}
-
-      <div className="assistant-input-stack" data-expanded={props.pendingInteraction}>
-        {props.pendingInteraction && <div className="assistant-input-stack__extension">
-          <AgentInteractionView reader={props.interactions} locale={locale} surface="composer" includeBlockers sessionId={sessionId} subagentTitles={props.subagentTitles} />
-        </div>}
-        <div className="assistant-input-stack__composer">
-          {props.modelSelectionEnabled && <AssistantComposer locked={props.restoringQueue || props.pendingModal}
-            initializationState={props.initializationState} modelDiscovery={props.modelDiscovery}
-            modelLoadingLabel={props.initializationState ? copy.agentInitializing(props.agents.find(value => value.id === props.agent)?.name ?? props.agent) : copy.agentCatalogLoading}
-            modelAuthenticationLabel={copy.agentConnectionStateNeedsLogin}
-            modelFailureLabel={props.initializationState ? copy.agentInitializationFailed : copy.agentCatalogFailed}
-            retryModelsLabel={props.retryModelsLabel} onRetryModels={props.onRetryModels}
-            inputLabel={copy.agentMessageInput} inputPlaceholder={props.inputPlaceholder} sendLabel={props.sendLabel} stopLabel={props.stopLabel}
-            attachmentLabel={props.attachmentLabel} removeAttachmentLabel={props.removeAttachmentLabel}
-            attachmentsEnabled={props.attachmentsEnabled} imageOrderRef={props.imageOrderRef} agentLabel={props.agentLabel} agents={props.agents}
-            agent={props.agent} agentBound={props.agentBound} modelLabel={props.modelLabel}
-            modelWarning={props.modelWarning} models={props.models} model={props.activeInputSelection.model}
-            modelOnDemand={props.modelOnDemand} modelReadOnly={props.modelReadOnly} onModelMenuOpen={props.onModelMenuOpen} onModelChoose={props.onModelChoose}
-            reasoningEffort={props.activeInputSelection.reasoningEffort ?? ""} reasoningEffortLabel={props.reasoningEffortLabel}
-            serviceTier={props.activeInputSelection.serviceTier} speedLabel={props.speedLabel}
-            standardSpeedLabel={props.standardSpeedLabel} fastSpeedLabel={props.fastSpeedLabel}
-            permissionModes={props.permissionModes} permissionMode={props.permissionMode}
-            permissionModeLabel={props.permissionModeLabel} requestApprovalLabel={props.requestApprovalLabel}
-            approveForMeLabel={props.approveForMeLabel} fullAccessLabel={props.fullAccessLabel}
-            disabled={props.admitting || !props.sendReady}
-            connectionRequired={props.connectionRequired} configureAgentLabel={props.configureAgentLabel}
-            onConfigureAgent={props.onConfigureAgent} onStop={props.onStop} sending={props.isRunning}
-            inputBlocks={blocks?.length ? <InputBlocks locale={locale} blocks={blocks}
-              remove={index => owner.editComposerBlocks(projectId, composerKey, current => current.filter((_, i) => i !== index))} /> : null}
-            draftText={draft} onDraftTextChange={(value) => { props.onDraftRevision(value); writeDraft(value); }}
-            onSubmit={props.onSendSubmit} onAgentChange={props.onAgentChange}
-            onSelectionChange={props.onSelectionChange} onPermissionModeChange={props.onPermissionModeChange} />}
-        </div>
-      </div>
+      <AssistantInputStack extension={<>
+        {props.modelError && <div className="assistant-thread__model-error"><ErrorProjection error={props.modelError} locale={locale} compact />{props.onRetryModels && props.retryModelsLabel && <ActionButton purpose="assist" onClick={props.onRetryModels}>{props.retryModelsLabel}</ActionButton>}</div>}
+        {props.composerNotice}
+        {props.pendingInteraction && <AgentInteractionView reader={props.interactions} locale={locale} surface="composer" includeBlockers sessionId={sessionId} subagentTitles={props.subagentTitles} />}
+      </>}>
+        {props.modelSelectionEnabled && <AssistantComposer locale={locale} locked={props.restoringQueue || props.pendingModal}
+          initializationState={props.initializationState} modelDiscovery={props.modelDiscovery}
+          modelLoadingLabel={props.initializationState ? copy.agentInitializing(props.agents.find(value => value.id === props.agent)?.name ?? props.agent) : copy.agentCatalogLoading}
+          modelAuthenticationLabel={copy.agentConnectionStateNeedsLogin}
+          modelFailureLabel={props.initializationState ? copy.agentInitializationFailed : copy.agentCatalogFailed}
+          retryModelsLabel={props.retryModelsLabel} onRetryModels={props.onRetryModels}
+          inputLabel={copy.agentMessageInput} inputPlaceholder={props.inputPlaceholder} sendLabel={props.sendLabel} stopLabel={props.stopLabel}
+          attachmentLabel={props.attachmentLabel} removeAttachmentLabel={props.removeAttachmentLabel}
+          attachmentsEnabled={props.attachmentsEnabled} imageOrderRef={props.imageOrderRef} agentLabel={props.agentLabel} agents={props.agents}
+          agent={props.agent} agentBound={props.agentBound} modelLabel={props.modelLabel}
+          modelWarning={props.modelWarning} models={props.models} model={props.activeInputSelection.model}
+          modelOnDemand={props.modelOnDemand} modelReadOnly={props.modelReadOnly} onModelMenuOpen={props.onModelMenuOpen} onModelChoose={props.onModelChoose}
+          reasoningEffort={props.activeInputSelection.reasoningEffort ?? ""} reasoningEffortLabel={props.reasoningEffortLabel}
+          serviceTier={props.activeInputSelection.serviceTier} speedLabel={props.speedLabel}
+          standardSpeedLabel={props.standardSpeedLabel} fastSpeedLabel={props.fastSpeedLabel}
+          permissionModes={props.permissionModes} permissionMode={props.permissionMode}
+          permissionModeLabel={props.permissionModeLabel} requestApprovalLabel={props.requestApprovalLabel}
+          approveForMeLabel={props.approveForMeLabel} fullAccessLabel={props.fullAccessLabel}
+          disabled={props.admitting || !props.sendReady}
+          connectionRequired={props.connectionRequired} configureAgentLabel={props.configureAgentLabel}
+          onConfigureAgent={props.onConfigureAgent} onStop={props.onStop} sending={props.isRunning}
+          inputBlocks={blocks?.length ? <InputBlocks locale={locale} blocks={blocks}
+            remove={index => owner.editComposerBlocks(projectId, composerKey, current => current.filter((_, i) => i !== index))} /> : null}
+          draftText={draft} onDraftTextChange={(value) => { props.onDraftRevision(value); writeDraft(value); }}
+          onSubmit={props.onSendSubmit} onAgentChange={props.onAgentChange}
+          onSelectionChange={props.onSelectionChange} onPermissionModeChange={props.onPermissionModeChange} />}
+      </AssistantInputStack>
     </div>
   );
 }

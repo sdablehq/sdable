@@ -21,11 +21,13 @@ pub fn run() {
         .manage(Arc::new(control_plane::exit::ExitCoordinator::default()))
         .manage(startup_preparation::StartupPreparation::default())
         .manage(commands::native_preview::NativePreviewSetup::default())
+        .manage(commands::dictation::Dictation::default())
         .manage(commands::work_surface::WindowState::default())
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event
                 && minimizes_instead_of_closing(window.label())
             {
+                window.state::<commands::dictation::Dictation>().cancel();
                 api.prevent_close();
                 let _ = window.minimize();
             }
@@ -59,7 +61,9 @@ pub fn run() {
                 let _ = wait_app.emit("sdable-git-write-wait", projection);
             })).map_err(|error| sdable_core::error::ErrorScope::named("startupInitializationFailed").capture(error))?;
             let configuration = application_configuration::ApplicationConfiguration::embedded()?;
-            app.manage(commands::app_update::AppUpdate::new(configuration.environment, configuration.updater));
+            let updater = commands::app_update::AppUpdate::new(configuration.environment, configuration.updater);
+            updater.observe_restart(app.handle());
+            app.manage(updater);
             app.manage(startup::StartupDiagnostics::default());
             startup::install_host_diagnostics(app.handle());
             sdable_core::project_storage::observation::install_write_observer(
@@ -112,6 +116,10 @@ pub fn run() {
             startup_preparation::request_preparation_exit,
             storage_maintenance::inspection::inspect_storage_status,
             storage_maintenance::runtime::inspect_runtime_storage,
+            commands::dictation::model::get_dictation_model_status,
+            commands::dictation::model::remove_dictation_model,
+            commands::dictation::start_dictation,
+            commands::dictation::control_dictation,
             commands::agent_connection::pick_project_folder,
             commands::agent_connection::get_agent_catalog,
             commands::agent_availability::check_agent_runtime,
@@ -264,6 +272,7 @@ pub fn run() {
             commands::agent_interaction::open_agent_interaction_url,
             commands::external_url::open_external_url,
             commands::local_document::open_local_document,
+            commands::local_document::chat_image::read_chat_image,
             commands::agent_interaction::respond_agent_interaction,
             commands::agent_interaction::get_change_interactions,
             commands::agent_interaction::process_session_interaction,
@@ -289,8 +298,6 @@ pub fn run() {
             commands::change_draft::create_draft_from_cancelled_plan,
             commands::change_draft::set_change_context_changes,
             commands::change_draft::update_change_draft,
-            commands::change_draft::read_delivery_markdown,
-            commands::change_draft::delivery_discussion,
             commands::change_draft::add_visual_result_requirement,
             commands::change_draft::remove_change_requirement,
             commands::change_draft::delete_change,
@@ -383,6 +390,9 @@ pub fn run() {
             owner.poll();
         }
         if let tauri::RunEvent::ExitRequested { ref api, .. } = event {
+            app_handle
+                .state::<commands::dictation::Dictation>()
+                .cancel();
             if commands::app_exit::handle_exit_requested(app_handle) {
                 api.prevent_exit();
             }
@@ -393,7 +403,8 @@ pub fn run() {
             ..
         } = event
             && (restores_main_window_on_reopen(has_visible_windows)
-                || app_handle.get_webview_window(MAIN_WINDOW_LABEL)
+                || app_handle
+                    .get_webview_window(MAIN_WINDOW_LABEL)
                     .is_some_and(|main| main.is_minimized().unwrap_or(false)))
         {
             restore_main_window(app_handle);

@@ -7,13 +7,13 @@ test("frontend response errors preserve code and data while displaying message",
   const response = {
     code: 40_003,
     data: { changeId: "change:missing" },
-    message: "没有找到这个 Change。",
+    message: "没有找到这个变更。",
   };
   assert.equal(isAppResponse(response), true);
   const error = new AppResponseError(response);
   assert.equal(error.code, 40_003);
   assert.deepEqual(error.data, { changeId: "change:missing" });
-  assert.match(formatActionError(error, "未知错误"), /^\[40003 · D-[A-Z0-9-]+] 没有找到这个 Change。$/);
+  assert.match(formatActionError(error, "未知错误", "zh-CN"), /^\[40003 · D-[A-Z0-9-]+] 没有找到这个变更。$/);
   assert.deepEqual(diagnosticIncident(error.incidentId)?.data, { changeId: "change:missing" });
 });
 

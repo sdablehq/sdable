@@ -49,19 +49,21 @@ export function GlobalDiscussionRail({ t, separated, collapsed, onToggle, scroll
     const before = previous.current;
     previous.current = search;
     if (!before && search) input.current!.focus();
-    if (before && !search && !collapsed) trigger.current!.focus({ preventScroll: true });
+    if (before && !search && !collapsed) trigger.current?.focus({ preventScroll: true });
     if (before && (!search || (before.text.trim() && !query))) {
       scroll.current!.scrollTop = before.initialTop;
     }
   }, [search, query, collapsed, scroll]);
 
+  if (!sessions.length && !search && !page.loading && !page.error && !page.value?.nextCursor) return null;
+
   return <section className={`chat-change-group chat-change-group--project${separated ? " chat-change-group--separated" : ""}`}>
     <div className="chat-change-group__header chat-change-group__header--static">
-      <button type="button" className="chat-change-group__project-toggle" aria-expanded={!collapsed}
+      {(separated || collapsed) && <button type="button" className="chat-change-group__project-toggle" aria-expanded={!collapsed}
         onClick={() => { setSearch(null); onToggle(); }}>
         <span className="chat-change-group__title">{t.projectSession}</span>
-      </button>
-      {!search && <button type="button" ref={trigger} className="rail-search-toggle" title={t.railSearch} aria-label={t.railSearch}
+      </button>}
+      {!search && sessions.length > 0 && <button type="button" ref={trigger} className="rail-search-toggle" title={t.railSearch} aria-label={t.railSearch}
         onClick={() => {
           setSearch({ text: "", initialTop: scroll.current!.scrollTop });
           if (collapsed) onToggle();

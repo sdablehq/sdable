@@ -11,8 +11,15 @@ const targets = [
   },
 ] as const;
 
+// Keep client discovery in sync with the assets accepted by the production feed.
+export const productionFeedTarget = "darwin-aarch64";
+
+export function findDesktopTarget(os: string = process.platform, arch: string = process.arch) {
+  return targets.find(item => item.nodeOS === os && item.nodeArch === arch);
+}
+
 export function desktopTarget(os: string = process.platform, arch: string = process.arch) {
-  const target = targets.find(item => item.nodeOS === os && item.nodeArch === arch);
+  const target = findDesktopTarget(os, arch);
   if (!target) throw new Error(`Unsupported desktop target: ${os}-${arch}`);
   return target;
 }

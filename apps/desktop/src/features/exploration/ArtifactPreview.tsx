@@ -6,7 +6,7 @@ import {
   isWorkingCopy,
   readArtifact,
   readWorkingCopy,
-  time,
+  versionName,
   type Bundle,
   type Material,
   type PreviewContent,
@@ -169,11 +169,7 @@ function Report({ version, files, text, versions, zh, visit }: Reading & Content
   );
 }
 
-export function versionName(version: PreviewContent, zh: boolean) {
-  if (isWorkingCopy(version)) return version.title;
-  if (version.snapshot) return version.title + " · " + time(version.created, zh);
-  return version.title + " · V" + version.number;
-}
+export { versionName } from "./data";
 
 export function ArtifactPreview(props: Reading & Links & Screen) {
   const state = useArtifact(props);

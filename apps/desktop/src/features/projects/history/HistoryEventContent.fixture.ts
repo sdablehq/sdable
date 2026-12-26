@@ -69,6 +69,6 @@ export const settledNode: HistoryTimelineNode = {
   "timeKind": "longRunning",
   "title": {
     "enUS": "Implement Change",
-    "zhCN": "实施 Change"
+    "zhCN": "实施变更"
   }
 };

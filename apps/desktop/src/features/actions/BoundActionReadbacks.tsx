@@ -6,7 +6,7 @@ function operationLabel(operation: ActionOperation | undefined, zh: boolean): st
   if (operation === "rework") return zh ? "返工" : "Rework";
   if (operation === "resume") return zh ? "继续运行" : "Resume";
   if (operation === "approveAndRun") return zh ? "启动运行" : "Approve and run";
-  return zh ? "Change 操作" : "Change operation";
+  return zh ? "变更操作" : "Change operation";
 }
 
 function stateLabel(state: ActionReadbackState, operation: string, zh: boolean): string {

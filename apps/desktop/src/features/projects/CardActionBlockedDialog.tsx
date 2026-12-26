@@ -9,15 +9,15 @@ import type { CardActionBlock } from "./useCardPreparation";
 
 const reasons: Record<Locale, Record<ChangeRuntimeBlocker, string>> = {
   "zh-CN": {
-    inconsistentRuntime: "当前 Change 的运行状态不完整，无法继续该操作。",
+    inconsistentRuntime: "当前变更的运行状态不完整，无法继续该操作。",
     draftPreparationRecoveryRequired: "上次草稿准备尚未完成，需要先恢复。",
-    acceptInProgress: "当前 Change 正在验收，请等待结果。",
+    acceptInProgress: "当前变更正在验收，请等待结果。",
     acceptRecoveryRequired: "上次验收需要先恢复。",
-    attentionRequired: "当前 Change 有待人工处理的事项。",
-    executionInProgress: "当前 Change 正在执行，请等待结果。",
-    cleanupPending: "当前 Change 有尚未完成的清理。",
+    attentionRequired: "当前变更有待人工处理的事项。",
+    executionInProgress: "当前变更正在执行，请等待结果。",
+    cleanupPending: "当前变更有尚未完成的清理。",
     workspaceRecoveryRequired: "当前工作区需要先恢复。",
-    changeCommitPending: "当前 Change 有尚未完成的提交。",
+    changeCommitPending: "当前变更有尚未完成的提交。",
   },
   "en-US": {
     inconsistentRuntime: "The Change has inconsistent execution state and cannot perform this action.",
@@ -51,7 +51,7 @@ export function CardActionBlockedDialog({ block, t, locale, onClose, onOpenDefin
   }
   const retry = problem.kind === "failure" ? problem.retry : undefined;
   const copy = locale === "zh-CN"
-    ? { unsupported: "不支持的内容格式", unavailable: "该操作当前不适用于此 Change。", missing: "无法读取当前 Change 的操作状态。" }
+    ? { unsupported: "不支持的内容格式", unavailable: "该操作当前不适用于此变更。", missing: "无法读取当前变更的操作状态。" }
     : { unsupported: "Unsupported content format", unavailable: "This action is no longer available for this Change.", missing: "Could not read the current action state for this Change." };
   return <ProgressDialog title={title} context={change.title} busy={false} closeLabel={t.close} onClose={onClose}
     actions={retry && <ActionButton purpose="assist" onClick={retry}>{t.retry}</ActionButton>}>

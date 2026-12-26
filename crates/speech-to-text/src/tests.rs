@@ -60,3 +60,20 @@ fn cancelling_a_capture_releases_the_device() {
     drop(capture);
     assert!(!mic.is_streaming());
 }
+
+#[test]
+fn meter_tracks_real_samples_without_altering_the_audio() {
+    let (tx, rx) = std::sync::mpsc::channel();
+    let mut sink = SpeechSink {
+        audio: CollectingSink::new(),
+        meter: Some(Box::new(move |level| tx.send(level).unwrap())),
+    };
+    sink.process_chunk(AudioChunk {
+        samples: &[0.5, -0.5, 0.0, 0.0],
+        sample_rate: SAMPLE_RATE,
+        channels: 1,
+        valid_frames: 2,
+    });
+    assert_eq!(rx.try_recv().unwrap(), 0.5);
+    assert_eq!(sink.audio.into_samples(), [0.5, -0.5]);
+}

@@ -92,6 +92,7 @@ export function useProjectEntryModel({ selectedProject, onProjectSelected, openi
   const setSelectedChangeId = (value: SetStateAction<string | null>) => workspaceOwner.selectChange(workspaceProjectId, value);
   const chatSurface = useWorkspaceValue(workspaceProjectId, state => state.chatSurface);
   const chatSurfaceRef = useRef<ChatSurfaceState>(chatSurface);
+  chatSurfaceRef.current = chatSurface;
   const setChatSurface = Object.assign((next: SetStateAction<ChatSurfaceState>) => {
     const previous = workspaceOwner.read(workspaceProjectId).chatSurface;
     const resolved = typeof next === "function" ? next(previous) : next;
@@ -112,7 +113,10 @@ export function useProjectEntryModel({ selectedProject, onProjectSelected, openi
   const reviewedDraftRevisions = useWorkspaceValue(workspaceProjectId, state => state.reviewedDraftRevisions);
   const setReviewedDraftRevisions = (value: SetStateAction<Record<string, number>>) => workspaceOwner.rememberReviewedDrafts(workspaceProjectId, value);
   const pageRoute = useWorkspaceValue(workspaceProjectId, state => state.route);
-  const { workspaceView, activeSessionSpace, settingsOpen, behaviorPanel, settingsSection } = projectPageSurfaces(pageRoute);
+  const layer = useWorkspaceValue(workspaceProjectId, state => state.conversation);
+  const { workspaceView: baseView, activeSessionSpace, settingsOpen, behaviorPanel, settingsSection } = projectPageSurfaces(pageRoute);
+  const workspaceView = layer ? "chat" : baseView;
+  const chatChangeId = layer ? layer.changeId : selectedChangeId;
   function navigatePage(destination: ProjectPageDestination) {
     setChatSurface({ kind: "closed" });
     setSelectedChangeId(null);
@@ -120,11 +124,14 @@ export function useProjectEntryModel({ selectedProject, onProjectSelected, openi
     setChatStartError(null);
     workspaceOwner.navigate(workspaceProjectId, destination);
   }
-  function setWorkspaceView(next: SetStateAction<ProjectWorkspaceView>) {
-    const surface = chatSurfaceRef.current;
-    const space = surface.kind === "draft" ? surface.draft.sessionSpace
-      : surface.kind === "established" ? agentSessions.find(session => session.id === surface.sessionId)?.sessionSpace : null;
-    workspaceOwner.selectView(workspaceProjectId, next, space);
+  function setWorkspaceView(next: SetStateAction<ProjectWorkspaceView>, changeId = selectedChangeId) {
+    if (next === "chat") {
+      // Retain the embedded preview selection under the full conversation, across session switches.
+      workspaceOwner.showConversation(workspaceProjectId, changeId, chatSurface);
+    } else {
+      workspaceOwner.selectView(workspaceProjectId, next);
+      chatSurfaceRef.current = workspaceOwner.read(workspaceProjectId).chatSurface;
+    }
   }
   function setSettingsSection(next: SetStateAction<SettingsSection>) {
     workspaceOwner.selectSettingsSection(workspaceProjectId, next);
@@ -156,35 +163,35 @@ export function useProjectEntryModel({ selectedProject, onProjectSelected, openi
   const { captureAcceptRequest, acceptObservations, pendingAcceptCommands, observePendingAccept, refreshPendingAccept, acceptedRequestByCommand, acceptedResults, applyAcceptProgress, applyAcceptObservation, forceAcceptRemaining } = useAcceptObservations(selectedProject?.available ? selectedProject.id : null, desktop);
   const { executionReadinessByChangeId } = useExecutionReadinessResults(selectedProject?.available ? selectedProject.id : null);
   const [chatSummary, setChatSummary] = useState<Pick<BoardChange, "projectId" | "id" | "title" | "stage" | "revision"> | null>(null);
-  const currentChatSummary = chatSummary?.projectId === selectedProject?.id && chatSummary?.id === selectedChangeId ? chatSummary : null;
+  const currentChatSummary = chatSummary?.projectId === selectedProject?.id && chatSummary?.id === chatChangeId ? chatSummary : null;
   const changes = useMemo(() => currentChatSummary ? [currentChatSummary] : [], [currentChatSummary]);
   const [projectionObservation, setProjectionObservation] = useState(0);
   latestProjectionRevision.current = projectionObservation;
   useEffect(() => {
-    if (!desktop || !projectScope.projectId || !selectedChangeId && !selectedChatSessionId) return;
+    if (!desktop || !projectScope.projectId || !chatChangeId && !selectedChatSessionId) return;
     let active = true;
     const needed = () => active;
     const reader = createProjectionRead(
-      () => getChangeNavigationSummary(projectScope.projectId, selectedChangeId!),
+      () => getChangeNavigationSummary(projectScope.projectId, chatChangeId!),
       setChatSummary,
       () => {  },
       () => projectScope.holdRequest(),
       () => !ordinaryProjectionReadsPaused(),
       isNotAdmitted,
     );
-    const readChatSummary = workspaceView === "chat" && selectedChangeId !== null;
+    const readChatSummary = workspaceView === "chat" && chatChangeId !== null;
     const stop = subscribeProjectionSignals(signal => {
       if (signal.reason === "initial" || signal.projectId && signal.projectId !== projectScope.projectId ||
         signal.coordinatorOnly) return;
-      const change = signal.domain === "change" && (!signal.resourceId || signal.resourceId === selectedChangeId);
+      const change = signal.domain === "change" && (!signal.resourceId || signal.resourceId === chatChangeId);
       const session = signal.domain === "session" && signal.resourceId === selectedChatSessionId;
       if (!signal.domain || change || session) setProjectionObservation(signal.sequence);
       if (readChatSummary && (!signal.domain || change)) void reader.refresh(needed);
     }, () => { if (readChatSummary) void reader.refresh(needed); });
     const stopAdmission = subscribeReadAdmission(() => { if (readChatSummary) void reader.resume(needed); });
     return () => { active = false; reader.supersede(); stop(); stopAdmission(); };
-  }, [desktop, projectScope, selectedChangeId, selectedChatSessionId, workspaceView]);
-  const { detail: observedDetail, currentDetail, error: detailError, unsupportedContentFormat, retry: retryDetail } = useChangeProjection(selectedProject?.id ?? null, selectedChangeId, null, 0, workspaceView === "detail" || workspaceView === "preview");
+  }, [desktop, projectScope, chatChangeId, selectedChatSessionId, workspaceView]);
+  const { detail: observedDetail, currentDetail, error: detailError, unsupportedContentFormat, retry: retryDetail } = useChangeProjection(selectedProject?.id ?? null, selectedChangeId, null, 0, baseView === "detail" || baseView === "preview");
   useEffect(() => { if (observedDetail?.acceptObservation) applyAcceptObservation(observedDetail.acceptObservation); }, [observedDetail?.acceptObservation, applyAcceptObservation]);
   const selectedDetail = useMemo(() => {
     if (!currentDetail) return currentDetail;
@@ -194,10 +201,10 @@ export function useProjectEntryModel({ selectedProject, onProjectSelected, openi
   }, [currentDetail, acceptedResults]);
   const selectedChange = observedDetail?.change ?? null;
   const projectCatalogAvailable = desktop && Boolean(selectedProject?.available);
-  const openSpecVisible = projectCatalogAvailable && workspaceView === "board" && behaviorPanel === "specs";
+  const openSpecVisible = projectCatalogAvailable && baseView === "board" && behaviorPanel === "specs";
   const principlesSurface = principleCatalogSurface(
-    projectCatalogAvailable && workspaceView === "board" && behaviorPanel === "principles",
-    projectCatalogAvailable && (workspaceView === "creation" || (workspaceView === "detail" && selectedChange?.stage === "Draft")),
+    projectCatalogAvailable && baseView === "board" && behaviorPanel === "principles",
+    projectCatalogAvailable && (baseView === "creation" || (baseView === "detail" && selectedChange?.stage === "Draft")),
   );
   const openSpecRead = useOpenSpecCatalogRead(projectScope, openSpecVisible);
   const openSpecDocuments = useOpenSpecDocumentReads(projectScope.projectId);
@@ -238,7 +245,7 @@ export function useProjectEntryModel({ selectedProject, onProjectSelected, openi
     selectedAttempt: selectedChange ? selectedDetail?.attempt ?? null : null,
     visible: previewEnabled && workspaceView === "preview",
     previewEnabled,
-    historyChangeId: workspaceView === "chat" ? selectedChangeId : null,
+    historyChangeId: workspaceView === "chat" ? chatChangeId : null,
   });
   const {
     activeAgentTurns,
@@ -351,8 +358,8 @@ export function useProjectEntryModel({ selectedProject, onProjectSelected, openi
   const acceptProgress = selectedChangeRuntime?.acceptProgress ?? null;
   const acceptRecoveryPending = selectedChangeRuntime?.state.stage === "ready"
     && selectedChangeRuntime.state.acceptance.kind === "recoverable";
-  const needsGitRefs = workspaceView === "creation"
-    || (workspaceView === "detail" && editors.draftEditSection === "targetRef")
+  const needsGitRefs = baseView === "creation"
+    || (baseView === "detail" && editors.draftEditSection === "targetRef")
     || settingsSection === "workspace";
   const projectGit = useProjectGit(desktop && selectedProject?.available && needsGitRefs ? selectedProject.id : null);
   const targetRefOptions = projectGitRefOptions(projectGit.value, editors.targetRef);
@@ -529,7 +536,7 @@ export function useProjectEntryModel({ selectedProject, onProjectSelected, openi
     setDeferredOpeningNavigation(null);
     const previous = workspaceOwner.read(selectedProject.id);
     const restoreTarget = previous.route.view === "detail" && previous.selectedChangeId !== null
-      || previous.route.view === "chat" && previous.chatSurface.kind === "established";
+      || (previous.conversation || previous.route.view === "chat") && previous.chatSurface.kind === "established";
     if (!restoreTarget) navigatePage({ space: "changes" });
     activeDraftSessionIdRef.current = null;
     setError(null);

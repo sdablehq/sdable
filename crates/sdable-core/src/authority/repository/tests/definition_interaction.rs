@@ -15,6 +15,7 @@ fn proposal(change: &ChangeRecord) -> DefinitionRevisionProposal {
         source_documents_fingerprint: "source".into(),
         description: Some(change.description.clone()),
         documents: Some(DefinitionDocuments {
+            references: Vec::new(),
             files: Vec::new(),
             contexts: Vec::new(),
             proposal: "proposal".into(),

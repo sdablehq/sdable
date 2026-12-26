@@ -11,6 +11,7 @@ use tauri_plugin_updater::UpdaterExt;
 pub(super) struct CheckStatus {
     pub(super) phase: String,
     pub(super) version: Option<String>,
+    pub(super) notes: Option<String>,
     pub(super) error: Option<AppResponse>,
 }
 
@@ -88,6 +89,7 @@ impl UpdateDiscovery {
                             "current"
                         }
                         .into(),
+                        notes: candidate.as_ref().and_then(|update| update.body.clone()),
                         version: candidate.as_ref().map(|update| update.version.clone()),
                         error: None,
                     },
@@ -117,6 +119,7 @@ impl UpdateDiscovery {
                                     *state = DiscoveryState {
                                         status: CheckStatus {
                                             phase: "failed".into(),
+                                            notes: None,
                                             error: Some(AppResponse::failure(
                                                 super::OutputLocale::EnUs,
                                                 primary.clone(),

@@ -82,14 +82,13 @@ fn schema_for_workflow(edit: bool, workflow: DocumentsWorkflow) -> serde_json::V
     let documents = definition_documents_schema(workflow);
     let review = serde_json::json!({
         "type":"object","additionalProperties":false,
-        "required":["version","locale","title","description"],
+        "required":["version","locale","title","description","documents"],
         "properties":{
             "version":{"type":"integer","const":1},
             "locale":{"type":"string","enum":["zh-CN","en-US"]},
             "title":{"type":"string","minLength":1},
             "destinationRef":{"type":"string","minLength":1},
             "description":{"type":"string","minLength":1},
-            "delivery":input::delivery_schema(),
             "documents":documents
         }
     });
@@ -289,7 +288,6 @@ pub(super) fn submit(
             })?;
         let stored = match version.schema_binding.as_ref() {
             Some(binding) => binding.clone(),
-            None if version.review.uses_delivery_only() => binding.clone(),
             None => history::recover_binding(
                 &state,
                 &source,
@@ -411,17 +409,6 @@ pub(super) fn submit(
             )
             .map_err(ErrorInput::source)?,
     };
-    if let Some(definition) = &request.review.delivery {
-        state.git.execute_sync(|git| {
-            super::change_draft::validate_delivery_basis(git, &source, &material, definition)
-        })?;
-        state
-            .change
-            .authority
-            .read_owned(&session.project_id, |repo| {
-                repo.check_proposed_originals(&session.project_id, definition)
-            })?;
-    }
     let (review, member_basis) = validate_material(
         &state,
         &source,
@@ -542,11 +529,8 @@ fn replay_request(
         id,
         digest,
         |version| {
-            definition_input::validate_shape(
-                arguments,
-                &schema_for_workflow(edit, input::replay_workflow(version)),
-                "",
-            )
+            let schema = schema_for_workflow(edit, input::replay_workflow(version));
+            definition_input::validate_shape(arguments, &schema, "")
             .map_err(replay_conflict)
         },
         || {
@@ -641,6 +625,37 @@ mod tests {
                 digest: digest.into(),
                 model: None,
             },
+        }
+    }
+
+    #[test]
+    fn published_tools_only_accept_references_inside_workflow_documents() {
+        for (workflow, mut docs) in [
+            (
+                DocumentsWorkflow::Sdable,
+                serde_json::json!({
+                    "proposal":"List", "design":"Cards", "tasks":"Build", "specs":[]
+                }),
+            ),
+            (
+                DocumentsWorkflow::External,
+                serde_json::json!({
+                    "files":[{"path":"review.md","content":"List"}]
+                }),
+            ),
+        ] {
+            let schema = schema_for_workflow(false, workflow);
+            docs["references"] = serde_json::json!([{
+                "original":{"version":"v21","manifest":"digest"}, "requirements":["Layout"]
+            }]);
+            let mut args = serde_json::json!({"review":{
+                "title":"List", "description":"Show layout", "version":1, "locale":"en-US", "documents":docs
+            }});
+            definition_input::validate_shape(&args, &schema, "").unwrap();
+            args["review"]["delivery"] = serde_json::json!({"plan":"Parallel plan"});
+            assert!(definition_input::validate_shape(&args, &schema, "").is_err());
+            args["review"].as_object_mut().unwrap().remove("documents");
+            assert!(definition_input::validate_shape(&args, &schema, "").is_err());
         }
     }
 
@@ -783,19 +798,6 @@ fn validate_material(
     source_ref: &str,
 ) -> Result<(DefinitionReviewBundle, Option<InitiativeMemberBasis>), ErrorInput> {
     state.git.execute_sync(|git| {
-        if review.uses_delivery_only() {
-            if ancestors.is_some()
-                || crate::commands::change_draft::requires_definition_documents(
-                    git, source, material,
-                )?
-            {
-                return Err(super::definition_validation::rejection(
-                    "This project or initiative requires workflow documents",
-                ));
-            }
-            super::project_definition::require_project_review_title(review)?;
-            return Ok((review.clone(), None));
-        }
         super::definition_materials::temporary::with_material(
             git,
             source,
@@ -833,7 +835,7 @@ fn validate_material(
                 let mut bound_review = review.clone();
                 bound_review.schema_binding = Some(binding.clone());
                 super::project_definition::require_project_review_title(&bound_review)?;
-                let _validated = super::definition_materials::validate_under_workflow(
+                let validated = super::definition_materials::validate_under_workflow(
                     executor,
                     workspace,
                     &state.resource_dir,
@@ -845,6 +847,10 @@ fn validate_material(
                     None,
                     published,
                 )?;
+                bound_review
+                    .documents
+                    .validate_references(validated.requirements.iter().map(|r| r.content.as_str()))
+                    .map_err(ErrorInput::source)?;
                 if super::trial_archive::has_material_delta(&bound_review.documents) {
                     let capabilities =
                         super::trial_archive::spec_capabilities(&bound_review.documents);
