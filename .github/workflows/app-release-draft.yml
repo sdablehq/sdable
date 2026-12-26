@@ -9,6 +9,10 @@ on:
         description: 已合入 main 的 App Release 合并提交 SHA
         required: true
         type: string
+      windows-update-run-id:
+        description: 可选，同一提交已签名的 Windows 更新包所在运行 ID，不能与材料重试同时使用
+        required: false
+        type: string
       material-run-id:
         description: 可选：原运行 ID；提供时复用该次保存的构建材料，不重新构建
         required: false
@@ -47,7 +51,7 @@ jobs:
   deliver:
     name: Build and deliver App release draft
     needs: detect
-    if: needs.detect.outputs.deliver == 'true'
+    if: needs.detect.outputs.deliver == 'true' && (vars.SDABLE_DUAL_UPDATE != '1' || github.event_name == 'workflow_dispatch')
     runs-on: macos-15
     timeout-minutes: 90
     permissions:
@@ -119,6 +123,17 @@ jobs:
             echo "found=false" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Require the existing update platforms before packaging
+        env:
+          WINDOWS_RUN: ${{ inputs['windows-update-run-id'] }}
+          RETRY_RUN: ${{ inputs['material-run-id'] }}
+          RETAINED: ${{ steps.retained.outputs.found }}
+          DUAL_MODE: ${{ vars.SDABLE_DUAL_UPDATE }}
+        run: |
+          set -euo pipefail
+          git show "$GITHUB_WORKFLOW_SHA:.github/scripts/check-update-platforms.sh" > "$RUNNER_TEMP/check-update-platforms.sh"
+          bash "$RUNNER_TEMP/check-update-platforms.sh"
+
       - name: Package production DMG
         id: package
         if: steps.retained.outputs.found != 'true'
@@ -142,13 +157,35 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: node scripts/release-app.ts notarize
+          WINDOWS_RUN: ${{ inputs['windows-update-run-id'] }}
+          VERSION: ${{ steps.verify.outputs.version }}
+        run: |
+          set -euo pipefail
+          node scripts/release-app.ts notarize
+          if [[ -n "$WINDOWS_RUN" ]]; then
+            image="target/release/bundle/dmg/Sdable_${VERSION}_aarch64.dmg"
+            { git rev-parse HEAD; shasum -a 256 "$image" | cut -d' ' -f1; } > target/release/bundle/dmg/source.txt
+          fi
 
       - name: Sign final App update archive
         if: steps.retained.outputs.found != 'true'
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.SDABLE_APP_UPDATER_V1 }}
+          SDABLE_DUAL_UPDATE: ${{ inputs['windows-update-run-id'] && '1' || '0' }}
         run: bash .github/scripts/package-update.sh
+
+      - name: Restore signed Windows candidate
+        if: steps.retained.outputs.found != 'true' && inputs['windows-update-run-id'] != ''
+        uses: actions/download-artifact@v7
+        with:
+          name: sdable-windows-update-${{ needs.detect.outputs.commit }}
+          path: ${{ runner.temp }}/windows-update
+          run-id: ${{ inputs['windows-update-run-id'] }}
+          github-token: ${{ github.token }}
+
+      - name: Verify and merge both signed candidates
+        if: steps.retained.outputs.found != 'true' && inputs['windows-update-run-id'] != ''
+        run: pnpm package:merge-updates target/release/bundle/macos-update "$RUNNER_TEMP/windows-update"
 
       - name: Record digest and build material
         id: material

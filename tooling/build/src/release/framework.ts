@@ -1,3 +1,4 @@
+import { buildCommand } from "../package-manager.ts";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
@@ -45,7 +46,8 @@ function requireExtra(entry: ReleasePackage, type: string, path: string, jsonpat
 }
 
 function workspaceEntries(root: string): WorkspaceEntry[] {
-  const result = spawnSync("pnpm", ["-r", "list", "--depth", "-1", "--json"], { cwd: root, encoding: "utf8" });
+  const { command, args } = buildCommand("pnpm", ["-r", "list", "--depth", "-1", "--json"]);
+  const result = spawnSync(command, args, { cwd: root, encoding: "utf8", windowsHide: true });
   if (result.error || result.status !== 0) throw new Error(`pnpm workspace discovery failed: ${result.stderr || result.error}`);
   return (JSON.parse(result.stdout) as WorkspaceEntry[]).filter(entry => resolve(entry.path) !== resolve(root));
 }
@@ -113,7 +115,7 @@ export function inspectReleaseFramework(root = repositoryRoot, options: { readon
       requireExtra(entry, "toml", `/${product.root}/host/Cargo.toml`, "$.package.version");
       requireEqual(json<{ version: string }>(join(root, product.root, "host/tauri.conf.json")).version, product.version, `${product.root}/host/tauri.conf.json version`);
       requireEqual(readFileSync(join(root, product.root, "host/Cargo.toml"), "utf8").match(/^version = "([^"]+)"/m)?.[1], product.version, `${product.root}/host/Cargo.toml version`);
-      requireEqual(readFileSync(join(root, "Cargo.lock"), "utf8").match(/\[\[package\]\]\nname = "sdable-desktop"\nversion = "([^"]+)"/)?.[1], product.version, "Cargo.lock version");
+      requireEqual(readFileSync(join(root, "Cargo.lock"), "utf8").match(/\[\[package\]\]\r?\nname = "sdable-desktop"\r?\nversion = "([^"]+)"/)?.[1], product.version, "Cargo.lock version");
     }
     if (!existsSync(join(root, product.root, "CHANGELOG.md"))) throw new Error(`${product.id}: missing changelog`);
     const releaseVersion = releaseManifest[product.root] ?? entry["initial-version"];

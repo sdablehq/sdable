@@ -281,6 +281,21 @@ pub struct ResourceView {
     pub members: Vec<ProcessMember>,
 }
 
+#[cfg(windows)]
+pub(crate) fn active_job(ticket: &ResourceTicket) -> Result<process_supervisor::Group, ErrorInput> {
+    let record = read(ticket)?;
+    if record.phase != ResourcePhase::Spawned {
+        return Err("Preview resource is not running".into());
+    }
+    let process = record.process.ok_or("Missing Preview process identity")?;
+    process_supervisor::Group::reopen(
+        process.supervisor_pid,
+        &process.supervisor_started_at,
+        false,
+    )?
+    .ok_or_else(|| "Preview service job has exited".into())
+}
+
 fn observe_raw(ticket: &ResourceTicket) -> Result<ResourceView, ErrorInput> {
     let record = read(ticket)?;
     let members = match &record.process {

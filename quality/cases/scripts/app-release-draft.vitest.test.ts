@@ -95,6 +95,17 @@ function appRepository(version = "0.1.1"): { root: string; commit: string } {
   return { root, commit: git(root, ["rev-parse", "HEAD"]) };
 }
 
+test("native release candidates agree on version and notes across checkout line endings", () => {
+  const { root, commit } = appRepository();
+  try {
+    const expected = inspectAppReleaseSource({ root, commit });
+    for (const file of ["Cargo.lock", "apps/desktop/CHANGELOG.md"]) {
+      write(root, file, readFileSync(join(root, file), "utf8").replace(/\r?\n/g, "\r\n"));
+    }
+    assert.deepEqual(inspectAppReleaseSource({ root, commit }), expected);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
 function releaseConflict(error: unknown, kind: string): boolean {
   return error instanceof ReleaseCandidateError && error.code === "release_conflict" && error.data.kind === kind;
 }

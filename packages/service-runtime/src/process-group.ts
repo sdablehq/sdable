@@ -58,12 +58,33 @@ function call<T>(context: ResourceContext, request: Record<string, unknown>): T 
   return envelope.result as T;
 }
 
-function context(record: ProcessGroupRecord): ResourceContext {
+type OwnedResource = Pick<ProcessGroupRecord, 'resourceContext'>;
+
+function context(record: OwnedResource): ResourceContext {
   if (!record.resourceContext) throw new Error('Preview resource Host ownership is missing');
   return record.resourceContext;
 }
 
-export function processIdentity(pid: number): { pid: number; started: string } | null {
+export function listenerIdentity(record: OwnedResource, port: number) {
+  const ctx = context(record);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid local service port');
+  const result = call<{ pid: number; executablePath: string; started: string; generation: string } | null>(
+    ctx, { action: 'listenerIdentity', port });
+  if (result === null) return null;
+  if (!Number.isSafeInteger(result.pid) || result.pid <= 1 || !result.started ||
+      result.generation !== ctx.resourceTicket.generation || typeof result.executablePath !== 'string' ||
+      !groupMembers(record).some(member => member.pid === result.pid && member.started === result.started)) {
+    throw new Error('Preview listener identity changed');
+  }
+  return { pid: result.pid, executablePath: result.executablePath };
+}
+
+export function processIdentity(pid: number, record?: ProcessGroupRecord): { pid: number; started: string } | null {
+  if (process.platform === 'win32') {
+    if (!record) throw new Error('Windows process identity requires a service ownership ticket');
+    const member = groupMembers(record).find(item => item.pid === pid);
+    return member ? { pid, started: member.started } : null;
+  }
   const result = spawnSync('/bin/ps', ['-p', String(pid), '-o', 'pid=,stat=,lstart='], { encoding: 'utf8' });
   if (result.status === 1 && !result.stdout.trim()) return null;
   if (result.error || result.status !== 0) throw new Error(`Could not inspect Preview process: ${result.error?.message ?? result.stderr}`);
@@ -72,7 +93,7 @@ export function processIdentity(pid: number): { pid: number; started: string } |
   return { pid: Number(fields[0]), started: fields.slice(2, 7).join(' ') };
 }
 
-export function groupMembers(record: ProcessGroupRecord): ProcessMember[] {
+export function groupMembers(record: OwnedResource): ProcessMember[] {
   const view = observeResource(context(record));
   if (view.generation !== record.resourceContext.resourceTicket.generation || !Array.isArray(view.members)) {
     throw new Error('Preview resource Host observation identity changed');

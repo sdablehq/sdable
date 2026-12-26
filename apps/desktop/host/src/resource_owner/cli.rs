@@ -32,6 +32,8 @@ struct Request {
     log_path: Option<PathBuf>,
     #[serde(default)]
     force: Option<bool>,
+    #[cfg(windows)]
+    port: Option<u16>,
 }
 
 #[derive(Serialize)]
@@ -124,6 +126,8 @@ fn execute_bytes(bytes: &[u8]) -> Result<serde_json::Value, ErrorInput> {
             "logPath",
         ],
         "observe" => &["protocolVersion", "action", "ticket"],
+        #[cfg(windows)]
+        "listenerIdentity" => &["protocolVersion", "action", "ticket", "port"],
         "stop" => &["protocolVersion", "action", "ticket", "force"],
         _ => return Err("Unknown Preview resource action".into()),
     };
@@ -166,6 +170,33 @@ fn execute_bytes(bytes: &[u8]) -> Result<serde_json::Value, ErrorInput> {
             &request.ticket.ok_or("Preview resource ticket is missing")?,
         )?)
         .map_err(ErrorInput::from),
+        #[cfg(windows)]
+        "listenerIdentity" => {
+            let ticket = request.ticket.ok_or("Preview resource ticket is missing")?;
+            let group = super::active_job(&ticket)?;
+            let port = request
+                .port
+                .filter(|port| *port != 0)
+                .ok_or("Missing Preview port")?;
+            let Some((pid, birth, path)) = group.listener_image(port)? else {
+                return Ok(serde_json::Value::Null);
+            };
+            let current = observe(&ticket)?;
+            let member = current
+                .members
+                .iter()
+                .find(|m| m.pid == pid)
+                .ok_or("Preview listener left the service job")?;
+            if process_supervisor::live_birth(pid)? != Some(birth)
+                || current.phase != super::ResourcePhase::Spawned
+            {
+                return Err("Preview listener generation changed".into());
+            }
+            let path = path.to_str().ok_or("Invalid Preview executable path")?;
+            Ok(
+                serde_json::json!({"pid":pid, "started":member.started, "executablePath":path, "generation":current.generation}),
+            )
+        }
         "stop" => {
             let mode = if request.force == Some(false) {
                 CloseMode::Normal

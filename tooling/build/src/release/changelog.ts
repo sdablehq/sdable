@@ -2,6 +2,7 @@ const versionHeading = /^##\s+\[?v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)\]?.*$/gm;
 
 export function extractChangelogSection(content: string, version: string): string | undefined {
   versionHeading.lastIndex = 0;
+  content = content.replaceAll("\r\n", "\n");
   let start = -1;
   let startVersion: string | undefined;
   for (let match = versionHeading.exec(content); match; match = versionHeading.exec(content)) {

@@ -29,8 +29,11 @@ use windows_sys::Win32::{
     },
 };
 
+#[path = "windows/ownership.rs"]
+mod ownership;
 #[path = "persistent.rs"]
 mod persistent;
+pub use ownership::private_pipe_ready;
 #[path = "usage.rs"]
 mod usage;
 pub use persistent::{live_birth, watch_job};

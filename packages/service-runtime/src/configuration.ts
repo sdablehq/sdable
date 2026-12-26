@@ -84,10 +84,23 @@ export function environment(config: ServiceConfig, dependencies: ServiceDependen
     return [name, reference.value === 'url' ? endpoint : reference.value === 'host' ? url.hostname : url.port];
   }));
 }
-export function template(kind: ServiceConfig['kind']): ServiceConfig {
+// Select a default only for a newly created service. Stored configurations and
+// frozen attempts retain their execution kind even when opened on another host.
+export function template(kind: ServiceConfig['kind'], platform: NodeJS.Platform = process.platform): ServiceConfig {
   const tauri = kind === 'tauri';
   const backend = kind === 'backend';
-  const config: ServiceConfig = { kind, execution: tauri ? { kind: 'hostProcess' } : { kind: 'appleContainer', imageReference: 'docker.io/library/node:22-bookworm-slim', workspaceTarget: '/workspace' }, workingDirectory: '.', setup: tauri ? 'pnpm install --frozen-lockfile' : 'corepack pnpm install --frozen-lockfile', start: tauri ? 'pnpm tauri dev' : backend ? 'corepack pnpm dev' : 'corepack pnpm dev --host 0.0.0.0', environment: '', timeoutSeconds: tauri ? 240 : 120 };
+  const local = tauri || platform === 'win32';
+  const config: ServiceConfig = {
+    kind,
+    execution: local ? { kind: 'hostProcess' }
+      : { kind: 'appleContainer', imageReference: 'docker.io/library/node:22-bookworm-slim', workspaceTarget: '/workspace' },
+    workingDirectory: '.',
+    setup: local ? 'pnpm install --frozen-lockfile' : 'corepack pnpm install --frozen-lockfile',
+    start: tauri ? 'pnpm tauri dev'
+      : local ? (backend ? 'pnpm dev' : 'pnpm dev --host 127.0.0.1 --port "$PORT" --strictPort')
+      : backend ? 'corepack pnpm dev' : 'corepack pnpm dev --host 0.0.0.0',
+    environment: '', timeoutSeconds: tauri ? 240 : 120,
+  };
   if (!tauri) { config.port = backend ? 4000 : 5173; config.readiness = { kind: 'http', path: backend ? '/health' : '/' }; }
   validate(config);
   return config;

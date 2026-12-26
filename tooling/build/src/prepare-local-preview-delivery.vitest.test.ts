@@ -12,12 +12,18 @@ import { prepareLocalComponents } from "./prepare-local-delivery-materials.ts";
 import { stageSpeechAsset } from "./stage-speech-asset.ts";
 import { excludeEmbeddedComponents } from "./component-materials.ts";
 import { signingPayload } from "./preview-bundle-signature.ts";
-import { componentSigningPayload } from "./component-asset.ts";
+import { desktopTarget } from "./desktop-target.ts";
+import { componentFiles, componentSigningPayload } from "./component-asset.ts";
 import { tiltAssetSigningPayload } from "../../../third-party/tilt/scripts/tilt-asset.ts";
 
 const sha256 = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
 
-async function fixture(t: TestContext) {
+async function fixture(t: TestContext, target = desktopTarget()) {
+  const { platform, arch } = target;
+  const windows = platform === "windows";
+  const pin = windows ? "distribution.windows-x64.json" : "distribution.json";
+  const os = target.nodeOS + "-" + target.nodeArch;
+  const suffix = windows ? ".zip" : ".tar.gz";
   const root = await mkdtemp(join(tmpdir(), "sdable-local-delivery-"));
   t.onTestFinished(() => rm(root, { recursive: true, force: true }));
   const directoryOrigin = "http://127.0.0.1:4873";
@@ -48,20 +54,20 @@ async function fixture(t: TestContext) {
     } } },
   };
   const tiltBytes = Buffer.from("isolated Tilt signature fixture");
-  const tiltBasis = { schemaVersion: 1 as const, version: "0.37.7", platform: "darwin" as const, arch: "aarch64" as const,
-    upstreamUrl: "https://upstream.example.invalid/tilt", url: "tilt.tar.gz", sizeBytes: tiltBytes.length,
-    sha256: sha256(tiltBytes), binarySha256: sha256(Buffer.from("fixture binary")), entry: "tilt" as const,
-    requiredFiles: ["tilt", "LICENSE", "README.md"] as ["tilt", "LICENSE", "README.md"], noticesText: "fixture notices",
+  const tiltBasis = { schemaVersion: 1 as const, version: "0.37.7", platform, arch,
+    upstreamUrl: "https://upstream.example.invalid/tilt", url: "tilt" + suffix, sizeBytes: tiltBytes.length,
+    sha256: sha256(tiltBytes), binarySha256: sha256(Buffer.from("fixture binary")), entry: windows ? "tilt.exe" : "tilt",
+    requiredFiles: componentFiles("tilt", windows), noticesText: "fixture notices",
   };
-  await file("third-party/tilt/distribution.json", JSON.stringify({ version: tiltBasis.version, url: tiltBasis.upstreamUrl, platform: "darwin-arm64",
+  await file("third-party/tilt/" + pin, JSON.stringify({ version: tiltBasis.version, url: tiltBasis.upstreamUrl, platform: os,
     archiveSha256: tiltBasis.sha256, binarySha256: tiltBasis.binarySha256 }));
   const tiltCatalog = fileURLToPath(context.configuration.delivery.tilt.catalogUrl);
-  const tiltArchive = await file(".runtime/local-delivery/tilt/tilt.tar.gz", tiltBytes);
+  const tiltArchive = await file(".runtime/local-delivery/tilt/" + tiltBasis.url, tiltBytes);
   await file(".runtime/local-delivery/tilt/catalog.json", JSON.stringify({ ...tiltBasis,
     signature: sign(null, Buffer.from(tiltAssetSigningPayload(tiltBasis)), privateKey).toString("base64") }));
   for (const id of ["web", "tauri"] as const) {
     const bytes = Buffer.from(`isolated Preview ${id} signature fixture`);
-    const basis = { id, version: "0.1.1", platform: "darwin", arch: "aarch64", protocolVersion: 1,
+    const basis = { id, version: "0.1.1", platform, arch, protocolVersion: 1,
       entry: id === "web" ? "service-bundle/entry.mjs" : "preview-tauri/provider.mjs", sizeBytes: bytes.length, sha256: sha256(bytes) };
     await file(`previews/${id}/package.json`, JSON.stringify({ version: basis.version }));
     await file(`previews/${id}/.runtime/dist/${id}.tar.gz`, bytes);
@@ -70,12 +76,12 @@ async function fixture(t: TestContext) {
   }
   async function signedCua() {
     const bytes = Buffer.from("isolated CUA signature fixture");
-    const basis = { ...tiltBasis, version: "0.28.2", entry: "cua-driver", requiredFiles: ["cua-driver", "LICENSE.md"],
-      upstreamUrl: "https://upstream.example.invalid/cua.tar.gz", url: "cua.tar.gz", sizeBytes: bytes.length, sha256: sha256(bytes) };
-    await file("third-party/cua/distribution.json", JSON.stringify({ version: basis.version, url: basis.upstreamUrl,
-      platform: "darwin-arm64", archiveSha256: basis.sha256, binarySha256: basis.binarySha256, sizeBytes: basis.sizeBytes }));
+    const basis = { ...tiltBasis, version: "0.28.2", entry: windows ? "cua-driver.exe" : "cua-driver", requiredFiles: componentFiles("cua", windows),
+      upstreamUrl: "https://upstream.example.invalid/cua.tar.gz", url: "cua" + suffix, sizeBytes: bytes.length, sha256: sha256(bytes) };
+    await file("third-party/cua/" + pin, JSON.stringify({ version: basis.version, url: basis.upstreamUrl,
+      platform: os, archiveSha256: basis.sha256, ...(windows ? { files: { [basis.entry]: basis.binarySha256 } } : { binarySha256: basis.binarySha256 }), sizeBytes: basis.sizeBytes }));
     await file("third-party/cua/LICENSE.md", basis.noticesText);
-    await file("import/cua.tar.gz", bytes);
+    await file("import/" + basis.url, bytes);
     return file("import/catalog.json", JSON.stringify({ ...basis,
       signature: sign(null, Buffer.from(componentSigningPayload("cua", basis)), privateKey).toString("base64") }));
   }
@@ -85,7 +91,7 @@ async function fixture(t: TestContext) {
 test("component preparation reuses signed payloads and rejects tampering before publishing an index", { timeout: 30_000 }, async t => {
   const input = await fixture(t);
   const prepared = await prepareLocalComponents(input.root, input.context);
-  assert.equal(prepared.archives.length, 3);
+  assert.equal(prepared.archives.length, process.platform === "win32" ? 2 : 3);
   assert.equal(prepared.catalogs.length, 2);
   assert.equal(input.tiltCatalog, fileURLToPath(input.context.configuration.delivery.tilt.catalogUrl));
   assert.ok(prepared.archives.every(item => item.destination.includes(item.sha256)));
@@ -109,7 +115,7 @@ test("local delivery only requires CUA materials on explicit request", async t =
   const cuaCatalog = await signedCua();
   await prepareLocalDelivery({ repositoryRoot: root, context, cuaCatalog });
   const installed = JSON.parse(await readFile(fileURLToPath(context.configuration.delivery.cua.catalogUrl), "utf8"));
-  assert.equal(installed.entry, "cua-driver");
+  assert.equal(installed.entry, process.platform === "win32" ? "cua-driver.exe" : "cua-driver");
   await prepareLocalDelivery({ repositoryRoot: root, context, withCua: true });
   await writeFile(cuaCatalog, JSON.stringify({ ...installed, signature: "invalid" }));
   await assert.rejects(prepareLocalComponents(root, context, { cuaCatalog }), /signature/);
@@ -130,7 +136,7 @@ test("speech uses one signed catalog for both targets, leaving the verified weig
   assert.deepEqual([signed.platform, signed.arch], ["any", "any"]);
   const inputs = { speechCatalog: catalog, speechModel: model };
   const result = await prepareLocalComponents(root, context, inputs);
-  assert.equal(result.archives.length, 3);
+  assert.equal(result.archives.length, process.platform === "win32" ? 2 : 3);
   const destination = fileURLToPath(context.configuration.delivery.speech.catalogUrl);
   assert.deepEqual(result.catalogs.find(item => item.destination === destination)?.value,
     { ...signed, url: pathToFileURL(model).href });
@@ -151,4 +157,17 @@ test("speech uses one signed catalog for both targets, leaving the verified weig
   for (const path of ["resources/model.GGUF", "resources\\tilt.exe", "preview-web/tilt"]) {
     assert.throws(() => excludeEmbeddedComponents([path]));
   }
+});
+
+test("signed Windows staging selects both ZIPs and only the supported Web bundle", async t => {
+  const target = desktopTarget("win32", "x64");
+  const { root, context, signedCua } = await fixture(t, target);
+  const cuaCatalog = await signedCua();
+  const { archives, catalogs } = await prepareLocalComponents(root, context, { cuaCatalog }, target);
+  assert.equal(archives.filter(item => item.destination.endsWith(".zip")).length, 2);
+  assert.equal(archives.length, 3);
+  assert.equal(catalogs.length, 3);
+  assert.ok(!archives.some(item => item.source.includes("tauri")));
+  const other = await fixture(t, desktopTarget("darwin", "arm64"));
+  await assert.rejects(prepareLocalComponents(root, context, { cuaCatalog: await other.signedCua() }, target), /signature/);
 });

@@ -40,3 +40,12 @@
 | [进程实现与限制](https://github.com/zed-industries/zed/blob/61d40031a8a0ff4e5ed3cdecdcdc406c4a4336c5/crates/util/src/process.rs#L5-L100) → [Windows 回归测试](https://github.com/zed-industries/zed/blob/61d40031a8a0ff4e5ed3cdecdcdc406c4a4336c5/crates/util/src/process.rs#L242-L389) | Unix 使用进程组，Windows 使用 Job。测试覆盖失去监管、直接子进程先退、kill 与 drop。实现明确记录先启动后登记的时间窗 | P09、B01。可复用状态和用例。Sdable 正常关闭需遵守已有授权顺序，不能照搬最后句柄释放即终止的策略。先用现有启动门解决，失败才研究其他机制 |
 
 许可按源文件和组件记录。Orca [仓库许可](https://github.com/stablyai/orca/blob/75a98f942fd0c7797bf4111f48bc92f949ff510f/LICENSE) 是 MIT，Zed [util](https://github.com/zed-industries/zed/blob/61d40031a8a0ff4e5ed3cdecdcdc406c4a4336c5/crates/util/Cargo.toml#L6) 与 [fs](https://github.com/zed-industries/zed/blob/61d40031a8a0ff4e5ed3cdecdcdc406c4a4336c5/crates/fs/Cargo.toml#L6) 分别声明 Apache-2.0 和 GPL-3.0-or-later。这里对 fs 只参考职责分工。后续引入实现前逐项核对来源、依赖许可、改动和随包声明。
+
+## 本轮复用核对
+
+| 来源 | 复用点 | 项目内的落点与限制 |
+|---|---|---|
+| [Orca 的 Git Bash 选择](https://github.com/stablyai/orca/blob/3a29c7d44df0145219b3f00d7da5841bf7a09ecc/src/main/pty/shell-startup/git-bash-shell-override.ts#L11-L21) | 在创建进程的边界选择 shell，允许对平台选择做独立测试 | [服务命令](../../../packages/service-runtime/src/shell.ts)由 Web 和 Tauri 共用。项目脚本保留 POSIX 语义，启动程序传原生参数，构建时复用 [buildCommand](../../../tooling/build/src/package-manager.ts) |
+| [T3 Code 更新控制](https://github.com/pingdotgg/t3code/blob/cc5d6e613c2d91f64993571bc1a32c112c942278/apps/desktop/src/updates/DesktopUpdates.ts#L381)和[恢复测试](https://github.com/pingdotgg/t3code/blob/cc5d6e613c2d91f64993571bc1a32c112c942278/apps/desktop/src/updates/DesktopUpdates.test.ts#L742) | 将更新策略、平台安装行为和失败处理分开 | 复用既有[候选校验](../../../tooling/build/src/release/update-assets.ts)、Tauri 验签、草稿和留存重试。签名通过只证明物料，安装后的恢复仍需真实客户端 |
+| [Zed 进程组实现](https://github.com/zed-industries/zed/blob/61d40031a8a0ff4e5ed3cdecdcdc406c4a4336c5/crates/util/src/process.rs#L5-L13) | 原生进程归属由一个模块维护 | Web 监听和原生窗口复用已有 [Job](../../../crates/process-supervisor/src/windows/ownership.rs) 与 Host 票据。Windows 保留登记后放行，不再额外维护 PID 表 |
+| [CUA 0.28.2 管道服务](https://github.com/trycua/cua/blob/cua-driver-rs-v0.28.2/libs/cua-driver/rust/crates/cua-driver/src/serve.rs#L1703-L1799) | 使用驱动已有的嵌入模式与 Host 归属 | 原生测试只核对私有管道服务进程及存活通道关闭后的正常退出。尚未验证客户端调用、权限撤销和输入指示，不将 Worker 冒充为 Host |

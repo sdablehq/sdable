@@ -1,0 +1,181 @@
+//! Observations only. Keep handles open while sampling external identities.
+use super::{Group, persistent::birth};
+use std::{
+    ffi::OsString,
+    fs::OpenOptions,
+    io,
+    os::windows::{
+        ffi::OsStringExt,
+        fs::OpenOptionsExt,
+        io::{AsHandle, AsRawHandle, FromRawHandle, OwnedHandle},
+    },
+    path::{Path, PathBuf},
+};
+use windows_sys::Win32::{
+    Foundation::{ERROR_INSUFFICIENT_BUFFER, ERROR_PIPE_BUSY, WAIT_TIMEOUT},
+    NetworkManagement::IpHelper::{GetTcpTable2, MIB_TCP_STATE_LISTEN, MIB_TCPROW2},
+    Storage::FileSystem::{SECURITY_IDENTIFICATION, SECURITY_SQOS_PRESENT},
+    System::{
+        Pipes::GetNamedPipeServerProcessId,
+        Threading::{
+            OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE,
+            QueryFullProcessImageNameW, WaitForSingleObject,
+        },
+    },
+    UI::WindowsAndMessaging::{GA_ROOT, GetAncestor, GetWindowThreadProcessId, IsWindowVisible},
+};
+
+fn denied() -> io::Error {
+    io::Error::new(
+        io::ErrorKind::PermissionDenied,
+        "Native resource does not belong to this process generation",
+    )
+}
+
+pub fn private_pipe_ready(endpoint: &Path, child: &mut std::process::Child) -> io::Result<bool> {
+    let name = endpoint
+        .to_str()
+        .and_then(|s| s.strip_prefix(r"\\.\pipe\sdable-cua-"))
+        .ok_or_else(denied)?;
+    if name.len() != 32 || !name.bytes().all(|ch| ch.is_ascii_hexdigit()) {
+        return Err(denied());
+    }
+    let pipe = match OpenOptions::new()
+        .read(true)
+        .write(true)
+        .custom_flags(SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION)
+        .open(endpoint)
+    {
+        Ok(file) => file,
+        Err(e)
+            if e.kind() == io::ErrorKind::NotFound
+                || e.raw_os_error() == Some(ERROR_PIPE_BUSY as i32) =>
+        {
+            return Ok(false);
+        }
+        Err(e) => return Err(e),
+    };
+    let mut pid = 0;
+    if unsafe { GetNamedPipeServerProcessId(pipe.as_raw_handle(), &mut pid) } == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    if pid != child.id() || child.try_wait()?.is_some() {
+        return Err(denied());
+    }
+    Ok(true)
+}
+
+fn listener(port: u16) -> io::Result<Option<u32>> {
+    if port == 0 {
+        return Err(denied());
+    }
+    let mut size = 0u32;
+    for _ in 0..5 {
+        if size > 64 * 1024 * 1024 {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+        // DWORD count followed by DWORD-aligned rows. Query the size again on churn.
+        let mut words = vec![0u32; (size as usize).div_ceil(4)];
+        let buffer = if words.is_empty() {
+            std::ptr::null_mut()
+        } else {
+            words.as_mut_ptr().cast()
+        };
+        match unsafe { GetTcpTable2(buffer, &mut size, 0) } {
+            ERROR_INSUFFICIENT_BUFFER => continue,
+            0 => {}
+            code => return Err(io::Error::from_raw_os_error(code as i32)),
+        }
+        let Some((&count, rows)) = words.split_first() else {
+            return Err(denied());
+        };
+        if count as usize > std::mem::size_of_val(rows) / size_of::<MIB_TCPROW2>() {
+            return Err(denied());
+        }
+        // MIB_TCPROW2 is repr(C), all fields are 32-bit integers.
+        let rows = unsafe {
+            std::slice::from_raw_parts(rows.as_ptr().cast::<MIB_TCPROW2>(), count as usize)
+        };
+        let mut owner = None;
+        for row in rows {
+            if row.dwState != MIB_TCP_STATE_LISTEN as u32
+                || u16::from_be(row.dwLocalPort as u16) != port
+            {
+                continue;
+            }
+            if row.dwLocalAddr.to_ne_bytes() != [127, 0, 0, 1]
+                || row.dwOwningPid <= 1
+                || owner.replace(row.dwOwningPid).is_some()
+            {
+                return Err(denied());
+            }
+        }
+        return Ok(owner);
+    }
+    Err(io::ErrorKind::WouldBlock.into())
+}
+
+impl Group {
+    fn member_handle(&self, pid: u32) -> io::Result<OwnedHandle> {
+        let raw = unsafe {
+            OpenProcess(
+                PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SYNCHRONIZE,
+                0,
+                pid,
+            )
+        };
+        if raw.is_null() {
+            return Err(io::Error::last_os_error());
+        }
+        let handle = unsafe { OwnedHandle::from_raw_handle(raw) };
+        if !self.contains(handle.as_handle())?
+            || unsafe { WaitForSingleObject(raw, 0) } != WAIT_TIMEOUT
+        {
+            return Err(denied());
+        }
+        Ok(handle)
+    }
+
+    pub fn listener_image(&self, port: u16) -> io::Result<Option<(u32, u64, PathBuf)>> {
+        let Some(pid) = listener(port)? else {
+            return Ok(None);
+        };
+        let process = self.member_handle(pid)?;
+        let handle = process.as_raw_handle();
+        let started = birth(handle)?;
+        let mut path = vec![0u16; 32768];
+        let mut size = path.len() as u32;
+        if unsafe { QueryFullProcessImageNameW(handle, 0, path.as_mut_ptr(), &mut size) } == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        if listener(port)? != Some(pid) || unsafe { WaitForSingleObject(handle, 0) } != WAIT_TIMEOUT
+        {
+            return Err(denied());
+        }
+        Ok(Some((
+            pid,
+            started,
+            PathBuf::from(OsString::from_wide(&path[..size as usize])),
+        )))
+    }
+
+    pub fn verify_visible_window(&self, pid: u32, started: u64, id: u32) -> io::Result<()> {
+        let process = self.member_handle(pid)?;
+        let handle = process.as_raw_handle();
+        let window = id as usize as *mut std::ffi::c_void;
+        let mut owner = 0;
+        if id == 0
+            || birth(handle)? != started
+            || unsafe {
+                GetAncestor(window, GA_ROOT) != window
+                    || IsWindowVisible(window) == 0
+                    || GetWindowThreadProcessId(window, &mut owner) == 0
+                    || owner != pid
+                    || WaitForSingleObject(handle, 0) != WAIT_TIMEOUT
+            }
+        {
+            return Err(denied());
+        }
+        Ok(())
+    }
+}

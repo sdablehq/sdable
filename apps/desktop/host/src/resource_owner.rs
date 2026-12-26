@@ -4,6 +4,8 @@ pub(crate) use cli::relay::LaunchRelay;
 #[cfg(windows)]
 pub use process_supervisor::isolate_standard_pipes;
 mod process;
+#[cfg(windows)]
+pub(crate) use process::active_job;
 mod storage;
 
 pub(crate) use storage::{format_manifest, inspect_storage};

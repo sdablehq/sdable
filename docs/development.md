@@ -41,6 +41,16 @@ Host 只接受当前平台清单固定的版本与摘要。升级组件时同步
 
 Node 由使用方提供。OpenSpec、随应用交付的 Git 以及本机辅助程序属于构建物料。项目命令自行安装的依赖不归基础组件卸载。新增由 Sdable 选定来源、版本和摘要的独立运行时文件，默认走基础组件。涉及镜像、包管理器或应用升级时，在表中记录专用安装器和共享资源的归属。
 
+## 双端候选和原生验收
+
+[迁移清单](../openspec/changes/support-windows-macos/remaining.md)区分本地证据、原生验收和正式放行。默认开发和普通推送不需要生产证书。
+
+- `pnpm check:components` 通过临时签名目录验证 CUA 与 Tilt。Desktop contracts 手动输入 `verify_components` 可在两端执行。Windows x64 的 `verify_cua_pipe` 或本机环境变量 `SDABLE_TEST_CUA_PIPE=1` 额外验证管道归属和正常退出，不发送桌面输入。生产控制仍关闭。
+- `node quality/tools/container-isolation.ts` 需要已准备好的 Docker Linux 引擎和脚本固定的镜像。记录平台、只读挂载、工作区污染、端口、临时写入、冷启、并发、停止和重启。Windows 实测合格前保留明确的不支持结果。
+- `node quality/tools/update-signature.ts` 仅使用临时密钥和样本。Windows 生产工具 `pnpm package:windows-update` 在干净的 Windows x64 原生检出重新构建并验证 NSIS 及内部程序，输出 `target/release/bundle/windows-update`。由签名环境提供受信证书、时间戳服务、7-Zip 与更新签名。合并命令为 `pnpm package:merge-updates <macos-update目录> <windows-update目录>`。两端用同一提交，来源回执仅随留存材料保存。
+- 正式流程默认仍为 macOS。切换前先准备受保护的 `windows-release` 环境和带 `sdable-release` 标签的专用 Windows x64 运行器。核对 `SDABLE_WINDOWS_SIGNER_THUMBPRINT`、`SDABLE_WINDOWS_TIMESTAMP_URL` 和现有更新签名配置。在目标发行合并前启用仓库变量 `SDABLE_DUAL_UPDATE=1`，此时自动单端草稿暂停。手动从 main 调用 [Production build](../.github/workflows/production-build.yml)，勾选 `windows-update`，可指定已合入 main 的完整 `windows-commit`。随后在 [App release draft](../.github/workflows/app-release-draft.yml) 填同一提交和 `windows-update-run-id`。重试已留存材料只传 `material-run-id`。已有 Windows 渠道不能退回单端清单。
+- 以上流程仅构建候选。生产客户端仍按 `productionFeedTarget` 限制更新发现。签名安装、断网恢复、失败升级与回退验证通过后，才能单独调整支持范围。
+
 ## 合入主分支
 
 通过拉取请求合入 `main`。合并前同步最新的 `main`，等待当前提交的必需检查完成。普通贡献和发布候选都运行前三项。最后一项在普通 PR 上按条件跳过，发布候选必须实际通过。

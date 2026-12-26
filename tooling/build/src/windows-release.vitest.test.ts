@@ -1,3 +1,4 @@
+import { withoutUpdaterCredentials } from "./update-environment.ts";
 import { test, expect } from "vitest";
 import { signingConfiguration, verifyWindowsInstaller, verifyX64Image } from "./windows-release.ts";
 
@@ -24,4 +25,9 @@ test("the installer filename cannot substitute for PE payload architecture", () 
   data.writeUInt16LE(0x8664, 68);
   verifyX64Image(data);
   expect(() => verifyX64Image(data.subarray(0, 89))).toThrow();
+});
+
+test("build, inspection and verification tools never inherit updater credentials", () => {
+  const env = { TAURI_SIGNING_PRIVATE_KEY: "test", Tauri_Signing_Private_Key_Path: "test", PATH: "tools" };
+  expect(withoutUpdaterCredentials(env)).toEqual({ PATH: "tools" });
 });

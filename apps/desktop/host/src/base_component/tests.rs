@@ -20,37 +20,63 @@ pub(crate) async fn install_live_asset(root: &Path) -> ManagedComponent {
     owner
 }
 
+const FIXTURE_ARCHIVE: &str = if cfg!(windows) {
+    "source.zip"
+} else {
+    "source.tar.gz"
+};
+
 fn fixture(root: &Path) -> ManagedComponent {
     fixture_version(root, "0.37.7", b"fixture")
 }
 
 fn fixture_version(root: &Path, version: &str, content: &[u8]) -> ManagedComponent {
-    let archive = root.join("source.tar.gz");
-    let mut builder = tar::Builder::new(flate2::write::GzEncoder::new(
-        fs::File::create(&archive).unwrap(),
-        flate2::Compression::default(),
-    ));
-    for name in ["tilt", "LICENSE", "README.md"] {
-        let mut header = tar::Header::new_gnu();
-        header.set_size(content.len() as u64);
-        header.set_mode(0o755);
-        header.set_cksum();
-        builder.append_data(&mut header, name, content).unwrap();
+    let archive = root.join(FIXTURE_ARCHIVE);
+    if cfg!(windows) {
+        use std::io::Write;
+        let mut writer = zip::ZipWriter::new(fs::File::create(&archive).unwrap());
+        for name in Kind::Tilt.required_files() {
+            writer
+                .start_file(
+                    name,
+                    zip::write::SimpleFileOptions::default()
+                        .compression_method(zip::CompressionMethod::Stored),
+                )
+                .unwrap();
+            writer.write_all(content).unwrap();
+        }
+        writer.finish().unwrap();
+    } else {
+        let mut builder = tar::Builder::new(flate2::write::GzEncoder::new(
+            fs::File::create(&archive).unwrap(),
+            flate2::Compression::default(),
+        ));
+        for name in Kind::Tilt.required_files() {
+            let mut header = tar::Header::new_gnu();
+            header.set_size(content.len() as u64);
+            header.set_mode(0o755);
+            header.set_cksum();
+            builder.append_data(&mut header, name, content).unwrap();
+        }
+        builder.into_inner().unwrap().finish().unwrap();
     }
-    builder.into_inner().unwrap().finish().unwrap();
     let signing = SigningKey::from_bytes(&[42; 32]);
     let mut asset = Asset {
         schema_version: 1,
         version: version.into(),
-        platform: "darwin".into(),
-        arch: "aarch64".into(),
+        platform: if cfg!(windows) { "windows" } else { "darwin" }.into(),
+        arch: std::env::consts::ARCH.into(),
         upstream_url: "https://example.invalid/tilt.tar.gz".into(),
-        url: format!("file://{}", archive.display()),
+        url: tauri::Url::from_file_path(&archive).unwrap().to_string(),
         size_bytes: fs::metadata(&archive).unwrap().len(),
         sha256: format!("{:x}", Sha256::digest(fs::read(&archive).unwrap())),
         binary_sha256: format!("{:x}", Sha256::digest(content)),
-        entry: "tilt".into(),
-        required_files: vec!["tilt".into(), "LICENSE".into(), "README.md".into()],
+        entry: Kind::Tilt.entry().into(),
+        required_files: Kind::Tilt
+            .required_files()
+            .into_iter()
+            .map(String::from)
+            .collect(),
         notices_text: "Fixture notice and upstream source".into(),
         signature: String::new(),
     };
@@ -63,19 +89,24 @@ fn fixture_version(root: &Path, version: &str, content: &[u8]) -> ManagedCompone
     fs::write(&catalog, serde_json::to_vec(&asset).unwrap()).unwrap();
     let mut delivery_configuration = crate::application_configuration::test_preview_configuration();
     delivery_configuration.environment = crate::application_configuration::Environment::Test;
-    delivery_configuration.catalog_url = format!("file://{}", catalog.display());
+    delivery_configuration.catalog_url = tauri::Url::from_file_path(&catalog).unwrap().to_string();
     delivery_configuration.public_key = BASE64.encode(signing.verifying_key().as_bytes());
     ManagedComponent {
         kind: Kind::Tilt,
         delivery_configuration,
         root: root.join("managed"),
         delivery_tasks: Some(crate::managed_component_delivery::tests::task_owner().0),
-        catalog_url: Some(format!("file://{}", catalog.display())),
+        catalog_url: Some(tauri::Url::from_file_path(&catalog).unwrap().to_string()),
         source_kind: "test".into(),
         public_key: BASE64.encode(signing.verifying_key().as_bytes()),
         distribution: Distribution {
             version: asset.version.clone(),
-            platform: "darwin-arm64".into(),
+            platform: if cfg!(windows) {
+                "win32-x64"
+            } else {
+                "darwin-arm64"
+            }
+            .into(),
             url: asset.upstream_url,
             archive_sha256: asset.sha256,
             binary_sha256: asset.binary_sha256,
@@ -114,7 +145,7 @@ fn failed_download_and_interrupted_staging_cannot_replace_committed_assets() {
         let root = tempfile::tempdir().unwrap();
         let owner = fixture(root.path());
         fs::create_dir_all(owner.root.join(".staging-interrupted/material")).unwrap();
-        fs::write(root.path().join("source.tar.gz"), b"bad archive").unwrap();
+        fs::write(root.path().join(FIXTURE_ARCHIVE), b"bad archive").unwrap();
         assert!(owner.install(use_guard(&owner)).await.is_err());
         assert!(owner.clone().entry().unwrap().is_none());
         assert!(!owner.directory().exists());
@@ -195,8 +226,8 @@ fn upstream_version_change_keeps_old_asset_and_recovers_by_explicit_retry() {
         let old = fixture(root.path());
         old.install(use_guard(&old)).await.unwrap();
         let current = fixture_version(root.path(), "0.37.8", b"new upstream bytes");
-        let archive = fs::read(root.path().join("source.tar.gz")).unwrap();
-        fs::write(root.path().join("source.tar.gz"), b"incomplete download").unwrap();
+        let archive = fs::read(root.path().join(FIXTURE_ARCHIVE)).unwrap();
+        fs::write(root.path().join(FIXTURE_ARCHIVE), b"incomplete download").unwrap();
         assert!(current.install(use_guard(&current)).await.is_err());
         let status = current.report_status(false, false).await.unwrap();
         assert!(status.installed && status.update_available && !status.ready);
@@ -232,7 +263,7 @@ fn upstream_version_change_keeps_old_asset_and_recovers_by_explicit_retry() {
             Some("0.37.7")
         );
         fs::write(&catalog_path, valid_catalog).unwrap();
-        fs::write(root.path().join("source.tar.gz"), archive).unwrap();
+        fs::write(root.path().join(FIXTURE_ARCHIVE), archive).unwrap();
         assert!(current.install(use_guard(&current)).await.unwrap().ready);
         assert!(old.clone().entry().unwrap().is_some());
         assert!(
@@ -363,7 +394,7 @@ fn async_publication_failure_releases_use_lease_and_explicit_retry_installs() {
         root.path().join("bundles"),
         crate::application_configuration::test_preview_configuration(),
     );
-    let archive = root.path().join("source.tar.gz");
+    let archive = root.path().join(FIXTURE_ARCHIVE);
     let original = fs::read(&archive).unwrap();
     fs::write(&archive, b"incomplete download").unwrap();
     tauri::async_runtime::block_on(async {

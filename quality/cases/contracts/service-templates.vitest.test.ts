@@ -9,7 +9,16 @@ test("Bundle supplies and validates all three migrated scenarios", () => {
     assert.equal("id" in config,false);
     assert.equal(validate(config).presentation,kind === "tauri" ? "nativeWindow" : kind === "web" ? "embeddedWeb" : null);
   }
-  assert.equal(template("backend").execution.kind,"appleContainer");
+  for (const kind of ["backend", "web"] as const) {
+    const isolated = template(kind, "darwin");
+    const local = template(kind, "win32");
+    assert.deepEqual(local.execution, { kind: "hostProcess" });
+    assert.deepEqual(validate(local), validate(isolated));
+    assert.deepEqual(template(kind), process.platform === "win32" ? local : isolated);
+    assert.equal(isolated.execution.kind, "appleContainer");
+    assert.doesNotMatch(local.start, /0\.0\.0\.0/);
+    if (kind === "web") assert.match(local.start, /127\.0\.0\.1 --port "\$PORT" --strictPort/);
+  }
   assert.equal(template("tauri").execution.kind,"hostProcess");
 });
 test("Bundle resolves declared ready dependencies and refuses unavailable endpoints",()=>{

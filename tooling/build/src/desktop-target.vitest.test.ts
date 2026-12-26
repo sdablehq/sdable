@@ -39,7 +39,7 @@ test("a cross-target build cannot stage native materials", () => {
 
 test("Windows package managers use an argument vector without command shell interpretation", async () => {
   const { buildCommand } = await import("./package-manager.ts");
-  const { mkdtempSync, writeFileSync, rmSync } = await import("node:fs");
+  const { mkdirSync, mkdtempSync, writeFileSync, rmSync } = await import("node:fs");
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
   const root = mkdtempSync(join(tmpdir(), "manager path "));
@@ -49,6 +49,16 @@ test("Windows package managers use an argument vector without command shell inte
     const args = ["exec", "hello world", "&", "a=b", "中文", "%PATH%"];
     expect(buildCommand("pnpm", args, { npm_execpath: script }, "win32"))
       .toEqual({ command: process.execPath, args: [script, ...args] });
+    const bin = join(root, "node_modules", "pnpm", "bin");
+    mkdirSync(bin, { recursive: true });
+    const module = join(bin, "pnpm.mjs");
+    writeFileSync(module, "");
+    const node = process.execPath;
+    try {
+      process.execPath = join(root, "node.exe");
+      expect(buildCommand("pnpm", args, { Path: root }, "win32"))
+        .toEqual({ command: process.execPath, args: [module, ...args] });
+    } finally { process.execPath = node; }
     expect(buildCommand("git", args, {}, "win32")).toEqual({ command: "git", args });
   } finally {
     rmSync(root, { recursive: true, force: true });

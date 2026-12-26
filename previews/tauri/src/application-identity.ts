@@ -3,19 +3,24 @@ import { dirname, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import {
-  groupMembers,
+  groupMembers, listenerIdentity,
   type ProcessGroupRecord,
   type ProcessMember,
 } from "@sdable/service-runtime/process-group";
 
 const directory = dirname(fileURLToPath(import.meta.url));
 
-function listenerPids(endpoint: string): number[] {
+export function localWebDriverPort(endpoint: string): number {
   const url = new URL(endpoint);
-  if (url.protocol !== "http:" || url.hostname !== "127.0.0.1" || !url.port) {
+  if (url.protocol !== "http:" || url.hostname !== "127.0.0.1" || !url.port || url.username || url.password || url.search || url.hash || url.pathname !== "/") {
     throw new Error("Tauri WebDriver endpoint must be an allocated local IPv4 port");
   }
-  const result = spawnSync("/usr/sbin/lsof", ["-nP", `-i4TCP:${url.port}`, "-sTCP:LISTEN", "-Fp"], { encoding: "utf8", timeout: 2000 });
+  return Number(url.port);
+}
+
+function listenerPids(endpoint: string): number[] {
+  const port = localWebDriverPort(endpoint);
+  const result = spawnSync("/usr/sbin/lsof", ["-nP", `-i4TCP:${port}`, "-sTCP:LISTEN", "-Fp"], { encoding: "utf8", timeout: 2000 });
   if (result.error || (result.status !== 0 && !(result.status === 1 && !result.stdout && !result.stderr))) {
     throw new Error(`Could not inspect Tauri WebDriver listener: ${result.error?.message ?? result.stderr ?? result.status}`, { cause: result.error });
   }
@@ -43,6 +48,17 @@ export function discoverApplication(
     helperPath?: string;
   } = {},
 ): { pid: number; executablePath: string } | null {
+  if (process.platform === "win32") {
+    const identity = listenerIdentity(record, localWebDriverPort(endpoint));
+    if (identity === null) {
+      if (required) throw new Error("Tauri WebDriver listener is unavailable");
+      return null;
+    }
+    if (!isAbsolute(identity.executablePath) || !existsSync(identity.executablePath)) {
+      throw new Error("Tauri executable identity is unavailable");
+    }
+    return identity;
+  }
   const pids = listenerPids(endpoint);
   const member = selectApplicationOwner(pids, groupMembers(record), required);
   if (!member) return null;

@@ -8,6 +8,8 @@ pub(crate) mod channel;
 mod indicator;
 mod permissions;
 mod runtime;
+#[cfg(all(windows, test))]
+pub(crate) use runtime::verify_transport;
 mod sessions;
 #[cfg(feature = "native-acceptance-test-support")]
 pub(crate) use acceptance::start as start_acceptance;

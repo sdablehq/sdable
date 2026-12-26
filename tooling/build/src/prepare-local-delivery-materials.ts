@@ -26,7 +26,7 @@ export interface LocalComponentPreparation {
 }
 
 export async function prepareLocalComponents(
-  root: string, context: ApplicationBuildContext, inputs: LocalComponentInputs = {},
+  root: string, context: ApplicationBuildContext, inputs: LocalComponentInputs = {}, target = desktopTarget(),
 ): Promise<LocalComponentPreparation> {
   const raw = Buffer.from(context.configuration.delivery.publicKey, "base64");
   if (raw.length !== 32) throw new Error("Component public key format is invalid");
@@ -47,7 +47,6 @@ export async function prepareLocalComponents(
     return destination.href;
   }
 
-  const target = desktopTarget();
   const windows = target.platform === "windows";
   async function prepareComponent(id: BinaryComponentId, input?: string) {
     const destination = fileURLToPath(context.configuration.delivery[id].catalogUrl);

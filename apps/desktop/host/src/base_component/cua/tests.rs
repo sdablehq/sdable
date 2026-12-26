@@ -159,3 +159,18 @@ fn install_once_reuse_offline_share_across_sessions_and_remove() {
         );
     });
 }
+
+#[cfg(windows)]
+#[test]
+#[ignore = "explicit Windows private-pipe acceptance only"]
+fn installed_driver_private_pipe_and_shutdown() {
+    tauri::async_runtime::block_on(async {
+        let root = tempfile::tempdir().unwrap();
+        let owner = owner(root.path());
+        assert!(owner.cua_operation(Action::Install).await.unwrap().ready);
+        let driver = owner.acquire().unwrap();
+        crate::native_preview::verify_transport(&driver.path).unwrap();
+        drop(driver);
+        assert!(!owner.cua_operation(Action::Remove).await.unwrap().installed);
+    });
+}

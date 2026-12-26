@@ -6,6 +6,15 @@ on:
   pull_request:
   merge_group:
   workflow_dispatch:
+    inputs:
+      verify_cua_pipe:
+        description: Run the pinned Windows driver transport test without desktop input
+        type: boolean
+        default: false
+      verify_components:
+        description: Verify the pinned component archives in a temporary install
+        type: boolean
+        default: false
 
 concurrency:
   group: desktop-contracts-${{ github.ref }}
@@ -208,7 +217,14 @@ jobs:
           set -euo pipefail
           cargo build --locked -p writer-lock --bin bundle-writer-lock
           export SDABLE_BUNDLE_WRITER_LOCK="$(node -p "require('node:path').resolve('target/debug/bundle-writer-lock' + (process.platform === 'win32' ? '.exe' : ''))" | tr -d '\r')"
-          node quality/node_modules/vitest/vitest.mjs run --config quality/vitest.config.ts --maxWorkers=1 quality/cases/scripts/browser-material.vitest.test.ts quality/cases/scripts/release-packaging.vitest.test.ts quality/cases/scripts/preview-release-packaging.vitest.test.ts tooling/build/src/desktop-target.vitest.test.ts tooling/build/src/windows-release.vitest.test.ts
+          node quality/node_modules/vitest/vitest.mjs run --maxWorkers=1 quality/cases/scripts/browser-material.vitest.test.ts quality/cases/scripts/release-packaging.vitest.test.ts quality/cases/scripts/preview-release-packaging.vitest.test.ts tooling/build/src/desktop-target.vitest.test.ts tooling/build/src/windows-release.vitest.test.ts
+          node quality/node_modules/vitest/vitest.mjs run --maxWorkers=1 tooling/build/src/prepare-local-preview-delivery.vitest.test.ts quality/cases/contracts/service-templates.vitest.test.ts quality/cases/runtime/service-bundle/environment.vitest.test.ts
+      - name: Verify managed components without desktop input
+        if: github.event_name == 'workflow_dispatch' && (inputs.verify_components || (runner.os == 'Windows' && inputs.verify_cua_pipe)) && steps.host.outcome == 'success'
+        env:
+          SDABLE_TEST_CUA_PIPE: ${{ runner.os == 'Windows' && inputs.verify_cua_pipe && '1' || '0' }}
+        timeout-minutes: 15
+        run: pnpm check:components
       - name: Compile Host tests and restart Web through Tilt and linked desktop workers
         if: "!cancelled() && steps.host.outcome == 'success'"
         timeout-minutes: 15

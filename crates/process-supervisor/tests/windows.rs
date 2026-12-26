@@ -230,3 +230,47 @@ fn worker_does_not_pass_incoming_pipes_to_long_lived_services() {
             .contains("still writable")
     );
 }
+
+#[test]
+fn listener_must_be_loopback_and_owned_by_this_live_job() {
+    use std::net::TcpListener;
+    if let Some(marker) = env::var_os("SDABLE_JOB_LISTENER") {
+        let socket = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        fs::write(marker, socket.local_addr().unwrap().port().to_string()).unwrap();
+        thread::sleep(Duration::from_secs(30));
+        return;
+    }
+    let root = tempfile::tempdir().unwrap();
+    let marker = root.path().join("ready");
+    let foreign = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let mut cmd = command("listener_must_be_loopback_and_owned_by_this_live_job");
+    cmd.env("SDABLE_JOB_LISTENER", &marker);
+    let Launch::Started(mut child, group) = spawn(&mut cmd).unwrap() else {
+        panic!("job launch failed")
+    };
+    let port = || fs::read_to_string(&marker).ok()?.parse::<u16>().ok();
+    until(|| port().is_some());
+    let (pid, start, path) = group.listener_image(port().unwrap()).unwrap().unwrap();
+    assert_eq!(pid, child.id());
+    assert_eq!(Some(start), process_supervisor::live_birth(pid).unwrap());
+    assert_eq!(
+        path.canonicalize().unwrap(),
+        env::current_exe().unwrap().canonicalize().unwrap()
+    );
+    assert!(
+        group
+            .listener_image(foreign.local_addr().unwrap().port())
+            .is_err()
+    );
+    assert!(group.verify_visible_window(pid, start, 0).is_err());
+    assert!(group.verify_visible_window(pid, start + 1, 1).is_err());
+    assert!(
+        process_supervisor::private_pipe_ready(std::path::Path::new("untrusted"), &mut child)
+            .is_err()
+    );
+    group
+        .force(Instant::now() + Duration::from_secs(5))
+        .unwrap();
+    child.wait().unwrap();
+    assert!(group.listener_image(port().unwrap()).unwrap().is_none());
+}

@@ -15,6 +15,7 @@ pub(crate) struct Runtime {
     child: Option<Child>,
     activity: Option<crate::control_plane::process::ProcessActivityGuard>,
     directory: tempfile::TempDir,
+    endpoint: std::path::PathBuf,
 }
 impl Drop for Runtime {
     fn drop(&mut self) {
@@ -62,7 +63,7 @@ impl Runtime {
         self.child.as_ref().expect("owned native runtime").id()
     }
     pub(crate) fn socket(&self) -> std::path::PathBuf {
-        self.directory.path().join("driver.sock")
+        self.endpoint.clone()
     }
     #[cfg(feature = "native-acceptance-test-support")]
     pub(crate) fn start(driver: &Path) -> Result<Self, ErrorInput> {
@@ -85,14 +86,31 @@ impl Runtime {
         if !cfg!(all(target_os = "macos", target_arch = "aarch64")) {
             return Err("Native Preview control is unavailable on this platform".into());
         }
+        Self::launch_private(driver, manifest, resource_scope)
+    }
+
+    fn launch_private(
+        driver: &Path,
+        manifest: Option<&Value>,
+        resource_scope: Option<&ResourceScope>,
+    ) -> Result<Self, ErrorInput> {
         if !driver.is_file() {
             return Err("Install CUA in Settings before using native control".into());
         }
+        #[cfg(not(windows))]
         let directory = tempfile::Builder::new()
             .prefix("sd-cua-")
             .tempdir_in("/tmp")
             .map_err(ErrorInput::from)?;
+        #[cfg(not(windows))]
         let socket = directory.path().join("driver.sock");
+        #[cfg(windows)]
+        let directory = tempfile::Builder::new().prefix("sd-cua-").tempdir()?;
+        #[cfg(windows)]
+        let socket = std::path::PathBuf::from(format!(
+            r"\\.\pipe\sdable-cua-{}",
+            uuid::Uuid::new_v4().simple()
+        ));
         let diagnostics =
             std::fs::File::create(directory.path().join("driver.log")).map_err(ErrorInput::from)?;
         let mut command = match resource_scope {
@@ -125,6 +143,11 @@ impl Runtime {
         ] {
             command.env_remove(key);
         }
+        #[cfg(windows)]
+        command.env(
+            "CUA_DRIVER_EMBEDDED_HOST_PID",
+            std::process::id().to_string(),
+        );
         if let Some(manifest) = manifest {
             let path = directory.path().join("capabilities.json");
             crate::file_publication::publish_artifact(
@@ -153,6 +176,7 @@ impl Runtime {
             child: Some(child),
             activity: Some(activity),
             directory,
+            endpoint: socket.clone(),
         };
         let deadline = Instant::now() + Duration::from_secs(10);
         loop {
@@ -172,6 +196,13 @@ impl Runtime {
             }
             #[cfg(unix)]
             if std::os::unix::net::UnixStream::connect(&socket).is_ok() {
+                break;
+            }
+            #[cfg(windows)]
+            if process_supervisor::private_pipe_ready(
+                &socket,
+                runtime.child.as_mut().expect("owned native runtime"),
+            )? {
                 break;
             }
             if Instant::now() >= deadline {
@@ -222,3 +253,35 @@ mod tests;
 
 #[cfg(all(test, unix))]
 mod policy_tests;
+
+// Only the explicit acceptance test may exercise Windows transport while input
+// and production startup remain disabled. No desktop or file grants are made.
+#[cfg(all(windows, test))]
+pub(crate) fn verify_transport(driver: &Path) -> Result<(), ErrorInput> {
+    let manifest = json!({"version":3,"allow":{"tools":["health_report"]},
+        "resources":{"desktop":{"display":false}}});
+    let mut runtime = Runtime::launch_private(driver, Some(&manifest), None)?;
+    if runtime
+        .child
+        .as_mut()
+        .ok_or("Missing CUA child")?
+        .try_wait()?
+        .is_some()
+    {
+        return Err("Embedded CUA exited before Host shutdown".into());
+    }
+    runtime.notify_close();
+    if !runtime.wait_for_exit(Duration::from_secs(5))? {
+        return Err("Embedded CUA did not exit when its lifetime channel closed".into());
+    }
+    if !runtime
+        .child
+        .as_mut()
+        .ok_or("Missing CUA child")?
+        .try_wait()?
+        .is_some_and(|exit| exit.success())
+    {
+        return Err("Embedded CUA shutdown failed".into());
+    }
+    Ok(())
+}

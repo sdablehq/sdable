@@ -47,3 +47,11 @@ export function executionScript({ setup = '', start, directory, environment = {}
   }).join('\n');
   return `${stage('context')}\ncd ${quote(scriptPath(directory))} || exit $?\n${exports}\n${stage('setup')}\nif eval ${quote(setup || ':')}; then\n${stage('start')}\neval ${quote(start)}\nsdable_start_status=$?\nexit "$sdable_start_status"\nelse\nsdable_setup_status=$?\nprintf 'SDABLE_SERVICE_SETUP_FAILED:%s\\n' "$sdable_setup_status" >&2\nexit "$sdable_setup_status"\nfi\n`;
 }
+
+// One launch contract for Web and native Preview. Windows Host consumes a
+// vector; project scripts still run through the selected POSIX shell.
+export function loggedServiceCommand(logger: string, log: string, shell: string, script: string,
+  platform: NodeJS.Platform = process.platform): string {
+  const argv = [process.execPath, logger, log, shell, ...shellArguments(shell, script)];
+  return platform === "win32" ? JSON.stringify(argv) : "exec " + argv.map(quote).join(" ");
+}

@@ -1,3 +1,5 @@
+import { isHostEndpoint } from "../../previews/tauri/src/cua-sdk.ts";
+import { localWebDriverPort } from "../../previews/tauri/src/application-identity.ts";
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, realpathSync } from "node:fs";
@@ -35,6 +37,16 @@ if (windows) for (const file of files) {
   const offset = pe.readUInt32LE(60);
   assert.equal(pe.readUInt32LE(offset), 0x4550);
   assert.equal(pe.readUInt16LE(offset + 4), 0x8664);
+}
+const pipe = String.raw`\\.\pipe\sdable-cua-` + "0123456789abcdef".repeat(2);
+assert.ok(isHostEndpoint(pipe, "win32"));
+for (const invalid of [pipe + "/file", pipe.replace(".", "remote"), pipe + "\n", "/tmp/driver.sock", String.raw`\\.\pipe\cua-driver`]) {
+  assert.equal(isHostEndpoint(invalid, "win32"), false);
+}
+assert.equal(isHostEndpoint(pipe, "darwin"), false);
+assert.equal(localWebDriverPort("http://127.0.0.1:9999"), 9999);
+for (const invalid of ["http://localhost:9999", "http://user@127.0.0.1:9999", "http://127.0.0.1:9999/extra", "https://127.0.0.1:9999"]) {
+  assert.throws(() => localWebDriverPort(invalid));
 }
 const request = { protocolVersion: 1, bundleId: "tauri", configuration: template("tauri"), action: "probe" };
 const result = await execute(request) as { ready: boolean };

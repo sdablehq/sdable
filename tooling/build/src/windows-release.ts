@@ -1,3 +1,4 @@
+import { withoutUpdaterCredentials } from "./update-environment.ts";
 import { execFileSync } from "node:child_process";
 import { lstatSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -37,7 +38,7 @@ function signedFile(path: string, thumbprint: string, version?: string) {
   ].join("\n");
   execFileSync(join(root, "System32/WindowsPowerShell/v1.0/powershell.exe"),
     ["-NoProfile", "-NonInteractive", "-Command", script], {
-      env: { ...process.env, SDABLE_CHECK_FILE: resolve(path), SDABLE_CHECK_CERT: thumbprint, SDABLE_CHECK_VERSION: version ?? "" },
+      env: { ...withoutUpdaterCredentials(), SDABLE_CHECK_FILE: resolve(path), SDABLE_CHECK_CERT: thumbprint, SDABLE_CHECK_VERSION: version ?? "" },
       stdio: "ignore", windowsHide: true, timeout: 90000,
     });
 }
@@ -51,7 +52,7 @@ export function inspectNsisPayload(installer: string, inspect: (path: string) =>
   try {
     execFileSync(join(programFiles, "7-Zip/7z.exe"), [
       "e", "-y", "-o" + directory, resolve(installer), "sdable-desktop.exe",
-    ], { timeout: 90000, windowsHide: true, stdio: "ignore" });
+    ], { env: withoutUpdaterCredentials(), timeout: 90000, windowsHide: true, stdio: "ignore" });
     const binary = join(directory, "sdable-desktop.exe");
     if (!lstatSync(binary).isFile()) throw new Error("Missing Windows desktop payload");
     verifyX64Image(readFileSync(binary));

@@ -1,14 +1,15 @@
 import assert from "node:assert/strict";
+import { createServer } from "node:http";
 import { once } from "node:events";
 import { setTimeout as delay } from "node:timers/promises";
 import { spawn, spawnSync } from "node:child_process";
-import { readFileSync, copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, realpathSync, readFileSync, copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { runComponent } from "@sdable/service-runtime/run-path";
 import { quote } from "@sdable/service-runtime/shell";
 import { template } from "@sdable/service-runtime/configuration";
-import { observeResource, stopResource } from "@sdable/service-runtime/process-group";
+import { listenerIdentity, observeResource, stopResource } from "@sdable/service-runtime/process-group";
 import type { ResourceContext } from "@sdable/service-runtime/resource-types";
 import { stageWebService } from "../../previews/web/scripts/composition.ts";
 
@@ -57,12 +58,18 @@ try {
   await stageWebService(runtimeRoot);
   copyFileSync(resolve(process.env.CARGO_TARGET_DIR ?? "target", "debug", helper), join(service, helper));
   writeFileSync(join(workspace, "server.cjs"),
-    "require('node:http').createServer((_, res) => res.end('ready')).listen(+process.env.PORT, '127.0.0.1');");
+    `const server = require('node:http').createServer((req, res) => {
+      res.end('ready');
+      if (req.url === '/retire') {
+        server.close(() => require('node:fs').writeFileSync('retired', 'yes'));
+        setTimeout(() => {}, 60000);
+      }
+    }).listen(+process.env.PORT, '127.0.0.1');`);
   // This staged bundle has no isolation runtime on either host. A request for
   // isolation must not acquire a local process even when Git Bash is installed.
   const isolated = prepare("isolated");
   const noRuntime = { ...isolated, configuration: { ...isolated.configuration,
-    execution: template("web").execution } };
+    execution: template("web", "darwin").execution } };
   assert.equal(noRuntime.configuration.execution.kind, "appleContainer");
   assert.deepEqual(call(noRuntime, "probe"), { ready: false, error: "Apple container runtime unavailable" });
   assert.throws(() => call(noRuntime, "start"), /Apple container runtime unavailable/);
@@ -89,7 +96,26 @@ try {
   assert.equal(second.state, "ready");
   assert.notEqual(first.endpoint, second.endpoint);
   assert.ok(observeResource(one.resourceContext).members.length > 0);
-  if (windows) assert.equal(stopResource(one.resourceContext, false), false);
+  if (windows) {
+    const owned = listenerIdentity(one, Number(new URL(first.endpoint).port));
+    assert.ok(owned);
+    assert.equal(realpathSync(owned.executablePath).toLowerCase(), realpathSync(process.execPath).toLowerCase());
+    assert.throws(() => listenerIdentity(one, Number(new URL(second.endpoint).port)));
+    await (await fetch(first.endpoint + "/retire", { headers: { connection: "close" } })).text();
+    const retired = join(workspace, "retired");
+    const deadline = Date.now() + 5000;
+    while (!existsSync(retired) && Date.now() < deadline) await delay(50);
+    assert.ok(existsSync(retired));
+    assert.equal(call(one, "query").state, "starting");
+    const foreign = createServer((_, response) => response.end("ready"));
+    foreign.listen(Number(new URL(first.endpoint).port), "127.0.0.1");
+    await once(foreign, "listening");
+    try {
+      assert.throws(() => call(one, "query"), /process generation|listener/i);
+      assert.throws(() => call(one, "start"), /process generation|listener/i);
+    } finally { foreign.close(); }
+    assert.equal(stopResource(one.resourceContext, false), false);
+  }
   assert.ok(stopResource(one.resourceContext));
   assert.equal(call(one, "query").state, "stopped");
   const replacement = prepare("one", 2);

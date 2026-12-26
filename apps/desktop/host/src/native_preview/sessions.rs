@@ -283,6 +283,15 @@ impl Session {
         }
         let value = self.channel.call(request.clone())?;
         if let Some(target) = observed_target(&request, &value, &self.scope, instance)? {
+            #[cfg(windows)]
+            {
+                let started = self.scope["startedAt"]
+                    .as_str()
+                    .and_then(|s| s.parse::<u64>().ok())
+                    .ok_or("Missing native process creation time")?;
+                crate::resource_owner::active_job(&self.resource_scope.ticket())?
+                    .verify_visible_window(target.pid, started, target.window_id)?;
+            }
             match &mut self.indicator {
                 Some(indicator) => indicator.observe(target)?,
                 None => {

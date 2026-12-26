@@ -87,7 +87,39 @@ test("retries read the signing wrapper from the workflow revision while building
   const workflow = (name: string) => readFileSync(join(repositoryRoot, ".github/workflows", name + ".yml"), "utf8");
   const release = workflow("app-release-draft");
   assert.ok(release.includes('git show "$GITHUB_WORKFLOW_SHA:' + script + '"'));
+  assert.ok(release.includes('git show "$GITHUB_WORKFLOW_SHA:.github/scripts/check-update-platforms.sh"'));
   assert.ok(release.includes("ref: ${{ needs.detect.outputs.commit }}"));
   assert.ok(release.includes('bash "$RUNNER_TEMP/package-macos.sh"'));
   assert.ok(workflow("production-build").includes("run: bash " + script));
+});
+
+test("draft selection accepts dual retries and refuses silent removal of Windows", () => {
+  const root = mkdtempSync(join(tmpdir(), "dual draft "));
+  try {
+    const select = (mode: string, windows: string, retained = false, retry = "") => spawnSync("bash", [
+      join(repositoryRoot, ".github/scripts/check-update-platforms.sh"),
+    ], { cwd: root, env: { PATH: process.env.PATH, RUNNER_TEMP: root, RETAINED: String(retained),
+      DUAL_MODE: mode, WINDOWS_RUN: windows, RETRY_RUN: retry } }).status;
+    assert.equal(spawnSync("git", ["init", "-q"], { cwd: root }).status, 0);
+    assert.equal(select("", ""), 0);
+    assert.equal(select("1", ""), 1);
+    assert.equal(select("1", "123"), 0);
+    assert.equal(select("1", "123", false, "456"), 1);
+    const folder = join(root, "target/release/bundle/updater");
+    mkdirSync(folder, { recursive: true });
+    const platform = { "darwin-aarch64": {} };
+    const index = (platforms: object) => JSON.stringify({ version: "1.2.3", notes: "update", platforms });
+    writeFileSync(join(folder, "latest.json"), index(platform));
+    assert.notEqual(select("1", "123", true), 0);
+    const both = { ...platform, "windows-x86_64": {} };
+    writeFileSync(join(folder, "latest.json"), index(both));
+    assert.equal(select("1", "123", true), 0);
+    assert.equal(select("1", "", true, "456"), 0);
+    const check = (extra: object) => spawnSync("jq", ["-e", "--arg", "v", "1.2.3", "-f",
+      join(repositoryRoot, ".github/scripts/update-index.jq")],
+      { input: JSON.stringify({ ...JSON.parse(index(both)), ...extra }) }).status;
+    assert.equal(check({ pub_date: new Date().toISOString() }), 0);
+    assert.notEqual(check({ pub_date: "bad" }), 0);
+    assert.notEqual(check({ name: "1.2.3" }), 0);
+  } finally { rmSync(root, { recursive: true, force: true }); }
 });

@@ -199,7 +199,7 @@ export const scopes: Record<string, Scope> = {
     "host/application_configuration", "host/check_projection", "host/control_plane", "host/file_publication",
     "host/lib", "host/managed_component_delivery", "host/preview_bundle", "host/response", "third-party/tilt", "third-party/cua", "third-party/speech"],
   "host/managed_tools": [product, "core/error", "core/openspec", "host/file_publication"],
-  "host/native_preview": [product, "host/base_component", "core/checks", "core/error", "core/runtime", "core/runtime_instance",
+  "host/native_preview": [product, "crates/process-supervisor", "host/base_component", "core/checks", "core/error", "core/runtime", "core/runtime_instance",
     "host/agents", "host/control_plane", "host/file_publication", "host/preview_bundle", "host/preview_provider",
     "host/resource_owner", "host/response", "packages/preview-contracts"],
   "host/preview_browser": [product, "core/error", "core/runtime", "core/runtime_instance", "host/control_plane",

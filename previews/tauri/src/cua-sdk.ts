@@ -43,8 +43,14 @@ function structuredResult(name: string, result: ToolResult): unknown {
   catch (cause) { throw Object.assign(new Error(`Cua ${name} returned invalid structured JSON`, { cause }), { code: 'CUA_INVALID_RESULT' }); }
 }
 
+export function isHostEndpoint(socket: unknown, platform: NodeJS.Platform = process.platform): socket is string {
+  if (typeof socket !== 'string' || socket.includes('\0')) return false;
+  if (platform !== 'win32') return socket.startsWith('/');
+  return /^\\\\\.\\pipe\\sdable-cua-[a-f0-9]{32}$/.test(socket);
+}
+
 export async function withCua<T>(socket: string | undefined, operation: (call: CuaCall) => T | Promise<T>): Promise<T> {
-  if (typeof socket !== 'string' || !socket.startsWith('/')) throw new Error('Native Preview requires a Host-owned Cua endpoint');
+  if (!isHostEndpoint(socket)) throw new Error('Native Preview requires a Host-owned Cua endpoint');
   const driver: CuaDriverLike = CuaDriver.connect(socket);
   let ready = false;
   let used = false;

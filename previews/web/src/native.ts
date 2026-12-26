@@ -2,12 +2,12 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync, realpathSync } from
 import { join, relative, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer, createConnection } from 'node:net';
-import { spawnRegistered, groupMembers, observeResource, stopResource } from '@sdable/service-runtime/process-group';
+import { listenerIdentity, spawnRegistered, groupMembers, observeResource, stopResource } from '@sdable/service-runtime/process-group';
 import type { ResourceContext } from '@sdable/service-runtime/resource-types';
 import { openObservation, upsertObservation, replaceObservation, SERVICE_OBSERVATION } from '@sdable/service-runtime/observation';
 import type { ServiceObservation } from '@sdable/service-runtime/observation';
 import { logTail } from '@sdable/service-runtime/runtime-log';
-import { userShell, shellArguments, executionScript, quote } from '@sdable/service-runtime/shell';
+import { userShell, loggedServiceCommand, executionScript } from '@sdable/service-runtime/shell';
 import { environment, workspaceDirectory } from '@sdable/service-runtime/configuration';
 import { appendHandlingError, errorMessage, hasErrorCode, isCommitUncertain } from '@sdable/node-operations/error-diagnostics';
 import type { ServiceConfig, ServiceDependency } from '@sdable/service-runtime/configuration';
@@ -49,6 +49,12 @@ export async function ready(endpoint: string, readiness: NonNullable<ServiceConf
     socket.setTimeout(750, () => done(false)); socket.once('error', () => done(false)); socket.once('connect', () => done(true));
   });
 }
+function ownedListener(request: ServiceRequest, endpoint: string) {
+  if (process.platform !== 'win32') return true;
+  const address = new URL(endpoint);
+  if (endpoint !== 'http://127.0.0.1:' + address.port) throw new Error('Invalid local service endpoint');
+  return listenerIdentity(request, Number(address.port)) !== null;
+}
 export function query(request: ServiceRequest) {
   const resource = observeResource(request.resourceContext);
   if (resource.phase === 'stopped') {
@@ -61,7 +67,7 @@ export function query(request: ServiceRequest) {
   const current = state?.resourceContext.resourceTicket.generation === request.resourceContext.resourceTicket.generation
     ? state : null;
   if (current && current.runId !== request.runId) throw new Error('Bundle run identity mismatch');
-  const ready = resource.phase === 'spawned' && !!current?.ready;
+  const ready = resource.phase === 'spawned' && !!current?.ready && !!current.endpoint && ownedListener(request, current.endpoint);
   return { state: ready ? 'ready' : 'starting', endpoint: ready ? current?.endpoint ?? null : null,
     phase: existsSync((request.progressPath ?? join(request.runDirectory, 'phase')))
       ? readFileSync((request.progressPath ?? join(request.runDirectory, 'phase')), 'utf8') : 'prepare' };
@@ -93,11 +99,8 @@ export async function start(request: ServiceRequest, config: ServiceConfig) {
   mkdirSync(join(request.runDirectory, 'data'), { recursive: true });
   const script = executionScript({ setup: config.setup, start: config.start, directory, environment: variables, phaseFile: (request.progressPath ?? join(request.runDirectory, 'phase')) });
   writeFileSync((request.progressPath ?? join(request.runDirectory, 'phase')), 'prepare');
-  const args = shellArguments(shell, script);
   const logPath = join(request.runDirectory, 'runtime.log');
-  const command = process.platform === 'win32'
-    ? JSON.stringify([process.execPath, loggerPath, logPath, shell, ...args])
-    : `exec ${quote(process.execPath)} ${quote(loggerPath)} ${quote(logPath)} ${quote(shell)} ${args.map(quote).join(' ')}`;
+  const command = loggedServiceCommand(loggerPath, logPath, shell, script);
   let record: ServiceObservation | undefined;
   let owner: ManagedJson<ServiceObservation> | undefined;
   try {
@@ -109,7 +112,7 @@ export async function start(request: ServiceRequest, config: ServiceConfig) {
     const deadline = Date.now() + config.timeoutSeconds * 1000;
     while (Date.now() < deadline) {
       if (!groupMembers(record).length) throw new Error(`Service exited during ${readFileSync((request.progressPath ?? join(request.runDirectory, 'phase')), 'utf8')}`);
-      if (await ready(endpoint, config.readiness)) {
+      if (ownedListener(request, endpoint) && await ready(endpoint, config.readiness) && ownedListener(request, endpoint)) {
         writeFileSync(request.progressPath ?? join(request.runDirectory, 'phase'), 'readiness');
         replaceObservation(owner, { ...record, ready: true });
         return { state: 'ready', endpoint, phase: 'readiness', observations: [{ service: request.serviceId, state: 'running' }] };

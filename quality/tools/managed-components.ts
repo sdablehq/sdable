@@ -40,6 +40,10 @@ try {
     "install_once_reuse_offline_share_across_sessions_and_remove",
     "never_accept_a_bundle_driver_or_remove_a_leased_version",
   ].map(name => "base_component::cua::tests::" + name);
+  if (process.env.SDABLE_TEST_CUA_PIPE === "1") {
+    if (process.platform !== "win32") throw new Error("Windows pipe acceptance requires a Windows host");
+    tests.unshift("base_component::cua::tests::installed_driver_private_pipe_and_shutdown");
+  }
   tests.push("base_component::tests::staged_tilt_catalog_round_trip");
   if (process.env.SDABLE_TEST_SPEECH_MODEL) {
     const catalog = join(staging, "speech-catalog.json");

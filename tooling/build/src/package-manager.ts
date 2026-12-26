@@ -16,8 +16,10 @@ export function buildCommand(command: string, args: readonly string[], env = pro
   const path = Object.entries(env).find(([key]) => key.toLowerCase() === "path")?.[1] ?? "";
   for (const directory of [dirname(process.execPath), ...path.split(";")]) {
     if (!isAbsolute(directory)) continue;
-    const script = join(directory, "node_modules", command, "bin", command === "npm" ? "npm-cli.js" : "pnpm.cjs");
-    if (existsSync(script)) return { command: process.execPath, args: [script, ...args] };
+    for (const entry of command === "npm" ? ["npm-cli.js"] : ["pnpm.mjs", "pnpm.cjs"]) {
+      const script = join(directory, "node_modules", command, "bin", entry);
+      if (existsSync(script)) return { command: process.execPath, args: [script, ...args] };
+    }
     const program = join(directory, command + ".exe");
     if (existsSync(program)) return { command: program, args: [...args] };
   }

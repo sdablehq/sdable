@@ -14,7 +14,7 @@ import { isolatedTauriStart } from "./startup.ts";
 import { realpathSync, existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { userShell, shellArguments, executionScript, quote as shellQuoteArgument } from "@sdable/service-runtime/shell";
+import { userShell, loggedServiceCommand, executionScript } from "@sdable/service-runtime/shell";
 import { spawnSync } from "node:child_process";
 
 import { spawnRegistered, stopResource, observeResource, groupMembers, processIdentity } from "@sdable/service-runtime/process-group";
@@ -180,8 +180,8 @@ async function captureWindowState(entry: ManagedTauriState, identity: { pid: num
       typeof result.appDataDirectory !== "string" || !result.appDataDirectory.trim()) {
     throw new Error(typeof result?.error?.message === 'string' ? result.error.message : "Tauri application identity observation is invalid", { cause: result?.error });
   }
-  const after = processIdentity(identity.pid);
-  const supervisor = processIdentity(entry.state.supervisorPid);
+  const after = processIdentity(identity.pid, entry.state);
+  const supervisor = processIdentity(entry.state.supervisorPid, entry.state);
   if (!after || after.started !== identity.started || supervisor?.started !== entry.state.supervisorStartedAt ||
       !groupMembers(entry.state).some((member) => member.pid === identity.pid)) {
     throw new Error("Preview process generation changed during Capture");
@@ -263,7 +263,7 @@ async function start(request: PreviewProviderRequest): Promise<PreviewProviderRe
   }, directory);
   const packagedIdentityPath = join(providerDirectory, "process-path");
   const processIdentityPath = existsSync(packagedIdentityPath) ? packagedIdentityPath : join(directory, "process-path");
-  if (!existsSync(processIdentityPath)) {
+  if (process.platform !== "win32" && !existsSync(processIdentityPath)) {
     const compile = spawnSync("/usr/bin/swiftc", [join(providerDirectory, "process-path.swift"), "-o", processIdentityPath], { encoding: "utf8", timeout: remaining() });
     if (compile.error || compile.status !== 0) throw new Error(`Could not compile Tauri process identity adapter: ${compile.error?.message ?? compile.stderr}`, { cause: compile.error });
   }
@@ -273,7 +273,7 @@ async function start(request: PreviewProviderRequest): Promise<PreviewProviderRe
   const serviceEnvironment = { ...isolated.environment, TAURI_WEBDRIVER_PORT: String(request.webdriverPort), TAURI_CLI_PORT: String(request.frontendPort), SDABLE_PREVIEW_WINDOW_TITLE: request.windowTitle };
   const script = executionScript({ setup: request.setupCommand, start: isolated.command, directory: join(request.worktreePath as string, request.workingDirectory as string), environment: serviceEnvironment as Record<string, string>, phaseFile });
   const runtimeLog = fileURLToPath(new URL('../../../packages/service-runtime/src/runtime-log.ts', import.meta.url));
-  const loggedCommand = `exec ${shellQuoteArgument(process.execPath)} ${shellQuoteArgument(runtimeLog)} ${shellQuoteArgument(logPath)} ${shellQuoteArgument(shell)} ${shellArguments(shell, script).map(shellQuoteArgument).join(" ")}`;
+  const loggedCommand = loggedServiceCommand(runtimeLog, logPath, shell, script);
   let registration: ProcessGroupRecord | undefined;
   let owner: ReturnType<typeof openObservation<TauriObservation>> | undefined;
   try {
@@ -292,7 +292,7 @@ async function start(request: PreviewProviderRequest): Promise<PreviewProviderRe
     const { pid, executablePath } = application;
     replaceObservation(owner as ReturnType<typeof openObservation<TauriObservation>>, { supervisorPid: registration.supervisorPid,
       supervisorStartedAt: registration.supervisorStartedAt as string, pid, endpoint, executablePath,
-      timeoutSeconds: request.timeoutSeconds as number, nativeDriver: NATIVE_DRIVER, processIdentityPath,
+      timeoutSeconds: request.timeoutSeconds as number, nativeDriver: NATIVE_DRIVER, ...(process.platform === "win32" ? {} : { processIdentityPath }),
       humanVisible: false, windowTitle: request.windowTitle as string, resourceContext: request.resourceContext });
     await withNativeForeground(request, async () => {
       const target = managedStates(request).find((entry) => entry.instanceKey === request.instanceKey);
@@ -398,13 +398,15 @@ async function capture(request: PreviewProviderRequest, driverCall?: CuaCall): P
 function nativeScope(request: PreviewProviderRequest): NativeRuntimeScope {
   const target = managedStates(request).find(entry => entry.instanceKey === request.instanceKey);
   if (!target || target.state.nativeDriver !== NATIVE_DRIVER) throw new Error("Native Preview is unavailable; restart Preview");
-  const identity = processIdentity(target.state.pid as number);
-  const supervisor = processIdentity(target.state.supervisorPid);
+  const identity = processIdentity(target.state.pid as number, target.state);
+  const supervisor = processIdentity(target.state.supervisorPid, target.state);
   if (!identity || !supervisor || supervisor.started !== target.state.supervisorStartedAt ||
       !groupMembers(target.state).some(member => member.pid === identity.pid && member.started === identity.started)) {
     throw new Error("Native Preview process generation changed; reconnect");
   }
-  if (executablePath(identity.pid) !== target.state.executablePath) throw new Error("Native executable changed; reconnect");
+  const current = process.platform === "win32" ? discoverApplication(target.state, target.state.endpoint as string)
+    : { pid: identity.pid, executablePath: executablePath(identity.pid) };
+  if (current?.pid !== identity.pid || current.executablePath !== target.state.executablePath) throw new Error("Native executable changed; reconnect");
   return {pid:identity.pid, startedAt:identity.started, supervisorPid:supervisor.pid,
     supervisorStartedAt:supervisor.started, executablePath:target.state.executablePath as string};
 }
@@ -412,6 +414,7 @@ function nativeScope(request: PreviewProviderRequest): NativeRuntimeScope {
 async function callNativeTool(request: PreviewProviderRequest, call?: CuaCall): Promise<unknown> {
   if (!request.controlLease) throw new Error("Native tool requires a control lease");
   const foreground = request.arguments?.delivery_mode === 'foreground' || request.name === 'invoke_menu';
+  if (foreground && process.platform === 'win32') throw new Error('Windows foreground control is unavailable');
   const run = async () => {
     const scope = nativeScope(request);
     if (!sameNativeScope(scope, request.nativeScope)) throw new Error("Native Preview generation changed; reconnect");
@@ -445,7 +448,7 @@ async function computer(request: PreviewComputerRequest, driverCall?: CuaCall): 
       if (request.nativeScope && !sameNativeScope(nativeScope(request), request.nativeScope)) {
         throw new Error("Native Preview generation changed; reconnect");
       }
-      const captureIdentity = processIdentity(target.state.pid as number);
+      const captureIdentity = processIdentity(target.state.pid as number, target.state);
       if (!captureIdentity) throw new Error("Capture process identity unavailable");
       try {
         const surface = await nativeComputer(request, target.state, driverCall);
@@ -457,8 +460,8 @@ async function computer(request: PreviewComputerRequest, driverCall?: CuaCall): 
         }
         updateManagedState(target, { computerRevision,
           computerSurface: surface.surface as NonNullable<TauriObservation['computerSurface']> });
-        const after = processIdentity(captureIdentity.pid);
-        const supervisor = processIdentity(target.state.supervisorPid);
+        const after = processIdentity(captureIdentity.pid, target.state);
+        const supervisor = processIdentity(target.state.supervisorPid, target.state);
         if (!after || after.started !== captureIdentity.started || supervisor?.started !== target.state.supervisorStartedAt ||
             !groupMembers(target.state).some((member) => member.pid === captureIdentity.pid)) {
           throw new Error("Preview process generation changed during Capture");
@@ -471,9 +474,9 @@ async function computer(request: PreviewComputerRequest, driverCall?: CuaCall): 
           try { webviewWindowState = await captureWindowState(target, captureIdentity); }
           catch (error) { windowStateError = errorMessage(error); }
         }
-        const finalIdentity = processIdentity(captureIdentity.pid);
+        const finalIdentity = processIdentity(captureIdentity.pid, target.state);
         if (!finalIdentity || finalIdentity.started !== captureIdentity.started ||
-            processIdentity(target.state.supervisorPid)?.started !== target.state.supervisorStartedAt ||
+            processIdentity(target.state.supervisorPid, target.state)?.started !== target.state.supervisorStartedAt ||
             !groupMembers(target.state).some((member) => member.pid === captureIdentity.pid)) {
           throw new Error("Preview process generation changed during diagnostics");
         }

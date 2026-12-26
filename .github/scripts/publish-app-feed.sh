@@ -7,27 +7,41 @@ tag=$1
 version=${tag#v}
 archive="Sdable_${version}_aarch64.app.tar.gz"
 dir=$(mktemp -d)
+trap 'rm -rf "$dir"' EXIT
 gh api "repos/sdablehq/sdable/releases/tags/$tag" > "$dir/release.json"
 jq -e --arg tag "$tag" '.tag_name == $tag and (.draft or .prerelease | not)' "$dir/release.json"
-for name in latest.json "$archive" "$archive.sig"; do
-  digest=$(jq -er --arg name "$name" '.assets[] | select(.name == $name) | .digest' "$dir/release.json")
+fetch_asset() {
+  local name=$1 digest
+  digest=$(jq -er --arg name "$name" '[.assets[] | select(.name == $name)] | select(length == 1) | .[0].digest' "$dir/release.json")
   curl --retry 4 --fail --silent --show-error --location --proto '=https' \
     "https://github.com/sdablehq/sdable/releases/download/$tag/$name" -o "$dir/$name"
   test "sha256:$(sha256sum "$dir/$name" | cut -d' ' -f1)" = "$digest"
-done
+}
+fetch_asset latest.json
+jq -e --arg v "$version" -f .github/scripts/update-index.jq "$dir/latest.json"
 base64 -d config/app-updater-v1.pub > "$dir/public.key"
-base64 -d "$dir/$archive.sig" > "$dir/signature"
-minisign -V -q -p "$dir/public.key" -m "$dir/$archive" -x "$dir/signature"
-test "$(sed -n '3p' "$dir/signature" | cut -f3)" = "version:$version"
-jq -e --arg v "$version" --arg sig "$(cat "$dir/$archive.sig")" \
-  --arg url "https://github.com/sdablehq/sdable/releases/download/$tag/$archive" \
-  '.version == $v and .platforms == {"darwin-aarch64": {url:$url,signature:$sig}}' "$dir/latest.json"
+verify_target() {
+  local target=$1 file=$2
+  fetch_asset "$file"
+  fetch_asset "$file.sig"
+  base64 -d "$dir/$file.sig" > "$dir/signature"
+  minisign -V -q -p "$dir/public.key" -m "$dir/$file" -x "$dir/signature"
+  test "$(sed -n '3p' "$dir/signature" | cut -f2-)" = "$(printf 'file:%s\tversion:%s' "$file" "$version")"
+  jq -e --arg target "$target" --arg sig "$(cat "$dir/$file.sig")" \
+    --arg url "https://github.com/sdablehq/sdable/releases/download/$tag/$file" \
+    '.platforms[$target] == {url:$url,signature:$sig}' "$dir/latest.json"
+}
+verify_target darwin-aarch64 "$archive"
+if jq -e '.platforms | has("windows-x86_64")' "$dir/latest.json" >/dev/null; then
+  verify_target windows-x86_64 "Sdable_${version}_x64-setup.exe"
+fi
 
 parent=()
 if [[ -n "$(git ls-remote origin refs/heads/app-updates)" ]]; then
   git fetch --no-tags origin refs/heads/app-updates
   old=$(git rev-parse FETCH_HEAD)
   git show "$old:latest.json" > "$dir/previous.json"
+  jq -e --slurpfile old "$dir/previous.json" '((($old[0].platforms | keys) - (.platforms | keys)) | length) == 0' "$dir/latest.json"
   previous=$(jq -er .version "$dir/previous.json")
   if [[ "$previous" == "$version" ]]; then
     cmp "$dir/previous.json" "$dir/latest.json"

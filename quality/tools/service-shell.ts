@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { executionScript, shellArguments, userShell } from "@sdable/service-runtime/shell";
+import { executionScript, loggedServiceCommand, shellArguments, userShell } from "@sdable/service-runtime/shell";
 
 import { runComponent } from "@sdable/service-runtime/run-path";
 
@@ -18,6 +18,9 @@ try {
     start: "printf '%s' \"$FIXTURE\" > result; exit 23",
     directory, phaseFile, environment: { FIXTURE: value },
   });
+  const bash = "C:/Program Files/Git/bin/bash.exe";
+  const vector = JSON.parse(loggedServiceCommand("logger path", phaseFile, bash, script, "win32"));
+  assert.deepEqual(vector, [process.execPath, "logger path", phaseFile, bash, "--noprofile", "--norc", "-c", script]);
   const result = spawnSync(shell, shellArguments(shell, script), { encoding: "utf8", timeout: 15000, env: { ...process.env, ZDOTDIR: directory } });
   if (result.error) throw result.error;
   assert.equal(result.status, 23);
