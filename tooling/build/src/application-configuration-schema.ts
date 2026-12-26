@@ -11,11 +11,12 @@ const object = (properties: Record<string, unknown>, required = Object.keys(prop
 
 const delivery = object({
   tilt: object({ catalogUrl: string }),
+  cua: object({ catalogUrl: string }),
   preview: object({ catalogUrl: string }),
   publicKeyFile: string,
   connectTimeoutSeconds: seconds,
   requestTimeoutSeconds: seconds,
-}, ["tilt", "publicKeyFile", "connectTimeoutSeconds", "requestTimeoutSeconds"]);
+}, ["tilt", "cua", "publicKeyFile", "connectTimeoutSeconds", "requestTimeoutSeconds"]);
 const updater = object({
   enabled: { type: "boolean" }, endpoint: string, publicKeyFile: string, requestTimeoutSeconds: seconds,
 }, ["enabled", "requestTimeoutSeconds"]);
@@ -25,9 +26,10 @@ const connectors = object({
 });
 const publishing = object({
   tilt: object({ artifactBaseUrl: string }),
+  cua: object({ artifactBaseUrl: string }),
   preview: object({ artifactBaseUrl: string }),
   updater: object({ artifactBaseUrl: string }),
-}, ["tilt", "updater"]);
+}, ["tilt", "cua", "updater"]);
 
 const schema = {
   ...object({ delivery, updater, connectors, publishing }),

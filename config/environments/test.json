@@ -3,6 +3,9 @@
     "tilt": {
       "catalogUrl": ".runtime/local-delivery/tilt/catalog.json"
     },
+    "cua": {
+      "catalogUrl": ".runtime/local-delivery/cua/catalog.json"
+    },
     "preview": {
       "catalogUrl": ".runtime/local-delivery/preview/catalog.json"
     },
@@ -18,6 +21,9 @@
   "publishing": {
     "tilt": {
       "artifactBaseUrl": ".runtime/local-delivery/tilt/"
+    },
+    "cua": {
+      "artifactBaseUrl": ".runtime/local-delivery/cua/"
     },
     "preview": {
       "artifactBaseUrl": ".runtime/local-delivery/preview/"

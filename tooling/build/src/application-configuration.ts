@@ -1,4 +1,3 @@
-import { pathToFileURL } from "node:url";
 import { findDesktopTarget, productionFeedTarget } from "./desktop-target.ts";
 import { readFile } from "node:fs/promises";
 import { isAbsolute, join, resolve } from "node:path";
@@ -50,8 +49,8 @@ const fileReader: ConfigurationInputReader = {
   },
 };
 const localFields = new Set([
-  "delivery.tilt.catalogUrl", "delivery.preview.catalogUrl", "updater.endpoint",
-  "publishing.tilt.artifactBaseUrl", "publishing.preview.artifactBaseUrl", "publishing.updater.artifactBaseUrl",
+  "delivery.tilt.catalogUrl", "delivery.cua.catalogUrl", "delivery.preview.catalogUrl", "updater.endpoint",
+  "publishing.tilt.artifactBaseUrl", "publishing.cua.artifactBaseUrl", "publishing.preview.artifactBaseUrl", "publishing.updater.artifactBaseUrl",
 ]);
 
 export async function loadApplicationConfiguration({ repositoryRoot, environment, inputReader = fileReader, target = findDesktopTarget() }: {
@@ -103,17 +102,13 @@ export async function loadApplicationConfiguration({ repositoryRoot, environment
     }
   }
   validateConfigurationStructure(merged, { environment, source: profile, sources }, "complete");
-  const configuration = await resolveConfigurationDomains(merged, { environment, repositoryRoot: root, sources, profile, reader: inputReader });
+  const configuration = await resolveConfigurationDomains(merged, { environment, repositoryRoot: root, sources, profile, reader: inputReader, windows: target?.nodeOS === "win32" });
   const { publishing: _publishing, ...hostConfiguration } = configuration;
   // Packaging still verifies signed candidates, even on a target that is not
   // served yet. Only the client projections opt out of production discovery.
   const host: HostApplicationConfiguration = environment === "production" && target?.updater !== productionFeedTarget
     ? { ...hostConfiguration, updater: { enabled: false, requestTimeoutSeconds: configuration.updater.requestTimeoutSeconds } }
-    : environment === "test" && target
-      ? { ...hostConfiguration, delivery: { ...hostConfiguration.delivery, cuaArchive: pathToFileURL(
-          join(root, ".runtime/local-delivery/cua", target.nodeOS + "-" + target.nodeArch, "driver.archive"),
-        ).href } }
-      : hostConfiguration;
+    : hostConfiguration;
   const tauriConfiguration: TauriConfigurationOverlay = {
     // The updater archive must include managed Git and the final app signature.
     // Build it only after finalizing the bundle, never during Tauri build.

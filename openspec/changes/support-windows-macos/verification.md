@@ -14,8 +14,9 @@
 
 - `node quality/tools/container-isolation.ts` 在 macOS arm64 的本机 Docker Linux 引擎运行。脚本要求已缓存固定摘要的 BusyBox 镜像，缺少时不会拉取。镜像 1,911,167 字节，首次、并发、重启到 HTTP 就绪各为 462、179、149 毫秒。非特权只读挂载与临时数据隔离通过，结束后测试容器为零。单次测量不含引擎启动与拉取，不能证明 Windows 或 WSL 的隔离和性能。
 - [上游 0.28.2](https://github.com/trycua/cua/releases/expanded_assets/cua-driver-rs-v0.28.2) 有 Windows x64 发行包。核对 ZIP、五个 PE 文件及 npm 客户端绑定。Windows 只验证了物料，尚未运行驱动。Tauri Preview 仍只在 macOS arm64 构建。
-- `node quality/tools/managed-cua.ts` 优先复用本地缓存，缺失时下载两端固定归档。三项测试通过，包括双端解包和篡改检测、拒绝包内驱动、macOS 临时安装、离线复用、多会话占用和卸载。未操作用户桌面。开发环境可独立运行 `pnpm local-delivery:cua`，或用 `pnpm local-delivery:prepare --with-cua` 同时准备其他组件。
-- Host 定向测试通过 60 项，默认忽略的两项真实归档测试由上述脚本显式执行。配置、组件设置、错误重试、打包边界、SDK 暂存与导入在本机单独验证。未触发线上工作流，未用生产安装验证网络交付。
+- `pnpm check:components` 使用临时签名及真实归档，跨 TypeScript 与 Rust 验证生成目录、签名校验、按平台解包、占用保护、离线复用和卸载。原始压缩包只进入本机缓存。未操作用户桌面。
+- Host 定向测试通过 79 项，默认忽略 7 项。上述脚本另跑 4 项并通过，其中 3 项是被忽略的真实归档测试，1 项与定向测试重叠。没有执行依赖正式签名材料的 Tilt 启动及 3 项 Preview 发布升级测试。验证了无可信归属目录保留、占用拒绝、旧版同摘要 CUA 在归档离线时补收据。
+- 本机另通过 33 项构建、配置与界面测试和 4 项单独的 Preview 打包与 SDK 测试。用 Windows x64 归档及一次性密钥生成候选目录，核对架构、文件、版本地址、签名与跨组件拒绝。独立复审再次检查了卸载、锁冲突、迁移、可配置的本地归档路径。未触发线上任务，未发布生产目录，未在 Windows 真机运行。
 
 ### 之前各轮的修复记录
 

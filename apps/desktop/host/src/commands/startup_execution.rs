@@ -488,7 +488,7 @@ pub(super) async fn required_components(
     inspect_components(state.preview_providers.bundles(), services, async {
         tokio::join!(
             async {
-                crate::managed_tilt::ManagedTilt::for_state(state)?
+                crate::base_component::ManagedComponent::tilt_for_state(state)?
                     .status_observation(false, false)
                     .await
             },
@@ -514,7 +514,7 @@ pub(super) async fn required_input_components(
         async {
             tokio::join!(
                 async {
-                    crate::managed_tilt::ManagedTilt::for_state(state)?
+                    crate::base_component::ManagedComponent::tilt_for_state(state)?
                         .status_observation(false, false)
                         .await
                 },
@@ -534,7 +534,7 @@ async fn inspect_components(
     services: Vec<sdable_core::runtime::ProjectServiceDefinition>,
     foundations: impl std::future::Future<
         Output = (
-            Result<(crate::managed_tilt::TiltStatus, Option<ErrorInput>), ErrorInput>,
+            Result<(crate::base_component::ComponentStatus, Option<ErrorInput>), ErrorInput>,
             Result<sdable_core::node_runtime::NodeRuntimeStatus, ErrorInput>,
         ),
     >,

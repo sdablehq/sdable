@@ -75,7 +75,7 @@ export async function prepareProduct(root: string, owner: ProductOwner, signal?:
       const target = process.platform + '-' + process.arch;
       const supplied = env.SDABLE_TEST_CUA_ROOT;
       if (!supplied) await run(process.execPath, ['tooling/build/src/stage-cua-driver.ts']);
-      const source = resolve(root, supplied ?? join('.runtime/local-delivery/cua', target));
+      const source = resolve(root, supplied ?? join('.runtime/cache/cua-tools', target));
       const windows = process.platform === 'win32';
       const pin = JSON.parse(readFileSync(join(root, 'third-party/cua', windows ? 'distribution.windows-x64.json' : 'distribution.json'), 'utf8'));
       if (pin.platform !== target) throw new Error('Unsupported CUA driver target');

@@ -14,6 +14,7 @@ export async function resolveConfigurationDomains(
     sources: Readonly<Record<string, string>>;
     profile: string;
     reader: ConfigurationInputReader;
+    windows: boolean;
   },
 ): Promise<ApplicationConfiguration> {
   const { environment, repositoryRoot, sources, profile, reader } = context;
@@ -83,10 +84,14 @@ export async function resolveConfigurationDomains(
   if (preview !== undefined && previewPublishing === undefined) {
     reject("publishing.preview", "structure_invalid");
   }
-  const tiltCatalog = source(input.delivery.tilt.catalogUrl, "delivery.tilt.catalogUrl", "component");
+  function catalog(id: "tilt" | "cua") {
+    const url = source(input.delivery[id].catalogUrl, "delivery." + id + ".catalogUrl", "component");
+    return { catalogUrl: context.windows && environment === "production"
+      ? new URL("catalog-windows-x86_64.json", url).href : url };
+  }
   const delivery = {
-    tilt: { catalogUrl: process.platform === "win32" && environment === "production"
-      ? new URL("catalog-windows-x86_64.json", tiltCatalog).href : tiltCatalog },
+    tilt: catalog("tilt"),
+    cua: catalog("cua"),
     ...(preview === undefined ? {} : { preview: { catalogUrl: source(preview.catalogUrl, "delivery.preview.catalogUrl", "component") } }),
     publicKey: await publicKey(input.delivery.publicKeyFile, "delivery.publicKeyFile", "component"),
     connectTimeoutSeconds: input.delivery.connectTimeoutSeconds,
@@ -108,6 +113,7 @@ export async function resolveConfigurationDomains(
     reject("connectors.catalogTag", "source_invalid");
   }
   const publishing = {
+    cua: { artifactBaseUrl: source(input.publishing.cua.artifactBaseUrl, "publishing.cua.artifactBaseUrl", "component", true) },
     tilt: { artifactBaseUrl: source(input.publishing.tilt.artifactBaseUrl, "publishing.tilt.artifactBaseUrl", "component", true) },
     ...(previewPublishing === undefined ? {} : { preview: { artifactBaseUrl: source(previewPublishing.artifactBaseUrl, "publishing.preview.artifactBaseUrl", "component", true) } }),
     updater: { artifactBaseUrl: source(input.publishing.updater.artifactBaseUrl, "publishing.updater.artifactBaseUrl", "network", true) },

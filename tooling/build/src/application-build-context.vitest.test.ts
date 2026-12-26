@@ -133,6 +133,7 @@ test("producer publishes isolated complete contexts and retries an interrupted p
     await writeFile(path.join(root, "config/environments/test.json"), JSON.stringify({
       delivery: {
         tilt: { catalogUrl: pathToFileURL(path.join(root, "tilt.json")).href },
+        cua: { catalogUrl: pathToFileURL(path.join(root, "cua.json")).href },
         preview: { catalogUrl: pathToFileURL(path.join(root, "preview.json")).href },
         publicKeyFile: "public-key.txt",
       },
@@ -143,6 +144,7 @@ test("producer publishes isolated complete contexts and retries an interrupted p
       },
       publishing: {
         tilt: { artifactBaseUrl: pathToFileURL(path.join(root, "tilt-artifacts") + "/").href },
+        cua: { artifactBaseUrl: pathToFileURL(path.join(root, "cua-artifacts") + "/").href },
         preview: { artifactBaseUrl: pathToFileURL(path.join(root, "preview-artifacts") + "/").href },
         updater: { artifactBaseUrl: "http://127.0.0.1:43180/updater/" },
       },
@@ -150,6 +152,7 @@ test("producer publishes isolated complete contexts and retries an interrupted p
     await writeFile(path.join(root, "config/environments/production.json"), JSON.stringify({
       delivery: {
         tilt: { catalogUrl: "https://release.example/tilt/catalog.json" },
+        cua: { catalogUrl: "https://release.example/cua/catalog.json" },
         preview: { catalogUrl: "https://release.example/preview/catalog.json" },
         publicKeyFile: "public-key.txt",
       },
@@ -160,6 +163,7 @@ test("producer publishes isolated complete contexts and retries an interrupted p
       },
       publishing: {
         tilt: { artifactBaseUrl: "https://release.example/tilt/" },
+        cua: { artifactBaseUrl: "https://release.example/cua/" },
         preview: { artifactBaseUrl: "https://release.example/preview/" },
         updater: { artifactBaseUrl: "https://release.example/updater/" },
       },
@@ -196,6 +200,7 @@ test("producer publishes isolated complete contexts and retries an interrupted p
     await writeFile(path.join(root, "config/environments/test.json"), JSON.stringify({
       delivery: {
         tilt: { catalogUrl: pathToFileURL(path.join(root, "tilt.json")).href },
+        cua: { catalogUrl: pathToFileURL(path.join(root, "cua.json")).href },
         preview: { catalogUrl: pathToFileURL(path.join(root, "preview.json")).href },
         publicKeyFile: "public-key.txt",
         requestTimeoutSeconds: 60,
@@ -207,6 +212,7 @@ test("producer publishes isolated complete contexts and retries an interrupted p
       },
       publishing: {
         tilt: { artifactBaseUrl: pathToFileURL(path.join(root, "tilt-artifacts") + "/").href },
+        cua: { artifactBaseUrl: pathToFileURL(path.join(root, "cua-artifacts") + "/").href },
         preview: { artifactBaseUrl: pathToFileURL(path.join(root, "preview-artifacts") + "/").href },
         updater: { artifactBaseUrl: "http://127.0.0.1:43180/updater/" },
       },
@@ -237,6 +243,7 @@ test("producer publishes isolated complete contexts and retries an interrupted p
     await writeFile(path.join(root, "config/environments/test.json"), JSON.stringify({
       delivery: {
         tilt: { catalogUrl: pathToFileURL(path.join(root, "tilt.json")).href },
+        cua: { catalogUrl: pathToFileURL(path.join(root, "cua.json")).href },
         preview: { catalogUrl: pathToFileURL(path.join(root, "preview.json")).href },
         publicKeyFile: "public-key.txt",
       },
@@ -247,6 +254,7 @@ test("producer publishes isolated complete contexts and retries an interrupted p
       },
       publishing: {
         tilt: { artifactBaseUrl: pathToFileURL(path.join(root, "tilt-artifacts") + "/").href },
+        cua: { artifactBaseUrl: pathToFileURL(path.join(root, "cua-artifacts") + "/").href },
         preview: { artifactBaseUrl: pathToFileURL(path.join(root, "preview-artifacts") + "/").href },
         updater: { artifactBaseUrl: "http://127.0.0.1:43180/updater/" },
       },

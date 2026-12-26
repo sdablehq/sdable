@@ -6,6 +6,10 @@ import { mkdtemp, mkdir, readFile, writeFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
+import { generateKeyPairSync, verify } from "node:crypto";
+import { pathToFileURL } from "node:url";
+import { stageCuaAsset } from "../../../tooling/build/src/stage-cua-asset.ts";
+import { componentSigningPayload } from "../../../tooling/build/src/component-asset.ts";
 import { prepareLocalCua, stageCuaDriver } from "../../../tooling/build/src/stage-cua-driver.ts";
 
 test("Cua staging verifies archive and binary, preserves license and reuses verified cache", { timeout: 30_000 }, async t => {
@@ -32,7 +36,16 @@ test("Cua staging verifies archive and binary, preserves license and reuses veri
   assert.equal(downloads, 1);
   const local = await prepareLocalCua(root, "darwin-arm64");
   assert.equal(await readFile(local.driver, "utf8"), "verified driver fixture");
-  assert.deepEqual(await readFile(join(root, ".runtime/local-delivery/cua/darwin-arm64/driver.archive")), bytes);
+  const { privateKey, publicKey } = generateKeyPairSync("ed25519");
+  const output = join(root, ".runtime/local-delivery/cua");
+  const asset = await stageCuaAsset({ root, platform: "darwin-arm64", key: privateKey, output,
+    artifactBaseUrl: pathToFileURL(join(root, "archives")).href, catalogName: "catalog.json" });
+  assert.deepEqual(await readFile(new URL(asset.url)), bytes);
+  const authentic = (id: "tilt" | "cua", input = asset) => verify(null, Buffer.from(componentSigningPayload(id, input)),
+    publicKey, Buffer.from(asset.signature, "base64"));
+  assert.ok(authentic("cua"));
+  assert.ok(!authentic("tilt"));
+  assert.ok(!authentic("cua", { ...asset, version: "9.9.9" }));
   await writeFile(join(root, ".runtime/cache/cua", `${distribution.archiveSha256}.tar.gz`), "corrupt");
   await assert.rejects(stageCuaDriver({ root, destination, fetchArchive: async () => new Response("corrupt"), platform: "darwin-arm64" }), /checksum mismatch/);
   await assert.rejects(stageCuaDriver({ root, destination, fetchArchive, platform: "linux-x64" }), /unsupported platform/);

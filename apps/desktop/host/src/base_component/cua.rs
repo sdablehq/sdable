@@ -1,8 +1,9 @@
 //! One content-addressed driver per application, independent of Preview bundles.
-use crate::application_configuration::{DownloadConfiguration, Environment};
+use super::{ComponentStatus, Distribution, Kind, ManagedComponent};
+use crate::application_configuration::ComponentDeliveryConfiguration;
 use crate::managed_component_delivery as delivery;
 use sdable_core::error::ErrorInput;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::{
     collections::BTreeMap,
@@ -11,9 +12,9 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const MAC: &str = include_str!("../../../../third-party/cua/distribution.json");
-const WINDOWS: &str = include_str!("../../../../third-party/cua/distribution.windows-x64.json");
-const LICENSE: &str = include_str!("../../../../third-party/cua/LICENSE.md");
+const MAC: &str = include_str!("../../../../../third-party/cua/distribution.json");
+const WINDOWS: &str = include_str!("../../../../../third-party/cua/distribution.windows-x64.json");
+const LICENSE: &str = include_str!("../../../../../third-party/cua/LICENSE.md");
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -75,6 +76,9 @@ impl Pin {
                 .file_name()
                 .and_then(|x| x.to_str())
                 .ok_or("Invalid CUA file")?;
+            if super::receipt_file(name) {
+                continue;
+            }
             if name == "LICENSE.md" {
                 if file.metadata()?.len() != LICENSE.len() as u64
                     || fs::read(&path)? != LICENSE.as_bytes()
@@ -148,9 +152,6 @@ fn extract_file(input: impl Read, path: &Path) -> Result<(), ErrorInput> {
     Ok(())
 }
 
-#[derive(Clone)]
-pub(crate) struct ManagedCua(PathBuf);
-
 pub(crate) struct Driver {
     pub(crate) path: PathBuf,
     _lease: File,
@@ -165,24 +166,44 @@ impl Driver {
     }
 }
 
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct Status {
-    version: String,
-    installed: bool,
-    valid: bool,
-    control_supported: bool,
-}
+impl ManagedComponent {
+    pub(crate) fn cua_from_configuration(
+        root: &Path,
+        config: ComponentDeliveryConfiguration,
+    ) -> Result<Self, ErrorInput> {
+        let pin = Pin::read(cfg!(windows))?;
+        let binary_sha256 = pin.files[pin.entry()].clone();
+        Self::configured(
+            Kind::Cua,
+            root.join("components/cua"),
+            config,
+            Distribution {
+                version: pin.version,
+                platform: pin.platform,
+                url: pin.url,
+                archive_sha256: pin.archive_sha256,
+                binary_sha256,
+            },
+        )
+    }
 
-impl ManagedCua {
-    pub(crate) fn new(management_root: &Path) -> Self {
-        Self(management_root.join("components/cua"))
+    pub(crate) fn cua_for_state(state: &crate::RegistryState) -> Result<Self, ErrorInput> {
+        let config = &state.application_configuration;
+        let mut owner = Self::cua_from_configuration(
+            &state.management_root,
+            config.delivery.cua(config.environment),
+        )?;
+        owner.delivery_tasks = Some(delivery::DeliveryTasks::for_app(&state.app_handle)?);
+        Ok(owner)
     }
 
     fn lock(&self, exclusive: bool) -> Result<File, ErrorInput> {
-        fs::create_dir_all(&self.0)?;
-        native_filesystem::directory_identity(&self.0)?;
-        let lock = native_filesystem::open_lock(&self.0.join("use.lock"), false)?;
+        if self.kind != Kind::Cua {
+            return Err("Not a CUA component".into());
+        }
+        fs::create_dir_all(&self.root)?;
+        native_filesystem::directory_identity(&self.root)?;
+        let lock = native_filesystem::open_lock(&self.root.join("use.lock"), false)?;
         if exclusive {
             lock.try_lock()
         } else {
@@ -191,86 +212,62 @@ impl ManagedCua {
         .map_err(|_| "CUA is in use or being updated")?;
         Ok(lock)
     }
+    pub(crate) async fn cua_operation(
+        &self,
+        action: Action,
+    ) -> Result<ComponentStatus, ErrorInput> {
+        let owner = self.clone();
+        let (guard, used) = crate::control_plane::blocking::run("CUA admission", move || {
+            if matches!(action, Action::Install | Action::Remove) {
+                return owner.lock(true).map(|lock| (Some(lock), false));
+            }
+            if !owner.root.try_exists()? {
+                return Ok((None, false));
+            }
+            Ok((None, owner.lock(true).is_err()))
+        })
+        .await?;
+        match action {
+            Action::Install => self.install_guarded(guard.ok_or("CUA is in use")?).await,
+            Action::Remove => self.uninstall_guarded(guard.ok_or("CUA is in use")?).await,
+            Action::Status | Action::Check => {
+                self.report_status(action == Action::Check, used).await
+            }
+        }
+    }
     pub(crate) fn acquire(&self) -> Result<Driver, ErrorInput> {
         let lease = self.lock(false)?;
-        let pin = Pin::read(cfg!(windows))?;
-        let dir = self.0.join(&pin.archive_sha256);
-        pin.verify(&dir)
-            .map_err(|e| e.context("Install or repair CUA in Settings before native control"))?;
+        let path = self
+            .entry()?
+            .ok_or("Install CUA in Settings before native control")?;
         Ok(Driver {
-            path: dir.join(pin.entry()),
+            path,
             _lease: lease,
         })
     }
-    pub(crate) fn status(&self) -> Result<Status, ErrorInput> {
-        let pin = Pin::read(cfg!(windows))?;
-        let dir = self.0.join(&pin.archive_sha256);
-        let installed = dir.try_exists()?;
-        Ok(Status {
-            valid: installed && pin.verify(&dir).is_ok(),
-            installed,
-            version: pin.version,
-            control_supported: cfg!(all(target_os = "macos", target_arch = "aarch64")),
-        })
+}
+
+#[derive(Deserialize, Clone, Copy, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum Action {
+    Status,
+    Check,
+    Install,
+    Remove,
+}
+
+pub(super) fn validate(asset: &super::Asset) -> Result<(), ErrorInput> {
+    let pin = Pin::read(cfg!(windows))?;
+    if pin.size_bytes != asset.size_bytes || asset.notices_text != LICENSE {
+        return Err("CUA archive size or notices differ from the supported distribution".into());
     }
-    pub(crate) fn remove(&self) -> Result<(), ErrorInput> {
-        let _lease = self.lock(true)?;
-        let path = self.0.join(Pin::read(cfg!(windows))?.archive_sha256);
-        if path.try_exists()? {
-            native_filesystem::directory_identity(&path)?;
-            fs::remove_dir_all(path)?;
-            delivery::sync_directory(&self.0)?;
-        }
-        Ok(())
-    }
-    pub(crate) async fn install(
-        &self,
-        environment: Environment,
-        local: Option<String>,
-        network: DownloadConfiguration,
-    ) -> Result<(), ErrorInput> {
-        let pin = Pin::read(cfg!(windows))?;
-        let owner = self.clone();
-        let Some((lease, temp, pin)) =
-            crate::control_plane::blocking::run("Prepare CUA download", move || {
-                let lease = owner.lock(true)?;
-                let dir = owner.0.join(&pin.archive_sha256);
-                if dir.try_exists()? {
-                    pin.verify(&dir).map_err(|e| {
-                        e.context("Remove damaged CUA in Settings before downloading it again")
-                    })?;
-                    return Ok(None);
-                }
-                Ok(Some((lease, tempfile::tempdir_in(owner.0)?, pin)))
-            })
-            .await?
-        else {
-            return Ok(());
-        };
-        let url = match environment {
-            Environment::Production => pin.url.clone(),
-            Environment::Test => local.ok_or("Prepare local CUA material before installing")?,
-        };
-        let archive = temp.path().join("archive");
-        delivery::download_to(
-            &url,
-            &archive,
-            pin.size_bytes,
-            &pin.archive_sha256,
-            &network,
-            environment,
-        )
-        .await?;
-        let root = self.0.clone();
-        crate::control_plane::blocking::run("Verify and install CUA", move || {
-            let (_lease, _temp) = (lease, temp);
-            let staging = tempfile::tempdir_in(&root)?;
-            pin.extract(&archive, staging.path())?;
-            let dir = root.join(&pin.archive_sha256);
-            delivery::publish_staged(staging.path(), &dir)
-        })
-        .await
-    }
+    Ok(())
+}
+pub(super) fn extract(archive: &Path, dir: &Path) -> Result<(), ErrorInput> {
+    Pin::read(cfg!(windows))?.extract(archive, dir)
+}
+pub(super) fn verify(dir: &Path) -> Result<(), ErrorInput> {
+    Pin::read(cfg!(windows))?.verify(dir)
 }
 
 #[cfg(test)]

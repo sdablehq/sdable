@@ -8,7 +8,20 @@ OpenSpec 驱动的项目初始化、Current 语义和语义写入要求 Node.js 
 
 当前构建从应用环境、标准路径和常见版本管理器位置解析已有 Node。用户可在 Settings 选择其他已检测运行时或显式可执行文件。Settings 不在挂载时探测；实际 OpenSpec 操作校验持久选择，低于下限时明确失败，不静默回退。Sdable 不下载 Node；缺少运行时会阻止依赖 OpenSpec 的操作，而不是阻止项目进入。
 
-本机测试材料由 `pnpm local-delivery:prepare` 显式准备。需要测试原生窗口控制时加 `--with-cua`，也可以单独运行 `pnpm local-delivery:cua`。命令优先取缓存，缺少时下载当前平台固定版本并校验。随后在测试 App 的「设置 → 运行时 → 基础组件」安装 CUA。App 启动时不会自动准备这些文件。Windows 目前仅验证物料，尚未启用原生控制。
+## 基础组件交付
+
+Tilt 和 CUA 分别发布，使用同一个[签名与发布实现](../tooling/build/src/component-asset.ts)和 [Host 生命周期](../apps/desktop/host/src/base_component.rs)。组件归档独立于主应用和 Preview。打开设置只读取本地安装。点击「基础组件」的刷新按钮才会检查签名目录，安装或升级需显式操作。Windows 仍未开放原生控制。
+
+| 目标 | 命令或入口 |
+|---|---|
+| 本地回归 | `pnpm check:components` 使用内存中的临时签名密钥和隔离目录。优先取缓存，缺少时下载当前平台 Tilt 和双端 CUA 固定归档。只对当前系统做安装验收 |
+| 准备带签名的本地物料 | `pnpm package:tilt --env test` 和 `pnpm package:cua --env test`。后者也可用 `pnpm local-delivery:cua`。打包需要与当前配置公钥匹配的 `SDABLE_PREVIEW_SIGNING_KEY` |
+| 导入已有签名物料 | `pnpm local-delivery:prepare` 准备 Tilt 与 Preview。加 `--with-cua` 校验已准备的 CUA，或用 `--cua-catalog FILE` 导入外部签名目录及其相邻归档。导入不需要签名私钥 |
+| 生产候选 | 在对应原生目标用 `pnpm package:tilt --env production` 或 `pnpm package:cua --env production` 生成候选。命令只写本地，不上传 |
+
+候选输出位于 `third-party/<组件>/.runtime/dist/`。发布者先核对归档和下载地址，再发布目录。默认发布地址按 `<组件>-v<版本>` 分组，归档名使用 SHA-256 及相应的扩展名。macOS 使用 `catalog.json`，Windows 使用 `catalog-windows-x86_64.json`。测试环境可在 `test.local.json` 分别配置 `delivery.<组件>.catalogUrl` 和 `publishing.<组件>.artifactBaseUrl`。本地与生产来源不能互相回退。
+
+Host 只接受当前平台清单固定的版本与摘要。升级组件时同步修改 `third-party/<组件>/distribution*.json` 并验证调用方兼容性。之前开发分支安装的同摘要 CUA 首次点升级时校验原有文件并补签名收据，无需重下驱动。没有匹配签名目录时保持原文件，暂不能启动驱动。
 
 ## 合入主分支
 

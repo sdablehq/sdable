@@ -5,8 +5,10 @@ export type RuntimePresentation = "embeddedWeb" | "nativeWindow" | "deviceSurfac
 export interface PreviewBundleRequirement { id: string; label: string; ready: boolean; detail?: string | null; missingDefaultPath: boolean; configurable: boolean }
 export interface PreviewBundleStatus { checks: CheckItem[];
   checked: boolean; id: "web" | "tauri"; name: string; group: "preview"; sourceKind: "release" | "test"; version: string | null; installedVersion?: string | null; installedPath?: string | null; catalogUrl?: string | null; installed: boolean; inUse: boolean; cleanupPending: boolean; updateAvailable: boolean; ready: boolean; requirements: PreviewBundleRequirement[]; error?: string | null; diagnostic?: import("./errors.ts").AppResponse | null }
-export interface TiltStatus { checks: CheckItem[];
-  checked: boolean; id: "tilt"; name: string; sourceKind: "release" | "test"; group: "base";
+export type TiltStatus = BaseComponentStatus<"tilt">;
+export type CuaStatus = BaseComponentStatus<"cua"> & { controlSupported: boolean };
+export interface BaseComponentStatus<Id extends "tilt" | "cua"> { checks: CheckItem[];
+  checked: boolean; id: Id; name: string; sourceKind: "release" | "test"; group: "base";
   installed: boolean; ready: boolean; updateAvailable: boolean; version: string | null; installedVersion?: string | null; installedPath?: string | null; inUse: boolean; cleanupPending: boolean;
   error?: string | null; diagnostic?: import("./errors.ts").AppResponse | null;
 }

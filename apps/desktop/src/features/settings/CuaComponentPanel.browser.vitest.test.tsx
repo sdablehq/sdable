@@ -14,7 +14,7 @@ test("CUA is shared, needs explicit installation and removal, and grants no inpu
     const { action } = args as { action: string };
     actions.push(action);
     const installed = action === "install";
-    return { version: "0.28.2", installed, valid: installed, controlSupported: false };
+    return { id: "cua", version: "0.28.2", installed, ready: installed, controlSupported: false };
   }, { shouldMockEvents: true });
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   await render(<CuaComponentPanel t={t} />);
@@ -36,7 +36,7 @@ test("a failed CUA download remains visible and can be retried", async () => {
   mockIPC(async (_, args) => {
     const { action } = args as { action: string };
     if (action === "install" && ++attempts === 1) throw new Error("CUA download interrupted");
-    return { version: "0.28.2", installed: attempts === 2, valid: attempts === 2, controlSupported: true };
+    return { id: "cua", version: "0.28.2", installed: attempts === 2, ready: attempts === 2, controlSupported: true };
   }, { shouldMockEvents: true });
   await render(<CuaComponentPanel t={t} />);
   const download = page.getByRole("button", { name: t.download, exact: true });
@@ -47,4 +47,23 @@ test("a failed CUA download remains visible and can be retried", async () => {
   await download.click();
   await expect.element(page.getByRole("button", { name: t.cuaRemove, exact: true })).toBeVisible();
   expect(attempts).toBe(2);
+});
+
+test("explicit check shows a compatible update and refuses changes while the driver is leased", async () => {
+  const t = locales["zh-CN"];
+  const calls: string[] = [];
+  mockIPC(async (_, args) => {
+    const { action } = args as { action: string };
+    calls.push(action);
+    return { id: "cua", installed: true, version: "0.28.2", installedVersion: "0.28.1", controlSupported: true,
+      ready: action === "install", inUse: action === "status", updateAvailable: action !== "install" };
+  }, { shouldMockEvents: true });
+  const view = await render(<CuaComponentPanel t={t} />);
+  const update = page.getByRole("button", { name: t.cuaUpdate, exact: true });
+  await expect.element(update).toBeDisabled();
+  await expect.element(page.getByRole("button", { name: t.cuaRemove, exact: true })).toBeDisabled();
+  await view.rerender(<CuaComponentPanel t={t} revision={1} />);
+  await update.click();
+  await expect.element(page.getByText(t.cuaInstalled, { exact: false })).toBeVisible();
+  expect(calls).toEqual(["status", "check", "install"]);
 });

@@ -44,7 +44,7 @@ flowchart TD
 | [Agent 适配器](../../../apps/desktop/host/src/agents/adapter_process.rs) 管凭据，Codex App 发现依赖 Mac | ACP/MCP、连接协商、会话恢复、消息队列和结算 | `host/agents` 内分离安装发现和系统凭据，独立于具体 Agent 的协议实现。优先复用成熟凭据库 | P13、P14 |
 | [Web 入口](../../../previews/web/src/service-entry.ts) 对本地与容器统一拒绝非 Mac，打包强制编译 Swift | DAG、就绪、日志、捕获、批注、工作树绑定与证据 | `service-runtime` 保留共享协议。`previews/web` 将本机、Apple 容器和待选 Windows 隔离后端分别探测和打包 | P17–P20、B03 |
 | [原生预览](../../../apps/desktop/host/src/native_preview/runtime.rs) 使用 Unix Socket，[驱动打包](../../../previews/tauri/scripts/stage-cua-sdk.ts) 限定 Darwin ARM64 | 目标窗口身份、交接、输入互斥、采集和撤销 | Host 管理 CUA 安装及会话使用权。原生 Bundle 持有客户端 SDK 和窗口适配器。独立于 Web 隔离后端 | P21、B04 |
-| [Git](../../../apps/desktop/host/src/managed_git.rs)、[Tilt](../../../apps/desktop/host/src/managed_tilt.rs)、[更新](../../../apps/desktop/scripts/prepare-app-update-manifest.ts) 写死目标 | 版本、完整性、签名、许可、安装事务和恢复 | [构建目标表](../../../tooling/build/src/desktop-target.ts) 负责目标映射。后续让各入口依次接入签名器、运行时匹配与安装。分开 App、连接器、预览组件的版本 | P04、P05、P22–P25 |
+| [Git](../../../apps/desktop/host/src/managed_git.rs)、[Tilt 和 CUA](../../../apps/desktop/host/src/base_component.rs)、[更新](../../../apps/desktop/scripts/prepare-app-update-manifest.ts) 写死目标 | 版本、完整性、签名、许可、安装事务和恢复 | [构建目标表](../../../tooling/build/src/desktop-target.ts) 负责目标映射。后续让各入口依次接入签名器、运行时匹配与安装。分开 App、连接器、预览组件的版本 | P04、P05、P22–P25 |
 
 ## 三、模块组织和稳定接口
 

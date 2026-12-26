@@ -66,7 +66,7 @@ pub(crate) struct CatalogConfiguration {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct DeliveryConfiguration {
     tilt: CatalogConfiguration,
-    pub(crate) cua_archive: Option<String>,
+    cua: Option<CatalogConfiguration>,
     preview: Option<CatalogConfiguration>,
     public_key: String,
     connect_timeout_seconds: NonZeroU32,
@@ -107,6 +107,9 @@ impl DeliveryConfiguration {
     }
     pub(crate) fn tilt(&self, environment: Environment) -> ComponentDeliveryConfiguration {
         self.component(environment, Some(&self.tilt))
+    }
+    pub(crate) fn cua(&self, environment: Environment) -> ComponentDeliveryConfiguration {
+        self.component(environment, self.cua.as_ref())
     }
     pub(crate) fn preview(&self, environment: Environment) -> ComponentDeliveryConfiguration {
         self.component(environment, self.preview.as_ref())

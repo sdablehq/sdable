@@ -1,3 +1,7 @@
+import { stageTilt } from "../../third-party/tilt/scripts/stage-tilt.ts";
+import { generateKeyPairSync } from "node:crypto";
+import { pathToFileURL } from "node:url";
+import { stageCuaAsset } from "../../tooling/build/src/stage-cua-asset.ts";
 import { spawnSync } from "node:child_process";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -8,7 +12,7 @@ import { buildWriterLock } from "../../tooling/build/src/writer-lock-helper.ts";
 // Verify both distributions as data. Only install into a temporary Host root.
 const root = process.cwd();
 process.env.SDABLE_BUNDLE_WRITER_LOCK ??= buildWriterLock(root);
-const staging = await mkdtemp(join(tmpdir(), "sdable-managed-cua-"));
+const staging = await mkdtemp(join(tmpdir(), "sdable-managed-components-"));
 try {
   for (const [platform, variable, extension] of [
     ["darwin-arm64", "SDABLE_TEST_CUA_MAC", "tar.gz"],
@@ -19,11 +23,23 @@ try {
     const pin = JSON.parse(await readFile(join(destination, "cua-distribution.json"), "utf8"));
     process.env[variable] = join(root, ".runtime/cache/cua", pin.archiveSha256 + "." + extension);
   }
+  const { privateKey, publicKey } = generateKeyPairSync("ed25519");
+  const catalog = pathToFileURL(join(staging, "catalog.json"));
+  await stageCuaAsset({ root, key: privateKey, platform: process.platform + "-" + process.arch,
+    output: staging, catalogName: "catalog.json", artifactBaseUrl: new URL(".", catalog).href });
+  process.env.SDABLE_TEST_COMPONENT_PUBLIC_KEY = publicKey.export({ type: "spki", format: "der" }).subarray(-32).toString("base64");
+  process.env.SDABLE_TEST_CUA_CATALOG = catalog.href;
+  const tiltCatalog = pathToFileURL(join(staging, "tilt-catalog.json"));
+  await stageTilt({ output: staging, catalogName: "tilt-catalog.json", signingKey: privateKey,
+    trustedPublicKeyContent: process.env.SDABLE_TEST_COMPONENT_PUBLIC_KEY,
+    artifactBaseUrl: new URL(".", tiltCatalog).href });
+  process.env.SDABLE_TEST_TILT_CATALOG = tiltCatalog.href;
   const tests = [
     "pinned_archives_extract_verify_and_detect_replacement",
     "install_once_reuse_offline_share_across_sessions_and_remove",
     "never_accept_a_bundle_driver_or_remove_a_leased_version",
-  ].map(name => "managed_cua::tests::" + name);
+  ].map(name => "base_component::cua::tests::" + name);
+  tests.push("base_component::tests::staged_tilt_catalog_round_trip");
   const result = spawnSync(process.execPath, [
     "tooling/build/src/application-build-context.ts", "--env", "test", "run",
     "cargo", "test", "--locked", "-p", "sdable-desktop", "--lib", "--",
@@ -32,7 +48,7 @@ try {
   if (result.error) throw result.error;
   console.log(result.stdout);
   if (result.status !== 0 || tests.some(name => !result.stdout.includes("test " + name + " ... ok"))) {
-    throw new Error("Managed CUA lifecycle tests did not all pass");
+    throw new Error("Managed component lifecycle tests did not all pass");
   }
 } finally {
   await rm(staging, { recursive: true, force: true });

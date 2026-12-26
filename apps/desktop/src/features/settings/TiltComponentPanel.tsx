@@ -4,7 +4,7 @@ import { useApplicationStore } from "../../state/application/useApplicationStore
 import { createProjectionRead } from "../../state/projectionRead";
 import { EnvironmentCheckList } from "../../components/ui/EnvironmentCheckList";
 import { useEffect, useState } from "react";
-import { ActionButton } from "../../components/ui/ActionButton";
+import { BaseComponentActions } from "./BaseComponentActions";
 import { ErrorProjection } from "../../components/ui/ErrorProjection";
 import { toAppResponseError } from "../../lib/errors";
 import { checkTilt, installTilt, listTilt, uninstallTilt } from "../../lib/desktop";
@@ -55,13 +55,7 @@ export function TiltComponentPanel({ t, active }: { t: Translation; active: bool
     {busy && !presented && <p role="status">{busy === "install" ? t.tiltInstalling : busy === "uninstall" ? t.tiltUninstalling : t.runtimeChecking}</p>}
     {status && <EnvironmentCheckList checks={status.checks} historical={historical} t={t} />}
     {status && <SettingsRow label={status.name} description={t.tiltComponentDescription + ((status.installedVersion ?? status.version) ? ` · v${status.installedVersion ?? status.version}${status.sourceKind === "test" ? " · test" : ""}` : "")}>
-      {status.cleanupPending
-        ? <ActionButton purpose="destructive" busy={busy === "uninstall"} busyLabel={t.tiltUninstalling} disabled={busy !== null || status.inUse} title={status.inUse ? t.previewBundleInUse : undefined} onClick={() => void operate("uninstall")}>{status.cleanupPending ? t.tiltCleanupRetry : t.tiltUninstall}</ActionButton>
-        : status.updateAvailable
-          ? <ActionButton purpose="entry" busy={busy === "install"} busyLabel={t.tiltInstalling} disabled={busy !== null || status.inUse} title={status.inUse ? t.previewBundleInUse : undefined} onClick={() => void operate("install")}>{t.tiltUpdate}</ActionButton>
-          : status.installed
-            ? <ActionButton purpose="destructive" busy={busy === "uninstall"} busyLabel={t.tiltUninstalling} disabled={busy !== null || status.inUse} title={status.inUse ? t.previewBundleInUse : undefined} onClick={() => void operate("uninstall")}>{t.tiltUninstall}</ActionButton>
-            : !status.ready && <ActionButton purpose="entry" busy={busy === "install"} busyLabel={t.tiltInstalling} disabled={busy !== null} onClick={() => void operate("install")}>{t.tiltInstall}</ActionButton>}
+      <BaseComponentActions t={t} status={status} busy={busy} operate={operate} />
     </SettingsRow>}
     <ErrorProjection error={readError} fallback={t.unknownError} title={t.errorTitle}/>
     {presented && <OperationStatusDialog key={presented.identity} {...presented} active={active} busy={busy === "install" || busy === "uninstall"} error={error} t={t} />}

@@ -1,8 +1,8 @@
 export type ApplicationEnvironment = "test" | "production";
 
 export interface DeliveryConfiguration {
-  readonly cuaArchive?: string;
   readonly tilt: { readonly catalogUrl: string };
+  readonly cua: { readonly catalogUrl: string };
   readonly preview?: { readonly catalogUrl: string };
   readonly publicKey: string;
   readonly connectTimeoutSeconds: number;
@@ -27,6 +27,7 @@ export interface ConnectorsConfiguration {
 
 export interface PublishingConfiguration {
   readonly tilt: { readonly artifactBaseUrl: string };
+  readonly cua: { readonly artifactBaseUrl: string };
   readonly preview?: { readonly artifactBaseUrl: string };
   readonly updater: { readonly artifactBaseUrl: string };
 }
@@ -69,6 +70,7 @@ export interface ConfigurationInputReader {
 export interface ApplicationConfigurationInput {
   readonly delivery: {
     readonly tilt: { readonly catalogUrl: string };
+    readonly cua: { readonly catalogUrl: string };
     readonly preview?: { readonly catalogUrl: string };
     readonly publicKeyFile: string;
     readonly connectTimeoutSeconds: number;

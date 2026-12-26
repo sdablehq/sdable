@@ -29,7 +29,10 @@ pub struct ProviderStart {
 pub struct PreviewProviderRegistry {
     runtime_root: PathBuf,
     bundles: PreviewBundleRegistry,
-    cua: Option<crate::managed_cua::ManagedCua>,
+    cua: Option<(
+        PathBuf,
+        crate::application_configuration::ComponentDeliveryConfiguration,
+    )>,
     computer_workers: crate::preview_browser::BrowserWorkers,
     native_sessions: crate::native_preview::NativeSessions,
 }
@@ -111,15 +114,18 @@ impl PreviewProviderRegistry {
         }
     }
 
-    pub(crate) fn with_components(mut self, management_root: &Path) -> Self {
-        self.cua = Some(crate::managed_cua::ManagedCua::new(management_root));
+    pub(crate) fn with_components(
+        mut self,
+        management_root: &Path,
+        config: crate::application_configuration::ComponentDeliveryConfiguration,
+    ) -> Self {
+        self.cua = Some((management_root.to_path_buf(), config));
         self
     }
 
-    fn acquire_cua(&self) -> Result<crate::managed_cua::Driver, ErrorInput> {
-        self.cua
-            .as_ref()
-            .ok_or("Host components are unavailable")?
+    fn acquire_cua(&self) -> Result<crate::base_component::cua::Driver, ErrorInput> {
+        let (root, config) = self.cua.as_ref().ok_or("Host components are unavailable")?;
+        crate::base_component::ManagedComponent::cua_from_configuration(root, config.clone())?
             .acquire()
     }
 

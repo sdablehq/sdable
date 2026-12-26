@@ -60,7 +60,7 @@ fn real_codex_observes_original_material_failure_and_same_registry_status() {
         r#"{"protocolVersion":1,"resourceProtocolVersion":2}"#,
     )
     .unwrap();
-    let tilt = crate::managed_tilt::ManagedTilt::from_configuration(
+    let tilt = crate::base_component::ManagedComponent::tilt_from_configuration(
         root.path().join("tilt"),
         crate::application_configuration::test_preview_configuration(),
     )

@@ -6,11 +6,13 @@ import { desktopTarget } from "./desktop-target.ts";
 import { sha256File } from "./build-cache.ts";
 import { signingPayload } from "./preview-bundle-signature.ts";
 import type { PreviewCatalogEntry } from "./prepare-preview-release-catalog.ts";
-import { tiltAssetSigningPayload, type TiltAsset } from "../../../third-party/tilt/scripts/tilt-asset.ts";
+import { componentFiles, componentSigningPayload, type ComponentAsset, type ComponentId } from "./component-asset.ts";
 import type { ApplicationBuildContext } from "./application-build-context.ts";
 
 export interface LocalComponentInputs {
   readonly tiltCatalog?: string;
+  readonly cuaCatalog?: string;
+  readonly withCua?: boolean;
   readonly webCatalog?: string;
   readonly tauriCatalog?: string;
 }
@@ -42,20 +44,30 @@ export async function prepareLocalComponents(
     return destination.href;
   }
 
-  const tiltCatalog = inputs.tiltCatalog ?? fileURLToPath(context.configuration.delivery.tilt.catalogUrl);
-  const tilt = JSON.parse(await readFile(tiltCatalog, "utf8")) as TiltAsset;
   const target = desktopTarget();
   const windows = target.platform === "windows";
-  const entry = windows ? "tilt.exe" : "tilt";
-  const distribution = JSON.parse(await readFile(join(root, windows ? "third-party/tilt/distribution.windows-x64.json" : "third-party/tilt/distribution.json"), "utf8")) as { version: string; archiveSha256: string; binarySha256: string };
-  if (tilt.schemaVersion !== 1 || tilt.version !== distribution.version || tilt.platform !== target.platform || tilt.arch !== target.arch ||
-      tilt.sha256 !== distribution.archiveSha256 || tilt.binarySha256 !== distribution.binarySha256 || tilt.entry !== entry ||
-      JSON.stringify(tilt.requiredFiles) !== JSON.stringify([entry, "LICENSE", "README.md"]) || typeof tilt.noticesText !== "string" ||
-      !verify(null, Buffer.from(tiltAssetSigningPayload(tilt)), publicKey, Buffer.from(tilt.signature, "base64"))) {
-    throw new Error("Tilt catalog signature or declared material identity is invalid");
+  async function prepareComponent(id: ComponentId, input?: string) {
+    const destination = fileURLToPath(context.configuration.delivery[id].catalogUrl);
+    const catalog = input ?? destination;
+    const asset = JSON.parse(await readFile(catalog, "utf8")) as ComponentAsset;
+    const files = componentFiles(id, windows);
+    const path = join(root, "third-party", id, windows ? "distribution.windows-x64.json" : "distribution.json");
+    const pin = JSON.parse(await readFile(path, "utf8"));
+    const binary = pin.files?.[files[0]!] ?? pin.binarySha256;
+    if (asset.schemaVersion !== 1 || asset.version !== pin.version || asset.platform !== target.platform ||
+        asset.arch !== target.arch || asset.upstreamUrl !== pin.url || pin.platform !== target.nodeOS + "-" + target.nodeArch ||
+        asset.sha256 !== pin.archiveSha256 || asset.binarySha256 !== binary || asset.entry !== files[0] ||
+        JSON.stringify(asset.requiredFiles) !== JSON.stringify(files) || !asset.noticesText?.trim() ||
+        (id === "cua" && (asset.sizeBytes !== pin.sizeBytes || asset.noticesText !== await readFile(join(root, "third-party/cua/LICENSE.md"), "utf8"))) ||
+        !verify(null, Buffer.from(componentSigningPayload(id, asset)), publicKey, Buffer.from(asset.signature, "base64"))) {
+      throw new Error(id + " catalog signature or declared material identity is invalid");
+    }
+    const url = await archive(catalog, asset.url, asset.sizeBytes, asset.sha256,
+      context.configuration.publishing[id].artifactBaseUrl, windows ? ".zip" : ".tar.gz");
+    catalogs.push({ destination, value: { ...asset, url } });
   }
-  const tiltUrl = await archive(tiltCatalog, tilt.url, tilt.sizeBytes, tilt.sha256, context.configuration.publishing.tilt.artifactBaseUrl, windows ? ".zip" : ".tar.gz");
-  catalogs.push({ destination: fileURLToPath(context.configuration.delivery.tilt.catalogUrl), value: { ...tilt, url: tiltUrl } });
+  await prepareComponent("tilt", inputs.tiltCatalog);
+  if (inputs.withCua || inputs.cuaCatalog) await prepareComponent("cua", inputs.cuaCatalog);
 
   const previewDelivery = context.configuration.delivery.preview;
   const previewPublishing = context.configuration.publishing.preview;

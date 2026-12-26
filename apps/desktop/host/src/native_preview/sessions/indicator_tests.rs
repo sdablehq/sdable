@@ -101,7 +101,7 @@ for line in sys.stdin:
     fn authorize(&self, lease: &str, title: &str) {
         self.sessions
             .authorize(
-                crate::managed_cua::Driver::fixture(self.root.path().join("cua-driver")),
+                crate::base_component::cua::Driver::fixture(self.root.path().join("cua-driver")),
                 self.root.path(),
                 Path::new("node"),
                 &self.binding,

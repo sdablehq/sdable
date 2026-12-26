@@ -20,7 +20,7 @@ pub(in crate::commands) async fn start_supervisor(
             let runtime_root = state
                 .project_preview_runtime(&setup_project)
                 .map_err(ErrorInput::message)?;
-            let tilt_binary = crate::managed_tilt::ManagedTilt::for_state(&state)?
+            let tilt_binary = crate::base_component::ManagedComponent::tilt_for_state(&state)?
                 .entry()?
                 .ok_or("Tilt asset changed after startup admission")?;
             let preparation = state

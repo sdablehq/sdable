@@ -10,6 +10,7 @@ import type { ApplicationBuildContext } from "./application-build-context.ts";
 import { prepareLocalDelivery } from "./prepare-local-delivery.ts";
 import { prepareLocalComponents } from "./prepare-local-delivery-materials.ts";
 import { signingPayload } from "./preview-bundle-signature.ts";
+import { componentSigningPayload } from "./component-asset.ts";
 import { tiltAssetSigningPayload } from "../../../third-party/tilt/scripts/tilt-asset.ts";
 
 const sha256 = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
@@ -30,11 +31,11 @@ async function fixture(t: TestContext) {
   const output = (name: string) => pathToFileURL(join(root, ".runtime/local-delivery", name)).href;
   const configuration: ApplicationBuildContext["configuration"] = {
     schemaVersion: 1, environment: "test",
-    delivery: { tilt: { catalogUrl: output("tilt/catalog.json") }, preview: { catalogUrl: output("preview/catalog.json") },
+    delivery: { cua: { catalogUrl: output("cua/catalog.json") }, tilt: { catalogUrl: output("tilt/catalog.json") }, preview: { catalogUrl: output("preview/catalog.json") },
       publicKey, connectTimeoutSeconds: 15, requestTimeoutSeconds: 120 },
     updater: { enabled: false, requestTimeoutSeconds: 300 },
     connectors: { npmRegistry: registry, catalogPackage: "@sdable/connector-catalog", catalogTag: "test", checkIntervalSeconds: 21600 },
-    publishing: { tilt: { artifactBaseUrl: `${output("tilt")}/` }, preview: { artifactBaseUrl: `${output("preview")}/` },
+    publishing: { cua: { artifactBaseUrl: output("cua") + "/" }, tilt: { artifactBaseUrl: `${output("tilt")}/` }, preview: { artifactBaseUrl: `${output("preview")}/` },
       updater: { artifactBaseUrl: `${directoryOrigin}/updater/` } },
   };
   const context: ApplicationBuildContext = {
@@ -50,7 +51,7 @@ async function fixture(t: TestContext) {
     sha256: sha256(tiltBytes), binarySha256: sha256(Buffer.from("fixture binary")), entry: "tilt" as const,
     requiredFiles: ["tilt", "LICENSE", "README.md"] as ["tilt", "LICENSE", "README.md"], noticesText: "fixture notices",
   };
-  await file("third-party/tilt/distribution.json", JSON.stringify({ version: tiltBasis.version,
+  await file("third-party/tilt/distribution.json", JSON.stringify({ version: tiltBasis.version, url: tiltBasis.upstreamUrl, platform: "darwin-arm64",
     archiveSha256: tiltBasis.sha256, binarySha256: tiltBasis.binarySha256 }));
   const tiltCatalog = fileURLToPath(context.configuration.delivery.tilt.catalogUrl);
   const tiltArchive = await file(".runtime/local-delivery/tilt/tilt.tar.gz", tiltBytes);
@@ -65,7 +66,18 @@ async function fixture(t: TestContext) {
     await file(`previews/${id}/.runtime/dist/catalog-v1.json`, JSON.stringify({ schemaVersion: 1, bundles: [{ ...basis,
       url: `${id}.tar.gz`, signature: sign(null, Buffer.from(signingPayload(basis)), privateKey).toString("base64") }] }));
   }
-  return { root, context, tiltArchive, tiltBytes, tiltCatalog };
+  async function signedCua() {
+    const bytes = Buffer.from("isolated CUA signature fixture");
+    const basis = { ...tiltBasis, version: "0.28.2", entry: "cua-driver", requiredFiles: ["cua-driver", "LICENSE.md"],
+      upstreamUrl: "https://upstream.example.invalid/cua.tar.gz", url: "cua.tar.gz", sizeBytes: bytes.length, sha256: sha256(bytes) };
+    await file("third-party/cua/distribution.json", JSON.stringify({ version: basis.version, url: basis.upstreamUrl,
+      platform: "darwin-arm64", archiveSha256: basis.sha256, binarySha256: basis.binarySha256, sizeBytes: basis.sizeBytes }));
+    await file("third-party/cua/LICENSE.md", basis.noticesText);
+    await file("import/cua.tar.gz", bytes);
+    return file("import/catalog.json", JSON.stringify({ ...basis,
+      signature: sign(null, Buffer.from(componentSigningPayload("cua", basis)), privateKey).toString("base64") }));
+  }
+  return { root, context, tiltArchive, tiltBytes, tiltCatalog, signedCua };
 }
 
 test("component preparation reuses signed payloads and rejects tampering before publishing an index", { timeout: 30_000 }, async t => {
@@ -86,10 +98,17 @@ test("component preparation reuses signed payloads and rejects tampering before 
 });
 
 test("local delivery only requires CUA materials on explicit request", async t => {
-  const { root, context } = await fixture(t);
+  const { root, context, signedCua } = await fixture(t);
   const result = await prepareLocalDelivery({ repositoryRoot: root, context });
   assert.equal(JSON.parse(await readFile(result.reportFile, "utf8")).status, "complete");
   assert.equal(existsSync(join(root, ".runtime/local-delivery/cua")), false);
   await assert.rejects(prepareLocalDelivery({ repositoryRoot: root, context, withCua: true }),
-    /Local delivery preparation failed at cua/);
+    /Local delivery preparation failed at components/);
+  const cuaCatalog = await signedCua();
+  await prepareLocalDelivery({ repositoryRoot: root, context, cuaCatalog });
+  const installed = JSON.parse(await readFile(fileURLToPath(context.configuration.delivery.cua.catalogUrl), "utf8"));
+  assert.equal(installed.entry, "cua-driver");
+  await prepareLocalDelivery({ repositoryRoot: root, context, withCua: true });
+  await writeFile(cuaCatalog, JSON.stringify({ ...installed, signature: "invalid" }));
+  await assert.rejects(prepareLocalComponents(root, context, { cuaCatalog }), /signature/);
 });

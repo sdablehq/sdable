@@ -80,11 +80,10 @@ pub use resource_owner::isolate_standard_pipes;
 pub use resource_owner::run_if_requested as run_resource_owner;
 #[cfg(all(debug_assertions, feature = "service-contract-test-support"))]
 pub use service_bundle::run_web_contract;
+mod base_component;
 mod i18n;
 mod managed_component_delivery;
 pub mod managed_git;
-mod managed_cua;
-mod managed_tilt;
 mod managed_tools;
 mod preview_browser;
 mod preview_bundle;

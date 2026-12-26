@@ -1,52 +1,53 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ActionButton } from "../../components/ui/ActionButton";
 import { ErrorProjection } from "../../components/ui/ErrorProjection";
 import type { Translation } from "../../i18n/locales";
-import { manageCua, type CuaStatus } from "../../lib/desktop";
+import type { CuaStatus } from "../../types/runtime";
+import { BaseComponentActions } from "./BaseComponentActions";
+import { manageCua } from "../../lib/desktop";
 import { toAppResponseError } from "../../lib/errors";
 import { SettingsRow } from "./SettingsGroup";
 
 let operation: Promise<CuaStatus> | undefined;
 export function CuaComponentPanel({ t, active = true, revision = 0 }: { t: Translation; active?: boolean; revision?: number }) {
   const [status, setStatus] = useState<CuaStatus>();
-  const [busy, setBusy] = useState(false);
-  const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState<"check" | "install" | "uninstall" | null>(null);
+  const observed = useRef(revision);
   const [error, setError] = useState<ReturnType<typeof toAppResponseError> | null>(null);
   const [request, refresh] = useState(0);
   useEffect(() => {
     if (!active) return;
     let current = true;
-    setBusy(true);
+    const check = observed.current !== revision;
+    observed.current = revision;
+    setBusy("check");
     setError(null);
-    void (operation ?? manageCua("status")).then(
+    void (operation ?? manageCua(check ? "check" : "status")).then(
       value => { if (current) setStatus(value); },
       reason => { if (current) setError(toAppResponseError(reason, t.unknownError)); },
-    ).finally(() => { if (current) setBusy(false); });
+    ).finally(() => { if (current) setBusy(null); });
     return () => { current = false; };
   }, [active, revision, request, t.unknownError]);
 
-  function run(action: "install" | "remove") {
+  function run(action: "install" | "uninstall") {
     if (busy || operation) return;
-    setBusy(true);
-    setConfirm(false);
+    setBusy(action);
     setError(null);
-    operation = manageCua(action).finally(() => { operation = undefined; });
+    operation = manageCua(action === "install" ? "install" : "remove").finally(() => { operation = undefined; });
     void operation.then(
       setStatus,
       reason => setError(toAppResponseError(reason, t.unknownError)),
-    ).finally(() => setBusy(false));
+    ).finally(() => setBusy(null));
   }
-  const state = !status ? t.runtimeChecking : status.valid ? t.cuaInstalled : status.installed ? t.cuaInvalid : t.cuaMissing;
+  const state = !status ? t.runtimeChecking : status.cleanupPending ? t.tiltCleanupPending
+    : status.updateAvailable ? t.tiltUpdateRequired : status.ready ? t.cuaInstalled : status.installed ? t.cuaInvalid : t.cuaMissing;
+  const version = status?.updateAvailable && status.installedVersion !== status.version ? status.installedVersion + " → " + status.version : status?.version;
   return <>
-    <SettingsRow label={status ? t.cuaTitle + " " + status.version + " · " + state : t.cuaTitle}
+    <SettingsRow label={status ? t.cuaTitle + " " + version + " · " + state : t.cuaTitle}
       description={status?.controlSupported === false ? t.cuaUnavailable : t.cuaDescription}>
       {!status && error ? <ActionButton purpose="assist" onClick={() => refresh(value => value + 1)}>{t.refreshRuntime}</ActionButton>
-        : status?.installed ? confirm ? <>
-          <ActionButton purpose="assist" onClick={() => setConfirm(false)}>{t.cancel}</ActionButton>
-          <ActionButton purpose="destructive" disabled={busy} onClick={() => run("remove")}>{t.cuaConfirm}</ActionButton>
-        </> : <ActionButton purpose="destructive" disabled={busy} onClick={() => setConfirm(true)}>{t.cuaRemove}</ActionButton>
-          : status && <ActionButton purpose="entry" busy={busy} busyLabel={t.cuaDownloading} onClick={() => run("install")}>{t.download}</ActionButton>}
+        : status && <BaseComponentActions t={t} status={status} busy={busy} operate={run} />}
     </SettingsRow>
-    <ErrorProjection error={error} fallback={t.unknownError} title={t.errorTitle}/>
+    <ErrorProjection error={error ?? status?.diagnostic ?? status?.error} fallback={t.unknownError} title={t.errorTitle}/>
   </>;
 }

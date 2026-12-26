@@ -7,8 +7,8 @@ use super::*;
 use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
 use ed25519_dalek::{Signer, SigningKey};
 
-pub(crate) async fn install_live_asset(root: &Path) -> ManagedTilt {
-    let mut owner = ManagedTilt::from_configuration(
+pub(crate) async fn install_live_asset(root: &Path) -> ManagedComponent {
+    let mut owner = ManagedComponent::tilt_from_configuration(
         root.to_path_buf(),
         crate::application_configuration::test_preview_configuration(),
     )
@@ -20,11 +20,11 @@ pub(crate) async fn install_live_asset(root: &Path) -> ManagedTilt {
     owner
 }
 
-fn fixture(root: &Path) -> ManagedTilt {
+fn fixture(root: &Path) -> ManagedComponent {
     fixture_version(root, "0.37.7", b"fixture")
 }
 
-fn fixture_version(root: &Path, version: &str, content: &[u8]) -> ManagedTilt {
+fn fixture_version(root: &Path, version: &str, content: &[u8]) -> ManagedComponent {
     let archive = root.join("source.tar.gz");
     let mut builder = tar::Builder::new(flate2::write::GzEncoder::new(
         fs::File::create(&archive).unwrap(),
@@ -54,14 +54,19 @@ fn fixture_version(root: &Path, version: &str, content: &[u8]) -> ManagedTilt {
         notices_text: "Fixture notice and upstream source".into(),
         signature: String::new(),
     };
-    asset.signature = BASE64.encode(signing.sign(asset.signing_payload().as_bytes()).to_bytes());
+    asset.signature = BASE64.encode(
+        signing
+            .sign(asset.signing_payload(Kind::Tilt).as_bytes())
+            .to_bytes(),
+    );
     let catalog = root.join("catalog.json");
     fs::write(&catalog, serde_json::to_vec(&asset).unwrap()).unwrap();
     let mut delivery_configuration = crate::application_configuration::test_preview_configuration();
     delivery_configuration.environment = crate::application_configuration::Environment::Test;
     delivery_configuration.catalog_url = format!("file://{}", catalog.display());
     delivery_configuration.public_key = BASE64.encode(signing.verifying_key().as_bytes());
-    ManagedTilt {
+    ManagedComponent {
+        kind: Kind::Tilt,
         delivery_configuration,
         root: root.join("managed"),
         delivery_tasks: Some(crate::managed_component_delivery::tests::task_owner().0),
@@ -158,7 +163,7 @@ fn release_source_does_not_fall_back_and_signature_binds_notices() {
 fn signed_upstream_asset_installs_and_executes_outside_workspace() {
     tauri::async_runtime::block_on(async {
         let root = tempfile::tempdir().unwrap();
-        let mut owner = ManagedTilt::from_configuration(
+        let mut owner = ManagedComponent::tilt_from_configuration(
             root.path().join("managed"),
             crate::application_configuration::test_preview_configuration(),
         )
@@ -387,7 +392,7 @@ fn async_publication_failure_releases_use_lease_and_explicit_retry_installs() {
     });
 }
 
-fn use_guard(owner: &ManagedTilt) -> crate::preview_bundle::ServiceUseGuard {
+fn use_guard(owner: &ManagedComponent) -> crate::preview_bundle::ServiceUseGuard {
     crate::preview_bundle::PreviewBundleRegistry::from_configuration(
         owner.root.with_extension("bundle-use"),
         crate::application_configuration::test_preview_configuration(),
@@ -398,3 +403,53 @@ fn use_guard(owner: &ManagedTilt) -> crate::preview_bundle::ServiceUseGuard {
 
 #[path = "cancellation_tests.rs"]
 mod cancellation_tests;
+
+#[test]
+fn uninstall_preserves_unowned_directories_and_unlisted_files() {
+    tauri::async_runtime::block_on(async {
+        let root = tempfile::tempdir().unwrap();
+        let owner = fixture(root.path());
+        let unrelated = owner.root.join("a".repeat(64));
+        let retired = owner.root.join(format!(".retired-{}", "b".repeat(64)));
+        for path in [&unrelated, &retired] {
+            fs::create_dir_all(path).unwrap();
+            fs::write(path.join("private"), b"untouched").unwrap();
+        }
+        assert!(!owner.status_blocking(false).installed);
+        assert!(owner.install(use_guard(&owner)).await.unwrap().ready);
+        let extra = owner.directory().join("unowned");
+        fs::write(&extra, b"untouched").unwrap();
+        assert!(
+            owner
+                .uninstall(use_guard(&owner))
+                .await
+                .unwrap()
+                .error
+                .is_some()
+        );
+        assert_eq!(fs::read(&extra).unwrap(), b"untouched");
+        fs::remove_file(&extra).unwrap();
+        assert!(!owner.uninstall(use_guard(&owner)).await.unwrap().installed);
+        for path in [&unrelated, &retired] {
+            assert_eq!(fs::read(path.join("private")).unwrap(), b"untouched");
+        }
+    });
+}
+
+#[test]
+#[ignore = "requires signed upstream fixture from the local component verification script"]
+fn staged_tilt_catalog_round_trip() {
+    tauri::async_runtime::block_on(async {
+        let root = tempfile::tempdir().unwrap();
+        let mut config = crate::application_configuration::test_preview_configuration();
+        config.environment = crate::application_configuration::Environment::Test;
+        config.catalog_url = std::env::var("SDABLE_TEST_TILT_CATALOG").unwrap();
+        config.public_key = std::env::var("SDABLE_TEST_COMPONENT_PUBLIC_KEY").unwrap();
+        let mut owner =
+            ManagedComponent::tilt_from_configuration(root.path().join("tilt"), config).unwrap();
+        owner.delivery_tasks = Some(crate::managed_component_delivery::tests::task_owner().0);
+        assert!(owner.install(use_guard(&owner)).await.unwrap().ready);
+        assert!(owner.entry().unwrap().unwrap().is_file());
+        assert!(!owner.uninstall(use_guard(&owner)).await.unwrap().installed);
+    });
+}

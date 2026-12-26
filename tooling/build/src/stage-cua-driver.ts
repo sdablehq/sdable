@@ -1,6 +1,6 @@
 import { windowsDriverFiles } from "./cua-materials.ts";
 import { verifyX64Image } from "./windows-release.ts";
-import { writeBuildFileIfChanged, writeJsonAtomic, withBuildOwner } from "./build-cache.ts";
+import { writeJsonAtomic, withBuildOwner } from "./build-cache.ts";
 import { hasErrorCode } from "@sdable/node-operations/error-diagnostics";
 import { chmod, copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
@@ -25,14 +25,12 @@ export async function stageCuaDriver({
   root = projectRoot,
   destination,
   fetchArchive = fetch,
-  publishArchive = false,
   platform = `${process.platform}-${process.arch}`,
 }: {
   root?: string;
   destination: string;
   fetchArchive?: typeof fetch;
   platform?: string;
-  publishArchive?: boolean;
 }): Promise<void> {
   return withBuildOwner(join(root, ".runtime/cache/cua-stage"), async () => {
     const windows = platform === "win32-x64";
@@ -78,13 +76,12 @@ export async function stageCuaDriver({
     if (!windows) await chmod(join(destination, "cua-driver"), 0o755);
     await copyFile(join(root, "third-party/cua/LICENSE.md"), join(destination, "LICENSE.cua.md"));
     await writeJsonAtomic(join(destination, "cua-distribution.json"), distribution);
-    if (publishArchive) await writeBuildFileIfChanged(join(destination, "driver.archive"), bytes);
   });
 }
 
 export async function prepareLocalCua(root = projectRoot, platform = process.platform + "-" + process.arch) {
-  const destination = join(root, ".runtime/local-delivery/cua", platform);
-  await stageCuaDriver({ root, destination, platform, publishArchive: true });
+  const destination = join(root, ".runtime/cache/cua-tools", platform);
+  await stageCuaDriver({ root, destination, platform });
   const pin = JSON.parse(await readFile(join(destination, "cua-distribution.json"), "utf8")) as CuaDistribution;
   return { version: pin.version, driver: join(destination, platform === "win32-x64" ? "cua-driver.exe" : "cua-driver") };
 }

@@ -123,7 +123,7 @@ export const deferredRustTests = [
   "preview_browser::", "preview_bundle::", "preview_capture_files::",
   "preview_integration::", "preview_provider::", "preview_startup::",
   "service_bundle::", "workspace_tilt::",
-  "managed_tilt::", "control_plane::preview::", "control_plane::exit::preview_tests::",
+  "base_component::tests::", "control_plane::preview::", "control_plane::exit::preview_tests::",
   "commands::app_exit::progress::preview_tests::", "commands::preview_agent_session::",
   "commands::preview_lifecycle::", "commands::preview_permissions::",
   "commands::attempt_runtime_remove::tests::",

@@ -42,7 +42,7 @@ fn lease_reuses_one_channel_and_replacement_or_failure_requires_observation() {
     let authorize = |lease: &str| {
         sessions
             .authorize(
-                crate::managed_cua::Driver::fixture(driver.clone()),
+                crate::base_component::cua::Driver::fixture(driver.clone()),
                 root.path(),
                 Path::new("node"),
                 &binding,
@@ -163,7 +163,7 @@ fn exit_retains_a_refusing_native_daemon_until_explicit_force() {
     );
     sessions
         .authorize(
-            crate::managed_cua::Driver::fixture(driver.clone()),
+            crate::base_component::cua::Driver::fixture(driver.clone()),
             root.path(),
             Path::new("node"),
             &binding,

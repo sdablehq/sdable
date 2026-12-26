@@ -40,7 +40,7 @@ function installIPC() {
     if (command === "get_workspace_preparation") return { command: "" };
     if (command === "list_preview_bundles") return [];
     if (command === "list_tilt") return tilt;
-    if (command === "manage_cua") return { version: "0.28.2", installed: false, valid: false, controlSupported: true };
+    if (command === "manage_cua") return { id: "cua", version: "0.28.2", installed: false, ready: false, controlSupported: true };
     if (command === "list_project_services") return [];
     if (command === "get_project_runtime_targets") return ["HEAD", "main"];
     if (command === "plugin:app|version") return "1.2.3";

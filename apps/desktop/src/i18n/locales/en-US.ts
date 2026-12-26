@@ -459,6 +459,8 @@ export const enUS = {
     cuaInstalled: "Installed",
     cuaInvalid: "Verification failed. Remove the driver and download it again.",
     cuaDownloading: "Downloading and verifying…",
+    cuaUpdate: "Update CUA",
+    cuaRemoving: "Removing driver…",
     cuaRemove: "Remove driver",
     cuaConfirm: "Confirm removal of shared driver",
     tiltComponentDescription: "The host-side service launcher used by selected Preview services.",

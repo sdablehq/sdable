@@ -71,7 +71,7 @@ fn bundle_startup_checks_use_current_installation_and_keep_prerequisite_reasons(
         root.path().join("missing-bundles"),
         crate::application_configuration::test_preview_configuration(),
     );
-    let tilt = crate::managed_tilt::ManagedTilt::from_configuration(
+    let tilt = crate::base_component::ManagedComponent::tilt_from_configuration(
         root.path().join("tilt"),
         crate::application_configuration::test_preview_configuration(),
     )

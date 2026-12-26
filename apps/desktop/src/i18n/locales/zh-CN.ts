@@ -459,6 +459,8 @@ export const zhCN = {
     cuaInstalled: "已安装",
     cuaInvalid: "文件校验失败，请移除后重新下载。",
     cuaDownloading: "正在下载并校验…",
+    cuaUpdate: "升级 CUA",
+    cuaRemoving: "正在移除驱动…",
     cuaRemove: "移除驱动",
     cuaConfirm: "确认移除共享驱动",
     tiltComponentDescription: "所选 Preview 服务在 Host 侧使用的服务启动器。",

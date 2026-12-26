@@ -207,7 +207,12 @@ fn initialize_with_locations(
             .delivery
             .preview(application_configuration.environment),
     )
-    .with_components(&management_root);
+    .with_components(
+        &management_root,
+        application_configuration
+            .delivery
+            .cua(application_configuration.environment),
+    );
     let state = RegistryState {
         git,
         app_handle: app.clone(),

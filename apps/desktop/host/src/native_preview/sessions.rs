@@ -31,7 +31,7 @@ struct Session {
     scope: Value,
     resource_scope: ResourceScope,
     runtime: Runtime,
-    _driver: crate::managed_cua::Driver,
+    _driver: crate::base_component::cua::Driver,
     _bundle_guard: ServiceUseGuard,
 }
 
@@ -122,7 +122,7 @@ impl NativeSessions {
 
     pub(crate) fn authorize(
         &self,
-        driver: crate::managed_cua::Driver,
+        driver: crate::base_component::cua::Driver,
         bundle: &Path,
         node: &Path,
         binding: &AttemptServiceBinding,
@@ -303,7 +303,7 @@ impl Session {
     }
 
     fn start(
-        driver: crate::managed_cua::Driver,
+        driver: crate::base_component::cua::Driver,
         bundle: &Path,
         node: &Path,
         basis: String,

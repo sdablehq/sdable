@@ -44,7 +44,7 @@ function fixture(t: TestContext, binary = '#!/bin/sh\necho "v0.37.7, fixture"\n'
     return directory;
   };
   let downloads = 0;
-  const options = { cacheRoot: join(base, 'cache'), platform: 'darwin-arm64', signingKey, trustedPublicKeyContent, artifactBaseUrl: 'file:///tmp/tilt-assets/', fetchArchive: async () => { downloads++; return new Response(archive); } };
+  const options = { cacheRoot: join(base, 'cache'), platform: 'darwin-arm64', signingKey, trustedPublicKeyContent, artifactBaseUrl: pathToFileURL(join(base, 'tilt-assets')).href, fetchArchive: async () => { downloads++; return new Response(archive); } };
   return { root, options, archive, declaration, downloads: () => downloads };
 }
 
@@ -68,7 +68,8 @@ test('test staging publishes to the catalog path selected by the build context',
   const repositoryRoot = resolve(productRoot, '../../..');
   const catalog = join(repositoryRoot, '.runtime/local-delivery/tilt/catalog.json');
   const output = localTiltStageOutput(pathToFileURL(catalog).href);
-  await stageTilt({ ...f.options, root: productRoot, ...output });
+  const asset = await stageTilt({ ...f.options, root: productRoot, ...output });
+  assert.deepEqual(readFileSync(new URL(asset.url)), f.archive);
   assert.equal(existsSync(catalog), true);
 });
 

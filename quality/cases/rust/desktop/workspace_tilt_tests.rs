@@ -82,7 +82,7 @@ fn live_fixture(root: &Path, label: &str) -> RunSpec {
     let mut spec = fixture(root, label);
     spec.tilt_binary = PathBuf::from(
         std::env::var_os("SDABLE_TEST_TILT_ENTRY")
-            .expect("set the explicitly installed ManagedTilt entry"),
+            .expect("set the explicitly installed ManagedComponent entry"),
     );
     assert!(
         spec.tilt_binary.is_file(),
@@ -133,7 +133,7 @@ fn live_tilt_two_attempts_isolate_ports_logs_and_cleanup() {
     let web = bundles
         .service_reference(crate::preview_bundle::PreviewBundleId::Web)
         .unwrap();
-    let owner = tauri::async_runtime::block_on(crate::managed_tilt::tests::install_live_asset(
+    let owner = tauri::async_runtime::block_on(crate::base_component::tests::install_live_asset(
         &root.path().join("managed-tilt"),
     ));
     let entry = owner.entry().unwrap().unwrap();
@@ -173,7 +173,7 @@ fn live_tilt_two_attempts_isolate_ports_logs_and_cleanup() {
         .unwrap();
         assert_eq!(
             run.tilt_binary, entry,
-            "frozen run must use the installed ManagedTilt entry"
+            "frozen run must use the installed ManagedComponent entry"
         );
     }
     assert!(
@@ -230,7 +230,7 @@ fn live_tilt_two_attempts_isolate_ports_logs_and_cleanup() {
     );
     assert!(owner.entry().unwrap().is_none());
     eprintln!(
-        "PASS signed ManagedTilt install/entry, real release worker two Attempts, port/log isolation, occupation, stop/cleanup/uninstall"
+        "PASS signed ManagedComponent install/entry, real release worker two Attempts, port/log isolation, occupation, stop/cleanup/uninstall"
     );
 }
 

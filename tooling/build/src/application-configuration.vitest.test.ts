@@ -21,12 +21,14 @@ const updaterPublicKey = Buffer.from(`untrusted comment: fixture public key\n${u
 function fixture(environment: ApplicationEnvironment = "test") {
   const profile = structuredClone(testInput);
   if (environment === "production") {
+    profile.delivery.cua.catalogUrl = "https://delivery.example.invalid/cua/catalog.json";
     profile.delivery.tilt.catalogUrl = "https://delivery.example.invalid/tilt/catalog.json";
     profile.delivery.preview.catalogUrl = "https://delivery.example.invalid/preview/catalog.json";
     profile.connectors.catalogTag = "stable";
     profile.connectors.npmRegistry = "https://registry.npmjs.org/";
     profile.publishing = {
       tilt: { artifactBaseUrl: "https://delivery.example.invalid/tilt/" },
+      cua: { artifactBaseUrl: "https://delivery.example.invalid/cua/" },
       preview: { artifactBaseUrl: "https://delivery.example.invalid/preview/" },
       updater: { artifactBaseUrl: "https://delivery.example.invalid/updater/" },
     };
@@ -144,7 +146,10 @@ test("offline valid production and enabled test updater produce one Host/platfor
   assert.equal(result.tauriConfiguration.plugins.updater.pubkey, result.hostConfiguration.updater.publicKey);
   assert.deepEqual(result.tauriConfiguration.plugins.updater.endpoints, [result.hostConfiguration.updater.endpoint]);
   assert.equal(result.tauriConfiguration.plugins.updater.dangerousInsecureTransportProtocol, false);
-  assert.equal(windows.hostConfiguration.delivery.cuaArchive, undefined);
+  for (const id of ["tilt", "cua"] as const) {
+    assert.equal(windows.hostConfiguration.delivery[id].catalogUrl, "https://delivery.example.invalid/" + id + "/catalog-windows-x86_64.json");
+    assert.equal(result.hostConfiguration.delivery[id].catalogUrl, "https://delivery.example.invalid/" + id + "/catalog.json");
+  }
   const local = fixture();
   local.profile.updater = { enabled: true, endpoint: "http://[::1]:43180/updater/latest.json", publicKeyFile: "fixture-updater.pub" };
   local.setProfile();
@@ -246,7 +251,7 @@ test("local CUA install sources follow the Host target independently of Preview"
     const result = await loadApplicationConfiguration({
       repositoryRoot: root, environment: "test", inputReader: input.inputReader, target: desktopTarget(os, arch),
     });
-    assert.equal(fileURLToPath(result.hostConfiguration.delivery.cuaArchive!),
-      join(root, ".runtime/local-delivery/cua", os + "-" + arch, "driver.archive"));
+    assert.equal(fileURLToPath(result.hostConfiguration.delivery.cua.catalogUrl),
+      join(root, ".runtime/local-delivery/cua/catalog.json"));
   }
 });
