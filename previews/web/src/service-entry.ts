@@ -16,6 +16,8 @@ const adapter: ServiceAdapter = {
       if (request.configuration.execution.kind === 'appleContainer') {
         const runner = join(dirname(fileURLToPath(import.meta.url)), '..', 'preview-host', 'sdable-preview-host');
         if (process.platform !== 'darwin' || !existsSync(runner)) error = 'Apple container runtime unavailable';
+        else if (!request.hostKernel) error = 'Install the Kata kernel in Settings before starting an isolated Web service';
+        else error = (await import('./container.ts')).probeKernel(runner, request.runtimeRoot, request.hostKernel);
       } else {
         try { userShell(); } catch (cause) { error = cause instanceof Error ? cause.message : 'POSIX service shell unavailable'; }
       }

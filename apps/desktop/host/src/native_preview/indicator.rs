@@ -18,7 +18,7 @@ pub(super) struct WindowTarget {
 }
 
 impl WindowTarget {
-    fn new(window: &Value, pid: &Value) -> Result<Self, ErrorInput> {
+    pub(super) fn new(window: &Value, pid: &Value) -> Result<Self, ErrorInput> {
         let positive = |value: &Value| {
             value
                 .as_u64()
@@ -215,6 +215,11 @@ impl NativeIndicator {
                 "Preview Agent indicator ended ({status}); reconnect and observe before control"
             ))),
         }
+    }
+
+    #[cfg(windows)]
+    pub(super) fn target(&self) -> WindowTarget {
+        self.target
     }
 
     pub(super) fn observe(&mut self, target: WindowTarget) -> Result<(), ErrorInput> {

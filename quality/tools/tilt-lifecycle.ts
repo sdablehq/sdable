@@ -25,6 +25,8 @@ await withTiltUpstream({
     "commands::local_document::chat_image::tests::refuses_a_small_file_with_oversize_canvas_dimensions",
     "commands::local_document::chat_image::tests::refuses_non_images_network_paths_missing_and_oversize_files",
     "commands::dictation::model::tests::removing_the_managed_copy_respects_active_dictation_and_preserves_other_files",
+    "native_preview::windows_contract::tests::handshake_requires_trusted_binding_and_bounded_response",
+    "native_preview::windows_contract::tests::input_requires_an_acknowledged_matching_window",
     "base_component::cua::tests::never_accept_a_bundle_driver_or_remove_a_leased_version",
     "base_component::speech::tests::cancelling_after_first_chunk_does_not_publish_or_keep_the_writer_lease",
     "base_component::speech::tests::offline_import_cannot_authorize_an_unsigned_catalog_or_bad_data",

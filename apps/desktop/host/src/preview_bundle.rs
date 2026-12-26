@@ -155,8 +155,13 @@ impl PreviewBundleVersionState {
     }
 }
 
+pub(crate) type KernelReader = std::sync::Arc<
+    dyn Fn() -> Result<Option<(serde_json::Value, fs::File)>, ErrorInput> + Send + Sync,
+>;
+
 #[derive(Clone)]
 pub struct PreviewBundleRegistry {
+    pub(crate) kernel_reader: Option<KernelReader>,
     root: PathBuf,
     delivery_tasks: Option<crate::managed_component_delivery::DeliveryTasks>,
     catalog_url: Option<String>,
@@ -175,6 +180,7 @@ impl PreviewBundleRegistry {
     ) -> Self {
         Self {
             root,
+            kernel_reader: None,
             delivery_tasks: None,
             catalog_url: (!delivery_configuration.catalog_url.is_empty())
                 .then(|| delivery_configuration.catalog_url.clone()),

@@ -41,6 +41,7 @@ function installIPC() {
     if (command === "list_preview_bundles") return [];
     if (command === "list_tilt") return tilt;
     if (command === "get_dictation_model_status") return "installed";
+    if (command === "manage_kata") return null;
     if (command === "manage_cua") return { id: "cua", version: "0.28.2", installed: false, ready: false, controlSupported: true };
     if (command === "list_project_services") return [];
     if (command === "get_project_runtime_targets") return ["HEAD", "main"];

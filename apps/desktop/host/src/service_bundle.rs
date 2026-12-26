@@ -62,6 +62,32 @@ async fn call_owned(
         .insert("bundleId".into(), json!(reference.id));
     request["protocolVersion"] = json!(PROTOCOL_VERSION);
     let entry = registry.service_entry(reference)?;
+    request
+        .as_object_mut()
+        .expect("validated request")
+        .remove("hostKernel");
+    let _kernel = if let Some(reader) = registry.kernel_reader.clone()
+        && reference.id == "web"
+        && matches!(request["action"].as_str(), Some("start" | "probe"))
+        && request["configuration"]["execution"]["kind"] == "appleContainer"
+    {
+        let marker = entry
+            .parent()
+            .and_then(Path::parent)
+            .ok_or("Invalid Web Preview root")?
+            .join("preview-host/managed-kernel-v1");
+        if !marker.is_file() {
+            return Err("Update Web Preview to use the managed Kata kernel".into());
+        }
+        let kernel =
+            crate::control_plane::blocking::run("Verify shared kernel", move || reader()).await?;
+        if let Some((descriptor, _)) = &kernel {
+            request["hostKernel"] = descriptor.clone();
+        }
+        kernel
+    } else {
+        None
+    };
     let workspace = request
         .get("workspace")
         .map(|value| {

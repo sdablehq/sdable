@@ -1,5 +1,5 @@
 import Containerization
-import ContainerizationArchive
+import Darwin
 import ContainerizationExtras
 import CryptoKit
 import Foundation
@@ -8,17 +8,51 @@ import Network
 private let protocolVersion = 1
 private let runtimeVersion = "0.2.0"
 private let initfsReference = "ghcr.io/apple/containerization/vminit:0.40.1"
-private let kernelURL = URL(
-    string: "https://github.com/kata-containers/kata-containers/releases/download/3.28.0/kata-static-3.28.0-arm64.tar.zst"
-)!
-private let kernelDigest = "f63d54507d1f18635d94475077e4c2330de4d8e05cedf25f7c38f063b0e66a91"
-private let kernelPathInArchive = "opt/kata/share/kata-containers/vmlinux.container"
-
 private struct RunSpecHeader: Decodable {
     let protocolVersion: Int?
 }
 
+private struct KernelMaterial: Codable, Sendable {
+    let path: String
+    let sha256: String
+    let bytes: UInt64
+
+    // Acquire the same shared lock as the Host before it releases its launch lease.
+    // A detached VM must keep the lock until its own teardown completes.
+    func acquire() throws -> FileHandle {
+        let file = URL(fileURLWithPath: path)
+        let lock = file.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("use.lock")
+        guard path.hasPrefix("/"), file.lastPathComponent == "vmlinux", bytes > 0, bytes <= 256 * 1024 * 1024 else {
+            throw RuntimeError("Invalid managed kernel descriptor")
+        }
+        let fd = open(lock.path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK)
+        guard fd >= 0 else { throw RuntimeError("Missing managed kernel lock") }
+        let lease = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        var metadata = stat()
+        guard fstat(fd, &metadata) == 0, (metadata.st_mode & S_IFMT) == S_IFREG,
+              flock(fd, LOCK_SH | LOCK_NB) == 0 else { throw RuntimeError("Kernel installation is changing") }
+        let input = open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK)
+        guard input >= 0 else { throw RuntimeError("Managed kernel is unavailable") }
+        let handle = FileHandle(fileDescriptor: input, closeOnDealloc: true)
+        defer { try? handle.close() }
+        guard fstat(input, &metadata) == 0, (metadata.st_mode & S_IFMT) == S_IFREG,
+              metadata.st_size == Int64(bytes) else { throw RuntimeError("Invalid managed kernel file") }
+        var hash = SHA256()
+        var size: UInt64 = 0
+        while let chunk = try handle.read(upToCount: 1024 * 1024), !chunk.isEmpty {
+            size += UInt64(chunk.count)
+            guard size <= bytes else { throw RuntimeError("Managed kernel size changed") }
+            hash.update(data: chunk)
+        }
+        guard size == bytes, hash.finalize().map({ String(format: "%02x", $0) }).joined() == sha256 else {
+            throw RuntimeError("Managed kernel digest mismatch")
+        }
+        return lease
+    }
+}
+
 private struct RunSpec: Codable, Sendable {
+    let kernel: KernelMaterial
     let runtimeRoot: String
     let worktreePath: String
     let runtimeDirectory: String
@@ -215,29 +249,20 @@ private enum SdablePreviewHost {
                 throw RuntimeError("expected command: probe, prepare, images, pull-image, or run")
             }
             switch command {
-            case "probe":
-                let root = try runtimeRoot(arguments: arguments, command: "probe")
-                try writeEnvelope(
-                    ProbeResult(
-                        ready: ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 26,
-                        platform: "macOS",
-                        architecture: "arm64",
-                        kernelReady: isKernelReady(root: root),
-                        entitlement: "com.apple.security.virtualization"
-                    )
-                )
-            case "prepare":
-                let root = try runtimeRoot(arguments: arguments, command: "prepare")
-                _ = try await ensureKernel(root: root)
-                try writeEnvelope(
-                    ProbeResult(
-                        ready: true,
-                        platform: "macOS",
-                        architecture: "arm64",
-                        kernelReady: true,
-                        entitlement: "com.apple.security.virtualization"
-                    )
-                )
+            case "probe", "prepare":
+                guard arguments.count == 2 || arguments.count == 3 else {
+                    throw RuntimeError("Expected runtime root and optional Host kernel descriptor")
+                }
+                let lease = try arguments.count == 3
+                    ? JSONDecoder().decode(KernelMaterial.self, from: Data(arguments[2].utf8)).acquire()
+                    : nil
+                defer { try? lease?.close() }
+                if command == "prepare" && lease == nil { throw RuntimeError("Install the Kata kernel in Settings") }
+                try writeEnvelope(ProbeResult(
+                    ready: lease != nil && ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 26,
+                    platform: "macOS", architecture: "arm64", kernelReady: lease != nil,
+                    entitlement: "com.apple.security.virtualization"
+                ))
             case "images":
                 let root = try runtimeRoot(arguments: arguments, command: "images")
                 let images = try await imageStore(root: root).list()
@@ -286,7 +311,9 @@ private enum SdablePreviewHost {
 
     private static func run(_ spec: RunSpec) async throws {
         let root = URL(fileURLWithPath: spec.runtimeRoot, isDirectory: true)
-        let kernel = try await ensureKernel(root: root)
+        let lease = try spec.kernel.acquire()
+        defer { try? lease.close() }
+        let kernel = URL(fileURLWithPath: spec.kernel.path)
         let writer = try FileWriter(path: spec.logPath)
         defer { try? writer.close() }
         let network = try VmnetNetwork()
@@ -374,87 +401,11 @@ private enum SdablePreviewHost {
 
     private static let signalSources = SignalSourceStore()
 
-    private static func ensureKernel(root: URL) async throws -> URL {
-        let destination = kernelPath(root: root)
-        let marker = kernelDigestMarker(root: root)
-        if destination.isFile,
-           marker.isFile,
-           try String(contentsOf: marker, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines) == kernelDigest
-        {
-            return destination
-        }
-        let directory = destination.deletingLastPathComponent()
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let temporary = directory.appendingPathComponent("kata-kernel.download")
-        try? FileManager.default.removeItem(at: temporary)
-        let (downloaded, response) = try await URLSession.shared.download(from: kernelURL)
-        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
-            throw RuntimeError("kernel download returned a non-success response")
-        }
-        try FileManager.default.moveItem(at: downloaded, to: temporary)
-        guard try sha256(temporary) == kernelDigest else {
-            try? FileManager.default.removeItem(at: temporary)
-            throw RuntimeError("kernel digest does not match the pinned runtime manifest")
-        }
-        try extractKernel(archive: temporary, destination: destination)
-        try Data("\(kernelDigest)\n".utf8).write(to: marker, options: .atomic)
-        try FileManager.default.removeItem(at: temporary)
-        return destination
-    }
-
-    private static func kernelPath(root: URL) -> URL {
-        root.appendingPathComponent("assets/kernel/vmlinux", isDirectory: false)
-    }
-
-    private static func kernelDigestMarker(root: URL) -> URL {
-        root.appendingPathComponent("assets/kernel/source.sha256", isDirectory: false)
-    }
-
-    private static func isKernelReady(root: URL) -> Bool {
-        let marker = kernelDigestMarker(root: root)
-        guard kernelPath(root: root).isFile, marker.isFile else { return false }
-        return (try? String(contentsOf: marker, encoding: .utf8)
-            .trimmingCharacters(in: .whitespacesAndNewlines)) == kernelDigest
-    }
-
-    private static func extractKernel(archive: URL, destination: URL) throws {
-        var target = kernelPathInArchive
-        var reader = try ArchiveReader(file: archive)
-        var (entry, data) = try reader.extractFile(path: target)
-        if entry.fileType == .symbolicLink, let link = entry.symlinkTarget {
-            target = URL(filePath: target)
-                .deletingLastPathComponent()
-                .appending(path: link)
-                .standardized
-                .relativePath
-            reader = try ArchiveReader(file: archive)
-            (_, data) = try reader.extractFile(path: target)
-        }
-        try data.write(to: destination, options: .atomic)
-        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: destination.path)
-    }
-
-    private static func sha256(_ url: URL) throws -> String {
-        let handle = try FileHandle(forReadingFrom: url)
-        defer { try? handle.close() }
-        var hash = SHA256()
-        while let data = try handle.read(upToCount: 1024 * 1024), !data.isEmpty {
-            hash.update(data: data)
-        }
-        return hash.finalize().map { String(format: "%02x", $0) }.joined()
-    }
-
     private static func writeEnvelope<T: Encodable>(_ result: T) throws {
         let data = try JSONEncoder().encode(
             ProtocolEnvelope(protocolVersion: protocolVersion, runtimeVersion: runtimeVersion, result: result)
         )
         FileHandle.standardOutput.write(data)
         FileHandle.standardOutput.write(Data("\n".utf8))
-    }
-}
-
-private extension URL {
-    var isFile: Bool {
-        FileManager.default.fileExists(atPath: path)
     }
 }

@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import { once } from "node:events";
 import { setTimeout as delay } from "node:timers/promises";
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, realpathSync, readFileSync, copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, realpathSync, readFileSync, copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { runComponent } from "@sdable/service-runtime/run-path";
@@ -73,6 +73,30 @@ try {
   assert.equal(noRuntime.configuration.execution.kind, "appleContainer");
   assert.deepEqual(call(noRuntime, "probe"), { ready: false, error: "Apple container runtime unavailable" });
   assert.throws(() => call(noRuntime, "start"), /Apple container runtime unavailable/);
+  if (process.platform === "darwin") {
+    const runner = join(runtimeRoot, "preview-host", "sdable-preview-host");
+    mkdirSync(join(runtimeRoot, "preview-host"), { recursive: true });
+    writeFileSync(runner, "");
+    assert.deepEqual(call(noRuntime, "probe"), { ready: false,
+      error: "Install the Kata kernel in Settings before starting an isolated Web service" });
+    assert.throws(() => call(noRuntime, "start"), /Install the Kata kernel/);
+    const withKernel = { ...noRuntime, hostKernel: { path: join(runtimeRoot, "vmlinux"), bytes: 1, sha256: "a".repeat(64) } };
+    const unavailable = { ready: false, error: "Apple container runtime unavailable" };
+    assert.deepEqual(call(withKernel, "probe"), unavailable);
+    chmodSync(runner, 0o700);
+    for (const ready of [false, true]) {
+      const response = JSON.stringify({ protocolVersion: 1, result: { kernelReady: true, ready } });
+      writeFileSync(runner, `#!/bin/sh
+[ "$1" = probe ] && [ -n "$3" ] || exit 1
+echo '${response}'
+`);
+      assert.deepEqual(call(withKernel, "probe"), ready ? { ready: true, error: null } : unavailable);
+    }
+    assert.equal(observeResource(isolated.resourceContext).phase, "prepared");
+    withKernel.hostKernel.path = "vmlinux";
+    assert.deepEqual(call(withKernel, "probe"), { ready: false, error: "Invalid Host kernel material" });
+    rmSync(runner);
+  }
   assert.equal(observeResource(isolated.resourceContext).phase, "prepared");
   assert.ok(stopResource(isolated.resourceContext));
   const one = prepare("one");

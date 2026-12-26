@@ -281,17 +281,34 @@ impl Session {
         if let Some(indicator) = &mut self.indicator {
             indicator.ensure_alive()?;
         }
+        #[cfg(windows)]
+        let check = |target: super::indicator::WindowTarget| -> Result<(), ErrorInput> {
+            let started = self.scope["startedAt"]
+                .as_str()
+                .and_then(|s| s.parse::<u64>().ok())
+                .ok_or("Missing native process creation time")?;
+            crate::resource_owner::active_job(&self.resource_scope.ticket())?
+                .verify_visible_window(target.pid, started, target.window_id)?;
+            Ok(())
+        };
+        #[cfg(windows)]
+        let requested = super::windows_contract::requested_window(
+            &request,
+            &self.scope,
+            self.indicator.as_ref().map(NativeIndicator::target),
+        )?;
+        #[cfg(windows)]
+        if let Some(target) = requested {
+            check(target)?;
+        }
         let value = self.channel.call(request.clone())?;
+        #[cfg(windows)]
+        if let Some(target) = requested {
+            check(target)?;
+        }
         if let Some(target) = observed_target(&request, &value, &self.scope, instance)? {
             #[cfg(windows)]
-            {
-                let started = self.scope["startedAt"]
-                    .as_str()
-                    .and_then(|s| s.parse::<u64>().ok())
-                    .ok_or("Missing native process creation time")?;
-                crate::resource_owner::active_job(&self.resource_scope.ticket())?
-                    .verify_visible_window(target.pid, started, target.window_id)?;
-            }
+            check(target)?;
             match &mut self.indicator {
                 Some(indicator) => indicator.observe(target)?,
                 None => {

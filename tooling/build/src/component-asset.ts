@@ -6,7 +6,7 @@ import { joinArtifactUrl } from "./application-build-context.ts";
 import { writeBuildFileIfChanged } from "./build-cache.ts";
 
 export type BinaryComponentId = "tilt" | "cua";
-export type ComponentId = BinaryComponentId | "speech";
+export type ComponentId = BinaryComponentId | "speech" | "kata";
 export interface ComponentAsset {
   schemaVersion: 1; version: string; platform: "darwin" | "windows" | "any"; arch: "aarch64" | "x86_64" | "any";
   upstreamUrl: string; url: string; sizeBytes: number; sha256: string;

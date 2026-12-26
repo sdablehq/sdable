@@ -16,7 +16,7 @@ use windows_sys::Win32::{
     NetworkManagement::IpHelper::{GetTcpTable2, MIB_TCP_STATE_LISTEN, MIB_TCPROW2},
     Storage::FileSystem::{SECURITY_IDENTIFICATION, SECURITY_SQOS_PRESENT},
     System::{
-        Pipes::GetNamedPipeServerProcessId,
+        Pipes::{GetNamedPipeServerProcessId, PeekNamedPipe},
         Threading::{
             OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE,
             QueryFullProcessImageNameW, WaitForSingleObject,
@@ -32,7 +32,10 @@ fn denied() -> io::Error {
     )
 }
 
-pub fn private_pipe_ready(endpoint: &Path, child: &mut std::process::Child) -> io::Result<bool> {
+pub fn connect_private_pipe(
+    endpoint: &Path,
+    child: &mut std::process::Child,
+) -> io::Result<Option<std::fs::File>> {
     let name = endpoint
         .to_str()
         .and_then(|s| s.strip_prefix(r"\\.\pipe\sdable-cua-"))
@@ -51,7 +54,7 @@ pub fn private_pipe_ready(endpoint: &Path, child: &mut std::process::Child) -> i
             if e.kind() == io::ErrorKind::NotFound
                 || e.raw_os_error() == Some(ERROR_PIPE_BUSY as i32) =>
         {
-            return Ok(false);
+            return Ok(None);
         }
         Err(e) => return Err(e),
     };
@@ -62,7 +65,32 @@ pub fn private_pipe_ready(endpoint: &Path, child: &mut std::process::Child) -> i
     if pid != child.id() || child.try_wait()?.is_some() {
         return Err(denied());
     }
-    Ok(true)
+    Ok(Some(pipe))
+}
+
+/// Read only bytes already available on this single-reader pipe. The caller
+/// retains its startup deadline even if a live daemon never sends a reply.
+pub fn read_available(pipe: &mut std::fs::File, buffer: &mut [u8]) -> io::Result<usize> {
+    use std::io::Read;
+    let mut available = 0;
+    if unsafe {
+        PeekNamedPipe(
+            pipe.as_raw_handle(),
+            std::ptr::null_mut(),
+            0,
+            std::ptr::null_mut(),
+            &mut available,
+            std::ptr::null_mut(),
+        )
+    } == 0
+    {
+        return Err(io::Error::last_os_error());
+    }
+    let count = (available as usize).min(buffer.len());
+    if count == 0 {
+        return Err(io::ErrorKind::WouldBlock.into());
+    }
+    pipe.read(&mut buffer[..count])
 }
 
 fn listener(port: u16) -> io::Result<Option<u32>> {

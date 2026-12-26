@@ -88,11 +88,36 @@ pub async fn uninstall_tilt(
 #[tauri::command(root = "crate")]
 pub async fn manage_cua(
     state: State<'_, RegistryState>,
-    action: crate::base_component::cua::Action,
+    action: crate::base_component::Action,
 ) -> Result<ComponentStatus, crate::response::CommandError> {
     crate::command_error_scope!("storageMaintenance", async {
         ManagedComponent::cua_for_state(&state)?
-            .cua_operation(action)
+            .shared_operation(action)
             .await
+    })
+}
+
+#[tauri::command(root = "crate")]
+pub async fn manage_kata(
+    state: State<'_, RegistryState>,
+    action: crate::base_component::Action,
+) -> Result<Option<ComponentStatus>, crate::response::CommandError> {
+    crate::command_error_scope!("storageMaintenance", async {
+        if !crate::base_component::kata::SUPPORTED {
+            return Ok(None);
+        }
+        let owner = ManagedComponent::kata_for_state(&state)?;
+        if action == crate::base_component::Action::Install {
+            let roots = state
+                .project_data
+                .lock()
+                .map_err(|_| "Project data lock poisoned")?
+                .values()
+                .filter(|data| data.is_active())
+                .map(|data| data.paths.resources.join("runtime"))
+                .collect();
+            return owner.install_kernel(roots).await.map(Some);
+        }
+        owner.shared_operation(action).await.map(Some)
     })
 }

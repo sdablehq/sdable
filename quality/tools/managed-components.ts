@@ -1,7 +1,7 @@
 import { stageTilt } from "../../third-party/tilt/scripts/stage-tilt.ts";
 import { generateKeyPairSync } from "node:crypto";
 import { pathToFileURL } from "node:url";
-import { stageSpeechAsset } from "../../tooling/build/src/stage-speech-asset.ts";
+import { stageDataAsset } from "../../tooling/build/src/stage-data-asset.ts";
 import { stageCuaAsset } from "../../tooling/build/src/stage-cua-asset.ts";
 import { spawnSync } from "node:child_process";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
@@ -45,9 +45,16 @@ try {
     tests.unshift("base_component::cua::tests::installed_driver_private_pipe_and_shutdown");
   }
   tests.push("base_component::tests::staged_tilt_catalog_round_trip");
+  if (process.env.SDABLE_TEST_KATA_ARCHIVE) {
+    if (process.platform !== "darwin" || process.arch !== "arm64") throw new Error("Kata requires macOS arm64");
+    const catalog = join(staging, "kata-catalog.json");
+    await stageDataAsset({ id: "kata", root, catalog, key: privateKey, material: process.env.SDABLE_TEST_KATA_ARCHIVE, environment: "test" });
+    process.env.SDABLE_TEST_KATA_CATALOG = pathToFileURL(catalog).href;
+    tests.push("base_component::kata::tests::signed_kernel_install_legacy_migration_lease_and_corruption");
+  }
   if (process.env.SDABLE_TEST_SPEECH_MODEL) {
     const catalog = join(staging, "speech-catalog.json");
-    await stageSpeechAsset({ root, catalog, key: privateKey, model: process.env.SDABLE_TEST_SPEECH_MODEL, environment: "test" });
+    await stageDataAsset({ id: "speech", root, catalog, key: privateKey, material: process.env.SDABLE_TEST_SPEECH_MODEL, environment: "test" });
     process.env.SDABLE_TEST_SPEECH_CATALOG = pathToFileURL(catalog).href;
     tests.push("base_component::speech::tests::signed_model_install_and_offline_import_respect_publication_boundary");
   }

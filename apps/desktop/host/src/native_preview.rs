@@ -8,6 +8,8 @@ pub(crate) mod channel;
 mod indicator;
 mod permissions;
 mod runtime;
+#[cfg(any(windows, test))]
+mod windows_contract;
 #[cfg(all(windows, test))]
 pub(crate) use runtime::verify_transport;
 mod sessions;

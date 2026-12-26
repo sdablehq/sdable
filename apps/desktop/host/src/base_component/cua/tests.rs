@@ -1,4 +1,5 @@
 #![cfg(test)]
+use super::super::{Action, ComponentStatus};
 use super::*;
 
 #[test]
@@ -47,7 +48,7 @@ fn never_accept_a_bundle_driver_or_remove_a_leased_version() {
     let result: Result<ComponentStatus, crate::response::CommandError> =
         tauri::async_runtime::block_on(async {
             crate::command_error_scope!("storageMaintenance", async {
-                owner.cua_operation(Action::Remove).await
+                owner.shared_operation(Action::Remove).await
             })
         });
     assert!(result.is_err());
@@ -63,14 +64,14 @@ fn install_once_reuse_offline_share_across_sessions_and_remove() {
         let root = tempfile::tempdir().unwrap();
         let first_owner = owner(root.path());
         let second_owner = owner(root.path());
-        let checked = first_owner.cua_operation(Action::Check).await.unwrap();
+        let checked = first_owner.shared_operation(Action::Check).await.unwrap();
         assert!(
             checked.checked && checked.error.is_none() && !checked.installed,
             "{checked:?}"
         );
         assert!(
             first_owner
-                .cua_operation(Action::Install)
+                .shared_operation(Action::Install)
                 .await
                 .unwrap()
                 .ready
@@ -94,7 +95,7 @@ fn install_once_reuse_offline_share_across_sessions_and_remove() {
         }
         assert!(
             first_owner
-                .cua_operation(Action::Status)
+                .shared_operation(Action::Status)
                 .await
                 .unwrap()
                 .update_available
@@ -110,7 +111,7 @@ fn install_once_reuse_offline_share_across_sessions_and_remove() {
         fs::rename(&source, &hidden).unwrap();
         assert!(
             first_owner
-                .cua_operation(Action::Install)
+                .shared_operation(Action::Install)
                 .await
                 .unwrap()
                 .ready
@@ -121,13 +122,18 @@ fn install_once_reuse_offline_share_across_sessions_and_remove() {
         fs::write(&catalog, serde_json::to_vec(&tampered).unwrap()).unwrap();
         assert!(
             second_owner
-                .cua_operation(Action::Check)
+                .shared_operation(Action::Check)
                 .await
                 .unwrap()
                 .error
                 .is_some()
         );
-        assert!(second_owner.cua_operation(Action::Install).await.is_err());
+        assert!(
+            second_owner
+                .shared_operation(Action::Install)
+                .await
+                .is_err()
+        );
         fs::remove_file(&catalog).unwrap();
         let first = first_owner.acquire().unwrap();
         let second = second_owner.acquire().unwrap();
@@ -135,24 +141,24 @@ fn install_once_reuse_offline_share_across_sessions_and_remove() {
         drop(first);
         assert!(
             second_owner
-                .cua_operation(Action::Status)
+                .shared_operation(Action::Status)
                 .await
                 .unwrap()
                 .in_use
         );
-        assert!(first_owner.cua_operation(Action::Remove).await.is_err());
-        assert!(first_owner.cua_operation(Action::Install).await.is_err());
+        assert!(first_owner.shared_operation(Action::Remove).await.is_err());
+        assert!(first_owner.shared_operation(Action::Install).await.is_err());
         let path = second.path.clone();
         drop(second);
         fs::write(&catalog, published).unwrap();
         fs::write(path, b"corrupt").unwrap();
-        let damaged = first_owner.cua_operation(Action::Status).await.unwrap();
+        let damaged = first_owner.shared_operation(Action::Status).await.unwrap();
         assert!(damaged.installed && !damaged.ready && !damaged.update_available);
         assert!(first_owner.acquire().is_err());
-        assert!(first_owner.cua_operation(Action::Install).await.is_err());
+        assert!(first_owner.shared_operation(Action::Install).await.is_err());
         assert!(
             !first_owner
-                .cua_operation(Action::Remove)
+                .shared_operation(Action::Remove)
                 .await
                 .unwrap()
                 .installed
@@ -167,10 +173,16 @@ fn installed_driver_private_pipe_and_shutdown() {
     tauri::async_runtime::block_on(async {
         let root = tempfile::tempdir().unwrap();
         let owner = owner(root.path());
-        assert!(owner.cua_operation(Action::Install).await.unwrap().ready);
+        assert!(owner.shared_operation(Action::Install).await.unwrap().ready);
         let driver = owner.acquire().unwrap();
         crate::native_preview::verify_transport(&driver.path).unwrap();
         drop(driver);
-        assert!(!owner.cua_operation(Action::Remove).await.unwrap().installed);
+        assert!(
+            !owner
+                .shared_operation(Action::Remove)
+                .await
+                .unwrap()
+                .installed
+        );
     });
 }

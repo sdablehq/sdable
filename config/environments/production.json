@@ -9,6 +9,9 @@
     "publicKeyFile": "packages/preview-contracts/resources/preview-bundle-public-key.txt",
     "speech": {
       "catalogUrl": "https://sdablehq.github.io/sdable/speech/catalog.json"
+    },
+    "kata": {
+      "catalogUrl": "https://sdablehq.github.io/sdable/kata/catalog.json"
     }
   },
   "updater": {

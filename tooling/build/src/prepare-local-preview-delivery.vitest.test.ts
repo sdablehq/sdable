@@ -9,7 +9,7 @@ import { test, type TestContext } from "vitest";
 import type { ApplicationBuildContext } from "./application-build-context.ts";
 import { prepareLocalDelivery } from "./prepare-local-delivery.ts";
 import { prepareLocalComponents } from "./prepare-local-delivery-materials.ts";
-import { stageSpeechAsset } from "./stage-speech-asset.ts";
+import { stageDataAsset } from "./stage-data-asset.ts";
 import { excludeEmbeddedComponents } from "./component-materials.ts";
 import { signingPayload } from "./preview-bundle-signature.ts";
 import { desktopTarget } from "./desktop-target.ts";
@@ -39,7 +39,7 @@ async function fixture(t: TestContext, target = desktopTarget()) {
   const output = (name: string) => pathToFileURL(join(root, ".runtime/local-delivery", name)).href;
   const configuration: ApplicationBuildContext["configuration"] = {
     schemaVersion: 1, environment: "test",
-    delivery: { speech: { catalogUrl: output("speech/catalog.json") }, cua: { catalogUrl: output("cua/catalog.json") }, tilt: { catalogUrl: output("tilt/catalog.json") }, preview: { catalogUrl: output("preview/catalog.json") },
+    delivery: { kata: { catalogUrl: output("kata/catalog.json") }, speech: { catalogUrl: output("speech/catalog.json") }, cua: { catalogUrl: output("cua/catalog.json") }, tilt: { catalogUrl: output("tilt/catalog.json") }, preview: { catalogUrl: output("preview/catalog.json") },
       publicKey, connectTimeoutSeconds: 15, requestTimeoutSeconds: 120 },
     updater: { enabled: false, requestTimeoutSeconds: 300 },
     connectors: { npmRegistry: registry, catalogPackage: "@sdable/connector-catalog", catalogTag: "test", checkIntervalSeconds: 21600 },
@@ -129,8 +129,8 @@ test("speech uses one signed catalog for both targets, leaving the verified weig
   const pin = { entry: "model.gguf", version: "1.0.0", sizeBytes: bytes.length, sha256: sha256(bytes),
     url: "https://huggingface.co/test/model/resolve/" + "a".repeat(40) + "/model.gguf", noticesText: "test" };
   await file("third-party/speech/distribution.json", JSON.stringify(pin));
-  const options = { root, model, catalog, key: privateKey, environment: "production" } as const;
-  const signed = await stageSpeechAsset(options);
+  const options = { id: "speech", root, material: model, catalog, key: privateKey, environment: "production" } as const;
+  const signed = await stageDataAsset(options);
   assert.equal(signed.url, pin.url);
   assert.equal(JSON.stringify(signed).includes(root), false);
   assert.deepEqual([signed.platform, signed.arch], ["any", "any"]);
@@ -142,7 +142,7 @@ test("speech uses one signed catalog for both targets, leaving the verified weig
     { ...signed, url: pathToFileURL(model).href });
   const alias = join(root, "weights-alias.json");
   await link(model, alias);
-  await assert.rejects(stageSpeechAsset({ ...options, catalog: alias }), /replace source/);
+  await assert.rejects(stageDataAsset({ ...options, catalog: alias }), /replace source/);
   const configuration = { ...context.configuration, delivery: { ...context.configuration.delivery,
     speech: { catalogUrl: pathToFileURL(alias).href } } };
   await assert.rejects(prepareLocalDelivery({ repositoryRoot: root, context: { ...context, configuration }, ...inputs }),
@@ -153,10 +153,39 @@ test("speech uses one signed catalog for both targets, leaving the verified weig
     await assert.rejects(prepareLocalComponents(root, context, inputs), /signature/);
   }
   await writeFile(model, Buffer.alloc(bytes.length));
-  await assert.rejects(stageSpeechAsset(options), /pinned/);
-  for (const path of ["resources/model.GGUF", "resources\\tilt.exe", "preview-web/tilt"]) {
+  await assert.rejects(stageDataAsset(options), /pinned/);
+  for (const path of ["resources/vmlinux", "resources/vmlinux.container", "cache/" + "a".repeat(64) + ".tar.zst", "preview-web/kata-static-3.28.0-arm64.tar.zst", "resources/model.GGUF", "resources\\tilt.exe", "preview-web/tilt"]) {
     assert.throws(() => excludeEmbeddedComponents([path]));
   }
+});
+
+test("Kata signs only a pinned macOS archive and never copies its bytes into delivery", async t => {
+  const target = desktopTarget("darwin", "arm64");
+  const { root, context, file, privateKey } = await fixture(t, target);
+  const bytes = Buffer.from("Kata archive fixture");
+  const material = await file("kata.tar.zst", bytes);
+  const catalog = join(root, "kata.json");
+  const pin = JSON.parse(await readFile(new URL("../../../third-party/kata/distribution.json", import.meta.url), "utf8"));
+  await file("third-party/kata/distribution.json", JSON.stringify({ ...pin, sizeBytes: bytes.length, sha256: sha256(bytes) }));
+  const options = { id: "kata", root, material, catalog, key: privateKey, environment: "production" } as const;
+  const signed = await stageDataAsset(options);
+  assert.deepEqual([signed.platform, signed.arch, signed.url, signed.binarySha256], ["darwin", "aarch64", pin.url, pin.binarySha256]);
+  assert.equal(JSON.stringify(signed).includes(root), false);
+  const inputs = { kataCatalog: catalog, kataArchive: material };
+  const result = await prepareLocalComponents(root, context, inputs, target);
+  assert.equal(result.archives.length, 3);
+  const destination = fileURLToPath(context.configuration.delivery.kata.catalogUrl);
+  assert.deepEqual(result.catalogs.find(item => item.destination === destination)?.value,
+    { ...signed, url: pathToFileURL(material).href });
+  await assert.rejects(prepareLocalComponents(root, context, { kataCatalog: catalog }, target), /explicitly/);
+  const windows = desktopTarget("win32", "x64");
+  const other = await fixture(t, windows);
+  await assert.rejects(prepareLocalComponents(other.root, other.context, inputs, windows), /macOS arm64/);
+  const signature = sign(null, Buffer.from(componentSigningPayload("speech", signed)), privateKey).toString("base64");
+  await writeFile(catalog, JSON.stringify({ ...signed, signature }));
+  await assert.rejects(prepareLocalComponents(root, context, inputs, target), /signature/);
+  await writeFile(material, Buffer.alloc(bytes.length));
+  await assert.rejects(stageDataAsset(options), /pinned distribution/);
 });
 
 test("signed Windows staging selects both ZIPs and only the supported Web bundle", async t => {

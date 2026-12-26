@@ -153,6 +153,7 @@ pub fn run() {
             commands::native_preview::get_native_preview_permissions,
             commands::native_preview::request_native_preview_permission,
             commands::managed_components::manage_cua,
+            commands::managed_components::manage_kata,
             commands::managed_components::list_tilt,
             commands::managed_components::check_tilt,
             commands::managed_components::install_tilt,

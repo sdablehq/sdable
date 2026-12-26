@@ -15,13 +15,20 @@ impl ManagedComponent {
         &self,
         guard: impl Send + Sync + 'static,
     ) -> Result<ComponentStatus, ErrorInput> {
+        self.install_material(guard, None).await
+    }
+    pub(super) async fn install_material(
+        &self,
+        guard: impl Send + Sync + 'static,
+        source: Option<PathBuf>,
+    ) -> Result<ComponentStatus, ErrorInput> {
         let owner = self.clone();
         delivery::require_tasks(&self.delivery_tasks)?
             .observe(
                 "Component install",
                 sdable_core::error::ErrorScope::named(self.kind.scope()),
                 async move {
-                    let commit = owner.prepare_installation(guard, None, |_| {}).await?;
+                    let commit = owner.prepare_installation(guard, source, |_| {}).await?;
                     crate::control_plane::blocking::run("Component material publication", commit)
                         .await
                 },
@@ -75,7 +82,8 @@ impl ManagedComponent {
                 Ok(std::sync::Arc::new((guard, lease)))
             })
             .await?;
-        let asset = if import.is_some() {
+        let imported_kernel = self.kind == Kind::Kata && import.is_some();
+        let asset = if import.is_some() && !imported_kernel {
             if self.kind != Kind::Speech {
                 return Err("This component cannot import local data".into());
             }
@@ -126,8 +134,16 @@ impl ManagedComponent {
                 delivery::import_verified(
                     source,
                     archive.path(),
-                    asset.size_bytes,
-                    &asset.sha256,
+                    if imported_kernel {
+                        kata::binary_bytes()
+                    } else {
+                        asset.size_bytes
+                    },
+                    if imported_kernel {
+                        &asset.binary_sha256
+                    } else {
+                        &asset.sha256
+                    },
                     Some(&mut progress),
                 )
                 .await?;
@@ -140,10 +156,17 @@ impl ManagedComponent {
                     &asset.url,
                     config.environment,
                 )?;
-                let transfer = (self.kind == Kind::Speech).then_some(delivery::DataTransfer {
-                    progress: &mut progress,
-                    permits_redirect: speech::permits_redirect,
-                });
+                let transfer = match self.kind {
+                    Kind::Speech => Some(delivery::DataTransfer {
+                        progress: &mut progress,
+                        permits_redirect: speech::permits_redirect,
+                    }),
+                    Kind::Kata => Some(delivery::DataTransfer {
+                        progress: &mut progress,
+                        permits_redirect: kata::permits_redirect,
+                    }),
+                    _ => None,
+                };
                 delivery::download_with_progress(
                     &url,
                     archive.path(),
@@ -163,10 +186,12 @@ impl ManagedComponent {
                 return Ok(owner.status_blocking(false));
             };
             let material = staging.path();
-            if owner.kind == Kind::Speech {
+            if owner.kind == Kind::Speech || imported_kernel {
                 archive
                     .persist_noclobber(material.join(&asset.entry))
                     .map_err(ErrorInput::source)?;
+            } else if owner.kind == Kind::Kata {
+                kata::extract(archive.path(), material)?;
             } else if owner.kind == Kind::Cua {
                 cua::extract(archive.path(), material)?;
             } else if asset.entry == "tilt.exe" {

@@ -33,7 +33,7 @@ use windows_sys::Win32::{
 mod ownership;
 #[path = "persistent.rs"]
 mod persistent;
-pub use ownership::private_pipe_ready;
+pub use ownership::{connect_private_pipe, read_available};
 #[path = "usage.rs"]
 mod usage;
 pub use persistent::{live_birth, watch_job};

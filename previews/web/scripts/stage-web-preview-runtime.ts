@@ -16,5 +16,6 @@ export async function stageWebPreviewRuntime(destination = stageRoot): Promise<v
   mkdirSync(dirname(executable), { recursive: true });
   copyFileSync(join(nativeRoot, 'preview-capabilities.json'), join(destination, 'preview-capabilities.json'));
   copyFileSync(join(nativeRoot, '.build/release/sdable-preview-host'), executable);
+  writeFileSync(join(dirname(executable), 'managed-kernel-v1'), '1\n');
   execFileSync('/usr/bin/codesign', ['--force', '--sign', process.env.SDABLE_PREVIEW_CODE_SIGN_IDENTITY ?? '-', '--entitlements', join(nativeRoot, 'SdablePreviewHost.entitlements'), executable], { stdio: 'inherit' });
 }

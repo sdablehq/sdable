@@ -9,7 +9,7 @@ const nativeNames = new Set([...driver, ...windowsDriverFiles, "libcua_driver_sd
 export function excludeEmbeddedComponents(paths: readonly string[]) {
   for (const path of paths) {
     const name = basename(path.replaceAll("\\", "/")).toLowerCase();
-    if (name.endsWith(".gguf") || name === "tilt" || name === "tilt.exe") {
+    if (/^vmlinux(?:$|[-.])/.test(name) || /^(?:kata-static-.*|[0-9a-f]{64})\.tar\.zst$/.test(name) || name.endsWith(".gguf") || name === "tilt" || name === "tilt.exe") {
       throw new Error("Managed components must be installed by the Host: " + path);
     }
     if (nativeNames.has(name)) {

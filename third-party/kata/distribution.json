@@ -1,0 +1,12 @@
+{
+  "version": "3.28.0",
+  "platform": "darwin-arm64",
+  "url": "https://github.com/kata-containers/kata-containers/releases/download/3.28.0/kata-static-3.28.0-arm64.tar.zst",
+  "sizeBytes": 596775193,
+  "sha256": "f63d54507d1f18635d94475077e4c2330de4d8e05cedf25f7c38f063b0e66a91",
+  "entry": "vmlinux",
+  "archiveEntry": "opt/kata/share/kata-containers/vmlinux-6.18.15-186",
+  "binaryBytes": 16151040,
+  "binarySha256": "2fe4a58d2885d623bcb4d705900ac8c1d4f02371152da8126b3b00c8c47fc3a1",
+  "noticesText": "Kata Containers 3.28.0 · Linux 6.18.15 ARM64 · GPL-2.0-only. Upstream distribution and sources: https://github.com/kata-containers/kata-containers/releases/tag/3.28.0"
+}

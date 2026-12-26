@@ -199,10 +199,15 @@ impl Runtime {
                 break;
             }
             #[cfg(windows)]
-            if process_supervisor::private_pipe_ready(
+            if let Some(mut pipe) = process_supervisor::connect_private_pipe(
                 &socket,
                 runtime.child.as_mut().expect("owned native runtime"),
             )? {
+                super::windows_contract::confirm_host(
+                    &mut pipe,
+                    deadline,
+                    process_supervisor::read_available,
+                )?;
                 break;
             }
             if Instant::now() >= deadline {

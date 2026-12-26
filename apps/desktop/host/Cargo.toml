@@ -99,6 +99,7 @@ tauri-plugin-single-instance = "2.4.4"
 credential-store = { path = "../../../crates/credential-store" }
 
 [target.'cfg(target_os = "macos")'.dependencies]
+zstd = "0.13"
 objc2 = "0.6.4"
 security-framework = "3.7.0"
 security-framework-sys = "2.17.0"

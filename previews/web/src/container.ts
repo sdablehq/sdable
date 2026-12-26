@@ -1,6 +1,7 @@
+import { spawnSync } from 'node:child_process';
 import { logTail } from '@sdable/service-runtime/runtime-log';
 import { writeFileSync, readFileSync, mkdirSync, existsSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { environment } from '@sdable/service-runtime/configuration';
 import type { ServiceConfig } from '@sdable/service-runtime/configuration';
@@ -21,6 +22,29 @@ interface ContainerRequest extends ServiceRequest {
   action: string;
   runtimeRoot: string;
   configuration: ServiceConfig;
+  hostKernel?: import('@sdable/service-runtime/request').BundleRequest['hostKernel'];
+}
+
+function validKernel(kernel: ContainerRequest['hostKernel']): kernel is NonNullable<ContainerRequest['hostKernel']> {
+  return !!kernel && typeof kernel.path === 'string' && isAbsolute(kernel.path) &&
+    typeof kernel.sha256 === 'string' && /^[0-9a-f]{64}$/.test(kernel.sha256) &&
+    Number.isSafeInteger(kernel.bytes) && kernel.bytes > 0 && kernel.bytes <= 256 * 1024 * 1024;
+}
+
+export function probeKernel(runner: string, root: string | undefined, kernel: ContainerRequest['hostKernel']): string | null {
+  if (!validKernel(kernel)) return 'Invalid Host kernel material';
+  const unavailable = 'Apple container runtime unavailable';
+  const reply = spawnSync(runner, ['probe', root ?? '', JSON.stringify(kernel)], {
+    encoding: 'utf8', timeout: 5000, killSignal: 'SIGKILL', maxBuffer: 64 * 1024, stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  if (reply.error || reply.status !== 0) return unavailable;
+  try {
+    const result: unknown = JSON.parse(reply.stdout);
+    return isRecord(result) && result.protocolVersion === nativeHostProtocolVersion && isRecord(result.result) &&
+      result.result.ready === true && result.result.kernelReady === true ? null : unavailable;
+  } catch {
+    return unavailable;
+  }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -52,7 +76,10 @@ export async function execute(request: ContainerRequest) {
   if (!c.execution.workspaceTarget || !c.execution.imageReference || !c.readiness || c.port === undefined) {
     throw new Error('Container configuration is incomplete');
   }
+  const kernel = request.hostKernel;
+  if (!validKernel(kernel)) throw new Error('Invalid Host kernel material');
   const spec = {
+    kernel,
     protocolVersion: nativeHostProtocolVersion,
     runtimeRoot: request.runtimeRoot, runtimeDirectory: request.runDirectory,
     worktreePath: request.workspace,

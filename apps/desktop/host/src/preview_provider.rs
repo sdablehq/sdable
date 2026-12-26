@@ -105,9 +105,25 @@ impl PreviewProviderRegistry {
         bundle_root: PathBuf,
         config: crate::application_configuration::ComponentDeliveryConfiguration,
     ) -> Self {
+        let mut bundles =
+            PreviewBundleRegistry::from_configuration(bundle_root.clone(), config.clone());
+        if crate::base_component::kata::SUPPORTED {
+            // Detached workers open only locally installed, signed receipts.
+            let mut verification = config;
+            verification.catalog_url.clear();
+            bundles.kernel_reader = Some(std::sync::Arc::new(move || {
+                let owner = crate::base_component::ManagedComponent::kata(
+                    &bundle_root,
+                    verification.clone(),
+                )?;
+                Ok(owner
+                    .acquire_kernel()?
+                    .map(|kernel| (kernel.descriptor, kernel.lease)))
+            }));
+        }
         Self {
             cua: None,
-            bundles: PreviewBundleRegistry::from_configuration(bundle_root, config),
+            bundles,
             runtime_root,
             computer_workers: crate::preview_browser::BrowserWorkers::default(),
             native_sessions: crate::native_preview::NativeSessions::default(),

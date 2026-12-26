@@ -19,7 +19,6 @@ let package = Package(
             name: "SdablePreviewHost",
             dependencies: [
                 .product(name: "Containerization", package: "containerization"),
-                .product(name: "ContainerizationArchive", package: "containerization"),
                 .product(name: "ContainerizationExtras", package: "containerization"),
             ]
         ),

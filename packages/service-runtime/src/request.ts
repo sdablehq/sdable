@@ -4,6 +4,7 @@ import type { ServiceConfig, ServiceDependency } from './configuration.ts';
 export interface BundleRequest<C extends { kind: string } = ServiceConfig> {
   protocolVersion?: number;
   resourceContext?: ResourceContext;
+  hostKernel?: { path: string; sha256: string; bytes: number };
   action: string;
   bundleId?: string;
   kind?: C['kind'];

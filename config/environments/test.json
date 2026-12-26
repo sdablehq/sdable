@@ -12,6 +12,9 @@
     "publicKeyFile": "packages/preview-contracts/resources/preview-bundle-public-key.txt",
     "speech": {
       "catalogUrl": ".runtime/local-delivery/speech/catalog.json"
+    },
+    "kata": {
+      "catalogUrl": ".runtime/local-delivery/kata/catalog.json"
     }
   },
   "updater": {

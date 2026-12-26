@@ -281,14 +281,24 @@ fn unknown_legacy_owner_is_not_forged_stopped_from_a_receipt() {
         |_| panic!("unknown legacy ownership must not call Bundle cleanup"),
     )
     .unwrap_err();
-    assert!(error.as_error().to_string().contains("storage preparation"));
+    // A frozen service without an owner is an invalid run, not an unpublished one.
+    // Both cleanup and occupancy must fail closed even with a stale settled receipt.
+    let failure = error
+        .as_error()
+        .downcast_ref::<sdable_core::error::ScopedError>()
+        .unwrap();
     assert!(
-        crate::resource_owner::inspect(&directory)
-            .unwrap()
-            .is_none()
+        failure.technical_detail.contains("no durable owner"),
+        "{failure:?}"
+    );
+    assert!(crate::resource_owner::inspect(&directory).is_err());
+    assert!(!directory.join("resource-owner.json").exists());
+    assert_eq!(
+        fs::read(directory.join("service.json")).unwrap(),
+        serde_json::to_vec(&service).unwrap()
     );
     assert_eq!(fs::read(directory.join("settled.json")).unwrap(), receipt);
-    assert!(occupied_bundle_ids(root.path()).unwrap().contains("web"));
+    assert!(occupied_bundle_ids(root.path()).is_err());
 }
 
 #[test]

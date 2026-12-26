@@ -1,5 +1,5 @@
 //! One content-addressed driver per application, independent of Preview bundles.
-use super::{ComponentStatus, Distribution, Kind, ManagedComponent};
+use super::{Distribution, Kind, ManagedComponent};
 use crate::application_configuration::ComponentDeliveryConfiguration;
 use crate::managed_component_delivery as delivery;
 use sdable_core::error::ErrorInput;
@@ -197,45 +197,10 @@ impl ManagedComponent {
         Ok(owner)
     }
 
-    fn lock(&self, exclusive: bool) -> Result<File, ErrorInput> {
-        if self.kind != Kind::Cua {
-            return Err("Not a CUA component".into());
-        }
-        fs::create_dir_all(&self.root)?;
-        native_filesystem::directory_identity(&self.root)?;
-        let lock = native_filesystem::open_lock(&self.root.join("use.lock"), false)?;
-        if exclusive {
-            lock.try_lock()
-        } else {
-            lock.try_lock_shared()
-        }
-        .map_err(|_| "CUA is in use or being updated")?;
-        Ok(lock)
-    }
-    pub(crate) async fn cua_operation(
-        &self,
-        action: Action,
-    ) -> Result<ComponentStatus, ErrorInput> {
-        let owner = self.clone();
-        let (guard, used) = crate::control_plane::blocking::run("CUA admission", move || {
-            if matches!(action, Action::Install | Action::Remove) {
-                return owner.lock(true).map(|lock| (Some(lock), false));
-            }
-            if !owner.root.try_exists()? {
-                return Ok((None, false));
-            }
-            Ok((None, owner.lock(true).is_err()))
-        })
-        .await?;
-        match action {
-            Action::Install => self.install_guarded(guard.ok_or("CUA is in use")?).await,
-            Action::Remove => self.uninstall_guarded(guard.ok_or("CUA is in use")?).await,
-            Action::Status | Action::Check => {
-                self.report_status(action == Action::Check, used).await
-            }
-        }
-    }
     pub(crate) fn acquire(&self) -> Result<Driver, ErrorInput> {
+        if self.kind != Kind::Cua {
+            return Err("Not a CUA driver".into());
+        }
         let lease = self.lock(false)?;
         let path = self
             .entry()?
@@ -245,15 +210,6 @@ impl ManagedComponent {
             _lease: lease,
         })
     }
-}
-
-#[derive(Deserialize, Clone, Copy, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub(crate) enum Action {
-    Status,
-    Check,
-    Install,
-    Remove,
 }
 
 pub(super) fn validate(asset: &super::Asset) -> Result<(), ErrorInput> {

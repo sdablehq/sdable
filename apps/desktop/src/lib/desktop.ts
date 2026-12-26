@@ -14,7 +14,7 @@ import type { AgentAuthenticationOptionStatus, AgentConfiguration, AgentConnecto
 import type { ChangeProjection } from "../types/projection";
 import type { EvidenceRecord } from "../types/evidence";
 import type { EvidenceReviewDetail, EvidenceReviewPage, ReviewPreviewContext } from "../types/evidenceReview";
-import type { ApproveAndRunResult, AttemptServiceBinding, ChangeRuntimeSelection, PreviewBundleStatus, TiltStatus, CuaStatus, ExecutionUnready, ServiceConfigurationInput, ProjectServiceDefinition, ProjectServiceReadiness, PreviewActivity, PreviewCapture, ProjectExecutionReadinessMap, ProjectStartupTestRun, StartupTestView, ResumeChangeExecutionResult, ReworkChangeResult, TauriPreviewIntegrationPlan } from "../types/runtime";
+import type { ApproveAndRunResult, AttemptServiceBinding, ChangeRuntimeSelection, PreviewBundleStatus, TiltStatus, CuaStatus, KataStatus, ExecutionUnready, ServiceConfigurationInput, ProjectServiceDefinition, ProjectServiceReadiness, PreviewActivity, PreviewCapture, ProjectExecutionReadinessMap, ProjectStartupTestRun, StartupTestView, ResumeChangeExecutionResult, ReworkChangeResult, TauriPreviewIntegrationPlan } from "../types/runtime";
 import type { AgentTrigger } from "../types/agentIntent";
 import type { GuideDraftInput, GuideRecord, GuideSource } from "../types/guide";
 import { type Locale } from "../i18n/locales.ts";
@@ -76,6 +76,9 @@ export async function checkTilt(): Promise<TiltStatus> {
 }
 export async function listTilt(): Promise<TiltStatus> {
   return invoke<TiltStatus>("list_tilt");
+}
+export function manageKata(action: "status" | "check" | "install" | "remove") {
+  return invoke<KataStatus | null>("manage_kata", { action }, { reportFailure: false });
 }
 export function manageCua(action: "status" | "check" | "install" | "remove") {
   return invoke<CuaStatus>("manage_cua", { action }, { reportFailure: false });

@@ -4,7 +4,7 @@ import { RefreshIcon } from "../../components/ui/icons";
 import type { Translation } from "../../i18n/locales";
 import { useApplicationStore } from "../../state/application/useApplicationStore";
 import { VoiceModelRow } from "./VoiceSettingsPanel";
-import { CuaComponentPanel } from "./CuaComponentPanel";
+import { SharedComponentPanel } from "./SharedComponentPanel";
 import { SettingsGroup } from "./SettingsGroup";
 import { refreshTilt, TiltComponentPanel } from "./TiltComponentPanel";
 
@@ -17,7 +17,8 @@ export function BaseComponentsPanel({ t, active }: { t: Translation; active: boo
       <RefreshIcon aria-hidden="true" />
     </IconButton>}>
     <TiltComponentPanel t={t} active={active} />
-    <CuaComponentPanel t={t} active={active} revision={revision} />
+    <SharedComponentPanel id="cua" t={t} active={active} revision={revision} />
+    <SharedComponentPanel id="kata" t={t} active={active} revision={revision} />
     {active && <VoiceModelRow t={t} revision={revision} />}
   </SettingsGroup>;
 }

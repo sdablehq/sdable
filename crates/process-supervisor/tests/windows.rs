@@ -265,7 +265,7 @@ fn listener_must_be_loopback_and_owned_by_this_live_job() {
     assert!(group.verify_visible_window(pid, start, 0).is_err());
     assert!(group.verify_visible_window(pid, start + 1, 1).is_err());
     assert!(
-        process_supervisor::private_pipe_ready(std::path::Path::new("untrusted"), &mut child)
+        process_supervisor::connect_private_pipe(std::path::Path::new("untrusted"), &mut child)
             .is_err()
     );
     group
@@ -273,4 +273,82 @@ fn listener_must_be_loopback_and_owned_by_this_live_job() {
         .unwrap();
     child.wait().unwrap();
     assert!(group.listener_image(port().unwrap()).unwrap().is_none());
+}
+
+#[test]
+fn only_visible_top_level_windows_owned_by_the_job_process_are_accepted() {
+    use std::ptr::null_mut;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        CreateWindowExW, DestroyWindow, SW_SHOWNOACTIVATE, ShowWindow, WS_CHILD, WS_EX_NOACTIVATE,
+        WS_EX_TOOLWINDOW, WS_POPUP, WS_VISIBLE,
+    };
+    // Predefined STATIC class, off-screen without focus. Only the creating thread
+    // destroys these windows. The child exits with the test Job.
+    let create = |parent, style| {
+        let hwnd = unsafe {
+            CreateWindowExW(
+                WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
+                windows_sys::core::w!("STATIC"),
+                std::ptr::null(),
+                style,
+                -30000,
+                -30000,
+                2,
+                2,
+                parent,
+                null_mut(),
+                null_mut(),
+                std::ptr::null(),
+            )
+        };
+        assert!(!hwnd.is_null(), "{}", std::io::Error::last_os_error());
+        hwnd
+    };
+    if let Some(marker) = env::var_os("SDABLE_JOB_WINDOWS") {
+        let top = create(null_mut(), WS_POPUP);
+        let hidden = create(null_mut(), WS_POPUP);
+        let child = create(top, WS_CHILD | WS_VISIBLE);
+        unsafe {
+            ShowWindow(top, SW_SHOWNOACTIVATE);
+        }
+        let ids = [top, hidden, child].map(|h| h as usize as u32);
+        fs::write(marker, ids.map(u32::to_le_bytes).concat()).unwrap();
+        thread::sleep(Duration::from_secs(30));
+        return;
+    }
+    let root = tempfile::tempdir().unwrap();
+    let marker = root.path().join("windows");
+    let mut cmd = command("only_visible_top_level_windows_owned_by_the_job_process_are_accepted");
+    cmd.env("SDABLE_JOB_WINDOWS", &marker);
+    let Launch::Started(mut child, group) = spawn(&mut cmd).unwrap() else {
+        panic!("job launch failed")
+    };
+    until(|| fs::metadata(&marker).is_ok_and(|m| m.len() == 12));
+    let ids = fs::read(marker).unwrap();
+    let mut ids = ids
+        .chunks_exact(4)
+        .map(|b| u32::from_le_bytes(b.try_into().unwrap()));
+    let pid = child.id();
+    let started = process_supervisor::live_birth(pid).unwrap().unwrap();
+    let top = ids.next().unwrap();
+    group.verify_visible_window(pid, started, top).unwrap();
+    for id in ids {
+        assert!(group.verify_visible_window(pid, started, id).is_err());
+    }
+    let foreign = create(null_mut(), WS_POPUP);
+    unsafe {
+        ShowWindow(foreign, SW_SHOWNOACTIVATE);
+    }
+    let result = group.verify_visible_window(pid, started, foreign as usize as u32);
+    unsafe {
+        DestroyWindow(foreign);
+    }
+    assert!(result.is_err());
+    assert!(
+        group
+            .force(Instant::now() + Duration::from_secs(5))
+            .unwrap()
+    );
+    child.wait().unwrap();
+    assert!(group.verify_visible_window(pid, started, top).is_err());
 }

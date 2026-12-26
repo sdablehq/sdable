@@ -8,6 +8,9 @@ use std::{
 };
 
 pub(crate) mod cua;
+pub(crate) mod kata;
+mod shared;
+pub(crate) use shared::Action;
 mod installation;
 pub(crate) mod speech;
 
@@ -15,6 +18,7 @@ pub(crate) mod speech;
 enum Kind {
     Tilt,
     Cua,
+    Kata,
     Speech,
 }
 impl Kind {
@@ -22,6 +26,7 @@ impl Kind {
         match self {
             Self::Tilt => "tilt",
             Self::Cua => "cua",
+            Self::Kata => "kata",
             Self::Speech => "speech",
         }
     }
@@ -29,17 +34,19 @@ impl Kind {
         match self {
             Self::Tilt => "Tilt",
             Self::Cua => "CUA",
+            Self::Kata => "Kata Linux",
             Self::Speech => "Qwen3-ASR",
         }
     }
     fn scope(self) -> &'static str {
         match self {
             Self::Tilt => "managedTilt",
-            Self::Cua | Self::Speech => "storageMaintenance",
+            Self::Cua | Self::Speech | Self::Kata => "storageMaintenance",
         }
     }
     fn entry(self) -> &'static str {
         match (self, cfg!(windows)) {
+            (Self::Kata, _) => "vmlinux",
             (Self::Speech, _) => speech::pin().entry.as_str(),
             (Self::Tilt, false) => "tilt",
             (Self::Tilt, true) => "tilt.exe",
@@ -49,7 +56,7 @@ impl Kind {
     }
     fn required_files(self) -> Vec<&'static str> {
         match self {
-            Self::Speech => vec![self.entry()],
+            Self::Speech | Self::Kata => vec![self.entry()],
             Self::Tilt => vec![self.entry(), "LICENSE", "README.md"],
             Self::Cua if cfg!(windows) => vec![
                 self.entry(),
@@ -219,6 +226,9 @@ impl ManagedComponent {
         {
             return Err("Component differs from the supported upstream material".into());
         }
+        if self.kind == Kind::Kata {
+            kata::validate(asset)?;
+        }
         if self.kind == Kind::Speech {
             speech::validate(asset)?;
         }
@@ -287,12 +297,12 @@ impl ManagedComponent {
             &asset.url,
             self.delivery_configuration.environment,
         )?;
-        if self.kind == Kind::Speech
+        if matches!(self.kind, Kind::Speech | Kind::Kata)
             && self.delivery_configuration.environment
                 == crate::application_configuration::Environment::Production
             && artifact != self.distribution.url
         {
-            return Err("Speech weights must come from the pinned upstream URL".into());
+            return Err("Data components must come from the pinned upstream URL".into());
         }
         Ok(asset)
     }
@@ -558,6 +568,9 @@ fn validate_files(directory: &Path, asset: &Asset, kind: Kind) -> Result<(), Err
         && fs::symlink_metadata(directory.join(&asset.entry))?.len() != asset.size_bytes
     {
         return Err("Incorrect speech model size".into());
+    }
+    if kind == Kind::Kata {
+        kata::verify(&directory.join(&asset.entry))?;
     }
     if kind == Kind::Tilt {
         let mut binary = native_filesystem::open_regular(&directory.join(&asset.entry))?;

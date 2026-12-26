@@ -27,6 +27,15 @@
 
 ### P20 与 P21 本机验证
 
+#### 托管内核与窗口校验
+
+- 在 Apple Silicon 上按[组件交付说明](../../../docs/development.md#基础组件交付)设置 `SDABLE_TEST_KATA_ARCHIVE` 和 `SDABLE_TEST_KATA_RUNNER`，用临时密钥运行 `pnpm check:components`。5 项实物回归通过，含 Tilt、CUA 和 Kata。固定归档 596,775,193 字节，解出普通内核文件 16,151,040 字节。验证离线复用、安装与移除互斥、旧缓存保留、拒绝损坏和无签名目录。Swift 编译通过，真实探测拒绝错误长度、摘要、符号链接及排他锁冲突。
+- Host 定向回归 123 项通过、13 项默认忽略，另跑 1 项隔离服务配置测试。忽略项中有实物套件覆盖的测试，各组不累加。设置界面 6 项、构建及服务等 33 项通过。暂存 Web 入口已测运行器缺失、不可执行、原生未就绪与有效响应。旧版未知归属的服务按资源管理器现有契约拒绝回收和占用查询，保留原始记录。
+- Windows 进程模块及测试通过 MSVC x64 交叉 Clippy。Host 在已验证驱动 PID 的管道上确认嵌入模式，测试覆盖分片、超时、超长和错误绑定。输入目标须匹配已观察窗口，调用前后复核进程代次和窗口归属。Windows 真机运行 `cargo test --locked -p process-supervisor --test windows` 验证可见顶层、隐藏、子窗口、其他进程和退出。设置 `SDABLE_TEST_CUA_PIPE=1` 后运行 `pnpm check:components` 验证真实驱动握手与退出。两者均不授予桌面控制权。
+- Apple 实机验收仍需具备虚拟化权限的运行器和隔离测试目录。`SDABLE_TEST_CONTAINER_FIXTURE` 下准备 `a/index.html`、`b/index.html`，两者均含 `/src/main.ts`。在其 `runtime/bundles` 安装已签 Web 包，`runtime/components/kata` 安装同一信任配置下的内核。设置 `SDABLE_TEST_WORKSPACE_WORKER`、`SDABLE_TEST_TILT_ENTRY` 和 `SDABLE_TEST_NODE` 后，在测试构建环境执行 `cargo test --locked -p sdable-desktop --lib live_tilt_two_tricycle_containers_keep_workspaces_and_stop_isolated -- --ignored`。用两份带独立标记的临时项目入口确认挂载归属，并核对依次停止时的内核占用状态。本轮未启动虚拟机，未发布目录，未操作 Windows 桌面。
+
+#### 先前验证
+
 - `node quality/tools/container-isolation.ts` 在 macOS arm64 的本机 Docker Linux 引擎运行。脚本要求已缓存固定摘要的 BusyBox 镜像，缺少时不会拉取。镜像 1,911,167 字节，首次、并发、重启到 HTTP 就绪各为 462、179、149 毫秒。非特权只读挂载与临时数据隔离通过，结束后测试容器为零。单次测量不含引擎启动与拉取，不能证明 Windows 或 WSL 的隔离和性能。
 - [上游 0.28.2](https://github.com/trycua/cua/releases/expanded_assets/cua-driver-rs-v0.28.2) 有 Windows x64 发行包。核对 ZIP、五个 PE 文件及 npm 客户端绑定。Windows 只验证了物料，尚未运行驱动。Tauri Preview 仍只在 macOS arm64 构建。
 - `pnpm check:components` 使用临时签名及真实归档，跨 TypeScript 与 Rust 验证生成目录、签名校验、按平台解包、占用保护、离线复用和卸载。原始压缩包只进入本机缓存。未操作用户桌面。

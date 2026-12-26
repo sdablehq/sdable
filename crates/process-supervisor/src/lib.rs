@@ -7,8 +7,8 @@ mod platform;
 
 #[cfg(windows)]
 pub use platform::{
-    Activation, Usage, bind_suspended, live_birth, private_pipe_ready, resolve_native_program,
-    suspend, watch_job,
+    Activation, Usage, bind_suspended, connect_private_pipe, live_birth, read_available,
+    resolve_native_program, suspend, watch_job,
 };
 pub use platform::{Group, child_exited, forced_exit, spawn};
 

@@ -39,6 +39,16 @@ fn fixture_for_bundle(root: &Path, label: &str, bundle: ServiceBundleReference) 
             timeout_seconds: 5,
         },
     );
+    build_run(root, label, node, workspace, service)
+}
+
+fn build_run(
+    root: &Path,
+    label: &str,
+    node: PathBuf,
+    workspace: PathBuf,
+    service: ProjectServiceDefinition,
+) -> RunSpec {
     let basis = AttemptRuntimeBasis {
         project_id: ProjectId::from("probe".to_string()),
         change_id: ChangeId::from(label.to_string()),
@@ -80,15 +90,17 @@ fn fixture_for_bundle(root: &Path, label: &str, bundle: ServiceBundleReference) 
 }
 fn live_fixture(root: &Path, label: &str) -> RunSpec {
     let mut spec = fixture(root, label);
-    spec.tilt_binary = PathBuf::from(
+    spec.tilt_binary = live_tilt_entry();
+    spec
+}
+
+fn live_tilt_entry() -> PathBuf {
+    let entry = PathBuf::from(
         std::env::var_os("SDABLE_TEST_TILT_ENTRY")
             .expect("set the explicitly installed ManagedComponent entry"),
     );
-    assert!(
-        spec.tilt_binary.is_file(),
-        "installed Tilt entry is unavailable"
-    );
-    spec
+    assert!(entry.is_file(), "installed Tilt entry is unavailable");
+    entry
 }
 
 fn body(endpoint: &str) -> String {
@@ -282,28 +294,114 @@ fn live_tilt_failure_preserves_independent_branch_and_blocks_consumer() {
     assert!(SESSIONS.lock().unwrap().is_empty());
 }
 
+fn isolated_service(bundle: ServiceBundleReference) -> ProjectServiceDefinition {
+    // Serve the actual mounted project entry with the guest Node, without requiring
+    // a package install or native dependencies from the host workspace.
+    let start = r#"exec node -e 'const body = require("fs").readFileSync("index.html"); require("http").createServer((_,res)=>res.end(body)).listen(Number(process.env.PORT),"0.0.0.0")'"#;
+    ProjectServiceDefinition::new(
+        ServiceId::parse("web").unwrap(),
+        ProjectServiceConfiguration {
+            format_version: 1,
+            name: "Web".into(),
+            bundle,
+            configuration: serde_json::json!({
+                "kind":"web","workingDirectory":".","setup":"","start":start,"environment":"",
+                "execution":{"kind":"appleContainer","imageReference":"docker.io/library/node:22-bookworm-slim","workspaceTarget":"/workspace"},
+                "port":5173,"readiness":{"kind":"http","path":"/"},"timeoutSeconds":180
+            }),
+            depends_on_service_ids: vec![],
+            presentation: Some(sdable_core::runtime_instance::RuntimePresentationKind::EmbeddedWeb),
+            timeout_seconds: 180,
+        },
+    )
+}
+
 #[test]
-#[ignore = "requires disposable prepared tricycle copies and verified Web bundle"]
-fn live_tilt_two_tricycle_containers_keep_workspaces_and_stop_isolated() {
-    let root = tempfile::tempdir().unwrap();
-    let executable =
-        PathBuf::from(std::env::var("SDABLE_TEST_WORKSPACE_WORKER").expect("set worker path"));
-    let fixture_root = PathBuf::from(
-        std::env::var("SDABLE_TEST_CONTAINER_FIXTURE").expect("set disposable fixture root"),
+fn isolated_fixture_freezes_the_selected_bundle_and_guest_command() {
+    let web = ServiceBundleReference {
+        id: "web".into(),
+        version: "0.1.1".into(),
+        digest: "b".repeat(64),
+    };
+    let service = isolated_service(web.clone());
+    service.validate().unwrap();
+    assert_eq!(service.bundle, web);
+    assert_eq!(
+        service.configuration.configuration["timeoutSeconds"],
+        service.timeout_seconds
     );
+    assert!(
+        service.configuration.configuration["start"]
+            .as_str()
+            .unwrap()
+            .starts_with("exec node ")
+    );
+}
+
+#[test]
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+#[ignore = "requires disposable prepared tricycle copies, signed Web and Kata installations and VM entitlements"]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "synchronous test root reads the Host component state"
+)]
+fn live_tilt_two_tricycle_containers_keep_workspaces_and_stop_isolated() {
+    use crate::preview_bundle::{PreviewBundleId, PreviewBundleRegistry};
+    let root = tempfile::tempdir().unwrap();
+    let executable = PathBuf::from(std::env::var_os("SDABLE_TEST_WORKSPACE_WORKER").unwrap());
+    let fixture_root = PathBuf::from(std::env::var_os("SDABLE_TEST_CONTAINER_FIXTURE").unwrap())
+        .canonicalize()
+        .unwrap();
+    let bundle_root = fixture_root.join("runtime/bundles");
+    let config = crate::application_configuration::test_preview_configuration();
+    let bundles = PreviewBundleRegistry::from_configuration(bundle_root.clone(), config.clone());
+    let web = bundles.service_reference(PreviewBundleId::Web).unwrap();
+    let kernel = crate::base_component::ManagedComponent::kata(&bundle_root, config).unwrap();
+    assert!(
+        kernel.acquire_kernel().unwrap().is_some(),
+        "install the signed Kata kernel first"
+    );
+    let in_use = || {
+        let status = tauri::async_runtime::block_on(
+            kernel.shared_operation(crate::base_component::Action::Status),
+        )
+        .unwrap();
+        assert!(status.ready);
+        status.in_use
+    };
+    assert!(!in_use());
     let make = |label: &str| {
-        let mut spec = live_fixture(root.path(), &format!("container-{label}"));
-        spec.runtime_root = fixture_root.join("runtime");
-        let workspace = fixture_root.join(label);
-        spec.bindings[0].worktree_path = workspace.clone();
-        spec.preparation.workspace = workspace;
-        spec.services[0].configuration.configuration["execution"] = serde_json::json!({"kind":"appleContainer","imageReference":"docker.io/library/node:22-bookworm-slim","workspaceTarget":"/workspace"});
-        spec.services[0].timeout_seconds = 60;
+        let workspace = root.path().join(label);
+        fs::create_dir(&workspace).unwrap();
+        let html = fs::read_to_string(fixture_root.join(label).join("index.html")).unwrap();
+        fs::write(
+            workspace.join("index.html"),
+            format!("<!-- mounted-{label} -->{html}"),
+        )
+        .unwrap();
+        assert!(
+            fs::read_to_string(workspace.join("index.html"))
+                .unwrap()
+                .contains("/src/main.ts")
+        );
+        let node = PathBuf::from(std::env::var_os("SDABLE_TEST_NODE").unwrap());
+        let mut spec = build_run(
+            root.path(),
+            &format!("container-{label}"),
+            node,
+            workspace,
+            isolated_service(web.clone()),
+        );
+        spec.tilt_binary = live_tilt_entry();
         spec
     };
+    let first = make("a");
+    let second = make("b");
+    let launch =
+        |spec| start_with_executable_progress(spec, &bundle_root, &executable, &mut |_| {});
     let (a, b) = std::thread::scope(|scope| {
-        let a = scope.spawn(|| start_with_executable(make("a"), &executable));
-        let b = scope.spawn(|| start_with_executable(make("b"), &executable));
+        let a = scope.spawn(|| launch(first));
+        let b = scope.spawn(|| launch(second));
         (a.join().unwrap().unwrap(), b.join().unwrap().unwrap())
     });
     let verify = || {
@@ -320,21 +418,27 @@ fn live_tilt_two_tricycle_containers_keep_workspaces_and_stop_isolated() {
             b[0].last_error
         );
         assert_ne!(a[0].endpoint, b[0].endpoint);
-        assert!(body(a[0].endpoint.as_ref().unwrap()).contains("/src/main.ts"));
-        assert!(body(b[0].endpoint.as_ref().unwrap()).contains("/src/main.ts"));
+        assert!(body(a[0].endpoint.as_ref().unwrap()).contains("<!-- mounted-a -->"));
+        assert!(body(b[0].endpoint.as_ref().unwrap()).contains("<!-- mounted-b -->"));
+        assert!(in_use());
     };
-    let verification = std::panic::catch_unwind(verify);
-    for binding in &b {
-        stop_resource_blocking(binding).unwrap();
+    let verification = std::panic::catch_unwind(std::panic::AssertUnwindSafe(verify));
+    let stopped_b = b.iter().map(stop_resource_blocking).collect::<Vec<_>>();
+    let after_b = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        if verification.is_ok() {
+            assert!(body(a[0].endpoint.as_ref().unwrap()).contains("<!-- mounted-a -->"));
+            assert!(in_use());
+        }
+    }));
+    let stopped_a = a.iter().map(stop_resource_blocking).collect::<Vec<_>>();
+    for result in stopped_b.into_iter().chain(stopped_a) {
+        result.unwrap();
     }
-    if verification.is_ok() {
-        assert!(body(a[0].endpoint.as_ref().unwrap()).contains("/src/main.ts"));
-    }
-    for binding in &a {
-        stop_resource_blocking(binding).unwrap();
-    }
-    if let Err(error) = verification {
-        std::panic::resume_unwind(error);
+    assert!(!in_use());
+    for result in [verification, after_b] {
+        if let Err(error) = result {
+            std::panic::resume_unwind(error);
+        }
     }
 }
 

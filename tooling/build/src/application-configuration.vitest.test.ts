@@ -22,6 +22,7 @@ function fixture(environment: ApplicationEnvironment = "test") {
   const profile = structuredClone(testInput);
   if (environment === "production") {
     profile.delivery.speech.catalogUrl = "https://delivery.example.invalid/speech/catalog.json";
+    profile.delivery.kata.catalogUrl = "https://delivery.example.invalid/kata/catalog.json";
     profile.delivery.cua.catalogUrl = "https://delivery.example.invalid/cua/catalog.json";
     profile.delivery.tilt.catalogUrl = "https://delivery.example.invalid/tilt/catalog.json";
     profile.delivery.preview.catalogUrl = "https://delivery.example.invalid/preview/catalog.json";

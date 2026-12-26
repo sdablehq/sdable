@@ -13,11 +13,12 @@ const delivery = object({
   tilt: object({ catalogUrl: string }),
   cua: object({ catalogUrl: string }),
   speech: object({ catalogUrl: string }),
+  kata: object({ catalogUrl: string }),
   preview: object({ catalogUrl: string }),
   publicKeyFile: string,
   connectTimeoutSeconds: seconds,
   requestTimeoutSeconds: seconds,
-}, ["tilt", "cua", "speech", "publicKeyFile", "connectTimeoutSeconds", "requestTimeoutSeconds"]);
+}, ["tilt", "cua", "speech", "kata", "publicKeyFile", "connectTimeoutSeconds", "requestTimeoutSeconds"]);
 const updater = object({
   enabled: { type: "boolean" }, endpoint: string, publicKeyFile: string, requestTimeoutSeconds: seconds,
 }, ["enabled", "requestTimeoutSeconds"]);
