@@ -19,7 +19,8 @@ async function refresh() {
   catch { publish({ phase: "failed" }); }
 }
 
-async function download() {
+async function download(updating: boolean) {
+  const failed = updating ? "updateFailed" : "downloadFailed";
   const id = crypto.randomUUID();
   publish({ phase: "downloading", id, percent: 0 });
   try {
@@ -32,9 +33,9 @@ async function download() {
     if (result.kind === "cancelled") {
       publish({ phase: await getDictationModelStatus() });
     } else {
-      publish({ phase: result.kind === "prepared" ? "installed" : result.kind === "busy" ? "busy" : "downloadFailed" });
+      publish({ phase: result.kind === "prepared" ? "installed" : result.kind === "busy" ? "busy" : failed });
     }
-  } catch { publish({ phase: "downloadFailed" }); }
+  } catch { publish({ phase: failed }); }
 }
 
 async function remove() {
@@ -44,31 +45,37 @@ async function remove() {
 }
 
 export function VoiceSettingsPanel({ t }: { t: Translation }) {
+  return <SettingsGroup title={t.chatVoice}><VoiceModelRow t={t} /></SettingsGroup>;
+}
+
+export function VoiceModelRow({ t, revision = 0 }: { t: Translation; revision?: number }) {
   const model = useApplicationStore(data => data.voiceModel);
   const [confirm, setConfirm] = useState(false);
-  useEffect(() => { void refresh(); }, []);
+  useEffect(() => { setConfirm(false); void refresh(); }, [revision]);
   const phase = model?.phase ?? "checking";
+  const updating = phase === "updateAvailable" || phase === "updateFailed";
   const labels = {
     checking: t.voiceChecking, installed: t.voiceInstalled, missing: t.voiceMissing, invalid: t.voiceInvalid,
     downloading: model?.phase === "downloading" && model.percent > 0 && model.percent < 100
       ? t.voiceProgress(model.percent) : t.voiceDownloading,
     removing: t.voiceRemoving, busy: t.voiceBusy, failed: t.voiceReadFailed,
-    downloadFailed: t.voiceDownloadFailed, removeFailed: t.voiceRemoveFailed,
+    updateAvailable: t.voiceUpdateAvailable, cleanupPending: t.tiltCleanupPending,
+    downloadFailed: t.voiceDownloadFailed, updateFailed: t.voiceDownloadFailed, removeFailed: t.voiceRemoveFailed,
   };
-  return <SettingsGroup title={t.chatVoice}>
-    <SettingsRow label={t.voiceModel} description={confirm ? t.voiceRemoveHint : labels[phase]}>
-      {model?.phase === "downloading" &&
-        <ActionButton type="button" purpose="assist" onClick={() => void controlDictation(model.id, "cancel").catch(() => false)}>{t.cancel}</ActionButton>}
-      {!confirm && (phase === "missing" || phase === "invalid" || phase === "downloadFailed") &&
-        <ActionButton type="button" purpose="manage" onClick={() => void download()}>{t.download}</ActionButton>}
-      {(phase === "failed" || phase === "busy") &&
-        <ActionButton type="button" purpose="manage" onClick={() => void refresh()}>{t.retry}</ActionButton>}
-      {(phase === "installed" || phase === "removeFailed" || phase === "invalid") && !confirm &&
-        <ActionButton type="button" purpose="remove" onClick={() => setConfirm(true)}>{t.delete}</ActionButton>}
-      {confirm && <>
-        <ActionButton type="button" purpose="assist" onClick={() => setConfirm(false)}>{t.cancel}</ActionButton>
-        <ActionButton type="button" purpose="destructive" onClick={() => { setConfirm(false); void remove(); }}>{t.voiceConfirm}</ActionButton>
-      </>}
-    </SettingsRow>
-  </SettingsGroup>;
+  return <SettingsRow label={t.voiceModel} description={confirm ? t.voiceRemoveHint : labels[phase]}>
+    {model?.phase === "downloading" &&
+      <ActionButton type="button" purpose="assist" onClick={() => void controlDictation(model.id, "cancel").catch(() => false)}>{t.cancel}</ActionButton>}
+    {!confirm && (phase === "missing" || updating || phase === "downloadFailed") &&
+      <ActionButton type="button" purpose="manage" onClick={() => void download(updating)}>{updating ? t.voiceUpdate : t.download}</ActionButton>}
+    {(phase === "failed" || phase === "busy") &&
+      <ActionButton type="button" purpose="manage" onClick={() => void refresh()}>{t.retry}</ActionButton>}
+    {(phase === "installed" || updating || phase === "removeFailed" || phase === "invalid") && !confirm &&
+      <ActionButton type="button" purpose="remove" onClick={() => setConfirm(true)}>{t.delete}</ActionButton>}
+    {phase === "cleanupPending" && !confirm &&
+      <ActionButton type="button" purpose="manage" onClick={() => setConfirm(true)}>{t.tiltCleanupRetry}</ActionButton>}
+    {confirm && <>
+      <ActionButton type="button" purpose="assist" onClick={() => setConfirm(false)}>{t.cancel}</ActionButton>
+      <ActionButton type="button" purpose="destructive" onClick={() => { setConfirm(false); void remove(); }}>{t.voiceConfirm}</ActionButton>
+    </>}
+  </SettingsRow>;
 }

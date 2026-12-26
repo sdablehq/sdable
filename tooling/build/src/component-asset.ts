@@ -5,15 +5,16 @@ import { fileURLToPath } from "node:url";
 import { joinArtifactUrl } from "./application-build-context.ts";
 import { writeBuildFileIfChanged } from "./build-cache.ts";
 
-export type ComponentId = "tilt" | "cua";
+export type BinaryComponentId = "tilt" | "cua";
+export type ComponentId = BinaryComponentId | "speech";
 export interface ComponentAsset {
-  schemaVersion: 1; version: string; platform: "darwin" | "windows"; arch: "aarch64" | "x86_64";
+  schemaVersion: 1; version: string; platform: "darwin" | "windows" | "any"; arch: "aarch64" | "x86_64" | "any";
   upstreamUrl: string; url: string; sizeBytes: number; sha256: string;
   binarySha256: string; entry: string; requiredFiles: string[];
   noticesText: string; signature: string;
 }
 
-export function componentFiles(id: ComponentId, windows: boolean): string[] {
+export function componentFiles(id: BinaryComponentId, windows: boolean): string[] {
   if (id === "tilt") return [windows ? "tilt.exe" : "tilt", "LICENSE", "README.md"];
   return windows ? ["cua-driver.exe", "cua-driver-uia.exe", "cua-cursor-theme.exe", "cua_driver_sdk.dll", "LICENSE.md"]
     : ["cua-driver", "LICENSE.md"];
@@ -43,7 +44,16 @@ export async function componentSigner(path: string | KeyObject | undefined, trus
   return key;
 }
 
-export async function publishComponentAsset(id: ComponentId, options: {
+export async function publishSignedCatalog(id: ComponentId, unsigned: Omit<ComponentAsset, "signature">,
+  key: KeyObject, catalog: string): Promise<ComponentAsset> {
+  const signature = sign(null, Buffer.from(componentSigningPayload(id, unsigned)), key).toString("base64");
+  const asset = { ...unsigned, signature };
+  await mkdir(dirname(catalog), { recursive: true });
+  await writeBuildFileIfChanged(catalog, JSON.stringify(asset, null, 2) + "\n");
+  return asset;
+}
+
+export async function publishComponentAsset(id: BinaryComponentId, options: {
   output: string; catalogName: string; artifactBaseUrl: string; archive: string;
   key: KeyObject; windows: boolean; version: string; upstreamUrl: string;
   sha256: string; binarySha256: string; noticesText: string;
@@ -60,17 +70,15 @@ export async function publishComponentAsset(id: ComponentId, options: {
     upstreamUrl, url: joinArtifactUrl(artifactBaseUrl, ...tag, artifact), sizeBytes: bytes.length, sha256, binarySha256,
     entry: requiredFiles[0]!, requiredFiles, noticesText,
   } as const;
-  const asset = { ...unsigned, signature: sign(null, Buffer.from(componentSigningPayload(id, unsigned)), key).toString("base64") };
   await mkdir(output, { recursive: true });
   const adjacent = join(output, artifact);
   await writeBuildFileIfChanged(adjacent, bytes);
-  if (asset.url.startsWith("file:")) {
-    const local = fileURLToPath(asset.url);
+  if (unsigned.url.startsWith("file:")) {
+    const local = fileURLToPath(unsigned.url);
     if (local !== adjacent) {
       await mkdir(dirname(local), { recursive: true });
       await writeBuildFileIfChanged(local, bytes);
     }
   }
-  await writeBuildFileIfChanged(join(output, catalogName), JSON.stringify(asset, null, 2) + "\n");
-  return asset;
+  return publishSignedCatalog(id, unsigned, key, join(output, catalogName));
 }

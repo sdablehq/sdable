@@ -67,6 +67,7 @@ pub(crate) struct CatalogConfiguration {
 pub(crate) struct DeliveryConfiguration {
     tilt: CatalogConfiguration,
     cua: Option<CatalogConfiguration>,
+    speech: Option<CatalogConfiguration>,
     preview: Option<CatalogConfiguration>,
     public_key: String,
     connect_timeout_seconds: NonZeroU32,
@@ -110,6 +111,9 @@ impl DeliveryConfiguration {
     }
     pub(crate) fn cua(&self, environment: Environment) -> ComponentDeliveryConfiguration {
         self.component(environment, self.cua.as_ref())
+    }
+    pub(crate) fn speech(&self, environment: Environment) -> ComponentDeliveryConfiguration {
+        self.component(environment, self.speech.as_ref())
     }
     pub(crate) fn preview(&self, environment: Environment) -> ComponentDeliveryConfiguration {
         self.component(environment, self.preview.as_ref())

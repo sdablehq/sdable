@@ -104,6 +104,32 @@ pub(crate) async fn download_to(
     network: &DownloadConfiguration,
     environment: Environment,
 ) -> Result<(), ErrorInput> {
+    download_with_progress(
+        url,
+        path,
+        expected_size,
+        expected_hash,
+        network,
+        environment,
+        None,
+    )
+    .await
+}
+
+pub(crate) struct DataTransfer<'a> {
+    pub(crate) progress: &'a mut (dyn FnMut(u64) + Send),
+    pub(crate) permits_redirect: fn(&reqwest::Url) -> bool,
+}
+
+pub(crate) async fn download_with_progress(
+    url: &str,
+    path: &Path,
+    expected_size: u64,
+    expected_hash: &str,
+    network: &DownloadConfiguration,
+    environment: Environment,
+    transfer: Option<DataTransfer<'_>>,
+) -> Result<(), ErrorInput> {
     validate_source(url, environment)?;
     let owned_path = path.to_path_buf();
     if url.starts_with("file://") {
@@ -111,21 +137,40 @@ pub(crate) async fn download_to(
             .map_err(ErrorInput::source)?
             .to_file_path()
             .map_err(|_| "Invalid component file URL")?;
-        let destination = owned_path.clone();
-        crate::control_plane::blocking::run("Managed component local copy", move || {
-            fs::copy(source_path, destination)
-                .map(|_| ())
-                .map_err(|error| {
-                    ErrorInput::source(error).context("Could not copy Managed component")
-                })
-        })
-        .await?;
+        return import_verified(
+            source_path,
+            path,
+            expected_size,
+            expected_hash,
+            transfer.map(|data| data.progress),
+        )
+        .await;
     } else {
         let mut destination = tokio::fs::File::create(path)
             .await
             .map_err(ErrorInput::source)?;
-        let transfer =
-            http_download(url, &mut destination, expected_size, network, environment).await;
+        let transfer = if let Some(data) = transfer {
+            let client = crate::application_http::client_with_redirects(
+                reqwest::Client::builder(),
+                data.permits_redirect,
+            )
+            .connect_timeout(std::time::Duration::from_secs(
+                network.connect_timeout_seconds.into(),
+            ))
+            .read_timeout(std::time::Duration::from_secs(60))
+            .timeout(std::time::Duration::from_secs(1800))
+            .build()
+            .map_err(ErrorInput::source)?;
+            crate::application_http::write_download(
+                client.get(url),
+                &mut destination,
+                expected_size,
+                data.progress,
+            )
+            .await
+        } else {
+            http_download(url, &mut destination, expected_size, network, environment).await
+        };
         let flushed = tokio::io::AsyncWriteExt::flush(&mut destination)
             .await
             .map_err(ErrorInput::source);
@@ -157,8 +202,56 @@ pub(crate) async fn download_to(
     .await
 }
 
-fn verify_download(path: &Path, expected_size: u64, expected_hash: &str) -> Result<(), ErrorInput> {
-    let mut source = File::open(path).map_err(|error| {
+pub(crate) async fn import_verified(
+    source: std::path::PathBuf,
+    path: &Path,
+    size: u64,
+    expected: &str,
+    mut progress: Option<&mut (dyn FnMut(u64) + Send)>,
+) -> Result<(), ErrorInput> {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let input = crate::control_plane::blocking::run("Open local component", move || {
+        let input = native_filesystem::open_regular(&source)?;
+        if input.metadata()?.len() != size {
+            return Err("Local component size mismatch".into());
+        }
+        Ok(input)
+    })
+    .await?;
+    let mut input = tokio::fs::File::from_std(input);
+    let mut out = tokio::fs::File::create(path).await?;
+    // Dropping the future stops the transfer after at most one in-flight chunk.
+    let mut hash = Sha256::new();
+    let mut buffer = vec![0_u8; 256 * 1024];
+    let mut written = 0;
+    loop {
+        let count = input.read(&mut buffer).await?;
+        if count == 0 {
+            break;
+        }
+        written += count as u64;
+        if written > size {
+            return Err("Local component grew during transfer".into());
+        }
+        out.write_all(&buffer[..count]).await?;
+        hash.update(&buffer[..count]);
+        if let Some(callback) = &mut progress {
+            callback(written);
+        }
+    }
+    out.flush().await?;
+    if written != size || format!("{:x}", hash.finalize()) != expected {
+        return Err("Local component does not match its signed manifest".into());
+    }
+    Ok(())
+}
+
+pub(crate) fn verify_download(
+    path: &Path,
+    expected_size: u64,
+    expected_hash: &str,
+) -> Result<(), ErrorInput> {
+    let mut source = native_filesystem::open_regular(path).map_err(|error| {
         ErrorInput::from(error).context("Could not open Managed component download")
     })?;
     let mut hasher = Sha256::new();

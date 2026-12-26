@@ -3,6 +3,7 @@ export type ApplicationEnvironment = "test" | "production";
 export interface DeliveryConfiguration {
   readonly tilt: { readonly catalogUrl: string };
   readonly cua: { readonly catalogUrl: string };
+  readonly speech: { readonly catalogUrl: string };
   readonly preview?: { readonly catalogUrl: string };
   readonly publicKey: string;
   readonly connectTimeoutSeconds: number;
@@ -71,6 +72,7 @@ export interface ApplicationConfigurationInput {
   readonly delivery: {
     readonly tilt: { readonly catalogUrl: string };
     readonly cua: { readonly catalogUrl: string };
+    readonly speech: { readonly catalogUrl: string };
     readonly preview?: { readonly catalogUrl: string };
     readonly publicKeyFile: string;
     readonly connectTimeoutSeconds: number;

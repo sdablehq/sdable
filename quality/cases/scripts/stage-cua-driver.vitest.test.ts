@@ -52,7 +52,7 @@ test("Cua staging verifies archive and binary, preserves license and reuses veri
 });
 
 test("Windows Preview carries client bindings only and the App excludes CUA", async () => {
-  const { checkCuaMaterials, excludeCua } = await import("../../../tooling/build/src/cua-materials.ts");
+  const { checkCuaMaterials, excludeEmbeddedComponents } = await import("../../../tooling/build/src/component-materials.ts");
   const sdk = "node_modules/@trycua/cua-driver-win32-x64-msvc/";
   const files = [sdk + "cua_driver_node_runtime.node", sdk + "cua_driver_sdk.dll"].map(file => "preview-tauri/" + file);
   checkCuaMaterials(files, "win32-x64");
@@ -60,6 +60,6 @@ test("Windows Preview carries client bindings only and the App excludes CUA", as
     assert.throws(() => checkCuaMaterials(files.filter(other => file !== other), "win32-x64"), /Missing CUA material/);
   }
   assert.throws(() => checkCuaMaterials([...files, "preview-tauri/cua-driver"], "win32-x64"));
-  assert.throws(() => excludeCua(["resources\\nested\\CUA-DRIVER.EXE"]));
-  excludeCua(["resources/other.dll"]);
+  assert.throws(() => excludeEmbeddedComponents(["resources\\nested\\CUA-DRIVER.EXE"]));
+  excludeEmbeddedComponents(["resources/other.dll"]);
 });

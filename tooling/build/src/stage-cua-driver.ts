@@ -1,4 +1,4 @@
-import { windowsDriverFiles } from "./cua-materials.ts";
+import { windowsDriverFiles } from "./component-materials.ts";
 import { verifyX64Image } from "./windows-release.ts";
 import { writeJsonAtomic, withBuildOwner } from "./build-cache.ts";
 import { hasErrorCode } from "@sdable/node-operations/error-diagnostics";

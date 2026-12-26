@@ -32,7 +32,7 @@ export type ApplicationAgentOperation = "checking" | "installing" | "refreshing"
 export type NativePermissions = Record<"accessibility" | "screenRecording", boolean> & { checks: import("../../types/checks").CheckItem[] };
 
 export type VoiceModelState =
-  | { phase: import("../../lib/dictation").ModelStatus | "checking" | "removing" | "failed" | "downloadFailed" | "removeFailed" }
+  | { phase: import("../../lib/dictation").ModelStatus | "checking" | "removing" | "failed" | "downloadFailed" | "updateFailed" | "removeFailed" }
   | { phase: "downloading"; id: string; percent: number };
 
 export type ApplicationData = {

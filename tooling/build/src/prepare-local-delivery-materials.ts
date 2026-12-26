@@ -4,14 +4,17 @@ import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { desktopTarget } from "./desktop-target.ts";
 import { sha256File } from "./build-cache.ts";
+import { speechAsset } from "./stage-speech-asset.ts";
 import { signingPayload } from "./preview-bundle-signature.ts";
 import type { PreviewCatalogEntry } from "./prepare-preview-release-catalog.ts";
-import { componentFiles, componentSigningPayload, type ComponentAsset, type ComponentId } from "./component-asset.ts";
+import { componentFiles, componentSigningPayload, type ComponentAsset, type BinaryComponentId } from "./component-asset.ts";
 import type { ApplicationBuildContext } from "./application-build-context.ts";
 
 export interface LocalComponentInputs {
   readonly tiltCatalog?: string;
   readonly cuaCatalog?: string;
+  readonly speechCatalog?: string;
+  readonly speechModel?: string;
   readonly withCua?: boolean;
   readonly webCatalog?: string;
   readonly tauriCatalog?: string;
@@ -46,7 +49,7 @@ export async function prepareLocalComponents(
 
   const target = desktopTarget();
   const windows = target.platform === "windows";
-  async function prepareComponent(id: ComponentId, input?: string) {
+  async function prepareComponent(id: BinaryComponentId, input?: string) {
     const destination = fileURLToPath(context.configuration.delivery[id].catalogUrl);
     const catalog = input ?? destination;
     const asset = JSON.parse(await readFile(catalog, "utf8")) as ComponentAsset;
@@ -68,6 +71,19 @@ export async function prepareLocalComponents(
   }
   await prepareComponent("tilt", inputs.tiltCatalog);
   if (inputs.withCua || inputs.cuaCatalog) await prepareComponent("cua", inputs.cuaCatalog);
+
+  if (inputs.speechCatalog || inputs.speechModel) {
+    if (!inputs.speechModel) throw new Error("Specify the local speech model explicitly");
+    const destination = fileURLToPath(context.configuration.delivery.speech.catalogUrl);
+    const asset = JSON.parse(await readFile(inputs.speechCatalog ?? destination, "utf8")) as ComponentAsset;
+    const expected = await speechAsset(root, inputs.speechModel, "test");
+    // A signed catalog must never supply a local file path on behalf of the user.
+    if (!verify(null, Buffer.from(componentSigningPayload("speech", expected)), publicKey, Buffer.from(asset.signature, "base64")) ||
+        Object.entries(expected).some(([key, value]) => key !== "url" && JSON.stringify(asset[key as keyof ComponentAsset]) !== JSON.stringify(value))) {
+      throw new Error("Speech catalog signature or declared material identity is invalid");
+    }
+    catalogs.push({ destination, value: { ...expected, signature: asset.signature } });
+  }
 
   const previewDelivery = context.configuration.delivery.preview;
   const previewPublishing = context.configuration.publishing.preview;

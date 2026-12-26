@@ -61,3 +61,30 @@ test("切换设置保留进度，取消后恢复下载入口", async () => {
   await expect.element(button(t.download)).toBeVisible();
   expect(starts).toBe(1);
 });
+
+test("更新失败可重试，清理需要确认，占用时可以重新检查", async () => {
+  let attempts = 0;
+  let checks = 0;
+  mockIPC(async cmd => {
+    if (cmd === "get_dictation_model_status") return ++checks === 1 ? "updateAvailable" : "installed";
+    if (cmd === "start_dictation") {
+      if (++attempts === 1) throw new Error("offline");
+      return { kind: "prepared" };
+    }
+    if (cmd === "remove_dictation_model") return "busy";
+    throw new Error(cmd);
+  }, { shouldMockEvents: true });
+  await mount();
+  await expect.element(button(t.delete)).toBeVisible();
+  await button(t.voiceUpdate).click();
+  await expect.element(page.getByText(t.voiceDownloadFailed)).toBeVisible();
+  await expect.element(button(t.delete)).toBeVisible();
+  await button(t.voiceUpdate).click();
+  await expect.element(page.getByText(t.voiceInstalled)).toBeVisible();
+  applicationStore.setState({ voiceModel: { phase: "cleanupPending" } });
+  await button(t.tiltCleanupRetry).click();
+  await button(t.voiceConfirm).click();
+  await expect.element(page.getByText(t.voiceBusy)).toBeVisible();
+  await button(t.retry).click();
+  await expect.element(page.getByText(t.voiceInstalled)).toBeVisible();
+});

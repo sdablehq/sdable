@@ -40,6 +40,7 @@ function installIPC() {
     if (command === "get_workspace_preparation") return { command: "" };
     if (command === "list_preview_bundles") return [];
     if (command === "list_tilt") return tilt;
+    if (command === "get_dictation_model_status") return "installed";
     if (command === "manage_cua") return { id: "cua", version: "0.28.2", installed: false, ready: false, controlSupported: true };
     if (command === "list_project_services") return [];
     if (command === "get_project_runtime_targets") return ["HEAD", "main"];
@@ -97,6 +98,9 @@ test("设置分区可读取通用、外观、工作区、运行时与关于，�
     await expect.element(screen.getByText(t.cuaDescription)).toBeVisible();
     expect(calls).toContain("list_tilt");
     expect(calls).toContain("manage_cua");
+    await expect.element(screen.getByText(t.voiceInstalled)).toBeVisible();
+    expect(calls).toContain("get_dictation_model_status");
+    expect(calls).not.toContain("start_dictation");
     expect(calls).not.toContain("list_preview_bundles");
     await expect.element(screen.getByText("v24.15.0", { exact: true })).toBeVisible();
     await expect.element(screen.getByText("1.4.0", { exact: true })).toBeVisible();

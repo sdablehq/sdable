@@ -16,7 +16,7 @@ export function controlDictation(id: string, action: "finish" | "retry" | "cance
   return invoke<boolean>("control_dictation", { id, action }, { reportFailure: false });
 }
 
-export type ModelStatus = "installed" | "missing" | "invalid" | "busy";
+export type ModelStatus = "installed" | "missing" | "invalid" | "busy" | "updateAvailable" | "cleanupPending";
 export function getDictationModelStatus() {
   return invoke<ModelStatus>("get_dictation_model_status", {}, { reportFailure: false });
 }

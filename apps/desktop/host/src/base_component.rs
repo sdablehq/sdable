@@ -9,33 +9,38 @@ use std::{
 
 pub(crate) mod cua;
 mod installation;
+pub(crate) mod speech;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Kind {
     Tilt,
     Cua,
+    Speech,
 }
 impl Kind {
     fn id(self) -> &'static str {
         match self {
             Self::Tilt => "tilt",
             Self::Cua => "cua",
+            Self::Speech => "speech",
         }
     }
     fn name(self) -> &'static str {
         match self {
             Self::Tilt => "Tilt",
             Self::Cua => "CUA",
+            Self::Speech => "Qwen3-ASR",
         }
     }
     fn scope(self) -> &'static str {
         match self {
             Self::Tilt => "managedTilt",
-            Self::Cua => "storageMaintenance",
+            Self::Cua | Self::Speech => "storageMaintenance",
         }
     }
     fn entry(self) -> &'static str {
         match (self, cfg!(windows)) {
+            (Self::Speech, _) => speech::pin().entry.as_str(),
             (Self::Tilt, false) => "tilt",
             (Self::Tilt, true) => "tilt.exe",
             (Self::Cua, false) => "cua-driver",
@@ -44,6 +49,7 @@ impl Kind {
     }
     fn required_files(self) -> Vec<&'static str> {
         match self {
+            Self::Speech => vec![self.entry()],
             Self::Tilt => vec![self.entry(), "LICENSE", "README.md"],
             Self::Cua if cfg!(windows) => vec![
                 self.entry(),
@@ -203,13 +209,18 @@ impl ManagedComponent {
             || asset.binary_sha256 != self.distribution.binary_sha256
             || asset.upstream_url != self.distribution.url
             || self.distribution.platform
-                != if cfg!(windows) {
+                != if self.kind == Kind::Speech {
+                    "any"
+                } else if cfg!(windows) {
                     "win32-x64"
                 } else {
                     "darwin-arm64"
                 }
         {
             return Err("Component differs from the supported upstream material".into());
+        }
+        if self.kind == Kind::Speech {
+            speech::validate(asset)?;
         }
         if self.kind == Kind::Cua {
             cua::validate(asset)?;
@@ -223,6 +234,11 @@ impl ManagedComponent {
             ("macos", "aarch64") => "darwin",
             _ => return Err("Unsupported component target".into()),
         };
+        let (platform, arch) = if self.kind == Kind::Speech {
+            ("any", "any")
+        } else {
+            (platform, std::env::consts::ARCH)
+        };
         if asset.schema_version != 1
             || asset.entry != self.kind.entry()
             || asset.required_files != self.kind.required_files()
@@ -232,9 +248,12 @@ impl ManagedComponent {
             || asset.size_bytes == 0
             || asset.notices_text.trim().is_empty()
             || asset.platform != platform
-            || asset.arch != std::env::consts::ARCH
+            || asset.arch != arch
         {
             return Err("Component asset identity or platform is unsupported".into());
+        }
+        if self.kind == Kind::Speech && asset == &speech::local_import() {
+            return Ok(());
         }
         delivery::verify_signature(
             &self.public_key,
@@ -259,12 +278,22 @@ impl ManagedComponent {
             .await?,
         )
         .map_err(ErrorInput::from)?;
+        if asset.signature.is_empty() {
+            return Err("A remote component requires a signed catalog".into());
+        }
         self.validate_asset(&asset)?;
-        let _artifact = delivery::resolve_artifact_url(
+        let artifact = delivery::resolve_artifact_url(
             url,
             &asset.url,
             self.delivery_configuration.environment,
         )?;
+        if self.kind == Kind::Speech
+            && self.delivery_configuration.environment
+                == crate::application_configuration::Environment::Production
+            && artifact != self.distribution.url
+        {
+            return Err("Speech weights must come from the pinned upstream URL".into());
+        }
         Ok(asset)
     }
 
@@ -523,6 +552,12 @@ fn validate_files(directory: &Path, asset: &Asset, kind: Kind) -> Result<(), Err
         if !metadata.is_file() || native_filesystem::is_link(&metadata) {
             return Err("Component is missing a required regular file".into());
         }
+    }
+    // Data is hashed during transfer and before inference. A status refresh only reads metadata.
+    if kind == Kind::Speech
+        && fs::symlink_metadata(directory.join(&asset.entry))?.len() != asset.size_bytes
+    {
+        return Err("Incorrect speech model size".into());
     }
     if kind == Kind::Tilt {
         let mut binary = native_filesystem::open_regular(&directory.join(&asset.entry))?;

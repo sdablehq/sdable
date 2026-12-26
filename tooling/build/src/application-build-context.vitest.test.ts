@@ -134,6 +134,7 @@ test("producer publishes isolated complete contexts and retries an interrupted p
       delivery: {
         tilt: { catalogUrl: pathToFileURL(path.join(root, "tilt.json")).href },
         cua: { catalogUrl: pathToFileURL(path.join(root, "cua.json")).href },
+        speech: { catalogUrl: pathToFileURL(path.join(root, "speech.json")).href },
         preview: { catalogUrl: pathToFileURL(path.join(root, "preview.json")).href },
         publicKeyFile: "public-key.txt",
       },
@@ -153,6 +154,7 @@ test("producer publishes isolated complete contexts and retries an interrupted p
       delivery: {
         tilt: { catalogUrl: "https://release.example/tilt/catalog.json" },
         cua: { catalogUrl: "https://release.example/cua/catalog.json" },
+        speech: { catalogUrl: "https://release.example/speech/catalog.json" },
         preview: { catalogUrl: "https://release.example/preview/catalog.json" },
         publicKeyFile: "public-key.txt",
       },
@@ -201,6 +203,7 @@ test("producer publishes isolated complete contexts and retries an interrupted p
       delivery: {
         tilt: { catalogUrl: pathToFileURL(path.join(root, "tilt.json")).href },
         cua: { catalogUrl: pathToFileURL(path.join(root, "cua.json")).href },
+        speech: { catalogUrl: pathToFileURL(path.join(root, "speech.json")).href },
         preview: { catalogUrl: pathToFileURL(path.join(root, "preview.json")).href },
         publicKeyFile: "public-key.txt",
         requestTimeoutSeconds: 60,
@@ -244,6 +247,7 @@ test("producer publishes isolated complete contexts and retries an interrupted p
       delivery: {
         tilt: { catalogUrl: pathToFileURL(path.join(root, "tilt.json")).href },
         cua: { catalogUrl: pathToFileURL(path.join(root, "cua.json")).href },
+        speech: { catalogUrl: pathToFileURL(path.join(root, "speech.json")).href },
         preview: { catalogUrl: pathToFileURL(path.join(root, "preview.json")).href },
         publicKeyFile: "public-key.txt",
       },

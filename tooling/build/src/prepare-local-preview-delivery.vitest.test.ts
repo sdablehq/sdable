@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash, createPublicKey, generateKeyPairSync, sign } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { link, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -9,6 +9,8 @@ import { test, type TestContext } from "vitest";
 import type { ApplicationBuildContext } from "./application-build-context.ts";
 import { prepareLocalDelivery } from "./prepare-local-delivery.ts";
 import { prepareLocalComponents } from "./prepare-local-delivery-materials.ts";
+import { stageSpeechAsset } from "./stage-speech-asset.ts";
+import { excludeEmbeddedComponents } from "./component-materials.ts";
 import { signingPayload } from "./preview-bundle-signature.ts";
 import { componentSigningPayload } from "./component-asset.ts";
 import { tiltAssetSigningPayload } from "../../../third-party/tilt/scripts/tilt-asset.ts";
@@ -31,7 +33,7 @@ async function fixture(t: TestContext) {
   const output = (name: string) => pathToFileURL(join(root, ".runtime/local-delivery", name)).href;
   const configuration: ApplicationBuildContext["configuration"] = {
     schemaVersion: 1, environment: "test",
-    delivery: { cua: { catalogUrl: output("cua/catalog.json") }, tilt: { catalogUrl: output("tilt/catalog.json") }, preview: { catalogUrl: output("preview/catalog.json") },
+    delivery: { speech: { catalogUrl: output("speech/catalog.json") }, cua: { catalogUrl: output("cua/catalog.json") }, tilt: { catalogUrl: output("tilt/catalog.json") }, preview: { catalogUrl: output("preview/catalog.json") },
       publicKey, connectTimeoutSeconds: 15, requestTimeoutSeconds: 120 },
     updater: { enabled: false, requestTimeoutSeconds: 300 },
     connectors: { npmRegistry: registry, catalogPackage: "@sdable/connector-catalog", catalogTag: "test", checkIntervalSeconds: 21600 },
@@ -77,7 +79,7 @@ async function fixture(t: TestContext) {
     return file("import/catalog.json", JSON.stringify({ ...basis,
       signature: sign(null, Buffer.from(componentSigningPayload("cua", basis)), privateKey).toString("base64") }));
   }
-  return { root, context, tiltArchive, tiltBytes, tiltCatalog, signedCua };
+  return { file, privateKey, root, context, tiltArchive, tiltBytes, tiltCatalog, signedCua };
 }
 
 test("component preparation reuses signed payloads and rejects tampering before publishing an index", { timeout: 30_000 }, async t => {
@@ -111,4 +113,42 @@ test("local delivery only requires CUA materials on explicit request", async t =
   await prepareLocalDelivery({ repositoryRoot: root, context, withCua: true });
   await writeFile(cuaCatalog, JSON.stringify({ ...installed, signature: "invalid" }));
   await assert.rejects(prepareLocalComponents(root, context, { cuaCatalog }), /signature/);
+});
+
+test("speech uses one signed catalog for both targets, leaving the verified weights outside publication", async t => {
+  const { root, context, file, privateKey } = await fixture(t);
+  const bytes = Buffer.from("test weights");
+  const model = await file("model.gguf", bytes);
+  const catalog = join(root, "speech.json");
+  const pin = { entry: "model.gguf", version: "1.0.0", sizeBytes: bytes.length, sha256: sha256(bytes),
+    url: "https://huggingface.co/test/model/resolve/" + "a".repeat(40) + "/model.gguf", noticesText: "test" };
+  await file("third-party/speech/distribution.json", JSON.stringify(pin));
+  const options = { root, model, catalog, key: privateKey, environment: "production" } as const;
+  const signed = await stageSpeechAsset(options);
+  assert.equal(signed.url, pin.url);
+  assert.equal(JSON.stringify(signed).includes(root), false);
+  assert.deepEqual([signed.platform, signed.arch], ["any", "any"]);
+  const inputs = { speechCatalog: catalog, speechModel: model };
+  const result = await prepareLocalComponents(root, context, inputs);
+  assert.equal(result.archives.length, 3);
+  const destination = fileURLToPath(context.configuration.delivery.speech.catalogUrl);
+  assert.deepEqual(result.catalogs.find(item => item.destination === destination)?.value,
+    { ...signed, url: pathToFileURL(model).href });
+  const alias = join(root, "weights-alias.json");
+  await link(model, alias);
+  await assert.rejects(stageSpeechAsset({ ...options, catalog: alias }), /replace source/);
+  const configuration = { ...context.configuration, delivery: { ...context.configuration.delivery,
+    speech: { catalogUrl: pathToFileURL(alias).href } } };
+  await assert.rejects(prepareLocalDelivery({ repositoryRoot: root, context: { ...context, configuration }, ...inputs }),
+    (error: Error) => String(error.cause).includes("replace source"));
+  assert.deepEqual(await readFile(alias), bytes);
+  for (const invalid of [{ ...signed, signature: "invalid" }, { ...signed, platform: "windows" }]) {
+    await writeFile(catalog, JSON.stringify(invalid));
+    await assert.rejects(prepareLocalComponents(root, context, inputs), /signature/);
+  }
+  await writeFile(model, Buffer.alloc(bytes.length));
+  await assert.rejects(stageSpeechAsset(options), /pinned/);
+  for (const path of ["resources/model.GGUF", "resources\\tilt.exe", "preview-web/tilt"]) {
+    assert.throws(() => excludeEmbeddedComponents([path]));
+  }
 });

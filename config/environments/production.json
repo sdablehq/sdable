@@ -6,7 +6,10 @@
     "cua": {
       "catalogUrl": "https://sdablehq.github.io/sdable/cua/catalog.json"
     },
-    "publicKeyFile": "packages/preview-contracts/resources/preview-bundle-public-key.txt"
+    "publicKeyFile": "packages/preview-contracts/resources/preview-bundle-public-key.txt",
+    "speech": {
+      "catalogUrl": "https://sdablehq.github.io/sdable/speech/catalog.json"
+    }
   },
   "updater": {
     "enabled": true,

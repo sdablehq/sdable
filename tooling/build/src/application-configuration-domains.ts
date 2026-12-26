@@ -92,6 +92,7 @@ export async function resolveConfigurationDomains(
   const delivery = {
     tilt: catalog("tilt"),
     cua: catalog("cua"),
+    speech: { catalogUrl: source(input.delivery.speech.catalogUrl, "delivery.speech.catalogUrl", "component") },
     ...(preview === undefined ? {} : { preview: { catalogUrl: source(preview.catalogUrl, "delivery.preview.catalogUrl", "component") } }),
     publicKey: await publicKey(input.delivery.publicKeyFile, "delivery.publicKeyFile", "component"),
     connectTimeoutSeconds: input.delivery.connectTimeoutSeconds,

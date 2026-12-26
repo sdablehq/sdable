@@ -75,7 +75,7 @@ test("Preview release catalog verifies with the selected configuration public ke
     hostConfigurationFile, tauriConfigurationFile,
     configuration: {
       schemaVersion: 1, environment: "test",
-      delivery: { cua: { catalogUrl: "https://fixture.example/cua.json" }, tilt: { catalogUrl: "https://fixture.example/tilt.json" }, preview: { catalogUrl: "https://fixture.example/catalog.json" }, publicKey: publicKeyContent, connectTimeoutSeconds: 15, requestTimeoutSeconds: 60 },
+      delivery: { speech: { catalogUrl: "https://fixture.example/speech.json" }, cua: { catalogUrl: "https://fixture.example/cua.json" }, tilt: { catalogUrl: "https://fixture.example/tilt.json" }, preview: { catalogUrl: "https://fixture.example/catalog.json" }, publicKey: publicKeyContent, connectTimeoutSeconds: 15, requestTimeoutSeconds: 60 },
       updater: { enabled: false, requestTimeoutSeconds: 300 },
       connectors: { catalogPackage: "@sdable/connector-catalog", catalogTag: "test", checkIntervalSeconds: 21600, npmRegistry: "https://registry.npmjs.org/" },
       publishing: {

@@ -147,22 +147,19 @@ async fn run(
     events.send(Update::Ready).map_err(ErrorInput::source)?;
     // Installation never starts capture, even if another Composer already loaded the model.
     if source != Source::Cached {
-        let file = model::path(app)?;
-        if cached.is_some() && file.is_file() {
-            return Ok(Outcome::Prepared);
+        if let Some(model) = cached.take() {
+            blocking::run("release model before installation", move || {
+                drop(model);
+                Ok(())
+            })
+            .await?;
         }
-        return tokio::select! {
-            _ = actions.recv() => Ok(Outcome::Cancelled),
-            installed = model::install(app, source, &file, events) => {
-                Ok(if installed? { Outcome::Prepared } else { Outcome::Setup })
-            }
-        };
+        return model::install(app, source, events, actions).await;
     }
     if cached.is_none() {
-        let file = model::path(app)?;
-        if !file.is_file() {
+        let Some(file) = model::path(app).await? else {
             return Ok(Outcome::Setup);
-        }
+        };
         events.send(Update::Loading).map_err(ErrorInput::source)?;
         *cached = Some(blocking::run("dictation model", move || model::load(&file)).await?);
     }

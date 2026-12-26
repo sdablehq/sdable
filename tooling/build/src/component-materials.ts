@@ -6,9 +6,13 @@ export const windowsDriverFiles = [
 ];
 const nativeNames = new Set([...driver, ...windowsDriverFiles, "libcua_driver_sdk.dylib", "cua-distribution.json"]);
 
-export function excludeCua(paths: readonly string[]) {
+export function excludeEmbeddedComponents(paths: readonly string[]) {
   for (const path of paths) {
-    if (nativeNames.has(basename(path.replaceAll("\\", "/")).toLowerCase())) {
+    const name = basename(path.replaceAll("\\", "/")).toLowerCase();
+    if (name.endsWith(".gguf") || name === "tilt" || name === "tilt.exe") {
+      throw new Error("Managed components must be installed by the Host: " + path);
+    }
+    if (nativeNames.has(name)) {
       throw new Error("CUA must be installed by the Host: " + path);
     }
   }
@@ -26,5 +30,5 @@ export function checkCuaMaterials(paths: readonly string[], platform: string) {
   for (const name of required) {
     if (!files.has(name)) throw new Error("Missing CUA material: " + name);
   }
-  excludeCua(paths.filter(path => !required.includes(path)));
+  excludeEmbeddedComponents(paths.filter(path => !required.includes(path)));
 }

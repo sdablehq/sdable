@@ -1,6 +1,7 @@
 import { stageTilt } from "../../third-party/tilt/scripts/stage-tilt.ts";
 import { generateKeyPairSync } from "node:crypto";
 import { pathToFileURL } from "node:url";
+import { stageSpeechAsset } from "../../tooling/build/src/stage-speech-asset.ts";
 import { stageCuaAsset } from "../../tooling/build/src/stage-cua-asset.ts";
 import { spawnSync } from "node:child_process";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
@@ -9,7 +10,7 @@ import { join } from "node:path";
 import { stageCuaDriver } from "../../tooling/build/src/stage-cua-driver.ts";
 import { buildWriterLock } from "../../tooling/build/src/writer-lock-helper.ts";
 
-// Verify both distributions as data. Only install into a temporary Host root.
+// Verify platform archives and optional shared speech weights as data. Only install into a temporary Host root.
 const root = process.cwd();
 process.env.SDABLE_BUNDLE_WRITER_LOCK ??= buildWriterLock(root);
 const staging = await mkdtemp(join(tmpdir(), "sdable-managed-components-"));
@@ -40,6 +41,12 @@ try {
     "never_accept_a_bundle_driver_or_remove_a_leased_version",
   ].map(name => "base_component::cua::tests::" + name);
   tests.push("base_component::tests::staged_tilt_catalog_round_trip");
+  if (process.env.SDABLE_TEST_SPEECH_MODEL) {
+    const catalog = join(staging, "speech-catalog.json");
+    await stageSpeechAsset({ root, catalog, key: privateKey, model: process.env.SDABLE_TEST_SPEECH_MODEL, environment: "test" });
+    process.env.SDABLE_TEST_SPEECH_CATALOG = pathToFileURL(catalog).href;
+    tests.push("base_component::speech::tests::signed_model_install_and_offline_import_respect_publication_boundary");
+  }
   const result = spawnSync(process.execPath, [
     "tooling/build/src/application-build-context.ts", "--env", "test", "run",
     "cargo", "test", "--locked", "-p", "sdable-desktop", "--lib", "--",

@@ -7,6 +7,7 @@ import { publishBytes } from "@sdable/node-operations/publication";
 import { appendHandlingError } from "@sdable/node-operations/error-diagnostics";
 import { withBuildOwner } from "./build-cache.ts";
 import { resolveApplicationBuildContext, type ApplicationBuildContext } from "./application-build-context.ts";
+import { protectSpeechSource } from "./stage-speech-asset.ts";
 import { prepareLocalComponents, type LocalComponentInputs } from "./prepare-local-delivery-materials.ts";
 
 export class LocalDeliveryPreparationError extends Error {
@@ -31,6 +32,7 @@ export async function prepareLocalDelivery(options: LocalDeliveryPreparationOpti
   if (context.configuration.updater.enabled) throw new Error("Enabled updater preparation requires a separately signed and verified App candidate; ordinary component preparation cannot supply it");
   const workRoot = join(root, ".runtime/local-delivery");
   const reportFile = join(workRoot, "preparation.json");
+  if (options.speechModel) await protectSpeechSource(options.speechModel, [reportFile]);
   await mkdir(workRoot, { recursive: true });
   return withBuildOwner(join(root, ".runtime/.local-delivery-preparation"), async () => {
     let stage = "components";
@@ -43,6 +45,9 @@ export async function prepareLocalDelivery(options: LocalDeliveryPreparationOpti
     report("preparing");
     try {
       const components = await prepareLocalComponents(root, context, options);
+      if (options.speechModel) {
+        await protectSpeechSource(options.speechModel, [...components.archives, ...components.catalogs].map(file => file.destination));
+      }
       stage = "publication";
       report("preparing");
       for (const file of components.archives) {
@@ -77,7 +82,7 @@ async function run(): Promise<void> {
   for (let index = 0; index < args.length; index++) {
     const arg = args[index]!;
     if (arg === "--with-cua") { withCua = true; continue; }
-    if (!["--cua-catalog", "--tilt-catalog", "--web-catalog", "--tauri-catalog"].includes(arg) || !args[index + 1] || args[index + 1]!.startsWith("--")) throw new Error("Unknown or missing local preparation argument");
+    if (!["--speech-catalog", "--speech-model", "--cua-catalog", "--tilt-catalog", "--web-catalog", "--tauri-catalog"].includes(arg) || !args[index + 1] || args[index + 1]!.startsWith("--")) throw new Error("Unknown or missing local preparation argument");
     options[arg] = args[++index]!;
   }
   const { context } = resolved;
@@ -86,7 +91,7 @@ async function run(): Promise<void> {
     const input = Object.fromEntries(Object.entries(options).map(([name, value]) => [name.slice(2).replace(/-([a-z])/g, (_, letter: string) => letter.toUpperCase()), value]));
     const result = await prepareLocalDelivery({ repositoryRoot, context, withCua, ...input });
     console.log(`Prepared local signed material: ${result.reportFile}`);
-  } else throw new Error("Usage: prepare-local-delivery.ts prepare [--with-cua | --cua-catalog FILE] [--tilt-catalog FILE --web-catalog FILE --tauri-catalog FILE]");
+  } else throw new Error("Usage: prepare-local-delivery.ts prepare [--with-cua | --cua-catalog FILE] [--speech-model FILE --speech-catalog FILE] [--tilt-catalog FILE --web-catalog FILE --tauri-catalog FILE]");
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await run();

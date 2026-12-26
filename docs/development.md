@@ -10,18 +10,36 @@ OpenSpec 驱动的项目初始化、Current 语义和语义写入要求 Node.js 
 
 ## 基础组件交付
 
-Tilt 和 CUA 分别发布，使用同一个[签名与发布实现](../tooling/build/src/component-asset.ts)和 [Host 生命周期](../apps/desktop/host/src/base_component.rs)。组件归档独立于主应用和 Preview。打开设置只读取本地安装。点击「基础组件」的刷新按钮才会检查签名目录，安装或升级需显式操作。Windows 仍未开放原生控制。
+Tilt、CUA 驱动和语音模型分别发布，使用同一个[签名与发布实现](../tooling/build/src/component-asset.ts)和 [Host 生命周期](../apps/desktop/host/src/base_component.rs)。组件归档独立于主应用和 Preview。打开设置只读取本地安装。刷新时检查 Tilt 和 CUA 的签名目录，语音模型按本机固定版本检查，在下载时验证签名目录。安装或升级需显式操作。Windows 仍未开放原生控制。
 
 | 目标 | 命令或入口 |
 |---|---|
 | 本地回归 | `pnpm check:components` 使用内存中的临时签名密钥和隔离目录。优先取缓存，缺少时下载当前平台 Tilt 和双端 CUA 固定归档。只对当前系统做安装验收 |
 | 准备带签名的本地物料 | `pnpm package:tilt --env test` 和 `pnpm package:cua --env test`。后者也可用 `pnpm local-delivery:cua`。打包需要与当前配置公钥匹配的 `SDABLE_PREVIEW_SIGNING_KEY` |
 | 导入已有签名物料 | `pnpm local-delivery:prepare` 准备 Tilt 与 Preview。加 `--with-cua` 校验已准备的 CUA，或用 `--cua-catalog FILE` 导入外部签名目录及其相邻归档。导入不需要签名私钥 |
+| 本地语音回归 | 设置 `SDABLE_TEST_SPEECH_MODEL` 为已有 GGUF 的绝对路径后执行 `pnpm check:components`，用临时密钥验证安装、损坏检测、卸载与离线导入。未提供模型时跳过真文件用例 |
+| 准备语音目录 | `pnpm package:speech --env test --model FILE` 校验本机模型并写带签名的测试目录。使用与其他组件相同的密钥配置。已有签名可用 `pnpm local-delivery:prepare --speech-model FILE --speech-catalog CATALOG` 导入，无需私钥。测试目录含本机路径，禁止发布 |
+| 生产语音目录 | `pnpm package:speech --env production --model FILE` 校验原件，仅生成 `third-party/speech/.runtime/dist/catalog.json`。在应用上线前发布到 `delivery.speech.catalogUrl` 并验证在线下载。两个平台共用该目录，不上传模型 |
 | 生产候选 | 在对应原生目标用 `pnpm package:tilt --env production` 或 `pnpm package:cua --env production` 生成候选。命令只写本地，不上传 |
 
-候选输出位于 `third-party/<组件>/.runtime/dist/`。发布者先核对归档和下载地址，再发布目录。默认发布地址按 `<组件>-v<版本>` 分组，归档名使用 SHA-256 及相应的扩展名。macOS 使用 `catalog.json`，Windows 使用 `catalog-windows-x86_64.json`。测试环境可在 `test.local.json` 分别配置 `delivery.<组件>.catalogUrl` 和 `publishing.<组件>.artifactBaseUrl`。本地与生产来源不能互相回退。
+Tilt 和 CUA 的候选输出位于 `third-party/<组件>/.runtime/dist/`。发布者先核对归档和下载地址，再发布目录。默认发布地址按 `<组件>-v<版本>` 分组，归档名使用 SHA-256 及相应的扩展名。macOS 使用 `catalog.json`，Windows 使用 `catalog-windows-x86_64.json`。测试环境可在 `test.local.json` 分别配置 `delivery.<组件>.catalogUrl` 和 `publishing.<组件>.artifactBaseUrl`。本地与生产来源不能互相回退。
 
 Host 只接受当前平台清单固定的版本与摘要。升级组件时同步修改 `third-party/<组件>/distribution*.json` 并验证调用方兼容性。之前开发分支安装的同摘要 CUA 首次点升级时校验原有文件并补签名收据，无需重下驱动。没有匹配签名目录时保持原文件，暂不能启动驱动。
+
+语音模型的[固定清单](../third-party/speech/distribution.json)使用内部交付版本，`1.0.0` 对应当前 Qwen3-ASR 0.6B 的 Q8_0 文件。生产目录只指向受信任的上游提交。清单不可用时新下载失败，已装模型和离线导入仍可用。设置中的「通用」和「基础组件」共享进度和取消操作。旧版安装从原位置读取，应用不在启动时搬迁 811 MiB 的文件。每次加载到内存前验证 SHA-256，卸载保留用户从其他位置导入的原件。
+
+### 运行时下载清单
+
+| 对象 | 管理边界 |
+|---|---|
+| Tilt、CUA 驱动、语音模型 | [基础组件](../apps/desktop/host/src/base_component.rs)负责签名验证、受限下载、临时文件、发布、版本识别和卸载。二进制按目标平台解包，模型直接使用原始数据 |
+| Web 与 Tauri Preview | [Bundle 安装器](../apps/desktop/host/src/preview_bundle/delivery/publication.rs)已复用[传输与发布](../apps/desktop/host/src/managed_component_delivery.rs)。保留独立签名格式、服务协议兼容性和活跃服务保护。Provider 仅携带自己的客户端 SDK |
+| macOS Web 隔离内核 | [Apple 后端](../previews/web/native/Sources/SdablePreviewHost/main.swift)仍直接取 Kata 3.28.0 固定归档并验证摘要。这是未接入的固定文件。P20 应由 Host 交付内核路径，验证解出的内核，确认旧缓存迁移和运行中占用后再移除 Swift 下载逻辑 |
+| 容器初始化镜像与项目镜像 | 同一 Apple 后端通过 ImageStore 取 vminit 与项目声明的 OCI 镜像。运行时管理分层、引用、平台和共享回收。项目镜像跟随项目配置，禁止卸载一个组件时删除共享层 |
+| Agent 目录和连接器依赖 | [连接器管理](../apps/desktop/host/src/agent_connectors/npm_directory.rs)与 [npm 安装器](../packages/node-operations/src/registry/registry-operation.ts)处理发布通道、锁文件和依赖树。保留专用校验，避免将 npm 依赖树视为单个归档 |
+| 应用自身更新 | [更新器](../apps/desktop/host/src/commands/application/lifecycle/app_update/mod.rs)使用独立的应用签名、平台安装器与重启流程。组件密钥不能替代应用签名 |
+
+Node 由使用方提供。OpenSpec、随应用交付的 Git 以及本机辅助程序属于构建物料。项目命令自行安装的依赖不归基础组件卸载。新增由 Sdable 选定来源、版本和摘要的独立运行时文件，默认走基础组件。涉及镜像、包管理器或应用升级时，在表中记录专用安装器和共享资源的归属。
 
 ## 合入主分支
 

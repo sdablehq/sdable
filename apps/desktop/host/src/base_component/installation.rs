@@ -20,7 +20,11 @@ impl ManagedComponent {
             .observe(
                 "Component install",
                 sdable_core::error::ErrorScope::named(self.kind.scope()),
-                async move { owner.install_inner(guard).await },
+                async move {
+                    let commit = owner.prepare_installation(guard, None, |_| {}).await?;
+                    crate::control_plane::blocking::run("Component material publication", commit)
+                        .await
+                },
             )
             .await
     }
@@ -53,10 +57,15 @@ impl ManagedComponent {
             .await
     }
 
-    async fn install_inner(
+    pub(super) async fn prepare_installation<G: Send + Sync + 'static, F: FnMut(u64) + Send>(
         &self,
-        guard: impl Send + Sync + 'static,
-    ) -> Result<ComponentStatus, ErrorInput> {
+        guard: G,
+        import: Option<PathBuf>,
+        mut progress: F,
+    ) -> Result<
+        impl FnOnce() -> Result<ComponentStatus, ErrorInput> + Send + 'static + use<G, F>,
+        ErrorInput,
+    > {
         let owner = self.clone();
         let lease =
             crate::control_plane::blocking::run("Component installation admission", move || {
@@ -66,7 +75,14 @@ impl ManagedComponent {
                 Ok(std::sync::Arc::new((guard, lease)))
             })
             .await?;
-        let asset = self.read_candidate().await?;
+        let asset = if import.is_some() {
+            if self.kind != Kind::Speech {
+                return Err("This component cannot import local data".into());
+            }
+            speech::local_import()
+        } else {
+            self.read_candidate().await?
+        };
         let owner = self.clone();
         let batch_lease = lease.clone();
         let candidate = asset.clone();
@@ -90,6 +106,9 @@ impl ManagedComponent {
                     delivery::sync_directory(&dir)?;
                 }
                 if owner.installed_identity()?.is_some() {
+                    if owner.kind == Kind::Speech {
+                        speech::verify(&owner.directory().join(&candidate.entry))?;
+                    }
                     return Ok(None);
                 }
                 let staging = tempfile::Builder::new()
@@ -102,39 +121,53 @@ impl ManagedComponent {
             })
             .await?;
         let owner = self.clone();
-        let Some((staging, archive)) = prepared else {
-            return crate::control_plane::blocking::run(
-                "Component installed observation",
-                move || {
-                    let _lease = lease;
-                    Ok(owner.status_blocking(false))
-                },
-            )
-            .await;
-        };
-        let url = delivery::resolve_artifact_url(
-            self.catalog_url
-                .as_deref()
-                .ok_or("Component source missing")?,
-            &asset.url,
-            self.delivery_configuration.environment,
-        )?;
-        let download = delivery::download_to(
-            &url,
-            archive.path(),
-            asset.size_bytes,
-            &asset.sha256,
-            &self.delivery_configuration.network,
-            self.delivery_configuration.environment,
-        )
-        .await;
-        crate::control_plane::blocking::run("Component material publication", move || {
+        if let Some((_, archive)) = &prepared {
+            if let Some(source) = import {
+                delivery::import_verified(
+                    source,
+                    archive.path(),
+                    asset.size_bytes,
+                    &asset.sha256,
+                    Some(&mut progress),
+                )
+                .await?;
+            } else {
+                let config = &self.delivery_configuration;
+                let url = delivery::resolve_artifact_url(
+                    self.catalog_url
+                        .as_deref()
+                        .ok_or("Component source missing")?,
+                    &asset.url,
+                    config.environment,
+                )?;
+                let transfer = (self.kind == Kind::Speech).then_some(delivery::DataTransfer {
+                    progress: &mut progress,
+                    permits_redirect: speech::permits_redirect,
+                });
+                delivery::download_with_progress(
+                    &url,
+                    archive.path(),
+                    asset.size_bytes,
+                    &asset.sha256,
+                    &config.network,
+                    config.environment,
+                    transfer,
+                )
+                .await?;
+            }
+        }
+        // Dropping the preparation future can never enqueue a late publication.
+        Ok(move || {
             let _lease = lease;
-            let staging = staging;
-            let archive = archive;
+            let Some((staging, archive)) = prepared else {
+                return Ok(owner.status_blocking(false));
+            };
             let material = staging.path();
-            download?;
-            if owner.kind == Kind::Cua {
+            if owner.kind == Kind::Speech {
+                archive
+                    .persist_noclobber(material.join(&asset.entry))
+                    .map_err(ErrorInput::source)?;
+            } else if owner.kind == Kind::Cua {
                 cua::extract(archive.path(), material)?;
             } else if asset.entry == "tilt.exe" {
                 super::windows_archive::extract(archive.path(), material)?;
@@ -157,7 +190,6 @@ impl ManagedComponent {
             }
             Ok(status)
         })
-        .await
     }
 
     pub(super) fn retired_directories(&self) -> Result<Vec<PathBuf>, ErrorInput> {

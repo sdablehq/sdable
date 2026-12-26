@@ -12,11 +12,12 @@ const object = (properties: Record<string, unknown>, required = Object.keys(prop
 const delivery = object({
   tilt: object({ catalogUrl: string }),
   cua: object({ catalogUrl: string }),
+  speech: object({ catalogUrl: string }),
   preview: object({ catalogUrl: string }),
   publicKeyFile: string,
   connectTimeoutSeconds: seconds,
   requestTimeoutSeconds: seconds,
-}, ["tilt", "cua", "publicKeyFile", "connectTimeoutSeconds", "requestTimeoutSeconds"]);
+}, ["tilt", "cua", "speech", "publicKeyFile", "connectTimeoutSeconds", "requestTimeoutSeconds"]);
 const updater = object({
   enabled: { type: "boolean" }, endpoint: string, publicKeyFile: string, requestTimeoutSeconds: seconds,
 }, ["enabled", "requestTimeoutSeconds"]);

@@ -21,6 +21,7 @@ const updaterPublicKey = Buffer.from(`untrusted comment: fixture public key\n${u
 function fixture(environment: ApplicationEnvironment = "test") {
   const profile = structuredClone(testInput);
   if (environment === "production") {
+    profile.delivery.speech.catalogUrl = "https://delivery.example.invalid/speech/catalog.json";
     profile.delivery.cua.catalogUrl = "https://delivery.example.invalid/cua/catalog.json";
     profile.delivery.tilt.catalogUrl = "https://delivery.example.invalid/tilt/catalog.json";
     profile.delivery.preview.catalogUrl = "https://delivery.example.invalid/preview/catalog.json";
@@ -136,6 +137,7 @@ test("offline valid production and enabled test updater produce one Host/platfor
   });
   const result = await productionFor("darwin", "arm64");
   const windows = await productionFor("win32", "x64");
+  assert.equal(windows.hostConfiguration.delivery.speech.catalogUrl, result.hostConfiguration.delivery.speech.catalogUrl);
   assert.equal(windows.configuration.updater.enabled, true);
   assert.equal(windows.hostConfiguration.updater.enabled, false);
   assert.equal(windows.hostConfiguration.updater.endpoint, undefined);
