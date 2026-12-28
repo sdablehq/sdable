@@ -8,9 +8,9 @@ use sdable_core::{
     },
 };
 use serde::Serialize;
+use serde_json::{Value, json};
 #[cfg(test)]
 use std::io::Write;
-use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, BTreeSet},
     io::{BufRead, BufReader},
@@ -298,6 +298,6 @@ mod workspace_execution_live_tests;
 
 mod acp_process_tree;
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 #[path = "../../../../quality/cases/rust/desktop/agent_runtime/lifecycle_admission_live_tests.rs"]
 mod lifecycle_admission_live_tests;

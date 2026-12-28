@@ -447,17 +447,62 @@ fn redact_evidence_value(value: &mut serde_json::Value, workspace: &Path) {
     }
 }
 
+use crate::commands::project_semantics_registry::project_registration::tests::IntakeFixture;
+use sdable_core::project_storage::{
+    ProjectDataPaths, activate_project_storage, close_project_storage,
+};
+
+#[test]
+#[ignore = "requires Git, Codex ACP, credentials and network access"]
+fn real_codex_registered_project_reopens_and_continues_bound_session() {
+    let fixture = IntakeFixture::new();
+    let project = fixture
+        .register(true)
+        .expect("register isolated Git project");
+    agent_roundtrip(
+        "codex",
+        false,
+        agents::AgentPermissionMode::RequestApproval,
+        Some((&fixture, project)),
+    );
+    assert_eq!(fixture.user_bytes(), b"keep source");
+}
+
 fn real_agent_roundtrip(
     adapter: &str,
     reclaim_workspace: bool,
     permission_mode: agents::AgentPermissionMode,
 ) {
+    agent_roundtrip(adapter, reclaim_workspace, permission_mode, None)
+}
+
+fn agent_roundtrip(
+    adapter: &str,
+    reclaim_workspace: bool,
+    permission_mode: agents::AgentPermissionMode,
+    registered: Option<(&IntakeFixture, sdable_core::Project)>,
+) {
     let variable = format!("SDABLE_{}_EXECUTABLE", adapter.to_ascii_uppercase());
     let executable = PathBuf::from(std::env::var_os(&variable).expect(&variable));
     assert!(executable.is_file(), "installed executable");
     let root = tempfile::tempdir().expect("isolated Agent workspace");
-    let workspace = root.path().join("workspace");
-    fs::create_dir(&workspace).expect("isolated execution workspace");
+    let (workspace, project, core_path, mut core) = if let Some((_, project)) = &registered {
+        assert!(!reclaim_workspace);
+        let path = ProjectDataPaths::for_project(project).unwrap().database;
+        activate_project_storage(&path).unwrap();
+        let store = SessionStore::load_project(&path, &project.id).unwrap();
+        (project.source_path.clone(), project.id.clone(), path, store)
+    } else {
+        let workspace = root.path().join("workspace");
+        fs::create_dir(&workspace).expect("isolated execution workspace");
+        (
+            workspace,
+            ProjectId::from("history-smoke".to_owned()),
+            root.path().join("sessions.sqlite3"),
+            SessionStore::default(),
+        )
+    };
+    let previous = core.clone();
     let bridge = Path::new(env!("CARGO_MANIFEST_DIR")).join("../.runtime/sdable-mcp-host.mjs");
     let node = Path::new("node");
     let config = match adapter {
@@ -483,8 +528,6 @@ fn real_agent_roundtrip(
     };
     let model =
         std::env::var("SDABLE_HISTORY_MODEL").unwrap_or_else(|_| config.default_model.clone());
-    let project = ProjectId::from("history-smoke".to_owned());
-    let mut core = SessionStore::default();
     let session_id = core
         .open_global_session(
             &project,
@@ -564,39 +607,40 @@ fn real_agent_roundtrip(
         },
     )
     .expect("production input codec");
-    let turn = |host: &AcpHost, session: Option<&str>, prompt: &PreparedAgentInput| {
-        let (_cancel, receiver) = mpsc::channel();
-        host.run_turn(
-            session_id.as_str(),
-            AgentTurnRequest {
-                image_offsets: &[],
-                elicitation_handler: None,
-                cwd: &workspace,
-                prompt,
-                provider_title: Some("Isolated Agent history smoke"),
-                provider_session_id: session,
-                fork_before_turn_id: None,
-                permission_mode,
-                permission_handler: Some(Arc::new(|_, respond| {
-                    respond(agents::AgentPermissionResponse::Cancelled)?;
-                    Ok(Box::new(|| {}))
-                })),
+    let turn =
+        |host: &AcpHost, workspace: &Path, session: Option<&str>, prompt: &PreparedAgentInput| {
+            let (_cancel, receiver) = mpsc::channel();
+            host.run_turn(
+                session_id.as_str(),
+                AgentTurnRequest {
+                    image_offsets: &[],
+                    elicitation_handler: None,
+                    cwd: &workspace,
+                    prompt,
+                    provider_title: Some("Isolated Agent history smoke"),
+                    provider_session_id: session,
+                    fork_before_turn_id: None,
+                    permission_mode,
+                    permission_handler: Some(Arc::new(|_, respond| {
+                        respond(agents::AgentPermissionResponse::Cancelled)?;
+                        Ok(Box::new(|| {}))
+                    })),
 
-                writable_roots: &[],
-                model: Some(&model),
-                reasoning_effort: None,
-                service_tier: None,
-                images: &[],
-                cancel: receiver,
-                dynamic_tools: &[],
-            },
-            &mut || Ok(()),
-            &mut |_| {},
-        )
-        .unwrap_or_else(|error| panic!("{adapter} real Turn failed: {error}"))
-    };
+                    writable_roots: &[],
+                    model: Some(&model),
+                    reasoning_effort: None,
+                    service_tier: None,
+                    images: &[],
+                    cancel: receiver,
+                    dynamic_tools: &[],
+                },
+                &mut || Ok(()),
+                &mut |_| {},
+            )
+            .unwrap_or_else(|error| panic!("{adapter} real Turn failed: {error}"))
+        };
     let first_host = AcpHost::start(config.clone()).expect("Agent ACP host");
-    let first = turn(&first_host, None, &first_prompt);
+    let first = turn(&first_host, &workspace, None, &first_prompt);
     assert!(
         first.assistant_message.contains("SDABLE_AGENT_HISTORY_729"),
         "Agent must answer the requested token even when the real Provider adds its own notice"
@@ -613,17 +657,36 @@ fn real_agent_roundtrip(
     .expect("persisted Provider binding");
     core.finish_turn(&first_turn, AgentTurnStatus::Completed, None, None, 2)
         .expect("settled Core Turn");
-    let core_path = root.path().join("sessions.sqlite3");
-    SessionStore::create_project_database(&core_path, &project, &core)
-        .expect("persisted Core identity");
+    if registered.is_some() {
+        core.persist_project_delta(&core_path, &project, &previous)
+            .expect("persist registered Project session");
+    } else {
+        SessionStore::create_project_database(&core_path, &project, &core)
+            .expect("persisted Core identity");
+    }
     drop(core);
-    eprintln!("{adapter} ACP first Turn bound Provider Session ID: {provider_id}");
+    first_host
+        .stop_session_runtime(session_id.as_str())
+        .expect("settle first ACP process tree");
     drop(first_host);
+    if let Some((fixture, original)) = &registered {
+        close_project_storage(&core_path).unwrap();
+        let reopened = fixture.register(true).expect("reopen registered Project");
+        assert_eq!(original, &reopened);
+        activate_project_storage(&core_path).unwrap();
+    }
     if reclaim_workspace {
         fs::remove_dir_all(&workspace).expect("reclaim completed execution workspace");
         assert!(!workspace.exists());
     }
 
+    let restored = SessionStore::load_project(&core_path, &project).unwrap();
+    let binding = restored.session(&session_id).expect("persisted Session");
+    assert_eq!(binding.provider_session_id.as_ref(), Some(&provider_id));
+    assert_eq!(binding.provider_workspace.as_deref(), workspace.to_str());
+    let provider_id = binding.provider_session_id.unwrap();
+    let workspace = PathBuf::from(binding.provider_workspace.unwrap());
+    drop(restored);
     let resumed_host = Arc::new(AcpHost::start(config).expect("restarted Agent ACP host"));
     let controller = SessionController::new();
     controller
@@ -635,24 +698,40 @@ fn real_agent_roundtrip(
         .lock()
         .unwrap()
         .insert(adapter.into(), Arc::clone(&resumed_host));
-    let history = controller
-        .read_agent_history_page(
+    let mode = controller
+        .agent_history_read_mode(adapter, session_id.as_str(), &model)
+        .unwrap();
+    if registered.is_some() {
+        assert_eq!(mode, AgentHistoryReadMode::FullReplay);
+    }
+    let history = if mode == AgentHistoryReadMode::FullReplay {
+        controller.read_agent_history_replay(adapter, session_id.as_str(), &workspace, &model)
+    } else {
+        controller.read_agent_history_page(
             adapter,
             session_id.as_str(),
             &workspace,
             &model,
             crate::agent_runtime::AgentNativeHistoryRequest::latest(&provider_id, 50),
         )
-        .expect("ACP history read mode");
+    }
+    .expect("ACP history read mode");
     let history_connection = resumed_host
         .servers
         .lock()
         .unwrap()
         .get(session_id.as_str())
         .cloned();
+    let finish = || {
+        resumed_host
+            .stop_session_runtime(session_id.as_str())
+            .expect("settle restarted ACP process tree");
+        sdable_core::project_storage::close_project_storage(&core_path)
+            .expect("release session store");
+    };
     let replayed_history = match history {
-        AgentHistoryReadResult::Page(messages) => {
-            let messages = messages.messages;
+        AgentHistoryReadResult::Page(AgentNativeHistoryPage { messages, .. })
+        | AgentHistoryReadResult::Replay(messages) => {
             let restored_core =
                 SessionStore::load_project(&core_path, &project).expect("restored Core facts");
             let projected =
@@ -671,14 +750,16 @@ fn real_agent_roundtrip(
                 "{adapter} ACP session/load replayed {} messages for the same Provider Session",
                 projected.messages.len()
             );
-            if reclaim_workspace {
+            if reclaim_workspace || registered.is_some() {
                 assert!(
                     projected.messages.iter().any(|message| {
                         message.kind == SessionEventKind::AssistantMessage
                             && message.content.contains("SDABLE_AGENT_HISTORY_729")
                     }),
-                    "Agent must replay the original assistant response after workspace cleanup"
+                    "Agent must replay the original assistant response"
                 );
+            }
+            if reclaim_workspace {
                 assert!(
                     !workspace.exists(),
                     "history loading must not recreate the workspace"
@@ -686,14 +767,16 @@ fn real_agent_roundtrip(
                 eprintln!(
                     "{adapter} ACP replayed original user and assistant history after workspace cleanup"
                 );
+                finish();
                 return;
             }
             true
         }
-        AgentHistoryReadResult::Replay(_) => {
-            panic!("{adapter} full history replay must be projected by its own live scenario");
-        }
         AgentHistoryReadResult::ResumeOnly | AgentHistoryReadResult::Unsupported => {
+            assert!(
+                registered.is_none(),
+                "registered Project requires actual history replay"
+            );
             eprintln!(
                 "{adapter} ACP does not advertise session/load history replay; exercising resume-only continuation"
             );
@@ -702,6 +785,7 @@ fn real_agent_roundtrip(
                     !workspace.exists(),
                     "resume-only history loading must not recreate the workspace"
                 );
+                finish();
                 return;
             }
             false
@@ -730,7 +814,12 @@ fn real_agent_roundtrip(
         },
     )
     .expect("continued input codec");
-    let second = turn(&resumed_host, Some(&provider_id), &second_prompt);
+    let second = turn(
+        &resumed_host,
+        &workspace,
+        Some(&provider_id),
+        &second_prompt,
+    );
     if replayed_history {
         let history_connection = history_connection.expect("replayed history connection");
         assert!(
@@ -755,5 +844,6 @@ fn real_agent_roundtrip(
         second.provider_session_id.as_deref(),
         Some(provider_id.as_str())
     );
+    finish();
     eprintln!("{adapter} ACP continued the same Provider Session and recalled the token");
 }

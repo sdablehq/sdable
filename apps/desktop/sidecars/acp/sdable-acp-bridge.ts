@@ -16,7 +16,7 @@ import { mergeClaudeReplay, readClaudeHistory, supportsClaudeBoundaries } from "
 import { native } from "./codex-native.ts";
 import { hook, submitInstructionsHook } from "./native.ts";
 import { TURN_INSTRUCTIONS_ERROR, TurnInstructions, UnconfirmedTurnInstructions } from "./turn-instructions.ts";
-import { Peer, lines, send, quoteShell, type Wire } from "./wire.ts";
+import { Peer, lines, send, quoteShell, codexHookCommand, type Wire } from "./wire.ts";
 import { cancelTrace } from "./cancel-trace.ts";
 
 async function requireClaudeHookFailurePolicy(): Promise<void> {
@@ -88,8 +88,9 @@ async function bridge(provider: string, entry: string, instructionAcceptance: bo
   if (!address || typeof address === "string") throw new Error("Boundary listener has no TCP address");
   const script = fileURLToPath(import.meta.url);
   const environment = { ...process.env, SDABLE_ACP_ENDPOINT: `http://127.0.0.1:${address.port}`, SDABLE_ACP_TOKEN: token, SDABLE_ACP_SIDECAR: script, SDABLE_NODE: process.execPath };
-  const command = `${quoteShell(process.execPath)} ${quoteShell(script)} hook`;
-  const submitCommand = `${quoteShell(process.execPath)} ${quoteShell(script)} submit-instructions`;
+  const command = provider === "codex" ? codexHookCommand(process.execPath, script, "hook")
+    : `${quoteShell(process.execPath)} ${quoteShell(script)} hook`;
+  const submitCommand = codexHookCommand(process.execPath, script, "submit-instructions");
   let directory: string | undefined;
   if (provider === "codex") {
     directory = await mkdtemp(join(tmpdir(), "sdable-acp-"));

@@ -171,6 +171,8 @@ fn codex_live_turn() -> agents::AgentTurnOutput {
             .filter(|p| p.kind == SessionMessagePartKind::Reasoning)
             .count()
     );
+    host.stop_session_runtime("codex-live")
+        .expect("settle ACP process tree");
     drop(host);
     temporary_root.close().expect("Codex live cleanup");
     output

@@ -4,10 +4,26 @@ import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { Peer } from "./wire.ts";
+import { Peer, codexHookCommand } from "./wire.ts";
 import { CodexFacts } from "./codex-facts.ts";
+
+test.runIf(process.platform === "win32")("Codex hooks keep PowerShell paths literal and preserve stdin", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "sdable $test & (A) ' %TEMP% ! ^ "));
+  try {
+    const script = join(directory, "hook.mjs");
+    await writeFile(script, 'import { readFileSync } from "node:fs"; process.stdout.write(process.argv[2]+":"+readFileSync(0,"utf8").trim());');
+    const shell = join(process.env.SystemRoot!, "System32/WindowsPowerShell/v1.0/powershell.exe");
+    for (const mode of ["hook", "submit-instructions"] as const) {
+      const command = codexHookCommand(process.execPath, script, mode);
+      expect(command).not.toMatch(/[&%!^]/);
+      const value = execFileSync(shell, ["-NoProfile", "-NonInteractive", "-Command", command],
+        { input: "test\n", encoding: "utf8", timeout: 5000, windowsHide: true });
+      expect(value.trim()).toBe(mode + ":test");
+    }
+  } finally { await rm(directory, { recursive: true, force: true }); }
+});
 
 for (const provider of ["codex", "claude"]) test(`${provider} without the native hook contract keeps ordinary prompts and refuses steering`, async () => {
   const directory = await mkdtemp(join(tmpdir(), "sdable-acp-contract-"));

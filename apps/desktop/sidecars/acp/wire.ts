@@ -48,3 +48,16 @@ export class Peer {
 export function quoteShell(value: string): string {
   return process.platform === "win32" ? `"${value.replaceAll('"', '""')}"` : `'${value.replaceAll("'", "'\\''")}'`;
 }
+
+export function codexHookCommand(node: string, script: string, mode: "hook" | "submit-instructions"): string {
+  if (process.platform === "win32") {
+    // The connector passes TOML through a .cmd shim before PowerShell runs
+    // the hook. Use dot invocation and keep cmd metacharacters out of paths.
+    const literal = (value: string) => {
+      const safe = value.replace(/['\u2018-\u201b&%!^()]/g, c => `'+[char]${c.charCodeAt(0)}+'`);
+      return safe === value ? `'${value}'` : `('${safe}')`;
+    };
+    return `. ${literal(node)} ${literal(script)} ${mode}`;
+  }
+  return `${quoteShell(node)} ${quoteShell(script)} ${mode}`;
+}
