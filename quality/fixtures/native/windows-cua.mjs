@@ -18,19 +18,27 @@ const root = mkdtempSync(join(tmpdir(), 'sdable-cua-'));
 const exe = join(root, 'WindowProbe.exe');
 const pipe = '\\\\.\\pipe\\sdable-cua-' + randomUUID().replaceAll('-', '');
 const children = [];
-function start(file, args = [], env = process.env) {
+async function start(file, args = [], env = process.env) {
   const child = spawn(file, args, { windowsHide: true, env, stdio: ['pipe', 'pipe', 'inherit'] });
-  const closed = once(child, 'close');
+  const closed = new Promise(resolve => child.once('close', resolve));
+  let failure;
+  child.on('error', error => { failure = error; });
+  child.stdin.on('error', error => { failure = error; });
   children.push(async () => {
     child.stdin.end();
     const timer = setTimeout(() => child.kill(), 4000);
-    try { assert.equal((await closed)[0], 0); } finally { clearTimeout(timer); }
+    try {
+      const code = await closed;
+      if (failure) throw failure;
+      assert.equal(code, 0);
+    } finally { clearTimeout(timer); }
   });
+  await once(child, 'spawn');
   return child;
 }
 
-async function fixture() {
-  const child = start(exe);
+async function fixture(initial) {
+  const child = await start(exe, [initial]);
   const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
   async function next() {
     let timer;
@@ -54,12 +62,14 @@ async function fixture() {
   }};
 }
 
+const failures = [];
 try {
   await stageCuaDriver({ destination: root });
   execFileSync(join(process.env.SystemRoot, 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'),
     ['/nologo', '/out:' + exe, join(import.meta.dirname, 'WindowProbe.cs')]);
-  const sibling = await fixture();
-  const app = await fixture();
+  const sentinel = randomUUID();
+  const sibling = await fixture(sentinel);
+  const app = await fixture('fixture');
   const pid = app.pid;
   const policy = join(root, 'policy.json');
   const output = join(root, 'capture');
@@ -70,7 +80,7 @@ try {
     resources: { apps: [{ executable: exe, windows: 'all', launch: false }],
       desktop: { applications: [pid], display: false }, files: { write: [{ dir: output, recursive: false }] } },
   }));
-  const driver = start(join(root, 'cua-driver.exe'), ['serve', '--embedded', '--parent-liveness-stdio',
+  const driver = await start(join(root, 'cua-driver.exe'), ['serve', '--embedded', '--parent-liveness-stdio',
     '--host-bundle-id', 'com.sdable.desktop', '--socket', pipe, '--permission-mode', 'bounded',
     '--capability-manifest', policy, '--approve-capability-manifest'], {
     SystemRoot: process.env.SystemRoot, TEMP: process.env.TEMP, USERPROFILE: process.env.USERPROFILE,
@@ -87,21 +97,24 @@ try {
   }
   async function verify(window_id) {
     const file = join(output, window_id + '.png');
-    const worker = start(process.execPath, [join(import.meta.dirname, 'windows-cua-worker.mjs')]);
+    const worker = await start(process.execPath, [join(import.meta.dirname, 'windows-cua-worker.mjs')]);
     const done = once(worker, 'exit', { signal: AbortSignal.timeout(20000) });
     worker.stdin.end(JSON.stringify({ pipe, driver: driver.pid, pid, window_id, file }));
     assert.equal((await done)[0], 0);
     assert.equal(await app.next(), 'matched');
     const png = readFileSync(file);
     assert.equal(png.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
-    assert.ok(png.readUInt32BE(16) > 0 && png.readUInt32BE(20) > 0);
+    execFileSync(exe, [window_id === app.main ? 'main' : 'modal', file], { timeout: 5000 });
   }
   await verify(app.main);
   await verify(await app.modal());
   // Check the actual grant boundary using only our second synthetic process.
   await withCua(pipe, async call => {
-    const other = await call.raw('get_window_state', { pid: sibling.pid, window_id: sibling.main, include_screenshot: false });
-    console.log('Same executable, other PID observation:', other.isError ? 'rejected' : 'allowed (requires Host enforcement)');
+    const other = await call('get_window_state', { pid: sibling.pid, window_id: sibling.main, include_screenshot: false });
+    assert.equal(other.pid, sibling.pid);
+    assert.equal(other.window_id, sibling.main);
+    assert.ok(other.elements.some(e => e.role === 'Edit' && e.value === sentinel));
+    console.log('Same executable, other PID observation allowed (requires Host enforcement)');
   }, driver.pid);
   const exited = once(driver, 'exit', { signal: AbortSignal.timeout(5000) });
   driver.stdin.end();
@@ -110,11 +123,13 @@ try {
   try { await assert.rejects(once(socket, 'connect'), { code: 'ENOENT' }); }
   finally { socket.destroy(); }
   console.log('Verified main and modal UIA input, PNG capture, reconnect and pipe removal');
+} catch (error) {
+  failures.push(error);
 } finally {
-  const failures = [];
   for (const close of children.reverse()) {
     try { await close(); } catch (error) { failures.push(error); }
   }
-  rmSync(root, { recursive: true, force: true, maxRetries: 5 });
-  if (failures.length) throw new AggregateError(failures, 'CUA probe shutdown failed');
+  try { rmSync(root, { recursive: true, force: true, maxRetries: 5 }); }
+  catch (error) { failures.push(error); }
+  if (failures.length) throw new AggregateError(failures, 'CUA probe failed');
 }
