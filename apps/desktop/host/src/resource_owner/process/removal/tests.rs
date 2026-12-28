@@ -2,7 +2,9 @@
 use super::*;
 
 fn fixture(root: &Path) -> ResourceScope {
-    let directory = root.join("attempts/attempt::service");
+    let directory = root
+        .join("attempts")
+        .join(native_filesystem::run_component("attempt::service"));
     ResourceScope {
         record_path: directory.join("resource-owner.json"),
         run_directory: directory,
@@ -24,7 +26,12 @@ fn redirected_run_parent_cannot_publish_or_remove_an_owner() {
     std::os::unix::fs::symlink(foreign.path(), root.path().join("attempts")).unwrap();
     assert!(prepare(scope.clone()).is_err());
     assert!(cleanup_unpublished_scope(&scope).is_err());
-    assert!(!foreign.path().join("attempt::service").exists());
+    assert!(
+        !foreign
+            .path()
+            .join(native_filesystem::run_component("attempt::service"))
+            .exists()
+    );
 }
 
 #[test]
@@ -159,7 +166,10 @@ fn per_owner_enumeration_keeps_healthy_scope_after_an_independent_bad_owner() {
     let good = fixture(root.path());
     let ticket = prepare(good.clone()).unwrap();
     stop(&ticket, CloseMode::Explicit).unwrap();
-    let bad = root.path().join("attempts/attempt::bad");
+    let bad = root
+        .path()
+        .join("attempts")
+        .join(native_filesystem::run_component("attempt::bad"));
     fs::create_dir_all(&bad).unwrap();
     fs::write(bad.join("resource-owner.json"), b"{partial").unwrap();
     let project = sdable_core::ProjectId::from("project".to_string());
@@ -224,4 +234,27 @@ fn generationless_unpublished_cleanup_does_not_reinterpret_published_or_unknown_
     stop(&ticket, CloseMode::Explicit).unwrap();
     assert!(cleanup_unpublished_scope(&unpublished).is_err());
     assert!(unpublished.record_path.exists());
+}
+
+#[test]
+fn pending_isolation_retains_the_stopped_ticket_and_blocks_removal() {
+    let root = tempfile::tempdir().unwrap();
+    let scope = fixture(root.path());
+    let ticket = prepare(scope.clone()).unwrap();
+    let marker = scope.run_directory.join("isolation-owner.json");
+    fs::write(&marker, "even unreadable state must be retained").unwrap();
+    assert!(stop(&ticket, CloseMode::Explicit).unwrap());
+    let mut next = scope.clone();
+    next.runtime_revision += 1;
+    next.orchestration_directory = Some(root.path().join("tilt/other"));
+    assert!(!observe_run_settled(&scope.run_directory).unwrap());
+    assert!(!run_settled(&scope.run_directory).unwrap());
+    assert!(settled_run_target(&scope).is_err());
+    assert!(prepare(next.clone()).is_err());
+    assert_eq!(observe(&ticket).unwrap().phase, ResourcePhase::Stopped);
+    fs::remove_file(marker).unwrap();
+    assert!(observe_run_settled(&scope.run_directory).unwrap());
+    assert!(run_settled(&scope.run_directory).unwrap());
+    assert!(settled_run_target(&scope).unwrap().is_some());
+    assert!(prepare(next).is_ok());
 }

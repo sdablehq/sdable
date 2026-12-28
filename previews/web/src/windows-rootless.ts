@@ -4,13 +4,17 @@ import type { LocalEngine } from './isolated-instance.ts';
 
 // Explicit Host provisioning only. No discovery of personal Docker contexts,
 // default distributions, login profiles, or elevation as a fallback.
-export function windowsRootless(distribution: string) {
+export function assertWindowsProvision(distribution: string) {
   if (
     process.platform !== 'win32' ||
     process.arch !== 'x64' ||
     !/^Sdable-P20-[a-f0-9]{7,32}$/.test(distribution)
   )
     throw new Error('Invalid isolated distribution');
+}
+
+export function windowsRootless(distribution: string) {
+  assertWindowsProvision(distribution);
   const system = process.env.SystemRoot;
   if (!system || !isAbsolute(system)) throw new Error('Missing Windows system directory');
   const wsl = join(system, 'System32', 'wsl.exe');

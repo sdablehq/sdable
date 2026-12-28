@@ -61,14 +61,19 @@ export function isolatedService(backend: ProvisionedEngine, ledger: string, help
       const generation = randomUUID();
       if (!lstatSync(ledger).isDirectory()) throw new Error('Invalid service ledger');
       const path = join(ledger, 'instance-' + generation);
-      mkdirSync(path);
+      const staging = join(ledger, 'staging-' + generation);
+      mkdirSync(staging);
+      let run;
       try {
-        stageOfflineProject(project, join(path, 'project'));
+        stageOfflineProject(project, join(staging, 'project'));
+        const plan: IsolationPlan = {
+          generation, source: source(join(path, 'project')), image: isolatedNodeImage, profile: 'offline-node',
+        };
+        run = isolatedRun(engine, path, plan, helperPath, staging);
       } catch (error) {
-        rmSync(path, { recursive: true, force: true });
+        rmSync(staging, { recursive: true, force: true });
         throw error;
       }
-      const run = open(generation);
       try {
         const receipt = await run.start(['/bin/busybox', 'sh', '-c', bootstrap]);
         const target = isolatedInstance(engine, planFor(path, generation), receipt);
@@ -96,6 +101,10 @@ export function isolatedService(backend: ProvisionedEngine, ledger: string, help
           throw new Error('Isolated HTTP readiness failed');
         return generation;
       } catch (failure) {
+        if (lstatSync(staging, { throwIfNoEntry: false })) {
+          rmSync(staging, { recursive: true, force: true });
+          throw failure;
+        }
         try {
           await run.recover();
         } catch (cleanup) {

@@ -5,7 +5,9 @@ use std::sync::{Arc, Barrier};
 fn scope(root: &Path) -> ResourceScope {
     let workspace = root.join("workspace");
     fs::create_dir_all(&workspace).unwrap();
-    let run_directory = root.join("runtime/attempts/attempt::service");
+    let run_directory = root
+        .join("runtime/attempts")
+        .join(native_filesystem::run_component("attempt::service"));
     ResourceScope {
         record_path: run_directory.join("resource-owner.json"),
         run_directory,

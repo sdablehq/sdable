@@ -43,7 +43,7 @@ pub(crate) fn settled_run_target(
         let ticket = ticket_for_scope_raw(scope)?;
         let owner = open(&ticket)?;
         let record = owner.verified_snapshot().map_err(ErrorInput::from)?.value;
-        if record.phase != ResourcePhase::Stopped {
+        if record.phase != ResourcePhase::Stopped || !isolation_settled(&scope.run_directory)? {
             return Err("Service owner has not settled; removal target withheld".into());
         }
         for helper in protocol::helper_records(&scope.run_directory)? {

@@ -224,7 +224,10 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let workspace = root.path().join("workspace");
         std::fs::create_dir(&workspace).unwrap();
-        let run_directory = root.path().join("runtime/attempts/attempt::service");
+        let run_directory = root
+            .path()
+            .join("runtime/attempts")
+            .join(native_filesystem::run_component("attempt::service"));
         let scope = ResourceScope {
             record_path: run_directory.join("resource-owner.json"),
             run_directory,

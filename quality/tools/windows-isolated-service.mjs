@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { setTimeout as delay } from 'node:timers/promises';
 import { spawnSync } from 'node:child_process';
 import { prepareOfflineFixture } from '../fixtures/native/offline-project.mjs';
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { windowsRootless } from '../../previews/web/src/windows-rootless.ts';
@@ -24,10 +24,23 @@ if (phase === 'recover') {
   process.exit(0);
 }
 if (phase) {
+  let checks = 0;
   const engine = (args, input) => {
+    if (phase === 'pending' && args[0] === 'info' && ++checks === 2) process.exit(37);
+    if (phase === 'staging' && args[0] === 'info') process.exit(37);
     if (phase === 'created' && args[0] === 'start') process.exit(37);
     const result = backend.engine(args, input);
     if (phase === 'stopping' && args.includes('sdable-stop')) process.exit(37);
+    if (phase === 'before-cid' && args[0] === 'create') {
+      // Simulate the engine commit without the CLI's file or stdout reaching the Host.
+      const match = readdirSync(ledger).find(name => {
+        const path = join(ledger, name, 'engine.cid');
+        return existsSync(path) && readFileSync(path, 'utf8') === result.toString().trim();
+      });
+      assert.ok(match);
+      unlinkSync(join(ledger, match, 'engine.cid'));
+      process.exit(37);
+    }
     if (phase === 'cid' && args[0] === 'create') process.exit(37);
     if (phase === 'unbound' && args[0] === 'start') process.exit(37);
     return result;
@@ -101,7 +114,10 @@ try {
   await service.stop(loaded);
   console.log('PID pressure caused supervisor exit without a second exec');
   let count = 2;
-  for (const fault of ['cid', 'created', 'unbound', 'running', 'stopping']) {
+  child('staging');
+  child('recover', count);
+  console.log('Unpublished snapshot did not block recovery');
+  for (const fault of ['pending', 'before-cid', 'cid', 'created', 'unbound', 'running', 'stopping']) {
     child(fault);
     child('recover', ++count);
     console.log('Fresh controller recovered after ' + fault);

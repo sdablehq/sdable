@@ -65,7 +65,7 @@ pub(crate) fn observe_run_settled(run_directory: &Path) -> Result<bool, ErrorInp
     api::owned((|| {
         let first = read_run(run_directory)?;
         let second = read_run(run_directory)?;
-        Ok(snapshots_settled(&first, &second))
+        Ok(snapshots_settled(&first, &second) && isolation_settled(run_directory)?)
     })())
 }
 

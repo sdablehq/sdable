@@ -276,7 +276,7 @@ export const scopes: Record<string, Scope> = {
   "web/isolated-service": [product, "web/isolated-instance", "web/isolated-run", "web/isolated-project"],
   "web/isolated-adapter": [product, "web/isolated-service", "web/isolated-project", "packages/node-operations", "packages/service-runtime"],
   "web/windows-rootless": [product, "web/isolated-instance"],
-  "web/isolated-host": [product, "web/windows-rootless", "web/isolated-service", "web/isolated-adapter", "web/isolated-project", "packages/service-runtime"],
+  "web/isolated-host": [product, "packages/node-operations", "web/windows-rootless", "web/isolated-service", "web/isolated-adapter", "web/isolated-project", "packages/service-runtime"],
   "previews/web": [product, "web/platform", "crates/writer-lock", "packages/node-operations", "packages/preview-contracts",
     "packages/service-runtime", "tooling/build"],
   "third-party/git/distribution.json": [product],

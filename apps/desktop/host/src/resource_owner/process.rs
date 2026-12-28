@@ -227,6 +227,14 @@ fn open(ticket: &ResourceTicket) -> Result<ManagedJson<ResourceRecord>, ErrorInp
     Ok(owner)
 }
 
+fn isolation_settled(directory: &Path) -> Result<bool, ErrorInput> {
+    match fs::symlink_metadata(directory.join("isolation-owner.json")) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(true),
+        Err(error) => Err(error.into()),
+        Ok(_) => Ok(false),
+    }
+}
+
 fn prepare_raw(scope: ResourceScope) -> Result<ResourceTicket, ErrorInput> {
     scope.validate()?;
     fs::create_dir_all(&scope.run_directory).map_err(ErrorInput::from)?;
@@ -251,6 +259,11 @@ fn prepare_raw(scope: ResourceScope) -> Result<ResourceTicket, ErrorInput> {
         }
         if previous.value.phase != ResourcePhase::Stopped {
             return Err("Previous Preview resource generation is unsettled".into());
+        }
+        // A stopped process may still own external resources. Keep the
+        // original ticket available until its durable owner has settled.
+        if !isolation_settled(&scope.run_directory)? {
+            return Err("Previous Preview isolation generation is unsettled".into());
         }
         if !protocol::helpers_settled(&scope.run_directory)? {
             return Err("Previous Preview helper generation is unsettled".into());
@@ -323,7 +336,7 @@ pub(super) fn record_path_for_run(run_directory: &Path) -> Result<Option<PathBuf
 }
 
 fn require_unpublished_run(run_directory: &Path) -> Result<(), ErrorInput> {
-    for file in ["process.json", "service.json"] {
+    for file in ["process.json", "service.json", "isolation-owner.json"] {
         match fs::symlink_metadata(run_directory.join(file)) {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
             Err(error) => return Err(error.into()),
@@ -682,6 +695,17 @@ mod tests {
         }
     }
 
+    #[cfg(windows)]
+    fn fixture_command(script: &str) -> String {
+        let node = Command::new("node")
+            .args(["-p", "process.execPath"])
+            .output()
+            .unwrap();
+        assert!(node.status.success());
+        serde_json::to_string(&[String::from_utf8(node.stdout).unwrap().trim(), "-e", script])
+            .unwrap()
+    }
+
     #[test]
     fn registered_process_is_observed_and_stopped_by_persistent_identity() {
         let root = tempfile::tempdir().unwrap();
@@ -690,9 +714,15 @@ mod tests {
         let log = scope.run_directory.join("runtime.log");
         let identity = spawn_process(
             &ticket,
+            #[cfg(unix)]
             "exec /bin/sleep 30",
+            #[cfg(windows)]
+            &fixture_command("setTimeout(() => {}, 30000)"),
             &scope.workspace,
+            #[cfg(unix)]
             &[("PATH".into(), "/usr/bin:/bin".into())],
+            #[cfg(windows)]
+            &[("SystemRoot".into(), std::env::var("SystemRoot").unwrap())],
             &log,
         )
         .unwrap();
@@ -743,9 +773,15 @@ mod tests {
         let log = scope.run_directory.join("runtime.log");
         spawn_process(
             &ticket,
+            #[cfg(unix)]
             "trap '' TERM; exec /bin/sleep 30",
+            #[cfg(windows)]
+            &fixture_command("setTimeout(() => {}, 30000)"),
             &scope.workspace,
+            #[cfg(unix)]
             &[("PATH".into(), "/usr/bin:/bin".into())],
+            #[cfg(windows)]
+            &[("SystemRoot".into(), std::env::var("SystemRoot").unwrap())],
             &log,
         )
         .unwrap();
@@ -762,13 +798,19 @@ mod tests {
         let ticket = prepare(scope.clone()).unwrap();
         let marker = scope.workspace.join("executed");
         let log = scope.run_directory.join("runtime.log");
+        #[cfg(windows)]
+        let command = fixture_command("require('node:fs').writeFileSync('executed', 'unexpected')");
+        #[cfg(unix)]
         let command = format!("touch '{}'", marker.display());
         assert!(
             spawn_process_inner(
                 &ticket,
                 &command,
                 &scope.workspace,
+                #[cfg(unix)]
                 &[("PATH".into(), "/usr/bin:/bin".into())],
+                #[cfg(windows)]
+                &[("SystemRoot".into(), std::env::var("SystemRoot").unwrap())],
                 &log,
                 true,
             )

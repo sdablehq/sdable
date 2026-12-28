@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { bindInstance, bindRelay, isolatedInstance, isolationOptions } from './isolated-instance.ts';
+import { recoverCreation, creationLabel, isolatedNodeImage, bindInstance, bindRelay, isolatedInstance, isolationOptions } from './isolated-instance.ts';
 
 const plan = {
   generation:'fc5c860b-d547-44f1-95c4-b5177c102626', image:'test@sha256:'+'b'.repeat(64), source:'/mnt/c/test project',
@@ -104,4 +104,38 @@ test('recovery only deletes stopped instances of the original generation',()=>{
   assert.deepEqual(recovered.changes,[]);
   stopped.remove();
   assert.deepEqual(recovered.changes,[['container','rm',receipt.id]]);
+});
+
+test('missing CID recovery needs unique engine evidence and a never-started matching policy', () => {
+  const creation = '55555555-5555-4444-8888-555555555555';
+  const { row, engine, changes } = fixture();
+  const profile = { ...plan, image: isolatedNodeImage, profile: 'offline-node' as const };
+  Object.assign(row.HostConfig, { Init: true, AutoRemove: true });
+  Object.assign(row.State, { Running: false, Status: 'created', StartedAt: '0001-01-01T00:00:00Z' });
+  Object.assign(row.Config.Labels, { [creationLabel]: creation });
+  row.Config.Image = profile.image;
+  const event = {
+    Type: 'container', Action: 'create', scope: 'local',
+    Actor: { ID: receipt.id, Attributes: { ...row.Config.Labels, image: profile.image } },
+  };
+  const valid = JSON.stringify(event);
+  let events = valid;
+  const command = (args: string[]) => {
+    if (args[0] === 'events') return Buffer.from(events);
+    if (args.includes('{{.SystemTime}}')) return Buffer.from(receipt.started);
+    return engine(args);
+  };
+  const recover = () => recoverCreation(command, profile, receipt.engine, creation);
+  assert.equal(recover().id, receipt.id);
+  for (events of ['', valid + '\n' + valid, valid.replace(creation, receipt.engine),
+    valid.replace(receipt.id, 'a'.repeat(64)), valid.replace('create', 'start')]) {
+    assert.throws(recover);
+  }
+  events = valid;
+  row.State.StartedAt = receipt.started;
+  assert.throws(recover);
+  row.State.StartedAt = '0001-01-01T00:00:00Z';
+  Object.assign(row.Config.Labels, { [creationLabel]: receipt.engine });
+  assert.throws(recover);
+  assert.deepEqual(changes, []);
 });

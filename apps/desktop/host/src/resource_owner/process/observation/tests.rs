@@ -4,7 +4,11 @@ use super::*;
 fn scope(root: &Path, project: &str, attempt: &str) -> ResourceScope {
     let workspace = root.join("workspace");
     fs::create_dir_all(&workspace).unwrap();
-    let run_directory = root.join("attempts").join(format!("{attempt}::service"));
+    let run_directory = root
+        .join("attempts")
+        .join(native_filesystem::run_component(&format!(
+            "{attempt}::service"
+        )));
     ResourceScope {
         record_path: run_directory.join("resource-owner.json"),
         run_directory,

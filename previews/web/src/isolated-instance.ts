@@ -52,7 +52,7 @@ export function currentEngine(engine: LocalEngine) {
   return id;
 }
 
-function inspect(engine: LocalEngine, plan: IsolationPlan, receipt: IsolationReceipt, requireLive: boolean, unstarted = false) {
+function inspect(engine: LocalEngine, plan: IsolationPlan, receipt: IsolationReceipt, requireLive: boolean, unstarted = false, creation?: string) {
   validPlan(plan);
   requireMatch(typeof receipt.id === 'string' && fullId.test(receipt.id)
     && receipt.generation === plan.generation && currentEngine(engine) === receipt.engine);
@@ -75,6 +75,7 @@ function inspect(engine: LocalEngine, plan: IsolationPlan, receipt: IsolationRec
     && host.Mounts.length === 1 && host.Mounts[0].BindOptions.NonRecursive === true
   );
   if(unstarted) {
+    if (creation !== undefined) requireMatch(row.Config.Labels[creationLabel] === creation);
     requireMatch(plan.profile === 'offline-node' && row.State.Status === 'created' &&
       row.State.Running === false && row.State.StartedAt === '0001-01-01T00:00:00Z');
     return false;
@@ -86,6 +87,33 @@ function inspect(engine: LocalEngine, plan: IsolationPlan, receipt: IsolationRec
       && row.State.Paused === false && empty(row.NetworkSettings.Ports)
       && Object.keys(row.NetworkSettings.Networks).length === 1 && Object.hasOwn(row.NetworkSettings.Networks, 'none'))));
   return row.State.Running === true;
+}
+
+export const creationLabel = 'com.sdable.preview.creation';
+
+// Docker may accept create before its client writes --cidfile. The engine's
+// create event supplies an independent, immutable ID. Never select a target
+// by name or a list of containers, even on this dedicated engine.
+export function recoverCreation(engine: LocalEngine, plan: IsolationPlan, owner: string, creation: unknown) {
+  validPlan(plan);
+  requireMatch(plan.profile === 'offline-node' && typeof creation === 'string' && uuid.test(creation));
+  requireMatch(currentEngine(engine) === owner);
+  const until = engine(['info', '--format', '{{.SystemTime}}']).toString().trim();
+  requireMatch(Number.isFinite(Date.parse(until)));
+  const events = engine([
+    'events', '--since', '1', '--until', until, '--filter', 'type=container', '--filter', 'event=create',
+    '--filter', 'label=' + creationLabel + '=' + creation, '--format', '{{json .}}',
+  ]).toString().trim().split(/\r?\n/);
+  if (events.length !== 1 || !events[0]) throw new Error('Missing or ambiguous engine creation event');
+  const event = JSON.parse(events[0]);
+  const id = event?.Actor?.ID;
+  const attributes = event?.Actor?.Attributes;
+  requireMatch(event?.Type === 'container' && event.Action === 'create' && event.scope === 'local'
+    && attributes?.[creationLabel] === creation && attributes[label] === plan.generation
+    && attributes.image === plan.image && typeof id === 'string' && fullId.test(id));
+  inspect(engine, plan, { id, engine: owner, generation: plan.generation, started: '' }, false, true, creation);
+  requireMatch(currentEngine(engine) === owner);
+  return { id, engine: owner, generation: plan.generation };
 }
 
 // A created but never started container has no PID generation. A durable

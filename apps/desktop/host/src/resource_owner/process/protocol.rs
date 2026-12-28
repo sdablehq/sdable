@@ -141,7 +141,7 @@ fn run_settled_raw(run_directory: &Path) -> Result<bool, ErrorInput> {
     };
     let owner = open(&ticket)?;
     let current = owner.verified_snapshot().map_err(ErrorInput::from)?;
-    if current.value.phase != ResourcePhase::Stopped {
+    if current.value.phase != ResourcePhase::Stopped || !isolation_settled(run_directory)? {
         return Ok(false);
     }
     Ok(records_settled(

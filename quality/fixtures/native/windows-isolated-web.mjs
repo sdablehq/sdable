@@ -42,9 +42,7 @@ if (recovering) {
 }
 async function start() {
   const generation=randomUUID();
-  const ledger=process.env.SDABLE_TEST_ISOLATION_LEDGER;
-  const state=ledger ? join(ledger,'instance-'+generation) : mkdtempSync(join(tmpdir(),'sdable isolated '));
-  if (ledger) mkdirSync(state);
+  const state=mkdtempSync(join(tmpdir(),'sdable isolated '));
   const directory = join(state,'project');
   mkdirSync(directory);
   const owner = {directory,state};
@@ -110,30 +108,31 @@ async function read(binding,marker) {
 }
 
 try {
-  if (ticketMode && process.env.SDABLE_TEST_CRASH_AFTER_BIND==='1') {
-    const abandoned=await start();
-    writeFileSync(join(process.cwd(),'bound'),abandoned.plan.generation,{flag:'wx',flush:true});
-    process.exit(37); // The parent must reconcile the durable receipt without our finally block.
-  }
   if (ticketMode) {
     const {verifyBrowser}=await import('./windows-isolated-browser.mjs');
     const workspace=realpathSync(process.cwd());
     const {marker,project}=prepareOfflineFixture(dirname(workspace));
     assert.equal(project.root,workspace);
-    const service=isolatedHost(distro,process.env.SDABLE_TEST_ISOLATION_LEDGER,helper);
     const runDirectory=dirname(context.resourceTicket.recordPath);
     const owner={runDirectory,runtimeRoot:dirname(dirname(runDirectory)),runId:'attempt::isolated',workspace,resourceContext:context};
-    const connect=()=>service.bind(project, owner);
+    const service=isolatedHost({distribution:distro, runtimeRoot:owner.runtimeRoot, resourceHostPath:context.resourceHostPath, helperPath:helper});
+    let adapter=service.bind(project,owner);
+    const connect=()=>adapter;
     const call=(action,extra={})=>connect().execute({...owner,action,protocolVersion:1,bundleId:'web',configuration:{kind:'web',execution:{kind:'windowsIsolated'}},...extra});
     await assert.rejects(call('start',{workspace:dirname(workspace)}),/authorization/);
     await assert.rejects(call('start',{resourceContext:{...context,resourceTicket:{...context.resourceTicket,generation:'1:'+randomUUID()}}}),/authorization/);
     await assert.rejects(call('start',{configuration:{kind:'web',execution:{kind:'native'}}}),/configuration/);
     assert.deepEqual(await call('query'),{status:'stopped'});
     assert.deepEqual(await call('start'),{status:'running'});
+    adapter=service.bind(project,owner);
     await assert.rejects(call('start'),/already started/);
     assert.deepEqual(await call('refresh'),{status:'running'});
     const app=await connect().browserTarget();
     assert.ok(app);
+    if (process.env.SDABLE_TEST_CRASH_AFTER_BIND === '1') {
+      writeFileSync(join(workspace,'bound'),app.receipt.generation,{flag:'wx',flush:true});
+      process.exit(37);
+    }
     const relay=await bridge(app);
     await verifyBrowser({
       request:(path,body,type)=>send(relay,path,body,type),

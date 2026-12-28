@@ -1,7 +1,7 @@
 import { template } from '@sdable/service-runtime/configuration';
 import { execute as web, webAdapter } from './service-entry.ts';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Browser } from 'playwright-core';
@@ -126,7 +126,14 @@ test('an unconfirmed create without a CID never grants authority over a named co
     const helper = process.env.SDABLE_BUNDLE_WRITER_LOCK ?? buildWriterLock(join(import.meta.dirname, '../../..'));
     const recover = () => recoverIsolatedRuns(() => { calls++; return Buffer.alloc(0); }, root, () => plan.source, helper);
     await assert.rejects(recover(), (e: AggregateError) =>
-      e.errors.some((cause) => cause.code === 'ENOENT' && cause.path === join(run, 'engine.cid')));
+      e.errors.some((cause) => cause.message === 'Invalid creation receipt'));
+    const pending = join(run, 'isolation-pending.json');
+    renameSync(intent, pending);
+    assert.deepEqual(await recover(), [generation]);
+    writeFileSync(intent, journal);
+    await assert.rejects(recover(), (e: AggregateError) =>
+      e.errors.some((cause) => cause.message === 'Conflicting isolation creation state'));
+    rmSync(pending);
     writeFileSync(join(run, 'engine.cid'), '12');
     await assert.rejects(recover(), (e: AggregateError) =>
       e.errors.some((cause) => cause.message === 'Invalid creation receipt'));

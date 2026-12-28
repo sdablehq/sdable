@@ -10,6 +10,32 @@ import type { isolatedService } from './isolated-service.ts';
 type Configuration = { kind: 'web'; execution: { kind: 'windowsIsolated' } };
 type Service = ReturnType<typeof isolatedService>;
 
+export function readIsolatedGeneration(directory: string, ticket: string, workspace: string, runId: string) {
+  const record = join(directory, 'offline-node.json');
+  const file = lstatSync(record, { throwIfNoEntry: false });
+  if (!file) return null;
+  if (!file.isFile() || file.nlink !== 1 || file.size > 8192)
+    throw new Error('Invalid isolated service record');
+  const saved = JSON.parse(readFileSync(record, 'utf8'));
+  if (
+    saved.ticket !== ticket ||
+    saved.workspace !== workspace ||
+    saved.runId !== runId ||
+    typeof saved.generation !== 'string' ||
+    !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(saved.generation)
+  )
+    throw new Error('Mismatched isolated service owner');
+  // A published service can never be reconciled by a pending or missing snapshot.
+  const instance = join(directory, 'ledger', 'instance-' + saved.generation);
+  if (!lstatSync(instance).isDirectory()) throw new Error('Invalid published isolation directory');
+  const receipt = join(instance, 'isolation-bound.json');
+  const meta = lstatSync(receipt);
+  if (!meta.isFile() || meta.nlink !== 1 || meta.size > 65536 ||
+      JSON.parse(readFileSync(receipt, 'utf8')).generation !== saved.generation)
+    throw new Error('Invalid published isolation receipt');
+  return saved.generation as string;
+}
+
 // Only a provisioned Host worker may construct this adapter. The service,
 // dependency store and file selection never come from Bundle request JSON.
 // Browser transport stays inside this worker and is never serialized.
@@ -18,10 +44,11 @@ export function isolatedAdapter(
   project: OfflineProject,
   authorization: RunAuthorization,
   helperPath: string,
+  ownerDirectory: string,
 ) {
-  const { resourceContext, workspace, runDirectory, runId } = authorization;
+  const { resourceContext, workspace, runId } = authorization;
   const ticket = resourceContext.resourceTicket.generation;
-  const record = join(runDirectory, 'offline-node.json');
+  const record = join(ownerDirectory, 'offline-node.json');
   function verifyOwner() {
     const owner = observeResource(resourceContext);
     if (
@@ -33,21 +60,7 @@ export function isolatedAdapter(
     )
       throw new Error('Inactive isolated service owner');
   }
-  function current() {
-    const file = lstatSync(record, { throwIfNoEntry: false });
-    if (!file) return null;
-    if (!file.isFile() || file.nlink !== 1 || file.size > 8192)
-      throw new Error('Invalid isolated service record');
-    const saved = JSON.parse(readFileSync(record, 'utf8'));
-    if (
-      saved.ticket !== ticket ||
-      saved.workspace !== workspace ||
-      saved.runId !== runId ||
-      typeof saved.generation !== 'string'
-    )
-      throw new Error('Mismatched isolated service owner');
-    return saved.generation as string;
-  }
+  const current = () => readIsolatedGeneration(ownerDirectory, ticket, workspace, runId);
   const adapter: ServiceAdapter<Configuration> = {
     configuration: {
       bundleId: 'web',
