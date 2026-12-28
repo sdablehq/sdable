@@ -31,9 +31,11 @@ for (const locale of ["zh-CN", "en-US"] as const) {
     await expect
       .poll(() => page.getBySelector(".agent-permission-selection").length)
       .toBe(0);
-    await expect
-      .poll(() => page.getBySelector(".assistant-composer__icon-button").length)
-      .toBe(0);
+    // Local dictation remains available for drafts. Only Agent-dependent tools disappear.
+    const composer = page.getBySelector(".assistant-composer");
+    await expect.element(composer.getByRole("button", { name: t.chatVoice, exact: true })).toBeVisible();
+    expect(composer.getBySelector(".assistant-composer__leading .assistant-composer__icon-button").length).toBe(0);
+    expect(page.getByRole("button", { name: t.composerConfigureAgent, exact: true }).length).toBe(1);
     await page.getBySelector(".assistant-composer__configure").click();
     expect(await (window as any).settingsOpened).toBe(1);
   });

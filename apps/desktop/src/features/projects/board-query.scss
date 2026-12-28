@@ -1,5 +1,8 @@
 @use "../../styles/mixins";
 
+.board-card__title > .work-object-icon,
+.board-empty-initiative__title > .work-object-icon { margin-inline-end: var(--space-1); }
+
 .board-main__content > .board-time-filter { position: absolute; z-index: 1; top: var(--space-1); right: var(--workspace-axis); }
 .board-main__content:has(> .board-time-filter) .board-main__canvas { padding-top: 40px; }
 .board-time-filter__trigger { display: grid; width: 36px; height: 36px; place-items: center; padding: 0; color: var(--color-text-muted); background: transparent; border: 0; border-radius: var(--radius-control); cursor: pointer; }

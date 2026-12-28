@@ -72,7 +72,7 @@ async function mountBoard(width: number, uiSize: number, humanStartCount = 0, dr
   (await renderReact(<WorkspaceStoreContext.Provider value={workspace}>
       <ProjectDesk project={{ id: "P", name: "Layout", sourcePath: "/fixture", managementPath: "/fixture/.sdable", sdablePath: "/fixture/.sdable", gitStatus: "existing", available: true }}
         loadingChanges={false} selectedChangeId={null} changeStageLabel={stage => stage} onSelectChange={noop} pendingChangeOperations={{}} isDraftRunnable={() => true} onAdvanceDraft={draft?.advance ?? noop} onWorkRoundPlayback={async () => {}} onPrepareAccept={noop} onOpenChange={draft?.open ?? noop}
-        sessionDropChangeId={null} onCreateChange={noop} activeSessionSpace="changes" onOpenBehavior={noop} onOpenDelivery={noop}
+        sessionDropChangeId={null} onCreateChange={noop} activeSessionSpace="changes" onOpenBehavior={noop} onOpenChangeList={noop}
         behaviorPanel={null} behaviorCount={null} behaviorHeaderActions={null} behaviorContent={null} chatRail={null} settingsOpen={false} onOpenSettings={noop} locale={locale} t={locales[locale]} />
     </WorkspaceStoreContext.Provider>, { container: container! }));
   await vi.waitFor(() => { if (!document.querySelector(".orchestration-control")) throw new Error("managed block not mounted"); });

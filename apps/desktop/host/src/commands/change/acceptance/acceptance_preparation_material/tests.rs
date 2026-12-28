@@ -182,6 +182,7 @@ fn preparation_preserves_original_material_on_success_conflict_and_archive_failu
     );
     let mut archive_change = change.clone();
     archive_change.definition_documents = Some(sdable_core::authority::DefinitionDocuments {
+        references: Vec::new(),
         files: Vec::new(),
         contexts: Vec::new(),
         proposal: "materialized".into(),
@@ -284,6 +285,7 @@ fn formal_v1_preparation_archives_original_side_before_merging_target_spec_scena
     )
     .unwrap();
     change.definition_documents = Some(sdable_core::authority::DefinitionDocuments {
+        references: Vec::new(),
         files: Vec::new(),
         contexts: Vec::new(),
         proposal: "materialized".into(),
@@ -501,6 +503,7 @@ fn accept_preparation_publishes_a_new_context_with_its_first_spec() {
     fs::create_dir_all(declaration_path.parent().unwrap()).unwrap();
     fs::write(&declaration_path, declaration_content).unwrap();
     change.definition_documents = Some(sdable_core::authority::DefinitionDocuments {
+        references: Vec::new(),
         files: Vec::new(),
         contexts: vec![declaration("initiative-plan", declaration_content)],
         proposal: "## Why\n\nDeclare a Context.\n".into(),
@@ -595,6 +598,7 @@ fn accept_preparation_publishes_a_context_only_candidate() {
     fs::create_dir_all(declaration_path.parent().unwrap()).unwrap();
     fs::write(&declaration_path, declaration_content).unwrap();
     change.definition_documents = Some(sdable_core::authority::DefinitionDocuments {
+        references: Vec::new(),
         files: Vec::new(),
         contexts: vec![declaration("initiative-plan", declaration_content)],
         proposal: "## Why\n\nDeclare a Context.\n".into(),
@@ -674,6 +678,7 @@ fn accept_preparation_rejects_a_candidate_declaration_that_differs_from_the_froz
     )
     .unwrap();
     change.definition_documents = Some(sdable_core::authority::DefinitionDocuments {
+        references: Vec::new(),
         files: Vec::new(),
         contexts: vec![declaration(
             "initiative-plan",

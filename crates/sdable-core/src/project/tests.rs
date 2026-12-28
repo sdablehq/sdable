@@ -690,3 +690,83 @@ fn registry_preparation_and_fact_changes_have_no_resource_effects() {
     registry.unregister(&project.id).unwrap();
     assert!(registry.projects().is_empty());
 }
+
+#[test]
+fn removal_preserves_definition_locks_but_refuses_active_and_unrecognized_files() {
+    let folder = tempfile::tempdir().unwrap();
+    let source = folder.path();
+    fs::create_dir(source.join(".git")).unwrap();
+    let management = source.join("managed");
+    let mut registry = ProjectRegistry::default();
+    let project = registry
+        .prepare_and_register(source, &management, true, true)
+        .unwrap();
+    let root = &project.management_path;
+    let _owner = WriterLease::try_acquire(&root.join(".project-data-owner")).unwrap();
+    let target = root.join(format!(".definition-material-{}", "ab".repeat(32)));
+    let lock = target.with_extension("lock");
+    let active = WriterLease::try_acquire(&target).unwrap();
+    assert!(matches!(
+        remove_project_management(&project, &management),
+        Err(RegistryError::ProjectControlBusy(_))
+    ));
+    drop(active);
+    let unknown = root.join(".definition-material-unknown.lock");
+    fs::write(&unknown, b"").unwrap();
+    assert!(remove_project_management(&project, &management).is_err());
+    assert!(unknown.exists());
+    fs::remove_file(&unknown).unwrap();
+    fs::write(&lock, b"not an empty lock").unwrap();
+    assert!(remove_project_management(&project, &management).is_err());
+    assert_eq!(fs::read(&lock).unwrap(), b"not an empty lock");
+    fs::remove_file(&lock).unwrap();
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(&target, &lock).unwrap();
+        assert!(remove_project_management(&project, &management).is_err());
+        assert!(lock.is_symlink());
+        fs::remove_file(&lock).unwrap();
+    }
+    let _ = WriterLease::try_acquire(&target).unwrap();
+    registry
+        .remove_and_unregister(&project.id, &management)
+        .unwrap();
+    assert!(lock.is_file());
+    assert!(source.join(".git").exists());
+}
+
+#[test]
+fn register_again_after_definition_cleanup_accepts_only_empty_runtime_parents() {
+    let folder = tempfile::tempdir().unwrap();
+    let source = folder.path();
+    fs::create_dir(source.join(".git")).unwrap();
+    let management = source.join("managed");
+    let mut registry = ProjectRegistry::default();
+    let project = registry
+        .prepare_and_register(source, &management, true, true)
+        .unwrap();
+    let runtime = source.join(".sdable/runtime");
+    let definition = runtime.join("definition");
+    fs::create_dir_all(&definition).unwrap();
+    registry
+        .remove_and_unregister(&project.id, &management)
+        .unwrap();
+    fs::write(definition.join("pending"), b"preserve").unwrap();
+    assert!(inspect_project_control(source, &project.id).is_err());
+    assert_eq!(fs::read(definition.join("pending")).unwrap(), b"preserve");
+    fs::remove_file(definition.join("pending")).unwrap();
+    fs::create_dir(runtime.join("unknown")).unwrap();
+    assert!(inspect_project_control(source, &project.id).is_err());
+    fs::remove_dir(runtime.join("unknown")).unwrap();
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(&definition, runtime.join("isolated")).unwrap();
+        assert!(inspect_project_control(source, &project.id).is_err());
+        fs::remove_file(runtime.join("isolated")).unwrap();
+    }
+    let again = registry
+        .prepare_and_register(source, &management, true, true)
+        .unwrap();
+    assert_eq!(project.id, again.id);
+    assert!(definition.is_dir());
+}

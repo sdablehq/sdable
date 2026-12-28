@@ -1,0 +1,35 @@
+.markdown-image {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: middle;
+
+  .image-view__button { margin: 0; border-radius: var(--radius-control); }
+}
+
+.markdown-image__placeholder,
+.markdown-image__failure {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+}
+
+.markdown-image__placeholder {
+  min-height: 48px;
+  padding: var(--space-2);
+  border-radius: var(--radius-control);
+  background: var(--color-surface-muted);
+}
+
+.markdown-image__failure button {
+  background: transparent;
+  border: 0;
+  padding: var(--space-1);
+  color: var(--color-text);
+  text-decoration: underline;
+  cursor: pointer;
+}

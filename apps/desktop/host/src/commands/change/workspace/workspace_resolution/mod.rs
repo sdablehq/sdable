@@ -32,6 +32,7 @@ pub(super) fn verified_change_execution_workspace(
     change: &sdable_core::authority::ChangeRecord,
 ) -> Result<crate::git::VerifiedWorkspace, ErrorInput> {
     let workspace = change_workspace_for(git, source_path, change, crate::git::WorkspaceUse::Working)?;
+    git.check_workspace_files(&workspace.path).map_err(ErrorInput::source)?;
     git.remember_execution_workspace(source_path, &workspace)
         .map_err(ErrorInput::source)?;
     Ok(workspace)
@@ -142,7 +143,7 @@ pub(super) fn scoped_execution_workspace(
         .execute_sync(|git| change_execution_directory(git, &source, &change))
 }
 
-fn change_workspace_for(
+pub(super) fn change_workspace_for(
     git: &crate::git::GitSession,
     source_path: &std::path::Path,
     change: &sdable_core::authority::ChangeRecord,

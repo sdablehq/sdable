@@ -6,6 +6,11 @@ pub(super) struct Runner<'a>(pub(super) &'a Operation);
 
 impl worktree_git::Git for Runner<'_> {
     type Error = GitMaterialError;
+
+    fn check_checkout(&self, source: &Path, commit: &str) -> Result<(), Self::Error> {
+        self.0.check_checkout_filters(source, commit)
+    }
+
     fn run(&self, cwd: &Path, args: &[&str]) -> Result<Vec<u8>, Self::Error> {
         Ok(self.0.run_git(cwd, args)?.stdout)
     }

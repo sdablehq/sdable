@@ -1,3 +1,4 @@
+import { SettingsIcon } from "../../components/ui/icons";
 import { ActionButton } from "../../components/ui/ActionButton";
 import { combineCheckReadErrors } from "./checkReadErrors";
 import { ErrorProjectionList } from "../../components/ui/ErrorProjectionList";
@@ -28,7 +29,7 @@ function ServiceSelectionField({ showHeading = true, services, readiness, select
   const states = useMemo(() => new Map(readiness.map((item) => [item.serviceId, item])), [readiness]);
   if (services.length === 0) return null;
   return <section className="change-service-selector draft-description-field">
-    {showHeading && <header className="draft-description-field__heading"><span>{t.services}</span></header>}
+    {showHeading && <header className="draft-description-field__heading"><SettingsIcon size={17} aria-hidden="true" /><span>{t.services}</span></header>}
     <div className="change-service-selector__choices">{services.map((service) => {
       const state = states.get(service.id);
       const selected = selectedServiceIds.includes(service.id);

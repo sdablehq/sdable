@@ -13,10 +13,21 @@ import {
   verifyCodeSignature,
   type GitDistribution,
 } from "./git-runtime.ts";
+import { installGitRuntime, signGitRuntime } from "./install-git-runtime.ts";
+import { checkDeploymentTarget } from "./macos-deployment.ts";
 import { stageGitRuntime } from "./stage-git-runtime.ts";
 
 const repositoryRoot = fileURLToPath(new URL("../../..", import.meta.url));
 const temporaryDirectories: string[] = [];
+
+test("deployment checks require matching app targets and compatible bundled tools", () => {
+  checkDeploymentTarget("app", "14.0.0", "14.0", true);
+  checkDeploymentTarget("git", "13.6", "14.0");
+  expect(() => checkDeploymentTarget("app", "13.0", "14.0", true)).toThrow();
+  for (const version of ["14.0.1", "14.1", "15.0", "unknown"]) {
+    expect(() => checkDeploymentTarget("git-lfs", version, "14.0")).toThrow();
+  }
+});
 
 async function temporary(prefix: string): Promise<string> {
   const directory = await mkdtemp(join(tmpdir(), prefix));
@@ -54,7 +65,7 @@ function declaration(overrides: Partial<GitDistribution> = {}): GitDistribution 
     version: "2.56.1",
     platform: "darwin-arm64",
     arch: "aarch64",
-    minimumMacOS: "11.0",
+    minimumMacOS: "14.0",
     directory: "git",
     entry: "bin/git",
     execPath: "libexec/git-core",
@@ -106,9 +117,37 @@ async function fixtureRepository(): Promise<{ root: string; distribution: GitDis
 }
 
 describe("managed Git runtime declaration", () => {
+  test("keeps the desktop and managed Git support floor at macOS 14", async () => {
+    const config = JSON.parse(await readFile(join(repositoryRoot, "apps/desktop/host/tauri.conf.json"), "utf8"));
+    expect(config.bundle.macOS.minimumSystemVersion).toBe("14.0");
+    expect(readGitDistribution(repositoryRoot).minimumMacOS).toBe(config.bundle.macOS.minimumSystemVersion);
+  });
+
   test("accepts the repository declaration", () => {
     expect(() => validateGitDistribution(readGitDistribution(repositoryRoot))).not.toThrow();
   });
+
+  test("includes the pinned file client, checks signed relocations and isolates damage", async () => {
+    const distribution = readGitDistribution(repositoryRoot);
+    expect(distribution.lfs?.version).toBe("3.8.1");
+    const source = join(repositoryRoot, "apps/desktop/.runtime/git");
+    if (process.platform !== "darwin" || process.arch !== "arm64" || !existsSync(source)) return;
+    const root = await temporary("git-with-spaces-");
+    const runtime = join(root, "Moved application", "git");
+    installGitRuntime(source, runtime);
+    await inspectGitRuntime(runtime, {distribution});
+    signGitRuntime(runtime, "-");
+    const layout = await inspectGitRuntime(runtime, { distribution, verifySignatures:true, verifyMaterialDigest:false });
+    const client = join(runtime,distribution.lfs!.entry);
+    const env = { HOME: root, PATH: join(runtime,"bin"), GIT_EXEC_PATH: join(runtime,distribution.execPath), GIT_CONFIG_NOSYSTEM:"1" };
+    const version = spawnSync(layout.entry, ["lfs","version"], {env,encoding:"utf8"});
+    expect(version.stdout, version.stderr).toContain("git-lfs/3.8.1");
+    await chmod(client,0o600);
+    await expect(inspectGitRuntime(runtime,{distribution, verifyMaterialDigest:false})).rejects.toThrow(/LFS/);
+    expect(spawnSync(layout.entry,["--version"],{env,encoding:"utf8"}).status).toBe(0);
+    await chmod(client,0o755);
+    await inspectGitRuntime(runtime,{distribution,verifySignatures:true,verifyMaterialDigest:false});
+  }, 90_000);
 
   test("rejects a declaration that escapes the runtime directory", () => {
     expect(() => validateGitDistribution(declaration({ entry: "../bin/git" }))).toThrow(/safe relative path/);

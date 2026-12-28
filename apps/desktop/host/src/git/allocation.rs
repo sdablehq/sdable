@@ -44,6 +44,7 @@ impl Operation {
             &worktree::Runner(self),
             baseline(execution_commit, unborn_ref)?,
         )?;
+        self.verify_lfs_checkout(&checkout.path, execution_commit)?;
         Ok(VerifiedWorkspace {
             id: workspace_id.to_string(),
             path: checkout.path,
@@ -67,6 +68,7 @@ impl Operation {
             &worktree::Runner(self),
             baseline(execution_commit, unborn_ref)?,
         )?;
+        self.verify_lfs_checkout(&checkout.path, execution_commit)?;
         Ok(ManagedWorktree {
             path: workspace_path(source_path, workspace_id)?,
             branch: Some(checkout.branch),

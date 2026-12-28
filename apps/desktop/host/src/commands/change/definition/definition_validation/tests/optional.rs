@@ -207,13 +207,33 @@ fn existing_documents_without_their_directory_are_rejected_before_material_valid
     assert!(!directory.path().join("openspec").exists());
 }
 
+fn bound_fixture() -> (Fixture, PathBuf, PathBuf) {
+    use crate::commands::definition_revision::definition_projection_target::tests::commit;
+    use sdable_core::openspec::{CHANGE_GOVERNANCE_FILE, governance_pin_yaml, resolve_schema};
+    let fixture = Fixture::new();
+    let resources = PathBuf::from(std::env::var("SDABLE_TEST_RESOURCES").unwrap());
+    let node = PathBuf::from(std::env::var("SDABLE_TEST_NODE").unwrap());
+    let schema = resolve_schema(
+        crate::control_plane::process::command_executor().as_ref(),
+        &fixture.source,
+        &resources,
+        Some(&node),
+        "spec-driven",
+    )
+    .unwrap();
+    commit(
+        &fixture.source,
+        &format!("openspec/changes/projection/{CHANGE_GOVERNANCE_FILE}"),
+        &governance_pin_yaml(schema.identity()).unwrap(),
+    );
+    (fixture, resources, node)
+}
+
 #[test]
 #[ignore = "requires packaged OpenSpec runtime and explicit Node"]
 fn partial_revision_validates_changed_documents_without_adopting_description() {
-    use super::super::super::definition_revision::definition_projection_target::{
-        source_document_files, tests::Fixture,
-    };
-    let fixture = Fixture::new();
+    use super::super::super::definition_revision::definition_projection_target::source_document_files;
+    let (fixture, resources, node) = bound_fixture();
     let mut change = fixture.change.clone();
     change.description = "Confirmed Description".into();
     let original = source_document_files(&fixture.workspace.path, &change).unwrap();
@@ -221,9 +241,8 @@ fn partial_revision_validates_changed_documents_without_adopting_description() {
     let mut prepared = preparation();
     prepared.source_ref = Some("main".into());
     prepared.material_commit = test_git().resolve_ref(&fixture.source, "HEAD").unwrap();
-    let resources = PathBuf::from(std::env::var("SDABLE_TEST_RESOURCES").unwrap());
-    let node = PathBuf::from(std::env::var("SDABLE_TEST_NODE").unwrap());
     let documents = DefinitionDocuments {
+            references: Vec::new(),
             files: Vec::new(),
         contexts: Vec::new(),
         proposal: "## Why\n\nRefine the plan.\n\n## What Changes\n\n- Update the plan.\n\n## Capabilities\n\n### New Capabilities\n\nNone.\n\n### Modified Capabilities\n\nNone.\n\n## Impact\n\nPlan only.\n".into(),
@@ -279,7 +298,7 @@ fn partial_revision_validates_changed_documents_without_adopting_description() {
 #[test]
 #[ignore = "requires packaged OpenSpec runtime and explicit Node"]
 fn draft_document_validation_uses_prepared_material_without_execution_workspace() {
-    let fixture = Fixture::new();
+    let (fixture, resources, node) = bound_fixture();
     let mut change = fixture.change.clone();
     change.description = "Saved intent".into();
     assert_eq!(change.stage, Stage::Draft);
@@ -288,6 +307,7 @@ fn draft_document_validation_uses_prepared_material_without_execution_workspace(
     prepared.source_ref = Some("main".into());
     prepared.material_commit = test_git().resolve_ref(&fixture.source, "HEAD").unwrap();
     let documents = DefinitionDocuments {
+            references: Vec::new(),
             files: Vec::new(),
         contexts: Vec::new(),
         proposal: "## Why\n\nRefine the plan.\n\n## What Changes\n\n- Update the plan.\n\n## Capabilities\n\n### New Capabilities\n\nNone.\n\n### Modified Capabilities\n\nNone.\n\n## Impact\n\nPlan only.\n".into(),
@@ -317,8 +337,6 @@ fn draft_document_validation_uses_prepared_material_without_execution_workspace(
         owner: change.id.as_str(),
         request_id: "draft-validation",
     };
-    let resources = PathBuf::from(std::env::var("SDABLE_TEST_RESOURCES").unwrap());
-    let node = PathBuf::from(std::env::var("SDABLE_TEST_NODE").unwrap());
     let before = git(&fixture.source, &["status", "--porcelain"]);
     let validated = validate_revision(
         &test_git(),
@@ -348,7 +366,7 @@ fn write_external_workflow_project(root: &Path) {
     fs::write(root.join("openspec/config.yaml"), "schema: workflow-a\n").unwrap();
     fs::write(
         root.join("openspec/schemas/workflow-a/schema.yaml"),
-        "name: workflow-a\nversion: 1\ndescription: External review workflow\nartifacts:\n  - id: review\n    generates: review.md\n    description: Human review notes\n    template: review.md\n    instruction: Write the review.\n    requires: []\n  - id: specs\n    generates: \"specs/**/spec.md\"\n    description: Native behavior deltas\n    template: spec.md\n    instruction: Write native deltas.\n    requires: [review]\n",
+        "name: workflow-a\nversion: 1\ndescription: External review workflow\nartifacts:\n  - id: review\n    generates: review.md\n    description: Human review notes\n    template: review.md\n    instruction: Write the review.\n    requires: []\n  - id: specs\n    generates: \"specs/**/spec.md\"\n    description: Native behavior deltas\n    template: spec.md\n    instruction: Write native deltas.\n    requires: [review]\napply:\n  requires: [review]\n",
     )
     .unwrap();
     fs::write(
@@ -365,13 +383,13 @@ fn write_external_workflow_project(root: &Path) {
 
 fn external_review(files: Vec<DefinitionFileDocument>) -> DefinitionReviewBundle {
     DefinitionReviewBundle {
-        delivery: None,
         version: 1,
         locale: "en-US".into(),
         title: None,
         destination_ref: None,
         description: "External review target".into(),
         documents: DefinitionDocuments {
+            references: Vec::new(),
             files,
             contexts: Vec::new(),
             proposal: String::new(),

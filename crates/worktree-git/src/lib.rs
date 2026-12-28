@@ -24,6 +24,13 @@ pub use registration::{Inspection, Registration, inspect_registration, resolve_c
 
 pub trait Git {
     type Error;
+
+    /// Check prerequisites for materializing this exact tree before creating
+    /// branches or discarding any matching allocation residue.
+    fn check_checkout(&self, _source: &Path, _commit: &str) -> Result<(), Self::Error> {
+        Ok(())
+    }
+
     fn run(&self, cwd: &Path, args: &[&str]) -> Result<Vec<u8>, Self::Error>;
 }
 

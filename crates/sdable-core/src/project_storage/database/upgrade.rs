@@ -392,6 +392,70 @@ fn inspect_v17(db: &Connection, project: &ProjectId) -> Result<()> {
     orchestration::inspect_current(db, project)
 }
 
+pub const DRAFT_ORIGINALS_STEP: ProjectLayoutStep = ProjectLayoutStep {
+    id: "project.layout.18-to-19",
+    from: 18,
+    to: 19,
+    inspect_source: inspect_v18,
+    convert: |db, project| {
+        inspect_v18(db, project)?;
+        db.execute_batch(DRAFT_ORIGINALS_LAYOUT).map_err(failure)
+    },
+    rebuilds_tables: false,
+};
+
+pub(super) const DRAFT_ORIGINALS_LAYOUT: &str = "ALTER TABLE change_definitions ADD COLUMN draft_originals_json TEXT CHECK(draft_originals_json IS NULL OR (json_valid(draft_originals_json) AND json_type(draft_originals_json)='array'));";
+
+fn inspect_v18(db: &Connection, project: &ProjectId) -> Result<()> {
+    validate_owner(db, project)?;
+    super::schema::verify_v18(db)?;
+    validate_configurations(db, project)?;
+    orchestration::inspect_current(db, project)
+}
+
+pub(super) const WORK_OWNERSHIP_LAYOUT: &str = include_str!("upgrade/work_ownership.sql");
+
+fn inspect_v19(db: &Connection, project: &ProjectId) -> Result<()> {
+    validate_owner(db, project)?;
+    super::schema::verify_v19(db)?;
+    validate_configurations(db, project)?;
+    orchestration::inspect_current(db, project)
+}
+
+pub const WORK_OWNERSHIP_STEP: ProjectLayoutStep = ProjectLayoutStep {
+    id: "project.layout.19-to-20",
+    from: 19,
+    to: 20,
+    inspect_source: inspect_v19,
+    convert: |db, project| {
+        inspect_v19(db, project)?;
+        db.execute_batch(WORK_OWNERSHIP_LAYOUT).map_err(failure)
+    },
+    rebuilds_tables: false,
+};
+
+pub(super) const DEFINITION_ONLY_LAYOUT: &str = include_str!("upgrade/definition_only.sql");
+
+fn inspect_v20(db: &Connection, project: &ProjectId) -> Result<()> {
+    validate_owner(db, project)?;
+    super::schema::verify_v20(db)?;
+    validate_configurations(db, project)?;
+    orchestration::inspect_current(db, project)
+}
+
+pub const DEFINITION_ONLY_STEP: ProjectLayoutStep = ProjectLayoutStep {
+    id: "project.layout.20-to-21",
+    from: 20,
+    to: 21,
+    inspect_source: inspect_v20,
+    convert: |db, project| {
+        inspect_v20(db, project)?;
+        db.execute_batch(DEFINITION_ONLY_LAYOUT).map_err(failure)?;
+        crate::authority_storage::upgrade_v21::convert(db, project)
+    },
+    rebuilds_tables: true,
+};
+
 pub const STEPS: &[ProjectLayoutStep] = &[
     INITIATIVE_STEP,
     INITIATIVE_VIEW_SOURCE_STEP,
@@ -410,6 +474,9 @@ pub const STEPS: &[ProjectLayoutStep] = &[
     WORKSPACE_STEP,
     BLOB_SIZE_STEP,
     WORK_LINKS_STEP,
+    DRAFT_ORIGINALS_STEP,
+    WORK_OWNERSHIP_STEP,
+    DEFINITION_ONLY_STEP,
 ];
 
 pub fn step_from(version: i64) -> Option<&'static ProjectLayoutStep> {
@@ -595,3 +662,5 @@ fn add_view_sources(tx: &Connection, project: &ProjectId) -> Result<()> {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+pub(crate) use tests::historical;

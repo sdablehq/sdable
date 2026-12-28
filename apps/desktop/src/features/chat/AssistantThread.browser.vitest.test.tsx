@@ -45,7 +45,7 @@ for (const [accepted, present] of [[true, true], [false, false]] as const) test(
     models: [agentModelFixture({ id: "model", name: "Model", inputModalities: accepted ? [] : ["text", "image"],
       imageInput: { accepted, reason: accepted ? null : "Host denied image input" } })],
     onSend: async () => ({ kind: "accepted" }) })} />, { container: container! });
-  expect(document.querySelector(".assistant-composer__icon-button") !== null).toBe(present);
+  expect(page.getByRole("button", { name: "attachmentLabel", exact: true }).elements()).toHaveLength(present ? 1 : 0);
 });
 
 test("Composer 图片入口随选中模型资格重新计算", async () => {
@@ -58,9 +58,10 @@ test("Composer 图片入口随选中模型资格重新计算", async () => {
   const props = (model: string) => assistantThreadFixtureProps({ initializationState: "ready", agent: "test", model, modelSelectionEnabled: true, models,
     onSend: async () => ({ kind: "accepted" }) });
   const view = await renderReact(<AssistantThread {...props("vision")} />, { container: container! });
-  expect(document.querySelector(".assistant-composer__icon-button") !== null).toBe(true);
+  const attach = page.getByRole("button", { name: "attachmentLabel", exact: true });
+  await expect.element(attach).toBeVisible();
   await view.rerender(<AssistantThread {...props("text")} />);
-  expect(document.querySelector(".assistant-composer__icon-button") !== null).toBe(false);
+  await expect.element(attach).not.toBeInTheDocument();
 });
 
 test("编辑预设消息载入完整正文，取消保留原文，提交使用编辑后的正文", async () => {

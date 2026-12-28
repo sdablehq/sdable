@@ -6,6 +6,7 @@ import { render } from "vitest-browser-react/pure";
 import { createFixture } from "./fixtures/agent-connection-notice/entry";
 import "../../../apps/desktop/src/styles/app.scss";
 import "../../../apps/desktop/src/styles/appearance.scss";
+import "../../../apps/desktop/src/styles/button-surfaces.scss";
 const url = "http://fixture.test";
 async function mount(search = "") {
   return render(createFixture(search));
@@ -166,6 +167,19 @@ test("logging in and connecting stay with the caller", async () => {
     .click();
   expect(await (window as any).connects).toEqual(["codex"]);
 });
+test.each(["zh-CN", "en-US"] as const)("Composer groups actions at the right edge in %s", async locale => {
+  const view = await mount(`?locale=${locale}&action=authenticate&maintenance=refreshUpdate`);
+  const notice = view.container.querySelector<HTMLElement>(".agent-connection-notice")!;
+  const primary = page.getByRole("button", { name: locales[locale].agentConnectionActionLogin, exact: true }).element();
+  for (const width of [720, 320, 240]) {
+    notice.style.width = `${width}px`;
+    const edge = notice.getBoundingClientRect().right - parseFloat(getComputedStyle(notice).paddingRight)
+      - parseFloat(getComputedStyle(notice).borderRightWidth);
+    expect(Math.abs(edge - primary.getBoundingClientRect().right)).toBeLessThan(1);
+    expect(notice.scrollWidth).toBeLessThanOrEqual(notice.clientWidth);
+  }
+});
+
 test("a settled Agent shows no notice at all", async () => {
   await mount(new URL(`${url}?action=none`, "http://fixture.test").search);
   await expect

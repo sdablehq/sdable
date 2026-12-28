@@ -599,6 +599,24 @@ fn reconcile_control_publication_failure(
     }
 }
 
+// A completed temporary checkout removes its generation, leaving the empty
+// parent directories. Do not adopt arbitrary runtime data or traverse links.
+fn empty_runtime_parents(entry: &fs::DirEntry) -> io::Result<bool> {
+    if !entry.file_type()?.is_dir() {
+        return Ok(false);
+    }
+    for child in fs::read_dir(entry.path())? {
+        let child = child?;
+        if !matches!(child.file_name().to_str(), Some("definition" | "isolated"))
+            || !child.file_type()?.is_dir()
+            || fs::read_dir(child.path())?.next().transpose()?.is_some()
+        {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
 fn is_adoptable_project_control_directory(sdable_path: &Path) -> Result<bool, RegistryError> {
     if !sdable_path.is_dir() {
         return Ok(false);
@@ -609,6 +627,12 @@ fn is_adoptable_project_control_directory(sdable_path: &Path) -> Result<bool, Re
         let entry =
             entry.map_err(|error| RegistryError::from_cause(RegistryError::Persistence, error))?;
         let name = entry.file_name();
+        if name == "runtime"
+            && empty_runtime_parents(&entry)
+                .map_err(|error| RegistryError::from_cause(RegistryError::Persistence, error))?
+        {
+            continue;
+        }
         if name == "manifest.json.lock" {
             let metadata = fs::symlink_metadata(entry.path())
                 .map_err(|error| RegistryError::from_cause(RegistryError::Persistence, error))?;
@@ -751,14 +775,41 @@ pub fn remove_project_management(
                 .map(|entry| entry.map(|entry| entry.path()))
                 .collect::<Result<Vec<_>, _>>()
                 .map_err(|error| RegistryError::from_cause(RegistryError::Persistence, error))?;
-            let sidecar = management_path.join(".project-data-owner.lock");
-            if entries.len() != 1
-                || entries[0] != sidecar
-                || !fs::symlink_metadata(&sidecar)
-                    .map_err(|error| RegistryError::from_cause(RegistryError::Persistence, error))?
-                    .is_file()
-            {
+            // Definition writers keep their lock in the same directory as the
+            // project writer. Never unlink lock files or recurse into this directory.
+            let owner = management_path.join(".project-data-owner.lock");
+            if !entries.contains(&owner) {
                 return Err(RegistryError::from_cause(RegistryError::Persistence, error));
+            }
+            for entry in entries {
+                let meta = fs::symlink_metadata(&entry).map_err(|error| {
+                    RegistryError::from_cause(RegistryError::Persistence, error)
+                })?;
+                if !meta.is_file() {
+                    return Err(RegistryError::ProjectControlConflict(entry));
+                }
+                if entry == owner {
+                    continue;
+                }
+                let digest = entry
+                    .file_name()
+                    .and_then(|name| name.to_str())
+                    .and_then(|name| name.strip_prefix(".definition-material-"))
+                    .and_then(|name| name.strip_suffix(".lock"));
+                if meta.len() != 0
+                    || !digest.is_some_and(|id| {
+                        id.len() == 64
+                            && id
+                                .bytes()
+                                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+                    })
+                {
+                    return Err(RegistryError::ProjectControlConflict(entry));
+                }
+                // The project lease fences new work. Check that the old writer
+                // has released its own lease before accepting an inert sidecar.
+                WriterLease::try_acquire(&entry.with_extension(""))
+                    .map_err(|_| RegistryError::ProjectControlBusy(entry))?;
             }
         }
         Err(error) => return Err(RegistryError::from_cause(RegistryError::Persistence, error)),

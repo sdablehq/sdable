@@ -5,6 +5,7 @@ import type { ReleaseTag } from "./candidate.ts";
 
 const candidateTrailer = "Sdable-Release-Candidate: ";
 const baseTrailer = "Sdable-Release-Candidate-Base: ";
+const notesTrailer = "Sdable-Release-Notes-Input: ";
 const manualTrailer = "Sdable-Release-Candidate-Manual: ";
 const botIdentity = ["-c", "user.name=Sdable Release", "-c", "user.email=release@sdable.invalid"];
 
@@ -67,6 +68,7 @@ export function commitCount(root: string, from: string | undefined, targetRef: s
 }
 
 interface MachineRecord {
+  readonly notesKey?: string;
   readonly sha: string;
   readonly base?: string;
   readonly manualPaths: readonly string[];
@@ -97,10 +99,12 @@ function machineRecord(root: string, ref: string, product: string): MachineRecor
     const lines = message.split("\n").map(line => line.trim());
     if (lines.includes(`${candidateTrailer}${product}`)) {
       const base = lines.find(line => line.startsWith(baseTrailer))?.slice(baseTrailer.length);
+      const notesKey = lines.find(line => line.startsWith(notesTrailer))?.slice(notesTrailer.length);
       const manual = lines.find(line => line.startsWith(manualTrailer));
       return {
         sha,
         ...(base ? { base } : {}),
+        ...(notesKey ? { notesKey } : {}),
         manualPaths: manual ? parseManualPaths(manual.slice(manualTrailer.length)) : [],
       };
     }
@@ -139,15 +143,15 @@ export interface CandidateBranchResult {
   readonly machineCommit: string;
 }
 
-export function prepareCandidateBranch(input: {
+interface BranchInput {
   readonly root: string;
   readonly branch: string;
   readonly product: string;
   readonly targetRef: string;
   readonly targetSha: string;
-  readonly updates: readonly ReleaseUpdate[];
-  readonly version?: string;
-}): CandidateBranchResult {
+}
+
+export function checkoutCandidate(input: BranchInput) {
   const { root, branch, product, targetRef, targetSha } = input;
   if (branchExistsRemotely(root, branch)) {
     runGit(root, ["fetch", "origin", `refs/heads/${branch}:refs/remotes/origin/${branch}`]);
@@ -163,6 +167,16 @@ export function prepareCandidateBranch(input: {
     : undefined;
   const manualPaths = new Set(active?.manualPaths ?? []);
   if (active) for (const path of changedPaths(root, active.sha, "HEAD")) manualPaths.add(path);
+  return { active, manualPaths };
+}
+
+export function prepareCandidateBranch(input: BranchInput & {
+  readonly updates: readonly ReleaseUpdate[];
+  readonly version?: string;
+  readonly notesKey?: string | undefined;
+}, state = checkoutCandidate(input)): CandidateBranchResult {
+  const { root, branch, product, targetRef, targetSha } = input;
+  const { active, manualPaths } = state;
   let merged = false;
   const ancestor = runGit(root, ["merge-base", "--is-ancestor", targetSha, "HEAD"], { allowFailure: true });
   if (ancestor.status !== 0) {
@@ -183,8 +197,9 @@ export function prepareCandidateBranch(input: {
   }
   const appliedPaths = applyReleaseUpdates(root, input.updates, manualPaths);
   if (appliedPaths.length) runGit(root, ["add", "--", ...appliedPaths]);
-  if (appliedPaths.length || merged) {
-    runGit(root, [...botIdentity, "commit", "--no-verify", "--allow-empty", "-m", commitMessage(product, input.version, targetSha, manualPaths)]);
+  const notesKey = input.updates.length ? input.notesKey : active?.notesKey;
+  if (appliedPaths.length || merged || notesKey !== active?.notesKey) {
+    runGit(root, [...botIdentity, "commit", "--no-verify", "--allow-empty", "-m", commitMessage(product, input.version, targetSha, manualPaths, notesKey)]);
   }
   const head = currentCommit(root);
   if (hasOriginRemote(root)) {
@@ -207,12 +222,13 @@ export function prepareCandidateBranch(input: {
   };
 }
 
-function commitMessage(product: string, version: string | undefined, base: string, manualPaths: ReadonlySet<string>): string {
+function commitMessage(product: string, version: string | undefined, base: string, manualPaths: ReadonlySet<string>, notesKey?: string): string {
   const trailers = [
     `chore(release): prepare ${product}${version ? ` ${version}` : ""}`,
     "",
     `${candidateTrailer}${product}`,
     `${baseTrailer}${base}`,
+    ...(notesKey ? [notesTrailer + notesKey] : []),
     `${manualTrailer}${JSON.stringify([...manualPaths].sort())}`,
   ];
   return trailers.join("\n");

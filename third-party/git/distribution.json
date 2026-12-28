@@ -3,7 +3,7 @@
   "version": "2.56.1",
   "platform": "darwin-arm64",
   "arch": "aarch64",
-  "minimumMacOS": "11.0",
+  "minimumMacOS": "14.0",
   "directory": "git",
   "entry": "bin/git",
   "execPath": "libexec/git-core",
@@ -24,6 +24,10 @@
     {
       "path": "LICENSE-dugite-native",
       "sha256": "db296f2f7f35bca3a174efb0eb392b3b17bd94b341851429a3dff411b1c2fc73"
+    },
+    {
+      "path": "LICENSE-git-lfs",
+      "sha256": "4fae9062ab5cdd5fb15486b728534d8aded8b4ae9d84b6d66a956f5162c366b6"
     }
   ],
   "requiredEntries": [
@@ -37,10 +41,15 @@
     "etc/gitconfig"
   ],
   "excludedEntries": [
-    "libexec/git-core/git-lfs",
     "libexec/git-core/git-credential-manager",
     "libexec/git-core/git-credential-manager.deps.json",
     "libexec/git-core/git-credential-manager.dll",
     "libexec/git-core/git-credential-manager.runtimeconfig.json"
-  ]
+  ],
+  "lfs": {
+    "version": "3.8.1",
+    "entry": "libexec/git-core/git-lfs",
+    "sha256": "74af139fc6f9b039e50e5b860597881e19a2901c126a2ba301173cf784459269",
+    "source": "https://github.com/git-lfs/git-lfs/tree/v3.8.1"
+  }
 }

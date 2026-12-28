@@ -46,20 +46,24 @@ fn published_project_reopens_with_its_draft_definition_and_receipts() {
 }
 
 #[test]
-fn delivery_comparison_rejects_unexpected_values_and_missing_rows() {
+fn definition_comparison_rejects_unexpected_values_and_missing_rows() {
     let db = Connection::open_in_memory().unwrap();
     db.execute_batch(
         "ATTACH ':memory:' AS previous;
          CREATE TABLE previous.change_definitions AS
             SELECT 'change' AS change_id, 'original' AS fingerprint, NULL AS documents_json, '[]' AS spec_impacts_json;
          CREATE TABLE main.change_definitions AS
-            SELECT *, NULL AS worker_discussion_json, NULL AS delivery_json FROM previous.change_definitions;",
+            SELECT *, NULL AS draft_originals_json FROM previous.change_definitions;",
     ).unwrap();
-    let (before, after) = projections(&db, "change_definitions", upgrade::DELIVERY_STEP.from);
+    let (before, after) = projections(
+        &db,
+        "change_definitions",
+        upgrade::DRAFT_ORIGINALS_STEP.from,
+    );
     assert!(same_rows(&db, &before, &after).unwrap());
     for mutation in [
         "UPDATE main.change_definitions SET fingerprint='changed'",
-        "UPDATE main.change_definitions SET delivery_json='{}'",
+        "UPDATE main.change_definitions SET draft_originals_json='[]'",
         "DELETE FROM main.change_definitions",
         "INSERT INTO main.change_definitions SELECT * FROM main.change_definitions",
     ] {
@@ -98,6 +102,23 @@ fn verify_copy(source: &std::path::Path) {
     if source_version < upgrade::PRINCIPLE_KEY_STEP.to {
         verify_principles(&original, &db, &project.id);
     }
+    let repo = sdable_core::authority_storage::AuthorityRepository::open_project(
+        &paths.database,
+        &project.id,
+    )
+    .unwrap();
+    let mut receipts=db.prepare("SELECT record_id FROM project_upgrade_archive WHERE source='command'
+        AND json_extract(payload_json,'$.Change.revision')=0 AND json_type(payload_json,'$.Change.delivery')='object'").unwrap();
+    for row in receipts.query_map([], |r| r.get::<_, String>(0)).unwrap() {
+        let command = sdable_core::authority::CommandId::from(row.unwrap());
+        let created = repo
+            .creation_command_receipt(&project.id, &command)
+            .unwrap()
+            .unwrap();
+        assert_eq!(&created.project_id, &project.id);
+    }
+    drop(receipts);
+    drop(repo);
     drop(db);
     open(&project).unwrap();
     sdable_core::session::SessionStore::load_project(&paths.database, &project.id).unwrap();
@@ -176,8 +197,43 @@ fn projections(original: &Connection, table: &str, version: u32) -> (String, Str
             "SELECT * FROM previous.orchestration_queue_entries
              WHERE object_kind <> 'initiative' OR object_id NOT IN
              (SELECT initiative_id FROM main.initiatives WHERE status <> 'Active')".into(),
-        "change_definitions" if version < upgrade::DELIVERY_STEP.to =>
-            "SELECT *, NULL, NULL FROM previous.change_definitions".into(),
+        "change_definitions" if version < upgrade::DRAFT_ORIGINALS_STEP.to =>
+            "SELECT change_id,fingerprint,documents_json,spec_impacts_json,NULL FROM previous.change_definitions".into(),
+        "change_definitions" if version < upgrade::DEFINITION_ONLY_STEP.to =>
+            "SELECT change_id,fingerprint,documents_json,spec_impacts_json,draft_originals_json FROM previous.change_definitions".into(),
+        "definition_plan_project_versions" if version < upgrade::DEFINITION_ONLY_STEP.to => {
+            current = "SELECT version_id,plan_id,sequence,coalesce(a.payload_json,v.review_json),
+                fingerprint,material_commit,source_ref,verified,intent,revision_json
+                FROM main.definition_plan_project_versions v LEFT JOIN main.project_upgrade_archive a
+                ON a.source='proposal' AND a.record_id=v.version_id".into();
+            "SELECT version_id,plan_id,sequence,review_json,fingerprint,material_commit,source_ref,
+                CASE WHEN json_type(review_json,'$.delivery') IS NOT NULL AND NOT EXISTS(
+                    SELECT 1 FROM previous.definition_plan_project_confirmations c
+                    WHERE c.version_id=v.version_id AND c.change_id IS NOT NULL) THEN 0 ELSE verified END,
+                intent,revision_json FROM previous.definition_plan_project_versions v".into()
+        },
+        "authority_command_receipts" if version < upgrade::DEFINITION_ONLY_STEP.to => {
+            current = "SELECT domain,command_id,coalesce(a.original_digest,r.payload_basis),outcome_kind,
+                coalesce(a.payload_json,r.outcome_json) FROM main.authority_command_receipts r
+                LEFT JOIN main.project_upgrade_archive a ON a.source='command' AND r.domain='authority'
+                AND a.record_id=r.command_id".into();
+            "SELECT * FROM previous.authority_command_receipts".into()
+        },
+        "change_history_streams" if version < upgrade::DEFINITION_ONLY_STEP.to => {
+            current = "SELECT change_id,project_id,history_version,last_sequence-(
+                SELECT count(*) FROM main.change_history_events e WHERE e.change_id=s.change_id AND e.kind='importedNote'),
+                complete_from_sequence,has_earlier_gap FROM main.change_history_streams s
+                WHERE last_sequence > (SELECT count(*) FROM main.change_history_events e
+                WHERE e.change_id=s.change_id AND e.kind='importedNote') OR change_id IN
+                    (SELECT change_id FROM previous.change_history_streams)".into();
+            "SELECT * FROM previous.change_history_streams".into()
+        }
+        "change_history_events" | "change_history_nodes" | "change_history_node_events"
+            if version < upgrade::DEFINITION_ONLY_STEP.to => {
+            let key = if table=="change_history_nodes" { "first_event_id" } else { "event_id" };
+            current.push_str(&format!(" WHERE {key} NOT IN (SELECT event_id FROM main.change_history_events WHERE kind='importedNote')"));
+            format!("SELECT * FROM previous.{quoted}")
+        }
         "exploration_files" if version < upgrade::WORKSPACE_STEP.to => {
             current.push_str(
                 " UNION ALL SELECT (

@@ -4,6 +4,7 @@ import { flushSync } from "react-dom";
 import { cleanup as cleanupReact, render as renderReact } from "vitest-browser-react/pure";
 import { page, userEvent } from "vitest/browser";
 import { PermissionPanel } from "./PermissionPanel";
+import { AssistantInputStack } from "./InteractionPanel";
 import "../../styles/app.scss";
 import "../../styles/button-surfaces.scss";
 
@@ -148,6 +149,25 @@ test("Enter only activates the focused native option", async () => {
     await vi.waitFor(() => expect(button.disabled).toBe(false));
     expect(respond).toHaveBeenNthCalledWith(index + 1, { outcome: "selected", optionId: ids[index] });
   }
+});
+
+test("长权限请求在共用扩展面板内滚动，操作保持在输入框上方", async () => {
+  await draw(<AssistantInputStack extension={<div data-interaction-id="permission">
+    <PermissionPanel payload={payload} locale="zh-CN" onRespond={async () => {}} />
+  </div>}><form className="assistant-composer" /></AssistantInputStack>, 620);
+  const extension = container!.querySelector<HTMLElement>(".assistant-input-stack__extension")!;
+  const panel = extension.querySelector<HTMLElement>(".permission-panel")!;
+  const content = panel.querySelector<HTMLElement>(".permission-content")!;
+  const actions = panel.querySelector<HTMLElement>(".permission-actions")!;
+  const composer = container!.querySelector(".assistant-composer")!;
+  content.querySelector("details")!.open = true;
+  await Promise.all(extension.getAnimations().map(animation => animation.finished));
+  expect(getComputedStyle(panel).boxShadow).toBe("none");
+  expect(content.scrollHeight).toBeGreaterThan(content.clientHeight);
+  const bottom = actions.getBoundingClientRect().bottom;
+  expect(bottom).toBeLessThanOrEqual(composer.getBoundingClientRect().top + 1);
+  content.scrollTop = content.scrollHeight;
+  expect(actions.getBoundingClientRect().bottom).toBe(bottom);
 });
 
 test("a long command scrolls inside its own block above the actions", async () => {

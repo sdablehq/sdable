@@ -1,12 +1,10 @@
+import { ObjectIcon } from "./WorkObject";
 import { useWork } from "./work";
 import { useEffect, useState } from "react";
 import {
   NewSessionIcon,
-  CreateWithChatIcon,
   FlowchartIcon,
   WarningIcon,
-  GlobeIcon,
-  TextIcon,
 } from "../../components/ui/icons";
 import { useEditRequests } from "./useExperimentEdit";
 import { SpaceMast } from "./SpaceMast";
@@ -85,7 +83,7 @@ export function SpaceOverview(props: Props) {
   const thread = (c: Detail["sessions"][number], i: number) => (
     <div className="explore-thread" key={c.id}>
       <button type="button" disabled={busy || c.archived} onClick={() => void run(() => chat(c.id))}>
-        <CreateWithChatIcon />
+        <ObjectIcon kind="conversation" />
         <span title={c.title || space.title}>{c.title || space.title}</span>
         {c.dispatchOrigin && c.attached && <time>{time(c.attached, zh)}</time>}
         {c.archived && <small>{zh ? "已归档" : "Archived"}</small>}
@@ -347,7 +345,7 @@ export function SpaceOverview(props: Props) {
                           className="space-row"
                           onClick={() => openWork({ id: item.id, version: version.id })}
                         >
-                          {version.kind === "web" ? <GlobeIcon /> : <TextIcon />}
+                          <ObjectIcon kind="artifact" />
                           <span title={version.entry}>{version.title}</span>
                           <small>
                             {version.snapshot
@@ -375,7 +373,7 @@ export function SpaceOverview(props: Props) {
                         disabled={!props.change}
                         onClick={() => props.change?.(change)}
                       >
-                        <i data-stage={change.stage} />
+                        <ObjectIcon kind="change" />
                         <span>{change.title}</span>
                         <small>{stageLabel(change.stage, zh)}</small>
                         <small className="space-origin">{change.initiative}</small>
@@ -385,7 +383,7 @@ export function SpaceOverview(props: Props) {
                       </button>
                     ))}
                     {!detail.changes?.length && (
-                      <p className="space-muted">{zh ? "暂无关联变更" : "No linked changes"}</p>
+                      <p className="space-muted">{zh ? "空间内暂无变更" : "No changes in this space"}</p>
                     )}
                   </div>
                 )}

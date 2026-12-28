@@ -128,6 +128,7 @@ fn definition_documents_are_the_durable_observation_material() {
     assert_eq!(
         defined.observation,
         Some(DraftGitObservation {
+            restoration: None,
             ref_name: "feature/example".to_string(),
             commit: "abc123".to_string(),
         })
@@ -234,6 +235,7 @@ fn late_definition_command_receipt_does_not_follow_newer_change_state() {
         )
         .expect("edit after old Definition");
     let new_documents = DefinitionDocuments {
+        references: Vec::new(),
         files: Vec::new(),
         contexts: Vec::new(),
         proposal: "# New proposal".to_string(),

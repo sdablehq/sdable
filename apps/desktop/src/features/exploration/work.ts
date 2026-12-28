@@ -20,6 +20,7 @@ export type Work = {
   open: (kind: Destination, id: string) => void;
   recent: Visit[];
   save: Write;
+  createChange?: ((space: string) => void) | undefined;
 };
 export function sessionExperiment(work: Work, session: string) {
   const notified = work.experimentNotice?.session === session ? work.experimentNotice.experiment : undefined;

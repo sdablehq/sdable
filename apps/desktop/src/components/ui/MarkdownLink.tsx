@@ -1,14 +1,20 @@
-import { useId, useRef, useState, type ComponentPropsWithoutRef, type MouseEvent } from "react";
+import { MarkdownWorkLink, workDestination } from "./markdownWorkLink";
+import { useContext, useId, useRef, useState, type ComponentPropsWithoutRef, type MouseEvent } from "react";
 import { externalWebUrl, openExternalUrl } from "../../lib/externalUrl";
 import { canOpenLocalDocument, openLocalDocument, type LocalDocumentSource } from "../../lib/localDocument";
 import { useMarkdownReferenceSource } from "./markdownReferenceSource";
 import { useLocale } from "../../i18n";
 import { copyText } from "../../lib/clipboard";
 import type { Translation } from "../../i18n/locales";
+import type { ExtraProps } from "react-markdown";
 import { CopyIcon, SpecIcon } from "./icons";
 import "./MarkdownLink.scss";
 
-type Props = ComponentPropsWithoutRef<"a">;
+type Props = ComponentPropsWithoutRef<"a"> & ExtraProps;
+
+function containsImage(node: ExtraProps["node"]): boolean {
+  return !!node && (node.tagName === "img" || node.children.some(child => child.type === "element" && containsImage(child)));
+}
 
 type FileReference = { label: string; path: string; position: string; absolute: boolean };
 
@@ -65,7 +71,7 @@ function failureReason(error: unknown, t: Translation): string | null {
   }
 }
 
-export function MarkdownLink({ href, children, title }: Props) {
+export function MarkdownLink({ href, children, title, node }: Props) {
   const { t } = useLocale();
   const url = externalWebUrl(href);
   const referenceSource = useMarkdownReferenceSource();
@@ -73,6 +79,8 @@ export function MarkdownLink({ href, children, title }: Props) {
   const [failure, setFailure] = useState<unknown>(null);
   const [copied, setCopied] = useState(false);
   const targetId = useId();
+  const WorkLink = useContext(MarkdownWorkLink);
+  if (href && workDestination.test(href)) return <WorkLink href={href}>{children}</WorkLink>;
   if (!url) {
     const file = localFileReference(href);
     if (!file) return <span title={href}>{children}</span>;
@@ -132,9 +140,12 @@ export function MarkdownLink({ href, children, title }: Props) {
     finally { busy.current = false; }
   }
   const bare = typeof children === "string" && (children === href || children === url.href);
+  // Keep preview and retry buttons outside the external navigation target.
+  const preview = referenceSource?.kind === "session" && containsImage(node);
   return <span className="markdown-reference">
+    {preview && children}
     <a href={url.href} target="_blank" rel="noopener noreferrer" title={title ? `${title} · ${url.href}` : url.href} onClick={event => void activate(event)} onAuxClick={event => void activate(event)}>
-      <span>{bare ? `${url.hostname}${url.pathname === "/" ? "" : url.pathname}` : children}</span>
+      {!preview && <span>{bare ? `${url.hostname}${url.pathname === "/" ? "" : url.pathname}` : children}</span>}
       {!bare && <small className="markdown-reference__domain">{url.hostname}</small>}
       <span className="markdown-reference__external" aria-hidden="true">↗</span>
     </a>

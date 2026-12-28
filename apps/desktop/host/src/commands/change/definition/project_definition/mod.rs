@@ -73,6 +73,7 @@ pub(super) fn create_change_from_chat(
     admit_project_change_creation(session, &turn)?;
     let input: SimpleChangeInput = agents::decode_tool_arguments(arguments, "Change")?;
     let change = create_change_result(
+        Some(session.id.as_str().to_owned()),
         &state,
         session.project_id.as_str().into(),
         input.title,

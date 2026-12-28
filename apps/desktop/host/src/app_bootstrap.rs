@@ -272,6 +272,7 @@ pub fn run() {
             commands::agent_interaction::open_agent_interaction_url,
             commands::external_url::open_external_url,
             commands::local_document::open_local_document,
+            commands::local_document::chat_image::read_chat_image,
             commands::agent_interaction::respond_agent_interaction,
             commands::agent_interaction::get_change_interactions,
             commands::agent_interaction::process_session_interaction,
@@ -297,8 +298,6 @@ pub fn run() {
             commands::change_draft::create_draft_from_cancelled_plan,
             commands::change_draft::set_change_context_changes,
             commands::change_draft::update_change_draft,
-            commands::change_draft::read_delivery_markdown,
-            commands::change_draft::delivery_discussion,
             commands::change_draft::add_visual_result_requirement,
             commands::change_draft::remove_change_requirement,
             commands::change_draft::delete_change,
@@ -317,6 +316,7 @@ pub fn run() {
             commands::definition_revision::decision::read_definition_revision,
             commands::definition_confirmation::confirm_definition_review,
             commands::definition_confirmation::get_definition_save_command,
+            commands::project_resources::project_resources,
             commands::change_git_observation::get_change_git_graph,
             commands::change_execution::approve_and_run_change,
             commands::execution_and_acceptance::get_startup_recovery_operation,
@@ -391,7 +391,9 @@ pub fn run() {
             owner.poll();
         }
         if let tauri::RunEvent::ExitRequested { ref api, .. } = event {
-            app_handle.state::<commands::dictation::Dictation>().cancel();
+            app_handle
+                .state::<commands::dictation::Dictation>()
+                .cancel();
             if commands::app_exit::handle_exit_requested(app_handle) {
                 api.prevent_exit();
             }
@@ -402,7 +404,8 @@ pub fn run() {
             ..
         } = event
             && (restores_main_window_on_reopen(has_visible_windows)
-                || app_handle.get_webview_window(MAIN_WINDOW_LABEL)
+                || app_handle
+                    .get_webview_window(MAIN_WINDOW_LABEL)
                     .is_some_and(|main| main.is_minimized().unwrap_or(false)))
         {
             restore_main_window(app_handle);

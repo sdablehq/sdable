@@ -1,6 +1,6 @@
 import { cp, mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const productRoot = fileURLToPath(new URL("..", import.meta.url));
@@ -23,13 +23,19 @@ async function packageDirectory(specifier: string, requiring: string): Promise<s
   return undefined;
 }
 
+// pnpm may leave a backup shim next to the real binary. Its script can
+// contain absolute paths from the build machine and has no runtime role.
+function runtimeFile(path: string): boolean {
+  return basename(dirname(path)) !== ".bin" || !basename(path).startsWith(".ignored_");
+}
+
 async function copyPackage(specifier: string, requiring: string, destinationName: string): Promise<boolean> {
   const source = await packageDirectory(specifier, requiring);
   if (!source) return false;
   const destination = join(targetRoot, "node_modules", destinationName);
   await rm(destination, { recursive: true, force: true });
   await mkdir(dirname(destination), { recursive: true });
-  await cp(source, destination, { recursive: true, dereference: true });
+  await cp(source, destination, { recursive: true, dereference: true, filter: runtimeFile });
   return true;
 }
 
@@ -56,7 +62,7 @@ export async function stageCursorSdk(): Promise<void> {
     const destination = join(targetRoot, "node_modules", "@cursor", entry);
     await rm(destination, { recursive: true, force: true });
     await mkdir(dirname(destination), { recursive: true });
-    await cp(source, destination, { recursive: true, dereference: true });
+    await cp(source, destination, { recursive: true, dereference: true, filter: runtimeFile });
   }
   const manifest = JSON.parse(await readFile(join(targetRoot, "node_modules", "@cursor", "sdk", "package.json"), "utf8"));
   if (typeof manifest.version !== "string" || manifest.version.length === 0) {

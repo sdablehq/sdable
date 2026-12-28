@@ -72,6 +72,7 @@ pub(super) fn run_first_start(app: &tauri::AppHandle, root: &Path, node: &Path) 
                 },
             )?;
             let documents = sdable_core::authority::DefinitionDocuments {
+            references: Vec::new(),
             files: Vec::new(),
                 contexts: Vec::new(),
                 proposal: "## Why\n\nProbe startup.\n\n## What Changes\n\n- Start the worker.\n\n## Impact\n\nOnly the isolated probe.\n".into(),

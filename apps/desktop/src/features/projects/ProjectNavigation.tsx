@@ -1,3 +1,4 @@
+import { ObjectIcon } from "../exploration/WorkObject";
 import type { ReactNode } from "react";
 import { useApplicationStore } from "../../state/application/useApplicationStore";
 import { BrandLockup } from "../../components/ui/BrandLockup";
@@ -6,13 +7,10 @@ import { ProjectAccessLabel } from "./ProjectAccessMenu";
 import { useBrandControls } from "./useBrandControls";
 import { useWorkspaceOwner, useWorkspaceValue } from "../../state/workspace/useWorkspaceStore";
 import type { Locale, Translation } from "../../i18n/locales";
-import type { DeliveryPage } from "../../types/project";
+import type { ChangeListPage } from "../../types/project";
 import type { SessionSpace } from "../../types/session";
 import {
   BoardIcon,
-  CircleIcon,
-  CheckCircleIcon,
-  LightbulbIcon,
   CancelledIcon,
   PrincipleIcon,
   SpecIcon,
@@ -22,7 +20,6 @@ import {
   PersonIcon,
   ArchiveIcon,
   FlashIcon,
-  TextIcon,
   GuideIcon,
   InfoIcon,
 } from "../../components/ui/icons";
@@ -44,7 +41,7 @@ type Props = {
   projectAccess: ReactNode;
   create: ReactNode;
   managed: ReactNode;
-  delivery: (view: DeliveryPage) => void;
+  openChangeList: (view: ChangeListPage) => void;
   book: (item: "principles" | "specs") => void;
   settings: () => void;
   pendingApprovals?: number;
@@ -67,7 +64,7 @@ export function ProjectNavigation({
   projectAccess,
   create,
   managed,
-  delivery,
+  openChangeList,
   book,
   settings,
   pendingApprovals = 0, unread,
@@ -96,7 +93,7 @@ export function ProjectNavigation({
     work,
     area,
     exploring,
-    delivery,
+    openChangeList,
     book,
     resume,
   });
@@ -321,13 +318,13 @@ export function ProjectNavigation({
           )}
           {root === "try" && (
             <>
-              {link("trials", text("全部实验", "All experiments"), <LightbulbIcon />)}
-              {link("artifacts", text("成果", "Artifacts"), <TextIcon />)}
+              {link("trials", text("全部实验", "All experiments"), <ObjectIcon kind="experiment" />)}
+              {link("artifacts", text("成果", "Artifacts"), <ObjectIcon kind="artifact" />)}
               {!!trials.length && <h3>{text("继续实验", "Continue")}</h3>}
               {trials.map((e) =>
                 row(
                   e.title,
-                  <LightbulbIcon />,
+                  <ObjectIcon kind="experiment" />,
                   () => open("experiment", e.id),
                   active === "try" && current.experiment === e.id && !current.version,
                   e.id,
@@ -337,14 +334,14 @@ export function ProjectNavigation({
           )}
           {root === "ship" && (
             <>
-              {row(t.board, <BoardIcon />, () => delivery("board"), selectedPage === "board")}
-              {row(t.allChanges, <SpecIcon />, () => delivery("allChanges"), selectedPage === "allChanges")}
-              {row(t.cancelledChanges, <CancelledIcon />, () => delivery("cancelled"), selectedPage === "cancelled")}
+              {row(t.board, <BoardIcon />, () => openChangeList("board"), selectedPage === "board")}
+              {row(t.allChanges, <ObjectIcon kind="change" />, () => openChangeList("allChanges"), selectedPage === "allChanges")}
+              {row(t.cancelledChanges, <CancelledIcon />, () => openChangeList("cancelled"), selectedPage === "cancelled")}
               {!!following.length && <h3>{text("正在跟进", "Following")}</h3>}
               {following.map((c) =>
                 row(
                   c.title,
-                  c.stage === "Ready" ? <CheckCircleIcon /> : <CircleIcon />,
+                  <ObjectIcon kind="change" />,
                   () => open("change", c.id),
                   active === "ship" && c.id === changeId,
                   c.id,
@@ -355,15 +352,15 @@ export function ProjectNavigation({
           )}
           {root === "space" && (
             <>
-              {link("sky", text("空间总览", "Overview"), <FolderIcon />)}
-              {link("all", text("全部空间", "All spaces"), <SpecIcon />)}
+              {link("sky", text("空间总览", "Overview"), <ObjectIcon kind="space" />)}
+              {link("all", text("全部空间", "All spaces"), <ObjectIcon kind="space" />)}
               {link("profiles", text("合作者", "Collaborators"), <PersonIcon />)}
               {link("archived", text("已归档", "Archived"), <ArchiveIcon />)}
               {!!spaces.length && <h3>{text("最近空间", "Recent spaces")}</h3>}
               {spaces.map((s) =>
                 row(
                   s.title,
-                  <FolderIcon />,
+                  <ObjectIcon kind="space" />,
                   () => open("space", s.id),
                   active === "space" && current.space === s.id,
                   s.id,

@@ -17,6 +17,8 @@ Core 与 Host 都含多种职责，包的声明与内部模块的声明分别核
 3. 列出最小直接依赖，并核对反向调用是否必要。例如 `core/experiment` 只使用 `core/error` 和 `crates/material-bundle`。直接导入 `crate::authority::AttemptId` 会报告源文件、来源范围、目标范围和导入路径。
 4. 遇到越层依赖时先拆出可独立验证的机制，再由领域提供输入并处理结果。检查器不读取文件或符号豁免清单。涉及同层依赖时也应说明为什么需要它，并补一个越界时会失败的例子。
 
+Git 的 LFS 传输复用 Host HTTP 客户端的证书和主机名校验，允许 `host/git` 依赖 `host/application_http`。对象地址、授权范围和重试由 Git 模块检查。HTTP 客户端不能反向读取仓库或会话，反向导入由[依赖边界测试](../quality/cases/scripts/dependency-boundary.vitest.test.ts)拒绝。
+
 桌面端的品牌组件和项目列表直接读取同一份[品牌图形参数与配色](../assets/brand/lockup.ts)。品牌资源包独立于桌面应用，不能反向导入界面组件。
 
 一个领域应该有独立的登记入口。新领域放进既有目录时应先拆出作用域，避免继承整个上层模块的权限。能搬到底层的约定应提取成独立类型或操作。运行实例保留工作标识、入口、版本和代次，只有交付侧的 ServiceRuntimeRef 将 Attempt 和服务映射为运行身份。把 AttemptId 放回运行实例会触发回归测试。

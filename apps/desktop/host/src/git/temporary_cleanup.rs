@@ -155,6 +155,9 @@ impl Operation {
         path: &Path,
         metadata: &fs::Metadata,
     ) -> Result<(), GitMaterialError> {
+        if path.join(".git").is_file() {
+            self.protect_lfs_files(path, true)?;
+        }
         use sdable_core::command_execution::CommandObserver;
         #[cfg(unix)]
         {

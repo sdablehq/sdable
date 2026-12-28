@@ -156,6 +156,16 @@ fn prepare_running_basis(
                 .map_err(ErrorInput::source)
         })
         .map_err(openspec_check::failed)?;
+    if let Some(plan) = change.observation.as_ref().and_then(|o| o.restoration.as_ref()) {
+        state.git.execute_sync(|git| git.check_restoration(&source_path, execution_commit, plan)
+            .map_err(ErrorInput::source)).map_err(openspec_check::failed)?;
+    }
+    let missing = state.git.execute_sync(|git| {
+        git.missing_checkout_files(&source_path, execution_commit).map_err(ErrorInput::source)
+    }).map_err(openspec_check::failed)?;
+    if !missing.is_empty() {
+        return Ok(ControlFlow::Break(openspec_check::missing_files(missing)));
+    }
     let check = openspec_check::inspect(
         state,
         change,
@@ -226,6 +236,10 @@ fn prepare_running_basis(
                 })?
                 .as_deref(),
         )?;
+    }
+    if let Some(plan) = change.observation.as_ref().and_then(|o| o.restoration.as_ref()) {
+        state.git.execute_sync(|git| git.restore_workspace_file(&workspace.path, execution_commit, plan)
+            .map_err(ErrorInput::source))?;
     }
     openspec_check::validate_workspace_context(change, &workspace.path)?;
     let projected_requirement_keys = change

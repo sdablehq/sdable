@@ -13,6 +13,8 @@ generated:
 
 # Install on an Apple Silicon Mac
 
+The current version requires **macOS 14 Sonoma or later on Apple Silicon**. Check About This Mac in the Apple menu. On macOS 13 or earlier, upgrade macOS before replacing the installed app.
+
 1. Open [Releases](https://github.com/sdablehq/sdable/releases/latest). Download the file ending in `_aarch64.dmg` under Assets. The source archives are for developers.
 2. Optionally run `shasum -a 256` followed by the downloaded file path. Compare the entire result with the SHA-256 on that release. If it differs, stop and download the file again.
 3. Open the signed, Apple-notarized image. Drag **Sdable** into **Applications**, eject the image and launch the installed copy.

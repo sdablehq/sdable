@@ -116,7 +116,7 @@ pub(super) async fn observe_interaction_delivery(
 
 /// The reviewer has no context tools or Profile. Only material bound to this
 /// frozen set of requirements is eligible for the review prompt.
-pub(super) async fn review_delivery(
+pub(super) async fn review_originals(
     app: &tauri::AppHandle,
     input: &sdable_core::evidence::review::ReviewInput,
 ) -> Result<Option<serde_json::Value>, ErrorInput> {
@@ -129,14 +129,14 @@ pub(super) async fn review_delivery(
         let state=app.state::<RegistryState>();
         state.change.authority.read_owned(&project,|repo|{
             let current=repo.change(&project,&change)?;
-            let Some(delivery)=current.delivery.as_ref() else{return Ok(None)};
-            current.verify_delivery()?;
+            if current.references().is_empty() {return Ok(None)}
+            current.verify_references()?;
             if current.requirements!=requirements || current.frozen_definition.as_ref().map(|f|f.revision)!=frozen {
-                return Err("Delivery has changed since review admission".into());
+                return Err("Definition has changed since review admission".into());
             }
             let mut left:usize=64*1024;
             let mut originals=vec![];
-            for item in &delivery.materials {
+            for item in current.originals() {
                 let value=repo.change_original(&project,&change,&item.version)?;
                 if value["manifest"].as_str()!=Some(item.manifest.as_str()){
                     return Err("The original differs from the admitted material".into());
@@ -147,18 +147,9 @@ pub(super) async fn review_delivery(
                 originals.push(serde_json::json!({"version":item.version,"manifest":item.manifest,
                     "entry":value["entry"],"publication":content,"incomplete":content.len()!=text.len()}));
             }
-            let revision=delivery.revision.as_ref().map(|revision|{
-                use sdable_core::authority::delivery::SpecRevision;
-                let text=match revision{
-                    SpecRevision::Proposed{text} | SpecRevision::Markdown{text,..}=>text
-                };
-                serde_json::json!({"proposed":text.chars().take(8192).collect::<String>(),"incomplete":text.chars().count()>8192})
-            });
-            let links:Vec<_>=delivery.project(&change).iter().zip(&delivery.requirements)
-                .map(|(r,commitment)|serde_json::json!({"requirement":r.id,"originals":commitment.versions})).collect();
-            Ok(Some(serde_json::json!({"links":links,"originals":originals,"revision":revision,
-                "plan":delivery.plan.chars().take(8192).collect::<String>(),
-                "planIncomplete":delivery.plan.chars().count()>8192})))
+            let links:Vec<_>=requirements.iter()
+                .map(|r|serde_json::json!({"requirement":r.id,"originals":current.original_versions(r)})).collect();
+            Ok(Some(serde_json::json!({"links":links,"originals":originals})))
         })
     }).await
 }

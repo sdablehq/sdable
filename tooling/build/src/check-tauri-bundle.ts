@@ -3,6 +3,7 @@ import { verifyApplicationStorage } from "./storage-distribution.ts";
 import { inspectManagedOpenSpecRuntime } from "./openspec-runtime.ts";
 import { inspectPackagedSdableGovernance } from "./openspec-governance.ts";
 import { inspectGitRuntime, readGitDistribution, verifyCodeSignature } from "./git-runtime.ts";
+import { inspectMacOSDeployment } from "./macos-deployment.ts";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -37,6 +38,7 @@ inspectManagedOpenSpecRuntime(path.join(resources, "openspec"));
 inspectPackagedSdableGovernance(path.join(resources, "openspec/package/schemas"));
 
 const gitDistribution = readGitDistribution(repositoryRoot);
+inspectMacOSDeployment(path.join(bundlePath, "Contents"), gitDistribution);
 await inspectGitRuntime(path.join(resources, gitDistribution.directory), {
   distribution: gitDistribution,
   verifySignatures: true,

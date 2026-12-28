@@ -2,7 +2,6 @@ use super::*;
 use crate::error::ErrorInput;
 use std::path::Path;
 
-mod discussion;
 mod exploration;
 pub use exploration::{Experience, ExplorationAction, ExplorationQuery};
 mod storage;

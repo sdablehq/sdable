@@ -2,6 +2,10 @@
 
 使用正式版请查阅[安装、备份与回退](public/install.md)，开发环境见[从源码构建](../README.zh-CN.md#从源码构建)。[0.1.0 源码预览](public/source-preview.md)仅保留历史构建说明。
 
+## 桌面应用兼容性
+
+桌面应用支持运行 macOS 14 Sonoma 或更高版本的 Apple Silicon Mac。应用打包配置与随包 Git 运行环境的支持下限必须一致。更换 Git 或 Git LFS 时，核对二进制最低系统要求，并在 macOS 14 上离线验证打开项目、检出和文件传输。
+
 ## OpenSpec 运行时
 
 OpenSpec 驱动的项目初始化、Current 语义和语义写入要求 Node.js `>=22.20.0`。生产打包固定 OpenSpec `2.1.1`，将包内容放在 `openspec/package`，并在旁边准备 `openspec/node_modules`；包自身的嵌套依赖仍属于包树。Sdable 不随包提供 Node 运行时。
@@ -26,9 +30,13 @@ OpenSpec 驱动的项目初始化、Current 语义和语义写入要求 Node.js 
 ```sh
 pnpm run setup
 python3 quality/checks/project-layout.py origin/main
-cargo test --locked -p sdable-core --lib project_storage::database::upgrade
+cargo test --locked -p sdable-core --lib -- project_storage::database::upgrade authority_storage::upgrade_v21
 python3 quality/checks/project-layout.py --desktop-upgrade
 ```
+
+布局 21 在打开旧项目时一次性转换 Change 定义。旧方案中独有的正文和修订建议进入历史记录，只有能唯一匹配验收项的定稿才成为 Definition 引用。未匹配的要求保留原文，草稿需重新确认。若转换会改变运行中或待验收变更的已确认范围，本步会回滚并指出变更 ID。请在原版本中处理该变更后再升级。
+
+历史命令的原始载荷与摘要保存在项目库的 `project_upgrade_archive`，仅用于追溯。运行时只读标准回执。旧讨论也只在库内归档，不再授权执行者读取。升级用例覆盖重开、重复命令、回滚和重试。
 
 最后一条命令在临时目录用已发布的 `v0.1.0` 源码创建布局 1 的空项目，并把副本交给桌面端。另一个带数据样例包含变更草稿、方案回执和项目原则。反例会故意改变字段、写入意外默认值、删除或重复记录。三条指定用例必须分别报告成功。若用例改名，同步更新[检查入口](../quality/checks/project-layout.py)并检查运行日志中的实际用例。无需提供个人数据库、Agent 账户或签名凭据。
 

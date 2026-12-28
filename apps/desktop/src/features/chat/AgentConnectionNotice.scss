@@ -1,14 +1,55 @@
 .agent-connection-notice {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-  margin: 0 0 var(--space-2);
-  padding: 10px var(--space-3);
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--radius-card);
-  background: var(--color-surface-muted);
-}
+  padding: var(--space-3) var(--space-4);
+  color: var(--color-text);
+  font-size: var(--font-size-body);
+  line-height: 1.5;
 
-.agent-connection-notice__state { font-weight: 600; }
-.agent-connection-notice__detail { flex: 1 1 240px; min-width: 0; color: var(--color-text-muted); font-size: var(--font-size-caption); }
+  &__row, &__candidate, &__actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+  }
+
+  &__body {
+    flex: 1 1 11rem;
+    min-width: 0;
+    overflow-wrap: anywhere;
+
+    small, details {
+      display: block;
+      color: var(--color-text-muted);
+      font-size: var(--font-size-caption);
+    }
+    summary { width: fit-content; }
+    pre {
+      margin: var(--space-1) 0 0;
+      max-height: 8em;
+      overflow: auto;
+      white-space: pre-wrap;
+      font-family: var(--font-family-mono);
+    }
+  }
+
+  &__state { font-weight: var(--font-weight-semibold); }
+
+  &__actions {
+    margin-inline-start: auto;
+    justify-content: flex-end;
+    max-width: 100%;
+    gap: var(--space-1);
+
+    > .error-copy { align-self: center; }
+    > .button-cmp {
+      max-width: 100%;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+  }
+
+  &__candidate {
+    margin-top: var(--space-2);
+    padding-top: var(--space-2);
+    border-top: 1px solid var(--color-border-subtle);
+  }
+}

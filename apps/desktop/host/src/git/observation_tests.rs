@@ -38,9 +38,13 @@ impl sdable_core::command_execution::CommandExecutor for StubExecutor {
         &self,
         mut command: Command,
         input: Option<Vec<u8>>,
-        _timeout: Duration,
-        _lease: Box<dyn Send>,
+        timeout: Duration,
+        lease: Box<dyn Send>,
     ) -> Result<Output, ErrorInput> {
+        if input.is_some() {
+            return crate::control_plane::process::command_executor()
+                .output(command, input, timeout, lease);
+        }
         (self.0)(&mut command, input)
     }
 }

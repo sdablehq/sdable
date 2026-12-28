@@ -127,7 +127,7 @@ pub(crate) fn read(
         if spec_path.as_os_str().is_empty() {
             return Err("Current Spec root must be a regular directory".into());
         }
-        let bytes = git.read_blob(source, object).map_err(ErrorInput::source)?;
+        let bytes = git.committed_document(source, commit, relative, object).map_err(ErrorInput::source)?;
         let content = String::from_utf8(bytes).map_err(ErrorInput::source)?;
         documents.push((
             relative.to_path_buf(),

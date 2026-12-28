@@ -2,10 +2,11 @@ use super::*;
 
 #[derive(Debug, Clone, Default)]
 pub struct CreateChangeInput {
+    pub restoration: Option<FileRestoration>,
+    pub initial_space: Option<String>,
+    pub source_session: Option<String>,
     pub title: String,
-    pub delivery: Option<delivery::DeliveryDefinition>,
-    // Host sets this while the selected workflow still has documents to validate.
-    pub pending_workflow: bool,
+    pub draft_originals: Vec<references::Original>,
     pub description: String,
     pub spec_keys: Vec<String>,
     pub requirement_keys: Vec<String>,
@@ -22,9 +23,7 @@ impl CreateChangeInput {
         if !self.requirement_keys.is_empty() {
             return Err(AuthorityError::DraftRequirementsUnsupported);
         }
-        if let Some(definition) = &self.delivery {
-            definition.validate()?;
-        }
+        references::validate_originals(&self.draft_originals)?;
         AuthorityStore::validate_context_capacity(&self.context_change_ids)
     }
 }
@@ -97,8 +96,10 @@ impl AuthorityStore {
                 principle_keys,
                 destination_ref,
                 context_change_ids,
-                delivery: None,
-                pending_workflow: false,
+                draft_originals: Vec::new(),
+                initial_space: None,
+                restoration: None,
+                source_session: None,
             },
             change_id,
             false,
@@ -113,6 +114,26 @@ impl AuthorityStore {
         input.validate()?;
         self.validate_context_changes(project_id, None, input.context_change_ids.clone())?;
         Ok(Self::creation_payload_value(project_id, input))
+    }
+
+    pub(crate) fn receipt_creation_payload(
+        change: &ChangeRecord,
+        initial_space: Option<String>,
+    ) -> String {
+        let input = CreateChangeInput {
+            initial_space,
+            source_session: None,
+            title: change.title.clone(),
+            restoration: change.observation.as_ref().and_then(|o| o.restoration.clone()),
+            description: change.description.clone(),
+            spec_keys: change.spec_keys.clone(),
+            requirement_keys: Vec::new(),
+            draft_originals: change.draft_originals.clone(),
+            principle_keys: change.principle_keys.clone(),
+            destination_ref: change.destination_ref.clone(),
+            context_change_ids: change.context_change_ids.clone(),
+        };
+        Self::creation_payload_value(&change.project_id, &input)
     }
 
     pub(super) fn creation_payload_value(
@@ -130,14 +151,17 @@ impl AuthorityStore {
             input.destination_ref,
             input.context_change_ids
         );
-        if let Some(d) = &input.delivery {
-            if input.pending_workflow {
-                payload.push_str("|workflow");
-            }
-            payload.push_str(&stable_id(
-                "delivery",
-                &serde_json::to_string(d).expect("serializable delivery"),
-            ));
+        if let Some(plan) = &input.restoration {
+            payload.push_str("|restoration:");
+            payload.push_str(&serde_json::to_string(plan).expect("file restoration serializes"));
+        }
+        if let Some(space) = &input.initial_space {
+            payload.push_str(&format!("|space:{space:?}"));
+        }
+        if !input.draft_originals.is_empty() {
+            payload.push_str(
+                &serde_json::to_string(&input.draft_originals).expect("originals serialize"),
+            );
         }
         payload
     }
@@ -181,16 +205,13 @@ impl AuthorityStore {
     ) -> Result<ChangeRecord, AuthorityError> {
         let now_ms = self.command_time_ms()?;
         let open_spec_name = open_spec_change_name(&input.title, &change_id);
-        let fingerprint = input
-            .delivery
-            .as_ref()
-            .filter(|_| !input.pending_workflow)
-            .map(|d| d.fingerprint());
-        let requirements = input
-            .delivery
-            .as_ref()
-            .map(|d| d.project(&change_id))
-            .unwrap_or_default();
+        // The observation JSON is part of every database reload. The workspace
+        // itself only persists its fixed identity and lifecycle columns.
+        let observation = input.restoration.map(|plan| DraftGitObservation {
+            ref_name: input.destination_ref.clone().unwrap_or_else(|| "HEAD".into()),
+            commit: plan.target.clone(),
+            restoration: Some(plan),
+        });
         Ok(ChangeRecord {
             id: change_id.clone(),
             project_id: project_id.clone(),
@@ -205,16 +226,13 @@ impl AuthorityStore {
             description: input.description,
             spec_keys: input.spec_keys,
             spec_impacts: Vec::new(),
-            requirement_keys: requirements
-                .iter()
-                .map(|r| r.id.as_str().to_owned())
-                .collect(),
-            delivery: input.delivery,
-            requirements,
+            requirement_keys: Vec::new(),
+            draft_originals: input.draft_originals,
+            requirements: Vec::new(),
             principle_keys: input.principle_keys,
             context_change_ids: input.context_change_ids,
             destination_ref: input.destination_ref,
-            observation: None,
+            observation,
             frozen_definition: None,
             candidate_basis: None,
             open_spec_change_name: Some(open_spec_name),
@@ -223,7 +241,7 @@ impl AuthorityStore {
                 ..WorkspaceRecord::default()
             },
             legacy_definition_worktree_path: None,
-            definition_fingerprint: fingerprint,
+            definition_fingerprint: None,
             definition_documents: None,
             predecessor_change_id: None,
             definition_revision: None,

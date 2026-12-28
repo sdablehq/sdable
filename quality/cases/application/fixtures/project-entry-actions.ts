@@ -70,7 +70,7 @@ export function projectEntryProjectActionsFixture(overrides:Partial<ProjectEntry
     openDraftSectionEditor: unexpected,
     closeDraftSectionEditor: unexpected,
     saveDraftSection: unexpected,
-    saveDraftDelivery: unexpected,
+    saveDraftOriginals: unexpected,
     saveDraftPrincipleKeys: unexpected,
     addDraftVisualResult: unexpected,
     removeDraftRequirement: unexpected,

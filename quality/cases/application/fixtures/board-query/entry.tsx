@@ -27,7 +27,7 @@ function App() {
         onSelectChange={noop} pendingChangeOperations={{}} isDraftRunnable={() => true} onAdvanceDraft={noop}
         onWorkRoundPlayback={async () => {}} onPrepareAccept={noop} onOpenChange={setDetail} sessionDropChangeId={null}
         onCreateChange={noop} activeSessionSpace="changes" onOpenBehavior={noop}
-        onOpenDelivery={view => workspaceStore.navigate(project.id, { space: "changes", view })} behaviorPanel={null} behaviorCount={null} behaviorHeaderActions={null}
+        onOpenChangeList={view => workspaceStore.navigate(project.id, { space: "changes", view })} behaviorPanel={null} behaviorCount={null} behaviorHeaderActions={null}
         behaviorContent={null} chatRail={null} settingsOpen={false} onOpenSettings={noop} t={t}
       />
     </AcceptInteractionProvider>
