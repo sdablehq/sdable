@@ -78,6 +78,9 @@ impl PreviewController {
         let activity = activities
             .get_mut(instance)
             .ok_or("Preview view lease has ended")?;
+        if !activity.viewers.contains(viewer) {
+            return Err("Preview view lease has ended".into());
+        }
         if let Some(request) = &activity.takeover {
             return Ok(Some(request.clone()));
         }
@@ -111,7 +114,7 @@ impl PreviewController {
         if activity.takeover.as_ref() != Some(request) {
             return Err("Preview takeover target changed".into());
         }
-        if activity.automation.is_some() {
+        if activity.automation.is_some() || !activity.native_releases.is_empty() {
             return Ok(false);
         }
         activity.takeover = None;

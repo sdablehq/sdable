@@ -2,7 +2,16 @@
 // the service-contract-test-support lib tests. Use only fresh test assets.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { closeSync, openSync, existsSync, mkdtempSync, rmSync, readFileSync, readdirSync } from 'node:fs';
+import {
+  copyFileSync,
+  closeSync,
+  openSync,
+  existsSync,
+  mkdtempSync,
+  rmSync,
+  readFileSync,
+  readdirSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { observeResource, stopResource } from '@sdable/service-runtime/process-group';
@@ -42,6 +51,10 @@ function settle() {
 try {
   await stageCuaDriver({ destination: root });
   await stagePreviewTauriRuntime(root);
+  copyFileSync(
+    resolve('target/debug/bundle-writer-lock.exe'),
+    join(root, 'service-bundle', 'bundle-writer-lock.exe'),
+  );
   // A child may outlive the test on forced exit. Do not wait for inherited stdout pipes.
   const log = join(root, 'test.log');
   const fd = openSync(log, 'wx');
@@ -53,6 +66,9 @@ try {
         SDABLE_TEST_NODE: process.execPath,
         SDABLE_TEST_WORKSPACE_WORKER: host,
         SDABLE_TEST_TAURI_PROBE: probe,
+        SDABLE_TEST_TAURI_PROVIDER: process.argv.includes('--direct')
+          ? ''
+          : resolve('quality/tools/windows-tauri-provider.mjs'),
         SDABLE_TEST_CUA_ROOT: root,
       },
       timeout: 120000,
@@ -68,7 +84,12 @@ try {
   assert.match(result, /1 passed; 0 failed/);
   console.log(result);
 } catch (error) {
-  if (!crash || error.status !== 37 || !existsSync(join(root, 'bound')) || !existsSync(join(root, 'owner-ticket.json'))) {
+  if (
+    !crash ||
+    error.status !== 37 ||
+    !existsSync(join(root, 'bound')) ||
+    !existsSync(join(root, 'owner-ticket.json'))
+  ) {
     const log = join(root, 'test.log');
     if (existsSync(log)) console.error(readFileSync(log, 'utf8').slice(-2200));
     throw error;
@@ -77,4 +98,5 @@ try {
   settle();
   rmSync(root, { recursive: true, force: true, maxRetries: 6 });
 }
-if (crash) console.log('Recovered Tauri, WebDriver, private CUA and indicator jobs after forced test exit');
+if (crash)
+  console.log('Recovered Tauri, status listener, private CUA and indicator jobs after forced test exit');

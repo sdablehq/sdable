@@ -9,6 +9,8 @@ const PREFIX: &str = ".pending-capture-v1-";
 
 pub(crate) struct CreatedCapture {
     directory: CaptureDirectory,
+    #[cfg(windows)]
+    original: native_filesystem::Identity,
     pub(crate) id: String,
     pub(crate) created_at_ms: u64,
     pub(crate) staging_path: PathBuf,
@@ -16,6 +18,27 @@ pub(crate) struct CreatedCapture {
 }
 
 impl CreatedCapture {
+    #[cfg(windows)]
+    pub(crate) fn write_pending(&self, bytes: &[u8]) -> Result<(), ErrorInput> {
+        use std::io::Write;
+        use std::os::windows::fs::OpenOptionsExt;
+        self.directory.validate()?;
+        let mut file = OpenOptions::new()
+            .write(true)
+            .share_mode(0)
+            .custom_flags(0x00200000) // FILE_FLAG_OPEN_REPARSE_POINT
+            .open(&self.staging_path)?;
+        if bytes.is_empty()
+            || file.metadata()?.len() != 0
+            || native_filesystem::identity(&file)? != self.original
+        {
+            return Err("Capture file changed or was already written".into());
+        }
+        file.write_all(bytes)?;
+        file.sync_all()?;
+        Ok(())
+    }
+
     pub(crate) fn publish(&self) -> Result<(), ErrorInput> {
         self.directory.validate()?;
         regular(&self.staging_path)?;
@@ -80,13 +103,17 @@ impl CaptureDirectory {
         let id = format!("capture-{}-{}", now.as_nanos(), std::process::id());
         let staging_path = marker(directory, &id)?;
         let file_path = directory.join(format!("{id}.png"));
-        OpenOptions::new()
+        let staged = OpenOptions::new()
             .write(true)
             .create_new(true)
-            .open(&staging_path)?
-            .sync_all()?;
+            .open(&staging_path)?;
+        staged.sync_all()?;
+        #[cfg(windows)]
+        let original = native_filesystem::identity(&staged)?;
         parent.sync_all()?;
         Ok(CreatedCapture {
+            #[cfg(windows)]
+            original,
             directory: self,
             id,
             created_at_ms: now.as_millis() as u64,

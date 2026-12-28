@@ -1,3 +1,4 @@
+import { runComponent } from '@sdable/service-runtime/run-path';
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
@@ -12,7 +13,7 @@ export interface PreviewObservationSource {
 }
 
 export function previewInstanceDirectory(instance: PreviewInstance): string {
-  return join(instance.runtimeRoot, "attempts", instance.instanceKey);
+  return join(instance.runtimeRoot, "attempts", runComponent(instance.instanceKey));
 }
 
 export function previewObservationSource(instance: PreviewInstance): PreviewObservationSource {

@@ -15,7 +15,7 @@ export interface TauriProject {
   frontendDirectory: string;
 }
 
-const executable = join(dirname(fileURLToPath(import.meta.url)), 'integration');
+const executable = join(dirname(fileURLToPath(import.meta.url)), process.platform === 'win32' ? 'integration.exe' : 'integration');
 const directoryVariables = ['TAURI_APP_PATH', 'TAURI_FRONTEND_PATH', 'TAURI_CLI_CONFIG_DEPTH'];
 
 async function call(request: TauriProjectRequest, operation: 'inspect' | 'resolve'): Promise<unknown> {
@@ -26,7 +26,7 @@ async function call(request: TauriProjectRequest, operation: 'inspect' | 'resolv
   }
   const output = await new Promise<string>((resolve, reject) => {
     const child = execFile(executable, operation === 'resolve' ? ['resolve'] : [], {
-      env, encoding: 'utf8', timeout: Math.min(request.timeoutMs ?? 30_000, 30_000), maxBuffer: 8 * 1024 * 1024,
+      env, windowsHide: true, encoding: 'utf8', timeout: Math.min(request.timeoutMs ?? 30_000, 30_000), maxBuffer: 8 * 1024 * 1024,
     }, (error, stdout, stderr) => {
       if (error) {
         Object.assign(error, { data: { operation, projectRoot: request.workspace,

@@ -42,7 +42,14 @@ impl PreviewControlTarget {
         active_attempt: &AttemptId,
         current: &AttemptServiceBinding,
     ) -> Result<(), ErrorInput> {
-        let bound = &self.binding;
+        Self::validate_binding(&self.binding, active_attempt, current)
+    }
+
+    pub(crate) fn validate_binding(
+        bound: &AttemptServiceBinding,
+        active_attempt: &AttemptId,
+        current: &AttemptServiceBinding,
+    ) -> Result<(), ErrorInput> {
         if active_attempt != &bound.attempt_id
             || current.change_id != bound.change_id
             || current.resource_ref != bound.resource_ref

@@ -127,7 +127,7 @@ fn execute_bytes(bytes: &[u8]) -> Result<serde_json::Value, ErrorInput> {
         ],
         "observe" => &["protocolVersion", "action", "ticket"],
         #[cfg(windows)]
-        "listenerIdentity" => &["protocolVersion", "action", "ticket", "port"],
+        "listenerIdentity" | "nativeListener" => &["protocolVersion", "action", "ticket", "port"],
         "stop" => &["protocolVersion", "action", "ticket", "force"],
         _ => return Err("Unknown Preview resource action".into()),
     };
@@ -171,7 +171,7 @@ fn execute_bytes(bytes: &[u8]) -> Result<serde_json::Value, ErrorInput> {
         )?)
         .map_err(ErrorInput::from),
         #[cfg(windows)]
-        "listenerIdentity" => {
+        "listenerIdentity" | "nativeListener" => {
             let ticket = request.ticket.ok_or("Preview resource ticket is missing")?;
             let group = super::active_job(&ticket)?;
             let port = request
@@ -191,6 +191,9 @@ fn execute_bytes(bytes: &[u8]) -> Result<serde_json::Value, ErrorInput> {
                 || current.phase != super::ResourcePhase::Spawned
             {
                 return Err("Preview listener generation changed".into());
+            }
+            if request.action == "nativeListener" && group.sole_input_window(pid, birth).is_err() {
+                return Ok(serde_json::Value::Null);
             }
             let path = path.to_str().ok_or("Invalid Preview executable path")?;
             Ok(

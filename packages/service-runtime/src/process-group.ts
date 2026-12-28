@@ -65,16 +65,16 @@ function context(record: OwnedResource): ResourceContext {
   return record.resourceContext;
 }
 
-export function listenerIdentity(record: OwnedResource, port: number) {
-  const result = listenerGeneration(record, port);
+export function listenerIdentity(record: OwnedResource, port: number, native = false) {
+  const result = listenerGeneration(record, port, native);
   return result && { pid: result.pid, executablePath: result.executablePath };
 }
 
-export function listenerGeneration(record: OwnedResource, port: number) {
+export function listenerGeneration(record: OwnedResource, port: number, native = false) {
   const ctx = context(record);
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid local service port');
   const result = call<{ pid: number; executablePath: string; started: string; generation: string } | null>(
-    ctx, { action: 'listenerIdentity', port });
+    ctx, { action: native ? 'nativeListener' : 'listenerIdentity', port });
   if (result === null) return null;
   if (!Number.isSafeInteger(result.pid) || result.pid <= 1 || !result.started ||
       result.generation !== ctx.resourceTicket.generation || typeof result.executablePath !== 'string' ||

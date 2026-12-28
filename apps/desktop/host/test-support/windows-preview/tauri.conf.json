@@ -8,7 +8,7 @@
   "app": {
     "windows": [
       {
-        "label": "main",
+        "label": "workspace",
         "title": "Sdable Preview Probe",
         "width": 540,
         "height": 360

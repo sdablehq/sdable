@@ -3,7 +3,7 @@ import { dirname, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import {
-  groupMembers, listenerIdentity,
+  groupMembers, listenerGeneration,
   type ProcessGroupRecord,
   type ProcessMember,
 } from "@sdable/service-runtime/process-group";
@@ -47,9 +47,9 @@ export function discoverApplication(
     required?: boolean;
     helperPath?: string;
   } = {},
-): { pid: number; executablePath: string } | null {
+): { pid: number; executablePath: string; started?: string } | null {
   if (process.platform === "win32") {
-    const identity = listenerIdentity(record, localWebDriverPort(endpoint));
+    const identity = listenerGeneration(record, localWebDriverPort(endpoint), true);
     if (identity === null) {
       if (required) throw new Error("Tauri WebDriver listener is unavailable");
       return null;

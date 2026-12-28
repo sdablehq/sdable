@@ -19,7 +19,7 @@ pub(super) fn create_registered(
     target: &control_plane::preview_target::PreviewControlTarget,
     binding: &AttemptServiceBinding,
     metadata: CaptureMetadata,
-    produce: impl FnOnce(&std::path::Path) -> Result<PreviewComputerObservation, ErrorInput>,
+    produce: impl FnOnce(&files::CreatedCapture) -> Result<PreviewComputerObservation, ErrorInput>,
 ) -> Result<PreviewCapture, ErrorInput> {
     let actor = match metadata.source_turn_id.as_ref() {
         Some(turn) => {
@@ -57,7 +57,7 @@ pub(super) fn create_registered(
             "capturing",
             || {
                 let result = (|| {
-                    let observation = produce(&created.staging_path)?;
+                    let observation = produce(&created)?;
                     if observation.output_path != created.staging_path {
                         return Err("Capture producer returned a different output path".into());
                     }

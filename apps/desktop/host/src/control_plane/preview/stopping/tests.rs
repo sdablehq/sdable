@@ -122,7 +122,7 @@ fn exit_candidate_unreadable_durable_owner_blocks_candidate_close() {
             lifecycle.clone(),
         )
         .unwrap();
-    let bad = root.path().join("attempts").join("test:bad::broken");
+    let bad = root.path().join("attempts").join(native_filesystem::run_component("test:bad::broken"));
     std::fs::create_dir_all(&bad).unwrap();
     std::fs::write(bad.join("resource-owner.json"), b"{}").unwrap();
     let runtime = controller
@@ -350,7 +350,7 @@ fn bad_owner_does_not_prevent_other_real_owners_from_closing() {
     let bad = root
         .path()
         .join("attempts")
-        .join(format!("{}::a-broken", binding.attempt_id.as_str()));
+        .join(native_filesystem::run_component(&format!("{}::a-broken", binding.attempt_id.as_str())));
     std::fs::create_dir_all(&bad).unwrap();
     std::fs::write(bad.join("resource-owner.json"), b"{}").unwrap();
     let _lease = controller
@@ -571,7 +571,7 @@ fn admitted_accept_stop_retains_real_owner_across_failure_and_retry() {
     let bad = root
         .path()
         .join("attempts")
-        .join(format!("{}::broken", binding.attempt_id.as_str()));
+        .join(native_filesystem::run_component(&format!("{}::broken", binding.attempt_id.as_str())));
     std::fs::create_dir_all(&bad).unwrap();
     std::fs::write(bad.join("resource-owner.json"), b"{}").unwrap();
     lifecycle.set("Quiescing");

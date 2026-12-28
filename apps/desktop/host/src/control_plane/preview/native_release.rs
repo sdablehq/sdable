@@ -399,6 +399,34 @@ impl PreviewController {
         )
     }
 
+    #[cfg(windows)]
+    pub(crate) fn retry_failed_release(
+        self: &Arc<Self>,
+        app: &tauri::AppHandle,
+        instance: &ServiceRuntimeRef,
+        lease: &str,
+    ) -> Result<(), ErrorInput> {
+        let release = self
+            .activities
+            .lock()
+            .map_err(|_| "Preview activity lock poisoned")?
+            .get(instance)
+            .and_then(|a| a.native_releases.get(lease))
+            .cloned();
+        if let Some(release) = release {
+            let failed = release
+                .failure
+                .lock()
+                .map_err(|_| "Preview release lock poisoned")?
+                .is_some();
+            if failed && release.requested.load(Ordering::Acquire) {
+                self.start_native_release(app, release)
+                    .map_err(ErrorInput::from)?;
+            }
+        }
+        Ok(())
+    }
+
     fn native_releases(
         &self,
         attempt: Option<&AttemptId>,

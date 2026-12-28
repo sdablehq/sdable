@@ -225,11 +225,15 @@ fn capture_preview_evidence_for_agent_inner(
             requirement_keys,
             evidence_rationale: Some(rationale),
         },
-        |destination| {
+        |created| {
+            let destination = &created.staging_path;
             let mut observation = state.project_preview_providers(project_id).map_err(sdable_core::error::ErrorInput::message)?.computer_blocking(
                 &binding, &service, &node,
                 serde_json::json!({ "action": if target.is_native() { "screenshot" } else { "capture" }, "controlLease":target.lease_id(), "includeWindowState": arguments.get("includeWindowState").and_then(serde_json::Value::as_bool).unwrap_or(false) }),
             )?;
+            #[cfg(windows)]
+            created.write_pending(&std::fs::read(&observation.output_path)?)?;
+            #[cfg(not(windows))]
             std::fs::copy(&observation.output_path, destination).map_err(ErrorInput::from)?;
             observation.output_path = destination.to_owned();
             Ok(observation)

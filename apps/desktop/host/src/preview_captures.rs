@@ -1,4 +1,5 @@
-use crate::preview_capture_files::{CaptureDirectory, CreatedCapture};
+use crate::preview_capture_files::CaptureDirectory;
+pub(crate) use crate::preview_capture_files::CreatedCapture;
 use sdable_core::{
     ProjectId,
     authority::AttemptId,
@@ -14,6 +15,12 @@ fn directory(
     attempt: &AttemptId,
     service: &ServiceId,
 ) -> Result<CaptureDirectory, ErrorInput> {
+    // Validate logical components before Windows encodes them for storage.
+    for id in [attempt.as_str(), service.as_str()] {
+        if id.is_empty() || matches!(id, "." | "..") || id.contains(['/', '\\', '\0']) {
+            return Err("Invalid Preview capture owner".into());
+        }
+    }
     let run = sdable_core::runtime_instance::scoped_run_id(attempt.as_str(), service.as_str());
     CaptureDirectory::bind(root, "attempts", &native_filesystem::run_component(&run))
 }

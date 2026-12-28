@@ -103,6 +103,10 @@ fn project_files_reject_foreign_objects_and_missing_storage_without_publishing()
     );
     assert_eq!(controller.all_snapshots().unwrap().len(), 2);
     let path = root.path().join("first.json");
+    // Windows keeps the pooled SQLite writer open independently of the
+    // controller. Close only that writer before simulating storage loss.
+    #[cfg(windows)]
+    sdable_core::project_storage::close_project_storage(&path).unwrap();
     std::fs::remove_file(&path).unwrap();
     assert!(controller.snapshot(&first).is_err());
     assert!(

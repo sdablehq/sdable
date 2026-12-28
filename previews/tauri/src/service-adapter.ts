@@ -29,10 +29,14 @@ export function createTauriServiceAdapter(driverCall?: CuaCall): ServiceAdapter 
     supports: (action, bundleId) => bundleId === 'tauri' && ['integration', 'probe', 'start', 'query', 'refresh', 'computer', 'capture', 'nativeScope', 'nativeTool', 'releaseComputer', 'present'].includes(action),
     async execute(request) {
       if (request.action === 'integration') return integration(request);
-      const supported = process.platform === 'darwin' && process.arch === 'arm64';
-      const unsupported = 'Native Preview requires the managed macOS arm64 driver';
+      const windows = process.platform === 'win32' && process.arch === 'x64';
+      const supported = windows || (process.platform === 'darwin' && process.arch === 'arm64');
+      const unsupported = 'Native Preview requires Windows x64 or macOS arm64';
       if (request.action === 'probe') return { ready: supported, error: supported ? null : unsupported };
       if (!supported) throw new Error(unsupported);
+      if (windows && !['start','query','refresh','nativeScope','present','releaseComputer'].includes(request.action)) {
+        throw new Error('Windows control and capture require the private Host session');
+      }
       const action = request.action === 'query' ? 'refresh' : request.action as PreviewProviderAction;
       const config = request.configuration;
       const payload: PreviewProviderRequest = {

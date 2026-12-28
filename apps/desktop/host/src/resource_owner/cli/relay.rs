@@ -31,7 +31,7 @@ impl LaunchRelay {
         node: &Path,
     ) -> Result<Option<Self>, ErrorInput> {
         command.env_remove(ENV);
-        if request["bundleId"] != "web" || request["action"] != "start" {
+        if !matches!(request["bundleId"].as_str(), Some("web" | "tauri")) || request["action"] != "start" {
             return Ok(None);
         }
         let ticket = serde_json::from_value(request["resourceContext"]["resourceTicket"].clone())

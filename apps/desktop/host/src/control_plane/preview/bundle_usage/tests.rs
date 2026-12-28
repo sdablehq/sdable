@@ -60,7 +60,7 @@ fn runtime_with_binding(state: ServiceRuntimeState) -> RuntimeStore {
 }
 
 fn prepare_run(root: &Path, bundle: &str) -> (PathBuf, crate::resource_owner::ResourceTicket) {
-    let run = root.join("attempts/attempt::web");
+    let run = root.join("attempts").join(native_filesystem::run_component("attempt::web"));
     // Production establishes durable ownership before publishing service.json.
     let ticket = crate::resource_owner::prepare(resource_scope(&run)).unwrap();
     write_service(&run, bundle);
@@ -128,7 +128,7 @@ fn runtime_states_use_frozen_bundle_and_release_only_after_stop() {
 fn project_receipts_protect_bundle_after_restart() {
     let dir = tempfile::tempdir().unwrap();
     let global_root = dir.path().join("preview-runtime");
-    let legacy = global_root.join("attempts/attempt::web");
+    let legacy = global_root.join("attempts").join(native_filesystem::run_component("attempt::web"));
     write_service(&legacy, "tauri");
     fs::write(legacy.join("settled.json"), br#"{"stopped":true}"#).unwrap();
     fs::create_dir_all(dir.path().join("registered")).unwrap();
@@ -233,7 +233,7 @@ fn invalid_settlement_never_proves_cleanup() {
 #[test]
 fn published_service_without_an_owner_cannot_be_adopted_or_treated_as_stopped() {
     let dir = tempfile::tempdir().unwrap();
-    let run = dir.path().join("attempts/attempt::web");
+    let run = dir.path().join("attempts").join(native_filesystem::run_component("attempt::web"));
     write_service(&run, "web");
     let original = fs::read(run.join("service.json")).unwrap();
     fs::write(run.join("settled.json"), br#"{"stopped":true}"#).unwrap();

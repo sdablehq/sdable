@@ -15,6 +15,22 @@ fn binding_for_view(
     attempt_id: &sdable_core::authority::AttemptId,
     service_id: &str,
 ) -> Result<(RuntimeStore, AttemptServiceBinding, ServiceRuntimeRef), ErrorInput> {
+    binding_for_presentation(
+        state,
+        project_id,
+        attempt_id,
+        service_id,
+        RuntimePresentationKind::EmbeddedWeb,
+    )
+}
+
+fn binding_for_presentation(
+    state: &RegistryState,
+    project_id: &ProjectId,
+    attempt_id: &sdable_core::authority::AttemptId,
+    service_id: &str,
+    presentation: RuntimePresentationKind,
+) -> Result<(RuntimeStore, AttemptServiceBinding, ServiceRuntimeRef), ErrorInput> {
     runtime_attempt(state, project_id, attempt_id)?;
     let runtime = state.runtime.snapshot(project_id)?;
     let binding = resolve_preview_binding(&runtime, attempt_id, Some(service_id))?;
@@ -23,9 +39,9 @@ fn binding_for_view(
         || binding
             .preview
             .as_ref()
-            .is_none_or(|preview| preview.presentation != RuntimePresentationKind::EmbeddedWeb)
+            .is_none_or(|preview| preview.presentation != presentation)
     {
-        return Err("Web Preview is not ready for observation".into());
+        return Err("Preview is not ready for the requested presentation".into());
     }
     let instance = ServiceRuntimeRef::new(attempt_id.clone(), binding.service_id.clone());
     Ok((runtime, binding, instance))
@@ -192,17 +208,52 @@ pub async fn takeover_preview_browser(
     attempt_id: String,
     service_id: String,
     lease_id: String,
+    native: Option<bool>,
 ) -> Result<(), crate::response::CommandError> {
     crate::command_error_scope!("previewIntegrationProtocol", async {
         tauri::async_runtime::spawn_blocking(move || {
             let state = app.state::<RegistryState>();
             let project = ProjectId::from(project_id);
             let attempt = sdable_core::authority::AttemptId::from(attempt_id);
-            let (_, binding, instance) = binding_for_view(&state, &project, &attempt, &service_id)?;
+            let kind = if native == Some(true) {
+                RuntimePresentationKind::NativeWindow
+            } else {
+                RuntimePresentationKind::EmbeddedWeb
+            };
+            let (_, binding, instance) = binding_for_presentation(&state, &project, &attempt, &service_id, kind)?;
+            // Keep the viewer and generation bound through presentation. A
+            // second IPC by service ID could select a replacement instance.
+            let complete = |request: Option<&control_plane::preview::PreviewTakeover>| -> Result<bool,ErrorInput> {
+                state.runtime.validate_viewer(&instance, &lease_id, false)?;
+                let (runtime,current,_) = binding_for_presentation(
+                    &state, &project, &attempt, &service_id, kind,
+                )?;
+                control_plane::preview_target::PreviewControlTarget::validate_binding(
+                    &binding, &attempt, &current,
+                )?;
+                if let Some(request)=request {
+                    if !state.runtime.finish_takeover(&instance, request)? {
+                        return Ok(false);
+                    }
+                    state.runtime.emit_activity(&app, &project, &instance);
+                }
+                if kind == RuntimePresentationKind::NativeWindow {
+                    state.runtime.validate_viewer(&instance, &lease_id, true)?;
+                    state.project_preview_providers(&project).map_err(ErrorInput::message)?
+                        .present_blocking(&current,&basis_service(&runtime,&current)?,&preview_provider_node(&state)?)?;
+                }
+                Ok(true)
+            };
             let Some(request) = state.runtime.request_takeover(&instance, &lease_id)? else {
-                return Ok(());
+                return state.runtime.with_instance_operation(&instance, || complete(None)).map(|_| ());
             };
             state.runtime.emit_activity(&app, &project, &instance);
+            #[cfg(windows)]
+            if kind == RuntimePresentationKind::NativeWindow {
+                state.project_preview_providers(&project).map_err(ErrorInput::message)?
+                    .interrupt_native_control(&instance, &request.lease_id);
+                state.runtime.retry_failed_release(&app,&instance,&request.lease_id)?;
+            }
             state.sessions.cancel_preview_turn(
                 &project, &request.owner.session_id, &request.owner.turn_id,
             )?;
@@ -212,19 +263,7 @@ pub async fn takeover_preview_browser(
                     &project, &request.owner.session_id, &request.owner.turn_id,
                 )?;
                 if turn_settled {
-                    let completed = state.runtime.try_with_instance_operation(&instance, || {
-                        let (_, current, _) = binding_for_view(
-                            &state, &project, &attempt, &service_id,
-                        )?;
-                        if current.runtime_revision != binding.runtime_revision
-                            || current.runtime_basis_digest != binding.runtime_basis_digest
-                        {
-                            return Err("Preview runtime changed during takeover; reconnect and observe".into());
-                        }
-                        state.runtime.finish_takeover(&instance, &request)
-                    })? == Some(true);
-                    if completed {
-                        state.runtime.emit_activity(&app, &project, &instance);
+                    if state.runtime.try_with_instance_operation(&instance, || complete(Some(&request)))? == Some(true) {
                         return Ok(());
                     }
                 }

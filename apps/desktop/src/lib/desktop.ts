@@ -260,6 +260,15 @@ export function subscribePreviewBrowserView(
 export async function sendPreviewBrowserInput(projectId: string, attemptId: string, serviceId: string, leaseId: string, target: PreviewBrowserTarget, input: PreviewBrowserInput): Promise<PreviewBrowserInputResult> {
   return invoke("send_preview_browser_input", { projectId, attemptId, serviceId, leaseId, target, input });
 }
+export async function takeOverNativePreview(projectId: string, attemptId: string, serviceId: string): Promise<void> {
+  const leaseId = await beginPreviewView(projectId, attemptId, serviceId);
+  try {
+    await invoke<void>("takeover_preview_browser", { projectId, attemptId, serviceId, leaseId, native: true });
+  } finally {
+    await endPreviewActivity(projectId, attemptId, leaseId, serviceId);
+  }
+}
+
 export async function takeoverPreviewBrowser(projectId: string, attemptId: string, serviceId: string, leaseId: string): Promise<void> {
   return invoke("takeover_preview_browser", { projectId, attemptId, serviceId, leaseId });
 }

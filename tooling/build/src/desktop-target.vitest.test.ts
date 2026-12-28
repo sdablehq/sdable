@@ -1,5 +1,5 @@
 import { expect, test, vi } from "vitest";
-import { desktopTarget, nativeBuildTarget, requirePreviewTarget, requireUpdateAsset } from "./desktop-target.ts";
+import { desktopTarget, nativeBuildTarget, requirePreviewArchive, requirePreviewTarget, requireUpdateAsset } from "./desktop-target.ts";
 
 test("Node host identity maps to Cargo, delivery and updater consistently", () => {
   const mac = desktopTarget("darwin", "arm64");
@@ -69,6 +69,9 @@ test("Preview publication requires a supported runtime on the named target", () 
   requirePreviewTarget("web", "windows", "x86_64");
   requirePreviewTarget("web", "darwin", "aarch64");
   requirePreviewTarget("tauri", "darwin", "aarch64");
+  requirePreviewArchive("tauri", "windows", "x86_64", "test");
+  expect(() => requirePreviewArchive("tauri", "windows", "x86_64", "production")).toThrow();
+  expect(() => requirePreviewArchive("tauri", "windows", "aarch64", "test")).toThrow();
   expect(() => requirePreviewTarget("web", "windows", "aarch64")).toThrow();
   expect(() => requirePreviewTarget("tauri", "windows", "x86_64")).toThrow();
 });

@@ -6,6 +6,9 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
 };
 
+#[cfg(windows)]
+mod windows_consent;
+
 struct Connection {
     lease: Option<PreviewCaptureLease>,
     cleanup: Option<(
@@ -143,7 +146,7 @@ fn connect(
             })
             .transpose()?;
         if let Some((provider, node)) = &cleanup {
-            state
+            let (binding, service, scope, manifest, change_name) = state
                 .runtime
                 .with_instance_operation(&target.instance(), || {
                     state.runtime.validate_control(&target)?;
@@ -178,6 +181,22 @@ fn connect(
                                 .map(|change| change.title)
                                 .map_err(ErrorInput::from)
                         })?;
+                    #[cfg(windows)]
+                    lease.check_native_release()?;
+                    Ok((binding, service, scope, manifest, change_name))
+                })?;
+            // The user may take over or stop the Turn while deciding. Never
+            // wait for the native prompt while holding the instance lock.
+            #[cfg(windows)]
+            windows_consent::confirm(app, _session, &scope, &change_name, || {
+                lease.check_native_release()?;
+                state.runtime.validate_control(&target)?;
+                Ok(())
+            })?;
+            state
+                .runtime
+                .with_instance_operation(&target.instance(), || {
+                    state.runtime.validate_control(&target)?;
                     #[cfg(windows)]
                     lease.check_native_release()?;
                     provider.authorize_native(

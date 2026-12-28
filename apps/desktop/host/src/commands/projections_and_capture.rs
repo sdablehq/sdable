@@ -42,7 +42,16 @@ pub async fn capture_attempt_preview(
                     &target,
                     &binding,
                     Default::default(),
-                    |output| providers.capture_to_blocking(&binding, &service, &node, output),
+                    |created| {
+                        providers.capture_to_blocking(
+                            &binding,
+                            &service,
+                            &node,
+                            &created.staging_path,
+                            #[cfg(windows)]
+                            |bytes| created.write_pending(bytes),
+                        )
+                    },
                 )?;
                 emit_preview_projection_invalidation(&state, &project_id);
                 Ok(capture)
@@ -76,10 +85,8 @@ pub async fn get_preview_activity(
                 &attempt_id,
                 service_id.as_deref(),
             )?;
-            let instance = sdable_core::runtime::ServiceRuntimeRef::new(
-                attempt_id,
-                binding.service_id,
-            );
+            let instance =
+                sdable_core::runtime::ServiceRuntimeRef::new(attempt_id, binding.service_id);
             Ok::<_, ErrorInput>(state.runtime.activity(&instance))
         })
         .await
@@ -132,7 +139,30 @@ pub async fn present_attempt_preview(
             .await?
             .command;
         tauri::async_runtime::spawn_blocking(move || {
-            providers.present_blocking(&binding, &service, &node)
+            let state = app.state::<RegistryState>();
+            let instance = sdable_core::runtime::ServiceRuntimeRef::new(
+                binding.attempt_id.clone(),
+                binding.service_id.clone(),
+            );
+            state.runtime.with_instance_operation(&instance, || {
+                let activity = state.runtime.activity(&instance);
+                if activity.automation.is_some() || activity.takeover_pending {
+                    return Err(ErrorInput::message(
+                        "Take over Preview control before showing its window",
+                    ));
+                }
+                let current = state
+                    .runtime
+                    .snapshot(&binding.project_id)?
+                    .binding(&binding.attempt_id, &binding.service_id)
+                    .ok_or("Preview disappeared before presentation")?;
+                control_plane::preview_target::PreviewControlTarget::validate_binding(
+                    &binding,
+                    &binding.attempt_id,
+                    &current,
+                )?;
+                providers.present_blocking(&current, &service, &node)
+            })
         })
         .await
         .map_err(|error| {
@@ -507,9 +537,16 @@ pub(super) async fn execute_run_context(
                     .map_err(sdable_core::error::ErrorInput::message)?;
                 let session_id = execution
                     .step_result_async("agentStartup", async {
-                        establish_run_session(app, context, running, output_locale, agent_scene, startup_owner)
-                            .await
-                            .map_err(|error| startup_execution::StartupFailure::from(error).0)
+                        establish_run_session(
+                            app,
+                            context,
+                            running,
+                            output_locale,
+                            agent_scene,
+                            startup_owner,
+                        )
+                        .await
+                        .map_err(|error| startup_execution::StartupFailure::from(error).0)
                     })
                     .await?;
                 context

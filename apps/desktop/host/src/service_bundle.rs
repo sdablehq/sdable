@@ -476,7 +476,7 @@ pub fn run_web_contract() -> i32 {
         let mut input = Vec::new();
         std::io::stdin().take(1024 * 1024).read_to_end(&mut input)?;
         let request: Value = serde_json::from_slice(&input).map_err(ErrorInput::from)?;
-        if request["bundleId"] != "web" || !node.is_absolute() || !entry.is_absolute() {
+        if !matches!(request["bundleId"].as_str(), Some("web" | "tauri")) || !node.is_absolute() || !entry.is_absolute() {
             return Err("Invalid staged Web fixture".into());
         }
         let mut command = std::process::Command::new(&node);

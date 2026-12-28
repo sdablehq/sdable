@@ -201,7 +201,7 @@ fn rust_entry_with_wdio(
     ))
 }
 
-fn helper_source() -> String {
+fn legacy_helper_source() -> String {
     r#"#[cfg(debug_assertions)]
 fn managed_window_plugin<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
     use tauri::Manager as _;
@@ -249,6 +249,10 @@ pub fn configure<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builde
 }
 "#
     .to_string()
+}
+
+fn helper_source() -> String {
+    include_str!("managed_preview.rs.in").to_owned()
 }
 
 fn json_with_permissions(contents: &str) -> Result<String, String> {
@@ -430,7 +434,7 @@ fn build_project_integration(
     }
     if helper_before
         .as_deref()
-        .is_some_and(|contents| contents != helper_source())
+        .is_some_and(|contents| contents != helper_source() && contents != legacy_helper_source())
     {
         return Err(format!(
             "{} already exists with different contents",
@@ -492,7 +496,7 @@ fn build_project_integration(
         helper_path,
         helper_before,
         helper_source(),
-        "+ Debug-only WDIO and managed Preview window registration\n+ Release build no-op",
+        "+ Debug-only Preview registration, status only on Windows\n+ Release build no-op",
     );
     push_mutation(
         &mut mutations,

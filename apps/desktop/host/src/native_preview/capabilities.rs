@@ -130,5 +130,12 @@ pub(crate) fn manifest(scope: &Value, output: &Path) -> Result<Value, ErrorInput
     }
 }
 
+#[cfg(windows)]
+pub(super) fn capture_manifest(scope: &Value, output: &Path) -> Result<Value, ErrorInput> {
+    let mut policy = manifest(scope, output)?;
+    policy["allow"]["tools"] = json!(["health_report", "get_window_state", "end_session"]);
+    Ok(policy)
+}
+
 #[cfg(test)]
 mod tests;

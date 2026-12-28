@@ -344,10 +344,13 @@ fn only_visible_top_level_windows_owned_by_the_job_process_are_accepted() {
     group.verify_input_window(pid, started, top).unwrap();
     assert_eq!(group.sole_input_window(pid, started).unwrap(), top);
     assert!(group.sole_input_window(pid, started + 1).is_err());
+    assert!(group.present_input_window(pid, started + 1, top).is_err());
     let disabled = ids.next().unwrap();
     group.verify_visible_window(pid, started, disabled).unwrap();
     assert!(group.verify_input_window(pid, started, disabled).is_err());
     let helper = ids.next().unwrap();
+    assert!(group.present_input_window(pid, started, disabled).is_err());
+    assert!(group.present_input_window(pid, started, helper).is_err());
     group.verify_visible_window(pid, started, helper).unwrap();
     assert!(group.verify_input_window(pid, started, helper).is_err());
     for id in ids {
@@ -357,6 +360,7 @@ fn only_visible_top_level_windows_owned_by_the_job_process_are_accepted() {
     until(|| marker.with_extension("shown").exists());
     group.verify_input_window(pid, started, top).unwrap();
     assert!(group.sole_input_window(pid, started).is_err());
+    assert!(group.present_input_window(pid, started, top).is_err());
     let foreign = create(null_mut(), WS_POPUP, 0);
     unsafe {
         ShowWindow(foreign, SW_SHOWNOACTIVATE);

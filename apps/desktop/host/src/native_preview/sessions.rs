@@ -163,14 +163,42 @@ impl NativeSessions {
         }
     }
 
+    #[cfg(windows)]
+    pub(crate) fn stop_owned(&self, key: &str, lease: &str) -> Result<(), ErrorInput> {
+        let slot = self
+            .0
+            .lock()
+            .map_err(|_| "Native Preview map poisoned")?
+            .get(key)
+            .cloned();
+        let Some(slot) = slot else { return Ok(()) };
+        slot.cancel(Some(lease));
+        let mut held = slot
+            .lock()
+            .map_err(|_| "Native Preview session lock poisoned")?;
+        if let Some(session) = held.as_mut().filter(|s| s.lease == lease) {
+            if !session.close_for_exit(true)? {
+                return Err("Private Preview processes have not exited".into());
+            }
+            held.take();
+        }
+        let mut current = slot
+            .current
+            .lock()
+            .map_err(|_| "Native cancellation lock poisoned")?;
+        if current.as_ref().is_some_and(|(id, _)| id == lease) {
+            current.take();
+        }
+        Ok(())
+    }
+
+    #[cfg(not(windows))]
     pub(crate) fn stop_owned(&self, key: &str, lease: &str) {
         if self.1.load(Ordering::Acquire) {
             return;
         }
         let slot = self.0.lock().ok().and_then(|map| map.get(key).cloned());
         if let Some(slot) = slot {
-            #[cfg(windows)]
-            slot.cancel(Some(lease));
             if let Ok(mut session) = slot.lock() {
                 if session
                     .as_ref()
@@ -180,6 +208,98 @@ impl NativeSessions {
                 }
             }
         }
+    }
+
+    /// A user capture owns the slot for exactly one read. It cannot replace
+    /// an agent session, publish a control lease or leave an input grant.
+    #[cfg(windows)]
+    pub(crate) fn capture_once(
+        &self,
+        driver: crate::base_component::cua::Driver,
+        bundle: &Path,
+        node: &Path,
+        binding: &AttemptServiceBinding,
+        owner: &ResourceScope,
+        scope: &Value,
+        bundle_guard: ServiceUseGuard,
+        destination: &Path,
+        write_pending: impl FnOnce(&[u8]) -> Result<(), ErrorInput>,
+    ) -> Result<crate::preview_provider::PreviewComputerObservation, ErrorInput> {
+        use super::capabilities;
+        use serde_json::json;
+        let key = format!("{}::{}", binding.attempt_id.as_str(), binding.service_id);
+        let slot = self
+            .0
+            .lock()
+            .map_err(|_| "Native Preview map poisoned")?
+            .entry(key.clone())
+            .or_default()
+            .clone();
+        let held = slot.try_lock().map_err(|_| "Native Preview is busy")?;
+        if held.is_some() {
+            return Err("Native capture requires a free session and a new destination".into());
+        }
+        let temp = tempfile::tempdir()?;
+        let path = temp.path().join("observation-1.png");
+        let manifest = capabilities::capture_manifest(scope, temp.path())?;
+        let lease = uuid::Uuid::new_v4().to_string();
+        let revoke = Revoke::default();
+        {
+            let map = self.0.lock().map_err(|_| "Native Preview map poisoned")?;
+            if self.1.load(Ordering::Acquire)
+                || !map.get(&key).is_some_and(|s| Arc::ptr_eq(s, &slot))
+            {
+                return Err("Native Preview closed before capture".into());
+            }
+            *slot
+                .current
+                .lock()
+                .map_err(|_| "Native cancellation lock poisoned")? =
+                Some((lease.clone(), revoke.clone()));
+        }
+        let result = (|| {
+            let mut session = Session::start(
+                revoke.clone(),
+                driver,
+                bundle,
+                node,
+                lease.clone(),
+                owner,
+                scope,
+                &manifest,
+                bundle_guard,
+                "Preview capture",
+                &lease,
+            )?;
+            let raw = session.call(
+                bundle,
+                &key,
+                json!({"action":"computer","arguments":{
+                    "controlLease":lease,"action":"capture","inputMode":"background",
+                    "nativeScope":scope,"outputPath":path
+                }}),
+            )?;
+            let mut observed: crate::preview_provider::PreviewComputerObservation =
+                serde_json::from_value(raw)?;
+            observed.require_target(&key)?;
+            if observed.output_path != path
+                || capabilities::bind_active_window(scope.clone(), owner)? != *scope
+            {
+                return Err("Native target changed during capture".into());
+            }
+            let bytes = std::fs::read(&path)?;
+            revoke.check()?;
+            write_pending(&bytes)?;
+            observed.output_path = destination.to_owned();
+            observed.native_state = None;
+            Ok(observed)
+        })();
+        slot.cancel(Some(&lease));
+        slot.current
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .take();
+        result
     }
 
     pub(crate) fn authorize(
@@ -269,7 +389,8 @@ impl NativeSessions {
         let lease = request["arguments"]["controlLease"]
             .as_str()
             .filter(|lease| !lease.is_empty())
-            .ok_or("Native control requires a Preview lease")?;
+            .ok_or("Native control requires a Preview lease")?
+            .to_owned();
         let key = format!("{}::{}", binding.attempt_id.as_str(), binding.service_id);
         let basis = format!(
             "{}:{}:{:?}:{}:{}",
@@ -286,7 +407,10 @@ impl NativeSessions {
             .entry(key.clone())
             .or_default()
             .clone();
-        let mut slot = slot.try_lock().map_err(|_| "Native Preview is busy")?;
+        let owner_slot = slot;
+        let mut slot = owner_slot
+            .try_lock()
+            .map_err(|_| "Native Preview is busy")?;
         if slot.as_ref().is_none_or(|session| {
             session.basis != basis || session.resource_scope != *resource_scope
         }) {
@@ -297,6 +421,9 @@ impl NativeSessions {
             Ok(value) => Ok(value),
             Err(error) => {
                 if !error.is_rejection() && !self.1.load(Ordering::Acquire) {
+                    #[cfg(windows)]
+                    owner_slot.cancel(Some(&lease));
+                    #[cfg(not(windows))]
                     slot.take();
                 }
                 Err(error)

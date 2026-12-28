@@ -111,7 +111,8 @@ impl Runtime {
                 .as_str()
                 .ok_or("Missing capture directory")?,
         );
-        if *manifest != capabilities::manifest(scope, &output)? {
+        let read_only = *manifest == capabilities::capture_manifest(scope, &output)?;
+        if !read_only && *manifest != capabilities::manifest(scope, &output)? {
             return Err("Unexpected Windows grant".into());
         }
         let directory = tempfile::tempdir()?;
@@ -119,7 +120,11 @@ impl Runtime {
         std::fs::create_dir(&captures)?;
         let policy = directory.path().join("policy.json");
         // Only the Host publishes observations. The driver cannot modify retained evidence.
-        let bounded = capabilities::manifest(scope, &captures)?;
+        let bounded = if read_only {
+            capabilities::capture_manifest(scope, &captures)?
+        } else {
+            capabilities::manifest(scope, &captures)?
+        };
         crate::file_publication::publish_artifact(&policy, &serde_json::to_vec(&bounded)?)?;
         let sdk = bundle.join("preview-tauri/node_modules/@trycua/cua-driver/dist/index.js");
         if !node.is_absolute() || !driver.is_absolute() || !sdk.is_absolute() || !sdk.is_file() {

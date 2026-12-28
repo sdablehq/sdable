@@ -24,9 +24,10 @@ type Props = {
   captures: RegisteredPreviewCapture[];
   services: AttemptServiceBinding[]; selected?: AttemptServiceBinding | null;
   locale: Locale; t: Translation;
+  previewTakeoverPending?: boolean;
   busy: boolean; presenting: boolean; captureFeedback?: unknown;
   onService: (id: string) => void; onRefresh: () => void;
-  onCapture: () => void; onPresent: () => void; onDeleteCapture: (id: string) => void;
+  onCapture: () => void; onPresent: (takeover?: boolean) => void; onDeleteCapture: (id: string) => void;
 };
 
 export function ExecutionPreview(p: Props) {
@@ -85,7 +86,8 @@ export function ExecutionPreview(p: Props) {
           {zh ? "对照与反馈" : "Compare & review"}</button>}
       </nav>
       {native && <IconButton purpose="assist" label={p.t.previewRefresh} onClick={p.onRefresh} disabled={!service || p.busy}><RefreshIcon size={14} aria-hidden="true" /></IconButton>}
-      {native && ready && <ActionButton purpose="assist" onClick={p.onPresent} disabled={p.presenting || p.busy || service?.state !== "ready"}>{p.t.tauriPreviewShowWindow}</ActionButton>}
+      {native && ready && <ActionButton purpose="assist" onClick={() => p.onPresent(p.busy || p.previewTakeoverPending === true)} disabled={p.presenting || service?.state !== "ready"}>
+        {p.previewTakeoverPending ? (zh ? "重试接管" : "Retry takeover") : p.busy ? (zh ? "停止 Agent 并接管" : "Stop agent and take control") : p.t.tauriPreviewShowWindow}</ActionButton>}
       <div className="execution-preview__controls">
         {p.lifecycle}
         {!canExpand && <><span className="execution-preview__divider" aria-hidden="true" />{capture}{conversation.toggle}</>}

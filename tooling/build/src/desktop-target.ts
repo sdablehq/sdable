@@ -49,7 +49,13 @@ export function requireUpdaterRelease(platform: string) {
   return target.releaseCheck;
 }
 
-// Check both when creating an archive and when importing a signed candidate.
+// Windows native Preview can be exercised as a local test archive only.
+// Catalog imports and production packaging still use the release matrix.
+export function requirePreviewArchive(id: string, platform: string, arch: string, environment: "test" | "production") {
+  if (environment === "test" && id === "tauri" && platform === "windows" && arch === "x86_64") return;
+  requirePreviewTarget(id, platform, arch);
+}
+
 // Existing catalogs can still contain historical targets.
 export function requirePreviewTarget(id: string, platform: string, arch: string) {
   const target = targets.find(item => item.platform === platform && item.arch === arch);

@@ -264,6 +264,35 @@ impl Group {
         Ok(id)
     }
 
+    /// User-requested presentation only. Do not synthesize input or bypass
+    /// Windows foreground restrictions when the caller cannot activate a window.
+    pub fn present_input_window(&self, pid: u32, started: u64, id: u32) -> io::Result<()> {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            GetForegroundWindow, IsIconic, SW_RESTORE, SetForegroundWindow, ShowWindowAsync,
+        };
+        if self.sole_input_window(pid, started)? != id {
+            return Err(denied());
+        }
+        let window = id as usize as *mut _;
+        if unsafe { IsIconic(window) } != 0 {
+            if unsafe { ShowWindowAsync(window, SW_RESTORE) } == 0 {
+                return Err(denied());
+            }
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(1);
+            while unsafe { IsIconic(window) } != 0 {
+                if std::time::Instant::now() >= deadline {
+                    return Err(io::ErrorKind::TimedOut.into());
+                }
+                std::thread::sleep(std::time::Duration::from_millis(15));
+            }
+        }
+        self.verify_input_window(pid, started, id)?;
+        if unsafe { GetForegroundWindow() != window && SetForegroundWindow(window) == 0 } {
+            return Err(denied());
+        }
+        self.verify_input_window(pid, started, id)
+    }
+
     pub fn verify_input_window(&self, pid: u32, started: u64, id: u32) -> io::Result<()> {
         use windows_sys::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled;
         self.verify_visible_window(pid, started, id)?;

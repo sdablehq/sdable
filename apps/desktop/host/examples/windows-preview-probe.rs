@@ -5,19 +5,16 @@
 unsafe extern "C" {}
 
 #[cfg(windows)]
+mod preview {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../previews/tauri/integration/src/managed_preview.rs.in"));
+}
+
+#[cfg(windows)]
 fn main() {
     assert!(cfg!(debug_assertions));
     let profile = std::path::PathBuf::from(std::env::var_os("WEBVIEW2_USER_DATA_FOLDER").unwrap());
     assert!(profile.is_absolute() && profile.file_name().unwrap() == "probe-webview");
-    let app = tauri::Builder::default();
-    let app = {
-        let port: u16 = std::env::var("TAURI_WEBDRIVER_PORT")
-            .expect("an explicit test port")
-            .parse()
-            .unwrap();
-        assert!(port > 1024);
-        app.plugin(tauri_plugin_wdio_webdriver::init())
-    };
+    let app = preview::configure(tauri::Builder::default());
     app.run(tauri::generate_context!(
         "test-support/windows-preview/tauri.conf.json"
     ))

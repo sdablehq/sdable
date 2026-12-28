@@ -317,6 +317,28 @@ impl PreviewProviderRegistry {
         if service.presentation != Some(RuntimePresentationKind::NativeWindow) {
             return Err("Web Preview has no native window".into());
         }
+        #[cfg(windows)]
+        {
+            let (scope, _) = self.native_policy_blocking(binding, service, node)?;
+            let owner = crate::service_bundle::resource_scope(&self.runtime_root, binding);
+            let job = crate::resource_owner::active_job(&owner.ticket())?;
+            job.present_input_window(
+                scope["pid"]
+                    .as_u64()
+                    .and_then(|v| u32::try_from(v).ok())
+                    .ok_or("Missing window owner")?,
+                scope["startedAt"]
+                    .as_str()
+                    .and_then(|s| s.parse().ok())
+                    .ok_or("Missing window generation")?,
+                scope["windowId"]
+                    .as_u64()
+                    .and_then(|v| u32::try_from(v).ok())
+                    .ok_or("Missing input window")?,
+            )?;
+            Ok(())
+        }
+        #[cfg(not(windows))]
         self.service_call_blocking::<serde_json::Value>(
             node,
             binding,
@@ -436,6 +458,7 @@ impl PreviewProviderRegistry {
         service: &ProjectServiceDefinition,
         node: &Path,
         output: &Path,
+        #[cfg(windows)] write_pending: impl FnOnce(&[u8]) -> Result<(), ErrorInput>,
     ) -> Result<PreviewComputerObservation, ErrorInput> {
         let mut observation = match service.presentation {
             Some(RuntimePresentationKind::EmbeddedWeb) => {
@@ -445,10 +468,29 @@ impl PreviewProviderRegistry {
                     node,
                     serde_json::json!({"action":"capture"}),
                 )?;
+                #[cfg(windows)]
+                write_pending(&fs::read(&observation.output_path)?)?;
+                #[cfg(not(windows))]
                 fs::copy(&observation.output_path, output).map_err(ErrorInput::from)?;
                 observation
             }
             Some(RuntimePresentationKind::NativeWindow) => {
+                #[cfg(windows)]
+                let observation = {
+                    let (scope, _) = self.native_policy_blocking(binding, service, node)?;
+                    self.native_sessions.capture_once(
+                        self.acquire_cua()?,
+                        &self.bundles.service_root(&service.bundle)?,
+                        node,
+                        binding,
+                        &crate::service_bundle::resource_scope(&self.runtime_root, binding),
+                        &scope,
+                        self.bundles.service_guard(false)?,
+                        output,
+                        write_pending,
+                    )?
+                };
+                #[cfg(not(windows))]
                 let observation = self.service_call_blocking::<PreviewComputerObservation>(node, binding, service, "capture", serde_json::json!({ "runtimeRoot": self.runtime_root, "instanceKey": instance_key(binding), "outputPath": output }), serde_json::json!([]))?;
                 observation.require_target(&instance_key(binding))?;
                 if !output.is_file() {
@@ -488,43 +530,59 @@ impl PreviewProviderRegistry {
             instance.attempt_id.as_str(),
             instance.service_id.as_str()
         );
-        let directory = self
-            .runtime_root
-            .join("attempts")
-            .join(native_filesystem::run_component(&run_id));
-        if begin_control {
-            self.native_sessions.stop(&run_id);
-        } else {
-            self.native_sessions.stop_owned(&run_id, lease_id);
+        // Windows owns the private driver and indicator in the Host. Releasing
+        // their lease must also work after Node or the bundle has disappeared.
+        #[cfg(windows)]
+        {
+            let _ = node;
+            if begin_control {
+                if !self.native_sessions.close_instance(instance, true)? {
+                    return Err("Previous Preview control has not exited".into());
+                }
+                return Ok(());
+            }
+            self.native_sessions.stop_owned(&run_id, lease_id)
         }
-        let service: ProjectServiceDefinition = serde_json::from_slice(
-            &fs::read(directory.join("service.json")).map_err(ErrorInput::from)?,
-        )
-        .map_err(ErrorInput::from)?;
-        let owner = crate::resource_owner::inspect(&directory)?
-            .ok_or("Native control release requires its recorded resource owner")?;
-        let scope =
-            crate::resource_owner::scope_for_ticket(&crate::resource_owner::ResourceTicket {
-                record_path: directory.join("resource-owner.json"),
-                generation: owner.generation,
-            })?;
-        let call = if begin_control {
-            crate::service_bundle::call_blocking
-        } else {
-            crate::service_bundle::call_cleanup_blocking
-        };
-        call(
-            &self.bundles,
-            node,
-            &service.bundle,
-            serde_json::json!({
-                "protocolVersion":1,"action":"releaseComputer","configuration":service.configuration.configuration,
-                "runtimeRoot":self.runtime_root,"runDirectory":directory,"runId":run_id,"workspace":scope.workspace,
-                "arguments":{"controlLease":lease_id,"beginControl":begin_control}
-            }),
-            std::time::Duration::from_secs(30),
-        )?;
-        Ok(())
+        #[cfg(not(windows))]
+        {
+            if begin_control {
+                self.native_sessions.stop(&run_id);
+            } else {
+                self.native_sessions.stop_owned(&run_id, lease_id);
+            }
+            let directory = self
+                .runtime_root
+                .join("attempts")
+                .join(native_filesystem::run_component(&run_id));
+            let service: ProjectServiceDefinition = serde_json::from_slice(
+                &fs::read(directory.join("service.json")).map_err(ErrorInput::from)?,
+            )
+            .map_err(ErrorInput::from)?;
+            let owner = crate::resource_owner::inspect(&directory)?
+                .ok_or("Native control release requires its recorded resource owner")?;
+            let scope =
+                crate::resource_owner::scope_for_ticket(&crate::resource_owner::ResourceTicket {
+                    record_path: directory.join("resource-owner.json"),
+                    generation: owner.generation,
+                })?;
+            let call = if begin_control {
+                crate::service_bundle::call_blocking
+            } else {
+                crate::service_bundle::call_cleanup_blocking
+            };
+            call(
+                &self.bundles,
+                node,
+                &service.bundle,
+                serde_json::json!({
+                    "protocolVersion":1,"action":"releaseComputer","configuration":service.configuration.configuration,
+                    "runtimeRoot":self.runtime_root,"runDirectory":directory,"runId":run_id,"workspace":scope.workspace,
+                    "arguments":{"controlLease":lease_id,"beginControl":begin_control}
+                }),
+                std::time::Duration::from_secs(30),
+            )?;
+            Ok(())
+        }
     }
 
     pub(crate) fn native_policy_blocking(

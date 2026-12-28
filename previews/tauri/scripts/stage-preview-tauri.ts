@@ -9,7 +9,10 @@ import { productRoot, repositoryRoot, runtimeRoot, stageRoot, stagePreviewTauriR
 export { stagePreviewTauriRuntime } from './composition.ts';
 
 export async function buildTauriPreview(): Promise<void> {
-  if (process.platform !== 'darwin' || process.arch !== 'arm64') throw new Error('Tauri Preview currently builds only on macOS arm64');
+  const windows = process.platform === 'win32' && process.arch === 'x64';
+  if (!windows && (process.platform !== 'darwin' || process.arch !== 'arm64')) {
+    throw new Error('Tauri Preview requires Windows x64 or macOS arm64');
+  }
   await rm(stageRoot, { recursive: true, force: true }); await mkdir(stageRoot, { recursive: true });
   const destination = join(stageRoot, 'preview-tauri');
   await stagePreviewTauriRuntime();
@@ -18,9 +21,11 @@ export async function buildTauriPreview(): Promise<void> {
   await cp(join(productRoot, 'src/preview-capabilities.json'), join(destination, 'preview-capabilities.json'));
   await cp(join(repositoryRoot, 'packages/preview-contracts/src/native-tools.json'), join(destination, 'native-tools.json'));
   const identity = process.env.SDABLE_PREVIEW_CODE_SIGN_IDENTITY ?? '-';
-  await signCuaSdkNativeLibraries(destination, identity);
-  execFileSync('cargo', ['build', '--release', '-p', 'sdable-tauri-preview-integration'], { cwd: repositoryRoot, stdio: 'inherit' });
-  await cp(join(process.env.CARGO_TARGET_DIR ? resolve(repositoryRoot, process.env.CARGO_TARGET_DIR) : join(repositoryRoot, 'target'), 'release/sdable-tauri-preview-integration'), join(destination, 'integration'));
+  if (!windows) await signCuaSdkNativeLibraries(destination, identity);
+  execFileSync('cargo', ['build', '--locked', '--release', '-p', 'sdable-tauri-preview-integration'], { cwd: repositoryRoot, stdio: 'inherit' });
+  const suffix = windows ? '.exe' : '';
+  await cp(join(process.env.CARGO_TARGET_DIR ? resolve(repositoryRoot, process.env.CARGO_TARGET_DIR) : join(repositoryRoot, 'target'), 'release/sdable-tauri-preview-integration' + suffix), join(destination, 'integration' + suffix));
+  if (windows) return;
   const nativeRoot = join(productRoot, 'native');
   execFileSync('swift', ['build', '--package-path', nativeRoot, '-c', 'release'], { cwd: productRoot, stdio: 'inherit' });
   for (const name of ['process-path', 'preview-agent-indicator']) await cp(join(nativeRoot, '.build/release', name), join(destination, name));

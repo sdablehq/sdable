@@ -73,7 +73,7 @@ import { ChangeLifecycleActions } from "./ChangeLifecycleActions";
 import { ProjectIntakeDialog } from "./ProjectIntakeDialog";
 import { ProjectEntrySettings } from "./ProjectEntrySettings";
 import { FirstUseGuide } from "./FirstUseGuide";
-import { getChangeNavigationSummary, inspectProjectIntake, presentAttemptPreview, readChangeProjection } from "../../lib/desktop";
+import { getChangeNavigationSummary, inspectProjectIntake, presentAttemptPreview, takeOverNativePreview, readChangeProjection } from "../../lib/desktop";
 import type { Project, ProjectIntakePlan } from "../../types/project";
 import type { Change, ChangeSummary } from "../../types/change";
 import type { AgentSession, SessionSpace } from "../../types/session";
@@ -553,7 +553,15 @@ export function ProjectEntry({ selectedProject, onProjectSelected, onReturnProje
       onService={setSelectedPreviewServiceId} onRefresh={() => { void refreshSelectedAttemptService(); }}
       onCapture={() => publishAction({ key: "previewCapture" })}
       onOpenPreviewSettings={() => navigatePage({ space: "settings", section: "preview" })}
-      onPresent={() => { if (!selectedAttemptService) return; setPresentingTauriPreview(true); void presentAttemptPreview(selectedAttemptService.projectId, selectedAttemptService.attemptId, selectedAttemptService.serviceId).catch(() => undefined).finally(() => setPresentingTauriPreview(false)); }}
+      onPresent={(takeover = false) => {
+        if (!selectedAttemptService) return;
+        const {projectId,attemptId,serviceId} = selectedAttemptService;
+        setPresentingTauriPreview(true);
+        const action = takeover ? takeOverNativePreview : presentAttemptPreview;
+        void action(projectId,attemptId,serviceId)
+          .catch(reason => setError(toAppResponseError(reason, t.unknownError)))
+          .finally(() => setPresentingTauriPreview(false));
+      }}
       onDeleteCapture={(id) => void removePreviewCapture(id)} />;
   }
 
