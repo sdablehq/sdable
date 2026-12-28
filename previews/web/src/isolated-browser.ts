@@ -22,7 +22,7 @@ export async function isolatedBrowser(
   transport: IsolatedTransport,
   onDenied?: (origin: string) => void,
 ) {
-  const context = await browser.newContext({ serviceWorkers: 'block', acceptDownloads: false });
+  const context = await browser.newContext({ serviceWorkers: 'block', acceptDownloads: false, offline: true });
   const host = 'preview-' + randomUUID() + '.invalid';
   const origin = 'http://' + host;
   let closed = false;

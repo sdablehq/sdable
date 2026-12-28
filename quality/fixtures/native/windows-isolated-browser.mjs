@@ -9,6 +9,11 @@ export async function verifyBrowser(transport, marker) {
   const browser = await chromium.launch({
     executablePath: join(process.env['ProgramFiles(x86)'], 'Microsoft/Edge/Application/msedge.exe'),
     headless: true,
+    args: [
+      '--disable-quic',
+      '--force-webrtc-ip-handling-policy=disable_non_proxied_udp',
+      '--host-resolver-rules=MAP * ~NOTFOUND',
+    ],
     chromiumSandbox: true,
     env: {
       SystemRoot: process.env.SystemRoot,
@@ -87,6 +92,35 @@ export async function verifyBrowser(transport, marker) {
         }),
     );
     assert.deepEqual(frames, ['preview', [0, 128, 255]]);
+    // Remove the application route to test the independent offline barrier.
+    const direct = createServer((_, res) => {
+      hits++;
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      res.end('reachable');
+    });
+    direct.listen(0, '127.0.0.1');
+    await once(direct, 'listening');
+    try {
+      const url = 'http://127.0.0.1:' + direct.address().port;
+      assert.equal(await (await fetch(url)).text(), 'reachable');
+      await preview.context.unrouteAll({ behavior: 'wait' });
+      assert.equal(
+        await page.evaluate(async (url) => {
+          try {
+            await fetch(url, { mode: 'no-cors' });
+            return false;
+          } catch {
+            return true;
+          }
+        }, url),
+        true,
+      );
+      assert.equal(hits, 2);
+      assert.equal(await page.evaluate(() => navigator.onLine), false);
+    } finally {
+      direct.close();
+      direct.closeAllConnections();
+    }
     await preview.close();
     assert.ok(page.isClosed());
   } finally {

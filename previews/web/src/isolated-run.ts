@@ -1,74 +1,182 @@
 import { lstatSync, readFileSync, readdirSync } from 'node:fs';
+import { setTimeout as delay } from 'node:timers/promises';
 import { isAbsolute, join } from 'node:path';
 import { publishBytes } from '@sdable/node-operations/publication';
 import { withWriterLease } from '@sdable/node-operations/writer-lease';
 import {
-  bindInstance, currentEngine, isolatedInstance, isolationOptions,
-  type IsolationPlan, type IsolationReceipt, type LocalEngine,
+  bindInstance,
+  currentEngine,
+  discardUnstarted,
+  isolatedInstance,
+  isolationOptions,
+  type IsolationPlan,
+  type IsolationReceipt,
+  type LocalEngine,
 } from './isolated-instance.ts';
 
 // The Host supplies a private, per-generation run directory outside the mount.
 // A partial start is evidence for reconciliation, never authority to adopt a
 // container by label. Only a bound receipt can authorize destructive cleanup.
-export function isolatedRun(engine: LocalEngine, directory: string, intended: IsolationPlan, helperPath?: string) {
+export function isolatedRun(
+  engine: LocalEngine,
+  directory: string,
+  intended: IsolationPlan,
+  helperPath?: string,
+) {
   const plan = Object.freeze({ ...intended });
   const options = isolationOptions(plan);
-  if (!isAbsolute(directory) || !lstatSync(directory).isDirectory()) throw new Error('Invalid isolation run directory');
+  if (!isAbsolute(directory) || !lstatSync(directory).isDirectory())
+    throw new Error('Invalid isolation run directory');
   const path = (phase: string) => join(directory, 'isolation-' + phase + '.json');
-  const save = (phase: string, data: unknown) => publishBytes(path(phase),JSON.stringify(data),{mode:'createNew'});
+  const save = (phase: string, data: unknown) =>
+    publishBytes(path(phase), JSON.stringify(data), { mode: 'createNew' });
   const read = (phase: string) => {
     const metadata = lstatSync(path(phase));
     if (!metadata.isFile() || metadata.size > 65536) throw new Error('Invalid isolation record');
-    return JSON.parse(readFileSync(path(phase),'utf8'));
+    return JSON.parse(readFileSync(path(phase), 'utf8'));
   };
   function locked<T>(body: () => T) {
-    return withWriterLease(path('intent'),body,helperPath ? {helperPath} : {});
+    return withWriterLease(path('intent'), body, helperPath ? { helperPath } : {});
+  }
+  function records() {
+    const intent = read('intent');
+    // Docker writes its CID file before returning from create. In a crash
+    // before our JSON publication this is the only exact identity available.
+    const cidPath = join(directory, 'engine.cid');
+    let created;
+    if (plan.profile && !lstatSync(path('created'), { throwIfNoEntry: false })) {
+      const meta = lstatSync(cidPath);
+      if (!meta.isFile() || meta.nlink !== 1 || meta.size !== 64) throw new Error('Invalid creation receipt');
+      created = { id: readFileSync(cidPath, 'utf8'), generation: plan.generation, engine: intent.engine };
+    } else created = read('created');
+    if (
+      intent.plan.source !== plan.source ||
+      intent.plan.generation !== plan.generation ||
+      intent.plan.profile !== plan.profile ||
+      intent.plan.image !== plan.image ||
+      intent.engine !== created.engine ||
+      created.generation !== plan.generation ||
+      typeof created.id !== 'string' ||
+      !/^[a-f0-9]{64}$/.test(created.id) ||
+      currentEngine(engine) !== created.engine
+    )
+      throw new Error('Mismatched isolation recovery records');
+    const present = () => {
+      const value = engine(['ps', '-aq', '--no-trunc', '--filter', 'id=' + created.id])
+        .toString()
+        .trim();
+      if ((value && value !== created.id) || currentEngine(engine) !== created.engine)
+        throw new Error('Unconfirmed isolation recovery');
+      return !!value;
+    };
+    const bound = () => {
+      const receipt: IsolationReceipt = read('bound');
+      if (
+        created.engine !== receipt.engine ||
+        created.id !== receipt.id ||
+        receipt.generation !== plan.generation
+      )
+        throw new Error('Mismatched isolation recovery records');
+      return { receipt, instance: isolatedInstance(engine, plan, receipt) };
+    };
+    return { created, present, bound };
   }
   return {
     start(command: readonly string[]) {
       return locked(() => {
         const owner = currentEngine(engine);
-        save('intent',{plan,engine:owner});
-        const id = engine(['create', ...options, ...command]).toString().trim();
+        save('intent', { plan, engine: owner });
+        const cid: string[] = [];
+        if (plan.profile) {
+          if (!plan.source.endsWith('/project')) throw new Error('Invalid service snapshot mount');
+          cid.push('--cidfile', plan.source.slice(0, -'project'.length) + 'engine.cid');
+        }
+        const id = engine(['create', ...cid, ...options, ...command])
+          .toString()
+          .trim();
         if (!/^[a-f0-9]{64}$/.test(id)) throw new Error('Unconfirmed isolated container creation');
-        save('created',{id,engine:owner,generation:plan.generation});
-        if (currentEngine(engine)!==owner || engine(['start',id]).toString().trim()!==id) {
+        try {
+          if (plan.profile && readFileSync(join(directory, 'engine.cid'), 'utf8') !== id)
+            throw new Error('Inconsistent creation receipts');
+          save('created', { id, engine: owner, generation: plan.generation });
+        } catch (error) {
+          if (plan.profile) discardUnstarted(engine, plan, id, owner);
+          throw error;
+        }
+        if (currentEngine(engine) !== owner || engine(['start', id]).toString().trim() !== id) {
           throw new Error('Unconfirmed isolated container start');
         }
-        const receipt = bindInstance(engine,plan,owner,id);
+        const receipt = bindInstance(engine, plan, owner, id);
         try {
-          save('bound',receipt);
+          save('bound', receipt);
           return receipt;
         } catch (failure) {
-          try { isolatedInstance(engine,plan,receipt).remove(); }
-          catch (rollback) { throw new AggregateError([failure,rollback],'Isolated run publication and rollback failed'); }
+          try {
+            isolatedInstance(engine, plan, receipt).remove();
+          } catch (rollback) {
+            throw new AggregateError([failure, rollback], 'Isolated run publication and rollback failed');
+          }
           throw failure;
         }
       });
     },
-    recover() {
+    query() {
       return locked(() => {
-        const intent = read('intent');
-        const created = read('created');
-        const receipt: IsolationReceipt = read('bound');
-        if (intent.plan.source !== plan.source || intent.plan.generation !== plan.generation || intent.plan.image !== plan.image
-          || intent.engine !== created.engine || created.engine !== receipt.engine || created.id !== receipt.id
-          || created.generation !== plan.generation || receipt.generation !== plan.generation
-          || typeof receipt.id !== 'string' || !/^[a-f0-9]{64}$/.test(receipt.id) || currentEngine(engine)!==receipt.engine) {
-          throw new Error('Mismatched isolation recovery records');
-        }
-        // Removal may have committed just before the Host stopped. Use an
-        // exact, full-ID query to distinguish absence from an engine error.
-        const present = () => {
-          const value=engine(['ps','-aq','--no-trunc','--filter','id='+receipt.id]).toString().trim();
-          if ((value && value!==receipt.id) || currentEngine(engine)!==receipt.engine) throw new Error('Unconfirmed isolation recovery');
-          return !!value;
-        };
-        if (present()) {
-          isolatedInstance(engine,plan,receipt).remove();
-          if (present()) throw new Error('Container still present after removal');
-        }
+        const { present, bound } = records();
+        const target = bound();
+        if (!present()) return null;
+        target.instance.verify();
+        return target;
       });
+    },
+    async recover() {
+      const deadline = Date.now() + 20000;
+      for (;;) {
+        const settled = await locked(async () => {
+          const { created, present, bound } = records();
+          if (plan.profile && !lstatSync(path('bound'), { throwIfNoEntry: false })) {
+            if (!present()) return true;
+            // An unbound bootstrap expires by itself. Do not grant a new
+            // generation authority over an already started process.
+            let state: string;
+            try {
+              state = engine(['container', 'inspect', '--format', '{{.State.Status}}', created.id])
+                .toString()
+                .trim();
+            } catch (error) {
+              // Auto-removal can complete between listing and inspecting.
+              if (!present()) return true;
+              throw error;
+            }
+            if (state !== 'created') return false;
+            discardUnstarted(engine, plan, created.id, created.engine);
+          } else {
+            const target = bound();
+            if (present()) {
+              try {
+                target.instance.remove();
+              } catch (error) {
+                // The watchdog can win the race between listing and removal.
+                // A fresh absence check still requires the same engine and ID.
+                if (!plan.profile) throw error;
+                // During auto-removal the port/network state can disappear
+                // before the ID. Observe only. Do not replay the signal.
+                const until = Math.min(deadline, Date.now() + 5000);
+                while (present()) {
+                  if (Date.now() >= until) throw error;
+                  await delay(150);
+                }
+                return true;
+              }
+            }
+          }
+          if (present()) throw new Error('Container still present after removal');
+          return true;
+        });
+        if (settled) return;
+        if (Date.now() > deadline) throw new Error('Unresolved bootstrap generation');
+        await delay(400);
+      }
     },
   };
 }
@@ -76,26 +184,39 @@ export function isolatedRun(engine: LocalEngine, directory: string, intended: Is
 // A trusted parent owns this directory outside the workspace and mounted
 // project. Only scan it after the worker and all its Job members have exited.
 // Never delete an incomplete journal or infer a target from Docker labels.
-export async function recoverIsolatedRuns(engine: LocalEngine, directory:string,
-  source:(project:string)=>string, helperPath?:string) {
-  if (!isAbsolute(directory) || !lstatSync(directory).isDirectory()) throw new Error('Invalid recovery directory');
-  const recovered:string[]=[];
-  const failures:unknown[]=[];
-  for (const entry of readdirSync(directory,{withFileTypes:true})) {
+export async function recoverIsolatedRuns(
+  engine: LocalEngine,
+  directory: string,
+  source: (project: string) => string,
+  helperPath?: string,
+) {
+  if (!isAbsolute(directory) || !lstatSync(directory).isDirectory())
+    throw new Error('Invalid recovery directory');
+  const recovered: string[] = [];
+  const failures: unknown[] = [];
+  for (const entry of readdirSync(directory, { withFileTypes: true })) {
     try {
-      if (!entry.isDirectory() || !/^instance-[0-9a-f-]{36}$/.test(entry.name)) throw new Error('Unexpected isolation entry');
-      const run=join(directory,entry.name);
-      const intent=join(run,'isolation-intent.json');
-      const metadata=lstatSync(intent);
-      if (!metadata.isFile() || metadata.size>65536) throw new Error('Invalid isolation intent');
-      const {plan}=JSON.parse(readFileSync(intent,'utf8'));
-      const project=join(run,'project');
-      if (!lstatSync(project).isDirectory() || entry.name!=='instance-'+plan.generation ||
-          plan.source!==source(project)) throw new Error('Mismatched isolation recovery scope');
-      await isolatedRun(engine,run,plan,helperPath).recover();
+      if (!entry.isDirectory() || !/^instance-[0-9a-f-]{36}$/.test(entry.name))
+        throw new Error('Unexpected isolation entry');
+      const run = join(directory, entry.name);
+      const intent = join(run, 'isolation-intent.json');
+      const metadata = lstatSync(intent);
+      if (!metadata.isFile() || metadata.size > 65536) throw new Error('Invalid isolation intent');
+      const { plan } = JSON.parse(readFileSync(intent, 'utf8'));
+      const project = join(run, 'project');
+      if (
+        !lstatSync(project).isDirectory() ||
+        entry.name !== 'instance-' + plan.generation ||
+        plan.source !== source(project)
+      )
+        throw new Error('Mismatched isolation recovery scope');
+      await isolatedRun(engine, run, plan, helperPath).recover();
       recovered.push(plan.generation);
-    } catch(error) { failures.push(error); }
+    } catch (error) {
+      failures.push(error);
+    }
   }
-  if (failures.length) throw new AggregateError(failures,'Preserved unresolved isolation records at '+directory);
+  if (failures.length)
+    throw new AggregateError(failures, 'Preserved unresolved isolation records at ' + directory);
   return recovered;
 }

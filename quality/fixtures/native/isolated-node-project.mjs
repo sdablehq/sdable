@@ -29,4 +29,5 @@ sockets.on('connection', (socket, request) => {
   socket.on('message', (data, binary) => socket.send(data, { binary }));
 });
 server.listen(8080, '127.0.0.1', () => writeFileSync('/data/ready', marker));
-process.once('SIGTERM', () => process.exit(0));
+// Stopping must work even if project code ignores TERM.
+process.on('SIGTERM', () => {});

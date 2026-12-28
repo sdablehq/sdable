@@ -5,13 +5,16 @@ import { execFileSync, fork } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { registerRelay, relayRequest as send } from '../../../previews/web/src/isolated-client.ts';
-import { copyFileSync,cpSync,realpathSync,mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, readdirSync } from 'node:fs';
+import { realpathSync,mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname,join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { windowsRootless } from '../../../previews/web/src/windows-rootless.ts';
 import { isolatedRun } from '../../../previews/web/src/isolated-run.ts';
-import { currentEngine, isolatedInstance, isolatedNodeImage } from '../../../previews/web/src/isolated-instance.ts';
+import {isolatedAdapter} from '../../../previews/web/src/isolated-adapter.ts';
+import { isolatedService } from '../../../previews/web/src/isolated-service.ts';
+import { prepareOfflineFixture } from './offline-project.mjs';
+import { currentEngine, isolatedInstance } from '../../../previews/web/src/isolated-instance.ts';
 
 assert.equal(process.platform, 'win32');
 const ticketMode=process.argv[2]==='--ticket-check';
@@ -45,7 +48,7 @@ if (recovering) {
   await isolatedRun(docker,state,plan,helper).recover();
   process.exit(0);
 }
-async function start(project=false) {
+async function start() {
   const generation=randomUUID();
   const ledger=process.env.SDABLE_TEST_ISOLATION_LEDGER;
   const state=ledger ? join(ledger,'instance-'+generation) : mkdtempSync(join(tmpdir(),'sdable isolated '));
@@ -58,16 +61,10 @@ async function start(project=false) {
   writeFileSync(join(directory,'input'),marker);
   mkdirSync(join(directory,'cgi-bin'));
   writeFileSync(join(directory,'cgi-bin','echo'), '#!/bin/sh\nprintf "Content-Type: application/octet-stream\\r\\nSet-Cookie: unsafe=1\\r\\n\\r\\n"\ntest -z "$HTTP_AUTHORIZATION" && cat\n');
-  if(project) {
-    copyFileSync(join(import.meta.dirname,'isolated-node-project.mjs'),join(directory,'server.mjs'));
-    cpSync(realpathSync(join(import.meta.dirname,'../../../previews/web/node_modules/ws')),join(directory,'vendor/ws'),{recursive:true});
-    writeFileSync(join(directory,'package.json'),JSON.stringify({private:true,dependencies:{ws:'file:ws-8.23.0.tgz'}}));
-  }
-  owner.project=project;
-  const plan = {image:project?isolatedNodeImage:image, generation, source:isolated ? isolated.source(directory) : wsl(['/usr/bin/wslpath','-u',directory]).toString().trim()};
+  const plan = {image, generation, source:isolated ? isolated.source(directory) : wsl(['/usr/bin/wslpath','-u',directory]).toString().trim()};
   owner.plan = plan;
   owner.marker = marker;
-  const script = project ? 'exec 2>&1; set -eu; cd /data; cp -r /project/. .; export HOME=/data; npm pack --silent --offline --ignore-scripts ./vendor/ws; npm install --offline --ignore-scripts --no-audit --no-fund; exec node server.mjs' : 'set -eu; test ! -e /var/run/docker.sock; test ! -e /data/index.html; ' +
+  const script = 'set -eu; test ! -e /var/run/docker.sock; test ! -e /data/index.html; ' +
     'touch /data/control; if touch /project/forbidden 2>/dev/null || touch /tmp/forbidden 2>/dev/null; then exit 19; fi; ' +
     'cat /project/input > /data/index.html; ln -s /project/cgi-bin /data/cgi-bin; trap "exit 0" TERM; httpd -f -p 8080 -h /data & wait';
   owner.pending = true;
@@ -76,12 +73,6 @@ async function start(project=false) {
   owner.id=id;
   owner.receipt = receipt;
   owner.pending = false;
-  if (project) {
-    try {
-      docker(['exec',id,'sh','-c','for i in $(seq 1 80); do test ! -f /data/ready || exit 0; sleep .1; done; exit 1']);
-      assert.equal(docker(['exec',id,'cat','/data/ready']).toString(),marker);
-    } catch(error) {const state=JSON.parse(docker(['inspect','--format','{{json .State}}',id])); console.error('Node state',state.Status,state.ExitCode,state.OOMKilled,docker(['logs',id]).toString().slice(-900)); throw error;}
-  }
   const interfaces = docker(['exec',id,'cat','/proc/net/dev']).toString().split('\n').slice(2).filter(Boolean);
   assert.deepEqual(interfaces.map(s=>s.split(':')[0].trim()), ['lo']);
   if (isolated) {
@@ -134,15 +125,33 @@ try {
   }
   if (isolated && ticketMode) {
     const {verifyBrowser}=await import('./windows-isolated-browser.mjs');
-    const app=await start(true);
+    const workspace=realpathSync(process.cwd());
+    const {marker,project}=prepareOfflineFixture(dirname(workspace));
+    assert.equal(project.root,workspace);
+    const service=isolatedService(isolated,process.env.SDABLE_TEST_ISOLATION_LEDGER,helper);
+    const runDirectory=dirname(context.resourceTicket.recordPath);
+    const owner={runDirectory,runtimeRoot:dirname(dirname(runDirectory)),runId:'attempt::isolated',workspace,resourceContext:context};
+    const connect=()=>isolatedAdapter(service,project,owner,helper);
+    const call=(action,extra={})=>connect().execute({...owner,action,protocolVersion:1,bundleId:'web',configuration:{kind:'web',execution:{kind:'windowsIsolated'}},...extra});
+    await assert.rejects(call('start',{workspace:dirname(workspace)}),/authorization/);
+    await assert.rejects(call('start',{resourceContext:{...context,resourceTicket:{...context.resourceTicket,generation:'1:'+randomUUID()}}}),/authorization/);
+    await assert.rejects(call('start',{configuration:{kind:'web',execution:{kind:'native'}}}),/configuration/);
+    assert.deepEqual(await call('query'),{status:'stopped'});
+    assert.deepEqual(await call('start'),{status:'running'});
+    await assert.rejects(call('start'),/already started/);
+    assert.deepEqual(await call('refresh'),{status:'running'});
+    const app=await connect().browserTarget();
+    assert.ok(app);
     const relay=await bridge(app);
     await verifyBrowser({
       request:(path,body,type)=>send(relay,path,body,type),
       open:()=>app.instance.stream(isolated.stream),
       verify:app.instance.verify,
-    },app.marker);
-    await isolatedRun(docker,app.owner.state,app.plan,helper).recover();
-    delete app.owner.id;
+    },marker);
+    assert.deepEqual(await call('stop'),{status:'stopped'});
+    assert.deepEqual(await call('stop'),{status:'stopped'});
+    assert.deepEqual(await call('query'),{status:'stopped'});
+    await assert.rejects(connect().browserTarget(),/stopped/);
   }
   const a=await start(), b=await start();
   const first=await bridge(a);
@@ -202,14 +211,14 @@ try {
   process.stdin.destroy();
   for (const child of bridges) if (child.connected) child.disconnect();
   const failures=[];
-  for (const {state,directory,id,plan,pending,receipt,marker,project} of resources) {
+  for (const {state,directory,id,plan,pending,receipt,marker} of resources) {
     try {
       if (pending) throw new Error('Unconfirmed create or start. Preserve recovery records at '+state);
       if (id) isolatedInstance(docker,plan,receipt).remove();
       if (plan) {
         assert.equal(currentEngine(docker),engine);
         assert.equal(docker(['ps','-aq','--no-trunc','--filter','label=com.sdable.preview.generation='+plan.generation]).toString().trim(),'');
-        assert.deepEqual(readdirSync(directory).sort(), project?['cgi-bin','input','package.json','server.mjs','vendor']:['cgi-bin','input']);
+        assert.deepEqual(readdirSync(directory).sort(), ['cgi-bin','input']);
         assert.equal(readFileSync(join(directory,'input'),'utf8'),marker);
       }
       rmSync(state,{recursive:true,force:true,maxRetries:3});

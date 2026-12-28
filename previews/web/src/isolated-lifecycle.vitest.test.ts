@@ -5,6 +5,8 @@ import { join } from 'node:path';
 import type { Browser } from 'playwright-core';
 import { test } from 'vitest';
 import { isolatedBrowser } from './isolated-browser.ts';
+import { buildWriterLock } from '../../../tooling/build/src/writer-lock-helper.ts';
+import { isolatedNodeImage } from './isolated-instance.ts';
 import { recoverIsolatedRuns } from './isolated-run.ts';
 
 test('recovery refuses a moved journal and retains the evidence without calling the engine', async () => {
@@ -42,7 +44,7 @@ test('a separate browser context rejects foreign origins, oversized bodies and r
   let websocket: (value: unknown) => Promise<void>;
   const browser = {
     newContext: async (options: unknown) => {
-      assert.deepEqual(options, { serviceWorkers: 'block', acceptDownloads: false });
+      assert.deepEqual(options, { serviceWorkers: 'block', acceptDownloads: false, offline: true });
       return {
         once() {},
         route(_: string, handler: typeof request) {
@@ -106,4 +108,29 @@ test('a separate browser context rejects foreign origins, oversized bodies and r
     { code: 1008 },
     'blockedbyclient',
   ]);
+});
+
+test('an unconfirmed create without a CID never grants authority over a named container', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'sdable-lease-'));
+  try {
+    const generation = '6639da88-2cfc-46d8-a859-fe2c1a412629';
+    const run = join(root, 'instance-' + generation);
+    mkdirSync(join(run, 'project'), { recursive: true });
+    const plan = { generation, source: '/mnt/c/project', image: isolatedNodeImage, profile: 'offline-node' };
+    const journal = JSON.stringify({ plan, engine: '6639da88-2cfc-46d8-a859-fe2c1a412677' });
+    const intent = join(run, 'isolation-intent.json');
+    writeFileSync(intent, journal);
+    let calls = 0;
+    const helper = process.env.SDABLE_BUNDLE_WRITER_LOCK ?? buildWriterLock(join(import.meta.dirname, '../../..'));
+    const recover = () => recoverIsolatedRuns(() => { calls++; return Buffer.alloc(0); }, root, () => plan.source, helper);
+    await assert.rejects(recover(), (e: AggregateError) =>
+      e.errors.some((cause) => cause.code === 'ENOENT' && cause.path === join(run, 'engine.cid')));
+    writeFileSync(join(run, 'engine.cid'), '12');
+    await assert.rejects(recover(), (e: AggregateError) =>
+      e.errors.some((cause) => cause.message === 'Invalid creation receipt'));
+    assert.equal(calls, 0);
+    assert.equal(readFileSync(intent, 'utf8'), journal);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

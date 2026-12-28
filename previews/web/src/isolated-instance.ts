@@ -3,6 +3,7 @@
 export interface IsolationPlan {
   readonly generation: string;
   readonly source: string;
+  readonly profile?: 'offline-node';
   readonly image: string;
 }
 export interface IsolationReceipt {
@@ -26,6 +27,7 @@ function requireMatch(condition: unknown): asserts condition {
   if (!condition) throw new Error('Isolated Web instance identity or policy mismatch');
 }
 function validPlan(plan: IsolationPlan) {
+  requireMatch(plan.profile === undefined || (plan.profile === 'offline-node' && plan.image === isolatedNodeImage));
   requireMatch(typeof plan.generation === 'string' && uuid.test(plan.generation)
     && typeof plan.image === 'string' && /^[a-z0-9][a-z0-9./_-]*@sha256:[0-9a-f]{64}$/.test(plan.image)
     && typeof plan.source === 'string' && plan.source.startsWith('/')
@@ -34,7 +36,7 @@ function validPlan(plan: IsolationPlan) {
 
 export function isolationOptions(plan: IsolationPlan): string[] {
   validPlan(plan);
-  return ['--pull=never', '--label', label + '=' + plan.generation, '--network', 'none',
+  return ['--pull=never', ...(plan.profile ? ['--rm','--init'] : []), '--label', label + '=' + plan.generation, '--network', 'none',
     '--read-only', '--user', '65534:65534', '--cap-drop=ALL', '--security-opt=no-new-privileges',
     '--pids-limit=32', '--memory=64m', '--restart=no', '--tmpfs', '/data:' + scratch,
     '--mount', 'type=bind,source=' + plan.source + ',target=/project,readonly,bind-recursive=disabled',
@@ -50,7 +52,7 @@ export function currentEngine(engine: LocalEngine) {
   return id;
 }
 
-function inspect(engine: LocalEngine, plan: IsolationPlan, receipt: IsolationReceipt, requireLive: boolean) {
+function inspect(engine: LocalEngine, plan: IsolationPlan, receipt: IsolationReceipt, requireLive: boolean, unstarted = false) {
   validPlan(plan);
   requireMatch(typeof receipt.id === 'string' && fullId.test(receipt.id)
     && receipt.generation === plan.generation && currentEngine(engine) === receipt.engine);
@@ -60,6 +62,7 @@ function inspect(engine: LocalEngine, plan: IsolationPlan, receipt: IsolationRec
   const host = row.HostConfig;
   const mount = row.Mounts[0];
   requireMatch(row.Id === receipt.id && row.Config.Labels[label] === plan.generation && row.Config.Image === plan.image
+    && (!plan.profile || (host.AutoRemove === true && host.Init === true))
     && row.Config.User === '65534:65534' && host.NetworkMode === 'none' && host.Privileged === false
     && host.ReadonlyRootfs === true && host.PidMode === '' && host.IpcMode === 'private'
     && !host.Devices?.length && !host.DeviceRequests?.length && !host.VolumesFrom?.length && host.PublishAllPorts === false && empty(host.PortBindings)
@@ -70,13 +73,26 @@ function inspect(engine: LocalEngine, plan: IsolationPlan, receipt: IsolationRec
     && row.Mounts.length === 1 && mount.Type === 'bind' && mount.Source === plan.source
     && mount.Destination === '/project' && mount.RW === false && mount.Propagation === 'rprivate'
     && host.Mounts.length === 1 && host.Mounts[0].BindOptions.NonRecursive === true
-    && typeof row.State.StartedAt === 'string' && row.State.StartedAt === receipt.started
+  );
+  if(unstarted) {
+    requireMatch(plan.profile === 'offline-node' && row.State.Status === 'created' &&
+      row.State.Running === false && row.State.StartedAt === '0001-01-01T00:00:00Z');
+    return false;
+  }
+  requireMatch(typeof row.State.StartedAt === 'string' && row.State.StartedAt === receipt.started
     && Number.isFinite(Date.parse(receipt.started)) && Date.parse(receipt.started)>0
     && (row.State.Running === true || (row.State.Running === false && row.State.Status === 'exited'))
     && (!requireLive || (row.State.Running === true && row.State.Status === 'running'
       && row.State.Paused === false && empty(row.NetworkSettings.Ports)
       && Object.keys(row.NetworkSettings.Networks).length === 1 && Object.hasOwn(row.NetworkSettings.Networks, 'none'))));
   return row.State.Running === true;
+}
+
+// A created but never started container has no PID generation. A durable
+// creation ID plus the complete policy is required. Docker rm never forces.
+export function discardUnstarted(engine: LocalEngine, plan:IsolationPlan, id:string, owner:string) {
+  inspect(engine,plan,{id,engine:owner,generation:plan.generation,started:''},false,true);
+  requireMatch(currentEngine(engine)===owner && engine(['container','rm',id]).toString().trim()===id);
 }
 
 // No port mappings. Even after port reuse the bridge may only contact the
@@ -120,6 +136,13 @@ export function isolatedInstance(engine: LocalEngine, intended: IsolationPlan, s
           'test "$(/bin/busybox readlink /proc/self/ns/pid)" = "$1" || exit 73; exec /bin/busybox kill -TERM 1',
           'sdable-stop',receipt.namespace]);
         const deadline=Date.now()+5000;
+        if(plan.profile) {
+          while (engine(['ps','-aq','--no-trunc','--filter','id='+receipt.id]).toString().trim()) {
+            requireMatch(Date.now()<deadline && currentEngine(engine)===receipt.engine);
+          }
+          requireMatch(currentEngine(engine)===receipt.engine);
+          return;
+        }
         while (inspect(engine,plan,receipt,false)) requireMatch(Date.now()<deadline);
       }
       // Recheck the start generation after waiting. Never force-remove a

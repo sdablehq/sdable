@@ -17,7 +17,7 @@ if (process.env.SDABLE_TEST_WSL_DISTRO)
   assert.match(process.env.SDABLE_TEST_WSL_DISTRO, /^Sdable-P20-[a-f0-9]{7,32}$/);
 else assert.match(process.env.SDABLE_TEST_WSL_DOCKER_ROOT, /^\/var\/tmp\/sdable-p20-[a-f0-9]{7,32}$/);
 const root = mkdtempSync(join(tmpdir(), 'sdable isolation ticket '));
-const workspace = join(root, 'fixture');
+const workspace = join(root, 'source');
 const runDirectory = join(root, 'attempts', runComponent('attempt::isolated'));
 const resourceHostPath = resolve('target/debug/sdable-desktop.exe');
 const worker = resolve('quality/fixtures/native/windows-isolated-web.mjs');
