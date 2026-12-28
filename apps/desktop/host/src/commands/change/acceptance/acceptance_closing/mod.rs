@@ -196,30 +196,18 @@ fn cleanup_detail(snapshot: &crate::git::CleanupSnapshot) -> String {
     )
 }
 
-#[cfg(unix)]
 fn cleanup_time(milliseconds: u64) -> String {
-    let Ok(seconds) = libc::time_t::try_from(milliseconds / 1000) else {
-        return format!("{milliseconds} ms");
-    };
-    let mut value = std::mem::MaybeUninit::<libc::tm>::uninit();
-    if unsafe { libc::gmtime_r(&seconds, value.as_mut_ptr()) }.is_null() {
-        return format!("{milliseconds} ms");
-    }
-    let value = unsafe { value.assume_init() };
-    format!(
-        "{:04}-{:02}-{:02} {:02}:{:02}:{:02}.{:03} UTC",
-        value.tm_year + 1900,
-        value.tm_mon + 1,
-        value.tm_mday,
-        value.tm_hour,
-        value.tm_min,
-        value.tm_sec,
-        milliseconds % 1000
-    )
+    i64::try_from(milliseconds)
+        .ok()
+        .and_then(chrono::DateTime::from_timestamp_millis)
+        .map(|utc| utc.format("%Y-%m-%d %H:%M:%S%.3f UTC").to_string())
+        .unwrap_or_else(|| format!("{milliseconds} ms"))
 }
-#[cfg(not(unix))]
-fn cleanup_time(milliseconds: u64) -> String {
-    format!("{milliseconds} ms")
+
+#[test]
+fn cleanup_timestamps_use_utc_on_every_host() {
+    assert_eq!(cleanup_time(1234), "1970-01-01 00:00:01.234 UTC");
+    assert_eq!(cleanup_time(u64::MAX), "18446744073709551615 ms");
 }
 
 pub(super) fn stop_accept_change_sessions(

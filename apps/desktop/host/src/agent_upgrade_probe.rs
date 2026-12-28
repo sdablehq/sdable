@@ -24,8 +24,7 @@ mod settlement;
 mod sources;
 
 pub(crate) use revisions::StartupPause;
-pub(crate) static TEST_LOGIN: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
-pub(crate) static TEST_SECURITY: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+use crate::agents::{TEST_LOGIN, TEST_SECURITY};
 
 fn print_record(kind: &str, value: Value) {
     println!("{}", json!({"observation":kind,"value":value}));

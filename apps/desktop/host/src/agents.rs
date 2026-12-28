@@ -53,6 +53,8 @@ pub mod intents;
 mod turn_protocol;
 
 use adapter_process::*;
+#[cfg(feature = "native-acceptance-test-support")]
+pub(crate) use adapter_process::{TEST_LOGIN, TEST_SECURITY};
 pub(crate) use adapter_process::{
     api_key_env_name, launch_login, load_stored_api_key, remove_stored_api_key,
     run_model_command_blocking, store_agent_api_key,

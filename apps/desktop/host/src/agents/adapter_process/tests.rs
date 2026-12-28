@@ -231,18 +231,3 @@ fn cli_failure_redacts_plaintext_and_json_through_response_without_losing_diagno
         );
     }
 }
-
-#[test]
-#[cfg(target_os = "macos")]
-fn keychain_rejects_invalid_stored_content_without_echoing_it() {
-    assert_eq!(keychain::decode(b" fixture ").unwrap(), " fixture ");
-    for invalid in [
-        b"".as_slice(),
-        b"\n",
-        b"fixture\nother\n",
-        b"fixture\0",
-        b"fixture\xff",
-    ] {
-        assert!(!format!("{:?}", keychain::decode(invalid).unwrap_err()).contains("fixture"));
-    }
-}

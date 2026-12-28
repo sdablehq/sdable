@@ -5,7 +5,7 @@ use security_framework::passwords::{
 };
 use security_framework_sys::base::errSecItemNotFound;
 
-pub(super) fn decode(data: &[u8]) -> Result<String, ErrorInput> {
+fn decode(data: &[u8]) -> Result<String, ErrorInput> {
     let key =
         std::str::from_utf8(data).map_err(|_| "Invalid API key encoding in system Keychain")?;
     if key.trim().is_empty() || key.contains(['\0', '\r', '\n']) {
@@ -30,7 +30,7 @@ impl Item {
 
     pub(super) async fn save(self, key: &str) -> Result<(), ErrorInput> {
         #[cfg(feature = "native-acceptance-test-support")]
-        if let Some(path) = crate::agent_upgrade_probe::TEST_SECURITY.get() {
+        if let Some(path) = super::TEST_SECURITY.get() {
             return probe(path, "add-generic-password", key).await.map(|_| ());
         }
         // The security(1) password prompt can silently truncate long keys.
@@ -43,7 +43,7 @@ impl Item {
 
     pub(super) async fn read(self) -> Result<Option<String>, ErrorInput> {
         #[cfg(feature = "native-acceptance-test-support")]
-        if let Some(path) = crate::agent_upgrade_probe::TEST_SECURITY.get() {
+        if let Some(path) = super::TEST_SECURITY.get() {
             return probe(path, "find-generic-password", "").await;
         }
         blocking::run("system Keychain read", move || {
@@ -60,7 +60,7 @@ impl Item {
 
     pub(super) async fn remove(self) -> Result<(), ErrorInput> {
         #[cfg(feature = "native-acceptance-test-support")]
-        if let Some(path) = crate::agent_upgrade_probe::TEST_SECURITY.get() {
+        if let Some(path) = super::TEST_SECURITY.get() {
             return probe(path, "delete-generic-password", "").await.map(|_| ());
         }
         blocking::run(
@@ -108,6 +108,20 @@ async fn probe(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn keychain_rejects_invalid_stored_content_without_echoing_it() {
+        assert_eq!(decode(b" fixture ").unwrap(), " fixture ");
+        for invalid in [
+            b"".as_slice(),
+            b"\n",
+            b"fixture\nother\n",
+            b"fixture\0",
+            b"fixture\xff",
+        ] {
+            assert!(!format!("{:?}", decode(invalid).unwrap_err()).contains("fixture"));
+        }
+    }
 
     #[tokio::test]
     #[ignore = "writes and removes an isolated item in the real macOS login Keychain"]

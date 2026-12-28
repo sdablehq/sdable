@@ -56,6 +56,7 @@ tauri-build = { version = "2.7.3", features = [] }
 cc = "1"
 
 [dependencies]
+chrono = { version = "0.4.45", default-features = false, features = ["std"] }
 zip = { version = "4.6.1", default-features = false, features = ["deflate-flate2"] }
 process-supervisor = { path = "../../../crates/process-supervisor" }
 update-verifier = { path = "../../../crates/update-verifier" }

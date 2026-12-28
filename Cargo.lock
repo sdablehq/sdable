@@ -4135,6 +4135,7 @@ dependencies = [
  "agent-transport",
  "base64 0.22.1",
  "cc",
+ "chrono",
  "credential-store",
  "ed25519-dalek",
  "flate2",
