@@ -27,6 +27,48 @@ pub(crate) fn tools() -> Vec<NativeTool> {
     .expect("pinned Cua tool catalog")
 }
 
+/// Windows exposes the keeper receipt as the supervisor's start identity.
+/// The window API always needs the process creation timestamp, including
+/// when the application itself is the supervisor. Keep both identities.
+#[cfg(windows)]
+pub(crate) fn bind_active_window(
+    mut scope: Value,
+    owner: &crate::resource_owner::ResourceScope,
+) -> Result<Value, ErrorInput> {
+    let ticket = owner.ticket();
+    crate::resource_owner::validate_active(owner)?;
+    let job = crate::resource_owner::active_job(&ticket)?;
+    let identity = crate::resource_owner::observe(&ticket)?
+        .process
+        .ok_or("Missing Windows supervisor")?;
+    if scope["supervisorStartedAt"] != identity.supervisor_started_at
+        || scope["supervisorPid"] != identity.supervisor_pid
+        || job.leader() != identity.supervisor_pid
+    {
+        return Err("Windows Preview supervisor generation changed".into());
+    }
+    let pid = scope["pid"]
+        .as_u64()
+        .and_then(|v| u32::try_from(v).ok())
+        .ok_or("Missing Windows target")?;
+    let (birth, path) = job.member_image(pid)?;
+    if Path::new(
+        scope["executablePath"]
+            .as_str()
+            .ok_or("Missing Windows executable")?,
+    )
+    .canonicalize()?
+        != path.canonicalize()?
+    {
+        return Err("Windows target image changed".into());
+    }
+    if pid == identity.supervisor_pid && scope["startedAt"] == identity.supervisor_started_at {
+        scope["startedAt"] = json!(birth.to_string());
+    }
+    job.member_image(job.leader())?;
+    bind_window(scope, &job)
+}
+
 #[cfg(windows)]
 pub(crate) fn bind_window(
     mut scope: Value,

@@ -468,3 +468,6 @@ mod tests;
 
 #[cfg(all(test, unix))]
 mod indicator_tests;
+#[cfg(all(test, windows))]
+#[path = "../../../../../quality/cases/rust/desktop/windows_native_session_tests.rs"]
+mod windows_tests;

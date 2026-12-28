@@ -47,6 +47,10 @@ path = "../../../quality/cases/rust/agent_upgrade_probe.rs"
 harness = false
 required-features = ["native-acceptance-test-support"]
 
+[[example]]
+name = "windows-preview-probe"
+required-features = ["service-contract-test-support", "desktop-automation"]
+
 [build-dependencies]
 tauri-build = { version = "2.7.3", features = [] }
 cc = "1"

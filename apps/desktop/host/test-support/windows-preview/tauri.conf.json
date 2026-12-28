@@ -1,0 +1,29 @@
+{
+  "productName": "Sdable Preview Probe",
+  "identifier": "com.sdable.quality.preview",
+  "version": "0.0.1",
+  "build": {
+    "frontendDist": "ui"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Sdable Preview Probe",
+        "width": 540,
+        "height": 360
+      }
+    ],
+    "withGlobalTauri": false,
+    "security": {
+      "capabilities": []
+    }
+  },
+  "bundle": {
+    "active": false,
+    "icon": [
+      "../../../../../assets/brand/icons/icon.ico",
+      "../../../../../assets/brand/icons/icon.png"
+    ]
+  }
+}

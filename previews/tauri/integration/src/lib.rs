@@ -370,7 +370,7 @@ fn push_mutation(
         .strip_prefix(root)
         .unwrap_or(&path)
         .to_string_lossy()
-        .into_owned();
+        .replace(std::path::MAIN_SEPARATOR, "/");
     mutations.push(IntegrationMutation {
         relative_path,
         previous_contents: before,

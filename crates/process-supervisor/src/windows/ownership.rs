@@ -143,6 +143,23 @@ fn listener(port: u16) -> io::Result<Option<u32>> {
     Err(io::ErrorKind::WouldBlock.into())
 }
 
+// Event-loop helpers (including Tao's event target) can have WS_VISIBLE
+// without being interactive application windows. Never grant them input.
+fn activatable(window: *mut std::ffi::c_void) -> io::Result<bool> {
+    use windows_sys::Win32::{
+        Foundation::{GetLastError, SetLastError},
+        UI::WindowsAndMessaging::{GWL_EXSTYLE, GetWindowLongW, WS_EX_NOACTIVATE},
+    };
+    unsafe {
+        SetLastError(0);
+        let style = GetWindowLongW(window, GWL_EXSTYLE);
+        if style == 0 && GetLastError() != 0 {
+            return Err(denied());
+        }
+        Ok(style as u32 & WS_EX_NOACTIVATE == 0)
+    }
+}
+
 impl Group {
     fn member_handle(&self, pid: u32) -> io::Result<OwnedHandle> {
         let raw = unsafe {
@@ -220,6 +237,11 @@ impl Group {
                     && IsWindowEnabled(hwnd) != 0
                     && GetAncestor(hwnd, GA_ROOT) == hwnd
             } {
+                match activatable(hwnd) {
+                    Ok(true) => {}
+                    Ok(false) => return 1,
+                    Err(_) => return 0,
+                }
                 let Ok(id) = u32::try_from(hwnd as usize) else {
                     return 0;
                 };
@@ -246,7 +268,9 @@ impl Group {
         use windows_sys::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled;
         self.verify_visible_window(pid, started, id)?;
         // A modal dialog leaves its owner visible but disables input to it.
-        if unsafe { IsWindowEnabled(id as usize as *mut _) } == 0 {
+        if unsafe { IsWindowEnabled(id as usize as *mut _) } == 0
+            || !activatable(id as usize as *mut _)?
+        {
             return Err(denied());
         }
         Ok(())

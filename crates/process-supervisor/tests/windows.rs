@@ -284,10 +284,10 @@ fn only_visible_top_level_windows_owned_by_the_job_process_are_accepted() {
     };
     // Predefined STATIC class, off-screen without focus. Only the creating thread
     // destroys these windows. The child exits with the test Job.
-    let create = |parent, style| {
+    let create = |parent, style, extra| {
         let hwnd = unsafe {
             CreateWindowExW(
-                WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
+                extra | WS_EX_TOOLWINDOW,
                 windows_sys::core::w!("STATIC"),
                 std::ptr::null(),
                 style,
@@ -305,14 +305,18 @@ fn only_visible_top_level_windows_owned_by_the_job_process_are_accepted() {
         hwnd
     };
     if let Some(marker) = env::var_os("SDABLE_JOB_WINDOWS") {
-        let top = create(null_mut(), WS_POPUP);
-        let hidden = create(null_mut(), WS_POPUP);
-        let child = create(top, WS_CHILD | WS_VISIBLE);
+        let top = create(null_mut(), WS_POPUP, 0);
+        let hidden = create(null_mut(), WS_POPUP, 0);
+        let child = create(top, WS_CHILD | WS_VISIBLE, 0);
         unsafe {
             ShowWindow(top, SW_SHOWNOACTIVATE);
         }
-        let disabled = create(null_mut(), WS_POPUP | WS_VISIBLE | WS_DISABLED);
-        let ids = [top, disabled, hidden, child].map(|h| h as usize as u32);
+        let disabled = create(null_mut(), WS_POPUP | WS_VISIBLE | WS_DISABLED, 0);
+        let helper = create(null_mut(), WS_POPUP, WS_EX_NOACTIVATE);
+        unsafe {
+            ShowWindow(helper, SW_SHOWNOACTIVATE);
+        }
+        let ids = [top, disabled, helper, hidden, child].map(|h| h as usize as u32);
         let marker = std::path::PathBuf::from(marker);
         fs::write(&marker, ids.map(u32::to_le_bytes).concat()).unwrap();
         until(|| marker.with_extension("show").exists());
@@ -328,7 +332,7 @@ fn only_visible_top_level_windows_owned_by_the_job_process_are_accepted() {
     let Launch::Started(mut child, group) = spawn(&mut cmd).unwrap() else {
         panic!("job launch failed")
     };
-    until(|| fs::metadata(&marker).is_ok_and(|m| m.len() == 16));
+    until(|| fs::metadata(&marker).is_ok_and(|m| m.len() == 20));
     let ids = fs::read(&marker).unwrap();
     let mut ids = ids
         .chunks_exact(4)
@@ -343,6 +347,9 @@ fn only_visible_top_level_windows_owned_by_the_job_process_are_accepted() {
     let disabled = ids.next().unwrap();
     group.verify_visible_window(pid, started, disabled).unwrap();
     assert!(group.verify_input_window(pid, started, disabled).is_err());
+    let helper = ids.next().unwrap();
+    group.verify_visible_window(pid, started, helper).unwrap();
+    assert!(group.verify_input_window(pid, started, helper).is_err());
     for id in ids {
         assert!(group.verify_visible_window(pid, started, id).is_err());
     }
@@ -350,7 +357,7 @@ fn only_visible_top_level_windows_owned_by_the_job_process_are_accepted() {
     until(|| marker.with_extension("shown").exists());
     group.verify_input_window(pid, started, top).unwrap();
     assert!(group.sole_input_window(pid, started).is_err());
-    let foreign = create(null_mut(), WS_POPUP);
+    let foreign = create(null_mut(), WS_POPUP, 0);
     unsafe {
         ShowWindow(foreign, SW_SHOWNOACTIVATE);
     }

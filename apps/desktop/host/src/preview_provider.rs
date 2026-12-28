@@ -549,8 +549,7 @@ impl PreviewProviderRegistry {
         #[cfg(windows)]
         let scope = {
             let owner = crate::service_bundle::resource_scope(&self.runtime_root, binding);
-            let job = crate::resource_owner::active_job(&owner.ticket())?;
-            crate::native_preview::capabilities::bind_window(scope, &job)?
+            crate::native_preview::capabilities::bind_active_window(scope, &owner)?
         };
         let output = attempt_directory(&self.runtime_root, binding).join("computer");
         fs::create_dir_all(&output).map_err(ErrorInput::from)?;
