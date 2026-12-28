@@ -1,6 +1,5 @@
 use super::*;
 use std::future::Future;
-use std::io::{Cursor, Read};
 use std::net::SocketAddr;
 use std::sync::Weak;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt};
@@ -240,8 +239,7 @@ async fn bind_client(stream: tokio::net::TcpStream, routes: Routes) -> Result<()
     route.owner.start_client(
         connection,
         std::panic::AssertUnwindSafe(move || {
-            let reader = BufReader::new(Read::chain(Cursor::new(prefix), stream));
-            serve_bridge_client(reader, &session, &token, worker_connection, owner)
+            serve_bridge_client(prefix, &session, &token, worker_connection, owner)
         }),
     )
 }

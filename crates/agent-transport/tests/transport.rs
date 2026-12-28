@@ -173,3 +173,29 @@ fn authenticated_calls_cancel_by_connection_and_exact_id_without_replaying() {
     assert!(connection.register(&json!("late")).is_err());
     connection.close().unwrap();
 }
+
+#[test]
+fn closing_an_idle_reader_preserves_slow_frames_and_releases_the_worker() {
+    let (server, mut peer) = pair();
+    let connection = Connection::<Signal>::new(&server).unwrap();
+    let worker = Arc::clone(&connection);
+    let (tx, rx) = mpsc::channel();
+    let task = std::thread::spawn(move || {
+        let mut calls = worker.requests(BufReader::new(worker.reader().unwrap()), "token");
+        tx.send(false).unwrap();
+        let (id, _) = calls.next().unwrap().unwrap();
+        assert_eq!(id, "slow");
+        tx.send(true).unwrap();
+        assert!(calls.next().is_none());
+        tx.send(true).unwrap();
+    });
+    assert!(!rx.recv_timeout(Duration::from_secs(2)).unwrap());
+    peer.write_all(b"{\"id\":\"sl").unwrap();
+    std::thread::sleep(Duration::from_millis(450));
+    peer.write_all(b"ow\",\"token\":\"token\"}\n").unwrap();
+    assert!(rx.recv_timeout(Duration::from_secs(2)).unwrap());
+    std::thread::sleep(Duration::from_millis(50));
+    connection.close().unwrap();
+    assert!(rx.recv_timeout(Duration::from_secs(1)).unwrap());
+    task.join().unwrap();
+}

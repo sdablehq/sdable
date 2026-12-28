@@ -29,7 +29,13 @@ fn connect(owner: &Arc<BridgeThreads>, session: &'static str) -> (TcpStream, Buf
         .start_client(
             connection,
             std::panic::AssertUnwindSafe(move || {
-                serve_bridge_client(BufReader::new(server), session, "token", worker_connection, worker_owner)
+                serve_bridge_client(
+                    Vec::new(),
+                    session,
+                    "token",
+                    worker_connection,
+                    worker_owner,
+                )
             }),
         )
         .unwrap();

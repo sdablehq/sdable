@@ -128,12 +128,16 @@ impl Drop for AcpMcpBridge {
 }
 
 fn serve_bridge_client(
-    reader: impl BufRead,
+    prefix: Vec<u8>,
     session_id: &str,
     token: &str,
     connection: Arc<Connection>,
     threads: Arc<BridgeThreads>,
 ) -> Result<(), ErrorInput> {
+    let reader = BufReader::new(std::io::Read::chain(
+        std::io::Cursor::new(prefix),
+        connection.reader()?,
+    ));
     for frame in connection.requests(reader, token) {
         let (id, request) = frame?;
         let usage = threads.admit_request()?;

@@ -67,6 +67,40 @@ impl<C: Cancellation> Connection<C> {
         }))
     }
 
+    // shutdown on a duplicated Windows socket need not wake an already
+    // blocked read. Retry below BufReader so timeouts cannot split a frame.
+    pub fn reader(&self) -> io::Result<impl io::Read + '_> {
+        struct Reader<'a, C> {
+            stream: TcpStream,
+            connection: &'a Connection<C>,
+        }
+        impl<C: Cancellation> io::Read for Reader<'_, C> {
+            fn read(&mut self, bytes: &mut [u8]) -> io::Result<usize> {
+                while !self.connection.is_closed() {
+                    match self.stream.read(bytes) {
+                        Err(error)
+                            if matches!(
+                                error.kind(),
+                                io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock
+                            ) =>
+                        {
+                            continue;
+                        }
+                        Err(_) if self.connection.is_closed() => return Ok(0),
+                        result => return result,
+                    }
+                }
+                Ok(0)
+            }
+        }
+        let stream = self.shutdown.try_clone()?;
+        stream.set_read_timeout(Some(std::time::Duration::from_millis(200)))?;
+        Ok(Reader {
+            stream,
+            connection: self,
+        })
+    }
+
     pub fn requests<'a>(
         &'a self,
         reader: impl BufRead + 'a,

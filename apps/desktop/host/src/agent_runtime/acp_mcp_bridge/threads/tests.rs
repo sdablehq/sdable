@@ -9,9 +9,7 @@ fn concurrent_client_admission_and_close_never_leave_a_reader_behind() {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let _client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
         let (server, _) = listener.accept().unwrap();
-        server
-            .set_read_timeout(Some(Duration::from_secs(2)))
-            .unwrap();
+
         let connection = Connection::new(&server).unwrap();
         let start = Arc::new(std::sync::Barrier::new(2));
         let starting = Arc::clone(&start);
@@ -19,9 +17,9 @@ fn concurrent_client_admission_and_close_never_leave_a_reader_behind() {
         let (result, observed) = mpsc::channel();
         let admission = thread::spawn(move || {
             starting.wait();
-            accepting.start_client(connection, move || {
+            accepting.start_client(Arc::clone(&connection), move || {
                 let mut line = String::new();
-                let read = BufReader::new(server).read_line(&mut line);
+                let read = BufReader::new(connection.reader()?).read_line(&mut line);
                 result.send(read).unwrap();
                 Ok(())
             })
@@ -88,7 +86,7 @@ fn disconnected_client_finishes_once_and_retains_the_tool_failure_identity() {
             Arc::clone(&connection),
             std::panic::AssertUnwindSafe(move || {
                 serve_bridge_client(
-                    BufReader::new(server),
+                    Vec::new(),
                     session,
                     "probe-token",
                     worker_connection,
