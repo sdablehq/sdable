@@ -66,6 +66,11 @@ function context(record: OwnedResource): ResourceContext {
 }
 
 export function listenerIdentity(record: OwnedResource, port: number) {
+  const result = listenerGeneration(record, port);
+  return result && { pid: result.pid, executablePath: result.executablePath };
+}
+
+export function listenerGeneration(record: OwnedResource, port: number) {
   const ctx = context(record);
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid local service port');
   const result = call<{ pid: number; executablePath: string; started: string; generation: string } | null>(
@@ -76,7 +81,7 @@ export function listenerIdentity(record: OwnedResource, port: number) {
       !groupMembers(record).some(member => member.pid === result.pid && member.started === result.started)) {
     throw new Error('Preview listener identity changed');
   }
-  return { pid: result.pid, executablePath: result.executablePath };
+  return { pid: result.pid, started: result.started, executablePath: result.executablePath, generation: result.generation };
 }
 
 export function processIdentity(pid: number, record?: ProcessGroupRecord): { pid: number; started: string } | null {

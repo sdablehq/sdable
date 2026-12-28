@@ -1,0 +1,137 @@
+// Candidate Linux-container policy. No platform discovery or service dispatch
+// here. Only a trusted owner may supply the local engine and generation.
+export interface IsolationPlan {
+  readonly generation: string;
+  readonly source: string;
+  readonly image: string;
+}
+export interface IsolationReceipt {
+  readonly engine: string;
+  readonly id: string;
+  readonly generation: string;
+  readonly started: string;
+}
+export type LocalEngine = (args: string[], input?: Buffer) => Buffer;
+
+const label = 'com.sdable.preview.generation';
+const scratch = 'rw,noexec,nosuid,nodev,size=8m';
+const fullId = /^[0-9a-f]{64}$/;
+const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
+
+function requireMatch(condition: unknown): asserts condition {
+  if (!condition) throw new Error('Isolated Web instance identity or policy mismatch');
+}
+function validPlan(plan: IsolationPlan) {
+  requireMatch(typeof plan.generation === 'string' && uuid.test(plan.generation)
+    && typeof plan.image === 'string' && /^[a-z0-9][a-z0-9./_-]*@sha256:[0-9a-f]{64}$/.test(plan.image)
+    && typeof plan.source === 'string' && plan.source.startsWith('/')
+    && !/[,\0\r\n"]/.test(plan.source) && !plan.source.split('/').slice(1).some(s => !s || s === '.' || s === '..'));
+}
+
+export function isolationOptions(plan: IsolationPlan): string[] {
+  validPlan(plan);
+  return ['--pull=never', '--label', label + '=' + plan.generation, '--network', 'none',
+    '--read-only', '--user', '65534:65534', '--cap-drop=ALL', '--security-opt=no-new-privileges',
+    '--pids-limit=32', '--memory=64m', '--restart=no', '--tmpfs', '/data:' + scratch,
+    '--mount', 'type=bind,source=' + plan.source + ',target=/project,readonly,bind-recursive=disabled',
+    plan.image];
+}
+
+function empty(value: unknown) {
+  return value != null && typeof value === 'object' && !Array.isArray(value) && !Object.keys(value).length;
+}
+export function currentEngine(engine: LocalEngine) {
+  const id = engine(['info','--format','{{.ID}}']).toString().trim();
+  requireMatch(uuid.test(id));
+  return id;
+}
+
+function inspect(engine: LocalEngine, plan: IsolationPlan, receipt: IsolationReceipt, requireLive: boolean) {
+  validPlan(plan);
+  requireMatch(typeof receipt.id === 'string' && fullId.test(receipt.id)
+    && receipt.generation === plan.generation && currentEngine(engine) === receipt.engine);
+  const rows = JSON.parse(engine(['container','inspect',receipt.id]).toString());
+  requireMatch(Array.isArray(rows) && rows.length === 1);
+  const row = rows[0];
+  const host = row.HostConfig;
+  const mount = row.Mounts[0];
+  requireMatch(row.Id === receipt.id && row.Config.Labels[label] === plan.generation && row.Config.Image === plan.image
+    && row.Config.User === '65534:65534' && host.NetworkMode === 'none' && host.Privileged === false
+    && host.ReadonlyRootfs === true && host.PidMode === '' && host.IpcMode === 'private'
+    && !host.Devices?.length && !host.DeviceRequests?.length && !host.VolumesFrom?.length && host.PublishAllPorts === false && empty(host.PortBindings)
+    && host.RestartPolicy.Name === 'no' && host.PidsLimit === 32 && host.Memory === 64 * 1024 * 1024
+    && JSON.stringify(host.CapDrop) === '["ALL"]' && !host.CapAdd?.length
+    && JSON.stringify(host.SecurityOpt) === '["no-new-privileges"]'
+    && host.Tmpfs['/data'] === scratch && Object.keys(host.Tmpfs).length === 1
+    && row.Mounts.length === 1 && mount.Type === 'bind' && mount.Source === plan.source
+    && mount.Destination === '/project' && mount.RW === false && mount.Propagation === 'rprivate'
+    && host.Mounts.length === 1 && host.Mounts[0].BindOptions.NonRecursive === true
+    && typeof row.State.StartedAt === 'string' && row.State.StartedAt === receipt.started
+    && Number.isFinite(Date.parse(receipt.started)) && Date.parse(receipt.started)>0
+    && (row.State.Running === true || (row.State.Running === false && row.State.Status === 'exited'))
+    && (!requireLive || (row.State.Running === true && row.State.Status === 'running'
+      && row.State.Paused === false && empty(row.NetworkSettings.Ports)
+      && Object.keys(row.NetworkSettings.Networks).length === 1 && Object.hasOwn(row.NetworkSettings.Networks, 'none'))));
+  return row.State.Running === true;
+}
+
+// No port mappings. Even after port reuse the bridge may only contact the
+// original immutable container ID. Never forward Docker stdout on a failed check.
+export function isolatedInstance(engine: LocalEngine, intended: IsolationPlan, saved: IsolationReceipt) {
+  const plan = { ...intended };
+  const receipt = { ...saved };
+  return {
+    probe(): Buffer {
+      inspect(engine, plan, receipt, true);
+      const response = engine(['exec','-i',receipt.id,'/bin/busybox','nc','-w','3','127.0.0.1','8080'],
+        Buffer.from('GET / HTTP/1.0\r\nHost: localhost\r\nConnection: close\r\n\r\n'));
+      inspect(engine, plan, receipt, true);
+      return response;
+    },
+    remove(): void {
+      if (inspect(engine, plan, receipt, false)) {
+        inspect(engine, plan, receipt, true);
+        requireMatch(engine(['container','stop','--timeout','2',receipt.id]).toString().trim() === receipt.id);
+      }
+      // Recheck the start generation after waiting. Never force-remove a
+      // restarted container if it comes back between inspection and removal.
+      requireMatch(!inspect(engine, plan, receipt, false));
+      requireMatch(engine(['container','rm',receipt.id]).toString().trim() === receipt.id);
+    },
+  };
+}
+
+// Obtain the engine ID before creation. Never reconstruct ownership from a
+// name, a published address or a container selected only by a label.
+export function bindInstance(engine: LocalEngine, plan: IsolationPlan, expectedEngine: string, id: string): IsolationReceipt {
+  validPlan(plan);
+  requireMatch(typeof id === 'string' && fullId.test(id) && currentEngine(engine) === expectedEngine);
+  const started = engine(['container','inspect','--format','{{.State.StartedAt}}',id]).toString().trim();
+  requireMatch(Number.isFinite(Date.parse(started)) && Date.parse(started) > 0);
+  const receipt = {id, engine:expectedEngine, generation:plan.generation, started};
+  inspect(engine, plan, receipt, true);
+  return receipt;
+}
+
+// The Host samples the listener inside its Job. Pin a dedicated relay process
+// for one instance. Reusing its port or moving to another Job member requires
+// a new binding, even if the executable is identical.
+interface RelayIdentity {
+  generation: string;
+  port: number;
+  pid: number;
+  started: string;
+  executablePath: string;
+}
+export function bindRelay(receipt: IsolationReceipt, listener: RelayIdentity, expectedPid: number) {
+  requireMatch(typeof listener.generation === 'string' && !!listener.generation && Number.isSafeInteger(expectedPid) && expectedPid > 1 && listener.pid === expectedPid
+    && typeof listener.started === 'string' && !!listener.started && typeof listener.executablePath === 'string'
+    && !!listener.executablePath && Number.isInteger(listener.port) && listener.port > 0 && listener.port <= 65535);
+  const pinned = {...listener};
+  const owner = {...receipt};
+  return (current: RelayIdentity, instance: IsolationReceipt) => {
+    requireMatch(current.generation === pinned.generation && current.pid === pinned.pid && current.started === pinned.started && current.port === pinned.port
+      && current.executablePath === pinned.executablePath && instance.id === owner.id
+      && instance.engine === owner.engine && instance.generation === owner.generation && instance.started === owner.started);
+  };
+}

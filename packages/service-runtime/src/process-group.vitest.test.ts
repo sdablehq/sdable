@@ -1,10 +1,20 @@
-import { test } from 'vitest';
+import { test, vi } from 'vitest';
 import assert from 'node:assert/strict';
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { observeResource, spawnRegistered, stopResource } from './process-group.ts';
 import type { ResourceContext } from './resource-types.ts';
+
+// Windows cannot execute the fixture's Node shebang directly. Keep the real
+// subprocess, pipes and serialized protocol on both platforms.
+vi.mock('node:child_process', async importOriginal => {
+  const actual = await importOriginal<typeof import('node:child_process')>();
+  return { ...actual, spawnSync: (file: string, args: string[], options: import('node:child_process').SpawnSyncOptions) =>
+    process.platform === 'win32' && file.endsWith('\\resource-host')
+      ? actual.spawnSync(process.execPath, [file, ...args], options)
+      : actual.spawnSync(file, args, options) };
+});
 
 function fixture() {
   const directory = mkdtempSync(join(tmpdir(), 'sdable-resource-client-'));

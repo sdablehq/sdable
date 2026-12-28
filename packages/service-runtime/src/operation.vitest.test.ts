@@ -3,6 +3,8 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'vitest';
+import { runComponent } from './run-path.ts';
+import { buildWriterLock } from '../../../tooling/build/src/writer-lock-helper.ts';
 import { execute } from './dispatcher.ts';
 import { withRunOperation } from './operation.ts';
 import type { ServiceAdapter } from './request.ts';
@@ -12,14 +14,15 @@ function fixture(t: TestContext) {
   t.onTestFinished(() => rmSync(root, { recursive: true, force: true }));
   const runtimeRoot = join(root, 'runtime');
   const runId = 'run-b';
-  const runDirectory = join(runtimeRoot, 'pages', runId);
+  const runDirectory = join(runtimeRoot, 'pages', runComponent(runId));
   const resourceContext = {
     resourceHostPath: join(root, 'host'),
     resourceTicket: { recordPath: join(runDirectory, 'resource-owner.json'), generation: 'b2' },
   };
   mkdirSync(runtimeRoot);
-  const helperPath = join(root, 'writer');
-  writeFileSync(helperPath, '#!/bin/sh\necho READY\ncat >/dev/null\n', { mode: 0o700 });
+  const helperPath = process.platform === 'win32'
+    ? process.env.SDABLE_BUNDLE_WRITER_LOCK ?? buildWriterLock(process.cwd()) : join(root, 'writer');
+  if (process.platform !== 'win32') writeFileSync(helperPath, '#!/bin/sh\necho READY\ncat >/dev/null\n', { mode: 0o700 });
   const authorization = { runtimeRoot, runDirectory, runId, resourceContext, workspace: root };
   const request = {
     ...structuredClone(authorization), protocolVersion: 1, action: 'start', bundleId: 'demo',
@@ -77,7 +80,7 @@ test('only a separate Host grant admits the exact non-legacy directory and ticke
 test('an explicit grant never falls back to legacy or escapes through a symlink or traversal', async t => {
   const { root, runtimeRoot, runDirectory, options } = fixture(t);
   const never = () => assert.fail('operation was not authorized');
-  const legacy = join(runtimeRoot, 'attempts', 'a::web');
+  const legacy = join(runtimeRoot, 'attempts', runComponent('a::web'));
   await assert.rejects(withRunOperation(legacy, never, options), /outside/);
   assert.equal(await withRunOperation(legacy, () => 'ok', { runtimeRoot, helperPath: options.helperPath }), 'ok');
   for (const path of [join(root, 'runtime-other', 'run-b'), runtimeRoot + '/pages/../other', 'relative']) {
@@ -85,7 +88,7 @@ test('an explicit grant never falls back to legacy or escapes through a symlink 
       ...options, authorization: { runtimeRoot, runDirectory: path },
     }), /outside|absolute/);
   }
-  symlinkSync(root, join(runtimeRoot, 'pages'));
+  symlinkSync(root, join(runtimeRoot, 'pages'), process.platform === 'win32' ? 'junction' : 'dir');
   await assert.rejects(withRunOperation(runDirectory, never, options), /redirected/);
-  assert.equal(existsSync(join(root, 'run-b')), false);
+  assert.equal(existsSync(join(root, runComponent('run-b'))), false);
 });
