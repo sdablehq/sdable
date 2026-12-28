@@ -4,6 +4,16 @@ The desktop app requires macOS 14.0 (Sonoma) or later on Apple Silicon. Keep the
 
 Sdable 0.2.3 enables in-app updates for Apple Silicon. Earlier installations need one manual DMG upgrade.
 
+## Signed Git LFS smoke test
+
+On a clean Apple Silicon guest, record `sw_vers` and check that Xcode and its command line tools are absent. Install the notarized DMG, move the app, assess it with Gatekeeper and launch it. Copy [the standalone check](../../quality/checks/verify-lfs-bundle.sh) to the guest and run it with the installed path.
+
+```sh
+/bin/bash verify-lfs-bundle.sh "/Applications/Sdable.app"
+```
+
+The check uses a disposable copy, an isolated home directory and a local file remote. It exercises the signed filter worker, 8 MiB checkout, missing client, upload without refs, missing or corrupt content and recovery through an isolated fetch. It leaves the installed app intact. Record the OS build and DMG SHA-256 with the result. Check the desktop recovery prompts, project upgrades and authenticated network transfers separately.
+
 ## App release draft
 
 Merging an App Release PR on `main` triggers `.github/workflows/app-release-draft.yml`.
