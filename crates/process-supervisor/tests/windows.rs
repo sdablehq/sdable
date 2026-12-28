@@ -313,7 +313,11 @@ fn only_visible_top_level_windows_owned_by_the_job_process_are_accepted() {
         }
         let disabled = create(null_mut(), WS_POPUP | WS_VISIBLE | WS_DISABLED);
         let ids = [top, disabled, hidden, child].map(|h| h as usize as u32);
-        fs::write(marker, ids.map(u32::to_le_bytes).concat()).unwrap();
+        let marker = std::path::PathBuf::from(marker);
+        fs::write(&marker, ids.map(u32::to_le_bytes).concat()).unwrap();
+        until(|| marker.with_extension("show").exists());
+        unsafe { ShowWindow(hidden, SW_SHOWNOACTIVATE); }
+        fs::write(marker.with_extension("shown"), b"ready").unwrap();
         thread::sleep(Duration::from_secs(30));
         return;
     }
@@ -325,7 +329,7 @@ fn only_visible_top_level_windows_owned_by_the_job_process_are_accepted() {
         panic!("job launch failed")
     };
     until(|| fs::metadata(&marker).is_ok_and(|m| m.len() == 16));
-    let ids = fs::read(marker).unwrap();
+    let ids = fs::read(&marker).unwrap();
     let mut ids = ids
         .chunks_exact(4)
         .map(|b| u32::from_le_bytes(b.try_into().unwrap()));
@@ -334,12 +338,18 @@ fn only_visible_top_level_windows_owned_by_the_job_process_are_accepted() {
     let top = ids.next().unwrap();
     group.verify_visible_window(pid, started, top).unwrap();
     group.verify_input_window(pid, started, top).unwrap();
+    assert_eq!(group.sole_input_window(pid, started).unwrap(), top);
+    assert!(group.sole_input_window(pid, started + 1).is_err());
     let disabled = ids.next().unwrap();
     group.verify_visible_window(pid, started, disabled).unwrap();
     assert!(group.verify_input_window(pid, started, disabled).is_err());
     for id in ids {
         assert!(group.verify_visible_window(pid, started, id).is_err());
     }
+    fs::write(marker.with_extension("show"), b"show").unwrap();
+    until(|| marker.with_extension("shown").exists());
+    group.verify_input_window(pid, started, top).unwrap();
+    assert!(group.sole_input_window(pid, started).is_err());
     let foreign = create(null_mut(), WS_POPUP);
     unsafe {
         ShowWindow(foreign, SW_SHOWNOACTIVATE);

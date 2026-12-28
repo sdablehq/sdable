@@ -21,8 +21,28 @@ impl NativeTool {
 }
 
 pub(crate) fn tools() -> Vec<NativeTool> {
-    serde_json::from_str(include_str!("../../../../../packages/preview-contracts/src/native-tools.json"))
-        .expect("pinned Cua tool catalog")
+    serde_json::from_str(include_str!(
+        "../../../../../packages/preview-contracts/src/native-tools.json"
+    ))
+    .expect("pinned Cua tool catalog")
+}
+
+#[cfg(windows)]
+pub(crate) fn bind_window(
+    mut scope: Value,
+    job: &process_supervisor::Group,
+) -> Result<Value, ErrorInput> {
+    let pid = scope["pid"]
+        .as_u64()
+        .and_then(|n| u32::try_from(n).ok())
+        .filter(|n| *n > 1)
+        .ok_or("Missing Windows process identity")?;
+    let started = scope["startedAt"]
+        .as_str()
+        .and_then(|s| s.parse::<u64>().ok())
+        .ok_or("Missing Windows process creation time")?;
+    scope["windowId"] = json!(job.sole_input_window(pid, started)?);
+    Ok(scope)
 }
 
 pub(crate) fn manifest(scope: &Value, output: &Path) -> Result<Value, ErrorInput> {
@@ -38,21 +58,34 @@ pub(crate) fn manifest(scope: &Value, output: &Path) -> Result<Value, ErrorInput
         return Err("Invalid native process generation".into());
     }
     let output = output.canonicalize().map_err(ErrorInput::from)?;
-    let mut names: Vec<String> = tools().into_iter().map(|tool| tool.name).collect();
-    names.push("health_report".into());
-    // Required by the pinned Windows SDK when the Worker disconnects.
-    // This is a lifecycle call, never an agent tool.
     #[cfg(windows)]
-    names.push("end_session".into());
-    Ok(json!({
-        "version":3, "expires_after":"8h", "idle_timeout":"30m",
-        "allow":{"tools":names},
-        "resources":{
-            "apps":[{"executable":executable,"windows":"all","launch":false}],
-            "desktop":{"applications":[scope["pid"]],"display":false},
-            "files":{"write":[{"dir":output,"recursive":false}]}
-        }
-    }))
+    {
+        // Grants in CUA 0.28.2 are additive. An application-wide entry
+        // would authorize other processes running the same executable.
+        let target = super::indicator::WindowTarget::new(&scope["windowId"], &scope["pid"])?;
+        return Ok(json!({
+            "version":3, "expires_after":"2m", "idle_timeout":"1m",
+            "allow":{"tools":["health_report","get_window_state","set_value","end_session"]},
+            "resources":{
+                "desktop":{"windows":[{"pid":target.pid,"window_id":target.window_id}],"display":false},
+                "files":{"write":[{"dir":output,"recursive":false}]}
+            }
+        }));
+    }
+    #[cfg(not(windows))]
+    {
+        let mut names: Vec<String> = tools().into_iter().map(|tool| tool.name).collect();
+        names.push("health_report".into());
+        Ok(json!({
+            "version":3, "expires_after":"8h", "idle_timeout":"30m",
+            "allow":{"tools":names},
+            "resources":{
+                "apps":[{"executable":executable,"windows":"all","launch":false}],
+                "desktop":{"applications":[scope["pid"]],"display":false},
+                "files":{"write":[{"dir":output,"recursive":false}]}
+            }
+        }))
+    }
 }
 
 #[cfg(test)]

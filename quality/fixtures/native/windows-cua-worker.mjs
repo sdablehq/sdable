@@ -4,9 +4,6 @@ import { withCua } from '../../../previews/tauri/src/cua-sdk.ts';
 
 const { pipe, driver, pid, window_id, file } = JSON.parse(await text(process.stdin));
 await withCua(pipe, async call => {
-  const { windows } = await call('list_windows', { pid });
-  assert.ok(windows.every(w => w.pid === pid));
-  assert.ok(windows.some(w => w.window_id === window_id && w.title === 'Sdable window probe'));
   const observe = () => call('get_window_state', {
     pid, window_id, max_elements: 100, max_depth: 12,
     include_screenshot: true, screenshot_out_file: file,

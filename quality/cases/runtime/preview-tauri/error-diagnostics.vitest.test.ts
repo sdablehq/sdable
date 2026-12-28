@@ -101,7 +101,16 @@ test('worker diagnostics bound a very deep cause chain before identity discovery
 });
 
 test('worker fatal response keeps its text summary and structured diagnostics', { timeout: 60_000 }, () => {
-  const child = spawnSync(process.execPath, [join(stagedPreview, 'worker.mjs'), 'invalid-endpoint', '42'], { encoding: 'utf8' });
+  const legacy = [join(stagedPreview, 'worker.mjs'), 'invalid-endpoint', '42'];
+  if (process.platform === 'win32') {
+    const denied = spawnSync(process.execPath, legacy, {encoding:'utf8'});
+    assert.equal(denied.status, 1);
+    assert.match(JSON.parse(denied.stdout.trim()).error, /inherited Host channel/);
+  }
+  const frame = { protocolVersion:1, action:'connect', driverPid:42, nonce:'test', socket:'invalid-endpoint' };
+  const child = process.platform === 'win32'
+    ? spawnSync(process.execPath, [join(stagedPreview,'worker.mjs')], { input:JSON.stringify(frame)+'\n', encoding:'utf8' })
+    : spawnSync(process.execPath, legacy, { encoding:'utf8' });
   assert.equal(child.status, 1);
   const response = JSON.parse(child.stdout.trim());
   assert.equal(response.protocolVersion, 1);

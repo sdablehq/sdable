@@ -187,6 +187,49 @@ impl Group {
         )))
     }
 
+    /// Select only an unambiguous input target in this process generation.
+    /// A visible but disabled owner is not the active modal dialog.
+    pub fn sole_input_window(&self, pid: u32, started: u64) -> io::Result<u32> {
+        use windows_sys::Win32::UI::{
+            Input::KeyboardAndMouse::IsWindowEnabled, WindowsAndMessaging::EnumWindows,
+        };
+        struct Search {
+            pid: u32,
+            found: Option<u32>,
+        }
+        unsafe extern "system" fn visit(hwnd: *mut std::ffi::c_void, param: isize) -> i32 {
+            // EnumWindows invokes this callback synchronously for this call.
+            let search = unsafe { &mut *(param as *mut Search) };
+            let mut owner = 0;
+            if unsafe {
+                GetWindowThreadProcessId(hwnd, &mut owner) != 0
+                    && owner == search.pid
+                    && IsWindowVisible(hwnd) != 0
+                    && IsWindowEnabled(hwnd) != 0
+                    && GetAncestor(hwnd, GA_ROOT) == hwnd
+            } {
+                let Ok(id) = u32::try_from(hwnd as usize) else {
+                    return 0;
+                };
+                if search.found.replace(id).is_some() {
+                    return 0;
+                }
+            }
+            1
+        }
+        let process = self.member_handle(pid)?;
+        if birth(process.as_raw_handle())? != started {
+            return Err(denied());
+        }
+        let mut search = Search { pid, found: None };
+        if unsafe { EnumWindows(Some(visit), std::ptr::from_mut(&mut search) as isize) } == 0 {
+            return Err(denied());
+        }
+        let id = search.found.ok_or_else(denied)?;
+        self.verify_input_window(pid, started, id)?;
+        Ok(id)
+    }
+
     pub fn verify_input_window(&self, pid: u32, started: u64, id: u32) -> io::Result<()> {
         use windows_sys::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled;
         self.verify_visible_window(pid, started, id)?;

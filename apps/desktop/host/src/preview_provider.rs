@@ -532,6 +532,12 @@ impl PreviewProviderRegistry {
             serde_json::json!({}),
             serde_json::json!([]),
         )?;
+        #[cfg(windows)]
+        let scope = {
+            let owner = crate::service_bundle::resource_scope(&self.runtime_root, binding);
+            let job = crate::resource_owner::active_job(&owner.ticket())?;
+            crate::native_preview::capabilities::bind_window(scope, &job)?
+        };
         let output = attempt_directory(&self.runtime_root, binding).join("computer");
         fs::create_dir_all(&output).map_err(ErrorInput::from)?;
         let manifest = crate::native_preview::capabilities::manifest(&scope, &output)?;

@@ -47,10 +47,10 @@ impl NativeChannel {
             Some(_) => crate::resource_owner::protocol_command(node.as_os_str()),
             None => Command::new(node),
         };
+        command.arg(script);
+        #[cfg(not(windows))]
+        command.arg(socket).arg(driver_pid.to_string());
         command
-            .arg(script)
-            .arg(socket)
-            .arg(driver_pid.to_string())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::inherit());
@@ -115,6 +115,22 @@ impl NativeChannel {
                 },
             )?,
         );
+        #[cfg(windows)]
+        {
+            // Bind readiness to the child on our inherited pipes. This does
+            // not give the SDK exclusivity over the driver's named pipe.
+            let nonce = uuid::Uuid::new_v4().to_string();
+            let ready = channel.call(serde_json::json!({
+                "protocolVersion":1,"action":"connect","socket":socket,
+                "driverPid":driver_pid,"nonce":nonce
+            }))?;
+            if ready["nonce"] != nonce
+                || ready["workerPid"] != channel.pid()
+                || ready["driverPid"] != driver_pid
+            {
+                return Err("Native Worker did not acknowledge the expected connection".into());
+            }
+        }
         Ok(channel)
     }
 
