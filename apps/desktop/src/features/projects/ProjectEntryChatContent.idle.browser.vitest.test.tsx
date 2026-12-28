@@ -682,8 +682,8 @@ test("更早 Part 读取真实失败时保留后缀、显示诊断并在自然�
   await surface(original, catalog(true), () => latest, { readPartPage });
   await expect.poll(() => container!.textContent).toContain("尾部活动一");
   await expect.poll(() => container!.querySelector(".assistant-earlier-parts__error")?.textContent).toContain("更早活动读取失败");
+  await expect.poll(() => container!.textContent).toContain("尾部活动二");
   expect(container!.textContent).toContain("尾部活动一");
-  expect(container!.textContent).toContain("尾部活动二");
   expect(container!.textContent).toContain("较早的 2 个活动尚未加载");
   vi.setSystemTime(Date.now() + 350);
   const viewport = container!.querySelector<HTMLElement>(".assistant-thread__viewport")!;
@@ -692,6 +692,8 @@ test("更早 Part 读取真实失败时保留后缀、显示诊断并在自然�
     viewport.dispatchEvent(new Event("scroll"));
   });
   await expect.poll(() => container!.textContent).toContain("较早活动一");
+  await expect.poll(() => container!.textContent).toContain("较早活动二");
+  expect(container!.textContent).toContain("尾部活动二");
   expect(container!.querySelector(".assistant-earlier-parts__error")).toBeNull();
 });
 
