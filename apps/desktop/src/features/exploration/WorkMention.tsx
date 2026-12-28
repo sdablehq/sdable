@@ -1,10 +1,15 @@
 import { versionName } from "./data";
 import type { ReactNode } from "react";
 import { ObjectReference, type WorkItem } from "./WorkObject";
-import { useWork, type Work } from "./work";
+import { ProjectWork, useWork, type Work } from "./work";
 import type { Destination } from "./recent";
+import { MarkdownWorkLink, workDestination } from "../../components/ui/markdownWorkLink";
 
-export const workDestination = /^sdable-(space|change|experiment|artifact|conversation):([^\s/?#]+)$/;
+export function ProjectWorkProvider({ value, children }: { value: Work | undefined; children: ReactNode }) {
+  return <ProjectWork.Provider value={value}>
+    <MarkdownWorkLink.Provider value={WorkMention}>{children}</MarkdownWorkLink.Provider>
+  </ProjectWork.Provider>;
+}
 
 export function workItem(work: Work, kind: Destination, id: string): WorkItem | undefined {
   const { catalog, index, zh } = work;
@@ -40,7 +45,7 @@ export function workMarkdown(item: WorkItem) {
   );
 }
 
-export function WorkMention({ href, children }: { href: string; children: ReactNode }) {
+function WorkMention({ href, children }: { href: string; children: ReactNode }) {
   const work = useWork();
   const match = workDestination.exec(href);
   if (!work || !match?.[2]) return <>{children}</>;

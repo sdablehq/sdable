@@ -1,4 +1,4 @@
-import { workDestination } from "../../features/exploration/WorkMention";
+import { workDestination } from "./markdownWorkLink";
 import { MarkdownLink } from "./MarkdownLink";
 import { MarkdownReferenceSourceProvider, useMarkdownReferenceSource } from "./markdownReferenceSource";
 import { MarkdownImage } from "./MarkdownImage";

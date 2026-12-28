@@ -1,5 +1,4 @@
-import { DefinitionReferences } from "../projects/DefinitionReferences";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { DisclosureSummary } from "../../components/ui/Disclosure";
 import { DocumentTabs } from "../../components/ui/DocumentTabs";
 import type { DefinitionRevisionProposal } from "../../types/change";
@@ -270,8 +269,8 @@ function RevisionToolbar({ showFull, onToggleFull, layout, onLayout, locale, com
   </div>;
 }
 
-export function DefinitionRevisionContent({ proposal, locale, projectId, hideTitle = false }: {
-  projectId?: string | null | undefined;
+export function DefinitionRevisionContent({ proposal, locale, referenceComparison, hideTitle = false }: {
+  referenceComparison?: ReactNode;
   hideTitle?: boolean;
   proposal: RevisionProposal | null | undefined;
   locale: Locale;
@@ -306,11 +305,7 @@ export function DefinitionRevisionContent({ proposal, locale, projectId, hideTit
     <DocumentTabs tabs={tabs} value={selected} onChange={setSelected}
       label={zh ? "方案修订审阅" : "Revision review"}
       className="definition-revision-content__panel" tabsClassName="definition-revision-content__tabs">
-      {selected === "overview" && documents && <>
-        <DefinitionReferences project={projectId ?? ""} items={review?.previousDocuments?.references} zh={zh} label={zh ? "修订前的定稿与验收范围" : "Previous originals and requirements"} />
-        <DefinitionReferences project={projectId ?? ""} items={documents.references} zh={zh} label={zh ? "修订后的定稿与验收范围" : "Proposed originals and requirements"} />
-        {Boolean(review?.previousDocuments?.references?.length) && !documents.references?.length && <p>{zh ? "本次修订将移除全部定稿引用。" : "This revision removes all original references."}</p>}
-      </>}
+      {selected === "overview" && referenceComparison}
       {selected === "overview" && <RevisionOverview proposal={proposal} locale={locale} hideTitle={hideTitle} onNavigate={setSelected} />}
       {selected === "description" && (proposal.description === undefined
         ? <p className="muted">{draftBasis

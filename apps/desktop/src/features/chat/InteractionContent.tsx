@@ -6,7 +6,8 @@ import {ErrorProjection} from "../../components/ui/ErrorProjection";
 import {MarkdownView} from "../../components/ui/MarkdownView";
 import {ActionButton} from "../../components/ui/ActionButton";
 import {ActionGroup} from "../../components/ui/ActionGroup";
-import {DefinitionRevisionContent, definitionRevisionDecisionLabel} from "../definition/DefinitionRevisionContent";
+import {definitionRevisionDecisionLabel} from "../definition/DefinitionRevisionContent";
+import { ProjectDefinitionRevision } from "../projects/ProjectDefinitionRevision";
 
 export function interactionTitle(request: AgentInteractionRequest, locale: Locale): string {
   if (request.payload.kind === "definitionRevision") return locale === "zh-CN" ? "Definition 修改提案" : "Definition revision proposal";
@@ -20,7 +21,7 @@ export function InteractionDescription({request, locale}: {request: AgentInterac
   if (payload.kind === "questions") return <>{payload.arguments.questions.map(question => <p key={question.id}>{question.question}</p>)}</>;
   if (payload.kind === "form" || payload.kind === "url") return <MarkdownView content={payload.arguments.message}/>;
   if (payload.kind !== "definitionRevision") return null;
-  return <DefinitionRevisionContent projectId={request.projectId} key={payload.arguments.proposalFingerprint} proposal={proposal} locale={locale}/>;
+  return <ProjectDefinitionRevision projectId={request.projectId} key={payload.arguments.proposalFingerprint} proposal={proposal} locale={locale}/>;
 }
 function DefinitionProgressButton({request, locale, busy = false}: {request: AgentInteractionRequest; locale: Locale; busy?: boolean}) {
   const { projectId } = request;

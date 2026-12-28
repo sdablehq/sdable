@@ -7,7 +7,8 @@ import { useDeskSurface } from "./useDeskSurface";
 import { useDeskSidebar } from "./useDeskSidebar";
 import type { WorkspacePlace } from "./useDeskLocation";
 import { ProjectNavigation } from "./ProjectNavigation";
-import { ProjectWork, type Work } from "../exploration/work";
+import type { Work } from "../exploration/work";
+import { ProjectWorkProvider } from "../exploration/WorkMention";
 import { ProjectBoard } from "./ProjectBoard";
 import { ProjectChangeList } from "./ProjectChangeList";
 import { WorkspacePanels } from "./WorkspaceRail";
@@ -288,7 +289,7 @@ export function ProjectDesk({
   }
 
   return (
-    <ProjectWork.Provider value={work}>
+    <ProjectWorkProvider value={work}>
     <section data-desk="true" data-desk-locale={locale} data-folded={sidebar.folded} className={`board-shell board-shell--${activeSessionSpace}`} data-space-focus={inSpace} data-board={boardVisible} aria-label={project.name}>
       <WorkspacePanels projectId={project.id} focused={!!inSpace}>
         <ProjectNavigation {...{project:project.id,projectName:project.name,locale,t,work,area:activeSessionSpace,exploring:!!exploring,
@@ -312,6 +313,6 @@ export function ProjectDesk({
         </div>
       </WorkspacePanels>
       {overlays}
-    </section></ProjectWork.Provider>
+    </section></ProjectWorkProvider>
   );
 }

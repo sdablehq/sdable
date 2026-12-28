@@ -5,7 +5,7 @@ import { SessionPlanEntryButton } from "./SessionPlanEntryButton";
 import { DefinitionPlanDialog } from "./DefinitionPlanDialog";
 import { locales, type Locale } from "../../i18n/locales";
 import { DefinitionReview } from "./DefinitionReview";
-import { DefinitionRevisionContent } from "../definition/DefinitionRevisionContent";
+import { ProjectDefinitionRevision } from "../projects/ProjectDefinitionRevision";
 import type { DefinitionActionsRenderer } from "./definitionReviewPresentation";
 import { useWorkspaceOwner } from "../../state/workspace/useWorkspaceStore";
 import { rememberDefinitionPlan } from "../../state/workspace/definitionState";
@@ -344,7 +344,7 @@ export function DefinitionPlanWorkspace({ records = [], identity, locale, render
       {diagnostics}
       {updated && <small role="status">{zh ? "方案已更新" : "Proposal updated"}</small>}
       {shownRevision && shownRevision.payload.kind === "definitionRevision" && shownRevision.payload.arguments.proposalRevision === currentRevisionNumber && revisionRecovery}
-      {shownRevision ? readOnly ? <section><p>{zh ? "子会话中的修订只供阅读。" : "Revisions in this child conversation are read only."}</p><DefinitionRevisionContent projectId={shownRevision.projectId} proposal={shownRevision.definitionProposal} locale={locale} hideTitle />{shownRevision.processed && <InteractionHistory request={shownRevision} locale={locale} showDescription={false} />}</section> : <AgentInteractionView reader={revisions} locale={locale} surface="revision" filter={item => item.requestId === shownRevision.requestId} /> : shown ? <DefinitionReview projectId={revisionSource?.projectId} review={shown.review} locale={locale} projection={shown.projection} hideStatus
+      {shownRevision ? readOnly ? <section><p>{zh ? "子会话中的修订只供阅读。" : "Revisions in this child conversation are read only."}</p><ProjectDefinitionRevision projectId={shownRevision.projectId} proposal={shownRevision.definitionProposal} locale={locale} hideTitle />{shownRevision.processed && <InteractionHistory request={shownRevision} locale={locale} showDescription={false} />}</section> : <AgentInteractionView reader={revisions} locale={locale} surface="revision" filter={item => item.requestId === shownRevision.requestId} /> : shown ? <DefinitionReview projectId={revisionSource?.projectId} review={shown.review} locale={locale} projection={shown.projection} hideStatus
         proposalEventId={shown.proposalEventId} viewIdentity={`${identity}:${selectedItem?.record.planId ?? "revision"}`} hideTitle
         currentSpecs={shown.currentSpecs} currentSpecsError={shown.currentSpecsError}
         currentContexts={shown.currentContexts} currentContextsError={shown.currentContextsError}

@@ -6,7 +6,7 @@ import { MarkdownView } from "../../components/ui/MarkdownView";
 import { emptyCatalog, ProjectWork, type Work } from "./work";
 import { WorkProperties } from "./WorkObject";
 import { WorkLinks } from "./WorkLinks";
-import { workMarkdown } from "./WorkMention";
+import { ProjectWorkProvider, workMarkdown } from "./WorkMention";
 import "../../styles/app.scss";
 import "./work.scss";
 
@@ -137,15 +137,21 @@ test("the space picker moves existing work without creating direct change-experi
   });
 });
 
+test("a document outside a project keeps work labels without navigation", async () => {
+  await render(<MarkdownView content="[旧标题](sdable-change:abc)" />);
+  expect(document.querySelector(".markdown-content")?.textContent).toBe("旧标题");
+  expect(document.querySelector(".markdown-content a, .work-reference")).toBeNull();
+});
+
 test("inline references resolve project IDs, never labels or arbitrary URLs", async () => {
   const work = fixture();
   const text =
     workMarkdown({ kind: "change", id: target.id, title: "旧标题" }) +
     " [外部](sdable-change:missing) [无效](sdable-experiment:%FF)";
   await render(
-    <ProjectWork.Provider value={work}>
+    <ProjectWorkProvider value={work}>
       <MarkdownView content={text} />
-    </ProjectWork.Provider>,
+    </ProjectWorkProvider>,
   );
   await page.getByRole("link", { name: target.title }).click();
   expect(work.open).toHaveBeenCalledExactlyOnceWith("change", target.id);

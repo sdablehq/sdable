@@ -1,4 +1,4 @@
-import { DefinitionRevisionContent } from "../definition/DefinitionRevisionContent";
+import { ProjectDefinitionRevision } from "../projects/ProjectDefinitionRevision";
 import { InteractionContinuationStatus } from "./InteractionContinuationStatus";
 import {useLayoutEffect, useRef, useState, type ReactNode} from "react";
 import { permissionWasCancelled, responseMetadata } from "./interactionTimeline";
@@ -105,7 +105,7 @@ export function AgentInteractionView({reader, locale, surface, sessionId, includ
       return <div key={request.requestId} data-interaction-id={request.requestId}>{controls}</div>;
     }
     if (surface === "revision") return <section key="latest-revision" className="runtime-interaction" data-interaction-id={request.requestId}>
-      <DefinitionRevisionContent projectId={request.projectId} proposal={request.definitionProposal} locale={locale} hideTitle />
+      <ProjectDefinitionRevision projectId={request.projectId} proposal={request.definitionProposal} locale={locale} hideTitle />
       {request.processed ? <>
         <InteractionHistory request={request} locale={locale} saved={reader.saved(request.requestId)} showDescription={false} />
         <InteractionContinuationStatus request={request} locale={locale} />
