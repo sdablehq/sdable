@@ -360,6 +360,9 @@ test("new conversation stays visible on the space, experiments and preview while
   expect(frame.contentWindow === original).toBe(true);
   await button("探索").hover();
   await expect.element(button("固定")).toBeVisible();
+  for (const item of rail.querySelectorAll("[data-section]")) {
+    expect(getComputedStyle(item.querySelector("svg")!).color).toBe(getComputedStyle(item).color);
+  }
   await button("固定").click();
   expect(directory.inert).toBe(false);
   expect(directory.getAttribute("aria-label")).toBe("探索");

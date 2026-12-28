@@ -96,7 +96,10 @@ test("moving a change compares its old space and keeps the source and cross-spac
       <WorkLinks kind="change" id={target.id} />
     </ProjectWork.Provider>,
   );
-  await page.getByRole("link", { name: "搜索讨论" }).click();
+  const source = page.getByRole("link", { name: "搜索讨论" });
+  const icon = source.element().querySelector("svg")!;
+  expect(getComputedStyle(icon).color).not.toBe(getComputedStyle(source.element()).color);
+  await source.click();
   await page.getByRole("link", { name: "设计 · V2" }).click();
   expect(work.open).toHaveBeenCalledWith("conversation", "t");
   expect(work.open).toHaveBeenCalledWith("artifact", "v");

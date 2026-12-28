@@ -1,8 +1,7 @@
 @use "../../styles/mixins";
 
-svg.work-object-icon.work-object-icon {
+.work-object-icon {
   flex: none;
-  color: var(--color-accent);
   vertical-align: -0.17em;
 }
 .work-properties {
@@ -44,6 +43,9 @@ span.work-reference {
   background: transparent;
   font: inherit;
   text-align: start;
+  > .work-object-icon {
+    color: var(--color-accent);
+  }
   > span {
     @include mixins.truncate;
   }
