@@ -5,7 +5,7 @@ import { bindInstance, bindRelay, isolatedInstance, isolationOptions } from './i
 const plan = {
   generation:'fc5c860b-d547-44f1-95c4-b5177c102626', image:'test@sha256:'+'b'.repeat(64), source:'/mnt/c/test project',
 };
-const receipt = {generation:plan.generation, id:'d'.repeat(64), engine:'43591b95-91c2-471a-91b9-68449c66ceb6', started:'2026-12-28T12:00:00.123456789Z'};
+const receipt = {namespace:'pid:[408100]',generation:plan.generation, id:'d'.repeat(64), engine:'43591b95-91c2-471a-91b9-68449c66ceb6', started:'2026-12-28T12:00:00.123456789Z'};
 function fixture() {
   const row = {
     Id: receipt.id,
@@ -25,6 +25,7 @@ function fixture() {
   const engine = (args:string[]) => {
     if (args[0]==='info') return Buffer.from(receipt.engine);
     if (args[1]==='inspect') return Buffer.from(args.includes('--format') ? receipt.started : JSON.stringify([row]));
+    if (args[0]==='exec' && args[3]==='readlink') return Buffer.from('pid:[408100]');
     changes.push(args);
     after?.();
     return Buffer.from(['stop','rm'].includes(args[1] ?? '') ? receipt.id : 'body');
@@ -92,7 +93,9 @@ test('recovery only deletes stopped instances of the original generation',()=>{
   const instance=isolatedInstance(engine,plan,receipt);
   swap(()=>{row.State.StartedAt='2026-12-28T12:00:02Z';});
   assert.throws(()=>instance.remove());
-  assert.deepEqual(changes,[['container','stop','--timeout','2',receipt.id]]);
+  assert.equal(changes.length,1);
+  assert.deepEqual(changes[0]?.slice(0,2),['exec',receipt.id]);
+  assert.equal(changes[0]?.at(-1),receipt.namespace);
   const recovered=fixture();
   recovered.row.State.Running=false;
   recovered.row.State.Status='exited';

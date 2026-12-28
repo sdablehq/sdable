@@ -10,6 +10,7 @@ export interface IsolationReceipt {
   readonly id: string;
   readonly generation: string;
   readonly started: string;
+  readonly namespace?: string;
 }
 export type LocalEngine = (args: string[], input?: Buffer) => Buffer;
 
@@ -80,18 +81,36 @@ function inspect(engine: LocalEngine, plan: IsolationPlan, receipt: IsolationRec
 export function isolatedInstance(engine: LocalEngine, intended: IsolationPlan, saved: IsolationReceipt) {
   const plan = { ...intended };
   const receipt = { ...saved };
+  function exchange(input: Buffer): Buffer {
+    requireMatch(Buffer.isBuffer(input) && input.length > 0 && input.length <= 128 * 1024);
+    inspect(engine, plan, receipt, true);
+    // Recheck *inside* the exec process before reading stdin. An intervening
+    // restart can preserve the Docker ID but cannot move this process to
+    // another PID namespace. The shell fragment never contains request data.
+    requireMatch(typeof receipt.namespace === 'string' && /^pid:\[[0-9]+\]$/.test(receipt.namespace));
+    const response = engine(['exec','-i',receipt.id,'/bin/busybox','sh','-c',
+      'test "$(/bin/busybox readlink /proc/self/ns/pid)" = "$1" || exit 73; exec /bin/busybox nc -w 3 127.0.0.1 8080',
+      'sdable-bridge',receipt.namespace], input);
+    requireMatch(Buffer.isBuffer(response) && response.length <= 8 * 1024 * 1024);
+    inspect(engine, plan, receipt, true);
+    return response;
+  }
   return {
+    exchange,
     probe(): Buffer {
-      inspect(engine, plan, receipt, true);
-      const response = engine(['exec','-i',receipt.id,'/bin/busybox','nc','-w','3','127.0.0.1','8080'],
-        Buffer.from('GET / HTTP/1.0\r\nHost: localhost\r\nConnection: close\r\n\r\n'));
-      inspect(engine, plan, receipt, true);
-      return response;
+      return exchange(Buffer.from('GET / HTTP/1.0\r\nHost: localhost\r\nConnection: close\r\n\r\n'));
     },
     remove(): void {
       if (inspect(engine, plan, receipt, false)) {
         inspect(engine, plan, receipt, true);
-        requireMatch(engine(['container','stop','--timeout','2',receipt.id]).toString().trim() === receipt.id);
+        // A separately issued Docker stop can hit a new start of the same
+        // ID. Signal only the verified private namespace, without escalation.
+        requireMatch(typeof receipt.namespace === 'string' && /^pid:\[[0-9]+\]$/.test(receipt.namespace));
+        engine(['exec',receipt.id,'/bin/busybox','sh','-c',
+          'test "$(/bin/busybox readlink /proc/self/ns/pid)" = "$1" || exit 73; exec /bin/busybox kill -TERM 1',
+          'sdable-stop',receipt.namespace]);
+        const deadline=Date.now()+5000;
+        while (inspect(engine,plan,receipt,false)) requireMatch(Date.now()<deadline);
       }
       // Recheck the start generation after waiting. Never force-remove a
       // restarted container if it comes back between inspection and removal.
@@ -110,7 +129,18 @@ export function bindInstance(engine: LocalEngine, plan: IsolationPlan, expectedE
   requireMatch(Number.isFinite(Date.parse(started)) && Date.parse(started) > 0);
   const receipt = {id, engine:expectedEngine, generation:plan.generation, started};
   inspect(engine, plan, receipt, true);
-  return receipt;
+  try {
+    const namespace=engine(['exec',id,'/bin/busybox','readlink','/proc/self/ns/pid']).toString().trim();
+    requireMatch(/^pid:\[[0-9]+\]$/.test(namespace));
+    inspect(engine,plan,receipt,true);
+    return {...receipt, namespace};
+  } catch (failure) {
+    // We already observed a fully verified live generation. A rollback still
+    // has to revalidate it before making any change.
+    try { isolatedInstance(engine,plan,receipt).remove(); }
+    catch (rollback) { throw new AggregateError([failure,rollback],'Isolation binding and rollback failed'); }
+    throw failure;
+  }
 }
 
 // The Host samples the listener inside its Job. Pin a dedicated relay process
@@ -132,6 +162,6 @@ export function bindRelay(receipt: IsolationReceipt, listener: RelayIdentity, ex
   return (current: RelayIdentity, instance: IsolationReceipt) => {
     requireMatch(current.generation === pinned.generation && current.pid === pinned.pid && current.started === pinned.started && current.port === pinned.port
       && current.executablePath === pinned.executablePath && instance.id === owner.id
-      && instance.engine === owner.engine && instance.generation === owner.generation && instance.started === owner.started);
+      && instance.engine === owner.engine && instance.generation === owner.generation && instance.started === owner.started && instance.namespace === owner.namespace);
   };
 }
