@@ -263,9 +263,11 @@ mod policy_tests;
 // and production startup remain disabled. No desktop or file grants are made.
 #[cfg(all(windows, test))]
 pub(crate) fn verify_transport(driver: &Path) -> Result<(), ErrorInput> {
-    let manifest = json!({"version":3,"allow":{"tools":["health_report"]},
+    let manifest = json!({"version":3,"expires_after":"2m","idle_timeout":"1m",
+        "allow":{"tools":["health_report"]},
         "resources":{"desktop":{"display":false}}});
     let mut runtime = Runtime::launch_private(driver, Some(&manifest), None)?;
+    super::channel::verify_worker(&runtime)?;
     if runtime
         .child
         .as_mut()

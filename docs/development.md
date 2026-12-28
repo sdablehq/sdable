@@ -2,6 +2,27 @@
 
 使用正式版请查阅[安装、备份与回退](public/install.md)，开发环境见[从源码构建](../README.zh-CN.md#从源码构建)。[0.1.0 源码预览](public/source-preview.md)仅保留历史构建说明。
 
+## Windows x64 本机回归
+
+本机使用 Git for Windows、Node 24、pnpm 11.5.0、Rust stable MSVC、Visual Studio 2022 的 x64 C++ 工具与 Windows SDK、CMake。建议使用短工作目录。中文代码页下在构建进程中给 MSVC 追加 `/utf-8`，避免语音依赖的 C++ 源文件按本机代码页解析。以下命令在仓库根目录的 PowerShell 中执行。
+
+```powershell
+$env:CL = "$env:CL /utf-8"
+$env:CARGO_INCREMENTAL = "0"
+$env:CARGO_PROFILE_DEV_DEBUG = "0"
+$env:CARGO_PROFILE_TEST_DEBUG = "0"
+pnpm.cmd install --frozen-lockfile
+node tooling/build/src/fetch-desktop-dependencies.ts
+cargo fetch --locked --manifest-path quality/checks/rust-imports/Cargo.toml
+pnpm.cmd check:architecture
+cargo test --locked -p native-filesystem --test windows
+cargo test --locked -p process-supervisor --test windows
+```
+
+按[桌面工作流](../.github/workflows/desktop-contracts.yml)生成测试构建后，设置 `$env:SDABLE_TEST_CUA_PIPE = "1"` 并执行 `pnpm.cmd check:components`。该项用临时签名和驱动，Host 校验私有管道，独立 Worker 核对 SDK 元数据中的驱动 PID，并在没有桌面操作的情况下退出。此流程不授予桌面控制权。
+
+运行浏览器用例时，Chromium 的真实可执行文件与资源路径都应短于 Windows 路径限制。若已有本地浏览器缓存，可用 `PLAYWRIGHT_BROWSERS_PATH` 指定短路径。构建与回归不要并发占用同一个 Cargo 输出目录。启动 WebView 和安装器的脚本保留隔离运行器限制。
+
 ## OpenSpec 运行时
 
 OpenSpec 驱动的项目初始化、Current 语义和语义写入要求 Node.js `>=22.20.0`。生产打包固定 OpenSpec `2.1.1`，将包内容放在 `openspec/package`，并在旁边准备 `openspec/node_modules`；包自身的嵌套依赖仍属于包树。Sdable 不随包提供 Node 运行时。

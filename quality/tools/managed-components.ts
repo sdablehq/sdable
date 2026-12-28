@@ -5,6 +5,7 @@ import { stageDataAsset } from "../../tooling/build/src/stage-data-asset.ts";
 import { stageCuaAsset } from "../../tooling/build/src/stage-cua-asset.ts";
 import { spawnSync } from "node:child_process";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { stagePreviewTauriRuntime } from "../../previews/tauri/scripts/composition.ts";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { stageCuaDriver } from "../../tooling/build/src/stage-cua-driver.ts";
@@ -42,9 +43,13 @@ try {
   ].map(name => "base_component::cua::tests::" + name);
   if (process.env.SDABLE_TEST_CUA_PIPE === "1") {
     if (process.platform !== "win32") throw new Error("Windows pipe acceptance requires a Windows host");
+    await stagePreviewTauriRuntime(join(staging, "bundle"), { sourceRoot: root });
+    process.env.SDABLE_TEST_NODE = process.execPath;
+    process.env.SDABLE_TEST_CUA_BUNDLE = join(staging, "bundle");
     tests.unshift("base_component::cua::tests::installed_driver_private_pipe_and_shutdown");
   }
   tests.push("base_component::tests::staged_tilt_catalog_round_trip");
+  tests.push("base_component::tests::replaced_component_stage_is_neither_published_nor_removed");
   if (process.env.SDABLE_TEST_KATA_ARCHIVE) {
     if (process.platform !== "darwin" || process.arch !== "arm64") throw new Error("Kata requires macOS arm64");
     const catalog = join(staging, "kata-catalog.json");

@@ -20,7 +20,8 @@ const server = docker("version", "--format", "{{.Server.Os}}/{{.Server.Arch}}");
 assert.match(server, /^linux\//);
 const imageBytes = Number(docker("image", "inspect", image, "--format", "{{.Size}}"));
 const root = mkdtempSync(join(tmpdir(), "sdable 隔离 "));
-const fixtures = join(root, "project ' one");
+const firstProject = { directory: join(root, "project ' one"), marker: randomUUID() };
+const secondProject = { directory: join(root, "project two"), marker: randomUUID() };
 const owner = randomUUID();
 const label = "sdable.test=" + owner;
 const ids = () => docker("ps", "-aq", "--no-trunc", "--filter", "label=" + label).split(/\s+/).filter(Boolean);
@@ -30,7 +31,7 @@ function stop(id: string) {
   docker("rm", "-f", id);
   assert.ok(!ids().includes(id));
 }
-async function launch(attempt: string) {
+async function launch(project: typeof firstProject, attempt: string) {
   const started = performance.now();
   const config = template("web", "darwin");
   config.execution.imageReference = image;
@@ -43,18 +44,18 @@ async function launch(attempt: string) {
   validate(config);
   const script = executionScript({ start: config.start, setup: config.setup, directory: config.execution.workspaceTarget,
     phaseFile: "/data/phase", environment: { PORT: String(config.port), ATTEMPT: attempt } });
-  if (/[,\r\n]/.test(fixtures)) throw new Error("Invalid Docker bind source");
+  if (/[,\r\n]/.test(project.directory)) throw new Error("Invalid Docker bind source");
   const id = docker("run", "--pull=never", "--detach", "--label", label, "--read-only",
     "--user", "65534:65534", "--cap-drop=ALL", "--security-opt=no-new-privileges", "--pids-limit=32",
     "--memory=64m", "--tmpfs", "/data:rw,noexec,nosuid,size=8m", "--publish", "127.0.0.1::8080",
-    "--mount", "type=bind,source=" + fixtures + ",target=/project,readonly", config.execution.imageReference, "sh", "-c", script);
+    "--mount", "type=bind,source=" + project.directory + ",target=/project,readonly", config.execution.imageReference, "sh", "-c", script);
   const address = docker("port", id, "8080/tcp");
   assert.match(address, /^127\.0\.0\.1:\d+$/);
   const url = "http://" + address;
   for (let i = 0; i < 40; i++) {
     const response = await fetch(url, { redirect: "error", signal: AbortSignal.timeout(500) }).catch(() => undefined);
     if (response) {
-      assert.equal(await response.text(), owner + attempt + "\n");
+      assert.equal(await response.text(), project.marker + attempt + "\n");
       const elapsed = Math.round(performance.now() - started);
       assert.equal(docker("exec", id, "cat", "/data/phase"), "start");
       const writable = Number(docker("inspect", "--size", "--format", "{{.SizeRw}}", id));
@@ -66,11 +67,13 @@ async function launch(attempt: string) {
   throw new Error("Container did not become ready");
 }
 try {
-  mkdirSync(fixtures);
   writeFileSync(join(root, "private"), "outside the mount");
-  writeFileSync(join(fixtures, "input"), owner);
-  const first = await launch("first");
-  const other = await launch("other");
+  for (const project of [firstProject, secondProject]) {
+    mkdirSync(project.directory);
+    writeFileSync(join(project.directory, "input"), project.marker);
+  }
+  const first = await launch(firstProject, "first");
+  const other = await launch(secondProject, "other");
   assert.notEqual(first.url, other.url);
   // Reopen from a fresh client process and test ownership and graceful termination.
   assert.deepEqual(ids().sort(), [first.id, other.id].sort());
@@ -78,13 +81,15 @@ try {
   docker("stop", "--time", "2", first.id);
   assert.equal(docker("inspect", "--format", "{{.State.Running}}", first.id), "false");
   stop(first.id);
-  assert.equal(await (await fetch(other.url, { signal: AbortSignal.timeout(2000) })).text(), owner + "other\n");
-  const next = await launch("restart");
+  assert.equal(await (await fetch(other.url, { redirect: "error", signal: AbortSignal.timeout(2000) })).text(), secondProject.marker + "other\n");
+  const next = await launch(firstProject, "restart");
   stop(other.id);
   stop(next.id);
   assert.deepEqual(ids(), []);
-  assert.deepEqual(readdirSync(fixtures), ["input"]);
-  assert.equal(readFileSync(join(fixtures, "input"), "utf8"), owner);
+  for (const project of [firstProject, secondProject]) {
+    assert.deepEqual(readdirSync(project.directory), ["input"]);
+    assert.equal(readFileSync(join(project.directory, "input"), "utf8"), project.marker);
+  }
   console.log(JSON.stringify({ host: process.platform, arch: process.arch, server, image, imageBytes,
     writableBytes: first.writable, startMs: first.elapsed, concurrentMs: other.elapsed, restartMs: next.elapsed, remaining: 0 }));
 } finally {

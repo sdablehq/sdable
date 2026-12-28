@@ -101,7 +101,7 @@ test('worker diagnostics bound a very deep cause chain before identity discovery
 });
 
 test('worker fatal response keeps its text summary and structured diagnostics', { timeout: 60_000 }, () => {
-  const child = spawnSync(process.execPath, [join(stagedPreview, 'worker.mjs'), 'invalid-endpoint'], { encoding: 'utf8' });
+  const child = spawnSync(process.execPath, [join(stagedPreview, 'worker.mjs'), 'invalid-endpoint', '42'], { encoding: 'utf8' });
   assert.equal(child.status, 1);
   const response = JSON.parse(child.stdout.trim());
   assert.equal(response.protocolVersion, 1);
@@ -133,12 +133,12 @@ test('Service Bundle entry reports a failed request through the versioned diagno
 test('writer lease reports body failure first and release failure as handling evidence', { timeout: 60_000 }, async t => {
   const directory = mkdtempSync(join(tmpdir(), 'sdable-writer-error-'));
   t.onTestFinished(() => rmSync(directory, { recursive: true, force: true }));
-  const helperPath = join(directory, 'lock-helper');
-  writeFileSync(helperPath, '#!/usr/bin/env node\nprocess.stdout.write("READY\\n");process.stdin.resume();process.stdin.on("end",()=>{process.stderr.write("release failed\\n");process.exit(23)});\n');
-  chmodSync(helperPath, 0o755);
+  // The helper receives the target as argv[1]. Use it as a Node fixture on both platforms.
+  const fixture = join(directory, 'lock-helper.mjs');
+  writeFileSync(fixture, 'process.stdout.write("READY\\n");process.stdin.resume();process.stdin.on("end",()=>{process.stderr.write("release failed\\n");process.exit(23)});\n');
   const primary = new Error('body failed', { cause: new Error('original IO cause') });
   let caught: unknown;
-  try { await withWriterLease(join(directory, 'target'), async () => { throw primary; }, { helperPath }); }
+  try { await withWriterLease(fixture, async () => { throw primary; }, { helperPath: process.execPath }); }
   catch (error) { caught = error; }
   assert.equal(caught, primary);
   const diagnostic = errorDiagnostics(caught);
@@ -158,5 +158,6 @@ test('failed native process launch retains its OS error as a diagnostic cause', 
   assert.ok(caught instanceof Error);
   const diagnostic = errorDiagnostics(caught);
   assert.match(diagnostic.message, /Could not read Tauri executable identity/);
-  assert.equal(firstDiagnostic(diagnostic.causes).code, 'EACCES');
+  // Windows cannot resolve an extensionless script as a native executable.
+  assert.equal(firstDiagnostic(diagnostic.causes).code, process.platform === 'win32' ? 'ENOENT' : 'EACCES');
 });

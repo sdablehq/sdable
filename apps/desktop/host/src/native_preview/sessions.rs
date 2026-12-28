@@ -341,7 +341,13 @@ impl Session {
         lease: &str,
     ) -> Result<Self, ErrorInput> {
         let runtime = Runtime::start_bounded(&driver.path, manifest, Some(resource_scope))?;
-        let channel = NativeChannel::start(bundle, node, &runtime.socket(), Some(resource_scope))?;
+        let channel = NativeChannel::start(
+            bundle,
+            node,
+            &runtime.socket(),
+            runtime.pid(),
+            Some(resource_scope),
+        )?;
         Ok(Self {
             indicator: None,
             change_name: change_name.into(),

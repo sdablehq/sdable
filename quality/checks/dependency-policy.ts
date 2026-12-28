@@ -5,6 +5,11 @@ export const core = "crates/sdable-core";
 export const host = "apps/desktop/host";
 export const desktop = "apps/desktop";
 
+// Git paths and scope keys always use '/', including on Windows.
+export function repositoryPath(root: string, target: string) {
+  return path.relative(root, target).split(path.sep).join("/");
+}
+
 export function within(file: string, root: string) {
   return file === root || file.startsWith(root + "/");
 }
@@ -50,7 +55,7 @@ export class Boundary {
   }
 
   file(root: string, file: string, owner: string, target: string, dependency: string) {
-    const relative = path.relative(root, target);
+    const relative = repositoryPath(root, target);
     if (!relative && [desktop, "tooling/build"].includes(owner)) return;
     const resolved = owners.find(key => within(relative, key)) ?? relative;
     this.check(file, scope(owner, file), scope(resolved, relative), dependency);

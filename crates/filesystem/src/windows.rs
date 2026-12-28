@@ -184,6 +184,43 @@ pub fn rename_exclusive(source: &Path, destination: &Path) -> io::Result<()> {
     }
 }
 
+pub fn publish_directory(source: &Path, destination: &Path, expected: Identity) -> io::Result<()> {
+    use windows_sys::Win32::Foundation::{ERROR_ACCESS_DENIED, ERROR_SHARING_VIOLATION};
+
+    // A freshly extracted executable can still be open without delete sharing.
+    // Keep the original object alive so its ID cannot be reused between attempts.
+    let original = entry(source)?;
+    if identity(&original)? != expected {
+        return Err(io::Error::other("Staged directory was replaced"));
+    }
+    // Large Tilt binaries remained busy for over six seconds in native tests.
+    let mut delays = [25, 50, 100, 200, 400, 800]
+        .into_iter()
+        .chain(std::iter::repeat_n(1_000, 7));
+    loop {
+        if directory_identity(source)? != expected {
+            return Err(io::Error::other("Staged directory was replaced"));
+        }
+        match rename_exclusive(source, destination) {
+            Err(error)
+                if matches!(
+                    error.raw_os_error().map(|code| code as u32),
+                    Some(ERROR_ACCESS_DENIED | ERROR_SHARING_VIOLATION)
+                ) =>
+            {
+                let Some(ms) = delays.next() else {
+                    return Err(error);
+                };
+                if destination.try_exists()? {
+                    return Err(error);
+                }
+                std::thread::sleep(std::time::Duration::from_millis(ms));
+            }
+            result => return result,
+        }
+    }
+}
+
 pub fn prepare_directory_sync(path: &Path) -> io::Result<File> {
     let directory = OpenOptions::new()
         .read(true)

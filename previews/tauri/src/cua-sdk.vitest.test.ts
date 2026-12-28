@@ -4,7 +4,9 @@ import { CuaDriver, type CuaDriverLike, type ToolResult } from '@trycua/cua-driv
 import { errorDiagnostics } from '@sdable/node-operations/error-diagnostics';
 import { withCua, type CuaCall } from './cua-sdk.ts';
 
-const endpoint = '/tmp/sdable-cua-sdk-adapter-test.sock';
+const endpoint = process.platform === 'win32'
+  ? String.raw`\\.\pipe\sdable-cua-0123456789abcdef0123456789abcdef`
+  : '/tmp/sdable-cua-sdk-adapter-test.sock';
 const metadata = {
   driverVersion: '0.28.2', contractVersion: '0.8.0', toolsListSchemaVersion: '1',
   capabilityVersion: '3', mcpProtocolVersion: '2025-06-18', pid: 42,
@@ -67,6 +69,15 @@ test('a cleanup failure remains secondary to the operation error', async t => {
     assert.deepEqual(errorDiagnostics(error).handlingErrors,[errorDiagnostics(cleanup)]);
     return true;
   });
+});
+
+test('the first SDK response must match the driver PID supplied by the Host', async t => {
+  const connect = vi.spyOn(CuaDriver, 'connect').mockImplementation(() => fakeDriver());
+  t.onTestFinished(() => connect.mockRestore());
+  let calls = 0;
+  await assert.rejects(withCua(endpoint, () => ++calls, 43), { code: 'CUA_ENDPOINT_MISMATCH' });
+  assert.equal(calls, 0);
+  assert.equal(await withCua(endpoint, () => ++calls, metadata.pid), 1);
 });
 
 test('an incompatible Host endpoint never enters the operation', async t => {

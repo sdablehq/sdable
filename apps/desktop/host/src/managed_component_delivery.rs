@@ -466,6 +466,22 @@ pub(crate) fn publish_staged_with(
     before_rename: impl FnOnce() -> Result<(), ErrorInput>,
     after_rename: impl FnOnce() -> Result<(), ErrorInput>,
 ) -> Result<(), ErrorInput> {
+    publish_using(
+        staging,
+        destination,
+        before_rename,
+        || native_filesystem::rename_exclusive(staging, destination),
+        after_rename,
+    )
+}
+
+pub(crate) fn publish_using(
+    staging: &Path,
+    destination: &Path,
+    before_rename: impl FnOnce() -> Result<(), ErrorInput>,
+    rename: impl FnOnce() -> io::Result<()>,
+    after_rename: impl FnOnce() -> Result<(), ErrorInput>,
+) -> Result<(), ErrorInput> {
     if staging.parent() != destination.parent() {
         return Err("Managed component staging and version must share a parent".into());
     }
@@ -473,7 +489,7 @@ pub(crate) fn publish_staged_with(
     sync_tree(staging)?;
     before_rename()?;
     ensure_absent(destination)?;
-    native_filesystem::rename_exclusive(staging, destination).map_err(|error| {
+    rename().map_err(|error| {
         let detail = format!("could not publish Managed component version: {error}");
         ErrorInput::from(error).context(detail)
     })?;

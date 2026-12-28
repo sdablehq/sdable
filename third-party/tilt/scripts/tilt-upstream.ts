@@ -34,7 +34,10 @@ export async function tiltFileMatches(path: string, expected: string): Promise<b
   try { return await sha256File(path) === expected; }
   catch (error) { if (hasErrorCode(error, 'ENOENT')) return false; throw error; }
 }
-export const defaultTiltCacheRoot = (homeRoot = homedir()): string => join(homeRoot, 'Library/Caches/Sdable-tilt');
+export const defaultTiltCacheRoot = (homeRoot = homedir()): string =>
+  process.platform === 'win32'
+    ? join(process.env.LOCALAPPDATA ?? join(homeRoot, 'AppData', 'Local'), 'Sdable', 'tilt')
+    : join(homeRoot, 'Library/Caches/Sdable-tilt');
 
 export async function withTiltUpstream<T>({ root, command, cacheRoot = defaultTiltCacheRoot(), platform, fetchArchive = fetch, signal }: TiltUpstreamOptions,
   consume: (material: { distribution: TiltDistribution; directory: string; archive: string; binary: string }) => Promise<T>): Promise<T> {

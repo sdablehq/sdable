@@ -24,6 +24,17 @@ pub use run_path::{run_component, run_identity};
 
 pub type Identity = (u64, u128);
 
+/// Publish a prepared directory without replacing a concurrent publisher.
+#[cfg(windows)]
+pub use platform::publish_directory;
+#[cfg(unix)]
+pub fn publish_directory(source: &Path, destination: &Path, expected: Identity) -> io::Result<()> {
+    if directory_identity(source)? != expected {
+        return Err(io::Error::other("Staged directory was replaced"));
+    }
+    rename_exclusive(source, destination)
+}
+
 pub fn sync_directory(path: &Path) -> io::Result<()> {
     prepare_directory_sync(path)?.sync_all()
 }

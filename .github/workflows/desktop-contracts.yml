@@ -133,6 +133,13 @@ jobs:
         id: dependencies
         if: "!cancelled() && steps.workspace.outcome == 'success'"
         run: node tooling/build/src/fetch-desktop-dependencies.ts
+      - name: Check dependency boundaries against native Cargo and Git paths
+        if: "!cancelled() && steps.dependencies.outcome == 'success'"
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo fetch --locked --manifest-path quality/checks/rust-imports/Cargo.toml
+          node quality/node_modules/vitest/vitest.mjs run --config quality/vitest.config.ts --project quality quality/cases/scripts/dependency-boundary.vitest.test.ts
       - name: Build desktop runtime and frontend
         id: frontend
         if: "!cancelled() && steps.dependencies.outcome == 'success'"
@@ -188,6 +195,9 @@ jobs:
       - name: Inspect pinned native SDK and gate unverified desktop control
         if: "!cancelled() && steps.workspace.outcome == 'success'"
         run: node quality/tools/native-driver.ts
+      - name: Reject a native SDK connection to the wrong driver
+        if: "!cancelled() && steps.workspace.outcome == 'success'"
+        run: node quality/node_modules/vitest/vitest.mjs run previews/tauri/src/cua-sdk.vitest.test.ts
       - name: Exercise offline provider bridges, cancellation and MCP identity
         if: "!cancelled() && steps.workspace.outcome == 'success'"
         timeout-minutes: 6

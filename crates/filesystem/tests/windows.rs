@@ -5,6 +5,36 @@ use native_filesystem::{create_private, file_identity, sync_directory};
 use std::{fs, process::Command};
 
 #[test]
+fn publishing_a_staged_directory_survives_a_short_lock_and_never_overwrites() {
+    use native_filesystem::{directory_identity, publish_directory, rename_exclusive};
+    use std::{os::windows::fs::OpenOptionsExt, time::Duration};
+    use windows_sys::Win32::Storage::FileSystem::{FILE_SHARE_READ, FILE_SHARE_WRITE};
+
+    let root = tempfile::tempdir().unwrap();
+    let staging = root.path().join("staging");
+    let live = root.path().join("live");
+    fs::create_dir(&staging).unwrap();
+    let executable = staging.join("component.exe");
+    fs::write(&executable, b"verified").unwrap();
+    let held = fs::OpenOptions::new()
+        .read(true)
+        .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
+        .open(executable)
+        .unwrap();
+    assert!(rename_exclusive(&staging, &live).is_err());
+    let release = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(80));
+        drop(held);
+    });
+    publish_directory(&staging, &live, directory_identity(&staging).unwrap()).unwrap();
+    release.join().unwrap();
+    fs::create_dir(&staging).unwrap();
+    assert!(publish_directory(&staging, &live, directory_identity(&staging).unwrap()).is_err());
+    assert!(staging.is_dir());
+    assert_eq!(fs::read(live.join("component.exe")).unwrap(), b"verified");
+}
+
+#[test]
 fn private_file_dacl_is_protected_and_only_grants_owner_and_system() {
     let directory = tempfile::tempdir().unwrap();
     let file = directory.path().join("私有 data");

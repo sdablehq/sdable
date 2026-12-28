@@ -35,6 +35,7 @@ impl NativeChannel {
         bundle: &Path,
         node: &Path,
         socket: &Path,
+        driver_pid: u32,
         resource_scope: Option<&ResourceScope>,
     ) -> Result<Self, ErrorInput> {
         let directory = bundle.join("preview-tauri");
@@ -49,6 +50,7 @@ impl NativeChannel {
         command
             .arg(script)
             .arg(socket)
+            .arg(driver_pid.to_string())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::inherit());
@@ -199,6 +201,35 @@ impl NativeChannel {
             timeout,
         )
     }
+}
+
+#[cfg(all(test, windows))]
+pub(super) fn verify_worker(runtime: &super::runtime::Runtime) -> Result<(), ErrorInput> {
+    let bundle = std::env::var_os("SDABLE_TEST_CUA_BUNDLE").ok_or("Missing test worker")?;
+    let node = std::env::var_os("SDABLE_TEST_NODE").ok_or("Missing test Node")?;
+    let mut worker = NativeChannel::start(
+        Path::new(&bundle),
+        Path::new(&node),
+        &runtime.socket(),
+        runtime.pid(),
+        None,
+    )?;
+    // EOF after metadata verification. Never send a desktop operation.
+    worker.notify_close();
+    if !worker.wait_for_exit(Duration::from_secs(15))? {
+        worker.force_for_exit(Duration::from_secs(2))?;
+        return Err("CUA metadata worker timed out".into());
+    }
+    if !worker
+        .child
+        .as_mut()
+        .ok_or("Missing worker")?
+        .wait()?
+        .success()
+    {
+        return Err("CUA metadata worker failed".into());
+    }
+    Ok(())
 }
 
 #[cfg(all(test, unix))]

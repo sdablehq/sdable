@@ -468,6 +468,23 @@ fn uninstall_preserves_unowned_directories_and_unlisted_files() {
 }
 
 #[test]
+fn replaced_component_stage_is_neither_published_nor_removed() {
+    let root = tempfile::tempdir().unwrap();
+    let stage = super::installation::ComponentStage::new(root.path()).unwrap();
+    let original = root.path().join("moved");
+    let destination = root.path().join("live");
+    fs::rename(stage.path(), &original).unwrap();
+    fs::create_dir(stage.path()).unwrap();
+    let marker = stage.path().join("unrelated");
+    fs::write(&marker, b"keep").unwrap();
+    assert!(stage.publish(&destination).is_err());
+    drop(stage);
+    assert_eq!(fs::read(marker).unwrap(), b"keep");
+    assert!(!destination.exists());
+    assert!(original.is_dir());
+}
+
+#[test]
 #[ignore = "requires signed upstream fixture from the local component verification script"]
 fn staged_tilt_catalog_round_trip() {
     tauri::async_runtime::block_on(async {

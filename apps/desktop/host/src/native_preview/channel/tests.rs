@@ -15,8 +15,14 @@ fn failed_stdout_reader_rejects_input_and_preserves_its_failure() {
         ),
     )
     .unwrap();
-    let mut channel =
-        NativeChannel::start(root.path(), Path::new("/bin/sh"), Path::new("unused"), None).unwrap();
+    let mut channel = NativeChannel::start(
+        root.path(),
+        Path::new("/bin/sh"),
+        Path::new("unused"),
+        42,
+        None,
+    )
+    .unwrap();
     let failure = tauri::async_runtime::block_on(channel.reader.as_mut().unwrap()).unwrap_err();
     let source = crate::response::transport_error(
         sdable_core::error::ErrorScope::named("previewIntegrationProtocol"),
@@ -50,8 +56,14 @@ fn stdout_eof_rejects_input_even_while_protocol_child_is_alive() {
         ),
     )
     .unwrap();
-    let mut channel =
-        NativeChannel::start(root.path(), Path::new("/bin/sh"), Path::new("unused"), None).unwrap();
+    let mut channel = NativeChannel::start(
+        root.path(),
+        Path::new("/bin/sh"),
+        Path::new("unused"),
+        42,
+        None,
+    )
+    .unwrap();
     tauri::async_runtime::block_on(channel.reader.as_mut().unwrap()).unwrap();
     assert!(
         channel

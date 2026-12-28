@@ -1,6 +1,48 @@
 use super::*;
 use sdable_core::managed_storage::WriterLease;
 
+pub(super) struct ComponentStage {
+    directory: tempfile::TempDir,
+    identity: native_filesystem::Identity,
+}
+
+impl ComponentStage {
+    pub(super) fn new(parent: &Path) -> Result<Self, ErrorInput> {
+        let directory = tempfile::Builder::new()
+            .prefix(".staging-")
+            .tempdir_in(parent)?;
+        let identity = native_filesystem::directory_identity(directory.path())?;
+        Ok(Self {
+            directory,
+            identity,
+        })
+    }
+
+    pub(super) fn path(&self) -> &Path {
+        self.directory.path()
+    }
+
+    pub(super) fn publish(&self, destination: &Path) -> Result<(), ErrorInput> {
+        let source = self.path();
+        delivery::publish_using(
+            source,
+            destination,
+            || Ok(()),
+            || native_filesystem::publish_directory(source, destination, self.identity),
+            || Ok(()),
+        )
+    }
+}
+
+impl Drop for ComponentStage {
+    fn drop(&mut self) {
+        // TempDir removes by name, including a replacement left by another owner.
+        if native_filesystem::directory_identity(self.path()).ok() != Some(self.identity) {
+            self.directory.disable_cleanup(true);
+        }
+    }
+}
+
 impl ManagedComponent {
     pub(crate) async fn install(
         &self,
@@ -119,10 +161,7 @@ impl ManagedComponent {
                     }
                     return Ok(None);
                 }
-                let staging = tempfile::Builder::new()
-                    .prefix(".staging-")
-                    .tempdir_in(&owner.root)
-                    .map_err(ErrorInput::from)?;
+                let staging = ComponentStage::new(&owner.root)?;
                 let archive =
                     tempfile::NamedTempFile::new_in(&owner.root).map_err(ErrorInput::from)?;
                 Ok(Some((staging, archive)))
@@ -208,7 +247,7 @@ impl ManagedComponent {
                 &material.join("asset-v1.json"),
                 &serde_json::to_vec(&asset).map_err(ErrorInput::from)?,
             )?;
-            delivery::publish_staged(material, &owner.directory())?;
+            staging.publish(&owner.directory())?;
             let status = owner.status_blocking(false);
             if !status.ready {
                 return Err("Component publication did not become readable".into());

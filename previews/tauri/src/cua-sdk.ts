@@ -49,7 +49,7 @@ export function isHostEndpoint(socket: unknown, platform: NodeJS.Platform = proc
   return /^\\\\\.\\pipe\\sdable-cua-[a-f0-9]{32}$/.test(socket);
 }
 
-export async function withCua<T>(socket: string | undefined, operation: (call: CuaCall) => T | Promise<T>): Promise<T> {
+export async function withCua<T>(socket: string | undefined, operation: (call: CuaCall) => T | Promise<T>, expectedPid?: number): Promise<T> {
   if (!isHostEndpoint(socket)) throw new Error('Native Preview requires a Host-owned Cua endpoint');
   const driver: CuaDriverLike = CuaDriver.connect(socket);
   let ready = false;
@@ -57,7 +57,7 @@ export async function withCua<T>(socket: string | undefined, operation: (call: C
   let active = 0;
   let stopped = false;
   let fatal: unknown;
-  let connectedPid: number | undefined;
+  let connectedPid = expectedPid;
   const lifetime = new AbortController();
   const inFlight = new Set<Promise<ToolResult>>();
   let rejectDeath!: (error: unknown) => void;

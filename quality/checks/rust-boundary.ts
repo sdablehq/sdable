@@ -3,7 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { scopes } from "../config/dependency-scopes.ts";
 import { isRustTestFile } from "../tools/test-source-paths.ts";
-import { Boundary, core, host, scope, within } from "./dependency-policy.ts";
+import { Boundary, core, host, repositoryPath, scope, within } from "./dependency-policy.ts";
 
 interface Dependency {
   name: string;
@@ -61,14 +61,15 @@ export function rustBoundary(root: string, files: readonly string[]) {
   const owners = new Map<string, string>();
   const names = new Map<string, string>([["sdable_core", core], ["sdable_desktop", host], ["sdable_desktop_lib", host]]);
   for (const member of packages) {
-    const owner = path.relative(root, path.dirname(member.manifest_path));
+    const owner = repositoryPath(root, path.dirname(member.manifest_path));
     guard.register(owner + "/Cargo.toml", owner);
     owners.set(member.name, owner);
     names.set(member.name.replaceAll("-", "_"), owner);
     for (const target of member.targets) {
       if (target.kind.includes("lib")) names.set(target.name, owner);
-      if (!target.kind.includes("test") && !within(path.relative(root, target.src_path), owner)) {
-        guard.issues.add(`${owner}/Cargo.toml: external target ${path.relative(root, target.src_path)}`);
+      const source = repositoryPath(root, target.src_path);
+      if (!target.kind.includes("test") && !within(source, owner)) {
+        guard.issues.add(`${owner}/Cargo.toml: external target ${source}`);
       }
     }
   }
@@ -87,7 +88,7 @@ export function rustBoundary(root: string, files: readonly string[]) {
     const imports = new Map(names);
     aliases.set(owner, imports);
     for (const dependency of member.dependencies) {
-      const target = dependency.path ? path.relative(root, dependency.path) : owners.get(dependency.name) ?? names.get(dependency.name.replaceAll("-", "_"));
+      const target = dependency.path ? repositoryPath(root, dependency.path) : owners.get(dependency.name) ?? names.get(dependency.name.replaceAll("-", "_"));
       if (!target) continue;
       imports.set((dependency.rename ?? dependency.name).replaceAll("-", "_"), target);
       const alias = dependency.rename ? ` as ${dependency.rename}` : "";
@@ -126,7 +127,7 @@ export function rustBoundary(root: string, files: readonly string[]) {
     }
     for (const include of includes) {
       const resolved = path.resolve(root, path.dirname(file), include);
-      const relative = path.relative(root, resolved);
+      const relative = repositoryPath(root, resolved);
       if (isRustTestFile(relative) && within(relative, "quality/cases/rust")) continue;
       guard.file(root, file, owner, resolved, include);
     }
