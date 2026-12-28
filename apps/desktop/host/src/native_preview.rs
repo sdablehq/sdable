@@ -10,6 +10,8 @@ mod permissions;
 mod runtime;
 #[cfg(any(windows, test))]
 mod windows_contract;
+#[cfg(windows)]
+mod windows_runtime;
 #[cfg(all(windows, test))]
 pub(crate) use runtime::verify_transport;
 mod sessions;

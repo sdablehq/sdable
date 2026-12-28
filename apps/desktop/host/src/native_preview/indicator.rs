@@ -112,6 +112,7 @@ impl NativeIndicator {
         change_name: &str,
         watch_pids: [u32; 2],
         resource_scope: Option<&ResourceScope>,
+        #[cfg(windows)] revoke: super::windows_runtime::Revoke,
     ) -> Result<Self, ErrorInput> {
         if !executable.is_file() {
             return Err(
@@ -181,6 +182,8 @@ impl NativeIndicator {
                     Ok(())
                 },
                 move |outcome| {
+                    #[cfg(windows)]
+                    revoke.indicator_lost();
                     let error = outcome.err().unwrap_or_else(|| {
                     sdable_core::error::ErrorScope::named("previewResourceManagementFailed")
                         .message("Preview Agent indicator disconnected; reconnect and observe before control")
@@ -222,6 +225,13 @@ impl NativeIndicator {
                 "Preview Agent indicator ended ({status}); reconnect and observe before control"
             ))),
         }
+    }
+
+    #[cfg(all(test, windows))]
+    pub(super) fn disconnect_for_test(
+        &self,
+    ) -> impl Fn() -> std::io::Result<()> + Send + Sync + 'static {
+        self.activity.as_ref().unwrap().interrupt_handle()
     }
 
     #[cfg(windows)]

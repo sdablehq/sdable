@@ -169,6 +169,20 @@ impl Group {
             return Ok(None);
         };
         let process = self.member_handle(pid)?;
+        let (started, path) = Self::image(&process)?;
+        if listener(port)? != Some(pid)
+            || unsafe { WaitForSingleObject(process.as_raw_handle(), 0) } != WAIT_TIMEOUT
+        {
+            return Err(denied());
+        }
+        Ok(Some((pid, started, path)))
+    }
+
+    pub fn member_image(&self, pid: u32) -> io::Result<(u64, PathBuf)> {
+        Self::image(&self.member_handle(pid)?)
+    }
+
+    fn image(process: &OwnedHandle) -> io::Result<(u64, PathBuf)> {
         let handle = process.as_raw_handle();
         let started = birth(handle)?;
         let mut path = vec![0u16; 32768];
@@ -176,15 +190,13 @@ impl Group {
         if unsafe { QueryFullProcessImageNameW(handle, 0, path.as_mut_ptr(), &mut size) } == 0 {
             return Err(io::Error::last_os_error());
         }
-        if listener(port)? != Some(pid) || unsafe { WaitForSingleObject(handle, 0) } != WAIT_TIMEOUT
-        {
+        if unsafe { WaitForSingleObject(handle, 0) } != WAIT_TIMEOUT {
             return Err(denied());
         }
-        Ok(Some((
-            pid,
+        Ok((
             started,
             PathBuf::from(OsString::from_wide(&path[..size as usize])),
-        )))
+        ))
     }
 
     /// Select only an unambiguous input target in this process generation.

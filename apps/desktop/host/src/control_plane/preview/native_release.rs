@@ -58,6 +58,10 @@ impl NativeRelease {
 
     pub(super) fn request(&self) {
         self.requested.store(true, Ordering::Release);
+        // Interrupt first. Cleanup may have to wait for the instance operation.
+        #[cfg(windows)]
+        self.provider
+            .interrupt_native_control(&self.instance, &self.lease_id);
     }
 
     pub(super) fn requested(&self) -> bool {
@@ -118,6 +122,51 @@ impl NativeRelease {
 }
 
 impl PreviewCaptureLease {
+    #[cfg(windows)]
+    pub(crate) fn indicator_release(&self) -> Box<dyn FnOnce() + Send> {
+        let release = Arc::downgrade(
+            self.native_release
+                .as_ref()
+                .expect("native release retained"),
+        );
+        let controller = Arc::downgrade(&self.controller);
+        let app = self.app.clone();
+        Box::new(move || {
+            if let (Some(release), Some(controller)) = (release.upgrade(), controller.upgrade()) {
+                if release.requested() {
+                    return;
+                }
+                release.request();
+                if let Err(error) = controller.start_native_release(&app, release) {
+                    task_supervisor::report(&app, error);
+                }
+            }
+        })
+    }
+    #[cfg(windows)]
+    pub(crate) fn turn_interrupt(&self) -> Box<dyn Fn() + Send + Sync> {
+        let release = Arc::downgrade(
+            self.native_release
+                .as_ref()
+                .expect("native release retained"),
+        );
+        Box::new(move || {
+            if let Some(release) = release.upgrade() {
+                release.request();
+            }
+        })
+    }
+    #[cfg(windows)]
+    pub(crate) fn check_native_release(&self) -> Result<(), ErrorInput> {
+        if let Some(release) = &self.native_release {
+            if release.requested() {
+                release.request();
+                return Err("Preview control ended during authorization".into());
+            }
+        }
+        Ok(())
+    }
+
     pub(crate) fn retain_native(
         &mut self,
         provider: crate::preview_provider::PreviewProviderRegistry,
@@ -314,7 +363,38 @@ impl PreviewController {
         submit_native_release(
             release,
             receiver,
-            move || worker_controller.run_native_release(&worker),
+            move || {
+                #[cfg(windows)]
+                {
+                    // The indicator can disconnect while the same instance is
+                    // capturing. Keep the existing permit; never replay a
+                    // provider operation that has already been attempted.
+                    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(65);
+                    loop {
+                        match worker_controller
+                            .try_with_instance_operation(&worker.instance, || {
+                                worker.run().map_err(ErrorInput::from)
+                            }) {
+                            Ok(Some(())) => return Ok(()),
+                            Ok(None) if std::time::Instant::now() < deadline => {
+                                std::thread::sleep(std::time::Duration::from_millis(25))
+                            }
+                            Ok(None) => return Err(ErrorScope::named(
+                                "previewResourceManagementFailed",
+                            )
+                            .message(
+                                "Timed out waiting for the native Preview operation to finish",
+                            )),
+                            Err(error) => {
+                                return Err(ErrorScope::named("previewResourceManagementFailed")
+                                    .capture(error));
+                            }
+                        }
+                    }
+                }
+                #[cfg(not(windows))]
+                worker_controller.run_native_release(&worker)
+            },
             move |result| async move { controller.settle_native_release(&app, &settlement, result) },
         )
     }

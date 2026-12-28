@@ -174,8 +174,7 @@ fn new_run_targets_current_b_while_removed_a_capture_remains_accessible() {
     runtime.put_binding(history.clone());
     let controller = control_plane::preview::PreviewController::new();
     let activity_root = tempfile::tempdir().unwrap();
-    let a_instance =
-        sdable_core::runtime::ServiceRuntimeRef::new(attempt.clone(), a.id.clone());
+    let a_instance = sdable_core::runtime::ServiceRuntimeRef::new(attempt.clone(), a.id.clone());
     let viewer = controller
         .acquire_activity(
             activity_root.path(),
@@ -319,4 +318,20 @@ fn migrated_old_preview_projection_cannot_grant_current_surface_capability() {
             .id,
         "old"
     );
+}
+#[cfg(windows)]
+#[test]
+fn closing_the_turn_interrupts_native_calls_before_the_session_lock_is_released() {
+    let session = Arc::new(PreviewSession::default());
+    let guard = PreviewTurnGuard(session.clone());
+    let interrupted = Arc::new(AtomicBool::new(false));
+    let signal = interrupted.clone();
+    *session.interrupt.lock().unwrap() =
+        Some(Box::new(move || signal.store(true, Ordering::Release)));
+    let result = session.with_state(|_| {
+        drop(guard);
+        assert!(interrupted.load(Ordering::Acquire));
+        Ok("stale native result")
+    });
+    assert!(result.is_err());
 }

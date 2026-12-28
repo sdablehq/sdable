@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { readFile, rm } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,6 +15,15 @@ export async function stagePreviewTauriRuntime(destination = stageRoot, { source
   const previewDirectory = join(destination, "preview-tauri");
   await rm(join(previewDirectory, "cua-transport.mjs"), { force: true });
   await stageCuaSdkRuntime(sourceProduct, previewDirectory);
+  if (process.platform === 'win32') {
+    const system = process.env.SystemRoot;
+    if (!system || process.arch !== 'x64') throw new Error('Windows x64 SDK required for Preview indicator');
+    execFileSync(join(system, 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'), [
+      '/nologo', '/target:winexe', '/reference:System.Web.Extensions.dll',
+      '/out:' + join(previewDirectory, 'preview-agent-indicator.exe'),
+      join(sourceProduct, 'native/windows/PreviewIndicator.cs'),
+    ], { windowsHide: true });
+  }
   return stageServiceBundle({
     id: 'tauri',
     repositoryRoot: sourceRoot, destination, entry: join(sourceProduct, 'src/service-entry.ts'), externalPackages: ['@trycua/cua-driver'],

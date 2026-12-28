@@ -1,6 +1,11 @@
 use super::channel::NativeChannel;
-use super::indicator::{NativeIndicator, observed_target};
+use super::indicator::NativeIndicator;
+#[cfg(not(windows))]
+use super::indicator::observed_target;
+#[cfg(not(windows))]
 use super::runtime::Runtime;
+#[cfg(windows)]
+use super::windows_runtime::{Revoke, Runtime};
 use crate::preview_bundle::ServiceUseGuard;
 use crate::resource_owner::ResourceScope;
 use sdable_core::error::ErrorInput;
@@ -16,15 +21,41 @@ use std::{
     time::{Duration, Instant},
 };
 
+#[cfg(not(windows))]
+type Slot = Mutex<Option<Session>>;
+
+#[cfg(windows)]
+#[derive(Default)]
+struct Slot {
+    session: Mutex<Option<Session>>,
+    current: Mutex<Option<(String, Revoke)>>,
+}
+#[cfg(windows)]
+impl std::ops::Deref for Slot {
+    type Target = Mutex<Option<Session>>;
+    fn deref(&self) -> &Self::Target {
+        &self.session
+    }
+}
+#[cfg(windows)]
+impl Slot {
+    fn cancel(&self, lease: Option<&str>) {
+        if let Some((owner, handle)) = self
+            .current
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_ref()
+        {
+            if lease.is_none_or(|value| value == owner) {
+                handle.cancel();
+            }
+        }
+    }
+}
 #[derive(Clone, Default)]
-pub(crate) struct NativeSessions(
-    Arc<Mutex<BTreeMap<String, Arc<Mutex<Option<Session>>>>>>,
-    Arc<AtomicBool>,
-);
+pub(crate) struct NativeSessions(Arc<Mutex<BTreeMap<String, Arc<Slot>>>>, Arc<AtomicBool>);
 
 struct Session {
-    #[cfg(windows)]
-    grant: super::windows_contract::WindowGrant,
     indicator: Option<NativeIndicator>,
     change_name: String,
     lease: String,
@@ -43,12 +74,22 @@ impl NativeSessions {
             return;
         }
         if let Ok(mut map) = self.0.lock() {
+            #[cfg(windows)]
+            for slot in map.values() {
+                slot.cancel(None);
+            }
             map.clear();
         }
     }
 
     pub(crate) fn begin_exit(&self) {
         self.1.store(true, Ordering::Release);
+        #[cfg(windows)]
+        if let Ok(map) = self.0.lock() {
+            for slot in map.values() {
+                slot.cancel(None);
+            }
+        }
     }
 
     pub(crate) fn resume_after_exit(&self) {
@@ -61,6 +102,8 @@ impl NativeSessions {
         }
         let slot = self.0.lock().ok().and_then(|mut map| map.remove(key));
         if let Some(slot) = slot {
+            #[cfg(windows)]
+            slot.cancel(None);
             if let Ok(mut session) = slot.lock() {
                 session.take();
             }
@@ -80,6 +123,8 @@ impl NativeSessions {
             .get(&key)
             .cloned();
         let Some(slot) = slot else { return Ok(true) };
+        #[cfg(windows)]
+        slot.cancel(None);
         let mut held = match slot.try_lock() {
             Ok(held) => held,
             Err(std::sync::TryLockError::WouldBlock) => return Ok(false),
@@ -105,12 +150,27 @@ impl NativeSessions {
         Ok(true)
     }
 
+    #[cfg(windows)]
+    pub(crate) fn interrupt(&self, key: &str, lease: &str) {
+        let slot = self
+            .0
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(key)
+            .cloned();
+        if let Some(slot) = slot {
+            slot.cancel(Some(lease));
+        }
+    }
+
     pub(crate) fn stop_owned(&self, key: &str, lease: &str) {
         if self.1.load(Ordering::Acquire) {
             return;
         }
         let slot = self.0.lock().ok().and_then(|map| map.get(key).cloned());
         if let Some(slot) = slot {
+            #[cfg(windows)]
+            slot.cancel(Some(lease));
             if let Ok(mut session) = slot.lock() {
                 if session
                     .as_ref()
@@ -134,6 +194,7 @@ impl NativeSessions {
         manifest: &Value,
         bundle_guard: ServiceUseGuard,
         change_name: &str,
+        #[cfg(windows)] on_loss: Box<dyn FnOnce() + Send>,
     ) -> Result<(), ErrorInput> {
         if self.1.load(Ordering::Acquire) {
             return Err("Native Preview is closing for app exit".into());
@@ -154,9 +215,31 @@ impl NativeSessions {
             .entry(key.clone())
             .or_default()
             .clone();
-        let mut slot = slot.try_lock().map_err(|_| "Native Preview is busy")?;
-        slot.take();
-        *slot = Some(Session::start(
+        let mut held = slot.try_lock().map_err(|_| "Native Preview is busy")?;
+        #[cfg(windows)]
+        let revoke = {
+            let map = self.0.lock().map_err(|_| "Native Preview map poisoned")?;
+            if self.1.load(Ordering::Acquire)
+                || !map
+                    .get(&key)
+                    .is_some_and(|current| Arc::ptr_eq(current, &slot))
+            {
+                return Err("Native Preview closed during authorization".into());
+            }
+            slot.cancel(None);
+            let revoke = Revoke::default();
+            revoke.on_loss(on_loss);
+            *slot
+                .current
+                .lock()
+                .map_err(|_| "Native cancellation lock poisoned")? =
+                Some((lease.into(), revoke.clone()));
+            revoke
+        };
+        held.take();
+        *held = Some(Session::start(
+            #[cfg(windows)]
+            revoke,
             driver,
             bundle,
             node,
@@ -229,12 +312,14 @@ impl Session {
                 indicator.begin_close()?;
             }
             self.channel.begin_close()?;
+            #[cfg(not(windows))]
             self.runtime.begin_close()?;
         }
         if let Some(indicator) = &mut self.indicator {
             indicator.notify_close();
         }
         self.channel.notify_close();
+        #[cfg(not(windows))]
         self.runtime.notify_close();
         let deadline = Instant::now() + Duration::from_secs(2);
         let remaining = || deadline.saturating_duration_since(Instant::now());
@@ -260,14 +345,17 @@ impl Session {
             Ok(done) => pending |= !done,
             Err(error) => failures.push(error),
         }
-        let result = if force {
-            self.runtime.force_for_exit(remaining())
-        } else {
-            self.runtime.wait_for_exit(remaining())
-        };
-        match result {
-            Ok(done) => pending |= !done,
-            Err(error) => failures.push(error),
+        #[cfg(not(windows))]
+        {
+            let result = if force {
+                self.runtime.force_for_exit(remaining())
+            } else {
+                self.runtime.wait_for_exit(remaining())
+            };
+            match result {
+                Ok(done) => pending |= !done,
+                Err(error) => failures.push(error),
+            }
         }
         if failures.is_empty() {
             Ok(!pending)
@@ -279,36 +367,35 @@ impl Session {
         }
     }
 
+    #[cfg(windows)]
+    fn call(&mut self, bundle: &Path, instance: &str, request: Value) -> Result<Value, ErrorInput> {
+        let ticket = self.resource_scope.ticket();
+        let job = crate::resource_owner::active_job(&ticket)?;
+        let identity = crate::resource_owner::observe(&ticket)?
+            .process
+            .ok_or("Missing Windows supervisor")?;
+        if self.scope["supervisorStartedAt"] != identity.supervisor_started_at
+            || self.scope["supervisorPid"] != identity.supervisor_pid
+        {
+            return Err("Windows Preview supervisor generation changed".into());
+        }
+        self.runtime.call(
+            &mut self.channel,
+            &mut self.indicator,
+            bundle,
+            &self.change_name,
+            &job,
+            instance,
+            request,
+        )
+    }
+    #[cfg(not(windows))]
     fn call(&mut self, bundle: &Path, instance: &str, request: Value) -> Result<Value, ErrorInput> {
         if let Some(indicator) = &mut self.indicator {
             indicator.ensure_alive()?;
         }
-        #[cfg(windows)]
-        let check = |target: super::indicator::WindowTarget| -> Result<(), ErrorInput> {
-            let started = self.scope["startedAt"]
-                .as_str()
-                .and_then(|s| s.parse::<u64>().ok())
-                .ok_or("Missing native process creation time")?;
-            let job = crate::resource_owner::active_job(&self.resource_scope.ticket())?;
-            if job.sole_input_window(target.pid, started)? != target.window_id {
-                return Err("Windows control target changed; reconnect before continuing".into());
-            }
-            Ok(())
-        };
-        #[cfg(windows)]
-        let approved = self.grant.admit(
-            &request,
-            &self.scope,
-            self.indicator.as_ref().map(NativeIndicator::target),
-        )?;
-        #[cfg(windows)]
-        check(approved)?;
         let value = self.channel.call(request.clone())?;
-        #[cfg(windows)]
-        check(approved)?;
         if let Some(target) = observed_target(&request, &value, &self.scope, instance)? {
-            #[cfg(windows)]
-            self.grant.remember(target, &value)?;
             match &mut self.indicator {
                 Some(indicator) => indicator.observe(target)?,
                 None => {
@@ -329,6 +416,7 @@ impl Session {
     }
 
     fn start(
+        #[cfg(windows)] revoke: Revoke,
         driver: crate::base_component::cua::Driver,
         bundle: &Path,
         node: &Path,
@@ -340,7 +428,19 @@ impl Session {
         change_name: &str,
         lease: &str,
     ) -> Result<Self, ErrorInput> {
+        #[cfg(windows)]
+        let (runtime, channel) = Runtime::start(
+            &driver.path,
+            bundle,
+            node,
+            manifest,
+            scope,
+            resource_scope,
+            revoke,
+        )?;
+        #[cfg(not(windows))]
         let runtime = Runtime::start_bounded(&driver.path, manifest, Some(resource_scope))?;
+        #[cfg(not(windows))]
         let channel = NativeChannel::start(
             bundle,
             node,
@@ -349,8 +449,6 @@ impl Session {
             Some(resource_scope),
         )?;
         Ok(Self {
-            #[cfg(windows)]
-            grant: Default::default(),
             indicator: None,
             change_name: change_name.into(),
             lease: lease.into(),

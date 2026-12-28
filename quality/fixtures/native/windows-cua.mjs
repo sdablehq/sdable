@@ -155,10 +155,22 @@ try {
     finally { socket.destroy(); }
     return pipe;
   }
-  const prior = await verify(app.main);
-  const next = await verify(await app.modal());
-  assert.notEqual(next, prior);
-  console.error('Verified exact HWND/PID, modal reauthorization, sibling and parent refusal, PNG and pipe removal. A second client could read the grant.');
+  if (host && process.argv.includes('--private')) {
+    const { stagePreviewTauriRuntime } = await import('../../../previews/tauri/scripts/composition.ts');
+    await stagePreviewTauriRuntime(root);
+    for (const kind of ['main', 'modal']) {
+      const window_id = kind === 'main' ? app.main : await app.modal();
+      console.log(JSON.stringify({ kind, root, output, pid, window_id, exe, siblingPid: sibling.pid, sibling: sibling.main }));
+      const { file } = JSON.parse((await host.next()).value);
+      assert.equal(await app.next(), 'matched');
+      execFileSync(exe, [kind, file], { timeout: 5000 });
+    }
+  } else {
+    const prior = await verify(app.main);
+    const next = await verify(await app.modal());
+    assert.notEqual(next, prior);
+    console.error('Verified exact HWND/PID, modal reauthorization, sibling and parent refusal, PNG and pipe removal. A second client could read the grant.');
+  }
 } catch (error) {
   failures.push(error);
 } finally {

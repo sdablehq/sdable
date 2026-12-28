@@ -19,7 +19,15 @@ sealed class WindowProbe : Form {
         var edit = new TextBox { Name = "ProbeField", Text = initial, Dock = DockStyle.Top };
         var button = new Button { Text = "Confirm", Dock = DockStyle.Bottom };
         button.Click += delegate { Console.WriteLine("confirmed"); };
-        edit.TextChanged += delegate { Console.WriteLine(edit.Text == "sdable-probe" ? "matched" : "changed"); };
+        edit.TextChanged += delegate {
+            if (edit.Text == "sdable-hold" && initial == "fixture") {
+                // Deliberately block a real UIA call after delivery, before acknowledgement.
+                System.IO.File.WriteAllText(System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, kind + ".pending"), "");
+                Thread.Sleep(5000);
+                return;
+            }
+            Console.WriteLine(edit.Text == "sdable-probe" ? "matched" : "changed");
+        };
         Controls.Add(edit);
         Controls.Add(button);
         Shown += delegate { Console.WriteLine(kind + " " + Handle.ToInt64()); };

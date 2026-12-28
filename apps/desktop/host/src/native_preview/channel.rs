@@ -50,6 +50,36 @@ impl NativeChannel {
         command.arg(script);
         #[cfg(not(windows))]
         command.arg(socket).arg(driver_pid.to_string());
+        #[allow(unused_mut)]
+        let mut channel = Self::spawn(command, resource_scope)?;
+        #[cfg(windows)]
+        {
+            // Bind readiness to the child on our inherited pipes. This does
+            // not give the SDK exclusivity over the driver's named pipe.
+            let nonce = uuid::Uuid::new_v4().to_string();
+            let ready = channel.call(serde_json::json!({
+                "protocolVersion":1,"action":"connect","socket":socket,
+                "driverPid":driver_pid,"nonce":nonce
+            }))?;
+            if ready["nonce"] != nonce
+                || ready["workerPid"] != channel.pid()
+                || ready["driverPid"] != driver_pid
+            {
+                return Err("Native Worker did not acknowledge the expected connection".into());
+            }
+        }
+        Ok(channel)
+    }
+
+    #[cfg(windows)]
+    pub(super) fn activity_guard(&self) -> &crate::control_plane::process::ProcessActivityGuard {
+        self.activity.as_ref().expect("owned native channel")
+    }
+
+    pub(super) fn spawn(
+        mut command: Command,
+        resource_scope: Option<&ResourceScope>,
+    ) -> Result<Self, ErrorInput> {
         command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -115,22 +145,6 @@ impl NativeChannel {
                 },
             )?,
         );
-        #[cfg(windows)]
-        {
-            // Bind readiness to the child on our inherited pipes. This does
-            // not give the SDK exclusivity over the driver's named pipe.
-            let nonce = uuid::Uuid::new_v4().to_string();
-            let ready = channel.call(serde_json::json!({
-                "protocolVersion":1,"action":"connect","socket":socket,
-                "driverPid":driver_pid,"nonce":nonce
-            }))?;
-            if ready["nonce"] != nonce
-                || ready["workerPid"] != channel.pid()
-                || ready["driverPid"] != driver_pid
-            {
-                return Err("Native Worker did not acknowledge the expected connection".into());
-            }
-        }
         Ok(channel)
     }
 

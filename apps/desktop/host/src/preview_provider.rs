@@ -462,6 +462,20 @@ impl PreviewProviderRegistry {
         Ok(observation)
     }
 
+    #[cfg(windows)]
+    pub(crate) fn interrupt_native_control(
+        &self,
+        instance: &sdable_core::runtime::ServiceRuntimeRef,
+        lease: &str,
+    ) {
+        let key = format!(
+            "{}::{}",
+            instance.attempt_id.as_str(),
+            instance.service_id.as_str()
+        );
+        self.native_sessions.interrupt(&key, lease);
+    }
+
     pub(crate) fn release_native_control_blocking(
         &self,
         instance: &sdable_core::runtime::ServiceRuntimeRef,
@@ -553,6 +567,7 @@ impl PreviewProviderRegistry {
         scope: &serde_json::Value,
         manifest: &serde_json::Value,
         change_name: &str,
+        #[cfg(windows)] on_loss: Box<dyn FnOnce() + Send>,
     ) -> Result<(), ErrorInput> {
         let current = self.native_policy_blocking(binding, service, node)?;
         if &current.0 != scope || &current.1 != manifest {
@@ -569,6 +584,8 @@ impl PreviewProviderRegistry {
             manifest,
             self.bundles.service_guard(false)?,
             change_name,
+            #[cfg(windows)]
+            on_loss,
         )
     }
 

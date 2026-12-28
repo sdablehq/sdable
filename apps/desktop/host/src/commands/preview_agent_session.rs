@@ -35,6 +35,8 @@ impl Drop for Connection {
 #[derive(Default)]
 struct PreviewSession {
     closed: AtomicBool,
+    #[cfg(windows)]
+    interrupt: Mutex<Option<Box<dyn Fn() + Send + Sync>>>,
     connection: Mutex<Option<Connection>>,
 }
 
@@ -59,6 +61,21 @@ impl PreviewSession {
             return Err(agents::tool_rejection("Preview Turn has ended"));
         }
         let result = operation(&mut slot);
+        #[cfg(windows)]
+        {
+            let mut interrupt = self.interrupt.lock().unwrap_or_else(|e| e.into_inner());
+            if self.closed.load(Ordering::Acquire) && interrupt.is_some() {
+                if let Some(cancel) = interrupt.take() {
+                    cancel();
+                }
+                drop(interrupt);
+                slot.take();
+                return Err(agents::tool_rejection("Preview Turn has ended"));
+            }
+            if slot.is_none() {
+                interrupt.take();
+            }
+        }
         if self.closed.load(Ordering::Acquire) {
             slot.take();
         }
@@ -71,6 +88,16 @@ pub(super) struct PreviewTurnGuard(Arc<PreviewSession>);
 impl Drop for PreviewTurnGuard {
     fn drop(&mut self) {
         self.0.closed.store(true, Ordering::Release);
+        #[cfg(windows)]
+        if let Some(cancel) = self
+            .0
+            .interrupt
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_ref()
+        {
+            cancel();
+        }
         match self.0.connection.try_lock() {
             Ok(mut slot) => {
                 slot.take();
@@ -84,6 +111,7 @@ impl Drop for PreviewTurnGuard {
 }
 
 fn connect(
+    _session: &PreviewSession,
     app: &tauri::AppHandle,
     project_id: &ProjectId,
     change_id: &sdable_core::authority::ChangeId,
@@ -120,6 +148,17 @@ fn connect(
                 .with_instance_operation(&target.instance(), || {
                     state.runtime.validate_control(&target)?;
                     lease.retain_native(provider.clone(), node.clone())?;
+                    #[cfg(windows)]
+                    {
+                        let mut interrupt = _session
+                            .interrupt
+                            .lock()
+                            .map_err(|_| "Preview interrupt lock poisoned")?;
+                        *interrupt = Some(lease.turn_interrupt());
+                        if _session.closed.load(Ordering::Acquire) {
+                            return Err(agents::tool_rejection("Preview Turn has ended"));
+                        }
+                    }
                     provider.release_native_control_blocking(
                         &target.instance(),
                         node,
@@ -139,6 +178,8 @@ fn connect(
                                 .map(|change| change.title)
                                 .map_err(ErrorInput::from)
                         })?;
+                    #[cfg(windows)]
+                    lease.check_native_release()?;
                     provider.authorize_native(
                         &binding,
                         &service,
@@ -147,7 +188,12 @@ fn connect(
                         &scope,
                         &manifest,
                         &change_name,
-                    )
+                        #[cfg(windows)]
+                        lease.indicator_release(),
+                    )?;
+                    #[cfg(windows)]
+                    lease.check_native_release()?;
+                    Ok(())
                 })?;
         }
         let connection = Connection {
@@ -286,7 +332,7 @@ pub(super) fn append_tools(
             handler: agents::tool_handler(move |arguments| {
                 let arguments: ConnectArguments = serde_json::from_value(arguments).map_err(|error| agents::tool_rejection(format!("Invalid Preview connect request: {error}")))?;
                 if connect_connection.closed.load(Ordering::Acquire) { return Err(agents::tool_rejection("Preview Turn has ended")); }
-                connect_connection.with_state(|slot| connect(&connect_app, &connect_project, &connect_change, slot, arguments.service_id.as_deref(), &connect_owner))
+                connect_connection.with_state(|slot| connect(&connect_connection, &connect_app, &connect_project, &connect_change, slot, arguments.service_id.as_deref(), &connect_owner))
             }),
         });
     }
@@ -342,6 +388,7 @@ pub(super) fn append_tools(
                 computer_connection.with_state(|slot| {
                     if slot.is_none() {
                         return connect(
+                            &computer_connection,
                             &computer_app,
                             &computer_project_id,
                             &computer_change_id,

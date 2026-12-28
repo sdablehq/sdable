@@ -80,6 +80,33 @@ impl Drop for ReceptionGuard {
 }
 
 impl ProcessActivityGuard {
+    #[cfg(windows)]
+    pub(crate) fn verify_child_image(
+        &self,
+        pid: u32,
+        expected: &std::path::Path,
+    ) -> Result<u64, ErrorInput> {
+        if self.0.pid == pid {
+            return Err("Expected a child of the protocol worker".into());
+        }
+        let (birth, path) = self.0.group.member_image(pid)?;
+        if path.canonicalize()? != expected.canonicalize()? {
+            return Err("The protocol child executable changed".into());
+        }
+        Ok(birth)
+    }
+
+    #[cfg(windows)]
+    pub(crate) fn interrupt_handle(
+        &self,
+    ) -> impl Fn() -> std::io::Result<()> + Send + Sync + 'static {
+        let activity = Arc::downgrade(&self.0);
+        move || match activity.upgrade() {
+            Some(record) => record.group.request_force(),
+            None => Ok(()),
+        }
+    }
+
     pub(super) fn register(
         pid: u32,
         kind: Kind,
