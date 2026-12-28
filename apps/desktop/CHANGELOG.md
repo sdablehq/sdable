@@ -4,16 +4,50 @@
 
 ### English
 
-- **Chat.** After a restart, you can send a message directly when your agent is ready. Connection notices, approvals and questions now share one panel above the composer.
-- **Creating a change.** Select snapshots as references while drafting. Confirm which requirements use each snapshot when reviewing the definition. Selecting a snapshot no longer creates an acceptance item.
+#### Important Notes
+
+- **Compatibility.** Sdable now requires macOS 14 or later on Apple silicon. Opening a project upgrades its database. Back up your project and local Sdable data before upgrading. Earlier versions cannot open the upgraded database directly.
+
+#### New Features
+
+- **Project resources.** See files managed by Git LFS in project settings. If content is missing, Sdable identifies the affected files and helps you prepare them before retrying. Having Git LFS installed no longer blocks importing an ordinary folder.
+- **References and acceptance.** Choose snapshots while drafting a change and review which requirements they support when confirming the definition. Adding a snapshot no longer creates an acceptance item automatically.
+- **Spaces.** Move a change or experiment between spaces while retaining its source and references to work in other spaces.
+
+#### Improvements
+
+- **Chat.** Preview local Markdown images in the conversation. When your agent is ready after a restart, send a message directly. Connection notices, approvals and questions share one panel above the composer.
+- **Project setup.** New projects start with the Sdable schema selected. You can still choose plain OpenSpec or a custom schema.
+
+### 简体中文
+
+#### 重要提醒
+
+- **兼容性。** Sdable 现需搭载 Apple 芯片且运行 macOS 14 或更高版本的 Mac。打开项目时会升级数据库，请先备份项目和 Sdable 本地数据。旧版无法直接打开升级后的数据库。
+
+#### 新功能
+
+- **项目资源。** 在项目设置中查看由 Git LFS 独立管理的文件。缺少内容时，Sdable 会列出受影响的文件，帮助你准备好资源后重试。电脑上安装了 Git LFS 也能正常导入普通文件夹。
+- **参考材料与验收。** 新建变更时可以选择定稿，确认定义时再核对每份定稿对应的验收项。添加定稿不再自动生成验收项。
+- **空间。** 可以调整变更或实验的所属空间，同时保留来源和跨空间引用。
+
+#### 体验优化
+
+- **对话。** 可以在对话中预览 Markdown 引用的本地图片。重启后，Agent 就绪即可直接发送消息。连接提示、权限审批和提问共用输入框上方的面板。
+- **项目初始化。** 新项目默认选中 Sdable 治理方案，仍可选择纯 OpenSpec 或自定义方案。
+
+## 0.2.4
+
+### English
+
+- **Creating a change.** Start with a title or write a delivery plan straight away. Adding a finalized version as reference material creates an editable acceptance item. You can link several versions to one item or reuse a version across items.
 - **Delivery navigation.** Switch between the board, all changes and cancelled changes from the sidebar. The conversation panel shows unread activity.
 - **Agent connections.** Fixed a macOS Keychain issue that could save an empty or incomplete API key. If your key was affected, enter it again and press Enter or click Save. In narrow windows, scroll the connection table horizontally to reach all controls.
 - **On-device dictation.** Use the microphone in the composer to dictate editable text. Finish dictation to review your draft, then send it when ready. First use requires a local speech model (about 850 MB).
 
 ### 简体中文
 
-- **对话。** 重启后，Agent 就绪即可直接发送消息，无需手动连接。连接提示、权限审批和提问现在共用输入框上方的一个面板。
-- **新建变更。** 可在草稿中选择定稿作为参考材料，确认定义时核对每份定稿对应的验收项。添加定稿不再自动生成验收项。
+- **新建变更。** 可以先填标题，也可以直接写交付方案。添加定稿作为参考材料时，会生成一条可编辑的验收项。同一验收项能关联多个版本，同一版本也能用于多个验收项。
 - **交付导航。** 在侧栏可直接切换看板、全部变更和已取消的变更。会话入口会提示未读动态。
 - **Agent 接入。** 修复了 macOS 钥匙串可能存入空密钥或截断 API Key 的问题。受影响的用户请重新输入密钥，按回车或点击「保存」。窄窗口下可横向滚动整张接入配置表。
 - **本地听写。** 点击输入框中的麦克风即可口述，完成后可编辑文字，再自行发送。首次使用需要安装约 850 MB 的本地语音模型。
