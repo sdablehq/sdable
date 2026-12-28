@@ -1,3 +1,4 @@
+import { requiresListenerIdentity } from './platform.ts';
 import { readFileSync, writeFileSync, mkdirSync, existsSync, realpathSync } from 'node:fs';
 import { join, relative, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -50,7 +51,7 @@ export async function ready(endpoint: string, readiness: NonNullable<ServiceConf
   });
 }
 function ownedListener(request: ServiceRequest, endpoint: string) {
-  if (process.platform !== 'win32') return true;
+  if (!requiresListenerIdentity) return true;
   const address = new URL(endpoint);
   if (endpoint !== 'http://127.0.0.1:' + address.port) throw new Error('Invalid local service endpoint');
   return listenerIdentity(request, Number(address.port)) !== null;

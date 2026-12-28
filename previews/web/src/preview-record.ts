@@ -1,3 +1,4 @@
+import { writerLock } from './platform.ts';
 import { existsSync } from "node:fs";
 import { withWriterLease } from "@sdable/node-operations/writer-lease";
 import { publishBytes } from "@sdable/node-operations/publication";
@@ -46,7 +47,7 @@ try {
   const check = validateFixtureSet(set);
   if (!check.ok) throw new Error(`recording produced no usable fixture set: ${check.error}`);
   await withWriterLease(output, () => publishBytes(output, JSON.stringify(set, null, 2) + "\n", { mode: existsSync(output) ? "replace" : "createNew" }), {
-    helperPath: join(scriptDirectory, "..", "service-bundle", process.platform === "win32" ? "bundle-writer-lock.exe" : "bundle-writer-lock"),
+    helperPath: join(scriptDirectory, "..", "service-bundle", writerLock),
   });
   process.stdout.write(JSON.stringify({ count: set.http.length, digest: digestFixtureSet(set), output }));
 } finally {

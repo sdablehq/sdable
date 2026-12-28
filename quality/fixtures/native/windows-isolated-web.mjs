@@ -11,8 +11,7 @@ import { dirname,join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { windowsRootless } from '../../../previews/web/src/windows-rootless.ts';
 import { isolatedRun } from '../../../previews/web/src/isolated-run.ts';
-import {isolatedAdapter} from '../../../previews/web/src/isolated-adapter.ts';
-import { isolatedService } from '../../../previews/web/src/isolated-service.ts';
+import { isolatedHost } from '../../../previews/web/src/isolated-host.ts';
 import { prepareOfflineFixture } from './offline-project.mjs';
 import { currentEngine, isolatedInstance } from '../../../previews/web/src/isolated-instance.ts';
 
@@ -20,19 +19,12 @@ assert.equal(process.platform, 'win32');
 const ticketMode=process.argv[2]==='--ticket-check';
 const recovering=process.argv[2]==='--recover';
 if (!ticketMode && !recovering) assert.equal(process.argv[2], '--host-check');
-const root = process.env.SDABLE_TEST_WSL_DOCKER_ROOT;
-const distro=process.env.SDABLE_TEST_WSL_DISTRO;
-const isolated=distro ? windowsRootless(distro) : null;
-if (!isolated) assert.match(root, /^\/var\/tmp\/sdable-p20-[a-f0-9]{7,32}$/);
-const wsl = (args, input) => execFileSync(join(process.env.SystemRoot, 'System32', 'wsl.exe'),
-  ['-d', 'Ubuntu-24.04', '-u', 'root', '--exec', ...args],
-  { windowsHide:true, timeout:15000, maxBuffer:8*1024*1024, input, stdio:['pipe','pipe','pipe'] });
-if (!isolated) assert.equal(wsl(['/usr/bin/stat','-c','%u:%a:%F',root]).toString().trim(), '0:700:directory');
+const distro = process.env.SDABLE_TEST_WSL_DISTRO;
+const isolated = windowsRootless(distro);
 let executions=0;
 const docker = (args, input) => {
   if (args[0]==='exec') executions++;
-  if (isolated) return isolated.engine(args,input);
-  return wsl([root+'/local/usr/bin/docker', '--host','unix://'+root+'/docker.sock', ...args],input);
+  return isolated.engine(args, input);
 };
 const image='busybox@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028';
 const host = ticketMode || recovering ? null : createInterface({input:process.stdin})[Symbol.asyncIterator]();
@@ -61,7 +53,7 @@ async function start() {
   writeFileSync(join(directory,'input'),marker);
   mkdirSync(join(directory,'cgi-bin'));
   writeFileSync(join(directory,'cgi-bin','echo'), '#!/bin/sh\nprintf "Content-Type: application/octet-stream\\r\\nSet-Cookie: unsafe=1\\r\\n\\r\\n"\ntest -z "$HTTP_AUTHORIZATION" && cat\n');
-  const plan = {image, generation, source:isolated ? isolated.source(directory) : wsl(['/usr/bin/wslpath','-u',directory]).toString().trim()};
+  const plan = {image, generation, source:isolated.source(directory)};
   owner.plan = plan;
   owner.marker = marker;
   const script = 'set -eu; test ! -e /var/run/docker.sock; test ! -e /data/index.html; ' +
@@ -75,7 +67,7 @@ async function start() {
   owner.pending = false;
   const interfaces = docker(['exec',id,'cat','/proc/net/dev']).toString().split('\n').slice(2).filter(Boolean);
   assert.deepEqual(interfaces.map(s=>s.split(':')[0].trim()), ['lo']);
-  if (isolated) {
+  {
     const limits=docker(['exec',id,'cat','/sys/fs/cgroup/memory.max','/sys/fs/cgroup/pids.max','/proc/self/uid_map']).toString();
     assert.equal(limits.split('\n')[0],String(64*1024*1024));
     assert.match(limits,/^\d+\n32\n\s*0\s+1000\s+1\s/);
@@ -118,20 +110,20 @@ async function read(binding,marker) {
 }
 
 try {
-  if (isolated && ticketMode && process.env.SDABLE_TEST_CRASH_AFTER_BIND==='1') {
+  if (ticketMode && process.env.SDABLE_TEST_CRASH_AFTER_BIND==='1') {
     const abandoned=await start();
     writeFileSync(join(process.cwd(),'bound'),abandoned.plan.generation,{flag:'wx',flush:true});
     process.exit(37); // The parent must reconcile the durable receipt without our finally block.
   }
-  if (isolated && ticketMode) {
+  if (ticketMode) {
     const {verifyBrowser}=await import('./windows-isolated-browser.mjs');
     const workspace=realpathSync(process.cwd());
     const {marker,project}=prepareOfflineFixture(dirname(workspace));
     assert.equal(project.root,workspace);
-    const service=isolatedService(isolated,process.env.SDABLE_TEST_ISOLATION_LEDGER,helper);
+    const service=isolatedHost(distro,process.env.SDABLE_TEST_ISOLATION_LEDGER,helper);
     const runDirectory=dirname(context.resourceTicket.recordPath);
     const owner={runDirectory,runtimeRoot:dirname(dirname(runDirectory)),runId:'attempt::isolated',workspace,resourceContext:context};
-    const connect=()=>isolatedAdapter(service,project,owner,helper);
+    const connect=()=>service.bind(project, owner);
     const call=(action,extra={})=>connect().execute({...owner,action,protocolVersion:1,bundleId:'web',configuration:{kind:'web',execution:{kind:'windowsIsolated'}},...extra});
     await assert.rejects(call('start',{workspace:dirname(workspace)}),/authorization/);
     await assert.rejects(call('start',{resourceContext:{...context,resourceTicket:{...context.resourceTicket,generation:'1:'+randomUUID()}}}),/authorization/);
@@ -199,7 +191,7 @@ try {
   await assert.rejects(isolatedRun(docker,a.owner.state,b.plan,helper).recover(),/Mismatched/);
   execFileSync(process.execPath,[import.meta.filename,'--recover'],{
     input:JSON.stringify({state:a.owner.state,plan:a.plan}),timeout:20000,windowsHide:true,
-    env:{SystemRoot:process.env.SystemRoot,TEMP:process.env.TEMP,USERPROFILE:process.env.USERPROFILE,SDABLE_TEST_WSL_DOCKER_ROOT:root,SDABLE_TEST_WSL_DISTRO:distro},
+    env:{SystemRoot:process.env.SystemRoot,TEMP:process.env.TEMP,USERPROFILE:process.env.USERPROFILE,SDABLE_TEST_WSL_DISTRO:distro},
   });
   await isolatedRun(docker,a.owner.state,a.plan,helper).recover();
   delete a.owner.id;

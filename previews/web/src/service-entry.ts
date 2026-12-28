@@ -1,3 +1,4 @@
+import { supportsAppleContainer, writerLock } from './platform.ts';
 import { existsSync } from 'node:fs';
 import { userShell } from '@sdable/service-runtime/shell';
 import { dirname, join } from 'node:path';
@@ -7,15 +8,18 @@ import { runBundleCli } from '@sdable/service-runtime/cli';
 import type { BundleRequest, ServiceAdapter } from '@sdable/service-runtime/request';
 import * as native from './native.ts';
 
-const adapter: ServiceAdapter = {
+export const webAdapter: ServiceAdapter = {
   supports: (action, bundleId) => bundleId === 'web' && ['integration', 'probe', 'start', 'query', 'refresh'].includes(action),
   async execute(request) {
     if (request.action === 'integration') throw new Error('This Service has no integration planner');
+    if (!['hostProcess', 'appleContainer'].includes(request.configuration.execution.kind)) {
+      throw new Error('Unsupported Web execution.kind');
+    }
     if (request.action === 'probe' || request.action === 'start') {
       let error: string | null = null;
       if (request.configuration.execution.kind === 'appleContainer') {
         const runner = join(dirname(fileURLToPath(import.meta.url)), '..', 'preview-host', 'sdable-preview-host');
-        if (process.platform !== 'darwin' || !existsSync(runner)) error = 'Apple container runtime unavailable';
+        if (!supportsAppleContainer || !existsSync(runner)) error = 'Apple container runtime unavailable';
         else if (!request.hostKernel) error = 'Install the Kata kernel in Settings before starting an isolated Web service';
         else error = (await import('./container.ts')).probeKernel(runner, request.runtimeRoot, request.hostKernel);
       } else {
@@ -25,7 +29,7 @@ const adapter: ServiceAdapter = {
       if (error) throw new Error(error);
     }
     if (request.configuration.execution.kind === 'appleContainer') {
-      if (process.platform !== 'darwin') throw new Error('Apple container runtime unavailable');
+      if (!supportsAppleContainer) throw new Error('Apple container runtime unavailable');
       const container = await import('./container.ts');
       return container.execute(request);
     }
@@ -36,7 +40,7 @@ const adapter: ServiceAdapter = {
 };
 
 export function execute(request: BundleRequest, options: { helperPath?: string } = {}): Promise<unknown> {
-  return dispatch(request, adapter, { helperPath: options.helperPath ?? join(dirname(fileURLToPath(import.meta.url)), process.platform === 'win32' ? 'bundle-writer-lock.exe' : 'bundle-writer-lock') });
+  return dispatch(request, webAdapter, { helperPath: options.helperPath ?? join(dirname(fileURLToPath(import.meta.url)), writerLock) });
 }
 
 await runBundleCli(import.meta.url, execute);

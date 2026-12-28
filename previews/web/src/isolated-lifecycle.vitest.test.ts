@@ -1,3 +1,5 @@
+import { template } from '@sdable/service-runtime/configuration';
+import { execute as web, webAdapter } from './service-entry.ts';
 import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -132,5 +134,17 @@ test('an unconfirmed create without a CID never grants authority over a named co
     assert.equal(readFileSync(intent, 'utf8'), journal);
   } finally {
     rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('the ordinary Web entry rejects unprovisioned isolation before dispatch', async () => {
+  const configuration = { ...template('web'), execution: { kind: 'windowsIsolated' } } as unknown as ReturnType<typeof template>;
+  const request = { protocolVersion: 1, bundleId: 'web', action: 'probe', configuration };
+  await assert.rejects(web(request), /execution.kind/);
+  for (const action of ['probe', 'start', 'query', 'refresh']) {
+    await assert.rejects(webAdapter.execute({
+      ...request, action, runId: 'a::b', serviceId: 'b', runtimeRoot: '', runDirectory: '', workspace: '',
+      resourceContext: { resourceHostPath: '', resourceTicket: { recordPath: '', generation: '' } },
+    }), /Unsupported Web execution\.kind/);
   }
 });
