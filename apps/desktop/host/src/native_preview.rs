@@ -20,3 +20,7 @@ pub(crate) use permissions::{
 };
 pub(crate) use runtime::with_runtime;
 pub(crate) use sessions::NativeSessions;
+
+#[cfg(all(windows, test))]
+#[path = "../../../../quality/cases/rust/desktop/windows_preview_contract_tests.rs"]
+mod windows_preview_contracts;
