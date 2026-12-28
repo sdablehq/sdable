@@ -7,6 +7,9 @@ import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import { template } from "@sdable/service-runtime/configuration";
 import { createTauriServiceAdapter } from "../../previews/tauri/src/service-adapter.ts";
+import { execute as provider } from "../../previews/tauri/src/provider.ts";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { execute } from "../../previews/tauri/src/service-entry.ts";
 
 // Verifying a Node binding does not authorize desktop input or install a Host driver.
@@ -50,18 +53,26 @@ for (const invalid of ["http://localhost:9999", "http://user@127.0.0.1:9999", "h
 }
 const request = { protocolVersion: 1, bundleId: "tauri", configuration: template("tauri"), action: "probe" };
 const result = await execute(request) as { ready: boolean };
-assert.equal(result.ready, distribution.platform === process.platform + "-" + process.arch);
+const resourceContext = { resourceHostPath: "", resourceTicket: { recordPath: "", generation: "" } };
+const direct = await provider("probe", { runtimeRoot: root, instanceKey: "probe::tauri", resourceContext });
+assert.deepEqual(result, { ready: true, error: null });
+assert.equal(direct.ready, result.ready);
+assert.equal(direct.error, null);
 if (windows) {
-  assert.equal(result.ready, false);
-  const adapter = createTauriServiceAdapter();
-  for (const action of ["start", "computer", "capture", "nativeTool"]) {
-    assert.ok(adapter.supports(action, "tauri"));
-    await assert.rejects(adapter.execute({
-      ...request, action, runtimeRoot: root, runDirectory: join(root, "unused"),
-      runId: "probe::tauri", workspace: root, serviceId: "tauri",
-      resourceContext: { resourceHostPath: "", resourceTicket: { recordPath: "", generation: "" } },
-    }), /requires the managed macOS arm64 driver/);
+  let calls = 0;
+  const adapter = createTauriServiceAdapter(async () => { calls++; throw new Error("Unexpected driver access"); });
+  const runtimeRoot = mkdtempSync(join(tmpdir(), "sdable-control-"));
+  try {
+    for (const action of ["start", "computer", "capture", "nativeTool"]) {
+      assert.ok(adapter.supports(action, "tauri"));
+      await assert.rejects(adapter.execute({
+        ...request, action, runtimeRoot, runDirectory: join(runtimeRoot, "unused"),
+        runId: "probe::tauri", workspace: root, serviceId: "tauri", resourceContext,
+      }), action === "start" ? /resource Host context is missing/ : /private Host session/);
+    }
+    assert.equal(calls, 0);
+  } finally {
+    rmSync(runtimeRoot, { recursive: true, force: true });
   }
-  console.log("Native input remains disabled without a verified Windows Host driver");
 }
 console.log("Verified pinned native SDK", native.version, target, files);

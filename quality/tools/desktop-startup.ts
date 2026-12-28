@@ -20,6 +20,8 @@ const probe = [
   "  try {",
   "    const invoke = window.__TAURI__?.core?.invoke;",
   "    if (!invoke) { stage('no-bridge'); throw Error(); }",
+  "    const hints = window.__SDABLE_DESKTOP_CAPABILITIES__;",
+  `    if (!Object.isFrozen(hints) || hints?.overlayTitleBar !== ${process.platform === "darwin"} || hints?.nativePermissionMode !== '${process.platform === "darwin" ? "systemSettings" : "connection"}') { stage('wrong-capabilities'); throw Error(); }`,
   "    const result = await invoke('get_startup_preparation');",
   "    const state = result?.code === 0 ? result.data : result;",
   "    if (state?.status !== 'ready') {",

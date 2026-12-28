@@ -29,6 +29,7 @@ pub(crate) async fn request_native_preview_permission(
     permission: NativePermission,
 ) -> Result<(), crate::response::CommandError> {
     crate::command_error_scope!("request_native_preview_permission", async {
+        let command = permission.settings_command()?;
         let owner = app.state::<NativePreviewSetup>();
         let _operation = owner
             .0
@@ -41,8 +42,6 @@ pub(crate) async fn request_native_preview_permission(
         })
         .map_err(ErrorInput::source)?;
         receiver.await.map_err(ErrorInput::source)?;
-        let mut command = std::process::Command::new("/usr/bin/open");
-        command.arg(permission.settings_url());
         let output = crate::control_plane::process::output_with_timeout_async(
             command,
             Duration::from_secs(10),
@@ -50,7 +49,7 @@ pub(crate) async fn request_native_preview_permission(
         )
         .await?;
         if !output.status.success() {
-            return Err("Could not open macOS privacy settings".into());
+            return Err("Could not open system privacy settings".into());
         }
         Ok(())
     })

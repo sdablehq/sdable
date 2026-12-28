@@ -1,3 +1,4 @@
+import { privateControl, supportsForeground } from './platform.ts';
 import {createInterface} from 'node:readline';
 import {execute} from './service-entry.ts';
 import {workerResponse} from './worker-protocol.ts';
@@ -12,7 +13,7 @@ try {
   let socket = process.argv[2];
   let pid = process.argv[3] === undefined ? undefined : Number(process.argv[3]);
   let nonce: string | undefined;
-  if (process.platform === 'win32') {
+  if (privateControl) {
     if (process.argv.length !== 2) throw new Error('Windows native connection requires an inherited Host channel');
     const frame = await lines.next();
     if (frame.done) throw new Error('Missing native Host handshake');
@@ -24,7 +25,7 @@ try {
     nonce = hello.nonce;
   }
   // Older macOS Hosts pass only the socket.
-  if (pid === undefined ? process.platform !== 'darwin' : !Number.isSafeInteger(pid) || pid <= 0) {
+  if (pid === undefined ? !supportsForeground : !Number.isSafeInteger(pid) || pid <= 0) {
     throw new Error('Missing native driver identity');
   }
   await withCua(socket, async call => {

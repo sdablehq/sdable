@@ -1,4 +1,6 @@
-use super::*;
+use crate::agents;
+use sdable_core::error::ErrorInput;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
@@ -28,9 +30,9 @@ fn decision(
     }
 }
 
-pub(super) fn confirm(
+pub(crate) fn confirm_connection(
     app: &tauri::AppHandle,
-    session: &PreviewSession,
+    closed: &AtomicBool,
     scope: &serde_json::Value,
     change: &str,
     validate: impl FnMut() -> Result<(), ErrorInput>,
@@ -52,7 +54,7 @@ pub(super) fn confirm(
         .show(move |allow| { let _=send.send(allow); });
     decision(
         recv,
-        &session.closed,
+        closed,
         validate,
         Instant::now() + Duration::from_secs(90),
     )

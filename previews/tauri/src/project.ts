@@ -1,3 +1,4 @@
+import { executableSuffix } from './platform.ts';
 import { execFile } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,7 +16,7 @@ export interface TauriProject {
   frontendDirectory: string;
 }
 
-const executable = join(dirname(fileURLToPath(import.meta.url)), process.platform === 'win32' ? 'integration.exe' : 'integration');
+const executable = join(dirname(fileURLToPath(import.meta.url)), 'integration' + executableSuffix);
 const directoryVariables = ['TAURI_APP_PATH', 'TAURI_FRONTEND_PATH', 'TAURI_CLI_CONFIG_DEPTH'];
 
 async function call(request: TauriProjectRequest, operation: 'inspect' | 'resolve'): Promise<unknown> {

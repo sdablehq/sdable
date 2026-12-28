@@ -122,7 +122,6 @@ impl NativeRelease {
 }
 
 impl PreviewCaptureLease {
-    #[cfg(windows)]
     pub(crate) fn indicator_release(&self) -> Box<dyn FnOnce() + Send> {
         let release = Arc::downgrade(
             self.native_release
@@ -143,20 +142,25 @@ impl PreviewCaptureLease {
             }
         })
     }
+    // Only install a cancellation hook for a transport that can revoke a live call.
+    #[cfg(not(windows))]
+    pub(crate) fn turn_interrupt(&self) -> Option<Box<dyn Fn() + Send + Sync>> {
+        None
+    }
+
     #[cfg(windows)]
-    pub(crate) fn turn_interrupt(&self) -> Box<dyn Fn() + Send + Sync> {
+    pub(crate) fn turn_interrupt(&self) -> Option<Box<dyn Fn() + Send + Sync>> {
         let release = Arc::downgrade(
             self.native_release
                 .as_ref()
                 .expect("native release retained"),
         );
-        Box::new(move || {
+        Some(Box::new(move || {
             if let Some(release) = release.upgrade() {
                 release.request();
             }
-        })
+        }))
     }
-    #[cfg(windows)]
     pub(crate) fn check_native_release(&self) -> Result<(), ErrorInput> {
         if let Some(release) = &self.native_release {
             if release.requested() {

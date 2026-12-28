@@ -1,3 +1,4 @@
+import { desktopCapabilities } from "../../lib/desktopCapabilities";
 import { applicationStore, type NativePermissions as Permissions } from "../../state/application/applicationStore";
 import { useApplicationStore } from "../../state/application/useApplicationStore";
 import { EnvironmentCheckList } from "../../components/ui/EnvironmentCheckList";
@@ -77,7 +78,19 @@ function onFocus() {
   if (pendingRead) reconcileRead = true;
   else void readNativePermissions(false);
 }
-export function NativePreviewPermissions({ active, revision, t }: { active: boolean; revision: number; t: Translation }) {
+type Props = { active: boolean; revision: number; t: Translation };
+
+export function NativePreviewPermissions(props: Props) {
+  const mode = desktopCapabilities().nativePermissionMode;
+  if (mode === "systemSettings") return <SystemPermissions {...props} />;
+  if (mode !== "connection") return null;
+  const { t } = props;
+  return <SettingsGroup title={t.nativePreviewTitle}>
+    <SettingsRow label={t.nativePreviewConnection} description={t.nativePreviewConnectionDetail} />
+  </SettingsGroup>;
+}
+
+function SystemPermissions({ active, revision, t }: Props) {
   labels = { invalid: t.nativePreviewInvalidStatus, unknown: t.unknownError };
   const { value: permissions, error, historical, reading, requesting } = useApplicationStore(data => data.nativePermissions);
   useEffect(() => {

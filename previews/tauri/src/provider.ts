@@ -15,19 +15,17 @@ import { realpathSync, existsSync, lstatSync, mkdirSync, readFileSync, writeFile
 import { dirname, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { userShell, loggedServiceCommand, executionScript } from "@sdable/service-runtime/shell";
-import { spawnSync } from "node:child_process";
 
 import { spawnRegistered, stopResource, observeResource, groupMembers, processIdentity } from "@sdable/service-runtime/process-group";
 import type { ProcessGroupRecord } from "@sdable/service-runtime/process-group";
 import type { ResourceContext } from "@sdable/service-runtime/resource-types";
 
-import { readWindowsStatus } from './windows-status.ts';
-import { discoverApplication, executablePath, localWebDriverPort } from "./application-identity.ts";
+import { launchProbe, requireAction, privateControl, supportsForeground, readinessEnvironment, prepareIdentity, webdriverReady } from './platform.ts';
+import { discoverApplication, executablePath } from "./application-identity.ts";
 import { rejectRetiredApplicationPath } from "@sdable/service-runtime/configuration";
 import { appendHandlingError, errorMessage, hasErrorCode, isCommitUncertain } from "@sdable/node-operations/error-diagnostics";
 
 const PROTOCOL_VERSION = 1;
-const providerDirectory = dirname(fileURLToPath(import.meta.url));
 
 export type PreviewProviderAction =
   | 'probe' | 'start' | 'refresh' | 'present' | 'shutdown' | 'stop'
@@ -117,7 +115,7 @@ function retiredForegroundPresent(runtimeRoot: string): boolean {
 }
 
 function validateOwner(state:TauriObservation, request:PreviewProviderRequest) {
-  if (process.platform !== 'win32') return;
+  if (!privateControl) return;
   const expected = request.resourceContext;
   const actual = state.resourceContext;
   if (!expected?.resourceTicket || expected.resourceHostPath !== actual.resourceHostPath ||
@@ -143,7 +141,7 @@ function writeState(request: PreviewProviderRequest, state: TauriObservation): R
 }
 
 function managedStates(request: PreviewProviderRequest): ManagedTauriState[] {
-  if (process.platform === 'win32') {
+  if (privateControl) {
     const {path,instanceKey}=previewObservationSource(request);
     const owner=openObservation<TauriObservation>(path,TAURI_OBSERVATION,instanceKey);
     const state=tauriState(owner.snapshot().data);
@@ -218,20 +216,6 @@ async function withNativeForeground<T>(_request: PreviewProviderRequest, operati
   return operation();
 }
 
-
-
-async function webdriverReady(endpoint: string): Promise<boolean> {
-  if (process.platform === 'win32') {
-    return readWindowsStatus(localWebDriverPort(endpoint));
-  }
-  try {
-    const response = await fetch(`${endpoint}/status`, { redirect:'error', signal: AbortSignal.timeout(750) });
-    return response.ok;
-  } catch {
-    return false;
-  }
-}
-
 async function applicationReady(endpoint: string): Promise<boolean> {
   let sessionId: string | undefined;
   try {
@@ -251,7 +235,7 @@ async function applicationReady(endpoint: string): Promise<boolean> {
 async function waitForWebdriver(endpoint: string, timeoutSeconds: number, registration: ProcessGroupRecord, helperPath: string): Promise<void> {
   const deadline = Date.now() + timeoutSeconds * 1000;
   while (Date.now() < deadline) {
-    if (process.platform === 'win32') {
+    if (privateControl) {
       const before=discoverApplication(registration,endpoint,{required:false});
       if (before && await webdriverReady(endpoint)) {
         const after=discoverApplication(registration,endpoint);
@@ -291,16 +275,11 @@ async function start(request: PreviewProviderRequest): Promise<PreviewProviderRe
     environment: request.environment, startCommand: request.startCommand as string,
     instanceKey: request.instanceKey, frontendPort: request.frontendPort as number, timeoutMs: remaining(),
   }, directory);
-  const packagedIdentityPath = join(providerDirectory, "process-path");
-  const processIdentityPath = existsSync(packagedIdentityPath) ? packagedIdentityPath : join(directory, "process-path");
-  if (process.platform !== "win32" && !existsSync(processIdentityPath)) {
-    const compile = spawnSync("/usr/bin/swiftc", [join(providerDirectory, "process-path.swift"), "-o", processIdentityPath], { encoding: "utf8", timeout: remaining() });
-    if (compile.error || compile.status !== 0) throw new Error(`Could not compile Tauri process identity adapter: ${compile.error?.message ?? compile.stderr}`, { cause: compile.error });
-  }
+  const processIdentityPath = prepareIdentity(directory, remaining);
   const shell = userShell();
   const phaseFile = request.progressPath ?? join(directory, "phase");
   writeFileSync(phaseFile, "prepare");
-  const serviceEnvironment = { ...isolated.environment, ...(process.platform==='win32' ? {SDABLE_PREVIEW_READY_PORT:String(request.webdriverPort)} : {TAURI_WEBDRIVER_PORT: String(request.webdriverPort)}), TAURI_CLI_PORT: String(request.frontendPort), SDABLE_PREVIEW_WINDOW_TITLE: request.windowTitle };
+  const serviceEnvironment = { ...isolated.environment, ...readinessEnvironment(request.webdriverPort as number), TAURI_CLI_PORT: String(request.frontendPort), SDABLE_PREVIEW_WINDOW_TITLE: request.windowTitle };
   const script = executionScript({ setup: request.setupCommand, start: isolated.command, directory: join(request.worktreePath as string, request.workingDirectory as string), environment: serviceEnvironment as Record<string, string>, phaseFile });
   const runtimeLog = fileURLToPath(new URL('../../../packages/service-runtime/src/runtime-log.ts', import.meta.url));
   const loggedCommand = loggedServiceCommand(runtimeLog, logPath, shell, script);
@@ -322,9 +301,9 @@ async function start(request: PreviewProviderRequest): Promise<PreviewProviderRe
     const { pid, executablePath } = application;
     replaceObservation(owner as ReturnType<typeof openObservation<TauriObservation>>, { supervisorPid: registration.supervisorPid,
       supervisorStartedAt: registration.supervisorStartedAt as string, pid, endpoint, executablePath,
-      timeoutSeconds: request.timeoutSeconds as number, nativeDriver: NATIVE_DRIVER, ...(process.platform === "win32" ? {} : { processIdentityPath }),
-      humanVisible: process.platform === 'win32', windowTitle: request.windowTitle as string, resourceContext: request.resourceContext });
-    if (process.platform !== 'win32') await withNativeForeground(request, async () => {
+      timeoutSeconds: request.timeoutSeconds as number, nativeDriver: NATIVE_DRIVER, ...(privateControl ? {} : { processIdentityPath }),
+      humanVisible: privateControl, windowTitle: request.windowTitle as string, resourceContext: request.resourceContext });
+    if (supportsForeground) await withNativeForeground(request, async () => {
       const target = managedStates(request).find((entry) => entry.instanceKey === request.instanceKey);
       if (!target) throw new Error("Tauri Preview window is unavailable after startup");
       await controlWindow(target, "hide");
@@ -356,8 +335,8 @@ async function refresh(request: PreviewProviderRequest): Promise<PreviewProvider
   const application = discoverApplication(state, state.endpoint, { required: false, ...(state.processIdentityPath ? { helperPath: state.processIdentityPath } : {}) });
   const pid = application?.pid;
   const replaced = pid !== state.pid || application?.executablePath !== state.executablePath || !!state.restartingAtMs;
-  if (pid && await webdriverReady(state.endpoint) && (!replaced || process.platform==='win32' || await applicationReady(state.endpoint))) {
-    if (process.platform==='win32') {
+  if (pid && await webdriverReady(state.endpoint) && (!replaced || privateControl || await applicationReady(state.endpoint))) {
+    if (privateControl) {
       const fresh=discoverApplication(state,state.endpoint);
       if (fresh?.pid!==pid || fresh.started!==application.started || fresh.executablePath!==application.executablePath)
         throw new Error('Tauri listener changed during refresh');
@@ -365,7 +344,7 @@ async function refresh(request: PreviewProviderRequest): Promise<PreviewProvider
     if (replaced) {
       const { computerSessionId, computerSurface, foregroundLease, foregroundOwner, restartingAtMs, ...retained } = state;
       replaceObservation(owner, { ...retained, pid, executablePath: application.executablePath, computerRevision: (state.computerRevision ?? 0) + 1 });
-      if (process.platform!=='win32' && !state.humanVisible) await withNativeForeground(request, async () => {
+      if (supportsForeground && !state.humanVisible) await withNativeForeground(request, async () => {
         const target = managedStates(request).find((entry) => entry.instanceKey === request.instanceKey);
         if (!target) throw new Error("Tauri Preview window is unavailable after restart");
         await controlWindow(target, "hide");
@@ -385,7 +364,7 @@ async function refresh(request: PreviewProviderRequest): Promise<PreviewProvider
 }
 
 async function present(request: PreviewProviderRequest): Promise<PreviewProviderResult> {
-  if(process.platform==='win32') {
+  if (privateControl) {
     const {pid}=nativeScope(request);
     return {nativeSurfaceRef:'pid:'+pid};
   }
@@ -440,11 +419,11 @@ function nativeScope(request: PreviewProviderRequest): NativeRuntimeScope {
   if (!target || target.state.nativeDriver !== NATIVE_DRIVER) throw new Error("Native Preview is unavailable; restart Preview");
   const identity = processIdentity(target.state.pid as number, target.state);
   const supervisor = processIdentity(target.state.supervisorPid, target.state);
-  if (!identity || !supervisor || (process.platform!=='win32' && supervisor.started !== target.state.supervisorStartedAt) ||
+  if (!identity || !supervisor || (!privateControl && supervisor.started !== target.state.supervisorStartedAt) ||
       !groupMembers(target.state).some(member => member.pid === identity.pid && member.started === identity.started)) {
     throw new Error("Native Preview process generation changed; reconnect");
   }
-  const current = process.platform === "win32" ? discoverApplication(target.state, target.state.endpoint as string)
+  const current = privateControl ? discoverApplication(target.state, target.state.endpoint as string)
     : { pid: identity.pid, started:identity.started, executablePath: executablePath(identity.pid) };
   if (current?.pid !== identity.pid || current.started!==identity.started || current.executablePath !== target.state.executablePath) throw new Error("Native executable changed; reconnect");
   return {pid:identity.pid, startedAt:identity.started, supervisorPid:supervisor.pid,
@@ -454,7 +433,7 @@ function nativeScope(request: PreviewProviderRequest): NativeRuntimeScope {
 async function callNativeTool(request: PreviewProviderRequest, call?: CuaCall): Promise<unknown> {
   if (!request.controlLease) throw new Error("Native tool requires a control lease");
   const foreground = request.arguments?.delivery_mode === 'foreground' || request.name === 'invoke_menu';
-  if (foreground && process.platform === 'win32') throw new Error('Windows foreground control is unavailable');
+  if (foreground && !supportsForeground) throw new Error('Windows foreground control is unavailable');
   const run = async () => {
     const scope = nativeScope(request);
     if (!sameNativeScope(scope, request.nativeScope)) throw new Error("Native Preview generation changed; reconnect");
@@ -574,16 +553,19 @@ async function executeOwned(action: PreviewProviderAction, request: PreviewProvi
 }
 
 export async function execute(action: PreviewProviderAction, request: PreviewProviderRequest, driverCall?: CuaCall): Promise<PreviewProviderResult> {
-  if (action === "probe") return ({ available: process.platform === "darwin", ready: process.platform === "darwin", command: process.argv[1], runtimeVersion: "1", kernelReady: true, error: process.platform === "darwin" ? null : "Tauri Preview currently requires macOS" });
+  if (action === "probe") {
+    const probe = launchProbe();
+    return { ...probe, available: probe.ready, command: process.argv[1], runtimeVersion: "1", kernelReady: true };
+  }
+  requireAction(action);
   if (action === "start") rejectRetiredApplicationPath(request);
   if (typeof request?.runtimeRoot !== "string" || !isAbsolute(request.runtimeRoot)) {
     throw new Error("Tauri Preview runtimeRoot must be an absolute Host-owned path");
   }
-  if(process.platform==='win32') {
+  if (privateControl) {
     // The dispatcher already holds the per-run lock. No cross-instance
     // foreground state or reusable driver channel is used on Windows.
     if(action==='releaseComputer') return {};
-    if(!['start','refresh','present','nativeScope'].includes(action)) throw new Error('Windows requires private Host control');
     return await executeOwned(action,request) as PreviewProviderResult;
   }
   return withRunOperation(request.runtimeRoot, async () => {

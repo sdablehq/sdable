@@ -624,8 +624,10 @@ impl PreviewProviderRegistry {
         scope: &serde_json::Value,
         manifest: &serde_json::Value,
         change_name: &str,
-        #[cfg(windows)] on_loss: Box<dyn FnOnce() + Send>,
+        on_loss: Box<dyn FnOnce() + Send>,
     ) -> Result<(), ErrorInput> {
+        #[cfg(not(windows))]
+        drop(on_loss);
         let current = self.native_policy_blocking(binding, service, node)?;
         if &current.0 != scope || &current.1 != manifest {
             return Err("Native scope changed during authorization; reconnect".into());

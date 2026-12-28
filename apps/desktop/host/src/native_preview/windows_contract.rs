@@ -45,6 +45,41 @@ pub(super) fn confirm_host<T: Write>(
     Err("CUA Host handshake timed out".into())
 }
 
+// The Windows worker accepts a strict subset of the upstream catalog.
+pub(super) fn window_tools() -> Vec<super::capabilities::NativeTool> {
+    use super::capabilities::NativeTool;
+    use serde_json::json;
+    vec![
+        NativeTool {
+            name: "get_window_state".into(),
+            description: "Observe the approved window's accessibility tree without a screenshot. Use the returned snapshot and element token for one input.".into(),
+            input_schema: json!({
+                "type":"object", "additionalProperties":false,
+                "required":["pid","window_id","include_screenshot"],
+                "properties":{
+                    "pid":{"type":"integer"}, "window_id":{"type":"integer"},
+                    "max_depth":{"type":"integer"}, "max_elements":{"type":"integer"},
+                    "include_accessibility_tree":{"type":"boolean","enum":[true]},
+                    "include_screenshot":{"type":"boolean","enum":[false]}
+                }
+            }),
+        },
+        NativeTool {
+            name: "set_value".into(),
+            description: "Set a value on an enabled element offering set_value in the latest observation. Observe again after every attempt.".into(),
+            input_schema: json!({
+                "type":"object", "additionalProperties":false,
+                "required":["pid","window_id","snapshot_id","element_token","value"],
+                "properties":{
+                    "pid":{"type":"integer"}, "window_id":{"type":"integer"},
+                    "snapshot_id":{"type":"string"}, "element_token":{"type":"string"},
+                    "value":{"type":"string"}
+                }
+            }),
+        },
+    ]
+}
+
 // A grant never follows focus. A new modal or a new generation needs a new
 // driver. A snapshot is consumed before dispatch, including failed input.
 #[derive(Default)]
@@ -155,6 +190,31 @@ impl WindowGrant {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn advertised_window_tools_match_the_private_worker() {
+        let tools = window_tools();
+        assert_eq!(
+            tools.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(),
+            ["get_window_state", "set_value"]
+        );
+        let observe = tools[0].agent_schema();
+        assert_eq!(
+            observe["required"],
+            json!(["window_id", "include_screenshot"])
+        );
+        assert_eq!(
+            observe["properties"]["include_screenshot"]["enum"],
+            json!([false])
+        );
+        let input = tools[1].agent_schema();
+        assert_eq!(
+            input["required"],
+            json!(["window_id", "snapshot_id", "element_token", "value"])
+        );
+        assert!(input["properties"].get("element_index").is_none());
+        assert_eq!(input["additionalProperties"], false);
+    }
 
     #[test]
     fn handshake_requires_trusted_binding_and_bounded_response() {

@@ -319,7 +319,6 @@ fn migrated_old_preview_projection_cannot_grant_current_surface_capability() {
         "old"
     );
 }
-#[cfg(windows)]
 #[test]
 fn closing_the_turn_interrupts_native_calls_before_the_session_lock_is_released() {
     let session = Arc::new(PreviewSession::default());
@@ -334,4 +333,16 @@ fn closing_the_turn_interrupts_native_calls_before_the_session_lock_is_released(
         Ok("stale native result")
     });
     assert!(result.is_err());
+}
+
+#[test]
+fn closing_the_turn_preserves_the_dispatched_result_without_a_cancel_hook() {
+    let session = Arc::new(PreviewSession::default());
+    let guard = PreviewTurnGuard(session.clone());
+    let result = session.with_state(|_| {
+        drop(guard);
+        Ok("completed")
+    });
+    assert_eq!(result.unwrap(), "completed");
+    assert!(session.with_state(|_| Ok(())).is_err());
 }

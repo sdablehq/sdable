@@ -6,9 +6,6 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
 };
 
-#[cfg(windows)]
-mod windows_consent;
-
 struct Connection {
     lease: Option<PreviewCaptureLease>,
     cleanup: Option<(
@@ -38,7 +35,6 @@ impl Drop for Connection {
 #[derive(Default)]
 struct PreviewSession {
     closed: AtomicBool,
-    #[cfg(windows)]
     interrupt: Mutex<Option<Box<dyn Fn() + Send + Sync>>>,
     connection: Mutex<Option<Connection>>,
 }
@@ -64,7 +60,6 @@ impl PreviewSession {
             return Err(agents::tool_rejection("Preview Turn has ended"));
         }
         let result = operation(&mut slot);
-        #[cfg(windows)]
         {
             let mut interrupt = self.interrupt.lock().unwrap_or_else(|e| e.into_inner());
             if self.closed.load(Ordering::Acquire) && interrupt.is_some() {
@@ -73,7 +68,11 @@ impl PreviewSession {
                 }
                 drop(interrupt);
                 slot.take();
-                return Err(agents::tool_rejection("Preview Turn has ended"));
+                return result.and_then(|_| {
+                    Err(ErrorInput::from(
+                        "Preview Turn ended during native operation; effects may be unknown",
+                    ))
+                });
             }
             if slot.is_none() {
                 interrupt.take();
@@ -91,7 +90,6 @@ pub(super) struct PreviewTurnGuard(Arc<PreviewSession>);
 impl Drop for PreviewTurnGuard {
     fn drop(&mut self) {
         self.0.closed.store(true, Ordering::Release);
-        #[cfg(windows)]
         if let Some(cancel) = self
             .0
             .interrupt
@@ -114,7 +112,7 @@ impl Drop for PreviewTurnGuard {
 }
 
 fn connect(
-    _session: &PreviewSession,
+    session: &PreviewSession,
     app: &tauri::AppHandle,
     project_id: &ProjectId,
     change_id: &sdable_core::authority::ChangeId,
@@ -151,14 +149,13 @@ fn connect(
                 .with_instance_operation(&target.instance(), || {
                     state.runtime.validate_control(&target)?;
                     lease.retain_native(provider.clone(), node.clone())?;
-                    #[cfg(windows)]
                     {
-                        let mut interrupt = _session
+                        let mut interrupt = session
                             .interrupt
                             .lock()
                             .map_err(|_| "Preview interrupt lock poisoned")?;
-                        *interrupt = Some(lease.turn_interrupt());
-                        if _session.closed.load(Ordering::Acquire) {
+                        *interrupt = lease.turn_interrupt();
+                        if session.closed.load(Ordering::Acquire) {
                             return Err(agents::tool_rejection("Preview Turn has ended"));
                         }
                     }
@@ -181,23 +178,26 @@ fn connect(
                                 .map(|change| change.title)
                                 .map_err(ErrorInput::from)
                         })?;
-                    #[cfg(windows)]
                     lease.check_native_release()?;
                     Ok((binding, service, scope, manifest, change_name))
                 })?;
             // The user may take over or stop the Turn while deciding. Never
             // wait for the native prompt while holding the instance lock.
-            #[cfg(windows)]
-            windows_consent::confirm(app, _session, &scope, &change_name, || {
-                lease.check_native_release()?;
-                state.runtime.validate_control(&target)?;
-                Ok(())
-            })?;
+            crate::native_preview::confirm_connection(
+                app,
+                &session.closed,
+                &scope,
+                &change_name,
+                || {
+                    lease.check_native_release()?;
+                    state.runtime.validate_control(&target)?;
+                    Ok(())
+                },
+            )?;
             state
                 .runtime
                 .with_instance_operation(&target.instance(), || {
                     state.runtime.validate_control(&target)?;
-                    #[cfg(windows)]
                     lease.check_native_release()?;
                     provider.authorize_native(
                         &binding,
@@ -207,10 +207,8 @@ fn connect(
                         &scope,
                         &manifest,
                         &change_name,
-                        #[cfg(windows)]
                         lease.indicator_release(),
                     )?;
-                    #[cfg(windows)]
                     lease.check_native_release()?;
                     Ok(())
                 })?;
@@ -500,7 +498,7 @@ pub(super) fn append_tools(
         dynamic_tools.push(agents::DynamicTool {
             effects: agents::ToolEffects::unknown(),
             name: agents::ToolName::preview_native(&tool.name).expect("pinned Cua catalog"),
-            description: format!("{}\nBound to the native Preview connected through sdable_connect_preview. Host supplies the connected PID when omitted and rejects any different PID. Select a window from the returned observation. All other arguments retain Cua semantics. Calls return the original MCP result. Observe explicitly after input; never replay unknown effects. File output is limited to the connection's output directory.",tool.description),
+            description: format!("{}\nBound to the native Preview connected through sdable_connect_preview. Host supplies the connected PID when omitted and rejects any different PID. Use only the approved target and the arguments in this schema. Calls return the original MCP result. Observe explicitly after input; never replay unknown effects. File output is limited to the connection's output directory.",tool.description),
             input_schema: tool.agent_schema(),
             action_execution_id: None,
             handler: agents::tool_handler(move |arguments| connection.with_state(|slot| {
@@ -519,7 +517,7 @@ mod tests;
 
 pub(crate) fn computer_tool_definition() -> (String, serde_json::Value) {
     (
-        ("Observe the connected Preview. The first screenshot connects only when exactly one Preview is available. Native connection requires review of its generated Cua capability manifest. For native input use the original Cua tools (get_window_state, click, type_text, etc.) with the returned target identity; for Web input use browser_* tools. The retired native action aliases are not accepted. A screenshot is observation material, not governed Capture or task completion.").to_string(),
+        ("Observe the connected Preview. The first screenshot connects only when exactly one Preview is available. Native connection requires review of its generated Cua capability manifest. For native input use only the advertised Cua tools with the returned target identity; for Web input use browser_* tools. The retired native action aliases are not accepted. A screenshot is observation material, not governed Capture or task completion.").to_string(),
         serde_json::json!({"type":"object","additionalProperties":false,"required":["action"],
             "properties":{"action":{"type":"string","enum":["screenshot"]}}}),
     )

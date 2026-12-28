@@ -9,6 +9,19 @@ pub(crate) enum NativePermission {
 }
 
 impl NativePermission {
+    #[cfg(target_os = "macos")]
+    pub(crate) fn settings_command(self) -> Result<std::process::Command, ErrorInput> {
+        let mut command = std::process::Command::new("/usr/bin/open");
+        command.arg(self.settings_url());
+        Ok(command)
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    pub(crate) fn settings_command(self) -> Result<std::process::Command, ErrorInput> {
+        Err("System permission settings are unavailable on this host".into())
+    }
+
+    #[cfg(any(test, target_os = "macos"))]
     pub(crate) fn settings_url(self) -> &'static str {
         match self {
             Self::Accessibility => {

@@ -20,6 +20,7 @@ function mount() {
 }
 beforeEach(() => {
   vi.resetAllMocks();
+  vi.stubGlobal("__SDABLE_DESKTOP_CAPABILITIES__", { nativePermissionMode: "systemSettings" });
   applicationStore.setState({ nativePermissions: { value: null, historical: false, reading: false, requesting: false, error: null } });
 });
 afterEach(async () => {
@@ -148,4 +149,14 @@ test("failed permission reads preserve their diagnostic and recover only from a 
   expect(recovered.error).toBeNull();
   expect(recovered.historical).toBe(false);
   expect(recovered.value?.accessibility).toBe(false);
+});
+
+test("window authorization does not request system permissions", async () => {
+  vi.stubGlobal("__SDABLE_DESKTOP_CAPABILITIES__", { nativePermissionMode: "connection" });
+  await mount();
+  expect(document.body.textContent).toContain(locales["zh-CN"].nativePreviewConnectionDetail);
+  expect(document.body.textContent).not.toContain(locales["zh-CN"].nativePreviewAccessibility);
+  window.dispatchEvent(new Event("focus"));
+  await Promise.resolve();
+  expect(host.invoke).not.toHaveBeenCalled();
 });

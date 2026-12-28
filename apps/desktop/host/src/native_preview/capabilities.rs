@@ -20,6 +20,12 @@ impl NativeTool {
     }
 }
 
+#[cfg(windows)]
+pub(crate) fn tools() -> Vec<NativeTool> {
+    super::windows_contract::window_tools()
+}
+
+#[cfg(not(windows))]
 pub(crate) fn tools() -> Vec<NativeTool> {
     serde_json::from_str(include_str!(
         "../../../../../packages/preview-contracts/src/native-tools.json"
@@ -105,9 +111,12 @@ pub(crate) fn manifest(scope: &Value, output: &Path) -> Result<Value, ErrorInput
         // Grants in CUA 0.28.2 are additive. An application-wide entry
         // would authorize other processes running the same executable.
         let target = super::indicator::WindowTarget::new(&scope["windowId"], &scope["pid"])?;
+        let mut names = vec!["health_report".to_owned()];
+        names.extend(tools().into_iter().map(|tool| tool.name));
+        names.push("end_session".into());
         return Ok(json!({
             "version":3, "expires_after":"2m", "idle_timeout":"1m",
-            "allow":{"tools":["health_report","get_window_state","set_value","end_session"]},
+            "allow":{"tools":names},
             "resources":{
                 "desktop":{"windows":[{"pid":target.pid,"window_id":target.window_id}],"display":false},
                 "files":{"write":[{"dir":output,"recursive":false}]}

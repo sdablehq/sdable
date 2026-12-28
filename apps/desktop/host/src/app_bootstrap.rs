@@ -4,7 +4,20 @@ use super::*;
 mod window_controls;
 
 pub fn run() {
-    let builder = tauri::Builder::default();
+    // Presentation hints only. Permission checks and grants stay in native_preview.
+    let capabilities = serde_json::json!({
+        "overlayTitleBar": cfg!(target_os = "macos"),
+        "nativePermissionMode": if cfg!(target_os = "macos") {
+            "systemSettings"
+        } else if cfg!(windows) {
+            "connection"
+        } else {
+            "unavailable"
+        }
+    });
+    let builder = tauri::Builder::default().append_invoke_initialization_script(format!(
+        ";Object.defineProperty(window, '__SDABLE_DESKTOP_CAPABILITIES__', {{value: Object.freeze({capabilities})}});"
+    ));
     #[cfg(any(target_os = "macos", windows, target_os = "linux"))]
     let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
         if let Some(window) = app.get_webview_window(MAIN_WINDOW_LABEL) {

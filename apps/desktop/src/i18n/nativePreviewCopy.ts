@@ -1,6 +1,8 @@
 export const nativePreviewCopy = {
   "zh-CN": {
     nativePreviewTitle: "操作权限",
+    nativePreviewConnection: "连接时授权",
+    nativePreviewConnectionDetail: "连接原生预览时，请确认目标窗口和允许的操作。断开后授权失效。",
     nativePreviewGranted: "已授权",
     nativePreviewRequest: "前往授权",
     nativePreviewLoading: "读取中…",
@@ -11,6 +13,8 @@ export const nativePreviewCopy = {
   },
   "en-US": {
     nativePreviewTitle: "Control permissions",
+    nativePreviewConnection: "Approve when connecting",
+    nativePreviewConnectionDetail: "Review the target window and allowed actions when connecting a native preview. Access ends on disconnect.",
     nativePreviewGranted: "Granted",
     nativePreviewRequest: "Open permission settings",
     nativePreviewLoading: "Loading…",

@@ -1,3 +1,4 @@
+import { desktopCapabilities } from "./lib/desktopCapabilities";
 import { StorageMaintenance } from "./features/projects/StorageMaintenance";
 import { applicationStore, type ApplicationUpdate, type ApplicationData } from "./state/application/applicationStore";
 import { publishRegisteredProject } from "./state/application/projectRegistry";
@@ -284,7 +285,7 @@ export default function App() {
     observedPreparation.current = { projectId: selectedProject.id, requestId: snapshot.requestId };
     if (previous?.projectId === selectedProject.id && previous.requestId !== snapshot.requestId) retryOpeningRead(true);
   }, [selectedProject?.id, selectedProject?.sourcePath, selectedProject?.managementPath, preparation.project?.requestId]);
-  const usesMacOSOverlayTitleBar = isDesktopShellAvailable() && navigator.userAgent.includes("Macintosh");
+  const usesOverlayTitleBar = desktopCapabilities().overlayTitleBar;
   const exitSubmitting = exitRequest !== null && exitSubmittingRequestId === exitRequest.requestId;
   const confirmForceExit = exitRequest !== null && confirmForceExitRequestId === exitRequest.requestId;
   const exitError = exitRequest !== null && exitErrorState?.requestId === exitRequest.requestId ? exitErrorState.error : null;
@@ -483,7 +484,7 @@ export default function App() {
   }
 
   return (
-    <ProjectWindowLayoutProvider projectKey={visibleProject ? setupKey(visibleProject) : null}><div className={`app-shell${visibleProject ? " app-shell--workspace" : " app-shell--library"}${usesMacOSOverlayTitleBar ? " app-shell--macos-titlebar" : ""}`}>
+    <ProjectWindowLayoutProvider projectKey={visibleProject ? setupKey(visibleProject) : null}><div className={`app-shell${visibleProject ? " app-shell--workspace" : " app-shell--library"}${usesOverlayTitleBar ? " app-shell--macos-titlebar" : ""}`}>
       {applicationReady && <ProjectEntry
         selectedProject={visibleProject} onProjectSelected={selectProject} onReturnProject={projectReturn.beginProjectReturn} openingIdentity={visibleProject && openingMatches ? opening?.identity : null}
         onOpeningRead={reportOpeningRead} />}

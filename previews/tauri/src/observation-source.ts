@@ -1,4 +1,4 @@
-import { runComponent } from '@sdable/service-runtime/run-path';
+import { runComponent, runIdentity } from '@sdable/service-runtime/run-path';
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
@@ -25,5 +25,8 @@ export function previewObservationSources(runtimeRoot: string): PreviewObservati
   if (!existsSync(attempts)) return [];
   return readdirSync(attempts, { withFileTypes: true })
     .filter(entry => entry.isDirectory())
-    .map(entry => previewObservationSource({ runtimeRoot, instanceKey: entry.name }));
+    .flatMap(entry => {
+      const instanceKey = runIdentity(entry.name);
+      return instanceKey === null ? [] : [previewObservationSource({ runtimeRoot, instanceKey })];
+    });
 }
