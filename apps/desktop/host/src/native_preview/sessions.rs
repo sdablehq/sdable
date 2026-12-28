@@ -282,15 +282,20 @@ impl Session {
             indicator.ensure_alive()?;
         }
         #[cfg(windows)]
-        let check = |target: super::indicator::WindowTarget| -> Result<(), ErrorInput> {
-            let started = self.scope["startedAt"]
-                .as_str()
-                .and_then(|s| s.parse::<u64>().ok())
-                .ok_or("Missing native process creation time")?;
-            crate::resource_owner::active_job(&self.resource_scope.ticket())?
-                .verify_visible_window(target.pid, started, target.window_id)?;
-            Ok(())
-        };
+        let check =
+            |target: super::indicator::WindowTarget, input: bool| -> Result<(), ErrorInput> {
+                let started = self.scope["startedAt"]
+                    .as_str()
+                    .and_then(|s| s.parse::<u64>().ok())
+                    .ok_or("Missing native process creation time")?;
+                let job = crate::resource_owner::active_job(&self.resource_scope.ticket())?;
+                if input {
+                    job.verify_input_window(target.pid, started, target.window_id)?;
+                } else {
+                    job.verify_visible_window(target.pid, started, target.window_id)?;
+                }
+                Ok(())
+            };
         #[cfg(windows)]
         let requested = super::windows_contract::requested_window(
             &request,
@@ -299,16 +304,16 @@ impl Session {
         )?;
         #[cfg(windows)]
         if let Some(target) = requested {
-            check(target)?;
+            check(target, !super::windows_contract::observes_window(&request))?;
         }
         let value = self.channel.call(request.clone())?;
         #[cfg(windows)]
         if let Some(target) = requested {
-            check(target)?;
+            check(target, false)?;
         }
         if let Some(target) = observed_target(&request, &value, &self.scope, instance)? {
             #[cfg(windows)]
-            check(target)?;
+            check(target, false)?;
             match &mut self.indicator {
                 Some(indicator) => indicator.observe(target)?,
                 None => {

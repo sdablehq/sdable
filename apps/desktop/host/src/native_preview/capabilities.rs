@@ -40,6 +40,10 @@ pub(crate) fn manifest(scope: &Value, output: &Path) -> Result<Value, ErrorInput
     let output = output.canonicalize().map_err(ErrorInput::from)?;
     let mut names: Vec<String> = tools().into_iter().map(|tool| tool.name).collect();
     names.push("health_report".into());
+    // Required by the pinned Windows SDK when the Worker disconnects.
+    // This is a lifecycle call, never an agent tool.
+    #[cfg(windows)]
+    names.push("end_session".into());
     Ok(json!({
         "version":3, "expires_after":"8h", "idle_timeout":"30m",
         "allow":{"tools":names},

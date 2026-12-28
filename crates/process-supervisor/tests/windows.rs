@@ -279,8 +279,8 @@ fn listener_must_be_loopback_and_owned_by_this_live_job() {
 fn only_visible_top_level_windows_owned_by_the_job_process_are_accepted() {
     use std::ptr::null_mut;
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        CreateWindowExW, DestroyWindow, SW_SHOWNOACTIVATE, ShowWindow, WS_CHILD, WS_EX_NOACTIVATE,
-        WS_EX_TOOLWINDOW, WS_POPUP, WS_VISIBLE,
+        CreateWindowExW, DestroyWindow, SW_SHOWNOACTIVATE, ShowWindow, WS_CHILD, WS_DISABLED,
+        WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP, WS_VISIBLE,
     };
     // Predefined STATIC class, off-screen without focus. Only the creating thread
     // destroys these windows. The child exits with the test Job.
@@ -311,7 +311,8 @@ fn only_visible_top_level_windows_owned_by_the_job_process_are_accepted() {
         unsafe {
             ShowWindow(top, SW_SHOWNOACTIVATE);
         }
-        let ids = [top, hidden, child].map(|h| h as usize as u32);
+        let disabled = create(null_mut(), WS_POPUP | WS_VISIBLE | WS_DISABLED);
+        let ids = [top, disabled, hidden, child].map(|h| h as usize as u32);
         fs::write(marker, ids.map(u32::to_le_bytes).concat()).unwrap();
         thread::sleep(Duration::from_secs(30));
         return;
@@ -323,7 +324,7 @@ fn only_visible_top_level_windows_owned_by_the_job_process_are_accepted() {
     let Launch::Started(mut child, group) = spawn(&mut cmd).unwrap() else {
         panic!("job launch failed")
     };
-    until(|| fs::metadata(&marker).is_ok_and(|m| m.len() == 12));
+    until(|| fs::metadata(&marker).is_ok_and(|m| m.len() == 16));
     let ids = fs::read(marker).unwrap();
     let mut ids = ids
         .chunks_exact(4)
@@ -332,6 +333,10 @@ fn only_visible_top_level_windows_owned_by_the_job_process_are_accepted() {
     let started = process_supervisor::live_birth(pid).unwrap().unwrap();
     let top = ids.next().unwrap();
     group.verify_visible_window(pid, started, top).unwrap();
+    group.verify_input_window(pid, started, top).unwrap();
+    let disabled = ids.next().unwrap();
+    group.verify_visible_window(pid, started, disabled).unwrap();
+    assert!(group.verify_input_window(pid, started, disabled).is_err());
     for id in ids {
         assert!(group.verify_visible_window(pid, started, id).is_err());
     }

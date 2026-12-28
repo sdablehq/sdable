@@ -82,6 +82,13 @@ pub(super) fn observed_target(
         if !result["structuredContent"].is_object() {
             return Err("Native window observation has no structured result".into());
         }
+        #[cfg(windows)]
+        {
+            let actual = &result["structuredContent"];
+            if actual["pid"] != scope["pid"] || actual["window_id"] != args["window_id"] {
+                return Err("CUA observation does not confirm the requested window".into());
+            }
+        }
         return WindowTarget::new(&args["window_id"], &scope["pid"]).map(Some);
     }
     Ok(None)

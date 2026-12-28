@@ -187,6 +187,16 @@ impl Group {
         )))
     }
 
+    pub fn verify_input_window(&self, pid: u32, started: u64, id: u32) -> io::Result<()> {
+        use windows_sys::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled;
+        self.verify_visible_window(pid, started, id)?;
+        // A modal dialog leaves its owner visible but disables input to it.
+        if unsafe { IsWindowEnabled(id as usize as *mut _) } == 0 {
+            return Err(denied());
+        }
+        Ok(())
+    }
+
     pub fn verify_visible_window(&self, pid: u32, started: u64, id: u32) -> io::Result<()> {
         let process = self.member_handle(pid)?;
         let handle = process.as_raw_handle();

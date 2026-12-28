@@ -46,7 +46,18 @@ fn observation_must_match_the_current_instance_and_process_generation() {
 #[test]
 fn only_successful_window_observations_select_a_new_panel_target() {
     let mut request = json!({"action":"nativeTool","arguments":{"name":"get_window_state","arguments":{"window_id":8}}});
-    let success = json!({"structuredContent":{"window_id":8},"content":[],"isError":false});
+    let success =
+        json!({"structuredContent":{"window_id":8,"pid":42},"content":[],"isError":false});
+    #[cfg(windows)]
+    for other in [
+        json!({"window_id":8}),
+        json!({"pid":43,"window_id":8}),
+        json!({"pid":42,"window_id":9}),
+    ] {
+        let mut stale = success.clone();
+        stale["structuredContent"] = other;
+        assert!(observed_target(&request, &stale, &scope(), "attempt::desktop").is_err());
+    }
     assert_eq!(
         observed_target(&request, &success, &scope(), "attempt::desktop").unwrap(),
         Some(WindowTarget {

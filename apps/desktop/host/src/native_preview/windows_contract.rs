@@ -45,6 +45,13 @@ pub(super) fn confirm_host<T: Write>(
     Err("CUA Host handshake timed out".into())
 }
 
+pub(super) fn observes_window(request: &Value) -> bool {
+    matches!(
+        request["arguments"]["name"].as_str(),
+        Some("get_window_state" | "verify_state")
+    )
+}
+
 // Observation may bind a new window. Input may only use the last acknowledged
 // indicator target, even if another top-level window belongs to the same PID.
 pub(super) fn requested_window(
@@ -64,11 +71,7 @@ pub(super) fn requested_window(
         return Ok(None);
     }
     let target = WindowTarget::new(&args["window_id"], &scope["pid"])?;
-    if !matches!(
-        tool["name"].as_str(),
-        Some("get_window_state" | "verify_state")
-    ) && current != Some(target)
-    {
+    if !observes_window(request) && current != Some(target) {
         return Err("Observe this window before sending native input".into());
     }
     Ok(Some(target))

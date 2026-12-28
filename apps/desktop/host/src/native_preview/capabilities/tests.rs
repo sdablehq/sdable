@@ -3,13 +3,15 @@ use super::*;
 #[test]
 fn scope_generates_only_native_resources_and_rejects_missing_identity() {
     let root = tempfile::tempdir().unwrap();
-    let scope = json!({"pid":42,"executablePath":"/tmp/managed-app","startedAt":"now","supervisorStartedAt":"before"});
+    let scope = json!({"pid":42,"executablePath":root.path().join("managed-app"),"startedAt":"now","supervisorStartedAt":"before"});
     let policy = manifest(&scope, root.path()).unwrap();
     assert_eq!(policy["version"], 3);
     assert_eq!(policy["resources"]["desktop"]["display"], false);
     assert_eq!(policy["resources"]["desktop"]["applications"], json!([42]));
     assert!(policy["resources"]["files"].get("read").is_none());
     let names = policy["allow"]["tools"].as_array().unwrap();
+    assert_eq!(names.contains(&json!("end_session")), cfg!(windows));
+    assert!(!tools().iter().any(|tool| tool.name == "end_session"));
     for denied in [
         "launch_app",
         "kill_app",
