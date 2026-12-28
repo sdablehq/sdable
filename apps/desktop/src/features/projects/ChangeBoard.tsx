@@ -270,7 +270,7 @@ export function ChangeBoard({
           aria-label={change.stage === "Done" ? `${t.viewDoneChange} ${change.title}` : undefined}
           onClick={() => { onSelectChange(change.id); onOpenChange(change); }}
         >
-          <span className="board-card__title" title={change.title}><ObjectIcon kind="change" /> {change.title}</span>
+          <span className="board-card__title" title={change.title}><ObjectIcon kind="change" />{change.title}</span>
           {archived && <ChangeTimes change={change} />}
         </button>
         {change.stage === "Draft" && <PreparedCheckbox change={change} presentation="board" />}
@@ -492,7 +492,7 @@ function BoardStagePage({ projectId, cancelledHeader, stage, range, refreshRevis
           onDropInitiative(initiative.initiativeId);
         } : undefined}>
         <span className="board-empty-initiative__number">#{initiative.number}</span>
-        <span className="board-empty-initiative__title"><ObjectIcon kind="initiative" /> {initiative.title}</span>
+        <span className="board-empty-initiative__title"><ObjectIcon kind="initiative" />{initiative.title}</span>
       </button>)}
       {cancelled ? query.page?.items.map(renderCard) : <BoardSegments
         pages={query.itemPages} renderCard={renderCard} locale={locale} highlight={highlight}
