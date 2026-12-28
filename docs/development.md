@@ -2,6 +2,10 @@
 
 使用正式版请查阅[安装、备份与回退](public/install.md)，开发环境见[从源码构建](../README.zh-CN.md#从源码构建)。[0.1.0 源码预览](public/source-preview.md)仅保留历史构建说明。
 
+## 桌面应用兼容性
+
+桌面应用支持运行 macOS 14 Sonoma 或更高版本的 Apple Silicon Mac。应用打包配置与随包 Git 运行环境的支持下限必须一致。更换 Git 或 Git LFS 时，核对二进制最低系统要求，并在 macOS 14 上离线验证打开项目、检出和文件传输。
+
 ## OpenSpec 运行时
 
 OpenSpec 驱动的项目初始化、Current 语义和语义写入要求 Node.js `>=22.20.0`。生产打包固定 OpenSpec `2.1.1`，将包内容放在 `openspec/package`，并在旁边准备 `openspec/node_modules`；包自身的嵌套依赖仍属于包树。Sdable 不随包提供 Node 运行时。

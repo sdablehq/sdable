@@ -56,6 +56,32 @@ impl GitCommand {
         &self.program
     }
 
+    pub(super) fn lfs_client(&self) -> Result<PathBuf, GitMaterialError> {
+        let unavailable = || {
+            GitMaterialError::UnsupportedExtension {
+            operation:"transfer".into(),
+            extension:"The managed Git LFS component is unavailable. Repair the installation or select a local copy.".into(),
+        }
+        };
+        let entry = self
+            .exec_path
+            .as_ref()
+            .ok_or_else(unavailable)?
+            .join("git-lfs");
+        let meta = fs::symlink_metadata(&entry).map_err(|_| unavailable())?;
+        if !meta.is_file() {
+            return Err(unavailable());
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            if meta.permissions().mode() & 0o111 == 0 {
+                return Err(unavailable());
+            }
+        }
+        Ok(entry)
+    }
+
     pub(super) fn managed(&self) -> bool {
         self.managed
     }

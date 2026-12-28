@@ -99,8 +99,19 @@ pub struct WorkspaceRecord {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FileRestoration {
+    pub commit: String,
+    pub path: String,
+    pub oid: String,
+    pub target: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DraftGitObservation {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub restoration: Option<FileRestoration>,
     pub ref_name: String,
     pub commit: String,
 }

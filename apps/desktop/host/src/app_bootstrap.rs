@@ -316,6 +316,7 @@ pub fn run() {
             commands::definition_revision::decision::read_definition_revision,
             commands::definition_confirmation::confirm_definition_review,
             commands::definition_confirmation::get_definition_save_command,
+            commands::project_resources::project_resources,
             commands::change_git_observation::get_change_git_graph,
             commands::change_execution::approve_and_run_change,
             commands::execution_and_acceptance::get_startup_recovery_operation,

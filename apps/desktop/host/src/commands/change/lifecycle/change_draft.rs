@@ -25,6 +25,7 @@ pub async fn create_change(
     context_change_ids: Option<Vec<String>>,
     initial_space: Option<String>,
     draft_originals: Option<Vec<sdable_core::authority::references::Original>>,
+    restoration: Option<sdable_core::authority::FileRestoration>,
     output_locale: sdable_core::session_context::OutputLocale,
 ) -> crate::response::AppResponse {
     creation::create_change(
@@ -39,6 +40,7 @@ pub async fn create_change(
         context_change_ids,
         initial_space,
         draft_originals,
+        restoration,
         output_locale,
     )
     .await
@@ -249,6 +251,7 @@ pub(crate) fn create_draft_in_project(
                     expected_revision,
                     command_id,
                     sdable_core::authority::DraftGitObservation {
+                        restoration: None,
                         ref_name: change_ref,
                         commit: observation_commit,
                     },

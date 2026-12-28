@@ -79,6 +79,9 @@ impl Operation {
         git_dir: &Path,
     ) -> Result<(Point, GitObservation), GitMaterialError> {
         let observation = self.observe(workspace)?;
+        if observation.conflicts.is_empty() {
+            self.protect_lfs_files(workspace, false)?;
+        }
         let operation = operation::observe_operation_at(git_dir)?;
         let point = Point {
             head: observation.head.clone(),
@@ -98,7 +101,8 @@ impl Operation {
         &self,
         workspace: &Path,
     ) -> Result<String, GitMaterialError> {
-        self.observe_material(workspace).map(|(_, fingerprint)| fingerprint)
+        self.observe_material(workspace)
+            .map(|(_, fingerprint)| fingerprint)
     }
 
     fn observe_material(
@@ -131,31 +135,31 @@ impl Operation {
             args.push(head);
         }
         args.extend(["--", ".", ":(exclude).sdable"]);
-        let staged = self.run_git(&workspace, &args)?.stdout;
-        let working = self
-            .run_git(
-                &workspace,
-                &[
-                    "diff",
-                    "--no-ext-diff",
-                    "--no-textconv",
-                    "--binary",
-                    "--",
-                    ".",
-                    ":(exclude).sdable",
-                ],
-            )?
-            .stdout;
+        let staged = self.preview_diff(&workspace, &args)?;
+        let working = self.preview_diff(
+            &workspace,
+            &[
+                "diff",
+                "--no-ext-diff",
+                "--no-textconv",
+                "--binary",
+                "--",
+                ".",
+                ":(exclude).sdable",
+            ],
+        )?;
         let mut truncated = false;
         let mut budget = 256 * 1024;
         let mut untracked = Vec::new();
         for path in &status.untracked {
             safe_relative_path(path)?;
-            let (fact, bytes) = material::read_working_file(&workspace, path)?;
-            let bytes = bytes.ok_or_else(changed)?;
-            let content = if bytes.len() <= budget {
+            let (fact, bytes) = material::read_working_file(&workspace, path, budget)?;
+            if fact.kind == "absent" {
+                return Err(changed());
+            }
+            let content = if let Some(bytes) = bytes.filter(|bytes| bytes.len() <= budget) {
                 budget -= bytes.len();
-                String::from_utf8(bytes.clone()).ok()
+                String::from_utf8(bytes).ok()
             } else {
                 truncated = true;
                 None
@@ -261,6 +265,7 @@ fn operation_digest(git_dir: &Path) -> Result<String, GitMaterialError> {
     for name in [
         "rebase-merge",
         "rebase-apply",
+        "REBASE_HEAD",
         "sequencer",
         "MERGE_HEAD",
         "CHERRY_PICK_HEAD",

@@ -21,7 +21,7 @@ OpenSpec Change before implementation. Keep implementation, scenarios and checks
 
 ## Build and test
 
-Set up an Apple Silicon Mac using the [source build guide](README.md#build-from-source).
+Set up an Apple Silicon Mac running macOS 14 or later using the [source build guide](README.md#build-from-source).
 From the repository root run `pnpm setup`, `pnpm typecheck` and the tests relevant to your change.
 Describe what you verified and any untested native or credentialed paths.
 See the [test workbench](docs/public/en-US/testing-workbench.md).

@@ -107,7 +107,9 @@ impl GitSession {
         };
         let basis = self.synchronization_basis(&verified, target)?;
         self.with_operation("synchronize_workspace")
-            .with_write(&basis.workspace, |operation| operation.synchronize_workspace(&basis))
+            .with_write(&basis.workspace, |operation| {
+                operation.synchronize_workspace(&basis)
+            })
     }
 }
 impl Operation {
@@ -254,6 +256,7 @@ impl Operation {
             return Err(GitMaterialError::DirtySource(observation));
         }
         self.verify_exact_commit(&plan.workspace, target)?;
+        self.check_checkout_filters(&plan.workspace, target)?;
         self.check_extensions(&plan.workspace, &["rebase", target])?;
         self.check_extensions(&plan.workspace, &["update-ref", "HEAD"])?;
         if self.read_material(&plan.workspace)?.reference != before.reference {
@@ -317,6 +320,9 @@ impl Operation {
         require_clean: bool,
     ) -> Result<(), GitMaterialError> {
         require_sync_branch(after, plan)?;
+        if require_clean && let Some(head) = &after.head {
+            self.verify_lfs_checkout(&plan.workspace, head)?;
+        }
         let target = plan.target.as_str();
         let contains_target = if target == UNBORN_HEAD {
             after.head.is_none()
@@ -364,6 +370,16 @@ impl Operation {
                     .any(|name| plan.git_directory.join(name).exists())
                 {
                     return Err(GitMaterialError::ReadFailed("The newly paused rebase has an unowned autostash; preserve it for explicit recovery".into()));
+                }
+                // Only the newly paused step belongs to this retry. Never quit
+                // a stop that another client has already changed or resolved.
+                let now = self.read_material(&plan.workspace)?;
+                if now.reference != current.reference
+                    || now.operation_reference != current.operation_reference
+                    || now.index != current.index
+                    || now.operation != current.operation
+                {
+                    return Err(exact_material::changed());
                 }
                 self.run_git(&plan.workspace, &["rebase", "--quit"])?;
                 if self.read_material(&plan.workspace)?.reference != before.reference {

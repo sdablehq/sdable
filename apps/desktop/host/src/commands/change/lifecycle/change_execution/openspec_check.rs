@@ -224,6 +224,12 @@ fn settled(conclusion: CheckConclusion) -> CheckItem {
     crate::check_projection::settled(DRAFT_OPENSPEC_CHECK, TITLE, conclusion)
 }
 
+pub(super) fn missing_files(paths: Vec<String>) -> CheckItem {
+    let mut reason = CheckReason::new("projectFilesMissing", "请先在启动确认中准备缺少的文件，再继续启动");
+    reason.details = vec![CheckDetail::Paths { label: "独立管理的文件".into(), paths }];
+    settled(CheckConclusion::Blocked { reason })
+}
+
 pub(super) fn initiative_basis_changed() -> CheckItem {
     settled(CheckConclusion::Blocked {
         reason: CheckReason::new("initiativeStartChanged", "专项成员的启动依据已变化"),

@@ -1019,6 +1019,16 @@
       "en-US": "Approve and run change failed."
     }
   },
+  "project_resources": {
+    "code": 90909,
+    "domain": "system",
+    "scenario": "project_resources",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "文件操作未完成，请检查本地副本或远端访问权限。",
+      "en-US": "File operation incomplete. Check your local copy or remote access."
+    }
+  },
   "get_change_git_graph": {
     "code": 40114,
     "domain": "change",

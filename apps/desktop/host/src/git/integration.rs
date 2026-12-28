@@ -15,6 +15,7 @@ impl Operation {
                 "managed branch cannot be empty".to_string(),
             ));
         }
+        self.check_checkout_filters(source_path, expected_candidate)?;
         let observation = self.observe_settled_checkout(source_path)?;
         let checked_out_branch = observation.branch.as_deref();
         if checked_out_branch
@@ -53,6 +54,10 @@ impl Operation {
                 "destination is not contained by the exact Ready Candidate".to_string(),
             ));
         }
+        // A fast-forward can retain unchanged files verbatim. Do not advance
+        // the ref when such a file is already an unexpanded pointer.
+        self.check_rule_transition(source_path, actual_parent, expected_candidate)?;
+        self.check_retained_files(source_path, actual_parent, expected_candidate)?;
         let merge = self.run_git_on_dispatch(
             source_path,
             &["merge", "--ff-only", expected_candidate],
@@ -81,6 +86,7 @@ impl Operation {
                 "destination did not settle on the exact Candidate cleanly".to_string(),
             ));
         }
+        self.verify_lfs_checkout(source_path, expected_candidate)?;
         Ok(expected_candidate.to_string())
     }
 }

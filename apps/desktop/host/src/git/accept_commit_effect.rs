@@ -35,11 +35,14 @@ impl Operation {
             }
         }
         self.observe_settled_branch(path, &branch_ref)?;
+        self.protect_lfs_files(path, false)?;
         self.run_git(path, &["add", "--all"])?;
         let tree = self
             .git_value(path, &["write-tree"])?
             .filter(|oid| valid_oid(oid))
             .ok_or_else(|| GitMaterialError::ReadFailed("accepted tree is unavailable".into()))?;
+        self.check_rule_transition(path, parent, &tree)?;
+        self.verify_lfs_checkout(path, &tree)?;
         let author = self
             .git_value(path, &["var", "GIT_AUTHOR_IDENT"])?
             .ok_or_else(|| {
@@ -219,6 +222,7 @@ impl Operation {
                     "worktree material changed after commit preparation".into(),
                 ));
             }
+            self.verify_lfs_checkout(path, &basis.tree)?;
             self.observe_settled_branch(path, &basis.branch_ref)?;
             self.run_git(
                 path,
@@ -236,6 +240,7 @@ impl Operation {
                 "accepted commit did not settle on the worktree".into(),
             ));
         }
+        self.verify_lfs_checkout(path, &basis.commit)?;
         Ok(basis.commit.clone())
     }
 }

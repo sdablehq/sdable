@@ -128,6 +128,8 @@ impl Operation {
                 return Err(GitMaterialError::BasisChanged("Candidate material changed during Accept snapshot".into()));
             }
             self.observe_settled_checkout(worktree_path)?;
+            self.check_rule_transition(worktree_path, before.head.as_deref().unwrap_or(UNBORN_HEAD), &tree)?;
+            self.verify_lfs_checkout(worktree_path, &tree)?;
             Ok((tree, before.head.unwrap_or_else(|| UNBORN_HEAD.to_owned())))
         })();
         match fs::remove_file(temporary_index) {
@@ -154,6 +156,7 @@ impl Operation {
         if destination_parent == UNBORN_HEAD {
             let tree =
                 self.resolve_ref(repository, &format!("{archived_candidate_commit}^{{tree}}"))?;
+            self.check_checkout_filters(repository, &tree)?;
             return Ok(AcceptMergeResult::Clean { tree });
         }
         let output = self.git_output(
@@ -177,6 +180,7 @@ impl Operation {
                 if resolved != tree {
                     return Err(preparation_error("Merge did not return an exact tree"));
                 }
+                self.check_checkout_filters(repository, &tree)?;
                 Ok(AcceptMergeResult::Clean { tree })
             }
             Some(1) => {
@@ -344,6 +348,7 @@ impl Operation {
         self.run_git(worktree_path, &["update-ref", &branch, commit, expected])?;
         self.verify_reset_basis(worktree_path, &branch, commit, &content)?;
         self.run_git(worktree_path, &["reset", "--hard", commit])?;
+        self.verify_lfs_checkout(worktree_path, commit)?;
         let after = self.observe_settled_branch(worktree_path, &branch)?;
         if after.dirty() || after.head.as_deref() != Some(commit) {
             return Err(preparation_error(
@@ -392,6 +397,7 @@ impl Operation {
         )?;
         self.verify_reset_basis(worktree_path, &branch, commit, &content)?;
         self.run_git(worktree_path, &["reset", "--hard", commit])?;
+        self.verify_lfs_checkout(worktree_path, commit)?;
         let after = self.observe_settled_branch(worktree_path, &branch)?;
         if after.dirty() || after.head.as_deref() != Some(commit) {
             return Err(preparation_error(

@@ -25,6 +25,7 @@ impl Operation {
         require_clean: bool,
     ) -> Result<ResetBasis, GitMaterialError> {
         let target = self.list_tree(workspace, commit, true)?;
+        self.check_tree_filters(workspace, commit, &target)?;
         let content = self.stable_reset_content(workspace, branch, head, &target, require_clean)?;
         Ok(ResetBasis { target, content })
     }

@@ -6,7 +6,7 @@ okf_version: "0.2"
 
 [English](en-US/index.md) · [下载最新正式版](https://github.com/sdablehq/sdable/releases/latest) · [参与贡献](../../CONTRIBUTING.zh-CN.md)
 
-- [安装、备份与回退](install.md) — Apple Silicon Mac 的签名安装包、手动更新与旧版项目升级。
+- [安装、备份与回退](install.md) — Apple Silicon Mac（macOS 14 或更高版本）的签名安装包、手动更新与旧版项目升级。
 - [应用更新日志](../../apps/desktop/CHANGELOG.md) · [连接器目录更新日志](../../connectors/catalog/CHANGELOG.md)
 
 - [0.1.0 源码预览与构建](source-preview.md) — 历史版本的构建环境、命令与预期产物。

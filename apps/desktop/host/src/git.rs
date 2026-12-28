@@ -34,6 +34,7 @@ mod initialization;
 mod integration;
 #[cfg(test)]
 mod isolated;
+pub(crate) mod lfs;
 mod material;
 mod object_read;
 mod observation;

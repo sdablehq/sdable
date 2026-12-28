@@ -1,3 +1,5 @@
+import { errorLocale } from "../../lib/errors";
+import { ResourceSummary, ResourceRecovery } from "../settings/ProjectResources";
 import { useEffect, useId, useRef, useState } from "react";
 import { Popover } from "@base-ui/react/popover";
 import { usePopupContainer } from "../../components/ui/PopupContainer";
@@ -25,12 +27,15 @@ export function AcceptAction({ target, t, label = t.acceptChange }: { target: Ac
   useEffect(() => owner.enter({ projectId, id: changeId, revision }), [owner.enter, projectId, changeId, revision]);
   const executing = owner.isExecuting(target);
   useEffect(() => { restoreKeyboardFocus.current = false; setOpen(false); setPinned(false); }, [projectId, changeId, revision, executing]);
-  if (executing) return <span className="accept-action"><AcceptButton t={t} label={label} executing /></span>;
+  const summary = <ResourceSummary key={projectId + ":" + changeId + ":" + revision} projectId={projectId} changeId={changeId}
+    revision={revision} locale={errorLocale()} executing={executing} />;
+  if (executing) return <span className="accept-action">{summary}<AcceptButton t={t} label={label} executing /></span>;
   const decision = owner.decision(target);
   const facts = decision.preflight;
   const retry = decision.retry || decision.error != null || Boolean(facts?.checks.some(check => check.state.status === "settled" && check.state.conclusion.kind === "failed"));
   const close = (keyboard: boolean) => { restoreKeyboardFocus.current = keyboard; setOpen(false); setPinned(false); };
   return <span className="accept-action">
+    {summary}
     <Popover.Root open={open} triggerId={id} modal={false} onOpenChange={(next, details) => {
       if (details.reason === "trigger-press") { details.cancel(); return; }
       if (!next && pinned && (details.reason === "trigger-hover" || details.reason === "focus-out")) { details.cancel(); return; }
@@ -59,6 +64,10 @@ export function AcceptAction({ target, t, label = t.acceptChange }: { target: Ac
           {!isGitMaterialChange(decision.error) && <ErrorProjection error={decision.error} fallback={t.unknownError} announce={false} />}
           {facts && <><AcceptFinalMessage message={facts.finalCommitMessage} t={t} /><AcceptanceChecks key={`${projectId}:${changeId}:${revision}`} checks={facts.checks} t={t} density="compact" expandable />
             <AcceptanceObservations key={"observations:" + projectId + ":" + changeId + ":" + revision} facts={facts} t={t} /></>}
+          {(retry || decision.reason) && pinned && <>
+            <ResourceRecovery projectId={projectId} locale={errorLocale()}/>
+            <ResourceRecovery projectId={projectId} changeId={changeId} revision={revision} locale={errorLocale()}/>
+          </>}
           {retry && <footer><ActionButton purpose="assist" busy={decision.checking} busyLabel={t.statusCheckRunning} onClick={() => { void owner.refresh(target).catch(() => undefined); }}>{t.retry}</ActionButton></footer>}
         </Popover.Popup>
       </Popover.Positioner></Popover.Portal>

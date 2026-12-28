@@ -54,7 +54,7 @@ impl Repository {
             let mut args = operation.overrides.clone();
             args.extend_from_slice(query);
             Ok(self.output(&args))
-        })
+        }).map(|_| ())
     }
 
     fn executable(&self, relative: &str) {

@@ -314,12 +314,13 @@ export async function revealAttemptWorktree(projectId: string, attemptId: string
   return invoke("reveal_attempt_worktree", { projectId, attemptId });
 }
 
-export async function createChange(projectId: string, title: string, outputLocale: Locale, description = "", specKeys: string[] = [], principleKeys: string[] = [], destinationRef: string | null = null, contextChangeIds: string[] = [], commandId: string = crypto.randomUUID(), draftOriginals?: import("../types/change").Original[], initialSpace?: string): Promise<Change> {
+export async function createChange(projectId: string, title: string, outputLocale: Locale, description = "", specKeys: string[] = [], principleKeys: string[] = [], destinationRef: string | null = null, contextChangeIds: string[] = [], commandId: string = crypto.randomUUID(), draftOriginals?: import("../types/change").Original[], initialSpace?: string, restoration?: { path: string; oid: string; commit: string; target: string }): Promise<Change> {
   return invoke<Change>("create_change", {
     projectId,
     title,
     commandId,
     ...(initialSpace ? { initialSpace } : {}),
+    ...(restoration ? { restoration } : {}),
     ...(draftOriginals?.length ? { draftOriginals } : {}),
     description,
     specKeys,

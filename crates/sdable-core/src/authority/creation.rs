@@ -2,6 +2,7 @@ use super::*;
 
 #[derive(Debug, Clone, Default)]
 pub struct CreateChangeInput {
+    pub restoration: Option<FileRestoration>,
     pub initial_space: Option<String>,
     pub source_session: Option<String>,
     pub title: String,
@@ -97,6 +98,7 @@ impl AuthorityStore {
                 context_change_ids,
                 draft_originals: Vec::new(),
                 initial_space: None,
+                restoration: None,
                 source_session: None,
             },
             change_id,
@@ -122,6 +124,7 @@ impl AuthorityStore {
             initial_space,
             source_session: None,
             title: change.title.clone(),
+            restoration: change.observation.as_ref().and_then(|o| o.restoration.clone()),
             description: change.description.clone(),
             spec_keys: change.spec_keys.clone(),
             requirement_keys: Vec::new(),
@@ -148,6 +151,10 @@ impl AuthorityStore {
             input.destination_ref,
             input.context_change_ids
         );
+        if let Some(plan) = &input.restoration {
+            payload.push_str("|restoration:");
+            payload.push_str(&serde_json::to_string(plan).expect("file restoration serializes"));
+        }
         if let Some(space) = &input.initial_space {
             payload.push_str(&format!("|space:{space:?}"));
         }
@@ -198,6 +205,13 @@ impl AuthorityStore {
     ) -> Result<ChangeRecord, AuthorityError> {
         let now_ms = self.command_time_ms()?;
         let open_spec_name = open_spec_change_name(&input.title, &change_id);
+        // The observation JSON is part of every database reload. The workspace
+        // itself only persists its fixed identity and lifecycle columns.
+        let observation = input.restoration.map(|plan| DraftGitObservation {
+            ref_name: input.destination_ref.clone().unwrap_or_else(|| "HEAD".into()),
+            commit: plan.target.clone(),
+            restoration: Some(plan),
+        });
         Ok(ChangeRecord {
             id: change_id.clone(),
             project_id: project_id.clone(),
@@ -218,7 +232,7 @@ impl AuthorityStore {
             principle_keys: input.principle_keys,
             context_change_ids: input.context_change_ids,
             destination_ref: input.destination_ref,
-            observation: None,
+            observation,
             frozen_definition: None,
             candidate_basis: None,
             open_spec_change_name: Some(open_spec_name),

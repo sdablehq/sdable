@@ -1,5 +1,7 @@
 # macOS release preparation
 
+The desktop app requires macOS 14.0 (Sonoma) or later on Apple Silicon. Keep the Tauri deployment target and the managed Git distribution support policy aligned. Before release, verify that the packaged app declares 14.0 in Info.plist and its arm64 Mach-O deployment target. Both bundled Git and Git LFS must run on 14.0. Check a clean install, project upgrade, LFS checkout and file transfer on a Mac running Sonoma. A build on a newer host only verifies the declared deployment targets.
+
 Sdable 0.2.3 enables in-app updates for Apple Silicon. Earlier installations need one manual DMG upgrade.
 
 ## App release draft

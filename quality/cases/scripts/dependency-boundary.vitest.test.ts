@@ -70,6 +70,8 @@ test("low-level modules reject former dependencies on application code", { timeo
     "apps/desktop/host/Cargo.toml": '[package]\nname = "sdable-desktop"\nversion = "0.1.0"',
     "apps/desktop/host/src/lib.rs": "",
     "apps/desktop/host/src/preview_capture_files.rs": "use sdable_core::{authority::AttemptId, runtime::RuntimeStore};",
+    "apps/desktop/host/src/git/lfs/network.rs": "use crate::application_http::client_with_redirects;",
+    "apps/desktop/host/src/application_http.rs": "use crate::git::GitSession;",
   });
   expect(sources).not.toContain("fixture.rs");
   expect(sources).toContain("platform.rs: core/command_execution -> core/authority");
@@ -83,6 +85,8 @@ test("low-level modules reject former dependencies on application code", { timeo
   expect(sources).toContain("core/material_references -> core/authority");
   expect(sources).toContain("host/preview_capture_files -> core/authority");
   expect(sources).toContain("host/preview_capture_files -> core/runtime");
+  expect(sources).not.toContain("host/git -> host/application_http");
+  expect(sources).toContain("host/application_http -> host/git");
 });
 
 test("desktop branding uses the shared artwork and palette without coupling assets to the app", () => {

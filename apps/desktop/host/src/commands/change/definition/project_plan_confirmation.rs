@@ -413,6 +413,7 @@ fn execute(
                                         authority,
                                         project,
                                         &sdable_core::authority::DraftGitObservation {
+                                            restoration: None,
                                             ref_name: destination,
                                             commit: material,
                                         },

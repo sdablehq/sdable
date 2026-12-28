@@ -254,9 +254,10 @@ pub(super) async fn execute_agent_message(
     super::subagents::require_child_workspace(&session, &cwd)?;
     let git = Arc::clone(&state.git);
     let resource_cwd = cwd.clone();
+    let is_change = session.change_id().is_some();
     let writable_roots = git
         .execute("Agent Git resources", move |git| {
-            git.provider_workspace_resources(&resource_cwd)
+            git.agent_handoff_resources(&resource_cwd, is_change)
                 .map(|resources| {
                     resources.map_or_else(Vec::new, |resources| resources.writable_roots())
                 })

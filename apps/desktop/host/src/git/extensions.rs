@@ -6,7 +6,7 @@ impl Operation {
         &self,
         path: &Path,
         args: &[&str],
-    ) -> Result<(), GitMaterialError> {
+    ) -> Result<bool, GitMaterialError> {
         let invocation = Invocation::parse(args)?;
         check(path, &invocation, |query| {
             let mut arguments = invocation.overrides.clone();
@@ -107,7 +107,7 @@ fn check(
     path: &Path,
     operation: &Invocation<'_>,
     query: impl Fn(&[&str]) -> Result<Output, GitMaterialError>,
-) -> Result<(), GitMaterialError> {
+) -> Result<bool, GitMaterialError> {
     if matches!(
         operation.command,
         "init"
@@ -131,7 +131,7 @@ fn check(
         || operation.command == "worktree"
             && matches!(operation.arguments.first(), Some(&"list" | &"prune"))
     {
-        return Ok(());
+        return Ok(false);
     }
     if operation.has("--no-verify")
         || (operation.command == "commit" && operation.has("-n"))
@@ -171,11 +171,11 @@ fn check(
         ));
     }
     check_interactive(operation, &query)?;
-    check_hooks(path, operation, &config, &query)?;
+    let isolated = check_hooks(path, operation, &config, &query)?;
     if operation.checks_worktree() || operation.changes_checkout() || operation.merges() {
         check_configured_drivers(operation, &config)?;
     }
-    Ok(())
+    Ok(isolated)
 }
 
 #[derive(Default)]
@@ -230,7 +230,7 @@ fn check_hooks(
     operation: &Invocation<'_>,
     config: &Configuration,
     query: &impl Fn(&[&str]) -> Result<Output, GitMaterialError>,
-) -> Result<(), GitMaterialError> {
+) -> Result<bool, GitMaterialError> {
     let mut hooks = Vec::new();
     if operation.creates_commit() && operation.command != "commit-tree" {
         hooks.extend([
@@ -250,6 +250,9 @@ fn check_hooks(
         )
     {
         hooks.push("post-index-change");
+        if operation.changes_checkout() {
+            hooks.push("reference-transaction");
+        }
     }
     if operation.creates_commit() && operation.command != "commit-tree"
         || matches!(
@@ -269,7 +272,7 @@ fn check_hooks(
         _ => {}
     }
     if hooks.is_empty() {
-        return Ok(());
+        return Ok(false);
     }
     let value = successful(query(&["rev-parse", "--git-common-dir"])?)?;
     let common = text_path(&value)?;
@@ -311,15 +314,16 @@ fn check_hooks(
                 ));
             }
         }
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
         Err(error) => {
             return Err(read_failure(format!(
                 "Cannot inspect hook directory: {error}"
             )));
         }
     }
+    let mut isolated = false;
     for hook in hooks {
-        let candidate = directory.join(hook);
+        let candidate = directory.join(&hook);
         match fs::symlink_metadata(&candidate) {
             Ok(metadata) if metadata.file_type().is_symlink() => {
                 if candidate
@@ -362,6 +366,21 @@ fn check_hooks(
         };
         #[cfg(not(unix))]
         let executable = metadata.is_file();
+        // Only the unmodified Git LFS 3.8.1 forwarding scripts are
+        // superseded by the offline filter and post-checkout verification.
+        if executable && metadata.is_file() && metadata.len() < 1024 {
+            let expected = match hook {
+                "post-checkout" => "8d606e58cce98604696a4abcf3ae1ebde6f9f31ac72bb0d44e2444cc39f26030",
+                "post-commit" => "f3eb4d1f62924c09d481a0563a84b158c66eb2feb3431cfdb3e6760aab4d661d",
+                "post-merge" => "cecb594e8fa65831654fc95e96db9f1249e09c52810c6fbb2b428280aac22158",
+                _ => "",
+            };
+            if !expected.is_empty() && fs::read(&candidate)
+                .is_ok_and(|bytes| super::exact_material::digest(&bytes) == expected) {
+                isolated = true;
+                continue;
+            }
+        }
         if executable {
             return Err(unsupported(
                 operation.command,
@@ -369,7 +388,7 @@ fn check_hooks(
             ));
         }
     }
-    Ok(())
+    Ok(isolated)
 }
 
 fn check_configured_drivers(

@@ -61,7 +61,10 @@ impl GitSession {
             if exclude_project_control {
                 operation.exclude_project_control(&target)?;
             }
-            operation.observe(&target)?;
+            // Intake and rebind need readable repository metadata, not a
+            // clean checkout. A full status may run clean filters on user files.
+            operation.run_git(&target, &["ls-files", "--unmerged", "-z"])?;
+            operation.branch_refs(&target)?;
             Ok(if initialized {
                 sdable_core::GitStatus::Initialized
             } else {

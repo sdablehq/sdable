@@ -23,7 +23,7 @@ impl AuthorityStore {
             return Err(AuthorityError::FrozenChange(change_id.clone()));
         }
         change.destination_ref = Some(ref_name.clone());
-        change.observation = Some(DraftGitObservation { ref_name, commit });
+        change.observation = Some(DraftGitObservation { ref_name, commit, restoration: change.observation.as_ref().and_then(|o| o.restoration.clone()) });
         Ok(change.clone())
     }
 
@@ -299,6 +299,7 @@ impl AuthorityStore {
         change.workspace.base_head = None;
         change.workspace.revision += 1;
         change.observation = Some(DraftGitObservation {
+            restoration: change.observation.as_ref().and_then(|o| o.restoration.clone()),
             ref_name: base_ref,
             commit: base_head,
         });

@@ -559,6 +559,7 @@ fn cancel(repo: &mut AuthorityRepository, change: &ChangeRecord) -> ChangeRecord
 
 fn new_plan_observation() -> DraftGitObservation {
     DraftGitObservation {
+        restoration: None,
         ref_name: "new-target".into(),
         commit: "new-commit".into(),
     }
@@ -699,6 +700,7 @@ fn cancelled_plan_creates_independent_drafts_and_replays_after_reopen_and_source
             cancelled.revision,
             command("copy"),
             DraftGitObservation {
+                restoration: None,
                 ref_name: "later-target".into(),
                 commit: "later-commit".into()
             },
@@ -817,4 +819,30 @@ fn cancelled_plan_checks_revision_and_cleanup_and_rolls_back_history_failure() {
         .unwrap(),
         first
     );
+}
+
+#[test]
+fn file_restoration_survives_reopen_without_reinterpreting_ordinary_drafts() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("authority.sqlite3");
+    let mut repo = AuthorityRepository::create_project(&path, &project()).unwrap();
+    let old = repo.create_change_observed(&project(), command("old"), input(), "main".into(), "a".repeat(40)).unwrap();
+    let plan = crate::authority::FileRestoration {
+        path: "art/source.bin".into(),
+        commit: "a".repeat(40),
+        target: "b".repeat(40),
+        oid: "c".repeat(64),
+    };
+    let mut request = input();
+    request.restoration = Some(plan.clone());
+    let created = repo.create_change_observed(&project(), command("recover"), request.clone(), "main".into(), plan.target.clone()).unwrap();
+    drop(repo);
+    let mut repo = AuthorityRepository::open(&path).unwrap();
+    let loaded = repo.change(&project(), &created.id).unwrap();
+    assert_eq!(loaded.observation.unwrap().restoration, Some(plan.clone()));
+    assert_eq!(repo.change(&project(), &old.id).unwrap().observation.unwrap().restoration, None);
+    assert_eq!(repo.creation_command_receipt(&project(), &command("recover")).unwrap(), Some(created.clone()));
+    assert_eq!(repo.create_change_observed(&project(), command("recover"), request.clone(), "main".into(), plan.target.clone()).unwrap(), created);
+    request.restoration.as_mut().unwrap().oid = "d".repeat(64);
+    assert!(matches!(repo.create_change_observed(&project(), command("recover"), request, "main".into(), plan.target), Err(AuthorityError::CommandPayloadMismatch(_))));
 }

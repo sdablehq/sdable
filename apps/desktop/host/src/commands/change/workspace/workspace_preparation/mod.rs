@@ -158,6 +158,13 @@ pub(super) async fn prepare_attempt_workspace_with_command(
         ),
     )
     .await;
+    let result = if result.as_ref().is_ok_and(|output| output.status.success()) {
+        super::workspace_resolution::verified_attempt_workspace_async(state, project, &attempt)
+            .await.and_then(|verified| {
+                if verified.path != workspace {return Err("Workspace changed while running preparation".into());}
+                result
+            })
+    } else { result };
     settle_preparation(&mut run, result, now_ms());
     let settle_app = state.app_handle.clone();
     let settle_project = project.clone();

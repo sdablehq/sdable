@@ -12,7 +12,7 @@
 
 ## 构建、测试与提交
 
-在 Apple Silicon Mac 上按 [README](README.zh-CN.md#从源码构建) 准备开发环境。在仓库根目录运行 `pnpm setup`、`pnpm typecheck` 和与改动相关的测试。说明已完成的验证和缺少的环境，尤其是原生界面和需要凭据的路径。详见[测试工作台](docs/public/testing-workbench.md)。
+在运行 macOS 14 或更高版本的 Apple Silicon Mac 上按 [README](README.zh-CN.md#从源码构建) 准备开发环境。在仓库根目录运行 `pnpm setup`、`pnpm typecheck` 和与改动相关的测试。说明已完成的验证和缺少的环境，尤其是原生界面和需要凭据的路径。详见[测试工作台](docs/public/testing-workbench.md)。
 
 将范围明确的改动提交到独立分支，向 `main` 提交 PR 并与其保持同步。检查覆盖依赖边界、数据库布局与迁移、macOS 升级及重开。发布候选还要核对版本和更新日志。参见[合入检查与本地命令](docs/development.md#合入主分支)。
 

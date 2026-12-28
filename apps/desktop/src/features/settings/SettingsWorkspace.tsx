@@ -2,10 +2,10 @@ import { useApplicationStore } from "../../state/application/useApplicationStore
 import type { ReactNode } from "react";
 import type { Translation } from "../../i18n/locales";
 
-export type SettingsSection = "general" | "appearance" | "agents" | "workspace" | "preview" | "runtime" | "about";
+export type SettingsSection = "general" | "appearance" | "agents" | "workspace" | "resources" | "preview" | "runtime" | "about";
 const names = {
   general: "settingsGeneral", appearance: "settingsAppearance", agents: "agentConnections",
-  workspace: "environmentTitle", preview: "settingsPreview", runtime: "settingsRuntime", about: "about",
+  workspace: "environmentTitle", resources: "settingsResources", preview: "settingsPreview", runtime: "settingsRuntime", about: "about",
 } as const satisfies Record<SettingsSection, keyof Translation>;
 
 export function SettingsDirectory({ t, section, previewEnabled, onSectionChange }: {

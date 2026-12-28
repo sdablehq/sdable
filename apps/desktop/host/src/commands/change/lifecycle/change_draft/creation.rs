@@ -230,6 +230,7 @@ pub(super) async fn create_change(
     context_change_ids: Option<Vec<String>>,
     initial_space: Option<String>,
     draft_originals: Option<Vec<sdable_core::authority::references::Original>>,
+    restoration: Option<sdable_core::authority::FileRestoration>,
     output_locale: sdable_core::session_context::OutputLocale,
 ) -> crate::response::AppResponse {
     let result = crate::control_plane::blocking::run("create_change", move || {
@@ -244,6 +245,9 @@ pub(super) async fn create_change(
             let (ref_name, commit) = state.git.execute_sync(|git| {
                 resolve_change_ref(git, &source_path, destination_ref.clone())
             })?;
+            if let Some(plan) = &restoration {
+                state.git.execute_sync(|git| git.check_restoration(&source_path,&commit,plan).map_err(ErrorInput::source))?;
+            }
             material = Some(commit.clone());
             emit_creation_preview(
                 &worker_app,
@@ -265,6 +269,7 @@ pub(super) async fn create_change(
                         title,
                         initial_space,
                         draft_originals: draft_originals.unwrap_or_default(),
+                        restoration,
                         description: description.ok_or("description is required")?,
                         spec_keys: spec_keys.unwrap_or_default(),
                         principle_keys: principle_keys.unwrap_or_default(),

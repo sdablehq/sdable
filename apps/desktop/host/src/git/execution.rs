@@ -1,4 +1,35 @@
 use super::*;
+use sdable_core::command_execution::CommandObserver;
+use std::sync::Mutex;
+
+// Drain stdout through the existing process owner. Keep one extra byte so
+// read_material can distinguish an exact-size preview from a truncated one.
+enum DiffOutput {
+    Fingerprint(Sha256),
+    Preview(Vec<u8>),
+}
+
+struct DiffStream(Mutex<DiffOutput>);
+
+impl CommandObserver for DiffStream {
+    fn observe(&self, chunk: &[u8]) -> Result<(), ErrorInput> {
+        let mut output = self
+            .0
+            .lock()
+            .map_err(|_| ErrorInput::message("Diff stream unavailable"))?;
+        match &mut *output {
+            DiffOutput::Fingerprint(hash) => hash.update(chunk),
+            DiffOutput::Preview(bytes) => {
+                let remaining = (256 * 1024 + 1) - bytes.len();
+                bytes.extend_from_slice(&chunk[..remaining.min(chunk.len())]);
+            }
+        }
+        Ok(())
+    }
+    fn check(&self) -> Result<(), ErrorInput> {
+        Ok(())
+    }
+}
 
 pub(super) fn owner_failure(error: ErrorInput) -> GitMaterialError {
     GitMaterialError::CommandFailed(error.as_error().to_string()).with_cause(error)
@@ -18,8 +49,7 @@ impl Operation {
         args: &[&str],
         input: Vec<u8>,
     ) -> Result<Vec<u8>, GitMaterialError> {
-        self.check_extensions(path, args)?;
-        let output = self.execute_git(path, args, None, Some(input), || {})?;
+        let output = self.execute_git(path, args, None, Some(input), None, || {})?;
         if !output.status.success() {
             return Err(command_failure(&output));
         }
@@ -30,8 +60,7 @@ impl Operation {
         path: &Path,
         args: &[&str],
     ) -> Result<Output, GitMaterialError> {
-        self.check_extensions(path, args)?;
-        self.git_output_unchecked(path, args)
+        self.execute_git(path, args, None, None, None, || {})
     }
 
     pub(super) fn git_output_unchecked(
@@ -39,7 +68,8 @@ impl Operation {
         path: &Path,
         args: &[&str],
     ) -> Result<Output, GitMaterialError> {
-        self.execute_git(path, args, None, None, || {})
+        let configuration = self.configuration(path)?;
+        self.execute_configured_git(path, args, None, None, Some(&configuration), None, || {})
     }
 
     pub(super) fn git_output_index(
@@ -49,8 +79,7 @@ impl Operation {
         args: &[&str],
         input: Option<Vec<u8>>,
     ) -> Result<Output, GitMaterialError> {
-        self.check_extensions(path, args)?;
-        self.execute_git(path, args, Some(index), input, || {})
+        self.execute_git(path, args, Some(index), input, None, || {})
     }
 
     fn execute_git(
@@ -59,10 +88,29 @@ impl Operation {
         args: &[&str],
         index: Option<&Path>,
         input: Option<Vec<u8>>,
+        observer: Option<Arc<dyn CommandObserver>>,
         on_dispatch: impl FnOnce(),
     ) -> Result<Output, GitMaterialError> {
         let configuration = self.configuration(path)?;
-        self.execute_configured_git(path, args, index, input, Some(&configuration), on_dispatch)
+        // Override hooks only when every active hook was checked and at least
+        // one exact, bundled LFS forwarding hook would otherwise execute.
+        let mut checked = Vec::new();
+        let args = if self.check_extensions(path, args)? {
+            checked.extend(["-c", "core.hooksPath=/dev/null"]);
+            checked.extend_from_slice(args);
+            checked.as_slice()
+        } else {
+            args
+        };
+        self.execute_configured_git(
+            path,
+            args,
+            index,
+            input,
+            Some(&configuration),
+            observer,
+            on_dispatch,
+        )
     }
 
     pub(super) fn git_configuration_output(
@@ -70,7 +118,7 @@ impl Operation {
         path: &Path,
         args: &[&str],
     ) -> Result<Output, GitMaterialError> {
-        self.execute_configured_git(path, args, None, None, None, || {})
+        self.execute_configured_git(path, args, None, None, None, None, || {})
     }
 
     fn execute_configured_git(
@@ -80,10 +128,10 @@ impl Operation {
         index: Option<&Path>,
         input: Option<Vec<u8>>,
         configuration: Option<&configuration::Configuration>,
+        observer: Option<Arc<dyn CommandObserver>>,
         on_dispatch: impl FnOnce(),
     ) -> Result<Output, GitMaterialError> {
         if let Some(progress) = &self.cleanup_progress {
-            use sdable_core::command_execution::CommandObserver;
             progress.check().map_err(owner_failure)?;
         }
         (self.check)().map_err(owner_failure)?;
@@ -134,6 +182,9 @@ impl Operation {
                 "-c",
                 "gc.auto=0",
             ]);
+        if configuration.is_some() {
+            self.bind_lfs(&mut command, path, args)?;
+        }
         if let Some(index) = index {
             command
                 .env("GIT_INDEX_FILE", index)
@@ -153,6 +204,9 @@ impl Operation {
         let result = if let Some(progress) = &self.cleanup_progress {
             self.executor
                 .output_cleanup(command, input, timeout, lease, progress.clone())
+        } else if let Some(observer) = observer {
+            self.executor
+                .output_observed(command, input, timeout, lease, observer)
         } else {
             self.executor.output(command, input, timeout, lease)
         }
@@ -170,11 +224,62 @@ impl Operation {
         });
         if result.is_ok() {
             if let Some(progress) = &self.cleanup_progress {
-                use sdable_core::command_execution::CommandObserver;
                 progress.check().map_err(owner_failure)?;
             }
         }
         result
+    }
+
+    fn collect_diff(
+        &self,
+        path: &Path,
+        args: &[&str],
+        initial: DiffOutput,
+    ) -> Result<DiffOutput, GitMaterialError> {
+        let stream = Arc::new(DiffStream(Mutex::new(initial)));
+        let observer = if self.runtime()?.managed() && self.cleanup_progress.is_none() {
+            Some(stream.clone() as Arc<dyn CommandObserver>)
+        } else {
+            None
+        };
+        let output = self.execute_git(path, args, None, None, observer, || {})?;
+        if !output.status.success() {
+            return Err(command_failure(&output));
+        }
+        // The cleanup owner and external test executors return captured output.
+        // The streaming owner returns empty stdout after draining it.
+        stream.observe(&output.stdout).map_err(owner_failure)?;
+        let mut state = stream
+            .0
+            .lock()
+            .map_err(|_| GitMaterialError::ReadFailed("Diff stream unavailable".into()))?;
+        Ok(std::mem::replace(
+            &mut *state,
+            DiffOutput::Preview(Vec::new()),
+        ))
+    }
+
+    pub(super) fn preview_diff(
+        &self,
+        path: &Path,
+        args: &[&str],
+    ) -> Result<Vec<u8>, GitMaterialError> {
+        match self.collect_diff(path, args, DiffOutput::Preview(Vec::new()))? {
+            DiffOutput::Preview(bytes) => Ok(bytes),
+            _ => unreachable!(),
+        }
+    }
+
+    pub(super) fn hash_diff(
+        &self,
+        path: &Path,
+        args: &[&str],
+        hash: Sha256,
+    ) -> Result<Sha256, GitMaterialError> {
+        match self.collect_diff(path, args, DiffOutput::Fingerprint(hash))? {
+            DiffOutput::Fingerprint(hash) => Ok(hash),
+            _ => unreachable!(),
+        }
     }
 
     pub(super) fn run_git(
@@ -191,8 +296,7 @@ impl Operation {
         args: &[&str],
         on_dispatch: impl FnOnce(),
     ) -> Result<GitOutput, GitMaterialError> {
-        self.check_extensions(path, args)?;
-        let output = self.execute_git(path, args, None, None, on_dispatch)?;
+        let output = self.execute_git(path, args, None, None, None, on_dispatch)?;
         if !output.status.success() {
             return Err(command_failure(&output));
         }

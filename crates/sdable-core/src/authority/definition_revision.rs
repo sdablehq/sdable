@@ -443,6 +443,7 @@ impl AuthorityStore {
                     .as_ref()
                     .ok_or("Draft proposal has no prepared material")?;
                 change.observation = Some(DraftGitObservation {
+                    restoration: change.observation.as_ref().and_then(|o| o.restoration.clone()),
                     ref_name: preparation
                         .source_ref
                         .clone()

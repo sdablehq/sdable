@@ -179,7 +179,7 @@ export const scopes: Record<string, Scope> = {
   "host/file_publication": [product, "core/error", "core/managed_storage"],
   "host/git": [product, "core/authority", "core/command_execution", "core/error", "core/git_material", "core/lib",
     "core/managed_storage", "core/project_storage", "core/session", "core/storage_compatibility",
-    "crates/worktree-git", "host/control_plane", "host/i18n", "host/managed_git"],
+    "crates/worktree-git", "host/application_http", "host/control_plane", "host/i18n", "host/managed_git"],
   "host/i18n": [product, "core/authority", "core/error", "core/session_context"],
   "host/isolated_host": [product, "host/app_bootstrap", "host/app_initialization", "host/application_storage",
     "host/control_plane", "host/git", "host/lib", "host/runtime_log"],

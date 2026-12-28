@@ -128,6 +128,7 @@ fn definition_documents_are_the_durable_observation_material() {
     assert_eq!(
         defined.observation,
         Some(DraftGitObservation {
+            restoration: None,
             ref_name: "feature/example".to_string(),
             commit: "abc123".to_string(),
         })
