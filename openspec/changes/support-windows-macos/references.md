@@ -4,6 +4,9 @@
 
 ## 本地核验补充
 
+- P20 使用本地 Playwright 的独立 BrowserContext、route 和 routeWebSocket，以及锁定的 ws 8.23.0。沿用 Orca 的主进程持有运行时资源、T3 Code 将平台安装与失败处理分开的做法和 Zed 的平台适配边界，取舍见下表。WSL 调用只接受显式的专用发行版，不发现个人 Docker 上下文。
+- P21 使用项目原有 Tauri 和 WDIO 接口。Cargo 锁中的 tauri-plugin-wdio-webdriver 从 1.3.0 更新至 1.5.1，以通过本机 Windows 构建。此项共享依赖变更仍需 macOS 回归。测试应用只在专用特性下构建，由 .taurignore 排除。
+
 - P21 沿用锁定的 `@trycua/cua-driver` 0.28.2。对照其 `dist/native/cua_driver_sdk.d.ts` 的 `createPrivateWorker`、`metadata`、`callTool` 与 `shutdown`，由 Host 嵌入启动脚本。原共享管道测试作为反例保留。Windows 指示器只负责显示与失联报告。
 - P20 复用仓库的 `process-supervisor`、`service-runtime/process-group`、`node-operations/writer-lease` 和 `publication`。HTTP 编解码交给 Node。无网桥、挂载和命名空间约束通过本机 Docker 29.1.3 试验核验。此轮没有引入新上游源码。
 
