@@ -115,6 +115,8 @@ mod change_cleanup;
 pub(super) mod change_draft;
 #[path = "commands/change/lifecycle/change_execution/mod.rs"]
 pub(super) mod change_execution;
+#[path = "commands/project/resources.rs"]
+pub(super) mod project_resources;
 #[path = "commands/change/workspace/change_git_observation.rs"]
 pub(super) mod change_git_observation;
 #[path = "commands/change/lifecycle/change_history/mod.rs"]

@@ -25,7 +25,8 @@ fn completed_data(response: crate::response::AppResponse) -> Value {
 
 fn invalid_documents() -> DefinitionDocuments {
     DefinitionDocuments {
-            files: Vec::new(),
+        references: Vec::new(),
+        files: Vec::new(),
         contexts: Vec::new(),
         proposal: plan().documents.proposal,
         design: plan().documents.design,
@@ -326,6 +327,8 @@ pub(super) fn run(app: &tauri::AppHandle, root: &Path, _node: &Path) {
             Some("main".into()),
             None,
             None,
+            None,
+            None,
             OutputLocale::EnUs,
         ),
     ));
@@ -354,6 +357,8 @@ pub(super) fn run(app: &tauri::AppHandle, root: &Path, _node: &Path) {
             None,
             None,
             Some("main".into()),
+            None,
+            None,
             None,
             None,
             OutputLocale::EnUs,

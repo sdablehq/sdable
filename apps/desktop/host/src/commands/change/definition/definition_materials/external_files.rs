@@ -47,6 +47,7 @@ mod tests {
             sdable_core::openspec::CHANGE_GOVERNANCE_FILE,
         ] {
             let documents = DefinitionDocuments {
+                references: Vec::new(),
                 proposal: String::new(),
                 specs: Vec::new(),
                 design: String::new(),
@@ -62,6 +63,7 @@ mod tests {
     #[test]
     fn a_declared_spec_delta_with_an_invalid_capability_is_rejected() {
         let documents = DefinitionDocuments {
+            references: Vec::new(),
             proposal: String::new(),
             specs: Vec::new(),
             design: String::new(),

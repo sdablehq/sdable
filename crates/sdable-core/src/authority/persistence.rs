@@ -107,7 +107,7 @@ impl AuthorityStore {
                     change.workspace.base_head.clone(),
                 )
             {
-                change.observation = Some(DraftGitObservation { ref_name, commit });
+                change.observation = Some(DraftGitObservation { ref_name, commit, restoration: None });
             }
             if change.workspace.id.is_some() {
                 return;

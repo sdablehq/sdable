@@ -1,4 +1,4 @@
-import { isDeliveryPage } from "./projectPageRoute";
+import { isChangeListPage } from "./projectPageRoute";
 import { changeDetailReads } from "../../actions/sharedChangeDetailReads";
 import { startupCheckFailure, type StartupCheckPresentation } from "./startupChecks";
 import type { CardActionFeedback } from "./cardActionFeedback";
@@ -100,7 +100,7 @@ export function useProjectEntryLifecycleActions(scope: LifecycleActionScope) {
     const view = workspace.read(projectScope.projectId);
     return () => {
       const current = workspace.read(projectScope.projectId);
-      return !isDeliveryPage(view.route.view) && selectedProjectIdRef.current === projectScope.projectId && current.selectedChangeId === changeId
+      return !isChangeListPage(view.route.view) && selectedProjectIdRef.current === projectScope.projectId && current.selectedChangeId === changeId
         && current.route === view.route && current.chatSurface === view.chatSurface;
     };
   }

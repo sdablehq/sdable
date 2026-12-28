@@ -7,6 +7,7 @@ import {
   type ReleaseCandidateOutcome,
 } from "../tooling/build/src/release/candidate-cli.ts";
 import { githubPullRequests } from "../tooling/build/src/release/candidate-github.ts";
+import { createLlmNotesGenerator, useLlmNotes } from "../tooling/build/src/release/llm-release-notes.ts";
 import { runGit } from "../tooling/build/src/release/candidate-git.ts";
 
 function usage(): string {
@@ -45,6 +46,14 @@ function reportOutcomes(outcomes: readonly ReleaseCandidateOutcome[]): boolean {
 }
 
 async function prepare(): Promise<number> {
+  const llm = useLlmNotes(process.env.RELEASE_NOTES_MODE);
+  const notes = llm ? createLlmNotesGenerator({
+    baseUrl: required("RELEASE_NOTES_BASE_URL"),
+    model: required("RELEASE_NOTES_MODEL"),
+    apiKey: required("RELEASE_NOTES_API_KEY"),
+  }) : {};
+  // Child processes for Git, pnpm and verification must not inherit the service key.
+  delete process.env.RELEASE_NOTES_API_KEY;
   const manual = trigger() === "manual";
   const repositoryValue = repository();
   const token = process.env.RELEASE_PLEASE_TOKEN?.trim();
@@ -60,6 +69,7 @@ async function prepare(): Promise<number> {
   const github = await createReleasePleaseGithub({ ...repositoryValue, defaultBranch: targetBranch, token });
   const outcomes = await prepareReleaseCandidates({
     root: repositoryRoot,
+    ...notes,
     trigger: manual ? "manual" : "push",
     products,
     targetRef,
@@ -71,11 +81,17 @@ async function prepare(): Promise<number> {
     summary: writeSummary,
   });
   const problems = reportOutcomes(outcomes);
-  return manual && problems ? 1 : 0;
+  return (manual || llm) && problems ? 1 : 0;
 }
 
 function verify(product: string): number {
-  const result = verifyReleaseProduct(repositoryRoot, product);
+  const requireChinese = useLlmNotes(process.env.RELEASE_NOTES_MODE);
+  const base = process.env.SDABLE_RELEASE_BASE_SHA;
+  if (requireChinese && base && (!/^[a-f0-9]{40}$/.test(base) ||
+      runGit(repositoryRoot, ["merge-base", "--is-ancestor", base, "HEAD"], { allowFailure: true }).status !== 0)) {
+    throw new Error("候选未包含目标分支的最新提交，请重新准备发布");
+  }
+  const result = verifyReleaseProduct(repositoryRoot, product, requireChinese);
   console.log(JSON.stringify(result));
   if (!result.ok) for (const failure of result.failures) console.error(failure);
   return result.ok ? 0 : 1;

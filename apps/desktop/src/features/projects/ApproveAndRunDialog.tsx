@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { ProjectResources } from "../settings/ProjectResources";
 import { ActionButton } from "../../components/ui/ActionButton";
 import { ActionGroup } from "../../components/ui/ActionGroup";
 import { Dialog, DialogCloseButton } from "../../components/ui/Dialog";
@@ -34,6 +36,9 @@ export function ApproveAndRunDialog({ locale, read, operation, onReturn, onRetry
   const t = locales[locale];
   const c = executionRecoveryCopy[locale];
   const basis = read.status === "ready" ? read.basis : null;
+  const [filesBlocked, setFilesBlocked] = useState(() => "__TAURI_INTERNALS__" in window);
+  const change = basis?.kind === "recovery" ? basis.observation.change : basis?.change;
+  const commit = basis?.kind === "draft" ? basis.graph.currentCommit : basis?.kind === "recovery" ? basis.observation.recovery?.commit : undefined;
   const graph = basis?.kind === "draft" ? basis.graph : null;
   const current = graph?.commits.find(commit => commit.commit === graph.currentCommit);
   const observed = graph?.commits.find(commit => commit.commit === graph.observationCommit);
@@ -79,10 +84,13 @@ export function ApproveAndRunDialog({ locale, read, operation, onReturn, onRetry
           <p className="muted">{t.changeExecutionDescription(graph.refName)}</p>
           <p className="muted">{t.changeExecutionApprovalBoundary}</p>
         </>}
+        {change && basis && <ProjectResources key={change.id + ":" + change.revision + ":" + commit} preparing
+          projectId={change.projectId} locale={locale} {...(commit ? {commit} : { changeId: change.id, revision: change.revision })}
+          onBlocked={setFilesBlocked} onReady={()=>onApprove(basis)} />}
       </div>
       <ActionGroup className="confirmation-actions"
         secondary={<ActionButton purpose="assist" onClick={onReturn}>{operation ? t.cancel : t.changeExecutionReturn}</ActionButton>}
-        primary={<ActionButton purpose="advance" disabled={!basis} onClick={() => { if (basis) onApprove(basis); }}>{basis?.kind === "recovery" ? c.confirm(basis.observation.operation) : t.changeExecutionContinue}</ActionButton>} />
+        primary={<ActionButton purpose="advance" disabled={!basis || filesBlocked} onClick={() => { if (basis) onApprove(basis); }}>{basis?.kind === "recovery" ? c.confirm(basis.observation.operation) : t.changeExecutionContinue}</ActionButton>} />
     </section>
   </Dialog>;
 }

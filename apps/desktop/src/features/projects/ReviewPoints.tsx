@@ -1,16 +1,16 @@
 import { useContext, useState } from "react";
 import { PreviewAnnotation } from "./previewAnnotation";
-import type { ChangeSummary, Requirement } from "../../types/change";
+import type { Change, ChangeSummary, Requirement } from "../../types/change";
 import type { ReviewObservation } from "../../lib/desktop";
 import type { ReworkReviewBasis } from "../../lib/changeOperationReads";
-import "./delivery.scss";
+import "./definitionReferences.scss";
 
 export function completePoints(points: ReviewObservation[] = []) {
   return points.every((point) => point.requirement && point.scene.trim() && point.comment.trim());
 }
 
 type Props = {
-  change: ChangeSummary;
+  change: ChangeSummary & Pick<Change, "definitionDocuments">;
   basis: ReworkReviewBasis | undefined;
   requirements: Requirement[];
   busy: boolean;
@@ -24,20 +24,19 @@ export function ReviewPoints({ value, update, busy, zh, change, basis, requireme
   const point = annotation?.draft;
   const [target, setTarget] = useState<{ note: string; id: string }>();
   const ordered = change.requirementKeys.map((id) => requirements.find((r) => r.id === id));
-  const outcomes = ordered.filter((r) => r?.kind === "outcome");
   const scope =
     basis?.scope ??
     ordered.map((r, index) => ({
       id: change.requirementKeys[index]!,
       content: r?.content ?? (zh ? "验收项 " : "Requirement ") + (index + 1),
-      versions: r && r.kind === "outcome" ? (change.delivery?.requirements[outcomes.indexOf(r)]?.versions ?? []) : [],
+      versions: (change.definitionDocuments?.references ?? []).filter((ref) => r && ref.requirements.includes(r.content)).map((ref) => ref.original.version),
     }));
   const selected = scope.length === 1 ? scope[0] : scope.find((r) => target?.note === point?.id && r.id === target?.id);
   const edit = (item: ReviewObservation, patch: Partial<ReviewObservation>) =>
     update(value.map((row) => (row === item ? { ...row, ...patch } : row)));
   if (!scope.length && !value.length && !point) return null;
   return (
-    <div className="delivery-scope">
+    <div className="definition-reference-scope">
       {point && annotation && (
         <fieldset disabled={busy}>
           <legend>{zh ? "画面标记" : "Preview annotation"}</legend>

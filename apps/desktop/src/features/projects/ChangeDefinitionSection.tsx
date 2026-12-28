@@ -1,9 +1,11 @@
+import { WorkProperties } from "../exploration/WorkObject";
 import { PreparedCheckbox } from "../orchestration/OrchestrationControls";
 import { useId, useState, type ReactNode } from "react";
 import type { Locale, Translation } from "../../i18n/locales";
 import type { ActionExecution } from "../../types/action";
 import type { Change } from "../../types/change";
 import type { PrincipleRecord } from "../../types/semantics";
+import { GuideIcon, PrincipleIcon, ProjectBoxIcon, SettingsIcon } from "../../components/ui/icons";
 import { ActionButton } from "../../components/ui/ActionButton";
 import { ActionGroup } from "../../components/ui/ActionGroup";
 import { Dialog, DialogCloseButton } from "../../components/ui/Dialog";
@@ -15,6 +17,7 @@ import { DefinitionDocumentContent } from "../definition/DefinitionDocumentConte
 import { AgentIntentPreview } from "../../components/agent/AgentIntentPreview";
 import { ChangeDefinitionSpecsContent } from "../definition/ChangeDefinitionSpecsContent";
 import { planActionTitle } from "./planActionTitle";
+import { ReferenceMaterials } from "./DefinitionReferences";
 import { ChangeOpenSpec } from "./ChangeOpenSpec";
 import { DefinitionRevisionPanel } from "./DefinitionRevisionPanel";
 import { ChangePrincipleChoices } from "./ChangePrincipleChoices";
@@ -35,6 +38,8 @@ type Props = {
   t: Translation;
   editable: boolean;
   runtimeSelectionEditable: boolean;
+  originals?: ReactNode;
+  previousCheck?: ReactNode;
   description: FieldEditor;
   target: FieldEditor & { defaultRef: string; options: string[] };
   principles: { items: PrincipleRecord[] | null; read?: CatalogReadState | undefined; saving: boolean; onChange: (keys: string[]) => void };
@@ -49,7 +54,7 @@ type Props = {
 
 export function ChangeDefinitionSection({
   change, locale, t, editable, runtimeSelectionEditable, description, target, principles, context,
-  refine, previewEnabled = true, servicesRevision, onServicesChanged, readOnly = false, operations = [],
+  originals, previousCheck, refine, previewEnabled = true, servicesRevision, onServicesChanged, readOnly = false, operations = [],
 }: Props) {
   const hasSavedPlan = Boolean(change.definitionDocuments);
   const planCurrent = hasSavedPlan && Boolean(change.definitionFingerprint);
@@ -60,8 +65,9 @@ export function ChangeDefinitionSection({
   const savingPrinciples = editable && principles.saving;
   const refineAction = <RefinePlanAction key={JSON.stringify([change.projectId, change.id])} title={actionTitle} refine={refine} t={t} />;
   const showPrepared = !readOnly && change.stage === "Draft";
-  return <>
+  return <div className="change-sheet change-definition">
     <div className="draft-description-fields">
+      {previousCheck}
       {!readOnly && change.stage === "Running"
         ? <DefinitionRevisionPanel key={`description:${change.id}`} change={change} t={t} inlineDescription mode="current" />
         : <>
@@ -74,16 +80,20 @@ export function ChangeDefinitionSection({
               ? <div className="draft-description-field__editor"><LineNumberedTextarea autoFocus rows={12} value={description.value} onChange={description.onChange} aria-label={t.changeDescription} /></div>
               : change.description ? <DefinitionDocumentContent kind="description" locale={locale} className="draft-description-field__description" content={change.description} /> : null}
           </section>
-          {change.stage === "Draft" && <DraftPlanStatus change={change} operations={operations} locale={locale} t={t} />}
         </>}
-      {(!change.delivery || change.definitionDocuments) ? <ChangeOpenSpec key={change.id} current={planCurrent}
+      <ChangeOpenSpec key={change.id} current={planCurrent}
         documents={change.definitionDocuments ?? null} locale={locale} t={t}
-        action={refineAction} specs={<ChangeDefinitionSpecsContent change={change} locale={locale} t={t} />} /> : refineAction}
+        status={change.stage === "Draft" && <DraftPlanStatus change={change} operations={operations} locale={locale} t={t} />}
+        action={refineAction} specs={<ChangeDefinitionSpecsContent change={change} locale={locale} t={t} />} />
     </div>
-    <div className="change-definition-context">
+    <aside className="change-definition-context change-inspector">
+      <WorkProperties kind="change" id={change.id} showReferences={false} />
+      {change.definitionDocuments && <ReferenceMaterials project={change.projectId} items={change.definitionDocuments.references ?? []} zh={locale === "zh-CN"} />}
+      {originals}
+      <h3>{locale === "zh-CN" ? "变更设置" : "Change settings"}</h3>
       <div className="draft-description-fields">
         <section className="draft-description-field">
-          <h4 className="config-label">{t.targetRef}</h4>
+          <h4 className="config-label"><GuideIcon size={17} aria-hidden="true" />{t.targetRef}</h4>
           <div className="compact-setting__body draft-target-ref-row">
             {target.editing ? <div className="draft-description-field__editor">
               <select autoFocus value={target.value} onChange={event => target.onChange(event.target.value)} aria-label={t.targetRef}>
@@ -95,7 +105,7 @@ export function ChangeDefinitionSection({
           </div>
         </section>
         <section className="draft-description-field">
-          <h4 className="config-label">{t.principles}</h4>
+          <h4 className="config-label"><PrincipleIcon size={17} aria-hidden="true" />{t.principles}</h4>
           <div className="compact-setting__body">
             <section className="detail-section detail-definition-list detail-principles" aria-busy={savingPrinciples} data-saving={savingPrinciples || undefined}>
               {principles.read && <CatalogReadFeedback read={principles.read} loaded={principles.items !== null} t={t} />}
@@ -105,20 +115,20 @@ export function ChangeDefinitionSection({
             </section>
           </div>
         </section>
+        <section className="draft-description-field">
+          <h4 className="config-label"><ProjectBoxIcon size={17} aria-hidden="true" />{t.contextChanges}</h4>
+          <div className="compact-setting__body">{context.content}</div>
+          {context.actions && <div className="config-action">{context.actions}</div>}
+        </section>
         {previewEnabled && <section className="draft-description-field">
-          <h4 className="config-label">{locale === "zh-CN" ? "运行配置" : "Runtime configuration"}</h4>
+          <h4 className="config-label"><SettingsIcon size={17} aria-hidden="true" />{locale === "zh-CN" ? "运行配置" : "Runtime configuration"}</h4>
           <div className="compact-setting__body">
             <ChangeServiceSelector key={change.id} projectId={change.projectId} changeId={change.id} serviceRevision={servicesRevision} editable={runtimeSelectionEditable} t={t} onChange={onServicesChanged} />
           </div>
         </section>}
-        <section className="draft-description-field">
-          <h4 className="config-label">{t.contextChanges}</h4>
-          <div className="compact-setting__body">{context.content}</div>
-          {context.actions && <div className="config-action">{context.actions}</div>}
-        </section>
       </div>
-    </div>
-  </>;
+    </aside>
+  </div>;
 }
 
 function operationDefinition(change: Change, execution: ActionExecution) {

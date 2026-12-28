@@ -3,6 +3,7 @@ import { mockIPC } from "@tauri-apps/api/mocks";
 import type {ComponentProps} from "react";
 import {assistantThreadFixtureProps} from "../../../../fixtures/data/assistant-thread";
 import { AssistantThread } from "@desktop/features/chat/AssistantThread";
+import { ComposerNotice } from "@desktop/features/chat/AgentConnectionNotice";
 import { ProjectSessionRail } from "@desktop/features/projects/ProjectSessionRail";
 import { locales } from "@desktop/i18n/locales";
 declare const window: Window & {calls:string[];settingsOpened:number};
@@ -28,7 +29,7 @@ function Harness() {
           agents={[]} agent="codex" onAgentChange={noop} models={[]} model="" modelSelectionEnabled={true}
           permissionModes={["requestApproval", "approveForMe", "fullAccess"]} permissionMode="requestApproval" onPermissionModeChange={noop}
           connectionRequired={true} configureAgentLabel={t.composerConfigureAgent} onConfigureAgent={() => { window.settingsOpened += 1; }}
-          composerNotice={<div className="agent-connection-notice" role="status"><span className="agent-connection-notice__state">{t.composerAgentUnavailable}</span></div>}
+          composerNotice={<ComposerNotice title={t.composerAgentUnavailable} />}
           onSend={() => { window.calls.push("send"); return Promise.resolve({ kind: "accepted" }); }} />
         <div style={{ height: "24px" }} />
         <ProjectSessionRail {...railDefaults} activeSpace="changes" behaviorSpace={null} sessions={[]} initializedSessions={[]} behaviorSessions={[]}

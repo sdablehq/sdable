@@ -237,6 +237,7 @@ impl DefinitionPlanRepository {
                 }
                 let sequence = latest_sequence(db, &plan)?;
                 let id = format!("project-plan-version:{}", uuid::Uuid::new_v4());
+                if let Some(docs) = &submission.content.proposal.documents { docs.pin_plan_references(db, &id).map_err(fail)?; }
                 db.execute(
                     "INSERT INTO definition_plan_project_versions
                         (version_id,plan_id,sequence,review_json,fingerprint,material_commit,source_ref,verified,intent,revision_json)

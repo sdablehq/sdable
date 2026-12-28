@@ -3,6 +3,7 @@ use super::*;
 pub(super) fn read_working_file(
     workspace: &Path,
     path: &Path,
+    budget: usize,
 ) -> Result<(GitWorkingFile, Option<Vec<u8>>), GitMaterialError> {
     safe_relative_path(path)?;
     let full = workspace.join(path);
@@ -31,7 +32,55 @@ pub(super) fn read_working_file(
                 .to_vec(),
         )
     } else if metadata.is_file() {
-        ("file", fs::read(full).map_err(working_entry_read_failure)?)
+        use std::io::Read;
+        let mut options = fs::OpenOptions::new();
+        options.read(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+        }
+        let mut file = options.open(full).map_err(working_entry_read_failure)?;
+        if !file
+            .metadata()
+            .map_err(working_entry_read_failure)?
+            .is_file()
+        {
+            return Err(exact_material::changed());
+        }
+        let mut hash = Sha256::new();
+        let mut buf = [0; 65536];
+        let mut content = Some(Vec::new());
+        loop {
+            let n = file.read(&mut buf).map_err(working_entry_read_failure)?;
+            if n == 0 {
+                break;
+            }
+            hash.update(&buf[..n]);
+            if let Some(preview) = content.as_mut() {
+                if preview.len() + n <= budget {
+                    preview.extend_from_slice(&buf[..n])
+                } else {
+                    content = None
+                }
+            }
+        }
+        #[cfg(unix)]
+        let executable = {
+            use std::os::unix::fs::PermissionsExt;
+            metadata.permissions().mode() & 0o111 != 0
+        };
+        #[cfg(not(unix))]
+        let executable = false;
+        return Ok((
+            GitWorkingFile {
+                path: path.into(),
+                kind: "file".into(),
+                digest: format!("{:x}", hash.finalize()),
+                executable,
+            },
+            content,
+        ));
     } else {
         return Err(GitMaterialError::ReadFailed(
             "Selected material contains a non-file entry".into(),
@@ -66,7 +115,7 @@ pub(super) fn working_file(
     workspace: &Path,
     path: &Path,
 ) -> Result<GitWorkingFile, GitMaterialError> {
-    read_working_file(workspace, path).map(|(fact, _)| fact)
+    read_working_file(workspace, path, 0).map(|(fact, _)| fact)
 }
 
 fn material_digest_for_head(head: &str) -> Sha256 {
@@ -98,8 +147,9 @@ impl Operation {
             .head
             .clone()
             .unwrap_or_else(|| "<no-head>".to_string());
-        let diff = if observation.head.is_some() {
-            self.run_git(
+        let mut digest = material_digest_for_head(&head);
+        if observation.head.is_some() {
+            digest = self.hash_diff(
                 worktree_path,
                 &[
                     "diff",
@@ -111,13 +161,9 @@ impl Operation {
                     ".",
                     ":(exclude).sdable",
                 ],
-            )?
-            .stdout
-        } else {
-            Vec::new()
-        };
-        let mut digest = material_digest_for_head(&head);
-        digest.update(diff);
+                digest,
+            )?;
+        }
         for path in observation
             .tracked_changes
             .iter()

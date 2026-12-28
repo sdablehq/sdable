@@ -3,7 +3,7 @@ export const sdableToolLabels = {
   sdable_request_form: ["请求填写表单", "Request form input"],
   sdable_request_url: ["请求访问网页", "Request a page visit"],
   sdable_read_exploration: ["查阅探索记录", "Read exploration"],
-  sdable_set_work_relation: ["调整工作关联", "Update work link"],
+  sdable_set_work_relation: ["调整所属空间", "Move work between spaces"],
   sdable_experiment_start: ["新建实验", "Start experiment"],
   sdable_experiment_update: ["更新实验工作区", "Update experiment workspace"],
   sdable_artifact_extract: ["提取成果", "Extract artifact"],

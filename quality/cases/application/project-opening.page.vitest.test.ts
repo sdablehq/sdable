@@ -665,7 +665,7 @@ async function confirmNewProject(page: import("@playwright/test").Page) {
   await expect(consent).toContainText("/source/C");
   await expect(consent).toContainText("初始化方案配置");
   await expect(calls(page, "register_project")).resolves.toHaveLength(0);
-  await consent.getByLabel("方案 schema").selectOption("sdable");
+  await expect(consent.getByLabel("方案 schema")).toHaveValue("sdable");
   await consent.getByRole("button", { name: "确认并接管" }).click();
   return consent;
 }
@@ -674,7 +674,7 @@ test("first project offers explicit Node discovery before registering and initia
   await page.goto(url + "?no-node");
   await page.getByRole("button", { name: "添加项目" }).click();
   const consent = page.getByRole("dialog", { name: "确认项目管理" });
-  await consent.getByLabel("方案 schema").selectOption("sdable");
+  await expect(consent.getByLabel("方案 schema")).toHaveValue("sdable");
   const confirm = consent.getByRole("button", { name: "确认并接管" });
   await expect(confirm).toBeDisabled();
   expect(await calls(page, "probe_openspec_runtime")).toHaveLength(0);
@@ -685,7 +685,17 @@ test("first project offers explicit Node discovery before registering and initia
   expect(await calls(page, "initialize_project_openspec")).toHaveLength(0);
   await confirm.click();
   await expect(page.locator(".board-column--running").getByText("Board fact C")).toBeVisible();
-  expect(await calls(page, "initialize_project_openspec")).toHaveLength(1);
+  expect((await calls(page, "initialize_project_openspec")).map(call => call.args.schema)).toEqual(["sdable-schema-v1"]);
+});
+
+test("new Project can override the Sdable default with pure OpenSpec", async ({ page }) => {
+  await page.goto(url);
+  await page.getByRole("button", { name: "添加项目" }).click();
+  const consent = page.getByRole("dialog", { name: "确认项目管理" });
+  await consent.getByLabel("方案 schema").selectOption("pure");
+  await consent.getByRole("button", { name: "确认并接管" }).click();
+  await expect(page.locator(".board-column--running").getByText("Board fact C")).toBeVisible();
+  expect((await calls(page, "initialize_project_openspec")).map(call => call.args.schema)).toEqual(["spec-driven"]);
 });
 
 test("adding an existing plan allows manual Node selection without discovery or changing the schema", async ({ page }) => {

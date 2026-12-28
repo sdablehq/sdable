@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { test } from "vitest";
+import { extractChangelogSection } from "../../../tooling/build/src/release/changelog.ts";
 import { BUILD_CONFIGURATION_FILE_ENV, type ApplicationBuildContext } from "../../../tooling/build/src/application-build-context.ts";
 import { releasePackagingFixture } from "../../fixtures/native/release-packaging.ts";
 
@@ -60,7 +61,7 @@ test("App update overlay comes from the selected validated configuration", { tim
   assert.deepEqual(config, context.tauri);
 });
 
-test("production manifest resolves the App root and uses finalized bilingual notes", { timeout: 30_000 }, t => {
+test("production manifest resolves the App root and uses the exact finalized notes", { timeout: 30_000 }, t => {
   const { root, write } = releasePackagingFixture(t);
   const version = readFileSync(resolve("apps/desktop/version.txt"), "utf8").trim();
   const archive = write("Sdable.app.tar.gz", "fixture");
@@ -74,6 +75,6 @@ test("production manifest resolves the App root and uses finalized bilingual not
   const manifest = JSON.parse(readFileSync(output, "utf8"));
   assert.equal(manifest.version, version);
   assert.match(manifest.notes, /### English/);
-  assert.match(manifest.notes, /### 简体中文/);
+  assert.equal(manifest.notes, extractChangelogSection(readFileSync(resolve("apps/desktop/CHANGELOG.md"), "utf8"), version));
   assert.equal(manifest.platforms["darwin-aarch64"].url, "https://github.com/sdablehq/sdable/releases/download/v" + version + "/Sdable.app.tar.gz");
 });

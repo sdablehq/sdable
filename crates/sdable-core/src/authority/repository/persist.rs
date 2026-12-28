@@ -21,7 +21,7 @@ pub(super) fn delta(
                 [id.as_str()],
             )
             .map_err(error)?;
-            if old.delivery.is_some() {
+            if !old.originals().is_empty() {
                 crate::experiment::release_owner(db, &format!("definition:{}", id.as_str()))
                     .map_err(error)?;
             }
@@ -59,9 +59,6 @@ pub(super) fn delta(
             "id",
             id.as_str(),
         )?;
-        if old.stage == Stage::Draft && change.stage == Stage::Running && change.delivery.is_some() {
-            crate::session::SessionStore::freeze_worker_discussion(db, id).map_err(error)?;
-        }
         if change.stage != old.stage {
             crate::orchestration::queue::observe_change_readiness(db, &change.project_id, id)
                 .map_err(error)?;
@@ -86,30 +83,22 @@ pub(super) fn delta(
             )
             .map_err(error)?;
         }
-        if change.delivery != old.delivery {
+        if change.originals() != old.originals() {
+            change.pin_originals(db)?;
             let owner = format!("definition:{}", id.as_str());
-            if let Some(definition) = &change.delivery {
-                definition.pin(db, id)?;
-            }
-            if let Some(old) = &old.delivery {
-                for item in &old.materials {
-                    if !change
-                        .delivery
-                        .as_ref()
-                        .is_some_and(|d| d.materials.contains(item))
-                    {
-                        db.execute(
-                            "DELETE FROM exploration_holds WHERE owner=?1 AND version=?2",
-                            (&owner, &item.version),
-                        )
-                        .map_err(error)?;
-                    }
+            for item in old.originals() {
+                if !change.originals().iter().any(|m| m.version == item.version) {
+                    db.execute(
+                        "DELETE FROM exploration_holds WHERE owner=?1 AND version=?2",
+                        (&owner, &item.version),
+                    )
+                    .map_err(error)?;
                 }
             }
         }
         if change.definition_fingerprint != old.definition_fingerprint
             || change.definition_documents != old.definition_documents
-            || change.delivery != old.delivery
+            || change.draft_originals != old.draft_originals
             || change.spec_impacts != old.spec_impacts
         {
             write::update(
@@ -118,7 +107,7 @@ pub(super) fn delta(
                 &[
                     ("fingerprint", "definitionFingerprint"),
                     ("documents_json", "definitionDocuments"),
-                    ("delivery_json", "delivery"),
+                    ("draft_originals_json", "draftOriginals"),
                     ("spec_impacts_json", "specImpacts"),
                 ],
                 &value,

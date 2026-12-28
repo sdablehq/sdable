@@ -48,10 +48,10 @@ fn source() -> (tempfile::TempDir, String, sdable_core::ProjectId, PathBuf) {
 
 fn review() -> DefinitionReviewBundle {
     DefinitionReviewBundle {
-        delivery: None,
         version: 1, locale: "en-US".into(), title: None, destination_ref: None,
         description: "Refine the target marker".into(),
         documents: DefinitionDocuments {
+            references: Vec::new(),
             files: Vec::new(),
             contexts: Vec::new(),
             proposal: "## Why\n\nClarify the marker.\n\n## What Changes\n\n- Refine the target marker.\n\n## Capabilities\n\n### Modified Capabilities\n- `material`: target marker.\n\n## Impact\n\nThe target material.\n".into(),
@@ -377,7 +377,8 @@ fn prepared_instructions_rejection_and_corrected_validation_share_exact_commit()
                 "Marker",
                 &input,
             )?;
-            assert_eq!(observed.lists.into_inner(), 1);
+            // Spec impacts look up the affected document directly in OpenSpecCatalog.
+            assert_eq!(observed.lists.into_inner(), 0);
             assert_eq!(observed.shows.into_inner(), 0);
             Ok(result)
         },
@@ -404,6 +405,39 @@ fn prepared_instructions_rejection_and_corrected_validation_share_exact_commit()
     );
 }
 
+// Inject CLI faults after the real packaged runtime has passed integrity checks.
+struct FaultExecutor {
+    operation: &'static str,
+    script: String,
+}
+
+impl CommandExecutor for FaultExecutor {
+    fn output(
+        &self,
+        command: Command,
+        input: Option<Vec<u8>>,
+        timeout: std::time::Duration,
+        lease: Box<dyn Send>,
+    ) -> Result<std::process::Output, ErrorInput> {
+        let mut args = command.get_args();
+        let command = if args
+            .next()
+            .is_some_and(|path| Path::new(path).ends_with("bin/openspec.js"))
+            && args.next() == Some(std::ffi::OsStr::new(self.operation))
+        {
+            let mut fault = Command::new(command.get_program());
+            fault
+                .current_dir(command.get_current_dir().unwrap())
+                .args(["--eval", &self.script, "--"])
+                .args(command.get_args());
+            fault
+        } else {
+            command
+        };
+        crate::control_plane::process::command_executor().output(command, input, timeout, lease)
+    }
+}
+
 #[test]
 #[ignore = "requires packaged OpenSpec runtime and explicit Node"]
 fn proposal_format_feedback() {
@@ -417,13 +451,14 @@ fn proposal_format_feedback() {
     )
     .unwrap();
     let name = "proposal-format";
-    let tool = |resources: PathBuf| {
+    let tool = |resources: PathBuf, fault: Option<FaultExecutor>| {
         let path = root.path().to_owned();
         let node = node.clone();
         crate::agents::tool_handler(move |arguments| {
             let input = serde_json::from_value(arguments).map_err(ErrorInput::source)?;
+            let executor = crate::control_plane::process::command_executor();
             let checked = validate(
-                crate::control_plane::process::command_executor().as_ref(),
+                fault.as_ref().map_or(executor.as_ref(), |fault| fault),
                 &path,
                 &resources,
                 Some(&node),
@@ -434,7 +469,7 @@ fn proposal_format_feedback() {
             Ok(serde_json::json!(checked.requirements.len()))
         })
     };
-    let submit = tool(resources.clone());
+    let submit = tool(resources.clone(), None);
     let mut input = review();
     input.documents.specs.clear();
     input.documents.proposal = "## 目的\n\n说明目的。\n\n## 范围\n\n说明改动。".into();
@@ -489,7 +524,7 @@ fn proposal_format_feedback() {
     assert!(!issue.is_empty() && feedback["message"].as_str().unwrap().contains(issue));
     assert!(reports.lock().unwrap().is_empty());
 
-    let missing = invoke(&tool(root.path().join("absent-runtime")), &input);
+    let missing = invoke(&tool(root.path().join("absent-runtime"), None), &input);
     assert_eq!(missing["isError"], true);
     assert!(
         missing["message"].as_str().unwrap().contains("OpenSpec"),
@@ -502,11 +537,6 @@ fn proposal_format_feedback() {
         assert_eq!(missing["data"]["errorId"], reports[0]["errorId"]);
     }
 
-    let fixture = root.path().join("fault-fixture");
-    let cli = fixture.join("openspec/package/bin/openspec.js");
-    fs::create_dir_all(cli.parent().unwrap()).unwrap();
-    let actual =
-        serde_json::to_string(&resources.join("openspec/package/bin/openspec.js")).unwrap();
     let issue = serde_json::json!({"code":"show_error","path":"proposal.md","severity":"error",
         "message":"dependency failed","fix":"Restore readable resources"});
     let cases = [
@@ -526,18 +556,21 @@ fn proposal_format_feedback() {
         ("show", "process.exit(1)".to_owned(), "exited"),
         (
             "validate",
-            "console.log(JSON.stringify({items:[{id:process.argv[3],type:'change',valid:false}]}))"
+            "console.log(JSON.stringify({root:{path:process.cwd()},items:[{id:process.argv[3],type:'change',valid:false}]}))"
                 .to_owned(),
             "without a reason",
         ),
     ];
     for (index, (command, output, reason)) in cases.into_iter().enumerate() {
-        fs::write(&cli, format!("if(process.argv[2]==='{command}'){{{output}}}else{{process.argv[1]={actual}; import({actual})}}")).unwrap();
-        let failed = invoke(&tool(fixture.clone()), &input);
+        let fault = FaultExecutor {
+            operation: command,
+            script: output,
+        };
+        let failed = invoke(&tool(resources.clone(), Some(fault)), &input);
         assert_eq!(failed["isError"], true, "{failed}");
         assert!(
             failed["message"].as_str().unwrap().contains(reason),
-            "{failed}"
+            "case {index}: {failed}"
         );
         let observed = reports.lock().unwrap();
         assert_eq!(observed.len(), index + 2);
@@ -549,11 +582,13 @@ fn proposal_format_feedback() {
             assert_eq!(failed["data"]["context"]["issues"][0], issue);
         }
     }
-    fs::write(&cli, format!("if(process.argv[2]==='instructions'){{console.log('null')}}else{{process.argv[1]={actual}; import({actual})}}")).unwrap();
     let malformed = instructions(
-        crate::control_plane::process::command_executor().as_ref(),
+        &FaultExecutor {
+            operation: "instructions",
+            script: "console.log(JSON.stringify({root:{path:process.cwd()}}))".into(),
+        },
         root.path(),
-        &fixture,
+        &resources,
         Some(&node),
         name,
         "Description",

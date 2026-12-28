@@ -29,7 +29,7 @@ export function ProjectIntakeDialog({
   onCancel: () => void;
   onConfirm: (schema?: string) => void;
 }) {
-  const [pendingGovernanceMode, setPendingGovernanceMode] = useState("");
+  const [pendingGovernanceMode, setPendingGovernanceMode] = useState("sdable");
   const [pendingExternalSchema, setPendingExternalSchema] = useState("");
   if (!pendingPath) return null;
   if (registering) {
@@ -65,7 +65,6 @@ export function ProjectIntakeDialog({
         {pendingIntakePlan.openSpec !== "existing" && <label className="project-intake-schema">
           <span>{t.projectIntakeSchemaLabel}</span>
           <select value={pendingGovernanceMode} onChange={event => setPendingGovernanceMode(event.target.value)}>
-            <option value="" disabled>{t.projectIntakeSchemaSelect}</option>
             <ProjectSchemaOptions t={t} />
           </select>
           {pendingGovernanceMode === "external" && <input value={pendingExternalSchema} onChange={event => setPendingExternalSchema(event.target.value)} placeholder={t.projectIntakeExternalSchemaPlaceholder} aria-label={t.projectIntakeExternalSchemaPlaceholder} />}

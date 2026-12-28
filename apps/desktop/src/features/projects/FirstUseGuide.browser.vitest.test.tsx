@@ -155,7 +155,7 @@ function Harness({ current, target }: { current: Frame; target: Project }) {
     <ProjectDesk project={target} loadingChanges={false} selectedChangeId={null} changeStageLabel={stage => stage}
       onSelectChange={noop} pendingChangeOperations={{}} isDraftRunnable={() => false} onAdvanceDraft={noop}
       onWorkRoundPlayback={async () => {}} onPrepareAccept={noop} onOpenChange={noop} sessionDropChangeId={null}
-      onCreateChange={noop} activeSessionSpace="changes" onOpenBehavior={noop} onOpenDelivery={noop} behaviorPanel={null}
+      onCreateChange={noop} activeSessionSpace="changes" onOpenBehavior={noop} onOpenChangeList={noop} behaviorPanel={null}
       behaviorCount={null} behaviorHeaderActions={null} behaviorContent={null} settingsOpen={false} onOpenSettings={noop}
       work={work} exploring={current.view === "board"} t={t} locale={current.locale} chatRail={null}
       newConversation={<ActionButton type="button" purpose="entry" className="chat-rail-new-session" aria-label={t.newSession}
@@ -271,6 +271,8 @@ test.each([
     const entry = nav[index]!;
     expect(row.querySelector("strong")?.textContent).toBe(entry.getAttribute("aria-label"));
     expect(row.querySelector("svg")!.innerHTML).toBe(entry.querySelector("svg")!.innerHTML);
+    expect(getComputedStyle(entry.querySelector("svg")!).color).toBe(getComputedStyle(entry).color);
+    expect(getComputedStyle(row.querySelector("svg")!).color).not.toBe(getComputedStyle(entry).color);
   });
   expect(document.querySelector(".first-use-guide-ring, .first-use-guide-bubble")).toBeNull();
   const proceed = dialog.getByRole("button", { name: t.nextGuide, exact: true });
@@ -480,7 +482,7 @@ test("the space example attaches this conversation only on submit and opens the 
     links: [{ session: session.id, space: space.id, title: session.title, archived: false }] } } });
   await expect.element(page.getByText(t.firstUseGuideSpaceHint)).toBeVisible();
   expectOnlyDismiss();
-  await page.getByRole("button", { name: /^空间 · 项目入门/ }).click();
+  await page.getByRole("button", { name: /^所属空间 · 项目入门/ }).click();
   expect(openResult).toHaveBeenCalledWith("space", space.id);
   expect(saveResult).toHaveBeenCalledTimes(1);
 });

@@ -529,3 +529,6 @@ mod integration;
 
 #[path = "tests/identity.rs"]
 mod identity;
+
+#[path = "tests/lfs.rs"]
+mod lfs;

@@ -1,167 +1,218 @@
+import { copyText } from "../../lib/clipboard";
+import { workMarkdown, workItem } from "./WorkMention";
 import { useState } from "react";
 import { Popover } from "@base-ui/react/popover";
 import { usePopupContainer } from "../../components/ui/PopupContainer";
-import { AttachIcon, CheckIcon, AddIcon } from "../../components/ui/icons";
-import { useWork } from "./work";
+import { ArrowLeftIcon, ChevronDownIcon, ChevronRightIcon, ConnectedIcon } from "../../components/ui/icons";
+import { useWork, type Work } from "./work";
+import { ObjectIcon, relatedWork, homeOf, type LinkedWork, type WorkItem } from "./WorkObject";
 
-type NodeKind = "space" | "experiment" | "change";
-export function WorkLinks({ kind, id }: { kind: NodeKind; id: string }) {
+type Props = LinkedWork & {
+  editMaterials?: (() => void) | undefined;
+  editContext?: (() => void) | undefined;
+};
+type Page = "home" | "experiment" | "change" | "refs" | "history";
+type Move = { kind: "experiment" | "change"; id: string; space: string; from?: string; linked: boolean };
+
+export function WorkLinks(props: Props) {
   const work = useWork();
   const popup = usePopupContainer();
-  const [query, search] = useState("");
-  const [busy, pending] = useState(false);
-  const [failure, warn] = useState(false);
   const [opened, show] = useState(false);
   if (!work) return null;
-  const { index, catalog, zh, open, save } = work;
-  const label = zh ? "关联" : "Links";
-  const rows: { kind: NodeKind; id: string; title: string; active: boolean; locked: boolean }[] = [];
-  const spaces = new Set(
-    !opened || kind === "space"
-      ? []
-      : (kind === "experiment"
-          ? catalog.experimentSpaces.filter((x) => x.experiment === id)
-          : catalog.changeSpaces.filter((x) => x.change === id)
-        ).map((x) => x.space),
-  );
-  const locked = opened && kind === "space" && index.spaces.some((s) => s.id === id && s.archived);
-  if (opened && kind !== "space")
-    for (const item of index.spaces) {
-      const active = spaces.has(item.id);
-      if (!item.archived || active)
-        rows.push({ kind: "space", id: item.id, title: item.title, active, locked: item.archived });
-    }
-  if (opened && kind !== "experiment") {
-    const linked = new Set(
-      (kind === "space"
-        ? catalog.experimentSpaces.filter((x) => x.space === id)
-        : catalog.experimentChanges.filter((x) => x.change === id)
-      ).map((x) => x.experiment),
-    );
-    for (const item of catalog.experiments)
-      rows.push({ kind: "experiment", id: item.id, title: item.title, active: linked.has(item.id), locked });
-  }
-  if (opened && kind !== "change") {
-    const linked = new Set(
-      (kind === "space"
-        ? catalog.changeSpaces.filter((x) => x.space === id)
-        : catalog.experimentChanges.filter((x) => x.experiment === id)
-      ).map((x) => x.change),
-    );
-    for (const item of catalog.changes)
-      rows.push({ kind: "change", id: item.id, title: item.title, active: linked.has(item.id), locked });
-  }
-  const names = zh
-    ? { space: "空间", experiment: "实验", change: "变更" }
-    : { space: "Space", experiment: "Experiment", change: "Change" };
-  const refs = !opened
-    ? []
-    : catalog.references.filter((r) =>
-        kind === "change" ? r.change === id : kind === "experiment" && r.experiment === id,
-      );
-  const toggle = async (item: (typeof rows)[number]) => {
-    pending(true);
-    warn(false);
-    try {
-      await save({ kind: "setRelation", [kind]: id, [item.kind]: item.id, linked: !item.active });
-    } catch {
-      warn(true);
-    } finally {
-      pending(false);
-    }
-  };
-  const filtered = rows
-    .filter((x) => x.title.toLowerCase().includes(query.trim().toLowerCase()))
-    .sort((a, b) => Number(b.active) - Number(a.active));
+  const label = work.zh ? "关联" : "Links";
   return (
-    <Popover.Root
-      modal={false}
-      open={opened}
-      onOpenChange={(v) => {
-        show(v);
-        search("");
-        warn(false);
-      }}
-    >
+    <Popover.Root modal={false} open={opened} onOpenChange={show}>
       <Popover.Trigger className="work-links" aria-label={label} title={label}>
-        <AttachIcon size={15} />
+        <ConnectedIcon size={15} aria-hidden="true" />
         <span>{label}</span>
+        <ChevronDownIcon size={12} aria-hidden="true" />
       </Popover.Trigger>
       <Popover.Portal {...popup}>
         <Popover.Positioner className="work-links-anchor" sideOffset={6} collisionPadding={8}>
           <Popover.Popup className="work-link-list" aria-label={label}>
-            <input
-              type="search"
-              aria-label={zh ? "查找关联对象" : "Find related work"}
-              placeholder={zh ? "搜索名称" : "Find by name"}
-              value={query}
-              onChange={(e) => search(e.target.value)}
-            />
-            {failure && <p role="alert">{zh ? "关联未更新，请重试" : "Link not updated. Try again."}</p>}
-            {work.error && (
-              <button type="button" onClick={work.retry}>
-                {zh ? "重新读取" : "Reload"}
-              </button>
+            {opened && (
+              <Actions
+                key={JSON.stringify([work.project, props.kind, props.id])}
+                {...props}
+                work={work}
+                close={() => show(false)}
+              />
             )}
-            <div className="work-link-scroll">
-              {!query &&
-                refs.map((r) => {
-                  const destination = kind === "change" ? "artifact" : "change";
-                  const title =
-                    kind === "change"
-                      ? catalog.experiments.find((e) => e.id === r.experiment)?.versions.find((v) => v.id === r.version)
-                          ?.title
-                      : catalog.changes.find((c) => c.id === r.change)?.title;
-                  return (
-                    <div key={r.change + r.version}>
-                      <small>{kind === "change" ? (zh ? "引用原稿" : "Original") : zh ? "引用方" : "Used by"}</small>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          show(false);
-                          open(destination, kind === "change" ? r.version : r.change);
-                        }}
-                      >
-                        {title}
-                      </button>
-                    </div>
-                  );
-                })}
-              {filtered.map((item) => {
-                const action = item.active ? (zh ? "解除关联" : "Unlink") : zh ? "关联" : "Link";
-                return (
-                  <div key={item.kind + item.id} data-linked={item.active}>
-                    <small>{names[item.kind]}</small>
-                    <button
-                      type="button"
-                      title={item.title}
-                      onClick={() => {
-                        show(false);
-                        open(item.kind, item.id);
-                      }}
-                    >
-                      {item.title}
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={action + " " + item.title}
-                      aria-pressed={item.active}
-                      title={action}
-                      onClick={() => void toggle(item)}
-                      disabled={busy || item.locked || work.error}
-                    >
-                      {item.active ? <CheckIcon /> : <AddIcon />}
-                    </button>
-                  </div>
-                );
-              })}
-              {!(filtered.length || (!query && refs.length)) && !work.loading && (
-                <p>{zh ? "没有匹配的工作" : "No matching work"}</p>
-              )}
-            </div>
           </Popover.Popup>
         </Popover.Positioner>
       </Popover.Portal>
     </Popover.Root>
+  );
+}
+
+function Actions(props: Props & { work: Work; close: () => void }) {
+  const { work, kind, id, close, editMaterials, editContext } = props;
+  const { index, catalog, zh } = work;
+  const [page, choose] = useState<Page>();
+  const [query, search] = useState("");
+  const [copyFailed, setCopyFailed] = useState(false);
+  const self = workItem(work, kind, id);
+  const version = props.version && workItem(work, "artifact", props.version);
+  const copy = (item: WorkItem) => {
+    void copyText(workMarkdown(item)).then(close, () => setCopyFailed(true));
+  };
+  const [busy, pending] = useState(false);
+  const [failure, warn] = useState(false);
+  const { home, space, source, refs, history } = relatedWork(work, props);
+  const t = (cn: string, en: string) => (zh ? cn : en);
+  const labels = {
+    home: home ? t("移至其他空间", "Move to another space") : t("移入空间", "Move to space"),
+    experiment: t("移入实验", "Move experiment here"),
+    change: t("移入变更", "Move change here"),
+    refs: kind === "change" ? t("查看引用的定稿", "View originals") : t("查看引用变更", "View changes using originals"),
+    history: t("历史关联", "Previous links"),
+  };
+  const move = async ({ kind: target, id: item, ...placement }: Move) => {
+    pending(true);
+    warn(false);
+    try {
+      await work.save({ kind: "setRelation", [target]: item, ...placement });
+      close();
+    } catch {
+      warn(true);
+      work.retry();
+    } finally {
+      pending(false);
+    }
+  };
+  const navigate = (item: WorkItem) => {
+    close();
+    work.open(item.kind, item.id);
+  };
+  const action = (label: string, run: () => void, more = false) => (
+    <button type="button" disabled={busy} onClick={run}>
+      <span>{label}</span>
+      {more && <ChevronRightIcon aria-hidden="true" />}
+    </button>
+  );
+  const sub = (key: Page) => action(labels[key], () => choose(key), true);
+  if (work.error || work.spaceRead === "failed")
+    return (
+      <button type="button" onClick={work.retry}>
+        {t("重新读取", "Reload")}
+      </button>
+    );
+  if (work.loading || work.spaceRead === "pending") return <span role="status">{t("读取中…", "Loading…")}</span>;
+  const rows: { item: WorkItem; move?: Move; caption?: string }[] = [];
+  if (page === "home" && kind !== "space") {
+    for (const dest of index.spaces) {
+      if (!dest.archived && dest.id !== home)
+        rows.push({
+          item: { kind: "space", id: dest.id, title: dest.title },
+          move: { kind, id, space: dest.id, linked: true, ...(home ? { from: home } : {}) },
+        });
+    }
+  } else if (page === "change" || page === "experiment") {
+    for (const item of page === "change" ? catalog.changes : catalog.experiments) {
+      const from = homeOf(work, page, item.id);
+      const previous = index.spaces.find((s) => s.id === from);
+      if (from === id || previous?.archived) continue;
+      rows.push({
+        item: { kind: page, id: item.id, title: item.title },
+        caption: previous ? t("移自 ", "From ") + previous.title : t("未归入空间", "No space"),
+        move: { kind: page, id: item.id, space: id, linked: true, ...(from ? { from } : {}) },
+      });
+    }
+  } else if (page) {
+    for (const item of page === "refs" ? refs : history) rows.push({ item });
+  }
+  const filtered = rows.filter(({ item }) => item.title.toLowerCase().includes(query.trim().toLowerCase()));
+  return (
+    <div className="work-actions">
+      {failure && (
+        <p role="alert">{t("位置已变化或不可用，请重新选择。", "Location changed or unavailable. Choose again.")}</p>
+      )}
+      {!page ? (
+        <>
+          {kind !== "space" && space && (
+            <button type="button" disabled={busy} onClick={() => navigate({ kind: "space", id: space.id, title: space.title })}>
+              <ObjectIcon kind="space" />
+              <span>{t("所属空间", "Space")} · {space.title}</span>
+            </button>
+          )}
+          {space?.archived ? (
+            <small>{t("空间已归档，无法移动", "Archived space · read only")}</small>
+          ) : kind === "space" ? (
+            <>
+              {sub("experiment")}
+              {sub("change")}
+              {work.createChange &&
+                action(t("新建变更", "New change"), () => {
+                  close();
+                  work.createChange?.(id);
+                })}
+            </>
+          ) : (
+            <>
+              {sub("home")}
+              {home &&
+                action(t("移出空间", "Remove from space"), () => void move({ kind, id, space: home, linked: false }))}
+            </>
+          )}
+          {editMaterials &&
+            action(refs.length ? t("编辑参考材料", "Edit references") : t("添加参考材料", "Add references"), () => {
+              close();
+              editMaterials();
+            })}
+          {editContext &&
+            action(t("编辑上下文变更", "Edit context changes"), () => {
+              close();
+              editContext();
+            })}
+          {refs.length > 0 && sub("refs")}
+          {source &&
+            !source.unavailable &&
+            action(t("查看来源会话", "View source conversation"), () => navigate(source))}
+          {history.length > 0 && sub("history")}
+          {self && action(t("复制对象引用", "Copy object reference"), () => copy(self))}
+          {version &&
+            !version.unavailable &&
+            action(t("复制当前版本引用", "Copy version reference"), () => copy(version))}
+          {copyFailed && <small role="alert">{t("复制失败，请重试", "Copy failed. Try again.")}</small>}
+        </>
+      ) : (
+        <>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              choose(undefined);
+              search("");
+              warn(false);
+            }}
+          >
+            <ArrowLeftIcon aria-hidden="true" />
+            {labels[page]}
+          </button>
+          <input
+            type="search"
+            autoFocus
+            aria-label={t("搜索名称", "Find by name")}
+            placeholder={t("搜索名称", "Find by name")}
+            value={query}
+            onChange={(event) => search(event.target.value)}
+          />
+          {filtered.map(({ item, move: placement, caption }) => (
+            <button
+              type="button"
+              key={item.kind + item.id}
+              title={item.title}
+              disabled={busy || item.unavailable || (!!space?.archived && !!placement)}
+              onClick={() => (placement ? void move(placement) : navigate(item))}
+            >
+              <ObjectIcon kind={item.kind} />
+              <span>{item.title}</span>
+              {caption && <small>{caption}</small>}
+            </button>
+          ))}
+          {!filtered.length && <small>{t("没有可选项", "No matching items")}</small>}
+        </>
+      )}
+    </div>
   );
 }

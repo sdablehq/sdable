@@ -85,6 +85,7 @@ mod service_bundle;
 mod workspace_metrics;
 mod workspace_tilt;
 mod workspace_worker;
+pub use git::lfs::run_if_requested as run_lfs_filter;
 pub use git::cleanup_worker::run_if_requested as run_cleanup_worker;
 pub use storage_maintenance::run_manifest_if_requested as run_storage_manifest;
 pub use workspace_worker::run_if_requested as run_workspace_worker;

@@ -4,6 +4,7 @@ import { emit } from "@tauri-apps/api/event";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { cleanup, render } from "vitest-browser-react/pure";
 import { AssistantThread } from "./AssistantThread";
+import { ComposerNotice } from "./AgentConnectionNotice";
 import { assistantThreadFixtureProps } from "../../../../../quality/fixtures/data/assistant-thread";
 import { agentTurnFixture } from "../../../../../quality/fixtures/data/domain-data";
 import { sessionRealtimeSnapshot } from "../../../../../quality/fixtures/data/session-realtime";
@@ -35,13 +36,15 @@ for (const action of ["answer", "skip", "cancel", "completed", "stopped"] as con
     throw new Error(`Unexpected IPC: ${command}`);
   }, { shouldMockEvents: true });
   workspaceStore.editComposerDrafts(projectId, drafts => ({ ...drafts, [sessionId]: "原草稿" }));
-  const thread = (phase: "running" | "completed" | "stopped" | "next") => {
+  const thread = (phase: "running" | "completed" | "stopped" | "next", withNotice = false) => {
     const running = phase === "running" || phase === "next";
     const turn = agentTurnFixture({ id: phase === "next" ? "new-turn" : "original-turn", sessionId, eventId: phase === "next" ? "assistant:new" : "assistant:original",
       status: running ? "running" : phase === "stopped" ? "interrupted" : "completed", phase: running ? "streaming" : "terminal" });
     return <AssistantThread {...assistantThreadFixtureProps({ projectId, sessionId,
+      composerNotice: withNotice ? <ComposerNotice title="需要认证" /> : null,
       composerIdentity: projectId, composerKey: sessionId, turns: [turn], isRunning: running,
-      initializationState: "ready", agent: "test", models: [{ id: "test", name: "Test", inputModalities: ["text", "image"], imageInput: { accepted: true, reason: null }, description: null,
+      initializationState: "ready", agent: "codex", agents: [{ id: "codex", name: "Codex" }], requestApprovalLabel: "请求批准",
+      models: [{ id: "test", name: "GPT-6.3 Astra", inputModalities: ["text", "image"], imageInput: { accepted: true, reason: null }, description: null,
         isDefault: true, defaultReasoningEffort: null, supportedReasoningEfforts: [], defaultServiceTier: null, supportedServiceTiers: [] }],
       model: "test", modelSelectionEnabled: true, permissionModes: ["requestApproval"], onSend: vi.fn() })}/>;
   };
@@ -65,6 +68,28 @@ for (const action of ["answer", "skip", "cancel", "completed", "stopped"] as con
   const extension = host.querySelector<HTMLElement>(".assistant-input-stack__extension")!;
   const answer = extension.querySelector<HTMLTextAreaElement>("textarea")!;
   await userEvent.fill(answer, "保留回答");
+  if (action === "answer") {
+    await rerender(thread("running", true));
+    expect(host.querySelectorAll(".assistant-input-stack__extension")).toHaveLength(1);
+    expect(extension.querySelector(".agent-connection-notice")?.textContent).toBe("需要认证");
+    const panel = extension.querySelector<HTMLElement>(".agent-interaction-panel")!;
+    expect(getComputedStyle(panel).borderTopWidth).toBe("0px");
+    expect(getComputedStyle(panel).boxShadow).toBe("none");
+    expect(composer.inert).toBe(true);
+    host.dataset.theme = "dark";
+    expect(getComputedStyle(extension).boxShadow).toBe(getComputedStyle(composer).boxShadow);
+    expect(getComputedStyle(extension).backgroundColor).toBe(getComputedStyle(composer).backgroundColor);
+    await Promise.all(extension.getAnimations().map(animation => animation.finished));
+    if (import.meta.env.VITE_CAPTURE_COMPOSER) await page.screenshot({
+      element: host.querySelector<HTMLElement>(".assistant-thread__input-area")!,
+      path: "../../../../../.test-results/composer-extension-question.png",
+    });
+    delete host.dataset.theme;
+    await rerender(thread("running"));
+    expect(extension.querySelector(".agent-connection-notice")).toBeNull();
+    expect(extension.querySelector("textarea")).toBe(answer);
+    expect(answer.value).toBe("保留回答");
+  }
   if (action === "completed" || action === "stopped") {
     await rerender(thread(action));
     sequence = 1;

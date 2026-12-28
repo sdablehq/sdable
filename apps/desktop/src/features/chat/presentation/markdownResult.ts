@@ -1,4 +1,5 @@
 import { parseMarkdown } from "./markdownParser";
+import { localImageDestination } from "../../../lib/markdownImagePath";
 import type { MarkdownAst } from "./markdownAst";
 import { markdownColumnCount } from "./markdownMetadata";
 function safeUrl(value: string): string {
@@ -53,7 +54,10 @@ function prepare(node: MarkdownAst): number {
       size += language.length * 2;
     }
     for (const key of ["href", "src"]) {
-      if (typeof props[key] === "string") props[key] = safeUrl(props[key]);
+      const value = props[key];
+      if (typeof value === "string") {
+        props[key] = safeUrl(node.tagName === "img" && key === "src" ? localImageDestination(value) : value);
+      }
     }
   }
   if (node.children) {

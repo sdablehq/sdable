@@ -222,7 +222,19 @@ async function publishRuntime(
     if (!metadata.isDirectory() || metadata.isSymbolicLink()) {
       throw new Error(`Refusing to replace a non-directory Git runtime: ${output}`);
     }
-    if (!await inspectGitRuntime(output, { distribution }).then(() => true).catch(() => false)) {
+    // The previous manifest shipped the same archive without its LFS client.
+    // Validate that exact layout and its ownership marker before upgrading.
+    let owned = await inspectGitRuntime(output, { distribution }).then(() => true).catch(() => false);
+    if (!owned && distribution.lfs && !await pathExists(join(output, distribution.lfs.entry))) {
+      const previous = await readFile(markerPath, "utf8").then(text => JSON.parse(text) as StageMarker).catch(() => null);
+      if (previous?.schemaVersion === 1 &&
+          previous.distributionDigest === "8af2fbeb64d7e9cd633465b78f60585f20b2f71ab3e74293fdc6c06a2c0e46a4" &&
+          previous.archiveSha256 === distribution.archiveSha256 && previous.binarySha256 === distribution.binarySha256) {
+        const { lfs: _client, ...legacy } = distribution;
+        owned = await inspectGitRuntime(output, { distribution: legacy }).then(() => true).catch(() => false);
+      }
+    }
+    if (!owned) {
       throw new Error(`Refusing to replace an unowned Git runtime directory: ${output}`);
     }
     await rename(output, backup);

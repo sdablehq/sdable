@@ -7,6 +7,7 @@ use crate::{
 
 fn qualify(authority: &mut AuthorityRepository, fixture: &Fixture, change: &ChangeId) {
     let documents = DefinitionDocuments {
+        references: Vec::new(),
         proposal: "Proposal".into(),
         design: "Design".into(),
         tasks: "Tasks".into(),

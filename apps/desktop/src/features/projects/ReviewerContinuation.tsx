@@ -1,6 +1,6 @@
 import { ActionButton } from "../../components/ui/ActionButton";
 import { useState, type KeyboardEvent } from "react";
-import { SendIcon } from "../../components/ui/icons";
+import { ArrowUpIcon } from "../../components/ui/icons";
 import { ErrorProjection } from "../../components/ui/ErrorProjection";
 import { cancelAgentTurn, listAgentTurns, recoverEvidenceReview, sendAgentMessage } from "../../lib/desktop";
 import { commandOutcomeIsUnknown } from "../../lib/errors";
@@ -98,7 +98,7 @@ export function ReviewerContinuation({ session, changeId, revision, locale, t, o
     {stopError != null && <ErrorProjection error={stopError} locale={locale} compact />}
     {(continuation?.canContinue || text || pending) && <form className="assistant-composer" onSubmit={event => { event.preventDefault(); void submit(); }}>
       <div className="assistant-composer__input-area"><textarea value={text} readOnly={!canEdit} aria-label={locale === "zh-CN" ? "给 reviewer 的核查线索" : "Review guidance"} placeholder={locale === "zh-CN" ? "输入核查线索或继续指令" : "Enter review guidance"} onKeyDown={keyDown} onChange={event => { if (!canEdit) return; const next = event.target.value; update(value => ({ ...value, text: next, version: value.version + 1 })); }} /></div>
-      <div className="assistant-composer__toolbar"><div className="assistant-composer__leading" /><div className="assistant-composer__trailing"><button type="submit" className="assistant-composer__send" disabled={!canSend || !text.trim()} aria-label={t.agentSend}><SendIcon size={16} aria-hidden="true" /></button></div></div>
+      <div className="assistant-composer__toolbar"><div className="assistant-composer__leading" /><div className="assistant-composer__trailing"><button type="submit" className="assistant-composer__send" disabled={!canSend || !text.trim()} aria-label={t.agentSend}><ArrowUpIcon size={20} aria-hidden="true" /></button></div></div>
     </form>}
     {unfinished && continuation?.active && <ActionButton purpose="destructive" type="button" onClick={() => void stop()} disabled={!canStop}>{t.agentStop}</ActionButton>}
   </div>;

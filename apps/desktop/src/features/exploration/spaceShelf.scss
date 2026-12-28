@@ -112,7 +112,7 @@
       font-size: var(--font-size-caption);
       color: var(--color-text-muted);
     }
-    svg { color: var(--paper-tab); }
+    > span svg { color: var(--color-text-muted); }
     time { margin-left: auto; font-variant-numeric: tabular-nums; }
   }
   button.experiment-close {

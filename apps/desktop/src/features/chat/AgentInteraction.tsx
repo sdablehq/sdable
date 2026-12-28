@@ -1,4 +1,4 @@
-import { DefinitionRevisionContent } from "../definition/DefinitionRevisionContent";
+import { ProjectDefinitionRevision } from "../projects/ProjectDefinitionRevision";
 import { InteractionContinuationStatus } from "./InteractionContinuationStatus";
 import {useLayoutEffect, useRef, useState, type ReactNode} from "react";
 import { permissionWasCancelled, responseMetadata } from "./interactionTimeline";
@@ -16,7 +16,7 @@ import {BlockerDecision} from "../../components/ui/BlockerContent";
 import {DisclosureSummary} from "../../components/ui/Disclosure";
 import {UserInputPanel} from "./UserInputPanel";
 import {ElicitationPanel} from "./ElicitationPanel";
-import {InteractionPanel} from "./InteractionPanel";
+import {AssistantInputStack, InteractionPanel} from "./InteractionPanel";
 import {PermissionPanel} from "./PermissionPanel";
 import {SdableCapabilityCard} from "./SdableCapabilityCard";
 import {interactionBelongsToSession, useAgentInteractions, type InteractionReader, type InteractionReaderProps} from "./useAgentInteractions";
@@ -105,7 +105,7 @@ export function AgentInteractionView({reader, locale, surface, sessionId, includ
       return <div key={request.requestId} data-interaction-id={request.requestId}>{controls}</div>;
     }
     if (surface === "revision") return <section key="latest-revision" className="runtime-interaction" data-interaction-id={request.requestId}>
-      <DefinitionRevisionContent proposal={request.definitionProposal} locale={locale} hideTitle />
+      <ProjectDefinitionRevision projectId={request.projectId} proposal={request.definitionProposal} locale={locale} hideTitle />
       {request.processed ? <>
         <InteractionHistory request={request} locale={locale} saved={reader.saved(request.requestId)} showDescription={false} />
         <InteractionContinuationStatus request={request} locale={locale} />
@@ -214,7 +214,7 @@ export function RuntimeInteractionErrors({reader, locale, filter, showReadError 
 }
 export function AgentInteraction({children, panel, subagentTitles, surface, filter, runtimeErrors = false, onBlockerPresentation, ...props}: InteractionReaderProps & {children?: ReactNode; panel?: ReactNode; surface?: "chat" | "detail"; subagentTitles?: Record<string,string> | undefined; filter?: (request: AgentInteractionRequest) => boolean; runtimeErrors?: boolean; onBlockerPresentation?: BlockerPresentation}) {
   const reader = useAgentInteractions(props);
-  const visible = reader.requests.filter(request => !filter || filter(request));
+  const hasModal = reader.requests.some(request => !request.processed && request.presentation === "modal" && (!filter || filter(request)));
   const viewSurface = surface ?? (props.changeId ? "detail" : "chat");
   const runtimeBlocker = (request: AgentInteractionRequest) => request.presentation === "blocker" && !!request.projectId &&
     (request.payload.kind === "questions" || request.payload.kind === "form" || request.payload.kind === "url") &&
@@ -223,7 +223,12 @@ export function AgentInteraction({children, panel, subagentTitles, surface, filt
   const runtimeFilter = (request: AgentInteractionRequest) => (!request.processed || runtimeBlocker(request)
     || Boolean(onBlockerPresentation && request.presentation === "blocker" && (request.continuation?.error != null || reader.failure(request.requestId) != null))) && (!filter || filter(request));
   return <><AgentInteractionView onBlockerPresentation={onBlockerPresentation} showReadError={!runtimeErrors || Boolean(onBlockerPresentation)} reader={reader} locale={props.locale} surface={viewSurface} sessionId={props.sessionId} subagentTitles={subagentTitles} filter={runtimeErrors ? runtimeFilter : filter}/>{runtimeErrors && <RuntimeInteractionErrors reader={reader} locale={props.locale} showReadError={!onBlockerPresentation}
-    filter={request => (!onBlockerPresentation || request.presentation !== "blocker") && (!filter || filter(request))}/>}{(children || panel) && <div className="assistant-input-stack" data-expanded={visible.some(request => !request.processed && request.presentation === "modal") || Boolean(panel)}>{(visible.some(request => !request.processed && request.presentation === "modal") || Boolean(panel)) && <div className="assistant-input-stack__extension"><AgentInteractionView reader={reader} locale={props.locale} surface="composer" sessionId={props.sessionId} subagentTitles={subagentTitles} filter={filter}/>{panel}</div>}<div className="assistant-input-stack__composer">{children}</div></div>}</>;
+    filter={request => (!onBlockerPresentation || request.presentation !== "blocker") && (!filter || filter(request))}/>}
+    {(children || panel) && <AssistantInputStack extension={(hasModal || panel) && <>
+      {hasModal && <AgentInteractionView reader={reader} locale={props.locale} surface="composer" sessionId={props.sessionId} subagentTitles={subagentTitles} filter={filter}/>}
+      {panel}
+    </>}>{children}</AssistantInputStack>}
+  </>;
 }
 
 export function InteractionResultContent({event}: {event: SessionEvent}) {

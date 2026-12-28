@@ -7,6 +7,7 @@ fn project() -> ProjectId {
 
 fn definition_documents() -> DefinitionDocuments {
     DefinitionDocuments {
+        references: Vec::new(),
         files: Vec::new(),
         contexts: Vec::new(),
         proposal: "# Proposal".into(),

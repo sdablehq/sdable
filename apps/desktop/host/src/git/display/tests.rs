@@ -1,11 +1,17 @@
 #![cfg(test)]
 use super::*;
-use crate::git::tests::{committed_repo, test_session};
+use crate::git::tests::committed_repo;
 use sdable_core::git_material::GitObservation;
 use std::sync::{
     Arc,
     atomic::{AtomicUsize, Ordering},
 };
+
+// A write anywhere on a Git instance advances its observation epoch. Other
+// tests must not invalidate the snapshot between these two display reads.
+fn test_session() -> GitSession {
+    Git::new(crate::control_plane::process::command_executor()).session()
+}
 
 struct CountingExecutor(Arc<AtomicUsize>);
 

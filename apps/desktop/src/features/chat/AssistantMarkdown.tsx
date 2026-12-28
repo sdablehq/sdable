@@ -1,4 +1,5 @@
 import { MarkdownLink } from "../../components/ui/MarkdownLink";
+import { MarkdownImage } from "../../components/ui/MarkdownImage";
 import "../../components/ui/markdown.scss";
 import "@assistant-ui/react-markdown/styles/dot.css";
 import type { CodeHeaderProps } from "@assistant-ui/react-markdown";
@@ -229,6 +230,7 @@ export const markdownComponents = {
   pre: PreOverride,
   code: CodeOverride,
   a: MarkdownLink,
+  img: MarkdownImage,
   table: MarkdownTable,
   th: MarkdownTableHeaderCell,
   td: MarkdownTableCell,

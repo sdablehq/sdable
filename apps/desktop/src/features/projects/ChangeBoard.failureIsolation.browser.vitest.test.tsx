@@ -47,7 +47,7 @@ test("actual Board keeps Running controls usable while Draft identity fails", as
     <ProjectDesk project={{ id: "P", name: "Isolation", sourcePath: "/fixture", managementPath: "/fixture/.sdable", sdablePath: "/fixture/.sdable", gitStatus: "existing", available: true }}
       loadingChanges={false} selectedChangeId={null} changeStageLabel={stage => stage} onSelectChange={noop} pendingChangeOperations={{}} isDraftRunnable={() => true} onAdvanceDraft={noop} onWorkRoundPlayback={async () => { played++; }} onPrepareAccept={noop} onOpenChange={noop}
       sessionDropChangeId={null} onCreateChange={noop} activeSessionSpace="changes"
-      onOpenBehavior={noop} onOpenDelivery={noop} behaviorPanel={null} behaviorCount={null}
+      onOpenBehavior={noop} onOpenChangeList={noop} behaviorPanel={null} behaviorCount={null}
       behaviorHeaderActions={null} behaviorContent={null} chatRail={null} settingsOpen={false} onOpenSettings={noop} t={t} />
   </WorkspaceStoreContext.Provider>, { container: container! });
   const play = () => container!.querySelector<HTMLButtonElement>(`button[aria-label="${t.workRoundPlay}"]`);

@@ -195,13 +195,14 @@ async function deliver(args: readonly string[], root: string, environment: NodeJ
   if (source.version !== value.version) {
     throw new ReleaseCandidateError("material_changed", `构建材料版本 ${value.version} 与检出提交版本 ${source.version} 不一致`);
   }
+  const repository = repositoryFromEnvironment(environment);
   const body = renderAppDraftBody({
     version: value.version,
     commit: value.commit,
     notes: source.notes,
     assetName: value.assetName,
     sha256: value.sha256,
-    runUrl: value.runUrl,
+    repository: repository.owner + "/" + repository.repo,
   });
   if (options.get("updates") === "required" && !value.updates) {
     throw new ReleaseCandidateError("invalid_material", "Missing App update material");
@@ -215,7 +216,7 @@ async function deliver(args: readonly string[], root: string, environment: NodeJ
     body,
     updates,
   }, createGitHubDraftGateway({
-    ...repositoryFromEnvironment(environment),
+    ...repository,
     apiUrl: environment.GITHUB_API_URL,
     uploadUrl: environment.SDABLE_RELEASE_UPLOAD_URL,
   }));

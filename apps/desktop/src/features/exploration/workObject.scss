@@ -1,0 +1,60 @@
+@use "../../styles/mixins";
+
+.work-object-icon {
+  flex: none;
+  vertical-align: -0.17em;
+}
+.work-properties {
+  display: grid;
+  grid-template-columns: fit-content(36%) minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--space-1) var(--space-4);
+  margin: 0 0 var(--space-4);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-label);
+  dt,
+  dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  dd {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-3);
+  }
+}
+.experiment > .work-properties {
+  margin: var(--space-2) var(--inset);
+  max-height: 25%;
+  overflow: auto;
+}
+button.work-reference,
+span.work-reference {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  vertical-align: baseline;
+  max-width: 100%;
+  min-width: 0;
+  padding: 2px 0;
+  border: 0;
+  color: var(--color-text);
+  background: transparent;
+  font: inherit;
+  text-align: start;
+  > .work-object-icon {
+    color: var(--color-accent);
+  }
+  > span {
+    @include mixins.truncate;
+  }
+}
+button.work-reference {
+  @include mixins.focus-ring;
+  cursor: pointer;
+  &:is(:hover, :focus-visible) {
+    color: var(--color-accent-readable);
+    text-decoration: underline;
+  }
+}

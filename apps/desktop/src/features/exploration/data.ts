@@ -22,7 +22,7 @@ export type DirectionIndex = {
   profiles: Profile[];
   links: { session: string; space: string; title: string | null; archived: boolean }[];
 };
-export type Category = "idea" | "finding" | "agreement";
+export type Category = "idea" | "finding";
 export type Insight = {
   id: string;
   category: Category;
@@ -111,7 +111,7 @@ export type Excerpt = { kind: string; source: string; event: string; revision: n
 export type Matches = { results: (Excerpt & { space: string; session: string })[]; next: number | null };
 export type Update =
   | { kind: "startExperiment"; space?: string; title: string }
-  | { kind: "setRelation"; linked: boolean; space?: string; experiment?: string; change?: string }
+  | { kind: "setRelation"; linked: boolean; space: string; from?: string; experiment?: string; change?: string }
   | WorkspaceUpdate
   | (Target & { kind: "extractArtifact" })
   | (Target & { kind: "finishExperiment"; keep: string[] })
@@ -176,8 +176,16 @@ export type Catalog = {
   })[];
   experimentSpaces: { experiment: string; space: string }[];
   changeSpaces: { change: string; space: string }[];
+  priorSpaces?: { kind: "change" | "experiment"; id: string; space: string }[];
+  changeSources?: { change: string; session: string }[];
   experimentChanges: { experiment: string; change: string }[];
   references: { version: string; experiment: string; change: string }[];
 };
 export const readCatalog = (projectId: string) =>
   invoke<Catalog>("read_exploration", { projectId, query: { kind: "catalog" } });
+
+export function versionName(version: PreviewContent, zh: boolean) {
+  if (isWorkingCopy(version)) return version.title;
+  if (version.snapshot) return version.title + " · " + time(version.created, zh);
+  return version.title + " · V" + version.number;
+}

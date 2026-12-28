@@ -21,7 +21,7 @@ OpenSpec Change before implementation. Keep implementation, scenarios and checks
 
 ## Build and test
 
-Set up an Apple Silicon Mac using the [source build guide](README.md#build-from-source).
+Set up an Apple Silicon Mac running macOS 14 or later using the [source build guide](README.md#build-from-source).
 From the repository root run `pnpm setup`, `pnpm typecheck` and the tests relevant to your change.
 Describe what you verified and any untested native or credentialed paths.
 See the [test workbench](docs/public/en-US/testing-workbench.md).
@@ -34,9 +34,10 @@ version and changelog verification. See the [merge checks and local commands](do
 ## Public content
 
 Update both English and Simplified Chinese pages and keep the language links reciprocal.
-The App and Connector Catalog have independent releases. Write matching entries in
-the relevant product's `CHANGELOG.md`, English first, then Simplified Chinese.
-Keep versions, code identifiers and upgrade warnings consistent.
+The App and Connector Catalog have independent releases. Use English Conventional
+Commit subjects to describe user-visible changes. The release candidate generates
+English notes by default and both languages in LLM mode. If you add Simplified Chinese to `CHANGELOG.md`, place it after English
+and keep versions, code identifiers and upgrade warnings consistent.
 See [release candidates and review](docs/public/en-US/release-framework.md).
 
 ## Code review

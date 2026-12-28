@@ -82,22 +82,28 @@ impl Target {
         if let Baseline::Commit(oid) = baseline {
             verify_exact_commit(git, &self.source, oid)?;
         }
-        if entry(&self.path)?.is_some() {
-            if !reuse {
-                return Err(Error::WorktreeCollision(self.path.clone()));
-            }
+        let exists = entry(&self.path)?.is_some();
+        if exists && !reuse {
+            return Err(Error::WorktreeCollision(self.path.clone()));
+        }
+        if let Baseline::Commit(oid) = baseline {
+            git.check_checkout(&self.source, oid)
+                .map_err(Error::Command)?;
+        }
+        if exists {
             return self.checkout(git, baseline.head());
         }
-        let source = status(git, &self.source)?;
-        if let Baseline::Unborn(reference) = baseline
-            && (source.head.is_some()
+        if let Baseline::Unborn(reference) = baseline {
+            let source = status(git, &self.source)?;
+            if source.head.is_some()
                 || !source.branch.is_some_and(|b| {
                     reference == "HEAD" || reference == b || reference == format!("refs/heads/{b}")
-                }))
-        {
-            return Err(Error::ReadFailed(
-                "the source is not at the requested unborn destination".into(),
-            ));
+                })
+            {
+                return Err(Error::ReadFailed(
+                    "the source is not at the requested unborn destination".into(),
+                ));
+            }
         }
         let Inspection {
             registration,

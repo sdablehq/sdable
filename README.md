@@ -47,7 +47,7 @@ Run a prototype in an isolated workspace. Mark an area and attach a comment dire
 
 </details>
 
-Multiple changes can reference the same snapshot. Edits to the working copy leave those references intact. If the requirements are already clear, create a change directly from the project.
+Several changes can reference the same snapshot. Select snapshots when creating a draft, then check which requirements refer to each snapshot when confirming the definition. Later edits to the working copy leave those references intact.
 
 ## Requirements and evidence
 
@@ -79,11 +79,11 @@ Available options depend on the installed version, authentication, and capabilit
 
 ## Install and update
 
-On an Apple Silicon Mac, download the signed, Apple-notarized DMG from the [latest release](https://github.com/sdablehq/sdable/releases/latest). Open it and drag Sdable into Applications. Install 0.2.3 or later manually once. Use Settings → About to review, download and install subsequent updates when you are ready to restart. **Back up your project data before opening a project from 0.1.0.** See [installation, backups and rollback](docs/public/en-US/install.md).
+On an Apple Silicon Mac running macOS 14 Sonoma or later, download the signed, Apple-notarized DMG from the [latest release](https://github.com/sdablehq/sdable/releases/latest). Open it and drag Sdable into Applications. Install 0.2.3 or later manually once. Use Settings → About to review, download and install subsequent updates when you are ready to restart. **Back up your project data before opening a project from 0.1.0.** See [installation, backups and rollback](docs/public/en-US/install.md).
 
 ## Build from source
 
-Requires an Apple Silicon Mac, Xcode Command Line Tools, Node.js 24+, pnpm 11.5.0, and a stable Rust toolchain with 2024 edition support. Run these commands from the repository root.
+Requires an Apple Silicon Mac running macOS 14 or later, Xcode Command Line Tools, Node.js 24+, pnpm 11.5.0, and a stable Rust toolchain with 2024 edition support. Run these commands from the repository root.
 
 ```sh
 pnpm setup

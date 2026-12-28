@@ -18,7 +18,7 @@ const EDITIONS: &str = "SELECT e.id,w.id,e.title,w.format,e.number,e.entry,e.sou
         LEFT JOIN exploration_workspaces a ON a.experiment=x.id
         LEFT JOIN exploration_works w ON w.experiment=x.id
         LEFT JOIN exploration_editions e ON e.artifact=w.id
-        WHERE (?1='' OR EXISTS(SELECT 1 FROM experiment_spaces l WHERE l.experiment=x.id AND l.space=?1))";
+        WHERE (?1='' OR EXISTS(SELECT 1 FROM exploration_experiment_homes l WHERE l.experiment=x.id AND l.space=?1))";
 
 fn edition(r: &rusqlite::Row<'_>) -> rusqlite::Result<Value> {
     Ok(json!({
@@ -44,7 +44,7 @@ pub(crate) fn detail(
     }
     let (entry,expected):(String,String)=db.query_row("SELECT e.entry,e.manifest FROM exploration_editions e
         JOIN exploration_works w ON w.id=e.artifact JOIN exploration_experiments x ON x.id=w.experiment
-        WHERE (?1='' OR EXISTS(SELECT 1 FROM experiment_spaces l WHERE l.experiment=x.id AND l.space=?1)) AND e.id=?2 AND e.released IS NULL",params![space,version],|r|Ok((r.get(0)?,r.get(1)?)))?;
+        WHERE (?1='' OR EXISTS(SELECT 1 FROM exploration_experiment_homes l WHERE l.experiment=x.id AND l.space=?1)) AND e.id=?2 AND e.released IS NULL",params![space,version],|r|Ok((r.get(0)?,r.get(1)?)))?;
     let (files, workspace) = material::load(db, version, &entry, &expected)?;
     Ok(json!({"files":files,"workspace":workspace}))
 }
@@ -57,7 +57,7 @@ pub(crate) fn workspace(
     mode: ArtifactRead,
 ) -> Result<Value> {
     let (entry,manifest):(String,String)=db.query_row("SELECT w.entry,w.manifest FROM exploration_workspaces w
-        JOIN exploration_experiments x ON x.id=w.experiment WHERE (?1='' OR EXISTS(SELECT 1 FROM experiment_spaces l WHERE l.experiment=x.id AND l.space=?1)) AND x.id=?2 AND w.revision=?3 AND x.finished IS NULL",
+        JOIN exploration_experiments x ON x.id=w.experiment WHERE (?1='' OR EXISTS(SELECT 1 FROM exploration_experiment_homes l WHERE l.experiment=x.id AND l.space=?1)) AND x.id=?2 AND w.revision=?3 AND x.finished IS NULL",
         params![space,experiment,revision],|row| Ok((row.get(0)?,row.get(1)?)))?;
     let (files, workspace) = material::working_copy(
         db,
@@ -70,7 +70,7 @@ pub(crate) fn workspace(
 }
 
 pub(crate) fn recent(db: &Connection, space: &str) -> Result<Vec<Value>> {
-    let mut stmt=db.prepare("SELECT x.id,x.title,x.revision,x.finished FROM exploration_experiments x WHERE EXISTS(SELECT 1 FROM experiment_spaces l WHERE l.experiment=x.id AND l.space=?1) ORDER BY finished IS NULL DESC,created DESC,rowid DESC LIMIT 6")?;
+    let mut stmt=db.prepare("SELECT x.id,x.title,x.revision,x.finished FROM exploration_experiments x WHERE EXISTS(SELECT 1 FROM exploration_experiment_homes l WHERE l.experiment=x.id AND l.space=?1) ORDER BY finished IS NULL DESC,created DESC,rowid DESC LIMIT 6")?;
     Ok(stmt
         .query_map([space], |r| {
             Ok(

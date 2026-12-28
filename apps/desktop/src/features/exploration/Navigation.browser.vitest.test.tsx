@@ -366,9 +366,12 @@ test("a conversation can start without a Space, link and unlink without cloning,
     action: { kind: "startExperiment", space: "", title: trial.title },
   });
   await button("关联").click();
-  await button("关联 语音输入").click();
-  await button("解除关联 语音输入").click();
-  await expect.element(button("关联 语音输入")).toBeEnabled();
+  await button("移入空间").click();
+  await button("语音输入").click();
+  await expect.element(page.getByRole("link", {name: "语音输入"})).toBeVisible();
+  await button("关联").click();
+  await button("移出空间").click();
+  await expect.element(page.getByText("未归入空间",{exact:true})).toBeVisible();
   expect(actions.mock.calls.slice(1).map(([arg]) => arg.action)).toEqual(
     [true, false].map((value) => ({
       kind: "setRelation",

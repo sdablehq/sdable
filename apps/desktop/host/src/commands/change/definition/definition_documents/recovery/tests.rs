@@ -23,6 +23,7 @@ fn fixture() -> (tempfile::TempDir, PathBuf, ChangeRecord, String) {
         .unwrap();
     change.open_spec_change_name = Some("recovered".into());
     let documents = DefinitionDocuments {
+        references: Vec::new(),
         files: Vec::new(),
         contexts: Vec::new(),
         proposal: "confirmed proposal\n".into(),

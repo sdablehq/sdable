@@ -87,6 +87,28 @@ test("all nonempty field combinations offer the shared tabs and show persisted i
   }
 });
 
+test("revision review distinguishes replacing, removing and retaining pinned originals", () => {
+  const previous = { original: { version: "v1", manifest: "one" }, requirements: ["原验收项"] };
+  const next = { original: { version: "v2", manifest: "two" }, requirements: ["新验收项"] };
+  const review = {
+    previousDocuments: { ...documents, references: [previous] },
+    impact: { titleChanged: false, descriptionChanged: false, documentsChanged: true, definitionChanged: true },
+  };
+  const read = (references: typeof previous[]) => renderToStaticMarkup(createElement(InteractionDescription, {
+    request: request({ documents: { ...documents, references }, review }), locale: "zh-CN",
+  }));
+  const replaced = read([next]);
+  assert.match(replaced, /修订前的定稿与验收范围.*原验收项.*修订后的定稿与验收范围.*新验收项/s);
+  assert.doesNotMatch(replaced, /移除全部定稿引用/);
+  assert.match(read([]), /原验收项.*本次修订将移除全部定稿引用/s);
+  const titleOnly = renderToStaticMarkup(createElement(InteractionDescription, {
+    request: request({ title: "New title", review: { previousTitle: "Old title", previousDocuments: review.previousDocuments,
+      impact: { titleChanged: true, descriptionChanged: false, documentsChanged: false, definitionChanged: false } } }),
+    locale: "zh-CN",
+  }));
+  assert.doesNotMatch(titleOnly, /移除全部定稿引用/);
+});
+
 test("no actual change only reports that this revision has none", () => {
   const documents = { proposal: "Same", design: "Same", tasks: "Same", specs: [] };
   const html = render({ documents, review: { previousDocuments: documents,

@@ -3,6 +3,7 @@ use super::*;
 pub(super) struct Configuration(Vec<(String, String)>);
 
 impl Configuration {
+    pub(super) fn values(&self) -> &[(String, String)] { &self.0 }
     pub(super) fn apply(&self, command: &mut Command) {
         command
             .env("GIT_CONFIG_NOSYSTEM", "1")
@@ -94,16 +95,43 @@ impl Operation {
         if !output.status.success() {
             return Err(command_failure(&output));
         }
-        let values = parse(&output.stdout)?
+        let mut values: Vec<_> = parse(&output.stdout)?
             .into_iter()
             .filter(|(key, _)| {
                 key != "include.path" && !(key.starts_with("includeif.") && key.ends_with(".path"))
             })
             .collect();
+        isolate_standard_lfs(&mut values);
         let configuration = Arc::new(Configuration(values));
         let mut configurations = self.configurations.lock().map_err(|_| unavailable())?;
         Ok(configurations.entry(path).or_insert(configuration).clone())
     }
+}
+
+// A registered driver is not evidence that this operation needs a filter.
+// Override standard commands even when inherited from .git/config (which Git
+// still reads). Leave custom commands visible to the existing extension guard.
+// Until a controlled conversion is supplied, a matching path must fail closed
+// even if Git LFS was never installed or the user made the filter optional.
+fn isolate_standard_lfs(values: &mut Vec<(String, String)>) {
+    for (key, standard) in [
+        ("filter.lfs.clean", "git-lfs clean -- %f"),
+        ("filter.lfs.smudge", "git-lfs smudge -- %f"),
+        ("filter.lfs.process", "git-lfs filter-process"),
+    ] {
+        let effective = values.iter().rev().find(|(name, _)| name == key);
+        if effective.is_some_and(|(_, value)| {
+            value == standard
+                || matches!(
+                    (key, value.as_str()),
+                    ("filter.lfs.smudge", "git-lfs smudge --skip -- %f")
+                        | ("filter.lfs.process", "git-lfs filter-process --skip")
+                )
+        }) {
+            values.push((key.into(), String::new()));
+        }
+    }
+    values.push(("filter.lfs.required".into(), "true".into()));
 }
 
 fn unavailable() -> GitMaterialError {

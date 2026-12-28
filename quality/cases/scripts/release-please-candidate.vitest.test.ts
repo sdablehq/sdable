@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
+import { prepareNotesUpdate } from "../../../tooling/build/src/release/release-notes.ts";
+import { releaseChangelogErrors } from "../../../tooling/build/src/release/changelog.ts";
 import { writeFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
@@ -74,6 +76,33 @@ test("Release Please supplies the automatic candidate version, changelog and ver
   assert.ok(paths.includes("apps/desktop/host/tauri.conf.json"));
   assert.ok(paths.includes("apps/desktop/host/Cargo.toml"));
   assert.ok(paths.includes(".release-please-manifest.json"));
+});
+
+test("real RP entries produce a verified English release and refresh from the published baseline", async () => {
+  const commits = ["feat(app): start dictation", "fix(app): preserve keys", "perf(app): faster startup",
+    "docs(app): private docs", "refactor(app): move files", "test(app): private fixture", "chore(app): tooling"];
+  const prepare = async (subjects: string[]) => {
+    const candidate = await buildReleasePleaseCandidate(product(), mockScm(subjects.map((message, i) => ({
+      sha: (i + 1).toString(16).repeat(40), message, files: ["apps/desktop/src/app.ts"],
+    }))), "main");
+    assert.ok(candidate);
+    const update = candidate.updates.find(item => item.path.endsWith("/CHANGELOG.md"))!;
+    const targetContent = fixtureFile(update.path);
+    return prepareNotesUpdate({ product: "app", version: candidate.version, targetContent, update });
+  };
+  const first = (await prepare(commits)).updater.updateContent("");
+  assert.deepEqual(releaseChangelogErrors(first, "0.2.0"), []);
+  assert.match(first, /### English[\s\S]*#### New Features[\s\S]*start dictation/);
+  assert.match(first, /#### Bug Fixes[\s\S]*preserve keys/);
+  assert.match(first, /#### Improvements[\s\S]*faster startup/);
+  assert.match(first, /\/commit\/1111111/);
+  assert.doesNotMatch(first, /private docs|move files|private fixture|tooling|简体中文|Important Notes/);
+  const next = await prepare([...commits, "fix(app): keep drafts"]);
+  const refreshed = next.updater.updateContent(first);
+  assert.match(refreshed, /keep drafts/);
+  assert.equal(refreshed.match(/start dictation/g)?.length, 1);
+  assert.equal(refreshed.match(/Baseline/g)?.length, 1);
+  assert.equal(next.updater.updateContent(refreshed), refreshed);
 });
 
 test("a desktop fix following v0.2.0 produces a patch release", async () => {

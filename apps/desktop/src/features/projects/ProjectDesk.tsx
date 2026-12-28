@@ -7,7 +7,8 @@ import { useDeskSurface } from "./useDeskSurface";
 import { useDeskSidebar } from "./useDeskSidebar";
 import type { WorkspacePlace } from "./useDeskLocation";
 import { ProjectNavigation } from "./ProjectNavigation";
-import { ProjectWork, type Work } from "../exploration/work";
+import type { Work } from "../exploration/work";
+import { ProjectWorkProvider } from "../exploration/WorkMention";
 import { ProjectBoard } from "./ProjectBoard";
 import { ProjectChangeList } from "./ProjectChangeList";
 import { WorkspacePanels } from "./WorkspaceRail";
@@ -21,7 +22,7 @@ import type { CardActionRun } from "./useCardPreparation";
 import type { Locale, Translation } from "../../i18n/locales";
 import type { SessionSpace } from "../../types/session";
 import type { BoardChange as Change, ChangeStage } from "../../types/change";
-import type { DeliveryPage, Project } from "../../types/project";
+import type { ChangeListPage, Project } from "../../types/project";
 import { type ChangeLifecycleOperationMap } from "./changeLifecycle";
 import type { ChangeIdentityColors } from "./changeIdentityColors";
 import { useWorkspaceOwner, useWorkspaceValue } from "../../state/workspace/useWorkspaceStore";
@@ -53,7 +54,7 @@ type ProjectDeskProps = {
   onOpenSettings: () => void;
   activeSessionSpace: SessionSpace;
   onOpenBehavior: (panel: "specs" | "principles") => void;
-  onOpenDelivery: (view: DeliveryPage) => void;
+  onOpenChangeList: (view: ChangeListPage) => void;
   behaviorPanel: "specs" | "principles" | null;
   behaviorCount: number | null;
   behaviorLoading?: boolean;
@@ -99,7 +100,7 @@ export function ProjectDesk({
   onOpenSettings,
   activeSessionSpace,
   onOpenBehavior,
-  onOpenDelivery,
+  onOpenChangeList,
   behaviorPanel,
   behaviorCount,
   behaviorLoading = true,
@@ -288,11 +289,11 @@ export function ProjectDesk({
   }
 
   return (
-    <ProjectWork.Provider value={work}>
+    <ProjectWorkProvider value={work}>
     <section data-desk="true" data-desk-locale={locale} data-folded={sidebar.folded} className={`board-shell board-shell--${activeSessionSpace}`} data-space-focus={inSpace} data-board={boardVisible} aria-label={project.name}>
       <WorkspacePanels projectId={project.id} focused={!!inSpace}>
         <ProjectNavigation {...{project:project.id,projectName:project.name,locale,t,work,area:activeSessionSpace,exploring:!!exploring,
-          projectAccess,create:newConversation,settings:onOpenSettings,settingsDirectory,pendingApprovals,unread,book:onOpenBehavior,delivery:onOpenDelivery,
+          projectAccess,create:newConversation,settings:onOpenSettings,settingsDirectory,pendingApprovals,unread,book:onOpenBehavior,openChangeList:onOpenChangeList,
           resume:onResume,sidebar,menuOpen:projectMenuOpen,sessions:toggleDrawer,opened:drawer,
           managed:<OrchestrationControls key={project.id} projectId={project.id} adoptionDrag={adoptionDrag} onAdoptionSettled={()=>setAdoptionDrag(null)} onOpenChange={openChangeById}/>
         }}/>
@@ -312,6 +313,6 @@ export function ProjectDesk({
         </div>
       </WorkspacePanels>
       {overlays}
-    </section></ProjectWork.Provider>
+    </section></ProjectWorkProvider>
   );
 }

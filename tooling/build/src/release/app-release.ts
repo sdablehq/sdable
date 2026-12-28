@@ -1,7 +1,12 @@
 import { createHash } from "node:crypto";
+import { changelogVersions } from "./changelog.ts";
+import { readReleaseFile } from "./updates.ts";
+import { withComparison } from "./release-body.ts";
 import { ReleaseCandidateError, candidateBranch } from "./candidate.ts";
 import { runGit } from "./candidate-git.ts";
 import { verifyReleaseProduct } from "./candidate-cli.ts";
+
+export { renderAppDraftBody } from "./release-body.ts";
 
 export const appReleaseProduct = "app";
 export const appReleaseTargetBranch = "main";
@@ -166,32 +171,6 @@ export function resolveRetainedMaterialSource(input: {
   return { restore: false, reason: "fresh_run" };
 }
 
-export function renderAppDraftBody(input: {
-  readonly version: string;
-  readonly commit: string;
-  readonly notes: string;
-  readonly assetName: string;
-  readonly sha256: string;
-  readonly runUrl: string;
-}): string {
-  return [
-    "**macOS · Apple Silicon**  ·  English / 简体中文",
-    "",
-    "Open the signed, Apple-notarized DMG and drag Sdable into Applications. Install 0.2.3 manually if you have an older version. From 0.2.3, use Settings → About for future updates.",
-    "",
-    "打开已签名并通过 Apple 公证的 DMG，将 Sdable 拖入「应用程序」。旧版本用户需手动安装 0.2.3，之后可在「设置 → 关于」中更新。",
-    "",
-    `- Version · 版本  \`${input.version}\``,
-    `- Source · 源码  \`${input.commit}\``,
-    `- Installer · 安装包  \`${input.assetName}\``,
-    `- SHA-256  \`${input.sha256}\``,
-    `- Build · 构建记录  ${input.runUrl}`,
-    "",
-    input.notes.trim(),
-    "",
-  ].join("\n");
-}
-
 export function inspectAppReleaseSource(input: {
   readonly root: string;
   readonly commit: string;
@@ -219,7 +198,9 @@ export function inspectAppReleaseSource(input: {
       failures: verification.failures,
     });
   }
-  return { version: verification.version, notes: verification.changelogSection };
+  const versions = changelogVersions(readReleaseFile(input.root, "apps/desktop/CHANGELOG.md"));
+  const previous = versions[versions.indexOf(verification.version) + 1];
+  return { version: verification.version, notes: withComparison(verification.changelogSection, verification.version, previous) };
 }
 
 export function renderDeliveryMaterial(material: AppDraftMaterial): string {

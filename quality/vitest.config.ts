@@ -100,8 +100,9 @@ export default defineConfig({
         root: resolve(repositoryRoot, "apps/desktop"),
         optimizeDeps: {
           include: [
+            "layer-diagonal", "compass-northwest", "beaker", "compose", "document-checkmark", "connected",
             "mic", "star", "archive", "flag", "shield", "open", "more-horizontal", "full-screen-maximize", "full-screen-minimize", "panel-left",
-            "arrow-expand", "arrow-swap", "box", "chat-add", "chat", "panel-right", "picture-in-picture", "re-order-dots-vertical",
+            "arrow-expand", "arrow-swap", "arrow-up", "box", "chat-add", "chat", "panel-right", "picture-in-picture", "re-order-dots-vertical",
           ].map(
             icon => "@fluentui/react-icons/headless/svg/" + icon,
           ),

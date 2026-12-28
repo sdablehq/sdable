@@ -44,7 +44,8 @@ impl Operation {
             if !matches!(entry.mode.as_str(), "100644" | "100755") || entry.kind != "blob" {
                 return Err(non_regular(&entry.path));
             }
-            files.insert(entry.path, self.read_blob(source, &entry.object)?);
+            let bytes=self.committed_content(source,commit,&entry.path,&entry.object)?;
+            files.insert(entry.path, bytes);
         }
         for path in paths
             .iter()
@@ -110,7 +111,7 @@ impl Operation {
                 ("100644" | "100755", "blob") => {}
                 _ => return Err(non_regular(&path)),
             }
-            let bytes = self.read_blob(source, &entry.object)?;
+            let bytes = self.committed_content(source,commit,&path,&entry.object)?;
             if files.insert(path, bytes).is_some() {
                 return Err(GitMaterialError::ReadFailed(
                     "Git tree contains duplicate material paths".into(),

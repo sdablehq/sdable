@@ -4,7 +4,7 @@ use crate::project_storage::ProjectDatabase;
 use std::path::Path;
 
 #[test]
-fn space_shows_related_changes_once_and_excludes_similar_titles() {
+fn references_do_not_assign_changes_and_direct_experiment_links_are_rejected() {
     let (_temp, p, a, db) = setup();
     let space = change(&db, &p, &a, "create", create("两种排版", None), true).unwrap();
     publish(&db, &space, "user", "比较 A 和 B");
@@ -34,9 +34,7 @@ fn space_shows_related_changes_once_and_excludes_similar_titles() {
         },
     )
     .unwrap();
-    assert_eq!(detail["changes"].as_array().unwrap().len(), 1);
-    assert_eq!(detail["changes"][0]["id"], "a");
-    assert_eq!(detail["changes"][0]["times"]["Ready"], 48);
+    assert_eq!(detail["changes"], json!([]));
     let catalog = || read::query(&db, ExplorationQuery::Catalog).unwrap();
     let relation = |key: &str, target: &str, linked: bool| {
         command(
@@ -48,6 +46,11 @@ fn space_shows_related_changes_once_and_excludes_similar_titles() {
             true,
         )
     };
+    relation("place", "a", true).unwrap();
+    assert_eq!(
+        catalog()["changeSpaces"],
+        json!([{"space":space.as_str(),"change":"a"}])
+    );
     relation("exclude", "a", false).unwrap();
     assert_eq!(catalog()["changeSpaces"], json!([]));
     assert_eq!(catalog()["references"].as_array().unwrap().len(), 2);
@@ -67,12 +70,8 @@ fn space_shows_related_changes_once_and_excludes_similar_titles() {
             true,
         )
     };
-    pair("link", true).unwrap();
-    assert_eq!(
-        catalog()["experimentChanges"],
-        json!([{"experiment":x,"change":"b"}])
-    );
-    pair("unlink", false).unwrap();
+    assert!(pair("link", true).is_err());
+    assert!(pair("unlink", false).is_err());
     assert_eq!(catalog()["experimentChanges"], json!([]));
     assert!(command(&db,&p,&space,"too-many",
       json!({"kind":"setRelation","space":space.as_str(),"experiment":x,"change":"b","linked":false}),true).is_err());
@@ -301,6 +300,80 @@ fn only_explicit_extraction_creates_material_and_snapshots_survive_edits_restart
 }
 
 #[test]
+fn session_work_inherits_one_home_and_moving_it_preserves_the_source() {
+    use crate::authority::{CommandId, CreateChangeInput};
+    use crate::authority_storage::AuthorityRepository;
+
+    let (_temp, p, a, db) = setup();
+    publish(&db, &a, "user", "比较布局");
+    let origin = change(&db, &p, &a, "origin", create("首页", None), true).unwrap();
+    let other = change(&db, &p, &a, "other", create("搜索", None), true).unwrap();
+    publish(&db, &origin, "begin", "新建实验和变更");
+    let experiment = command(
+        &db,
+        &p,
+        &origin,
+        "trial",
+        json!({"kind":"startExperiment","title":"双栏"}),
+        true,
+    )
+    .unwrap();
+    let mut repo = AuthorityRepository::open_project(Path::new(db.path().unwrap()), &p).unwrap();
+    let created = repo
+        .create_change(
+            &p,
+            CommandId::from("create".to_string()),
+            CreateChangeInput {
+                title: "采用双栏".into(),
+                description: "更新布局".into(),
+                destination_ref: Some("main".into()),
+                source_session: Some(origin.as_str().to_owned()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    let id = created.id.as_str();
+    let catalog = || read::query(&db, ExplorationQuery::Catalog).unwrap();
+    assert_eq!(
+        catalog()["experimentSpaces"],
+        json!([{"experiment":experiment,"space":origin.as_str()}])
+    );
+    assert_eq!(
+        catalog()["changeSpaces"],
+        json!([{"change":id,"space":origin.as_str()}])
+    );
+    command(&db,&p,&origin,"move",json!({"kind":"setRelation","change":id,"space":other.as_str(),"from":origin.as_str(),"linked":true}),false).unwrap();
+    assert_eq!(
+        catalog()["changeSources"],
+        json!([{"change":id,"session":origin.as_str()}])
+    );
+    assert_eq!(
+        catalog()["changeSpaces"],
+        json!([{"change":id,"space":other.as_str()}])
+    );
+    assert_eq!(
+        catalog()["experimentSpaces"],
+        json!([{"experiment":experiment,"space":origin.as_str()}])
+    );
+    db.execute(
+        "UPDATE exploration_spaces SET archived=1 WHERE id=?1",
+        [other.as_str()],
+    )
+    .unwrap();
+    assert!(
+        command(
+            &db,
+            &p,
+            &origin,
+            "unassign",
+            json!({"kind":"setRelation","change":id,"space":other.as_str(),"linked":false}),
+            false
+        )
+        .is_err()
+    );
+}
+
+#[test]
 fn isolated_mutations_require_local_decision_integrity_and_matching_owner() {
     let (_temp, p, a, db) = setup();
     publish(&db, &a, "old", "结束并保留");
@@ -473,9 +546,14 @@ fn project_work_survives_linking_and_unlinking_without_copying_or_granting_acces
     };
     link("a", &s, true).unwrap();
     link("again", &s, true).unwrap();
-    link("b", &other, true).unwrap();
-    assert_eq!(index(&db, &s)[0]["revision"], 3);
-    assert_eq!(catalog()["experimentSpaces"].as_array().unwrap().len(), 2);
+    assert!(link("stale", &other, true).is_err());
+    command(&db,&p,&a,"move",json!({"kind":"setRelation","experiment":id,"from":s.as_str(),"space":other.as_str(),"linked":true}),true).unwrap();
+    assert_eq!(index(&db, &s), json!([]));
+    assert_eq!(index(&db, &other)[0]["revision"], 3);
+    assert_eq!(
+        catalog()["experimentSpaces"],
+        json!([{"space":other.as_str(),"experiment":id}])
+    );
     let read_as = |session: &SessionId| {
         read::query(
             &db,
@@ -505,7 +583,7 @@ fn project_work_survives_linking_and_unlinking_without_copying_or_granting_acces
         .is_err()
     );
     crate::experiment::hold_original(&db, "", &version, &pinned, "definition:one").unwrap();
-    link("undo", &s, false).unwrap();
+    assert!(link("undo", &s, false).is_err());
     link("undo-b", &other, false).unwrap();
     assert_eq!(index(&db, &s), json!([]));
     assert_eq!(catalog()["experiments"][0]["revision"], 3);

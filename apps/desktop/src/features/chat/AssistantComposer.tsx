@@ -1,10 +1,10 @@
 import { ActionButton } from "../../components/ui/ActionButton";
 import { ComposerPrimitive, useAui, useAuiState } from "@assistant-ui/react";
 import { useEffect, useRef, useState, type MutableRefObject } from "react";
-import { AttachIcon, SendIcon } from "../../components/ui/icons";
+import { AddIcon, ArrowUpIcon } from "../../components/ui/icons";
+import { AgentIcon } from "../../components/agent/AgentIcon";
 import { AgentModelSelection, AgentSelection, type AgentModelSelectionValue, type AgentSelectionOption, resolveAgentModelSelection } from "../../components/agent/AgentModelSelection";
 import { AgentPermissionSelection } from "../../components/agent/AgentPermissionSelection";
-import { AgentIcon } from "../../components/agent/AgentIcon";
 import "./assistantComposer.scss";
 import { isDesktopShellAvailable } from "../../lib/desktop";
 import type { Locale } from "../../i18n/locales";
@@ -173,17 +173,17 @@ export function AssistantComposer({ locale, inputBlocks, locked = false, modelRe
     <div className="assistant-composer__toolbar" data-dictating={dictating}>
       <div className="assistant-composer__leading">
         {(agentBound || !connectionRequired) && <AgentSelection agents={agents} agent={agent} label={agentLabel} readOnly={sending || agentBound} onChange={onAgentChange} />}
-        {!connectionRequired && attachmentsEnabled && <ComposerPrimitive.AddAttachment className="assistant-composer__icon-button" aria-label={attachmentLabel} onClick={() => { pendingCaret.current = caretContentOffset(); }}><AttachIcon size={16} aria-hidden="true" /></ComposerPrimitive.AddAttachment>}
+        {!connectionRequired && attachmentsEnabled && <ComposerPrimitive.AddAttachment className="assistant-composer__icon-button" aria-label={attachmentLabel} onClick={() => { pendingCaret.current = caretContentOffset(); }}><AddIcon size={18} aria-hidden="true" /></ComposerPrimitive.AddAttachment>}
       </div>
       <div className="assistant-composer__trailing">
         {connectionRequired ? <ActionButton purpose="manage" type="button" className="assistant-composer__configure" onClick={onConfigureAgent} disabled={!onConfigureAgent}>{configureAgentLabel}</ActionButton> : <>
-        <AgentPermissionSelection supportedModes={permissionModes} value={permissionMode} label={permissionModeLabel} requestApprovalLabel={requestApprovalLabel} approveForMeLabel={approveForMeLabel} fullAccessLabel={fullAccessLabel} onChange={onPermissionModeChange} />
+          <AgentPermissionSelection supportedModes={permissionModes} value={permissionMode} label={permissionModeLabel} requestApprovalLabel={requestApprovalLabel} approveForMeLabel={approveForMeLabel} fullAccessLabel={fullAccessLabel} onChange={onPermissionModeChange} />
         <AgentModelSelection initializationState={initializationState} discovery={modelDiscovery} readOnly={modelReadOnly} loadingLabel={modelLoadingLabel} failureLabel={modelFailureLabel} authenticationLabel={modelAuthenticationLabel} retryLabel={retryModelsLabel} onRetry={onRetryModels} variant="composer" models={models} onDemand={modelOnDemand} onOpen={onModelMenuOpen} onChooseModel={onModelChoose} model={model} reasoningEffort={reasoningEffort} serviceTier={serviceTier} modelLabel={modelLabel} warning={modelWarning} reasoningEffortLabel={reasoningEffortLabel} speedLabel={speedLabel} standardSpeedLabel={standardSpeedLabel} fastSpeedLabel={fastSpeedLabel} disabled={selectionDisabled} onChange={onSelectionChange} />
         </>}
         {active && !locked && isDesktopShellAvailable() && <VoiceInput locale={locale} onActive={setDictating}
           onInsertText={text => insertText.current?.(text)} />}
         {sending && !hasInput ? <button type="button" className="assistant-composer__send assistant-composer__stop" aria-label={stopLabel} onClick={onStop}><span aria-hidden="true" /></button>
-          : <button type="submit" className="assistant-composer__send" disabled={dictating || disabled || !ready} aria-label={sendLabel}><SendIcon size={16} aria-hidden="true" /></button>}
+          : <button type="submit" className="assistant-composer__send" disabled={dictating || disabled || !ready} aria-label={sendLabel}><ArrowUpIcon size={20} aria-hidden="true" /></button>}
       </div>
     </div>
   </form>;

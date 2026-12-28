@@ -23,6 +23,13 @@ impl Response {
             chunked: false,
         }
     }
+    #[cfg(test)]
+    pub(crate) fn status(status: u16) -> Self {
+        Self {
+            status,
+            ..Self::body(Vec::new())
+        }
+    }
     pub(crate) fn redirect(url: impl Into<String>) -> Self {
         Self {
             status: 302,
@@ -54,6 +61,14 @@ impl Server {
     pub(crate) fn new(
         tls: bool,
         respond: impl Fn(&str) -> Response + Send + Sync + 'static,
+    ) -> Self {
+        Self::serve(tls, false, move |path, _| respond(path))
+    }
+
+    pub(crate) fn serve(
+        tls: bool,
+        read_body: bool,
+        respond: impl Fn(&str, &[u8]) -> Response + Send + Sync + 'static,
     ) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap();
@@ -138,7 +153,31 @@ impl Server {
                                     .unwrap_or("")
                                     .to_owned();
                                 recorded.lock().unwrap().push(request.clone());
-                                let response = respond(&request);
+                                let Some(end) = bytes
+                                    .windows(4)
+                                    .position(|v| v == b"\r\n\r\n")
+                                    .map(|n| n + 4)
+                                else {
+                                    return;
+                                };
+                                let length = String::from_utf8_lossy(&bytes[..end])
+                                    .lines()
+                                    .filter_map(|line| line.split_once(':'))
+                                    .find(|(key, _)| key.eq_ignore_ascii_case("content-length"))
+                                    .and_then(|(_, value)| value.trim().parse::<usize>().ok())
+                                    .unwrap_or(0);
+                                let length = if read_body { length } else { 0 };
+                                if length > 1024 * 1024 {
+                                    return;
+                                }
+                                let received = bytes.len();
+                                if received < end + length {
+                                    bytes.resize(end + length, 0);
+                                    if stream.read_exact(&mut bytes[received..]).is_err() {
+                                        return;
+                                    }
+                                }
+                                let response = respond(&request, &bytes[end..end + length]);
                                 if write!(
                                     stream,
                                     "HTTP/1.1 {} Fixture\r\nConnection: close\r\n",

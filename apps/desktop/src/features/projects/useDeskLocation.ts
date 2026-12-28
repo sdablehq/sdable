@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
 import { useWorkspaceValue } from "../../state/workspace/useWorkspaceStore";
-import type { DeliveryPage } from "../../types/project";
-import { isDeliveryPage } from "./projectPageRoute";
+import type { ChangeListPage } from "../../types/project";
+import { isChangeListPage } from "./projectPageRoute";
 import type { SessionSpace } from "../../types/session";
 import type { Work, WorkTarget } from "../exploration/work";
 import { workSections } from "./workSections";
@@ -11,12 +11,12 @@ export type Section = (typeof sections)[number];
 export type DeskRoot = Section | "settings";
 
 export type WorkspacePlace =
-  | { view: "detail" | "preview"; change: string; returnTo: DeliveryPage }
+  | { view: "detail" | "preview"; change: string; returnTo: ChangeListPage }
   | { view: "creation" };
 type Place =
   | WorkspacePlace
   | { view: "work"; target: WorkTarget }
-  | { view: DeliveryPage }
+  | { view: ChangeListPage }
   | { view: "handbook"; panel: "specs" | "principles" };
 
 type Props = {
@@ -24,7 +24,7 @@ type Props = {
   area: SessionSpace;
   work: Work | undefined;
   exploring: boolean;
-  delivery: (view: DeliveryPage) => void;
+  openChangeList: (view: ChangeListPage) => void;
   book: (panel: "specs" | "principles") => void;
   resume: ((place: WorkspacePlace) => boolean) | undefined;
 };
@@ -70,7 +70,7 @@ export function useDeskLocation({
   area,
   work,
   exploring,
-  delivery,
+  openChangeList,
   book,
   resume,
 }: Props) {
@@ -86,7 +86,7 @@ export function useDeskLocation({
     else if (view === "creation") history.current[active] = { view };
     else if ((view === "detail" || view === "preview") && change) history.current[active] = { view, change, returnTo };
     else if (area === "principles" || area === "specs") history.current.book = { view: "handbook", panel: area };
-    else if (isDeliveryPage(view)) history.current.ship = { view };
+    else if (isChangeListPage(view)) history.current.ship = { view };
   }, [active, area, change, current, exploring, returnTo, view]);
 
   function enter(section: Section) {
@@ -96,7 +96,7 @@ export function useDeskLocation({
         case "board":
         case "allChanges":
         case "cancelled":
-          return delivery(place.view);
+          return openChangeList(place.view);
         case "handbook":
           return book(place.panel);
         case "work":
@@ -114,7 +114,7 @@ export function useDeskLocation({
       case "space":
         return work?.go({ shelf: "sky" });
       case "ship":
-        return delivery("board");
+        return openChangeList("board");
       case "book":
         return book("principles");
     }
@@ -123,6 +123,6 @@ export function useDeskLocation({
   return {
     active,
     enter,
-    changeId: isDeliveryPage(view) || exploring ? null : change,
+    changeId: isChangeListPage(view) || exploring ? null : change,
   };
 }

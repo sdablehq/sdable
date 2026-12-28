@@ -135,6 +135,7 @@
     background: var(--color-border);
   }
   time { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  > .work-reference { justify-self: start; }
   > span:first-of-type { color: var(--color-text-muted); }
   > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-text); }
 }

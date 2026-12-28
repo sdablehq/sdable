@@ -13,6 +13,8 @@ generated:
 
 # 安装
 
+当前版本要求 **Apple Silicon Mac 和 macOS 14 Sonoma 或更高版本**。可在苹果菜单的「关于本机」中查看。仍在使用 macOS 13 或更早版本时，请先升级系统，再替换现有应用。
+
 1. 在 Apple Silicon Mac 打开[最新正式版](https://github.com/sdablehq/sdable/releases/latest)，从 Assets 下载以 `_aarch64.dmg` 结尾的文件。源码压缩包供开发者使用。
 2. 如需校验，在终端输入 `shasum -a 256` 和空格，拖入下载的文件再回车。逐位比对发布页的 SHA-256，如有差异请停止安装并重新下载。
 3. 打开已签名并通过 Apple 公证的镜像，把 **Sdable** 拖入「应用程序」，推出镜像后从「应用程序」启动。

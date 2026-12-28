@@ -165,6 +165,7 @@ impl Operation {
                     .into(),
             ));
         }
+        self.check_checkout_filters(source_path, &approved.commit)?;
         let parent = approved
             .path
             .parent()
@@ -212,6 +213,7 @@ impl Operation {
                 workspace.head, approved.commit
             )));
         }
+        self.verify_lfs_checkout(&workspace.path, &approved.commit)?;
         if self.observe(&workspace.path)?.dirty() {
             return Err(GitMaterialError::WorkspaceIdentityMismatch(
                 "recovered workspace is not a complete clean checkout of the approved commit"

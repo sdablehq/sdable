@@ -60,7 +60,7 @@ const detail: Detail = {
       id: "n1",
       recorder: "Nova",
       proposer: "human",
-      category: "agreement",
+      category: "idea",
       text: "先保留说话中断前的内容，确认后再发送。",
       source: "a",
       created: now,

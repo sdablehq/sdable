@@ -469,6 +469,16 @@
       "en-US": "Opening the local file failed."
     }
   },
+  "read_chat_image": {
+    "code": 90524,
+    "domain": "system",
+    "scenario": "read_chat_image",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "无法读取聊天图片。",
+      "en-US": "Could not read the chat image."
+    }
+  },
   "reveal_node_runtime_directory": {
     "code": 90510,
     "domain": "system",
@@ -1007,6 +1017,16 @@
     "message": {
       "zh-CN": "批准及运行变更失败。",
       "en-US": "Approve and run change failed."
+    }
+  },
+  "project_resources": {
+    "code": 90909,
+    "domain": "system",
+    "scenario": "project_resources",
+    "recoverable": true,
+    "message": {
+      "zh-CN": "文件操作未完成，请检查本地副本或远端访问权限。",
+      "en-US": "File operation incomplete. Check your local copy or remote access."
     }
   },
   "get_change_git_graph": {
