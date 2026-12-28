@@ -4,6 +4,9 @@
 
 ## 本地核验补充
 
+- 继续沿用下列 Orca、T3 Code、Zed 的平台分层取舍。Windows 适配器直接复用仓库的 `service-runtime/dispatcher`、`RunAuthorization` 和 `withRunOperation`。核对本机 npm 的 Arborist 读取锁文件顺序后，拒绝会覆盖已校验锁的 `npm-shrinkwrap.json`。用 Docker 的 CID 文件、已绑定命名空间和自动删除处理不同阶段的退出。
+- Windows 复用 Tauri 的 WebView 就绪回调和现有 `tauri-plugin-dialog`。接管复用 `PreviewControlTarget` 绑定复核与原生释放记录。Windows 不注册 WDIO 命令插件，macOS 仍用原驱动。只在测试环境生成 Windows Tauri 归档，生产目录沿用既有目标矩阵。
+
 - P20 使用本地 Playwright 的独立 BrowserContext、route 和 routeWebSocket，以及锁定的 ws 8.23.0。沿用 Orca 的主进程持有运行时资源、T3 Code 将平台安装与失败处理分开的做法和 Zed 的平台适配边界，取舍见下表。WSL 调用只接受显式的专用发行版，不发现个人 Docker 上下文。
 - P21 使用项目原有 Tauri 和 WDIO 接口。Cargo 锁中的 tauri-plugin-wdio-webdriver 从 1.3.0 更新至 1.5.1，以通过本机 Windows 构建。此项共享依赖变更仍需 macOS 回归。测试应用只在专用特性下构建，由 .taurignore 排除。
 

@@ -2,6 +2,28 @@
 
 初始基线为 `dev@2069f98cd`，独立分支 `codex/windows-macos`。各项放行状态见[清单](tasks.md)。原生任务的单项通过只覆盖对应场景。双端放行需同一提交的两端任务和清单比对全部通过。
 
+## Windows 受限离线服务与单连接控制 · 2026-12-28
+
+基线为 `3c0d5b1`。本轮只在 Windows x64 本机执行，沿用此前记录的 Windows 工具链。下文旧记录中的 Windows WDIO 仅描述当时的实现。当前 Windows 接入模板已移除其命令接口。
+
+### P20
+
+- 在专用 WSL2 发行版 `Sdable-P20-3c0d5b1` 中以普通用户运行 rootless Docker。设 `SDABLE_TEST_WSL_DISTRO` 后运行 `node quality/tools/windows-isolated-ticket.mjs`，并另跑 `--crash-check`。真实 Host 票据绑定 Job。调度器拒绝不匹配的工作区、过期票据、普通执行配置、重复启动和没有窗口的原生监听。用新控制器查询与刷新、打开 Edge、重复停止。先证实本地对照服务器可达，再验证移除路由后离线上下文仍无法访问。保留双实例、端口复用、HTTP、WebSocket 和跨实例拒绝测试。
+- `node quality/tools/windows-isolated-service.mjs` 在容器内离线安装按 SHA-512 固定的 ws 8.23.0。测试项目设置会失败的安装脚本、忽略 TERM。检查 HTTP 内容、源目录未安装依赖、幂等停止、32 个 PID 限制下的自动退出。故障注入覆盖 Docker CID 已落盘、创建记录已发布、已启动未绑定、运行中、已发停止信号五个阶段。新进程逐次核对回执。实测自动删除时网络状态先消失，增加最多五秒只读等待，模拟列表仍返回三次旧 ID。缺失或截断的 CID 另用测试确认拒绝调用引擎。
+- 后端只可由已登记的可信 Worker 显式构造。没有给普通项目开放引擎选择。尚无正式发行版安装及更新、通用依赖和浏览器全部出站约束、创建 ID 落盘前的安全回收、完整应用重启与 Apple 实机结论。
+
+### P21 与 B04
+
+- 使用 test 构建上下文，Host 和 lib 测试启用 `service-contract-test-support`，示例另启用 `desktop-automation`。执行 `node quality/tools/windows-tauri-session.mjs <lib 测试程序绝对路径>` 和 `--crash-check`。采用真实 Tauri、WebView2、自定义窗口标签和独立用户目录。经 Host 契约入口调用已暂存的 Service Bundle，验证只读状态标记、Job 与窗口归属、重复启动、过期票据、禁止直接控制、私有 Worker、首帧、受管 PNG 暂存及发布、UIA 写入和读回、指示器失联与重新授权。强退后核实原 Job 成员清空。
+- `node previews/tauri/scripts/stage-preview-tauri.ts` 构建本机物料。用 `integration.exe resolve` 解析真实工程。`node quality/tools/windows-tauri-archive.mjs` 使用一次性密钥签名测试包，验证摘要、签名和解包文件。生产打包和目录导入均拒绝 Windows Tauri。没有上传或发布。
+- Chromium 用例使用模拟 IPC 验证接管、重试与查看租约释放。Host 用受控回调验证审批拒绝、超时、失联、撤权与明确同意。没有替用户确认系统对话框。实际用户从审批到接管、焦点切换、完整业务重连以及受信任签名安装仍未验收。共享管道仍然可被其他客户端访问，作为负例保留。
+
+### 回归与独立复审
+
+- 本地类型检查与依赖边界通过。Host 定向 81 项通过，4 项显式用例分别执行，Windows 契约 3 项及真实 Tauri 会话 1 项通过。进程监督 15 项，Tauri 集成 18 项，服务运行时和依赖边界 16 项，预览和归档门禁 39 项，Chromium 34 项通过。浏览器在本机使用回环地址和独立测试配置。未执行全仓测试或 GitHub Actions。
+- 两个独立上下文复审 P20 和 P21。已修正锁文件覆盖、进程耗尽、停止中断、原生状态接口、截图文件归属、接管跨代竞态、释放等待及失败重试。复审指出的 Docker 自动删除时序另经故障注入验证。保留 P20、P21、B04 未完成标记。
+- 校验专用引擎身份后确认容器、卷和构建缓存均为零。已停止用户服务并注销临时发行版，核对原 Ubuntu 保留。删除临时虚拟盘、下载包、Tauri 物料和本轮 Cargo 构建缓存。
+
 ## Windows 普通用户隔离与 Tauri 会话 · 2026-12-28
 
 本轮从 `e476321` 开始。只在 Windows x64 本机执行。以下结果补充前一轮，Windows 产品入口继续关闭。
