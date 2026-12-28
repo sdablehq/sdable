@@ -110,10 +110,14 @@ try {
   await verify(await app.modal());
   // Check the actual grant boundary using only our second synthetic process.
   await withCua(pipe, async call => {
-    const other = await call('get_window_state', { pid: sibling.pid, window_id: sibling.main, include_screenshot: false });
+    const file = join(output, 'sibling.png');
+    const other = await call('get_window_state', { pid: sibling.pid, window_id: sibling.main,
+      include_screenshot: true, screenshot_out_file: file });
     assert.equal(other.pid, sibling.pid);
     assert.equal(other.window_id, sibling.main);
     assert.ok(other.elements.some(e => e.role === 'Edit' && e.value === sentinel));
+    execFileSync(exe, ['sibling-main', file], { timeout: 5000 });
+    assert.throws(() => execFileSync(exe, ['main', file], { timeout: 5000 }), { status: 2 });
     console.log('Same executable, other PID observation allowed (requires Host enforcement)');
   }, driver.pid);
   const exited = once(driver, 'exit', { signal: AbortSignal.timeout(5000) });

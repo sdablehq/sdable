@@ -7,12 +7,14 @@ sealed class WindowProbe : Form {
     protected override bool ShowWithoutActivation { get { return true; } }
 
     static Color Marker(string kind) {
+        if (kind == "sibling-main") return Color.Firebrick;
+        if (kind == "sibling-modal") return Color.Navy;
         return kind == "modal" ? Color.DarkOrchid : Color.Teal;
     }
 
     WindowProbe(string kind, string initial) {
         Text = "Sdable window probe";
-        BackColor = Marker(kind);
+        BackColor = Marker(initial == "fixture" ? kind : "sibling-" + kind);
         ShowInTaskbar = false;
         var edit = new TextBox { Name = "ProbeField", Text = initial, Dock = DockStyle.Top };
         var button = new Button { Text = "Confirm", Dock = DockStyle.Bottom };
