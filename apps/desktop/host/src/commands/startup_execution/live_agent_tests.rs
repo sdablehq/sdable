@@ -54,12 +54,12 @@ fn real_codex_observes_original_material_failure_and_same_registry_status() {
     assert!(executable.is_file() && connector.is_file() && bridge.is_file());
     let root = tempfile::tempdir().unwrap();
     let (registry, bundle_node, _, service) = crate::service_bundle::tests::fixture(root.path());
-    std::fs::write(
-        root.path()
-            .join("bundles/web/2.0.0/service-bundle/protocol.json"),
-        r#"{"protocolVersion":1,"resourceProtocolVersion":2}"#,
-    )
-    .unwrap();
+    // Startup checks the installed manifest. The unpacked protocol is read during installation.
+    let manifest = root.path().join("bundles/web/2.0.0/manifest.json");
+    let mut installed: Value = serde_json::from_slice(&std::fs::read(&manifest).unwrap()).unwrap();
+    installed["serviceProtocol"]["resourceProtocolVersion"] =
+        json!(crate::resource_owner::PROTOCOL_VERSION + 1);
+    std::fs::write(manifest, serde_json::to_vec(&installed).unwrap()).unwrap();
     let tilt = crate::managed_tilt::ManagedTilt::from_configuration(
         root.path().join("tilt"),
         crate::application_configuration::test_preview_configuration(),
