@@ -2,6 +2,11 @@
 
 按 [ADR-0002](../../../docs/adr/ADR-0002-engineering-principles.md) 从调用、失败路径和测试取证。以下为固定快照的源码审查，未运行上游产品，未引入其源码。P、B 编号见 [实施清单](tasks.md)。
 
+## 本地核验补充
+
+- P21 沿用锁定的 `@trycua/cua-driver` 0.28.2。对照其 `dist/native/cua_driver_sdk.d.ts` 的 `createPrivateWorker`、`metadata`、`callTool` 与 `shutdown`，由 Host 嵌入启动脚本。原共享管道测试作为反例保留。Windows 指示器只负责显示与失联报告。
+- P20 复用仓库的 `process-supervisor`、`service-runtime/process-group`、`node-operations/writer-lease` 和 `publication`。HTTP 编解码交给 Node。无网桥、挂载和命名空间约束通过本机 Docker 29.1.3 试验核验。此轮没有引入新上游源码。
+
 ## Orca · Node 与桌面主进程
 
 固定 `stablyai/orca@75a98f942fd0c7797bf4111f48bc92f949ff510f`。

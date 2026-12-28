@@ -2,6 +2,30 @@
 
 初始基线为 `dev@2069f98cd`，独立分支 `codex/windows-macos`。各项放行状态见[清单](tasks.md)。原生任务的单项通过只覆盖对应场景。双端放行需同一提交的两端任务和清单比对全部通过。
 
+## Windows 私有驱动与隔离恢复 · 2026-12-28
+
+本轮从 `cf1efbb` 开始。以下记录更新早期对共享管道和固定探测的结论。Windows 上的用户入口维持关闭，macOS 沿用既有运行时。只做本地验证，未运行远端工作流。
+
+### P21 与 B04
+
+- 锁定的 CUA 0.28.2 共享守护进程允许第二个客户端读取授权窗口。保留原测试作为反例。Windows 改由 Rust Host 在专属 Job 内启动内嵌脚本和官方私有 SDK，核对随机值、Worker 和驱动 PID、驱动创建时间、映像及成员资格。授权按单个进程和唯一可输入窗口生成，驱动只向临时目录写入。Host 校验 PNG、目标和路径，发布时禁止覆盖。
+- `windows_private_control` 用两个同名 WinForms 进程、独立的目标 Job 和实际准备的辅助进程票据。主窗与模态窗分别授权，验证指示器回执、首帧观察、PNG 色块、真实 UIA 赋值、快照不可重放以及同名进程被私有驱动拒绝。窗口收到第二次输入后故意阻塞 5 秒，主窗由 Host 撤权，模态窗使指示器进程退出。两次均检查调用在撤销后 3 秒内失败、旧 Worker 与驱动进程代次消失、已有 PNG 可读。撤销无法撤回已经送达的输入。
+- 独立 CR 指出业务层锁、空闲 Stop 和真实 Job keeper 路径的缺口。Turn 和租约释放先触发中断，退出时丢弃迟到的原生结果。指示器失联走原业务异步释放任务，实例忙时限时等待，已发出的操作不重放。首次使用持久化 Job 时缺少测试用桌面程序路径，又遇到上一代辅助记录未收尾，补齐路径和 `close_helpers` 后复测通过。
+- 夹具直接调用 Host 的 Windows 运行时，业务 Turn 另有单测。未用真实产品应用贯通 Tauri 启动、用户批准、受管 Capture、空闲 Stop 后业务状态投影与手动接管。未验证 Windows 签名发布包。只支持受限窗口树、后台截图和最新元素的 `set_value`。不宣称完整 CUA 工具集可用。
+
+### P20
+
+- 使用临时独占的 WSL2 Ubuntu 24.04 Docker 29.1.3 引擎及固定摘要 BusyBox。项目、服务、中继均不接触 Docker socket。服务限制为只读根和只读非递归挂载、非特权用户、仅回环接口、无发布端口。中继只接收单代凭据，Host 测试客户端发送前复核已登记进程与当前 TCP 连接。请求不转发客户端凭据或 Cookie，响应不透传 Set-Cookie。
+- `windows_isolated_web_job` 与 `node quality/tools/windows-isolated-ticket.mjs` 验证两个独立实例、真实监听者归属、旧票据和错令牌拒绝、GET、二进制 POST、端口复用、错误命名空间、进程终止、异常退出后的跨进程回收和重复回收。复用发布工具和原生写锁，按意图、完整 ID 和已绑定回执恢复。保留未知状态的记录，不按标签猜测归属。
+- 独立 CR 发现连接替换、同 ID 重启、迟到 IPC 回复和写回执失败风险。增加连接核验、消息 ID 分发、已核验实例的失败回滚。转发和正常停止均在执行进程所在的 PID 命名空间复核后进行，拒绝错代，禁止强删。引擎仍须独占，不能证明外部并发管理下的原子删除。
+- 仅验证短 HTTP 请求。尚无浏览器凭据交付、并发长连接与 WebSocket、真实项目依赖及受控出站、缺回执对账与应用启动扫描。普通用户环境缺少 newuidmap 和 newgidmap，未改动 Ubuntu 登录组件或系统服务。Windows 通用隔离入口继续拒绝不支持的调用。
+
+### 本地回归
+
+- `pnpm typecheck`、`pnpm check:architecture`、服务运行时和依赖边界 16 项、预览和错误诊断 27 项通过。
+- 进程监管 Windows 测试含真实 watcher 共 8 项。Host 的 `native_preview::` 与 `preview_agent_session::` 常规测试 14 项。三项需要交互桌面或临时引擎的用例另行串行运行。
+- 使用测试构建上下文、`service-contract-test-support` 及锁定依赖。指定 `SDABLE_TEST_NODE`、`SDABLE_TEST_WORKSPACE_WORKER` 和专用测试根 `SDABLE_TEST_WSL_DOCKER_ROOT`。桌面程序同时用于持久化 Job keeper 和资源 CLI。运行验收前先构建 `writer-lock`。未执行 macOS、签名、公证、更新和双端同提交比对。
+
 ## Windows 授权与隔离 · 2026-12-28
 
 本轮自 `800cc97` 起。以下结果更新早期同名进程和转发端口的验证结论。Windows 原生控制、通用容器服务均保持关闭。macOS 保留原有套接字、授权清单和 Apple 后端，本轮未在 Mac 运行。
