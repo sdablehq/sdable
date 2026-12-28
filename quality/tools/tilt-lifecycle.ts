@@ -24,6 +24,11 @@ await withTiltUpstream({
     "commands::acceptance_closing::cleanup_timestamps_use_utc_on_every_host",
     "commands::preview_agent_session::tests::closing_the_turn_interrupts_native_calls_before_the_session_lock_is_released",
     "commands::preview_agent_session::tests::closing_the_turn_preserves_the_dispatched_result_without_a_cancel_hook",
+    "agent_runtime::acp_mcp_bridge::concurrency_tests::idle_close_protects_a_real_request_until_its_handler_and_delivery_finish",
+    "preview_bundle::execution::tests::non_git_service_keeps_original_directory_and_literal_arguments",
+    "resource_owner::process::removal::tests::pending_isolation_retains_the_stopped_ticket_and_blocks_removal",
+    "service_bundle::tests::stopped_generation_cannot_restart_and_late_old_receipt_cannot_settle_new_run",
+    "native_preview::approval::consent_cannot_outlive_the_turn_deadline_or_reviewed_policy",
     "native_preview::windows_contract::tests::advertised_window_tools_match_the_private_worker",
     ...(process.platform === "win32" ? [
       "native_preview::windows_consent::tests::requires_current_explicit_consent_and_revalidates_on_return",

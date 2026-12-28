@@ -20,29 +20,29 @@ test("each Preview product publishes an archive with its own version and signatu
   const tauriManifest = write("previews/tauri/package.json", JSON.stringify({ version: "0.1.1" }));
   write("previews/web/stage/service-bundle/entry.mjs", "web-v1");
   write("previews/tauri/stage/preview-tauri/provider.mjs", "tauri-v1");
-  const bundle = (id: "web" | "tauri", productManifest: string) => packagePreviewBundle({
+  const bundle = (id: "web" | "tauri", productManifest: string, environment: "test" | "production" = "test") => packagePreviewBundle({
     id, productManifest, stage: join(root, "previews", id, "stage"), dist: join(root, "previews", id, "dist"),
     cache: join(root, "previews", id, "cache"), entry: id === "web" ? "service-bundle/entry.mjs" : "preview-tauri/provider.mjs",
-    protocolVersion: 1, signingKey, trustedPublicKeyContent, environment: "test", configurationDigest,
+    protocolVersion: 1, signingKey, trustedPublicKeyContent, environment, configurationDigest,
   });
   const web = await bundle("web", webManifest);
   assert.equal(web.version, "0.1.0");
   const entries = [web];
-  if (process.platform === "win32") {
+  const windows = process.platform === "win32";
+  if (windows) {
     assert.equal(web.platform, "windows");
-    await assert.rejects(bundle("tauri", tauriManifest), /Unsupported Preview target/);
-  } else {
-    await assert.rejects(bundle("tauri", tauriManifest), /Missing CUA material/);
-    const sdk = "node_modules/@trycua/cua-driver-darwin-arm64/";
-    for (const file of [sdk + "cua_driver_node_runtime.node", sdk + "libcua_driver_sdk.dylib"]) {
-      write("previews/tauri/stage/preview-tauri/" + file, "fixture");
-    }
-    const tauri = await bundle("tauri", tauriManifest);
-    assert.equal(tauri.version, "0.1.1");
-    entries.push(tauri);
-    write("previews/tauri/stage/preview-tauri/cua-driver", "unexpected");
-    await assert.rejects(bundle("tauri", tauriManifest), /installed by the Host/);
+    await assert.rejects(bundle("tauri", tauriManifest, "production"), /Unsupported Preview target/);
   }
+  await assert.rejects(bundle("tauri", tauriManifest), /Missing CUA material/);
+  const sdk = "node_modules/@trycua/cua-driver-" + (windows ? "win32-x64-msvc/" : "darwin-arm64/");
+  for (const file of ["cua_driver_node_runtime.node", windows ? "cua_driver_sdk.dll" : "libcua_driver_sdk.dylib"]) {
+    write("previews/tauri/stage/preview-tauri/" + sdk + file, "fixture");
+  }
+  const tauri = await bundle("tauri", tauriManifest);
+  assert.equal(tauri.version, "0.1.1");
+  entries.push(tauri);
+  write("previews/tauri/stage/preview-tauri/cua-driver" + (windows ? ".exe" : ""), "unexpected");
+  await assert.rejects(bundle("tauri", tauriManifest), /installed by the Host/);
   write("previews/web/stage/other/cua-driver.exe", "unexpected");
   await assert.rejects(bundle("web", webManifest), /installed by the Host/);
   for (const entry of entries) {

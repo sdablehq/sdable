@@ -602,7 +602,8 @@ test("one work surface goes from one to three different items and back with a si
   const other = () => document.querySelector<HTMLIFrameElement>('iframe[title="B"]')!;
   await expect.poll(() => other()?.clientWidth).toBe(width);
   expect(frame().clientWidth).toBe(width);
-  await expect.poll(() => other().getBoundingClientRect().left).toBeGreaterThan(frame().getBoundingClientRect().right);
+  // Both frames resize when the conversation docks. Compare one layout pass.
+  await expect.poll(() => other().getBoundingClientRect().left - frame().getBoundingClientRect().right).toBeGreaterThan(0);
   await button("更多操作").click();
   await label("预览尺寸").selectOptions("跟随窗口");
   await expect.poll(() => other().clientWidth).toBeLessThan(width / 2);

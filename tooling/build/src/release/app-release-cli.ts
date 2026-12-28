@@ -1,6 +1,6 @@
 import { updateAssets } from "./update-assets.ts";
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { basename, dirname, join, relative, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { ReleaseCandidateError } from "./candidate.ts";
 import { repositoryRoot } from "./framework.ts";
 import {
@@ -146,8 +146,9 @@ function material(args: readonly string[], root: string): void {
       images,
     });
   }
-  const dmg = relative(root, image);
-  if (!dmg || dmg.startsWith("..")) {
+  const local = relative(root, image);
+  const dmg = local.split(sep).join("/");
+  if (!dmg || isAbsolute(local) || dmg.startsWith("..")) {
     throw new ReleaseCandidateError("unsafe_dmg", `DMG 位于仓库之外：${image}`);
   }
   const content = readFileSync(image);

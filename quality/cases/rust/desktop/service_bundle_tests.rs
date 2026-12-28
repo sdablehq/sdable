@@ -35,8 +35,19 @@ fn async_bundle_validation_preserves_failure_and_explicit_retry() {
 
 #[allow(
     clippy::disallowed_methods,
-    reason = "synchronous fixture locates the Node used by real process protocol tests"
+    reason = "Locate the actual Node binary for subprocess fixtures"
 )]
+pub(crate) fn node_executable() -> PathBuf {
+    let node = Command::new("node")
+        .args(["-p", "process.execPath"])
+        .output()
+        .unwrap();
+    assert!(node.status.success());
+    let path = PathBuf::from(String::from_utf8(node.stdout).unwrap().trim());
+    assert!(path.is_absolute() && path.is_file());
+    path
+}
+
 pub(crate) fn fixture(
     root: &Path,
 ) -> (
@@ -83,14 +94,8 @@ pub(crate) fn fixture(
         &[],
         &"a".repeat(64),
     );
-    let node = Command::new("/usr/bin/which").arg("node").output().unwrap();
-    assert!(node.status.success());
-    (
-        registry,
-        PathBuf::from(String::from_utf8(node.stdout).unwrap().trim()),
-        binding,
-        service,
-    )
+
+    (registry, node_executable(), binding, service)
 }
 
 #[test]
