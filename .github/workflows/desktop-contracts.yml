@@ -195,9 +195,19 @@ jobs:
       - name: Inspect pinned native SDK and gate unverified desktop control
         if: "!cancelled() && steps.workspace.outcome == 'success'"
         run: node quality/tools/native-driver.ts
-      - name: Reject a native SDK connection to the wrong driver
+      - name: Verify platform boundaries, native capabilities and isolated service contracts
         if: "!cancelled() && steps.workspace.outcome == 'success'"
-        run: node quality/node_modules/vitest/vitest.mjs run previews/tauri/src/cua-sdk.vitest.test.ts
+        timeout-minutes: 6
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo build --locked -p writer-lock --bin bundle-writer-lock
+          export SDABLE_BUNDLE_WRITER_LOCK="$(node -p "require('node:path').resolve('target/debug/bundle-writer-lock' + (process.platform === 'win32' ? '.exe' : ''))" | tr -d '\r')"
+          node quality/node_modules/vitest/vitest.mjs run --maxWorkers=2 \
+            previews/tauri/src/cua-sdk.vitest.test.ts \
+            previews/tauri/src/platform.vitest.test.ts \
+            previews/tauri/src/windows-status.vitest.test.ts \
+            previews/web/src/isolated- packages/service-runtime/src/run-path.vitest.test.ts
       - name: Exercise offline provider bridges, cancellation and MCP identity
         if: "!cancelled() && steps.workspace.outcome == 'success'"
         timeout-minutes: 6
@@ -219,7 +229,7 @@ jobs:
           set -euo pipefail
           cargo build --locked -p writer-lock --bin bundle-writer-lock
           export SDABLE_BUNDLE_WRITER_LOCK="$(node -p "require('node:path').resolve('target/debug/bundle-writer-lock' + (process.platform === 'win32' ? '.exe' : ''))" | tr -d '\r')"
-          node quality/node_modules/vitest/vitest.mjs run --config quality/vitest.config.ts --maxWorkers=1 apps/desktop/src/features/exploration/WebAnnotations.browser.vitest.test.tsx apps/desktop/src/features/exploration/Experiments.browser.vitest.test.tsx apps/desktop/src/features/projects/ExperimentEdit.browser.vitest.test.tsx quality/cases/governance/evidence-original.browser.vitest.test.tsx
+          node quality/node_modules/vitest/vitest.mjs run --config quality/vitest.config.ts --maxWorkers=1 apps/desktop/src/features/exploration/WebAnnotations.browser.vitest.test.tsx apps/desktop/src/features/exploration/Experiments.browser.vitest.test.tsx apps/desktop/src/features/projects/ExperimentEdit.browser.vitest.test.tsx quality/cases/governance/evidence-original.browser.vitest.test.tsx apps/desktop/src/features/projects/NativeTakeover.browser.vitest.test.tsx apps/desktop/src/features/settings/NativePreviewPermissions.browser.vitest.test.tsx
       - name: Verify release selection and signed Preview candidates on the native host
         if: "!cancelled() && steps.workspace.outcome == 'success'"
         shell: bash

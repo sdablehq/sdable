@@ -21,6 +21,13 @@ await withTiltUpstream({
   },
 }, async ({ binary }) => {
   const tests = [
+    "commands::acceptance_closing::cleanup_timestamps_use_utc_on_every_host",
+    "commands::preview_agent_session::tests::closing_the_turn_interrupts_native_calls_before_the_session_lock_is_released",
+    "commands::preview_agent_session::tests::closing_the_turn_preserves_the_dispatched_result_without_a_cancel_hook",
+    "native_preview::windows_contract::tests::advertised_window_tools_match_the_private_worker",
+    ...(process.platform === "win32" ? [
+      "native_preview::windows_consent::tests::requires_current_explicit_consent_and_revalidates_on_return",
+    ] : []),
     "commands::local_document::chat_image::tests::reads_session_relative_sibling_and_absolute_images_by_content",
     "commands::local_document::chat_image::tests::refuses_a_small_file_with_oversize_canvas_dimensions",
     "commands::local_document::chat_image::tests::refuses_non_images_network_paths_missing_and_oversize_files",

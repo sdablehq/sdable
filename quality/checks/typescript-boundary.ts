@@ -12,14 +12,46 @@ export function imports(file: string, source: string, platformRead?: (name: stri
     if (node?.type === "Literal" && typeof node.value === "string") dependencies.add(node.value);
     if (node?.type === "TemplateLiteral" && !node.expressions.length) dependencies.add(node.quasis[0]!.value.cooked!);
   }
+  function key(node: ESTree.Node, computed: boolean) {
+    if (!computed && node.type === "Identifier") return node.name;
+    if (node.type === "Literal" && typeof node.value === "string") return node.value;
+    if (node.type === "TemplateLiteral" && !node.expressions.length) return node.quasis[0]!.value.cooked;
+    return undefined;
+  }
+  const aliases = [new Map<string, string>()];
+  function platformObject(node: ESTree.Node) {
+    if (node.type === "Identifier") return aliases.at(-1)!.get(node.name) ?? node.name;
+    if (node.type === "MemberExpression" && node.object.type === "Identifier"
+      && ["window", "globalThis", "self"].includes(node.object.name)) return key(node.property, node.computed);
+    return undefined;
+  }
+  function check(object: ESTree.Node, property: ESTree.Node, computed: boolean) {
+    if (!platformRead) return;
+    const name = platformObject(object) + "." + key(property, computed);
+    if (["navigator.platform", "navigator.userAgent", "navigator.userAgentData", "process.platform", "process.arch"].includes(name)) platformRead(name);
+  }
   new Visitor({
     MemberExpression(node) {
-      if (!platformRead || node.object.type !== "Identifier") return;
-      const property = !node.computed && node.property.type === "Identifier" ? node.property.name
-        : node.computed && node.property.type === "Literal" ? node.property.value : undefined;
-      if (typeof property !== "string") return;
-      const name = node.object.name + "." + property;
-      if (["navigator.platform", "navigator.userAgent", "navigator.userAgentData", "process.platform"].includes(name)) platformRead(name);
+      check(node.object, node.property, node.computed);
+    },
+    BlockStatement() { if (platformRead) aliases.push(new Map(aliases.at(-1)!)); },
+    "BlockStatement:exit"() { if (platformRead) aliases.pop(); },
+    VariableDeclarator(node) {
+      if (!platformRead || !node.init) return;
+      const object = platformObject(node.init);
+      const remember = (id: ESTree.Node, name: string | null | undefined) => {
+        if (id.type !== "Identifier") return;
+        const scope = aliases.at(-1)!;
+        if (name === "navigator" || name === "process") scope.set(id.name, name);
+        else scope.delete(id.name);
+      };
+      if (node.id.type === "Identifier") remember(node.id, object);
+      if (node.id.type !== "ObjectPattern") return;
+      for (const field of node.id.properties) {
+        if (field.type !== "Property") continue;
+        check(node.init, field.key, field.computed);
+        if (object && ["window", "globalThis", "self"].includes(object)) remember(field.value, key(field.key, field.computed));
+      }
     },
     ImportDeclaration: node => add(node.source),
     ExportNamedDeclaration: node => add(node.source),
@@ -104,11 +136,12 @@ export function typescriptBoundary(root: string, files: readonly string[]) {
     }
     if (!/\.[cm]?[jt]sx?$/.test(file)) continue;
     const source = guard.register(file, owner);
-    const feature = within(source, "ui/features");
+    const portable = within(source, "ui") || (["previews/tauri", "previews/web"].includes(source) && within(file, source + "/src"));
     const reportPlatform = (name: string) => guard.issues.add(file + ": direct platform access in " + source + " via " + name);
-    for (const specifier of imports(file, readFileSync(path.join(root, file), "utf8"), feature ? reportPlatform : undefined)) {
+    for (const specifier of imports(file, readFileSync(path.join(root, file), "utf8"), portable ? reportPlatform : undefined)) {
       const request = specifier.split(/[?#]/)[0]!;
-      if (feature && ["node:os", "os", "child_process", "node:child_process", "@tauri-apps/plugin-os"].includes(request)) reportPlatform(request);
+      if (portable && ["node:os", "os", "node:process", "process", "@tauri-apps/plugin-os"].includes(request)) reportPlatform(request);
+      if (within(source, "ui") && ["child_process", "node:child_process"].includes(request)) reportPlatform(request);
       if (request.startsWith(".") || request.startsWith("/")) {
         guard.file(root, file, owner, path.resolve(root, path.dirname(file), request), specifier);
         continue;

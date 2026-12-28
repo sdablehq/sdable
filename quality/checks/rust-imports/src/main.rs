@@ -60,6 +60,33 @@ impl Imports {
     }
 }
 
+type Arguments = syn::punctuated::Punctuated<Expr, syn::Token![,]>;
+
+// Resolve only literal paths and the owning package's manifest directory.
+// Never evaluate a macro or read the checker's process environment.
+fn include_path(expr: &Expr) -> Option<String> {
+    match expr {
+        Expr::Lit(value) => match &value.lit {
+            Lit::Str(path) => Some(path.value()),
+            _ => None,
+        },
+        Expr::Macro(call) if call.mac.path.is_ident("concat") => call
+            .mac
+            .parse_body_with(Arguments::parse_terminated)
+            .ok()?
+            .iter()
+            .map(include_path)
+            .collect(),
+        Expr::Macro(call)
+            if call.mac.path.is_ident("env")
+                && call.mac.parse_body::<LitStr>().ok()?.value() == "CARGO_MANIFEST_DIR" =>
+        {
+            Some("$CARGO_MANIFEST_DIR".into())
+        }
+        _ => None,
+    }
+}
+
 impl<'ast> Visit<'ast> for Imports {
     fn visit_item_mod(&mut self, item: &ItemMod) {
         if test_only(&item.attrs) {
@@ -119,9 +146,21 @@ impl<'ast> Visit<'ast> for Imports {
                 s.ident.to_string().as_str(),
                 "include" | "include_bytes" | "include_str"
             )
-        }) && let Ok(file) = mac.parse_body::<LitStr>()
+        }) && let Ok(args) = mac.parse_body_with(Arguments::parse_terminated)
+            && let Some(file) = args.first().and_then(include_path)
         {
-            self.files.insert(file.value());
+            self.files.insert(file);
+        }
+        if mac
+            .path
+            .segments
+            .last()
+            .is_some_and(|s| s.ident == "command_error_scope")
+            && let Ok(args) = mac.parse_body_with(Arguments::parse_terminated)
+        {
+            for arg in &args {
+                self.visit_expr(arg);
+            }
         }
         visit::visit_macro(self, mac);
     }

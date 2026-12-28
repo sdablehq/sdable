@@ -12,6 +12,14 @@
 
 Core 与 Host 都含多种职责，包的声明与内部模块的声明分别核对。Core 不能引用 Host。Host 能使用 Core，但每个模块仍须声明可调用的 Core 模块。现有混合模块按业务层处理，直到能证明更小的边界成立。
 
+## 平台边界
+
+运行 `pnpm check:architecture` 检查仓库，运行 `node quality/node_modules/vitest/vitest.mjs run quality/cases/scripts/dependency-boundary.vitest.test.ts` 核对反例。新增能力同时提交允许与禁止的调用示例。
+
+- Preview 在 `tauri/<模块>` 和 `web/<模块>` 登记专属范围，其余源码归属原包。普通 Tauri 编排只能经平台入口访问 Windows 状态监听。普通 Web 调度不能构造隔离 Host，底层引擎也不能反向引用调度。绑定和退出恢复由隔离 Host 组装。
+- 凭据后端限于 `host/agents/adapter_process/credentials`。验收探针向适配器注入测试条件。原生工具清单只能由能力模块读取，调用者使用当前平台的目录。
+- 针对生成资源和 Cargo 示例可按完整文件路径登记允许的边。不要为单个文件开放整个应用包的引用。
+
 ## 新增领域
 
 1. 在清单中用仓库相对目录声明 Rust crate 或 TS 包。Rust crate 要加入根 Cargo 工作区。新包没有本地依赖时也要写明层级。

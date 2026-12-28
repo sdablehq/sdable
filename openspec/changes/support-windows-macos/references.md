@@ -4,6 +4,8 @@
 
 ## 本地核验补充
 
+- 对照下列固定快照，沿用 Orca 的进程归属校验、T3 Code 的服务适配器分工与 Zed 的平台能力入口。具体实现复用本仓库的依赖清单、Rust syn 扫描、TypeScript AST 和反例夹具。CI 与本地共用同一规则。
+
 - 继续沿用下列 Orca、T3 Code、Zed 的平台分层取舍。Windows 适配器直接复用仓库的 `service-runtime/dispatcher`、`RunAuthorization` 和 `withRunOperation`。核对本机 npm 的 Arborist 读取锁文件顺序后，拒绝会覆盖已校验锁的 `npm-shrinkwrap.json`。用 Docker 的 CID 文件、已绑定命名空间和自动删除处理不同阶段的退出。
 - Windows 复用 Tauri 的 WebView 就绪回调和现有 `tauri-plugin-dialog`。接管复用 `PreviewControlTarget` 绑定复核与原生释放记录。Windows 不注册 WDIO 命令插件，macOS 仍用原驱动。只在测试环境生成 Windows Tauri 归档，生产目录沿用既有目标矩阵。
 

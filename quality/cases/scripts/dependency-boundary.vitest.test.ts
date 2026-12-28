@@ -230,3 +230,64 @@ test("only the process owner may activate a suspended child", { timeout: 30000 }
   expect(issues).toContain("leak.rs: native launch outside control_plane/process");
   expect(issues).not.toContain("launch.rs: native launch");
 });
+
+test("desktop composition and preview orchestration consume platform capabilities", () => {
+  const issues = inspect(typescriptBoundary, {
+    "apps/desktop/package.json": '{"name":"@sdable/desktop"}',
+    "apps/desktop/src/App.tsx": 'const ua = window.navigator["userAgent"];',
+    "apps/desktop/src/lib/env.ts": 'const {platform: host} = navigator;',
+    "previews/tauri/package.json": '{"name":"@sdable/preview-tauri"}',
+    "previews/tauri/src/provider.ts": 'const os = process.platform; import "./platform.ts";',
+    "previews/tauri/src/platform.ts": 'export const os = process.platform; export * from "./provider.ts";',
+    "previews/tauri/src/service-adapter.ts": 'import("./windows-status.ts");',
+    "previews/web/package.json": '{"name":"@sdable/preview-web"}',
+    "previews/web/src/windows-rootless.ts": 'import "./service-entry.ts";',
+    "previews/web/src/service-entry.ts": 'import "./windows-rootless.ts"; import "./isolated-browser.ts"; import "./isolated-http.ts"; import "./isolated-host.ts";',
+    "previews/web/src/isolated-browser.ts": 'import "./service-entry.ts";',
+    "previews/web/src/isolated-new.ts": "export {};",
+    "previews/web/src/isolated-http.ts": 'export * from "./service-entry.ts";',
+    "previews/web/src/provider.ts": 'import {arch} from "node:process";',
+    "apps/desktop/src/lib/alias.ts": 'const {navigator: nav} = window; const ua = nav.userAgent;',
+  });
+  expect(issues).toContain("App.tsx: direct platform access");
+  expect(issues).toContain("env.ts: direct platform access");
+  expect(issues).toContain("provider.ts: direct platform access");
+  expect(issues).not.toContain("platform.ts: direct platform access");
+  expect(issues).toContain("tauri/platform -> previews/tauri");
+  expect(issues).toContain("previews/tauri -> tauri/windows-status");
+  expect(issues).toContain("alias.ts: direct platform access");
+  expect(issues).toContain("previews/web via node:process");
+  for (const leaf of ["isolated-browser", "isolated-http"]) {
+    expect(issues).toContain("previews/web -> web/" + leaf);
+    expect(issues).toContain("web/" + leaf + " -> previews/web");
+  }
+  expect(issues).toContain("unclassified scope web/isolated-new");
+  expect(issues).toContain("previews/web -> web/isolated-host");
+  expect(issues).toContain("web/windows-rootless -> previews/web");
+  expect(issues).toContain("previews/web -> web/windows-rootless");
+});
+
+test("credentials and file identity stay behind their owners", {timeout: 30000}, () => {
+  const issues = inspect(rustBoundary, {
+    "Cargo.toml": '[workspace]\nresolver = "2"\nmembers = ["apps/desktop/host","crates/credential-store"]',
+    "crates/credential-store/Cargo.toml": '[package]\nname = "credential-store"\nversion = "0.1.0"',
+    "crates/credential-store/src/lib.rs": "pub struct Entry;",
+    "apps/desktop/host/Cargo.toml": '[package]\nname = "sdable-desktop"\nversion = "0.1.0"\n[dependencies]\nvault = {package="credential-store",path="../../../crates/credential-store"}',
+    "apps/desktop/host/src/lib.rs": "mod agents;",
+    "apps/desktop/host/src/agents/adapter_process.rs": "use vault::Entry as Secret;",
+    "apps/desktop/host/src/agents/adapter_process/credentials.rs": "use vault::Entry;",
+    "apps/desktop/host/src/commands/native_preview.rs": `fn read() {
+      crate::command_error_scope!("read", async {
+        #[cfg(windows)] use std::os::windows::fs::OpenOptionsExt;
+        include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../packages/preview-contracts/src/native-tools.json"))
+      })
+    }`,
+    "apps/desktop/host/src/commands/project/project_semantics_registry/project_vision.rs": "#[cfg(unix)] use std::os::unix::fs::OpenOptionsExt;",
+  });
+  expect(issues).toContain("host/agents -> crates/credential-store via vault::Entry");
+  expect(issues).not.toContain("credentials.rs:");
+  expect(issues).toContain("project_vision.rs: native dependency");
+  expect(issues).toContain("native_preview.rs: native dependency");
+  expect(issues).toContain("native_preview.rs: platform cfg");
+  expect(issues).toContain("native_preview.rs: use native_preview::capabilities::tools");
+});

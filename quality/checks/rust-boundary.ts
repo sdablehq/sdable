@@ -49,6 +49,12 @@ function moduleId(owner: string, parts: string[]) {
 
 function portableSource(owner: string, file: string) {
   if (owner === core) return true;
+  if (owner === host) return [
+    "commands/project/project_semantics_registry/project_vision.rs",
+    "commands/change/acceptance/acceptance_closing/mod.rs",
+    "commands/native_preview.rs",
+    "commands/preview_agent_session.rs",
+  ].includes(file.slice(host.length + "/src/".length));
   if (owner === "crates/node-runtime-probe") return !within(file, owner + "/src/platform");
   return ["crates/process-control", "crates/agent-transport", "crates/preview-integration-protocol"].includes(owner);
 }
@@ -114,6 +120,10 @@ export function rustBoundary(root: string, files: readonly string[]) {
       }
     }
     for (const item of paths) {
+      if (owner === host && source !== "host/agents/adapter_process/credentials"
+        && /^security_framework(?:_sys)?(?:::|$)/.test(item)) {
+        guard.issues.add(file + ": keychain access outside credentials via " + item);
+      }
       const processOwner = host + "/src/control_plane/process";
       if (owner === host && file !== processOwner + ".rs" && !within(file, processOwner)
         && /^process_supervisor::(?:suspend|bind_suspended|watch_job|Activation|\*)(?:::|$)/.test(item)) {
@@ -126,8 +136,15 @@ export function rustBoundary(root: string, files: readonly string[]) {
       guard.check(file, source, moduleId(target, rest), item);
     }
     for (const include of includes) {
-      const resolved = path.resolve(root, path.dirname(file), include);
+      const manifestPrefix = "$CARGO_MANIFEST_DIR/";
+      const resolved = include.startsWith(manifestPrefix)
+        ? path.resolve(root, owner, include.slice(manifestPrefix.length))
+        : path.resolve(root, path.dirname(file), include);
       const relative = repositoryPath(root, resolved);
+      if (owner === host && relative === "packages/preview-contracts/src/native-tools.json"
+        && file !== host + "/src/native_preview/capabilities.rs") {
+        guard.issues.add(file + ": use native_preview::capabilities::tools for the platform tool catalog");
+      }
       if (isRustTestFile(relative) && within(relative, "quality/cases/rust")) continue;
       guard.file(root, file, owner, resolved, include);
     }

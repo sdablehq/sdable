@@ -15,21 +15,26 @@ export function within(file: string, root: string) {
 }
 
 export function scope(owner: string, file: string) {
+  if (Object.hasOwn(scopes, file)) return file;
   const local = file.slice(owner.length + 1).replace(/\.[^./]+$/, "");
-  const prefix = owner === core ? "core" : owner === host ? "host" : owner === desktop ? "ui" : undefined;
+  const preview = owner === "previews/tauri" || owner === "previews/web";
+  const prefix = preview ? owner.slice("previews/".length) : owner === core ? "core" : owner === host ? "host" : owner === desktop ? "ui" : undefined;
   if (!prefix || !local.startsWith("src/")) return owner;
   const parts = local.slice(4).split("/");
-  const minimum = prefix === "ui" && parts[0] === "features" ? 2 : 1;
+  // An unregistered isolation module must not silently inherit ordinary Web privileges.
+  if (prefix === "web" && parts[0]?.startsWith("isolated-")) return "web/" + parts[0];
+  const minimum = preview ? 0 : prefix === "ui" && parts[0] === "features" ? 2 : 1;
   while (parts.length > minimum) {
     const id = prefix + "/" + parts.join("/");
     if (Object.hasOwn(scopes, id)) return id;
     parts.pop();
   }
+  if (preview) return owner;
   return prefix + "/" + parts.join("/");
 }
 
 const owners = Object.keys(scopes)
-  .filter(key => !/^(core|host|ui)\//.test(key))
+  .filter(key => !/^(core|host|ui|tauri|web)\//.test(key))
   .sort((a, b) => b.length - a.length);
 
 export class Boundary {
