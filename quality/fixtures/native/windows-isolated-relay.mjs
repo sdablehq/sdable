@@ -2,7 +2,7 @@
 import { isolatedHttp } from '../../../previews/web/src/isolated-http.ts';
 
 
-if (process.env.SDABLE_TEST_RESOURCE_CONTEXT || process.env.SDABLE_TEST_WSL_DOCKER_ROOT) {
+if (process.env.SDABLE_TEST_RESOURCE_CONTEXT || process.env.SDABLE_TEST_WSL_DISTRO || process.env.SDABLE_TEST_WSL_DOCKER_ROOT) {
   throw new Error('A relay must not inherit the Host ticket or engine configuration');
 }
 let id = 0;

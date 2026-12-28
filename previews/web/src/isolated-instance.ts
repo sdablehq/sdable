@@ -14,6 +14,9 @@ export interface IsolationReceipt {
 }
 export type LocalEngine = (args: string[], input?: Buffer) => Buffer;
 
+// Offline npm preparation and the application share one bounded cgroup.
+export const isolatedNodeImage='node@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f';
+
 const label = 'com.sdable.preview.generation';
 const scratch = 'rw,noexec,nosuid,nodev,size=8m';
 const fullId = /^[0-9a-f]{64}$/;
@@ -81,22 +84,29 @@ function inspect(engine: LocalEngine, plan: IsolationPlan, receipt: IsolationRec
 export function isolatedInstance(engine: LocalEngine, intended: IsolationPlan, saved: IsolationReceipt) {
   const plan = { ...intended };
   const receipt = { ...saved };
+  function connection(timeout: number) {
+    inspect(engine, plan, receipt, true);
+    requireMatch(typeof receipt.namespace === 'string' && /^pid:\[[0-9]+\]$/.test(receipt.namespace));
+    return ['exec','-i',receipt.id,'/bin/busybox','sh','-c',
+      'test "$(/bin/busybox readlink /proc/self/ns/pid)" = "$1" || exit 73; exec /bin/busybox nc -w "$2" 127.0.0.1 8080',
+      'sdable-bridge',receipt.namespace,String(timeout)];
+  }
   function exchange(input: Buffer): Buffer {
     requireMatch(Buffer.isBuffer(input) && input.length > 0 && input.length <= 128 * 1024);
-    inspect(engine, plan, receipt, true);
     // Recheck *inside* the exec process before reading stdin. An intervening
     // restart can preserve the Docker ID but cannot move this process to
     // another PID namespace. The shell fragment never contains request data.
-    requireMatch(typeof receipt.namespace === 'string' && /^pid:\[[0-9]+\]$/.test(receipt.namespace));
-    const response = engine(['exec','-i',receipt.id,'/bin/busybox','sh','-c',
-      'test "$(/bin/busybox readlink /proc/self/ns/pid)" = "$1" || exit 73; exec /bin/busybox nc -w 3 127.0.0.1 8080',
-      'sdable-bridge',receipt.namespace], input);
+    const response = engine(connection(3),input);
     requireMatch(Buffer.isBuffer(response) && response.length <= 8 * 1024 * 1024);
     inspect(engine, plan, receipt, true);
     return response;
   }
   return {
     exchange,
+    stream<T>(open:(args:string[])=>T): T {
+      return open(connection(30));
+    },
+    verify() { inspect(engine,plan,receipt,true); },
     probe(): Buffer {
       return exchange(Buffer.from('GET / HTTP/1.0\r\nHost: localhost\r\nConnection: close\r\n\r\n'));
     },
@@ -146,7 +156,7 @@ export function bindInstance(engine: LocalEngine, plan: IsolationPlan, expectedE
 // The Host samples the listener inside its Job. Pin a dedicated relay process
 // for one instance. Reusing its port or moving to another Job member requires
 // a new binding, even if the executable is identical.
-interface RelayIdentity {
+export interface RelayIdentity {
   generation: string;
   port: number;
   pid: number;

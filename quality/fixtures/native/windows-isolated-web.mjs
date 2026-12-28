@@ -1,31 +1,34 @@
-// Opt-in acceptance only. Use a disposable, root-owned engine with no bridge.
+// Opt-in acceptance only. Use a disposable, dedicated engine with no bridge.
 // Only framed HTTP bytes go to stdin. No project value enters engine arguments.
 import assert from 'node:assert/strict';
 import { execFileSync, fork } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { connect } from 'node:net';
-import { request as httpRequest } from 'node:http';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, readdirSync } from 'node:fs';
+import { registerRelay, relayRequest as send } from '../../../previews/web/src/isolated-client.ts';
+import { copyFileSync,cpSync,realpathSync,mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
+import { windowsRootless } from '../../../previews/web/src/windows-rootless.ts';
 import { isolatedRun } from '../../../previews/web/src/isolated-run.ts';
-import { bindRelay, currentEngine, isolatedInstance } from '../../../previews/web/src/isolated-instance.ts';
+import { currentEngine, isolatedInstance, isolatedNodeImage } from '../../../previews/web/src/isolated-instance.ts';
 
 assert.equal(process.platform, 'win32');
 const ticketMode=process.argv[2]==='--ticket-check';
 const recovering=process.argv[2]==='--recover';
 if (!ticketMode && !recovering) assert.equal(process.argv[2], '--host-check');
 const root = process.env.SDABLE_TEST_WSL_DOCKER_ROOT;
-assert.match(root, /^\/var\/tmp\/sdable-p20-[a-f0-9]{7,32}$/);
+const distro=process.env.SDABLE_TEST_WSL_DISTRO;
+const isolated=distro ? windowsRootless(distro) : null;
+if (!isolated) assert.match(root, /^\/var\/tmp\/sdable-p20-[a-f0-9]{7,32}$/);
 const wsl = (args, input) => execFileSync(join(process.env.SystemRoot, 'System32', 'wsl.exe'),
   ['-d', 'Ubuntu-24.04', '-u', 'root', '--exec', ...args],
   { windowsHide:true, timeout:15000, maxBuffer:8*1024*1024, input, stdio:['pipe','pipe','pipe'] });
-assert.equal(wsl(['/usr/bin/stat','-c','%u:%a:%F',root]).toString().trim(), '0:700:directory');
+if (!isolated) assert.equal(wsl(['/usr/bin/stat','-c','%u:%a:%F',root]).toString().trim(), '0:700:directory');
 let executions=0;
 const docker = (args, input) => {
   if (args[0]==='exec') executions++;
+  if (isolated) return isolated.engine(args,input);
   return wsl([root+'/local/usr/bin/docker', '--host','unix://'+root+'/docker.sock', ...args],input);
 };
 const image='busybox@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028';
@@ -42,8 +45,11 @@ if (recovering) {
   await isolatedRun(docker,state,plan,helper).recover();
   process.exit(0);
 }
-async function start() {
-  const state = mkdtempSync(join(tmpdir(),'sdable isolated '));
+async function start(project=false) {
+  const generation=randomUUID();
+  const ledger=process.env.SDABLE_TEST_ISOLATION_LEDGER;
+  const state=ledger ? join(ledger,'instance-'+generation) : mkdtempSync(join(tmpdir(),'sdable isolated '));
+  if (ledger) mkdirSync(state);
   const directory = join(state,'project');
   mkdirSync(directory);
   const owner = {directory,state};
@@ -52,10 +58,16 @@ async function start() {
   writeFileSync(join(directory,'input'),marker);
   mkdirSync(join(directory,'cgi-bin'));
   writeFileSync(join(directory,'cgi-bin','echo'), '#!/bin/sh\nprintf "Content-Type: application/octet-stream\\r\\nSet-Cookie: unsafe=1\\r\\n\\r\\n"\ntest -z "$HTTP_AUTHORIZATION" && cat\n');
-  const plan = {image, generation:randomUUID(), source:wsl(['/usr/bin/wslpath','-u',directory]).toString().trim()};
+  if(project) {
+    copyFileSync(join(import.meta.dirname,'isolated-node-project.mjs'),join(directory,'server.mjs'));
+    cpSync(realpathSync(join(import.meta.dirname,'../../../previews/web/node_modules/ws')),join(directory,'vendor/ws'),{recursive:true});
+    writeFileSync(join(directory,'package.json'),JSON.stringify({private:true,dependencies:{ws:'file:ws-8.23.0.tgz'}}));
+  }
+  owner.project=project;
+  const plan = {image:project?isolatedNodeImage:image, generation, source:isolated ? isolated.source(directory) : wsl(['/usr/bin/wslpath','-u',directory]).toString().trim()};
   owner.plan = plan;
   owner.marker = marker;
-  const script = 'set -eu; test ! -e /var/run/docker.sock; test ! -e /data/index.html; ' +
+  const script = project ? 'exec 2>&1; set -eu; cd /data; cp -r /project/. .; export HOME=/data; npm pack --silent --offline --ignore-scripts ./vendor/ws; npm install --offline --ignore-scripts --no-audit --no-fund; exec node server.mjs' : 'set -eu; test ! -e /var/run/docker.sock; test ! -e /data/index.html; ' +
     'touch /data/control; if touch /project/forbidden 2>/dev/null || touch /tmp/forbidden 2>/dev/null; then exit 19; fi; ' +
     'cat /project/input > /data/index.html; ln -s /project/cgi-bin /data/cgi-bin; trap "exit 0" TERM; httpd -f -p 8080 -h /data & wait';
   owner.pending = true;
@@ -64,8 +76,19 @@ async function start() {
   owner.id=id;
   owner.receipt = receipt;
   owner.pending = false;
+  if (project) {
+    try {
+      docker(['exec',id,'sh','-c','for i in $(seq 1 80); do test ! -f /data/ready || exit 0; sleep .1; done; exit 1']);
+      assert.equal(docker(['exec',id,'cat','/data/ready']).toString(),marker);
+    } catch(error) {const state=JSON.parse(docker(['inspect','--format','{{json .State}}',id])); console.error('Node state',state.Status,state.ExitCode,state.OOMKilled,docker(['logs',id]).toString().slice(-900)); throw error;}
+  }
   const interfaces = docker(['exec',id,'cat','/proc/net/dev']).toString().split('\n').slice(2).filter(Boolean);
   assert.deepEqual(interfaces.map(s=>s.split(':')[0].trim()), ['lo']);
+  if (isolated) {
+    const limits=docker(['exec',id,'cat','/sys/fs/cgroup/memory.max','/sys/fs/cgroup/pids.max','/proc/self/uid_map']).toString();
+    assert.equal(limits.split('\n')[0],String(64*1024*1024));
+    assert.match(limits,/^\d+\n32\n\s*0\s+1000\s+1\s/);
+  }
   const instance = isolatedInstance(docker,plan,receipt);
   return {receipt,plan,instance,marker,owner};
 }
@@ -94,57 +117,9 @@ async function bridge({instance,receipt}, port=0) {
     stdio:['ignore','ignore','inherit','ipc'], windowsHide:true,
   });
   bridges.push(child);
-  const [{port:actual,token}]=await once(child,'message',{signal:AbortSignal.timeout(5000)});
-  const check=bindRelay(receipt,await sample(actual),child.pid);
-  child.on('message', async request=>{
-    if (request?.checked) return;
-    try {
-      assert.ok(Number.isSafeInteger(request.id));
-      check(await sample(actual),receipt);
-      const body=instance.exchange(request.input);
-      check(await sample(actual),receipt);
-      if (child.connected) child.send({id:request.id, body});
-    } catch(error) {
-      console.error('Probe rejected:',error.message);
-      if (child.connected) child.send({id:request.id,body:null});
-    }
-  });
-  return {port:actual,token,child,check,receipt};
+  return registerRelay(child,instance,receipt,sample);
 }
 
-// Authenticate the actual connection via the private child IPC before
-// releasing a credential or a request body, even if the port has been reused.
-async function send({port,check,receipt,child,token},path='/',body) {
-  const socket=connect(port,'127.0.0.1');
-  const signal=AbortSignal.timeout(20000);
-  socket.on('error',()=>socket.destroy());
-  try {
-    await once(socket,'connect',{signal});
-    check(await sample(port),receipt);
-    const challenge=randomUUID();
-    const confirmation=once(child,'message',{signal});
-    child.send({check:challenge,port:socket.localPort});
-    const [answer]=await confirmation;
-    assert.equal(answer.checked,challenge);
-    assert.equal(answer.owned,true);
-    assert.ok(!socket.destroyed);
-    const result=await new Promise((resolve,reject)=>{
-      const headers={authorization:'Bearer '+token};
-      if(body) Object.assign(headers,{'content-length':body.length,'content-type':'application/octet-stream',origin:'http://127.0.0.1:'+port});
-      const req=httpRequest({hostname:'127.0.0.1',port,path,headers,method:body?'POST':'GET',signal,
-        createConnection:()=>socket},res=>{
-        const parts=[];
-        res.on('error',reject);
-        res.on('data',chunk=>parts.push(chunk));
-        res.on('end',()=>resolve({status:res.statusCode,headers:res.headers,body:Buffer.concat(parts)}));
-      });
-      req.on('error',reject);
-      req.end(body);
-    });
-    check(await sample(port),receipt);
-    return result;
-  } finally { socket.destroy(); }
-}
 async function read(binding,marker) {
   const response=await send(binding);
   assert.equal(response.status,marker ? 200 : 503);
@@ -152,6 +127,23 @@ async function read(binding,marker) {
 }
 
 try {
+  if (isolated && ticketMode && process.env.SDABLE_TEST_CRASH_AFTER_BIND==='1') {
+    const abandoned=await start();
+    writeFileSync(join(process.cwd(),'bound'),abandoned.plan.generation,{flag:'wx',flush:true});
+    process.exit(37); // The parent must reconcile the durable receipt without our finally block.
+  }
+  if (isolated && ticketMode) {
+    const {verifyBrowser}=await import('./windows-isolated-browser.mjs');
+    const app=await start(true);
+    const relay=await bridge(app);
+    await verifyBrowser({
+      request:(path,body,type)=>send(relay,path,body,type),
+      open:()=>app.instance.stream(isolated.stream),
+      verify:app.instance.verify,
+    },app.marker);
+    await isolatedRun(docker,app.owner.state,app.plan,helper).recover();
+    delete app.owner.id;
+  }
   const a=await start(), b=await start();
   const first=await bridge(a);
   const other=await bridge(b);
@@ -198,7 +190,7 @@ try {
   await assert.rejects(isolatedRun(docker,a.owner.state,b.plan,helper).recover(),/Mismatched/);
   execFileSync(process.execPath,[import.meta.filename,'--recover'],{
     input:JSON.stringify({state:a.owner.state,plan:a.plan}),timeout:20000,windowsHide:true,
-    env:{SystemRoot:process.env.SystemRoot,TEMP:process.env.TEMP,USERPROFILE:process.env.USERPROFILE,SDABLE_TEST_WSL_DOCKER_ROOT:root},
+    env:{SystemRoot:process.env.SystemRoot,TEMP:process.env.TEMP,USERPROFILE:process.env.USERPROFILE,SDABLE_TEST_WSL_DOCKER_ROOT:root,SDABLE_TEST_WSL_DISTRO:distro},
   });
   await isolatedRun(docker,a.owner.state,a.plan,helper).recover();
   delete a.owner.id;
@@ -210,14 +202,14 @@ try {
   process.stdin.destroy();
   for (const child of bridges) if (child.connected) child.disconnect();
   const failures=[];
-  for (const {state,directory,id,plan,pending,receipt,marker} of resources) {
+  for (const {state,directory,id,plan,pending,receipt,marker,project} of resources) {
     try {
       if (pending) throw new Error('Unconfirmed create or start. Preserve recovery records at '+state);
       if (id) isolatedInstance(docker,plan,receipt).remove();
       if (plan) {
         assert.equal(currentEngine(docker),engine);
         assert.equal(docker(['ps','-aq','--no-trunc','--filter','label=com.sdable.preview.generation='+plan.generation]).toString().trim(),'');
-        assert.deepEqual(readdirSync(directory).sort(),['cgi-bin','input']);
+        assert.deepEqual(readdirSync(directory).sort(), project?['cgi-bin','input','package.json','server.mjs','vendor']:['cgi-bin','input']);
         assert.equal(readFileSync(join(directory,'input'),'utf8'),marker);
       }
       rmSync(state,{recursive:true,force:true,maxRetries:3});

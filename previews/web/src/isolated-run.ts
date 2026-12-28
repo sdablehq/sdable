@@ -1,4 +1,4 @@
-import { lstatSync, readFileSync } from 'node:fs';
+import { lstatSync, readFileSync, readdirSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { publishBytes } from '@sdable/node-operations/publication';
 import { withWriterLease } from '@sdable/node-operations/writer-lease';
@@ -71,4 +71,31 @@ export function isolatedRun(engine: LocalEngine, directory: string, intended: Is
       });
     },
   };
+}
+
+// A trusted parent owns this directory outside the workspace and mounted
+// project. Only scan it after the worker and all its Job members have exited.
+// Never delete an incomplete journal or infer a target from Docker labels.
+export async function recoverIsolatedRuns(engine: LocalEngine, directory:string,
+  source:(project:string)=>string, helperPath?:string) {
+  if (!isAbsolute(directory) || !lstatSync(directory).isDirectory()) throw new Error('Invalid recovery directory');
+  const recovered:string[]=[];
+  const failures:unknown[]=[];
+  for (const entry of readdirSync(directory,{withFileTypes:true})) {
+    try {
+      if (!entry.isDirectory() || !/^instance-[0-9a-f-]{36}$/.test(entry.name)) throw new Error('Unexpected isolation entry');
+      const run=join(directory,entry.name);
+      const intent=join(run,'isolation-intent.json');
+      const metadata=lstatSync(intent);
+      if (!metadata.isFile() || metadata.size>65536) throw new Error('Invalid isolation intent');
+      const {plan}=JSON.parse(readFileSync(intent,'utf8'));
+      const project=join(run,'project');
+      if (!lstatSync(project).isDirectory() || entry.name!=='instance-'+plan.generation ||
+          plan.source!==source(project)) throw new Error('Mismatched isolation recovery scope');
+      await isolatedRun(engine,run,plan,helperPath).recover();
+      recovered.push(plan.generation);
+    } catch(error) { failures.push(error); }
+  }
+  if (failures.length) throw new AggregateError(failures,'Preserved unresolved isolation records at '+directory);
+  return recovered;
 }
