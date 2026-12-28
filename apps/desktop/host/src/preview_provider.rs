@@ -620,29 +620,21 @@ impl PreviewProviderRegistry {
         binding: &AttemptServiceBinding,
         service: &ProjectServiceDefinition,
         node: &Path,
-        lease: &str,
-        scope: &serde_json::Value,
-        manifest: &serde_json::Value,
-        change_name: &str,
+        approval: crate::native_preview::ConnectionApproval<'_>,
         on_loss: Box<dyn FnOnce() + Send>,
     ) -> Result<(), ErrorInput> {
         #[cfg(not(windows))]
         drop(on_loss);
         let current = self.native_policy_blocking(binding, service, node)?;
-        if &current.0 != scope || &current.1 != manifest {
-            return Err("Native scope changed during authorization; reconnect".into());
-        }
+        let approval = approval.revalidate(&current.0, &current.1)?;
         self.native_sessions.authorize(
             self.acquire_cua()?,
             &self.bundles.service_root(&service.bundle)?,
             node,
             binding,
             &crate::service_bundle::resource_scope(&self.runtime_root, binding),
-            lease,
-            scope,
-            manifest,
+            approval,
             self.bundles.service_guard(false)?,
-            change_name,
             #[cfg(windows)]
             on_loss,
         )

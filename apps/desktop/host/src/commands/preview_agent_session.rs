@@ -183,10 +183,12 @@ fn connect(
                 })?;
             // The user may take over or stop the Turn while deciding. Never
             // wait for the native prompt while holding the instance lock.
-            crate::native_preview::confirm_connection(
+            let approval = crate::native_preview::confirm_connection(
                 app,
                 &session.closed,
+                target.lease_id(),
                 &scope,
+                &manifest,
                 &change_name,
                 || {
                     lease.check_native_release()?;
@@ -203,16 +205,17 @@ fn connect(
                         &binding,
                         &service,
                         node,
-                        target.lease_id(),
-                        &scope,
-                        &manifest,
-                        &change_name,
+                        approval,
                         lease.indicator_release(),
                     )?;
                     lease.check_native_release()?;
                     Ok(())
                 })?;
         }
+        if session.closed.load(Ordering::Acquire) {
+            return Err(agents::tool_rejection("Preview Turn has ended"));
+        }
+        state.runtime.validate_control(&target)?;
         let connection = Connection {
             lease: Some(lease),
             target,

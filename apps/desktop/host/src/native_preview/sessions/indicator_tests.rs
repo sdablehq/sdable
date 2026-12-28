@@ -106,11 +106,13 @@ for line in sys.stdin:
                 Path::new("node"),
                 &self.binding,
                 &self.resource_scope,
-                lease,
-                &self.scope,
-                &json!({"version":3}),
+                crate::native_preview::ConnectionApproval::fixture(
+                    lease,
+                    &self.scope,
+                    &json!({"version":3}),
+                    title,
+                ),
                 self.guard(),
-                title,
             )
             .unwrap();
     }

@@ -30,12 +30,13 @@ fn decision(
     }
 }
 
-pub(crate) fn confirm_connection(
+pub(super) fn confirm_connection(
     app: &tauri::AppHandle,
     closed: &AtomicBool,
     scope: &serde_json::Value,
     change: &str,
     validate: impl FnMut() -> Result<(), ErrorInput>,
+    deadline: Instant,
 ) -> Result<(), ErrorInput> {
     let exe = scope["executablePath"]
         .as_str()
@@ -52,12 +53,7 @@ pub(crate) fn confirm_connection(
         .title("Sdable · Native Preview")
         .buttons(MessageDialogButtons::OkCancelCustom("Allow this connection".into(),"Cancel".into()))
         .show(move |allow| { let _=send.send(allow); });
-    decision(
-        recv,
-        closed,
-        validate,
-        Instant::now() + Duration::from_secs(90),
-    )
+    decision(recv, closed, validate, deadline)
 }
 
 #[cfg(test)]

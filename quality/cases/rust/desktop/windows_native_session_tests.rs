@@ -174,11 +174,13 @@ fn windows_tauri_control_lease() {
                 &node,
                 &binding,
                 &scope,
-                lease,
-                &window,
-                &manifest,
+                crate::native_preview::ConnectionApproval::fixture(
+                    lease,
+                    &window,
+                    &manifest,
+                    "Tauri Preview test",
+                ),
                 registry.service_guard(false).unwrap(),
-                "Tauri Preview test",
                 Box::new(move || {
                     let _ = tx.send(());
                 }),

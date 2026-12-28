@@ -47,11 +47,13 @@ fn lease_reuses_one_channel_and_replacement_or_failure_requires_observation() {
                 Path::new("node"),
                 &binding,
                 &resource_scope,
-                lease,
-                &serde_json::json!({"pid":42}),
-                &serde_json::json!({"version":3}),
+                crate::native_preview::ConnectionApproval::fixture(
+                    lease,
+                    &serde_json::json!({"pid":42}),
+                    &serde_json::json!({"version":3}),
+                    "Fixture Change",
+                ),
                 registry.service_guard(false).unwrap(),
-                "Fixture Change",
             )
             .unwrap()
     };
@@ -168,11 +170,13 @@ fn exit_retains_a_refusing_native_daemon_until_explicit_force() {
             Path::new("node"),
             &binding,
             &resource_scope,
-            "exit",
-            &serde_json::json!({"pid":42}),
-            &serde_json::json!({"version":3}),
+            crate::native_preview::ConnectionApproval::fixture(
+                "exit",
+                &serde_json::json!({"pid":42}),
+                &serde_json::json!({"version":3}),
+                "Fixture Change",
+            ),
             registry.service_guard(false).unwrap(),
-            "Fixture Change",
         )
         .unwrap();
     let called = sessions.clone();

@@ -309,25 +309,14 @@ impl NativeSessions {
         node: &Path,
         binding: &AttemptServiceBinding,
         resource_scope: &ResourceScope,
-        lease: &str,
-        scope: &Value,
-        manifest: &Value,
+        approval: super::approval::VerifiedApproval<'_>,
         bundle_guard: ServiceUseGuard,
-        change_name: &str,
         #[cfg(windows)] on_loss: Box<dyn FnOnce() + Send>,
     ) -> Result<(), ErrorInput> {
         if self.1.load(Ordering::Acquire) {
             return Err("Native Preview is closing for app exit".into());
         }
         let key = format!("{}::{}", binding.attempt_id.as_str(), binding.service_id);
-        let basis = format!(
-            "{}:{}:{:?}:{}:{}",
-            binding.runtime_revision,
-            binding.runtime_basis_digest,
-            binding.endpoint,
-            lease,
-            bundle.display()
-        );
         let slot = self
             .0
             .lock()
@@ -353,24 +342,48 @@ impl NativeSessions {
                 .current
                 .lock()
                 .map_err(|_| "Native cancellation lock poisoned")? =
-                Some((lease.into(), revoke.clone()));
+                Some((approval.lease().into(), revoke.clone()));
             revoke
         };
+        // Register interruption before the last live lease check. A takeover
+        // during the policy read may have found no worker to interrupt.
         held.take();
-        *held = Some(Session::start(
+        let result = (|| {
+            let (lease, scope, manifest, change_name) = approval.consume()?;
+            let basis = format!(
+                "{}:{}:{:?}:{}:{}",
+                binding.runtime_revision,
+                binding.runtime_basis_digest,
+                binding.endpoint,
+                lease,
+                bundle.display()
+            );
             #[cfg(windows)]
-            revoke,
-            driver,
-            bundle,
-            node,
-            basis,
-            resource_scope,
-            scope,
-            manifest,
-            bundle_guard,
-            change_name,
-            lease,
-        )?);
+            revoke.check()?;
+            Session::start(
+                #[cfg(windows)]
+                revoke,
+                driver,
+                bundle,
+                node,
+                basis,
+                resource_scope,
+                scope,
+                manifest,
+                bundle_guard,
+                change_name,
+                lease,
+            )
+        })();
+        #[cfg(windows)]
+        if result.is_err() {
+            // This slot is still exclusively held. No successor can be registered.
+            slot.current
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .take();
+        }
+        *held = Some(result?);
         Ok(())
     }
 

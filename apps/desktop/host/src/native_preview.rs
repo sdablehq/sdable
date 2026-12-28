@@ -3,29 +3,12 @@
 mod acceptance;
 #[cfg(any(test, feature = "native-acceptance-test-support"))]
 mod acceptance_resources;
+mod approval;
 pub(crate) mod capabilities;
 pub(crate) mod channel;
 #[cfg(windows)]
 mod windows_consent;
-#[cfg(windows)]
-pub(crate) use windows_consent::confirm_connection;
-
-// The macOS driver performs its own authorization when the session opens.
-// Revalidate the shared lease even when no extra Host prompt is needed.
-#[cfg(not(windows))]
-pub(crate) fn confirm_connection(
-    _app: &tauri::AppHandle,
-    closed: &std::sync::atomic::AtomicBool,
-    _scope: &serde_json::Value,
-    _change: &str,
-    mut validate: impl FnMut() -> Result<(), sdable_core::error::ErrorInput>,
-) -> Result<(), sdable_core::error::ErrorInput> {
-    if closed.load(std::sync::atomic::Ordering::Acquire) {
-        return Err(crate::agents::tool_rejection("Preview Turn has ended"));
-    }
-    validate()
-}
-
+pub(crate) use approval::{ConnectionApproval, confirm_connection};
 mod indicator;
 mod permissions;
 mod runtime;
