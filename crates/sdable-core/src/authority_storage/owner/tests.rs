@@ -234,11 +234,15 @@ fn activation_rejects_a_close_that_is_still_retiring_reads() {
     let closing = std::thread::spawn(move || {
         crate::project_storage::close_project_storage(&close_path).unwrap();
     });
-    let (state, wait) = lease.owner.changed.wait_timeout_while(
-        lease.owner.reads.lock().unwrap(),
-        Duration::from_secs(2),
-        |_| !lease.owner.closed.load(Ordering::Acquire),
-    ).unwrap();
+    let (state, wait) = lease
+        .owner
+        .changed
+        .wait_timeout_while(
+            lease.owner.reads.lock().unwrap(),
+            Duration::from_secs(2),
+            |_| !lease.owner.closed.load(Ordering::Acquire),
+        )
+        .unwrap();
     drop(state);
     assert!(!wait.timed_out());
     assert!(matches!(
@@ -290,12 +294,25 @@ fn replacement_during_connection_open_cannot_lease_the_old_database() {
     let directory = tempfile::tempdir().unwrap();
     let (project, path) = project_database(directory.path(), "project:open-identity");
     let hook_path = path.clone();
+    let (send, outcome) = std::sync::mpsc::channel();
     after_next_open_for_test(&path, move || {
-        std::fs::rename(&hook_path, hook_path.with_extension("backup")).unwrap();
-        std::fs::write(&hook_path, b"replacement").unwrap();
+        let moved = crate::project_storage::replacement_fixture::displace_open(
+            &hook_path,
+            &hook_path.with_extension("backup"),
+        );
+        if moved {
+            std::fs::write(&hook_path, b"replacement").unwrap();
+        }
+        send.send(moved).unwrap();
     })
     .unwrap();
-    let error = read_owned(&path, &project, Duration::from_secs(2), |_| Ok(())).unwrap_err();
+    let result = read_owned(&path, &project, Duration::from_secs(2), |_| Ok(()));
+    if !outcome.try_recv().unwrap() {
+        result.unwrap();
+        crate::project_storage::close_project_storage(&path).unwrap();
+        return;
+    }
+    let error = result.unwrap_err();
     assert!(
         error
             .find_source::<crate::project_storage::ProjectStorageError>()
@@ -477,22 +494,43 @@ fn replacement_during_warm_checkout_rejects_old_lease_and_revalidates_after_acti
     read_owned(&path, &project, READ_DEADLINE, |_| Ok(())).unwrap();
 
     let hook_path = path.clone();
+    let (send, outcome) = std::sync::mpsc::channel();
+    let replacement = foreign_path.clone();
     before_next_acquire_lock_for_test(&path, move || {
-        std::fs::rename(&hook_path, hook_path.with_extension("old")).unwrap();
-        std::fs::rename(foreign_path, hook_path).unwrap();
+        let moved = crate::project_storage::replacement_fixture::displace_open(
+            &hook_path,
+            &hook_path.with_extension("old"),
+        );
+        if moved {
+            std::fs::rename(replacement, hook_path).unwrap();
+        }
+        send.send(moved).unwrap();
     })
     .unwrap();
 
-    let error = read_owned::<()>(&path, &project, READ_DEADLINE, |_| {
-        panic!("the old pooled connection must not reach the callback");
-    })
-    .unwrap_err();
-    assert!(matches!(
-        error.find_source::<crate::project_storage::ProjectStorageError>(),
-        Some(crate::project_storage::ProjectStorageError::Conflict(_))
-    ));
-
+    let mut called = false;
+    let result = read_owned(&path, &project, READ_DEADLINE, |_| {
+        called = true;
+        Ok(())
+    });
+    let moved = outcome.try_recv().unwrap();
+    assert_eq!(called, !moved);
+    if moved {
+        assert!(matches!(
+            result
+                .unwrap_err()
+                .find_source::<crate::project_storage::ProjectStorageError>(),
+            Some(crate::project_storage::ProjectStorageError::Conflict(_))
+        ));
+    } else {
+        result.unwrap();
+    }
     crate::project_storage::close_project_storage(&path).unwrap();
+    if !moved {
+        crate::project_storage::close_project_storage(&foreign_path).unwrap();
+        std::fs::rename(&path, path.with_extension("old")).unwrap();
+        std::fs::rename(&foreign_path, &path).unwrap();
+    }
     crate::project_storage::activate_project_storage(&path).unwrap();
     let error = read_owned::<()>(&path, &project, READ_DEADLINE, |_| {
         panic!("a new connection must check the replacement database's owner");

@@ -191,6 +191,16 @@ pub struct ProjectRegistry {
     projects: Vec<Project>,
 }
 
+impl Project {
+    pub fn validate_management_root(&self, root: &Path) -> Result<(), RegistryError> {
+        let expected = root.join(native_filesystem::project_component(self.id.as_str()));
+        if self.management_path != expected {
+            return Err(RegistryError::ProjectControlConflict(expected));
+        }
+        Ok(())
+    }
+}
+
 impl ProjectRegistry {
     pub fn storage_identity() -> crate::configuration_storage::ConfigurationIdentity {
         crate::configuration_storage::ConfigurationIdentity::application("app.projects")
@@ -233,7 +243,8 @@ impl ProjectRegistry {
             .unwrap_or("Project")
             .to_string();
         Project {
-            management_path: management_root.join(id.as_str()),
+            management_path: management_root
+                .join(native_filesystem::project_component(id.as_str())),
             sdable_path: project_sdable_path(&source_path),
             id,
             name,
@@ -734,6 +745,7 @@ pub fn remove_project_management(
     project: &Project,
     management_root: &Path,
 ) -> Result<Project, RegistryError> {
+    project.validate_management_root(management_root)?;
     let project_id = &project.id;
     let _manifest_lease = if project_sdable_path(&project.source_path).exists() {
         Some(lease_sdable_manifest(&project.source_path)?)
@@ -741,7 +753,7 @@ pub fn remove_project_management(
         None
     };
     validate_project_control_removal(&project.source_path, project_id)?;
-    let management_path = management_root.join(project_id.as_str());
+    let management_path = &project.management_path;
     match fs::remove_dir(&management_path) {
         Ok(()) => {}
         Err(error) if error.kind() == io::ErrorKind::NotFound => {}

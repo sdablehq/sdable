@@ -20,7 +20,7 @@ pub use platform::{
 };
 
 mod run_path;
-pub use run_path::{run_component, run_identity};
+pub use run_path::{project_component, run_component, run_identity};
 
 pub type Identity = (u64, u128);
 

@@ -567,7 +567,7 @@ fn recovered_child_continuation_keeps_single_retry_and_human_result() {
             .unwrap()
             .session;
         store
-            .bind_delegated_workspace(&child.id, "/bound/workspace".into())
+            .bind_delegated_workspace(&child.id, std::env::temp_dir().join("bound/workspace").to_string_lossy().into_owned())
             .unwrap();
         let busy = TurnId::from("busy".to_owned());
         store

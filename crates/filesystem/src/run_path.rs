@@ -1,10 +1,19 @@
 use std::fmt::Write;
 
 pub fn run_component(id: &str) -> String {
+    identity_component("run-v1-", id)
+}
+
+/// Preserve existing Unix layouts. Windows cannot use the colon in a ProjectId.
+pub fn project_component(id: &str) -> String {
+    identity_component("project-v1-", id)
+}
+
+fn identity_component(prefix: &str, id: &str) -> String {
     if !cfg!(windows) {
         return id.to_owned();
     }
-    let mut name = String::from("run-v1-");
+    let mut name = String::from(prefix);
     for byte in id.bytes() {
         if byte.is_ascii_lowercase() || byte.is_ascii_digit() || matches!(byte, b'-' | b'_') {
             name.push(byte as char);

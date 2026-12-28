@@ -8,6 +8,8 @@ pub use busy::is_transient_write_contention;
 pub mod observation;
 mod read;
 pub(crate) use read::read_transaction;
+#[cfg(test)]
+pub(crate) mod replacement_fixture;
 pub(crate) mod service;
 #[cfg(test)]
 pub(crate) use service::begin_write;

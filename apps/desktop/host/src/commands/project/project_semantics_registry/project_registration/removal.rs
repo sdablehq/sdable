@@ -239,6 +239,9 @@ async fn advance_existing<
         );
     }
     if let Some(project) = project {
+        project
+            .validate_management_root(management_root)
+            .map_err(|error| REMOVAL_SCOPE.capture(error))?;
         if project.id != id {
             return Err(
                 REMOVAL_SCOPE.message("Removal target differs from its admitted registry identity")

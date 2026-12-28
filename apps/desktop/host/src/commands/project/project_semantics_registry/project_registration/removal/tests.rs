@@ -423,3 +423,40 @@ fn completed_receipt_retry_only_runs_the_remaining_closeout() {
 }
 
 mod writer_drain;
+
+#[test]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "Drive the async removal fixture with an intentionally different registry root."
+)]
+fn changed_management_root_stops_before_removal_or_receipt_progress() {
+    let fixture = IntakeFixture::new();
+    let project = fixture.register(true).unwrap();
+    let other = fixture.root.path().join("other");
+    assert!(project.validate_management_root(&other).is_err());
+    let receipt = fixture
+        .removals
+        .lock()
+        .unwrap()
+        .begin(&project, "wrong-root")
+        .unwrap();
+    let result = tauri::async_runtime::block_on(advance_existing::<(), _, _>(
+        &fixture.git,
+        &fixture.registry,
+        &fixture.removals,
+        &other,
+        Some(&project),
+        &receipt,
+        || async { panic!("must not prepare") },
+        || async { panic!("must not stop") },
+        |_| panic!("must not close"),
+        || panic!("must not finish"),
+    ));
+    assert!(result.is_err());
+    assert_eq!(
+        read_original(&fixture.removals, &receipt).unwrap().phase,
+        RemovalPhase::Requested
+    );
+    assert!(project.management_path.join("data").exists());
+    assert!(project.sdable_path.join("manifest.json").exists());
+}

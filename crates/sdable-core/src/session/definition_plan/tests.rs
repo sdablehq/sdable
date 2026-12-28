@@ -220,7 +220,7 @@ fn repository_reads_follow_project_close_and_database_incarnation() {
     crate::project_storage::activate_project_storage(&path).unwrap();
 
     let reopened = DefinitionPlanRepository::open(&path, &project).unwrap();
-    std::fs::rename(&path, path.with_extension("backup")).unwrap();
+    crate::project_storage::replacement_fixture::displace_cached(&path, &path.with_extension("backup"));
     std::fs::write(&path, b"replacement").unwrap();
     assert!(reopened.linked_project_plans(session).is_err());
 }
@@ -233,7 +233,7 @@ fn repository_never_writes_to_a_replacement_database_incarnation() {
     ProjectDatabase::create(&path, &project).unwrap();
     let mut repository = DefinitionPlanRepository::open(&path, &project).unwrap();
 
-    std::fs::rename(&path, path.with_extension("backup")).unwrap();
+    crate::project_storage::replacement_fixture::displace_cached(&path, &path.with_extension("backup"));
     ProjectDatabase::create(&path, &project).unwrap();
     let basis = DefinitionMaterialBasis {
         source: dir.path().to_owned(), common: dir.path().to_owned(), commit: "head".to_owned(),

@@ -22,7 +22,7 @@ impl ContextDiagnostic {
             .unwrap_or_else(|| std::path::Path::new("openspec/specs"));
         Some(serde_json::json!({
             "reason": self.code,
-            "issues": [{"path":path,"message":self.message}],
+            "issues": [{"path":path.to_string_lossy().replace(std::path::MAIN_SEPARATOR, "/"),"message":self.message}],
         }))
     }
 }

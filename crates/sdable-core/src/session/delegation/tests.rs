@@ -278,7 +278,7 @@ fn fresh_parent_turn_can_explicitly_resume_stopped_child_without_replaying_unkno
         .unwrap()
         .session;
     store
-        .bind_delegated_workspace(&child.id, "/tmp/sdable-delegated-resume".into())
+        .bind_delegated_workspace(&child.id, std::env::temp_dir().join("sdable-delegated-resume").to_string_lossy().into_owned())
         .unwrap();
     let old_child_turn = TurnId::from("child:uncertain".to_string());
     store
@@ -374,7 +374,7 @@ fn stop_boundary_excludes_older_passive_input_from_a_later_child_turn() {
         .unwrap()
         .session;
     store
-        .bind_delegated_workspace(&child.id, "/tmp/workspace".into())
+        .bind_delegated_workspace(&child.id, std::env::temp_dir().join("workspace").to_string_lossy().into_owned())
         .unwrap();
     let first_turn = initial_delegated_turn_id(&child.id);
     store

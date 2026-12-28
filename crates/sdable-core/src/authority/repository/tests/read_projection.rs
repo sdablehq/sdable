@@ -396,7 +396,7 @@ fn board_summary_does_not_decode_historical_action_or_unrelated_effect_payload()
         attempt_id: running.attempt_id.clone().unwrap(),
         workspace_id: running.workspace.id.clone().unwrap(),
         workspace_revision: running.workspace.revision,
-        worktree_path: "/managed/workspace".into(),
+        worktree_path: std::env::temp_dir().join("managed/workspace").to_string_lossy().into_owned(),
         branch: "sdable/workspace".into(),
         commit: "b".repeat(40),
         material_basis: "approved recovery".into(),

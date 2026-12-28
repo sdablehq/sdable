@@ -162,12 +162,22 @@ fn phase_router_drains_actual_writer_before_removal_and_reopens_original_tail() 
             "injected registry tail failure was bypassed"
         );
         let mut late_repo = late.join().unwrap();
-        assert!(!paths.root.exists());
         assert!(
             late_repo
                 .begin_change(&project.id, &draft.id, &[], &[])
                 .is_err()
         );
+        drop(late_repo);
+        #[cfg(windows)]
+        {
+            // The rejected reader still pinned the SQLite file. Resume the same
+            // receipt after releasing it, without repeating prepare or stop.
+            let pending = read_original(&fixture.removals, &receipt).unwrap();
+            assert_eq!(pending.phase, RemovalPhase::RemovingData);
+            let calls = [const { Cell::new(0) }; 3];
+            assert!(run(&fixture, Some(&project), &pending, stopped(), &calls).is_err());
+            assert_eq!(calls.each_ref().map(Cell::get), [0, 0, 0]);
+        }
         assert!(!paths.root.exists(), "late handle recreated removed data");
         assert_eq!(
             read_original(&fixture.removals, &receipt).unwrap().phase,
@@ -181,7 +191,6 @@ fn phase_router_drains_actual_writer_before_removal_and_reopens_original_tail() 
             .execute_batch("DROP TRIGGER fail_drained_tail")
             .unwrap();
         drop(app_db);
-        drop(late_repo);
         drop(fixture.registry);
         drop(fixture.removals);
         let fixture = IntakeFixture {

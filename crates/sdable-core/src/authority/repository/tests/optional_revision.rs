@@ -437,8 +437,7 @@ fn a_title_change_after_preparation_requires_repreparation_for_any_proposal() {
 fn replacement_database_rejects_joint_authority_and_session_write() {
     let (dir, mut repo, change) = repo();
     let path = dir.path().join("authority.sqlite3");
-    std::fs::rename(&path, path.with_extension("replaced")).unwrap();
-    crate::project_storage::ProjectDatabase::create(&path, &p()).unwrap();
+    crate::project_storage::replacement_fixture::replace_authority(&mut repo, &path, &p());
     let result: Result<((), SessionStore), ErrorInput> = repo.update_change_with_sessions(
         &p(),
         &change.id,
@@ -453,8 +452,7 @@ fn replacement_database_rejects_joint_authority_and_session_write() {
 fn replacement_database_rejects_each_authority_write_family() {
     let (dir, mut repo, change) = repo();
     let path = dir.path().join("authority.sqlite3");
-    std::fs::rename(&path, path.with_extension("replaced")).unwrap();
-    crate::project_storage::ProjectDatabase::create(&path, &p()).unwrap();
+    crate::project_storage::replacement_fixture::replace_authority(&mut repo, &path, &p());
 
     assert!(
         repo.orchestration()

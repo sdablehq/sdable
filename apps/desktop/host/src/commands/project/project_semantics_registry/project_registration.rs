@@ -146,6 +146,9 @@ async fn unregister_project_inner(
             .cloned()
             .ok_or_else(|| REMOVAL_SCOPE.message("Project is not registered"))?
     };
+    project
+        .validate_management_root(&state.management_root)
+        .map_err(|error| REMOVAL_SCOPE.capture(error))?;
     sdable_core::validate_project_control_removal(&project.source_path, &project.id)
         .map_err(|error| REMOVAL_SCOPE.capture(error))?;
     let new_removal = state
@@ -265,8 +268,7 @@ pub(crate) fn prepare_registration_resources(
         None => sdable_core::ensure_project_control(&source_path, &id)?,
     };
 
-    let management_path = management_root.join(id.as_str());
-    std::fs::create_dir_all(&management_path)
+    std::fs::create_dir_all(&candidate.management_path)
         .map_err(|error| RegistryError::from_cause(RegistryError::Persistence, error))?;
 
     Ok(ProjectRegistry::prepare_registration(

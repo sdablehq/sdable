@@ -317,7 +317,7 @@ fn unregister_removes_owned_project_control_but_preserves_source() {
         .remove_and_unregister(&project.id, &management)
         .expect("unregister");
     assert_eq!(removed, project);
-    assert!(!management.join(project.id.as_str()).exists());
+    assert!(!project.management_path.exists());
     assert!(!folder.path().join(".sdable/manifest.json").exists());
     assert!(folder.path().join(".sdable/manifest.json.lock").is_file());
     assert!(folder.path().join("keep.txt").exists());
@@ -440,7 +440,7 @@ fn unregister_refuses_busy_manifest_before_removing_management_data() {
         RegistryError::ProjectControlBusy(_)
     ));
     assert_eq!(fs::read(&manifest).unwrap(), original);
-    assert!(management.join(project.id.as_str()).exists());
+    assert!(project.management_path.exists());
     assert_eq!(registry.projects(), &[project.clone()]);
     drop(lease);
     registry
@@ -513,7 +513,7 @@ fn unregister_blocks_when_managed_worktree_contains_material() {
         matches!(result, Err(RegistryError::ProjectControlBusy(path)) if path.ends_with(".sdable/worktree"))
     );
     assert_eq!(registry.projects().len(), 1);
-    assert!(management.join(project.id.as_str()).exists());
+    assert!(project.management_path.exists());
     assert!(
         folder
             .path()
@@ -542,7 +542,7 @@ fn unregister_preserves_modified_project_control_for_manual_recovery() {
         matches!(result, Err(RegistryError::ProjectControlConflict(path)) if path.ends_with(".sdable"))
     );
     assert_eq!(registry.projects().len(), 1);
-    assert!(management.join(project.id.as_str()).exists());
+    assert!(project.management_path.exists());
     assert!(folder.path().join(".sdable/.gitignore").exists());
 }
 
@@ -632,13 +632,8 @@ fn uncertain_control_publication_preserves_companion_until_absence_is_proven() {
     ));
     assert_eq!(fs::read(&companion).unwrap(), b"/worktree/\n");
 
-    let blocker = root.path().join("not-a-directory");
-    fs::write(&blocker, b"unchanged").unwrap();
-    let metadata = fs::symlink_metadata(blocker.join("manifest.json"));
-    assert_ne!(
-        metadata.as_ref().unwrap_err().kind(),
-        io::ErrorKind::NotFound
-    );
+    // A non-directory parent may be reported as NotFound on Windows.
+    let metadata = Err(io::Error::from(io::ErrorKind::NotADirectory));
     let failure = reconcile_control_publication_failure(primary.clone(), metadata, || {
         panic!("inspection failure is not proof of absence")
     });

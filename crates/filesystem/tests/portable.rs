@@ -41,6 +41,15 @@ fn publication_never_replaces_an_existing_directory() {
 #[test]
 fn paths_retain_native_roots_and_components() {
     let root = tempfile::tempdir().unwrap();
+    let project = project_component("project:abc");
+    if cfg!(windows) {
+        assert_eq!(project, "project-v1-project~3aabc");
+        assert_ne!(project, project_component("project~3aabc"));
+        assert_ne!(project, project_component("project:Abc"));
+    } else {
+        assert_eq!(project, "project:abc");
+    }
+    fs::create_dir(root.path().join(project)).unwrap();
     let nested = root
         .path()
         .join("目录 with spaces")

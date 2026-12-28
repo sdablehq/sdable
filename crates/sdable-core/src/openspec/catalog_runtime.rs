@@ -74,7 +74,9 @@ impl OpenSpecCatalog {
                     .path
                     .strip_prefix(&self.specs_root)
                     .map(|relative| specs_root.join(relative))
-                    .unwrap_or_else(|_| document.path.clone()),
+                    .unwrap_or_else(|_| document.path.clone())
+                    .to_string_lossy()
+                    .replace(std::path::MAIN_SEPARATOR, "/"),
                 key: &document.key,
                 title: &document.title,
                 fingerprint: &document.fingerprint,
@@ -106,7 +108,7 @@ impl OpenSpecCatalog {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct SemanticDocumentFingerprint<'a> {
-    path: PathBuf,
+    path: String,
     key: &'a str,
     title: &'a str,
     fingerprint: &'a str,

@@ -145,6 +145,8 @@ fn nvm_default_alias_resolves_the_highest_installed_node() {
     );
 }
 
+// nvm-sh stores its wildcard alias as a literal "*" file, unlike nvm-windows.
+#[cfg(unix)]
 #[test]
 fn nvm_lts_default_follows_the_manager_alias_chain() {
     let folder = tempfile::tempdir().expect("temp folder");
@@ -179,7 +181,10 @@ fn node_version_parser_accepts_v_prefix_and_rejects_malformed_values() {
 #[test]
 fn selected_node_preserves_explicit_service_path() {
     let mut command = std::process::Command::new("/bin/sh");
-    command.env("PATH", "/project/tools:/usr/bin");
+    command.env(
+        "PATH",
+        std::env::join_paths(["/project/tools", "/usr/bin"]).unwrap(),
+    );
     crate::node_runtime::configure_node_runtime_path(
         &mut command,
         std::path::Path::new("/selected/node/bin/node"),
@@ -191,7 +196,10 @@ fn selected_node_preserves_explicit_service_path() {
         .unwrap()
         .1
         .unwrap();
-    assert_eq!(path, "/selected/node/bin:/project/tools:/usr/bin");
+    assert_eq!(
+        path,
+        std::env::join_paths(["/selected/node/bin", "/project/tools", "/usr/bin"]).unwrap()
+    );
 }
 
 fn persist_and_reopen(

@@ -108,7 +108,7 @@ fn passive_message_reopens_with_its_receiving_turn_after_loss_of_dispatch_receip
         .unwrap()
         .fact;
     store
-        .bind_delegated_workspace(&child, "/tmp/workspace".into())
+        .bind_delegated_workspace(&child, std::env::temp_dir().join("workspace").to_string_lossy().into_owned())
         .unwrap();
     let receiving = initial_delegated_turn_id(&child);
     store
@@ -237,7 +237,7 @@ fn passive_message_written_before_the_dispatch_receipt_is_kept_as_unknown() {
         .unwrap()
         .fact;
     store
-        .bind_delegated_workspace(&child, "/tmp/workspace".into())
+        .bind_delegated_workspace(&child, std::env::temp_dir().join("workspace").to_string_lossy().into_owned())
         .unwrap();
     let receiving = initial_delegated_turn_id(&child);
     store
@@ -364,7 +364,7 @@ fn disconnected_observation_preserves_child_start_failure() {
 fn failed_initial_child_can_start_an_explicitly_admitted_followup() {
     let (mut store, parent, parent_turn, child) = family();
     store
-        .bind_delegated_workspace(&child, "/tmp/sdable-followup".into())
+        .bind_delegated_workspace(&child, std::env::temp_dir().join("sdable-followup").to_string_lossy().into_owned())
         .unwrap();
     store
         .mark_delegation_start_failed(&child, "launch failed".into())

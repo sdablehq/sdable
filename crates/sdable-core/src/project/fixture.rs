@@ -37,23 +37,9 @@ pub(crate) fn prepare_project_fixture(
         None => ensure_project_control(&source_path, &id)?,
     };
 
-    let management_path = management_root.join(id.as_str());
-    fs::create_dir_all(&management_path)
+    let project = ProjectRegistry::prepare_registration(source_path, management_root, git_status);
+    assert_eq!(project.sdable_path, sdable_path);
+    fs::create_dir_all(&project.management_path)
         .map_err(|error| RegistryError::from_cause(RegistryError::Persistence, error))?;
-
-    let name = source_path
-        .file_name()
-        .and_then(|value| value.to_str())
-        .filter(|value| !value.is_empty())
-        .unwrap_or("Project")
-        .to_string();
-    let project = Project {
-        id,
-        name,
-        source_path,
-        sdable_path,
-        management_path,
-        git_status,
-    };
     Ok(project)
 }

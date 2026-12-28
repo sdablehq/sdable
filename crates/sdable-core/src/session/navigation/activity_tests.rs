@@ -56,10 +56,10 @@ fn family() -> (SessionStore, SessionId, TurnId, SessionId, SessionId) {
         .session
         .id;
     store
-        .bind_delegated_workspace(&first, "/tmp/sdable-activity-first".into())
+        .bind_delegated_workspace(&first, std::env::temp_dir().join("sdable-activity-first").to_string_lossy().into_owned())
         .unwrap();
     store
-        .bind_delegated_workspace(&second, "/tmp/sdable-activity-second".into())
+        .bind_delegated_workspace(&second, std::env::temp_dir().join("sdable-activity-second").to_string_lossy().into_owned())
         .unwrap();
     (store, parent, parent_turn, first, second)
 }

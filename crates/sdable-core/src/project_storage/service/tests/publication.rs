@@ -23,8 +23,7 @@ fn replaced_database_is_rejected_before_cached_writer_reuse() {
         },
     )
     .unwrap();
-    std::fs::rename(&path, dir.path().join("project.backup")).unwrap();
-    std::fs::write(&path, b"replacement").unwrap();
+    crate::project_storage::replacement_fixture::replace_authority(&mut repo, &path, &project);
     let error = repo
         .create_change(
             &project,
@@ -54,10 +53,20 @@ fn replaced_database_is_rejected_before_cached_writer_reuse() {
 fn database_replacement_before_commit_rolls_back_the_original_connection() {
     let (_directory, path, mut db) = database();
     let backup = path.with_extension("backup");
-    let tx = begin_write(&mut db, BeginWritePolicy::ORDINARY).unwrap();
+    let mut tx = begin_write(&mut db, BeginWritePolicy::ORDINARY).unwrap();
     tx.execute("INSERT INTO facts VALUES(1)", []).unwrap();
-    std::fs::rename(&path, &backup).unwrap();
-    std::fs::write(&path, b"replacement").unwrap();
+    if crate::project_storage::replacement_fixture::displace_open(&path, &backup) {
+        std::fs::write(&path, b"replacement").unwrap();
+    } else {
+        // Keep the real transaction open and exercise the commit fence even
+        // when SQLite prevents the external rename.
+        std::fs::write(&backup, b"other database").unwrap();
+        let WriteTransaction::Shared(shared) = &mut tx else {
+            panic!("expected shared writer")
+        };
+        shared.lease.database_identity =
+            crate::project_storage::database_identity(&backup).unwrap();
+    }
     let error = ErrorInput::from(tx.commit().unwrap_err());
     assert!(
         error

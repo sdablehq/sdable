@@ -42,7 +42,7 @@ fn fixture() -> (
         attempt_id: change.attempt_id.clone().unwrap(),
         workspace_id: change.workspace.id.clone().unwrap(),
         workspace_revision: change.workspace.revision,
-        worktree_path: "/managed/workspace".into(),
+        worktree_path: std::env::temp_dir().join("managed/workspace").to_string_lossy().into_owned(),
         branch: "sdable/workspace".into(),
         commit: "b".repeat(40),
         material_basis: "exact-original-recovery-materials".into(),

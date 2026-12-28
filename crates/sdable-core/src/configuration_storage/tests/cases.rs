@@ -85,7 +85,12 @@ fn replaced_database_fences_old_handle() {
     let (_dir, path, id) = fixture();
     let owner = SqliteConfiguration::<Value>::open(&path, id, |_| Ok(())).unwrap();
     let old = owner.snapshot().unwrap();
-    std::fs::rename(&path, path.with_extension("old")).unwrap();
+    let backup = path.with_extension("old");
+    if !crate::project_storage::replacement_fixture::displace_open(&path, &backup) {
+        // Keep the original identity and writer lease but release SQLite's file handle.
+        *owner.state.lock().unwrap() = State::Application(Connection::open_in_memory().unwrap());
+        std::fs::rename(&path, &backup).unwrap();
+    }
     std::fs::write(&path, b"replacement").unwrap();
     assert!(matches!(
         owner.update(&old.revision, |_| Ok(())),
