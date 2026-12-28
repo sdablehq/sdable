@@ -1,6 +1,8 @@
 use super::{GitMaterialError, Operation};
 use std::{collections::BTreeMap, fs, path::Path, process::Output};
 
+mod lfs;
+
 impl Operation {
     pub(super) fn check_extensions(
         &self,
@@ -12,7 +14,11 @@ impl Operation {
             let mut arguments = invocation.overrides.clone();
             arguments.extend_from_slice(query);
             self.git_output_unchecked(path, &arguments)
-        })
+        })?;
+        if let Some(target) = invocation.checkout_target() {
+            self.check_lfs_checkout(path, target, invocation.command)?;
+        }
+        Ok(())
     }
 }
 

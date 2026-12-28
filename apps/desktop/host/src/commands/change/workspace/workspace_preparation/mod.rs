@@ -250,8 +250,8 @@ pub(super) async fn run_workspace_command(
     node: Option<&sdable_core::node_runtime::NodeExecutionBasis>,
     timeout: std::time::Duration,
 ) -> Result<std::process::Output, ErrorInput> {
-    let mut process = std::process::Command::new("/bin/sh");
-    process.args(["-c", command]).current_dir(workspace);
+    let mut process = control_plane::process::project_script(command)?;
+    process.current_dir(workspace);
     if let Some(node) = node {
         node.configure_command(&mut process)
             .map_err(sdable_core::error::ErrorInput::message)?;

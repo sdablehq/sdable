@@ -3,6 +3,12 @@ use super::*;
 pub(super) struct Configuration(Vec<(String, String)>);
 
 impl Configuration {
+    pub(super) fn requires_lfs(&self) -> bool {
+        self.0
+            .iter()
+            .any(|(key, value)| key == "filter.lfs.required" && value == "true")
+    }
+
     pub(super) fn apply(&self, command: &mut Command) {
         command
             .env("GIT_CONFIG_NOSYSTEM", "1")
@@ -89,12 +95,20 @@ impl Operation {
                 return Err(command_failure(&output));
             }
         }
-        let output =
-            self.git_configuration_output(&path, &["config", "--null", "--list", "--includes"])?;
+        let mut args = vec!["config", "--null", "--list", "--includes"];
+        if cfg!(windows) {
+            args.push("--show-scope");
+        }
+        let output = self.git_configuration_output(&path, &args)?;
         if !output.status.success() {
             return Err(command_failure(&output));
         }
-        let values = parse(&output.stdout)?
+        let entries = if cfg!(windows) {
+            scoped_configuration(&output.stdout)?
+        } else {
+            parse(&output.stdout)?
+        };
+        let values = entries
             .into_iter()
             .filter(|(key, _)| {
                 key != "include.path" && !(key.starts_with("includeif.") && key.ends_with(".path"))
@@ -110,13 +124,71 @@ fn unavailable() -> GitMaterialError {
     GitMaterialError::ReadFailed("Git operation configuration is unavailable".into())
 }
 
-fn parse(bytes: &[u8]) -> Result<Vec<(String, String)>, GitMaterialError> {
-    bytes.split(|byte| *byte == 0).filter(|record| !record.is_empty()).map(|record| {
-        let text = git_text(record)?;
-        let (key, value) = text.split_once('\n').ok_or_else(|| GitMaterialError::UnsupportedExtension {
-            operation: "configuration".into(), extension: "valueless configuration cannot be reproduced by the supported command environment".into(),
-        })?;
-        if key.is_empty() { return Err(unavailable()); }
-        Ok((key.to_owned(), value.to_owned()))
-    }).collect()
+// Git for Windows installs these four system defaults even for non-LFS
+// repositories. Configuration::apply disables the system file. Never replay
+// its executables, but retain required=true so Git rejects LFS conversions.
+// Custom, duplicated or overridden filters still go through extension checks.
+fn scoped_configuration(bytes: &[u8]) -> Result<Vec<(String, String)>, GitMaterialError> {
+    const DEFAULTS: [&str; 4] = [
+        "filter.lfs.clean\ngit-lfs clean -- %f",
+        "filter.lfs.smudge\ngit-lfs smudge -- %f",
+        "filter.lfs.process\ngit-lfs filter-process",
+        "filter.lfs.required\ntrue",
+    ];
+    let mut records = bytes
+        .split_inclusive(|byte| *byte == 0)
+        .map(|field| field.strip_suffix(&[0]).ok_or_else(unavailable));
+    let mut entries = Vec::new();
+    let mut defaults = Vec::new();
+    while let Some(scope) = records.next() {
+        let scope = scope?;
+        let record = records.next().ok_or_else(unavailable)??;
+        let entry = parse_record(record)?;
+        if entry.0.starts_with("filter.lfs.") {
+            defaults.push((scope, record));
+        }
+        entries.push(entry);
+    }
+    if defaults.len() == DEFAULTS.len()
+        && DEFAULTS
+            .iter()
+            .all(|line| defaults.contains(&(b"system".as_slice(), line.as_bytes())))
+    {
+        entries.retain(|(key, _)| {
+            !matches!(
+                key.as_str(),
+                "filter.lfs.clean" | "filter.lfs.smudge" | "filter.lfs.process"
+            )
+        });
+    }
+    Ok(entries)
 }
+
+fn parse(bytes: &[u8]) -> Result<Vec<(String, String)>, GitMaterialError> {
+    bytes
+        .split(|byte| *byte == 0)
+        .filter(|record| !record.is_empty())
+        .map(parse_record)
+        .collect()
+}
+
+fn parse_record(record: &[u8]) -> Result<(String, String), GitMaterialError> {
+    let text = git_text(record)?;
+    let (key, value) =
+        text.split_once('\n')
+            .ok_or_else(|| {
+                GitMaterialError::UnsupportedExtension {
+            operation: "configuration".into(),
+            extension:
+                "valueless configuration cannot be reproduced by the supported command environment"
+                    .into(),
+        }
+            })?;
+    if key.is_empty() {
+        return Err(unavailable());
+    }
+    Ok((key.to_owned(), value.to_owned()))
+}
+
+#[cfg(test)]
+mod tests;

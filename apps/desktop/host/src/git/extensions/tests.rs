@@ -82,8 +82,12 @@ fn rejected(result: Result<(), GitMaterialError>, detail: &str) {
 fn active_hooks_reject_before_effect_and_dormant_hooks_do_not_block() {
     let repository = Repository::new();
     repository.executable(".git/hooks/pre-commit.sample");
-    fs::write(repository.0.path().join(".git/hooks/pre-commit"), "not executable").unwrap();
     repository.check(&["commit", "-m", "selected"]).unwrap();
+    fs::write(repository.0.path().join(".git/hooks/pre-commit"), "not executable").unwrap();
+    #[cfg(unix)]
+    repository.check(&["commit", "-m", "selected"]).unwrap();
+    #[cfg(windows)]
+    rejected(repository.check(&["commit", "-m", "selected"]), "pre-commit");
     repository.executable(".git/hooks/pre-commit");
     let index_before = repository.output(&["ls-files", "--stage"]).stdout;
     rejected(
@@ -321,4 +325,80 @@ fn existing_rebase_exec_remains_untouched_and_unreadable_configuration_is_not_cl
         repository.check(&["add", "."]),
         Err(GitMaterialError::ReadFailed(_))
     ));
+}
+
+#[cfg(windows)]
+#[test]
+fn incoming_lfs_is_rejected_before_accept_or_worktree_creation() {
+    use crate::git::tests::test_session;
+    let repository = Repository::new();
+    let root = repository.0.path();
+    repository.git(&["add", "."]);
+    repository.git(&["commit", "-m", "ordinary"]);
+    let oid = || {
+        String::from_utf8(repository.git(&["rev-parse", "HEAD"]))
+            .unwrap()
+            .trim()
+            .to_owned()
+    };
+    let base = oid();
+    fs::write(root.join(".gitattributes"), "*.large filter=lfs\n").unwrap();
+    fs::write(root.join("target.large"), "fixture").unwrap();
+    repository.git(&["add", "."]);
+    repository.git(&["commit", "-m", "incoming filter"]);
+    let target = oid();
+    repository.git(&["checkout", "-b", "sdable/fixture", &base]);
+    if !Command::new("git")
+        .current_dir(root)
+        .args(["config", "--get", "filter.lfs.required"])
+        .output()
+        .unwrap()
+        .status
+        .success()
+    {
+        repository.git(&["config", "filter.lfs.required", "true"]);
+    }
+    let refs = repository.git(&["show-ref"]);
+    let index = fs::read(root.join(".git/index")).unwrap();
+    let accept = test_session().install_accept_commit(root, &base, &target);
+    assert!(matches!(accept.unwrap_err().root_failure(),
+        GitMaterialError::UnsupportedExtension { extension, .. } if extension.contains("LFS")));
+    let allocation =
+        test_session().allocate_worktree_at_commit(root, "incoming-lfs", &target, None);
+    assert!(allocation.is_err());
+    assert_eq!(repository.git(&["show-ref"]), refs);
+    assert_eq!(fs::read(root.join(".git/index")).unwrap(), index);
+    assert_eq!(oid(), base);
+    assert!(!root.join("target.large").exists());
+    assert!(!root.join(".gitattributes").exists());
+    assert_eq!(fs::read(root.join("selected.txt")).unwrap(), b"selected\n");
+}
+
+#[cfg(windows)]
+#[test]
+fn rebase_checks_upstream_rules_against_files_from_intermediate_commits() {
+    let repository = Repository::new();
+    let root = repository.0.path();
+    repository.git(&["add", "."]);
+    repository.git(&["commit", "-m", "base"]);
+    repository.git(&["checkout", "-b", "incoming"]);
+    fs::write(root.join(".gitattributes"), "*.large filter=lfs\n").unwrap();
+    repository.git(&["add", "."]);
+    repository.git(&["commit", "-m", "incoming rule only"]);
+    let target = String::from_utf8(repository.git(&["rev-parse", "HEAD"])).unwrap();
+    repository.git(&["checkout", "main"]);
+    fs::write(root.join("temporary.large"), "fixture").unwrap();
+    repository.git(&["add", "."]);
+    repository.git(&["commit", "-m", "temporary payload"]);
+    repository.git(&["rm", "temporary.large"]);
+    repository.git(&["commit", "-m", "remove payload"]);
+    repository.git(&["config", "filter.lfs.required", "true"]);
+    let refs = repository.git(&["show-ref"]);
+    let result =
+        crate::git::tests::test_session()
+            .read()
+            .check_lfs_checkout(root, target.trim(), "rebase");
+    rejected(result, "LFS");
+    assert_eq!(repository.git(&["show-ref"]), refs);
+    assert!(!root.join(".git/rebase-merge").exists());
 }

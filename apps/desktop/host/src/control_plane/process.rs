@@ -10,6 +10,33 @@ pub(crate) fn rejected_before_start(error: ErrorInput) -> ErrorInput {
     failure.into()
 }
 
+/// Project preparation commands use the same POSIX dialect as service scripts.
+/// Never resolve a shell relative to the project or its configured Node path.
+pub(crate) fn project_script(script: &str) -> Result<Command, ErrorInput> {
+    #[cfg(windows)]
+    let mut command = {
+        let bash = ["ProgramW6432", "ProgramFiles"]
+            .into_iter()
+            .filter_map(std::env::var_os)
+            .map(std::path::PathBuf::from)
+            .filter(|root| root.is_absolute())
+            .map(|root| root.join("Git/bin/bash.exe"))
+            .find(|file| file.is_file())
+            .ok_or_else(|| {
+                rejected_before_start("Workspace preparation requires Git Bash for Windows".into())
+            })?;
+        let mut command = Command::new(bash);
+        command
+            .args(["--noprofile", "--norc"])
+            .env_remove("BASH_ENV");
+        command
+    };
+    #[cfg(not(windows))]
+    let mut command = Command::new("/bin/sh");
+    command.args(["-c", script]);
+    Ok(command)
+}
+
 pub(crate) fn confirms_no_start(error: &ErrorInput) -> bool {
     error
         .find_source::<sdable_core::error::ScopedError>()

@@ -156,7 +156,9 @@ impl Operation {
             && current.branch == approved.branch
         {
             GitMaterialError::check_material_basis(
-                &approved.commit, &current.commit, "The recovery branch changed after approval",
+                &approved.commit,
+                &current.commit,
+                "The recovery branch changed after approval",
             )?;
         }
         if &current != approved {
@@ -170,20 +172,26 @@ impl Operation {
             .parent()
             .ok_or_else(|| GitMaterialError::ManagedPathOutsideRoot(approved.path.clone()))?;
         fs::create_dir_all(parent).map_err(cleanup_read_failure)?;
-        let path_arg = approved
+        // Use the same repository-relative form as worktree-git allocation.
+        // Git for Windows cannot create a checkout under a verbatim DOS path.
+        let relative = approved
             .path
+            .strip_prefix(&approved.source_path)
+            .map_err(|_| GitMaterialError::ManagedPathOutsideRoot(approved.path.clone()))?;
+        let relative = relative
             .to_str()
             .ok_or_else(|| GitMaterialError::UnsafeMaterialPath(approved.path.clone()))?;
+        let path_arg = format!("./{relative}");
         let mut args = vec!["worktree", "add", "--no-guess-remote"];
         if approved.registration.is_some() {
             args.push("--force");
         }
         match approved.source {
             WorkspaceRecoverySource::ManagedBranch => {
-                args.extend([path_arg, &approved.branch]);
+                args.extend([path_arg.as_str(), &approved.branch]);
             }
             WorkspaceRecoverySource::ApprovedExecutionCommit => {
-                args.extend(["-b", &approved.branch, path_arg, &approved.commit]);
+                args.extend(["-b", &approved.branch, &path_arg, &approved.commit]);
             }
         }
         self.run_git(&approved.source_path, &args)?;
