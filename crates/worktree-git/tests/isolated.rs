@@ -13,11 +13,19 @@ use worktree_git::{Baseline, Basis, Cleanup, Error, Git, Receipt, Target, regist
 #[derive(Default)]
 struct LocalGit {
     interrupt_ref: Cell<bool>,
+    interrupt_add: Cell<bool>,
+    unavailable_source: Option<std::path::PathBuf>,
     deletions: Cell<usize>,
 }
 
 impl Git for LocalGit {
     type Error = io::Error;
+    fn check_checkout(&self, source: &Path, _: &str) -> io::Result<()> {
+        if self.unavailable_source.as_deref() == Some(source) {
+            return Err(io::Error::other("object missing only in source storage"));
+        }
+        Ok(())
+    }
     fn run(&self, cwd: &Path, args: &[&str]) -> io::Result<Vec<u8>> {
         if args.starts_with(&["update-ref", "--no-deref", "-d"])
             && self.interrupt_ref.replace(false)
@@ -46,6 +54,9 @@ impl Git for LocalGit {
             return Err(io::Error::other(
                 String::from_utf8_lossy(&out.stderr).into_owned(),
             ));
+        }
+        if args.starts_with(&["worktree", "add"]) && self.interrupt_add.replace(false) {
+            return Err(io::Error::other("checkout hook failed after registration"));
         }
         Ok(out.stdout)
     }
@@ -297,4 +308,47 @@ fn copied_registration_and_pending_operation_block_release() {
     assert!(a.release(&git, Basis::Pinned(&receipt), || Ok(())).is_err());
     assert_eq!(git.deletions.get(), 0);
     assert!(checkout.path.join("file").exists());
+}
+
+#[test]
+fn same_leaf_different_generations_do_not_share_an_initialization_record() {
+    let git = LocalGit::default();
+    let (repo, oid) = repository(&git);
+    let base = Baseline::Commit(&oid);
+    let bind = |generation: &str| {
+        Target::bind(
+            &git,
+            repo.path(),
+            &Path::new("definition").join(generation),
+            "workspace",
+            &format!("definition/{generation}"),
+        )
+        .unwrap()
+    };
+    let failed = bind("a");
+    let peer = bind("b");
+    git.interrupt_add.set(true);
+    assert!(matches!(failed.ensure(&git, base), Err(Error::Command(_))));
+    assert!(failed.verify(&git, base).is_err());
+    peer.ensure(&git, base).unwrap();
+    peer.release(&git, Basis::Exact(Some(&oid)), || Ok(()))
+        .unwrap();
+    assert!(failed.ensure(&git, base).is_err());
+    failed
+        .release(&git, Basis::Exact(Some(&oid)), || Ok(()))
+        .unwrap();
+    failed.ensure(&git, base).unwrap();
+}
+
+#[test]
+fn reuse_checks_material_in_the_registered_worktree() {
+    let mut git = LocalGit::default();
+    let (repo, oid) = repository(&git);
+    let base = Baseline::Commit(&oid);
+    let t = target(&git, repo.path(), "independent-store");
+    let first = t.ensure(&git, base).unwrap();
+    git.unavailable_source = Some(repo.path().canonicalize().unwrap());
+    assert_eq!(t.ensure(&git, base).unwrap(), first);
+    git.unavailable_source = Some(first.path);
+    assert!(matches!(t.ensure(&git, base), Err(Error::Command(_))));
 }

@@ -87,10 +87,7 @@ fn recognized_preconditions_are_classified_by_their_facts() {
     assert_eq!(changed.data.detail.as_deref(), Some("material changed"));
 
     let unsupported = GitPreconditionResult::from_failure(
-        &GitMaterialError::UnsupportedExtension {
-            operation: "rebase".into(),
-            extension: "custom".into(),
-        },
+        &GitMaterialError::FileUnavailable("missing file".into()),
         &workspace,
     )
     .unwrap();

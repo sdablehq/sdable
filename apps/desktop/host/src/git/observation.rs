@@ -28,6 +28,10 @@ impl Operation {
         }
         let mut observation =
             project_status(worktree_git::status(&worktree::Runner(self), source_path)?);
+        let outputs = self.checkout_outputs(source_path, &observation.untracked)?;
+        observation
+            .untracked
+            .retain(|p| outputs.binary_search(p).is_err());
         observation.refs = self.branch_refs(source_path)?;
         Ok(observation)
     }

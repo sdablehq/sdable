@@ -8,7 +8,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-const WRAPPER: &[u8] = b"#!/bin/sh\nunset GIT_EXEC_PATH GIT_TEMPLATE_DIR\nexec git \"$@\"\n";
+const WRAPPER: &[u8] = b"#!/bin/sh\nunset GIT_EXEC_PATH GIT_TEMPLATE_DIR\nexec /usr/bin/git \"$@\"\n";
 
 struct Recorded {
     program: PathBuf,

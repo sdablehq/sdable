@@ -16,11 +16,16 @@ pub(crate) enum SessionViewId {
     DefinitionPlan,
     #[serde(rename = "subsessions")]
     Subsessions,
+    #[serde(rename = "ideas")]
+    Ideas,
 }
 
 impl SessionViewId {
-    pub(crate) const ALL: [SessionViewId; 2] =
-        [SessionViewId::DefinitionPlan, SessionViewId::Subsessions];
+    pub(crate) const ALL: [SessionViewId; 3] = [
+        SessionViewId::DefinitionPlan,
+        SessionViewId::Subsessions,
+        SessionViewId::Ideas,
+    ];
 }
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -45,6 +50,7 @@ enum ToolRule {
     InitiativePlan,
     ChangesOverview,
     Explore,
+    CaptureIdeas,
     PrincipleProject,
     Principles,
     Guide,
@@ -87,6 +93,7 @@ impl Environment<'_> {
             ToolRule::Chat => chat,
             ToolRule::ChangeDefinition => chat && bound && (draft || running_ready),
             ToolRule::InitiativePlan => chat && self.facts.sdable_workflow,
+            ToolRule::CaptureIdeas => chat && session.captures_ideas(),
             ToolRule::Explore => chat && session.can_explore(),
             ToolRule::ChangesOverview => chat && project_change,
             ToolRule::PrincipleProject => {
@@ -169,6 +176,15 @@ const FEATURES: &[SessionFeature] = {
                 (OpenSpace, Explore),
             ],
             &[],
+        ),
+        feature(
+            "Ideas",
+            &[
+                (ReadIdeas, CaptureIdeas),
+                (CapturePoints, CaptureIdeas),
+                (OrganizeIdeas, CaptureIdeas),
+            ],
+            &[SessionViewId::Ideas],
         ),
         feature(
             "HumanInteraction",

@@ -58,10 +58,9 @@ impl GitCommand {
 
     pub(super) fn lfs_client(&self) -> Result<PathBuf, GitMaterialError> {
         let unavailable = || {
-            GitMaterialError::UnsupportedExtension {
-            operation:"transfer".into(),
-            extension:"The managed Git LFS component is unavailable. Repair the installation or select a local copy.".into(),
-        }
+            GitMaterialError::FileUnavailable(
+            "The managed Git LFS component is unavailable. Repair the installation or select a local copy.".into()
+        )
         };
         let entry = self
             .exec_path
@@ -89,6 +88,18 @@ impl GitCommand {
     pub(super) fn bind(&self, command: &mut Command) {
         if let Some(exec_path) = &self.exec_path {
             command.env("GIT_EXEC_PATH", exec_path);
+            // Git LFS calls Git by name. Finder launches do not include the
+            // bundled bin directory, and may have no developer tools at all.
+            let system = std::env::var_os("PATH").unwrap_or_default();
+            if let Some(bin) = self.program.parent()
+                && let Ok(path) = std::env::join_paths(
+                    [bin.to_owned(), exec_path.clone()]
+                        .into_iter()
+                        .chain(std::env::split_paths(&system)),
+                )
+            {
+                command.env("PATH", path);
+            }
         }
         if let Some(templates) = &self.templates {
             command.env("GIT_TEMPLATE_DIR", templates);

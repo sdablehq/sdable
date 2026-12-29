@@ -421,7 +421,7 @@ test("会话覆盖实验并保留原页面，抽屉未读只在查看后清除",
   await expect(unread).toBeVisible();
   await expect(unread).toHaveCSS("background-color", unreadColor);
   await icon.click();
-  await experiment.getByRole("button", { name: "来源会话" }).click();
+  await experiment.getByRole("link", { name: "Rail fact A", exact: true }).click();
   const layer = page.locator(".conversation-layer");
   await expect(layer.locator(".conversation-mark")).toHaveText("会话");
   await expect(icon).not.toHaveAttribute("data-unread");
@@ -441,14 +441,14 @@ test("会话覆盖实验并保留原页面，抽屉未读只在查看后清除",
   await back.click();
   await expect(experiment).toBeVisible();
   expect(await original!.evaluate(node => node.isConnected)).toBe(true);
-  await expect(experiment.getByRole("button", { name: "来源会话" })).toBeFocused();
+  await expect(experiment.getByRole("link", { name: "Rail fact A", exact: true })).toBeFocused();
   await showDiscussions(page);
   await page.getByRole("button", { name: "Rail fact A", exact: true }).click();
   await expect(layer).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(layer).toHaveCount(0);
   await expect(experiment).toBeVisible();
-  await experiment.getByRole("button", { name: "来源会话" }).click();
+  await experiment.getByRole("link", { name: "Rail fact A", exact: true }).click();
   await expect(layer).toBeVisible();
   await nav.getByRole("button", { name: "交付" }).click();
   await expect(layer).toHaveCount(0);

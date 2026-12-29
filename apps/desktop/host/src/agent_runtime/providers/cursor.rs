@@ -4,6 +4,7 @@ use crate::agent_runtime::acp_contract::{ProviderModelSelection, SharedProviderE
 // Cursor is registered as an OfficialSdk Provider. The identity remains only so
 // the generic Provider map is exhaustive; no ACP launch or session path may use it.
 pub(super) static CURSOR: ProviderDefinition = ProviderDefinition {
+    output: OutputMode::CursorSdk,
     acp: &CURSOR_PROVIDER,
     shared: SharedProviderExtensions {
         model_selection: ProviderModelSelection::None,

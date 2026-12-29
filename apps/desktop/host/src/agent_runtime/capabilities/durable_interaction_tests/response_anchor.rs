@@ -173,7 +173,7 @@ fn unknown_request_source_keeps_raw_answer_audit_but_factory_and_dto_do_not_plac
             Some(guard.turn_id()),
             InteractionKind::Url,
             payload.clone(),
-            false,
+            true,
         )
         .unwrap();
         next.process_interaction(
@@ -190,7 +190,7 @@ fn unknown_request_source_keeps_raw_answer_audit_but_factory_and_dto_do_not_plac
             Some(guard.turn_id()),
             "url",
             payload,
-            response,
+            response.clone(),
             Some(("assistant:input", "later-guessed-part")),
         )
         .unwrap();
@@ -214,11 +214,14 @@ fn unknown_request_source_keeps_raw_answer_audit_but_factory_and_dto_do_not_plac
     let item = store.interaction("historical").unwrap();
     drop(store);
     assert!(controller.durable_response_anchor(&item).unwrap().is_none());
+    // A replay cannot retroactively dispatch a historical save-only answer.
+    controller.respond_interaction(source.as_str(), "historical", response).unwrap();
     let dto = controller
         .interaction_for_source(&source, "historical")
         .unwrap()
         .unwrap();
     assert!(dto.source_anchor.is_none());
+    assert!(dto.continuation.is_none());
     assert!(dto.history_text.unwrap().contains("Review"));
     assert!(dto.result.is_some());
 }

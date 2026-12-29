@@ -123,6 +123,7 @@ fn explicit_invalid_selection_never_falls_back() {
             prompt: None,
             prefer_subagents: false,
             reuse_worker: None,
+            observation: None,
         },
     );
     let resolved = configuration.resolve(AgentIntent::Execute, &catalog(), |_, _| Ok(()));
@@ -338,6 +339,7 @@ fn corrupt_files_are_preserved_and_review_guidance_is_configurable() {
             prompt: Some(String::new()),
             prefer_subagents: false,
             reuse_worker: None,
+            observation: None,
         },
     );
     configuration.validate().unwrap();
@@ -362,6 +364,7 @@ fn external_edits_are_not_overwritten_and_admitted_prompts_remain_exact() {
             prompt: Some("external".into()),
             prefer_subagents: false,
             reuse_worker: None,
+            observation: None,
         },
     );
     let (_, bytes) = sdable_core::configuration_storage::serialize_current(
@@ -452,6 +455,7 @@ fn unresolved_intent_preserves_human_display_target_without_send_authority() {
             prompt: None,
             prefer_subagents: false,
             reuse_worker: None,
+            observation: None,
         },
     );
     let explicit = config.resolve(AgentIntent::Draft, &metadata, |_, _| Ok(()));
@@ -493,6 +497,7 @@ fn three_independent_preferences_capture_guidance_without_changing_model_or_prom
                 prompt: Some("  exact user prompt\n".into()),
                 prefer_subagents: true,
                 reuse_worker: None,
+                observation: None,
             },
         );
         let before = config.clone();
@@ -553,6 +558,7 @@ fn checked_preference_never_adds_guidance_to_reviewer_child_or_unsupported_provi
             prompt: Some("exact".into()),
             prefer_subagents: true,
             reuse_worker: None,
+            observation: None,
         },
     );
     session.parent_session_id = Some(SessionId::from("parent".to_string()));
@@ -596,6 +602,7 @@ fn checked_preference_never_adds_guidance_to_reviewer_child_or_unsupported_provi
             prompt: None,
             prefer_subagents: true,
             reuse_worker: None,
+            observation: None,
         },
     );
     assert!(config.validate().is_err());
@@ -612,6 +619,7 @@ fn managed_execution_permission_belongs_to_each_executable_choice() {
             prompt: None,
             prefer_subagents: false,
             reuse_worker: None,
+            observation: None,
         },
     );
     let json = serde_json::to_value(&config).unwrap();
@@ -654,6 +662,7 @@ fn non_execution_choices_reject_execution_permissions_and_execute_requires_one()
             prompt: None,
             prefer_subagents: false,
             reuse_worker: None,
+            observation: None,
         },
     );
     assert!(config.validate().is_err());
@@ -666,6 +675,7 @@ fn non_execution_choices_reject_execution_permissions_and_execute_requires_one()
             prompt: None,
             prefer_subagents: false,
             reuse_worker: None,
+            observation: None,
         },
     );
     assert!(execute_without.validate().is_err());
@@ -677,6 +687,7 @@ fn non_execution_choices_reject_execution_permissions_and_execute_requires_one()
             prompt: None,
             prefer_subagents: false,
             reuse_worker: None,
+            observation: None,
         },
     );
     assert!(draft_ok.validate().is_ok());
@@ -693,6 +704,7 @@ fn worker_reuse_defaults_to_reuse_and_only_belongs_to_execute() {
             prompt: None,
             prefer_subagents: false,
             reuse_worker: Some(false),
+            observation: None,
         },
     );
     assert!(!config.execute_reuses_worker());
@@ -709,6 +721,7 @@ fn worker_reuse_defaults_to_reuse_and_only_belongs_to_execute() {
         prompt: None,
         prefer_subagents: false,
         reuse_worker: Some(true),
+        observation: None,
     };
     config.intents.insert(AgentIntent::Draft, settings);
     assert!(config.validate().is_err());
@@ -744,6 +757,7 @@ fn worker_reuse_defaults_to_reuse_and_only_belongs_to_execute() {
             prompt: None,
             prefer_subagents: false,
             reuse_worker: None,
+            observation: None,
         },
     );
     assert!(missing.execute_reuses_worker());
@@ -772,6 +786,7 @@ fn every_executable_choice_is_validated_against_its_own_agent() {
             prompt: None,
             prefer_subagents: false,
             reuse_worker: None,
+            observation: None,
         },
     );
     let error = config
@@ -925,4 +940,34 @@ fn on_demand_selection_defers_missing_catalog_and_undeclared_dimensions_to_the_f
         validate_selection(&retired, &declared).is_ok(),
         "an unloaded catalog defers any saved model to the formal session"
     );
+}
+
+#[test]
+fn observe_inherits_candidates_and_can_override_the_model_without_changing_other_roles() {
+    let mut config = configuration();
+    let metadata = catalog();
+    let resolve = |config: &AgentIntentConfiguration, intent| {
+        config
+            .resolve(intent, &metadata, |_, _| Ok(()))
+            .selection
+            .unwrap()
+    };
+    assert_eq!(resolve(&config, AgentIntent::Observe).agent, "first");
+    let node = IntentSettings {
+        observation: Some(ObservationPolicy {
+            independent: true,
+            assist: false,
+        }),
+        selection: Some(selection("second")),
+        ..Default::default()
+    };
+    config.intents.insert(AgentIntent::Observe, node.clone());
+    config.validate().unwrap();
+    assert_eq!(resolve(&config, AgentIntent::Observe), selection("second"));
+    assert_eq!(resolve(&config, AgentIntent::Discuss).agent, "first");
+    let roundtrip: AgentIntentConfiguration =
+        serde_json::from_value(serde_json::to_value(&config).unwrap()).unwrap();
+    assert_eq!(roundtrip, config);
+    config.intents.insert(AgentIntent::Draft, node);
+    assert!(config.validate().is_err());
 }

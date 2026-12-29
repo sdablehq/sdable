@@ -156,6 +156,9 @@ impl AcpServer {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
+        // Never allow a parent shell to turn a regular chat into a structured turn.
+        command.env_remove("SDABLE_ACP_OUTPUT_SCHEMA");
+        command.env_remove("SDABLE_ACP_STRUCTURED");
         for (name, value) in &config.environment {
             command.env(name, value);
         }

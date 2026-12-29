@@ -157,7 +157,7 @@ export async function verifyAgentNativeFacts(context: NativeFactsContext) {
       if (!durable.sourceAnchor) gaps.push("真实持久提问已产生，但原工具来源锚点缺失。");
       const response = { cancelled: false, answers: Object.fromEntries(durable.payload.arguments.questions.map(question => [question.id, { answers: [question.options[0]!.label] }])) };
       const answered = await invoke<AgentInteractionRequest>(endpoint, webSessionId, "process_session_interaction", {
-        projectId: project.id, requestId: durable.requestId, response, continueSession: false, outputLocale: "zh-CN",
+        projectId: project.id, requestId: durable.requestId, response, outputLocale: "zh-CN",
       });
       observations.lateAnswer = answered;
       if (answered.continuation) {

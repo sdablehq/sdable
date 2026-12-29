@@ -356,23 +356,32 @@ fn cleanup_finishes_exact_orphan_branch_without_pruning_other_worktrees() {
 }
 
 #[test]
-fn temporary_allocation_does_not_execute_mutable_source_checkout_hooks() {
+fn temporary_allocation_uses_native_hooks_once_and_preserves_source() {
     use std::os::unix::fs::PermissionsExt;
     let (root, commit) = repository();
     let owner = "change:hooks";
     let marker_directory = tempfile::tempdir().unwrap();
     let marker = marker_directory.path().join("hook-executed");
-    let hook = root.path().join(".git/hooks/post-checkout");
+    let hook = marker_directory.path().join("post-checkout");
     fs::write(
         &hook,
         format!(
-            "#!/bin/sh\nprintf unexpected > '{}'\n",
+            "#!/bin/sh\nprintf called >> '{}'\nprintf generated > checkout.log\n",
             marker.to_string_lossy().replace('\'', "'\\''")
         ),
     )
     .unwrap();
     fs::set_permissions(&hook, fs::Permissions::from_mode(0o755)).unwrap();
-    let expected_hook = hook.canonicalize().unwrap();
+    git(
+        root.path(),
+        &[
+            "config",
+            "core.hooksPath",
+            hook.parent().unwrap().to_str().unwrap(),
+        ],
+    );
+    fs::write(root.path().join(".git/native.inc"), "[custom]\n\tboolean\n").unwrap();
+    git(root.path(), &["config", "include.path", "native.inc"]);
     let source_snapshot = || {
         (
             fs::read(&hook).unwrap(),
@@ -389,19 +398,19 @@ fn temporary_allocation_does_not_execute_mutable_source_checkout_hooks() {
         owner,
         &commit,
         "HEAD",
-        |_, _, _executor| panic!("rejected allocation must never invoke business work"),
+        |_, workspace, _executor| {
+            assert_eq!(
+                fs::read_to_string(workspace.join("original.txt")).unwrap(),
+                "original material"
+            );
+            assert_eq!(
+                fs::read(workspace.join("checkout.log")).unwrap(),
+                b"generated"
+            );
+            Ok(())
+        },
     );
-    let failure = outcome.operation.unwrap_err();
-    let rejected = failure
-        .find_source::<crate::git::GitMaterialError>()
-        .unwrap();
-    assert!(matches!(
-        rejected.root_failure(),
-        crate::git::GitMaterialError::UnsupportedExtension { operation, extension }
-            if operation == "worktree" && extension.contains(expected_hook.to_string_lossy().as_ref())
-    ));
-    let classified = ErrorScope::named("defineChangeFailed").capture(failure);
-    assert_eq!(classified.code.get(), 90903);
+    outcome.operation.unwrap();
     outcome.cleanup.unwrap();
     assert!(outcome.execution_failure.is_none());
     for attempt in 0..3 {
@@ -409,7 +418,7 @@ fn temporary_allocation_does_not_execute_mutable_source_checkout_hooks() {
             recover_material(&test_git(), root.path(), owner).unwrap();
         }
         clean(root.path(), owner);
-        assert!(!marker.exists());
+        assert_eq!(fs::read(&marker).unwrap(), b"called");
         assert_eq!(source_snapshot(), before);
     }
 }

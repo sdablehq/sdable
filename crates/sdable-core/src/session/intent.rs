@@ -7,6 +7,8 @@ pub enum AgentIntent {
     Draft,
     Execute,
     Review,
+    /// Background role only. No user session trigger maps to this intent.
+    Observe,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

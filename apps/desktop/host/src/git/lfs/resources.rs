@@ -12,6 +12,7 @@ pub(crate) struct Request {
     pub path: Option<PathBuf>,
     pub oid: Option<String>,
     pub remote: Option<String>,
+    pub remote_name: Option<String>,
     pub request_id: Option<String>,
     pub change_id: Option<String>,
     pub revision: Option<u64>,
@@ -32,6 +33,7 @@ pub(crate) struct Inventory {
     pub retained: Vec<Resource>,
     pub retained_unavailable: bool,
     pub remote: Option<String>,
+    pub remotes: Vec<super::remotes::Remote>,
     pub history: Vec<String>,
     pub changed: usize,
     pub uploads: std::collections::BTreeMap<String, String>,
@@ -104,7 +106,7 @@ impl Operation {
                             .take((LIMIT + 1) as u64)
                             .read_to_end(&mut bytes)
                             .map_err(cleanup_read_failure)?;
-                        if Pointer::parse(&bytes).as_ref() == Some(&file.pointer()) {
+                        if self.detect_pointer(source, &bytes)?.as_ref() == Some(&file.pointer()) {
                             "pointer"
                         } else if copy_digest(bytes.as_slice().chain(input), io::sink())
                             .map_err(cleanup_read_failure)?
@@ -121,28 +123,15 @@ impl Operation {
                 .into();
             }
         }
-        let config = self.configuration(source)?;
-        let custom_remote = source.join(".lfsconfig").symlink_metadata().is_ok()
-            || config.values().iter().any(|(key, _)| {
-                matches!(
-                    key.as_str(),
-                    "lfs.url"
-                        | "lfs.pushurl"
-                        | "remote.origin.lfsurl"
-                        | "remote.origin.lfspushurl"
-                        | "remote.origin.pushurl"
-                )
-            });
-        let remote = config
-            .values()
-            .iter()
-            .rev()
-            .find(|(k, _)| k == "remote.origin.url")
-            .filter(|_| !custom_remote)
-            .and_then(|(_, url)| super::transfer::endpoint(url));
+        let remotes = self.remotes(source, &files)?;
+        let remote = remotes.first().and_then(|r| r.download.clone());
+        let uploads = remotes
+            .first()
+            .map(|r| r.uploads.clone())
+            .unwrap_or_default();
         let include_retained = history && commit == head;
         let history = if history && head != UNBORN_HEAD {
-            let result = self.run_git(source, &["rev-list", "--max-count=100", head])?;
+            let result = self.run_git(source, &["rev-list", "--max-count=100", head, "--"])?;
             git_text(&result.stdout)?
                 .lines()
                 .map(str::to_string)
@@ -150,17 +139,6 @@ impl Operation {
         } else {
             Vec::new()
         };
-        let mut uploads = std::collections::BTreeMap::new();
-        if let Some(remote) = remote.as_deref()
-            && !files.is_empty()
-        {
-            let store = self.lfs_store(source)?;
-            for item in &files {
-                if let Some(status) = super::receipts::last(&store, remote, &item.pointer()) {
-                    uploads.insert(item.oid.clone(), status.to_owned());
-                }
-            }
-        }
         // A damaged cleanup journal cannot block a different operation.
         let (retained, retained_unavailable) = if include_retained {
             match super::retained::list(&self.git_common_directory(source)?.join("lfs")) {
@@ -177,6 +155,7 @@ impl Operation {
             commit: commit.into(),
             files,
             remote,
+            remotes,
             history,
             changed: 0,
         })
@@ -230,7 +209,7 @@ impl Operation {
             || Self::conflict_affects(&self.unresolved_paths(source)?, &item.path)
             || !self.read_lfs_attributes(source, None, &[&item.path], true)?[0]
             || !self.lfs_attributes(source, None, &[&item.path])?[0]
-            || !matches_pointer(source, &item.path, &ptr).map_err(cleanup_read_failure)?
+            || !self.matches_pointer(source, &item.path, &ptr)?
         {
             return Err(unsafe_input());
         }
@@ -248,12 +227,21 @@ impl Operation {
         Ok(())
     }
 }
-fn matches_pointer(root: &Path, path: &Path, ptr: &Pointer) -> io::Result<bool> {
-    let mut bytes = Vec::new();
-    safe_file(root, path)?
-        .take((LIMIT + 1) as u64)
-        .read_to_end(&mut bytes)?;
-    Ok(Pointer::parse(&bytes).as_ref() == Some(ptr))
+impl Operation {
+    fn matches_pointer(
+        &self,
+        root: &Path,
+        path: &Path,
+        ptr: &Pointer,
+    ) -> Result<bool, GitMaterialError> {
+        let mut bytes = Vec::new();
+        safe_file(root, path)
+            .map_err(cleanup_read_failure)?
+            .take((LIMIT + 1) as u64)
+            .read_to_end(&mut bytes)
+            .map_err(cleanup_read_failure)?;
+        Ok(self.detect_pointer(root, &bytes)?.as_ref() == Some(ptr))
+    }
 }
 
 impl GitSession {
@@ -302,7 +290,11 @@ impl GitSession {
                 let mut tmp =
                     tempfile::NamedTempFile::new_in(&parent).map_err(cleanup_read_failure)?;
                 let file = if req.action == "exportRetained" {
-                    super::retained::read(&store, &item.path, &ptr)
+                    super::retained::read(
+                        &op.git_common_directory(source)?.join("lfs"),
+                        &item.path,
+                        &ptr,
+                    )
                 } else {
                     ptr.verified(&store)
                 }
@@ -333,7 +325,17 @@ impl GitSession {
             })?,
             "download" | "upload" => {
                 let url = req.remote.as_deref().ok_or_else(unsafe_input)?;
-                if view.remote.as_deref() != Some(url) {
+                let chosen_remote = view.remotes.iter().find(|r| {
+                    if req.remote_name.as_ref().is_some_and(|name| name != &r.name) {
+                        return false;
+                    }
+                    if req.action == "upload" {
+                        r.upload.as_deref() == Some(url)
+                    } else {
+                        r.download.as_deref() == Some(url)
+                    }
+                });
+                if chosen_remote.is_none() {
                     return Err(unsafe_input());
                 }
                 if req.action == "download" && item.available {
@@ -372,6 +374,7 @@ impl GitSession {
                         .map_err(cleanup_read_failure)?;
                 }
                 let staging = op.transfer_one(
+                    source,
                     &store,
                     &ptr,
                     url,
@@ -386,8 +389,10 @@ impl GitSession {
                 if !upload {
                     self.with_write(source, |op| {
                         let (current, _) = op.selected_file(source, req)?;
-                        if current.remote != view.remote
-                            || op.lfs_store(source)? != store
+                        if !current.remotes.iter().any(|r| {
+                            r.download.as_deref() == Some(url)
+                                && Some(&r.name) == chosen_remote.map(|v| &v.name)
+                        }) || op.lfs_store(source)? != store
                             || stop.load(Ordering::Acquire)
                         {
                             return Err(unsafe_input());

@@ -87,13 +87,18 @@ fn submit_immediately(
     bridge: &AcpMcpBridge,
     tool: &agents::DynamicTool,
     payload: &InteractionPayload,
+    deferred: bool,
 ) -> String {
+    let mut arguments = serde_json::to_value(payload).unwrap()["arguments"].take();
+    if deferred {
+        arguments["deferred"] = json!(true);
+    }
     let response = exchange_frame(
         socket,
         reader,
         json!({
             "token":bridge.token,"id":"submit","invocationId":"submit",
-            "name":tool.name.as_str(),"arguments":serde_json::to_value(payload).unwrap()["arguments"]
+            "name":tool.name.as_str(),"arguments":arguments
         }),
     );
     assert_eq!(response["result"]["isError"], false, "{response}");
@@ -111,6 +116,21 @@ fn readback(controller: &SessionController, source: &SessionId) -> SessionStore 
 }
 
 #[test]
+fn declining_or_cancelling_a_blocker_does_not_request_continuation() {
+    let (_dir, controller, guard, source) = fixture();
+    guard.mark_running().unwrap();
+    for action in ["decline", "cancel"] {
+        let submitted = submit(&controller, &source, action, true);
+        let id = submitted["interactionId"].as_str().unwrap();
+        controller
+            .respond_interaction(source.as_str(), id, json!({"action":action,"content":null}))
+            .unwrap();
+        let saved = readback(&controller, &source).interaction(id).unwrap();
+        assert!(saved.result.is_some() && saved.continuation.is_none());
+    }
+}
+
+#[test]
 fn questions_return_immediately_and_unanswered_request_allows_same_connection_queries() {
     let (_dir, controller, guard, source) = fixture();
     guard.mark_running().unwrap();
@@ -123,7 +143,7 @@ fn questions_return_immediately_and_unanswered_request_allows_same_connection_qu
     );
     let bridge = AcpMcpBridge::start(source.as_str().into()).unwrap();
     let (mut socket, mut reader) = connect(&bridge);
-    let id = submit_immediately(&mut socket, &mut reader, &bridge, &tool, &payload);
+    let id = submit_immediately(&mut socket, &mut reader, &bridge, &tool, &payload, false);
     let catalog = exchange_frame(
         &mut socket,
         &mut reader,
@@ -166,7 +186,7 @@ fn questions_return_immediately_and_unanswered_request_allows_same_connection_qu
 
 #[test]
 fn questions_forms_and_urls_survive_disconnect_turn_end_and_reload() {
-    for finish_turn in [false, true] {
+    for (finish_turn, deferred) in [(false, false), (true, false), (false, true), (true, true)] {
         for (payload, answer, conflict) in cases() {
             let (_dir, controller, guard, source) = fixture();
             guard.mark_running().unwrap();
@@ -175,7 +195,8 @@ fn questions_forms_and_urls_survive_disconnect_turn_end_and_reload() {
             mcp_registry::publish(source.as_str(), Arc::new(vec![tool.clone()]));
             let bridge = AcpMcpBridge::start(source.as_str().into()).unwrap();
             let (mut socket, mut reader) = connect(&bridge);
-            let id = submit_immediately(&mut socket, &mut reader, &bridge, &tool, &payload);
+            let id =
+                submit_immediately(&mut socket, &mut reader, &bridge, &tool, &payload, deferred);
             let original = readback(&controller, &source).interaction(&id).unwrap();
             assert!(original.result.is_none());
             let mut bridge = Some(bridge);
@@ -217,7 +238,10 @@ fn questions_forms_and_urls_survive_disconnect_turn_end_and_reload() {
                 .unwrap();
             assert_eq!(pending.request_id, id);
             assert!(!pending.processed);
-            assert_eq!(pending.presentation, "modal");
+            assert_eq!(
+                pending.presentation,
+                if deferred { "blocker" } else { "modal" }
+            );
             let event = controller
                 .respond_interaction(source.as_str(), &id, answer.clone())
                 .unwrap();
@@ -250,7 +274,7 @@ fn questions_forms_and_urls_survive_disconnect_turn_end_and_reload() {
                 handoff.command_id,
                 SessionController::interaction_continuation_command(&id)
             );
-            assert!(handoff.turn_id.is_none());
+            assert!(handoff.turn_id.is_none() && handoff.error.is_none());
 
             let continuation =
                 crate::agent_runtime::SessionController::ordinary_continuation_content(&answered)

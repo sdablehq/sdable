@@ -35,46 +35,18 @@ impl Operation {
             }
         }
         self.observe_settled_branch(path, &branch_ref)?;
+        self.verify_flagged_files(path)?;
         self.protect_lfs_files(path, false)?;
-        self.run_git(path, &["add", "--all"])?;
+        self.stage_candidate(path, None)?;
         let tree = self
             .git_value(path, &["write-tree"])?
             .filter(|oid| valid_oid(oid))
             .ok_or_else(|| GitMaterialError::ReadFailed("accepted tree is unavailable".into()))?;
         self.check_rule_transition(path, parent, &tree)?;
         self.verify_lfs_checkout(path, &tree)?;
-        let author = self
-            .git_value(path, &["var", "GIT_AUTHOR_IDENT"])?
-            .ok_or_else(|| {
-                GitMaterialError::ReadFailed("Git did not resolve an author identity".into())
-            })?;
-        let committer = self
-            .git_value(path, &["var", "GIT_COMMITTER_IDENT"])?
-            .ok_or_else(|| {
-                GitMaterialError::ReadFailed("Git did not resolve a committer identity".into())
-            })?;
-        let parent_line = if parent == UNBORN_HEAD {
-            String::new()
-        } else {
-            format!("parent {parent}\n")
-        };
-        let raw = format!(
-            "tree {tree}\n{parent_line}author {author}\ncommitter {committer}\n\n{}",
-            String::from_utf8(Self::commit_tree_message(message))
-                .map_err(|error| GitMaterialError::ReadFailed(error.to_string()))?
-        );
-        let commit = git_text(&self.git_input(
-            path,
-            &["hash-object", "-t", "commit", "--stdin"],
-            raw.as_bytes().to_vec(),
-        )?)?
-        .trim()
-        .to_owned();
-        if !valid_oid(&commit) {
-            return Err(GitMaterialError::ReadFailed(
-                "accepted commit identity is invalid".into(),
-            ));
-        }
+        let commit = self.commit_accept_tree(path, &tree, parent, message)?;
+        let raw =
+            git_text(&self.run_git(path, &["cat-file", "commit", &commit])?.stdout)?.to_owned();
         let previous_head = before.head.unwrap_or_else(|| "0".repeat(commit.len()));
         Ok(AcceptCommitEffect {
             tree,
@@ -205,6 +177,7 @@ impl Operation {
             &basis.message,
         )?;
         if head != basis.commit {
+            self.verify_flagged_files(path)?;
             let tree = self.git_value(path, &["write-tree"])?.ok_or_else(|| {
                 GitMaterialError::ReadFailed("worktree index is unavailable".into())
             })?;
@@ -215,8 +188,8 @@ impl Operation {
                 ));
             }
             let untracked = self
-                .run_git(path, &["ls-files", "--others", "--exclude-standard", "-z"])?
-                .stdout;
+                .observe_settled_branch(path, &basis.branch_ref)?
+                .untracked;
             if tree != basis.tree || !unstaged.status.success() || !untracked.is_empty() {
                 return Err(GitMaterialError::BasisChanged(
                     "worktree material changed after commit preparation".into(),

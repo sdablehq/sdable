@@ -1,3 +1,4 @@
+import { ProjectIdeas } from "../ideas/IdeaLibrary";
 import { ObjectIcon } from "./WorkObject";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeftIcon, ChevronDownIcon, LightbulbIcon, SearchIcon, PersonIcon } from "../../components/ui/icons";
@@ -162,6 +163,7 @@ export function ExplorationPage(props: ExplorationProps) {
   const { index, zh, show, open, pending, error, retry, project, save } = props;
   const [term, setTerm] = useState("");
   const [person, setPerson] = useState("");
+  const [ideas, setIdeas] = useState(false);
   const [range, setRange] = useState(24);
   const work = useWork();
   const [tab, setMode] = useState<"sky" | "profiles" | "archived">("sky");
@@ -169,8 +171,9 @@ export function ExplorationPage(props: ExplorationProps) {
   useEffect(() => {
     setTerm("");
     setPerson("");
+    setIdeas(false);
     setProblem(false);
-  }, [mode]);
+  }, [mode, project]);
   const [expanded, setExpanded] = useState(false);
   const [problem, setProblem] = useState(false);
   const focus = useRef<HTMLInputElement>(null);
@@ -205,6 +208,13 @@ export function ExplorationPage(props: ExplorationProps) {
         </button>
       </div>
     );
+  if (ideas && !open) return <section className="exploration">
+    <header className="explore-header workspace-page-header" data-tauri-drag-region>
+      <button type="button" onClick={() => setIdeas(false)}><ArrowLeftIcon />{zh ? "返回探索" : "Back to exploration"}</button>
+      <h1>{zh ? "项目想法" : "Project ideas"}</h1>
+    </header>
+    <div className="explore-scroll"><ProjectIdeas key={project} project={project} zh={zh} openSession={props.chat} /></div>
+  </section>;
   if (open && space) return <SpaceOverview key={space.id} {...props} space={space} />;
   if (open && !pending)
     return (
@@ -252,6 +262,7 @@ export function ExplorationPage(props: ExplorationProps) {
             </button>
           </>
         )}
+        <button type="button" onClick={() => setIdeas(true)}><LightbulbIcon />{zh ? "想法" : "Ideas"}</button>
         <label className="explore-search">
           <SearchIcon />
           <input

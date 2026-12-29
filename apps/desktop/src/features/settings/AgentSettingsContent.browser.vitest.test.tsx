@@ -41,12 +41,13 @@ const metadata: AgentMetadataCache = {
 const projection: IntentProjection = {
   configuration: { contentRevision: 1, revision: "r1", defaultSelections: [selection], intents: {}, subagentModelPreference: "balanced" },
   defaultStatuses: [{ state: "qualified" }], intentStatuses: {},
-  permissionModes: { codex: ["fullAccess"] }, retiredPromptFile: false, connectionError: null,
+  permissionModes: { codex: ["requestApproval", "fullAccess"] }, retiredPromptFile: false, connectionError: null,
   triggerIntents: {} as IntentProjection["triggerIntents"],
   resolutions: {
     discuss: { intent: "discuss", revision: 1, selection, failures: [] },
     draft: { intent: "draft", revision: 1, selection, failures: [] },
     execute: { intent: "execute", revision: 1, selection, failures: [] },
+    observe: { intent: "observe", revision: 1, selection, failures: [] },
     review: { intent: "review", revision: 1, selection, failures: [] },
   },
 };
@@ -77,4 +78,20 @@ test("the shared Agent content reads the saved default Agent and model from the 
   const [revision, saved] = intentState.save.mock.calls[0]!;
   expect(revision).toBe("r1");
   expect(saved.defaultSelections[0]).toMatchObject({ agent: "codex", model: "gpt" });
+});
+
+test("Observe shares application selection, save and inherited defaults without project credentials", async () => {
+  await renderReact(<AgentSettingsContent model={modelFor()} agentActions={{} as Parameters<typeof AgentSettingsContent>[0]["agentActions"]} onOpenRuntimeSettings={() => {}} />);
+  await page.getByRole("tab", { name: "Observe 当前 Agent" }).click();
+  await page.getByLabelText("启用独立观察").click();
+  const copy = agentIntentCopy["zh-CN"];
+  await expect.element(page.getByRole("checkbox", { name: copy.inherit })).toBeChecked();
+  await expect.element(page.getByLabelText("允许主 Agent 在下一轮补漏")).toBeChecked();
+  expect(document.querySelector("#intent-editor-observe input[type=password]")).toBeNull();
+  await page.getByLabelText("允许主 Agent 在下一轮补漏").click();
+  await page.getByRole("button", { name: copy.save, exact: true }).click();
+  await vi.waitFor(() => expect(intentState.save).toHaveBeenCalledOnce());
+  expect(intentState.save.mock.calls[0]![1].intents.observe).toMatchObject({
+    selection: null, preferSubagents: false, observation: { independent: true, assist: false },
+  });
 });

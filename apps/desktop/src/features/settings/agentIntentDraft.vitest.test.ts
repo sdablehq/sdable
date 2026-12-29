@@ -6,7 +6,9 @@ import { blank, configurationSignature, type IntentDraft } from "./agentIntentDr
 function draft(): IntentDraft {
   return {
     rows: [{ ...blank(), agent: "codex", model: "model", managedExecutionPermission: "requestApproval", saved: true }],
+    observation: { independent: false, assist: true },
     nodes: {
+      observe: { selection: null, prompt: "", preferSubagents: false, reuseWorker: false },
       discuss: { selection: null, prompt: "original\n", preferSubagents: false, reuseWorker: false },
       draft: { selection: null, prompt: "", preferSubagents: false, reuseWorker: false },
       execute: { selection: null, prompt: "", preferSubagents: false, reuseWorker: false },
@@ -65,6 +67,7 @@ test("projection keeps independent node preferences and Review cannot acquire on
       discuss: { intent: "discuss", revision: 1, selection: null, failures: [] },
       draft: { intent: "draft", revision: 1, selection: null, failures: [] },
       execute: { intent: "execute", revision: 1, selection: null, failures: [] },
+      observe: { intent: "observe", revision: 1, selection: null, failures: [] },
       review: { intent: "review", revision: 1, selection: null, failures: [] },
     },
     triggerIntents: {
@@ -161,4 +164,16 @@ test("same-Runtime default and node edits reverted to original values remain cle
     assert.equal(reverted.saved, false);
     assert.equal(configurationSignature(value), baseline);
   }
+});
+
+test("observation settings affect the shared dirty state and revert cleanly", () => {
+  const value = draft();
+  const baseline = configurationSignature(value);
+  value.observation.independent = true;
+  const enabled = configurationSignature(value);
+  assert.notEqual(enabled, baseline);
+  value.observation.assist = false;
+  assert.notEqual(configurationSignature(value), enabled);
+  value.observation = { independent: false, assist: true };
+  assert.equal(configurationSignature(value), baseline);
 });

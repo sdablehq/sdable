@@ -9,9 +9,9 @@ import { locales, type Locale } from "../../i18n/locales";
 import type { InteractionDraft } from "./useAgentInteractions";
 import type { UserInputRequest, UserInputResponse } from "../../types/userInput";
 
-export function UserInputPanel({ request, locale, onRespond, draft, onDraftChange, blocker = false, canContinue = false, onDismiss }: {
-  request: UserInputRequest; locale: Locale; onRespond: (response: UserInputResponse, continueSession?: boolean) => Promise<void>;
-  draft?: InteractionDraft; onDraftChange?: (patch: Partial<InteractionDraft>) => void; blocker?: boolean; canContinue?: boolean; onDismiss?: (() => void) | undefined;
+export function UserInputPanel({ request, locale, onRespond, draft, onDraftChange, blocker = false, onDismiss }: {
+  request: UserInputRequest; locale: Locale; onRespond: (response: UserInputResponse) => Promise<void>;
+  draft?: InteractionDraft; onDraftChange?: (patch: Partial<InteractionDraft>) => void; blocker?: boolean; onDismiss?: (() => void) | undefined;
 }) {
   const t = locales[locale];
   const [localChoices, setLocalChoices] = useState<Record<string, number>>({});
@@ -28,16 +28,15 @@ export function UserInputPanel({ request, locale, onRespond, draft, onDraftChang
     const choice = choices[question.id];
     return [question.id, { answers: [choice === undefined ? "" : choice === -1 ? (custom[question.id] ?? "").trim() : question.options[choice]?.label ?? ""] }];
   }));
-  async function respond(cancelled: boolean, continueSession = false) {
+  async function respond(cancelled: boolean) {
     if (submitting.current) return;
     submitting.current = true; setBusy(true);
-    try { await reportedOperation(() => onRespond({cancelled, answers: cancelled ? {} : answers}, continueSession), { locale, title: t.discussionInputTitle }); }
+    try { await reportedOperation(() => onRespond({cancelled, answers: cancelled ? {} : answers}), { locale, title: t.discussionInputTitle }); }
     catch {  }
     finally { submitting.current = false; if (mounted.current) setBusy(false); }
   }
   const dismiss = () => onDismiss ? onDismiss() : void respond(true);
-  const processAction = <ActionButton purpose="advance" disabled={busy || Object.values(answers).some(answer => !answer.answers[0])} onClick={() => void respond(false)}>{blocker ? (locale === "zh-CN" ? "处理" : "Process") : t.discussionSubmitAnswer}</ActionButton>;
-  const continueAction = <ActionButton purpose="advance" disabled={busy || !canContinue || Object.values(answers).some(answer => !answer.answers[0])} onClick={() => void respond(false, true)}>{locale === "zh-CN" ? "处理并继续" : "Process and continue"}</ActionButton>;
+  const submitAction = <ActionButton purpose="advance" disabled={busy || Object.values(answers).some(answer => !answer.answers[0])} onClick={() => void respond(false)}>{t.discussionSubmitAnswer}</ActionButton>;
   return <InteractionPanel title={t.discussionInputTitle} showTitle={false} focusPanel autoFocus={!blocker} className="agent-interaction-panel--questions" busy={busy} onCancel={dismiss}>
     <header className="user-input-panel__heading"><h2>{t.discussionInputTitle}</h2><IconButton purpose="assist" className="user-input-panel__close" label={t.cancel} disabled={busy} onClick={dismiss}><CloseIcon size={18} aria-hidden="true" /></IconButton></header>
     {request.questions.map(question => <fieldset key={question.id} disabled={busy} className="user-input-question">
@@ -52,9 +51,8 @@ export function UserInputPanel({ request, locale, onRespond, draft, onDraftChang
         <textarea aria-label={`${question.header}: ${t.discussionCustomAnswer}`} placeholder={t.discussionCustomAnswer} value={custom[question.id] ?? ""} maxLength={4000} onFocus={() => choose(question.id, -1)} onChange={event => write(question.id, event.target.value)} />
       </label>
     </fieldset>)}
-    <ActionGroup as="footer" secondary={<>
+    <ActionGroup as="footer" secondary={
       <ActionButton purpose="assist" disabled={busy} onClick={dismiss}>{t.discussionSkipAnswer}</ActionButton>
-      {blocker && processAction}
-    </>} primary={blocker ? continueAction : processAction} />
+    } primary={submitAction} />
   </InteractionPanel>;
 }

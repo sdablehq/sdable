@@ -3,7 +3,7 @@ use super::*;
 use std::sync::atomic::AtomicBool;
 
 #[test]
-#[ignore = "requires staged application Git and compiled desktop filter worker"]
+#[ignore = "requires staged application Git and Git LFS"]
 fn managed_lfs_roundtrip() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../.runtime")
@@ -46,6 +46,20 @@ fn managed_lfs_roundtrip() {
     run(&["init", "-b", "main"]);
     run(&["config", "user.email", "local@invalid"]);
     run(&["config", "user.name", "Test"]);
+    let initial_config = fs::read(path.join(".git/config")).unwrap();
+    let first = path.join("first.asset");
+    fs::write(path.join(".gitattributes"), "*.asset filter=lfs -text\n").unwrap();
+    fs::write(&first, "first-use").unwrap();
+    git.with_write(&path, |op| {
+        op.protect_lfs_files(&path, false)?;
+        op.run_git(&path, &["add", "first.asset"])
+    })
+    .unwrap();
+    assert!(run(&["show", ":first.asset"]).contains("oid sha256:"));
+    assert_eq!(fs::read(path.join(".git/config")).unwrap(), initial_config);
+    assert!(!path.join(".git/hooks/pre-push").exists());
+    run(&["rm", "--cached", "first.asset"]);
+    fs::remove_file(first).unwrap();
     run(&["lfs", "install", "--local"]);
     let bare = path.with_file_name(format!(
         "{}.git",
@@ -97,6 +111,33 @@ fn managed_lfs_roundtrip() {
         before.remote.as_deref(),
         Some(format!("file://{}", bare.display()).as_str())
     );
+    run(&["remote", "add", "backup", "https://example.invalid/project"]);
+    run(&[
+        "config",
+        "remote.backup.lfspushurl",
+        "https://uploads.invalid/files",
+    ]);
+    let multiple = action("list", None, None).unwrap();
+    assert_eq!(multiple.remotes.len(), 2);
+    assert_eq!(
+        multiple.remotes[1].download.as_deref(),
+        Some("https://example.invalid/project.git/info/lfs")
+    );
+    assert_eq!(
+        multiple.remotes[1].upload.as_deref(),
+        Some("https://uploads.invalid/files")
+    );
+    run(&["remote", "remove", "backup"]);
+    // A previously displayed name must not silently switch to another URL.
+    let stale = serde_json::from_value::<Request>(serde_json::json!({
+        "action":"upload","path":name,"oid":before.files[0].oid,"commit":base,
+        "remote":before.remote,"remoteName":"backup"
+    }))
+    .unwrap();
+    assert!(
+        git.resource_action(&path, &stale, None, Arc::new(AtomicBool::new(false)))
+            .is_err()
+    );
     let uploaded = action("upload", Some(&before), None).unwrap();
     assert_eq!(uploaded.uploads[&before.files[0].oid], "confirmed");
     assert_eq!(
@@ -120,7 +161,10 @@ fn managed_lfs_roundtrip() {
         git.read_selected_commit_files(&path, &base, &[name.to_owned()])
             .is_err()
     );
-    assert_eq!(git.missing_checkout_files(&path, &base).unwrap(), [name]);
+    assert_eq!(
+        git.missing_checkout_files(&path, &base, None).unwrap(),
+        [name]
+    );
     assert!(git.check_workspace_files(&path).is_err());
     assert!(
         git.allocate_worktree_at_commit(&path, "demo-lfs", &base, None)
@@ -496,4 +540,107 @@ fn verify_rebase_retry(git: &GitSession, source: &Path, head: &str, name: &str) 
     assert_ne!(final_head, prior);
     git.verify_lfs_checkout(&work.path, &final_head).unwrap();
     assert_eq!(git.resolve_ref(source, "HEAD").unwrap(), head);
+}
+
+#[test]
+#[ignore = "requires staged application Git and Git LFS"]
+fn alias_observation_and_branch_store_reuse() {
+    use crate::git::tests::{committed_repo, exact_head, git};
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../.runtime")
+        .canonicalize()
+        .unwrap();
+    let session =
+        Git::application(crate::control_plane::process::command_executor(), root).session();
+    let repo = committed_repo();
+    let p = repo.path().canonicalize().unwrap();
+    let store = p.join(".git/lfs");
+    let id = "branch-store";
+    let name = "model.bin";
+    let contents = vec![0x61; 983_040];
+    git(
+        &p,
+        &["config", "filter.assets.process", "git-lfs filter-process"],
+    );
+    git(&p, &["config", "filter.assets.required", "true"]);
+    git(&p, &["config", "lfs.repositoryformatversion", "0"]);
+    fs::write(p.join(".gitattributes"), "*.bin filter=assets -text\n").unwrap();
+    fs::write(p.join(name), &contents).unwrap();
+    session
+        .with_write(&p, |op| {
+            op.run_git(&p, &["add", ".gitattributes", name])?;
+            let pointer = op.run_git(&p, &["show", ":model.bin"])?.stdout;
+            fs::write(p.join("note.txt"), pointer).map_err(cleanup_read_failure)?;
+            op.run_git(&p, &["add", "note.txt"])?;
+            op.run_git(&p, &["commit", "-m", "asset"])
+        })
+        .unwrap();
+    let head = exact_head(&p);
+    git(&p, &["config", "lfs.storage", "empty-source-store"]);
+    fs::write(
+        p.join(".git/branch.inc"),
+        format!("[lfs]\n\tstorage = {}\n", store.display()),
+    )
+    .unwrap();
+    git(
+        &p,
+        &[
+            "config",
+            &format!("includeIf.onbranch:{}.path", workspace_branch(id).unwrap()),
+            "branch.inc",
+        ],
+    );
+    assert_eq!(
+        session.missing_checkout_files(&p, &head, None).unwrap(),
+        [name]
+    );
+    assert!(
+        session
+            .missing_checkout_files(&p, &head, Some(id))
+            .unwrap()
+            .is_empty()
+    );
+    let ws = session
+        .ensure_workspace_at_commit(&p, id, &head, None)
+        .unwrap();
+    assert_eq!(fs::read(ws.path.join(name)).unwrap(), contents);
+    fs::remove_dir_all(&ws.path).unwrap();
+    git(&p, &["config", "--unset", "lfs.repositoryformatversion"]);
+    let before_recovery = fs::read(p.join(".git/config")).unwrap();
+    let recovery = session.prepare_workspace_recovery(&p, id, &head).unwrap();
+    let ws = session.recover_workspace(&p, &recovery).unwrap();
+    assert_eq!(fs::read(p.join(".git/config")).unwrap(), before_recovery);
+    assert_eq!(fs::read(ws.path.join(name)).unwrap(), contents);
+    assert!(
+        session
+            .missing_checkout_files(&p, &head, Some(id))
+            .unwrap()
+            .is_empty()
+    );
+    let reused = session
+        .ensure_workspace_at_commit(&p, id, &head, None)
+        .unwrap();
+    assert_eq!(ws.git_dir, reused.git_dir);
+    let index = ws.git_dir.join("index");
+    let before = fs::read(&index).unwrap();
+    let changed = vec![0x62; contents.len() + 1];
+    let ptr = copy_digest(changed.as_slice(), std::io::sink()).unwrap();
+    let object = ptr.object(&store, true).unwrap();
+    fs::write(ws.path.join(name), &changed).unwrap();
+    assert!(session.observe(&ws.path).unwrap().dirty());
+    assert_eq!(fs::read(index).unwrap(), before);
+    assert!(!object.exists());
+    session
+        .with_write(&ws.path, |op| op.run_git(&ws.path, &["add", name]))
+        .unwrap();
+    assert_eq!(fs::read(object).unwrap(), changed);
+    git(&p, &["config", "--remove-section", "filter.assets"]);
+    let original = session
+        .read_selected_commit_files(&ws.path, &head, &[name.to_owned(), "note.txt".into()])
+        .unwrap();
+    assert!(
+        original[Path::new("note.txt")].starts_with(b"version https://git-lfs.github.com/spec/v1")
+    );
+    assert_eq!(original[Path::new(name)], contents);
+    assert_eq!(fs::read(ws.path.join(name)).unwrap(), changed);
 }

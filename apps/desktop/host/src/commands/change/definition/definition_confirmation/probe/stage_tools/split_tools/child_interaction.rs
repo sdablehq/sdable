@@ -5,7 +5,7 @@ use sdable_core::session::{AgentTrigger, AgentTurnStatus, initial_delegated_turn
 use sha2::{Digest, Sha256};
 use std::os::unix::fs::PermissionsExt;
 
-fn prepare_managed_peer(state: &RegistryState) {
+pub(super) fn prepare_managed_peer(state: &RegistryState) {
     let target = state.agent_connector_root.join("codex");
     fs::create_dir_all(&target).unwrap();
     let entry = "stage-peer.mjs";
@@ -66,31 +66,36 @@ fn prepare_managed_peer(state: &RegistryState) {
     assert!(metadata.finish_model_discovery("codex", generation, Ok(models)));
 }
 
+pub(super) fn open_parent(
+    state: &RegistryState,
+    running: &ChangeRecord,
+    command: &str,
+) -> AgentSession {
+    let mut owner = state.sessions.lock(&running.project_id).unwrap();
+    let mut next = owner.clone();
+    let parent = next
+        .open_change_session(
+            &running.project_id,
+            running.id.clone(),
+            vec![],
+            running.stage,
+            running.attempt_id.clone(),
+            "codex".into(),
+            command.into(),
+        )
+        .unwrap();
+    let parent = next.bind_intent(&parent.id, AgentTrigger::Run).unwrap();
+    owner.persist(next).unwrap();
+    parent
+}
+
 pub(super) fn observe(
     app: &tauri::AppHandle,
     state: &RegistryState,
     running: &ChangeRecord,
     workspace: &Path,
 ) {
-    prepare_managed_peer(state);
-    let parent = {
-        let mut owner = state.sessions.lock(&running.project_id).unwrap();
-        let mut next = owner.clone();
-        let parent = next
-            .open_change_session(
-                &running.project_id,
-                running.id.clone(),
-                vec![],
-                running.stage,
-                running.attempt_id.clone(),
-                "codex".into(),
-                "split:interaction-parent".into(),
-            )
-            .unwrap();
-        let parent = next.bind_intent(&parent.id, AgentTrigger::Run).unwrap();
-        owner.persist(next).unwrap();
-        parent
-    };
+    let parent = open_parent(state, running, "split:interaction-parent");
     let parent_guard = start_turn(state, &parent, "split:interaction-parent-turn");
     parent_guard.bind_workspace(workspace).unwrap();
     let parent_turn = parent_guard.turn_id();
@@ -160,7 +165,6 @@ pub(super) fn observe(
             parent.project_id.as_str().into(),
             request.request_id.clone(),
             response,
-            true,
             OutputLocale::EnUs,
         ))
         .unwrap()
@@ -168,11 +172,11 @@ pub(super) fn observe(
     let answer = json!({"action":"accept","content":null});
     let submitted = process(
         family_view.iter().find(|r| r.request_id == id).unwrap(),
-        Some(answer),
+        answer,
     );
     let repeated = process(
         change_view.iter().find(|r| r.request_id == id).unwrap(),
-        None,
+        Value::Null,
     );
     assert_eq!(submitted["continuation"], repeated["continuation"]);
     let receiving: TurnId = submitted["continuation"]["turnId"]

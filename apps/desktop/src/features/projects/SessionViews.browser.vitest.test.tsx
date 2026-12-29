@@ -66,6 +66,35 @@ test("Host membership alone creates ordered views and releases reads when switch
   expect(node!.textContent).toContain("thread b"); expect(node!.textContent).not.toContain("错误记录");
 });
 
+test("ideas share the session rail with active plan and subsession entries without replacing them", async () => {
+  mockIPC(async command => {
+    if (command === "read_project_ideas") return { points: [], topics: [], work: [], discrete: [], status: [], independent: false };
+    if (command === "list_agent_turns") return [];
+    throw new Error(command);
+  }, { shouldMockEvents: true });
+  const parent = agentSessionFixture({ id: "parent", projectId: "p", adapter: "codex", status: "connected" });
+  const child = agentSessionFixture({ id: "child", projectId: "p", adapter: "codex", status: "connected", parentSessionId: "parent" });
+  const node = document.body.appendChild(document.createElement("div"));
+  node.style.width = "970px";
+  const retain = vi.fn(() => vi.fn());
+  await renderView(<ChatWorkspace sessionViews={["ideas", "definition-plan", "subsessions"]} ideaScope={{ project: "p", session: "parent", zh: true }} embedded scope="global" changeContext={null} title="parent" chatLabel="chat" backNavigation={null} viewTabs={null} lifecycle="established" archiveDisabled={false} archiveLabel="归档">
+    <SessionViews definition={{ records: [planRecord("known-plan", "known-unreadable")], identity: "parent", locale: "zh-CN", renderActions: () => null, materialRead: { loaded: true, loading: false, error: null }, retainMaterials: retain }}
+      subsessions={{ session: parent, sessions: [parent, child], events: [], governanceEvents: [], locale: "zh-CN", onOpenSubagent: () => {}, active: true }}><input aria-label="composer" /></SessionViews>
+  </ChatWorkspace>, { container: node });
+  await vi.waitFor(() => expect(retain).toHaveBeenCalledOnce());
+  const plan = node.querySelector(".definition-plan-entry");
+  const children = node.querySelector(".subagent-sessions-trigger");
+  expect(plan).toBeTruthy();
+  expect(children).toBeTruthy();
+  await userEvent.click(node.querySelector<HTMLButtonElement>('[role="tab"][aria-label="想法"]')!);
+  expect(plan?.closest("[hidden]")).toBeTruthy();
+  await userEvent.keyboard("{ArrowRight}");
+  expect(node.querySelector(".definition-plan-entry")).toBe(plan);
+  expect(node.querySelector(".subagent-sessions-trigger")).toBe(children);
+  expect(plan?.closest("[hidden]")).toBeNull();
+  expect(retain).toHaveBeenCalledOnce();
+});
+
 test("child navigation retains parent pagination, expansion, scroll and focus without remounting composer", async () => {
   const reads = vi.fn();
   mockIPC(async command => { if (command === "list_agent_turns") { reads(); return []; } throw new Error(`Unexpected ${command}`); }, { shouldMockEvents: true });

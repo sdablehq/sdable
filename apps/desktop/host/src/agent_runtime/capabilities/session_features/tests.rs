@@ -438,6 +438,14 @@ fn exploration_is_scoped_to_project_discussion() {
             ToolFacts::default(),
         )
         .unwrap();
+        assert_eq!(surface.features.contains(&"Ideas"), expected);
+        assert_eq!(has(&surface.tools, SdableTool::CapturePoints), expected);
+        assert_eq!(
+            resolve_views(session)
+                .unwrap()
+                .contains(&SessionViewId::Ideas),
+            expected
+        );
         assert_eq!(surface.features.contains(&"Exploration"), expected);
         for tool in [
             SdableTool::CreateSpace,

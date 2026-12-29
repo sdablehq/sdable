@@ -195,15 +195,16 @@ impl AcpHost {
         model: &str,
         permission_mode: agents::AgentPermissionMode,
     ) -> Result<(Arc<AcpServer>, bool), ErrorInput> {
-        self.acquire_server_for_owner(session_id, model, permission_mode, false)
+        self.acquire_server_for_owner(session_id, model, permission_mode, false, None)
     }
 
-    fn acquire_server_for_owner(
+    pub(super) fn acquire_server_for_owner(
         &self,
         session_id: &str,
         model: &str,
         permission_mode: agents::AgentPermissionMode,
         draft: bool,
+        output_schema: Option<&Value>,
     ) -> Result<(Arc<AcpServer>, bool), ErrorInput> {
         Self::require_turn_permission(session_id, permission_mode)?;
         let key = session_id.to_string();
@@ -215,6 +216,9 @@ impl AcpHost {
                 ))
             })?;
             if let Some(server) = servers.get(&key) {
+                if output_schema.is_some() {
+                    return Err("Structured turns require an isolated transport".into());
+                }
                 server.require_history_request_idle()?;
             }
             if let Some(server) = servers.get(&key)
@@ -256,6 +260,12 @@ impl AcpHost {
                     })
                     .or_else(|| node.command.read().clone());
                 launch.to_mut().node_runtime = command;
+            }
+            if let Some(schema) = output_schema {
+                launch
+                    .to_mut()
+                    .environment
+                    .insert("SDABLE_ACP_OUTPUT_SCHEMA".into(), schema.to_string().into());
             }
             let server = Arc::new(AcpServer::start_for_owner(
                 &launch,
@@ -721,7 +731,24 @@ impl AcpHost {
                                 AcpSessionUpdateEffect::VisibleChanged.with_native_change(false),
                             );
                         }
-                        let assistant = snapshot.assistant_text();
+                        let assistant = if !interrupted
+                            && prompt.output_schema().is_some()
+                            && self.config.provider_definition().output
+                                == structured::OutputMode::ManagedAcp
+                        {
+                            let Some(text) = result
+                                .pointer("/_meta/sdable.com~1structured-output")
+                                .filter(|output| output["version"] == 1)
+                                .and_then(|output| output["text"].as_str())
+                            else {
+                                break Err(agents::AgentTurnFailure::from(ErrorInput::message(
+                                    "Managed ACP omitted the structured response",
+                                )));
+                            };
+                            text.to_owned()
+                        } else {
+                            snapshot.assistant_text()
+                        };
                         break Ok(AgentTurnOutput {
                             provider_duration_ms: snapshot.provider_duration_ms,
                             tool_invocation_bindings: std::mem::take(

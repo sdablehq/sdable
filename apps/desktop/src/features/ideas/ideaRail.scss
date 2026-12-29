@@ -1,0 +1,88 @@
+// The grid track always keeps its compact width. Only the card can overlap the chat.
+.chat-workspace__conversation[data-sides="true"] .chat-workspace__side--right:has(> .idea-side) {
+  justify-self: end;
+  width: calc(var(--chat-side-right-width) - 2 * var(--space-2));
+  z-index: 3;
+  transition:
+    width 200ms cubic-bezier(0.24, 0.8, 0.24, 1),
+    box-shadow 200ms ease;
+
+  &:has(> .idea-side[data-expanded="true"]) {
+    width: min(308px, 90cqi);
+    box-shadow:
+      0 8px 28px rgb(18 41 53 / 12%),
+      var(--shadow-card);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+.idea-side {
+  position: relative;
+  &:has(> .idea-expand) > .idea-tabs {
+    padding-inline-end: 30px;
+  }
+  .idea-expand {
+    position: absolute;
+    top: 0;
+    inset-inline-end: 0;
+    width: 26px;
+    height: 28px;
+    border: 0;
+    border-radius: var(--radius-control);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    background: transparent;
+    color: var(--color-text-muted);
+    cursor: pointer;
+    svg + svg {
+      margin-inline-start: -8px;
+    }
+    &[aria-expanded="false"] svg {
+      transform: rotate(180deg);
+    }
+    &:hover,
+    &[aria-expanded="true"] {
+      color: var(--color-accent-readable);
+      background: var(--color-hover);
+    }
+    &:focus-visible {
+      outline: 2px solid var(--color-accent);
+      outline-offset: -2px;
+    }
+  }
+}
+.idea-peek {
+  position: fixed;
+  z-index: 30;
+  box-sizing: border-box;
+  width: min(280px, calc(100vw - 12px));
+  max-height: min(40vh, 340px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: var(--space-3);
+  background: var(--color-surface);
+  color: var(--color-text);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+  font-size: var(--font-size-label);
+  line-height: 1.6;
+  button {
+    display: block;
+    width: 100%;
+    font: inherit;
+    color: inherit;
+    text-align: start;
+    white-space: inherit;
+    overflow-wrap: inherit;
+    background: transparent;
+    padding: 0;
+    border: 0;
+    cursor: pointer;
+  }
+}

@@ -31,7 +31,7 @@ impl CommandObserver for SecretReply {
 
 fn read(
     op: &Operation,
-    mut command: Command,
+    command: Command,
     input: Option<Vec<u8>>,
     stop: Arc<AtomicBool>,
 ) -> ResultOf<Vec<u8>> {
@@ -40,10 +40,6 @@ fn read(
         bytes: Mutex::new(Vec::new()),
     });
     observer.check().map_err(execution::owner_failure)?;
-    command
-        .current_dir("/")
-        .env("PATH", "/usr/bin:/bin")
-        .env("LANG", "C");
     let remaining = op
         .deadline
         .checked_duration_since(Instant::now())
@@ -66,52 +62,35 @@ fn read(
     Ok(std::mem::take(&mut *bytes))
 }
 
-// Query only an installed Apple helper after an exact HTTPS batch challenge.
-// No shell, global Git configuration, project helpers, writes or prompts via Git.
-pub(super) fn https(op: &Operation, remote: &Url, stop: Arc<AtomicBool>) -> ResultOf<HeaderValue> {
-    let helper=[
-        "/Library/Developer/CommandLineTools/usr/libexec/git-core/git-credential-osxkeychain",
-        "/Applications/Xcode.app/Contents/Developer/usr/libexec/git-core/git-credential-osxkeychain",
-    ].into_iter().find(|path|Path::new(path).is_file()).ok_or_else(denied)?;
-    let host = remote
-        .as_str()
-        .strip_prefix("https://")
-        .ok_or_else(denied)?;
-    let authority = host.split('/').next().ok_or_else(denied)?;
-    let lookup = |path: &str| {
-        let input = format!("protocol=https\nhost={authority}\npath={path}\n\n");
-        let mut command = Command::new(helper);
-        command.env_clear().arg("get");
-        read(op, command, Some(input.into_bytes()), stop.clone())
-    };
-    let reply = lookup(remote.path().trim_start_matches('/'))?;
-    if reply.is_empty() && github_host_login(remote) {
-        // Git normally stores one login for github.com. Explicitly select the
-        // empty path, never a wildcard, and never replace a repository login.
-        return basic(&lookup("")?);
+// Git chooses the helper chain and credential.useHttpPath in this checkout.
+pub(super) fn https(
+    op: &Operation,
+    source: &Path,
+    remote: &Url,
+    stop: Arc<AtomicBool>,
+) -> ResultOf<HeaderValue> {
+    let runtime = op.runtime()?;
+    let mut cmd = Command::new(runtime.program());
+    runtime.bind(&mut cmd);
+    for key in [
+        "GIT_DIR",
+        "GIT_WORK_TREE",
+        "GIT_CONFIG_COUNT",
+        "GIT_CONFIG_PARAMETERS",
+        "GIT_COMMON_DIR",
+    ] {
+        cmd.env_remove(key);
     }
+    cmd.current_dir(source)
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .args(["credential", "fill"]);
+    let reply = read(
+        op,
+        cmd,
+        Some(format!("url={remote}\n\n").into_bytes()),
+        stop,
+    )?;
     basic(&reply)
-}
-
-fn github_host_login(remote: &Url) -> bool {
-    if remote.scheme() != "https"
-        || remote.host_str() != Some("github.com")
-        || remote.port().is_some()
-        || !remote.username().is_empty()
-        || remote.password().is_some()
-        || remote.query().is_some()
-        || remote.fragment().is_some()
-    {
-        return false;
-    }
-    let mut parts = remote.path().trim_end_matches('/').split('/').skip(1);
-    let valid = |part: &str| {
-        !part.is_empty()
-            && part
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
-    };
-    parts.next().is_some_and(valid) && parts.next().is_some_and(valid) && parts.next().is_none()
 }
 
 pub(super) fn basic(bytes: &[u8]) -> ResultOf<HeaderValue> {
@@ -148,8 +127,6 @@ fn ssh_command(url: &Url, upload: bool) -> ResultOf<Command> {
     let mut cmd = Command::new("/usr/bin/ssh");
     cmd.env_clear().args([
         "-T",
-        "-F",
-        "/dev/null",
         "-o",
         "BatchMode=yes",
         "-o",
@@ -165,7 +142,12 @@ fn ssh_command(url: &Url, upload: bool) -> ResultOf<Command> {
     if let Some(port) = url.port() {
         cmd.arg("-p").arg(port.to_string());
     }
-    cmd.arg(format!("git@{host}")).args([
+    cmd.arg(if url.username().is_empty() {
+        host.to_owned()
+    } else {
+        format!("{}@{host}", url.username())
+    })
+    .args([
         "git-lfs-authenticate",
         path,
         if upload { "upload" } else { "download" },
@@ -207,26 +189,4 @@ fn credentials_are_scoped_and_ssh_does_not_launch_a_shell() {
         batch_origin(&remote).unwrap().as_str(),
         "https://example.invalid/team/project.git/info/lfs"
     );
-}
-
-#[test]
-fn host_login_is_limited_to_canonical_github_repositories() {
-    for address in [
-        "https://github.com/org/repo.git",
-        "https://github.com/org/a.b-c_1/",
-    ] {
-        assert!(github_host_login(&Url::parse(address).unwrap()));
-    }
-    for address in [
-        "https://github.com.evil.invalid/org/repo",
-        "https://github.com:444/org/repo",
-        "https://user@github.com/org/repo",
-        "https://github.com/org/repo/info",
-        "https://github.com/org/repo?a",
-        "https://github.com/org/repo%2Fother",
-        "https://github.com/org",
-        "http://github.com/org/repo",
-    ] {
-        assert!(!github_host_login(&Url::parse(address).unwrap()));
-    }
 }

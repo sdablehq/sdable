@@ -67,17 +67,15 @@ pnpm build
 
 `pnpm setup` 是一次性准备入口；任一步失败会阻断后续步骤。[^setup] `pnpm build` 执行严格类型检查和 App 前端构建，不替代运行 App 的验收。
 
-检查与测试：
+按验证范围选择一条命令即可。[^distribution]
 
-```sh
-pnpm check
-pnpm check:release
-pnpm test:fast
-pnpm test:full
-pnpm check -- --list
-```
+| 用途 | 命令 | 范围 |
+| --- | --- | --- |
+| 查看可用检查 | `pnpm check -- --list` | 列出测试集和检查项，不执行测试 |
+| 日常检查 | `pnpm check` 或 `pnpm test:fast` | 当前的 `fast` 测试集 |
+| 完整验证 | `pnpm check:release` 或 `pnpm test:full` | 当前的 `full` 测试集，包含真实 Agent 对话和安装包验证，可能调用外部服务并消耗模型额度 |
 
-`pnpm check` 运行快速确定性计划；`pnpm check:release` 运行完整本地发布计划，包括 Core、Runtime、生产构建和浏览器场景；`pnpm test:fast` 与 `pnpm test:full` 使用当前可编辑测试集；`pnpm check -- --list` 查看可用计划与叶子检查。完整 Core、Host 与前端构建通过 Catalog 入口执行。真实 Agent、原生 App 和签名材料检查是独立叶子，需要各自环境，不属于确定性计划。[^distribution]
+测试集可以编辑。只做本地验证时，先查看检查项，再按需选择。涉及 Git 的改动还应单独验证 Core、Host 和相关工作树场景。
 
 打包 macOS 应用：
 

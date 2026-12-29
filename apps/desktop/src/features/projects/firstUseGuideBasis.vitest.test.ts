@@ -30,6 +30,7 @@ function projection(selection: IntentSelection | null): IntentProjection {
     defaultStatuses: [], intentStatuses: {}, permissionModes: {}, retiredPromptFile: false, connectionError: null,
     triggerIntents: { changesNewSession: "discuss" } as IntentProjection["triggerIntents"],
     resolutions: {
+      observe: resolution("observe", null),
       discuss: resolution("discuss", selection),
       draft: resolution("draft", null),
       execute: resolution("execute", null),

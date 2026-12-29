@@ -11,26 +11,26 @@ beforeAll(async () => {
   url = server.resolvedUrls!.local[0]!;
 });
 afterAll(() => server?.close());
-declare const window: Window & {requests:unknown[];reads:number;responses:Record<string,unknown>[];commands:string[];continuationFail:boolean;readFail:boolean;fail:boolean;publishInteractions(): Promise<void>;};
+declare const window: Window & {requests:unknown[];reads:number;responses:Record<string,unknown>[];commands:string[];readFail:boolean;fail:boolean;publishInteractions(): Promise<void>;};
 const card = (page: import("@playwright/test").Page, id="one", surface="chat") => page.locator(`[data-surface="${surface}"] [data-interaction-id="${id}"]`);
-for (const [kind, response] of [
-  ["questions", { cancelled: false, answers: { q1: { answers: ["First"] } } }],
-  ["form", { action: "accept", content: { name: "valid" } }],
-  ["url", { action: "accept", content: null }],
+for (const [kind, name, response] of [
+  ["questions", "Send", { cancelled: false, answers: { q1: { answers: ["First"] } } }],
+  ["form", "Submit", { action: "accept", content: { name: "valid" } }],
+  ["url", "I have finished", { action: "accept", content: null }],
 ] as const) {
-  test(`${kind} submits the same answer with either processing action`, async ({ page }) => {
-    for (const continueSession of [false, true]) {
-      await page.goto(url + "?kind=" + kind);
-      const request = card(page);
+  for (const mode of ["modal", "blocker", "runtime"]) {
+    test(`${kind} offers one affirmative action on ${mode}`, async ({ page }) => {
+      await page.goto(url + "?kind=" + kind + "&" + mode);
+      const request = card(page, "one", mode === "runtime" ? "runtime" : "chat");
+      await expect(request.getByRole("button", { name: /^Process( and continue)?$/ })).toHaveCount(0);
       if (kind === "questions") await request.getByText("First", { exact: true }).click();
       if (kind === "form") await request.getByRole("textbox", { name: "Name" }).fill("valid");
-      const name = continueSession ? "Process and continue" : "Process";
       await request.getByRole("button", { name, exact: true }).click();
       await expect.poll(() => page.evaluate(() => window.responses)).toEqual([
-        expect.objectContaining({ requestId: "one", response, continueSession }),
+        { projectId: "p", requestId: "one", response, outputLocale: "en-US" },
       ]);
-    }
-  });
+    });
+  }
 }
 test("two Questions with q1 and hidden same-request surface retain independent answers across repeated updates", async ({page}) => {
  await page.goto(url+"?kind=questions&multiple");
@@ -78,11 +78,11 @@ test("form validation preserves the draft and submits a valid answer", async ({p
  await page.locator('.assistant-input-stack__extension input').fill("ab");
  await page.getByRole("button",{name:"End origin"}).click();
  await expect(card(page).getByRole("textbox",{name:"Name"})).toHaveValue("ab");
- await card(page).getByRole("button",{name:"Process",exact:true}).click();
+ await card(page).getByRole("button",{name:"Submit",exact:true}).click();
  expect(await page.evaluate(()=>window.responses.length)).toBe(0);
  await card(page).getByRole("textbox",{name:"Name"}).fill("valid");
- await card(page).getByRole("button",{name:"Process",exact:true}).click();
- expect(await page.evaluate(()=>window.responses[0])).toMatchObject({response:{action:"accept",content:{name:"valid"}},continueSession:false});
+ await card(page).getByRole("button",{name:"Submit",exact:true}).click();
+ expect(await page.evaluate(()=>window.responses[0])).toMatchObject({response:{action:"accept",content:{name:"valid"}}});
 
 });
 test("Definition decline keeps its exact response", async ({page}) => {
@@ -103,10 +103,11 @@ test("stale Definition can be ignored but not adopted", async ({page}) => {
 });
 test("an unknown source can be processed without continuation", async ({page}) => {
  await page.goto(url+"?kind=form&unknown&runtime");
- await expect(card(page,"one","runtime").getByRole("button",{name:"Process and continue"})).toBeDisabled();
+ await expect(card(page,"one","runtime").getByRole("button",{name:"Process and continue"})).toHaveCount(0);
  await card(page,"one","runtime").getByRole("textbox").fill("Unknown source answer");
- await card(page,"one","runtime").getByRole("button",{name:"Process",exact:true}).click();
- expect(await page.evaluate(()=>window.responses[0])).toMatchObject({continueSession:false});
+ await card(page,"one","runtime").getByRole("button",{name:"Submit",exact:true}).click();
+ await expect(card(page,"one","runtime")).toContainText("Answer saved but not sent");
+ await expect(card(page,"one","runtime").getByRole("button",{name:/Retry/})).toHaveCount(0);
 });
 test("Runtime entry flashes twice, repeated updates do not replay it and reduced motion stops it",async({page})=>{
  await page.goto(url+"?runtime");
@@ -133,14 +134,14 @@ test("native permission retains live option identity and has no deferred process
 test("Questions skip sends a cancelled answer", async ({page}) => {
  await page.goto(url+"?kind=questions");
  await card(page).getByRole("button",{name:/Skip/}).click();
- expect(await page.evaluate(()=>window.responses[0])).toMatchObject({response:{cancelled:true,answers:{}},continueSession:false});
+ expect(await page.evaluate(()=>window.responses[0])).toMatchObject({response:{cancelled:true,answers:{}}});
 
 });
 test("URL decline sends a declined answer", async ({page}) => {
  await page.goto(url+"?kind=url");
  await expect(card(page).getByRole("link",{name:"https://example.com/verify"})).toBeVisible();
  await card(page).getByRole("button",{name:"Decline",exact:true}).click();
- await expect.poll(() => page.evaluate(()=>window.responses[0])).toMatchObject({response:{action:"decline",content:null},continueSession:false});
+ await expect.poll(() => page.evaluate(()=>window.responses[0])).toMatchObject({response:{action:"decline",content:null}});
 
 });
 test("URL cancel sends a cancelled answer", async ({page}) => {

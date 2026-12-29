@@ -4,7 +4,7 @@ import type { CandidateGate, CandidateGateResult, CandidateRecord } from "./cand
 import type { EvidenceBinding, EvidenceRecord } from "./evidence.ts";
 import type { EvidenceReviewSummary } from "./evidenceReview.ts";
 
-export type SessionViewId = "definition-plan" | "subsessions";
+export type SessionViewId = "definition-plan" | "subsessions" | "ideas";
 
 export interface SessionProjection {
   sessionViews: SessionViewId[];

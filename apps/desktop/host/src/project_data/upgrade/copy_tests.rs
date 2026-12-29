@@ -159,6 +159,10 @@ fn projections(original: &Connection, table: &str, version: u32) -> (String, Str
     let quoted = format!(r#""{}""#, table.replace('"', "\"\""));
     let mut current = format!("SELECT * FROM main.{quoted}");
     let previous = match table {
+        "idea_sources" if version < upgrade::IDEA_REFERENCE_STEP.to =>
+            "SELECT point, ordinal, event, revision, speaker FROM previous.idea_sources".into(),
+        "idea_threads" if version < upgrade::IDEA_REFERENCE_STEP.to =>
+            "SELECT *, NULL FROM previous.idea_threads".into(),
         "configuration_values" if version < upgrade::PRINCIPLE_KEY_STEP.to => {
             current.push_str(" WHERE kind <> 'project.principles'");
             "SELECT * FROM previous.configuration_values WHERE kind <> 'project.principles'".into()

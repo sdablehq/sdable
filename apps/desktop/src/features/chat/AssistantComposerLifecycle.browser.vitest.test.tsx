@@ -126,7 +126,7 @@ for (const action of ["answer", "skip", "cancel", "completed", "stopped"] as con
   await submit();
   await vi.waitFor(() => expect(composer.inert).toBe(false));
   expect(responses).toHaveLength(2);
-  expect(responses[1]).toMatchObject({ requestId: `question-${action}`, continueSession: false,
+  expect(responses[1]).toMatchObject({ requestId: `question-${action}`,
     response: { cancelled: false, answers: { q1: { answers: ["保留回答"] } } } });
   expect(host.querySelector(".assistant-composer")).toBe(composer);
   expect(composer.querySelector("textarea")).toBe(draft); expect(draft.value).toBe("原草稿");

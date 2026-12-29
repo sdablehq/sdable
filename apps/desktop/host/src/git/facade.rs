@@ -106,6 +106,19 @@ impl GitSession {
             })
     }
 
+    pub(crate) fn commit_material_tree(
+        &self,
+        repository: &Path,
+        tree: &str,
+        destination_parent: &str,
+        message: &str,
+    ) -> Result<String, GitMaterialError> {
+        self.with_operation("commit_material_tree")
+            .with_write(repository, |operation| {
+                operation.commit_material_tree(repository, tree, destination_parent, message)
+            })
+    }
+
     pub(crate) fn commit_accept_tree(
         &self,
         repository: &Path,

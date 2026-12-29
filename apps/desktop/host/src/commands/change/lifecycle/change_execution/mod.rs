@@ -161,7 +161,11 @@ fn prepare_running_basis(
             .map_err(ErrorInput::source)).map_err(openspec_check::failed)?;
     }
     let missing = state.git.execute_sync(|git| {
-        git.missing_checkout_files(&source_path, execution_commit).map_err(ErrorInput::source)
+        git.missing_checkout_files(
+            &source_path,
+            execution_commit,
+            change.workspace.id.as_ref().map(|id| id.as_str()),
+        ).map_err(ErrorInput::source)
     }).map_err(openspec_check::failed)?;
     if !missing.is_empty() {
         return Ok(ControlFlow::Break(openspec_check::missing_files(missing)));

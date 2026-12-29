@@ -1,8 +1,7 @@
 #![cfg(test)]
 use super::*;
 
-// Supply a private global config only to the discovery commands. Respect
-// Configuration::apply on the actual invocation, just like the native executor.
+// Exercise the same global configuration Git would discover at runtime.
 struct LfsEnvironment {
     config: PathBuf,
     native: Arc<dyn CommandExecutor>,
@@ -100,7 +99,7 @@ fn idle_rules_allow_worktree_and_ordinary_accept_without_host_filters() {
 }
 
 #[test]
-fn local_standard_filters_are_isolated_and_custom_commands_stay_rejected() {
+fn unused_filters_do_not_block_observation_or_execute() {
     let repo = committed_repo();
     let path = repo.path();
     let config = path.join(".git/config");
@@ -117,32 +116,32 @@ fn local_standard_filters_are_isolated_and_custom_commands_stay_rejected() {
         ),
     )
     .unwrap();
-    let error = git.observe(path).unwrap_err();
-    assert!(matches!(
-        error.root_failure(),
-        GitMaterialError::UnsupportedExtension { .. }
-    ));
+    git.observe(path).unwrap();
     assert!(!path.join("executed").exists());
 }
 
 #[test]
-fn matched_file_cannot_silently_enter_git_as_raw_bytes() {
+fn matched_file_cannot_be_accepted_as_raw_bytes() {
     let home = tempfile::tempdir().unwrap();
-    for settings in [FILTERS, ""] {
-        let git = session(&home.path().join("global"), settings);
-        let repo = committed_repo();
-        let path = repo.path();
-        fs::write(path.join(".gitattributes"), "*.bin filter=lfs -text\n").unwrap();
-        fs::write(path.join("design.bin"), b"unique local content").unwrap();
-        let index = fs::read(path.join(".git/index")).unwrap();
-        assert!(git.read().run_git(path, &["add", "--all"]).is_err());
-        assert_eq!(fs::read(path.join(".git/index")).unwrap(), index);
-        assert_eq!(
-            fs::read(path.join("design.bin")).unwrap(),
-            b"unique local content"
-        );
-        assert!(!path.join(".git/lfs").exists());
-    }
+    let session = session(&home.path().join("global"), "");
+    let repo = committed_repo();
+    let path = repo.path();
+    let base = exact_head(path);
+    let ws = session
+        .allocate_worktree_at_commit(path, "unregistered-lfs", &base, None)
+        .unwrap();
+    fs::write(ws.path.join(".gitattributes"), "*.bin filter=lfs -text\n").unwrap();
+    fs::write(ws.path.join("design.bin"), b"unique local content").unwrap();
+    assert!(
+        session
+            .prepare_accept_commit_effect(&ws.path, &base, "file")
+            .is_err()
+    );
+    assert_eq!(exact_head(&ws.path), base);
+    assert_eq!(
+        fs::read(ws.path.join("design.bin")).unwrap(),
+        b"unique local content"
+    );
 }
 
 #[test]
@@ -207,7 +206,7 @@ fn exact_checkout_checks_nested_attributes_before_creating_a_branch_or_advancing
         .ensure_workspace_at_commit(path, "with-files", &target, None)
         .unwrap_err();
     assert!(
-        matches!(error.root_failure(), GitMaterialError::UnsupportedExtension { extension, .. }
+        matches!(error.root_failure(), GitMaterialError::FileUnavailable(extension)
         if extension.contains("assets/test file.bin")),
         "{error:?}"
     );

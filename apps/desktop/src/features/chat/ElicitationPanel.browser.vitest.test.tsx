@@ -21,9 +21,9 @@ test("临时原生表单拒绝无效输入、保留纠正界面，Escape只取�
   expect(host.contains(input)).toBe(true);
   await userEvent.type(input, "有效名称");
   flushSync(() => form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
-  await vi.waitFor(() => expect(respond).toHaveBeenCalledWith({ action: "accept", content: { name: "有效名称" } }, false));
+  await vi.waitFor(() => expect(respond).toHaveBeenCalledWith({ action: "accept", content: { name: "有效名称" } }));
   await vi.waitFor(() => expect(form.closest("section")!.getAttribute("aria-busy")).toBe("false"));
   input.focus(); await userEvent.keyboard("{Escape}");
-  await vi.waitFor(() => expect(respond).toHaveBeenLastCalledWith({ action: "cancel", content: null }, false));
+  await vi.waitFor(() => expect(respond).toHaveBeenLastCalledWith({ action: "cancel", content: null }));
   expect(host.textContent).not.toContain("处理并继续");
 });

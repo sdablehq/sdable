@@ -22,7 +22,7 @@
 .agent-intents__branches path { vector-effect: non-scaling-stroke; }
 .agent-intents__branches path[data-selected="true"] { stroke: var(--color-accent); stroke-width: 1.6; }
 .agent-intents__branches path[data-inherit="false"]:not([data-selected="true"]) { stroke: var(--color-text-muted); stroke-width: 1.35; }
-.agent-intents__nodes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-6); align-content: start; padding: 0 var(--space-half) var(--space-3); }
+.agent-intents__nodes { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--space-6); align-content: start; padding: 0 var(--space-half) var(--space-3); }
 .agent-intents__node { position: relative; min-width: 0; min-height: 112px; padding: var(--space-3); text-align: left; font: inherit; color: var(--color-text); background: var(--color-surface-raised); border: 1px solid var(--color-border); border-radius: var(--radius-card); cursor: pointer; transition: border-color 160ms ease, background-color 160ms ease; }
 .agent-intents__node.is-inherited { border-left: 2px solid var(--color-border-strong); }
 .agent-intents__node-mode { display: block; margin-top: var(--space-half); color: var(--color-text-muted); font-size: var(--font-size-caption); font-weight: 600; }
@@ -43,7 +43,8 @@
 
 .agent-intents__node:hover { border-color: var(--color-text-muted); background: var(--color-surface-muted); }
 .agent-intents__node:not(:last-child)::after { content: ""; position: absolute; width: 24px; height: 1px; top: 50%; left: calc(100% + 1px); background: var(--color-border-strong); pointer-events: none; }
-@container (max-width: 600px) {
+.agent-intents__observation-note { flex-basis: 100%; font-size: var(--font-size-caption); }
+@container (max-width: 660px) {
   .agent-intents__diagram { margin-left: var(--space-2); border-left: 1px solid var(--color-border); padding-left: var(--space-3); }
   .agent-intents__default-anchor { justify-items: start; padding: 0 0 var(--space-2); text-align: left; }
   .agent-intents__branches { display: none; }

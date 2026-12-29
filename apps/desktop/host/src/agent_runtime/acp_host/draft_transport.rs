@@ -35,7 +35,7 @@ impl AcpHost {
             drafts.remove(session);
         }
         self.detach_draft_server(session)?;
-        self.acquire_server_for_owner(session, &self.config.default_model, permission, true)?;
+        self.acquire_server_for_owner(session, &self.config.default_model, permission, true, None)?;
         self.draft_transports
             .lock()
             .map_err(|_| "Draft transport lock poisoned")?

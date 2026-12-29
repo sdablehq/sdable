@@ -63,15 +63,6 @@ impl Operation {
         self.execute_git(path, args, None, None, None, || {})
     }
 
-    pub(super) fn git_output_unchecked(
-        &self,
-        path: &Path,
-        args: &[&str],
-    ) -> Result<Output, GitMaterialError> {
-        let configuration = self.configuration(path)?;
-        self.execute_configured_git(path, args, None, None, Some(&configuration), None, || {})
-    }
-
     pub(super) fn git_output_index(
         &self,
         path: &Path,
@@ -82,52 +73,12 @@ impl Operation {
         self.execute_git(path, args, Some(index), input, None, || {})
     }
 
-    fn execute_git(
+    pub(super) fn execute_git(
         &self,
         path: &Path,
         args: &[&str],
         index: Option<&Path>,
         input: Option<Vec<u8>>,
-        observer: Option<Arc<dyn CommandObserver>>,
-        on_dispatch: impl FnOnce(),
-    ) -> Result<Output, GitMaterialError> {
-        let configuration = self.configuration(path)?;
-        // Override hooks only when every active hook was checked and at least
-        // one exact, bundled LFS forwarding hook would otherwise execute.
-        let mut checked = Vec::new();
-        let args = if self.check_extensions(path, args)? {
-            checked.extend(["-c", "core.hooksPath=/dev/null"]);
-            checked.extend_from_slice(args);
-            checked.as_slice()
-        } else {
-            args
-        };
-        self.execute_configured_git(
-            path,
-            args,
-            index,
-            input,
-            Some(&configuration),
-            observer,
-            on_dispatch,
-        )
-    }
-
-    pub(super) fn git_configuration_output(
-        &self,
-        path: &Path,
-        args: &[&str],
-    ) -> Result<Output, GitMaterialError> {
-        self.execute_configured_git(path, args, None, None, None, None, || {})
-    }
-
-    fn execute_configured_git(
-        &self,
-        path: &Path,
-        args: &[&str],
-        index: Option<&Path>,
-        input: Option<Vec<u8>>,
-        configuration: Option<&configuration::Configuration>,
         observer: Option<Arc<dyn CommandObserver>>,
         on_dispatch: impl FnOnce(),
     ) -> Result<Output, GitMaterialError> {
@@ -157,34 +108,54 @@ impl Operation {
         ] {
             command.env_remove(key);
         }
-        if let Some(configuration) = configuration {
-            configuration.apply(&mut command);
-        }
         command
-            .env("GIT_OPTIONAL_LOCKS", "0")
-            .env("GIT_EDITOR", ":")
-            .env("GIT_SEQUENCE_EDITOR", ":")
             .env("GIT_TERMINAL_PROMPT", "0")
-            .env("GIT_PAGER", "cat")
-            .arg("--no-pager")
-            .arg("--no-lazy-fetch")
-            .arg("-C")
-            .arg(path)
-            .args([
-                "-c",
-                "core.fsmonitor=false",
+            .args(["--no-pager", "--no-lazy-fetch", "-C"])
+            .arg(path);
+        // Only our fixed commands enter this API. Git resolves includes and
+        // worktree configuration in its own context, including in subprocesses.
+        let mut iter = args.iter().copied();
+        let verb = loop {
+            match iter.next() {
+                Some("-c") => {
+                    iter.next();
+                }
+                Some(s) if s.starts_with('-') => continue,
+                other => break other.unwrap_or_default(),
+            }
+        };
+        if matches!(
+            verb,
+            "status"
+                | "diff"
+                | "log"
+                | "show"
+                | "ls-files"
+                | "rev-list"
+                | "hash-object"
+                | "write-tree"
+        ) {
+            command.env("GIT_OPTIONAL_LOCKS", "0").args([
                 "-c",
                 "diff.autoRefreshIndex=false",
-                "-c",
-                "log.showSignature=false",
                 "-c",
                 "maintenance.auto=false",
                 "-c",
                 "gc.auto=0",
             ]);
-        if configuration.is_some() {
-            self.bind_lfs(&mut command, path, args)?;
         }
+        if matches!(verb, "log" | "show") {
+            command.args(["-c", "log.showSignature=false"]);
+        }
+        if self.permit.is_none() {
+            // Discovery/observation does not grant permission to launch fsmonitor.
+            command.args(["-c", "core.fsmonitor=false"]);
+        }
+        let scratch = if verb == "worktree" && !args.contains(&"add") {
+            None
+        } else {
+            self.bind_native_filters(&mut command, path, verb)?
+        };
         if let Some(index) = index {
             command
                 .env("GIT_INDEX_FILE", index)
@@ -199,7 +170,7 @@ impl Operation {
                 break;
             }
         }
-        let lease = Box::new((self.permit.clone(), self.workspace_write.clone()));
+        let lease = Box::new((self.permit.clone(), self.workspace_write.clone(), scratch));
         on_dispatch();
         let result = if let Some(progress) = &self.cleanup_progress {
             self.executor

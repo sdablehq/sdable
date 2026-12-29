@@ -165,7 +165,7 @@ export function ChangeVerification(props: Props) {
       key={requirement.id}
       data-requirement-key={requirement.id}
       data-expanded={isExpanded}
-      aria-label={`${zh ? "验收项" : "验收项"} ${index + 1} · ${heading}`}
+      aria-label={`${zh ? "验收项" : "Requirement"} ${index + 1} · ${heading}`}
       ref={element => { if (element) rows.current.set(requirement.id, element); else rows.current.delete(requirement.id); }}>
       <div className="requirement-heading">
         <button type="button" className="requirement-title" aria-expanded={isExpanded} aria-controls={bodyId}
@@ -234,7 +234,7 @@ export function ChangeVerification(props: Props) {
         materials={unboundEvidence.map((record, materialIndex) => unboundMaterialDetails(record, materialIndex, props, zh))} />
     </section>}
     {reasonTarget && reasonProjection && reason && <RequirementReviewReasonDialog
-      identity={`${zh ? "验收项" : "验收项"} ${props.requirements.indexOf(reasonTarget) + 1} · ${reasonTarget.spec || reasonTarget.content}`}
+      identity={`${zh ? "验收项" : "Requirement"} ${props.requirements.indexOf(reasonTarget) + 1} · ${reasonTarget.spec || reasonTarget.content}`}
       status={reasonProjection.status} statusLabel={statusLabel(reasonProjection.status, zh)}
       reason={reason} historical={props.recordedReview === true && props.change.stage !== "Done"}
       locale={props.locale} t={props.t} onClose={() => setOpenReasonFor(null)} />}

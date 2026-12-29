@@ -208,7 +208,7 @@ test("Draft 采纳后来源会话入队失败，原位只重试同一接续", as
   const continuations = h.calls.filter(call => call.command === "process_session_interaction");
   expect(continuations).toHaveLength(2);
   for (const call of continuations) expect(call.args).toMatchObject({
-    projectId: h.item.projectId, requestId: h.item.requestId, response: null, continueSession: true,
+    projectId: h.item.projectId, requestId: h.item.requestId, response: null,
   });
   expect(h.calls.some(call => call.command === "begin_running" || call.command === "approve_and_run")).toBe(false);
   console.info("Draft 来源与操作", { source: h.item.sessionId, calls: h.calls

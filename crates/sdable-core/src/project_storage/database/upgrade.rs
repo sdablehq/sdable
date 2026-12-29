@@ -1,6 +1,7 @@
 use super::*;
 use std::sync::OnceLock;
 
+mod idea_threads;
 mod orchestration;
 mod plan_request_scope;
 mod queue;
@@ -456,6 +457,73 @@ pub const DEFINITION_ONLY_STEP: ProjectLayoutStep = ProjectLayoutStep {
     rebuilds_tables: true,
 };
 
+pub(super) const IDEAS_LAYOUT: &str = include_str!("upgrade/ideas.sql");
+
+fn inspect_v21(db: &Connection, project: &ProjectId) -> Result<()> {
+    validate_owner(db, project)?;
+    super::schema::verify_v21(db)?;
+    validate_configurations(db, project)?;
+    orchestration::inspect_current(db, project)
+}
+
+pub const IDEAS_STEP: ProjectLayoutStep = ProjectLayoutStep {
+    id: "project.layout.21-to-22",
+    from: 21,
+    to: 22,
+    inspect_source: inspect_v21,
+    convert: |db, project| {
+        inspect_v21(db, project)?;
+        db.execute_batch(IDEAS_LAYOUT).map_err(failure)
+    },
+    rebuilds_tables: false,
+};
+
+pub(super) const THREAD_LAYOUT: &str = include_str!("upgrade/idea_threads.sql");
+
+fn inspect_v22(db: &Connection, project: &ProjectId) -> Result<()> {
+    validate_owner(db, project)?;
+    super::schema::verify_v22(db)?;
+    validate_configurations(db, project)?;
+    orchestration::inspect_current(db, project)
+}
+
+pub const THREAD_STEP: ProjectLayoutStep = ProjectLayoutStep {
+    id: "project.layout.22-to-23",
+    from: 22,
+    to: 23,
+    inspect_source: inspect_v22,
+    convert: |db, project| {
+        inspect_v22(db, project)?;
+        db.execute_batch(THREAD_LAYOUT).map_err(failure)?;
+        idea_threads::backfill_offsets(db)
+    },
+    rebuilds_tables: false,
+};
+
+pub(super) const IDEA_REFERENCE_LAYOUT: &str = "
+    ALTER TABLE idea_sources DROP COLUMN quote;
+    ALTER TABLE idea_threads ADD COLUMN note_position INTEGER;
+";
+
+fn inspect_v23(db: &Connection, project: &ProjectId) -> Result<()> {
+    validate_owner(db, project)?;
+    super::schema::verify_v23(db)?;
+    validate_configurations(db, project)?;
+    orchestration::inspect_current(db, project)
+}
+
+pub const IDEA_REFERENCE_STEP: ProjectLayoutStep = ProjectLayoutStep {
+    id: "project.layout.23-to-24",
+    from: 23,
+    to: 24,
+    inspect_source: inspect_v23,
+    convert: |db, project| {
+        inspect_v23(db, project)?;
+        db.execute_batch(IDEA_REFERENCE_LAYOUT).map_err(failure)
+    },
+    rebuilds_tables: false,
+};
+
 pub const STEPS: &[ProjectLayoutStep] = &[
     INITIATIVE_STEP,
     INITIATIVE_VIEW_SOURCE_STEP,
@@ -477,6 +545,9 @@ pub const STEPS: &[ProjectLayoutStep] = &[
     DRAFT_ORIGINALS_STEP,
     WORK_OWNERSHIP_STEP,
     DEFINITION_ONLY_STEP,
+    IDEAS_STEP,
+    THREAD_STEP,
+    IDEA_REFERENCE_STEP,
 ];
 
 pub fn step_from(version: i64) -> Option<&'static ProjectLayoutStep> {

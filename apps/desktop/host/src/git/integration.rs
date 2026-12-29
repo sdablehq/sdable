@@ -15,6 +15,7 @@ impl Operation {
                 "managed branch cannot be empty".to_string(),
             ));
         }
+        self.verify_flagged_files(source_path)?;
         self.check_checkout_filters(source_path, expected_candidate)?;
         let observation = self.observe_settled_checkout(source_path)?;
         let checked_out_branch = observation.branch.as_deref();

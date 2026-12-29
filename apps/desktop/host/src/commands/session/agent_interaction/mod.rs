@@ -16,13 +16,13 @@ pub(crate) fn tool(
     let (name, description, input_schema) = if form {
         (
             agents::SdableTool::RequestForm,
-            "Ask the Human for several related non-secret fields and submit a durable request immediately. Set deferred=true only for a Change-bound workflow blocker. Otherwise this asynchronous request remains answerable after completion, interruption and reload; sending the answer continues the source Session automatically. Responses arrive through Session context or an effective tool boundary. Use a flat requestedSchema with string, string enum, number, integer or boolean fields. Required fields and inclusive bounds are enforced. Unknown schema keywords are rejected. Do not request passwords, tokens or credentials. The eventual response uses MCP-style action accept/decline/cancel; only accept contains content. No answer grants execution permission, Definition confirmation or Accept.",
+            "Ask the Human for several related non-secret fields and submit a durable request immediately. Set deferred=true only for a Change-bound workflow blocker. The request remains answerable after completion, interruption and reload. Accepting automatically continues the source Session in either mode. Responses arrive through Session context or an effective tool boundary. Use a flat requestedSchema with string, string enum, number, integer or boolean fields. Required fields and inclusive bounds are enforced. Unknown schema keywords are rejected. Do not request passwords, tokens or credentials. The eventual response uses MCP-style action accept/decline/cancel; only accept contains content. No answer grants execution permission, Definition confirmation or Accept.",
             form_schema(),
         )
     } else {
         (
             agents::SdableTool::RequestUrl,
-            "Ask the Human to visit a relevant HTTPS page and submit a durable request immediately. Set deferred=true only for a Change-bound workflow blocker. Otherwise this asynchronous request remains answerable after completion, interruption and reload; sending the answer continues the source Session automatically. Responses arrive through Session context or an effective tool boundary. The UI displays the URL for the Human to open; this tool does not browse, log in or execute remote actions. The eventual response uses action accept/decline/cancel and null content. Accept reports only the Human's response, not authenticated state or successful external completion; verify external results with an appropriate tool. Do not put credentials in the URL.",
+            "Ask the Human to visit a relevant HTTPS page and submit a durable request immediately. Set deferred=true only for a Change-bound workflow blocker. The request remains answerable after completion, interruption and reload. Accepting automatically continues the source Session in either mode. Responses arrive through Session context or an effective tool boundary. The UI displays the URL for the Human to open; this tool does not browse, log in or execute remote actions. The eventual response uses action accept/decline/cancel and null content. Accept reports only the Human's response, not authenticated state or successful external completion; verify external results with an appropriate tool. Do not put credentials in the URL.",
             json!({"type":"object","additionalProperties":false,"required":["message","url"],"properties":{"deferred":{"type":"boolean","description":"True requires a Change-bound workflow Session. Otherwise the asynchronous request remains answerable across Turns."},"message":{"type":"string","minLength":1,"maxLength":2000},"url":{"type":"string","minLength":1,"maxLength":4096}}}),
         )
     };
@@ -390,8 +390,7 @@ pub async fn process_session_interaction(
     state: State<'_, RegistryState>,
     project_id: String,
     request_id: String,
-    response: Option<Value>,
-    continue_session: bool,
+    response: Value,
     output_locale: sdable_core::session_context::OutputLocale,
 ) -> Result<Value, crate::response::CommandError> {
     let worker_app = state.app_handle.clone();
@@ -406,10 +405,12 @@ pub async fn process_session_interaction(
                 .read_scope(&project, &sdable_core::session::SessionReadScope::InteractionRequest(request_id.clone()))?
                 .interaction(&request_id)
                 .ok_or_else(|| agents::tool_rejection("Interaction is unavailable"))?;
-            let definition = item.kind == sdable_core::session::InteractionKind::DefinitionRevision;
-            if definition && continue_session {
-                if response.is_some() {
-                    return Err(agents::tool_rejection("Continue the source Session only after the Draft decision"));
+            // Only an explicit null requests continuation without submitting a new answer.
+            let retry = response.is_null();
+            if item.kind == sdable_core::session::InteractionKind::DefinitionRevision {
+                if !retry {
+                    let event = super::definition_revision::process_interaction(&state, &item, response)?;
+                    return Ok((json!({"processed":true,"sourceSessionId":item.source_session_id,"event":event,"continuation":null}), None));
                 }
                 let plan_data = super::definition_revision::plan_data_for(&state, &project, &item)
                     .ok()
@@ -429,40 +430,24 @@ pub async fn process_session_interaction(
                 let continuation = continue_interaction(&app, &state, &project, &item, output_locale)?;
                 return Ok((json!({"processed":true,"sourceSessionId":item.source_session_id,"event":null,"continuation":continuation}), None));
             }
-            let event = if let Some(response) = response {
-                if definition {
-                    super::definition_revision::process_interaction(&state, &item, response)?
-                } else {
-                    state
-                        .sessions
-                        .process_durable_interaction(&project, &request_id, response)?
-                }
-            } else {
+            let event = if retry {
                 if item.result.is_none() {
-                    return Err(agents::tool_rejection(
-                        "An unanswered interaction needs a Human response",
-                    ));
+                    return Err(agents::tool_rejection("An unanswered interaction needs a Human response"));
                 }
                 None
+            } else {
+                state.sessions.process_durable_interaction(&project, &request_id, response)?
             };
-            if definition {
-                return Ok((json!({"processed":true,"sourceSessionId":item.source_session_id,"event":event,"continuation":null}), None));
-            }
             let saved = state.sessions.read_scope(&project, &sdable_core::session::SessionReadScope::InteractionRequest(request_id.clone()))?
                 .interaction(&request_id).ok_or("Interaction is unavailable")?;
-            let automatic = saved.is_async_modal() && matches!(saved.result, Some(sdable_core::session::InteractionResult::Answered { .. }));
-            let continuation = if automatic || continue_session {
-                Some(continue_interaction(
-                    &app,
-                    &state,
-                    &project,
-                    &item,
-                    output_locale,
-                )?)
+            let send = saved.source_session_id.is_some() && saved.continuation.as_ref()
+                .is_some_and(|intent| retry || (intent.turn_id.is_none() && intent.error.is_none()));
+            let continuation = if send {
+                Some(continue_interaction(&app, &state, &project, &saved, output_locale)?)
             } else {
-                None
+                saved.continuation
             };
-            let delivery = if automatic {
+            let delivery = if send && item.is_async_modal() {
                 saved.source_session_id.clone().zip(continuation.as_ref().and_then(|value| value.turn_id.clone()))
             } else { None };
             Ok((json!({"processed":true,"sourceSessionId":item.source_session_id,"event":event,"continuation":continuation}), delivery))

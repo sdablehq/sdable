@@ -13,7 +13,8 @@ type Props = {
 
 export function InteractionContinuationStatus({ request, locale }: Props) {
   if (!request.continuation || request.continuation.error != null) return null;
-  if (!request.continuation.turnId || !request.projectId || !request.sessionId) return <p role="status">{locale === "zh-CN" ? "处理结果已保存；接续状态尚未确认" : "Response saved; continuation status unconfirmed"}</p>;
+  if (!request.sessionId) return <p role="status">{locale === "zh-CN" ? "回答已保存，无法确定来源会话，未发送" : "Answer saved but not sent because the source session is unknown"}</p>;
+  if (!request.continuation.turnId || !request.projectId) return <p role="status">{locale === "zh-CN" ? "处理结果已保存；接续状态尚未确认" : "Response saved; continuation status unconfirmed"}</p>;
   return <SourceQueueStatus request={request} projectId={request.projectId} locale={locale} />;
 }
 

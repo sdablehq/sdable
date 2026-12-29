@@ -39,7 +39,6 @@ pub struct GitPreconditionResult {
 const STATUS_OBSERVATION: &str = "git status --porcelain=v2 --branch --untracked-files=all";
 const OPERATION_OBSERVATION: &str = "git operation metadata";
 const MATERIAL_OBSERVATION: &str = "exact material observation";
-const EXTENSION_OBSERVATION: &str = "configured Git extensions";
 const LOCK_OBSERVATION: &str = "Git index lock";
 const WORKTREE_OBSERVATION: &str = "managed worktree registration";
 
@@ -143,19 +142,6 @@ impl GitPreconditionResult {
         )
     }
 
-    fn capability_unsupported(workspace: &Path, operation: &str, extension: &str) -> Self {
-        let mut data = Self::facts(
-            GitPreconditionKind::CapabilityUnsupported,
-            workspace,
-            EXTENSION_OBSERVATION,
-        );
-        data.detail = Some(format!("{operation}: {extension}"));
-        Self::complete(
-            data,
-            format!("Git {operation} cannot safely execute configured extension: {extension}"),
-        )
-    }
-
     fn resource_collision(workspace: &Path, detail: &str, basis: &'static str) -> Self {
         let mut data = Self::facts(GitPreconditionKind::ResourceCollision, workspace, basis);
         data.detail = Some(detail.to_owned());
@@ -186,12 +172,11 @@ impl GitPreconditionResult {
                 Some(Self::in_progress(workspace, operation.clone(), Vec::new()))
             }
             GitMaterialError::BasisChanged(detail) => Some(Self::basis_changed(workspace, detail)),
-            GitMaterialError::UnsupportedExtension {
-                operation,
-                extension,
-            } => Some(Self::capability_unsupported(
-                workspace, operation, extension,
-            )),
+            GitMaterialError::FileUnavailable(detail) => {
+                let mut data=Self::facts(GitPreconditionKind::CapabilityUnsupported,workspace,"Git file availability");
+                data.detail=Some(detail.clone());
+                Some(Self::complete(data,detail.clone()))
+            }
             GitMaterialError::IndexLocked(detail) => Some(Self::resource_collision(
                 workspace,
                 detail,

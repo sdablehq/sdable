@@ -436,6 +436,7 @@ async function sendTurn(params: Json): Promise<Json> {
   const mcp = mcpServers(params.mcp);
   const run = await session.agent.send(message, {
     model,
+    ...(params.outputSchema ? { outputSchema: params.outputSchema } : {}),
     ...(mcp === undefined ? {} : { mcpServers: mcp }),
     onDelta: ({ update }: { update: Json }) => {
       void handleUpdate(sessionId, observedRunId, update).catch(error => {
@@ -466,6 +467,7 @@ async function sendTurn(params: Json): Promise<Json> {
           sessionId,
           runId: run.id,
           text: typeof result.result === "string" ? result.result : "",
+          ...(params.outputSchema ? { structuredOutput: result.structuredOutput } : {}),
           durationMs: typeof result.durationMs === "number" ? result.durationMs : null,
           usage: result.usage ?? null,
         });

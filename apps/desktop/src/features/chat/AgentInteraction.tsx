@@ -76,7 +76,7 @@ export function AgentInteractionView({reader, locale, surface, sessionId, includ
   useLayoutEffect(() => { onBlockerPresentation?.({ visible: showBlockers, highlight }); }, [onBlockerPresentation, showBlockers, highlight]);
   function input(request: AgentInteractionRequest) {
     const blocker = request.presentation === "blocker" || request.payload.kind === "definitionRevision" && surface !== "composer", draft = reader.draft(request.requestId);
-    const common = {locale, blocker, onDismiss: request.projectId && !blocker ? () => reader.updateDraft(request.requestId, { collapsed: true }) : undefined, canContinue: Boolean(request.sessionId), draft, onDraftChange: (patch: Parameters<typeof reader.updateDraft>[1]) => reader.updateDraft(request.requestId, patch), onRespond: (response: Parameters<typeof reader.respond>[1], continueSession = false) => reader.respond(request, response, continueSession)};
+    const common = {locale, blocker, onDismiss: request.projectId && !blocker ? () => reader.updateDraft(request.requestId, { collapsed: true }) : undefined, draft, onDraftChange: (patch: Parameters<typeof reader.updateDraft>[1]) => reader.updateDraft(request.requestId, patch), onRespond: (response: Parameters<typeof reader.respond>[1]) => reader.respond(request, response)};
     if (request.payload.kind === "questions") return <UserInputPanel {...common} request={{...request, questions: request.payload.arguments.questions}}/>;
     if (request.payload.kind === "permission") return <PermissionPanel locale={locale} payload={request.payload} onRespond={response => reader.respond(request, response)}/>;
     if (request.payload.kind === "definitionRevision") {
@@ -111,7 +111,7 @@ export function AgentInteractionView({reader, locale, surface, sessionId, includ
         <InteractionContinuationStatus request={request} locale={locale} />
         {request.definitionProposal?.canContinueDraft && (!request.continuation || request.continuation.error != null) &&
           <ActionButton purpose="advance" disabled={reader.busy(request.requestId)}
-            onClick={() => void reader.respond(request, null, true).catch(() => undefined)}>
+            onClick={() => void reader.respond(request, null).catch(() => undefined)}>
             {request.continuation?.error != null
               ? (zh ? "仅重试接续" : "Retry continuation only")
               : (zh ? "继续来源会话" : "Continue source session")}
@@ -122,16 +122,26 @@ export function AgentInteractionView({reader, locale, surface, sessionId, includ
     </section>;
     const source = <p className="agent-interaction-source">{zh ? "来源 Session" : "Source Session"} · {request.sourceTitle ?? request.sessionId}</p>;
     const title = interactionTitle(request, locale);
-    const canRetry = request.payload.kind !== "definitionRevision";
-    const status = request.processed ? request.continuation?.error ? (zh ? "接续失败" : "Continuation failed") : (zh ? "已处理" : "Processed") : (zh ? "待处理" : "Pending");
+    const continuation = request.continuation;
+    const failed = continuation?.error != null;
+    const unsent = request.processed && continuation != null && !continuation.turnId && !failed;
+    const delivery = <>
+      {failed ? <ErrorProjection error={continuation.error} locale={locale} />
+        : <InteractionContinuationStatus request={request} locale={locale} />}
+      {(failed || unsent) && request.payload.kind !== "definitionRevision" && request.sessionId &&
+        <ActionButton purpose="advance" disabled={reader.busy(request.requestId)}
+          onClick={() => void reader.respond(request, null).catch(() => undefined)}>
+          {failed ? (zh ? "仅重试接续" : "Retry continuation only") : (zh ? "重试发送" : "Retry sending")}
+        </ActionButton>}
+    </>;
+    const status = request.processed ? failed ? (zh ? "接续失败" : "Continuation failed") : (zh ? "已处理" : "Processed") : (zh ? "待处理" : "Pending");
     if (statusOnly) return <div key={request.requestId} data-interaction-id={request.requestId}>
       {surface === "detail" && <><header><h4>{interactionTitle(request, locale)}</h4><span>{zh ? "处理后发生错误" : "Error after processing"}</span></header>{source}<InteractionHistory request={request} locale={locale} saved={reader.saved(request.requestId)}/></>}
-      {request.continuation?.error != null ? <><ErrorProjection error={request.continuation.error} locale={locale}/>{canRetry && <ActionButton purpose="advance" disabled={!request.sessionId || reader.busy(request.requestId)} onClick={() => void reader.respond(request, null, true).catch(() => undefined)}>{zh ? "仅重试接续" : "Retry continuation only"}</ActionButton>}</>
-        : <InteractionContinuationStatus request={request} locale={locale} />}
+      {delivery}
       {reader.failure(request.requestId) != null && <ErrorProjection error={reader.failure(request.requestId)} locale={locale}/>}
     </div>;
     const ordinary = request.payload.kind === "questions" || request.payload.kind === "form" || request.payload.kind === "url";
-    if (surface === "detail" && ordinary && request.processed && request.presentation === "blocker" && request.continuation?.error == null && reader.failure(request.requestId) == null) {
+    if (surface === "detail" && ordinary && request.processed && request.presentation === "blocker" && !unsent && !failed && reader.failure(request.requestId) == null) {
       const saved = reader.saved(request.requestId);
       const historyStatus = request.result === "withdrawn" ? (zh ? "已撤回" : "Withdrawn")
         : interactionWasIgnored(request, saved) ? (zh ? "已忽略，未作答" : "Ignored without answering") : status;
@@ -151,8 +161,7 @@ export function AgentInteractionView({reader, locale, surface, sessionId, includ
           <BlockerTime at={request.turnStartedAtMs} locale={locale} /></div><span role="status">{status}</span></header>
         {source}
         <InteractionHistory request={request} locale={locale} saved={reader.saved(request.requestId)} />
-        {request.continuation?.error != null && <><ErrorProjection error={request.continuation.error} locale={locale}/>
-          <ActionButton purpose="advance" disabled={!request.sessionId || reader.busy(request.requestId)} onClick={() => void reader.respond(request, null, true).catch(() => undefined)}>{zh ? "仅重试接续" : "Retry continuation only"}</ActionButton></>}
+        {delivery}
         {reader.failure(request.requestId) != null && <ErrorProjection error={reader.failure(request.requestId)} locale={locale}/>}
       </section>;
     }
@@ -165,9 +174,7 @@ export function AgentInteractionView({reader, locale, surface, sessionId, includ
           {!anchoredResult && <p>{zh ? "原交互位置暂不可用" : "Original interaction position unavailable"}</p>}
           {response ? <InteractionResultContent event={response}/> : <InteractionResultSurface><InteractionHistory request={request} locale={locale} saved={reader.saved(request.requestId)} hideResultTitle/></InteractionResultSurface>}
         </details>}
-        <InteractionContinuationStatus request={request} locale={locale} />
-        {request.presentation === "modal" && request.continuation && !request.continuation.turnId && request.continuation.error == null && <ActionButton purpose="advance" disabled={!request.sessionId || reader.busy(request.requestId)} onClick={() => void reader.respond(request, null, true).catch(() => undefined)}>{zh ? "重试发送" : "Retry sending"}</ActionButton>}
-        {request.continuation?.error != null && <><ErrorProjection error={request.continuation.error} locale={locale}/><ActionButton purpose="advance" disabled={!request.sessionId || reader.busy(request.requestId)} onClick={() => void reader.respond(request, null, true).catch(() => undefined)}>{zh ? "仅重试接续" : "Retry continuation only"}</ActionButton></>}
+        {delivery}
         {reader.failure(request.requestId) != null && <ErrorProjection error={reader.failure(request.requestId)} locale={locale}/>}
       </section>;
     }
@@ -188,8 +195,7 @@ export function AgentInteractionView({reader, locale, surface, sessionId, includ
         </details>
         <BlockerDecision locale={locale}>
           {request.processed ? <><InteractionHistory request={request} locale={locale} saved={reader.saved(request.requestId)} showDescription={false}/>
-            {request.continuation?.error != null ? <><ErrorProjection error={request.continuation.error} locale={locale}/>{canRetry && <ActionButton purpose="advance" disabled={!request.sessionId || reader.busy(request.requestId)} onClick={() => void reader.respond(request, null, true).catch(() => undefined)}>{zh ? "仅重试接续" : "Retry continuation only"}</ActionButton>}</>
-              : <InteractionContinuationStatus request={request} locale={locale} />}
+            {delivery}
           </> : input(request)}
           {reader.failure(request.requestId) != null && <ErrorProjection error={reader.failure(request.requestId)} locale={locale}/>}
         </BlockerDecision>

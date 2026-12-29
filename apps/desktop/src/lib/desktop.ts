@@ -897,8 +897,8 @@ export async function recoverEvidenceReview(projectId: string, changeId: string,
   return invoke<{ status: "settled" | "resultSaved" }>("recover_evidence_review", { projectId, changeId, reviewSessionId });
 }
 
-export function processSessionInteraction(projectId: string, requestId: string, response: import("../types/agentInteraction").AgentInteractionResponse | null, continueSession: boolean, outputLocale: import("../i18n/locales").Locale): Promise<{ processed: boolean; sourceSessionId: string | null; event: import("../types/session").SessionEvent | null; continuation: { commandId: string; turnId: string | null; error: unknown } | null }> {
-  return invoke("process_session_interaction", { projectId, requestId, response, continueSession, outputLocale });
+export function processSessionInteraction(projectId: string, requestId: string, response: import("../types/agentInteraction").AgentInteractionResponse | null, outputLocale: import("../i18n/locales").Locale): Promise<{ processed: boolean; sourceSessionId: string | null; event: import("../types/session").SessionEvent | null; continuation: { commandId: string; turnId: string | null; error: unknown } | null }> {
+  return invoke("process_session_interaction", { projectId, requestId, response, outputLocale });
 }
 
 export function queryChangeCounts(projectId: string, queries: ChangeListQuery[]): Promise<import("../types/changeQuery").ChangeCountProjection[]> {

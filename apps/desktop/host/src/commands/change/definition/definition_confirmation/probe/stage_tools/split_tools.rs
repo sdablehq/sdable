@@ -664,6 +664,7 @@ pub(super) fn run(
     ready(fixture, running_session, running_tools, &running.id);
     subagent_reads(state, parent, parent_tools, child);
     context_read(state, parent, parent_turn, parent_tools, child, child_turn);
+    child_interaction::prepare_managed_peer(state);
     continuation::run(app, state, running, workspace);
     child_interaction::observe(app, state, running, workspace);
 }

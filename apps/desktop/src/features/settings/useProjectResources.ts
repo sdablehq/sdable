@@ -12,6 +12,7 @@ export type Inventory = {
   files: FileEntry[];
   history: string[];
   remote: string | null;
+  remotes?: { name: string; download: string | null; upload: string | null; uploads: Record<string,string> }[];
   changed: number;
 };
 export type Target = { projectId: string; changeId?: string; revision?: number };
@@ -67,7 +68,11 @@ export function useProjectResources(props: Props) {
   const { projectId, changeId, revision, locale, preparing, onReady, onBlocked } = props;
   const zh = locale === "zh-CN";
   const [version, setVersion] = useState(props.commit);
-  const [view, setView] = useState<Inventory | null>(null);
+  const [inventory, setView] = useState<Inventory | null>(null);
+  const [remoteName, setRemoteName] = useState("");
+  const remote = inventory?.remotes?.find((item) => item.name === remoteName) ?? inventory?.remotes?.[0];
+  const view = inventory && remote ? { ...inventory, remote: remote.download, uploads: remote.uploads } : inventory;
+  const uploadRemote = remote ? remote.upload : view?.remote;
   const [error, setError] = useState<unknown>();
   const [plan, setPlan] = useState<Plan | null>(null);
   const [progress, setProgress] = useState("");
@@ -171,7 +176,8 @@ export function useProjectResources(props: Props) {
             setNotice((zh ? "已创建草稿，请在变更中审阅 " : "Review the new draft in Changes ") + draft.title);
           return;
         }
-        const key = view.remote + "/" + file.oid;
+        const endpoint = operation === "upload" ? uploadRemote : view.remote;
+        const key = endpoint + "/" + file.oid;
         if (operation === "upload") setReceipts((prev) => ({ ...prev, [key]: zh ? "等待远端确认" : "Awaiting remote confirmation" }));
         const next = await resources(target, {
           action: operation === "export" && file.state === "retained" ? "exportRetained" : operation,
@@ -179,7 +185,8 @@ export function useProjectResources(props: Props) {
           path: file.path,
           oid: file.oid,
           commit: file.version ?? view.commit,
-          remote: view.remote,
+          remote: endpoint,
+          remoteName: remote?.name,
         }, (bytes) => {
           if (generation.current !== current || active.current !== requestId || cancelled.current) return;
           setProgress(`${step} · ${size(Math.min(bytes, file.size))} / ${size(file.size)}`);
@@ -270,6 +277,9 @@ export function useProjectResources(props: Props) {
     version,
     setVersion,
     view,
+    remote,
+    setRemoteName,
+    uploadRemote,
     error,
     plan,
     setPlan,

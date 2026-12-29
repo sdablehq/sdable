@@ -129,8 +129,8 @@ pub(super) async fn prepare(
     }
     if features.contains(&"Exploration") {
         input.instructions.push_str(concat!(
-            "\nWhen asked to remember an idea, check existing directions. Follow an explicit destination. ",
-            "Otherwise choose sdable_record_insight for an existing direction or sdable_create_space for one ",
+            "\nWhen asked to publish to a Space, check existing directions. Follow an explicit destination. ",
+            "Only for explicit Space requests choose sdable_record_insight for an existing direction or sdable_create_space for one ",
             "worth continuing independently. No default destination. ",
             "Preserve source and scope. Remembering does not imply switching. ",
             "For a concrete trial, check sdable_read_exploration kind=catalog and reuse a matching experiment before starting a new one. ",

@@ -15,7 +15,7 @@ import "@desktop/styles/app.scss";
 import "@desktop/styles/button-surfaces.scss";
 import "@desktop/features/projects/changeWorkspace.scss";
 
-declare const window: Window & { requests: AgentInteractionRequest[]; responses: Record<string,unknown>[]; fail: boolean; continuationFail: boolean; reads: number; readFail: boolean; commands: string[]; publishInteractions(): Promise<void>; };
+declare const window: Window & { requests: AgentInteractionRequest[]; responses: Record<string,unknown>[]; fail: boolean; reads: number; readFail: boolean; commands: string[]; publishInteractions(): Promise<void>; };
 const base = {projectId:"p", sessionId:"s", turnId:"t", processed:false, revision:1, presentation:"blocker" as const};
 const question = {id:"q1",header:"Choice",question:"Choose a route",options:[{label:"First",description:"First route"},{label:"Second",description:"Second route"}]};
 const params=new URLSearchParams(location.search), kind=params.get("kind") ?? "questions";
@@ -45,7 +45,7 @@ if(params.has("continued")){
  window.requests[0]!.result={kind:"answered"};
  window.requests[0]!.continuation={commandId:"interaction-continue:one",turnId:"interaction-continue:one",error:null};
 }
-window.commands=[];window.responses=[];window.reads=0;window.readFail=false;window.fail=false;window.continuationFail=false;
+window.commands=[];window.responses=[];window.reads=0;window.readFail=false;window.fail=false;
 const realtimeSequence: Record<string, number> = {};
 window.publishInteractions = async () => {
  for (const projectId of ["", "p"]) {
@@ -79,7 +79,7 @@ mockIPC(async(command,payload)=>{
   item.processed=true;
   item.revision++;
   if(args.response){item.historyText=JSON.stringify(args.response);item.result={kind:"answered"};}
-  item.continuation=args.continueSession?{commandId:"continue:"+item.requestId,turnId:null,error:window.continuationFail?"Provider unavailable":null}:null;
+  item.continuation = !item.sessionId ? {commandId:"continue:"+item.requestId,turnId:null,error:null} : null;
   await window.publishInteractions();
   return {processed:true,sourceSessionId:item.sessionId,event:null,continuation:item.continuation};
  }

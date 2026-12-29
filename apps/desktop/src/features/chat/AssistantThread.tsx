@@ -63,6 +63,7 @@ import { reasoningHasReadableContent, reasoningSummaryTitleOnly } from "./activi
 import { chatViewState } from "./presentation/viewState";
 import { editableInterruptedUserEventId, useDisplayEpoch, useStableArray, useTurnLookup } from "./presentation/threadState";
 import { useMaterializedWindow } from "./presentation/useMaterializedWindow";
+import { useIdeaSourceNavigation } from "../ideas/sourceNavigation";
 import { useAutoEarlier } from "./presentation/useAutoEarlier";
 export { toThreadMessage } from "./presentation/threadMessage";
 import { formatTurnCompletion, projectMessageTurnFooter, shouldShowInterruptedTurnNotice } from "./messageTurnPresentation";
@@ -403,6 +404,10 @@ export function AssistantThread({ events: storedEvents, executionFeedback, agent
     followOutputRef.current?.();
   };
 
+  useIdeaSourceNavigation({
+    project: inputProjectId, session: sessionId, active: sessionViewActive, viewport: viewportRef,
+    ids: windowed.displayIds, hasEarlier, loadingEarlier, load: onLoadEarlier,
+  });
   const { windowReadiness, onWindowReady } = useAutoEarlier({
     viewportRef, storedEvents, presentationScope, sessionViewActive,
     hasEarlier, loadingEarlier, earlierError, onLoadEarlier,

@@ -28,6 +28,9 @@ function ResourceView(props: Props) {
     version,
     setVersion,
     view,
+    remote,
+    setRemoteName,
+    uploadRemote,
     error,
     plan,
     setPlan,
@@ -69,6 +72,14 @@ function ResourceView(props: Props) {
             : "Content is stored separately from version history. Downloads stay local until you fill the workspace."}
         </p>
       )}
+      {view?.remotes && view.remotes.length > 1 && (
+        <label>
+          {zh ? "文件远端" : "File remote"}
+          <select disabled={busy || Boolean(plan)} value={remote?.name} onChange={(event) => setRemoteName(event.target.value)}>
+            {view.remotes.map((item) => <option key={item.name} value={item.name}>{item.name}</option>)}
+          </select>
+        </label>
+      )}
       {error != null && (
         <>
           <ErrorProjection error={error} locale={locale} />
@@ -100,7 +111,7 @@ function ResourceView(props: Props) {
           </ActionButton>
         </div>
       )}
-      {view?.remote && selectedVersions.length > 0 && (
+      {uploadRemote && selectedVersions.length > 0 && (
         <div className="project-resources__actions">
           <ActionButton
             purpose="advance"
@@ -157,7 +168,7 @@ function ResourceView(props: Props) {
           <strong>
             {labels[plan.operation]} · {size(uniqueFiles(plan.files).reduce((n, f) => n + f.size, 0))}
           </strong>
-          {["download", "upload"].includes(plan.operation) && <code>{view?.remote}</code>}
+          {["download", "upload"].includes(plan.operation) && <code>{plan.operation === "upload" ? uploadRemote : view?.remote}</code>}
           <ul>
             {plan.files.map((file) => (
               <li key={(file.version ?? "") + file.path}>
@@ -229,7 +240,7 @@ function ResourceView(props: Props) {
             {!file.available && !(changeId && file.state === "conflict") && button("import", file)}
             {(!preparing || changeId) && file.available && file.state === "pointer" && button("fill", file)}
             {!preparing && file.available && button("export", file)}
-            {!preparing && file.available && view?.remote && !changeId && (
+            {!preparing && file.available && view && uploadRemote && !changeId && (
               <>
                 <label>
                   <input
@@ -248,7 +259,7 @@ function ResourceView(props: Props) {
                 </label>
                 {button("upload", file)}
                 <span>
-                  {receipts[view.remote + "/" + file.oid] ??
+                  {receipts[uploadRemote + "/" + file.oid] ??
                     (view.uploads?.[file.oid] === "confirmed"
                       ? zh
                         ? "上次上传已确认，未推送提交"

@@ -2,6 +2,35 @@
 use super::*;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+// Both deadlines expire at the same instant. If the polling observer
+// wins the select, there is no separate child timeout to preserve. For
+// these two diagnostics tests let the real process timer deliver the stop.
+// The real observer still records the deadline and handles the child error.
+struct ProcessDeadlineFirst(Arc<dyn sdable_core::command_execution::CommandObserver>);
+
+impl sdable_core::command_execution::CommandObserver for ProcessDeadlineFirst {
+    fn observe(&self, bytes: &[u8]) -> Result<(), ErrorInput> {
+        self.0.observe(bytes)
+    }
+    fn check(&self) -> Result<(), ErrorInput> {
+        self.0.check().or_else(|error| {
+            let diagnostic =
+                sdable_core::error::ErrorScope::named("gitOperationFailed").capture(error.clone());
+            if diagnostic.context["cleanupReason"] == "callerDeadline" {
+                Ok(())
+            } else {
+                Err(error)
+            }
+        })
+    }
+    fn finish(&self) -> Result<(), ErrorInput> {
+        self.0.finish()
+    }
+    fn stopped(&self, error: &ErrorInput) -> ErrorInput {
+        self.0.stopped(error)
+    }
+}
+
 struct StoppingExecutor {
     inner: Arc<dyn CommandExecutor>,
     deadline: std::sync::Mutex<Option<Instant>>,
@@ -28,8 +57,13 @@ impl CommandExecutor for StoppingExecutor {
                 ])
                 .arg(&self.marker)
                 .arg(&self.release);
-            self.inner
-                .output_cleanup(command, input, timeout, lease, observer)
+            self.inner.output_cleanup(
+                command,
+                input,
+                timeout,
+                lease,
+                Arc::new(ProcessDeadlineFirst(observer)),
+            )
         } else {
             self.inner
                 .output_cleanup(command, input, timeout, lease, observer)
@@ -64,8 +98,13 @@ impl CommandExecutor for StoppingExecutor {
             ])
             .arg(&self.marker)
             .arg(&self.release);
-        self.inner
-            .output_observed(command, input, timeout, lease, observer)
+        self.inner.output_observed(
+            command,
+            input,
+            timeout,
+            lease,
+            Arc::new(ProcessDeadlineFirst(observer)),
+        )
     }
 }
 
@@ -128,6 +167,8 @@ fn actual_git_cleanup_keeps_observer_and_process_owner_diagnostics() {
         .failure
         .unwrap();
     assert_eq!(returned.error_id(), snapshot.error_id());
+    assert_eq!(returned.context["cleanupReason"], "callerDeadline");
+    assert_eq!(returned.context["cleanupStage"], "Deleting");
     assert!(
         !returned.diagnostic_data()["handlingErrors"]
             .as_array()

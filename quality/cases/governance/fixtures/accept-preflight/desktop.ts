@@ -16,3 +16,4 @@ export const forceAcceptClosure = (project:string,id:string,revision:number,basi
 export const getAcceptProgress=async(...args:string[])=>{fixture.progressReads.push(args);return fixture.durableProgress ? {requestCommandId:args[2],progress:fixture.durableProgress,actionExecution:null,closingState:"notClosing",closingObservation:null,observationRevision:1} : null;};
 
 export const readChangeProjection = async (..._args: unknown[]): Promise<never> => { throw new Error("readChangeProjection is not supplied by the accept-preflight fixture"); };
+export const createChange = async (..._args: unknown[]): Promise<never> => { throw new Error("Unexpected change creation during acceptance preflight"); };

@@ -9,6 +9,7 @@ use std::{
 
 static CLAUDE_PROVIDER: ClaudeProvider = ClaudeProvider;
 pub(super) static CLAUDE: ProviderDefinition = ProviderDefinition {
+    output: OutputMode::ManagedAcp,
     acp: &CLAUDE_PROVIDER,
     shared: SharedProviderExtensions {
         model_selection: ProviderModelSelection::SessionConfig("model"),

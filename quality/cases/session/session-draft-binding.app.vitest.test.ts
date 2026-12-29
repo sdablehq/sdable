@@ -120,6 +120,7 @@ async function dropOnCard(page: Page, delayed = false) {
   const column = delayed ? ".board-column--draft" : ".board-column--running";
   const target = page.locator(`${column} [data-session-drop-change-id="${changeId}"]`);
   await expect(target).toBeVisible();
+  await expect(target).toContainText(changeTitle);
   if (delayed) await page.evaluate(() => { (window as any).holdProjection = true; });
   const start = await source.boundingBox();
   const end = await target.boundingBox();
@@ -131,10 +132,17 @@ async function dropOnCard(page: Page, delayed = false) {
   await page.mouse.up();
 }
 
+async function expectBoundDraft(page: Page) {
+  const title = page.locator(".chat-workspace--change .chat-workspace__heading")
+    .getByRole("heading", { name: changeTitle, exact: true });
+  const subject = page.locator(".chat-workspace--global .chat-workspace__heading .workspace-page-context")
+    .and(page.getByText(changeId, { exact: true }));
+  await expect(title.or(subject)).toBeVisible();
+}
+
 async function dragToChange(page: Page) {
   await dropOnCard(page);
-  await expect(page.locator(".chat-workspace--change")).toBeVisible();
-  await expect(page.locator(".assistant-thread__empty")).toContainText(changeTitle);
+  await expectBoundDraft(page);
 }
 
 async function submissions(page: Page) {
@@ -227,8 +235,9 @@ test("admission failure preserves the displayed binding and draft for retry", as
   await dragToChange(page);
   await page.evaluate(() => { (window as any).failAdmission = true; });
   await sendMessage(page);
+  await expect.poll(async () => (await submissions(page)).length).toBe(1);
   await expect(page.locator(".assistant-composer textarea")).toHaveValue("Check binding");
-  await expect(page.locator(".chat-workspace--change")).toBeVisible();
+  await expectBoundDraft(page);
   await page.locator(".assistant-composer textarea").press("Enter");
   await expect.poll(async () => (await submissions(page)).length).toBe(2);
   for (const request of await submissions(page)) expect(request).toMatchObject({ subject: { kind: "change", changeId }, contextChangeIds: ["change:context"], trigger: "changeNewSession" });
@@ -240,6 +249,10 @@ for (const activation of ["pointer", "Enter", "Space"] as const) test(`independe
   if (activation === "pointer") await entry.click();
   else await entry.press(activation);
   await expect(page.locator(".chat-workspace--global")).toBeVisible();
+  const heading = page.locator(".chat-workspace__heading");
+  await expect(heading).toBeVisible();
+  await expect(heading).not.toContainText(changeId);
+  await expect(heading).not.toContainText(changeTitle);
   await expect(page.locator(".assistant-thread__empty")).not.toContainText(changeTitle);
   expect(await submissions(page)).toEqual([]);
   await sendMessage(page);
@@ -257,8 +270,7 @@ test("the click derived from a drag cannot replace the displayed Draft binding",
   });
   await dragToChange(page);
   await page.evaluate(() => (window as any).releaseDragClick());
-  await expect(page.locator(".chat-workspace--change")).toBeVisible();
-  await expect(page.locator(".assistant-thread__empty")).toContainText(changeTitle);
+  await expectBoundDraft(page);
   await sendMessage(page);
   await expect.poll(async () => (await submissions(page)).length).toBe(1);
   expect((await submissions(page))[0]).toMatchObject({ subject: { kind: "change", changeId }, trigger: "changeNewSession" });

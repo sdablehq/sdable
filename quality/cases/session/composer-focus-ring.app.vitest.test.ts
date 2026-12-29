@@ -80,7 +80,7 @@ for (const uiSize of [12, 14]) test(`Tab reveals all four edges of Send and Stop
   await page.goto(`${inject("uiApplicationUrl")}?scenario=evidence-long`);
   await page.locator(".chat-rail-new-session").click();
   const input = page.locator(".assistant-composer textarea");
-  await expect(input).toHaveCSS("font-size", uiSize + "px");
+  await expect(input).toHaveCSS("font-size", (uiSize + 4) + "px");
   await input.fill("Ready to send");
   const send = await focusRing(page, "Send");
   await page.locator("[data-conversations-trigger]").click();
@@ -90,6 +90,6 @@ for (const uiSize of [12, 14]) test(`Tab reveals all four edges of Send and Stop
   const stop = await focusRing(page, "Stop");
   console.log("Tab focus, pixels 1–4 outward from top/right/bottom/left", { uiSize, send, stop });
   for (const sample of [send, stop]) {
-    expect(sample).toMatchObject({ width: 30, height: 30, outline: "2px solid", offset: "2px", edges: ["0011", "0011", "0011", "0011"] });
+    expect(sample).toMatchObject({ width: 28, height: 28, outline: "2px solid", offset: "2px", edges: ["0011", "0011", "0011", "0011"] });
   }
 });

@@ -6,18 +6,40 @@ impl GitSession {
         &self,
         source: &Path,
         commit: &str,
+        workspace_id: Option<&str>,
     ) -> Result<Vec<String>, GitMaterialError> {
         if commit == UNBORN_HEAD {
             return Ok(Vec::new());
         }
+        // A retry can have a different effective filter and LFS storage
+        // than the source. Only use a verified, already-bound checkout.
+        let existing = if let Some(id) = workspace_id
+            && workspace_path(source, id)?
+                .try_exists()
+                .map_err(cleanup_read_failure)?
+        {
+            Some(self.verify_workspace(source, id)?)
+        } else {
+            None
+        };
+        let source = existing.as_ref().map_or(source, |ws| ws.path.as_path());
         let op = self.read();
         let tree = op.list_tree(source, commit, true)?;
-        Ok(op
+        let missing: Vec<_> = op
             .tree_resources(source, commit, &tree)?
             .into_iter()
             .filter(|file| !file.available)
             .map(|file| file.path.display().to_string())
-            .collect())
+            .collect();
+        if existing.is_none()
+            && workspace_id.is_some()
+            && !missing.is_empty()
+            && op.checkout_config_may_change(source)?
+        {
+            // No source-only block. Allocation verifies the actual checkout.
+            return Ok(Vec::new());
+        }
+        Ok(missing)
     }
 
     pub(crate) fn agent_handoff_resources(
@@ -59,6 +81,42 @@ impl GitSession {
 }
 
 impl Operation {
+    fn checkout_config_may_change(&self, path: &Path) -> Result<bool, GitMaterialError> {
+        if !self.runtime()?.managed() {
+            return Ok(false);
+        }
+        let out = self.git_output(
+            path,
+            &[
+                "config",
+                "--includes",
+                "--name-only",
+                "--get-regexp",
+                r"^(includeif\.(onbranch|gitdir|gitdir/i):.*\.path|extensions\.worktreeconfig)$",
+            ],
+        )?;
+        match out.status.code() {
+            Some(0) => Ok(true),
+            Some(1) => Ok(false),
+            _ => Err(command_failure(&out)),
+        }
+    }
+
+    pub(in crate::git) fn check_checkout_source(
+        &self,
+        source: &Path,
+        commit: &str,
+    ) -> Result<(), GitMaterialError> {
+        match self.check_checkout_filters(source, commit) {
+            Err(GitMaterialError::FileUnavailable(_))
+                if self.checkout_config_may_change(source)? =>
+            {
+                Ok(())
+            }
+            result => result,
+        }
+    }
+
     pub(super) fn unresolved_paths(
         &self,
         workspace: &Path,
@@ -90,22 +148,23 @@ impl Operation {
         object: &str,
     ) -> Result<Vec<u8>, GitMaterialError> {
         let bytes = self.read_blob(source, object)?;
-        if !bytes.starts_with(b"version https://git-lfs.github.com/spec/")
+        if !bytes.starts_with(b"version ")
             || !self.lfs_attributes(source, Some(commit), &[path])?[0]
         {
             return Ok(bytes);
         }
-        let ptr = Pointer::parse(&bytes)
-            .ok_or_else(|| unsupported(format!("Invalid file reference at {path:?}")))?;
+        let ptr = self
+            .detect_pointer(source, &bytes)?
+            .ok_or_else(|| unavailable(format!("Invalid file reference at {path:?}")))?;
         // These callers consume in-memory definition documents and evidence,
         // not streamed exports. Refuse oversized material before allocating it.
         if ptr.size > 32 * 1024 * 1024 {
-            return Err(unsupported(format!(
+            return Err(unavailable(format!(
                 "File {path:?} exceeds the in-memory material limit. Export it in Storage & resources."
             )));
         }
         let input = ptr.verified(&self.lfs_store(source)?).map_err(|_| {
-            unsupported(format!(
+            unavailable(format!(
                 "Prepare {path:?} for {commit} in Storage & resources and retry."
             ))
         })?;
@@ -176,8 +235,12 @@ impl Operation {
                     .git_value(source, &["cat-file", "-s", &e.object])?
                     .and_then(|s| s.parse::<usize>().ok())
                     .ok_or_else(|| GitMaterialError::ReadFailed("Invalid blob length".into()))?;
-                if size <= LIMIT && Pointer::parse(&self.read_blob(source, &e.object)?).is_some() {
-                    return Err(unsupported(format!(
+                if size <= LIMIT
+                    && self
+                        .detect_pointer(source, &self.read_blob(source, &e.object)?)?
+                        .is_some()
+                {
+                    return Err(unavailable(format!(
                         "The file rule changed for {:?}, but only a placeholder remains. Restore the rule or stage the full file and review again.",
                         e.path
                     )));
@@ -219,7 +282,7 @@ impl Operation {
                 .map_err(cleanup_read_failure)?
                     != file.pointer()
             {
-                return Err(unsupported(format!(
+                return Err(unavailable(format!(
                     "Fill {:?} in Storage & resources before acceptance.",
                     file.path
                 )));
@@ -299,11 +362,11 @@ impl Operation {
                     .take((LIMIT + 1) as u64)
                     .read_to_end(&mut prefix)
                     .map_err(cleanup_read_failure)?;
-                if let Some(ptr) = Pointer::parse(&prefix) {
+                if let Some(ptr) = self.detect_pointer(workspace, &prefix)? {
                     if releasing && ptr.verified(&self.lfs_store(workspace)?).is_ok() {
                         continue;
                     }
-                    return Err(unsupported(format!(
+                    return Err(unavailable(format!(
                         "File {path:?} is a placeholder. Prepare and fill it in Storage & resources, then retry."
                     )));
                 }
@@ -328,7 +391,12 @@ impl Operation {
                         )
                         .map_err(cleanup_read_failure)?;
                     } else {
-                        super::retained::retain(&store, workspace, path, &ptr)?;
+                        super::retained::retain(
+                            &self.git_common_directory(workspace)?.join("lfs"),
+                            workspace,
+                            path,
+                            &ptr,
+                        )?;
                     }
                     if copy_digest(
                         safe_file(workspace, path).map_err(cleanup_read_failure)?,

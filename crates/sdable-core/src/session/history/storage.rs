@@ -114,7 +114,9 @@ fn write(
     )
     .map_err(persistence)?;
     if origin == "local" {
+        db.execute("DELETE FROM idea_batches WHERE session=?1 AND event=?2", params![session,id]).map_err(persistence)?;
         exploration::observe(db, session, &entry.event)?;
+        ideas::enqueue(db, session, &entry.event)?;
     }
     let active = origin == "local" && row.event.source == Some(SessionMessageSource::Composer);
     for (slot, (digest, image)) in originals.iter().enumerate() {
@@ -216,6 +218,7 @@ fn recover(db: &Connection, session: &str, entries: &[HistoryEntry]) -> Result<(
 
 pub(super) fn apply(db: &Connection, edit: &HistoryEdit) -> Result<(), SessionError> {
     match edit {
+        HistoryEdit::Ideas(edit) => ideas::apply(db, edit)?,
         HistoryEdit::Explore(edit) => exploration::apply(db, edit)?,
         HistoryEdit::Publish {
             session,

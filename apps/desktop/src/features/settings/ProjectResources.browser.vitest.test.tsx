@@ -264,3 +264,25 @@ test("minimum desktop window keeps long managed paths readable and returns keybo
     await page.viewport(...original);
   }
 });
+
+test("the chosen remote's upload endpoint is confirmed and sent independently of its download URL", async () => {
+  const backup = { name: "backup", download: "https://read.example.test/objects", upload: "https://write.example.test/objects", uploads: {} };
+  const sent = vi.fn();
+  mockIPC(async (_, args) => {
+    const request = (args as { request: { action: string } }).request;
+    if (request.action === "upload") sent(request);
+    return {
+      ...inventory,
+      remotes: [{ name: "origin", download: inventory.remote, upload: inventory.remote, uploads: {} }, backup],
+      files: [{ ...file, available: true, state: "ready" }],
+    };
+  });
+  const screen = await render(<ProjectResources projectId="p" locale="zh-CN" />);
+  await screen.getByRole("combobox", { name: "文件远端" }).selectOptions("backup");
+  await screen.getByRole("button", { name: "上传文件内容", exact: true }).click();
+  await expect.element(screen.getByText(backup.upload)).toBeVisible();
+  expect(sent).not.toHaveBeenCalled();
+  await screen.getByRole("button", { name: "确认" }).click();
+  await expect.poll(() => sent.mock.calls.length).toBe(1);
+  expect(sent.mock.calls[0]?.[0]).toMatchObject({ remoteName: backup.name, remote: backup.upload, oid: file.oid });
+});
