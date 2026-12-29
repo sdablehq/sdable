@@ -3,6 +3,7 @@ use crate::agent_runtime::acp_profiles::direct_acp_launch_config;
 
 static OPENCODE_PROVIDER: OpenCodeProvider = OpenCodeProvider;
 pub(super) static OPENCODE: ProviderDefinition = ProviderDefinition {
+    output: OutputMode::Prompt,
     acp: &OPENCODE_PROVIDER,
     shared: SharedProviderExtensions {
         model_selection: ProviderModelSelection::SessionConfig("model"),

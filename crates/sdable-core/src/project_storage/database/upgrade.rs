@@ -456,6 +456,27 @@ pub const DEFINITION_ONLY_STEP: ProjectLayoutStep = ProjectLayoutStep {
     rebuilds_tables: true,
 };
 
+pub(super) const IDEAS_LAYOUT: &str = include_str!("upgrade/ideas.sql");
+
+fn inspect_v21(db: &Connection, project: &ProjectId) -> Result<()> {
+    validate_owner(db, project)?;
+    super::schema::verify_v21(db)?;
+    validate_configurations(db, project)?;
+    orchestration::inspect_current(db, project)
+}
+
+pub const IDEAS_STEP: ProjectLayoutStep = ProjectLayoutStep {
+    id: "project.layout.21-to-22",
+    from: 21,
+    to: 22,
+    inspect_source: inspect_v21,
+    convert: |db, project| {
+        inspect_v21(db, project)?;
+        db.execute_batch(IDEAS_LAYOUT).map_err(failure)
+    },
+    rebuilds_tables: false,
+};
+
 pub const STEPS: &[ProjectLayoutStep] = &[
     INITIATIVE_STEP,
     INITIATIVE_VIEW_SOURCE_STEP,
@@ -477,6 +498,7 @@ pub const STEPS: &[ProjectLayoutStep] = &[
     DRAFT_ORIGINALS_STEP,
     WORK_OWNERSHIP_STEP,
     DEFINITION_ONLY_STEP,
+    IDEAS_STEP,
 ];
 
 pub fn step_from(version: i64) -> Option<&'static ProjectLayoutStep> {

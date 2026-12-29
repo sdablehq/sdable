@@ -755,6 +755,9 @@ pub use message_queue::{
 };
 mod history;
 mod placement;
+pub use history::ideas::{
+    IdeaAction, IdeaDraft, IdeaQuery, IdeaSource, IdeaWriter, IdeaQueueState,
+};
 pub use history::{
     AgentSteeringBoundary, AgentSteeringPartBoundary, Experience, ExplorationAction,
     ExplorationQuery, HistoryEntry, HistoryWindow, StoredMessage,

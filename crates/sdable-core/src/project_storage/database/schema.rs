@@ -26,6 +26,7 @@ fn objects(db: &Connection) -> Result<Vec<Object>> {
                 || table == "definition_preparation_reservations"
                 || table == "session_part_categories"
                 || table.starts_with("session_history")
+                || table.starts_with("idea_")
                 || table.starts_with("exploration_")
                 || table == "work_round_blockers"
                 || name == "work_rounds_reviewer_session"
@@ -79,6 +80,12 @@ fn normalize_work_definition(sql: &str) -> String {
 }
 
 pub(super) fn initialize(db: &Connection) -> Result<()> {
+    initialize_v21(db)?;
+    db.execute_batch(super::upgrade::IDEAS_LAYOUT)
+        .map_err(failure)
+}
+
+fn initialize_v21(db: &Connection) -> Result<()> {
     initialize_v20(db)?;
     db.execute_batch(super::upgrade::DEFINITION_ONLY_LAYOUT)
         .map_err(failure)
@@ -344,6 +351,16 @@ pub(super) fn verify_v20(db: &Connection) -> Result<()> {
     static V20: OnceLock<Result<Vec<Object>>> = OnceLock::new();
     let expected = V20
         .get_or_init(|| objects(&canonical_database(initialize_v20)?))
+        .as_ref()
+        .map_err(Clone::clone)?;
+    verify_against(db, expected)?;
+    verify_initiative_status(db)
+}
+
+pub(super) fn verify_v21(db: &Connection) -> Result<()> {
+    static V21: OnceLock<Result<Vec<Object>>> = OnceLock::new();
+    let expected = V21
+        .get_or_init(|| objects(&canonical_database(initialize_v21)?))
         .as_ref()
         .map_err(Clone::clone)?;
     verify_against(db, expected)?;

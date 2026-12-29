@@ -21,6 +21,7 @@ pub fn run() {
         .manage(Arc::new(control_plane::exit::ExitCoordinator::default()))
         .manage(startup_preparation::StartupPreparation::default())
         .manage(commands::native_preview::NativePreviewSetup::default())
+        .manage(commands::ideas::Observation::default())
         .manage(commands::dictation::Dictation::default())
         .manage(commands::work_surface::WindowState::default())
         .on_window_event(|window, event| {
@@ -231,6 +232,9 @@ pub fn run() {
             commands::candidate_gate::verify_candidate,
             commands::work_surface::open_work_surface,
             commands::work_surface::read_work_surface,
+            commands::ideas::read_project_ideas,
+            commands::ideas::update_project_ideas,
+            commands::ideas::retry_observe,
             commands::exploration::read_exploration,
             commands::exploration::update_exploration,
             commands::candidate_and_agent_turn::list_agent_sessions,

@@ -28,6 +28,24 @@ pub struct IntentSettings {
     pub prefer_subagents: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reuse_worker: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub observation: Option<ObservationPolicy>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ObservationPolicy {
+    pub independent: bool,
+    pub assist: bool,
+}
+
+impl Default for ObservationPolicy {
+    fn default() -> Self {
+        Self {
+            independent: false,
+            assist: true,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -84,6 +102,12 @@ impl AgentIntentConfiguration {
             }
         }
         for (intent, settings) in &self.intents {
+            if *intent != AgentIntent::Observe && settings.observation.is_some() {
+                return Err("Only Observe can configure observation".into());
+            }
+            if *intent == AgentIntent::Observe && settings.prefer_subagents {
+                return Err("Observe cannot delegate work".into());
+            }
             if *intent != AgentIntent::Execute && settings.reuse_worker == Some(true) {
                 return Err("only the Execute settings may reuse the original worker".into());
             }
@@ -102,7 +126,10 @@ impl AgentIntentConfiguration {
                     );
                 }
                 (false, Some(_)) => {
-                    return Err("Discuss, Draft and Review selections must not carry a managed execution permission".into());
+                    return Err(
+                        "Non-execution selections must not carry a managed execution permission"
+                            .into(),
+                    );
                 }
                 _ => {}
             }

@@ -2,7 +2,7 @@ import type { AgentIntent, AgentTrigger, IntentProjection, IntentSelectionInput,
 
 export function intentFixture(choice: IntentSelectionInput | null = { agent: "codex", model: "model", reasoningEffort: null, serviceTier: null, managedExecutionPermission: "requestApproval" }): IntentProjection {
   const selection = choice ? { ...choice, runtimeFingerprint: { agent: choice.agent, runtime: "fixture-acp" } } : null;
-  const intents: AgentIntent[] = ["discuss", "draft", "execute", "review"];
+  const intents: AgentIntent[] = ["discuss", "draft", "execute", "review", "observe"];
   const triggerIntents: Record<AgentTrigger, AgentIntent> = {
     projectAssistant: "discuss", changesNewSession: "discuss", changeNewSession: "draft", refinePlan: "draft", draftDefinition: "draft",
     approveAndRun: "execute", run: "execute", rerun: "execute", specsNewSession: "discuss", principlesNewSession: "discuss",

@@ -2,6 +2,7 @@ use super::*;
 use crate::error::ErrorInput;
 use std::path::Path;
 
+pub(super) mod ideas;
 mod exploration;
 pub use exploration::{Experience, ExplorationAction, ExplorationQuery};
 mod storage;
@@ -63,6 +64,7 @@ impl HistoryEntry {
 #[derive(Debug, Clone)]
 pub(super) enum HistoryEdit {
     Explore(Box<exploration::Edit>),
+    Ideas(Box<ideas::Edit>),
     Publish {
         session: SessionId,
         entry: Box<HistoryEntry>,

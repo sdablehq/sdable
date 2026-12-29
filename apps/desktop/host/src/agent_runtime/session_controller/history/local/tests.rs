@@ -492,3 +492,109 @@ fn exploration_branch_reopens_and_takes_first_message_without_reusing_source_bin
     assert_eq!(page.messages.len(), 4);
     assert_eq!(page.messages[3].content, "独立回答");
 }
+#[test]
+fn ideas_survive_real_turn_admission_observation_and_reopen() {
+    use sdable_core::session::{
+        IdeaAction, IdeaQuery, IdeaQueueState, IdeaWriter, SessionReadScope,
+    };
+    use serde_json::json;
+    let f = Fixture::base(true);
+    {
+        let controller = f.open();
+        let commit =
+            |key: &str, writer: IdeaWriter, source: Option<SessionId>, actions: Vec<IdeaAction>| {
+                let scope = SessionReadScope::Admission {
+                    command: format!("ideas:{key}"),
+                    requester: source.clone(),
+                };
+                controller
+                    .with_scope_owned(&f.project, &scope, |owner| {
+                        let mut next = (**owner).clone();
+                        for (i, action) in actions.into_iter().enumerate() {
+                            next.stage_ideas(
+                                &f.project,
+                                source.clone(),
+                                &format!("{key}:{i}"),
+                                writer,
+                                action,
+                            )
+                            .unwrap();
+                        }
+                        owner.persist(next)
+                    })
+                    .unwrap()
+            };
+        commit(
+            "cfg",
+            IdeaWriter::Human,
+            None,
+            vec![IdeaAction::SyncQueue(IdeaQueueState {
+                generation: "run".into(),
+                needs_review: true,
+            })],
+        );
+        let mut turn = f.start(&controller, "ideas", false);
+        progress(&controller, &f.id, "临时输出");
+        let pending = |review| {
+            controller
+                .read_ideas(
+                    &f.project,
+                    IdeaQuery::Batch {
+                        session: f.id.clone(),
+                        review,
+                    },
+                )
+                .unwrap()
+        };
+        let initial = pending(false);
+        assert_eq!(initial["messages"].as_array().unwrap().len(), 1);
+        assert_eq!(initial["messages"][0]["event"], "user:ideas");
+        finish(&mut turn, "ideas", "下周试一版侧栏");
+        drop(turn);
+        let input = pending(false);
+        let answer = &input["messages"][1];
+        assert_eq!(answer["text"], "下周试一版侧栏");
+        assert_eq!(answer["speaker"], "agent");
+        let events: Vec<(String, i64)> = serde_json::from_value(input["covered"].clone()).unwrap();
+        commit(
+            "observe",
+            IdeaWriter::Observer,
+            Some(f.id.clone()),
+            vec![
+                serde_json::from_value(
+                    json!({"kind":"capture","points":[{"body":"暂定下周试一版侧栏","sources":[{
+                        "event":answer["event"],"revision":answer["revision"],"quote":"试一版侧栏"
+                    }]}]}),
+                )
+                .unwrap(),
+                IdeaAction::Settle {
+                    generation: "run".into(),
+                    events: events.clone(),
+                    failed: false,
+                },
+            ],
+        );
+        assert_eq!(pending(false)["messages"], json!([]));
+        assert_eq!(pending(true)["messages"], input["messages"]);
+        commit(
+            "delivery",
+            IdeaWriter::Agent,
+            Some(f.id.clone()),
+            vec![IdeaAction::Review { events }],
+        );
+        assert_eq!(pending(true)["messages"], json!([]));
+    }
+    let c = f.open();
+    let data = c
+        .read_ideas(
+            &f.project,
+            IdeaQuery::Library {
+                session: Some(f.id.clone()),
+                agent: true,
+                search: "侧栏".into(),
+            },
+        )
+        .unwrap();
+    assert_eq!(data["points"][0]["body"], "暂定下周试一版侧栏");
+    assert_eq!(data["discrete"][0], data["points"][0]["id"]);
+}

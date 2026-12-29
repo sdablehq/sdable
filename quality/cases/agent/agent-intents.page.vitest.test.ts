@@ -76,7 +76,7 @@ test("in-place editors preserve each prompt DOM, cursor and scroll across intent
   await page.locator(".agent-intents__node").filter({ hasText: "Draft" }).click();
   await expect(prompt).toHaveValue(text);
   expect(await prompt.evaluate((element: HTMLTextAreaElement) => [element.selectionStart, element.selectionEnd, element.scrollTop])).toEqual([25, 30, 120]);
-  await expect(page.locator(".agent-intents__node")).toHaveCount(4);
+  await expect(page.locator(".agent-intents__node")).toHaveCount(5);
   await expect(page.getByRole("button", { name: "Save", exact: true })).toHaveCount(1);
   const tops = await page.locator(".agent-intents__node").evaluateAll(elements => elements.map(element => element.getBoundingClientRect().top));
   expect(new Set(tops).size).toBe(1);
@@ -179,10 +179,10 @@ test("non-executable choices never render a managed execution permission", async
   await page.getByRole("option", { name: "Second Agent", exact: true }).click();
   await expect(page.locator("#intent-editor-draft .agent-permission-selection")).toHaveCount(0);
 });
-test("reduced motion keeps all four titles and the editor reachable", async ({ page }) => {
+test("reduced motion keeps all five titles and the editor reachable", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.getByRole("tab", { name: "Execute Use default", exact: true }).click();
-  for (const title of ["Discuss", "Draft", "Execute", "Review"]) await expect(page.locator(".agent-intents__node").filter({ hasText: title })).toBeVisible();
+  for (const title of ["Discuss", "Draft", "Execute", "Review", "Observe"]) await expect(page.locator(".agent-intents__node").filter({ hasText: title })).toBeVisible();
   await expect(page.locator("#intent-prompt-execute")).toBeVisible();
   expect(await page.locator(".agent-intents__workspace").evaluate(element => getComputedStyle(element).transitionDuration)).toBe("0s");
 });
@@ -233,12 +233,12 @@ test("configured conversational Agents remain selectable while disconnected", as
   await expect(page.getByRole("option", { name: "Second Agent", exact: true })).toBeVisible();
   await expect(page.getByRole("option", { name: "First Agent", exact: true })).toBeVisible();
 });
-test("默认档与四意图的关系图区分沿用和覆盖，改默认只更新沿用项展示并保留提示词", async ({ page }) => {
+test("默认档与五个职责的关系图区分沿用和覆盖，改默认只更新沿用项展示并保留提示词", async ({ page }) => {
   await page.goto(`${url}?agent=cursor`);
   await expect(page.getByRole("heading", { name: "Agent runtime configuration" })).toBeVisible();
   const branches = page.locator(".agent-intents__branches path");
-  await expect(branches).toHaveCount(4);
-  await expect(page.locator(".agent-intents__branches path[data-inherit='true']")).toHaveCount(4);
+  await expect(branches).toHaveCount(5);
+  await expect(page.locator(".agent-intents__branches path[data-inherit='true']")).toHaveCount(5);
   const anchor = page.locator(".agent-intents__default-anchor");
   await expect(anchor).toContainText("default");
   await expect(anchor).toContainText("Grok 4.7");
@@ -287,14 +287,14 @@ test("narrow intent diagram reads linearly and keeps keyboard tabs usable", asyn
   await expect(page.locator(".agent-intents__branches")).toBeHidden();
   await expect(page.locator(".agent-intents__default-anchor")).toBeVisible();
   const tops = await page.locator(".agent-intents__node").evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().top));
-  expect(tops).toHaveLength(4);
-  expect(new Set(tops).size).toBe(4);
+  expect(tops).toHaveLength(5);
+  expect(new Set(tops).size).toBe(5);
   expect(tops).toEqual([...tops].sort((left, right) => left - right));
   await page.locator("#intent-tab-discuss").focus();
   await page.keyboard.press("ArrowRight");
   await expect(page.locator("#intent-tab-draft")).toBeFocused();
   await page.keyboard.press("End");
-  await expect(page.locator("#intent-tab-review")).toBeFocused();
+  await expect(page.locator("#intent-tab-observe")).toBeFocused();
   await page.keyboard.press("Home");
   await expect(page.locator("#intent-tab-discuss")).toBeFocused();
 });
@@ -366,4 +366,31 @@ test("改默认模型保留各意图的协作偏好与提示词", async ({ page 
   await expect(draftEditor.locator("#intent-prompt-draft")).toHaveValue("保留提示词");
   await page.locator(".agent-intents__node").filter({ hasText: "Execute" }).click();
   await expect(freshWorker).toBeChecked();
+});
+
+test("Observe uses the shared editor, persists the opt-in and leaves execute permissions alone", async ({ page }) => {
+  await page.locator("#intent-tab-observe").click();
+  const editor = page.locator("#intent-editor-observe");
+  const enable = editor.getByRole("checkbox", { name: "Enable independent observation" });
+  await expect(enable).not.toBeChecked();
+  await enable.check();
+  const inherit = editor.getByRole("checkbox", { name: "Use default" });
+  await expect(inherit).toBeChecked();
+  await inherit.uncheck();
+  await expect(editor.locator(".intent-selection")).toBeVisible();
+  await expect(editor.locator(".agent-permission-selection")).toHaveCount(0);
+  await expect(editor.locator("input[type=password]")).toHaveCount(0);
+  await editor.getByRole("combobox").first().click();
+  await page.getByRole("option", { name: "Second Agent", exact: true }).click();
+  await expect(editor.getByRole("button", { name: "Model", exact: true })).toBeVisible();
+  await inherit.check();
+  await editor.getByRole("textbox", { name: "Custom prompt" }).fill("Keep conflicting opinions.");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("Unsaved", { exact: true })).toHaveCount(0);
+  await expect(enable).toBeChecked();
+  await expect(page.locator("#intent-prompt-observe")).toHaveValue("Keep conflicting opinions.");
+  const saved = await page.evaluate(() => (window as any).calls.find((call: any) => call.command === "save_agent_intents"));
+  expect(saved.args.configuration.intents.observe).toMatchObject({
+    selection: null, observation: { independent: true, assist: true }, preferSubagents: false,
+  });
 });

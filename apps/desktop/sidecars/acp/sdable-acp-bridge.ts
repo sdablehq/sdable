@@ -13,6 +13,7 @@ import { CodexFacts } from "./codex-facts.ts";
 import * as codexSteering from "./codex-steering.ts";
 import { CLAIM, SUPPLEMENT, FACTS, ITEM, supplementText, turnSupplement, withClaim, type InputClaim } from "./input.ts";
 import { mergeClaudeReplay, readClaudeHistory, supportsClaudeBoundaries } from "./claude-history.ts";
+import { StructuredTurn } from "./structured-turn.ts";
 import { native } from "./codex-native.ts";
 import { hook, submitInstructionsHook } from "./native.ts";
 import { TURN_INSTRUCTIONS_ERROR, TurnInstructions, UnconfirmedTurnInstructions } from "./turn-instructions.ts";
@@ -34,6 +35,9 @@ async function requireClaudeHookFailurePolicy(): Promise<void> {
 
 async function bridge(provider: string, entry: string, instructionAcceptance: boolean): Promise<void> {
   if (!["codex", "claude"].includes(provider) || !entry) throw new Error("Expected managed provider and official ACP entry");
+  const schema = process.env.SDABLE_ACP_OUTPUT_SCHEMA;
+  delete process.env.SDABLE_ACP_OUTPUT_SCHEMA;
+  const structured = schema ? new StructuredTurn(JSON.parse(schema)) : undefined;
   const steering = provider === "codex" ? codexSteering : claudeSteering;
   const queue = new BoundaryQueue(), facts = new CodexFacts(send);
   const replays = new Map<string, Wire[]>(), claims = new Map<string, InputClaim | undefined>();
@@ -55,7 +59,12 @@ async function bridge(provider: string, entry: string, instructionAcceptance: bo
       let body = "";
       for await (const bytes of request) body += bytes;
       const value: Wire = JSON.parse(body);
+      if (request.url === "/structured-output" && provider === "codex" && structured) {
+        response.end(JSON.stringify({ schema: structured.codexSchema(value.threadId) }));
+        return;
+      }
       if (request.url === "/native" && provider === "codex") {
+        structured?.observeCodex(value);
         if (value.message?.method === "turn/completed") cancelTrace("nativeTerminalObserved", value.message);
         response.end(JSON.stringify({ reasoning: facts.observe(value) }));
         return;
@@ -87,7 +96,7 @@ async function bridge(provider: string, entry: string, instructionAcceptance: bo
   const address = server.address();
   if (!address || typeof address === "string") throw new Error("Boundary listener has no TCP address");
   const script = fileURLToPath(import.meta.url);
-  const environment = { ...process.env, SDABLE_ACP_ENDPOINT: `http://127.0.0.1:${address.port}`, SDABLE_ACP_TOKEN: token, SDABLE_ACP_SIDECAR: script, SDABLE_NODE: process.execPath };
+  const environment = { ...process.env, ...(structured && provider === "codex" ? { SDABLE_ACP_STRUCTURED: "1" } : {}), SDABLE_ACP_ENDPOINT: `http://127.0.0.1:${address.port}`, SDABLE_ACP_TOKEN: token, SDABLE_ACP_SIDECAR: script, SDABLE_NODE: process.execPath };
   const command = `${quoteShell(process.execPath)} ${quoteShell(script)} hook`;
   const submitCommand = `${quoteShell(process.execPath)} ${quoteShell(script)} submit-instructions`;
   let directory: string | undefined;
@@ -123,6 +132,7 @@ async function bridge(provider: string, entry: string, instructionAcceptance: bo
         message.params.update = withClaim(message.params.update, claims.get(session));
       }
       if (provider === "claude" && message.method === "_claude/sdkMessage") {
+        structured?.observeClaude(message.params);
         const raw = message.params.message;
         if (raw.type === "assistant" && !raw.parent_tool_use_id && raw.message?.id) {
           send({ jsonrpc: "2.0", method: "session/update", params: { sessionId: message.params.sessionId, update: { sessionUpdate: "sdable_item_status", messageId: raw.message.id, _meta: { [ITEM]: "completed", sdable: { itemCompletion: { version: 1, scope: "message" } } } } } });
@@ -161,6 +171,7 @@ async function bridge(provider: string, entry: string, instructionAcceptance: bo
       if (accepted && provider === "codex") await finished(barrier.response, { cleanup: true });
       return {};
     }
+    if (structured && method === "session/new" && provider === "claude") structured.prepareClaude(params);
     let instructionsConfigured = false;
     if (["session/new", "session/load", "session/resume"].includes(method)) {
       instructionSessions.delete(session);
@@ -208,6 +219,7 @@ async function bridge(provider: string, entry: string, instructionAcceptance: bo
     }
     let instructionPrompt: ReturnType<TurnInstructions["prepare"]>;
     if (method === "session/prompt") {
+      structured?.begin(session);
       const supplement = turnSupplement(params._meta?.[SUPPLEMENT]);
       if (supplement) {
         if (!instructionSessions.has(session)) throw new Error("The current Provider Session has no verified native context channel");
@@ -231,6 +243,8 @@ async function bridge(provider: string, entry: string, instructionAcceptance: bo
         : undefined;
       const result = await peer.request(method, params, observe);
       await outputChain;
+      if (method === "session/new") structured?.opened(result.sessionId);
+      if (method === "session/prompt") structured?.finish(provider, result);
       if (instructionPrompt && instructionPrompt.response !== "returned"
         && !(instructionPrompt.cancelled && result.stopReason === "cancelled")) {
         throw new UnconfirmedTurnInstructions("The Provider completed without the managed instruction Hook response");

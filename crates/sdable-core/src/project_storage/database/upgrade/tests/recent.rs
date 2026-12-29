@@ -97,6 +97,12 @@ fn project_queue_source(
          DROP TABLE orchestration_queue_entries;
          DROP TABLE terminal_capture_registrations;
          ALTER TABLE change_definitions DROP COLUMN draft_originals_json;
+         DROP VIEW idea_sessions;
+         DROP TABLE idea_batches; DROP TABLE idea_queue_state;
+         DROP TABLE idea_receipts; DROP TABLE idea_fingerprints;
+         DROP TABLE idea_links; DROP TABLE idea_members;
+         DROP TABLE idea_provenance; DROP TABLE idea_topics;
+         DROP TABLE idea_sources; DROP TABLE idea_points;
          DROP TABLE project_upgrade_archive;
          ALTER TABLE change_requirements RENAME TO latest_requirements;
          CREATE TABLE change_requirements (
@@ -206,9 +212,10 @@ fn project_queue_step_seeds_the_original_order_and_reopens_without_reapplying() 
     migrate(&mut reopened, &project, &DRAFT_ORIGINALS_STEP).unwrap();
     migrate(&mut reopened, &project, &WORK_OWNERSHIP_STEP).unwrap();
     migrate(&mut reopened, &project, &DEFINITION_ONLY_STEP).unwrap();
+    migrate(&mut reopened, &project, &IDEAS_STEP).unwrap();
     drop(reopened);
     let opened = ProjectDatabase::open(&path, &project).unwrap();
-    assert_eq!(version(&opened).unwrap(), DEFINITION_ONLY_STEP.to);
+    assert_eq!(version(&opened).unwrap(), IDEAS_STEP.to);
     assert_eq!(project_queue_rows(&opened, &project).len(), 2);
     let _ = ready;
 }
@@ -272,6 +279,7 @@ fn ownership_migration_preserves_ambiguous_links_without_guessing_a_home() {
         INSERT INTO experiment_changes VALUES('x','y');").unwrap();
     migrate(&mut db, &project, &WORK_OWNERSHIP_STEP).unwrap();
     migrate(&mut db, &project, &DEFINITION_ONLY_STEP).unwrap();
+    migrate(&mut db, &project, &IDEAS_STEP).unwrap();
     drop(db);
     let db = ProjectDatabase::open(&path, &project).unwrap();
     assert_eq!(
@@ -352,10 +360,11 @@ fn terminal_capture_step_registers_logs_without_changing_business_data() {
     migrate(&mut db, &project, &DRAFT_ORIGINALS_STEP).unwrap();
     migrate(&mut db, &project, &WORK_OWNERSHIP_STEP).unwrap();
     migrate(&mut db, &project, &DEFINITION_ONLY_STEP).unwrap();
+    migrate(&mut db, &project, &IDEAS_STEP).unwrap();
     drop(db);
 
     let reopened = ProjectDatabase::open(&path, &project).unwrap();
-    assert_eq!(version(&reopened).unwrap(), DEFINITION_ONLY_STEP.to);
+    assert_eq!(version(&reopened).unwrap(), IDEAS_STEP.to);
     assert_eq!(project_queue_rows(&reopened, &project), before_rows);
     assert_eq!(change_rows(&reopened), before_changes);
     assert_eq!(
@@ -481,9 +490,10 @@ fn initiative_status_step_backfills_terminal_states_and_clears_active_references
     migrate(&mut db, &project, &DRAFT_ORIGINALS_STEP).unwrap();
     migrate(&mut db, &project, &WORK_OWNERSHIP_STEP).unwrap();
     migrate(&mut db, &project, &DEFINITION_ONLY_STEP).unwrap();
+    migrate(&mut db, &project, &IDEAS_STEP).unwrap();
     drop(db);
     let reopened = ProjectDatabase::open(&path, &project).unwrap();
-    assert_eq!(version(&reopened).unwrap(), DEFINITION_ONLY_STEP.to);
+    assert_eq!(version(&reopened).unwrap(), IDEAS_STEP.to);
     assert_eq!(
         reopened
             .query_row(
@@ -523,6 +533,7 @@ fn session_history_upgrade_marks_existing_sessions_without_inventing_messages() 
     migrate(&mut db, &project, &DRAFT_ORIGINALS_STEP).unwrap();
     migrate(&mut db, &project, &WORK_OWNERSHIP_STEP).unwrap();
     migrate(&mut db, &project, &DEFINITION_ONLY_STEP).unwrap();
+    migrate(&mut db, &project, &IDEAS_STEP).unwrap();
     drop(db);
     let db = ProjectDatabase::open(&path, &project).unwrap();
     let gaps = db
@@ -572,6 +583,7 @@ fn workspace_upgrade_seeds_only_open_experiments_without_rewriting_snapshots() {
     migrate(&mut db, &project, &DRAFT_ORIGINALS_STEP).unwrap();
     migrate(&mut db, &project, &WORK_OWNERSHIP_STEP).unwrap();
     migrate(&mut db, &project, &DEFINITION_ONLY_STEP).unwrap();
+    migrate(&mut db, &project, &IDEAS_STEP).unwrap();
     drop(db);
     let db = ProjectDatabase::open(&path, &project).unwrap();
     assert_eq!(

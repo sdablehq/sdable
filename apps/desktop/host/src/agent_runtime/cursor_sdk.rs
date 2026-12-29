@@ -498,19 +498,19 @@ impl CursorSdkHost {
                 return Err(AgentTurnFailure::from(error));
             }
         };
-        let accepted = self.request(
-            "send",
-            json!({
-                "sessionId": session_id,
-                "text": text,
-                "images": images,
-                "model": request.model.unwrap_or_default(),
-                "reasoningEffort": request.reasoning_effort,
-                "serviceTier": request.service_tier,
-                "mcp": mcp,
-            }),
-            REQUEST_TIMEOUT,
-        );
+        let mut params = json!({
+            "sessionId": session_id,
+            "text": text,
+            "images": images,
+            "model": request.model.unwrap_or_default(),
+            "reasoningEffort": request.reasoning_effort,
+            "serviceTier": request.service_tier,
+            "mcp": mcp,
+        });
+        if let Some(schema) = request.prompt.output_schema() {
+            params["outputSchema"] = schema.clone();
+        }
+        let accepted = self.request("send", params, REQUEST_TIMEOUT);
         let accepted = match accepted {
             Ok(accepted) => accepted,
             Err(error) => {
@@ -648,7 +648,16 @@ impl CursorSdkHost {
             &snapshot,
             AcpSessionUpdateEffect::ControlOnly.with_native_change(false),
         );
-        let assistant_message = snapshot.assistant_text();
+        let assistant_message = if !interrupted && request.prompt.output_schema().is_some() {
+            let Some(output) = terminal.get("structuredOutput").filter(|v| v.is_object()) else {
+                return Err(AgentTurnFailure::from(ErrorInput::message(
+                    "Cursor omitted the structured response",
+                )));
+            };
+            output.to_string()
+        } else {
+            snapshot.assistant_text()
+        };
         let completed_at_ms = observed_now_ms();
         let duration_ms = terminal.get("durationMs").and_then(Value::as_u64);
         Ok(AgentTurnOutput {

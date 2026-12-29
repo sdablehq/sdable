@@ -401,7 +401,10 @@ pub(super) trait ProviderRetryObservation: Send {
     ) -> ProviderObservationChange;
 }
 
+use super::structured::OutputMode;
+
 pub(super) struct ProviderDefinition {
+    pub(super) output: OutputMode,
     pub(super) acp: &'static dyn AcpProviderDefinition,
     pub(super) shared: SharedProviderExtensions,
     pub(super) local: &'static dyn ProviderLocalHooks,

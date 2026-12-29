@@ -82,6 +82,15 @@ impl SessionController {
         SessionStore::read_project_scope_owned(&entry.path, project, scope)
             .map_err(owner_read_failure)
     }
+    pub(crate) fn read_ideas(
+        &self,
+        project: &ProjectId,
+        query: sdable_core::session::IdeaQuery,
+    ) -> Result<serde_json::Value, ErrorInput> {
+        let entry = self.reader_handle(project)?.lock()?;
+        SessionStore::read_ideas(&entry.path, project, query).map_err(owner_read_failure)
+    }
+
     pub(crate) fn read_exploration(
         &self,
         project: &ProjectId,

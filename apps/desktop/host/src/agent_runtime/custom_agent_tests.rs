@@ -28,9 +28,19 @@ createInterface({input:process.stdin}).on('line', line => {
   if (request.method === 'initialize') {
     send({jsonrpc:'2.0',id:request.id,result:{protocolVersion:1,agentInfo:{name:'CustomAgent',version:'1.0'},agentCapabilities:{}}});
   } else if (request.method === 'session/new') {
-    send({jsonrpc:'2.0',id:request.id,result:{sessionId:'custom-one'}});
+    send({jsonrpc:'2.0',id:request.id,result:{sessionId:'custom-one', configOptions:[
+      {id:'model',category:'model',name:'Model',type:'select',currentValue:'fixture',options:[{value:'fixture',name:'Fixture'}]}
+    ]}});
   } else if (request.method === 'session/prompt') {
-    send({jsonrpc:'2.0',method:'session/update',params:{sessionId:request.params.sessionId,update:{sessionUpdate:'agent_message_chunk',content:{type:'text',text:'hello from custom'}}}});
+    const text = request.params.prompt[0].text;
+    const observing = text.includes('observe-only') && text.includes('"properties":{"points"');
+    if (observing) {
+      process.stdin.once('end', () => {
+        appendFileSync(process.env.FAKE_ACP_LOG, 'observer-closing\n');
+        setTimeout(() => {}, 150);
+      });
+    }
+    send({jsonrpc:'2.0',method:'session/update',params:{sessionId:request.params.sessionId,update:{sessionUpdate:'agent_message_chunk',content:{type:'text',text:observing ? JSON.stringify({points:[]}) : 'hello from custom'}}}});
     send({jsonrpc:'2.0',id:request.id,result:{stopReason:'end_turn'}});
   } else if (request.id != null) {
     send({jsonrpc:'2.0',id:request.id,result:{}});
@@ -58,7 +68,8 @@ createInterface({input:process.stdin}).on('line', line => {
         .into_iter()
         .collect(),
     };
-    let supervisor = AgentRuntimeSupervisor::default();
+    let controller = SessionController::default();
+    let supervisor = &controller.runtime;
     supervisor
         .prepare(
             "my-agent",
@@ -126,4 +137,55 @@ createInterface({input:process.stdin}).on('line', line => {
         "the custom Agent used only the shared ACP path: {methods:?}"
     );
     assert!(!requests.contains("session/set_config_option"));
+
+    // The same prepared adapter can serve an unrelated one-shot background turn.
+    let selection = agents::intents::IntentSelection {
+        agent: "my-agent".into(),
+        model: "fixture".into(),
+        reasoning_effort: None,
+        service_tier: None,
+        managed_execution_permission: None,
+        runtime_fingerprint: agents::AgentRuntimeFingerprint {
+            agent: "my-agent".into(),
+            runtime: "custom".into(),
+        },
+    };
+    let (_tx, rx) = mpsc::channel();
+    let mut reply = None;
+    #[derive(serde::Deserialize)]
+    struct Reply {
+        points: Vec<String>,
+    }
+    impl structured::StructuredReply for Reply {
+        fn schema() -> serde_json::Value {
+            serde_json::json!({"type":"object","properties":{"points":{"type":"array","items":{"type":"string"}}},"required":["points"],"additionalProperties":false})
+        }
+    }
+    let prompt = structured::StructuredPrompt::new::<Reply>("observe-only", &()).unwrap();
+    controller
+        .observe_once(&selection, prompt, rx, |answer| {
+            // The provider can be slow to exit. Its response must be delivered
+            // before we even ask the transport to shut down.
+            let log = std::fs::read_to_string(&log).unwrap();
+            assert!(!log.contains("observer-closing"));
+            reply = Some(answer);
+        })
+        .unwrap();
+    assert!(
+        structured::decode::<Reply>(&reply.unwrap().unwrap())
+            .unwrap()
+            .points
+            .is_empty()
+    );
+    assert!(
+        std::fs::read_to_string(&log)
+            .unwrap()
+            .contains("observer-closing")
+    );
+    let owned = supervisor.owned_session_ids().unwrap();
+    assert!(owned.iter().any(|id| id == "custom-session"));
+    assert!(!owned.iter().any(|id| id.starts_with("observe-")));
+    let log = std::fs::read_to_string(&log).unwrap();
+    assert_eq!(log.matches("session/new").count(), 2);
+    assert_eq!(log.matches("session/prompt").count(), 2);
 }

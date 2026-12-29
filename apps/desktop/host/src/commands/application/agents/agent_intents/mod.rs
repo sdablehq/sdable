@@ -8,11 +8,12 @@ use sdable_core::error::ErrorInput;
 use sdable_core::managed_storage::Revision;
 use std::collections::BTreeMap;
 
-const INTENTS: [AgentIntent; 4] = [
+const INTENTS: [AgentIntent; 5] = [
     AgentIntent::Discuss,
     AgentIntent::Draft,
     AgentIntent::Execute,
     AgentIntent::Review,
+    AgentIntent::Observe,
 ];
 
 pub(super) fn require_human_trigger(
@@ -53,12 +54,18 @@ pub struct IntentProjection {
 pub(super) fn require_capability(
     configuration: &agents::AgentConfiguration,
     selection: &IntentSelection,
-    _: AgentIntent,
+    intent: AgentIntent,
 ) -> Result<(), ErrorInput> {
     let custom = configuration
         .custom_agents
         .iter()
         .any(|agent| agent.id == selection.agent);
+    if intent == AgentIntent::Observe
+        && !crate::agent_runtime::supported_permission_modes_for(&selection.agent, custom)
+            .contains(&agents::AgentPermissionMode::RequestApproval)
+    {
+        return Err("Observe requires a runtime supporting approval-restricted turns".into());
+    }
     if !agents::adapter_chat_capability_implemented(&selection.agent)
         || crate::agent_runtime::supported_permission_modes_for(&selection.agent, custom).is_empty()
     {
@@ -358,6 +365,7 @@ pub struct SettingsInput {
     prefer_subagents: bool,
     #[serde(default)]
     reuse_worker: Option<bool>,
+    observation: Option<agents::intents::ObservationPolicy>,
 }
 
 #[derive(serde::Deserialize)]
@@ -431,6 +439,7 @@ pub(super) fn save(
                 IntentSettings {
                     selection: input.selection.map(&materialize).transpose()?,
                     prompt: input.prompt,
+                    observation: input.observation,
                     prefer_subagents: input.prefer_subagents,
                     reuse_worker: (intent == AgentIntent::Execute)
                         .then(|| input.reuse_worker.unwrap_or(true)),

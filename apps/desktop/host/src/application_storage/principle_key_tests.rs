@@ -11,6 +11,12 @@ use serde_json::json;
 pub(super) fn strip_later_project_layouts(db: &Connection) {
     db.execute_batch(
         "ALTER TABLE change_definitions DROP COLUMN draft_originals_json;
+         DROP VIEW idea_sessions;
+         DROP TABLE idea_batches; DROP TABLE idea_queue_state;
+         DROP TABLE idea_receipts; DROP TABLE idea_fingerprints;
+         DROP TABLE idea_links; DROP TABLE idea_members;
+         DROP TABLE idea_provenance; DROP TABLE idea_topics;
+         DROP TABLE idea_sources; DROP TABLE idea_points;
          DROP TABLE project_upgrade_archive;
          ALTER TABLE change_requirements RENAME TO latest_requirements;
          CREATE TABLE change_requirements (

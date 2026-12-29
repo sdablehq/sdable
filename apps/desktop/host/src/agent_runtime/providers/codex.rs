@@ -10,6 +10,7 @@ use std::{
 
 static CODEX_PROVIDER: CodexProvider = CodexProvider;
 pub(super) static CODEX: ProviderDefinition = ProviderDefinition {
+    output: OutputMode::ManagedAcp,
     acp: &CODEX_PROVIDER,
     shared: SharedProviderExtensions {
         model_selection: ProviderModelSelection::SessionConfig("model"),

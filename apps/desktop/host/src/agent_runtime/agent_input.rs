@@ -223,6 +223,10 @@ impl<'de> Deserialize<'de> for AgentInputClaim {
 }
 
 pub(crate) trait AcpPrompt {
+    fn output_schema(&self) -> Option<&Value> {
+        None
+    }
+
     fn text_blocks(&self) -> Result<Vec<Value>, ErrorInput>;
 
     fn content_blocks(

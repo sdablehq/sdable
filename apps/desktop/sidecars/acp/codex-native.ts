@@ -6,12 +6,26 @@ import { lines, send, type Wire } from "./wire.ts";
 export function native(): void {
   const executable = process.env.SDABLE_CODEX_PATH;
   if (!executable) throw new Error("Native Codex executable is missing");
+  const structured = process.env.SDABLE_ACP_STRUCTURED === "1";
+  delete process.env.SDABLE_ACP_STRUCTURED;
   const child = spawn(executable, process.argv.slice(3), { stdio: ["pipe", "pipe", "pipe"] });
   child.stderr.pipe(process.stderr);
   const requests = new Map<string | number, Wire>();
-  lines(process.stdin, message => {
+  const forward = (message: Wire) => {
     if (message.method && message.id !== undefined) requests.set(message.id, message);
     child.stdin.write(`${JSON.stringify(message)}\n`);
+  };
+  // Preserve input ordering while matching just the designated turn/start.
+  let input = Promise.resolve();
+  lines(process.stdin, message => {
+    if (!structured) return forward(message);
+    input = input.then(async () => {
+      if (message.method === "turn/start") {
+        const { schema } = await post("/structured-output", { threadId: message.params.threadId });
+        if (schema) message.params.outputSchema = schema;
+      }
+      forward(message);
+    }).catch(error => { process.stderr.write(`${String(error)}\n`); child.kill(); process.exitCode = 1; });
   });
   let sequence = Promise.resolve();
   lines(child.stdout, message => {
@@ -31,7 +45,7 @@ export function native(): void {
       send(message);
     }).catch(error => { process.stderr.write(`${String(error)}\n`); child.kill(); process.exitCode = 1; });
   });
-  process.stdin.on("end", () => child.stdin.end());
+  process.stdin.on("end", () => void input.then(() => child.stdin.end()));
   process.on("SIGTERM", () => child.kill("SIGTERM"));
   child.on("error", error => { process.stderr.write(`${String(error)}\n`); process.exit(1); });
   child.on("exit", code => { void sequence.finally(() => process.exit(code ?? 1)); });

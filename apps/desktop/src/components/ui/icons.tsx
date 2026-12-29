@@ -5,6 +5,7 @@ import { ComposeRegular } from "@fluentui/react-icons/headless/svg/compose";
 import { DocumentCheckmarkRegular } from "@fluentui/react-icons/headless/svg/document-checkmark";
 import { ConnectedRegular } from "@fluentui/react-icons/headless/svg/connected";
 import { StarFilled, StarRegular } from "@fluentui/react-icons/headless/svg/star";
+import { StarLineHorizontal316Regular } from "@fluentui/react-icons/headless/svg/star-line-horizontal";
 import { ArchiveRegular } from "@fluentui/react-icons/headless/svg/archive";
 import { FlagRegular } from "@fluentui/react-icons/headless/svg/flag";
 import { OpenRegular } from "@fluentui/react-icons/headless/svg/open";
@@ -85,6 +86,7 @@ function projectIcon(name: string, Component: FluentIcon) {
 
 export const StarIcon = projectIcon("StarIcon", StarRegular);
 export const StarFilledIcon = projectIcon("StarFilledIcon", StarFilled);
+export const TopicIcon = projectIcon("TopicIcon", StarLineHorizontal316Regular);
 export const ArchiveIcon = projectIcon("ArchiveIcon", ArchiveRegular);
 export const FlagIcon = projectIcon("FlagIcon", FlagRegular);
 export const OpenWindowIcon = projectIcon("OpenWindowIcon", OpenRegular);

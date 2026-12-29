@@ -105,7 +105,8 @@ function makeAgent(agentId) {
         async wait() {
           await delay(30);
           if (run.status === "cancelled") return { id: runId, status: "cancelled", result: "partial" };
-          return { id: runId, status: "finished", result: "reply", durationMs: 5 };
+          const structuredOutput = options.outputSchema?.properties?.count?.type === "integer" ? { count: 7 } : undefined;
+          return { id: runId, status: "finished", result: "reply", durationMs: 5, structuredOutput };
         },
       };
       runs.push(run);
@@ -263,6 +264,25 @@ async function openSession(bridge: Bridge, agentId?: string): Promise<void> {
   expect(agent.agentId).toBe("agent-1");
 }
 
+test("a requested schema is forwarded and SDK data stays separate from the rendered text", async () => {
+  const bridge = await startBridge();
+  try {
+    await openSession(bridge);
+    await bridge.request("send", {
+      sessionId: "session",
+      text: "count apples",
+      model: "composer-2",
+      outputSchema: { type: "object", properties: { count: { type: "integer" } }, required: ["count"], additionalProperties: false },
+    });
+    expect(await waitForEvent(bridge, "turn-completed")).toMatchObject({
+      structuredOutput: { count: 7 },
+      text: "reply",
+    });
+  } finally {
+    bridge.close();
+  }
+});
+
 test("event and receipt order both settle same-text appends by persistent sequence", async () => {
   const bridge = await startBridge();
   try {
@@ -287,7 +307,7 @@ test("event and receipt order both settle same-text appends by persistent sequen
     expect(duplicate.outcome).toBe("complete_delivered");
     expect(duplicate.seq).toBe(first.seq);
 
-    await waitForEvent(bridge, "turn-completed");
+    expect(await waitForEvent(bridge, "turn-completed")).not.toHaveProperty("structuredOutput");
   } finally {
     bridge.close();
   }

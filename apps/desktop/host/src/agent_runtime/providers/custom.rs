@@ -4,6 +4,7 @@ use std::{collections::BTreeMap, ffi::OsString};
 
 static CUSTOM_PROVIDER: CustomProvider = CustomProvider;
 pub(super) static CUSTOM: ProviderDefinition = ProviderDefinition {
+    output: OutputMode::Prompt,
     acp: &CUSTOM_PROVIDER,
     shared: SharedProviderExtensions {
         model_selection: ProviderModelSelection::SessionConfig("model"),

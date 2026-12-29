@@ -62,6 +62,7 @@ fn archives_unmatched_text_removes_authority_and_preserves_replay_after_restart(
     assert!(db.query_row("SELECT count(*)=1 FROM project_upgrade_archive WHERE source='discussion' AND payload_json LIKE '%Private background%'",[],|r|r.get::<_,bool>(0)).unwrap());
     assert!(db.query_row("SELECT count(*)=1 FROM authority_command_receipts WHERE payload_basis='edit-basis' AND json_type(outcome_json,'$.Changes[0].delivery') IS NULL AND json_array_length(outcome_json,'$.Changes[0].requirements')=0",[],|r|r.get::<_,bool>(0)).unwrap());
     assert!(db.query_row("SELECT NOT verified AND json_type(review_json,'$.delivery') IS NULL AND raw_payload_digest=lower(hex(zeroblob(32))) AND fingerprint='identity' FROM definition_plan_project_versions JOIN definition_plan_project_receipts USING(version_id)",[],|r|r.get::<_,bool>(0)).unwrap());
+    migrate(&mut db, &project, &upgrade::IDEAS_STEP).unwrap();
     drop(db);
     let mut repo = AuthorityRepository::open_project(&path, &project).unwrap();
     let cmd = CommandId::from("create".to_owned());

@@ -129,6 +129,8 @@ mod acp_turn_session;
 mod acp_updates;
 mod native_facts;
 mod native_history;
+mod observation;
+pub(crate) mod structured;
 mod tool_invocation;
 pub use native_history::{
     AgentNativeHistoryPage, AgentNativeHistoryRequest, AgentNativeHistoryScope,
