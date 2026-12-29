@@ -224,9 +224,25 @@ private final class ContinuationGate: @unchecked Sendable {
     }
 }
 
-private final class SignalSourceStore: @unchecked Sendable {
+private final class TerminationHandler: @unchecked Sendable {
     private let lock = NSLock()
     private var sources: [DispatchSourceSignal] = []
+
+    private var delivery: Task<Void, Error>?
+
+    func requestStop(_ container: LinuxContainer) {
+        lock.withLock {
+            if delivery == nil {
+                delivery = Task { try await container.kill(.term) }
+            }
+        }
+    }
+
+    func deliveredStop() async -> Bool {
+        guard let task = lock.withLock({ delivery }) else { return false }
+        if case .success = await task.result { return true }
+        return false
+    }
 
     func retain(_ source: DispatchSourceSignal) {
         lock.lock()
@@ -377,9 +393,11 @@ private enum SdablePreviewHost {
             )
         )
         let status = try await container.wait()
+        // A guest can also exit with 143 on its own. Only acknowledge a TERM we sent.
+        let requestedStop = status.exitCode == 128 + SIGTERM ? await termination.deliveredStop() : false
         try await container.stop()
         try manager.delete("preview")
-        if status.exitCode != 0 {
+        if status.exitCode != 0 && !requestedStop {
             throw RuntimeError("preview process exited with code \(status.exitCode)")
         }
     }
@@ -390,16 +408,14 @@ private enum SdablePreviewHost {
         for signalValue in [SIGTERM, SIGINT] {
             let source = DispatchSource.makeSignalSource(signal: signalValue, queue: .global())
             source.setEventHandler {
-                Task {
-                    try? await container.kill(.term)
-                }
+                termination.requestStop(container)
             }
             source.resume()
-            signalSources.retain(source)
+            termination.retain(source)
         }
     }
 
-    private static let signalSources = SignalSourceStore()
+    private static let termination = TerminationHandler()
 
     private static func writeEnvelope<T: Encodable>(_ result: T) throws {
         let data = try JSONEncoder().encode(
