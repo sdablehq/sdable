@@ -55,7 +55,7 @@ function mock(data: Library) {
           return { messages: [{ event: "m", revision: 1, speaker: "user", text: "今天暂时不开放配色" }], next: null };
         return structuredClone(data);
       }
-      if (command === "update_project_ideas") {
+      if (command === "update_project_ideas" || command === "retry_observe") {
         writes(payload);
         return null;
       }
@@ -183,6 +183,7 @@ test("session tree keeps independent ideas first and searchable even after foldi
   expect(rail.scrollWidth).toBeLessThanOrEqual(rail.clientWidth);
   expect(rail.textContent).not.toMatch(/本次讨论|整个项目|尚未归组|当前 Agent 记录|待主 Agent 补漏/);
   await heading.click();
+  await button("搜索想法与方向").click();
   await page.getByRole("searchbox").fill("工作区");
   await expect.element(child).toBeVisible();
   await expect.element(loose).not.toBeInTheDocument();
@@ -241,6 +242,7 @@ test("only new ideas light up and existing ideas move into a new topic without r
   expect(document.activeElement).toBe(page.getByLabelText("草稿").element());
   await heading.click();
   await heading.click();
+  await button("搜索想法与方向").click();
   await page.getByRole("searchbox").fill("其他");
   await page.getByRole("searchbox").fill("");
   await expect.element(button(point.body)).toBeVisible();
@@ -258,7 +260,10 @@ test("only new ideas light up and existing ideas move into a new topic without r
   await expect.element(button("回来后新增")).toBeInTheDocument();
   const timing = (body: string, id: string) => {
     const row = button(body).element().closest(".idea-leaf")!;
-    return row.getAnimations({ subtree: true }).find((a) => a.id === id)?.effect?.getTiming().delay;
+    return row
+      .getAnimations({ subtree: true })
+      .find((a) => a.id === id)
+      ?.effect?.getTiming().delay;
   };
   expect(batch.map((body) => timing(body, "idea-light"))).toEqual([0, 180, 360]);
   expect(batch.map((body) => timing(body, "idea-text"))).toEqual([65, 65, 65]);
@@ -339,20 +344,23 @@ test("an unavailable Observe runtime makes the pause visible and work refreshes 
   data.status = [{ state: "pending", count: 2 }];
   mock(data);
   await workspace();
-  await expect.element(page.getByText("独立观察已暂停", { exact: false })).toBeVisible();
-  await page.getByRole("tab", { name: "会话与关联" }).click();
+  const work = page.getByRole("tab", { name: "会话与关联" });
+  const ideas = page.getByRole("tab", { name: "想法" });
+  await expect.element(ideas).toHaveAttribute("aria-description", "想法记录已暂停");
+  expect(ideas.element().textContent).toBe("");
+  await expect.element(page.getByText("请检查 Agent 连接和 Observe 配置。")).not.toBeInTheDocument();
+  await ideas.click();
+  await expect.element(page.getByText("请检查 Agent 连接和 Observe 配置。")).toBeVisible();
+  await work.click();
   data.work[0]!.title = "新的实验";
   await emit("sdable-exploration-updated", { projectId: "test" });
   await expect.element(page.getByText("新的实验")).toBeVisible();
-  await page.getByRole("tab", { name: "想法" }).click();
-  await expect.element(button("待处理 · 继续")).toBeDisabled();
   data.available = true;
   await emit("sdable-ideas-updated", { projectId: "test" });
-  await expect.element(button("待处理 · 继续")).toBeEnabled();
-  data.status = [];
-  await emit("sdable-agent-turn-finished", { sessionId: "s" });
-  await expect.element(button("待处理 · 继续")).not.toBeInTheDocument();
+  await expect.element(ideas).toHaveAttribute("data-alert", "false");
+  await expect.element(button("继续观察")).not.toBeInTheDocument();
 });
+
 test("both tabs share a compact top-right frame that grows without shifting the conversation", async ({
   onTestFinished,
 }) => {
@@ -366,15 +374,20 @@ test("both tabs share a compact top-right frame that grows without shifting the 
   data.topics = [];
   mock(data);
   await workspace();
-  await expect.element(page.getByText("暂无想法")).toBeVisible();
   await expect.element(button("从原文记下")).toBeVisible();
+  await expect.element(button("关联")).not.toBeInTheDocument();
+  await expect.element(button("展开想法")).not.toBeInTheDocument();
   await expect.element(page.getByRole("searchbox")).not.toBeInTheDocument();
   const frame = page.getByRole("complementary", { name: "Session actions" }).element();
   const content = document.querySelector(".chat-workspace__content")!;
   const conversation = document.querySelector(".chat-workspace__conversation")!.getBoundingClientRect();
   const original = content.getBoundingClientRect();
   const empty = frame.getBoundingClientRect();
-  expect(empty.height).toBeLessThan(90);
+  expect(empty.height).toBeLessThan(48);
+  expect(button("从原文记下").element().getBoundingClientRect().top).toBeCloseTo(
+    page.getByRole("tab", { name: "想法" }).element().getBoundingClientRect().top,
+    0,
+  );
   expect(empty.width).toBeLessThanOrEqual(170);
   expect(empty.top - conversation.top).toBeLessThanOrEqual(16);
   expect(conversation.right - empty.right).toBeLessThanOrEqual(16);
@@ -383,7 +396,8 @@ test("both tabs share a compact top-right frame that grows without shifting the 
   data.points = [{ ...source, body: "记录第一条想法" }];
   await emit("sdable-ideas-updated", { projectId: "test" });
   await expect.element(button("记录第一条想法")).toBeVisible();
-  await expect.element(page.getByRole("searchbox")).toBeVisible();
+  await expect.element(button("搜索想法与方向")).toBeVisible();
+  await expect.element(button("关联")).toHaveAttribute("aria-pressed", "true");
   const first = frame.getBoundingClientRect();
   expect(first.height).toBeGreaterThan(empty.height);
   expect(first.height).toBeLessThan(130);
@@ -483,4 +497,277 @@ test("expanded ideas overlay keeps the chat and draft in place and supports sequ
   await vi.waitFor(() => expect(rect().width).toBeCloseTo(before.width, 0));
   await expect.element(draft).toHaveValue("继续刚才的想法");
   await expect.element(draft).toHaveFocus();
+});
+
+test("a continuation lights the folded root, stays searchable and can be detached from its direct parent", async ({
+  onTestFinished,
+}) => {
+  const old = document.documentElement.dataset.reducedMotion;
+  document.documentElement.dataset.reducedMotion = "false";
+  onTestFinished(() => {
+    if (old === undefined) delete document.documentElement.dataset.reducedMotion;
+    else document.documentElement.dataset.reducedMotion = old;
+  });
+  const data = sample();
+  const start = { ...data.points[1]!, body: "同一个想法可以持续推进", position: 1 };
+  const child = {
+    ...start,
+    id: "follow",
+    parent: start.id,
+    position: 2,
+    body: "在原来的灯泡上提示新的进展",
+    sources: [{ ...start.sources[0]!, speaker: "agent" as const }],
+  };
+  const end = { ...start, id: "last", parent: child.id, position: 3, body: "折叠时只点亮最初的想法" };
+  data.points = [start];
+  data.topics = [];
+  const writes = mock(data);
+  await workspace();
+  const root = button(start.body);
+  await expect.element(root).toBeVisible();
+  data.points = [end, child, start];
+  await emit("sdable-ideas-updated", { projectId: "test" });
+  await expect.element(root).toHaveAttribute("aria-expanded", "false");
+  expect(root.element().querySelector("small")?.textContent).toBe("3");
+  expect(ideaAnimations().map((a) => a.id)).toEqual(["idea-light"]);
+  await expect.element(button(end.body)).not.toBeInTheDocument();
+  await button("搜索想法与方向").click();
+  await page.getByRole("searchbox").fill("最初");
+  await expect.element(button(end.body)).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(page.getByRole("searchbox")).not.toBeInTheDocument();
+  await expect.element(root).toHaveAttribute("aria-expanded", "false");
+  await root.click();
+  await expect.element(button(end.body)).toBeVisible();
+  expect(button(child.body).element().getBoundingClientRect().left).toBe(
+    button(end.body).element().getBoundingClientRect().left,
+  );
+  const rail = page.getByRole("complementary", { name: "Session actions" });
+  expect(rail.element().scrollWidth).toBeLessThanOrEqual(rail.element().clientWidth);
+  await expect.element(button("想法与出处 · " + start.body)).toBeInTheDocument();
+  await button("全部收起").click();
+  await expect.element(button(child.body)).not.toBeInTheDocument();
+  await button("平铺").click();
+  expect(root.element().getBoundingClientRect().top).toBeLessThan(
+    button(child.body).element().getBoundingClientRect().top,
+  );
+  await button("来源").click();
+  await button("Agent 1").click();
+  await expect.element(button(child.body)).not.toBeInTheDocument();
+  await expect.element(button(end.body)).toBeVisible();
+  await button("关联").click();
+  await button("全部展开").click();
+  await button(end.body).click();
+  await page.getByText("前文 · 2").click();
+  expect(document.querySelector("dialog details[open] details summary")?.textContent).toBe(start.body);
+  const parent = page.getByLabelText("接续的想法");
+  await expect.element(parent).toHaveValue(child.id);
+  await parent.selectOptions("独立想法");
+  await button("解除接续").click();
+  expect(writes).toHaveBeenCalledWith(
+    expect.objectContaining({ action: { kind: "reparent", point: end.id, revision: 1, parent: null } }),
+  );
+});
+
+test("editing a point and detaching it saves both changes from the same revision", async () => {
+  const data = sample();
+  const root = { ...data.points[1]!, position: 1 };
+  const child = { ...data.points[0]!, position: 2, parent: root.id };
+  data.points = [child, root];
+  const writes = mock(data);
+  await workspace();
+  await button("平铺").click();
+  await button(child.body).click();
+  await page.getByLabelText("想法正文").fill("配色暂缓");
+  await page.getByLabelText("接续的想法").selectOptions("独立想法");
+  await expect.element(button("移出方向")).toBeDisabled();
+  await button("保存正文与接续").click();
+  expect(writes).toHaveBeenCalledTimes(1);
+  expect(writes).toHaveBeenCalledWith(
+    expect.objectContaining({
+      action: {
+        actions: [
+          { kind: "correct", point: child.id, revision: 1, body: "配色暂缓" },
+          { kind: "reparent", point: child.id, revision: 1, parent: null },
+        ],
+      },
+    }),
+  );
+});
+
+test("flat view saves several manual adjustments in one request and returns to linked view", async () => {
+  const data = sample();
+  const first = { ...data.points[1]!, position: 1, body: "如果这个想法有了后续，就在原来的灯泡上提示一次" };
+  const next = { ...first, id: "next", position: 2, body: "展开后显示原话" };
+  const last = { ...first, id: "last", parent: first.id, position: 3, body: "独立讨论搜索" };
+  data.points = [last, next, first];
+  data.topics = [];
+  const writes = mock(data);
+  await workspace();
+  await button(first.body).hover();
+  const tip = page.getByRole("tooltip");
+  await expect.element(tip).toHaveTextContent(first.body);
+  await button("查看引文").click();
+  await expect.element(page.getByRole("dialog")).toBeVisible();
+  await button("关闭").click();
+  await button("平铺").click();
+  await button("调整关联").click();
+  const pick = page.getByLabelText("调整关联 · " + next.body);
+  (pick.element() as HTMLSelectElement).focus();
+  await pick.selectOptions("接续 #1");
+  await page.getByLabelText("调整关联 · " + last.body).selectOptions("独立显示");
+  await button("保存关联").click();
+  await expect.element(button("关联")).toHaveAttribute("aria-pressed", "true");
+  expect(writes).toHaveBeenCalledTimes(1);
+  expect(writes).toHaveBeenCalledWith(
+    expect.objectContaining({
+      action: {
+        actions: [
+          { kind: "reparent", point: next.id, revision: 1, parent: first.id },
+          { kind: "reparent", point: last.id, revision: 1, parent: null },
+        ],
+      },
+    }),
+  );
+});
+
+test("an empty ideas tab stays quiet while waiting and reveals recovery only from the bulb", async () => {
+  const data = sample();
+  data.points = [];
+  data.independent = true;
+  data.available = true;
+  data.status = [{ state: "pending", count: 1 }];
+  const calls = mock(data);
+  await workspace();
+  const work = page.getByRole("tab", { name: "会话与关联" });
+  const ideas = page.getByRole("tab", { name: "想法" });
+  const panel = page.getByRole("tabpanel", { name: "想法" });
+  await expect.element(button("从原文记下")).toBeVisible();
+  expect(panel.element().textContent).toBe("");
+  expect(work.element().hasAttribute("aria-description")).toBe(false);
+  const height = page.getByRole("complementary").element().getBoundingClientRect().height;
+  data.status = [{ state: "failed", count: 1 }];
+  await emit("sdable-ideas-updated", { projectId: "test" });
+  await expect.element(ideas).toHaveAttribute("aria-description", "重新提取想法");
+  expect(work.element().hasAttribute("aria-description")).toBe(false);
+  await expect.element(button("重新提取想法")).not.toBeInTheDocument();
+  expect(panel.element().textContent).toBe("");
+  expect(page.getByRole("complementary").element().getBoundingClientRect().height).toBe(height);
+  await button("从原文记下").click();
+  await expect.element(page.getByRole("dialog")).toBeVisible();
+  await button("关闭").click();
+  await ideas.click();
+  await expect.element(button("重新提取想法")).toBeVisible();
+  expect(document.querySelector(".idea-recovery")?.textContent).toBe("重新提取想法");
+  await userEvent.keyboard("{Escape}");
+  await expect.element(button("重新提取想法")).not.toBeInTheDocument();
+  await ideas.click();
+  await button("重新提取想法").click();
+  expect(calls).toHaveBeenCalledWith({ projectId: "test", sessionId: "s" });
+  data.status = [];
+  await emit("sdable-ideas-updated", { projectId: "test" });
+  await expect.element(ideas).toHaveAttribute("data-alert", "false");
+  await expect.element(button("重新提取想法")).not.toBeInTheDocument();
+});
+
+test("removing the last point clears the previous search for the next arrival", async () => {
+  const data = sample();
+  const only = data.points[1]!;
+  data.points = [only];
+  mock(data);
+  await workspace();
+  await button("平铺").click();
+  await button("搜索想法与方向").click();
+  await page.getByRole("searchbox").fill("建议");
+  data.points = [];
+  await emit("sdable-ideas-updated", { projectId: "test" });
+  await expect.element(page.getByRole("searchbox")).not.toBeInTheDocument();
+  data.points = [{ ...only, id: "fresh", body: "采用新的方向" }];
+  await emit("sdable-ideas-updated", { projectId: "test" });
+  await expect.element(button("采用新的方向")).toBeVisible();
+  await expect.element(button("关联")).toHaveAttribute("aria-pressed", "true");
+});
+
+test("the ideas tab shows one update dot away from the tree and clears it on return", async () => {
+  const data = sample();
+  data.independent = true;
+  data.available = true;
+  mock(data);
+  await workspace();
+  const ideas = page.getByRole("tab", { name: "想法" });
+  await expect.element(button("保留其他建议")).toBeVisible();
+  await page.getByRole("tab", { name: "会话与关联" }).click();
+  data.topics[0]!.title = "调整后的方向";
+  data.topics[0]!.revision++;
+  data.observing = true;
+  await emit("sdable-ideas-updated", { projectId: "test" });
+  await expect.element(ideas).toHaveAttribute("aria-description", "想法有更新");
+  expect(ideas.element().textContent).toBe("");
+  expect(ideas.element().querySelector(".idea-eye")).toBeNull();
+  expect(getComputedStyle(ideas.element(), "::after").width).toBe("5px");
+  await ideas.click();
+  await expect.element(ideas).toHaveAttribute("data-updated", "false");
+  await expect.element(ideas).toHaveAttribute("aria-description", "正在整理想法");
+});
+
+test("the eye follows active turns for this session only and never a pending queue", async ({ onTestFinished }) => {
+  const data = sample();
+  data.points = [];
+  data.independent = true;
+  data.available = true;
+  data.status = [{ state: "pending", count: 1 }];
+  mock(data);
+  await workspace();
+  const ideas = page.getByRole("tab", { name: "想法" });
+  const rail = page.getByRole("complementary");
+  await expect.element(button("从原文记下")).toBeVisible();
+  const bounds = rail.element().getBoundingClientRect().toJSON();
+  const bulb = () => ideas.element().querySelector("svg")!.getBoundingClientRect().toJSON();
+  const original = bulb();
+  expect(ideas.element().querySelector(".idea-eye")).toBeNull();
+  const activity = (observing: boolean, sessionId = "s", projectId = "test") =>
+    emit("sdable-observation-activity", { sessionId, projectId, observing });
+  await activity(true, "other");
+  await activity(true, "s", "another");
+  expect(ideas.element().querySelector(".idea-eye")).toBeNull();
+  const input = page.getByLabelText("草稿");
+  await input.fill("继续写");
+  await activity(true);
+  await expect.element(ideas).toHaveAttribute("aria-description", "正在整理想法");
+  expect(rail.element().getBoundingClientRect().toJSON()).toEqual(bounds);
+  expect(ideas.element().querySelector(".idea-eye")).toBeNull();
+  const visibleEye = () =>
+    vi.waitFor(() => {
+      const eye = ideas.element().querySelector(".idea-eye")!;
+      expect(getComputedStyle(eye).opacity).toBe("0.63");
+      return eye;
+    }, 2500);
+  const eye = await visibleEye();
+  expect(eye.getBoundingClientRect().width).toBe(11);
+  expect(eye.getBoundingClientRect().left).toBeGreaterThan(original.right);
+  expect(bulb()).toEqual(original);
+  expect(ideas.element().scrollWidth).toBeLessThanOrEqual(ideas.element().clientWidth);
+  await activity(false);
+  await vi.waitFor(() => expect(ideas.element().querySelector(".idea-eye")).toBeNull());
+  expect(bulb()).toEqual(original);
+  expect(input.element()).toBe(document.activeElement);
+  const html = document.documentElement;
+  const previous = html.dataset.reducedMotion;
+  onTestFinished(() => {
+    if (previous === undefined) delete html.dataset.reducedMotion;
+    else html.dataset.reducedMotion = previous;
+  });
+  html.dataset.reducedMotion = "true";
+  data.observing = true;
+  data.points = sample().points;
+  await emit("sdable-ideas-updated", { projectId: "test" });
+  await expect.element(button("保留其他建议")).toBeVisible();
+  await expect.element(ideas).toHaveAttribute("aria-description", "正在整理想法");
+  expect(ideas.element().textContent).toBe("");
+  expect(ideas.element().querySelector(".idea-eye")).toBeNull();
+  const staticEye = await visibleEye();
+  expect(staticEye.getAnimations()).toHaveLength(0);
+  expect(staticEye.getBoundingClientRect().width).toBe(11);
+  expect(bulb()).toEqual(original);
+  expect(ideas.element().scrollWidth).toBeLessThanOrEqual(ideas.element().clientWidth);
 });

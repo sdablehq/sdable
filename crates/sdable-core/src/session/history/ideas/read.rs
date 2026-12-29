@@ -129,8 +129,11 @@ fn library(
         (SELECT json_group_array(json_object('event',event,'revision',revision,'quote',quote,'speaker',speaker) ORDER BY ordinal)
          FROM idea_sources WHERE point=p.id),
         (SELECT json_group_array(b) FROM idea_links WHERE a=p.id),
-        (SELECT json_group_array(a) FROM idea_links WHERE b=p.id)
+        (SELECT json_group_array(a) FROM idea_links WHERE b=p.id),
+        t.parent,t.manual_body,t.manual_parent,h0.position,t.source_offset,p.rowid
         FROM idea_points p JOIN idea_sessions s ON p.session=s.id
+        JOIN idea_threads t ON t.point=p.id JOIN idea_sources s0 ON s0.point=p.id AND s0.ordinal=0
+        JOIN session_history h0 ON h0.session_id=p.session AND h0.event_id=s0.event
         WHERE (?1 IS NULL OR p.session=?1) AND NOT EXISTS (SELECT 1 FROM idea_sources a
         LEFT JOIN session_history h ON h.session_id=p.session AND h.event_id=a.event AND h.revision=a.revision AND h.origin<>'stream'
         WHERE a.point=p.id AND h.event_id IS NULL) ORDER BY p.rowid DESC",
@@ -145,11 +148,29 @@ fn library(
                 num(r, 5)?,
                 string(r, 6)?,
                 r.get::<_, Option<String>>(7)?,string(r,8)?,string(r,9)?,string(r,10)?,
+                r.get::<_,Option<String>>(11)?,r.get::<_,bool>(12)?,r.get::<_,bool>(13)?,num(r,14)?,num(r,15)?,num(r,16)?,
             ))
         },
     )?;
-    for (id, source, body, recorder, revision, created, prior, title, sources, left, right) in
-        candidates
+    for (
+        id,
+        source,
+        body,
+        recorder,
+        revision,
+        created,
+        prior,
+        title,
+        sources,
+        left,
+        right,
+        parent,
+        manual_body,
+        manual_parent,
+        position,
+        offset,
+        sequence,
+    ) in candidates
     {
         if !allowed.contains(&source) {
             continue;
@@ -186,9 +207,12 @@ fn library(
             serde_json::from_str(&prior).map_err(persistence)?
         };
         visible.insert(id.clone());
-        points.push(json!({"id":id,"session":source,"sessionTitle":title,"body":body,"recorder":recorder,"revision":revision,"created":created,"prior":prior,"topics":groups,"sources":sources,"related":related}));
+        points.push(json!({"id":id,"session":source,"sessionTitle":title,"body":body,"recorder":recorder,"revision":revision,"created":created,"prior":prior,"topics":groups,"sources":sources,"related":related,"parent":parent,"manualBody":manual_body,"manualParent":manual_parent,"position":position,"offset":offset,"sequence":sequence}));
     }
     for p in &mut points {
+        if p["parent"].as_str().is_some_and(|id| !visible.contains(id)) {
+            p["parent"] = Value::Null;
+        }
         if let Some(links) = p["related"].as_array_mut() {
             links.retain(|k| k.as_str().is_some_and(|s| visible.contains(s)));
         }

@@ -72,4 +72,17 @@
   box-shadow: var(--shadow-card);
   font-size: var(--font-size-label);
   line-height: 1.6;
+  button {
+    display: block;
+    width: 100%;
+    font: inherit;
+    color: inherit;
+    text-align: start;
+    white-space: inherit;
+    overflow-wrap: inherit;
+    background: transparent;
+    padding: 0;
+    border: 0;
+    cursor: pointer;
+  }
 }

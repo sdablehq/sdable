@@ -2,12 +2,13 @@ import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "rea
 import { IdeaRail } from "./IdeaRail";
 import { IdeaTree } from "./IdeaTree";
 import {
-  AddIcon,
   ChevronRightIcon,
   ConnectedIcon,
   LayerDiagonalIcon,
   LightbulbIcon,
   SearchIcon,
+  RefreshIcon,
+  EyeIcon,
   TopicIcon,
 } from "../../components/ui/icons";
 import { invoke } from "../../lib/desktopInvoke";
@@ -16,6 +17,15 @@ import { IdeaEditor, type Editor } from "./IdeaEditor";
 import "./ideas.scss";
 
 type SideProps = Scope & { session: string; active: boolean; children: ReactNode };
+
+function ObservationEye() {
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setVisible(true), 1000);
+    return () => window.clearTimeout(timer);
+  }, []);
+  return visible ? <EyeIcon size={11} className="idea-eye" aria-hidden="true" /> : null;
+}
 
 export function IdeaSidebar({ children, active, ...scope }: SideProps) {
   const { zh, session } = scope;
@@ -27,10 +37,74 @@ export function IdeaSidebar({ children, active, ...scope }: SideProps) {
   const baseline = useRef<string | null>(null);
   const [changed, setChanged] = useState(false);
   const data = store.data;
+  const [retry, setRetry] = useState(false);
   const paused = data?.independent && !data.available;
-  const count = data?.points.filter((p) => p.session === session).length;
-  const signature =
-    data && JSON.stringify(data.points.filter((p) => p.session === session).map((p) => [p.id, p.topics, p.revision]));
+  const failedBatch = data?.status.some((s) => s.state === "failed");
+  const [details, setDetails] = useState(false);
+  const recovery = useRef<HTMLDivElement>(null);
+  const issue = store.failed
+    ? zh
+      ? "重新读取想法"
+      : "Reload ideas"
+    : paused
+      ? zh
+        ? "想法记录已暂停"
+        : "Idea capture is paused"
+      : failedBatch
+        ? zh
+          ? "重新提取想法"
+          : "Retry idea extraction"
+        : undefined;
+  const points = useMemo(() => data?.points.filter((p) => p.session === session), [data?.points, session]);
+  const hasPoints = !!points?.length;
+  const updated = !ideas && hasPoints && changed && !issue;
+  const observing = data?.independent && data.available && data.observing && !issue && !updated;
+  let hint = issue;
+  if (updated) hint = zh ? "想法有更新" : "Ideas updated";
+  if (observing) hint = zh ? "正在整理想法" : "Organizing ideas";
+  useEffect(() => {
+    if (!details) return;
+    if (!issue || !active || !ideas) {
+      setDetails(false);
+      return;
+    }
+    const closeOutside = (event: Event) => {
+      const target = event.target;
+      if (target instanceof Node && !tab.current?.contains(target) && !recovery.current?.contains(target))
+        setDetails(false);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.isComposing) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (recovery.current?.contains(document.activeElement)) tab.current?.querySelector("button")?.focus();
+      setDetails(false);
+    };
+    document.addEventListener("pointerdown", closeOutside, true);
+    document.addEventListener("focusin", closeOutside, true);
+    document.addEventListener("keydown", escape, true);
+    return () => {
+      document.removeEventListener("pointerdown", closeOutside, true);
+      document.removeEventListener("focusin", closeOutside, true);
+      document.removeEventListener("keydown", escape, true);
+    };
+  }, [details, issue, active, ideas]);
+  const resume = async () => {
+    setRetry(true);
+    try {
+      await invoke("retry_observe", { projectId: scope.project, sessionId: session });
+      setDetails(false);
+    } catch {
+      await store.reload();
+    } finally {
+      setRetry(false);
+    }
+  };
+  const signature = useMemo(() => {
+    if (!points || !data?.topics) return;
+    const topics = new Map(data.topics.map((topic) => [topic.id, topic.revision]));
+    return JSON.stringify(points.map((p) => [p.id, p.revision, p.topics.map((id) => [id, topics.get(id)])]));
+  }, [points, data?.topics]);
   useEffect(() => {
     if (!signature) return;
     if (ideas) setChanged(false);
@@ -42,8 +116,14 @@ export function IdeaSidebar({ children, active, ...scope }: SideProps) {
     { Icon: LayerDiagonalIcon, label: zh ? "会话与关联" : "Session and work" },
   ];
   return (
-    <IdeaRail active={active && ideas} zh={zh}>
-      <div className="idea-tabs" ref={tab} role="tablist" aria-label={zh ? "会话视图" : "Session views"}>
+    <IdeaRail active={active && ideas && hasPoints} zh={zh}>
+      <div
+        className="idea-tabs"
+        data-empty={ideas && !hasPoints}
+        ref={tab}
+        role="tablist"
+        aria-label={zh ? "会话视图" : "Session views"}
+      >
         {tabs.map(({ Icon, label }, i) => {
           const selected = i === selectedTab;
           return (
@@ -52,12 +132,18 @@ export function IdeaSidebar({ children, active, ...scope }: SideProps) {
               type="button"
               role="tab"
               aria-label={label}
-              title={label}
+              title={i === 0 && hint ? label + " · " + hint : label}
+              aria-description={i === 0 ? hint : undefined}
+              data-alert={i === 0 && !!issue}
+              data-updated={i === 0 && updated}
               id={base + i}
               tabIndex={selected ? 0 : -1}
               aria-controls={base + "panel" + i}
               aria-selected={selected}
-              onClick={() => setSelectedTab(i)}
+              onClick={() => {
+                setSelectedTab(i);
+                setDetails(i === 0 && !!issue && !details);
+              }}
               onKeyDown={(e) => {
                 if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
                 e.preventDefault();
@@ -67,21 +153,22 @@ export function IdeaSidebar({ children, active, ...scope }: SideProps) {
               }}
             >
               <Icon size={17} aria-hidden="true" />
-              {i === 0 && (!!count || paused) && (
-                <small data-updated={changed || paused} aria-hidden="true">
-                  {paused ? "!" : count}
-                </small>
-              )}
+              {i === 0 && observing && <ObservationEye key={session} />}
             </button>
           );
         })}
       </div>
-      {paused && (
-        <p role="status" className="idea-state">
-          {zh
-            ? "独立观察已暂停。请检查 Agent 连接和 Observe 的运行时配置。"
-            : "Observation paused. Check the agent connection and Observe runtime settings."}
-        </p>
+      {ideas && issue && details && (
+        <div className="idea-recovery" ref={recovery}>
+          {paused ? (
+            <p>{zh ? "请检查 Agent 连接和 Observe 配置。" : "Check the agent connection and Observe settings."}</p>
+          ) : (
+            <button type="button" disabled={retry} onClick={() => void (store.failed ? store.reload() : resume())}>
+              <RefreshIcon size={14} aria-hidden="true" />
+              {issue}
+            </button>
+          )}
+        </div>
       )}
       <div role="tabpanel" id={base + "panel0"} aria-labelledby={base + "0"} hidden={!ideas}>
         {active && <Browser {...scope} store={store} />}
@@ -114,10 +201,10 @@ function Browser({ project, session, zh, store }: Scope & { store: Controller })
   const [search, setSearch] = useState("");
   const [picked, setPicked] = useState<string[]>([]);
   const [edit, setEdit] = useState<Editor>();
-  const [retry, setRetry] = useState(false);
   const { data, failed } = store;
   const points = useMemo(() => data?.points.filter((p) => !session || p.session === session) ?? [], [data, session]);
   const text = search.trim().toLowerCase();
+  if (session && !data) return null;
   if (!data)
     return (
       <div className="idea-browser" role="status">
@@ -133,10 +220,8 @@ function Browser({ project, session, zh, store }: Scope & { store: Controller })
   const chosen = picked.filter((id) => points.some((p) => p.id === id));
   const toggle = (id: string) =>
     setPicked((ids) => (ids.includes(id) ? ids.filter((key) => key !== id) : [...ids, id]));
-  const capture = zh ? "从原文记下" : "Capture";
+
   const searchLabel = zh ? "搜索想法与方向" : "Find ideas and topics";
-  const failedBatch = data.status.some((s) => s.state === "failed");
-  const pending = data.status.some((s) => s.state === "pending");
   return (
     <section className="idea-browser" data-project={!session} aria-label={zh ? "浏览想法" : "Browse ideas"}>
       {!session && (
@@ -146,27 +231,18 @@ function Browser({ project, session, zh, store }: Scope & { store: Controller })
           </strong>
         </header>
       )}
-      <div className="idea-toolbar">
-        {session && !points.length && !text ? (
-          <span className="idea-empty">{zh ? "暂无想法" : "No ideas yet"}</span>
-        ) : (
-          <label className="idea-search">
-            <SearchIcon size={15} aria-hidden="true" />
-            <input
-              type="search"
-              value={search}
-              placeholder={session ? (zh ? "搜索" : "Search") : searchLabel}
-              aria-label={searchLabel}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-          </label>
-        )}
-        {session && (
-          <button type="button" title={capture} aria-label={capture} onClick={() => setEdit({ kind: "capture" })}>
-            <AddIcon size={17} aria-hidden="true" />
-          </button>
-        )}
-      </div>
+      {!session && (
+        <label className="idea-search">
+          <SearchIcon size={15} aria-hidden="true" />
+          <input
+            type="search"
+            value={search}
+            placeholder={searchLabel}
+            aria-label={searchLabel}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </label>
+      )}
       {!session && (
         <div className="idea-controls">
           <button aria-pressed={!flat} onClick={() => setFlat(false)}>
@@ -187,10 +263,11 @@ function Browser({ project, session, zh, store }: Scope & { store: Controller })
       )}
       {session ? (
         <IdeaTree
+          store={store}
           zh={zh}
           points={points}
           topics={data.topics}
-          query={text}
+          key={session}
           edit={setEdit}
           selected={chosen}
           toggle={toggle}
@@ -206,25 +283,6 @@ function Browser({ project, session, zh, store }: Scope & { store: Controller })
           chosen={chosen}
           toggle={toggle}
         />
-      )}
-      {session && (failedBatch || pending) && (
-        <div className="idea-state">
-          <button
-            disabled={retry || !data.available}
-            onClick={async () => {
-              setRetry(true);
-              try {
-                await invoke("retry_observe", { projectId: project, sessionId: session });
-              } catch {
-                await store.reload();
-              } finally {
-                setRetry(false);
-              }
-            }}
-          >
-            {failedBatch ? (zh ? "观察失败 · 重试" : "Failed · Retry") : zh ? "待处理 · 继续" : "Pending · Resume"}
-          </button>
-        </div>
       )}
       {edit && (
         <IdeaEditor

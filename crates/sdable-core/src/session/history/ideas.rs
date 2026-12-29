@@ -27,6 +27,10 @@ pub struct IdeaDraft {
     pub topics: Vec<String>,
     #[serde(default)]
     pub related: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub children: Vec<IdeaDraft>,
 }
 
 /// Local queue fence derived from application settings. No connection credentials.
@@ -59,6 +63,12 @@ pub enum IdeaAction {
         point: String,
         revision: i64,
         body: String,
+    },
+    Reparent {
+        point: String,
+        revision: i64,
+        #[serde(deserialize_with = "serde::Deserialize::deserialize")]
+        parent: Option<String>,
     },
     Delete {
         point: String,
@@ -146,6 +156,15 @@ fn required(value: &str, max: usize) -> Result<&str, SessionError> {
         return Err(invalid());
     }
     Ok(value)
+}
+
+impl IdeaDraft {
+    pub fn validated_body(&self) -> Result<&str, SessionError> {
+        for source in &self.sources {
+            required(&source.quote, 2000)?;
+        }
+        required(&self.body, 2000)
+    }
 }
 
 impl AgentSession {
@@ -269,15 +288,11 @@ fn live_source(
     db: &Connection,
     session: &str,
     source: &IdeaSource,
-) -> Result<&'static str, SessionError> {
-    required(&source.quote, 2000)?;
+) -> Result<(&'static str, usize), SessionError> {
     let payload=db.query_row("SELECT payload FROM session_history WHERE session_id=?1 AND event_id=?2 AND revision=?3 AND origin<>'stream'",
         params![session,source.event,source.revision],|r|r.get(0)).optional().map_err(persistence)?.ok_or_else(invalid)?;
     let (speaker, text) = message(payload)?.ok_or_else(invalid)?;
-    if !text.contains(&source.quote) {
-        return Err(invalid());
-    }
-    Ok(speaker)
+    Ok((speaker, text.find(&source.quote).ok_or_else(invalid)?))
 }
 
 pub(super) fn enqueue(

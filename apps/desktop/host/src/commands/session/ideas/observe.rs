@@ -26,6 +26,7 @@ use std::{
 pub(crate) struct Observation {
     queues: Mutex<BTreeMap<(ProjectId, SessionId), std::sync::Weak<tokio::sync::Mutex<()>>>>,
     save: Mutex<()>,
+    active: Mutex<BTreeMap<(ProjectId, SessionId), IdeaQueueState>>,
 }
 
 fn policy(configuration: &AgentIntentConfiguration) -> Result<IdeaQueueState, ErrorInput> {
@@ -87,7 +88,7 @@ fn current(app: &tauri::AppHandle, config: &IdeaQueueState) -> bool {
 
 fn capture_instructions() -> String {
     format!(
-        "{RULES} Extract only from messages. Use background solely to interpret references. Never cite or extract it. For each source select the numeric messageId and quote its exact words. For no new ideas return an empty points array. No topics or links yet."
+        "{RULES} Extract only from messages. Return only the final structured result, no tools. Give each point 1 to 8 sources from the same speaker. Use background solely to interpret references. Never cite or extract it. For each source select the numeric messageId and quote its exact words. previous contains existing points for context only. Root after is the numeric ref of a direct predecessor from previous or null. Do not use messageId as a point ref. Do not number new points. List only the first new point of each branch in points. Nest this batch's continuations under children, empty array for leaves. Preserve chronological sibling order. No topics. For no new ideas return an empty points array."
     )
 }
 
@@ -169,6 +170,44 @@ struct Work {
     id: SessionId,
 }
 
+impl Observation {
+    pub(super) fn running(
+        &self,
+        project: &ProjectId,
+        session: &SessionId,
+        config: &IdeaQueueState,
+    ) -> bool {
+        self.active.lock().get(&(project.clone(), session.clone())) == Some(config)
+    }
+}
+struct ActiveTurn<'a>(&'a Work);
+impl<'a> ActiveTurn<'a> {
+    fn start(work: &'a Work, config: &IdeaQueueState) -> Self {
+        let turn = Self(work);
+        turn.set(Some(config));
+        turn
+    }
+    fn set(&self, config: Option<&IdeaQueueState>) {
+        let work = self.0;
+        let state = work.app.state::<Observation>();
+        let key = (work.project.clone(), work.id.clone());
+        if let Some(config) = config {
+            state.active.lock().insert(key, config.clone());
+        } else {
+            state.active.lock().remove(&key);
+        }
+        let _ = work.app.emit(
+            "sdable-observation-activity",
+            json!({"projectId":work.project,"sessionId":work.id,"observing":config.is_some()}),
+        );
+    }
+}
+impl Drop for ActiveTurn<'_> {
+    fn drop(&mut self) {
+        self.set(None);
+    }
+}
+
 struct CancelOnDrop(mpsc::Sender<()>);
 impl Drop for CancelOnDrop {
     fn drop(&mut self) {
@@ -185,24 +224,58 @@ fn stage_failure(phase: &'static str) {
     );
 }
 
+enum AttemptError {
+    Setup(ErrorInput),
+    Turn(ErrorInput),
+}
+
+impl From<ErrorInput> for AttemptError {
+    fn from(error: ErrorInput) -> Self {
+        Self::Setup(error)
+    }
+}
+
+async fn capture_with_retry<T, F: std::future::Future<Output = Result<T, AttemptError>>>(
+    mut attempt: impl FnMut() -> F,
+    current: impl Fn() -> bool,
+    delay: Duration,
+) -> Result<T, ErrorInput> {
+    match attempt().await {
+        Ok(value) => return Ok(value),
+        Err(AttemptError::Setup(error)) => return Err(error),
+        Err(AttemptError::Turn(error)) if !current() => return Err(error),
+        Err(AttemptError::Turn(_)) => {}
+    }
+    tokio::time::sleep(delay).await;
+    if !current() {
+        return Err("Observe settings changed".into());
+    }
+    attempt().await.map_err(|failure| match failure {
+        AttemptError::Setup(error) | AttemptError::Turn(error) => error,
+    })
+}
+
 async fn infer<T: StructuredReply>(
-    app: &tauri::AppHandle,
+    work: &Work,
     config: &IdeaQueueState,
     instructions: &str,
     data: &Value,
-) -> Result<T, ErrorInput> {
-    let answer = request_observation::<T>(app, config, instructions, data)
+) -> Result<T, AttemptError> {
+    let answer = request_observation::<T>(work, config, instructions, data)
         .await
         .inspect_err(|_| stage_failure("inference"))?;
-    decode(&answer).inspect_err(|_| stage_failure("decode"))
+    decode(&answer)
+        .inspect_err(|_| stage_failure("decode"))
+        .map_err(AttemptError::Turn)
 }
 
 async fn request_observation<T: StructuredReply>(
-    app: &tauri::AppHandle,
+    work: &Work,
     config: &IdeaQueueState,
     instructions: &str,
     data: &Value,
-) -> Result<String, ErrorInput> {
+) -> Result<String, AttemptError> {
+    let app = &work.app;
     let host = app.clone();
     let start = blocking::run("choose_observer", move || {
         agent_intents::start_candidates(
@@ -218,7 +291,7 @@ async fn request_observation<T: StructuredReply>(
     let state = app.state::<RegistryState>();
     let (selection, configured) = start.prepare(&state, false).await?;
     if policy(&configured)? != *config || !current(app, config) {
-        return Err("Observe settings changed".into());
+        return Err(AttemptError::Setup("Observe settings changed".into()));
     }
     let prompt = StructuredPrompt::new::<T>(
         &format!(
@@ -233,23 +306,32 @@ async fn request_observation<T: StructuredReply>(
     let (reply, answer) = tokio::sync::oneshot::channel();
     // The supervisor retains the worker through cleanup, even when the
     // consumer times out or stops waiting during application shutdown.
-    supervisor(app)?.submit_reported(
-        "observe_agent_turn",
-        TaskLifetime::Maintenance,
-        async move {
-            blocking::run("observe_agent_turn", move || {
-                sessions.observe_once(&selection, prompt, rx, |result| {
-                    let _ = reply.send(result);
+    supervisor(app)
+        .map_err(ErrorInput::from)?
+        .submit_reported(
+            "observe_agent_turn",
+            TaskLifetime::Maintenance,
+            async move {
+                blocking::run("observe_agent_turn", move || {
+                    sessions.observe_once(&selection, prompt, rx, |result| {
+                        let _ = reply.send(result);
+                    })
                 })
-            })
-            .await
-            .map_err(|e| sdable_core::error::ErrorScope::named("agentTransportFailed").capture(e))
-        },
-    )?;
+                .await
+                .map_err(|e| {
+                    sdable_core::error::ErrorScope::named("agentTransportFailed").capture(e)
+                })
+            },
+        )
+        .map_err(ErrorInput::from)?;
+    let _active = ActiveTurn::start(work, config);
     tokio::time::timeout(Duration::from_secs(75), answer)
         .await
-        .map_err(|_| "Observe turn timed out")?
-        .map_err(|_| "Observe worker stopped before delivering a response")?
+        .map_err(|_| AttemptError::Turn("Observe turn timed out".into()))?
+        .map_err(|_| {
+            AttemptError::Turn("Observe worker stopped before delivering a response".into())
+        })?
+        .map_err(AttemptError::Turn)
 }
 
 impl Work {
@@ -259,13 +341,18 @@ impl Work {
             let state = w.app.state::<RegistryState>();
             ensure_registered_project(&state, &w.project)?;
             let config = queue(&state, &w.project)?;
-            let data = state.sessions.read_ideas(
+            let mut data = state.sessions.read_ideas(
                 &w.project,
                 IdeaQuery::Batch {
-                    session: w.id,
+                    session: w.id.clone(),
                     review: false,
                 },
             )?;
+            if data["messages"].as_array().is_some_and(|m| !m.is_empty()) {
+                let snapshot =
+                    library(&state, &w.project, Some(w.id.clone()), true, String::new())?;
+                choices::history(&mut data, &snapshot);
+            }
             Ok((config, data))
         })
         .await?;
@@ -282,11 +369,17 @@ impl Work {
         let result = if input["messages"] == json!([]) {
             Ok(Vec::new())
         } else {
-            infer(&self.app, &config, &instructions, &input)
-                .await
-                .and_then(|output| {
-                    extract(output, &data, &events).inspect_err(|_| stage_failure("sources"))
-                })
+            capture_with_retry(
+                || async {
+                    let output = infer(self, &config, &instructions, &input).await?;
+                    extract(output, &data, &events)
+                        .inspect_err(|_| stage_failure("sources"))
+                        .map_err(AttemptError::Turn)
+                },
+                || current(&self.app, &config),
+                Duration::from_millis(1500),
+            )
+            .await
         };
         if !current(&self.app, &config) {
             return Ok(false);
@@ -337,8 +430,8 @@ impl Work {
             Ok(false)
         })
         .await?;
-        if ok && populated {
-            self.organize(&config).await?;
+        if ok && populated && self.organize(&config).await.is_err() {
+            stage_failure("grouping");
         }
         Ok(ok || data["next"].is_number())
     }
@@ -356,13 +449,7 @@ impl Work {
         let Some(candidates) = Candidates::new(&data) else {
             return Ok(());
         };
-        let Ok(answer) = infer(
-            &self.app,
-            config,
-            include_str!("topics.txt"),
-            &candidates.input,
-        )
-        .await
+        let Ok(answer) = infer(self, config, include_str!("topics.txt"), &candidates.input).await
         else {
             return Ok(());
         };

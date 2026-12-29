@@ -313,3 +313,213 @@ fn synchronizing_queue_only_changes_pending_work_and_never_replays_history() {
     assert_eq!(count(), 0);
     assert_eq!(snapshot(&db, &session)["points"], saved);
 }
+
+#[test]
+fn nested_capture_preserves_sources_and_respects_manual_overrides() {
+    let (_t, _p, s, db) = sample();
+    let run = |id: &str, writer, action: Value| {
+        let tx = db.unchecked_transaction().unwrap();
+        apply(
+            &tx,
+            &Edit {
+                session: Some(s.clone()),
+                writer,
+                id: id.into(),
+                action: serde_json::from_value(action).unwrap(),
+            },
+        )?;
+        tx.commit().unwrap();
+        Ok::<_, SessionError>(())
+    };
+    let mut root = capture();
+    root["points"][0]["sources"][0]["quote"] = json!("配色");
+    let mut child = capture()["points"][0].clone();
+    child["body"] = json!("今天先不做");
+    root["points"][0]["children"] = json!([child]);
+    run("tree", IdeaWriter::Observer, root.clone()).unwrap();
+    run("same", IdeaWriter::Agent, root).unwrap();
+    let data = snapshot(&db, &s);
+    let items = data["points"].as_array().unwrap();
+    assert_eq!(items.len(), 2);
+    let a = &items[1]["id"];
+    let b = &items[0]["id"];
+    assert_eq!(&items[0]["parent"], a);
+    let parent = |id: &Value, rev: i64, to: Value| json!({"kind":"reparent","point":id,"revision":rev,"parent":to});
+    assert!(run("cycle", IdeaWriter::Agent, parent(a, 1, b.clone())).is_err());
+    assert!(run("self", IdeaWriter::Agent, parent(b, 1, b.clone())).is_err());
+    run("detach", IdeaWriter::Human, parent(b, 1, Value::Null)).unwrap();
+    assert!(run("attach", IdeaWriter::Agent, parent(b, 2, a.clone())).is_err());
+    let fix = |rev| json!({"kind":"correct","point":b,"revision":rev,"body":"延期"});
+    assert!(run("stale", IdeaWriter::Agent, fix(1)).is_err());
+    run("fix", IdeaWriter::Agent, fix(2)).unwrap();
+    run("manual", IdeaWriter::Human, fix(3)).unwrap();
+    assert!(run("overwrite", IdeaWriter::Agent, fix(4)).is_err());
+    run("restore", IdeaWriter::Human, parent(b, 4, a.clone())).unwrap();
+    run(
+        "remove",
+        IdeaWriter::Human,
+        json!({"kind":"delete","point":a,"revision":1}),
+    )
+    .unwrap();
+    let data = snapshot(&db, &s);
+    assert_eq!(data["points"][0]["parent"], Value::Null);
+    assert_eq!(data["points"][0]["prior"], json!(["今天先不做", "延期"]));
+}
+
+#[test]
+fn layout_22_keeps_old_links_and_body_locks_without_guessing_a_parent() {
+    let (_t, project, s, mut db) = sample();
+    mutate(&db, &s, "one", capture()).unwrap();
+    let mut second = capture();
+    second["points"][0]["body"] = json!("另一条");
+    second["points"][0]["sources"][0]["quote"] = json!("配色");
+    mutate(&db, &s, "two", second).unwrap();
+    let list = snapshot(&db, &s);
+    let ids = &list["discrete"];
+    mutate(
+        &db,
+        &s,
+        "link",
+        json!({"kind":"link","point":ids[0],"other":ids[1],"linked":true}),
+    )
+    .unwrap();
+    let before = snapshot(&db, &s);
+    db.execute_batch(
+        "DROP TABLE idea_threads; DROP TABLE idea_exclusions; PRAGMA user_version=22;",
+    )
+    .unwrap();
+    use crate::project_storage::upgrade;
+    let step = upgrade::step_from(22).unwrap();
+    upgrade::migrate(&mut db, &project, step).unwrap();
+    upgrade::migrate(&mut db, &project, step).unwrap();
+    assert_eq!(snapshot(&db, &s)["points"][0]["related"], json!([ids[1]]));
+    assert_eq!(snapshot(&db, &s)["points"][0]["manualBody"], true);
+    assert_eq!(snapshot(&db, &s)["points"][0]["parent"], Value::Null);
+    assert_eq!(snapshot(&db, &s)["points"], before["points"]);
+    let attach = |point: &Value, parent: &Value| json!({"kind":"reparent","point":point,"revision":1,"parent":parent});
+    assert!(mutate(&db, &s, "reverse", attach(&ids[0], &ids[1])).is_err());
+    mutate(&db, &s, "ordered", attach(&ids[1], &ids[0])).unwrap();
+}
+
+#[test]
+fn layout_22_measures_the_first_quote_in_visible_assistant_parts() {
+    let (_t, project, s, mut db) = sample();
+    let mut reply = event("reply", "旧的回退正文");
+    reply.event.kind = SessionEventKind::AssistantMessage;
+    reply.event.source = None;
+    reply.event.parts = serde_json::from_value(json!([
+        {"id":"p1","kind":"text","text":"方案一"},
+        {"id":"hidden","kind":"reasoning","text":"跳过"},
+        {"id":"p2","kind":"text","text":"方案二"}
+    ]))
+    .unwrap();
+    storage::apply(
+        &db,
+        &HistoryEdit::Publish {
+            session: s.clone(),
+            entry: Box::new(reply),
+            streaming: false,
+        },
+    )
+    .unwrap();
+    let mut item = capture();
+    item["points"][0]["sources"] = json!([{"event":"reply","revision":0,"quote":"方案二"}]);
+    mutate(&db, &s, "assistant", item).unwrap();
+    db.execute_batch(
+        "DROP TABLE idea_threads; DROP TABLE idea_exclusions; PRAGMA user_version=22;",
+    )
+    .unwrap();
+    use crate::project_storage::upgrade;
+    upgrade::migrate(&mut db, &project, upgrade::step_from(22).unwrap()).unwrap();
+    assert_eq!(snapshot(&db, &s)["points"][0]["offset"], "方案一\n".len());
+}
+
+#[test]
+fn automatic_capture_cannot_attribute_two_speakers_to_one_point() {
+    let (_t, _p, s, db) = sample();
+    let mut reply = event("reply", "先试一种配色");
+    reply.event.kind = SessionEventKind::AssistantMessage;
+    reply.event.source = None;
+    storage::apply(
+        &db,
+        &HistoryEdit::Publish {
+            session: s.clone(),
+            entry: Box::new(reply),
+            streaming: false,
+        },
+    )
+    .unwrap();
+    let mut action = capture();
+    action["points"][0]["sources"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"event":"reply","revision":0,"quote":"先试"}));
+    let tx = db.unchecked_transaction().unwrap();
+    let edit = Edit {
+        session: Some(s),
+        writer: IdeaWriter::Agent,
+        id: "mixed".into(),
+        action: serde_json::from_value(action).unwrap(),
+    };
+    assert!(apply(&tx, &edit).is_err());
+}
+
+#[test]
+fn manually_captured_continuations_cannot_be_silently_detached() {
+    let (_t, _p, s, db) = sample();
+    let mut tree = capture();
+    tree["points"][0]["sources"][0]["quote"] = json!("配色");
+    tree["points"][0]["children"] = capture()["points"].clone();
+    mutate(&db, &s, "tree", tree).unwrap();
+    let data = snapshot(&db, &s);
+    assert_eq!(data["points"][1]["manualParent"], false);
+    let child = &data["points"][0];
+    assert_eq!(child["manualParent"], true);
+    let tx = db.unchecked_transaction().unwrap();
+    let edit = Edit {
+        session: Some(s),
+        writer: IdeaWriter::Agent,
+        id: "detach".into(),
+        action: IdeaAction::Reparent {
+            point: child["id"].as_str().unwrap().into(),
+            revision: 1,
+            parent: None,
+        },
+    };
+    assert!(apply(&tx, &edit).is_err());
+}
+
+#[test]
+fn detached_topic_members_stay_detached_until_readded_by_a_person() {
+    let (_t, _p, s, db) = sample();
+    mutate(&db, &s, "one", capture()).unwrap();
+    let point = snapshot(&db, &s)["discrete"][0].clone();
+    mutate(
+        &db,
+        &s,
+        "group",
+        json!({"kind":"topic","title":"配色","summary":"","members":[point]}),
+    )
+    .unwrap();
+    let topic = snapshot(&db, &s)["topics"][0]["id"].clone();
+    let membership =
+        |linked| json!({"kind":"membership","topic":topic,"members":[point],"linked":linked});
+    mutate(&db, &s, "detach", membership(false)).unwrap();
+    for writer in [IdeaWriter::Observer, IdeaWriter::Agent] {
+        let tx = db.unchecked_transaction().unwrap();
+        assert!(
+            apply(
+                &tx,
+                &Edit {
+                    session: Some(s.clone()),
+                    writer,
+                    id: "auto".into(),
+                    action: serde_json::from_value(membership(true)).unwrap()
+                }
+            )
+            .is_err()
+        );
+    }
+    mutate(&db, &s, "restore", membership(true)).unwrap();
+    assert_eq!(snapshot(&db, &s)["points"][0]["topics"], json!([topic]));
+}

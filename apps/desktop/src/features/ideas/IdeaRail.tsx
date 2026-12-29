@@ -4,9 +4,19 @@ import { ChevronRightIcon } from "../../components/ui/icons";
 import "./ideaRail.scss";
 
 type Props = { active: boolean; zh: boolean; children: ReactNode };
-const leaf = ".idea-leaf > button";
+const leaf = ".idea-leaf > button:not(.idea-inspect)";
 
-function Preview({ anchor, leave, hold }: { anchor: HTMLElement; leave: () => void; hold: () => void }) {
+function Preview({
+  anchor,
+  leave,
+  hold,
+  zh,
+}: {
+  zh: boolean;
+  anchor: HTMLElement;
+  leave: () => void;
+  hold: () => void;
+}) {
   const tip = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const el = tip.current;
@@ -25,7 +35,17 @@ function Preview({ anchor, leave, hold }: { anchor: HTMLElement; leave: () => vo
   }, [anchor]);
   return createPortal(
     <div ref={tip} className="idea-peek" role="tooltip" onPointerEnter={hold} onPointerLeave={leave}>
-      {anchor.textContent}
+      <button
+        type="button"
+        aria-label={zh ? "查看引文" : "View quote"}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => {
+          const inspect = anchor.parentElement?.querySelector<HTMLButtonElement>(".idea-inspect");
+          (inspect ?? anchor).click();
+        }}
+      >
+        {anchor.querySelector("span")?.textContent}
+      </button>
     </div>,
     document.body,
   );
@@ -64,6 +84,7 @@ export function IdeaRail({ active, zh, children }: Props) {
       setExpanded(false);
     };
     const escape = (event: KeyboardEvent) => {
+      if (event.target instanceof Element && event.target.closest(".idea-search")) return;
       if (event.key !== "Escape" || event.isComposing || document.querySelector("dialog:modal")) return;
       event.preventDefault();
       if (preview) hide();
@@ -105,7 +126,9 @@ export function IdeaRail({ active, zh, children }: Props) {
       onBlurCapture={(event) => {
         if (event.target === keyboardRow.current) hide();
       }}
-      onClickCapture={hide}
+      onClickCapture={(event) => {
+        if (event.target instanceof Element && !event.target.closest(".idea-peek")) hide();
+      }}
       onPointerOver={(event) => {
         if (event.pointerType === "touch" || !(event.target instanceof Element)) return;
         const row = event.target.closest<HTMLElement>(leaf);
@@ -165,7 +188,7 @@ export function IdeaRail({ active, zh, children }: Props) {
           <ChevronRightIcon size={13} aria-hidden="true" />
         </button>
       )}
-      {active && preview && <Preview anchor={preview} hold={cancel} leave={leave} />}
+      {active && preview && <Preview zh={zh} anchor={preview} hold={cancel} leave={leave} />}
     </div>
   );
 }

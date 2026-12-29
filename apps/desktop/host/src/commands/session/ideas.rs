@@ -8,6 +8,8 @@ use tauri::{Emitter, Manager};
 
 #[path = "ideas/observe.rs"]
 mod observe;
+#[path = "ideas/tools.rs"]
+mod tools;
 pub use observe::{__cmd__retry_observe, __tauri_command_name_retry_observe, retry_observe};
 pub(crate) use observe::{Observation, schedule, sync_queue};
 
@@ -83,8 +85,13 @@ pub async fn read_project_ideas(
             let session = session_id.map(SessionId::from);
             match kind.as_str() {
                 "library" => {
-                    let mut data =
-                        library(&state, &project, session, false, search.unwrap_or_default())?;
+                    let mut data = library(
+                        &state,
+                        &project,
+                        session.clone(),
+                        false,
+                        search.unwrap_or_default(),
+                    )?;
                     // A damaged or temporarily unavailable runtime configuration
                     // must not prevent browsing already saved project material.
                     let Ok(current) = observe::desired_queue(&state) else {
@@ -97,6 +104,10 @@ pub async fn read_project_ideas(
                         data["status"] = json!([]);
                     }
                     if data["independent"] == true {
+                        if let Some(id) = session {
+                            data["observing"] =
+                                json!(app.state::<Observation>().running(&project, &id, &current));
+                        }
                         data["available"] = json!(
                             super::agent_intents::resolve(
                                 &state,
@@ -122,13 +133,54 @@ pub async fn read_project_ideas(
     })
 }
 
+#[derive(serde::Deserialize)]
+#[serde(untagged, deny_unknown_fields)]
+pub enum IdeaUpdate {
+    Single(IdeaAction),
+    Adjust { actions: Vec<IdeaAction> },
+}
+
+impl IdeaUpdate {
+    fn actions(self) -> Result<Vec<IdeaAction>, ErrorInput> {
+        match self {
+            Self::Single(action) => Ok(vec![action]),
+            Self::Adjust { actions } => {
+                if let [
+                    IdeaAction::Correct {
+                        point, revision, ..
+                    },
+                    IdeaAction::Reparent {
+                        point: target,
+                        revision: base,
+                        ..
+                    },
+                ] = actions.as_slice()
+                    && point == target
+                    && revision == base
+                {
+                    return tools::normalize_revisions(actions);
+                }
+                let mut seen = std::collections::BTreeSet::new();
+                if !(1..=64).contains(&actions.len())
+                    || !actions
+                        .iter()
+                        .all(|a| matches!(a, IdeaAction::Reparent {point,..} if seen.insert(point)))
+                {
+                    return Err("Invalid idea adjustments".into());
+                }
+                Ok(actions)
+            }
+        }
+    }
+}
+
 #[tauri::command(async, root = "crate")]
 pub async fn update_project_ideas(
     app: tauri::AppHandle,
     project_id: String,
     session_id: Option<String>,
     request: String,
-    action: IdeaAction,
+    action: IdeaUpdate,
 ) -> Result<(), crate::response::CommandError> {
     crate::command_error_scope!("update_project_ideas", async {
         crate::control_plane::blocking::run("update_project_ideas", move || {
@@ -138,7 +190,7 @@ pub async fn update_project_ideas(
                 session_id.map(SessionId::from),
                 IdeaWriter::Human,
                 request,
-                vec![action],
+                action.actions()?,
             )
         })
         .await
@@ -160,16 +212,7 @@ pub(super) fn append(
         return;
     }
     let string = json!({"type":"string","minLength":1});
-    let revision = json!({"type":"integer","minimum":0});
-    let ids = json!({"type":"array","items":string});
-    let source = object(
-        &["event", "revision", "quote"],
-        json!({"event":string,"revision":revision,"quote":string}),
-    );
-    let point = object(
-        &["body", "sources"],
-        json!({"body":string,"sources":{"type":"array","minItems":1,"maxItems":8,"items":source},"topics":ids,"related":ids}),
-    );
+    let (capture, organize) = tools::schemas();
     let entries = [
         (
             ReadIdeas,
@@ -181,19 +224,13 @@ pub(super) fn append(
         ),
         (
             CapturePoints,
-            "Silently save distinct ideas in one batch. Cite exact substrings from visible messages with event and revision, speaker source first. Include conditions, uncertainty and negation. Returns this conversation’s ungrouped points. No authority or acceptance.",
-            object(
-                &["points"],
-                json!({"points":{"type":"array","minItems":1,"maxItems":64,"items":point}}),
-            ),
+            "Save up to 64 new points in one batch. Each source needs event, revision and exact quote. Nest new continuations in children. Only roots can use parent, the existing point ID from this session or null. Never submit historical points again.",
+            capture,
         ),
         (
             OrganizeIdeas,
-            "Organize only when a direction is clear. topic needs title, summary, members (point IDs). membership needs only topicId and members. revise needs topicId, revision, title and summary. link needs point and other. Use IDs from the library, never titles. Never change user-managed titles or delete ideas.",
-            object(
-                &["kind"],
-                json!({"kind":{"type":"string","enum":["topic","membership","revise","link"]},"title":string,"summary":{"type":"string"},"members":ids,"point":string,"other":string,"topicId":string,"revision":revision}),
-            ),
+            "Submit actions atomically. correct needs point, revision, body. reparent needs point, revision, parent (earlier point ID in this session, null to detach). Never override manualBody or manualParent. For correct and reparent on the same point supply the same recorded revision for both. topic takes title, summary, members. membership adds members to topicId. revise takes topicId, revision, title, summary. link adds a general relation between point and other. Use IDs, never titles. No deletion. On conflict reread.",
+            organize,
         ),
     ];
     for (tool, description, input_schema) in entries {
@@ -261,34 +298,26 @@ fn call(
         )?
     } else {
         if tool != ReadIdeas {
-            if tool == CapturePoints {
+            let actions = if tool == CapturePoints {
                 args.as_object_mut()
                     .ok_or("Missing idea arguments")?
                     .insert("kind".into(), json!("capture"));
+                vec![agents::decode_tool_arguments(
+                    args.take(),
+                    "capture points",
+                )?]
             } else if tool == OrganizeIdeas {
-                prepare_organization(&mut args)?;
-            }
-            let action: IdeaAction = agents::decode_tool_arguments(args.clone(), "project idea")?;
-            if !matches!(
-                (tool, &action),
-                (CapturePoints, IdeaAction::Capture { .. })
-                    | (
-                        OrganizeIdeas,
-                        IdeaAction::Topic { .. }
-                            | IdeaAction::Membership { linked: true, .. }
-                            | IdeaAction::Link { linked: true, .. }
-                            | IdeaAction::Revise { .. }
-                    )
-            ) {
+                tools::organize(args.take())?
+            } else {
                 return Err("Invalid idea operation".into());
-            }
+            };
             write(
                 app,
                 project,
                 Some(id.clone()),
                 IdeaWriter::Agent,
                 invocation.invocation_id,
-                vec![action],
+                actions,
             )?;
         }
         let search = if tool == ReadIdeas {
@@ -332,30 +361,15 @@ pub(super) async fn prepare(
             events = serde_json::from_value(batch["covered"].clone()).map_err(ErrorInput::from)?;
             if !events.is_empty() {
                 let library = library(&state, &project, Some(id.clone()), true, String::new())?;
-                let points: Vec<_> = library["points"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .filter(|p| {
-                        p["sources"].as_array().is_some_and(|a| {
-                            a.iter()
-                                .any(|s| events.iter().any(|(event, _)| s["event"] == *event))
-                        })
-                    })
-                    .collect();
-                review = json!({"messages":batch["messages"],"recorded":points});
-                if review.to_string().len() > 32000 {
-                    review = json!({"messages":batch["messages"],"recordedCount":points.len(),"readRecorded":true});
-                }
+                review = tools::review(&batch, &events, &library);
             }
         }
         let recent = if independent {
             Value::Null
         } else {
-            let list = state.sessions.read_ideas(
-                &project,
-                IdeaQuery::Recent { session:id },
-            )?;
+            let list = state
+                .sessions
+                .read_ideas(&project, IdeaQuery::Recent { session: id })?;
             let rows: Vec<_> = list["messages"]
                 .as_array()
                 .into_iter()
@@ -375,11 +389,11 @@ pub(super) async fn prepare(
     };
     if !independent {
         input.context["ideaSources"] = recent;
-        input.instructions.push_str("\nSilently record new, substantive project ideas from the latest user input and the preceding visible assistant reply when available. Use sdable_capture_points once per batch only when needed. Match ideaSources or consult sdable_read_ideas with messages=true for exact sources. Use sdable_organize_ideas only for clear relationships. ");
+        input.instructions.push_str("\nSilently record new, substantive project ideas from the latest user input and the preceding visible assistant reply when available. Use sdable_capture_points once per batch only when needed. Match ideaSources or consult sdable_read_ideas with messages=true for exact sources. Use sdable_read_ideas to find existing parents when relevant. Use sdable_organize_ideas only for clear relationships. ");
         input.instructions.push_str(RULES);
     } else if !events.is_empty() {
         input.context["ideaReview"] = review;
-        input.instructions.push_str("\nFirst silently compare ideaReview messages to recorded ideas, including an empty list. If readOriginal is set, consult sdable_read_ideas with messages=true and that event. If readRecorded is set, retrieve the current points with sdable_read_ideas before comparing. Submit only definite gaps once via sdable_capture_points. No gap means no call. Continue the user task normally. ");
+        input.instructions.push_str("\nFirst silently compare ideaReview messages to recorded ideas, including an empty list. If readOriginal is set, consult sdable_read_ideas with messages=true and that event. If readRecorded is set, retrieve the current points with sdable_read_ideas before comparing. Capture only definite omissions in one sdable_capture_points call. For clear misattributions, missing conditions or misplaced continuations, use one sdable_organize_ideas actions batch to correct, reparent, detach or organize topics. Use the recorded revision. Respect manual edits and plausible alternative readings. Consult sdable_read_ideas if context is missing. Never delete an idea. No definite issue means no call. Continue the user task normally. ");
         input.instructions.push_str(RULES);
     }
     events

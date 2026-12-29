@@ -27,10 +27,33 @@ fn sources_use_only_visible_numbered_messages_and_their_original_revisions() {
     let source = &result[0].sources[0];
     assert_eq!(source.event, "long-b");
     assert_eq!(source.revision, 4);
+    let mixed = json!({"points":[{"body":"原图保留","sources":[
+        {"messageId":1,"quote":"保留原图"},{"messageId":2,"quote":"保留原图"}
+    ],"after":null,"children":[]}]});
+    assert!(extract(decode(&mixed.to_string()).unwrap(), &batch, &events).is_err());
     assert!(capture(0, "保留原图", &events).is_err());
     assert!(capture(3, "保留原图", &events).is_err());
     assert!(capture(1, "旧的上下文", &events).is_err());
     assert!(capture(1, "保留原图", &vec![("long-a".into(), 33)]).is_err());
+}
+
+#[test]
+fn invalid_point_text_is_rejected_before_persistence_for_turn_retry() {
+    let long = "文".repeat(2001);
+    let batch = json!({"messages":[{"event":"a","revision":1,"speaker":"user","text":long}]});
+    let parse = |body: &str, quote: &str| {
+        let answer = json!({"points":[{"body":body,"sources":[{"messageId":1,"quote":quote}]}]});
+        extract(
+            decode(&answer.to_string()).unwrap(),
+            &batch,
+            &vec![("a".into(), 1)],
+        )
+    };
+    for body in [" ", "无\0效", long.as_str()] {
+        assert!(parse(body, "文").is_err());
+    }
+    assert!(parse("有效", &long).is_err());
+    assert!(parse("有效", "文").is_ok());
 }
 
 #[test]
@@ -152,4 +175,161 @@ fn observe_is_opt_in_and_fenced_by_its_own_settings() {
         .or_default()
         .prompt = Some("new rule".into());
     assert_ne!(before, policy(&config).unwrap());
+}
+
+#[test]
+fn continuations_use_snapshot_refs_and_nested_new_points() {
+    let mut batch = json!({"messages":[{"event":"new","revision":2,"speaker":"user","text":"延期。最多三天。"}],"background":[]});
+    let library = json!({"points":[{"id":"b","position":2,"body":"失效","parent":"a","topics":["t"]},{"id":"a","position":1,"body":"分享"}]});
+    choices::history(&mut batch, &library);
+    let input = capture_input(&batch);
+    assert!(input.get("anchors").is_none());
+    assert_eq!(input["previous"][1]["after"], 1);
+    assert_eq!(input["previous"][1]["body"], "失效");
+    let mut answer = json!({"points":[{"body":"延期","after":2,"sources":[{"messageId":1,"quote":"延期"}],
+      "children":[{"body":"最多三天","sources":[{"messageId":1,"quote":"最多三天"}],"children":[]}]}]});
+    let parse = |a: &Value| {
+        extract(
+            decode(&a.to_string()).unwrap(),
+            &batch,
+            &vec![("new".into(), 2)],
+        )
+    };
+    let pts = parse(&answer).unwrap();
+    assert_eq!(pts[0].parent.as_deref(), Some("b"));
+    assert_eq!(pts[0].children[0].body, "最多三天");
+    answer["points"][0]["after"] = json!(77);
+    assert_eq!(parse(&answer).unwrap()[0].parent, None);
+    let child = answer["points"][0]["children"][0].clone();
+    answer["points"][0]["children"] = json!(vec![child; 64]);
+    assert!(parse(&answer).is_err());
+}
+
+#[test]
+fn correction_batch_validates_all_actions_and_requires_explicit_detach() {
+    use super::super::tools::organize;
+    let fix = json!({"kind":"correct","point":"p","body":"保留","revision":2});
+    let detach = json!({"kind":"reparent","point":"q","parent":null,"revision":3});
+    let actions = organize(json!({"actions":[fix,detach]})).unwrap();
+    assert!(matches!(
+        actions[1],
+        IdeaAction::Reparent { parent: None, .. }
+    ));
+    let same = json!({"kind":"reparent","point":"p","revision":2,"parent":null});
+    let pair = organize(json!({"actions":[fix,same]})).unwrap();
+    assert!(matches!(pair[1], IdeaAction::Reparent { revision: 3, .. }));
+    assert!(organize(json!({"actions":[fix,fix]})).is_err());
+    for bad in [
+        json!({"kind":"delete","point":"p","revision":2}),
+        json!({"kind":"reparent","point":"p","revision":2}),
+        json!({"kind":"membership","topicId":"t","members":["p"],"linked":false}),
+    ] {
+        assert!(organize(json!({"actions":[fix,bad]})).is_err());
+    }
+    assert!(organize(json!({"actions":[]})).is_err());
+}
+
+#[test]
+fn review_includes_only_matching_revisions_and_relevant_context() {
+    let batch = json!({"messages":[{"event":"current","revision":2}]});
+    let events = vec![("current".into(), 2)];
+    let mut library = json!({"points":[
+        {"id":"current","parent":"previous","topics":["t"],"sources":[{"event":"current","revision":2}],"manualBody":true},
+        {"id":"stale","sources":[{"event":"current","revision":1}]},
+        {"id":"previous","body":"original","revision":3},
+        {"id":"unrelated"}],"topics":[{"id":"t","title":"direction"},{"id":"other"}]});
+    let review = super::super::tools::review(&batch, &events, &library);
+    assert_eq!(review["recorded"].as_array().unwrap().len(), 1);
+    assert_eq!(review["recorded"][0]["manualBody"], true);
+    assert_eq!(review["parents"][0]["body"], "original");
+    assert_eq!(review["topics"].as_array().unwrap().len(), 1);
+    library["points"][0]["body"] = json!("a".repeat(32000));
+    let fallback = super::super::tools::review(&batch, &events, &library);
+    assert_eq!(fallback["readRecorded"], true);
+    assert!(fallback.get("recorded").is_none());
+}
+
+#[test]
+fn human_adjustments_accept_unique_parents_or_a_single_point_edit() {
+    let actions = |value: Value| {
+        serde_json::from_value::<super::super::IdeaUpdate>(value)
+            .unwrap()
+            .actions()
+    };
+    let one = json!({"kind":"reparent","point":"p","revision":1,"parent":null});
+    let two = json!({"kind":"reparent","point":"q","revision":1,"parent":"p"});
+    let remove = json!({"kind":"delete","point":"p","revision":1});
+    assert!(actions(remove.clone()).is_ok());
+    assert_eq!(actions(json!({"actions":[one,two]})).unwrap().len(), 2);
+    assert!(actions(json!({"actions":[one,one]})).is_err());
+    assert!(actions(json!({"actions":[one,remove]})).is_err());
+    let fix = json!({"kind":"correct","point":"p","body":"更新","revision":1});
+    let pair = actions(json!({"actions":[fix,one]})).unwrap();
+    assert!(matches!(pair[1], IdeaAction::Reparent { revision: 2, .. }));
+    assert!(actions(json!({"actions":[fix,two]})).is_err());
+}
+
+#[tokio::test]
+async fn retry_recovers_one_turn_but_never_repeats_setup_or_stale_work() {
+    let mut calls = 0;
+    let result = capture_with_retry(
+        || {
+            calls += 1;
+            std::future::ready(if calls == 1 {
+                Err(AttemptError::Turn("bad json".into()))
+            } else {
+                Ok(7)
+            })
+        },
+        || true,
+        Duration::ZERO,
+    )
+    .await;
+    assert_eq!(result.unwrap(), 7);
+    assert_eq!(calls, 2);
+    for (setup, current, expected) in [(true, true, 1), (false, false, 1), (false, true, 2)] {
+        let mut calls = 0;
+        let result: Result<(), _> = capture_with_retry(
+            || {
+                calls += 1;
+                std::future::ready(Err(if setup {
+                    AttemptError::Setup("no model".into())
+                } else {
+                    AttemptError::Turn("transport".into())
+                }))
+            },
+            || current,
+            Duration::ZERO,
+        )
+        .await;
+        assert!(result.is_err());
+        assert_eq!(calls, expected);
+    }
+}
+
+#[test]
+fn activity_is_bound_to_one_project_session_and_configuration() {
+    let observation = Observation::default();
+    let config = IdeaQueueState {
+        generation: "current".into(),
+        needs_review: false,
+    };
+    let project = ProjectId::from("project".to_owned());
+    let id = SessionId::from("session".to_owned());
+    assert!(!observation.running(&project, &id, &config));
+    observation
+        .active
+        .lock()
+        .insert((project.clone(), id.clone()), config.clone());
+    assert!(observation.running(&project, &id, &config));
+    assert!(!observation.running(&project, &SessionId::from("other".to_owned()), &config));
+    assert!(!observation.running(&ProjectId::from("other".to_owned()), &id, &config));
+    assert!(!observation.running(
+        &project,
+        &id,
+        &IdeaQueueState {
+            generation: "next".into(),
+            ..config.clone()
+        }
+    ));
 }

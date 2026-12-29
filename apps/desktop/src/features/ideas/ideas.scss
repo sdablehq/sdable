@@ -29,7 +29,9 @@
     grid-column: 1 / -1;
     grid-row: 2;
     width: min(180px, 90%);
-    &:has(> .idea-side[data-expanded="true"]) { width: min(308px, 90%); }
+    &:has(> .idea-side[data-expanded="true"]) {
+      width: min(308px, 90%);
+    }
     z-index: 3;
   }
 }
@@ -46,6 +48,7 @@
 }
 
 .idea-tabs,
+.idea-recovery,
 .idea-work,
 .idea-browser,
 .idea-editor {
@@ -114,28 +117,74 @@
     min-height: 28px;
     padding: var(--space-1);
   }
-  small[data-updated="true"] {
-    color: var(--color-accent-readable);
-    font-weight: 700;
+  &[data-empty="true"] {
+    padding: 0 30px 0 0;
+    border: 0;
+    margin: 0;
   }
-  small[data-updated="true"]::after {
+  button:first-child:not(.button-cmp) {
+    position: relative;
+    flex: 1.35;
+    padding-inline: 1px;
+  }
+  .idea-eye {
+    position: absolute;
+    top: 2px;
+    inset-inline-end: 3px;
+    color: var(--color-accent-readable);
+    opacity: 0.63;
+    @media (prefers-reduced-motion: no-preference) {
+      animation: idea-eye-appear 180ms ease-out;
+    }
+  }
+  :is([data-alert="true"], [data-updated="true"])::after {
     content: "";
-    display: inline-block;
-    margin-left: 3px;
+    position: absolute;
+    top: 4px;
+    inset-inline-end: 5px;
     width: 5px;
     height: 5px;
     border-radius: 50%;
     background: var(--color-accent);
   }
+  [data-alert="true"]::after {
+    background: var(--color-warning);
+  }
 }
 
-.idea-side > p.idea-state {
-  margin: var(--space-1);
+.idea-browser > button.idea-add:not(.button-cmp) {
+  position: absolute;
+  top: 0;
+  inset-inline-end: 0;
+  width: 26px;
+  height: 28px;
+  padding: 0;
+  color: var(--color-text-muted);
+}
+@keyframes idea-eye-appear {
+  from {
+    opacity: 0;
+  }
+}
+.idea-recovery {
   overflow: auto;
   flex-shrink: 2;
+  margin-block: var(--space-1);
   font-size: var(--font-size-caption);
-  overflow-wrap: anywhere;
   color: var(--color-text-muted);
+  p {
+    margin: var(--space-1);
+    overflow-wrap: anywhere;
+  }
+  button:not(.button-cmp) {
+    width: 100%;
+    justify-content: flex-start;
+    text-align: start;
+    color: var(--color-accent-readable);
+    svg {
+      flex: none;
+    }
+  }
 }
 .idea-work {
   margin-top: var(--space-2);
@@ -167,7 +216,6 @@
   display: grid;
   gap: var(--space-2);
   header,
-  .idea-state,
   .idea-selection {
     display: flex;
     align-items: center;
@@ -176,7 +224,6 @@
     gap: var(--space-1);
   }
   .idea-controls,
-  .idea-state,
   .idea-version,
   .idea-selection {
     font-size: var(--font-size-caption);
@@ -186,17 +233,13 @@
     background: var(--color-surface-muted);
     border-radius: var(--radius-control);
   }
-  .idea-state {
-    padding: 0 var(--space-1);
-  }
-  .idea-toolbar {
+  .idea-actions:not([hidden]) {
     display: flex;
-    gap: var(--space-1);
-    align-items: center;
-    > button {
-      width: 30px;
-      height: 30px;
-      flex: none;
+    color: var(--color-text-muted);
+    button:not(.button-cmp) {
+      flex: 1;
+      min-width: 0;
+      height: 28px;
       padding: 0;
     }
   }
@@ -214,10 +257,27 @@
       min-width: 0;
       padding: 0 6px;
       height: 28px;
-    }
-    .idea-toolbar > button {
-      width: 26px;
-      height: 28px;
+      padding-inline-end: 1px;
+      &:focus-within {
+        box-shadow: inset 0 0 0 1px var(--color-accent);
+      }
+      input:focus-visible {
+        outline: none;
+      }
+      input::-webkit-search-cancel-button {
+        display: none;
+      }
+      button:not(.button-cmp) {
+        flex: none;
+        width: 22px;
+        height: 24px;
+        padding: 0;
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        :root:not([data-reduced-motion="true"]) & {
+          animation: idea-search-in 185ms ease-out;
+        }
+      }
     }
     .idea-search svg {
       flex: none;
@@ -363,6 +423,14 @@
   align-items: center;
   gap: var(--space-1);
 }
+@keyframes idea-search-in {
+  from {
+    clip-path: inset(0 82% 0 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
 .idea-tree,
 .idea-tree ul {
   margin: 0;
@@ -414,6 +482,84 @@
     }
     svg {
       flex: none;
+    }
+  }
+  &:empty {
+    display: none;
+  }
+  .idea-leaf[data-child="true"] {
+    margin-inline-start: 14px;
+    label {
+      color: var(--color-accent-readable);
+    }
+    &::before {
+      content: "";
+      position: absolute;
+      inset-block: 0;
+      inset-inline-start: -4px;
+      border-inline-start: 1px solid var(--color-border-subtle);
+    }
+  }
+  .idea-origin-list {
+    padding: 0;
+    margin: 0;
+    .idea-leaf::before {
+      display: none;
+    }
+  }
+  button.idea-origin:not(.button-cmp) {
+    width: 100%;
+    justify-content: flex-start;
+    padding: 0 4px;
+    height: 27px;
+    font-weight: 600;
+    color: var(--color-accent-readable);
+    small {
+      color: var(--color-text-muted);
+    }
+  }
+  .idea-leaf button[aria-expanded]:not(.button-cmp) {
+    gap: 4px;
+    > svg {
+      margin-inline-start: 4px;
+      color: var(--color-text-muted);
+    }
+    &[aria-expanded="true"] > svg,
+    small {
+      color: var(--color-accent-readable);
+    }
+    small {
+      margin-inline-start: auto;
+    }
+  }
+  .idea-leaf button.idea-inspect[hidden] {
+    display: none;
+  }
+  .idea-leaf button.idea-inspect:not(.button-cmp) {
+    position: absolute;
+    inset-inline-end: 0;
+    opacity: 0;
+    padding: 0;
+    justify-content: center;
+    width: 20px;
+    color: var(--color-text-muted);
+  }
+  .idea-leaf:has(.idea-inspect:not([hidden])):is(:hover, :focus-within) {
+    small {
+      visibility: hidden;
+    }
+    button.idea-inspect {
+      opacity: 1;
+    }
+  }
+  @media (hover: none) {
+    .idea-leaf:has(.idea-inspect:not([hidden])) {
+      small {
+        visibility: hidden;
+      }
+      button.idea-inspect {
+        opacity: 1;
+      }
     }
   }
   .idea-leaf label {
@@ -554,6 +700,18 @@
     align-items: center;
     gap: var(--space-2);
     justify-content: space-between;
+  }
+  .idea-adjust {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(105px, 36%);
+    align-items: center;
+    overflow-wrap: anywhere;
+  }
+  .idea-adjust-actions {
+    position: sticky;
+    bottom: 0;
+    background: var(--color-surface);
+    padding-block: var(--space-2);
   }
   .idea-row button {
     flex: none;

@@ -2,6 +2,40 @@ use super::*;
 use sdable_core::session::IdeaSource;
 use std::collections::BTreeSet;
 
+pub(super) fn history(batch: &mut Value, library: &Value) {
+    let input = capture_input(batch);
+    let mut remaining = 128_000usize
+        .saturating_sub(input.to_string().len())
+        .min(32_000);
+    let mut recent = Vec::new();
+    for point in library["points"].as_array().into_iter().flatten().take(128) {
+        let cost = point["body"].to_string().len() + 100;
+        if cost > remaining {
+            break;
+        }
+        remaining -= cost;
+        recent.push(point);
+    }
+    recent.sort_by_key(|p| {
+        (
+            p["position"].as_i64(),
+            p["offset"].as_i64(),
+            p["sequence"].as_i64(),
+        )
+    });
+    let ids: Vec<_> = recent.iter().map(|p| p["id"].clone()).collect();
+    let rows: Vec<_> = recent
+        .iter()
+        .enumerate()
+        .map(|(i, p)| {
+            let parent = ids.iter().position(|id| id == &p["parent"]).map(|j| j + 1);
+            json!({"ref":i+1,"body":p["body"],"speaker":p["sources"][0]["speaker"],"after":parent})
+        })
+        .collect();
+    batch["previous"] = json!(rows);
+    batch["anchors"] = json!(ids);
+}
+
 // Short numbers are local to a single request. Never look them up against a
 // refreshed library, or a change in ordering could silently retarget a write.
 pub(super) fn capture_input(batch: &Value) -> Value {
@@ -12,7 +46,7 @@ pub(super) fn capture_input(batch: &Value) -> Value {
         .enumerate()
         .map(|(i, m)| json!({"messageId":i+1,"speaker":m["speaker"],"text":m["text"]}))
         .collect();
-    json!({"messages":messages,"background":batch["background"]})
+    json!({"messages":messages,"background":batch["background"],"previous":batch.get("previous").cloned().unwrap_or_else(||json!([]))})
 }
 
 pub(super) fn extract(
@@ -38,30 +72,58 @@ pub(super) fn extract(
             quote: s.quote,
         })
     };
-    if reply.points.len() > 64 {
-        return Err("Observe returned too many points".into());
-    }
-    reply
-        .points
-        .into_iter()
-        .map(|point| {
-            if !(1..=8).contains(&point.sources.len()) {
-                return Err("Observe returned an invalid source count".into());
-            }
-            let sources = point
-                .sources
-                .into_iter()
-                .map(source)
-                .collect::<Option<Vec<_>>>()
-                .ok_or("Observe returned an unverified source")?;
-            Ok(IdeaDraft {
-                body: point.body,
-                sources,
-                topics: vec![],
-                related: vec![],
+    fn convert(
+        records: Vec<replies::PointRecord>,
+        batch: &Value,
+        source: &impl Fn(replies::Citation) -> Option<IdeaSource>,
+        remaining: &mut usize,
+        root: bool,
+    ) -> Result<Vec<IdeaDraft>, ErrorInput> {
+        *remaining = remaining
+            .checked_sub(records.len())
+            .ok_or("Observe returned too many points")?;
+        records
+            .into_iter()
+            .map(|point| {
+                if !(1..=8).contains(&point.sources.len()) {
+                    return Err("Observe returned an invalid source count".into());
+                }
+                let speaker = |s: &replies::Citation| {
+                    &batch["messages"][s.message_id.saturating_sub(1)]["speaker"]
+                };
+                if point
+                    .sources
+                    .iter()
+                    .any(|s| speaker(s) != speaker(&point.sources[0]))
+                {
+                    return Err("Observe mixed speakers in one point".into());
+                }
+                let sources = point
+                    .sources
+                    .into_iter()
+                    .map(source)
+                    .collect::<Option<Vec<_>>>()
+                    .ok_or("Observe returned an unverified source")?;
+                let parent = point
+                    .after
+                    .filter(|_| root)
+                    .and_then(|n| batch["anchors"].get(n.checked_sub(1)?)?.as_str())
+                    .map(str::to_owned);
+                let children = convert(point.children, batch, source, remaining, false)?;
+                let draft = IdeaDraft {
+                    body: point.body,
+                    sources,
+                    topics: vec![],
+                    related: vec![],
+                    parent,
+                    children,
+                };
+                draft.validated_body().map_err(ErrorInput::source)?;
+                Ok(draft)
             })
-        })
-        .collect()
+            .collect()
+    }
+    convert(reply.points, batch, &source, &mut 64, true)
 }
 
 pub(super) struct Candidates<'a> {

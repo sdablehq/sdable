@@ -16,7 +16,22 @@ export type Point = {
   topics: string[];
   related: string[];
   prior: string[];
+  parent?: string | null;
+  position?: number;
+  offset?: number;
+  sequence?: number;
 };
+export function origin(p: Point) {
+  const first = p.sources[0]?.speaker;
+  return p.sources.some((s) => s.speaker !== first) ? "both" : first;
+}
+
+export function sourceOrder(a: Point, b: Point) {
+  return (
+    (a.position ?? 0) - (b.position ?? 0) || (a.offset ?? 0) - (b.offset ?? 0) || (a.sequence ?? 0) - (b.sequence ?? 0)
+  );
+}
+
 export type Topic = {
   id: string;
   title: string;
@@ -34,6 +49,7 @@ export type Library = {
   work: Work[];
   independent: boolean;
   available?: boolean;
+  observing?: boolean;
   status: { state: string; count: number }[];
 };
 export type Message = Omit<Source, "quote"> & { text: string; position: number };
@@ -44,13 +60,15 @@ export function messages(projectId: string, sessionId: string, before?: number, 
 }
 
 export function useLibrary({ project, session }: Scope, active = true) {
-  const runtime = useApplicationStore(state => state.intents.projection);
+  const runtime = useApplicationStore((state) => state.intents.projection);
   const [data, setData] = useState<Library>();
   const [failed, setFailed] = useState(false);
   const [writing, setWriting] = useState(false);
   const sequence = useRef(0);
+  const activity = useRef<{ observing: boolean } | null>(null);
   const reload = useCallback(async () => {
     const id = ++sequence.current;
+    const before = activity.current;
     try {
       const value = await invoke<Library>("read_project_ideas", {
         projectId: project,
@@ -58,6 +76,7 @@ export function useLibrary({ project, session }: Scope, active = true) {
         kind: "library",
       });
       if (sequence.current === id) {
+        if (activity.current && before !== activity.current) value.observing = activity.current.observing;
         setData(value);
         setFailed(false);
       }
@@ -90,6 +109,17 @@ export function useLibrary({ project, session }: Scope, active = true) {
         if (!session || session === payload?.sessionId) refresh();
       }),
     ];
+    if (session)
+      listeners.push(
+        listen<{ projectId: string; sessionId: string; observing: boolean }>(
+          "sdable-observation-activity",
+          ({ payload }) => {
+            if (!live || payload?.projectId !== project || payload.sessionId !== session) return;
+            activity.current = { observing: payload.observing };
+            setData((previous) => (previous ? { ...previous, observing: payload.observing } : previous));
+          },
+        ),
+      );
     void Promise.allSettled(listeners).then(() => {
       if (live) void reload();
     });

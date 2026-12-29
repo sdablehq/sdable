@@ -1,7 +1,10 @@
 import { useEffect, useId, useState } from "react";
+import { ThreadHistory } from "./ThreadEditor";
 import { Dialog, DialogCloseButton } from "../../components/ui/Dialog";
 import {
   messages,
+  origin,
+  sourceOrder,
   type Point,
   type Topic,
   type Scope,
@@ -175,6 +178,14 @@ export function IdeaEditor({ edit, data, store, close, project, session, zh }: P
   const [remove, setRemove] = useState(false);
   const [existing, setExisting] = useState("");
   const [failed, setFailed] = useState(false);
+  const [parent, setParent] = useState(point?.parent ?? "");
+  const bodyChanged = !!point && body !== point.body;
+  const parentChanged = !!point && parent !== (point.parent ?? "");
+  const dirty = bodyChanged || parentChanged;
+  const speaker = point && origin(point);
+  const earlier = point
+    ? data.points.filter((p) => p.session === point.session && sourceOrder(p, point) < 0).sort(sourceOrder)
+    : [];
   const [related, setRelated] = useState("");
   const ids = edit.kind === "group" ? edit.ids : point ? [point.id] : [];
   const title = zh
@@ -188,6 +199,13 @@ export function IdeaEditor({ edit, data, store, close, project, session, zh }: P
   const save = async (op: object) => {
     if (await store.submit(op)) close(true);
     else setFailed(true);
+  };
+  const savePoint = () => {
+    if (!point || !dirty) return;
+    const target = { point: point.id, revision: point.revision };
+    const correction = { kind: "correct", ...target, body };
+    const move = { kind: "reparent", ...target, parent: parent || null };
+    void save(bodyChanged && parentChanged ? { actions: [correction, move] } : bodyChanged ? correction : move);
   };
   const stale =
     (point && data.points.find((p) => p.id === point.id)?.revision !== point.revision) ||
@@ -212,7 +230,8 @@ export function IdeaEditor({ edit, data, store, close, project, session, zh }: P
             {point && (
               <>
                 <small>
-                  {point.sessionTitle} · {point.sources[0]?.speaker === "user" ? (zh ? "我" : "Me") : "Agent"} ·{" "}
+                  {point.sessionTitle} ·{" "}
+                  {speaker === "both" ? (zh ? "共同" : "Both") : speaker === "user" ? (zh ? "我" : "Me") : "Agent"} ·{" "}
                   {zh ? "由以下来源记录" : "Recorded by"}{" "}
                   {zh
                     ? ({ Human: "用户", Observer: "独立观察", Agent: "主 Agent" }[point.recorder] ?? point.recorder)
@@ -225,13 +244,15 @@ export function IdeaEditor({ edit, data, store, close, project, session, zh }: P
                   aria-label={zh ? "想法正文" : "Idea text"}
                   onChange={(e) => setBody(e.target.value)}
                 />
-                {body !== point.body && (
-                  <button
-                    className="idea-primary"
-                    disabled={!body.trim()}
-                    onClick={() => void save({ kind: "correct", point: point.id, revision: point.revision, body })}
-                  >
-                    {zh ? "保存修正" : "Save correction"}
+                {bodyChanged && (
+                  <button className="idea-primary" disabled={!body.trim()} onClick={savePoint}>
+                    {parentChanged
+                      ? zh
+                        ? "保存正文与接续"
+                        : "Save text and connection"
+                      : zh
+                        ? "保存修正"
+                        : "Save correction"}
                   </button>
                 )}
                 {!!point.prior.length && (
@@ -243,12 +264,35 @@ export function IdeaEditor({ edit, data, store, close, project, session, zh }: P
                   </details>
                 )}
                 <Original {...{ point, project, zh }} />
+                {point.parent && <ThreadHistory earlier={earlier} point={point} zh={zh} />}
+                {!!earlier.length && (
+                  <div className="idea-row">
+                    <select
+                      aria-label={zh ? "接续的想法" : "Continues idea"}
+                      value={parent}
+                      onChange={(e) => setParent(e.target.value)}
+                    >
+                      <option value="">{zh ? "独立想法" : "Independent idea"}</option>
+                      {earlier.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.body.slice(0, 85)}
+                        </option>
+                      ))}
+                    </select>
+                    {!bodyChanged && (
+                      <button disabled={!parentChanged} onClick={savePoint}>
+                        {parent ? (zh ? "接续" : "Continue") : zh ? "解除接续" : "Detach idea"}
+                      </button>
+                    )}
+                  </div>
+                )}
                 {data.topics
                   .filter((t) => point.topics.includes(t.id))
                   .map((t) => (
                     <div className="idea-row" key={t.id}>
                       <span>{t.title}</span>
                       <button
+                        disabled={dirty}
                         onClick={() => void save({ kind: "membership", topic: t.id, members: ids, linked: false })}
                       >
                         {zh ? "移出方向" : "Detach"}
@@ -260,7 +304,10 @@ export function IdeaEditor({ edit, data, store, close, project, session, zh }: P
                   .map((p) => (
                     <div className="idea-row" key={p.id}>
                       <span>{p.body}</span>
-                      <button onClick={() => void save({ kind: "link", point: point.id, other: p.id, linked: false })}>
+                      <button
+                        disabled={dirty}
+                        onClick={() => void save({ kind: "link", point: point.id, other: p.id, linked: false })}
+                      >
                         {zh ? "解除关联" : "Unlink"}
                       </button>
                     </div>
@@ -281,7 +328,7 @@ export function IdeaEditor({ edit, data, store, close, project, session, zh }: P
                       ))}
                   </select>
                   <button
-                    disabled={!related}
+                    disabled={dirty || !related}
                     onClick={() => void save({ kind: "link", point: point.id, other: related, linked: true })}
                   >
                     {zh ? "关联" : "Link"}
@@ -306,7 +353,7 @@ export function IdeaEditor({ edit, data, store, close, project, session, zh }: P
                     ))}
                 </select>
                 <button
-                  disabled={!existing}
+                  disabled={dirty || !existing}
                   onClick={() => void save({ kind: "membership", topic: existing, members: ids, linked: true })}
                 >
                   {zh ? "加入" : "Join"}
@@ -316,6 +363,7 @@ export function IdeaEditor({ edit, data, store, close, project, session, zh }: P
             {point && (
               <button
                 className="idea-danger"
+                disabled={dirty}
                 onClick={() =>
                   remove ? void save({ kind: "delete", point: point.id, revision: point.revision }) : setRemove(true)
                 }

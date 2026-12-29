@@ -1,4 +1,5 @@
 use super::*;
+mod threads;
 
 fn changed(count: usize) -> Result<(), SessionError> {
     if count != 1 {
@@ -60,6 +61,24 @@ impl Access<'_> {
         }
         for p in points {
             let session = self.point(p)?;
+            if self.writer == IdeaWriter::Human {
+                let op = if linked {
+                    "DELETE FROM idea_exclusions WHERE point=?1 AND topic=?2"
+                } else {
+                    "INSERT OR IGNORE INTO idea_exclusions VALUES(?1,?2)"
+                };
+                self.db.execute(op, params![p, id]).map_err(persistence)?;
+            } else if self
+                .db
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM idea_exclusions WHERE point=?1 AND topic=?2)",
+                    params![p, id],
+                    |r| r.get::<_, bool>(0),
+                )
+                .map_err(persistence)?
+            {
+                return Err(invalid());
+            }
             if linked {
                 self.db
                     .execute(
@@ -99,86 +118,6 @@ impl Access<'_> {
         self.db.execute(op, params![a, b]).map_err(persistence)?;
         Ok(())
     }
-
-    fn capture(&self, key: &str, draft: &IdeaDraft) -> Result<(), SessionError> {
-        let session = self.session.ok_or_else(invalid)?;
-        let body = required(&draft.body, 2000)?;
-        if draft.sources.is_empty()
-            || draft.sources.len() > 8
-            || draft.topics.len() > 16
-            || draft.related.len() > 16
-        {
-            return Err(invalid());
-        }
-        let mut sources = Vec::new();
-        for source in &draft.sources {
-            sources.push((source, live_source(self.db, session, source)?));
-        }
-        let digest = identity(
-            &serde_json::to_string(&(session, body, &draft.sources)).map_err(persistence)?,
-        );
-        let id = identity(key);
-        let inserted = self
-            .db
-            .execute(
-                "INSERT OR IGNORE INTO idea_fingerprints VALUES(?1,?2)",
-                params![digest, id],
-            )
-            .map_err(persistence)?;
-        if inserted == 0 {
-            let existing: String = self
-                .db
-                .query_row(
-                    "SELECT point FROM idea_fingerprints WHERE digest=?1",
-                    [&digest],
-                    |r| r.get(0),
-                )
-                .map_err(persistence)?;
-            if self.writer != IdeaWriter::Human
-                || self
-                    .db
-                    .query_row(
-                        "SELECT EXISTS(SELECT 1 FROM idea_points WHERE id=?1)",
-                        [&existing],
-                        |r| r.get::<_, bool>(0),
-                    )
-                    .map_err(persistence)?
-            {
-                return Ok(());
-            }
-            self.db
-                .execute(
-                    "UPDATE idea_fingerprints SET point=?2 WHERE digest=?1",
-                    params![digest, id],
-                )
-                .map_err(persistence)?;
-        }
-        self.db.execute("INSERT INTO idea_points(id,session,body,recorder,created) VALUES(?1,?2,?3,?4,CAST(unixepoch('subsec')*1000 AS INTEGER))",
-            params![id,session,body,format!("{:?}",self.writer)]).map_err(persistence)?;
-        for (ordinal, (source, speaker)) in sources.iter().enumerate() {
-            self.db
-                .execute(
-                    "INSERT INTO idea_sources VALUES(?1,?2,?3,?4,?5,?6)",
-                    params![
-                        id,
-                        ordinal as i64,
-                        source.event,
-                        source.revision,
-                        source.quote,
-                        speaker
-                    ],
-                )
-                .map_err(persistence)?;
-        }
-        for topic in &draft.topics {
-            self.topic(topic)?;
-            self.members(topic, std::slice::from_ref(&id), true)?;
-        }
-        for other in &draft.related {
-            self.link(&id, other, true)?;
-        }
-        Ok(())
-    }
 }
 
 pub(super) fn commit(db: &Connection, edit: &Edit) -> Result<(), SessionError> {
@@ -201,25 +140,20 @@ pub(super) fn commit(db: &Connection, edit: &Edit) -> Result<(), SessionError> {
         return Err(invalid());
     }
     match &edit.action {
-        IdeaAction::Capture { points } => {
-            if points.is_empty() || points.len() > 64 {
-                return Err(invalid());
-            }
-            for (index, point) in points.iter().enumerate() {
-                access.capture(&format!("{}:{index}", edit.id), point)?;
-            }
-        }
+        IdeaAction::Capture { points } => access.capture(&edit.id, points)?,
         IdeaAction::Correct {
             point,
             revision,
             body,
-        } if human => {
-            access.point(point)?;
-            changed(db.execute("UPDATE idea_points SET prior=json_insert(prior,'$[#]',body),body=?1,revision=revision+1 WHERE id=?2 AND revision=?3",
-                params![required(body,2000)?,point,revision]).map_err(persistence)?)?;
-        }
+        } => access.adjust(point, *revision, Some(body), None)?,
+        IdeaAction::Reparent {
+            point,
+            revision,
+            parent,
+        } => access.adjust(point, *revision, None, parent.as_deref())?,
         IdeaAction::Delete { point, revision } if human => {
             access.point(point)?;
+            db.execute("UPDATE idea_points SET revision=revision+1 WHERE id IN (SELECT point FROM idea_threads WHERE parent=?1)",[point]).map_err(persistence)?;
             changed(
                 db.execute(
                     "DELETE FROM idea_points WHERE id=?1 AND revision=?2",

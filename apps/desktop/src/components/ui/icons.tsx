@@ -33,6 +33,11 @@ import { PauseRegular } from "@fluentui/react-icons/headless/svg/pause";
 import { StopFilled } from "@fluentui/react-icons/headless/svg/stop";
 import { ScreenshotRegular } from "@fluentui/react-icons/headless/svg/screenshot";
 import { SettingsRegular } from "@fluentui/react-icons/headless/svg/settings";
+import { BotRegular } from "@fluentui/react-icons/headless/svg/bot";
+import { PeopleRegular } from "@fluentui/react-icons/headless/svg/people";
+import { TextBulletListRegular } from "@fluentui/react-icons/headless/svg/text-bullet-list";
+import { ArrowSortDownLinesRegular } from "@fluentui/react-icons/headless/svg/arrow-sort-down-lines";
+import { ArrowSortUpLinesRegular } from "@fluentui/react-icons/headless/svg/arrow-sort-up-lines";
 import { BranchRegular } from "@fluentui/react-icons/headless/svg/branch";
 import { DocumentBulletListRegular } from "@fluentui/react-icons/headless/svg/document-bullet-list";
 import { DocumentAddRegular } from "@fluentui/react-icons/headless/svg/document-add";
@@ -147,6 +152,11 @@ export const SpecIcon = projectIcon("SpecIcon", DocumentBulletListRegular);
 
 export const DocumentAddIcon = projectIcon("DocumentAddIcon", DocumentAddRegular);
 
+export const BotIcon = projectIcon("BotIcon", BotRegular);
+export const PeopleIcon = projectIcon("PeopleIcon", PeopleRegular);
+export const TextBulletListIcon = projectIcon("TextBulletListIcon", TextBulletListRegular);
+export const ArrowSortDownLinesIcon = projectIcon("ArrowSortDownLinesIcon", ArrowSortDownLinesRegular);
+export const ArrowSortUpLinesIcon = projectIcon("ArrowSortUpLinesIcon", ArrowSortUpLinesRegular);
 export const GuideIcon = projectIcon("GuideIcon", BranchRegular);
 
 export const SettingsIcon = projectIcon("SettingsIcon", SettingsRegular);

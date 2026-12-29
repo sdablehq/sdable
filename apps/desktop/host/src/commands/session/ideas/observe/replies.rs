@@ -11,6 +11,10 @@ pub(super) struct PointsReply {
 pub(super) struct PointRecord {
     pub body: String,
     pub sources: Vec<Citation>,
+    #[serde(default)]
+    pub after: Option<usize>,
+    #[serde(default)]
+    pub children: Vec<PointRecord>,
 }
 
 #[derive(Deserialize)]
@@ -27,14 +31,14 @@ impl StructuredReply for PointsReply {
             "required":["messageId","quote"],
             "properties":{"messageId":{"type":"integer"},"quote":{"type":"string"}}
         });
-        let point = json!({
-            "type":"object","additionalProperties":false,"required":["body","sources"],
-            "properties":{"body":{"type":"string"},"sources":{"type":"array","items":source}}
-        });
-        json!({
-            "type":"object","additionalProperties":false,"required":["points"],
-            "properties":{"points":{"type":"array","items":point}}
-        })
+        let props = json!({"body":{"type":"string"},"sources":{"type":"array","items":source},
+            "children":{"type":"array","items":{"$ref":"#/$defs/node"}}});
+        let node = json!({"type":"object","additionalProperties":false,"required":["body","sources","children"],"properties":props});
+        let mut root = node.clone();
+        root["properties"]["after"] = json!({"anyOf":[{"type":"integer"},{"type":"null"}]});
+        root["required"] = json!(["body", "sources", "children", "after"]);
+        json!({"type":"object","additionalProperties":false,"required":["points"],
+            "$defs":{"node":node},"properties":{"points":{"type":"array","items":root}}})
     }
 }
 
