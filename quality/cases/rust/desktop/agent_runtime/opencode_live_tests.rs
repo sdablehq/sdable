@@ -34,7 +34,9 @@ fn response_for(
                 content.len() == 1
                     && content[0]["type"] == "diff"
                     && content[0]["path"] == target
-                    && content[0]["oldText"] == ""
+                    // OpenCode 2.2 reports a new file with an explicit null oldText.
+                    && content[0].get("oldText").is_some_and(|old| old.is_null() || old == "")
+                    && !Path::new(&target).try_exists().unwrap_or(true)
                     && content[0]["newText"]
                         .as_str()
                         .is_some_and(|text| text.trim() == marker)
@@ -72,9 +74,12 @@ fn bounded_turn(
     let (cancel_tx, cancel) = mpsc::channel();
     let (done_tx, done_rx) = mpsc::channel::<()>();
     let watchdog = thread::spawn(move || {
-        if done_rx.recv_timeout(Duration::from_secs(90)).is_err() {
+        if let Err(mpsc::RecvTimeoutError::Timeout) = done_rx.recv_timeout(Duration::from_secs(90))
+        {
             let _ = cancel_tx.send(());
+            return true;
         }
+        false
     });
     let model = std::env::var("SDABLE_OPENCODE_MODEL").ok();
     let result = host.run_turn(
@@ -102,7 +107,10 @@ fn bounded_turn(
         &mut |_| {},
     );
     let _ = done_tx.send(());
-    watchdog.join().unwrap();
+    assert!(
+        !watchdog.join().unwrap(),
+        "OpenCode permission turn timed out"
+    );
     result
 }
 
@@ -227,7 +235,10 @@ child.once('exit',code=>process.exit(code??1));
         )
         .unwrap();
         let output = result.expect("real OpenCode completes the permission check");
-        assert!(!output.interrupted, "{label}/{decision} timed out");
+        // Reject and cancel can both return an interrupted turn. Verify the exact response below.
+        if decision == "allow" {
+            assert!(!output.interrupted, "{label}/{decision} interrupted");
+        }
         if let Some(id) = &provider_id {
             assert_eq!(output.provider_session_id.as_ref(), Some(id));
         } else {

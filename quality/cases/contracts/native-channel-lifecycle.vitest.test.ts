@@ -1,3 +1,4 @@
+import { stageBundleWriterLock } from "@sdable/build-tools/stage-bundle-writer-lock";
 import { stageCuaFixture } from "../../fixtures/native/stage-cua-fixture.ts";
 import assert from 'node:assert/strict';
 import { test as base, type TestContext, vi } from 'vitest';
@@ -22,6 +23,7 @@ const test = base
     const root = mkdtempSync(join(tmpdir(), 'sdable-cua-runtime-template-'));
     onCleanup(() => rmSync(root, { recursive: true, force: true }));
     await stagePreviewTauriRuntime(root, { sourceRoot: repository });
+    stageBundleWriterLock(repository, join(root, "service-bundle"));
     return root;
   })
   .extend('fakeSdk', { scope: 'file' }, async ({}, { onCleanup }) => {
@@ -47,6 +49,7 @@ async function staged(t: CleanupContext, runtimeTemplate: string, fakeSdk?: stri
   const root = mkdtempSync(join(tmpdir(), 'sdable-cua-sdk-channel-'));
   t.onTestFinished(() => rmSync(root, { recursive: true, force: true }));
   cpSync(runtimeTemplate, root, { recursive: true });
+  mkdirSync(join(root, 'attempts', 'fixture-run'), { recursive: true });
   const native = join(root, 'preview-tauri');
   if (fakeSdk) cpSync(fakeSdk, join(native, 'node_modules/@trycua/cua-driver/dist/index.js'));
   writeFileSync(join(native, 'provider.mjs'), [
@@ -89,6 +92,7 @@ function request(f: Awaited<ReturnType<typeof staged>>) {
   return {
     protocolVersion: 1, bundleId: 'tauri', action: 'nativeTool',
     configuration: f.configuration, runtimeRoot: f.root, workspace: f.root, runId: 'fixture-run',
+    runDirectory: join(f.root, 'attempts', 'fixture-run'),
     arguments: { name: 'get_window_state', arguments: { pid: 'wrong' }, controlLease: 'fixture-lease' },
   };
 }
@@ -131,7 +135,7 @@ test('Service entry routes valid native operations and rejects foreign configura
     await assert.rejects(f.execute({ ...input, bundleId: 'web', configuration: web }), /Unsupported Service Bundle action/);
     await assert.rejects(f.execute({ ...input, configuration: web }), /Configuration does not belong to this Bundle/);
   }
-  await assert.rejects(f.execute({ ...request(f), protocolVersion: 1 }), /Unsupported Service Bundle protocol/);
+  await assert.rejects(f.execute({ ...request(f), protocolVersion: 0 }), /Unsupported Service Bundle protocol/);
 });
 
 test('real SDK preserves rejection envelope, closes implicit session, and leaves Host daemon running', { timeout: 60_000 }, async ({ driverTemplate, onTestFinished }) => {

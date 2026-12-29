@@ -42,6 +42,19 @@ fn codex_upstream_acp_completes_a_real_turn() {
     assert!(output.assistant_message.contains("SDABLE_CODEX_ACP_OK"));
 }
 
+pub(super) fn close_live_host(host: AcpHost, owners: &AcpProcessOwners) {
+    let closed = owners
+        .request_close(Duration::from_secs(30))
+        .expect("close original ACP process tree");
+    assert!(
+        closed.pending.is_empty(),
+        "pending ACP owners: {:?}",
+        closed.pending
+    );
+    assert_eq!(owners.unsettled_count().unwrap(), 0);
+    drop(host);
+}
+
 fn codex_live_turn() -> agents::AgentTurnOutput {
     let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
     let cli = PathBuf::from(
@@ -69,7 +82,8 @@ fn codex_live_turn() -> agents::AgentTurnOutput {
         &manifest.join("../.runtime/sdable-mcp-host.mjs"),
         None,
     );
-    let host = AcpHost::start(config).expect("Codex ACP host");
+    let owners = Arc::new(AcpProcessOwners::default());
+    let host = AcpHost::start_owned(config, owners.clone()).expect("Codex ACP host");
     let model = std::env::var("SDABLE_TEST_AGENT_MODEL").ok();
     let observed_calls = Arc::new(Mutex::new(Vec::new()));
     let handler_calls = Arc::clone(&observed_calls);
@@ -171,9 +185,7 @@ fn codex_live_turn() -> agents::AgentTurnOutput {
             .filter(|p| p.kind == SessionMessagePartKind::Reasoning)
             .count()
     );
-    host.stop_session_runtime("codex-live")
-        .expect("settle ACP process tree");
-    drop(host);
+    close_live_host(host, &owners);
     temporary_root.close().expect("Codex live cleanup");
     output
 }
@@ -254,7 +266,7 @@ fn claude_official_acp_discovers_models_without_a_prompt() {
         &cli,
         &executable,
         &root,
-        &root.join("unused-sdable-mcp-host.mjs"),
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../.runtime/sdable-mcp-host.mjs"),
         None,
     );
     let server = AcpServer::start_discovery(

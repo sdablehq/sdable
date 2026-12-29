@@ -60,7 +60,8 @@ assert.equal(direct.ready, result.ready);
 assert.equal(direct.error, null);
 if (windows) {
   let calls = 0;
-  const adapter = createTauriServiceAdapter(async () => { calls++; throw new Error("Unexpected driver access"); });
+  const unexpected = async () => { calls++; throw new Error("Unexpected driver access"); };
+  const adapter = createTauriServiceAdapter(Object.assign(unexpected, { raw: unexpected }));
   const runtimeRoot = mkdtempSync(join(tmpdir(), "sdable-control-"));
   try {
     for (const action of ["start", "computer", "capture", "nativeTool"]) {

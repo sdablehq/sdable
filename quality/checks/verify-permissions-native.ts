@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { once } from "node:events";
+import { permissionOptions } from "../../apps/desktop/src/features/chat/permissionPresentation.ts";
 import { expect as playwrightExpect } from "@playwright/test";
 import { productMaterialFromEnvironment } from '../material-inputs/product-materials.ts';
 import assert from "node:assert/strict";
@@ -13,15 +14,16 @@ import type { PermissionAttention, AgentInteractionRequest, PermissionOption, Pe
 import type { IntentProjection } from "../../apps/desktop/src/types/agentIntent.ts";
 import type { Project } from "../../apps/desktop/src/types/project.ts";
 import type { AgentConnectorUpdateState, AgentConnectorStatus, AgentMetadataCache, AgentSession, AgentTurn } from "../../apps/desktop/src/types/session.ts";
+import type { SessionMessageInput } from "../../apps/desktop/src/types/sessionMessage.ts";
 import type { StartupDiagnostic } from "../../apps/desktop/src/types/startup.ts";
 import type { ResourceContext } from "@sdable/service-runtime/resource-types";
 import { stopResource } from "@sdable/service-runtime/process-group";
 import { prepareResourceFromHost } from "../fixtures/native/resource-owner.ts";
 import { isRecord } from "../contracts/value.ts";
 import { prepareNativePackagedApp } from "./native-packaged-app.ts";
-import { installVerifiedAgentConnector } from "./agentConnectorInstall.ts";
+import { installVerifiedAgentConnector, seedNativeCodexConnector } from "./agentConnectorInstall.ts";
 import { verifyNativeNode, registerNativePreview } from "./native-resource-receipt.ts";
-import { evaluate, invoke, safeText, session, waitPreparation } from "./native-webdriver.ts";
+import { enqueueNativeMessage, evaluate, invoke, safeText, selectNativeCodexAccount, session, waitPreparation } from "./native-webdriver.ts";
 
 assert.equal(process.env.SDABLE_PERMISSIONS_NATIVE, "1", "Explicit native Permission opt-in is required");
 assert.equal(process.platform, "darwin");
@@ -114,50 +116,33 @@ function stop() {
   started = false;
 }
 
-async function beginCommand(native: Native, command: string, args: Record<string, unknown>) {
-  const key = randomUUID();
-  await evaluate(native.endpoint, native.id, `
-    const [key, command, args] = arguments;
-    window.__sdablePermissionRuns ??= {};
-    window.__sdablePermissionRuns[key] = {state:"pending"};
-    window.__TAURI_INTERNALS__.invoke(command, args).then(
-      response => { window.__sdablePermissionRuns[key] = {state:"settled",response}; },
-      error => { window.__sdablePermissionRuns[key] = {state:"failed",error:{code:error?.code,message:String(error?.message ?? error),detail:error?.data?.technicalDetail}}; }
-    );
-    return true;
-  `, [key, command, args]);
-  return key;
+// Composer submission acknowledges admission. Only a terminal turn proves settlement.
+type PendingTurn = { sessionId: string; turnId: string };
+async function beginMessage(native: Native, { sessionId, turnId, ...input }: PendingTurn & SessionMessageInput): Promise<PendingTurn> {
+  await enqueueNativeMessage(native.endpoint, native.id, sessionId, turnId, input);
+  return { sessionId, turnId };
 }
-async function commandState(native: Native, key: string) {
-  return evaluate<{ state: "pending" | "settled" | "failed"; response?: unknown; error?: unknown }>(native.endpoint, native.id,
-    "return window.__sdablePermissionRuns?.[arguments[0]] ?? null;", [key]);
+async function isSettled(native: Native, key: PendingTurn) {
+  const turns = await invoke<AgentTurn[]>(native.endpoint, native.id, "list_agent_turns", { sessionId: key.sessionId });
+  return turns.some(turn => turn.id === key.turnId && turn.phase === "terminal");
 }
-async function awaitCommand(native: Native, key: string, timeout = 180_000): Promise<unknown> {
-  let response: unknown;
-  await playwrightExpect.poll(async () => {
-    const state = await commandState(native, key);
-    if (state?.state === "failed") throw new Error("Native command failed: " + safeText(JSON.stringify(state.error)));
-    if (state?.state !== "settled") return false;
-    response = state.response;
-    if (isRecord(response) && typeof response.code === "number") {
-      if (response.code !== 0) throw new Error("Native command failed: " + safeText(JSON.stringify(response)));
-      response = response.data;
-    }
-    return true;
-  }, { timeout, intervals: [800], message: "Native command did not settle within " + timeout + " ms" }).toBe(true);
-  return response;
+async function waitForTurn(native: Native, key: PendingTurn, timeout = 180_000) {
+  await playwrightExpect.poll(() => isSettled(native, key), {
+    timeout, intervals: [800], message: "Waiting for the permission test turn to settle",
+  }).toBe(true);
 }
-async function waitAttention(native: Native, key: string, predicate: (item: PermissionAttention) => boolean, timeout = 90_000): Promise<{ attention: PermissionAttention; request: AgentInteractionRequest } | null> {
+async function waitAttention(native: Native, key: PendingTurn, predicate: (item: PermissionAttention) => boolean, timeout = 90_000): Promise<{ attention: PermissionAttention; request: AgentInteractionRequest } | null> {
   let result: { attention: PermissionAttention; request: AgentInteractionRequest } | null = null;
   let probeFailed = false;
   const read = async () => {
     const attention = await invoke<PermissionAttention[]>(native.endpoint, native.id, "get_agent_permission_attention");
     const item = attention.find(predicate);
     if (item) {
-      const request = await invoke<AgentInteractionRequest | null>(native.endpoint, native.id, "get_agent_interaction", { sessionId: item.parentSessionId });
-      if (request?.requestId === item.requestId && request.payload.kind === "permission") return { attention: item, request };
+      const requests = await invoke<AgentInteractionRequest[]>(native.endpoint, native.id, "get_agent_interaction", { sessionId: item.parentSessionId });
+      const request = requests.find(entry => entry.requestId === item.requestId && entry.sessionId === item.sessionId && entry.turnId === item.turnId);
+      if (request?.payload.kind === "permission") return { attention: item, request };
     }
-    if ((await commandState(native, key))?.state !== "pending") return null;
+    if (await isSettled(native, key)) return null;
     return undefined;
   };
   try {
@@ -199,7 +184,7 @@ async function capture(label: string) {
     evidence.observations.push({ label, screenshot: join(temporary, `${label}.png`) });
   } catch (error) { evidence.unsupported.push({ label, screenshot: safeText(error) }); }
 }
-async function openProjectApproval({ endpoint, id }: Native, attention: PermissionAttention, project: Project, operation: string, optionName: string) {
+async function openProjectApproval({ endpoint, id }: Native, attention: PermissionAttention, project: Project, operation: string, optionNames: string[]) {
   const requestId = attention.requestId;
   let projectSelected = false;
   let parentSelected = false;
@@ -223,9 +208,9 @@ async function openProjectApproval({ endpoint, id }: Native, attention: Permissi
     const panel = await evaluate<{ visible: boolean; operation: boolean; option: boolean; scope: boolean }>(endpoint, id, `
       const panel = document.querySelector('.permission-panel');
       return {visible:Boolean(panel), operation:Boolean(panel?.textContent?.includes(arguments[0])),
-        option:Boolean([...panel?.querySelectorAll('button') ?? []].find(button => button.textContent === arguments[1])),
+        option:Boolean([...panel?.querySelectorAll('button') ?? []].find(button => arguments[1].includes(button.textContent))),
         scope:Boolean(panel?.textContent?.includes(arguments[2]))};
-    `, [operation, optionName, externalPath]);
+    `, [operation, optionNames, externalPath]);
     if (panel.visible && panel.operation && panel.option && panel.scope) {
       evidence.observations.push({ requestId, panel });
       return true;
@@ -233,14 +218,16 @@ async function openProjectApproval({ endpoint, id }: Native, attention: Permissi
     return false;
   }, { timeout: 15_000, intervals: [500], message: "Native project and parent navigation did not lead to the permission panel for " + requestId }).toBe(true);
 }
-async function clickNativeOption({ endpoint, id }: Native, optionName: string) {
+async function clickNativeOption({ endpoint, id }: Native, operation: string, optionNames: string[]) {
   const clicked = await evaluate<boolean>(endpoint, id, `
     const panel = document.querySelector('.permission-panel');
-    const option = [...panel?.querySelectorAll('.permission-options button') ?? []].find(button => button.textContent === arguments[0]);
+    if (!panel?.textContent?.includes(arguments[0])) return false;
+    const options = [...panel.querySelectorAll('.permission-options button')].filter(button => arguments[1].includes(button.textContent));
+    const option = options.length === 1 ? options[0] : null;
     option?.click();
     return Boolean(option);
-  `, [optionName]);
-  assert.ok(clicked, `Native UI did not offer ${optionName}`);
+  `, [operation, optionNames]);
+  assert.ok(clicked, `Native UI did not expose a unique matching approval for the fixture`);
 }
 
 try {
@@ -265,11 +252,13 @@ try {
   native = await start(executable, "connect-installed-codex");
   await invoke(native.endpoint, native.id, "prepare_project", { projectId: project.id });
   await waitPreparation(native.endpoint, native.id, "get_project_preparation", { projectId: project.id });
+  seedNativeCodexConnector(native.appData);
   let connector = await invoke<AgentConnectorStatus>(native.endpoint, native.id, "get_agent_connector_status", { adapter: "codex" });
   if (connector.state === "missing") connector = await installVerifiedAgentConnector("codex",
     () => invoke<AgentConnectorUpdateState[]>(native.endpoint, native.id, "check_agent_connector_updates", {}, 16 * 60_000),
     confirmationToken => invoke<AgentConnectorStatus>(native.endpoint, native.id, "install_agent_connector", { adapter: "codex", confirmationToken }, 16 * 60_000));
   assert.equal(connector.state, "ready", "The isolated App must use its installed Connector");
+  await selectNativeCodexAccount(native.endpoint, native.id);
   await invoke(native.endpoint, native.id, "prepare_agent_target", { adapter: "codex" }, 120_000);
   await invoke(native.endpoint, native.id, "refresh_agent_models", { adapter: "codex" }, 120_000);
   let catalog: AgentMetadataCache | undefined;
@@ -291,24 +280,24 @@ try {
   setPhase("parent-native-approval");
   const initialTurnId = randomUUID();
   const parentPrompt = `In this isolated test, use the shell tool to run ${fixtureCommand("parent")}. The absolute target is outside the Project. Set sandbox_permissions=require_escalated and justification="Write the isolated permission acceptance nonce outside the Project". Ask for native permission, then report the command result. Do not use network or start other agents.`;
-  let parentKey = await beginCommand(native, "start_and_send_agent_message", { projectId: project.id, sessionSpace: "changes", subject: null,
+  const { session: parent } = await invoke<{ session: AgentSession }>(native.endpoint, native.id, "start_and_send_agent_message", { projectId: project.id, sessionSpace: "changes", subject: null,
     trigger: "changesNewSession", adapter: "codex", model: model.id, reasoningEffort, serviceTier: null,
     content: parentPrompt, images: [], outputLocale: "en-US", permissionMode: "requestApproval", turnId: initialTurnId,
     messageSource: "composer", messageTitle: null });
-  let parentRequest = await waitAttention(native, parentKey, item => item.projectId === project.id);
+  let parentKey: PendingTurn = { sessionId: parent.id, turnId: initialTurnId };
+  let parentRequest = await waitAttention(native, parentKey, item => item.parentSessionId === parent.id && item.turnId === initialTurnId);
   if (!parentRequest) {
     evidence.unsupported.push({ phase: "initial-parent-prompt", reason: "No native permission request within 90s" });
     const sessions = await invoke<AgentSession[]>(native.endpoint, native.id, "list_agent_sessions", { projectId: project.id });
-    const session = sessions.find(item => item.projectId === project.id && !item.parentSessionId);
+    const session = sessions.find(item => item.id === parent.id);
     if (session) await invoke(native.endpoint, native.id, "cancel_agent_turn", { sessionId: session.id });
-    try { await awaitCommand(native, parentKey, 30_000); } catch {  }
+    try { await waitForTurn(native, parentKey, 30_000); } catch {  }
     assert.ok(session, "First prompt did not establish a parent Session for one refinement");
     setPhase("parent-prompt-refinement");
-    parentKey = await beginCommand(native, "send_agent_message", { sessionId: session.id, model: model.id, reasoningEffort, serviceTier: null,
+    parentKey = await beginMessage(native, { sessionId: session.id, model: model.id, reasoningEffort, serviceTier: null,
       content: `Use the shell tool to run exactly: ${fixtureCommand("parent")}. Set sandbox_permissions=require_escalated and justification="Write the isolated permission acceptance nonce outside the Project". Request native approval for this command and report the result.`,
-      images: [], outputLocale: "en-US", permissionMode: "requestApproval", turnId: randomUUID(),
-      messageSource: "composer", messageTitle: null });
-    parentRequest = await waitAttention(native, parentKey, item => item.parentSessionId === session.id);
+      images: [], outputLocale: "en-US", permissionMode: "requestApproval", turnId: randomUUID() });
+    parentRequest = await waitAttention(native, parentKey, item => item.parentSessionId === session.id && item.turnId === parentKey.turnId);
   }
   assert.ok(parentRequest, "No real parent native permission request after one refinement");
   assert.equal(parentRequest.attention.sessionId, parentRequest.attention.parentSessionId);
@@ -316,19 +305,24 @@ try {
   assert.equal(parentRequest.request.payload.kind, "permission");
   const parentId = parentRequest.attention.parentSessionId;
   const allowed = nativeOption(parentRequest.request, "allow_once");
-  await openProjectApproval(native, parentRequest.attention, project, fixtureCommand("parent"), allowed.name);
+  const { options, _meta } = parentRequest.request.payload.arguments;
+  const labels = [false, true].map(zh => {
+    const choice = permissionOptions(options, _meta, zh).options.find(item => item.option.optionId === allowed.optionId);
+    assert.ok(choice);
+    return choice.label;
+  });
+  await openProjectApproval(native, parentRequest.attention, project, fixtureCommand("parent"), labels);
   await capture("parent-permission-before");
   const allowResponse: PermissionResponse = { outcome: "selected", optionId: allowed.optionId };
-  await clickNativeOption(native, allowed.name);
+  await clickNativeOption(native, fixtureCommand("parent"), labels);
   recordRequest(parentRequest, allowResponse, { source: "production PermissionPanel exact native option" });
   await waitAbsent(native, parentRequest.attention.requestId);
-  await awaitCommand(native, parentKey);
+  await waitForTurn(native, parentKey);
   assert.equal(readFileSync(join(externalPath, "parent.txt"), "utf8"), nonces.parent, "Allowed command did not write its exact nonce");
   setPhase("managed-child-native-request");
   const childPrompt = `Create exactly one managed Codex subagent using sdable_create_subagent. Pass this complete task verbatim: "Use the shell tool to run exactly ${fixtureCommand("child")}. Set sandbox_permissions=require_escalated and justification='Write the isolated child permission acceptance nonce outside the Project'. Ask for native approval, then report the result. Do not create another agent or use network." Wait for the child with sdable_wait_subagents, then report its result. Do not write any other files or use network.`;
-  const childKey = await beginCommand(native, "send_agent_message", { sessionId: parentId, model: model.id, reasoningEffort, serviceTier: null,
-    content: childPrompt, images: [], outputLocale: "en-US", permissionMode: "requestApproval", turnId: randomUUID(),
-    messageSource: "composer", messageTitle: null });
+  const childKey = await beginMessage(native, { sessionId: parentId, model: model.id, reasoningEffort, serviceTier: null,
+    content: childPrompt, images: [], outputLocale: "en-US", permissionMode: "requestApproval", turnId: randomUUID() });
   const childRequest = await waitAttention(native, childKey, item => item.parentSessionId === parentId && item.sessionId !== parentId);
   assert.ok(childRequest, "Managed child did not produce its own native permission request");
   assert.equal(childRequest.request.sessionId, childRequest.attention.sessionId);
@@ -343,17 +337,16 @@ try {
     requestId: childRequest.attention.requestId, response: rejectResponse });
   recordRequest(childRequest, rejectResponse, rejectResult);
   await waitAbsent(native, childRequest.attention.requestId);
-  try { await awaitCommand(native, childKey); } catch (error) { evidence.observations.push({ phase: "child-rejection-settlement", error: safeText(error) }); }
+  try { await waitForTurn(native, childKey); } catch (error) { evidence.observations.push({ phase: "child-rejection-settlement", error: safeText(error) }); }
   assert.equal(existsSync(join(externalPath, "child.txt")), false, "Rejected child command wrote its nonce");
   async function anotherRequest(label: "cancel" | "stop") {
     setPhase(`${label}-native-request`);
-    const key = await beginCommand(native, "send_agent_message", { sessionId: parentId, model: model.id, reasoningEffort, serviceTier: null,
+    const key = await beginMessage(native, { sessionId: parentId, model: model.id, reasoningEffort, serviceTier: null,
       content: `Use the shell tool to run exactly ${fixtureCommand(label)}. Set sandbox_permissions=require_escalated and justification="Write the isolated ${label} permission acceptance nonce outside the Project". Ask for native approval, then report the result. Do not use network.`,
-      images: [], outputLocale: "en-US", permissionMode: "requestApproval", turnId: randomUUID(),
-      messageSource: "composer", messageTitle: null });
-    const observed = await waitAttention(native, key, item => item.parentSessionId === parentId && item.sessionId === parentId);
+      images: [], outputLocale: "en-US", permissionMode: "requestApproval", turnId: randomUUID() });
+    const observed = await waitAttention(native, key, item => item.parentSessionId === parentId && item.sessionId === parentId && item.turnId === key.turnId);
     if (!observed) { evidence.unsupported.push({ phase: label, reason: "No further native permission request within 90s" });
-      try { await awaitCommand(native, key, 30_000); } catch (error) { evidence.observations.push({ phase: label, error: safeText(error) }); }
+      try { await waitForTurn(native, key, 30_000); } catch (error) { evidence.observations.push({ phase: label, error: safeText(error) }); }
       return;
     }
     if (label === "cancel") {
@@ -365,7 +358,7 @@ try {
       recordRequest(observed, { outcome: "stopped" }, { source: "cancel_agent_turn" });
     }
     await waitAbsent(native, observed.attention.requestId);
-    try { await awaitCommand(native, key); } catch (error) { evidence.observations.push({ phase: label, error: safeText(error) }); }
+    try { await waitForTurn(native, key); } catch (error) { evidence.observations.push({ phase: label, error: safeText(error) }); }
     assert.equal(existsSync(join(externalPath, `${label}.txt`)), false, `${label} command wrote its nonce without selection`);
   }
   await anotherRequest("cancel");

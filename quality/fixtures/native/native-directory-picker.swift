@@ -62,6 +62,7 @@ launchObserver = notifications.addObserver(forName: NSApplication.didFinishLaunc
     app.activate(ignoringOtherApps: true)
     if formOnly { return }
     let panel = NSOpenPanel()
+    panel.directoryURL = receipt.deletingLastPathComponent()
     panel.canChooseDirectories = true
     panel.canChooseFiles = false
     readyObserver = notifications.addObserver(forName: NSWindow.didBecomeKeyNotification, object: panel, queue: .main) { _ in

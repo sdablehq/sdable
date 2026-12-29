@@ -47,7 +47,7 @@ fn real_provider_cancel_then_continue_after_host_restart() {
         let called = tool_called.clone();
         let tool_cancel = cancel_sender.clone();
         let tools = vec![agents::DynamicTool {
-            effects: agents::ToolEffects::unknown(),
+            effects: agents::ToolEffects::new(true, Some(false), Some(true), Some(false)),
             name: agents::ToolName::test("sdable_lifecycle_checkpoint"),
             description: "Reach the isolated lifecycle test checkpoint.".into(),
             input_schema: json!({"type":"object","properties":{},"additionalProperties":false}),
@@ -69,27 +69,30 @@ fn real_provider_cancel_then_continue_after_host_restart() {
                 let _ = deadline_sender.send(());
             }
         });
+        // The provider receives its MCP catalog when it connects, before the checkpoint turn.
+        crate::agent_runtime::publish_turn_tools("reliability-lifecycle", Arc::new(tools.clone()));
         let output = host.run_turn(
             "reliability-lifecycle",
             AgentTurnRequest {
-                                 image_offsets: &[],
+                image_offsets: &[],
                 elicitation_handler: None,
                 cwd: root.path(),
                 prompt: if stop && preparing {
                     "Wait for my next message. Do not use tools."
                 } else if stop {
-                    "Call sdable_lifecycle_checkpoint exactly once. Do not call any other tools. After it returns, reply DONE."
+                    "Use the sdable MCP server tool mcp__sdable__sdable_lifecycle_checkpoint (sdable_lifecycle_checkpoint) exactly once with {}. Do not call other tools or retry. After it returns, reply DONE."
                 } else {
                     "Reply with exactly SDABLE_RESUMED_OK and nothing else. Do not use tools."
                 },
                 provider_title: Some("Sdable isolated lifecycle validation"),
                 provider_session_id: session,
                 fork_before_turn_id: None,
-                permission_mode: agents::AgentPermissionMode::default(),
-                permission_handler: Some(Arc::new(|_, respond| {
-                    respond(agents::AgentPermissionResponse::Cancelled)?;
-                    Ok(Box::new(|| {}))
-                })),
+                permission_mode: if provider == "opencode" {
+                    agents::AgentPermissionMode::RequestApproval
+                } else {
+                    agents::AgentPermissionMode::default()
+                },
+                permission_handler: None,
 
                 writable_roots: &[],
                 model: model.as_deref(),
@@ -97,7 +100,7 @@ fn real_provider_cancel_then_continue_after_host_restart() {
                 service_tier: None,
                 images: &[],
                 cancel: cancel_receiver,
-                dynamic_tools: if stop && !preparing { &tools } else { &[] },
+                dynamic_tools: &tools,
             },
             &mut || {
                 if stop && preparing {
@@ -117,7 +120,8 @@ fn real_provider_cancel_then_continue_after_host_restart() {
         }
         output
     };
-    let host = AcpHost::start(config.clone()).expect("start real provider");
+    let owners = Arc::new(AcpProcessOwners::default());
+    let host = AcpHost::start_owned(config.clone(), owners.clone()).expect("start real provider");
     let established = if preparing {
         None
     } else {
@@ -134,9 +138,12 @@ fn real_provider_cancel_then_continue_after_host_restart() {
     let session = stopped
         .provider_session_id
         .expect("durable provider session identity");
-    drop(host);
-    let reopened = AcpHost::start(config).expect("restart real host");
+    live_tests::close_live_host(host, &owners);
+    let owners = Arc::new(AcpProcessOwners::default());
+    let reopened = AcpHost::start_owned(config, owners.clone()).expect("restart real host");
     let resumed = run(&reopened, Some(&session), false).expect("continue after host restart");
+    mcp_registry::clear("reliability-lifecycle");
+    live_tests::close_live_host(reopened, &owners);
     assert!(!resumed.interrupted);
     assert_eq!(resumed.assistant_message.trim(), "SDABLE_RESUMED_OK");
     eprintln!(

@@ -30,7 +30,7 @@ function records(value: unknown, message: string): Record<string, unknown>[] {
 
 const test = base.extend<{ directoryPicker: string }>({
   directoryPicker: [async ({}, use) => {
-    const root = mkdtempSync(join(tmpdir(), 'sdable-directory-picker-'));
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'sdable-directory-picker-')));
     try {
       const fixture = join(root, 'fixture');
       const compiled = spawnSync('swiftc', ['quality/fixtures/native/native-directory-picker.swift', '-o', fixture], {encoding: 'utf8'});
@@ -48,6 +48,7 @@ for (const inputMode of ['foreground', 'background']) test(`managed native ${inp
   const selectedDirectory = join(root, '目录 🧪 with spaces'); mkdirSync(selectedDirectory);
   const receipt = join(root, 'receipt.json');
   const instanceKey = 'fixture::native';
+  const providerPath = resolve(process.env.SDABLE_TEST_PREVIEW_TAURI_ROOT ?? '.runtime/preview-tauri', 'preview-tauri/provider.mjs');
   const { runDirectory, context } = preparedResource(root, root, 'fixture', 'native');
   const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
   const { record: application } = await spawnRegistered(`exec ${quote(fixture)} ${quote(receipt)}`, {
@@ -72,7 +73,7 @@ for (const inputMode of ['foreground', 'background']) test(`managed native ${inp
   let sequence = 0;
   console.log('Native fixture artifacts:', root);
   const call = async (operation: PreviewProviderAction, action: Record<string, unknown> = {}): Promise<Record<string, unknown>> => {
-    const child = spawn(process.execPath, [resolve('.runtime/preview-tauri/preview-tauri/provider.mjs'), operation], {stdio:['pipe','pipe','pipe'], env: { ...process.env, SDABLE_NATIVE_ACCEPTANCE: undefined }});
+    const child = spawn(process.execPath, [providerPath, operation], {stdio:['pipe','pipe','pipe'], env: { ...process.env, SDABLE_NATIVE_ACCEPTANCE: undefined }});
     onTestFinished(async () => {
       if (child.exitCode === null && child.signalCode === null) {
         const exited = once(child, 'exit');
@@ -100,7 +101,7 @@ for (const inputMode of ['foreground', 'background']) test(`managed native ${inp
   }, { timeout: 15_000, interval: 100 });
   assert.ok(observedDialog, 'Observe the actual ready sheet before sending input');
   const scope = await call('nativeScope');
-  const provider = await import(resolve('.runtime/preview-tauri/preview-tauri/provider.mjs'));
+  const provider = await import(providerPath);
   await withCua(process.env.SDABLE_NATIVE_CUA_SOCKET, async driverCall => {
     let windowId: number | undefined;
     const observe = async (): Promise<Record<string, unknown>> => {
@@ -125,11 +126,12 @@ for (const inputMode of ['foreground', 'background']) test(`managed native ${inp
     await new Promise(resolve=>setTimeout(resolve,500));
     await observe();
     await native('type_text',{text:selectedDirectory});
+    await observe();
     await native('press_key',{key:'return'});
     await new Promise(resolve=>setTimeout(resolve,500));
     await observe();
     await native('press_key',{key:'return'});
-    assert.ok(existsSync(receipt),'NSOpenPanel must return an application callback');
+    await vi.waitUntil(() => existsSync(receipt), { timeout: 3_000, interval: 50 });
     assert.deepEqual(JSON.parse(readFileSync(receipt,'utf8')),{selected:selectedDirectory,confirmed:true});
     await observe();
     await native('hotkey',{keys:['ctrl','cmd','k']});

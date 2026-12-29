@@ -22,7 +22,7 @@ export function seedNativeCodexConnector(appData: string) {
   const receipt = process.env.SDABLE_NATIVE_FACTS_CONNECTOR_RECEIPT;
   if (!receipt) return;
   const profile = realpathSync(appData);
-  assert.match(basename(profile), /^com\.sdable\.desktop\.(?:historytest|lifecycleguidetest)\.[a-f0-9]{32}$/);
+  assert.match(basename(profile), /^com\.sdable\.desktop\.(?:historytest|lifecycleguidetest|permissiontest)\.[a-f0-9]{32}$/);
   const root = join(profile, "agent-connectors");
   mkdirSync(root, { recursive: true });
   assert.equal(realpathSync(root), root);

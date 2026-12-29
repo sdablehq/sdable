@@ -225,7 +225,8 @@ fn real_codex_permission_new_and_restore_preserve_native_options() {
         &manifest.join("../.runtime/sdable-mcp-host.mjs"),
         None,
     );
-    let host = AcpHost::start(config.clone()).unwrap();
+    let owners = Arc::new(AcpProcessOwners::default());
+    let host = AcpHost::start_owned(config.clone(), owners.clone()).unwrap();
     let allowed_command = format!(
         "printf '%s' '{allowed_nonce}' > '{}'",
         allowed_file.display()
@@ -265,9 +266,10 @@ fn real_codex_permission_new_and_restore_preserve_native_options() {
     assert_eq!(fs::read_to_string(&allowed_file).unwrap(), allowed_nonce);
 
     let provider_id = allowed_output.provider_session_id.as_deref().unwrap();
-    drop(host);
+    live_tests::close_live_host(host, &owners);
     observations.lock().unwrap().clear();
-    let restored = AcpHost::start(config).unwrap();
+    let owners = Arc::new(AcpProcessOwners::default());
+    let restored = AcpHost::start_owned(config, owners.clone()).unwrap();
     let rejected_command = format!(
         "printf '%s' '{rejected_nonce}' > '{}'",
         rejected_file.display()
@@ -311,6 +313,7 @@ fn real_codex_permission_new_and_restore_preserve_native_options() {
         "Codex did not expose the expected exact native reject option"
     );
     assert!(!rejected_file.exists());
+    live_tests::close_live_host(restored, &owners);
     eprintln!("Codex ACP permission evidence: {}", evidence_path.display());
 }
 

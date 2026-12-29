@@ -69,6 +69,7 @@ it.each([true, false])(
         if (!ok) throw new Error('busy');
       }
       if (command === 'end_preview_activity') expect(args).toMatchObject({ leaseId: 'viewer' });
+      return undefined;
     });
     const pending = takeOverNativePreview('P', 'one', 'native');
     if (ok) await pending;

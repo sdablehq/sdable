@@ -1,4 +1,4 @@
-import type { PermissionOption, PermissionOptionPresentation, PermissionToolCall } from "../../types/agentInteraction";
+import type { PermissionOption, PermissionOptionPresentation, PermissionToolCall } from "../../types/agentInteraction.ts";
 
 function object(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};

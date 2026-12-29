@@ -44,9 +44,9 @@ test('real Claude ACP operates a managed native form through persistent Cua', {
   const address = server.address();
   assert.ok(appPid && address && typeof address !== 'string');
   writeFileSync(join(runDirectory,'observation.json'),JSON.stringify({kind:'runtime.preview-tauri-observation',owner:{type:'runtime',instanceKey:runId},schemaVersion:1,revision:randomBytes(24).toString('hex'),data:{...app,pid:appPid,endpoint:`http://127.0.0.1:${address.port}`,nativeDriver:'cua-0.28.2',humanVisible:true,executablePath:executable,windowTitle:'Sdable Preview Directory Fixture'}}));
-  writeFileSync(join(root,'request.json'),JSON.stringify({protocolVersion:1,bundleId:'tauri',action:'computer',runtimeRoot:root,runId,runDirectory,workspace:root,resourceContext:context,configuration:{kind:'tauri',execution:{kind:'hostProcess'},workingDirectory:'.',start:'fixture',timeoutSeconds:60}}));
+  writeFileSync(join(root,'request.json'),JSON.stringify({protocolVersion:1,bundleId:'tauri',action:'computer',runtimeRoot:root,runId,runDirectory,workspace:root,resourceContext:context,configuration:{kind:'tauri',execution:{kind:'hostProcess'},workingDirectory:'.',start:'fixture',environment:'',timeoutSeconds:60}}));
   writeFileSync(join(root,'scope.json'),JSON.stringify({pid:appPid,startedAt:app.supervisorStartedAt,supervisorPid:app.supervisorPid,supervisorStartedAt:app.supervisorStartedAt,executablePath:executable}));
-  const child=spawn(agentBinary,[`agent_runtime::native_preview_live_tests::claude_acp_operates_native_preview_${directoryCase?'directory':'form'}`,'--exact','--ignored','--nocapture'],{stdio:'inherit',env:{...process.env,SDABLE_NATIVE_ACCEPTANCE:undefined,SDABLE_NATIVE_AGENT_ROOT:root,SDABLE_NATIVE_AGENT_BUNDLE:resolve('.runtime/preview-tauri')}});
+  const child=spawn(agentBinary,[`agent_runtime::native_preview_live_tests::claude_acp_operates_native_preview_${directoryCase?'directory':'form'}`,'--exact','--ignored','--nocapture'],{stdio:'inherit',env:{...process.env,SDABLE_NATIVE_ACCEPTANCE:undefined,SDABLE_NATIVE_AGENT_ROOT:root,SDABLE_NATIVE_AGENT_BUNDLE:resolve(process.env.SDABLE_TEST_PREVIEW_TAURI_ROOT ?? '.runtime/preview-tauri')}});
   onTestFinished(async () => {
     if (child.exitCode === null && child.signalCode === null) {
       const exited = once(child, 'exit');

@@ -45,7 +45,7 @@ test('relay closes incomplete and failed upstream requests without returning par
     const address=relay.server.address();
     assert.ok(address && typeof address !== 'string');
     for(let i=0;i<2;i++) {
-      const response=await fetch('http://127.0.0.1:'+address.port,{headers:{authorization:'Bearer '+relay.token}});
+      const response: Response = await fetch('http://127.0.0.1:'+address.port,{headers:{authorization:'Bearer '+relay.token}});
       assert.equal(response.status,503);
       assert.equal(await response.text(),'');
     }
