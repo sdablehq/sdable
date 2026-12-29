@@ -62,13 +62,11 @@ pub(super) fn run(
         ),
     )
     .unwrap();
-    let parent = open_session(state, running, "split:continuation-parent");
+    let parent = super::child_interaction::open_parent(state, running, "split:continuation-parent");
     let source_turn = TurnId::from("split:continuation-source".to_owned());
     let (child_turn_id, second_child) = {
         let mut current = state.sessions.lock_session(&parent.id).unwrap();
         let mut next = current.clone();
-        next.bind_intent(&parent.id, sdable_core::session::AgentTrigger::Run)
-            .unwrap();
         next.begin_turn(
             source_turn.clone(),
             &parent.id,

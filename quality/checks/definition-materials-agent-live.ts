@@ -358,7 +358,7 @@ async function verifyDefinitionDecisionDelivery(ctx: Context, scene: {
   const matchedQuestion = question.payload.arguments.questions.find(value => value.question === questionMarker);
   assert.ok(matchedQuestion);
   const response = { answers: { [matchedQuestion.id]: { answers: [answer] } }, cancelled: false };
-  const responseReceipt = await call("process_session_interaction", { projectId: target.projectId, requestId: question.requestId, response, continueSession: false, outputLocale: "en-US" });
+  const responseReceipt = await call("process_session_interaction", { projectId: target.projectId, requestId: question.requestId, response, outputLocale: "en-US" });
   ctx.save("definition-delivery-ordinary-response.json", { question, response, responseReceipt });
   const settled = await waitDefinitionTurn(ctx, sessionId, turnId, "definition-delivery-active");
   const events = await call<AgentEventPage>("list_agent_events", { sessionId, beforeCursor: null, limit: 100, retryHistory: false });

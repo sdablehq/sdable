@@ -10,9 +10,9 @@ import type { AgentInteractionRequest, ElicitationResponse } from "../../types/a
 import type { InteractionDraft } from "./useAgentInteractions";
 
 type Payload = Extract<AgentInteractionRequest["payload"], { kind: "form" | "url" }>;
-export function ElicitationPanel({ payload, locale, onRespond, onOpenUrl, draft, onDraftChange, blocker = false, canContinue = false, onDismiss }: {
-  payload: Payload; locale: Locale; onOpenUrl: () => Promise<void>; onRespond: (response: ElicitationResponse, continueSession?: boolean) => Promise<void>;
-  draft?: InteractionDraft; onDraftChange?: (patch: Partial<InteractionDraft>) => void; blocker?: boolean; canContinue?: boolean; onDismiss?: (() => void) | undefined;
+export function ElicitationPanel({ payload, locale, onRespond, onOpenUrl, draft, onDraftChange, blocker = false, onDismiss }: {
+  payload: Payload; locale: Locale; onOpenUrl: () => Promise<void>; onRespond: (response: ElicitationResponse) => Promise<void>;
+  draft?: InteractionDraft; onDraftChange?: (patch: Partial<InteractionDraft>) => void; blocker?: boolean; onDismiss?: (() => void) | undefined;
 }) {
   const t = agentInteractions[locale];
   const form = useRef<HTMLFormElement>(null);
@@ -23,7 +23,7 @@ export function ElicitationPanel({ payload, locale, onRespond, onOpenUrl, draft,
   const values = draft?.values ?? localValues;
   const write = (id: string, value: string) => { const next = {...values, [id]: value}; onDraftChange ? onDraftChange({values: next}) : setLocalValues(next); };
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
-  async function respond(action: ElicitationResponse["action"], continueSession = false) {
+  async function respond(action: ElicitationResponse["action"]) {
     if (submitting.current) return;
     if (action === "accept" && !form.current?.reportValidity()) {
       const field = form.current?.querySelector<HTMLInputElement>("input:invalid,select:invalid,textarea:invalid");
@@ -40,14 +40,13 @@ export function ElicitationPanel({ payload, locale, onRespond, onOpenUrl, draft,
         content[id] = field.type === "boolean" ? raw === "true" : field.type === "number" || field.type === "integer" ? Number(raw) : raw;
       }
     }
-    try { await reportedOperation(() => onRespond({ action, content }, continueSession), { locale, title }); }
+    try { await reportedOperation(() => onRespond({ action, content }), { locale, title }); }
     catch {  }
     finally { submitting.current = false; if (mounted.current) setBusy(false); }
   }
   const dismiss = () => onDismiss ? onDismiss() : void respond("cancel");
   const title = payload.kind === "form" ? t.form : t.url;
-  const processAction = <ActionButton purpose="advance" type="submit" disabled={busy}>{blocker ? (locale === "zh-CN" ? "处理" : "Process") : payload.kind === "form" ? t.submit : t.complete}</ActionButton>;
-  const continueAction = <ActionButton purpose="advance" type="button" disabled={busy || !canContinue} onClick={() => void respond("accept", true)}>{locale === "zh-CN" ? "处理并继续" : "Process and continue"}</ActionButton>;
+  const submitAction = <ActionButton purpose="advance" type="submit" disabled={busy}>{payload.kind === "form" ? t.submit : t.complete}</ActionButton>;
   return <InteractionPanel title={title} busy={busy} autoFocus={!blocker} onCancel={dismiss}>
     <p>{payload.arguments.message}</p>
     <form ref={form} noValidate onSubmit={event => { event.preventDefault(); void respond("accept"); }}>
@@ -67,8 +66,7 @@ export function ElicitationPanel({ payload, locale, onRespond, onOpenUrl, draft,
       <ActionGroup as="footer" secondary={<>
         <ActionButton purpose="assist" type="button" disabled={busy} onClick={dismiss}>{t.cancel}</ActionButton>
         <ActionButton purpose="assist" type="button" disabled={busy} onClick={() => void respond("decline")}>{t.decline}</ActionButton>
-        {blocker && processAction}
-      </>} primary={blocker ? continueAction : processAction} />
+      </>} primary={submitAction} />
     </form>
   </InteractionPanel>;
 }

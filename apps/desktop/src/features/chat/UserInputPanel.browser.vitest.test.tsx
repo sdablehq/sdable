@@ -27,11 +27,11 @@ test("questions submit selected and custom answers by question identity", async 
   await userEvent.click(page.getByRole("button", { name: "Send", exact: true }));
   expect(respond).toHaveBeenCalledWith({ cancelled: false, answers: {
     window: { answers: ["Fill desktop"] }, reason: { answers: ["Keep this workspace"] },
-  } }, false);
+  } });
 });
 
 test("Escape cancels the pending question without submitting partial answers", async () => {
   await userEvent.click(page.getByRole("radio", { name: /Focus/ }));
   await userEvent.keyboard("{Escape}");
-  expect(respond).toHaveBeenCalledWith({ cancelled: true, answers: {} }, false);
+  expect(respond).toHaveBeenCalledWith({ cancelled: true, answers: {} });
 });

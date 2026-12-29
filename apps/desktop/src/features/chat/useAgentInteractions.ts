@@ -166,7 +166,7 @@ export function useAgentInteractions({ sessionId, projectId, changeId, locale, a
   const updateDraft = (id: string, patch: Partial<InteractionDraft>) => setDraftState(current => ({ key: sourceKey,
     drafts: { ...(current.key === sourceKey ? current.drafts : {}), [id]: { ...(current.key === sourceKey ? current.drafts[id] : {}), ...patch } },
   }));
-  async function respond(request: AgentInteractionRequest, response: AgentInteractionResponse | null, continueSession = false) {
+  async function respond(request: AgentInteractionRequest, response: AgentInteractionResponse | null) {
     if (request.projectId && request.projectId !== project.projectId) throw new Error("Interaction belongs to another Project");
     const identity = `interaction:${request.requestId}`;
     return runSessionRequest(project, identity, async () => {
@@ -182,9 +182,9 @@ export function useAgentInteractions({ sessionId, projectId, changeId, locale, a
       if (adopt && proposal && owner) presentAction({ projectId: project.projectId, changeId: owner, commandId,
         definition: { kind: "revision", requestId: commandId, revision: proposal.proposalRevision, planId: proposal.planId, versionId: proposal.versionId, busy: true } });
       try {
-        const continueDraft = proposal && continueSession && response === null && request.definitionProposal?.canContinueDraft;
+        const continueDraft = proposal && response === null && request.definitionProposal?.canContinueDraft;
         if (proposal && !continueDraft) {
-          if (!owner || !response || !("action" in response) || response.content != null || continueSession) throw new Error("An exact Definition decision is required");
+          if (!owner || !response || !("action" in response) || response.content != null) throw new Error("An exact Definition decision is required");
           await decideDefinitionRevision(project.projectId, owner, proposal.proposalRevision, proposal.proposalFingerprint, response.action, proposal.planId, proposal.versionId);
           updateSessionData(project, state => ({ ...state,
             interactions: { ...state.interactions, [request.requestId]: { ...request, processed: true } },
@@ -193,7 +193,7 @@ export function useAgentInteractions({ sessionId, projectId, changeId, locale, a
           if (adopt) updateDefinitionPresentation(project.projectId, commandId, { kind: "revision", requestId: commandId,
             revision: proposal.proposalRevision, planId: proposal.planId, versionId: proposal.versionId, busy: false, readOnOpen: true });
         } else if (request.projectId) {
-          const result = await processSessionInteraction(request.projectId, request.requestId, response, continueSession, locale);
+          const result = await processSessionInteraction(request.projectId, request.requestId, response, locale);
           updateSessionData(project, state => ({ ...state,
             interactions: { ...state.interactions, [request.requestId]: { ...(state.interactions[request.requestId] ?? request), processed: result.processed, continuation: result.continuation,
               ...(result.processed && result.sourceSessionId === request.sessionId && result.event?.eventId === `user-input:${request.requestId}` && result.event.parts[0]?.kind === "text" ? { historyText: result.event.parts[0].text } : {}) } },

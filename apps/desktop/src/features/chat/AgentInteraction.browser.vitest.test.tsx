@@ -94,7 +94,7 @@ test("原锚点结果保留取消与失败，重试只接续且不重新处理",
   expect(host.querySelector(".assistant-message__user-bubble")?.closest("details")).toBeNull();
   expect(host.textContent).toContain("派发失败");
   flushSync(() => [...host!.querySelectorAll("button")].find(button => button.textContent === "仅重试接续")!.click());
-  expect(reader.respond).toHaveBeenCalledExactlyOnceWith(request, null, true);
+  expect(reader.respond).toHaveBeenCalledExactlyOnceWith(request, null);
 });
 
 for (const theme of ["light", "dark"]) test(`结果详情在${theme}主题及字号变化下复用输入表面和阅读宽度`, async () => {
@@ -120,23 +120,25 @@ for (const theme of ["light", "dark"]) test(`结果详情在${theme}主题及字
   }
 });
 
-test("异步回答落库但尚未入队时重载可仅重试发送", async () => {
+test.each([
+  ["modal", "chat"], ["blocker", "chat"], ["blocker", "detail"],
+] as const)("%s 回答落库但尚未入队时在 %s 重载可仅重试发送", async (presentation, surface) => {
   const request: AgentInteractionRequest = {
     requestId: "saved-unsent", projectId: "p", sessionId: "s", turnId: "old", revision: 1,
-    processed: true, presentation: "modal", historyText: "已保存答案",
+    processed: true, presentation, historyText: "已保存答案",
     continuation: { commandId: "stable-send", turnId: null, error: null },
     payload: { kind: "questions", arguments: { questions: [{ id: "q", header: "Q", question: "选择？", options: [{ label: "A" }, { label: "B" }] }] } },
   };
   const respond = vi.fn(async () => {});
   const reader = { requests: [request], error: null, loaded: true, refresh: async () => {}, draft: () => ({}), updateDraft: vi.fn(), saved: () => undefined, failure: () => null, busy: () => false, respond } as InteractionReader;
   host = document.body.appendChild(document.createElement("div"));
-  await renderReact(<AgentInteractionView reader={reader} locale="zh-CN" surface="chat" sessionId="s"/>, { container: host! });
+  await renderReact(<AgentInteractionView reader={reader} locale="zh-CN" surface={surface} sessionId="s"/>, { container: host! });
   expect(host.textContent).toContain("处理结果已保存");
   expect(host.textContent).not.toContain("接续已派发");
   const retry = [...host.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "重试发送")!;
   expect(retry).toBeTruthy();
   flushSync(() => retry.click());
-  expect(respond).toHaveBeenCalledExactlyOnceWith(request, null, true);
+  expect(respond).toHaveBeenCalledExactlyOnceWith(request, null);
 });
 
 test("同一请求多题完整提交，多个待办各自保留输入等待与错误", async () => {
@@ -192,7 +194,7 @@ test("同一请求多题完整提交，多个待办各自保留输入等待与�
   pick("second", "另一请求-选项");
   expect(section("first").textContent).not.toContain("提交失败");
   const submit = (id: string) => flushSync(() =>
-    [...section(id).querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "处理")!.click());
+    [...section(id).querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "发送")!.click());
   submit("first");
   await vi.waitFor(() => expect(section("first").textContent).toContain("第一条请求提交失败"));
   expect(calls).toHaveLength(1);

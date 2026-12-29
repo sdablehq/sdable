@@ -255,7 +255,7 @@ test("运行页处理普通阻塞后原位折叠，重新挂载仍可回读", as
   expect(title.scrollWidth).toBeGreaterThan(title.clientWidth);
   expect(container.scrollWidth).toBe(container.clientWidth);
   expect(Array.from(container.querySelectorAll(".runtime-interaction"), row => row.getAttribute("data-interaction-id"))).toEqual(["done-only", "older"]);
-  await userEvent.click([...card()!.querySelectorAll("button")].find(button => button.textContent === "处理")!);
+  await userEvent.click([...card()!.querySelectorAll("button")].find(button => button.textContent === "我已完成")!);
   await vi.waitFor(() => expect(card()?.querySelector(":scope > details:not([open])")).toBeTruthy());
   expect(card()).toBe(original);
   expect(card()?.innerText).toContain("已处理");
@@ -306,7 +306,7 @@ test("已处理项接续失败保留仅接续重试，成功后回到折叠历�
   retry().click();
   await vi.waitFor(() => expect(container!.querySelector('.change-runtime-attention [data-interaction-id="retry-continuation"] > details:not([open])')).toBeTruthy());
   expect(calls).toHaveLength(2);
-  for (const args of calls) expect(args).toMatchObject({projectId: "retry-project", requestId: "retry-continuation", response: null, continueSession: true});
+  for (const args of calls) expect(args).toMatchObject({projectId: "retry-project", requestId: "retry-continuation", response: null});
 });
 
 test("切换运行页签保留待答复多题的输入草稿", async () => {
