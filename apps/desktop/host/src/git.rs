@@ -15,17 +15,16 @@ use std::{
 mod accept_commit_effect;
 mod acceptance;
 mod allocation;
+mod checkout_outputs;
 mod cleanup_progress;
 pub(crate) mod cleanup_worker;
 mod committed_files;
-mod configuration;
 mod coordination;
 mod display;
 mod entry;
 mod error;
 mod exact_material;
 mod execution;
-mod extensions;
 mod facade;
 mod handoff;
 mod history;
@@ -36,6 +35,9 @@ mod integration;
 mod isolated;
 pub(crate) mod lfs;
 mod material;
+mod native_commit;
+#[cfg(test)]
+mod native_tests;
 mod object_read;
 mod observation;
 mod operation;
@@ -60,9 +62,7 @@ pub(crate) use handoff::{GitHandoffBasis, HandoffFacts};
 pub(crate) use history::History;
 pub(crate) use operation::{GitWorktreeOperation, WorkspaceUse};
 use paths::*;
-pub(crate) use paths::{
-    definition_workspace_id, valid_oid, workspace_branch, workspace_path,
-};
+pub(crate) use paths::{definition_workspace_id, valid_oid, workspace_branch, workspace_path};
 pub(crate) use precondition::{GitPreconditionKind, GitPreconditionResult};
 pub(crate) use receipt_recovery::workspace_recovery_owner;
 pub(crate) use synchronization::{ManagedWorktreeSynchronization, SynchronizationBasis};
@@ -320,10 +320,10 @@ impl GitSession {
             cleanup_progress: None,
             permit: None,
             workspace_write: self.workspace_write.clone(),
-            configurations: Default::default(),
             provider_resources: self.git.provider_resources.clone(),
             runtime: self.git.runtime.clone(),
             git_command: Arc::new(std::sync::OnceLock::new()),
+            lfs_material: Arc::default(),
         }
     }
 
@@ -478,9 +478,7 @@ pub(crate) struct Operation {
     provider_resources: Arc<identity::ProviderResources>,
     runtime: runtime::GitRuntime,
     git_command: Arc<std::sync::OnceLock<runtime::GitCommand>>,
-    configurations: Arc<
-        std::sync::Mutex<std::collections::BTreeMap<PathBuf, Arc<configuration::Configuration>>>,
-    >,
+    lfs_material: Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl Operation {
@@ -497,10 +495,10 @@ impl Operation {
             cleanup_progress: self.cleanup_progress.clone(),
             permit: self.permit.clone(),
             workspace_write: self.workspace_write.clone(),
-            configurations: self.configurations.clone(),
             provider_resources: self.provider_resources.clone(),
             runtime: self.runtime.clone(),
             git_command: self.git_command.clone(),
+            lfs_material: self.lfs_material.clone(),
         };
         work(&scoped)
     }

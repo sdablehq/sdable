@@ -63,6 +63,7 @@ pub fn observe_operation_at<E>(git_dir: &Path) -> Result<GitWorktreeOperation, E
     }
     for (marker, operation) in [
         ("MERGE_HEAD", GitWorktreeOperation::Merge),
+        ("MERGE_AUTOSTASH", GitWorktreeOperation::Merge),
         ("CHERRY_PICK_HEAD", GitWorktreeOperation::CherryPick),
         ("REVERT_HEAD", GitWorktreeOperation::Revert),
         ("BISECT_START", GitWorktreeOperation::Bisect),

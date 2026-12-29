@@ -357,6 +357,47 @@ fn unknown_git_effect_is_reconciled_by_readback_without_replay() {
     );
 }
 
+#[cfg(unix)]
+#[test]
+fn lost_result_with_post_checkout_never_certifies_initialization_or_replays() {
+    use std::os::unix::fs::PermissionsExt;
+    let (repo, original, workspace) = fixture();
+    fs::remove_dir_all(&workspace.path).unwrap();
+    let hook = workspace.common_dir.join("hooks/post-checkout");
+    let calls = repo.path().join("calls");
+    fs::create_dir_all(hook.parent().unwrap()).unwrap();
+    fs::write(
+        &hook,
+        format!("#!/bin/sh\necho called >> '{}'\n", calls.display()),
+    )
+    .unwrap();
+    fs::set_permissions(&hook, fs::Permissions::from_mode(0o755)).unwrap();
+    let basis = test_session()
+        .prepare_workspace_recovery(repo.path(), ID, &original)
+        .unwrap();
+    let executor = Arc::new(RecoveryProbe {
+        failure: ErrorInput::source(std::io::Error::from(std::io::ErrorKind::ConnectionReset)),
+        adds: Some(Arc::new(AtomicUsize::new(0))),
+    });
+    assert!(
+        test_session()
+            .with_executor(executor)
+            .recover_workspace(repo.path(), &basis)
+            .is_err()
+    );
+    assert!(
+        test_session()
+            .verify_recovered_workspace(repo.path(), &basis)
+            .is_err()
+    );
+    assert!(
+        test_session()
+            .recover_workspace(repo.path(), &basis)
+            .is_err()
+    );
+    assert_eq!(fs::read_to_string(calls).unwrap(), "called\n");
+}
+
 #[test]
 fn incomplete_checkout_is_not_a_successful_unknown_effect() {
     let (repo, original, workspace) = fixture();

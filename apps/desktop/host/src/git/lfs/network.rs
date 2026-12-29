@@ -26,7 +26,7 @@ fn network() -> GitMaterialError {
 }
 fn status(code: u16) -> GitMaterialError {
     match code {
-        301..=399 => unsupported(
+        301..=399 => unavailable(
             "The file server redirected the request. Confirm the repository address or use a local copy.",
         ),
         401 | 403 => denied(),
@@ -96,7 +96,7 @@ fn destination(origin: &Url, action: &Value, kind: Action) -> ResultOf<(Url, Hea
         || url.password().is_some()
         || url.fragment().is_some()
     {
-        return Err(unsupported(
+        return Err(unavailable(
             "The storage address is outside the approved remote. Choose a verified local copy or check repository settings.",
         ));
     }
@@ -124,7 +124,7 @@ fn destination(origin: &Url, action: &Value, kind: Action) -> ResultOf<(Url, Hea
     Ok((url, headers))
 }
 
-fn batch_origin(remote: &Url) -> ResultOf<Url> {
+pub(super) fn batch_origin(remote: &Url) -> ResultOf<Url> {
     let mut origin = remote.clone();
     if origin.scheme() == "ssh" {
         origin = Url::parse(&format!(
@@ -357,6 +357,7 @@ async fn controlled<T>(
 )]
 pub(super) fn run(
     op: &Operation,
+    source: &Path,
     remote: &str,
     ptr: &Pointer,
     stage: &Path,
@@ -365,7 +366,11 @@ pub(super) fn run(
     progress: Progress,
 ) -> ResultOf<()> {
     let remote = Url::parse(remote).map_err(|_| denied())?;
-    let mut base = batch_origin(&remote)?;
+    let mut base = if remote.scheme() == "https" {
+        remote.clone()
+    } else {
+        batch_origin(&remote)?
+    };
     let mut headers = HeaderMap::new();
     if remote.scheme() == "ssh" {
         let action = auth::ssh(op, &remote, upload, stop.clone())?;
@@ -396,7 +401,10 @@ pub(super) fn run(
         return Ok(());
     }
     if remote.scheme() == "https" {
-        headers.insert(AUTHORIZATION, auth::https(op, &remote, stop.clone())?);
+        headers.insert(
+            AUTHORIZATION,
+            auth::https(op, source, &remote, stop.clone())?,
+        );
         if attempt(&headers)? {
             return Ok(());
         }

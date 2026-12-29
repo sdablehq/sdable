@@ -705,12 +705,15 @@ fn lost_commit_creation_response_reuses_original_oid() {
             timeout: Duration,
             lease: Box<dyn Send>,
         ) -> Result<Output, ErrorInput> {
-            let target = command.get_args().any(|arg| arg == "hash-object")
-                && command.get_args().any(|arg| arg == "-w");
+            let target = command.get_args().any(|arg| arg == "--allow-empty");
+            let work = command
+                .get_args()
+                .skip_while(|arg| *arg != "-C")
+                .nth(1)
+                .map(PathBuf::from);
             let output = self.native.output(command, input, timeout, lease)?;
             if target && output.status.success() && self.first.swap(false, Ordering::SeqCst) {
-                *self.oid.lock().unwrap() =
-                    Some(String::from_utf8(output.stdout).unwrap().trim().to_owned());
+                *self.oid.lock().unwrap() = Some(exact_head(&work.unwrap()));
                 return Err(ErrorInput::message("injected lost commit response"));
             }
             Ok(output)
@@ -725,15 +728,15 @@ fn lost_commit_creation_response_reuses_original_oid() {
         first: AtomicBool::new(true),
         oid: std::sync::Mutex::new(None),
     });
-    let basis = test_session()
-        .prepare_accept_commit_effect(&managed.path, &base, "fix: preserve original\n")
-        .unwrap();
     assert!(
         test_session()
             .with_executor(injected.clone())
-            .apply_accept_commit_effect(&managed.path, &basis)
+            .prepare_accept_commit_effect(&managed.path, &base, "fix: preserve original\n")
             .is_err()
     );
+    let basis = test_session()
+        .prepare_accept_commit_effect(&managed.path, &base, "fix: preserve original\n")
+        .unwrap();
     let original = injected.oid.lock().unwrap().clone().unwrap();
     std::thread::sleep(Duration::from_millis(1200));
     let recovered = test_session()

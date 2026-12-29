@@ -91,14 +91,14 @@ fn git_cleanup_commands_use_cleanup_executor() {
     let session = test_session().with_executor(routes.clone());
     let mut operation = session.read();
     operation
-        .git_configuration_output(repo.path(), &["--version"])
+        .git_output(repo.path(), &["--version"])
         .unwrap();
     assert_eq!(routes.ordinary.load(Ordering::SeqCst), 1);
     let now = Instant::now();
     operation.cleanup_progress =
         Some(CleanupProgress::new(now, now + Duration::from_secs(600), false, None).unwrap());
     operation
-        .git_configuration_output(repo.path(), &["--version"])
+        .git_output(repo.path(), &["--version"])
         .unwrap();
     assert_eq!(routes.cleanup.load(Ordering::SeqCst), 1);
     assert_eq!(routes.ordinary.load(Ordering::SeqCst), 1);

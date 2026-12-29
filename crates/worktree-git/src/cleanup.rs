@@ -300,7 +300,12 @@ impl Target {
             .map_err(Error::Command)?;
         }
         verifying().map_err(Error::Command)?;
-        self.verify_removed(git)
+        self.verify_removed(git)?;
+        let marker = self.allocation_record();
+        if entry(&marker)?.is_some() {
+            fs::remove_file(marker)?;
+        }
+        Ok(())
     }
 
     pub fn verify_removed<G: Git>(&self, git: &G) -> Result<(), Error<G::Error>> {

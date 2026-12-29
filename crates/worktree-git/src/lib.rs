@@ -25,10 +25,28 @@ pub use registration::{Inspection, Registration, inspect_registration, resolve_c
 pub trait Git {
     type Error;
 
-    /// Check prerequisites for materializing this exact tree before creating
-    /// branches or discarding any matching allocation residue.
+    /// Check prerequisites before creation and in the actual checkout
+    /// once its worktree and branch-specific configuration is available.
     fn check_checkout(&self, _source: &Path, _commit: &str) -> Result<(), Self::Error> {
         Ok(())
+    }
+
+    /// A source checkout can only predict prerequisites that do not
+    /// depend on the target's branch or private worktree configuration.
+    fn before_checkout(&self, source: &Path, commit: &str) -> Result<(), Self::Error> {
+        self.check_checkout(source, commit)
+    }
+
+    /// Called only after a successful fresh checkout with a clean index
+    /// and tracked files. Never adopt new files on retry or lost results.
+    fn record_outputs(&self, _checkout: &Checkout) -> Result<bool, Self::Error> {
+        Ok(false)
+    }
+
+    /// Only a lost command response with no unverified initialization
+    /// side effect can be reconciled by inspecting an exact checkout.
+    fn can_reconcile_add(&self, _path: &Path, _error: &Self::Error) -> bool {
+        false
     }
 
     fn run(&self, cwd: &Path, args: &[&str]) -> Result<Vec<u8>, Self::Error>;

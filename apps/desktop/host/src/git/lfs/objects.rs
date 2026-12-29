@@ -17,28 +17,28 @@ pub(super) fn invalid(msg: &str) -> io::Error {
 }
 
 impl Pointer {
-    pub(super) fn parse(bytes: &[u8]) -> Option<Self> {
-        if bytes.len() > LIMIT {
+    // Only extract the business identity after the client accepted a pointer.
+    pub(super) fn metadata(bytes: &[u8]) -> Option<Self> {
+        let text = std::str::from_utf8(bytes).ok()?;
+        let oid = text.lines().find_map(|l| l.strip_prefix("oid sha256:"))?;
+        if oid.len() != 64 || !oid.bytes().all(|b| b.is_ascii_hexdigit()) {
             return None;
         }
-        let mut lines = std::str::from_utf8(bytes).ok()?.lines();
-        if lines.next()? != VERSION {
-            return None;
-        }
-        let oid = lines.next()?.strip_prefix("oid sha256:")?;
-        if oid.len() != 64
-            || !oid
-                .bytes()
-                .all(|c| c.is_ascii_digit() || matches!(c, b'a'..=b'f'))
-        {
-            return None;
-        }
-        let size = lines.next()?.strip_prefix("size ")?.parse().ok()?;
-        let result = Self {
+        let size = text
+            .lines()
+            .find_map(|l| l.strip_prefix("size "))?
+            .parse()
+            .ok()?;
+        Some(Self {
             oid: oid.into(),
             size,
-        };
-        (result.encode().as_bytes() == bytes).then_some(result)
+        })
+    }
+
+    #[cfg(test)]
+    pub(super) fn parse(bytes: &[u8]) -> Option<Self> {
+        let pointer = Self::metadata(bytes)?;
+        (pointer.encode().as_bytes() == bytes).then_some(pointer)
     }
     pub(super) fn encode(&self) -> String {
         format!("{VERSION}\noid sha256:{}\nsize {}\n", self.oid, self.size)
@@ -153,103 +153,18 @@ pub(super) fn copy_digest(mut reader: impl Read, mut writer: impl Write) -> io::
     })
 }
 
-// A filter never invokes another program or contacts a remote. Status/diff
-// run in probe mode, with no storage writes even for previously unseen bytes.
-pub(super) fn filter(
-    mode: &str,
-    store: &Path,
-    mut input: impl Read,
-    mut output: impl Write,
-) -> io::Result<()> {
-    let mut prefix = Vec::new();
-    input
-        .by_ref()
-        .take((LIMIT + 1) as u64)
-        .read_to_end(&mut prefix)?;
-    if prefix.is_empty() {
-        return Ok(());
-    }
-    if mode == "expand" {
-        let ptr =
-            Pointer::parse(&prefix).ok_or_else(|| invalid("Expected a canonical LFS pointer"))?;
-        let mut file = ptr.verified(store)?;
-        if copy_digest(&mut file, &mut output)? != ptr {
-            return Err(invalid("Object changed while checking out"));
-        }
-        return Ok(());
-    }
-    if let Some(ptr) = Pointer::parse(&prefix) {
-        if mode == "save" {
-            ptr.verified(store)?;
-        }
-        return output.write_all(&prefix);
-    }
-    if prefix.starts_with(VERSION.as_bytes()) {
-        return Err(invalid("Unrecognized or malformed LFS pointer"));
-    }
-    let all = prefix.as_slice().chain(input);
-    let pointer = match mode {
-        "probe" => copy_digest(all, io::sink())?,
-        "save" => {
-            let mut tmp = NamedTempFile::new_in(directories(store, &["tmp"], true)?)?;
-            let ptr = copy_digest(all, &mut tmp)?;
-            ptr.publish(store, tmp)?;
-            ptr
-        }
-        _ => return Err(invalid("Unsupported file conversion")),
-    };
-    output.write_all(pointer.encode().as_bytes())
-}
-
-pub fn run_if_requested() -> Option<i32> {
-    let args: Vec<_> = std::env::args_os().collect();
-    if args.get(1)?.to_str()? != "--sdable-lfs-filter" {
-        return None;
-    }
-    let store = std::env::var_os("SDABLE_LFS_STORE")
-        .map(PathBuf::from)
-        .unwrap_or_default();
-    let mode = args.get(2).and_then(|a| a.to_str()).unwrap_or("");
-    Some(
-        match if let Some(action @ ("save" | "probe")) = mode.strip_prefix("process-") {
-            super::protocol::serve(
-                action,
-                &store,
-                io::stdin().lock(),
-                io::BufWriter::new(io::stdout().lock()),
-            )
-        } else {
-            filter(mode, &store, io::stdin().lock(), io::stdout().lock())
-        } {
-            Ok(()) => 0,
-            Err(err) => {
-                eprintln!("Managed file conversion failed: {err}");
-                1
-            }
-        },
-    )
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     #[test]
-    fn streaming_round_trip_and_no_probe_writes() {
+    fn published_objects_are_verified_and_damage_is_quarantined() {
         let dir = tempfile::tempdir().unwrap();
         let store = dir.path().canonicalize().unwrap().join("lfs");
         let data = vec![17u8; 8 * 1024 * 1024];
-        let mut probe = Vec::new();
-        filter("probe", &store, &data[..], &mut probe).unwrap();
-        assert!(!store.exists());
-        let mut encoded = Vec::new();
-        filter("save", &store, &data[..], &mut encoded).unwrap();
-        assert_eq!(probe, encoded);
-        let mut actual = Vec::new();
-        filter("expand", &store, &encoded[..], &mut actual).unwrap();
-        assert_eq!(actual, data);
-        let ptr = Pointer::parse(&encoded).unwrap();
+        let ptr = copy_digest(&data[..], io::sink()).unwrap();
+        ptr.save(&store, &data[..]).unwrap();
         fs::write(ptr.object(&store, false).unwrap(), b"bad").unwrap();
-        assert!(filter("expand", &store, &encoded[..], io::sink()).is_err());
+        assert!(ptr.verified(&store).is_err());
         ptr.save(&store, &data[..]).unwrap();
         assert!(ptr.verified(&store).is_ok());
         assert_eq!(

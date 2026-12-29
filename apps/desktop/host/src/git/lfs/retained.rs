@@ -33,7 +33,7 @@ pub(super) fn retain(
         path: path.to_owned(),
         pointer: pointer.clone(),
     })
-    .map_err(|_| unsupported("Could not record the retained file"))?;
+    .map_err(|_| GitMaterialError::ReadFailed("Could not record the retained file".into()))?;
     let dir = directories(&root, &["files"], true).map_err(cleanup_read_failure)?;
     let dest = dir.join(exact_material::digest(&bytes));
     let mut tmp = tempfile::NamedTempFile::new_in(&dir).map_err(cleanup_read_failure)?;

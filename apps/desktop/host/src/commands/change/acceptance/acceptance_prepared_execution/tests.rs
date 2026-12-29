@@ -521,15 +521,30 @@ fn unknown_target_rejects_changed_preparation_ref_even_with_same_tree_and_messag
         })
         .unwrap()
         .unwrap();
-    std::thread::sleep(std::time::Duration::from_millis(1200));
-    let other = test_git()
-        .commit_accept_tree(
-            &f.source,
+    // An identical Accept request recovers the original OID. Model an
+    // independent Git writer with a different committer date instead.
+    let output = Command::new("git")
+        .arg("-C")
+        .arg(&f.source)
+        .env("GIT_COMMITTER_DATE", "2001-01-01T00:00:00Z")
+        .args([
+            "commit-tree",
             &basis.final_tree,
+            "-p",
             &basis.destination_parent,
+            "-m",
             f.presented.final_commit_message.as_deref().unwrap(),
-        )
+        ])
+        .output()
         .unwrap();
+    assert!(output.status.success(), "{:?}", output.stderr);
+    let other = String::from_utf8(output.stdout).unwrap().trim().to_owned();
+    let message = |oid: &str| {
+        let bytes = read_commit_raw(&f.source, oid);
+        let offset = bytes.windows(2).position(|pair| pair == b"\n\n").unwrap();
+        bytes[offset + 2..].to_vec()
+    };
+    assert_eq!(message(&original), message(&other));
     assert_ne!(other, original);
     let branch = crate::git::workspace_branch(&basis.preparation_id).unwrap();
     git(

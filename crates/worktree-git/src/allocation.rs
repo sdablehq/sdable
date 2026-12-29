@@ -1,4 +1,5 @@
 use super::*;
+use sha2::{Digest, Sha256};
 
 #[derive(Debug, Clone, Copy)]
 pub enum Baseline<'a> {
@@ -23,6 +24,8 @@ pub struct Checkout {
     pub git_dir: PathBuf,
     pub common_dir: PathBuf,
     pub dirty: bool,
+    tracked_changes: bool,
+    pub untracked: Vec<PathBuf>,
     pub conflicts: Vec<PathBuf>,
 }
 
@@ -57,7 +60,83 @@ pub fn verify_exact_commit<G: Git>(
     Ok(())
 }
 
+fn allocation_record(common: &Path, path: &Path) -> PathBuf {
+    // Independent definition generations all end in "workspace".
+    // Key the marker by the entire bound path, including non-UTF-8 parents.
+    let key = Sha256::digest(path.as_os_str().as_encoded_bytes());
+    common.join(format!("sdable-initializing-{key:x}"))
+}
+
 impl Target {
+    pub(crate) fn allocation_record(&self) -> PathBuf {
+        allocation_record(&self.common, &self.path)
+    }
+
+    pub fn require_initialized<E>(common: &Path, path: &Path) -> Result<(), Error<E>> {
+        if path.file_name().is_none() || entry(&allocation_record(common, path))?.is_some() {
+            return Err(Error::WorkspaceIdentityMismatch(
+                "Previous worktree initialization did not finish. Inspect the registered checkout before reuse".into(),
+            ));
+        }
+        Ok(())
+    }
+
+    // A nonzero post-checkout can leave a perfectly clean registered tree.
+    // Status alone cannot certify successful initialization after a crash.
+    pub fn initialize<G: Git>(
+        &self,
+        git: &G,
+        args: &[&str],
+        expected: Option<&str>,
+    ) -> Result<Checkout, Error<G::Error>> {
+        use std::io::Write;
+        let marker = self.allocation_record();
+        let mut file = fs::File::create_new(&marker)?;
+        writeln!(
+            file,
+            "{:?}\n{}\n{}",
+            self.path,
+            self.reference(),
+            expected.unwrap_or("unborn")
+        )?;
+        file.sync_all()?;
+        let result = git.run(&self.source, args);
+        let observed = self.checkout(git, expected);
+        if let Err(primary) = result {
+            let complete = observed.as_ref().is_ok_and(|checkout| {
+                !checkout.dirty
+                    && git.can_reconcile_add(&checkout.path, &primary)
+                    && expected.is_none_or(|oid| git.check_checkout(&checkout.path, oid).is_ok())
+            });
+            if complete
+                || observed.is_err()
+                    && matches!(entry(&self.path), Ok(None))
+                    && self
+                        .inspect(git, true)
+                        .is_ok_and(|s| s.registration.is_none())
+                    && matches!(branch_head(git, &self.source, &self.reference()), Ok(None))
+            {
+                let _ = fs::remove_file(marker);
+            }
+            return Err(Error::Command(primary));
+        }
+        let checkout = observed?;
+        if checkout.tracked_changes
+            || (!checkout.untracked.is_empty()
+                && !git.record_outputs(&checkout).map_err(Error::Command)?)
+        {
+            return Err(Error::WorkspaceIdentityMismatch(
+                "Allocated worktree differs from exact clean commit".into(),
+            ));
+        }
+        if let Some(oid) = expected {
+            git.check_checkout(&checkout.path, oid)
+                .map_err(Error::Command)?;
+        }
+        fs::remove_file(marker)?;
+        Ok(checkout)
+    }
+
     pub fn ensure<G: Git>(
         &self,
         git: &G,
@@ -86,12 +165,18 @@ impl Target {
         if exists && !reuse {
             return Err(Error::WorktreeCollision(self.path.clone()));
         }
-        if let Baseline::Commit(oid) = baseline {
-            git.check_checkout(&self.source, oid)
-                .map_err(Error::Command)?;
-        }
+        Self::require_initialized(&self.common, &self.path)?;
         if exists {
-            return self.checkout(git, baseline.head());
+            let checkout = self.checkout(git, baseline.head())?;
+            if let Baseline::Commit(oid) = baseline {
+                git.check_checkout(&checkout.path, oid)
+                    .map_err(Error::Command)?;
+            }
+            return Ok(checkout);
+        }
+        if let Baseline::Commit(oid) = baseline {
+            git.before_checkout(&self.source, oid)
+                .map_err(Error::Command)?;
         }
         if let Baseline::Unborn(reference) = baseline {
             let source = status(git, &self.source)?;
@@ -131,14 +216,7 @@ impl Target {
             Baseline::Commit(oid) => ["worktree", "add", "-b", &self.branch, path, oid],
             Baseline::Unborn(_) => ["worktree", "add", "--orphan", "-b", &self.branch, path],
         };
-        git.run(&self.source, &args).map_err(Error::Command)?;
-        let checkout = self.checkout(git, baseline.head())?;
-        if checkout.dirty {
-            return Err(Error::WorkspaceIdentityMismatch(
-                "Allocated worktree differs from exact clean commit".into(),
-            ));
-        }
-        Ok(checkout)
+        self.initialize(git, &args, baseline.head())
     }
 
     pub fn verify<G: Git>(
@@ -149,6 +227,7 @@ impl Target {
         if let Baseline::Commit(oid) = baseline {
             verify_exact_commit(git, &self.source, oid)?;
         }
+        Self::require_initialized(&self.common, &self.path)?;
         self.checkout(git, baseline.head())
     }
 
@@ -202,15 +281,16 @@ impl Target {
                 "worktree HEAD differs from the requested baseline".into(),
             ));
         }
+        let tracked = !observed.tracked_changes.is_empty() || !observed.conflicts.is_empty();
         Ok(Checkout {
             path: self.path.clone(),
             branch: self.branch.clone(),
             head: observed.head,
             git_dir: registration.git_dir.clone(),
             common_dir: self.common.clone(),
-            dirty: !observed.tracked_changes.is_empty()
-                || !observed.untracked.is_empty()
-                || !observed.conflicts.is_empty(),
+            dirty: tracked || !observed.untracked.is_empty(),
+            tracked_changes: tracked,
+            untracked: observed.untracked,
             conflicts: observed.conflicts,
         })
     }

@@ -156,7 +156,9 @@ impl Operation {
             && current.branch == approved.branch
         {
             GitMaterialError::check_material_basis(
-                &approved.commit, &current.commit, "The recovery branch changed after approval",
+                &approved.commit,
+                &current.commit,
+                "The recovery branch changed after approval",
             )?;
         }
         if &current != approved {
@@ -165,7 +167,7 @@ impl Operation {
                     .into(),
             ));
         }
-        self.check_checkout_filters(source_path, &approved.commit)?;
+        self.check_checkout_source(source_path, &approved.commit)?;
         let parent = approved
             .path
             .parent()
@@ -187,7 +189,11 @@ impl Operation {
                 args.extend(["-b", &approved.branch, path_arg, &approved.commit]);
             }
         }
-        self.run_git(&approved.source_path, &args)?;
+        worktree::target(self, source_path, &approved.workspace_id)?.initialize(
+            &worktree::Runner(self),
+            &args,
+            Some(&approved.commit),
+        )?;
         self.verify_recovered_workspace(source_path, approved)
     }
 

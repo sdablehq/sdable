@@ -289,6 +289,9 @@ impl Operation {
                 "worktree belongs to a different Git common directory".to_string(),
             ));
         }
+        worktree_git::Target::require_initialized::<GitMaterialError>(
+            &canonical_common, &canonical_path,
+        )?;
         let registration = self.registered_worktree_entry(&canonical_source, &canonical_path)?
             .ok_or_else(|| GitMaterialError::WorkspaceIdentityMismatch(
                 "path is not registered by git worktree list".to_string(),

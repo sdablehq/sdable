@@ -257,8 +257,6 @@ impl Operation {
         }
         self.verify_exact_commit(&plan.workspace, target)?;
         self.check_checkout_filters(&plan.workspace, target)?;
-        self.check_extensions(&plan.workspace, &["rebase", target])?;
-        self.check_extensions(&plan.workspace, &["update-ref", "HEAD"])?;
         if self.read_material(&plan.workspace)?.reference != before.reference {
             return Err(exact_material::changed());
         }

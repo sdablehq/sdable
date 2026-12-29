@@ -73,6 +73,44 @@ impl GitSession {
 }
 
 impl Operation {
+    pub(super) fn verify_flagged_files(&self, path: &Path) -> Result<(), GitMaterialError> {
+        let output = self.run_git(path, &["ls-files", "--stage", "-v", "-z"])?;
+        for record in output.stdout.split(|b| *b == 0).filter(|r| {
+            r.first()
+                .is_some_and(|c| c.is_ascii_lowercase() || *c == b'S')
+        }) {
+            let (header, name) = git_text(record)?.split_once('\t').ok_or_else(changed)?;
+            let mut fields = header.split_ascii_whitespace();
+            let flag = fields.next().ok_or_else(changed)?;
+            let mode = fields.next().ok_or_else(changed)?;
+            let oid = fields.next().ok_or_else(changed)?;
+            if !matches!(mode, "100644" | "100755") {
+                continue;
+            }
+            let relative = safe_relative_path(Path::new(name))?;
+            match fs::symlink_metadata(path.join(&relative)) {
+                Err(e)
+                    if e.kind() == std::io::ErrorKind::NotFound
+                        && flag.eq_ignore_ascii_case("S") =>
+                {
+                    continue;
+                }
+                Ok(m) if m.is_file() => {}
+                _ => return Err(changed()),
+            }
+            let _file = lfs::safe_file(path, &relative).map_err(cleanup_read_failure)?;
+            if self
+                .git_value(path, &["hash-object", "--", name])?
+                .as_deref()
+                != Some(oid)
+            {
+                return Err(GitMaterialError::BasisChanged(format!(
+                    "Index flags hide local changes at {name}"
+                )));
+            }
+        }
+        Ok(())
+    }
     fn material_point(
         &self,
         workspace: &Path,
@@ -80,6 +118,7 @@ impl Operation {
     ) -> Result<(Point, GitObservation), GitMaterialError> {
         let observation = self.observe(workspace)?;
         if observation.conflicts.is_empty() {
+            self.verify_flagged_files(workspace)?;
             self.protect_lfs_files(workspace, false)?;
         }
         let operation = operation::observe_operation_at(git_dir)?;

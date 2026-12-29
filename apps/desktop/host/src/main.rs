@@ -1,7 +1,4 @@
 fn main() {
-    if let Some(code) = sdable_desktop_lib::run_lfs_filter() {
-        std::process::exit(code);
-    }
     if let Some(code) = sdable_desktop_lib::run_cleanup_worker() {
         std::process::exit(code);
     }

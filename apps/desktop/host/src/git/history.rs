@@ -51,7 +51,12 @@ impl GitSession {
         } else if reachable {
             let output = operation.run_git(
                 source,
-                &["rev-list", "--count", &format!("{observed}..{current}")],
+                &[
+                    "rev-list",
+                    "--count",
+                    &format!("{observed}..{current}"),
+                    "--",
+                ],
             )?;
             Some(
                 git_text(&output.stdout)?
@@ -78,6 +83,7 @@ impl GitSession {
                     "--format=%H%x00%s",
                     "--max-count=51",
                     &current,
+                    "--",
                 ],
             )?;
             for line in git_text(&output.stdout)?.lines() {
@@ -127,7 +133,11 @@ impl GitSession {
         }
         let dirty = operation.observe(source)?.dirty();
         let latest = operation.resolve_ref_or_unborn(source, reference)?;
-        GitMaterialError::check_material_basis(&current, &latest, "The target ref changed while reading Git history")?;
+        GitMaterialError::check_material_basis(
+            &current,
+            &latest,
+            "The target ref changed while reading Git history",
+        )?;
         Ok(History {
             ref_name: reference.into(),
             observation_commit: observed.into(),

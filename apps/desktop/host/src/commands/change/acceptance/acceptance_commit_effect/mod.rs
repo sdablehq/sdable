@@ -4,7 +4,8 @@ use sdable_core::error::ErrorInput;
 
 mod legacy;
 
-const PREFIX: &str = "accept-commit-effect:v1:";
+const PREFIX: &str = "accept-commit-effect:v2:";
+const LEGACY_PREFIX: &str = "accept-commit-effect:v1:";
 
 #[derive(serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -13,7 +14,8 @@ struct ReceiptBasis {
     basis: crate::git::AcceptCommitEffect,
 }
 
-const PREPARED_PREFIX: &str = "accept-prepared-commit:v1:";
+const PREPARED_PREFIX: &str = "accept-prepared-commit:v2:";
+const LEGACY_PREPARED_PREFIX: &str = "accept-prepared-commit:v1:";
 #[derive(serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct PreparedReceipt {
@@ -49,6 +51,7 @@ pub(super) fn retry_prepared_description(
 ) -> Result<String, ErrorInput> {
     let raw = description
         .strip_prefix(PREPARED_PREFIX)
+        .or_else(|| description.strip_prefix(LEGACY_PREPARED_PREFIX))
         .ok_or("Historical prepared commit lacks a fixed object identity")?;
     let mut receipt: PreparedReceipt = serde_json::from_str(raw).map_err(ErrorInput::from)?;
     receipt.command = command.into();
@@ -84,7 +87,11 @@ pub(super) fn prepared_original_commit(
     {
         return Err("Prepared commit receipt belongs to another Change".into());
     }
-    if let Some(raw) = receipt.description.strip_prefix(PREPARED_PREFIX) {
+    if let Some(raw) = receipt
+        .description
+        .strip_prefix(PREPARED_PREFIX)
+        .or_else(|| receipt.description.strip_prefix(LEGACY_PREPARED_PREFIX))
+    {
         let stored: PreparedReceipt = serde_json::from_str(raw).map_err(ErrorInput::from)?;
         let message = progress
             .presented_basis
@@ -111,7 +118,7 @@ pub(super) fn prepared_original_commit(
 }
 
 fn decode(description: &str) -> Result<crate::git::AcceptCommitEffect, ErrorInput> {
-    let raw = description.strip_prefix(PREFIX).ok_or("Historical commit effect has no fixed creation basis; inspect original Git result before Rework")?;
+    let raw = description.strip_prefix(PREFIX).or_else(|| description.strip_prefix(LEGACY_PREFIX)).ok_or("Historical commit effect has no fixed creation basis; inspect original Git result before Rework")?;
     let receipt: ReceiptBasis = serde_json::from_str(raw).map_err(ErrorInput::from)?;
     Ok(receipt.basis)
 }
@@ -127,12 +134,11 @@ fn read_basis(
     else {
         return Ok(None);
     };
-    let receipt =
-        super::acceptance_execution::read_authority(controller, project, |authority| {
-            authority
-                .effect_receipt(id)?
-                .ok_or_else(|| ErrorInput::from("CommitWorktree receipt is unavailable"))
-        })?;
+    let receipt = super::acceptance_execution::read_authority(controller, project, |authority| {
+        authority
+            .effect_receipt(id)?
+            .ok_or_else(|| ErrorInput::from("CommitWorktree receipt is unavailable"))
+    })?;
     if receipt.project_id != *project || receipt.change_id.as_ref() != Some(&progress.change_id) {
         return Err("CommitWorktree receipt belongs to another Change".into());
     }
@@ -239,15 +245,12 @@ fn prepare_in_controller(
     message: &str,
     command: &str,
 ) -> Result<crate::git::AcceptCommitEffect, ErrorInput> {
-    let progress = super::acceptance_execution::read_authority(
-        controller,
-        &lease.project_id,
-        |authority| {
+    let progress =
+        super::acceptance_execution::read_authority(controller, &lease.project_id, |authority| {
             authority
                 .accept_progress(change)?
                 .ok_or_else(|| ErrorInput::from("Accept progress is missing"))
-        },
-    )?;
+        })?;
     let item = progress
         .step(AcceptStep::CommitWorktree)
         .ok_or("CommitWorktree step is missing")?;
@@ -278,29 +281,30 @@ fn prepare_in_controller(
         accept_step_key(AcceptStep::CommitWorktree)
     ));
     super::acceptance_execution::lock_authority(controller, &lease.project_id, |authority| {
-    let mut next = authority.begin_change(&lease.project_id, change, &[command_id.clone()], &[])?;
-    let mut current = next
-        .accept_progress(change)
-        .ok_or("Accept progress is missing")?;
-    if current
-        .step(AcceptStep::CommitWorktree)
-        .and_then(|step| step.receipt_id.as_ref())
-        != item.receipt_id.as_ref()
-    {
-        return Err("CommitWorktree receipt changed during preparation".into());
-    }
-    let receipt = next.prepare_change_effect(command_id, lease, change, description)?;
-    let step = current
-        .step_mut(AcceptStep::CommitWorktree)
-        .ok_or("CommitWorktree step is missing")?;
-    step.receipt_id = Some(receipt.id);
-    step.state = AcceptStepState::Pending;
-    step.error = None;
-    step.diagnostic = None;
-    step.result = None;
-    next.set_accept_progress(current)?;
-    next.commit()?;
-    Ok(basis)
+        let mut next =
+            authority.begin_change(&lease.project_id, change, &[command_id.clone()], &[])?;
+        let mut current = next
+            .accept_progress(change)
+            .ok_or("Accept progress is missing")?;
+        if current
+            .step(AcceptStep::CommitWorktree)
+            .and_then(|step| step.receipt_id.as_ref())
+            != item.receipt_id.as_ref()
+        {
+            return Err("CommitWorktree receipt changed during preparation".into());
+        }
+        let receipt = next.prepare_change_effect(command_id, lease, change, description)?;
+        let step = current
+            .step_mut(AcceptStep::CommitWorktree)
+            .ok_or("CommitWorktree step is missing")?;
+        step.receipt_id = Some(receipt.id);
+        step.state = AcceptStepState::Pending;
+        step.error = None;
+        step.diagnostic = None;
+        step.result = None;
+        next.set_accept_progress(current)?;
+        next.commit()?;
+        Ok(basis)
     })
 }
 
@@ -395,7 +399,10 @@ pub(super) fn reconcile_target(
     )?;
     if settled.is_some() {
         emit_change_projection_invalidation(state, &progress.project_id);
-        state.publish_change_summaries(&progress.project_id, std::slice::from_ref(&progress.change_id));
+        state.publish_change_summaries(
+            &progress.project_id,
+            std::slice::from_ref(&progress.change_id),
+        );
     }
     Ok(settled)
 }
@@ -447,76 +454,73 @@ fn reconcile_target_in_controller(
         .receipt_id
         .as_ref()
         .ok_or("Unknown target write has no original receipt")?;
-    super::acceptance_execution::lock_authority(
-        controller,
-        &progress.project_id,
-        |authority| {
-    let new_command = sdable_core::authority::CommandId::from(format!(
-        "{command}:{}",
-        accept_step_key(AcceptStep::FastForwardDestination)
-    ));
-    let mut next = authority.begin_change(
-        &progress.project_id,
-        &progress.change_id,
-        &[new_command.clone()],
-        &[],
-    )?;
-    let mut current = next
-        .accept_progress(&progress.change_id)
-        .ok_or("Accept progress disappeared")?;
-    if current != *progress {
-        return Err("Accept progress changed before target reconciliation".into());
-    }
-    let previous = next
-        .effect_receipt(receipt_id)
-        .ok_or("Unknown target receipt disappeared")?;
-    if previous.project_id != progress.project_id
-        || previous.change_id.as_ref() != Some(&progress.change_id)
-    {
-        return Err("Unknown target receipt belongs to another Change".into());
-    }
-    let lease =
-        next.acquire_writer_lease(&progress.project_id, "desktop-accept-target-reconcile")?;
-    if previous.state == sdable_core::authority::ReceiptState::Failed {
-        let receipt = next.prepare_change_effect(
-            new_command,
+    super::acceptance_execution::lock_authority(controller, &progress.project_id, |authority| {
+        let new_command = sdable_core::authority::CommandId::from(format!(
+            "{command}:{}",
+            accept_step_key(AcceptStep::FastForwardDestination)
+        ));
+        let mut next = authority.begin_change(
+            &progress.project_id,
+            &progress.change_id,
+            &[new_command.clone()],
+            &[],
+        )?;
+        let mut current = next
+            .accept_progress(&progress.change_id)
+            .ok_or("Accept progress disappeared")?;
+        if current != *progress {
+            return Err("Accept progress changed before target reconciliation".into());
+        }
+        let previous = next
+            .effect_receipt(receipt_id)
+            .ok_or("Unknown target receipt disappeared")?;
+        if previous.project_id != progress.project_id
+            || previous.change_id.as_ref() != Some(&progress.change_id)
+        {
+            return Err("Unknown target receipt belongs to another Change".into());
+        }
+        let lease =
+            next.acquire_writer_lease(&progress.project_id, "desktop-accept-target-reconcile")?;
+        if previous.state == sdable_core::authority::ReceiptState::Failed {
+            let receipt = next.prepare_change_effect(
+                new_command,
+                &lease,
+                &progress.change_id,
+                accept_step_description(
+                    &progress.project_id,
+                    &progress.change_id,
+                    progress.revision,
+                    command,
+                    AcceptStep::FastForwardDestination,
+                ),
+            )?;
+            let item = current
+                .step_mut(AcceptStep::FastForwardDestination)
+                .ok_or("Accept target step is missing")?;
+            item.receipt_id = Some(receipt.id);
+            item.state = AcceptStepState::Active;
+            next.set_accept_progress(current)?;
+        } else if previous.state != sdable_core::authority::ReceiptState::Prepared {
+            return Err("Unknown target receipt is not recoverable".into());
+        }
+        super::acceptance_integration_guard::verify_integrated_target(
+            git,
+            source,
+            destination_ref,
+            &original,
+        )?;
+        let settled = super::acceptance_steps::settle_accept_step_in_transaction(
+            &mut next,
             &lease,
             &progress.change_id,
-            accept_step_description(
-                &progress.project_id,
-                &progress.change_id,
-                progress.revision,
-                command,
-                AcceptStep::FastForwardDestination,
-            ),
+            AcceptStep::FastForwardDestination,
+            sdable_core::authority::ReceiptState::Settled,
+            Some(original),
+            None,
         )?;
-        let item = current
-            .step_mut(AcceptStep::FastForwardDestination)
-            .ok_or("Accept target step is missing")?;
-        item.receipt_id = Some(receipt.id);
-        item.state = AcceptStepState::Active;
-        next.set_accept_progress(current)?;
-    } else if previous.state != sdable_core::authority::ReceiptState::Prepared {
-        return Err("Unknown target receipt is not recoverable".into());
-    }
-    super::acceptance_integration_guard::verify_integrated_target(
-        git,
-        source,
-        destination_ref,
-        &original,
-    )?;
-    let settled = super::acceptance_steps::settle_accept_step_in_transaction(
-        &mut next,
-        &lease,
-        &progress.change_id,
-        AcceptStep::FastForwardDestination,
-        sdable_core::authority::ReceiptState::Settled,
-        Some(original),
-        None,
-    )?;
-    next.release_writer_lease(&lease)?;
-    next.commit()?;
-    Ok(Some(settled))
+        next.release_writer_lease(&lease)?;
+        next.commit()?;
+        Ok(Some(settled))
     })
 }
 

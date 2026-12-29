@@ -69,7 +69,7 @@ impl CommandExecutor for InjectAfterCommand {
         let inject = if after_ref {
             has("update-ref")
         } else {
-            has("hash-object") && has("-w")
+            has("hash-object") && has("commit")
         };
         let path = args
             .windows(2)

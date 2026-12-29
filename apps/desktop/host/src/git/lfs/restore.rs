@@ -27,7 +27,7 @@ impl Operation {
         {
             return Err(changed());
         }
-        let tree = self.list_tree(source, &plan.commit, true)?;
+        let tree = self.entries_at_paths(source, &plan.commit, [plan.path.as_str()])?;
         self.tree_resources(source, &plan.commit, &tree)?
             .into_iter()
             .find(|f| f.path == path && f.oid == plan.oid && f.available)
@@ -74,7 +74,7 @@ impl GitSession {
                 return Err(changed());
             }
             tmp.as_file().sync_all().map_err(cleanup_read_failure)?;
-            let tree = op.list_tree(workspace, target, true)?;
+            let tree = op.entries_at_paths(workspace, target, [plan.path.as_str()])?;
             let tracked = tree.iter().any(|e| e.path == item.path);
             if op.resolve_ref(workspace, "HEAD")? != target {
                 return Err(changed());

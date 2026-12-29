@@ -3,12 +3,14 @@ use sdable_core::command_execution::CommandObserver;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tempfile::TempDir;
 
-// This transport has no project configuration, .lfsconfig, project hooks,
-// private refs or access to a project-supplied external transfer adapter.
+// Never return embedded credentials or a signed query to a renderer.
 pub(super) fn endpoint(url: &str) -> Option<String> {
-    let normalized = if let Some(rest) = url.strip_prefix("git@") {
-        let (host, path) = rest.split_once(':')?;
-        format!("ssh://git@{host}/{path}")
+    let normalized = if Path::new(url).is_absolute() {
+        tauri::Url::from_file_path(url).ok()?.to_string()
+    } else if !url.contains("://")
+        && let Some((host, path)) = url.split_once(':')
+    {
+        format!("ssh://{host}/{path}")
     } else {
         url.to_owned()
     };
@@ -17,16 +19,17 @@ pub(super) fn endpoint(url: &str) -> Option<String> {
         || u.query().is_some()
         || u.fragment().is_some()
         || u.path().len() <= 1
-        || !u
-            .path()
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b"/._-".contains(&b))
     {
         return None;
     }
     match u.scheme() {
         "https" if u.username().is_empty() && u.host().is_some() => {}
-        "ssh" if u.username() == "git" && u.host_str().is_some_and(|h| !h.starts_with('-')) => {}
+        "ssh"
+            if u.username()
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+                && !u.username().starts_with('-')
+                && u.host_str().is_some_and(|h| !h.starts_with('-')) => {}
         "file" if u.host().is_none() && u.to_file_path().ok()?.is_absolute() => {}
         _ => return None,
     }
@@ -50,6 +53,7 @@ impl CommandObserver for Stop {
 impl Operation {
     pub(super) fn transfer_one(
         &self,
+        source: &Path,
         store: &Path,
         ptr: &Pointer,
         url: &str,
@@ -58,7 +62,7 @@ impl Operation {
         progress: Progress,
     ) -> Result<TempDir, GitMaterialError> {
         if endpoint(url).as_deref() != Some(url) {
-            return Err(unsupported("Select a verified file source"));
+            return Err(unavailable("Select a verified file source"));
         }
         let runtime = self.runtime()?;
         let client = runtime.lfs_client()?;
@@ -79,7 +83,7 @@ impl Operation {
                 ptr.save(&stage, ptr.verified(store).map_err(cleanup_read_failure)?)
                     .map_err(cleanup_read_failure)?;
             }
-            super::network::run(self, url, ptr, &stage, upload, stop, progress)?;
+            super::network::run(self, source, url, ptr, &stage, upload, stop, progress)?;
             if !upload {
                 ptr.verified(&stage).map_err(cleanup_read_failure)?;
             }
@@ -96,28 +100,25 @@ impl Operation {
             });
             cmd.env_clear()
                 .current_dir(&base)
-                .env(
-                    "PATH",
-                    std::env::join_paths([
-                        runtime.program().parent().unwrap(),
-                        client.parent().unwrap(),
-                        Path::new("/usr/bin"),
-                        Path::new("/bin"),
-                    ])
-                    .map_err(|_| unsupported("Invalid managed Git path"))?,
-                )
                 .env("GIT_CONFIG_GLOBAL", "/dev/null")
                 .env("GIT_CONFIG_NOSYSTEM", "1")
                 .env("GIT_TERMINAL_PROMPT", "0")
                 .env("GIT_LFS_SKIP_SMUDGE", "0")
                 .env("HOME", &base)
-                .env("LANG", "C")
-                .env("GIT_AUTHOR_NAME", "Sdable")
-                .env("GIT_COMMITTER_NAME", "Sdable")
-                .env("GIT_AUTHOR_EMAIL", "local@invalid")
-                .env("GIT_COMMITTER_EMAIL", "local@invalid");
+                .env("LANG", "C");
             cmd.env("GIT_LFS_PROGRESS", &observer.2);
             runtime.bind(&mut cmd);
+            // The isolated file adapter has no need for host PATH entries.
+            cmd.env(
+                "PATH",
+                std::env::join_paths([
+                    runtime.program().parent().unwrap(),
+                    client.parent().unwrap(),
+                    Path::new("/usr/bin"),
+                    Path::new("/bin"),
+                ])
+                .map_err(|_| unavailable("Invalid transfer path"))?,
+            );
             cmd.args(if is_lfs { &args[1..] } else { args });
             let remaining = self
                 .deadline
@@ -169,17 +170,10 @@ impl Operation {
             .map_err(cleanup_read_failure)?;
             run(&["lfs", "push", "--object-id", "origin", &ptr.oid], None)?;
         } else {
-            let blob = run(
-                &["hash-object", "-w", "--stdin"],
+            run(
+                &["lfs", "smudge", "--", "content"],
                 Some(ptr.encode().into_bytes()),
             )?;
-            let tree = run(
-                &["mktree"],
-                Some(format!("100644 blob {blob}\tcontent\n").into_bytes()),
-            )?;
-            let rev = run(&["commit-tree", &tree, "-m", "File request"], None)?;
-            run(&["update-ref", "HEAD", &rev], None)?;
-            run(&["lfs", "fetch", "origin", &rev], None)?;
             ptr.verified(&temp_store).map_err(cleanup_read_failure)?;
         }
         Ok(root)

@@ -65,7 +65,7 @@ impl Operation {
             expected_material_fingerprint,
             temporary_index,
         )?;
-        let commit = self.commit_accept_tree(
+        let commit = self.commit_material_tree(
             worktree_path,
             &tree,
             &parent,
@@ -112,11 +112,7 @@ impl Operation {
                 .stdout;
             self.git_with_index(worktree_path, temporary_index, &["read-tree", "--empty"])?;
             self.seed_private_index(worktree_path, temporary_index, &entries)?;
-            self.git_with_index(
-                worktree_path,
-                temporary_index,
-                &["add", "--all", "--", ".", ":(exclude).sdable"],
-            )?;
+            self.stage_candidate(worktree_path, Some(temporary_index))?;
             let tree = String::from_utf8_lossy(&self.git_with_index(
                 worktree_path,
                 temporary_index,
@@ -213,7 +209,7 @@ impl Operation {
         }
     }
 
-    pub(super) fn commit_accept_tree(
+    pub(super) fn commit_material_tree(
         &self,
         repository: &Path,
         tree: &str,

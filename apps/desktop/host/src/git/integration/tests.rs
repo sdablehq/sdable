@@ -171,7 +171,7 @@ fn residual_target() -> (tempfile::TempDir, String, String) {
     let parent = run(path, &["rev-parse", "HEAD"]);
     let tree = run(path, &["rev-parse", "HEAD^{tree}"]);
     let candidate = test_session()
-        .commit_accept_tree(path, &tree, &parent, "accepted child")
+        .commit_material_tree(path, &tree, &parent, "accepted child")
         .unwrap();
     run(path, &["branch", "sdable/integration-test", &candidate]);
     (root, parent, candidate)

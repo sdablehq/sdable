@@ -54,7 +54,7 @@ test("missing content blocks the original approval until verified and resumes th
   expect(approve).not.toHaveBeenCalled();
   await page.getByRole("button", { name: "下载并继续" }).click();
   await expect.poll(() => approve.mock.calls.length).toBe(1);
-  expect(approve.mock.calls[0][0]).toBe(basis);
+  expect(approve.mock.calls[0]?.[0]).toBe(basis);
 });
 test("ordinary project presents no additional confirmation", async () => {
   const approve = vi.fn();

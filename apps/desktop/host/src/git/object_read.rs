@@ -49,7 +49,6 @@ impl GitSession {
             .read_blob(source, object)
             .map_err(GitMaterialError::classified)
     }
-
 }
 
 impl Operation {
@@ -119,8 +118,22 @@ impl Operation {
             commit,
             "--",
         ];
-        args.extend(paths);
-        parse_tree(&self.run_git(source, &args)?.stdout)
+        let fixed = args.len();
+        let mut entries = Vec::new();
+        let mut bytes = 0;
+        for path in paths {
+            if args.len() > fixed && (bytes + path.len() > 64 * 1024 || args.len() >= 2048) {
+                entries.extend(parse_tree(&self.run_git(source, &args)?.stdout)?);
+                args.truncate(fixed);
+                bytes = 0;
+            }
+            bytes += path.len() + 1;
+            args.push(path);
+        }
+        if args.len() > fixed {
+            entries.extend(parse_tree(&self.run_git(source, &args)?.stdout)?);
+        }
+        Ok(entries)
     }
 
     pub(super) fn list_tree(

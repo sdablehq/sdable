@@ -111,16 +111,10 @@ impl QualificationFixture {
         if dirty_target {
             fs::write(source.join("dirty"), "target dirty before Ready").unwrap();
         }
-        let runtime_path = root.path().join("runtime.sqlite3");
-        crate::control_plane::create_test_project_file(
-            &runtime_path,
-            &project,
-            sdable_core::runtime::RuntimeStore::default(),
-        );
-        let runtime = crate::control_plane::preview::PreviewController::new();
-        runtime.register(&project, runtime_path).unwrap();
+        // The fixture has no preview runs. Building its verification basis
+        // needs the empty runtime value, not a second SQLite owner.
         let basis = super::super::super::verification_basis_from_store(
-            &runtime.snapshot(&project).unwrap(),
+            &sdable_core::runtime::RuntimeStore::default(),
             &attempt,
             test_git().material_fingerprint(&workspace.path).unwrap(),
         );
