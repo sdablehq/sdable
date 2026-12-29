@@ -19,7 +19,7 @@ fn concurrent_client_admission_and_close_never_leave_a_reader_behind() {
             starting.wait();
             accepting.start_client(Arc::clone(&connection), move || {
                 let mut line = String::new();
-                let read = BufReader::new(connection.reader()?).read_line(&mut line);
+                let read = BufReader::new(connection.reader()).read_line(&mut line);
                 result.send(read).unwrap();
                 Ok(())
             })

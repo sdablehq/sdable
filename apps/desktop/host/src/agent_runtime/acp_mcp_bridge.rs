@@ -33,10 +33,16 @@ impl AcpMcpBridge {
         Ok(bridge)
     }
 
-    pub(super) fn attach(provider: Arc<ProviderMcpListener>, session_id: String) -> Result<Self, ErrorInput> {
+    pub(super) fn attach(
+        provider: Arc<ProviderMcpListener>,
+        session_id: String,
+    ) -> Result<Self, ErrorInput> {
         let token = uuid::Uuid::new_v4().simple().to_string();
         let threads = Arc::new(BridgeThreads::new(session_id.clone()));
-        let route = Arc::new(listener::BridgeRoute { session: session_id.clone(), owner: Arc::clone(&threads) });
+        let route = Arc::new(listener::BridgeRoute {
+            session: session_id.clone(),
+            owner: Arc::clone(&threads),
+        });
         let notify_owner = Arc::clone(&threads);
         if let Err(error) = threads.start("mcpNotifications", true, move || {
             let mut seen = mcp_registry::revision(&session_id);
@@ -54,8 +60,13 @@ impl AcpMcpBridge {
             return Err(close_after_start_failure(&threads, error));
         }
         Ok(Self {
-            endpoint: provider.endpoint.clone(), token, threads, provider, _route: route,
-            #[cfg(test)] owns_listener: false,
+            endpoint: provider.endpoint.clone(),
+            token,
+            threads,
+            provider,
+            _route: route,
+            #[cfg(test)]
+            owns_listener: false,
         })
     }
 
@@ -136,7 +147,7 @@ fn serve_bridge_client(
 ) -> Result<(), ErrorInput> {
     let reader = BufReader::new(std::io::Read::chain(
         std::io::Cursor::new(prefix),
-        connection.reader()?,
+        connection.reader(),
     ));
     for frame in connection.requests(reader, token) {
         let (id, request) = frame?;

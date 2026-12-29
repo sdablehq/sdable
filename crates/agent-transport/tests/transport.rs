@@ -180,8 +180,12 @@ fn closing_an_idle_reader_preserves_slow_frames_and_releases_the_worker() {
     let connection = Connection::<Signal>::new(&server).unwrap();
     let worker = Arc::clone(&connection);
     let (tx, rx) = mpsc::channel();
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "This test owns the idle reader, closes its socket and joins it after observing EOF"
+    )]
     let task = std::thread::spawn(move || {
-        let mut calls = worker.requests(BufReader::new(worker.reader().unwrap()), "token");
+        let mut calls = worker.requests(BufReader::new(worker.reader()), "token");
         tx.send(false).unwrap();
         let (id, _) = calls.next().unwrap().unwrap();
         assert_eq!(id, "slow");
@@ -198,4 +202,14 @@ fn closing_an_idle_reader_preserves_slow_frames_and_releases_the_worker() {
     connection.close().unwrap();
     assert!(rx.recv_timeout(Duration::from_secs(1)).unwrap());
     task.join().unwrap();
+
+    // Admission can succeed before close, but the worker may only start reading afterwards.
+    let (server, _peer) = pair();
+    let late = Connection::<Signal>::new(&server).unwrap();
+    late.close().unwrap();
+    let mut byte = [0];
+    assert_eq!(
+        std::io::Read::read(&mut late.reader(), &mut byte).unwrap(),
+        0
+    );
 }

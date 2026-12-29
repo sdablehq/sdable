@@ -25,6 +25,7 @@ await withTiltUpstream({
     "commands::preview_agent_session::tests::closing_the_turn_interrupts_native_calls_before_the_session_lock_is_released",
     "commands::preview_agent_session::tests::closing_the_turn_preserves_the_dispatched_result_without_a_cancel_hook",
     "agent_runtime::acp_mcp_bridge::concurrency_tests::idle_close_protects_a_real_request_until_its_handler_and_delivery_finish",
+    "agent_runtime::acp_mcp_bridge::threads::tests::concurrent_client_admission_and_close_never_leave_a_reader_behind",
     "preview_bundle::execution::tests::non_git_service_keeps_original_directory_and_literal_arguments",
     "resource_owner::process::removal::tests::pending_isolation_retains_the_stopped_ticket_and_blocks_removal",
     "service_bundle::tests::stopped_generation_cannot_restart_and_late_old_receipt_cannot_settle_new_run",
