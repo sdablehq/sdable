@@ -112,6 +112,7 @@ pub enum IdeaAction {
     },
     #[serde(skip)]
     Review {
+        generation: String,
         events: Vec<(String, i64)>,
     },
 }

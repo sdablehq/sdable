@@ -17,6 +17,7 @@ import { appendFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 const send = value => process.stdout.write(JSON.stringify(value) + '\n');
 let selectedMode = 'read-only';
+let active;
 const options = () => [{ id: 'mode', category: 'mode', type: 'select', currentValue: selectedMode,
   options: ['read-only','agent','agent-full-access'].map(value => ({ value, name: value })) }];
 createInterface({ input: process.stdin }).on('line', line => {
@@ -32,7 +33,20 @@ createInterface({ input: process.stdin }).on('line', line => {
   } else if (request.method === 'session/set_config_option') {
     if (request.params.configId === 'mode') selectedMode = request.params.value;
     send({ jsonrpc: '2.0', id: request.id, result: { configOptions: options() } });
+  } else if (request.method === 'session/cancel' && active !== undefined) {
+    send({ jsonrpc: '2.0', id: active, result: { stopReason: 'cancelled' } });
+    active = undefined;
+  } else if (request.id === 'post-tool' && active !== undefined) {
+    appendFileSync(process.env.FAKE_PROMPTS, JSON.stringify({ notice: request.result }) + '\n');
+    send({ jsonrpc: '2.0', id: active, result: { stopReason: 'end_turn' } });
+    active = undefined;
   } else if (request.method === 'session/prompt') {
+    const channel = request.params._meta?.['sdable.com/notifications'];
+    if (channel) {
+      active = request.id;
+      send({jsonrpc:'2.0',id:'post-tool',method:'_sdable/notifications',params:{sessionId:request.params.sessionId,token:channel.token}});
+      return;
+    }
     appendFileSync(process.env.FAKE_PROMPTS, JSON.stringify({
       prompt: request.params.prompt,
       supplement: request.params._meta?.['sdable.com/turn-supplement'] ?? null,
@@ -120,6 +134,14 @@ fn run_turn(
     prompt: &PreparedAgentInput,
 ) -> Result<AgentTurnOutput, agents::AgentTurnFailure> {
     let (_cancel, cancel) = mpsc::channel();
+    run_turn_with_cancel(host, prompt, cancel)
+}
+
+fn run_turn_with_cancel(
+    host: &AcpHost,
+    prompt: &PreparedAgentInput,
+    cancel: mpsc::Receiver<()>,
+) -> Result<AgentTurnOutput, agents::AgentTurnFailure> {
     host.run_turn(
         "supplement-session",
         AgentTurnRequest {
@@ -222,6 +244,59 @@ fn codex_receives_the_user_body_separately_and_the_supplement_in_meta() {
             .unwrap()
             .contains("Harness instruction")
     );
+}
+
+#[test]
+fn notifications_are_scoped_to_the_original_running_prompt() {
+    use crate::agent_runtime::notifications::{Notification, Timing};
+    let directory = tempfile::tempdir().unwrap();
+    let script = peer_script(directory.path());
+    let prompts = directory.path().join("notices.jsonl");
+    let host = host(directory.path(), &script, &prompts);
+    let mut prepared = input("first", json!({}));
+    prepared.notifications = Some(Arc::new(|_| {
+        Some(Notification {
+            field: "facts",
+            data: json!({"target":"b"}),
+            guidance: "check",
+            revision: "b".into(),
+            timing: Timing::Earliest,
+        })
+    }));
+    run_turn(&host, &prepared).unwrap();
+    run_turn(&host, &input("second", json!({}))).unwrap();
+    let log = recorded(&prompts);
+    assert_eq!(log.len(), 2);
+    assert_eq!(log[0]["notice"]["context"]["facts"]["target"], "b");
+    assert_eq!(log[1]["prompt"][0]["text"], "second");
+}
+
+#[test]
+fn cancelling_a_prompt_does_not_wait_for_a_slow_notification() {
+    let directory = tempfile::tempdir().unwrap();
+    let script = peer_script(directory.path());
+    let prompts = directory.path().join("cancel.jsonl");
+    let host = host(directory.path(), &script, &prompts);
+    let mut prepared = input("first", json!({}));
+    let (stop, cancel) = mpsc::channel();
+    let (release, waiting) = mpsc::channel::<()>();
+    let waiting = std::sync::Mutex::new(waiting);
+    let (done, result) = mpsc::channel();
+    prepared.notifications = Some(Arc::new(move |probe| {
+        stop.send(()).unwrap();
+        let released = waiting
+            .lock()
+            .unwrap()
+            .recv_timeout(Duration::from_secs(5))
+            .is_ok();
+        done.send(released && !probe.active()).unwrap();
+        None
+    }));
+    let output = run_turn_with_cancel(&host, &prepared, cancel).unwrap();
+    release.send(()).unwrap();
+    assert!(output.interrupted);
+    assert!(result.recv_timeout(Duration::from_secs(2)).unwrap());
+    assert!(!prompts.exists());
 }
 
 #[test]

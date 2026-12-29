@@ -329,6 +329,17 @@ impl GitSession {
             .map_err(GitMaterialError::classified)
     }
 
+    pub(crate) fn local_branch_head(
+        &self,
+        source: &Path,
+        reference: &str,
+    ) -> Result<String, GitMaterialError> {
+        self.read()
+            .branch_head(source, reference)
+            .map_err(GitMaterialError::classified)?
+            .ok_or_else(|| GitMaterialError::ReadFailed(format!("Missing branch {reference}")))
+    }
+
     pub(crate) fn branch_refs(&self, source_path: &Path) -> Result<Vec<String>, GitMaterialError> {
         self.read()
             .branch_refs(source_path)

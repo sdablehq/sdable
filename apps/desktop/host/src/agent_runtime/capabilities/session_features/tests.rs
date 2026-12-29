@@ -438,6 +438,9 @@ fn exploration_is_scoped_to_project_discussion() {
             ToolFacts::default(),
         )
         .unwrap();
+        assert_eq!(surface.features.contains(&"SessionWorkspace"), expected);
+        assert_eq!(has(&surface.tools, SdableTool::CreateWorkspace), expected);
+        assert_eq!(has(&surface.tools, SdableTool::ReadWorkspace), expected);
         assert_eq!(surface.features.contains(&"Ideas"), expected);
         assert_eq!(has(&surface.tools, SdableTool::CapturePoints), expected);
         assert_eq!(

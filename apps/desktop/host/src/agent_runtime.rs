@@ -25,6 +25,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+pub(crate) mod notifications;
 mod acp_catalog;
 mod acp_contract;
 pub(crate) mod capabilities;

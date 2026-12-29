@@ -525,7 +525,10 @@ pub(super) async fn execute_agent_message(
             let experience = super::exploration::prepare(&app, &session, &mut agent_input, &turn_features).await?;
             let idea_review = if turn_features.contains(&"Ideas") {
                 super::ideas::prepare(&app, &session, &mut agent_input).await
-            } else { Vec::new() };
+            } else { None };
+            let notifications = if turn_features.contains(&"SessionWorkspace") {
+                Some(super::session_workspace::prepare(&app, &session, &mut agent_input).await)
+            } else { None };
             round_context::apply(&mut agent_input, round_context.clone());
             tool_context.apply_to_input(&mut agent_input);
             let continuation =
@@ -588,8 +591,9 @@ pub(super) async fn execute_agent_message(
                     }),
                 }
             });
-            let governed_prompt =
+            let mut governed_prompt =
                 agent_runtime::PreparedAgentInput::new(agent_input, binding, display)?;
+            governed_prompt.notifications = notifications;
 
             let provider_session_id =
                 super::agent_provider_route::provider_route(&admitted_sessions, &session_id)?

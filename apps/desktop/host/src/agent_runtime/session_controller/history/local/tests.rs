@@ -580,7 +580,20 @@ fn ideas_survive_real_turn_admission_observation_and_reopen() {
             "delivery",
             IdeaWriter::Agent,
             Some(f.id.clone()),
-            vec![IdeaAction::Review { events }],
+            vec![IdeaAction::Review {
+                generation: "old".into(),
+                events: events.clone(),
+            }],
+        );
+        assert_eq!(pending(true)["messages"], input["messages"]);
+        commit(
+            "current-delivery",
+            IdeaWriter::Agent,
+            Some(f.id.clone()),
+            vec![IdeaAction::Review {
+                generation: "run".into(),
+                events,
+            }],
         );
         assert_eq!(pending(true)["messages"], json!([]));
     }

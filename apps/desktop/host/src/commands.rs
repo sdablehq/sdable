@@ -243,6 +243,8 @@ pub(super) mod session_governance_projection;
 mod session_history_projection;
 #[path = "commands/session/work_surface.rs"]
 pub(super) mod work_surface;
+#[path = "commands/session/workspace.rs"]
+mod session_workspace;
 #[path = "commands/session/ideas.rs"]
 pub(super) mod ideas;
 #[path = "commands/session/exploration.rs"]

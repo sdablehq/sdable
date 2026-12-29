@@ -231,6 +231,13 @@ impl GitSession {
         }
     }
 
+    pub(crate) fn with_operation_budget(&self, limit: Duration) -> Self {
+        Self {
+            budget: self.budget.min(limit),
+            ..self.clone()
+        }
+    }
+
     pub(crate) fn with_request_check(&self, check: CheckRequest) -> Self {
         Self {
             check,

@@ -9,6 +9,41 @@ import { once } from "node:events";
 import { Peer } from "./wire.ts";
 import { CodexFacts } from "./codex-facts.ts";
 
+test("closing an active session discards the in-flight hook response", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "sdable-acp-close-"));
+  const entry = join(directory, "fake.mjs");
+  await writeFile(entry, `import {createInterface} from 'node:readline';
+createInterface({input:process.stdin}).on('line', async line => {
+  const r = JSON.parse(line);
+  let result = {};
+  if (r.method === 'session/prompt') {
+    const hook = await fetch(process.env.SDABLE_ACP_ENDPOINT + '/notifications', {
+      method: 'POST', headers: { authorization: 'Bearer ' + process.env.SDABLE_ACP_TOKEN },
+      body: JSON.stringify({ session_id: r.params.sessionId, hook_event_name: 'PostToolUse' })
+    });
+    result = { stopReason: 'cancelled', hook: await hook.json() };
+  }
+  process.stdout.write(JSON.stringify({jsonrpc:'2.0', id:r.id, result}) + '\\n');
+});`);
+  let received!: (id: string) => void;
+  const request = new Promise<string>(resolve => { received = resolve; });
+  const peer = new Peer(process.execPath, [fileURLToPath(new URL("./sdable-acp-bridge.ts", import.meta.url)), "claude", entry], process.env, message => {
+    if (message.method === "_sdable/notifications") received(message.id);
+  });
+  try {
+    const sessionId = "closing";
+    const prompt = peer.request("session/prompt", { sessionId, prompt: [],
+      _meta: { "sdable.com/notifications": { version: 1, token: "bound" } } });
+    const id = await request;
+    await peer.request("session/close", { sessionId });
+    peer.write({ jsonrpc: "2.0", id, result: { instructions: "stale" } });
+    expect((await prompt).hook).toEqual({});
+  } finally {
+    peer.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
 for (const provider of ["codex", "claude"]) test(`${provider} without the native hook contract keeps ordinary prompts and refuses steering`, async () => {
   const directory = await mkdtemp(join(tmpdir(), "sdable-acp-contract-"));
   const entry = join(directory, "fake.mjs");

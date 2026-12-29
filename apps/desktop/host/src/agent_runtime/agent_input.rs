@@ -16,6 +16,7 @@ pub(crate) struct PreparedAgentInput {
     input: AgentInput,
     binding: AgentInputBinding,
     display: AgentInputDisplay,
+    pub(crate) notifications: Option<super::notifications::Source>,
 }
 
 impl PreparedAgentInput {
@@ -29,6 +30,7 @@ impl PreparedAgentInput {
             input,
             binding,
             display,
+            notifications: None,
         })
     }
 
@@ -223,6 +225,10 @@ impl<'de> Deserialize<'de> for AgentInputClaim {
 }
 
 pub(crate) trait AcpPrompt {
+    fn notifications(&self) -> Option<&super::notifications::Source> {
+        None
+    }
+
     fn output_schema(&self) -> Option<&Value> {
         None
     }
@@ -274,6 +280,9 @@ impl AcpPrompt for String {
 }
 
 impl AcpPrompt for PreparedAgentInput {
+    fn notifications(&self) -> Option<&super::notifications::Source> {
+        self.notifications.as_ref()
+    }
     fn text_blocks(&self) -> Result<Vec<Value>, ErrorInput> {
         Ok(text_blocks(&self.input.user_message))
     }
@@ -297,6 +306,9 @@ impl AcpPrompt for PreparedAgentInput {
 }
 
 impl AcpPrompt for &PreparedAgentInput {
+    fn notifications(&self) -> Option<&super::notifications::Source> {
+        self.notifications.as_ref()
+    }
     fn text_blocks(&self) -> Result<Vec<Value>, ErrorInput> {
         (*self).text_blocks()
     }

@@ -275,10 +275,10 @@ pub(super) fn commit(db: &Connection, edit: &Edit) -> Result<(), SessionError> {
                     params![state,session,id,revision,generation]).map_err(persistence)?)?;
             }
         }
-        IdeaAction::Review { events } if edit.writer == IdeaWriter::Agent => {
+        IdeaAction::Review { generation, events } if edit.writer == IdeaWriter::Agent => {
             for (id, revision) in events {
-                db.execute("UPDATE idea_batches SET state='done' WHERE session=?1 AND event=?2 AND revision=?3 AND state='review'",
-                    params![session,id,revision]).map_err(persistence)?;
+                db.execute("UPDATE idea_batches SET state='done' WHERE session=?1 AND event=?2 AND revision=?3 AND generation=?4 AND state='review'",
+                    params![session,id,revision,generation]).map_err(persistence)?;
             }
         }
         _ => return Err(invalid()),

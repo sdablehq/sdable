@@ -80,6 +80,17 @@ impl ReaderState {
                     }
                 }
                 agents::JsonRpcEnvelope::Request {
+                    method: super::super::notifications::METHOD,
+                    ..
+                } if matches!(self.provider, AcpProviderId::Claude | AcpProviderId::Codex) => {
+                    if let Some(session) =
+                        value.pointer("/params/sessionId").and_then(Value::as_str)
+                        && let Some(sender) = routes.session(session)
+                    {
+                        let _ = sender.send(value);
+                    }
+                }
+                agents::JsonRpcEnvelope::Request {
                     method: "session/request_permission",
                     ..
                 } => {

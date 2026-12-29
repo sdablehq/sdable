@@ -51,6 +51,7 @@ enum ToolRule {
     ChangesOverview,
     Explore,
     CaptureIdeas,
+    SessionWorkspace,
     PrincipleProject,
     Principles,
     Guide,
@@ -94,6 +95,17 @@ impl Environment<'_> {
             ToolRule::ChangeDefinition => chat && bound && (draft || running_ready),
             ToolRule::InitiativePlan => chat && self.facts.sdable_workflow,
             ToolRule::CaptureIdeas => chat && session.captures_ideas(),
+            ToolRule::SessionWorkspace => {
+                chat && project_change
+                    && session.parent_session_id.is_none()
+                    && matches!(
+                        session.trigger,
+                        Some(
+                            sdable_core::session::AgentTrigger::ProjectAssistant
+                                | sdable_core::session::AgentTrigger::ChangesNewSession
+                        )
+                    )
+            }
             ToolRule::Explore => chat && session.can_explore(),
             ToolRule::ChangesOverview => chat && project_change,
             ToolRule::PrincipleProject => {
@@ -174,6 +186,14 @@ const FEATURES: &[SessionFeature] = {
                 (ConsultProfile, Explore),
                 (AnswerConsultation, Explore),
                 (OpenSpace, Explore),
+            ],
+            &[],
+        ),
+        feature(
+            "SessionWorkspace",
+            &[
+                (CreateWorkspace, SessionWorkspace),
+                (ReadWorkspace, SessionWorkspace),
             ],
             &[],
         ),

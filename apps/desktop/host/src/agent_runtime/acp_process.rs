@@ -301,6 +301,24 @@ impl AcpProcess {
     pub(super) fn is_open(&self) -> bool {
         self.stdin.try_lock().map_or(true, |input| input.is_some())
     }
+    pub(super) fn start_notification(
+        &self,
+        work: impl FnOnce() + Send + 'static,
+    ) -> Result<(), ErrorInput> {
+        if !self.accepts_work() {
+            return Err("ACP connection closing".into());
+        }
+        self.workers.start(
+            "agentNotification",
+            false,
+            std::panic::AssertUnwindSafe(move || {
+                work();
+                Ok(())
+            }),
+            |_| {},
+        )
+    }
+
     pub(super) fn start_reader(
         &self,
         operation: &'static str,

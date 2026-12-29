@@ -533,6 +533,15 @@ impl AcpHost {
                 prompt_params["_meta"][key] = value.clone();
             }
         }
+        let mut notices = prompt
+            .notifications()
+            .filter(|_| {
+                matches!(
+                    self.config.provider,
+                    AcpProviderId::Claude | AcpProviderId::Codex
+                )
+            })
+            .map(|source| super::notifications::Window::open(source, &mut prompt_params));
         let prompt_started = std::time::Instant::now();
         let mut first_delta_ms: Option<u64> = None;
         if let Err(mut failure) = server.write_with_outcome(json!({
@@ -629,6 +638,7 @@ impl AcpHost {
                 if let Err(error) = cancel_prompt() {
                     break Err(agents::AgentTurnFailure::unknown(error));
                 }
+                notices = None;
                 cancel_sent_at = Some(Instant::now());
                 trace_cancel("hostCancelSent", None);
                 observation = None;
@@ -647,7 +657,19 @@ impl AcpHost {
                     ErrorInput::source(mpsc::RecvTimeoutError::Timeout).context(format!("{} turn cancellation timed out after {} seconds; provider outcome is unknown", self.config.display_name, cancel_timeout.as_secs())),
                     "session/prompt", Some(prompt_id), "wait", Some(&record.provider_session_id))));
             }
-            let value = match receiver.recv_timeout(Duration::from_millis(100)) {
+            if let Some(reply) = notices
+                .as_mut()
+                .and_then(super::notifications::Window::completed)
+                && let Err(error) = server.write(reply)
+            {
+                break Err(agents::AgentTurnFailure::unknown(error));
+            }
+            let wait = if notices.as_ref().is_some_and(|window| window.waiting()) {
+                10
+            } else {
+                100
+            };
+            let value = match receiver.recv_timeout(Duration::from_millis(wait)) {
                 Ok(value) => value,
                 Err(mpsc::RecvTimeoutError::Timeout) => continue,
                 Err(error @ mpsc::RecvTimeoutError::Disconnected) => {
@@ -676,6 +698,18 @@ impl AcpHost {
                 .local
                 .intercept_native_message(&server, &value)?
             {
+                continue;
+            }
+            if value["method"] == super::notifications::METHOD {
+                if !notices
+                    .as_mut()
+                    .is_some_and(|window| window.request(&server.process, &value))
+                    && let Err(error) = server.write(json!({
+                        "jsonrpc":"2.0", "id":value["id"], "result":null
+                    }))
+                {
+                    break Err(agents::AgentTurnFailure::unknown(error));
+                }
                 continue;
             }
             let cancelled = json!({ "stopReason": "cancelled" });

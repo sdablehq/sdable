@@ -15,7 +15,8 @@ import { CLAIM, SUPPLEMENT, FACTS, ITEM, supplementText, turnSupplement, withCla
 import { mergeClaudeReplay, readClaudeHistory, supportsClaudeBoundaries } from "./claude-history.ts";
 import { StructuredTurn } from "./structured-turn.ts";
 import { native } from "./codex-native.ts";
-import { hook, submitInstructionsHook } from "./native.ts";
+import { hook, notifyHook, submitInstructionsHook } from "./native.ts";
+import { NotificationHooks, trustNotificationHook } from "./notifications.ts";
 import { TURN_INSTRUCTIONS_ERROR, TurnInstructions, UnconfirmedTurnInstructions } from "./turn-instructions.ts";
 import { Peer, lines, send, quoteShell, type Wire } from "./wire.ts";
 import { cancelTrace } from "./cancel-trace.ts";
@@ -43,6 +44,7 @@ async function bridge(provider: string, entry: string, instructionAcceptance: bo
   const replays = new Map<string, Wire[]>(), claims = new Map<string, InputClaim | undefined>();
   const barriers = new Map<string, { id: string; response: ServerResponse; resolve: (accepted: boolean) => void; reject: (error: Error) => void }>();
   const instructions = new TurnInstructions();
+  const notifications = new NotificationHooks(send);
   const instructionSessions = new Set<string>();
   const token = randomBytes(32).toString("hex");
   let peer: Peer;
@@ -67,6 +69,10 @@ async function bridge(provider: string, entry: string, instructionAcceptance: bo
         structured?.observeCodex(value);
         if (value.message?.method === "turn/completed") cancelTrace("nativeTerminalObserved", value.message);
         response.end(JSON.stringify({ reasoning: facts.observe(value) }));
+        return;
+      }
+      if (request.url === "/notifications") {
+        response.end(JSON.stringify(await notifications.output(value)));
         return;
       }
       if (request.url === "/turn-instructions") {
@@ -99,6 +105,8 @@ async function bridge(provider: string, entry: string, instructionAcceptance: bo
   const environment = { ...process.env, ...(structured && provider === "codex" ? { SDABLE_ACP_STRUCTURED: "1" } : {}), SDABLE_ACP_ENDPOINT: `http://127.0.0.1:${address.port}`, SDABLE_ACP_TOKEN: token, SDABLE_ACP_SIDECAR: script, SDABLE_NODE: process.execPath };
   const command = `${quoteShell(process.execPath)} ${quoteShell(script)} hook`;
   const submitCommand = `${quoteShell(process.execPath)} ${quoteShell(script)} submit-instructions`;
+  const notifyCommand = `${quoteShell(process.execPath)} ${quoteShell(script)} notify`;
+  const notify = { hooks: [{ type: "command", command: notifyCommand, timeout: 3 }] };
   let directory: string | undefined;
   if (provider === "codex") {
     directory = await mkdtemp(join(tmpdir(), "sdable-acp-"));
@@ -108,6 +116,7 @@ async function bridge(provider: string, entry: string, instructionAcceptance: bo
       : '#!/bin/sh\nexec "$SDABLE_NODE" "$SDABLE_ACP_SIDECAR" native "$@"\n', { mode: 0o700 });
     const config = JSON.parse(process.env.CODEX_CONFIG ?? "{}");
     const hooks = { ...config.hooks,
+      PostToolUse: [...(config.hooks?.PostToolUse ?? []), notify],
       PostModelRequest: [...(config.hooks?.PostModelRequest ?? []), { hooks: [{ type: "command", command, timeout: 30 }] }],
     };
     hooks.UserPromptSubmit = [...(hooks.UserPromptSubmit ?? []), {
@@ -177,6 +186,7 @@ async function bridge(provider: string, entry: string, instructionAcceptance: bo
       instructionSessions.delete(session);
       if (provider === "codex" && (boundarySupported || instructionsSupported)) {
         const list = await peer.request("_codex/hooks/list", { cwd: params.cwd });
+        if (instructionsSupported && !instructionAcceptance) await trustNotificationHook(peer, params.cwd, list.hooks ?? [], notifyCommand);
         if (boundarySupported && !instructionAcceptance) {
           const owned = (list.hooks ?? []).filter((h: Wire) => h.command === command || h.hook?.command === command);
           if (owned.length !== 1) throw new Error("The managed synchronous Codex hook is unavailable");
@@ -202,6 +212,7 @@ async function bridge(provider: string, entry: string, instructionAcceptance: bo
         if (typeof meta.options.settings === "string") throw new Error("Managed Hook settings require an object");
         const settings = meta.options.settings ?? {};
         const hooks = { ...settings.hooks };
+        if (instructionsSupported && !instructionAcceptance) hooks.PostToolUse = [...(hooks.PostToolUse ?? []), notify];
         if (boundarySupported && !instructionAcceptance) {
           for (const event of ["Stop", "PostToolBatch"]) hooks[event] = [...(hooks[event] ?? []), { hooks: [{ type: "command", command, timeout: 30 }] }];
         }
@@ -227,9 +238,11 @@ async function bridge(provider: string, entry: string, instructionAcceptance: bo
       }
     }
     const prompt = method === "session/prompt" ? queue.begin(session) : undefined;
+    const endNotifications = prompt !== undefined ? notifications.begin(session, params._meta) : undefined;
     if (prompt !== undefined) { facts.begin(params, params._meta?.[CLAIM]); claims.set(session, params._meta?.[CLAIM]); }
     if (method === "session/load") replays.set(session, []);
     if (method === "session/close") {
+      notifications.end(session);
       instructionSessions.delete(session);
       instructions.cancel(session);
       instructions.clearSteering(session);
@@ -296,6 +309,7 @@ async function bridge(provider: string, entry: string, instructionAcceptance: bo
       }
       throw error;
     } finally {
+      endNotifications?.();
       if (instructionPrompt) instructions.finish(session, instructionPrompt);
       if (method === "session/prompt") instructions.clearSteering(session);
       if (method === "session/load") replays.delete(session);
@@ -306,9 +320,10 @@ async function bridge(provider: string, entry: string, instructionAcceptance: bo
     }
   }
   lines(process.stdin, message => {
-    if (!message.method) { peer.write(message); return; }
+    if (!message.method) { if (!notifications.resolve(message)) peer.write(message); return; }
     if (message.id === undefined) {
       if (message.method === "session/cancel") {
+        notifications.end(message.params.sessionId);
         instructions.cancel(message.params.sessionId);
         queue.end(message.params.sessionId);
       }
@@ -344,6 +359,7 @@ async function bridge(provider: string, entry: string, instructionAcceptance: bo
 }
 const mode = process.argv[2];
 if (mode === "hook") await hook();
+else if (mode === "notify") await notifyHook();
 else if (mode === "submit-instructions") await submitInstructionsHook();
 else if (mode === "native") native();
 else {
