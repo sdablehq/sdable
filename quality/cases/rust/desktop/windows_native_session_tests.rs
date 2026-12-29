@@ -1,3 +1,5 @@
+#![cfg(test)]
+
 use super::*;
 use crate::native_preview::capabilities;
 use crate::resource_owner::{self, CloseMode};

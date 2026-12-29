@@ -1,3 +1,5 @@
+#![cfg(test)]
+
 //! Opt-in Windows acceptance. Exercise the actual Host and Job
 //! policy. The fixture has no production service ticket or user workspace.
 use super::{acceptance_resources::repository_root, capabilities};

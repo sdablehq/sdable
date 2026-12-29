@@ -29,7 +29,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, windows-2022]
+        os: [macos-26, windows-2022]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 55
     env:
@@ -229,7 +229,8 @@ jobs:
           set -euo pipefail
           cargo build --locked -p writer-lock --bin bundle-writer-lock
           export SDABLE_BUNDLE_WRITER_LOCK="$(node -p "require('node:path').resolve('target/debug/bundle-writer-lock' + (process.platform === 'win32' ? '.exe' : ''))" | tr -d '\r')"
-          node quality/node_modules/vitest/vitest.mjs run --config quality/vitest.config.ts --maxWorkers=1 apps/desktop/src/features/exploration/WebAnnotations.browser.vitest.test.tsx apps/desktop/src/features/exploration/Experiments.browser.vitest.test.tsx apps/desktop/src/features/projects/ExperimentEdit.browser.vitest.test.tsx quality/cases/governance/evidence-original.browser.vitest.test.tsx apps/desktop/src/features/projects/NativeTakeover.browser.vitest.test.tsx apps/desktop/src/features/settings/NativePreviewPermissions.browser.vitest.test.tsx
+          node quality/node_modules/vitest/vitest.mjs run --config quality/vitest.config.ts --maxWorkers=1 apps/desktop/src/features/exploration/WebAnnotations.browser.vitest.test.tsx apps/desktop/src/features/exploration/Experiments.browser.vitest.test.tsx apps/desktop/src/features/projects/ExperimentEdit.browser.vitest.test.tsx quality/cases/governance/evidence-original.browser.vitest.test.tsx apps/desktop/src/features/projects/NativeTakeover.browser.vitest.test.tsx
+          SDABLE_TEST_NATIVE_PERMISSIONS=1 node quality/node_modules/vitest/vitest.mjs run --config quality/vitest.config.ts --maxWorkers=1 apps/desktop/src/features/settings/NativePreviewPermissions.browser.vitest.test.tsx
       - name: Verify release selection and signed Preview candidates on the native host
         if: "!cancelled() && steps.workspace.outcome == 'success'"
         shell: bash
@@ -300,4 +301,4 @@ jobs:
           pattern: contracts-*
           path: results
       - name: Verify identical shared cases on both platforms
-        run: diff -u results/contracts-macos-15/passed.txt results/contracts-windows-2022/passed.txt
+        run: diff -u results/contracts-macos-26/passed.txt results/contracts-windows-2022/passed.txt

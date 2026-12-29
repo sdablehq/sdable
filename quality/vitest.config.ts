@@ -5,14 +5,20 @@ import { playwright } from "@vitest/browser-playwright";
 import { configDefaults, defineConfig } from "vitest/config";
 
 import { repositoryRoot } from "./config/test-paths.ts";
-import { deferredVitestFiles, deferredBrowserFiles } from "./deferred/service-preview.ts";
+import { deferredVitestFiles, deferredBrowserFiles, nativePermissionsTest, nativeSequenceTests } from "./deferred/service-preview.ts";
 
 const browserProvider = playwright({ contextOptions: { locale: "zh-CN", permissions: ["clipboard-read", "clipboard-write"] } });
 delete browserProvider.prewarm;
 
 const excludes = (prefix = "") => [
   ...configDefaults.exclude,
-  ...deferredVitestFiles.filter(file => file.startsWith(prefix)).map(file => file.slice(prefix.length)),
+  ...deferredVitestFiles
+    .filter(file => file.startsWith(prefix))
+    // Desktop contracts exercise permissions separately from the first-release catalog.
+    .filter(file => file !== nativePermissionsTest || process.env.SDABLE_TEST_NATIVE_PERMISSIONS !== "1")
+    // Only the opt-in Host sequence supplies the managed CUA socket and driver identity.
+    .filter(file => !nativeSequenceTests.includes(file) || process.env.SDABLE_NATIVE_SEQUENCE_TEST !== "1")
+    .map(file => file.slice(prefix.length)),
 ];
 
 export default defineConfig({

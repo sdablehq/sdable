@@ -102,17 +102,25 @@ export function isDeferredServicePreview({ capability, requirement, scenario }: 
 
 export const deferredBrowserFiles = ["**/workspace-settings.app.vitest.test.ts"];
 
-export const deferredVitestFiles = [
+export const nativePermissionsTest = "apps/desktop/src/features/settings/NativePreviewPermissions.browser.vitest.test.tsx";
+
+export const nativeSequenceTests = [
   "quality/cases/contracts/native-directory-sequence.vitest.test.ts",
+  "quality/cases/contracts/native-cua-agent.vitest.test.ts",
+  "quality/cases/contracts/native-cua-official-loop.vitest.test.ts",
+];
+
+export const deferredVitestFiles = [
+  ...nativeSequenceTests,
   "quality/cases/runtime/preview-tauri/*.vitest.test.ts",
   "quality/cases/runtime/service-bundle/*.vitest.test.ts",
-  "quality/cases/contracts/{change-service-selection,native-capabilities,native-channel-lifecycle,native-cua-agent,native-cua-official-loop,preview-fixtures,preview-mcp-result,preview-runtime-resources,preview-startup,preview-window-identity,service-configuration-descriptor,service-runtime,service-templates,tauri-application-identity,tauri-preview-window-management}.vitest.test.ts",
+  "quality/cases/contracts/{change-service-selection,native-capabilities,native-channel-lifecycle,preview-fixtures,preview-mcp-result,preview-runtime-resources,preview-startup,preview-window-identity,service-configuration-descriptor,service-runtime,service-templates,tauri-application-identity,tauri-preview-window-management}.vitest.test.ts",
   "quality/cases/contracts/preview-activity-projection.browser.vitest.test.tsx",
   "quality/cases/scripts/preview-release-packaging.vitest.test.ts",
   "tooling/build/src/prepare-local-preview-delivery.vitest.test.ts",
   "apps/desktop/src/features/settings/{PreviewBundlesPanel,TiltComponentPanel,startupTestProgressNodes}.vitest.test.ts",
   "apps/desktop/src/features/settings/PreviewIntegrationAction.browser.vitest.test.tsx",
-  "apps/desktop/src/features/settings/NativePreviewPermissions.browser.vitest.test.tsx",
+  nativePermissionsTest,
   "apps/desktop/src/features/projects/previewBrowser/*.vitest.test.ts",
   "apps/desktop/src/state/{application/bundleConfiguration,project/previewActivity,project/serviceConfiguration}.vitest.test.ts",
   "apps/desktop/src/state/project/runtimeReads.browser.vitest.test.tsx",

@@ -18,6 +18,10 @@ fn real_native_agent(directory: bool) {
     let path = |key| PathBuf::from(std::env::var_os(key).expect(key));
     let root = path("SDABLE_NATIVE_AGENT_ROOT");
     let socket = path("SDABLE_NATIVE_CUA_SOCKET");
+    let driver_pid = std::env::var("SDABLE_NATIVE_CUA_PID")
+        .expect("Host must provide SDABLE_NATIVE_CUA_PID")
+        .parse::<std::num::NonZeroU32>()
+        .expect("expected a live driver PID");
     let bundle = path("SDABLE_NATIVE_AGENT_BUNDLE");
     let cli = path("SDABLE_CLAUDE_ACP_CONNECTOR");
     let executable = path("SDABLE_CLAUDE_EXECUTABLE");
@@ -28,6 +32,7 @@ fn real_native_agent(directory: bool) {
             &bundle,
             Path::new("node"),
             &socket,
+            driver_pid.get(),
             None,
         )
         .unwrap(),

@@ -51,7 +51,8 @@ pub(crate) fn start(app: &tauri::AppHandle) {
                 ),
                 repository_source!("quality/cases/contracts/native-cua-agent.vitest.test.ts"),
             ];
-            let output = super::with_runtime(&driver, None, |socket| {
+            let output = {
+                let runtime = super::runtime::Runtime::start(&driver)?;
                 let mut command = Command::new(&node);
                 command
                     .arg(root.join("quality/node_modules/vitest/vitest.mjs"))
@@ -65,9 +66,10 @@ pub(crate) fn start(app: &tauri::AppHandle) {
                     .current_dir(&root)
                     .env_remove("SDABLE_NATIVE_ACCEPTANCE")
                     .env("SDABLE_NATIVE_SEQUENCE_TEST", "1")
-                    .env("SDABLE_NATIVE_CUA_SOCKET", socket);
-                run_sequence_command_blocking(command)
-            })?;
+                    .env("SDABLE_NATIVE_CUA_SOCKET", runtime.socket())
+                    .env("SDABLE_NATIVE_CUA_PID", runtime.pid().to_string());
+                run_sequence_command_blocking(command)?
+            };
             use std::io::Write;
             let mut file = std::fs::OpenOptions::new()
                 .append(true)

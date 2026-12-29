@@ -13,7 +13,7 @@ test('real Claude ACP operates a managed native form through persistent Cua', {
   skip:!process.env.SDABLE_NATIVE_SEQUENCE_TEST || (process.env.SDABLE_NATIVE_CASE !== 'agent' && process.env.SDABLE_NATIVE_CASE !== 'agent-directory'),
   timeout: 300_000,
 },async ({ preparedResource, onTestFinished })=>{
-  for(const name of ['SDABLE_NATIVE_CUA_SOCKET','SDABLE_NATIVE_AGENT_TEST_BINARY','SDABLE_CLAUDE_ACP_CONNECTOR','SDABLE_CLAUDE_EXECUTABLE']) assert.ok(process.env[name],`${name} required`);
+  for(const name of ['SDABLE_NATIVE_CUA_SOCKET','SDABLE_NATIVE_CUA_PID','SDABLE_NATIVE_AGENT_TEST_BINARY','SDABLE_CLAUDE_ACP_CONNECTOR','SDABLE_CLAUDE_EXECUTABLE']) assert.ok(process.env[name],`${name} required`);
   const agentBinary = process.env.SDABLE_NATIVE_AGENT_TEST_BINARY;
   assert.ok(agentBinary);
   const root=realpathSync(mkdtempSync(join(tmpdir(),'sdable-cua-agent-')));
