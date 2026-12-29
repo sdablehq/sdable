@@ -87,6 +87,7 @@ test("a broken outlet cannot replace the error delivered to other consumers", ()
 });
 
 test("preference storage failure cannot mask the primary error during reporting or rendering", () => {
+  vi.stubGlobal("navigator", { language: "zh-CN" });
   vi.stubGlobal("window", { get localStorage() { throw new Error("storage unavailable"); } });
   try {
     const reporter = new ErrorReporter();

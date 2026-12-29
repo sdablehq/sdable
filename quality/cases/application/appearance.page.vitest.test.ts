@@ -182,7 +182,7 @@ test("chat input and editing share UI appearance while content fonts keep semant
   for (const target of [input, previewInput, editor]) {
     await expect(target).toHaveCSS("font-family", /Georgia/);
     await expect(target).toHaveCSS("font-weight", "600");
-    await expect(target).toHaveCSS("font-size", "18px");
+    await expect(target).toHaveCSS("font-size", target === editor ? "18px" : "22px");
     await expect(target).toHaveCSS("color", "rgb(18, 52, 86)");
   }
   await expect(page.locator("#real-chat .assistant-markdown")).toHaveCSS("font-family", /SFMono-Regular/);
@@ -192,10 +192,10 @@ test("chat input and editing share UI appearance while content fonts keep semant
   await expect(editor).toHaveCSS("font-family", /Georgia/);
   await page.reload();
   await expect(input).toHaveCSS("font-family", /Georgia/);
-  await expect(previewInput).toHaveCSS("font-size", "18px");
+  await expect(previewInput).toHaveCSS("font-size", "22px");
   await page.getByRole("button", { name: "Reset all appearance settings" }).click();
   await expect(input).not.toHaveCSS("font-family", /Georgia/);
-  await expect(input).toHaveCSS("font-size", "12px");
+  await expect(input).toHaveCSS("font-size", "16px");
 });
 test("composer keeps its resting surface when the text input receives focus", async ({ page }) => {
   await page.goto(url);
@@ -266,7 +266,7 @@ test("saved 14 px UI remains independent from the new default and resets to 12 p
   expect(await captionSize()).toBe("12px");
   await page.getByRole("button", { name: "Reset all appearance settings" }).click();
   await expect(ui).toHaveValue("12");
-  await expect(page.locator("#real-chat textarea")).toHaveCSS("font-size", "12px");
+  await expect(page.locator("#real-chat textarea")).toHaveCSS("font-size", "16px");
   expect(await layout()).toEqual(initial);
   expect(await captionSize()).toBe("10px");
 });

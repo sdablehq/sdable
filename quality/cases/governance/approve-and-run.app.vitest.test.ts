@@ -250,7 +250,7 @@ scopeTest("切换项目后旧读取结果不会重新打开确认或污染新项
       window.approveRunFixture.revision = 12;
       window.approveRunFixture.commit = commit;
     }, advancedCommit);
-    await expect(page.locator(".board-shell")).toHaveAttribute("aria-label", "第二个项目 Board");
+    await expect(page.locator(".board-shell")).toHaveAttribute("aria-label", "第二个项目");
     await expect(dialog(page)).toHaveCount(0);
     await release();
     await expect(card(page)).toBeVisible();

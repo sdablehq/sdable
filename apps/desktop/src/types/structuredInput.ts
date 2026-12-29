@@ -1,4 +1,4 @@
-import type { AnnotationCapture } from "../lib/annotations/capture";
+import type { AnnotationCapture } from "../lib/annotations/capture.ts";
 
 export type AnnotationBlock = {
   type: "annotation";

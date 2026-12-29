@@ -42,6 +42,7 @@ export function useProjectEntryModel():ProjectEntryFixtureModel {
  const display=ready??definitions.find(d=>state.states[d.adapter]!=="unconfigured")?.adapter;
  const base=intentFixture(null);
  const projection:IntentProjection={...base,configuration:{...base.configuration,defaultSelections:display?[target(display)]:[]},resolutions:{
+  ...base.resolutions,
   discuss:{...base.resolutions.discuss,selection:ready?target(ready):null,displayTarget:display?target(display):null},
   draft:{...base.resolutions.draft,selection:ready?target(ready):null,displayTarget:display?target(display):null},
   execute:{...base.resolutions.execute,selection:ready?target(ready):null,displayTarget:display?target(display):null},
