@@ -7,6 +7,7 @@ import { ChatWorkspace } from "../chat/ChatWorkspace";
 import { ProjectIdeas } from "./IdeaLibrary";
 import type { Library } from "./data";
 import "../../styles/app.scss";
+import "../../styles/button-surfaces.scss";
 
 afterEach(async () => {
   await cleanup();
@@ -23,7 +24,7 @@ function sample(): Library {
       revision: 1,
       created: 10000,
       prior: [],
-      sources: [{ event: "m", speaker: "user", revision: 1, quote: "暂时不开放" }],
+      sources: [{ event: "m", speaker: "user", revision: 1 }],
       recorder: "Human",
       topics: i === 0 ? ["t"] : [],
       related: [],
@@ -97,7 +98,7 @@ function workspace(width = "970px") {
   );
 }
 
-test("idea tabs preserve the composer, scope ideas to this conversation and reopen exact source", async () => {
+test("idea tabs preserve the composer, scope ideas to this conversation and keep point details compact", async () => {
   const library = sample();
   const writes = mock(library);
   await workspace();
@@ -118,9 +119,10 @@ test("idea tabs preserve the composer, scope ideas to this conversation and reop
   await expect.element(button("暂时不开放配色")).not.toBeInTheDocument();
   await button("外部扩展").click();
   await button("暂时不开放配色").click();
-  await button("查看原文").click();
-  await expect.element(page.getByText("今天暂时不开放配色")).toBeVisible();
-  await button("移出方向").click();
+  await expect.element(button("回到原文")).toBeVisible();
+  expect(document.querySelector("dialog blockquote, dialog select, dialog textarea")).toBeNull();
+  await button("更多操作").click();
+  await button("移出方向 · 外部扩展").click();
   await vi.waitFor(() =>
     expect(writes).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -304,12 +306,12 @@ test("standalone points keep their position during selection and move under the 
   await vi.waitFor(() => expect(point.element().getBoundingClientRect().left).toBeGreaterThan(before.left));
 });
 
-test("capture uses a persisted source revision and allows an independent point", async () => {
+test("manual capture opens a single textbox and does not copy a source", async () => {
   const writes = mock(sample());
   await workspace();
   await page.getByRole("tab", { name: "想法" }).click();
-  await button("从原文记下").click();
-  await page.getByText("今天暂时不开放配色").click();
+  await button("记下想法").click();
+  expect(document.querySelectorAll("dialog textarea")).toHaveLength(1);
   await page.getByRole("textbox", { name: "想法", exact: true }).fill("配色暂缓");
   await button("记下").click();
   await vi.waitFor(() =>
@@ -317,7 +319,7 @@ test("capture uses a persisted source revision and allows an independent point",
       expect.objectContaining({
         action: {
           kind: "capture",
-          points: [{ body: "配色暂缓", sources: [{ event: "m", revision: 1, quote: "今天暂时不开放配色" }] }],
+          points: [{ body: "配色暂缓", sources: [], topics: [] }],
         },
       }),
     ),
@@ -374,7 +376,7 @@ test("both tabs share a compact top-right frame that grows without shifting the 
   data.topics = [];
   mock(data);
   await workspace();
-  await expect.element(button("从原文记下")).toBeVisible();
+  await expect.element(button("记下想法")).toBeVisible();
   await expect.element(button("关联")).not.toBeInTheDocument();
   await expect.element(button("展开想法")).not.toBeInTheDocument();
   await expect.element(page.getByRole("searchbox")).not.toBeInTheDocument();
@@ -384,7 +386,7 @@ test("both tabs share a compact top-right frame that grows without shifting the 
   const original = content.getBoundingClientRect();
   const empty = frame.getBoundingClientRect();
   expect(empty.height).toBeLessThan(48);
-  expect(button("从原文记下").element().getBoundingClientRect().top).toBeCloseTo(
+  expect(button("记下想法").element().getBoundingClientRect().top).toBeCloseTo(
     page.getByRole("tab", { name: "想法" }).element().getBoundingClientRect().top,
     0,
   );
@@ -559,39 +561,39 @@ test("a continuation lights the folded root, stays searchable and can be detache
   await button("全部展开").click();
   await button(end.body).click();
   await page.getByText("前文 · 2").click();
-  expect(document.querySelector("dialog details[open] details summary")?.textContent).toBe(start.body);
-  const parent = page.getByLabelText("接续的想法");
-  await expect.element(parent).toHaveValue(child.id);
-  await parent.selectOptions("独立想法");
+  await expect.element(page.getByRole("dialog").getByRole("button", { name: start.body })).toBeVisible();
+  await button("更多操作").click();
   await button("解除接续").click();
   expect(writes).toHaveBeenCalledWith(
     expect.objectContaining({ action: { kind: "reparent", point: end.id, revision: 1, parent: null } }),
   );
 });
 
-test("editing a point and detaching it saves both changes from the same revision", async () => {
+test("a direct note can join a topic, opens read-only and has no source button", async () => {
   const data = sample();
-  const root = { ...data.points[1]!, position: 1 };
-  const child = { ...data.points[0]!, position: 2, parent: root.id };
-  data.points = [child, root];
   const writes = mock(data);
   await workspace();
-  await button("平铺").click();
-  await button(child.body).click();
-  await page.getByLabelText("想法正文").fill("配色暂缓");
-  await page.getByLabelText("接续的想法").selectOptions("独立想法");
-  await expect.element(button("移出方向")).toBeDisabled();
-  await button("保存正文与接续").click();
-  expect(writes).toHaveBeenCalledTimes(1);
+  await button("记下想法").click();
+  await page.getByLabelText("关联方向").selectOptions("外部扩展");
+  await page.getByRole("textbox", { name: "想法", exact: true }).fill("手写记录");
+  data.points.unshift({ ...data.points[0]!, id: "new", body: "手写记录", sources: [] });
+  await button("记下").click();
+  await vi.waitFor(() =>
+    expect(writes).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: { kind: "capture", points: [{ body: "手写记录", sources: [], topics: ["t"] }] },
+      }),
+    ),
+  );
+  await button("手写记录").click();
+  await expect.element(button("回到原文")).not.toBeInTheDocument();
+  expect(document.querySelector("dialog textarea")).toBeNull();
+  await button("更多操作").click();
+  await button("编辑想法").click();
+  await page.getByLabelText("想法正文").fill("修订内容");
+  await button("保存修正").click();
   expect(writes).toHaveBeenCalledWith(
-    expect.objectContaining({
-      action: {
-        actions: [
-          { kind: "correct", point: child.id, revision: 1, body: "配色暂缓" },
-          { kind: "reparent", point: child.id, revision: 1, parent: null },
-        ],
-      },
-    }),
+    expect.objectContaining({ action: { kind: "correct", body: "修订内容", point: "new", revision: 1 } }),
   );
 });
 
@@ -607,7 +609,7 @@ test("flat view saves several manual adjustments in one request and returns to l
   await button(first.body).hover();
   const tip = page.getByRole("tooltip");
   await expect.element(tip).toHaveTextContent(first.body);
-  await button("查看引文").click();
+  await button("查看想法").click();
   await expect.element(page.getByRole("dialog")).toBeVisible();
   await button("关闭").click();
   await button("平铺").click();
@@ -642,7 +644,7 @@ test("an empty ideas tab stays quiet while waiting and reveals recovery only fro
   const work = page.getByRole("tab", { name: "会话与关联" });
   const ideas = page.getByRole("tab", { name: "想法" });
   const panel = page.getByRole("tabpanel", { name: "想法" });
-  await expect.element(button("从原文记下")).toBeVisible();
+  await expect.element(button("记下想法")).toBeVisible();
   expect(panel.element().textContent).toBe("");
   expect(work.element().hasAttribute("aria-description")).toBe(false);
   const height = page.getByRole("complementary").element().getBoundingClientRect().height;
@@ -653,7 +655,7 @@ test("an empty ideas tab stays quiet while waiting and reveals recovery only fro
   await expect.element(button("重新提取想法")).not.toBeInTheDocument();
   expect(panel.element().textContent).toBe("");
   expect(page.getByRole("complementary").element().getBoundingClientRect().height).toBe(height);
-  await button("从原文记下").click();
+  await button("记下想法").click();
   await expect.element(page.getByRole("dialog")).toBeVisible();
   await button("关闭").click();
   await ideas.click();
@@ -720,7 +722,7 @@ test("the eye follows active turns for this session only and never a pending que
   await workspace();
   const ideas = page.getByRole("tab", { name: "想法" });
   const rail = page.getByRole("complementary");
-  await expect.element(button("从原文记下")).toBeVisible();
+  await expect.element(button("记下想法")).toBeVisible();
   const bounds = rail.element().getBoundingClientRect().toJSON();
   const bulb = () => ideas.element().querySelector("svg")!.getBoundingClientRect().toJSON();
   const original = bulb();
@@ -771,3 +773,59 @@ test("the eye follows active turns for this session only and never a pending que
   expect(bulb()).toEqual(original);
   expect(ideas.element().scrollWidth).toBeLessThanOrEqual(ideas.element().clientWidth);
 });
+
+for (const topic of [true, false]) {
+  test(
+    "drop only after sustained hover over a " + (topic ? "topic" : "point"),
+    { timeout: 10000 },
+    async ({ onTestFinished }) => {
+      const { innerWidth, innerHeight } = window;
+      onTestFinished(() => page.viewport(innerWidth, innerHeight));
+      await page.viewport(1100, 720);
+      const writes = mock(sample());
+      await workspace();
+      const item = button("保留其他建议");
+      await expect.element(item).toBeVisible();
+      const destination = button(topic ? "外部扩展" : "暂时不开放配色").element();
+      const target = destination.closest<HTMLElement>("[data-topic],[data-point]")!;
+      const pointer = (type: string, node: Element) => {
+        const rect = node.getBoundingClientRect();
+        node.dispatchEvent(
+          new PointerEvent(type, {
+            bubbles: true,
+            pointerId: 1,
+            button: 0,
+            buttons: type === "pointerup" ? 0 : 1,
+            isPrimary: true,
+            clientX: rect.left + rect.width / 2,
+            clientY: rect.top + rect.height / 2,
+          }),
+        );
+      };
+      const drag = () => {
+        pointer("pointerdown", item.element());
+        pointer("pointermove", destination);
+        expect(target.dataset.drop).toBe("hold");
+      };
+      drag();
+      pointer("pointerup", destination);
+      expect(target.dataset.drop).toBeUndefined();
+      drag();
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+      expect(target.dataset.drop).toBeUndefined();
+      expect(writes).not.toHaveBeenCalled();
+      drag();
+      await vi.waitFor(() => expect(target.dataset.drop).toBe("ready"), { timeout: 4200 });
+      pointer("pointerup", destination);
+      await vi.waitFor(() =>
+        expect(writes).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({
+            action: topic
+              ? { kind: "membership", topic: "t", members: ["p1"], linked: true }
+              : { kind: "link", point: "p1", other: "p0", linked: true },
+          }),
+        ),
+      );
+    },
+  );
+}

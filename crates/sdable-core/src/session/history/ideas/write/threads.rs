@@ -36,10 +36,10 @@ impl Access<'_> {
 
     fn precedes(&self, parent: &str, point: &str) -> Result<bool, SessionError> {
         let valid:bool=self.db.query_row("WITH origin AS (
-            SELECT p.id,p.session,h.position,t.source_offset,p.rowid AS seq
+            SELECT p.id,p.session,coalesce(h.position,t.note_position) AS position,t.source_offset,p.rowid AS seq
             FROM idea_points p JOIN idea_threads t ON t.point=p.id
-            JOIN idea_sources s ON s.point=p.id AND s.ordinal=0
-            JOIN session_history h ON h.session_id=p.session AND h.event_id=s.event AND h.revision=s.revision
+            LEFT JOIN idea_sources s ON s.point=p.id AND s.ordinal=0
+            LEFT JOIN session_history h ON h.session_id=p.session AND h.event_id=s.event AND h.revision=s.revision
             WHERE p.id IN (?1,?2))
             SELECT EXISTS(SELECT 1 FROM origin a JOIN origin b ON a.session=b.session
                 WHERE a.id=?1 AND b.id=?2 AND (a.position,a.source_offset,a.seq)<(b.position,b.source_offset,b.seq))",
@@ -95,7 +95,8 @@ impl Access<'_> {
         draft: &IdeaDraft,
     ) -> Result<(Option<String>, bool), SessionError> {
         let session = self.session.ok_or_else(invalid)?;
-        if draft.sources.is_empty()
+        let note = draft.sources.is_empty();
+        if (note && self.writer != IdeaWriter::Human)
             || draft.sources.len() > 8
             || draft.topics.len() > 16
             || draft.related.len() > 16
@@ -104,11 +105,11 @@ impl Access<'_> {
         }
         let body = draft.validated_body()?;
         let mut sources = Vec::new();
-        let mut offset = 0;
+        let mut offset = if note { i64::from(u32::MAX) } else { 0 };
         for source in &draft.sources {
             let (speaker, at) = live_source(self.db, session, source)?;
             if sources.is_empty() {
-                offset = at;
+                offset = at as i64;
             } else if self.writer != IdeaWriter::Human
                 && sources.first().is_some_and(|(_, first)| *first != speaker)
             {
@@ -116,10 +117,12 @@ impl Access<'_> {
             }
             sources.push((source, speaker));
         }
-        let digest = identity(
-            &serde_json::to_string(&(session, body, &draft.sources)).map_err(persistence)?,
-        );
         let id = identity(key);
+        let digest = if note {
+            identity(&format!("note:{key}"))
+        } else {
+            identity(&serde_json::to_string(&(session, body, &draft.sources)).map_err(persistence)?)
+        };
         let inserted = self
             .db
             .execute(
@@ -169,13 +172,12 @@ impl Access<'_> {
         for (ordinal, (source, speaker)) in sources.iter().enumerate() {
             self.db
                 .execute(
-                    "INSERT INTO idea_sources VALUES(?1,?2,?3,?4,?5,?6)",
+                    "INSERT INTO idea_sources(point,ordinal,event,revision,speaker) VALUES(?1,?2,?3,?4,?5)",
                     params![
                         id,
                         ordinal as i64,
                         source.event,
                         source.revision,
-                        source.quote,
                         speaker
                     ],
                 )
@@ -188,7 +190,13 @@ impl Access<'_> {
         for other in &draft.related {
             self.link(&id, other, true)?;
         }
-        self.db.execute("INSERT INTO idea_threads(point,manual_body,manual_parent,source_offset) VALUES(?1,?2,0,?3)",params![id,self.writer==IdeaWriter::Human,offset as i64]).map_err(persistence)?;
+        self.db.execute(
+            "INSERT INTO idea_threads(point,manual_body,manual_parent,source_offset,note_position)
+             VALUES(?1,?2,0,?3,CASE WHEN ?4 THEN
+                (SELECT coalesce(max(position),-1) FROM session_history WHERE session_id=?5)
+             END)",
+            params![id,self.writer==IdeaWriter::Human,offset,note,session],
+        ).map_err(persistence)?;
         Ok((Some(id), true))
     }
 }

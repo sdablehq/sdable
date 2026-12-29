@@ -3,7 +3,7 @@ import { invoke } from "../../lib/desktopInvoke";
 import { useApplicationStore } from "../../state/application/useApplicationStore";
 import { listen } from "../../lib/events";
 
-export type Source = { event: string; revision: number; speaker: "user" | "agent"; quote: string };
+export type Source = { event: string; revision: number; speaker: "user" | "agent" };
 export type Point = {
   id: string;
   body: string;
@@ -22,7 +22,7 @@ export type Point = {
   sequence?: number;
 };
 export function origin(p: Point) {
-  const first = p.sources[0]?.speaker;
+  const first = p.sources[0]?.speaker ?? "user";
   return p.sources.some((s) => s.speaker !== first) ? "both" : first;
 }
 
@@ -40,7 +40,12 @@ export type Topic = {
   revision: number;
   prior: { title: string; summary: string }[];
 };
-export type Scope = { project: string; session?: string | undefined; zh: boolean };
+export type Scope = {
+  project: string;
+  session?: string | undefined;
+  openSession?: ((session: string) => Promise<void>) | undefined;
+  zh: boolean;
+};
 type Work = { kind: "experiment" | "space" | "change"; id: string; title: string };
 export type Library = {
   points: Point[];
@@ -52,7 +57,7 @@ export type Library = {
   observing?: boolean;
   status: { state: string; count: number }[];
 };
-export type Message = Omit<Source, "quote"> & { text: string; position: number };
+export type Message = Source & { text: string; position: number };
 export type Page = { messages: Message[]; next: number | null };
 
 export function messages(projectId: string, sessionId: string, before?: number, event?: string) {

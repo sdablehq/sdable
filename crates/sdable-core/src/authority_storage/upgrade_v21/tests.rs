@@ -64,6 +64,7 @@ fn archives_unmatched_text_removes_authority_and_preserves_replay_after_restart(
     assert!(db.query_row("SELECT NOT verified AND json_type(review_json,'$.delivery') IS NULL AND raw_payload_digest=lower(hex(zeroblob(32))) AND fingerprint='identity' FROM definition_plan_project_versions JOIN definition_plan_project_receipts USING(version_id)",[],|r|r.get::<_,bool>(0)).unwrap());
     migrate(&mut db, &project, &upgrade::IDEAS_STEP).unwrap();
     migrate(&mut db, &project, &upgrade::THREAD_STEP).unwrap();
+    migrate(&mut db, &project, &upgrade::IDEA_REFERENCE_STEP).unwrap();
     drop(db);
     let mut repo = AuthorityRepository::open_project(&path, &project).unwrap();
     let cmd = CommandId::from("create".to_owned());

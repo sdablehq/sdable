@@ -500,6 +500,30 @@ pub const THREAD_STEP: ProjectLayoutStep = ProjectLayoutStep {
     rebuilds_tables: false,
 };
 
+pub(super) const IDEA_REFERENCE_LAYOUT: &str = "
+    ALTER TABLE idea_sources DROP COLUMN quote;
+    ALTER TABLE idea_threads ADD COLUMN note_position INTEGER;
+";
+
+fn inspect_v23(db: &Connection, project: &ProjectId) -> Result<()> {
+    validate_owner(db, project)?;
+    super::schema::verify_v23(db)?;
+    validate_configurations(db, project)?;
+    orchestration::inspect_current(db, project)
+}
+
+pub const IDEA_REFERENCE_STEP: ProjectLayoutStep = ProjectLayoutStep {
+    id: "project.layout.23-to-24",
+    from: 23,
+    to: 24,
+    inspect_source: inspect_v23,
+    convert: |db, project| {
+        inspect_v23(db, project)?;
+        db.execute_batch(IDEA_REFERENCE_LAYOUT).map_err(failure)
+    },
+    rebuilds_tables: false,
+};
+
 pub const STEPS: &[ProjectLayoutStep] = &[
     INITIATIVE_STEP,
     INITIATIVE_VIEW_SOURCE_STEP,
@@ -523,6 +547,7 @@ pub const STEPS: &[ProjectLayoutStep] = &[
     DEFINITION_ONLY_STEP,
     IDEAS_STEP,
     THREAD_STEP,
+    IDEA_REFERENCE_STEP,
 ];
 
 pub fn step_from(version: i64) -> Option<&'static ProjectLayoutStep> {

@@ -37,7 +37,7 @@ function Preview({
     <div ref={tip} className="idea-peek" role="tooltip" onPointerEnter={hold} onPointerLeave={leave}>
       <button
         type="button"
-        aria-label={zh ? "查看引文" : "View quote"}
+        aria-label={zh ? "查看想法" : "View idea"}
         onMouseDown={(event) => event.preventDefault()}
         onClick={() => {
           const inspect = anchor.parentElement?.querySelector<HTMLButtonElement>(".idea-inspect");
@@ -130,7 +130,7 @@ export function IdeaRail({ active, zh, children }: Props) {
         if (event.target instanceof Element && !event.target.closest(".idea-peek")) hide();
       }}
       onPointerOver={(event) => {
-        if (event.pointerType === "touch" || !(event.target instanceof Element)) return;
+        if (event.buttons || event.pointerType === "touch" || !(event.target instanceof Element)) return;
         const row = event.target.closest<HTMLElement>(leaf);
         if (!row || (event.relatedTarget instanceof Node && row.contains(event.relatedTarget))) return;
         if (keyboardRow.current) return;

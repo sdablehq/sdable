@@ -106,7 +106,7 @@ export function IdeaToolbar({ zh, mode, switchTo, text, search, capture, expande
 }
 
 export function CaptureButton({ zh, capture }: Pick<Props, "zh" | "capture">) {
-  const add = zh ? "从原文记下" : "Capture";
+  const add = zh ? "记下想法" : "New idea";
   return (
     <button className="idea-add" type="button" title={add} aria-label={add} onClick={capture}>
       <AddIcon size={16} aria-hidden="true" />

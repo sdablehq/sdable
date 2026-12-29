@@ -213,7 +213,7 @@ export function ExplorationPage(props: ExplorationProps) {
       <button type="button" onClick={() => setIdeas(false)}><ArrowLeftIcon />{zh ? "返回探索" : "Back to exploration"}</button>
       <h1>{zh ? "项目想法" : "Project ideas"}</h1>
     </header>
-    <div className="explore-scroll"><ProjectIdeas key={project} project={project} zh={zh} /></div>
+    <div className="explore-scroll"><ProjectIdeas key={project} project={project} zh={zh} openSession={props.chat} /></div>
   </section>;
   if (open && space) return <SpaceOverview key={space.id} {...props} space={space} />;
   if (open && !pending)

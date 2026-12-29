@@ -366,6 +366,80 @@ fn nested_capture_preserves_sources_and_respects_manual_overrides() {
     assert_eq!(data["points"][0]["prior"], json!(["今天先不做", "延期"]));
 }
 
+fn round_trip_v22(db: &mut Connection, project: &ProjectId) {
+    use crate::project_storage::upgrade;
+    let layout = include_str!("../../../project_storage/database/upgrade/ideas.sql");
+    let start = layout.find("CREATE TABLE idea_sources").unwrap();
+    let end = layout[start..].find(';').unwrap() + start;
+    db.execute_batch(
+        "CREATE TEMP TABLE sources AS SELECT * FROM idea_sources;
+        DROP TABLE idea_sources;",
+    )
+    .unwrap();
+    db.execute_batch(&layout[start..=end]).unwrap();
+    db.execute_batch("INSERT INTO idea_sources
+        SELECT s.point,s.ordinal,s.event,s.revision,
+          CASE WHEN s.event='reply' THEN '方案二' WHEN p.body='另一条' THEN '配色' ELSE '今天不做' END,
+          s.speaker FROM sources s JOIN idea_points p ON s.point=p.id;
+        DROP TABLE sources; DROP TABLE idea_threads; DROP TABLE idea_exclusions; PRAGMA user_version=22;").unwrap();
+    for step in [22, 23, 23] {
+        upgrade::migrate(db, project, upgrade::step_from(step).unwrap()).unwrap();
+    }
+    assert!(db.prepare("SELECT quote FROM idea_sources").is_err());
+}
+
+#[test]
+fn only_people_can_write_direct_notes_and_keep_them_between_turns() {
+    let (_t, _project, s, db) = sample();
+    let note = json!({"kind":"capture","points":[{"body":"一个新想法","sources":[]}]});
+    for writer in [IdeaWriter::Agent, IdeaWriter::Observer] {
+        let tx = db.unchecked_transaction().unwrap();
+        assert!(
+            apply(
+                &tx,
+                &Edit {
+                    session: Some(s.clone()),
+                    writer,
+                    id: "denied".into(),
+                    action: serde_json::from_value(note.clone()).unwrap()
+                }
+            )
+            .is_err()
+        );
+    }
+    mutate(&db, &s, "initial", capture()).unwrap();
+    let first = snapshot(&db, &s)["points"][0].clone();
+    assert!(first["sources"][0].get("quote").is_none());
+    mutate(
+        &db,
+        &s,
+        "topic",
+        json!({"kind":"topic","title":"方向","summary":"","members":[first["id"]]}),
+    )
+    .unwrap();
+    let topic = snapshot(&db, &s)["topics"][0]["id"].clone();
+    let mut grouped = note.clone();
+    grouped["points"][0]["topics"] = json!([topic]);
+    mutate(&db, &s, "note", grouped).unwrap();
+    let point = snapshot(&db, &s)["points"][0].clone();
+    assert_eq!(point["sources"], json!([]));
+    assert_eq!(point["topics"], json!([topic]));
+    assert_eq!(point["manualBody"], true);
+    mutate(
+        &db,
+        &s,
+        "attach",
+        json!({"kind":"reparent","point":point["id"],"parent":first["id"],"revision":1}),
+    )
+    .unwrap();
+    publish(&db, &s, "next", "后来我认为应该尝试");
+    let mut next = capture();
+    next["points"][0]["sources"] = json!([{"event":"next","revision":0,"quote":"尝试"}]);
+    next["points"][0]["parent"] = point["id"].clone();
+    mutate(&db, &s, "later", next).unwrap();
+    assert_eq!(snapshot(&db, &s)["points"][0]["parent"], point["id"]);
+}
+
 #[test]
 fn layout_22_keeps_old_links_and_body_locks_without_guessing_a_parent() {
     let (_t, project, s, mut db) = sample();
@@ -384,14 +458,7 @@ fn layout_22_keeps_old_links_and_body_locks_without_guessing_a_parent() {
     )
     .unwrap();
     let before = snapshot(&db, &s);
-    db.execute_batch(
-        "DROP TABLE idea_threads; DROP TABLE idea_exclusions; PRAGMA user_version=22;",
-    )
-    .unwrap();
-    use crate::project_storage::upgrade;
-    let step = upgrade::step_from(22).unwrap();
-    upgrade::migrate(&mut db, &project, step).unwrap();
-    upgrade::migrate(&mut db, &project, step).unwrap();
+    round_trip_v22(&mut db, &project);
     assert_eq!(snapshot(&db, &s)["points"][0]["related"], json!([ids[1]]));
     assert_eq!(snapshot(&db, &s)["points"][0]["manualBody"], true);
     assert_eq!(snapshot(&db, &s)["points"][0]["parent"], Value::Null);
@@ -425,12 +492,7 @@ fn layout_22_measures_the_first_quote_in_visible_assistant_parts() {
     let mut item = capture();
     item["points"][0]["sources"] = json!([{"event":"reply","revision":0,"quote":"方案二"}]);
     mutate(&db, &s, "assistant", item).unwrap();
-    db.execute_batch(
-        "DROP TABLE idea_threads; DROP TABLE idea_exclusions; PRAGMA user_version=22;",
-    )
-    .unwrap();
-    use crate::project_storage::upgrade;
-    upgrade::migrate(&mut db, &project, upgrade::step_from(22).unwrap()).unwrap();
+    round_trip_v22(&mut db, &project);
     assert_eq!(snapshot(&db, &s)["points"][0]["offset"], "方案一\n".len());
 }
 

@@ -64,7 +64,7 @@ export function IdeaTree({ store, zh, topics, points, selected, toggle, edit }: 
   const ordered = useMemo(() => [...points].sort(sourceOrder), [points]);
   const tree = useIdeaMotion(ordered, topics, query, state, mode);
   const matches = (text: string) => text.toLowerCase().includes(query);
-  const matching = (p: Point) => matches(p.body) || p.sources.some((s) => matches(s.quote));
+  const matching = (p: Point) => matches(p.body);
   const byTopic = new Map<string, Point[][]>();
   const loose: Point[][] = [];
   const keys: string[] = [];

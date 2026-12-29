@@ -126,15 +126,15 @@ fn library(
     let candidates = rows(
         db,
         "SELECT p.id,p.session,p.body,p.recorder,p.revision,p.created,CASE WHEN ?2 THEN '[]' ELSE p.prior END,s.title,
-        (SELECT json_group_array(json_object('event',event,'revision',revision,'quote',quote,'speaker',speaker) ORDER BY ordinal)
+        (SELECT json_group_array(json_object('event',event,'revision',revision,'speaker',speaker) ORDER BY ordinal)
          FROM idea_sources WHERE point=p.id),
         (SELECT json_group_array(b) FROM idea_links WHERE a=p.id),
         (SELECT json_group_array(a) FROM idea_links WHERE b=p.id),
-        t.parent,t.manual_body,t.manual_parent,h0.position,t.source_offset,p.rowid
+        t.parent,t.manual_body,t.manual_parent,coalesce(h0.position,t.note_position),t.source_offset,p.rowid
         FROM idea_points p JOIN idea_sessions s ON p.session=s.id
-        JOIN idea_threads t ON t.point=p.id JOIN idea_sources s0 ON s0.point=p.id AND s0.ordinal=0
-        JOIN session_history h0 ON h0.session_id=p.session AND h0.event_id=s0.event
-        WHERE (?1 IS NULL OR p.session=?1) AND NOT EXISTS (SELECT 1 FROM idea_sources a
+        JOIN idea_threads t ON t.point=p.id LEFT JOIN idea_sources s0 ON s0.point=p.id AND s0.ordinal=0
+        LEFT JOIN session_history h0 ON h0.session_id=p.session AND h0.event_id=s0.event
+        WHERE (h0.position IS NOT NULL OR t.note_position IS NOT NULL) AND (?1 IS NULL OR p.session=?1) AND NOT EXISTS (SELECT 1 FROM idea_sources a
         LEFT JOIN session_history h ON h.session_id=p.session AND h.event_id=a.event AND h.revision=a.revision AND h.origin<>'stream'
         WHERE a.point=p.id AND h.event_id IS NULL) ORDER BY p.rowid DESC",
         params![local,agent],
@@ -181,15 +181,7 @@ fn library(
         if current && groups.is_empty() {
             discrete.push(id.clone());
         }
-        if !needle.is_empty()
-            && !selected.contains(&id)
-            && !body.to_lowercase().contains(&needle)
-            && !sources.iter().any(|s| {
-                s["quote"]
-                    .as_str()
-                    .is_some_and(|q| q.to_lowercase().contains(&needle))
-            })
-        {
+        if !needle.is_empty() && !selected.contains(&id) && !body.to_lowercase().contains(&needle) {
             continue;
         }
         if agent && needle.is_empty() && !current {

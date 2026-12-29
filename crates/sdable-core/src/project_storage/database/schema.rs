@@ -80,6 +80,12 @@ fn normalize_work_definition(sql: &str) -> String {
 }
 
 pub(super) fn initialize(db: &Connection) -> Result<()> {
+    initialize_v23(db)?;
+    db.execute_batch(super::upgrade::IDEA_REFERENCE_LAYOUT)
+        .map_err(failure)
+}
+
+fn initialize_v23(db: &Connection) -> Result<()> {
     initialize_v22(db)?;
     db.execute_batch(super::upgrade::THREAD_LAYOUT)
         .map_err(failure)
@@ -377,6 +383,16 @@ pub(super) fn verify_v22(db: &Connection) -> Result<()> {
     static V22: OnceLock<Result<Vec<Object>>> = OnceLock::new();
     let expected = V22
         .get_or_init(|| objects(&canonical_database(initialize_v22)?))
+        .as_ref()
+        .map_err(Clone::clone)?;
+    verify_against(db, expected)?;
+    verify_initiative_status(db)
+}
+
+pub(super) fn verify_v23(db: &Connection) -> Result<()> {
+    static V23: OnceLock<Result<Vec<Object>>> = OnceLock::new();
+    let expected = V23
+        .get_or_init(|| objects(&canonical_database(initialize_v23)?))
         .as_ref()
         .map_err(Clone::clone)?;
     verify_against(db, expected)?;

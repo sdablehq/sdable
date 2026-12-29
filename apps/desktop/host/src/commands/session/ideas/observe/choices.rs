@@ -28,8 +28,12 @@ pub(super) fn history(batch: &mut Value, library: &Value) {
         .iter()
         .enumerate()
         .map(|(i, p)| {
+            let speaker = p["sources"]
+                .get(0)
+                .map(|s| s["speaker"].as_str().unwrap_or("user"))
+                .unwrap_or("user");
             let parent = ids.iter().position(|id| id == &p["parent"]).map(|j| j + 1);
-            json!({"ref":i+1,"body":p["body"],"speaker":p["sources"][0]["speaker"],"after":parent})
+            json!({"ref":i+1,"body":p["body"],"speaker":speaker,"after":parent})
         })
         .collect();
     batch["previous"] = json!(rows);

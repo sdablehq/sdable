@@ -65,9 +65,10 @@ fn each_real_source_preserves_business_data_and_reopens_without_reapplying() {
         migrate(&mut intermediate, &project, &DEFINITION_ONLY_STEP).unwrap();
         migrate(&mut intermediate, &project, &IDEAS_STEP).unwrap();
         migrate(&mut intermediate, &project, &THREAD_STEP).unwrap();
+        migrate(&mut intermediate, &project, &IDEA_REFERENCE_STEP).unwrap();
         drop(intermediate);
         let reopened = ProjectDatabase::open(&path, &project).unwrap();
-        assert_eq!(version(&reopened).unwrap(), THREAD_STEP.to);
+        assert_eq!(version(&reopened).unwrap(), IDEA_REFERENCE_STEP.to);
         assert_eq!(
             reopened
                 .query_row(
@@ -242,9 +243,10 @@ fn v3_upgrade_keeps_delegation_and_revision_and_does_not_reapply_after_reopen() 
     migrate(&mut at_v4, &project, &DEFINITION_ONLY_STEP).unwrap();
     migrate(&mut at_v4, &project, &IDEAS_STEP).unwrap();
     migrate(&mut at_v4, &project, &THREAD_STEP).unwrap();
+    migrate(&mut at_v4, &project, &IDEA_REFERENCE_STEP).unwrap();
     drop(at_v4);
     let mut reopened = ProjectDatabase::open(&path, &project).unwrap();
-    assert_eq!(version(&reopened).unwrap(), THREAD_STEP.to);
+    assert_eq!(version(&reopened).unwrap(), IDEA_REFERENCE_STEP.to);
     assert_eq!(orchestration_record(&reopened), expected);
     let restored = crate::authority_storage::AuthorityRepository::open_project(&path, &project)
         .unwrap()
@@ -255,7 +257,7 @@ fn v3_upgrade_keeps_delegation_and_revision_and_does_not_reapply_after_reopen() 
     assert_eq!(restored.valid_authorization().unwrap().id, "human-play");
     assert_eq!(restored.revision, 11);
 
-    migrate(&mut reopened, &project, &THREAD_STEP).unwrap();
+    migrate(&mut reopened, &project, &IDEA_REFERENCE_STEP).unwrap();
     assert_eq!(orchestration_record(&reopened), expected);
 }
 
@@ -488,6 +490,7 @@ fn v5_upgrade_preserves_legacy_receipts_and_rolls_back_the_column_on_failure() {
     migrate(&mut db, &project, &DEFINITION_ONLY_STEP).unwrap();
     migrate(&mut db, &project, &IDEAS_STEP).unwrap();
     migrate(&mut db, &project, &THREAD_STEP).unwrap();
+    migrate(&mut db, &project, &IDEA_REFERENCE_STEP).unwrap();
     let repo = DefinitionPlanRepository::open(&path, &project).unwrap();
     let previous = repo
         .replay_project_tool_submission(
@@ -670,6 +673,7 @@ fn creation_key_upgrade_preserves_receipts_objects_workspaces_and_relations() {
     migrate(&mut db, &project, &DEFINITION_ONLY_STEP).unwrap();
     migrate(&mut db, &project, &IDEAS_STEP).unwrap();
     migrate(&mut db, &project, &THREAD_STEP).unwrap();
+    migrate(&mut db, &project, &IDEA_REFERENCE_STEP).unwrap();
     drop(db);
 
     let repo =
@@ -777,6 +781,7 @@ fn creation_key_upgrade_rolls_back_on_invalid_source_and_retries() {
     migrate(&mut db, &project, &DEFINITION_ONLY_STEP).unwrap();
     migrate(&mut db, &project, &IDEAS_STEP).unwrap();
     migrate(&mut db, &project, &THREAD_STEP).unwrap();
+    migrate(&mut db, &project, &IDEA_REFERENCE_STEP).unwrap();
     drop(db);
     ProjectDatabase::open(&path, &project).unwrap();
 }

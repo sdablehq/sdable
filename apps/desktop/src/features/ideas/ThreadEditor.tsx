@@ -74,34 +74,3 @@ export function ThreadEditor({ points, zh, store, close }: Props) {
     </Dialog>
   );
 }
-
-export function ThreadHistory({ earlier, point, zh }: { earlier: Point[]; point: Point; zh: boolean }) {
-  const byId = new Map(earlier.map((p) => [p.id, p]));
-  const path: Point[] = [];
-  let id = point.parent;
-  while (id) {
-    const p = byId.get(id);
-    if (!p) break;
-    path.push(p);
-    byId.delete(id);
-    id = p.parent;
-  }
-  if (!path.length) return null;
-  return (
-    <details>
-      <summary>
-        {zh ? "前文" : "Earlier ideas"} · {path.length}
-      </summary>
-      {path.reverse().map((p) => (
-        <details key={p.id}>
-          <summary>{p.body}</summary>
-          {p.sources.map((source, i) => (
-            <blockquote key={i}>
-              {source.speaker === "user" ? (zh ? "用户" : "User") : "Agent"} · {source.quote}
-            </blockquote>
-          ))}
-        </details>
-      ))}
-    </details>
-  );
-}

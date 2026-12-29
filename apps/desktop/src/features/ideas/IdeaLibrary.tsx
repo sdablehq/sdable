@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { IdeaRail } from "./IdeaRail";
+import { useIdeaDrop } from "./useIdeaDrop";
 import { IdeaTree } from "./IdeaTree";
 import {
   ChevronRightIcon,
@@ -12,7 +13,7 @@ import {
   TopicIcon,
 } from "../../components/ui/icons";
 import { invoke } from "../../lib/desktopInvoke";
-import { useLibrary, type Controller, type Point, type Scope, type Topic } from "./data";
+import { origin, useLibrary, type Controller, type Point, type Scope, type Topic } from "./data";
 import { IdeaEditor, type Editor } from "./IdeaEditor";
 import "./ideas.scss";
 
@@ -196,13 +197,17 @@ export function ProjectIdeas(scope: Scope) {
   return <Browser {...scope} store={store} />;
 }
 
-function Browser({ project, session, zh, store }: Scope & { store: Controller }) {
+function Browser({ project, session, zh, store, openSession }: Scope & { store: Controller }) {
   const [flat, setFlat] = useState(false);
   const [search, setSearch] = useState("");
   const [picked, setPicked] = useState<string[]>([]);
   const [edit, setEdit] = useState<Editor>();
   const { data, failed } = store;
-  const points = useMemo(() => data?.points.filter((p) => !session || p.session === session) ?? [], [data, session]);
+  const points = useMemo(
+    () => data?.points.filter((p) => !session || p.session === session) ?? [],
+    [data?.points, session],
+  );
+  const drop = useIdeaDrop(points, store, zh);
   const text = search.trim().toLowerCase();
   if (session && !data) return null;
   if (!data)
@@ -223,7 +228,17 @@ function Browser({ project, session, zh, store }: Scope & { store: Controller })
 
   const searchLabel = zh ? "搜索想法与方向" : "Find ideas and topics";
   return (
-    <section className="idea-browser" data-project={!session} aria-label={zh ? "浏览想法" : "Browse ideas"}>
+    <section
+      className="idea-browser"
+      data-project={!session}
+      aria-label={zh ? "浏览想法" : "Browse ideas"}
+      {...drop.handlers}
+    >
+      {drop.status && (
+        <span className="idea-drop-status" role="status">
+          {drop.status}
+        </span>
+      )}
       {!session && (
         <header>
           <strong>
@@ -258,6 +273,17 @@ function Browser({ project, session, zh, store }: Scope & { store: Controller })
           <button onClick={() => setEdit({ kind: "group", ids: chosen })}>
             {zh ? "整理所选" : "Organize"} · {chosen.length}
           </button>
+          {chosen.length === 2 && !points.find((p) => p.id === chosen[0])?.related.includes(chosen[1]!) && (
+            <button
+              onClick={() =>
+                void store.submit({ kind: "link", point: chosen[0], other: chosen[1], linked: true }).then((ok) => {
+                  if (ok) setPicked([]);
+                })
+              }
+            >
+              {zh ? "关联所选" : "Link selected"}
+            </button>
+          )}
           <button onClick={() => setPicked([])}>{zh ? "取消" : "Cancel"}</button>
         </div>
       )}
@@ -288,6 +314,8 @@ function Browser({ project, session, zh, store }: Scope & { store: Controller })
         <IdeaEditor
           key={JSON.stringify(edit)}
           edit={edit}
+          openSession={openSession}
+          inspect={(point) => setEdit({ kind: "point", point })}
           store={store}
           data={data}
           project={project}
@@ -324,16 +352,13 @@ function ProjectList({
 }) {
   const topicMatches = (t: Topic) => [t.title, t.summary].some((v) => v.toLowerCase().includes(text));
   const visible = points.filter(
-    (p) =>
-      p.body.toLowerCase().includes(text) ||
-      p.sources.some((s) => s.quote.toLowerCase().includes(text)) ||
-      topics.some((t) => p.topics.includes(t.id) && topicMatches(t)),
+    (p) => p.body.toLowerCase().includes(text) || topics.some((t) => p.topics.includes(t.id) && topicMatches(t)),
   );
   const ungrouped = visible.filter((p) => !p.topics.length);
   const groups = topics.filter((t) => topicMatches(t) || visible.some((p) => p.topics.includes(t.id)));
   const list = (items: Point[]) =>
     items.map((p) => (
-      <article className="idea-point" key={p.id}>
+      <article className="idea-point" data-point={p.id} key={p.id}>
         <input
           type="checkbox"
           checked={chosen.includes(p.id)}
@@ -343,7 +368,7 @@ function ProjectList({
         <button type="button" onClick={() => edit({ kind: "point", point: p })}>
           <span>{p.body}</span>
           <small>
-            {p.sources[0]?.speaker === "user" ? (zh ? "我" : "Me") : "Agent"}
+            {origin(p) === "user" ? (zh ? "我" : "Me") : origin(p) === "both" ? (zh ? "共同" : "Both") : "Agent"}
             {p.sessionTitle && <> · {p.sessionTitle}</>}
             {!!p.related.length && (
               <>
@@ -365,8 +390,8 @@ function ProjectList({
               ? "没有匹配的想法"
               : "No matching ideas"
             : zh
-              ? "讨论中的想法会留在这里。你也可以从原文记下一条。"
-              : "Ideas from this conversation appear here. You can also save one from a message."}
+              ? "讨论中记下的想法会留在这里。"
+              : "Ideas from your conversations appear here."}
         </p>
       )}
       {flat ? (
@@ -377,7 +402,7 @@ function ProjectList({
             const members = visible.filter((p) => p.topics.includes(t.id));
             return (
               <details key={t.id} className="idea-topic">
-                <summary>
+                <summary data-topic={t.id}>
                   <TopicIcon size={16} aria-hidden="true" />
                   <strong>{t.title}</strong>
                   <small>{members.length}</small>
