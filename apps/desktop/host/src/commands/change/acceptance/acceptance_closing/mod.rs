@@ -363,7 +363,7 @@ pub(super) fn stop_accept_change_sessions(
         let mut progress = next
             .accept_progress(change_id)
             .ok_or("Accept progress is missing")?;
-        progress.closing = previous.clone();
+        progress.closing = previous.as_deref().cloned();
         next.set_accept_progress(progress)?;
         next.commit()?;
         Ok(())

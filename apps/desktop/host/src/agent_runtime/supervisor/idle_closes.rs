@@ -90,6 +90,10 @@ impl AgentRuntimeSupervisor {
             .is_some()
         {
             recent.remove(&close.session);
+            drop(recent);
+            if let Some(host) = close.host.upgrade() {
+                self.forget_idle_binding(&close.session, host)?;
+            }
         }
         Ok(())
     }

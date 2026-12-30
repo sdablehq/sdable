@@ -402,3 +402,98 @@ fn native_receipt_is_durable_before_the_first_visible_assistant_update() {
         1
     );
 }
+
+#[test]
+fn native_only_duration_before_text_is_durable_but_does_not_create_an_event() {
+    let (_directory, controller, guard, session) =
+        crate::agent_runtime::session_controller::user_input::tests::fixture();
+    guard.mark_running().unwrap();
+    controller
+        .bind_opened_provider_session(session.as_str(), "provider", std::path::Path::new("/work"))
+        .unwrap();
+    let snapshot = AgentTurnSnapshot {
+        provider_duration_ms: Some(1234),
+        ..Default::default()
+    };
+    let update = controller
+        .update_stream(
+            session.as_str(),
+            &snapshot,
+            AcpSessionUpdateEffect::NotSessionUpdate.with_native_change(true),
+        )
+        .unwrap();
+    assert!(update.is_none());
+    assert!(
+        controller
+            .history_messages(session.as_str())
+            .unwrap()
+            .0
+            .is_empty()
+    );
+    let store = controller.read_session(&session).unwrap();
+    assert_eq!(
+        store.turn(guard.turn_id()).unwrap().provider_duration_ms,
+        Some(1234)
+    );
+}
+
+#[test]
+fn native_only_duration_withdrawal_clears_existing_timing_without_changing_text() {
+    check_native_duration_change(Some(1234), None);
+}
+
+#[test]
+fn native_only_duration_after_text_is_visible_without_another_chunk() {
+    check_native_duration_change(None, Some(1234));
+}
+
+fn check_native_duration_change(previous: Option<u64>, next: Option<u64>) {
+    let (_directory, controller, guard, session) =
+        crate::agent_runtime::session_controller::user_input::tests::fixture();
+    guard.mark_running().unwrap();
+    controller
+        .bind_opened_provider_session(session.as_str(), "provider", std::path::Path::new("/work"))
+        .unwrap();
+    let mut snapshot = AgentTurnSnapshot {
+        provider_duration_ms: previous,
+        ..Default::default()
+    };
+    snapshot.part_mut("text", SessionMessagePartKind::Text).text = "visible".into();
+    let visible = controller
+        .update_stream(
+            session.as_str(),
+            &snapshot,
+            AcpSessionUpdateEffect::VisibleChanged.with_native_change(previous.is_some()),
+        )
+        .unwrap()
+        .unwrap();
+    let page = || controller.history_page(session.as_str(), None, 50).unwrap();
+    let before = page();
+    assert_eq!(before.messages.len(), 1);
+    assert_eq!(before.messages[0].provider_duration_ms, previous);
+    snapshot.provider_duration_ms = next;
+    snapshot.parts[0].text = "not a content update".into();
+    let update = controller
+        .update_stream(
+            session.as_str(),
+            &snapshot,
+            AcpSessionUpdateEffect::NotSessionUpdate.with_native_change(true),
+        )
+        .unwrap();
+    let store = controller.read_session(&session).unwrap();
+    assert_eq!(
+        store.turn(guard.turn_id()).unwrap().provider_duration_ms,
+        next
+    );
+    drop(store);
+    let after = page();
+    assert_eq!(after.messages.len(), 1);
+    assert_eq!(after.messages[0].content, "visible");
+    assert_eq!(after.messages[0].parts, before.messages[0].parts);
+    assert_eq!(after.messages[0].provider_duration_ms, next);
+    let update = update.expect("Existing assistant timing must reach live consumers");
+    assert_eq!(update.event_id, visible.event_id);
+    assert_eq!(update.revision, visible.revision + 1);
+    assert_eq!(update.provider_duration_ms, next);
+    assert!(update.parts.is_empty());
+}

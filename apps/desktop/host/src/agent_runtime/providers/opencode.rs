@@ -61,8 +61,9 @@ impl ProviderLocalHooks for OpenCodeProvider {
         session_id: &str,
         prompt: Value,
         meta: Value,
+        admission: &crate::agent_runtime::supervisor::Admission,
     ) -> Result<super::super::steering::SteeringDelivery, ErrorInput> {
-        super::opencode_steering::deliver(server, session_id, prompt, meta)
+        super::opencode_steering::deliver(server, session_id, prompt, meta, admission)
     }
 
     fn intercept_native_message(

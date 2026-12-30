@@ -252,6 +252,7 @@ impl AcpServer {
             return Err(error);
         }
         let mut server = Self {
+            acquisition_failed: AtomicBool::new(false),
             sdable_session_id: session_id.to_owned(),
             process,
             alive,

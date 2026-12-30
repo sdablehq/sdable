@@ -112,3 +112,49 @@ fn pending_form_keeps_its_id_across_methods_and_old_connection_close() {
         }})]
     );
 }
+
+#[test]
+fn same_request_id_in_two_sessions_on_separate_transports_only_replies_once_each() {
+    let install = |state: &ReaderState, session: &str| {
+        let (pending, callback) = mpsc::channel();
+        let (failed, _) = mpsc::channel();
+        state.permission_handlers.lock().unwrap().insert(
+            session.into(),
+            AcpPermissionRoute::new(
+                Arc::new(move |_, respond| {
+                    pending.send(respond).unwrap();
+                    Ok(Box::new(|| {}))
+                }),
+                failed,
+                None,
+            ),
+        );
+        let mut question = permission(json!("same"));
+        question["params"]["sessionId"] = json!(session);
+        receive(state, question);
+        callback.try_recv().unwrap()
+    };
+    let a = permission_wire(|first| {
+        let answer_a = install(first, "a");
+        let b = permission_wire(|second| {
+            let answer_b = install(second, "b");
+            receive(first, cancel(json!("same")));
+            receive(first, cancel(json!("same")));
+            let approval = agents::AgentPermissionResponse::Selected {
+                option_id: "allow-original".into(),
+            };
+            assert!(answer_a(approval.clone()).is_err());
+            answer_b(approval).unwrap();
+        });
+        assert_eq!(
+            b,
+            vec![
+                json!({"jsonrpc":"2.0","id":"same","result":{"outcome":{"outcome":"selected","optionId":"allow-original"}}})
+            ]
+        );
+    });
+    assert_eq!(
+        a,
+        vec![json!({"jsonrpc":"2.0","id":"same","result":{"outcome":{"outcome":"cancelled"}}})]
+    );
+}

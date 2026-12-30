@@ -2,6 +2,22 @@ use super::*;
 use crate::agent_runtime::acp_mcp_bridge;
 
 impl CursorSdkHost {
+    pub(in crate::agent_runtime) fn require_session_ready(
+        &self,
+        id: &str,
+    ) -> Result<(), ErrorInput> {
+        if self
+            .sessions
+            .lock()
+            .map_err(|_| "Cursor SDK Session lock poisoned")?
+            .get(id)
+            .is_some_and(|session| session.phase != SessionPhase::Open)
+        {
+            return Err("Cursor SDK Session has not completed opening or release".into());
+        }
+        Ok(())
+    }
+
     pub(in crate::agent_runtime) fn owned_session_ids(&self) -> Result<Vec<String>, ErrorInput> {
         let mut ids = self
             .sessions
@@ -62,6 +78,8 @@ impl CursorSdkHost {
         // Do not hold shared maps during a round trip or worker join.
         let sdk = if retry_bridge {
             Ok(())
+        } else if !self.is_initialized() {
+            self.confirm_bridge_exit()
         } else {
             self.request("release", json!({"sessionId": session_id}), REQUEST_TIMEOUT)
                 .and_then(|reply| {
@@ -98,6 +116,27 @@ impl CursorSdkHost {
             session.phase = retry;
         }
         result
+    }
+
+    // A disconnected reader alone does not settle a local SDK handle.
+    // Confirm the owning child exited, then close the MCP route separately.
+    fn confirm_bridge_exit(&self) -> Result<(), ErrorInput> {
+        let deadline = Instant::now() + Duration::from_secs(1);
+        loop {
+            let status = self
+                .child
+                .lock()
+                .map_err(|_| "Cursor SDK process lock poisoned")?
+                .try_wait()
+                .map_err(ErrorInput::source)?;
+            if status.is_some() {
+                return Ok(());
+            }
+            if Instant::now() >= deadline {
+                return Err("Cursor SDK bridge disconnected without confirmed exit".into());
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
     }
 
     fn close_bridge(&self, session_id: &str, retry: bool) -> Result<(), ErrorInput> {

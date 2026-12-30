@@ -119,7 +119,7 @@ pub(super) async fn deliver_steering(
             ),
             SteeringResult::OriginalRunEnded => (
                 SteeringSettlement::Rejected,
-                Some("The original SDK run ended. Resume sending to continue.".to_owned()),
+                Some("The original Turn is no longer available. Resume sending to continue.".to_owned()),
             ),
             SteeringResult::UnsupportedContent => (
                 SteeringSettlement::Rejected,

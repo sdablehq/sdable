@@ -9,10 +9,14 @@ pub(super) enum Dispatch<T> {
 impl Dispatch<()> {
     pub(super) fn write(
         cancel: Option<&mpsc::Receiver<()>>,
+        admission: Option<&super::supervisor::Admission>,
         send: impl FnOnce() -> Result<(), sdable_core::error::ErrorInput>,
     ) -> Result<Self, agents::AgentTurnFailure> {
         if cancel.is_some_and(|signal| signal.try_recv().is_ok()) {
             return Ok(Self::Stopped);
+        }
+        if let Some(admission) = admission {
+            admission.check()?;
         }
         send().map_err(agents::AgentTurnFailure::unknown)?;
         Ok(Self::Forwarded(()))

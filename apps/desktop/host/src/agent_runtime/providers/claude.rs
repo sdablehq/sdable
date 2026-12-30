@@ -147,8 +147,9 @@ impl ProviderLocalHooks for ClaudeProvider {
         session_id: &str,
         prompt: Value,
         meta: Value,
+        admission: &crate::agent_runtime::supervisor::Admission,
     ) -> Result<super::super::steering::SteeringDelivery, ErrorInput> {
-        super::claude_steering::deliver(server, session_id, prompt, meta)
+        super::claude_steering::deliver(server, session_id, prompt, meta, admission)
     }
     fn intercept_native_message(
         &self,

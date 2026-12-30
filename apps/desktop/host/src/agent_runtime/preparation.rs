@@ -102,18 +102,7 @@ impl AgentRuntimeSupervisor {
         if changed {
             self.warmup.cancel(adapter);
             *generations.entry(adapter.into()).or_default() += 1;
-            let retired = self
-                .acp
-                .lock()
-                .map_err(|_| ErrorInput::message("Agent host lock poisoned"))
-                .map(|mut hosts| {
-                    hosts.remove(adapter);
-                });
-            if let Ok(mut hosts) = self.sdk.lock()
-                && let Some(host) = hosts.remove(adapter)
-            {
-                host.release_all();
-            }
+            let retired = self.retire_driver(adapter);
             retire_attempt();
             if let Err(handling) = retired {
                 return Err(match result {
@@ -134,14 +123,7 @@ impl AgentRuntimeSupervisor {
         if let Ok(mut generations) = self.preparation_generations.lock() {
             self.warmup.cancel(adapter);
             *generations.entry(adapter.into()).or_default() += 1;
-            if let Ok(mut hosts) = self.acp.lock() {
-                hosts.remove(adapter);
-            }
-            if let Ok(mut hosts) = self.sdk.lock()
-                && let Some(host) = hosts.remove(adapter)
-            {
-                host.release_all();
-            }
+            let _ = self.retire_driver(adapter);
             retire_attempt();
         }
     }
@@ -162,18 +144,7 @@ impl AgentRuntimeSupervisor {
         }
         self.warmup.cancel(adapter);
         *generations.entry(adapter.into()).or_default() += 1;
-        self.acp
-            .lock()
-            .map_err(|_| "Agent host lock poisoned")?
-            .remove(adapter);
-        if let Some(host) = self
-            .sdk
-            .lock()
-            .map_err(|_| "SDK contract Host map lock poisoned")?
-            .remove(adapter)
-        {
-            host.release_all();
-        }
+        self.retire_driver(adapter)?;
         retire_attempt();
         invalidate_catalog()?;
         Ok(true)
@@ -289,29 +260,46 @@ impl AgentRuntimeSupervisor {
             .lock()
             .map_err(|_| "Agent preparation generation lock poisoned")?;
         require_generation(&generations, adapter, generation)?;
-        let mut hosts = self.acp.lock().map_err(|_| "ACP Host map lock poisoned")?;
-        let needs_start = hosts
-            .get(adapter)
-            .is_none_or(|current| !current.matches(&launch));
-        let host = if needs_start {
-            let mut host = AcpHost::start_owned(launch, Arc::clone(&self.owners))?;
-            if optional_node {
-                host.optional_node = Some(AcpOptionalNode {
-                    command: Arc::clone(self.optional_node.get_or_init(|| {
-                        Arc::new(parking_lot::RwLock::new(node.map(Path::to_path_buf)))
-                    })),
-                    script: mcp_host_script.to_path_buf(),
-                });
-            }
-            let host = Arc::new(host);
-            hosts.insert(adapter.to_string(), Arc::clone(&host));
-            host
-        } else {
-            Arc::clone(hosts.get(adapter).expect("matched ACP Host must exist"))
+        let previous = {
+            let hosts = self.acp.lock()?;
+            hosts.check(adapter)?;
+            hosts.get(adapter).cloned()
         };
-        drop(hosts);
+        let host =
+            if let Some(existing) = previous.as_ref().filter(|current| current.matches(&launch)) {
+                Arc::clone(existing)
+            } else {
+                let mut host = AcpHost::start_owned(launch, Arc::clone(&self.owners))?;
+                if optional_node {
+                    host.optional_node = Some(AcpOptionalNode {
+                        command: Arc::clone(self.optional_node.get_or_init(|| {
+                            Arc::new(parking_lot::RwLock::new(node.map(Path::to_path_buf)))
+                        })),
+                        script: mcp_host_script.to_path_buf(),
+                    });
+                }
+                let host = Arc::new(host);
+                if let Some(existing) = &previous {
+                    self.replace_prepared_driver(adapter, existing, Some(&host))?;
+                } else {
+                    self.acp
+                        .lock()?
+                        .publish(adapter.to_string(), Arc::clone(&host))?;
+                }
+                host
+            };
         drop(generations);
+        drop(previous);
         let mut probe_owner = host.lock_probe_transport_generation()?;
+        // A concurrent probe may have retired this host while we waited.
+        if !self
+            .acp
+            .lock()?
+            .get(adapter)
+            .is_some_and(|current| Arc::ptr_eq(current, &host))
+        {
+            return Err(stale_preparation());
+        }
         let previous_owner = (intent == PreparationIntent::Business)
             .then(|| std::mem::replace(&mut *probe_owner, None));
         let initialized = host.acquire_session_server(
@@ -319,33 +307,33 @@ impl AgentRuntimeSupervisor {
             &host.config.default_model,
             agents::AgentPermissionMode::RequestApproval,
         );
-        match &initialized {
-            Ok((_, true)) if intent == PreparationIntent::Probe => {
-                *probe_owner = Some(generation);
-            }
-            Err(_) => {
+        let (server, created) = match initialized {
+            Ok(transport) => transport,
+            Err(error) => {
                 if let Some(previous) = previous_owner {
                     *probe_owner = previous;
                 }
+                // Complete retirement before allowing another probe of this
+                // host. A different launch can already own the same generation.
+                self.with_preparation_generation(adapter, generation, || {
+                    self.replace_prepared_driver(adapter, &host, None)
+                })?;
+                return Err(error);
             }
-            _ => {}
+        };
+        if created && intent == PreparationIntent::Probe {
+            *probe_owner = Some(generation);
         }
         drop(probe_owner);
         self.with_preparation_generation(adapter, generation, || {
-            let mut hosts = self.acp.lock().map_err(|_| "ACP Host map lock poisoned")?;
-            let current = hosts
+            let current = self
+                .acp
+                .lock()?
                 .get(adapter)
                 .is_some_and(|value| Arc::ptr_eq(value, &host));
             if !current {
                 return Err(stale_preparation());
             }
-            let (server, created) = match initialized {
-                Ok(server) => server,
-                Err(error) => {
-                    hosts.remove(adapter);
-                    return Err(error);
-                }
-            };
             if created && intent == PreparationIntent::Probe {
                 crate::runtime_log::host_diagnostics::record_observation(
                     "agentProbeTransport",

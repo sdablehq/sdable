@@ -295,6 +295,7 @@ impl AcpHost {
                     Ok(())
                 };
                 if let Err(error) = compensation {
+                    server.acquisition_failed.store(true, Ordering::Release);
                     primary.handling_failed(
                         sdable_core::error::ErrorScope::named("agentTransportFailed")
                             .capture(error),
@@ -305,6 +306,7 @@ impl AcpHost {
                     connection_acquired_here,
                     published_record.as_ref(),
                 ) {
+                    server.acquisition_failed.store(true, Ordering::Release);
                     primary.handling_failed(
                         sdable_core::error::ErrorScope::named("agentTransportFailed")
                             .capture(error),

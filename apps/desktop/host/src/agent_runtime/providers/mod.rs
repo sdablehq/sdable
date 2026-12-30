@@ -275,6 +275,7 @@ pub(super) trait ProviderLocalHooks: Sync + model_discovery::ProviderModelDiscov
         _session_id: &str,
         _prompt: Value,
         _meta: Value,
+        _: &crate::agent_runtime::supervisor::Admission,
     ) -> Result<super::steering::SteeringDelivery, ErrorInput> {
         Err("The Agent integration has no verified Steering delivery".into())
     }

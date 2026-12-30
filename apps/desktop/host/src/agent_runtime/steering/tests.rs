@@ -108,6 +108,10 @@ createInterface({ input: process.stdin }).on('line', line => {
         .runtime
         .history_read_mode("codex", session.as_str(), "", mode)
         .unwrap();
+    let _turn = controller
+        .runtime
+        .hold_test_turn("codex", session.as_str())
+        .unwrap();
     let prepared = controller.steering_projection(&session).unwrap();
     assert!(prepared.supported && !prepared.available);
     guard.mark_running().unwrap();
@@ -208,10 +212,10 @@ createInterface({ input: process.stdin }).on('line', line => {
         .ensure_session_server("second-session", "", mode)
         .unwrap();
     assert!(
-        SteeringConnection(SteeringRoute::Acp {
+        AcpSteeringRoute {
             server: second,
             session_id: "second-provider".into(),
-        })
+        }
         .require_compatible()
         .is_err()
     );
@@ -251,3 +255,5 @@ createInterface({ input: process.stdin }).on('line', line => {
         sdable_core::session::QueueMessageState::Suspended
     );
 }
+
+mod routing;

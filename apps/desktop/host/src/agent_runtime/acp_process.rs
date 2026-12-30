@@ -18,11 +18,18 @@ use protocol::CloseProtocol;
 use workers::ProcessWorkers;
 
 #[derive(Default)]
+struct SessionFence {
+    prepared: std::sync::Weak<AcceptClosing>,
+    active: std::sync::Weak<()>,
+}
+
+#[derive(Default)]
 struct Owners {
     #[cfg(test)]
     spawned_processes: usize,
+    driver_turns: BTreeMap<String, std::sync::Weak<AtomicBool>>,
     fenced: bool,
-    fenced_sessions: BTreeSet<String>,
+    fenced_sessions: BTreeMap<String, SessionFence>,
     connector_maintenance: BTreeSet<String>,
     processes: Vec<Arc<AcpProcess>>,
     completed: BTreeMap<(String, String), AcceptClosingRemaining>,

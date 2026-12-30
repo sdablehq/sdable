@@ -17,7 +17,7 @@ impl AcpProcessOwners {
                 .state
                 .lock()
                 .map_err(|_| "ACP ownership lock poisoned")?;
-            state.fenced = true;
+            state.fence_all();
             state.processes.clone()
         };
         let mut initial_failures = Vec::new();
@@ -95,11 +95,7 @@ impl AcpProcessOwners {
         self.close_for_test(StopMode::Force, timeout)
     }
     #[cfg(test)]
-    fn close_for_test(
-        &self,
-        mode: StopMode,
-        timeout: Duration,
-    ) -> Result<CloseReport, ErrorInput> {
+    fn close_for_test(&self, mode: StopMode, timeout: Duration) -> Result<CloseReport, ErrorInput> {
         let report = self
             .request_stop(mode)?
             .wait_settled(Instant::now() + timeout);

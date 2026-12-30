@@ -314,14 +314,22 @@ impl SdkContractHost {
             .map(|item| item.text.as_str())
             .collect::<Vec<_>>()
             .join("");
-        if request.cancel.try_recv().is_ok() {
+        let record = self
+            .deliveries
+            .lock()
+            .map_err(|_| AgentTurnFailure::from("SDK contract delivery lock poisoned"))
+            .and_then(|mut deliveries| {
+                super::Dispatch::write(Some(&request.cancel), request.prompt.admission(), || {
+                    deliveries.push(delivery);
+                    Ok(())
+                })
+            });
+        if !matches!(record, Ok(super::Dispatch::Forwarded(()))) {
             self.finish_turn(&provider_session_id);
+            record?;
             return Ok(super::dispatch::stopped_before_dispatch(
                 provider_session_id,
             ));
-        }
-        if let Ok(mut deliveries) = self.deliveries.lock() {
-            deliveries.push(delivery);
         }
         let turn_started_at_ms = observed_now_ms();
         if let Err(error) = on_dispatched() {

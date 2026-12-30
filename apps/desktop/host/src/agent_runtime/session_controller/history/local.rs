@@ -112,7 +112,7 @@ impl SessionController {
         let (before, amount, generation) = {
             let state = cache.lock()?;
             if state.loading
-                || !state.native_windows.is_empty()
+                || state.native_windows.contains_key(&native_pages::key(None))
                 || (!state.local_checked && !state.messages.is_empty())
             {
                 return Ok(());
@@ -150,7 +150,10 @@ impl SessionController {
         };
         let window = self.read_local_history(&project, &id, before, amount)?;
         let mut state = cache.lock()?;
-        if generation != state.generation || state.loading || !state.native_windows.is_empty() {
+        if generation != state.generation
+            || state.loading
+            || state.native_windows.contains_key(&native_pages::key(None))
+        {
             return Ok(());
         }
         install(&mut state, window, before.is_none());

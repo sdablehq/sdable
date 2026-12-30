@@ -127,14 +127,20 @@ impl SessionController {
     pub(in crate::agent_runtime) fn current_steering_target(
         &self,
         id: &SessionId,
-    ) -> Result<Option<(sdable_core::session::TurnId, String)>, ErrorInput> {
+    ) -> Result<Option<(sdable_core::session::TurnId, String, Arc<AtomicBool>)>, ErrorInput> {
         Ok(self
             .active_turns
             .lock()
             .map_err(|_| "Session Controller turn lock poisoned")?
             .values()
             .find(|turn| &turn.session_id == id)
-            .map(|turn| (turn.turn_id.clone(), turn.adapter.clone())))
+            .map(|turn| {
+                (
+                    turn.turn_id.clone(),
+                    turn.adapter.clone(),
+                    Arc::clone(&turn.cancel.revoked),
+                )
+            }))
     }
 
     pub(in crate::agent_runtime) fn mark_session_turn_dispatched(

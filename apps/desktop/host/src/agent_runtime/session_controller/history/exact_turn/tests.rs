@@ -4,17 +4,22 @@ use sdable_core::session::{AgentTurnStatus, SessionProviderTurn, SessionSpace, T
 
 #[test]
 fn exact_refresh_reads_only_all_bound_turn_pages_and_installs_one_core_output_atomically() {
-    exercise_exact_refresh(None);
+    exercise_exact_refresh(None, false);
 }
 
 #[test]
 fn repeating_native_cursor_fails_with_finite_requests_without_publishing_partial_history() {
     for mode in ["repeat", "cycle"] {
-        exercise_exact_refresh(Some(mode));
+        exercise_exact_refresh(Some(mode), false);
     }
 }
 
-fn exercise_exact_refresh(repeating: Option<&str>) {
+#[test]
+fn cold_exact_refresh_starts_with_only_the_persisted_binding() {
+    exercise_exact_refresh(None, true);
+}
+
+fn exercise_exact_refresh(repeating: Option<&str>, cold: bool) {
     let root = tempfile::tempdir().unwrap();
     let project = ProjectId::from("exact-native".to_owned());
     let mut store = SessionStore::default();
@@ -67,15 +72,17 @@ fn exercise_exact_refresh(repeating: Option<&str>) {
     SessionStore::create_project_database(&db, &project, &store).unwrap();
     let controller = SessionController::new();
     controller.register(&project, db).unwrap();
-    controller
-        .history
-        .bind_live(
-            sid.as_str(),
-            "provider",
-            root.path().to_str().unwrap(),
-            true,
-        )
-        .unwrap();
+    if !cold {
+        controller
+            .history
+            .bind_live(
+                sid.as_str(),
+                "provider",
+                root.path().to_str().unwrap(),
+                true,
+            )
+            .unwrap();
+    }
     let script = root.path().join("exact-reader.mjs");
     std::fs::write(&script, r#"
 import {appendFileSync,existsSync,readFileSync} from 'node:fs';
@@ -129,10 +136,15 @@ createInterface({input:process.stdin}).on('line',line=>{
         .lock()
         .unwrap()
         .insert("codex".into(), host);
-    let page = controller
-        .history_turn_page(&sid, &tid, None, 1)
-        .unwrap()
-        .page;
+    let first = controller.history_turn_page(&sid, &tid, None, 1);
+    if cold {
+        let log = std::fs::read_to_string(root.path().join("requests.log")).unwrap_or_default();
+        eprintln!(
+            "{} codex provider core-turn cold exact requests={log}",
+            sid.as_str()
+        );
+    }
+    let page = first.unwrap().page;
     assert!(!page.has_more);
     assert_eq!(page.messages.len(), 1);
     assert_eq!(page.messages[0].event_id, "core-assistant");
@@ -149,6 +161,14 @@ createInterface({input:process.stdin}).on('line',line=>{
         .collect::<Vec<_>>();
     assert_eq!(reads.len(), 3);
     assert_eq!(reads[1]["params"]["cursor"], "opaque-native-a");
+    if cold {
+        assert!(
+            controller
+                .history_read_required(sid.as_str(), None, false)
+                .unwrap(),
+            "one exact Turn does not establish a complete history"
+        );
+    }
     let original = controller.history_messages(sid.as_str()).unwrap().0;
     let core_before = controller.read_session(&sid).unwrap().turn(&tid).unwrap();
     if let Some(mode) = repeating {

@@ -773,3 +773,37 @@ fn failed_open_and_replaced_host_do_not_inherit_steering() {
         .release_closed_sessions(&[session.to_owned()])
         .unwrap();
 }
+
+#[test]
+fn stop_before_the_contract_writer_is_available_keeps_the_input_unsent() {
+    let fixture = fixture(SdkContractConfig::complete(ADAPTER));
+    let sdk = host(&fixture);
+    let writer = sdk.deliveries.lock().unwrap();
+    let (stop, cancel) = std::sync::mpsc::channel();
+    let result = thread::scope(|scope| {
+        let worker = scope.spawn(|| {
+            fixture.supervisor.run_turn(
+                "held",
+                ADAPTER,
+                request(fixture.root.path(), "held input", cancel),
+                || Ok(()),
+                |_| {},
+            )
+        });
+        let start = Instant::now();
+        while sdk.turns.lock().unwrap().is_empty() && start.elapsed() < Duration::from_secs(5) {
+            thread::sleep(Duration::from_millis(2));
+        }
+        thread::sleep(Duration::from_millis(45));
+        stop.send(()).unwrap();
+        drop(writer);
+        worker.join().unwrap()
+    });
+    eprintln!(
+        "D2 sdk blocked writes={} stopped={:?}",
+        sdk.deliveries().len(),
+        result.as_ref().map(|o| o.stopped_before_dispatch)
+    );
+    assert!(sdk.deliveries().is_empty());
+    assert!(result.unwrap().stopped_before_dispatch);
+}

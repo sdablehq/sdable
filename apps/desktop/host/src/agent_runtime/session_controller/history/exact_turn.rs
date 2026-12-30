@@ -30,13 +30,16 @@ impl SessionController {
             return Err("Exact native Turn binding is unavailable".into());
         }
         drop(store);
+        self.restore_local(session_id.as_str(), None, limit)?;
         let mut request = AgentNativeHistoryRequest::latest(&provider, 50);
         request.scope = AgentNativeHistoryScope::ExactTurn;
         request.turn_id = Some(turn.provider_turns[0].provider_turn_id.clone());
         {
             let cache = self.history.session(session_id.as_str())?;
-            let state = cache.lock()?;
-            if state.provider_session_id.as_deref() != Some(&provider)
+            let mut state = cache.lock()?;
+            if state.provider_session_id.is_none() && state.workspace.is_none() {
+                HistoryCache::bind(&mut state, &provider, &workspace);
+            } else if state.provider_session_id.as_deref() != Some(&provider)
                 || state.workspace.as_deref() != Some(&workspace)
             {
                 return Err("Exact Turn refresh differs from the retained Provider binding".into());

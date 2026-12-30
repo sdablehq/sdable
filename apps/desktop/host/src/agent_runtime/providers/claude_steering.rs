@@ -32,8 +32,10 @@ pub(in crate::agent_runtime) fn deliver(
     session_id: &str,
     prompt: Value,
     meta: Value,
+    admission: &crate::agent_runtime::supervisor::Admission,
 ) -> Result<SteeringDelivery, ErrorInput> {
-    let response = acp_transport::native_steering::deliver(server, session_id, prompt, meta)?;
+    let response =
+        acp_transport::native_steering::deliver(server, session_id, prompt, meta, admission)?;
     match decode(&response)? {
         Receipt::Injected(boundary_id) => {
             let boundary = Box::new(ClaudeSteeringBoundary {
@@ -41,7 +43,7 @@ pub(in crate::agent_runtime) fn deliver(
                 session_id: session_id.to_owned(),
                 boundary_id,
             });
-            if let Err(primary) = server.await_steering_output(session_id) {
+            if let Err(primary) = server.await_steering_output(session_id, admission) {
                 return Err(match boundary.release(false) {
                     Ok(()) => primary,
                     Err(secondary) => acp_transport::native_steering::combine(primary, secondary),

@@ -407,3 +407,42 @@ fn restore_of_an_already_active_handle_does_not_compensate_borrowed_resource() {
     assert!(!root.path().join("closed.log").exists());
     owners.shutdown(Duration::from_secs(2)).unwrap();
 }
+
+#[test]
+fn failed_borrow_compensation_must_be_settled_before_another_open() {
+    let (root, host, owners) = host_with_close(false, false);
+    let borrowed = host
+        .ensure_session_server(
+            "session",
+            "chosen",
+            agents::AgentPermissionMode::RequestApproval,
+        )
+        .unwrap();
+    let failure = host
+        .open_turn_session("session", &request(root.path()), &mut |_, _| {
+            Err("disk rejected identity".into())
+        })
+        .err()
+        .unwrap();
+    let observed = sdable_core::error::ErrorScope::named("agentTurnFailed").capture(failure);
+    assert!(observed.technical_detail.contains("disk rejected identity"));
+    assert!(
+        !observed.diagnostic_data()["handlingErrors"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+    let mut opened = None;
+    let second = host.open_turn_session("session", &request(root.path()), &mut |identity, _| {
+        opened = Some(identity.to_owned());
+        Ok(())
+    });
+    eprintln!(
+        "P06 borrowed owner={} next opened={opened:?} accepted={}",
+        borrowed.process.instance_id,
+        second.is_ok()
+    );
+    assert!(borrowed.is_alive());
+    owners.shutdown(Duration::from_secs(2)).unwrap();
+    assert!(second.is_err() && opened.is_none());
+}

@@ -50,23 +50,24 @@ fn normal_close_receives_session_bridge_before_reporting_instance_complete() {
     owners.shutdown(Duration::from_secs(2)).unwrap();
 }
 
-fn fixture() -> (tempfile::TempDir, AcpLaunchConfig) {
+pub(super) fn fixture() -> (tempfile::TempDir, AcpLaunchConfig) {
     let directory = tempfile::tempdir().unwrap();
     let script = directory.path().join("peer.mjs");
     std::fs::write(&script, r#"
 import { createInterface } from 'node:readline';
 import { writeFileSync, appendFileSync } from 'node:fs';
-let closes = 0;
+let closes = 0, pending;
 const lines = createInterface({input: process.stdin});
 const send = (id,result,error) => process.stdout.write(JSON.stringify({jsonrpc:'2.0',id,result,error})+'\n');
 lines.on('line',line => {
  const r=JSON.parse(line);
- if(r.method==='initialize') send(r.id,{protocolVersion:1,agentInfo:{name:'OpenCode',version:'fixture'},agentCapabilities:{sessionCapabilities:{close:{}}}});
+ if(r.method==='initialize') send(r.id,{protocolVersion:1,agentInfo:{name:'OpenCode',version:'fixture'},agentCapabilities:process.env.TEST_NO_CLOSE==='1'?{}:{sessionCapabilities:{close:{}}}});
  else if(r.method==='session/close') {
   appendFileSync('closes.log',r.params.sessionId+'\n');
-  if(++closes===1) send(r.id,undefined,{code:-32000,message:'close refused'});
+  if(process.env.TEST_WAIT_CLOSE==='1') pending=r.id;
+  else if(++closes===1) send(r.id,undefined,{code:-32000,message:'close refused'});
   else send(r.id,{});
- }
+ } else if(r.method==='test/confirm') { send(pending,{}); send(r.id,{}); }
 });
 lines.on('close',()=>{writeFileSync('eof','observed'); setTimeout(()=>process.exit(0),120);});
 "#).unwrap();
@@ -220,6 +221,231 @@ fn rejected_session_close_keeps_registration_and_acknowledged_retry_does_not_dro
     );
 }
 
+#[test]
+fn raw_and_draft_connections_need_exit_proof_even_without_a_native_record() {
+    for draft in [false, true] {
+        let (directory, config) = fixture();
+        let owners = Arc::new(AcpProcessOwners::default());
+        let host = AcpHost::start_owned(config, Arc::clone(&owners)).unwrap();
+        let project = ProjectId::from("project".to_owned());
+        let permission = agents::AgentPermissionMode::RequestApproval;
+        let reserve = || {
+            host.prepare_draft_transport(&project, "draft", "local", permission)
+                .unwrap()
+        };
+        if draft {
+            assert!(reserve());
+        } else {
+            host.ensure_session_server("local", "", permission).unwrap();
+        }
+        let server = host.servers.lock().unwrap()["local"].clone();
+        assert!(host.sessions.lock().unwrap().is_empty());
+        host.close_session("local").unwrap();
+        let settled = server.process.is_settled();
+        let removed = !host.servers.lock().unwrap().contains_key("local");
+        let reusable = !draft || reserve();
+        owners.shutdown(Duration::from_secs(3)).unwrap();
+        assert!(!directory.path().join("closes.log").exists());
+        assert!(
+            settled && removed && reusable,
+            "draft={draft} settled={settled} removed={removed} reusable={reusable}"
+        );
+    }
+}
+
+pub(super) fn prepare_native_draft(host: &AcpHost, project: &ProjectId) -> Arc<AcpServer> {
+    let permission = agents::AgentPermissionMode::RequestApproval;
+    assert!(
+        host.prepare_draft_transport(project, "draft", "local", permission)
+            .unwrap()
+    );
+    let server = host.servers.lock().unwrap()["local"].clone();
+    server
+        .process
+        .register_provider_session("draft-provider")
+        .unwrap();
+    host.sessions.lock().unwrap().insert(
+        "local".into(),
+        AcpSessionRecord {
+            cwd: host.config.current_dir.clone(),
+            provider_session_id: "draft-provider".into(),
+            permission_mode: permission,
+            writable_roots: Vec::new(),
+            mcp_launcher: None,
+            projection_digest: None,
+            material_receipt: Default::default(),
+        },
+    );
+    server
+}
+
+#[test]
+fn rejected_draft_release_retains_the_exact_reservation_for_retry() {
+    let (directory, config) = fixture();
+    let owners = Arc::new(AcpProcessOwners::default());
+    let host = AcpHost::start_owned(config, Arc::clone(&owners)).unwrap();
+    let project = ProjectId::from("project".to_owned());
+    let permission = agents::AgentPermissionMode::RequestApproval;
+    let server = prepare_native_draft(&host, &project);
+    let discard = || host.discard_draft_transports(&project, Some("draft"));
+    assert!(discard().is_err());
+    let retained = host.sessions.lock().unwrap().contains_key("local")
+        && host
+            .exact_server("local", &server.process.instance_id)
+            .is_ok();
+    let blocked = host.claim_prepared_draft("local", permission).is_err();
+    discard().unwrap();
+    let settled = server.process.is_settled();
+    owners.shutdown(Duration::from_secs(3)).unwrap();
+    eprintln!(
+        "local opencode {} draft-provider refused retained={retained} blocked={blocked} retry settled={settled}",
+        server.process.instance_id
+    );
+    assert!(retained && blocked && settled);
+    assert!(host.servers.lock().unwrap().is_empty());
+    assert!(host.sessions.lock().unwrap().is_empty());
+    assert_eq!(
+        std::fs::read_to_string(directory.path().join("closes.log")).unwrap(),
+        "draft-provider\ndraft-provider\n"
+    );
+}
+
+#[test]
+fn pending_native_close_does_not_hold_the_session_map_or_remove_a_replacement() {
+    let (directory, mut config) = fixture();
+    config
+        .environment
+        .insert("TEST_WAIT_CLOSE".into(), "1".into());
+    let owners = Arc::new(AcpProcessOwners::default());
+    let host = AcpHost::start_owned(config, Arc::clone(&owners)).unwrap();
+    let server = host
+        .ensure_session_server("local", "", agents::AgentPermissionMode::RequestApproval)
+        .unwrap();
+    host.sessions.lock().unwrap().insert(
+        "local".into(),
+        AcpSessionRecord {
+            cwd: directory.path().to_owned(),
+            provider_session_id: "old".into(),
+            permission_mode: agents::AgentPermissionMode::RequestApproval,
+            writable_roots: Vec::new(),
+            mcp_launcher: None,
+            projection_digest: None,
+            material_receipt: Default::default(),
+        },
+    );
+    let log = directory.path().join("closes.log");
+    let (available, result) = thread::scope(|scope| {
+        let closing = scope.spawn(|| host.close_session("local"));
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while std::fs::read_to_string(&log).as_deref().ok() != Some("old\n")
+            && Instant::now() < deadline
+        {
+            thread::yield_now();
+        }
+        let available = if let Ok(mut records) = host.sessions.try_lock() {
+            records.get_mut("local").unwrap().provider_session_id = "replacement".into();
+            true
+        } else {
+            false
+        };
+        server.request("test/confirm", json!({})).unwrap();
+        (available, closing.join().unwrap())
+    });
+    owners.shutdown(Duration::from_secs(3)).unwrap();
+    assert_eq!(std::fs::read_to_string(log).unwrap(), "old\n");
+    assert!(available, "provider RPC held the shared ACP session map");
+    assert!(result.is_err());
+    assert_eq!(
+        host.sessions.lock().unwrap()["local"].provider_session_id,
+        "replacement"
+    );
+}
+
+#[test]
+fn unnegotiated_native_close_retains_session_until_independent_exit_proof() {
+    let (directory, mut config) = fixture();
+    config
+        .environment
+        .insert("TEST_NO_CLOSE".into(), "1".into());
+    let owners = Arc::new(AcpProcessOwners::default());
+    let host = AcpHost::start_owned(config, Arc::clone(&owners)).unwrap();
+    let server = host
+        .ensure_session_server("local", "", agents::AgentPermissionMode::RequestApproval)
+        .unwrap();
+    let process = &server.process;
+    process.register_provider_session("native").unwrap();
+    host.sessions.lock().unwrap().insert(
+        "local".into(),
+        AcpSessionRecord {
+            cwd: directory.path().to_owned(),
+            provider_session_id: "native".into(),
+            permission_mode: agents::AgentPermissionMode::RequestApproval,
+            writable_roots: Vec::new(),
+            mcp_launcher: None,
+            projection_digest: None,
+            material_receipt: Default::default(),
+        },
+    );
+    let close = host.close_session("local");
+    let retained = host.sessions.lock().unwrap().contains_key("local");
+    let settled = process.is_settled();
+    let confirmed = process.provider_session_closed("native");
+    process.request_normal_close().unwrap();
+    assert!(process.is_settled());
+    host.release_closed_sessions(&["local".into()]).unwrap();
+    owners.shutdown(Duration::from_secs(2)).unwrap();
+    let calls = std::fs::read_to_string(directory.path().join("closes.log")).unwrap_or_default();
+    eprintln!(
+        "local opencode {} native session/close={calls:?} result={close:?} retained={retained} settled={settled} confirmed={confirmed}",
+        process.instance_id
+    );
+    assert!(calls.is_empty());
+    assert!(!confirmed);
+    assert!(close.is_err() && retained && !settled);
+    assert!(directory.path().join("eof").is_file());
+    assert!(host.sessions.lock().unwrap().is_empty());
+    assert!(host.servers.lock().unwrap().is_empty());
+}
+
+#[test]
+fn closed_index_release_rejects_live_and_uncommitted_idle_instances() {
+    let (directory, config) = fixture();
+    let owners = Arc::new(AcpProcessOwners::default());
+    let host = AcpHost::start_owned(config, Arc::clone(&owners)).unwrap();
+    let server = host
+        .ensure_session_server("local", "", agents::AgentPermissionMode::RequestApproval)
+        .unwrap();
+    let process = &server.process;
+    let ids = ["local".to_owned()];
+    let live = host.release_closed_sessions(&ids);
+    assert!(Arc::ptr_eq(
+        &host.exact_server("local", &process.instance_id).unwrap(),
+        &server
+    ));
+    process.begin_idle_close().unwrap();
+    process
+        .wait_idle_close(Instant::now() + Duration::from_secs(3))
+        .unwrap();
+    assert!(process.is_settled() && process.retained_for_commit());
+    let pending = host.release_closed_sessions(&ids);
+    assert!(Arc::ptr_eq(
+        &host.exact_server("local", &process.instance_id).unwrap(),
+        &server
+    ));
+    owners
+        .commit_idle_close("local", process, || Ok(()))
+        .unwrap();
+    host.release_closed_sessions(&ids).unwrap();
+    assert!(host.servers.lock().unwrap().is_empty());
+    owners.shutdown(Duration::from_secs(2)).unwrap();
+    assert!(!directory.path().join("closes.log").exists());
+    eprintln!(
+        "local opencode {} index release live={live:?} pending={pending:?} committed=ok",
+        process.instance_id
+    );
+    assert!(live.is_err() && pending.is_err());
+}
+
 #[cfg(target_os = "macos")]
 #[test]
 fn terminal_session_stop_reaps_only_its_dedicated_connection() {
@@ -367,6 +593,6 @@ fn an_empty_process_group_does_not_hide_an_index_commit_failure() {
         error
             .as_error()
             .to_string()
-            .contains("ACP host map lock poisoned")
+            .contains("Agent driver registry poisoned")
     );
 }

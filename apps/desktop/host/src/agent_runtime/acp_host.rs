@@ -216,6 +216,7 @@ impl AcpHost {
                 ))
             })?;
             if let Some(server) = servers.get(&key) {
+                server.require_acquisition_settled()?;
                 if output_schema.is_some() {
                     return Err("Structured turns require an isolated transport".into());
                 }
@@ -552,6 +553,7 @@ impl AcpHost {
                 "params": prompt_params
             }),
             Some(&request.cancel),
+            request.prompt.admission(),
         );
         if !matches!(dispatch, Ok(Dispatch::Forwarded(()))) {
             server
@@ -598,6 +600,9 @@ impl AcpHost {
             });
         }
         let cancel_prompt = || {
+            if let Some(admission) = request.prompt.admission() {
+                admission.retire();
+            }
             server
                 .permissions
                 .cancel_session(&record.provider_session_id);

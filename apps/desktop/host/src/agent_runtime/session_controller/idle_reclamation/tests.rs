@@ -877,3 +877,75 @@ fn history_admission_close_failure_is_cached_until_explicit_original_retry() {
         .close_agent_connections(Duration::from_secs(3))
         .unwrap();
 }
+
+#[test]
+fn committed_idle_owner_does_not_block_reacquisition_after_invalidation() {
+    let fixture = RuntimeFixture::new();
+    let runtime = &fixture.controller.runtime;
+    let session = fixture.session.as_str();
+    let permission = agents::AgentPermissionMode::RequestApproval;
+    let mode = || runtime.history_read_mode("opencode", session, "", permission);
+    assert_eq!(mode().unwrap(), AgentHistoryReadMode::FullReplay);
+    fixture.sweep_due();
+    fixture
+        .controller
+        .wait_for_idle_release(session, false)
+        .unwrap();
+    fixture.assert_preserved_and_released();
+    runtime.invalidate("opencode", || {});
+    let script = fixture.root.path().join("idle-owner.mjs");
+    let code = std::fs::read_to_string(&script).unwrap();
+    std::fs::write(&script,format!("{code}\n{}",r#"
+input.on('line',line=>{
+  const {method,id,params}=JSON.parse(line);
+  if(method==='session/load'){
+    appendFileSync('restored.log',params.sessionId+'\n');
+    send(id,{configOptions:[{id:'mode',category:'mode',type:'select',currentValue:'plan',options:[{value:'plan',name:'Plan'},{value:'build',name:'Build'}]}]});
+  }
+  if(method==='session/prompt'){
+    appendFileSync('restored.log',params.prompt[0].text+'\n');
+    send(id,{stopReason:'end_turn'});
+  }
+});
+"#)).unwrap();
+    let next = Arc::new(
+        AcpHost::start_owned(fixture.host.config.clone(), runtime.owners.clone()).unwrap(),
+    );
+    runtime.acp.lock().unwrap().insert("opencode".into(), next);
+    let after = mode();
+    eprintln!(
+        "P06 idle committed={} new mode={after:?}",
+        fixture.server.process.instance_id
+    );
+    assert_eq!(after.unwrap(), AgentHistoryReadMode::FullReplay);
+    let request = AgentTurnRequest {
+        prompt: "fresh",
+        cwd: fixture.root.path(),
+        provider_title: None,
+        provider_session_id: Some("original-provider"),
+        fork_before_turn_id: None,
+        permission_mode: permission,
+        permission_handler: None,
+        elicitation_handler: None,
+        writable_roots: &[],
+        model: None,
+        reasoning_effort: None,
+        service_tier: None,
+        images: &[],
+        image_offsets: &[],
+        cancel: mpsc::channel().1,
+        dynamic_tools: &[],
+    };
+    let output = runtime
+        .run_turn(session, "opencode", request, || Ok(()), |_| {})
+        .unwrap();
+    assert_eq!(
+        output.provider_session_id.as_deref(),
+        Some("original-provider")
+    );
+    fixture.controller.stop_session_runtime(session).unwrap();
+    assert_eq!(
+        std::fs::read_to_string(fixture.root.path().join("restored.log")).unwrap(),
+        "original-provider\nfresh\n"
+    );
+}

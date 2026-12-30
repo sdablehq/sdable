@@ -279,7 +279,10 @@ impl SessionController {
                 session_id,
                 event_id,
                 turn_id: turn_id.clone(),
-                cancel,
+                cancel: TurnCancellation {
+                    sender: cancel,
+                    revoked: Arc::new(AtomicBool::new(false)),
+                },
                 workspace: None,
                 worker_count: Arc::clone(&worker_count),
             },

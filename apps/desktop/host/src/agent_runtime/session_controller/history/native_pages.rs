@@ -364,8 +364,9 @@ impl HistoryCache {
                 crate::AgentHistoryStatus::Loaded
             };
             state.error = None;
+            // An exact Turn alone cannot satisfy a later conversation history read.
+            state.attempted = true;
         }
-        state.attempted = true;
         state.last_used = Some(Instant::now());
     }
 

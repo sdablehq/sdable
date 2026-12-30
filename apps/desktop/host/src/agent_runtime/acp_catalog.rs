@@ -53,7 +53,11 @@ impl AcpServer {
                 .local
                 .catalog_models(self, session_id, session)
         });
-        let source = "ACP session/new model config catalog and negotiated session/close";
+        let source = if self.initialized_capabilities.protocol.close_session {
+            "ACP session/new model config catalog and negotiated session/close"
+        } else {
+            "ACP session/new model config catalog on a dedicated discovery connection"
+        };
         let fact = match &result {
             Ok(_) => CapabilityFact::supported(source),
             Err(error) => CapabilityFact::failed(error.as_error().to_string(), source),
@@ -159,6 +163,12 @@ impl AcpServer {
                 },
             )
         });
+        // A disposable discovery connection can yield a catalog without an independent
+        // Session close. Its process owner still tracks EOF and actual termination.
+        if self.discovery_budget.is_some() && !self.initialized_capabilities.protocol.close_session
+        {
+            return discovered;
+        }
         let closed = self.close_session(&session_id).map_err(|error| {
             self.request_failure(error, "session/close", None, "cleanup", Some(&session_id))
         });

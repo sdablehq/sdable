@@ -16,6 +16,7 @@ impl HistoryCache {
         )
     }
 
+    #[cfg(test)]
     pub(in crate::agent_runtime::session_controller) fn apply_update(
         &self,
         session_id: &str,
@@ -23,9 +24,36 @@ impl HistoryCache {
         snapshot: &AgentTurnSnapshot,
         effect: AcpSessionUpdateEffect,
     ) -> Result<Option<crate::AgentMessageUpdatePayload>, ErrorInput> {
+        self.apply_stream_update(
+            session_id,
+            event_id,
+            snapshot,
+            effect.with_native_change(false),
+        )
+    }
+
+    fn apply_stream_update(
+        &self,
+        session_id: &str,
+        event_id: &str,
+        snapshot: &AgentTurnSnapshot,
+        update: AcpStreamUpdate,
+    ) -> Result<Option<crate::AgentMessageUpdatePayload>, ErrorInput> {
         let session = self.session(session_id)?;
         let mut guard = session.lock()?;
         let state = &mut *guard;
+        let effect = update.content;
+        // A native receipt can revise timing on an existing assistant message,
+        // but must not create an empty message before the first visible update.
+        if update.native_changed
+            && effect == AcpSessionUpdateEffect::NotSessionUpdate
+            && !state
+                .messages
+                .iter()
+                .any(|event| event.event_id == event_id)
+        {
+            return Ok(None);
+        }
         super::native_pages::include_live_event(state, event_id);
         let next_preparation =
             snapshot
@@ -159,7 +187,7 @@ impl HistoryCache {
             history_snapshot_generation: generation,
             revision: next_revision,
             sequence,
-            part_count: snapshot.parts.len(),
+            part_count: event.parts.len(),
             parts,
             content_ranges,
         }))
@@ -334,15 +362,10 @@ impl SessionController {
                 &snapshot.tool_invocation_bindings,
                 snapshot.provider_duration_ms,
             )?;
-            // A native receipt may precede all assistant content. Commit its
-            // identity without inserting an empty event into visible history.
-            if update.content == AcpSessionUpdateEffect::NotSessionUpdate {
-                return Ok(None);
-            }
         }
         let payload = self
             .history
-            .apply_update(session_id, &event_id, snapshot, update.content)?;
+            .apply_stream_update(session_id, &event_id, snapshot, update)?;
         if payload.is_some()
             && let Some(event) =
                 self.history

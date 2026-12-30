@@ -1,5 +1,6 @@
 #![cfg(test)]
 use super::*;
+use crate::agent_runtime::session_controller::{SessionTurnSettlement, TurnOutputSettlement};
 use sdable_core::session::{
     AgentTurnStatus, QueuedMessageInput, SessionAnchorKind, SessionMessageSource,
 };
@@ -7,7 +8,64 @@ use sdable_core::session::{
 #[test]
 #[ignore = "requires authenticated official ACP and native Agent; explicit isolated live path"]
 fn real_safe_steering_survives_cold_host_replay() {
+    verify_steering_replay(ClaudeTiming::SingleResult);
+}
+
+#[test]
+#[ignore = "requires authenticated Claude ACP with two timed SDK results for one prompt"]
+fn real_claude_distinct_timed_results_keep_duration_unknown_after_cold_replay() {
+    assert_eq!(std::env::var("SDABLE_STEERING_AGENT").unwrap(), "claude");
+    // Run this case alone so the native observer's anonymous evidence cannot
+    // come from another test. Only the child makes a real request.
+    const CHILD: &str = "SDABLE_CLAUDE_TIMING_TEST_CHILD";
+    if std::env::var_os(CHILD).is_some() {
+        return verify_steering_replay(ClaudeTiming::DistinctTimedResults);
+    }
+    use std::io::{BufRead, BufReader};
+    use std::process::{Command, Stdio};
+    let mut child = Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--ignored",
+            "--exact",
+            "--nocapture",
+            std::thread::current().name().unwrap(),
+        ])
+        .env(CHILD, "1")
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut observed = false;
+    for line in BufReader::new(child.stderr.take().unwrap()).lines() {
+        let line = line.unwrap();
+        if line
+            == "Claude result second_distinct_uuid=true previous_has_duration=true incoming_has_duration=true"
+        {
+            observed = true;
+        }
+        eprintln!("{line}");
+    }
+    assert!(child.wait().unwrap().success(), "Claude replay failed");
+    assert!(
+        observed,
+        "Expected two distinct SDK result UUIDs with durations"
+    );
+}
+
+enum ClaudeTiming {
+    SingleResult,
+    DistinctTimedResults,
+}
+
+fn verify_steering_replay(timing: ClaudeTiming) {
     let adapter = std::env::var("SDABLE_STEERING_AGENT").unwrap();
+    let model = std::env::var("SDABLE_HISTORY_MODEL").unwrap_or_else(|_| {
+        if adapter == "codex" {
+            "gpt-6.1-sol"
+        } else {
+            "sonnet"
+        }
+        .to_owned()
+    });
     let mode = std::env::var("SDABLE_STEERING_MODE").unwrap_or_else(|_| "text".into());
     let executable = PathBuf::from(std::env::var_os("SDABLE_STEERING_EXECUTABLE").unwrap());
     let entry = PathBuf::from(std::env::var_os("SDABLE_STEERING_CONNECTOR").unwrap());
@@ -107,11 +165,7 @@ fn real_safe_steering_survives_cold_host_replay() {
                 permission_mode: agents::AgentPermissionMode::FullAccess,
                 permission_handler: None,
                 writable_roots: &[],
-                model: Some(if adapter == "codex" {
-                    "gpt-6.1-sol"
-                } else {
-                    "sonnet"
-                }),
+                model: Some(&model),
                 reasoning_effort: None,
                 service_tier: None,
                 images: &[],
@@ -207,7 +261,9 @@ fn real_safe_steering_survives_cold_host_replay() {
         .join()
         .unwrap();
     assert!(!output.interrupted);
-    if adapter == "claude" {
+    if matches!(timing, ClaudeTiming::DistinctTimedResults) {
+        assert!(output.provider_duration_ms.is_none());
+    } else if adapter == "claude" {
         assert!(
             output.provider_duration_ms.is_some(),
             "A real SDK result must provide duration"
@@ -230,38 +286,18 @@ fn real_safe_steering_survives_cold_host_replay() {
         );
     }
     let provider_id = output.provider_session_id.clone().unwrap();
-    controller
-        .set_final_history_assistant(
-            id.as_str(),
-            "assistant:input",
-            output.assistant_message,
-            output.parts,
-        )
+    let settled = guard
+        .settle(SessionTurnSettlement::Completed(TurnOutputSettlement {
+            assistant_event_id: "assistant:input".into(),
+            assistant_message: output.assistant_message,
+            parts: output.parts,
+            provider_turn_id: output.provider_turn_id,
+            provider_turns: output.provider_turns,
+            correction: None,
+        }))
         .unwrap();
-    controller
-        .finish_history_assistant(
-            id.as_str(),
-            "assistant:input",
-            false,
-            output.provider_turn_id.clone(),
-        )
-        .unwrap();
-    {
-        let mut store = controller.lock_session(&id).unwrap();
-        let mut next = store.clone();
-        next.finish_turn(
-            guard.turn_id(),
-            AgentTurnStatus::Completed,
-            output.provider_turn_id,
-            None,
-            guard.started_at_ms() + 5000,
-        )
-        .unwrap();
-        next.settle_assistant_anchor(guard.turn_id(), None, false, None)
-            .unwrap();
-        store.persist(next).unwrap();
-    }
-    guard.mark_terminal_persisted_for_test();
+    assert_eq!(settled.status, AgentTurnStatus::Completed);
+    assert_eq!(settled.provider_duration_ms, output.provider_duration_ms);
     drop(guard);
     let live = controller.history_page(id.as_str(), None, 50).unwrap();
     assert_eq!(live.steering_boundaries, [boundary]);
@@ -279,9 +315,11 @@ fn real_safe_steering_survives_cold_host_replay() {
     let cold = SessionController::new();
     cold.register(&project, directory.path().join("sessions.sqlite3"))
         .unwrap();
-    let host = start(&cold);
-    let AgentHistoryReadResult::Replay(messages) = host
+    start(&cold);
+    let AgentHistoryReadResult::Replay(messages) = cold
+        .runtime
         .read_full_history(
+            &adapter,
             id.as_str(),
             &provider_id,
             directory.path(),
@@ -315,6 +353,10 @@ fn real_safe_steering_survives_cold_host_replay() {
         body(&live).provider_duration_ms,
         body(&replay).provider_duration_ms
     );
+    if matches!(timing, ClaudeTiming::DistinctTimedResults) {
+        assert!(body(&live).provider_duration_ms.is_none());
+        assert!(body(&replay).provider_duration_ms.is_none());
+    }
     let steering_parts = |page: &crate::AgentEventPage| {
         let mut parts = body(page).parts;
         for part in &mut parts {
@@ -357,4 +399,176 @@ fn real_safe_steering_survives_cold_host_replay() {
         )
         .unwrap();
     assert!(closing.remaining.is_empty());
+}
+
+#[test]
+#[ignore = "requires authenticated Codex ACP with full history and no negotiated Steering"]
+fn real_codex_without_steering_replays_the_same_native_session_after_restart() {
+    let executable = PathBuf::from(std::env::var_os("SDABLE_CODEX_EXECUTABLE").unwrap());
+    let entry = PathBuf::from(std::env::var_os("SDABLE_CODEX_ACP_CONNECTOR").unwrap());
+    let model = std::env::var("SDABLE_HISTORY_MODEL").unwrap();
+    let bridge = Path::new(env!("CARGO_MANIFEST_DIR")).join("../.runtime/sdable-mcp-host.mjs");
+    let config = codex_acp_launch_config(Path::new("node"), &entry, &executable, &bridge, None);
+    let root = tempfile::tempdir().unwrap();
+    let start = || {
+        let controller = SessionController::new();
+        let host =
+            AcpHost::start_owned(config.clone(), Arc::clone(&controller.runtime.owners)).unwrap();
+        controller
+            .runtime
+            .acp
+            .lock()
+            .unwrap()
+            .insert("codex".into(), Arc::new(host));
+        controller
+    };
+    let controller = start();
+    let runtime = &controller.runtime;
+    let id = SessionId::from("session:driver-proof".to_owned());
+    let permission = agents::AgentPermissionMode::RequestApproval;
+    let (cancel, receiver) = mpsc::channel();
+    let (done, watch) = mpsc::channel();
+    let watchdog = thread::spawn(move || {
+        if watch.recv_timeout(Duration::from_secs(120)).is_err() {
+            let _ = cancel.send(());
+        }
+    });
+    let marker = format!(
+        "SDABLE_{}",
+        root.path()
+            .file_name()
+            .unwrap()
+            .to_string_lossy()
+            .trim_start_matches('.')
+    );
+    let prompt = format!("Use no tools. Reply with exactly this text and nothing else: {marker}");
+    let mut checked = false;
+    let output = runtime.run_turn(
+        id.as_str(),
+        "codex",
+        AgentTurnRequest {
+            cwd: root.path(),
+            prompt: prompt.as_str(),
+            provider_title: None,
+            provider_session_id: None,
+            fork_before_turn_id: None,
+            permission_mode: permission,
+            permission_handler: Some(Arc::new(|_, respond| {
+                respond(agents::AgentPermissionResponse::Cancelled)?;
+                Ok(Box::new(|| {}))
+            })),
+            elicitation_handler: None,
+            writable_roots: &[],
+            model: Some(&model),
+            reasoning_effort: None,
+            service_tier: None,
+            images: &[],
+            image_offsets: &[],
+            cancel: receiver,
+            dynamic_tools: &[],
+        },
+        || Ok(()),
+        |snapshot| {
+            if checked || snapshot.parts.is_empty() {
+                return;
+            }
+            assert!(!runtime.steering_supported("codex").unwrap());
+            let route = controller
+                .steering_connection("codex", &id, true)
+                .unwrap()
+                .unwrap();
+            assert_eq!(
+                route
+                    .require_compatible()
+                    .unwrap_err()
+                    .as_error()
+                    .to_string(),
+                SteeringUnavailable::NotDeclared.to_string()
+            );
+            checked = true;
+        },
+    );
+    let _ = done.send(());
+    watchdog.join().unwrap();
+    let output = output.unwrap();
+    assert!(checked && !output.interrupted);
+    let has_reply =
+        |text: &str| text.trim_end().ends_with(&marker) && text.matches(&marker).count() == 1;
+    assert!(has_reply(&output.assistant_message));
+    eprintln!(
+        "extra text before live marker: {}",
+        output.assistant_message.trim() != marker
+    );
+    let native = output.provider_session_id.unwrap();
+    let close = |control: &SessionController, stage: &str| {
+        let started = Instant::now();
+        let closing = control
+            .close_session_runtimes(
+                &[id.as_str().to_owned()],
+                None,
+                started + Duration::from_secs(15),
+                None,
+            )
+            .unwrap();
+        // Provider errors may carry paths or private session data. Emit
+        // only the close phase, local error category and elapsed time.
+        assert!(
+            closing.remaining.is_empty(),
+            "Codex close after {stage} elapsed={:?} pending={:?}",
+            started.elapsed(),
+            closing
+                .remaining
+                .iter()
+                .map(|item| {
+                    let category = if item.reason.ends_with("remains unconfirmed") {
+                        "unconfirmed"
+                    } else if item.reason.contains("timed out") || item.reason.contains("timeout") {
+                        "timeout"
+                    } else if item.reason.contains("not negotiated") {
+                        "unnegotiated"
+                    } else if item.reason.contains("refused") {
+                        "refused"
+                    } else if item.diagnostic.is_some() {
+                        "close error"
+                    } else {
+                        "pending"
+                    };
+                    (item.phase, category, item.diagnostic.is_some())
+                })
+                .collect::<Vec<_>>()
+        );
+        assert!(
+            control
+                .steering_connection("codex", &id, true)
+                .unwrap()
+                .is_none()
+        );
+    };
+    close(&controller, "turn");
+    drop(controller);
+    let cold = start();
+    let runtime = &cold.runtime;
+    assert_eq!(
+        runtime
+            .history_read_mode("codex", id.as_str(), &model, permission)
+            .unwrap(),
+        AgentHistoryReadMode::FullReplay
+    );
+    let AgentHistoryReadResult::Replay(messages) = runtime
+        .read_full_history(
+            "codex",
+            id.as_str(),
+            &native,
+            root.path(),
+            &model,
+            permission,
+        )
+        .unwrap()
+    else {
+        panic!("expected full history");
+    };
+    assert!(messages.iter().any(|message| message.event.kind
+        == SessionEventKind::AssistantMessage
+        && has_reply(&message.event.content)));
+    close(&cold, "cold replay");
 }

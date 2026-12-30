@@ -59,9 +59,24 @@ struct ActiveSessionTurn {
     session_id: SessionId,
     event_id: String,
     turn_id: sdable_core::session::TurnId,
-    cancel: mpsc::Sender<()>,
+    cancel: TurnCancellation,
     workspace: Option<PathBuf>,
     worker_count: Arc<AtomicUsize>,
+}
+
+// Revoking outstanding Steering handles must not wait for the worker to
+// read its stop channel, for example while it is awaiting a native reply.
+#[derive(Debug, Clone)]
+struct TurnCancellation {
+    sender: mpsc::Sender<()>,
+    revoked: Arc<AtomicBool>,
+}
+
+impl TurnCancellation {
+    fn send(&self, signal: ()) -> Result<(), mpsc::SendError<()>> {
+        self.revoked.store(true, Ordering::Release);
+        self.sender.send(signal)
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -134,10 +149,11 @@ impl Drop for SessionTurnGuard {
             .lock()
             .ok()
             .and_then(|mut turns| {
-                if turns
-                    .get(&self.key)
-                    .is_some_and(|turn| turn.turn_id == self.turn_id)
+                if let Some(turn) = turns.get(&self.key)
+                    && turn.turn_id == self.turn_id
                 {
+                    // A worker can outlive the controller's Turn guard.
+                    turn.cancel.revoked.store(true, Ordering::Release);
                     turns.remove(&self.key)
                 } else {
                     None

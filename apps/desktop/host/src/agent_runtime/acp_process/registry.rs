@@ -1,7 +1,119 @@
 use super::*;
 use sdable_core::action::{ActionStep, ActionStepStatus};
 
+impl Owners {
+    pub(super) fn fence_all(&mut self) {
+        self.fenced = true;
+        for valid in std::mem::take(&mut self.driver_turns)
+            .into_values()
+            .filter_map(|flag| flag.upgrade())
+        {
+            valid.store(false, Ordering::Release);
+        }
+    }
+    fn fence_sessions(&mut self, sessions: &[String]) {
+        for session in sessions {
+            self.fenced_sessions.entry(session.clone()).or_default();
+            if let Some(valid) = self
+                .driver_turns
+                .remove(session)
+                .and_then(|flag| flag.upgrade())
+            {
+                valid.store(false, Ordering::Release);
+            }
+        }
+    }
+}
+
 impl AcpProcessOwners {
+    // A retry can consume an existing fence, never start a new one. Keep
+    // that fence claimed through the provider and index tails. Dropping
+    // the claim on failure allows the same owner to retry.
+    pub(in crate::agent_runtime) fn claim_session_close(
+        &self,
+        ids: &[String],
+        previous: Option<&Arc<AcceptClosing>>,
+        force: Option<&[AcceptClosingRemaining]>,
+    ) -> Result<(Arc<()>, Vec<String>), ErrorInput> {
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| "ACP ownership lock poisoned")?;
+        let mut selected = Vec::new();
+        for id in ids {
+            let fence = state.fenced_sessions.get(id);
+            if (previous.is_some() || force.is_some()) && fence.is_none() {
+                continue;
+            }
+            // Two prepared groups can have identical snapshots, even their
+            // observation times. Only the original handoff may use its fence.
+            if let (Some(previous), Some(fence)) = (previous, fence)
+                && !fence.prepared.ptr_eq(&Arc::downgrade(previous))
+            {
+                continue;
+            }
+            if fence.is_some_and(|owner| owner.active.strong_count() > 0) {
+                return Err("Session close is already in progress".into());
+            }
+            let observations = force.or_else(|| previous.map(|p| p.remaining.as_slice()));
+            if let Some(observations) = observations {
+                let mut prior = observations
+                    .iter()
+                    .filter(|item| &item.session_id == id)
+                    .peekable();
+                if prior.peek().is_some()
+                    && prior.all(|item| {
+                        state
+                            .completed
+                            .contains_key(&(id.clone(), item.instance_id.clone()))
+                            && !state.processes.iter().any(|process| {
+                                process.session_id == *id && process.instance_id == item.instance_id
+                            })
+                    })
+                    && (force.is_some()
+                        || state
+                            .processes
+                            .iter()
+                            .any(|process| process.session_id == *id && !process.is_settled()))
+                {
+                    continue;
+                }
+            }
+            selected.push(id.clone());
+        }
+        let claim = Arc::new(());
+        state.fence_sessions(&selected);
+        for id in &selected {
+            state.fenced_sessions.entry(id.clone()).or_default().active = Arc::downgrade(&claim);
+        }
+        Ok((claim, selected))
+    }
+
+    pub(in crate::agent_runtime) fn admit_driver(
+        &self,
+        session: &str,
+        turn: Option<&Arc<AtomicBool>>,
+    ) -> Result<(), ErrorInput> {
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| "ACP ownership lock poisoned")?;
+        if state.fenced || state.fenced_sessions.contains_key(session) {
+            return Err(
+                crate::control_plane::resource_closing::ResourceClosing::interrupted(
+                    "Agent driver admission",
+                ),
+            );
+        }
+        if let Some(valid) = turn {
+            state.driver_turns.retain(|_, weak| weak.strong_count() > 0);
+            state
+                .driver_turns
+                .insert(session.into(), Arc::downgrade(valid));
+        }
+        Ok(())
+    }
+
     #[cfg(test)]
     pub(in crate::agent_runtime) fn spawned_processes(&self) -> usize {
         self.state.lock().unwrap().spawned_processes
@@ -48,7 +160,7 @@ impl AcpProcessOwners {
             .state
             .lock()
             .map_err(|_| "ACP ownership lock poisoned")?;
-        if state.fenced || state.fenced_sessions.contains(session_id) {
+        if state.fenced || state.fenced_sessions.contains_key(session_id) {
             return Err(
                 crate::control_plane::resource_closing::ResourceClosing::interrupted(
                     "ACP connection registry",
@@ -175,7 +287,7 @@ impl AcpProcessOwners {
             .state
             .lock()
             .map_err(|_| "ACP ownership lock poisoned")?;
-        if state.fenced || state.fenced_sessions.contains(&process.session_id) {
+        if state.fenced || state.fenced_sessions.contains_key(&process.session_id) {
             return Err(
                 crate::control_plane::resource_closing::ResourceClosing::interrupted(
                     "ACP connection registry",
@@ -236,7 +348,9 @@ impl AcpProcessOwners {
             .state
             .lock()
             .map_err(|_| "ACP ownership lock poisoned")?;
-        if state.fenced || session.is_some_and(|session| state.fenced_sessions.contains(session)) {
+        if state.fenced
+            || session.is_some_and(|session| state.fenced_sessions.contains_key(session))
+        {
             return Err(
                 crate::control_plane::resource_closing::ResourceClosing::interrupted(
                     "ACP connection registry",
@@ -247,18 +361,14 @@ impl AcpProcessOwners {
     }
 
     pub(in crate::agent_runtime) fn fence(&self) -> Result<(), ErrorInput> {
-        self.state
-            .lock()
-            .map_err(|_| "ACP ownership lock poisoned")?
-            .fenced = true;
-        Ok(())
+        self.begin_exit()
     }
     pub(in crate::agent_runtime) fn begin_exit(&self) -> Result<(), ErrorInput> {
         let mut state = self
             .state
             .lock()
             .map_err(|_| "ACP ownership lock poisoned")?;
-        state.fenced = true;
+        state.fence_all();
         Ok(())
     }
     pub(in crate::agent_runtime) fn resume_admission(&self) {
@@ -358,12 +468,12 @@ impl AcpProcessOwners {
         sessions: &[String],
         unproven_sessions: &[String],
         previous: Option<&AcceptClosing>,
-    ) -> Result<AcceptClosing, ErrorInput> {
+    ) -> Result<Arc<AcceptClosing>, ErrorInput> {
         let mut state = self
             .state
             .lock()
             .map_err(|_| "ACP ownership lock poisoned")?;
-        state.fenced_sessions.extend(sessions.iter().cloned());
+        state.fence_sessions(sessions);
         let processes = state
             .processes
             .iter()
@@ -391,10 +501,18 @@ impl AcpProcessOwners {
                 });
             }
         }
-        Ok(AcceptClosing {
+        let prepared = Arc::new(AcceptClosing {
             remaining,
             observed_at_ms: observed_now_ms(),
-        })
+        });
+        for id in sessions {
+            state
+                .fenced_sessions
+                .entry(id.clone())
+                .or_default()
+                .prepared = Arc::downgrade(&prepared);
+        }
+        Ok(prepared)
     }
     pub(in crate::agent_runtime) fn close_group(
         &self,
@@ -444,9 +562,9 @@ impl AcpProcessOwners {
                 .lock()
                 .map_err(|_| "ACP ownership lock poisoned")?;
             if let Some(sessions) = sessions {
-                state.fenced_sessions.extend(sessions.iter().cloned());
+                state.fence_sessions(sessions);
             } else {
-                state.fenced = true;
+                state.fence_all();
             }
             state
                 .processes

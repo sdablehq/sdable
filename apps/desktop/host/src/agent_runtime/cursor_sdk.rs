@@ -256,7 +256,7 @@ impl CursorSdkHost {
 
     fn request(&self, method: &str, params: Value, timeout: Duration) -> Result<Value, ErrorInput> {
         match self
-            .exchange(method, params, timeout, None)
+            .exchange(method, params, timeout, None, None)
             .map_err(AgentTurnFailure::into_error)?
         {
             Dispatch::Forwarded(reply) => Ok(reply),
@@ -270,6 +270,7 @@ impl CursorSdkHost {
         params: Value,
         timeout: Duration,
         cancel: Option<&mpsc::Receiver<()>>,
+        admission: Option<&super::supervisor::Admission>,
     ) -> Result<Dispatch<Value>, AgentTurnFailure> {
         if !self.is_initialized() {
             return Err("Cursor SDK bridge is not running".into());
@@ -291,10 +292,13 @@ impl CursorSdkHost {
             .get("sessionId")
             .and_then(Value::as_str)
             .map(str::to_owned);
-        match self.write_request(id, method, params, cancel) {
+        match self.write_request(id, method, params, cancel, admission) {
             Ok(Dispatch::Forwarded(())) => {}
             result => {
                 let _ = routes.take_response(&id);
+                if method == "steer" && result.as_ref().is_err_and(|err| !err.outcome_unknown) {
+                    return Ok(Dispatch::Stopped);
+                }
                 result?;
                 return Ok(Dispatch::Stopped);
             }
@@ -346,6 +350,7 @@ impl CursorSdkHost {
         method: &str,
         params: Value,
         cancel: Option<&mpsc::Receiver<()>>,
+        admission: Option<&super::supervisor::Admission>,
     ) -> Result<Dispatch<()>, AgentTurnFailure> {
         let line = serde_json::to_vec(&json!({"id": id, "method": method, "params": params}))
             .map_err(ErrorInput::source)?;
@@ -354,7 +359,7 @@ impl CursorSdkHost {
             .lock()
             .map_err(|_| "Cursor SDK bridge stdin lock poisoned")?;
         let stdin = stdin.as_mut().ok_or("Cursor SDK bridge stdin is closed")?;
-        Dispatch::write(cancel, || {
+        Dispatch::write(cancel, admission, || {
             stdin
                 .write_all(&line)
                 .and_then(|_| stdin.write_all(b"\n"))
@@ -366,10 +371,18 @@ impl CursorSdkHost {
     }
 
     pub(super) fn active_run(&self, session_id: &str) -> Result<Option<String>, ErrorInput> {
-        Ok(self
-            .sessions
-            .lock()
-            .map_err(|_| "Cursor SDK Session lock poisoned")?
+        self.steering_run(session_id, true)
+    }
+
+    pub(super) fn steering_run(
+        &self,
+        session_id: &str,
+        wait: bool,
+    ) -> Result<Option<String>, ErrorInput> {
+        let Some(sessions) = super::steering::lock_routes(&self.sessions, wait)? else {
+            return Ok(None);
+        };
+        Ok(sessions
             .get(session_id)
             .and_then(|session| session.active_run.clone()))
     }
@@ -380,6 +393,7 @@ impl CursorSdkHost {
         text: String,
         claim_id: &str,
         run_id: &str,
+        admission: Option<&super::supervisor::Admission>,
     ) -> Result<CursorSteerOutcome, ErrorInput> {
         if claim_id.is_empty() {
             return Err("Cursor SDK steering requires an input identity".into());
@@ -387,11 +401,17 @@ impl CursorSdkHost {
         if self.active_run(session_id)?.as_deref() != Some(run_id) {
             return Ok(CursorSteerOutcome::NotDelivered);
         }
-        let result = self.request(
+        let result = match self.exchange(
             "steer",
             json!({"sessionId": session_id, "text": text, "claimId": claim_id, "runId": run_id}),
             STEER_TIMEOUT,
-        )?;
+            None,
+            admission,
+        ) {
+            Ok(Dispatch::Forwarded(reply)) => reply,
+            Ok(Dispatch::Stopped) => return Ok(CursorSteerOutcome::NotDelivered),
+            Err(failure) => return Err(failure.into_error()),
+        };
         let position = |receipt: &Value| -> Option<CursorSteerOutcome> {
             if receipt["outcome"] != "complete_delivered"
                 || receipt["runId"].as_str() != Some(run_id)

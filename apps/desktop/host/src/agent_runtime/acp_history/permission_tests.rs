@@ -10,6 +10,16 @@ struct Fixture {
     log: PathBuf,
 }
 
+impl Drop for Fixture {
+    fn drop(&mut self) {
+        self.controller
+            .runtime
+            .owners
+            .shutdown(Duration::from_secs(3))
+            .unwrap();
+    }
+}
+
 impl Fixture {
     fn new(turns: &[(&str, u64, Option<&str>, AgentTurnStatus)], fail_first: bool) -> Self {
         let root = tempfile::tempdir().unwrap();
@@ -116,7 +126,8 @@ createInterface({input:process.stdin}).on('line', line => {
         config
             .environment
             .insert("FAIL_FIRST".into(), fail_first.to_string().into());
-        let host = Arc::new(AcpHost::start(config).unwrap());
+        let host =
+            Arc::new(AcpHost::start_owned(config, Arc::clone(&controller.runtime.owners)).unwrap());
         controller
             .runtime
             .acp
@@ -311,5 +322,235 @@ fn cold_history_without_last_turn_permission_uses_read_only() {
             .collect::<Vec<_>>();
         assert_eq!(starts.len(), 1);
         assert_eq!(starts[0]["mode"], "read-only");
+    }
+}
+
+#[test]
+fn cold_history_rejects_cross_adapter_before_any_driver_call_with_identical_native_ids() {
+    let mut violations = Vec::new();
+    for op in ["mode", "page", "replay"] {
+        let fixture = Fixture::new(&[], false);
+        let controller = &fixture.controller;
+        let sid = fixture.session_id.as_str();
+        let cwd = fixture.root.path();
+        let mut config = fixture.host.config.clone();
+        config.adapter_id = "second".into();
+        let second_log = cwd.join("second.log");
+        config
+            .environment
+            .insert("FAKE_LOG".into(), second_log.clone().into_os_string());
+        let second =
+            Arc::new(AcpHost::start_owned(config, Arc::clone(&controller.runtime.owners)).unwrap());
+        controller
+            .runtime
+            .acp
+            .lock()
+            .unwrap()
+            .insert("second".into(), second);
+        let read = |adapter: &str| match op {
+            "mode" => controller
+                .agent_history_read_mode(adapter, sid, "")
+                .map(|mode| matches!(mode, AgentHistoryReadMode::Paginated)),
+            "page" => controller
+                .read_agent_history_page(
+                    adapter,
+                    sid,
+                    cwd,
+                    "",
+                    AgentNativeHistoryRequest::latest("provider-original", 50),
+                )
+                .map(|result| matches!(result, AgentHistoryReadResult::Page(_))),
+            _ => controller
+                .read_agent_history_replay(adapter, sid, cwd, "")
+                .map(|result| matches!(result, AgentHistoryReadResult::Replay(_))),
+        };
+        let foreign = read("second");
+        let actual = std::fs::read_to_string(&second_log).unwrap_or_default();
+        let local_called =
+            fixture.log.exists() || controller.runtime.owners.spawned_processes() != 0;
+        let original = read("codex");
+        let original_log = std::fs::read_to_string(&fixture.log).unwrap_or_default();
+        let methods = |log: &str| {
+            log.lines()
+                .map(|line| {
+                    let request: Value = serde_json::from_str(line).unwrap();
+                    (
+                        request["pid"].clone(),
+                        request["method"].clone(),
+                        request["params"]["sessionId"].clone(),
+                    )
+                })
+                .collect::<Vec<_>>()
+        };
+        eprintln!(
+            "{sid} provider-original {op} second={foreign:?} calls={:?} codex={original:?} calls={:?}",
+            methods(&actual),
+            methods(&original_log)
+        );
+        let expected: &[&str] = match op {
+            "mode" => &["initialize"],
+            "page" => &["initialize", "_sdable/read-history"],
+            _ => &["initialize", "session/load"],
+        };
+        let calls = methods(&original_log);
+        if foreign.is_ok()
+            || local_called
+            || !actual.is_empty()
+            || !matches!(original, Ok(true))
+            || !calls
+                .iter()
+                .map(|(_, method, _)| method.as_str().unwrap())
+                .eq(expected.iter().copied())
+            || calls
+                .iter()
+                .skip(1)
+                .any(|(pid, _, id)| pid != &calls[0].0 || id != "provider-original")
+        {
+            violations.push(op);
+        }
+    }
+    assert!(
+        violations.is_empty(),
+        "wrong cold history route for {violations:?}"
+    );
+}
+
+#[test]
+fn cold_history_rejects_other_directory_or_native_identity_without_starting_a_driver() {
+    let fixture = Fixture::new(&[], false);
+    let sid = fixture.session_id.as_str();
+    let cwd = fixture.root.path();
+    let other = cwd.join("other");
+    for (path, native) in [(cwd, "other"), (other.as_path(), "provider-original")] {
+        assert!(
+            fixture
+                .controller
+                .read_agent_history_page(
+                    "codex",
+                    sid,
+                    path,
+                    "",
+                    AgentNativeHistoryRequest::latest(native, 50),
+                )
+                .is_err()
+        );
+    }
+    assert!(
+        fixture
+            .controller
+            .read_agent_history_replay("codex", sid, &other, "")
+            .is_err()
+    );
+    assert!(!fixture.log.exists());
+    assert_eq!(fixture.controller.runtime.owners.spawned_processes(), 0);
+}
+
+mod repair_handoff {
+    use super::*;
+
+    #[test]
+    fn repair_after_cold_mode_uses_only_the_persisted_identity() {
+        resume_after_read("mode");
+    }
+
+    #[test]
+    fn repair_after_cold_page_uses_only_the_persisted_identity() {
+        resume_after_read("page");
+    }
+
+    #[test]
+    fn repair_after_cold_replay_uses_only_the_persisted_identity() {
+        resume_after_read("replay");
+    }
+
+    fn resume_after_read(read: &str) {
+        let fixture = Fixture::new(&[], false);
+        let controller = &fixture.controller;
+        let runtime = &controller.runtime;
+        let sid = fixture.session_id.as_str();
+        let cwd = fixture.root.path();
+        let native = "provider-original";
+        assert!(runtime.bound_session_ids().unwrap().is_empty());
+        match read {
+            "mode" => assert_eq!(
+                controller
+                    .agent_history_read_mode("codex", sid, "")
+                    .unwrap(),
+                AgentHistoryReadMode::Paginated
+            ),
+            "page" => assert!(matches!(
+                fixture.history().unwrap(),
+                AgentHistoryReadResult::Page(_)
+            )),
+            "replay" => assert!(matches!(
+                controller
+                    .read_agent_history_replay("codex", sid, cwd, "")
+                    .unwrap(),
+                AgentHistoryReadResult::Replay(_)
+            )),
+            _ => unreachable!(),
+        }
+        assert!(runtime.bound_session_ids().unwrap().contains(sid));
+        let server = fixture.host.servers.lock().unwrap()[sid].clone();
+        let before = fixture.requests();
+        controller.invalidate("codex");
+        let host = Arc::new(
+            AcpHost::start_owned(fixture.host.config.clone(), runtime.owners.clone()).unwrap(),
+        );
+        runtime.acp.lock().unwrap().insert("codex".into(), host);
+        let run = |path, id| {
+            runtime.run_turn(
+                sid,
+                "codex",
+                AgentTurnRequest {
+                    image_offsets: &[],
+                    elicitation_handler: None,
+                    cwd: path,
+                    prompt: "repair after cold read",
+                    provider_title: None,
+                    provider_session_id: id,
+                    fork_before_turn_id: None,
+                    permission_mode: agents::AgentPermissionMode::RequestApproval,
+                    permission_handler: None,
+                    writable_roots: &[],
+                    model: Some(""),
+                    reasoning_effort: None,
+                    service_tier: None,
+                    images: &[],
+                    cancel: mpsc::channel().1,
+                    dynamic_tools: &[],
+                },
+                || Ok(()),
+                |_| {},
+            )
+        };
+        assert!(run(cwd, None).is_err());
+        assert!(run(cwd, Some("wrong-provider")).is_err());
+        assert!(run(Path::new("/wrong-project"), Some(native)).is_err());
+        assert_eq!(fixture.requests(), before);
+        assert!(!server.process.is_settled());
+        let result = run(cwd, Some(native));
+        let requests = fixture.requests();
+        let calls = &requests[before.len()..];
+        eprintln!(
+            "repair after cold {read}: {:?}",
+            calls
+                .iter()
+                .map(|r| (&r["method"], &r["pid"]))
+                .collect::<Vec<_>>()
+        );
+        assert_eq!(result.unwrap().provider_session_id.as_deref(), Some(native));
+        assert!(server.process.is_settled());
+        assert!(!requests.iter().any(|r| r["method"] == "session/new"));
+        for method in ["session/load", "session/prompt"] {
+            let writes = calls
+                .iter()
+                .filter(|r| r["method"] == method)
+                .collect::<Vec<_>>();
+            assert_eq!(writes.len(), 1);
+            assert_eq!(writes[0]["params"]["sessionId"], native);
+            assert_ne!(writes[0]["pid"], before[0]["pid"]);
+        }
+        controller.stop_session_runtime(sid).unwrap();
     }
 }

@@ -67,6 +67,14 @@ impl ProviderNativeObservation for ClaudeNativeObservation {
         if let Some((previous_id, _)) = &self.result
             && previous_id != id
         {
+            #[cfg(test)]
+            if std::env::var("SDABLE_STEERING_AGENT").as_deref() == Ok("claude") {
+                eprintln!(
+                    "Claude result second_distinct_uuid=true previous_has_duration={} incoming_has_duration={}",
+                    matches!(&self.result, Some((_, Some(_)))),
+                    message.get("duration_ms").and_then(Value::as_u64).is_some(),
+                );
+            }
             self.ambiguous = true;
             return Ok(snapshot.provider_duration_ms.take().is_some());
         }

@@ -4,6 +4,8 @@ use crate::agents::AgentPermissionMode;
 use sdable_core::session::SessionMessagePartKind;
 use std::sync::mpsc;
 
+mod driver;
+
 fn fixture_script(body: &str) -> (tempfile::TempDir, PathBuf) {
     let root = tempfile::tempdir().unwrap();
     let script = root.path().join("cursor-bridge.mjs");
@@ -210,7 +212,7 @@ fn steering_delivery_is_reported_from_the_run_receipt() {
             &mut |_, _| Ok(()),
             &mut || {
                 assert_eq!(
-                    host.steer("session", "appended".into(), "claim-1", "run-1")
+                    host.steer("session", "appended".into(), "claim-1", "run-1", None)
                         .unwrap(),
                     CursorSteerOutcome::Delivered {
                         seq: 2,
@@ -218,7 +220,7 @@ fn steering_delivery_is_reported_from_the_run_receipt() {
                     }
                 );
                 assert_eq!(
-                    host.steer("session", "stale".into(), "claim-2", "other")
+                    host.steer("session", "stale".into(), "claim-2", "other", None)
                         .unwrap(),
                     CursorSteerOutcome::NotDelivered
                 );
@@ -230,7 +232,7 @@ fn steering_delivery_is_reported_from_the_run_receipt() {
         .unwrap();
     assert!(output.interrupted);
     assert_eq!(
-        host.steer("session", "appended".into(), "claim-1", "run-1")
+        host.steer("session", "appended".into(), "claim-1", "run-1", None)
             .unwrap(),
         CursorSteerOutcome::NotDelivered
     );
@@ -476,16 +478,20 @@ fn explicit_preflight_refusal_proves_send_was_not_attempted() {
 
 #[test]
 fn accepted_then_disconnected_keeps_native_identity_without_inventing_text_or_clocks() {
-    let (_root, script) = fixture_script("process.stdout.write('',()=>process.exit(0));");
+    let (root, script) = fixture_script("process.stdout.write('',()=>process.exit(0));");
     let host = host(&script);
     let (_, cancel) = mpsc::channel();
+    let mut accepted = 0;
     let mut receipts = vec![];
     let failure = host
         .run_turn_bound(
             "accepted",
             request(cancel),
             &mut |_, _| Ok(()),
-            &mut || Ok(()),
+            &mut || {
+                accepted += 1;
+                Ok(())
+            },
             &mut |snapshot, update| {
                 assert!(update.native_changed);
                 assert_eq!(update.content, AcpSessionUpdateEffect::NotSessionUpdate);
@@ -495,6 +501,13 @@ fn accepted_then_disconnected_keeps_native_identity_without_inventing_text_or_cl
             },
         )
         .unwrap_err();
+    let wire = std::fs::read_to_string(root.path().join("methods.log")).unwrap();
+    eprintln!(
+        "P06 Cursor local=accepted wire={wire:?} accepted={accepted} runs={receipts:?} unknown={}",
+        failure.outcome_unknown
+    );
+    assert_eq!(wire.lines().filter(|method| *method == "send").count(), 1);
+    assert_eq!(accepted, 1);
     assert!(failure.outcome_unknown);
     assert_eq!(receipts.len(), 1);
     assert_eq!(receipts[0].provider_turn_id, "run-1");
@@ -545,6 +558,7 @@ fn timed_out_send_cannot_complete_a_later_turn_and_early_owned_deltas_survive() 
             "send",
             json!({"sessionId":"s","defer":true}),
             Duration::from_millis(10),
+            None,
             None,
         )
         .unwrap_err();
@@ -807,7 +821,7 @@ fn steering_holds_faster_output_until_the_position_is_committed() {
         started.recv_timeout(Duration::from_secs(5)).unwrap();
         let cut = host.expect_cut("session", "run-1", "claim").unwrap();
         let result = host
-            .steer("session", "input".into(), "claim", "run-1")
+            .steer("session", "input".into(), "claim", "run-1", None)
             .unwrap();
         assert_eq!(
             result,
@@ -891,7 +905,8 @@ fn unsuccessful_position_lookup_keeps_the_original_delivery_evidence() {
         &mut || {
             for claim in ["error", "unknown"] {
                 assert_eq!(
-                    host.steer("s", "body".into(), claim, "run-1").unwrap(),
+                    host.steer("s", "body".into(), claim, "run-1", None)
+                        .unwrap(),
                     CursorSteerOutcome::DeliveredWithoutPosition
                 );
             }

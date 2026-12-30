@@ -75,7 +75,13 @@ impl CursorSdkHost {
             params["outputSchema"] = schema.clone();
         }
         let receipt = self
-            .exchange("send", params, REQUEST_TIMEOUT, Some(&request.cancel))
+            .exchange(
+                "send",
+                params,
+                REQUEST_TIMEOUT,
+                Some(&request.cancel),
+                request.prompt.admission(),
+            )
             .and_then(|reply| match reply {
                 Dispatch::Stopped => Ok(Dispatch::Stopped),
                 Dispatch::Forwarded(value) => value
@@ -127,6 +133,9 @@ impl CursorSdkHost {
             AcpSessionUpdateEffect::NotSessionUpdate.with_native_change(true),
         );
         let cancel_run = || {
+            if let Some(admission) = request.prompt.admission() {
+                admission.retire();
+            }
             self.request(
                 "cancel",
                 json!({"sessionId": session_id, "runId": run_id}),
@@ -140,12 +149,10 @@ impl CursorSdkHost {
                 Err(cleanup) => failure.with_handling_error(cleanup),
             });
         }
-        let mut cancelled = false;
         let mut cancel_deadline: Option<Instant> = None;
         let mut pause: Option<mpsc::Receiver<()>> = None;
         let terminal = loop {
-            if !cancelled && request.cancel.try_recv().is_ok() {
-                cancelled = true;
+            if cancel_deadline.is_none() && request.cancel.try_recv().is_ok() {
                 cancel_deadline = Some(Instant::now());
                 if let Err(error) = cancel_run() {
                     let mut failure = AgentTurnFailure::unknown(error);
@@ -212,8 +219,9 @@ impl CursorSdkHost {
                 .unwrap_or("Cursor SDK run failed");
             return Err(AgentTurnFailure::from(ErrorInput::message(message)));
         }
-        let interrupted =
-            cancelled || terminal.get("event").and_then(Value::as_str) == Some("turn-cancelled");
+        // A cancel acknowledgement only confirms receipt of the request.
+        // The same run may have completed before the stop took effect.
+        let interrupted = terminal.get("event").and_then(Value::as_str) == Some("turn-cancelled");
         if interrupted {
             snapshot.mark_running_incomplete();
         } else {

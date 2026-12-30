@@ -5,6 +5,7 @@ const TEST_CANCEL_TIMEOUT: Duration = Duration::from_millis(80);
 
 struct Fixture {
     host: AcpHost,
+    forwarded: AtomicUsize,
     directory: tempfile::TempDir,
 }
 
@@ -16,7 +17,7 @@ impl Fixture {
             &script,
             r#"
 import { createInterface } from 'node:readline';
-import { appendFileSync, closeSync } from 'node:fs';
+import { appendFileSync, closeSync, existsSync } from 'node:fs';
 const prompts = new Map();
 let sequence = 0;
 const modes=value=>[{id:'mode',category:'mode',type:'select',currentValue:value,options:[{value:'plan',name:'Plan'},{value:'build',name:'Build'}]}];
@@ -41,6 +42,10 @@ createInterface({ input: process.stdin }).on('line', line => {
       agentCapabilities: { sessionCapabilities: { resume: {}, close: {} } }, authMethods: []
     } });
   } else if (request.method === 'session/new') {
+    while (existsSync('hold-open')) {
+      appendFileSync('opening', '1');
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+    }
     send({ id: request.id, result: { sessionId: `provider-${++sequence}`, configOptions: modes('plan') } });
   } else if (request.method === 'session/resume') {
     send({ id: request.id, result: { configOptions: modes('plan') } });
@@ -127,6 +132,7 @@ setTimeout(() => process.exit(1), 8000).unref();
         config.args = vec![script.into_os_string()];
         Self {
             host: AcpHost::start(config).unwrap(),
+            forwarded: AtomicUsize::new(0),
             directory,
         }
     }
@@ -169,7 +175,10 @@ setTimeout(() => process.exit(1), 8000).unref();
                 cancel,
                 dynamic_tools: &[],
             },
-            &mut || Ok(()),
+            &mut || {
+                self.forwarded.fetch_add(1, Ordering::SeqCst);
+                Ok(())
+            },
             on_delta,
             TEST_CANCEL_TIMEOUT,
         )
@@ -177,6 +186,19 @@ setTimeout(() => process.exit(1), 8000).unref();
 
     fn log(&self, name: &str) -> String {
         std::fs::read_to_string(self.directory.path().join(name)).unwrap_or_default()
+    }
+
+    fn assert_dispatch(&self, prompt: &str, expected: usize, outcome: &str) {
+        let wire = self.log("requests.log");
+        let forwarded = self.forwarded.load(Ordering::SeqCst);
+        eprintln!("P06 ACP prompt={prompt} wire={wire:?} forwarded={forwarded} outcome={outcome}");
+        assert_eq!(wire.lines().count(), expected);
+        assert_eq!(forwarded, expected);
+        if expected > 0 {
+            let request: Value = serde_json::from_str(wire.trim()).unwrap();
+            assert_eq!(request["mode"], prompt);
+            assert_eq!(request["sessionId"], "provider-1");
+        }
     }
 
     fn assert_routing_released(&self) {
@@ -257,11 +279,22 @@ fn cancelling_one_session_preserves_a_concurrent_peer_turn() {
 fn stop_before_write_leaves_no_prompt_or_cancel_on_the_wire() {
     let fixture = Fixture::new();
     let (sender, cancel) = mpsc::channel();
-    sender.send(()).unwrap();
-    let stopped = fixture
-        .run("preparing", "preparing", cancel, &mut |_| {})
-        .unwrap();
+    let hold = fixture.directory.path().join("hold-open");
+    std::fs::write(&hold, "").unwrap();
+    let stopped = thread::scope(|scope| {
+        let worker = scope.spawn(|| fixture.run("preparing", "preparing", cancel, &mut |_| {}));
+        let started = Instant::now();
+        while fixture.log("opening").is_empty() && started.elapsed() < Duration::from_secs(5) {
+            thread::sleep(Duration::from_millis(5));
+        }
+        let blocked = !fixture.log("opening").is_empty();
+        sender.send(()).unwrap();
+        std::fs::remove_file(hold).unwrap();
+        assert!(blocked);
+        worker.join().unwrap().unwrap()
+    });
     assert!(stopped.interrupted);
+    fixture.assert_dispatch("preparing", 0, "stopped before dispatch");
     assert!(stopped.provider_turn_id.is_none());
     assert!(stopped.assistant_message.is_empty());
     fixture.assert_routing_released();
@@ -390,6 +423,7 @@ fn disconnect_preserves_unknown_and_explicit_retry_uses_new_transport() {
     assert_eq!(acp["method"], "session/prompt");
     assert_eq!(acp["phase"], "wait");
     assert_eq!(acp["sdableSessionId"], "disconnected");
+    fixture.assert_dispatch("disconnect", 1, "unknown after transport loss");
     assert_eq!(visible, "partial before disconnect");
     assert_eq!(fixture.log("requests.log").lines().count(), 1);
     let (_sender, cancel) = mpsc::channel();
@@ -423,6 +457,7 @@ fn provider_error_remains_known_and_allows_next_turn() {
         .unwrap_err();
     assert!(!failure.outcome_unknown);
     assert!(failure.message.contains("provider rejected turn"));
+    fixture.assert_dispatch("reject", 1, &failure.message);
     let (_sender, cancel) = mpsc::channel();
     let recovered = fixture
         .run("failure", "terminal:end_turn", cancel, &mut |_| {})

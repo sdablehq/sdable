@@ -28,12 +28,12 @@ input.on('line', line => {
   const r = JSON.parse(line);
   appendFileSync('requests.log', JSON.stringify(r)+'\n');
   if (r.method === 'initialize') send(r.id,{protocolVersion:1,agentInfo:{name:'OpenCode',version:'fixture'},
-    agentCapabilities:process.env.RESTORE==='load'
+    agentCapabilities:process.env.RESTORE==='none'?{}:process.env.RESTORE==='load'
       ? {loadSession:true,sessionCapabilities:{close:{}}}
       : {sessionCapabilities:{resume:{},close:{}}}});
   else if (r.method === 'session/load' || r.method === 'session/resume') {
     if (existsSync('restore.fail')) send(r.id,undefined,{code:-32000,message:'original restore unavailable'});
-    else send(r.id,{sessionId:r.params.sessionId,configOptions:options('plan')});
+    else send(r.id,{sessionId:existsSync('other-id')?'different':r.params.sessionId,configOptions:options('plan')});
   } else if (r.method === 'session/set_config_option') send(r.id,{configOptions:options(r.params.value)});
   else if (r.method === 'session/prompt') send(r.id,{stopReason:'end_turn'});
   else if (r.method === 'session/close') send(r.id,{});
@@ -297,4 +297,128 @@ fn idle_execution_restore_failure_keeps_identity_and_retry_uses_the_same_bridge(
         &fixture.host.ensure_bridge("session").unwrap()
     ));
     fixture.assert_original_requests(0);
+}
+
+#[test]
+fn cold_history_capabilities_do_not_confuse_missing_replay_with_empty_results() {
+    use sdable_core::session::SessionSpace;
+    for (restore, mode) in [
+        ("none", AgentHistoryReadMode::Unsupported),
+        ("resume", AgentHistoryReadMode::ResumeOnly),
+    ] {
+        let fixture = Fixture::new(restore);
+        let cwd = fixture.root.path();
+        let project = ProjectId::from("cold-history".to_owned());
+        let mut store = SessionStore::default();
+        let session = store
+            .open_global_session(
+                &project,
+                SessionSpace::Changes,
+                "opencode".into(),
+                "test".into(),
+            )
+            .unwrap()
+            .id;
+        store
+            .record_provider_session(
+                &session,
+                "provider-original".into(),
+                cwd.to_str().unwrap().into(),
+            )
+            .unwrap();
+        let db = cwd.join("project.sqlite3");
+        SessionStore::create_project_database(&db, &project, &store).unwrap();
+        let controller = SessionController::new();
+        controller.register(&project, db).unwrap();
+        let host = Arc::new(
+            AcpHost::start_owned(
+                fixture.host.config.clone(),
+                Arc::clone(&controller.runtime.owners),
+            )
+            .unwrap(),
+        );
+        controller
+            .runtime
+            .acp
+            .lock()
+            .unwrap()
+            .insert("opencode".into(), host);
+        let sid = session.as_str();
+        assert_eq!(
+            controller
+                .agent_history_read_mode("opencode", sid, "")
+                .unwrap(),
+            mode
+        );
+        let replay = controller
+            .read_agent_history_replay("opencode", sid, cwd, "")
+            .unwrap();
+        assert!(matches!(
+            (mode, replay),
+            (
+                AgentHistoryReadMode::Unsupported,
+                AgentHistoryReadResult::Unsupported
+            ) | (
+                AgentHistoryReadMode::ResumeOnly,
+                AgentHistoryReadResult::ResumeOnly
+            )
+        ));
+        assert!(matches!(
+            controller
+                .read_agent_history_page(
+                    "opencode",
+                    sid,
+                    cwd,
+                    "",
+                    AgentNativeHistoryRequest::latest("provider-original", 50),
+                )
+                .unwrap(),
+            AgentHistoryReadResult::Unsupported
+        ));
+        controller
+            .runtime
+            .owners
+            .shutdown(Duration::from_secs(3))
+            .unwrap();
+        let requests = fixture.requests();
+        assert_eq!(requests.len(), 1);
+        assert_eq!(requests[0]["method"], "initialize");
+    }
+}
+
+#[test]
+fn cold_restore_rejects_absent_capability_or_changed_identity_before_sending() {
+    for restore in ["none", "load", "resume"] {
+        let fixture = Fixture::new(restore);
+        std::fs::write(fixture.root.path().join("other-id"), "wrong").unwrap();
+        let (_sender, cancel) = mpsc::channel();
+        let failure = fixture
+            .host
+            .run_turn(
+                "session",
+                fixture.request(cancel),
+                &mut || panic!("unverified identity must not dispatch"),
+                &mut |_| {},
+            )
+            .unwrap_err();
+        let expected = if restore == "none" {
+            "does not advertise ACP conversation restore"
+        } else {
+            "returned a different sessionId"
+        };
+        assert!(failure.message.contains(expected), "{}", failure.message);
+        fixture.assert_original_requests(0);
+        let requests = fixture.requests();
+        let attempts = requests
+            .iter()
+            .filter(|r| {
+                matches!(
+                    r["method"].as_str(),
+                    Some("session/load" | "session/resume")
+                )
+            })
+            .count();
+        assert_eq!(attempts, usize::from(restore != "none"));
+        assert!(fixture.host.sessions.lock().unwrap().is_empty());
+    }
 }
