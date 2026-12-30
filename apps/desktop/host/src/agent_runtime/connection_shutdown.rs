@@ -22,6 +22,69 @@ impl SessionController {
         self.runtime.owners.finish_session_close(&sessions)
     }
 
+    pub(crate) fn stop_project_runtimes(
+        &self,
+        sessions: &[sdable_core::session::AgentSession],
+        mut commit: impl FnMut(&sdable_core::session::AgentSession) -> Result<(), ErrorInput>,
+    ) -> Result<Vec<String>, ErrorInput> {
+        let owners = &self.runtime.owners;
+        let mut claims = Vec::new();
+        let mut failures = Vec::new();
+        for session in sessions {
+            let id = session.id.as_str().to_owned();
+            match owners.claim_session_close(std::slice::from_ref(&id), None, None) {
+                Ok((claim, _)) => claims.push((session, id, claim)),
+                Err(error) => failures.push(error),
+            }
+        }
+
+        // Start all independent normal closes before observing any slow child.
+        // Keep each fence through its own resource and disconnect commits.
+        let ids = claims
+            .iter()
+            .map(|(_, id, _)| id.clone())
+            .collect::<Vec<_>>();
+        owners.retain_project_commits(&ids)?;
+        let (outcome, diagnostics) = owners.close_group_snapshot(
+            Some(&ids),
+            None,
+            None,
+            Instant::now() + Duration::from_secs(10),
+            None,
+            false,
+            |processes| self.receive_idle_instances(processes),
+        )?;
+        let mut released = Vec::new();
+        for (session, id, _claim) in claims {
+            if outcome.remaining.iter().any(|item| item.session_id == id) {
+                continue;
+            }
+            let target = std::slice::from_ref(&id);
+            let result = self
+                .runtime
+                .release_closed_sessions(target)
+                .and_then(|()| commit(session))
+                .and_then(|()| owners.finish_session_close(target));
+            match result {
+                Ok(()) => released.push(id),
+                Err(error) => failures.push(error),
+            }
+        }
+        if let Err(error) = AcpProcessOwners::project_session_stop(outcome, diagnostics) {
+            failures.insert(0, error);
+        }
+        let mut failures = failures.into_iter();
+        if let Some(primary) = failures.next() {
+            let scope = sdable_core::error::ErrorScope::named("agentTransportFailed");
+            let mut error = scope.capture(primary);
+            for failure in failures {
+                error.handling_failed(scope.capture(failure));
+            }
+            return Err(error.into());
+        }
+        Ok(released)
+    }
+
     pub(crate) fn connection_work_count(&self) -> Result<usize, ErrorInput> {
         self.runtime.owners.unsettled_count()
     }
@@ -67,6 +130,17 @@ impl SessionController {
                             std::thread::sleep(Duration::from_millis(25));
                         }
                     }
+                    // Snapshot the owners before idle commits can retire their last binding.
+                    let hosts = sessions.runtime.runtime_hosts();
+                    let sdk_hosts = sessions.runtime.sdk_hosts();
+                    let mut failures = Vec::new();
+                    if let Ok(hosts) = &sdk_hosts {
+                        for host in hosts {
+                            if let Err(error) = host.release_sessions(deadline) {
+                                failures.push(error);
+                            }
+                        }
+                    }
                     let mut report = observation.wait_settled_with(deadline, |processes| {
                         sessions.receive_idle_instances(processes)
                     });
@@ -79,46 +153,32 @@ impl SessionController {
                         }
                         std::thread::sleep(Duration::from_millis(10));
                     }
-                    let hosts = sessions
-                        .runtime
-                        .acp
-                        .lock()
-                        .map(|hosts| hosts.values().cloned().collect::<Vec<_>>());
                     match hosts {
                         Ok(hosts) => {
                             for host in hosts {
                                 if let Err(error) = host.close_mcp_listener(deadline, retry) {
-                                    report.failures.extend(
-                                        crate::control_plane::shutdown::CloseReport::failed(error)
-                                            .failures,
-                                    );
+                                    failures.push(error);
                                 }
                             }
                         }
-                        Err(_) => report.failures.extend(
-                            crate::control_plane::shutdown::CloseReport::failed(
-                                "ACP Host map lock poisoned".into(),
-                            )
-                            .failures,
-                        ),
+                        Err(error) => failures.push(error),
                     }
-                    let sdk_hosts = sessions
-                        .runtime
-                        .sdk
-                        .lock()
-                        .map(|hosts| hosts.values().cloned().collect::<Vec<_>>());
                     match sdk_hosts {
                         Ok(hosts) => {
                             for host in hosts {
-                                host.release_all();
+                                if let Some(cursor) = host.cursor()
+                                    && let Err(error) = cursor.close_listener(deadline, retry)
+                                {
+                                    failures.push(error);
+                                }
                             }
                         }
-                        Err(_) => report.failures.extend(
-                            crate::control_plane::shutdown::CloseReport::failed(
-                                "SDK Host map lock poisoned".into(),
-                            )
-                            .failures,
-                        ),
+                        Err(error) => failures.push(error),
+                    }
+                    for error in failures {
+                        report.failures.extend(
+                            crate::control_plane::shutdown::CloseReport::failed(error).failures,
+                        );
                     }
                     report
                 });

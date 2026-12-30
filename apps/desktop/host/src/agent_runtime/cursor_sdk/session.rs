@@ -40,6 +40,15 @@ impl CursorSdkHost {
         &self,
         session_id: &str,
     ) -> Result<(), ErrorInput> {
+        self.release_session_with_timeout(session_id, REQUEST_TIMEOUT, false)
+    }
+
+    pub(super) fn release_session_with_timeout(
+        &self,
+        session_id: &str,
+        timeout: Duration,
+        for_exit: bool,
+    ) -> Result<(), ErrorInput> {
         let mut sessions = self
             .sessions
             .lock()
@@ -52,21 +61,45 @@ impl CursorSdkHost {
         {
             return Err("Cursor SDK Session is in use".into());
         }
+        // Application and project close run concurrently. Join the release
+        // already in progress without issuing a second provider request.
+        let releasing = |sessions: &mut BTreeMap<String, CursorSdkSession>| {
+            sessions
+                .get(session_id)
+                .is_some_and(|s| s.phase == SessionPhase::Releasing)
+        };
+        let joining = releasing(&mut sessions);
+        if joining {
+            (sessions, _) = self
+                .release_finished
+                .wait_timeout_while(sessions, timeout, releasing)
+                .map_err(|_| "Cursor SDK Session lock poisoned")?;
+        }
         let Some(session) = sessions.get_mut(session_id) else {
             drop(sessions);
-            return self.close_bridge(session_id, false);
+            return if joining {
+                Ok(())
+            } else {
+                self.close_bridge(session_id, false)
+            };
         };
-        if matches!(
-            session.phase,
-            SessionPhase::Opening | SessionPhase::Releasing
-        ) {
-            return Err("Cursor SDK Session is already closing".into());
+        if session.phase == SessionPhase::ReleasedForExit {
+            if !for_exit {
+                sessions.remove(session_id);
+            }
+            return Ok(());
+        }
+        if joining {
+            return Err("Cursor SDK Session release is still unconfirmed".into());
+        }
+        if session.phase == SessionPhase::Opening {
+            return Err("Cursor SDK Session is still opening".into());
         }
         let retry_bridge = session.phase == SessionPhase::RetryBridge;
         session.phase = SessionPhase::Releasing;
         drop(sessions);
 
-        self.finish_release(session_id, retry_bridge, None)
+        self.finish_release(session_id, retry_bridge, None, timeout, for_exit)
     }
 
     fn finish_release(
@@ -74,14 +107,18 @@ impl CursorSdkHost {
         session_id: &str,
         retry_bridge: bool,
         revoked: Option<Result<(), ErrorInput>>,
+        timeout: Duration,
+        for_exit: bool,
     ) -> Result<(), ErrorInput> {
         // Do not hold shared maps during a round trip or worker join.
         let sdk = if retry_bridge {
             Ok(())
         } else if !self.is_initialized() {
             self.confirm_bridge_exit()
+        } else if timeout.is_zero() {
+            Err("Cursor SDK session release deadline elapsed".into())
         } else {
-            self.request("release", json!({"sessionId": session_id}), REQUEST_TIMEOUT)
+            self.request("release", json!({"sessionId": session_id}), timeout)
                 .and_then(|reply| {
                     if reply == json!({}) {
                         Ok(())
@@ -110,33 +147,30 @@ impl CursorSdkHost {
             .sessions
             .lock()
             .map_err(|_| "Cursor SDK Session lock poisoned")?;
-        if result.is_ok() {
+        if result.is_ok() && !for_exit {
             sessions.remove(session_id);
         } else if let Some(session) = sessions.get_mut(session_id) {
-            session.phase = retry;
+            // Keep a successful app-side receipt visible to the project's
+            // reinspection until the original binding consumes it.
+            session.phase = if result.is_ok() {
+                SessionPhase::ReleasedForExit
+            } else {
+                retry
+            };
         }
+        self.release_finished.notify_all();
         result
     }
 
     // A disconnected reader alone does not settle a local SDK handle.
     // Confirm the owning child exited, then close the MCP route separately.
     fn confirm_bridge_exit(&self) -> Result<(), ErrorInput> {
-        let deadline = Instant::now() + Duration::from_secs(1);
-        loop {
-            let status = self
-                .child
-                .lock()
-                .map_err(|_| "Cursor SDK process lock poisoned")?
-                .try_wait()
-                .map_err(ErrorInput::source)?;
-            if status.is_some() {
-                return Ok(());
-            }
-            if Instant::now() >= deadline {
-                return Err("Cursor SDK bridge disconnected without confirmed exit".into());
-            }
-            std::thread::sleep(Duration::from_millis(10));
+        if self.process.is_settled() {
+            return Ok(());
         }
+        // Closing bars new turns, not an explicit retry by the same owner.
+        self.process
+            .request_normal_close_with_timeout(Duration::from_secs(1))
     }
 
     fn close_bridge(&self, session_id: &str, retry: bool) -> Result<(), ErrorInput> {
@@ -173,6 +207,7 @@ impl CursorSdkHost {
             .bridges
             .lock()
             .map_err(|_| "Cursor SDK MCP bridge lock poisoned")?;
+        self.process.require_work()?;
         if let Some(bridge) = bridges.get(session_id) {
             return Ok(Arc::clone(bridge));
         }
@@ -235,6 +270,7 @@ impl CursorSdkHost {
             return Ok(requested.to_owned());
         }
 
+        self.process.require_work()?;
         let mcp = self.mcp_params(session_id)?;
         sessions.insert(
             session_id.to_owned(),
@@ -302,7 +338,9 @@ impl CursorSdkHost {
                 // No Turn was dispatched. Revoke the tool route even if remote
                 // cleanup fails, and retain any unconfirmed release for retry.
                 let revoked = self.close_bridge(session_id, false);
-                if let Err(cleanup) = self.finish_release(session_id, false, Some(revoked)) {
+                if let Err(cleanup) =
+                    self.finish_release(session_id, false, Some(revoked), REQUEST_TIMEOUT, false)
+                {
                     failure = failure.with_handling_error(cleanup);
                 }
                 Err(failure)

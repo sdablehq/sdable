@@ -87,7 +87,7 @@ impl SessionDriver for Probe {
     ) -> Result<AgentHistoryReadResult, ErrorInput> {
         assert!(self.owns(session)?);
         match source {
-            History::Full(id) => {
+            History::Full(id, _) => {
                 self.record(format!("history {id}"));
                 Ok(AgentHistoryReadResult::Replay(Vec::new()))
             }

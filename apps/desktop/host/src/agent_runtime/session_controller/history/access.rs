@@ -115,6 +115,7 @@ impl SessionController {
         )
     }
 
+    #[cfg(test)]
     pub fn read_agent_history_replay(
         &self,
         adapter: &str,
@@ -122,17 +123,30 @@ impl SessionController {
         cwd: &Path,
         model: &str,
     ) -> Result<AgentHistoryReadResult, ErrorInput> {
+        self.read_agent_history_with_resources(adapter, session_id, cwd, model, || Ok(Vec::new()))
+    }
+
+    pub(crate) fn read_agent_history_with_resources(
+        &self,
+        adapter: &str,
+        session_id: &str,
+        cwd: &Path,
+        model: &str,
+        resolve: impl FnOnce() -> Result<Vec<PathBuf>, ErrorInput>,
+    ) -> Result<AgentHistoryReadResult, ErrorInput> {
         let binding = self.history_binding(adapter, session_id, None)?;
         if cwd.to_str() != Some(binding.workspace.as_str()) {
             return Err("History replay differs from the persisted Provider binding".into());
         }
-        self.runtime.read_full_history(
+        let roots = resolve()?;
+        self.runtime.read_full_history_with_roots(
             &binding.adapter,
             session_id,
             &binding.provider,
             cwd,
             model,
             binding.permission,
+            Some(&roots),
         )
     }
 

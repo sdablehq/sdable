@@ -1,3 +1,4 @@
+use super::acp_process::{AcpProcess, AcpProcessOwners};
 use super::acp_updates::{AcpSessionUpdateEffect, AcpStreamUpdate};
 use super::agent_input::AcpPrompt;
 use super::{AgentHistoryReadMode, AgentHistoryReadResult, Dispatch};
@@ -11,7 +12,7 @@ use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdin, Command, Stdio};
+use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
@@ -37,12 +38,12 @@ pub(super) struct CursorSdkConfig {
 
 pub(super) struct CursorSdkHost {
     config: CursorSdkConfig,
-    child: Mutex<Child>,
-    stdin: Mutex<Option<ChildStdin>>,
+    pub(super) process: Arc<AcpProcess>,
     pending: Arc<Mutex<BTreeMap<u64, mpsc::Sender<Value>>>>,
     receipts: Arc<receipts::Receipts>,
     events: Arc<Mutex<BTreeMap<String, mpsc::Sender<Value>>>>,
     sessions: Mutex<BTreeMap<String, CursorSdkSession>>,
+    release_finished: std::sync::Condvar,
     mcp_listener: Mutex<Option<Arc<super::acp_mcp_bridge::ProviderMcpListener>>>,
     bridges: Mutex<BTreeMap<String, Arc<super::acp_mcp_bridge::AcpMcpBridge>>>,
     cuts: cut::Cuts,
@@ -62,16 +63,21 @@ enum SessionPhase {
     Opening,
     Open,
     Releasing,
+    ReleasedForExit,
     RetryRelease,
     RetryBridge,
 }
 
 impl CursorSdkHost {
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "The Cursor SDK Host owns the bridge reader and stderr workers; every response, event or disconnect is settled into the Host's request and event routes"
-    )]
+    #[cfg(test)]
     pub(super) fn start(config: CursorSdkConfig) -> Result<Self, ErrorInput> {
+        Self::start_owned(config, &AcpProcessOwners::default())
+    }
+
+    pub(super) fn start_owned(
+        config: CursorSdkConfig,
+        owners: &AcpProcessOwners,
+    ) -> Result<Self, ErrorInput> {
         if !config.script.is_file() {
             return Err(ErrorInput::message(format!(
                 "Cursor SDK bridge is unavailable at {}",
@@ -87,17 +93,17 @@ impl CursorSdkHost {
             .stderr(Stdio::piped());
         sdable_core::node_runtime::configure_node_runtime_path(&mut command, &config.node)
             .map_err(sdable_core::error::ErrorInput::message)?;
-        let mut child = command.spawn().map_err(|error| {
-            ErrorInput::source(error).context("Could not start the Cursor SDK bridge")
-        })?;
-        let stdin = child
-            .stdin
-            .take()
-            .ok_or_else(|| ErrorInput::message("Cursor SDK bridge stdin was unavailable"))?;
-        let stdout = child
-            .stdout
-            .take()
-            .ok_or_else(|| ErrorInput::message("Cursor SDK bridge stdout was unavailable"))?;
+        // Only the process, pipes and exit fence are shared with ACP. This
+        // bridge owns multiple SDK sessions and has no ACP close protocol.
+        let (process, stdout, stderr) = owners.spawn_for_owner(
+            &mut command,
+            "Cursor SDK bridge",
+            "",
+            super::providers::provider_definition(super::providers::AcpProviderId::Cursor).local,
+            true,
+            None,
+            None,
+        )?;
         let pending: Arc<Mutex<BTreeMap<u64, mpsc::Sender<Value>>>> =
             Arc::new(Mutex::new(BTreeMap::new()));
         let events: Arc<Mutex<BTreeMap<String, mpsc::Sender<Value>>>> =
@@ -108,77 +114,89 @@ impl CursorSdkHost {
         let reader_pending = Arc::clone(&pending);
         let reader_events = Arc::clone(&events);
         let reader_alive = Arc::clone(&alive);
-        std::thread::Builder::new()
-            .name("cursor-sdk-reader".into())
-            .spawn(move || {
-                let routes = agent_transport::Routes {
-                    pending: &reader_pending,
-                    sessions: &reader_events,
-                    alive: &reader_alive,
-                };
-                for frame in agent_transport::json_lines(BufReader::new(stdout)) {
-                    let Ok(value) = frame else { break };
-                    if let Some(id) = value.get("id").and_then(Value::as_u64) {
-                        if let Some(observation) = reader_receipts.route(&routes, id, value) {
-                            crate::runtime_log::host_diagnostics::record_observation(
-                                "cursorSdkBridge",
-                                observation,
-                            );
-                        }
-                    } else if let Some(sender) = value
-                        .get("sessionId")
-                        .and_then(Value::as_str)
-                        .and_then(|id| routes.session(id))
-                    {
-                        let _ = sender.send(value);
-                    }
-                }
-                routes.disconnect(
-                    &json!({"error":{"message":"Cursor SDK bridge disconnected"}}),
-                    &json!({"event":"disconnected"}),
-                );
-            })
-            .map_err(|error| {
-                ErrorInput::source(error).context("Could not observe the Cursor SDK bridge")
-            })?;
-        let stderr = child
-            .stderr
-            .take()
-            .ok_or("Cursor SDK bridge stderr was unavailable")?;
+        let finish_pending = Arc::clone(&pending);
+        let finish_events = Arc::clone(&events);
+        let finish_alive = Arc::clone(&alive);
         let (startup_output, startup_error) = mpsc::channel();
         let initialized = Arc::new(AtomicBool::new(false));
         let ready = Arc::clone(&initialized);
-        std::thread::Builder::new()
-            .name("cursor-sdk-stderr".into())
-            .spawn(move || {
-                let mut detail = String::new();
-                for line in BufReader::new(stderr).lines().map_while(Result::ok) {
-                    if ready.load(Ordering::Acquire) {
-                        crate::runtime_log::host_diagnostics::record_observation(
-                            "cursorSdkBridge",
-                            json!({"operation": "cursorSdkBridge", "line": line}),
-                        );
-                    } else {
-                        detail.extend(
-                            line.chars()
-                                .chain(['\n'])
-                                .take(4096usize.saturating_sub(detail.len())),
-                        );
+        let readers = process.with_admission(|| {
+            process.start_reader(
+                "cursor-sdk-reader",
+                move || {
+                    let routes = agent_transport::Routes {
+                        pending: &reader_pending,
+                        sessions: &reader_events,
+                        alive: &reader_alive,
+                    };
+                    for frame in agent_transport::json_lines(BufReader::new(stdout)) {
+                        let value = frame.map_err(ErrorInput::source)?;
+                        if let Some(id) = value.get("id").and_then(Value::as_u64) {
+                            if let Some(observation) = reader_receipts.route(&routes, id, value) {
+                                crate::runtime_log::host_diagnostics::record_observation(
+                                    "cursorSdkBridge",
+                                    observation,
+                                );
+                            }
+                        } else if let Some(sender) = value
+                            .get("sessionId")
+                            .and_then(Value::as_str)
+                            .and_then(|id| routes.session(id))
+                        {
+                            let _ = sender.send(value);
+                        }
                     }
-                }
-                let _ = startup_output.send(detail);
-            })
-            .map_err(|error| {
-                ErrorInput::source(error).context("Could not observe Cursor SDK diagnostics")
-            })?;
+                    Ok(())
+                },
+                move |_| {
+                    Routes {
+                        pending: &finish_pending,
+                        sessions: &finish_events,
+                        alive: &finish_alive,
+                    }
+                    .disconnect(
+                        &json!({"error":{"message":"Cursor SDK bridge disconnected"}}),
+                        &json!({"event":"disconnected"}),
+                    );
+                },
+            )?;
+            process.start_reader(
+                "cursor-sdk-stderr",
+                move || {
+                    let mut detail = String::new();
+                    for line in BufReader::new(stderr).lines() {
+                        let line = line.map_err(ErrorInput::source)?;
+                        if ready.load(Ordering::Acquire) {
+                            crate::runtime_log::host_diagnostics::record_observation(
+                                "cursorSdkBridge",
+                                json!({"operation": "cursorSdkBridge", "line": line}),
+                            );
+                        } else {
+                            detail.extend(
+                                line.chars()
+                                    .chain(['\n'])
+                                    .take(4096usize.saturating_sub(detail.len())),
+                            );
+                        }
+                    }
+                    let _ = startup_output.send(detail);
+                    Ok(())
+                },
+                |_| {},
+            )
+        });
+        if let Err(error) = readers {
+            process.retire();
+            return Err(error);
+        }
         let host = Self {
             config,
-            child: Mutex::new(child),
-            stdin: Mutex::new(Some(stdin)),
+            process,
             pending,
             receipts,
             events,
             sessions: Mutex::new(BTreeMap::new()),
+            release_finished: std::sync::Condvar::new(),
             mcp_listener: Mutex::new(None),
             bridges: Mutex::new(BTreeMap::new()),
             cuts: cut::Cuts::default(),
@@ -186,7 +204,12 @@ impl CursorSdkHost {
             alive,
         };
         if let Err(error) = host.request("initialize", json!({}), REQUEST_TIMEOUT) {
-            host.release_all();
+            if let Err(handling) = host.process.request_normal_close() {
+                return Err(ErrorInput::combined(
+                    "Cursor SDK initialization and close failed",
+                    vec![error, handling],
+                ));
+            }
             if let Ok(detail) = startup_error.recv_timeout(Duration::from_secs(1))
                 && !detail.trim().is_empty()
             {
@@ -213,36 +236,49 @@ impl CursorSdkHost {
         true
     }
 
-    pub(super) fn release_all(&self) {
-        let sessions = self
-            .sessions
-            .lock()
-            .map(|mut sessions| std::mem::take(&mut *sessions))
-            .unwrap_or_default();
-        for session in sessions.keys() {
-            let _ = self.request(
-                "release",
-                json!({"sessionId": session}),
-                Duration::from_secs(2),
-            );
-        }
-        if let Ok(mut bridges) = self.bridges.lock() {
-            for (_, bridge) in std::mem::take(&mut *bridges) {
-                let _ = bridge.close();
+    pub(super) fn release_sessions(&self, deadline: Instant) -> Result<(), ErrorInput> {
+        let mut failures = Vec::new();
+        for session in self.owned_session_ids()? {
+            let timeout = deadline
+                .saturating_duration_since(Instant::now())
+                .min(Duration::from_secs(2));
+            if let Err(error) = self.release_session_with_timeout(&session, timeout, true) {
+                failures.push(error.context(format!(
+                    "Cursor SDK Session {session} on bridge {} failed to release",
+                    self.process.instance_id
+                )));
             }
         }
-        if let Ok(mut listener) = self.mcp_listener.lock()
-            && let Some(listener) = listener.take()
+        if failures.is_empty() {
+            Ok(())
+        } else {
+            Err(ErrorInput::combined("Cursor SDK release failed", failures))
+        }
+    }
+
+    pub(super) fn close_listener(&self, deadline: Instant, retry: bool) -> Result<(), ErrorInput> {
+        let mut listener = self
+            .mcp_listener
+            .lock()
+            .map_err(|_| "Cursor SDK listener lock poisoned")?;
+        if let Some(owner) = listener.as_ref() {
+            owner.close_until(deadline, retry)?;
+            *listener = None;
+        }
+        Ok(())
+    }
+
+    #[cfg(test)]
+    pub(super) fn release_all(&self) {
+        let deadline = Instant::now() + REQUEST_TIMEOUT;
+        if let Err(error) = self
+            .release_sessions(deadline)
+            .and_then(|()| self.process.request_normal_close())
+            .and_then(|()| self.close_listener(deadline, false))
         {
-            let _ = listener.close_until(Instant::now() + Duration::from_secs(2), false);
-        }
-        self.alive.store(false, Ordering::SeqCst);
-        if let Ok(mut stdin) = self.stdin.lock() {
-            *stdin = None;
-        }
-        if let Ok(mut child) = self.child.lock() {
-            let _ = child.kill();
-            let _ = child.wait();
+            let mut error =
+                sdable_core::error::ErrorScope::named("agentTransportFailed").capture(error);
+            crate::runtime_log::host_diagnostics::record(&mut error);
         }
     }
 
@@ -355,6 +391,7 @@ impl CursorSdkHost {
         let line = serde_json::to_vec(&json!({"id": id, "method": method, "params": params}))
             .map_err(ErrorInput::source)?;
         let mut stdin = self
+            .process
             .stdin
             .lock()
             .map_err(|_| "Cursor SDK bridge stdin lock poisoned")?;
@@ -475,11 +512,7 @@ impl CursorSdkHost {
 
 impl Drop for CursorSdkHost {
     fn drop(&mut self) {
-        self.alive.store(false, Ordering::SeqCst);
-        if let Ok(mut child) = self.child.lock() {
-            let _ = child.kill();
-            let _ = child.wait();
-        }
+        self.process.retire();
     }
 }
 

@@ -59,10 +59,13 @@ impl SdkHost {
         }
     }
 
-    pub(super) fn release_all(&self) {
+    pub(super) fn release_sessions(&self, deadline: std::time::Instant) -> Result<(), ErrorInput> {
         match self {
-            Self::Contract(host) => host.release_all(),
-            Self::Cursor(host) => host.release_all(),
+            Self::Contract(host) => {
+                host.release_all();
+                Ok(())
+            }
+            Self::Cursor(host) => host.release_sessions(deadline),
         }
     }
 

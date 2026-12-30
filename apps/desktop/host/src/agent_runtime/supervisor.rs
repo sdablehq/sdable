@@ -330,13 +330,7 @@ impl AgentRuntimeSupervisor {
     }
 
     pub(super) fn runtime_hosts(&self) -> Result<Vec<Arc<AcpHost>>, ErrorInput> {
-        Ok(self
-            .acp
-            .lock()
-            .map_err(|_| "ACP Host map lock poisoned")?
-            .values()
-            .cloned()
-            .collect())
+        self.maintenance_hosts(&self.acp)
     }
 
     #[cfg(test)]
@@ -353,13 +347,7 @@ impl AgentRuntimeSupervisor {
     }
 
     pub(super) fn sdk_hosts(&self) -> Result<Vec<Arc<super::SdkHost>>, ErrorInput> {
-        Ok(self
-            .sdk
-            .lock()
-            .map_err(|_| "SDK Host map lock poisoned")?
-            .values()
-            .cloned()
-            .collect())
+        self.maintenance_hosts(&self.sdk)
     }
 
     #[cfg(test)]
@@ -419,7 +407,7 @@ impl AgentRuntimeSupervisor {
             if !existing.owned_session_ids()?.is_empty() {
                 return Err("Current SDK driver still owns Sessions".into());
             }
-            existing.release_all();
+            existing.release_sessions(Instant::now() + Duration::from_secs(2))?;
             hosts.remove(adapter);
         }
         let host = Arc::new(super::SdkHost::Contract(Arc::new(
@@ -485,13 +473,16 @@ impl AgentRuntimeSupervisor {
             let retired = hosts.remove(adapter);
             drop(hosts);
             drop(generations);
-            if let Some(previous) = retired {
-                previous.release_all();
+            if let Some(previous) = retired.and_then(|host| host.cursor()) {
+                previous.process.request_normal_close()?;
+                previous.close_listener(Instant::now() + Duration::from_secs(2), false)?;
             }
         }
-        let host = Arc::new(super::SdkHost::Cursor(Arc::new(
-            super::cursor_sdk::CursorSdkHost::start(config)?,
-        )));
+        let cursor = Arc::new(super::cursor_sdk::CursorSdkHost::start_owned(
+            config,
+            &self.owners,
+        )?);
+        let host = Arc::new(super::SdkHost::Cursor(cursor.clone()));
         let generations = self
             .preparation_generations
             .lock()
@@ -499,7 +490,9 @@ impl AgentRuntimeSupervisor {
         require_generation(&generations, adapter, generation)?;
         let mut hosts = self.sdk.lock()?;
         hosts.check(adapter)?;
-        hosts.publish(adapter.to_owned(), Arc::clone(&host))?;
+        self.owners.publish(&cursor.process, || {
+            hosts.publish(adapter.to_owned(), Arc::clone(&host))
+        })??;
         drop(hosts);
         drop(generations);
         Ok(super::preparation::PreparedAgentConnection::sdk(

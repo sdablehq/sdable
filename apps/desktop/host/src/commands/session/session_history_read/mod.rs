@@ -232,6 +232,7 @@ pub async fn list_agent_events(
                 };
                 if let Some((mut worker_lease, mode)) = admitted {
                     let projector_session = session_id.clone();
+                    let git = Arc::clone(&state.git);
                     tauri::async_runtime::spawn_blocking(move || {
                         let result = match (mode, worker_lease.page.clone()) {
                             (agent_runtime::AgentHistoryReadMode::Paginated, Some(request)) => {
@@ -254,7 +255,23 @@ pub async fn list_agent_events(
                             }
                             (agent_runtime::AgentHistoryReadMode::FullReplay, _) => worker_lease
                                 .controller
-                                .read_agent_history_replay(&adapter, &sid, &cwd, &model)
+                                .read_agent_history_with_resources(
+                                    &adapter,
+                                    &sid,
+                                    &cwd,
+                                    &model,
+                                    || {
+                                        git.execute_sync(|git| {
+                                            git.provider_workspace_resources(&cwd)
+                                                .map(|resources| {
+                                                    resources.map_or_else(Vec::new, |r| {
+                                                        r.writable_roots()
+                                                    })
+                                                })
+                                                .map_err(ErrorInput::source)
+                                        })
+                                    },
+                                )
                                 .and_then(|result| match result {
                                     agent_runtime::AgentHistoryReadResult::Replay(messages) => {
                                         let projected = worker_lease

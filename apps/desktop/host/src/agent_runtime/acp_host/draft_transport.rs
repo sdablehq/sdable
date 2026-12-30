@@ -259,24 +259,19 @@ impl super::super::SessionController {
         adapter: Option<&str>,
         draft: Option<&str>,
     ) -> Result<(), ErrorInput> {
-        match adapter {
-            Some(adapter) => {
-                let host = self
-                    .runtime
-                    .acp
-                    .lock()
-                    .map_err(|_| "ACP Host map lock poisoned")?
-                    .get(adapter)
-                    .cloned();
-                if let Some(host) = host {
-                    host.discard_draft_transports(project, draft)?;
-                }
+        let mut failures = Vec::new();
+        for host in self.runtime.runtime_hosts()? {
+            if adapter.is_none_or(|id| host.config.adapter_id == id)
+                && let Err(error) = host.discard_draft_transports(project, draft)
+            {
+                failures.push(error);
             }
-            None => {
-                for host in self.runtime.runtime_hosts()? {
-                    host.discard_draft_transports(project, draft)?;
-                }
-            }
+        }
+        if !failures.is_empty() {
+            return Err(ErrorInput::combined(
+                "Draft transport release failed",
+                failures,
+            ));
         }
         Ok(())
     }

@@ -5,6 +5,7 @@ use sdable_core::{
     error::{ErrorInput, ErrorScope, ScopedError},
 };
 use std::process::{ChildStderr, ChildStdout, ExitStatus};
+mod acquisition;
 pub(super) mod app_shutdown;
 mod capabilities;
 mod closing;
@@ -19,6 +20,7 @@ use workers::ProcessWorkers;
 
 #[derive(Default)]
 struct SessionFence {
+    project_commit_pending: bool,
     prepared: std::sync::Weak<AcceptClosing>,
     active: std::sync::Weak<()>,
 }

@@ -4,7 +4,9 @@ use std::sync::Weak;
 
 pub(super) type Driver = Arc<dyn SessionDriver>;
 
-pub(in crate::agent_runtime) trait SessionDriver: Send + Sync {
+pub(in crate::agent_runtime) trait SessionDriver:
+    std::any::Any + Send + Sync
+{
     fn owns(&self, session: &str) -> Result<bool, ErrorInput>;
     fn require_ready(&self, _session: &str) -> Result<(), ErrorInput> {
         Ok(())
@@ -38,7 +40,7 @@ pub(in crate::agent_runtime) trait SessionDriver: Send + Sync {
 
 pub(in crate::agent_runtime) enum History<'a> {
     Page(AgentNativeHistoryRequest),
-    Full(&'a str),
+    Full(&'a str, Option<&'a [PathBuf]>),
 }
 
 pub(in crate::agent_runtime) struct Turn<'a> {
@@ -105,8 +107,8 @@ impl SessionDriver for AcpHost {
             History::Page(request) => {
                 self.read_native_history_page(session, cwd, model, permission, request)
             }
-            History::Full(native) => {
-                self.read_full_history(session, native, cwd, model, permission)
+            History::Full(native, roots) => {
+                self.read_full_history_with_roots(session, native, cwd, model, permission, roots)
             }
         }
     }
@@ -277,6 +279,55 @@ impl Drop for Acquisition<'_> {
 }
 
 impl AgentRuntimeSupervisor {
+    // Maintenance sees retained owners without making them selectable again.
+    pub(super) fn maintenance_hosts<T: SessionDriver>(
+        &self,
+        published: &registry::Hosts<T>,
+    ) -> Result<Vec<Arc<T>>, ErrorInput> {
+        let bindings = self
+            .bindings
+            .lock()
+            .map_err(|_| "Agent binding lock poisoned")?;
+        let mut hosts = published.lock()?.values().cloned().collect::<Vec<_>>();
+        for binding in bindings.values() {
+            if let Owner::Retired(owner) | Owner::Cleanup(owner) = &binding.owner {
+                let erased: Arc<dyn std::any::Any + Send + Sync> = owner.clone();
+                if let Ok(host) = erased.downcast::<T>()
+                    && !hosts.iter().any(|current| Arc::ptr_eq(current, &host))
+                {
+                    hosts.push(host);
+                }
+            }
+        }
+        Ok(hosts)
+    }
+
+    pub(super) fn idle_owner_matches(
+        &self,
+        session: &str,
+        host: &Arc<AcpHost>,
+    ) -> Result<bool, ErrorInput> {
+        let bindings = self
+            .bindings
+            .lock()
+            .map_err(|_| "Agent binding lock poisoned")?;
+        if let Some(binding) = bindings.get(session) {
+            let target: Driver = host.clone();
+            return Ok(!binding.closing
+                && binding.uses == 0
+                && !matches!(binding.owner, Owner::Cleanup(_))
+                && binding
+                    .owner
+                    .upgrade()
+                    .is_some_and(|owner| Arc::ptr_eq(&owner, &target)));
+        }
+        Ok(self
+            .acp
+            .lock()?
+            .values()
+            .any(|current| Arc::ptr_eq(current, host)))
+    }
+
     pub(in crate::agent_runtime) fn bound_session_ids(
         &self,
     ) -> Result<BTreeSet<String>, ErrorInput> {
@@ -706,6 +757,7 @@ impl AgentRuntimeSupervisor {
             .driver
             .history_mode(session_id, model, permission_mode)
     }
+    #[cfg(test)]
     pub(in crate::agent_runtime) fn read_full_history(
         &self,
         adapter: &str,
@@ -715,6 +767,27 @@ impl AgentRuntimeSupervisor {
         model: &str,
         permission_mode: agents::AgentPermissionMode,
     ) -> Result<AgentHistoryReadResult, ErrorInput> {
+        self.read_full_history_with_roots(
+            adapter,
+            session_id,
+            provider_session_id,
+            cwd,
+            model,
+            permission_mode,
+            None,
+        )
+    }
+
+    pub(in crate::agent_runtime) fn read_full_history_with_roots(
+        &self,
+        adapter: &str,
+        session_id: &str,
+        provider_session_id: &str,
+        cwd: &Path,
+        model: &str,
+        permission_mode: agents::AgentPermissionMode,
+        roots: Option<&[PathBuf]>,
+    ) -> Result<AgentHistoryReadResult, ErrorInput> {
         let acquired =
             self.acquire_for(adapter, session_id, false, Some((provider_session_id, cwd)))?;
         acquired.driver.read(
@@ -722,7 +795,7 @@ impl AgentRuntimeSupervisor {
             cwd,
             model,
             permission_mode,
-            History::Full(provider_session_id),
+            History::Full(provider_session_id, roots),
         )
     }
     #[cfg(test)]

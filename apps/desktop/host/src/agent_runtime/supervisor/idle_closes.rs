@@ -37,8 +37,7 @@ impl AgentRuntimeSupervisor {
         project: ProjectId,
         continuation: ProjectContinuation,
     ) -> Result<(), ErrorInput> {
-        let hosts = self.acp.lock().map_err(|_| "ACP Host map lock poisoned")?;
-        if !hosts.values().any(|current| Arc::ptr_eq(current, host)) {
+        if !self.idle_owner_matches(session, host)? {
             return Ok(());
         }
         let mut closes = self
