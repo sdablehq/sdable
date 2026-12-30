@@ -344,7 +344,8 @@ impl CursorSdkHost {
                 let reference = self.receipts.timeout(&routes, id, session_id, &receiver);
                 return AgentTurnFailure::unknown(ErrorInput::message(format!(
                     "Cursor SDK bridge did not answer send in time (reference {reference})"
-                )));
+                )))
+                .with_delivery(sdable_core::session::PromptDelivery::Admitted);
             }
             let _ = routes.take_response(&id);
             AgentTurnFailure::unknown(match error {
@@ -369,10 +370,13 @@ impl CursorSdkHost {
                     .unwrap_or("Cursor SDK bridge request failed"),
             );
             // Only a validated preflight refusal proves that no send was attempted.
-            return Err(if method == "send" && !receipts::not_sent(&value) {
-                AgentTurnFailure::unknown(cause)
-            } else {
+            return Err(if method != "send" {
                 cause.into()
+            } else if receipts::not_sent(&value) {
+                AgentTurnFailure::from(cause)
+                    .with_delivery(sdable_core::session::PromptDelivery::NotSent)
+            } else {
+                AgentTurnFailure::unknown(cause)
             });
         }
         Ok(Dispatch::Forwarded(

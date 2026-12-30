@@ -218,6 +218,11 @@ impl ProviderLocalHooks for ClaudeProvider {
             ),
         ]
     }
+    fn usage_belongs_to_prompt(&self, update: &Value) -> bool {
+        // Autonomous results can trail into the next active user prompt.
+        let origin = &update["_meta"]["_claude/origin"];
+        origin.is_null() || origin["kind"] == "human"
+    }
     fn begin_native_observation(
         &self,
         _capabilities: &ConnectionCapabilities,

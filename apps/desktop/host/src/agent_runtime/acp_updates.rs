@@ -16,8 +16,9 @@ pub(super) enum AcpSessionUpdateEffect {
     ControlOnly,
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub(super) struct AcpStreamUpdate {
+    pub usage: Option<Value>,
     pub content: AcpSessionUpdateEffect,
     pub native_changed: bool,
 }
@@ -27,12 +28,51 @@ impl AcpSessionUpdateEffect {
         AcpStreamUpdate {
             content: self,
             native_changed,
+            usage: None,
         }
     }
 
     pub(super) fn is_visible(self) -> bool {
         matches!(self, Self::VisibleChanged | Self::TextAppended { .. })
     }
+}
+
+// Only the live prompt consumes this snapshot. ACP reports cumulative session
+// cost and current context occupancy, never an incremental bill for this Turn.
+pub(super) fn live_usage(
+    value: &Value,
+    session: &str,
+    provider: AcpProviderId,
+) -> Option<AcpStreamUpdate> {
+    let params = &value["params"];
+    let update = &params["update"];
+    if value["method"] != "session/update"
+        || params["sessionId"] != session
+        || update["sessionUpdate"] != "usage_update"
+        || !provider_definition(provider)
+            .local
+            .usage_belongs_to_prompt(update)
+    {
+        return None;
+    }
+    let mut usage = json!({
+        "used": update["used"].as_u64()?,
+        "size": update["size"].as_u64()?,
+    });
+    if let Some(amount) = update["cost"]["amount"].as_f64()
+        && amount >= 0.0
+        && let Some(unit) = update["cost"]["currency"].as_str()
+        && !unit.is_empty()
+        && unit.len() <= 16
+        && unit.bytes().all(|b| b.is_ascii_alphabetic())
+    {
+        usage["cost"] = json!({"amount": amount, "currency": unit});
+    }
+    Some(AcpStreamUpdate {
+        content: AcpSessionUpdateEffect::ControlOnly,
+        native_changed: false,
+        usage: Some(usage),
+    })
 }
 
 fn acp_update_status(value: Option<&str>) -> SessionMessagePartStatus {

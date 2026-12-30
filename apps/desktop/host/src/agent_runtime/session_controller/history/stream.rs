@@ -363,13 +363,14 @@ impl SessionController {
                 snapshot.provider_duration_ms,
             )?;
         }
+        let native_changed = update.native_changed;
         let payload = self
             .history
             .apply_stream_update(session_id, &event_id, snapshot, update)?;
         if payload.is_some()
-            && let Some(event) =
-                self.history
-                    .due_progress(session_id, &event_id, update.native_changed)?
+            && let Some(event) = self
+                .history
+                .due_progress(session_id, &event_id, native_changed)?
         {
             let id = SessionId::from(session_id.to_owned());
             self.mutate_turn_continuation(&project, &core_turn_id, &continuation, |store| {

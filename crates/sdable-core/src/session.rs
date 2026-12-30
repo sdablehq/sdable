@@ -751,7 +751,8 @@ mod input_sequence;
 pub use input_sequence::{text_segments, utf16_len, validate_image_offsets};
 mod persistence;
 pub use message_queue::{
-    MessageQueue, QueueMessageState, QueuePauseReason, QueuedMessage, QueuedMessageInput,
+    MessageQueue, PromptDelivery, QueueMessageState, QueuePauseReason, QueuedMessage,
+    QueuedMessageInput,
 };
 mod history;
 mod placement;

@@ -210,14 +210,17 @@ impl SessionController {
     where
         F: FnMut(crate::AgentMessageUpdatePayload),
     {
-        let core_turn_id = self
+        use sdable_core::session::PromptDelivery;
+        let owner = self
             .active_turns
             .lock()
             .map_err(|_| ErrorInput::message("Session Controller turn lock poisoned"))?
             .values()
             .find(|turn| turn.session_id.as_str() == session_id)
-            .map(|turn| turn.turn_id.clone())
+            .cloned()
             .ok_or("Native worker has no admitted Core dispatch")?;
+        let core_turn_id = &owner.turn_id;
+        let mut forwarded = false;
         let mut checkpoint_error = None;
         let result = self.runtime.run_turn_bound(
             session_id,
@@ -225,8 +228,21 @@ impl SessionController {
             request,
             rework,
             |provider_id, cwd| self.bind_opened_provider_session(session_id, provider_id, cwd),
-            || self.mark_session_turn_dispatched(session_id),
+            || {
+                forwarded = true;
+                self.mark_session_turn_dispatched(session_id)
+            },
             |snapshot, effect| {
+                if let Some(usage) = effect.usage {
+                    crate::runtime_log::host_diagnostics::record_observation(
+                        "acpUsage",
+                        json!({
+                            "sessionId": session_id, "turnId": core_turn_id, "scope": "session",
+                            "source": "live", "usage": usage,
+                        }),
+                    );
+                    return;
+                }
                 if checkpoint_error.is_none() {
                     match self.update_stream(session_id, snapshot, effect) {
                         Err(error) => checkpoint_error = Some(error),
@@ -265,6 +281,38 @@ impl SessionController {
             if let Err(error) = observation {
                 retain_checkpoint_error(&mut checkpoint_error, error);
             }
+        }
+        // Capture the driver's conclusion before checkpoint/settlement errors can
+        // obscure it. The original Turn owns this evidence even after a Stop.
+        let delivery = match &result {
+            Ok(output) if output.stopped_before_dispatch => PromptDelivery::NotSent,
+            Ok(output) if !output.interrupted => PromptDelivery::Accepted,
+            Ok(_) => PromptDelivery::Unknown,
+            Err(failure) => failure.prompt_delivery.unwrap_or_else(|| {
+                if !forwarded && !failure.outcome_unknown {
+                    PromptDelivery::NotSent
+                } else {
+                    PromptDelivery::Unknown
+                }
+            }),
+        };
+        if let Err(error) = self.mutate_turn_continuation(
+            &owner.project_id,
+            core_turn_id,
+            &owner.continuation,
+            |store| {
+                self.turn_authority
+                    .apply(
+                        store,
+                        TurnLifecycleCommand::PromptReceipt {
+                            turn_id: core_turn_id.clone(),
+                            delivery,
+                        },
+                    )
+                    .map(|_| ())
+            },
+        ) {
+            retain_checkpoint_error(&mut checkpoint_error, error);
         }
         finish_observed_turn(result, checkpoint_error)
     }

@@ -48,6 +48,7 @@ pub struct AgentTurnFailure {
     pub error: ErrorInput,
     pub handling_errors: Vec<ErrorInput>,
     pub outcome_unknown: bool,
+    pub(crate) prompt_delivery: Option<sdable_core::session::PromptDelivery>,
 }
 
 impl AgentTurnFailure {
@@ -58,7 +59,13 @@ impl AgentTurnFailure {
             error,
             handling_errors: Vec::new(),
             outcome_unknown: true,
+            prompt_delivery: None,
         }
+    }
+
+    pub(crate) fn with_delivery(mut self, delivery: sdable_core::session::PromptDelivery) -> Self {
+        self.prompt_delivery = Some(delivery);
+        self
     }
 
     pub fn with_handling_error(mut self, error: impl Into<ErrorInput>) -> Self {
@@ -163,6 +170,7 @@ impl From<ErrorInput> for AgentTurnFailure {
             error,
             handling_errors: Vec::new(),
             outcome_unknown: false,
+            prompt_delivery: None,
         }
     }
 }

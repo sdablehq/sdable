@@ -208,6 +208,10 @@ pub enum TurnLifecycleCommand {
     Dispatched {
         turn_id: TurnId,
     },
+    PromptReceipt {
+        turn_id: TurnId,
+        delivery: PromptDelivery,
+    },
     Streaming {
         turn_id: TurnId,
     },
@@ -304,6 +308,17 @@ impl SessionStore {
             TurnLifecycleCommand::Running { turn_id } => self.mark_turn_running_internal(&turn_id),
             TurnLifecycleCommand::Dispatched { turn_id } => {
                 self.mark_turn_dispatched_internal(&turn_id)
+            }
+            TurnLifecycleCommand::PromptReceipt { turn_id, delivery } => {
+                let turn = self
+                    .turn(&turn_id)
+                    .ok_or_else(|| SessionError::TurnNotFound(turn_id.clone()))?;
+                if !turn.status.is_terminal()
+                    && let Some(queue) = self.message_queues.get_mut(&turn.session_id)
+                {
+                    queue.observe_prompt(&turn_id, delivery);
+                }
+                Ok(turn)
             }
             TurnLifecycleCommand::Streaming { turn_id } => {
                 self.mark_turn_streaming_internal(&turn_id)

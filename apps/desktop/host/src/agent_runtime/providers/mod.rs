@@ -113,6 +113,9 @@ pub(super) trait ProviderLocalHooks: Sync + model_discovery::ProviderModelDiscov
     ) -> Result<Option<super::native_facts::NativeFacts>, ErrorInput> {
         Ok(None)
     }
+    fn usage_belongs_to_prompt(&self, _update: &Value) -> bool {
+        true
+    }
     fn begin_native_observation(
         &self,
         _capabilities: &ConnectionCapabilities,

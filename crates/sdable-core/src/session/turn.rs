@@ -191,6 +191,9 @@ impl SessionStore {
         }
         if turn.phase != AgentTurnPhase::Dispatched {
             turn.phase = AgentTurnPhase::Dispatched;
+            if let Some(queue) = self.message_queues.get_mut(&turn.session_id) {
+                queue.observe_prompt(turn_id, PromptDelivery::Admitted);
+            }
             turn.revision += 1;
         }
         Ok(turn.clone())
@@ -309,6 +312,12 @@ impl SessionStore {
             if queue.pause_reason != Some(QueuePauseReason::Interrupted) {
                 queue.pause_reason = Some(QueuePauseReason::Interrupted);
             }
+        }
+        if turn.phase == AgentTurnPhase::Accepted
+            && status != AgentTurnStatus::Completed
+            && let Some(queue) = self.message_queues.get_mut(&turn.session_id)
+        {
+            queue.observe_prompt(turn_id, PromptDelivery::NotSent);
         }
         let delivery_state = if status != AgentTurnStatus::Completed
             && matches!(
@@ -452,6 +461,9 @@ impl SessionStore {
         ) {
             return self.finish_turn_unknown_internal(turn_id, error, finished_at_ms);
         }
+        if let Some(queue) = self.message_queues.get_mut(&current.session_id) {
+            queue.observe_prompt(turn_id, PromptDelivery::NotSent);
+        }
         self.finish_turn_internal(
             turn_id,
             AgentTurnStatus::Failed,
@@ -527,6 +539,16 @@ impl SessionStore {
             ParentDeliveryState::Uncertain
         };
         let dispatched = delivery_state != ParentDeliveryState::Pending;
+        if let Some(queue) = self.message_queues.get_mut(&current.session_id) {
+            queue.observe_prompt(
+                turn_id,
+                if dispatched {
+                    PromptDelivery::Unknown
+                } else {
+                    PromptDelivery::NotSent
+                },
+            );
+        }
         let turn = self
             .turns
             .get_mut(turn_id)
