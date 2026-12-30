@@ -285,9 +285,9 @@ pub struct RpcResponseError {
 
 impl RpcResponseError {
     pub fn from_value(error: &Value) -> Self {
-        Self {
-            error: super::visible_content::redact(error),
-        }
+        let mut error = super::visible_content::redact(error);
+        crate::agents::diagnostic_text::redact_error_strings(&mut error);
+        Self { error }
     }
 }
 

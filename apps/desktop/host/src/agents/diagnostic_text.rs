@@ -1,7 +1,67 @@
+use regex::Regex;
+use std::sync::LazyLock;
+
+// Some clients print credentials without a field name, or include a one-time
+// sign-in link. Remove these before applying the output budget.
+static CREDENTIAL: LazyLock<Result<Regex, regex::Error>> = LazyLock::new(|| {
+    Regex::new(concat!(
+        r"(?i)\b(?:sk-[a-z0-9][a-z0-9_-]{7,}|ghp_[a-z0-9]+|xox[a-z]-[a-z0-9-]+)\b",
+        r#"|https?://(?:accounts\.google\.com|[^\s"']*/pair#)[^\s"']*"#,
+    ))
+});
+
+pub(super) fn redact_error_strings(value: &mut serde_json::Value) {
+    use serde_json::Value;
+    match value {
+        Value::Object(fields) => {
+            for (name, field) in fields {
+                let name = name.to_ascii_lowercase().replace('-', "_");
+                if name == "auth_token" || name.ends_with("_auth_token") {
+                    *field = Value::String("[redacted by Sdable]".into());
+                } else {
+                    redact_error_strings(field);
+                }
+            }
+        }
+        Value::Array(items) => items.iter_mut().for_each(redact_error_strings),
+        Value::String(message) => *message = redact_diagnostic_text(message),
+        _ => {}
+    }
+}
+
+// Carry only an unfinished field name and separator across stderr reads.
+// Do not retain the raw line or split a JSON assignment at a line break.
+#[derive(Default)]
+pub(crate) struct DiagnosticLines {
+    pending: String,
+}
+
+impl DiagnosticLines {
+    pub(crate) fn redact(&mut self, line: &str) -> String {
+        // Keep the line break: an empty "token:" can precede an independent
+        // environment assignment. Only a quoted JSON value continues it.
+        let mut prefix = std::mem::take(&mut self.pending);
+        if !prefix.is_empty() {
+            prefix.push('\n');
+        }
+        let safe = redact_text(&format!("{prefix}{line}"), &mut self.pending);
+        let line = safe.strip_prefix(&prefix).unwrap_or(&safe);
+        super::turn_protocol::project_tool_text(line, 4096).0
+    }
+}
+
 pub(crate) fn redact_diagnostic_text(text: &str) -> String {
-    let text = super::turn_protocol::project_structured_tool_text(text);
+    redact_text(text, &mut String::new())
+}
+
+fn redact_text(text: &str, pending: &mut String) -> String {
+    let Ok(pattern) = &*CREDENTIAL else {
+        return "[diagnostic withheld]".to_string();
+    };
+    let text = super::turn_protocol::project_structured_tool_text(&text.replace('\0', ""));
+    let text = pattern.replace_all(&text, "[redacted]");
     let mut safe = String::new();
-    let mut remaining = text.as_str();
+    let mut remaining = text.as_ref();
     while !remaining.is_empty() {
         let lower = remaining.to_ascii_lowercase();
         let secret = [
@@ -12,6 +72,7 @@ pub(crate) fn redact_diagnostic_text(text: &str) -> String {
             "bearer",
             "token",
             "password",
+            "auth_token",
             "access_token",
             "refresh_token",
             "client_secret",
@@ -32,6 +93,7 @@ pub(crate) fn redact_diagnostic_text(text: &str) -> String {
                                 "api_key"
                                     | "api-key"
                                     | "apikey"
+                                    | "auth_token"
                                     | "access_token"
                                     | "refresh_token"
                                     | "client_secret"
@@ -59,6 +121,9 @@ pub(crate) fn redact_diagnostic_text(text: &str) -> String {
         let separator = remaining[prefix..].chars().next();
         let assignment = matches!(separator, Some(':' | '='));
         let bearer = key == "bearer" && remaining.starts_with([' ', '\t']);
+        if separator.is_none() {
+            pending.push_str(key);
+        }
         if !assignment && !bearer {
             continue;
         }
@@ -73,6 +138,10 @@ pub(crate) fn redact_diagnostic_text(text: &str) -> String {
         } else {
             value
         };
+        if separator == Some(':') && continued.is_empty() {
+            pending.push_str(key);
+            pending.push(':');
+        }
         let value_start = remaining.len() - value.len();
         safe.push_str(&remaining[..value_start]);
         remaining = &remaining[value_start..];

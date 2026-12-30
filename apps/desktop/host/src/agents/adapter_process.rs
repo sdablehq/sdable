@@ -117,7 +117,9 @@ impl RegisteredProbe {
             .lock()
             .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
             .unwrap_or_default();
-        sdable_core::error::ErrorInput::message(format!("{label} {status}: {output}{stderr}"))
+        let output = super::redact_diagnostic_text(output);
+        let stderr = super::redact_diagnostic_text(&stderr);
+        sdable_core::error::ErrorInput::message(format!("{label} {status}: {output}\n{stderr}"))
     }
 }
 
@@ -271,7 +273,7 @@ pub(crate) async fn launch_login(
         .await?;
         return output.status.success().then_some(()).ok_or_else(|| {
             ErrorInput::message(
-                first_nonempty_line(&output_text(&output))
+                first_nonempty_line(&super::redact_diagnostic_text(&output_text(&output)))
                     .unwrap_or_else(|| "failed to open the Agent login flow".to_string()),
             )
         });

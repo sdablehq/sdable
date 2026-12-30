@@ -216,10 +216,11 @@ pub(super) fn start(
     process.start_reader(
         "acpStderr",
         move || {
+            let mut diagnostics = agents::DiagnosticLines::default();
             for line in BufReader::new(stderr).lines() {
                 let line = line.map_err(ErrorInput::from)?;
                 crate::runtime_log::agent_timing::acp_sidecar_line(&session_id, &line);
-                eprintln!("{label} ACP server: {line}");
+                eprintln!("{label} ACP server: {}", diagnostics.redact(&line));
             }
             Ok(())
         },

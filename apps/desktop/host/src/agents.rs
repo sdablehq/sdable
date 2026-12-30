@@ -12,7 +12,7 @@ use std::{
 
 mod adapter_process;
 mod diagnostic_text;
-pub(crate) use diagnostic_text::redact_diagnostic_text;
+pub(crate) use diagnostic_text::{DiagnosticLines, redact_diagnostic_text};
 mod adapters;
 mod session_access_blocked;
 pub(crate) use session_access_blocked::{

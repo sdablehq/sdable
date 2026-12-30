@@ -56,6 +56,7 @@ agent-transport = { path = "../../../crates/agent-transport" }
 worktree-git = { path = "../../../crates/worktree-git" }
 rusqlite_migration = "2.6.0"
 rusqlite = { version = "0.40.2", features = ["bundled", "backup"] }
+regex = "1"
 parking_lot = { version = "0.12.5", features = ["arc_lock"] }
 semver = "1"
 tempfile = "3.20.0"

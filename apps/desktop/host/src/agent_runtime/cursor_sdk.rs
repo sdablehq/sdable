@@ -164,8 +164,10 @@ impl CursorSdkHost {
                 "cursor-sdk-stderr",
                 move || {
                     let mut detail = String::new();
+                    let mut diagnostics = crate::agents::DiagnosticLines::default();
                     for line in BufReader::new(stderr).lines() {
                         let line = line.map_err(ErrorInput::source)?;
+                        let line = diagnostics.redact(&line);
                         if ready.load(Ordering::Acquire) {
                             crate::runtime_log::host_diagnostics::record_observation(
                                 "cursorSdkBridge",
@@ -363,12 +365,12 @@ impl CursorSdkHost {
             ));
         }
         if let Some(error) = value.get("error") {
-            let cause = ErrorInput::message(
+            let cause = ErrorInput::message(crate::agents::redact_diagnostic_text(
                 error
                     .get("message")
                     .and_then(Value::as_str)
                     .unwrap_or("Cursor SDK bridge request failed"),
-            );
+            ));
             // Only a validated preflight refusal proves that no send was attempted.
             return Err(if method != "send" {
                 cause.into()
@@ -663,7 +665,7 @@ pub(super) fn read_catalog(
             .get("message")
             .and_then(Value::as_str)
             .unwrap_or("Cursor SDK catalog could not be read");
-        let error = ErrorInput::message(message);
+        let error = ErrorInput::message(crate::agents::redact_diagnostic_text(message));
         return if code == "authentication_required" {
             Err(crate::agents::authentication_required(error))
         } else {

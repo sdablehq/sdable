@@ -4103,6 +4103,7 @@ dependencies = [
  "libc",
  "objc2",
  "parking_lot",
+ "regex",
  "reqwest",
  "rusqlite",
  "rusqlite_migration",

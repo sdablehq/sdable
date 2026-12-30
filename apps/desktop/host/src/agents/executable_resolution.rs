@@ -84,7 +84,7 @@ async fn resolve_many_with_shell(
             return Err(sdable_core::error::ErrorInput::message(format!(
                 "could not resolve Agent commands through {}: {}",
                 shell.display(),
-                String::from_utf8_lossy(&output.stderr).trim()
+                super::redact_diagnostic_text(&String::from_utf8_lossy(&output.stderr)).trim()
             )));
         }
         let stdout = String::from_utf8_lossy(&output.stdout);
@@ -179,7 +179,7 @@ async fn resolve_with_shell_admission(
         return Err(sdable_core::error::ErrorInput::message(format!(
             "could not resolve {name} through {}: {}",
             shell.display(),
-            String::from_utf8_lossy(&output.stderr).trim()
+            super::redact_diagnostic_text(&String::from_utf8_lossy(&output.stderr)).trim()
         )));
     }
     let value = stdout

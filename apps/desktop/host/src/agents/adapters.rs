@@ -135,6 +135,7 @@ async fn authentication_probe(
             if id == "cursor" {
                 return parse_cursor_authentication_probe(&text, output.status.success());
             }
+            let text = redact_diagnostic_text(&text);
             if id == "opencode" {
                 let credential_count = output
                     .status
@@ -287,11 +288,12 @@ pub(super) fn parse_cursor_authentication_probe(
             })
             .flatten(),
         detail: (!authenticated).then(|| {
-            value
-                .get("status")
-                .and_then(Value::as_str)
-                .unwrap_or("Cursor account is not authenticated")
-                .to_string()
+            redact_diagnostic_text(
+                value
+                    .get("status")
+                    .and_then(Value::as_str)
+                    .unwrap_or("Cursor account is not authenticated"),
+            )
         }),
         checked: true,
     }
@@ -539,12 +541,12 @@ pub(super) fn pi_authentication_probe_blocking(
 pub(super) fn parse_pi_available_providers(response: &str) -> Result<BTreeSet<String>, ErrorInput> {
     let value = serde_json::from_str::<Value>(response).map_err(ErrorInput::from)?;
     if value.get("success").and_then(Value::as_bool) != Some(true) {
-        return Err(ErrorInput::message(
+        return Err(ErrorInput::message(redact_diagnostic_text(
             value
                 .get("error")
                 .and_then(Value::as_str)
                 .unwrap_or("Pi rejected the provider-status request"),
-        ));
+        )));
     }
     let models = value
         .pointer("/data/models")
