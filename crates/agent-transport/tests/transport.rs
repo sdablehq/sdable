@@ -7,6 +7,7 @@ use agent_transport::{
     },
     bridge::{Cancellation, Connection, Operation, Reply, operation},
     json_lines,
+    rpc::{JsonRpcEnvelope, json_rpc_envelope, write_rpc},
 };
 use serde_json::json;
 use std::{
@@ -37,7 +38,7 @@ fn pair() -> (TcpStream, TcpStream) {
 fn handshake_stream_and_disconnect_preserve_raw_events_and_response_ownership() {
     let (mut client, mut peer) = pair();
     let hello = acp::initialize(1, json!({"name":"local"}), json!({}));
-    writeln!(client, "{hello}").unwrap();
+    write_rpc(&mut client, &hello).unwrap();
     let mut input = json_lines(BufReader::new(peer.try_clone().unwrap()));
     let received = input.next().unwrap().unwrap();
     assert_eq!(received["params"]["protocolVersion"], 1);
@@ -45,7 +46,9 @@ fn handshake_stream_and_disconnect_preserve_raw_events_and_response_ownership() 
         "sessionCapabilities":{"resume":{},"close":false},"promptCapabilities":{"image":true}
     },"authMethods":[{"methodId":"shell","type":"terminal"}]});
     let update = json!({"method":"session/update","params":{"sessionId":"s","update":{"text":"live","extension":42}}});
-    writeln!(peer, "{}", json!({"id":received["id"],"result":result})).unwrap();
+    write_rpc(&mut peer, &json!({"id":1,"method":"ask","params":{}})).unwrap();
+    write_rpc(&mut peer, &json!({"id":1,"method":false,"result":42})).unwrap();
+    write_rpc(&mut peer, &json!({"id":received["id"],"result":result})).unwrap();
     writeln!(peer, "unstructured output\n{update}").unwrap();
     let (events, stream) = mpsc::channel();
     let routes = Routes {
@@ -60,12 +63,16 @@ fn handshake_stream_and_disconnect_preserve_raw_events_and_response_ownership() 
         RegistrationError::Duplicate
     );
     let mut output = json_lines(BufReader::new(client.try_clone().unwrap()));
-    let response = output.next().unwrap().unwrap();
-    routes
-        .take_response(&response["id"].as_i64().unwrap())
-        .unwrap()
-        .send(response)
-        .unwrap();
+    for frame in output.by_ref().take(3) {
+        let value = frame.unwrap();
+        if let JsonRpcEnvelope::Response { id, .. } = json_rpc_envelope(&value) {
+            routes
+                .take_response(&id.as_i64().unwrap())
+                .unwrap()
+                .send(value)
+                .unwrap();
+        }
+    }
     assert!(routes.take_response(&1).is_none());
     let response = initialized.try_recv().unwrap();
     let result = &response["result"];
@@ -172,4 +179,32 @@ fn authenticated_calls_cancel_by_connection_and_exact_id_without_replaying() {
     assert!(pending.cancellation.0.load(Ordering::SeqCst));
     assert!(connection.register(&json!("late")).is_err());
     connection.close().unwrap();
+}
+
+#[test]
+fn late_reply_and_disconnect_cannot_complete_a_reused_id_on_another_connection() {
+    let old = Routes {
+        pending: &Mutex::default(),
+        sessions: &Mutex::default(),
+        alive: &AtomicBool::new(true),
+    };
+    let current = Routes {
+        pending: &Mutex::default(),
+        sessions: &Mutex::default(),
+        alive: &AtomicBool::new(true),
+    };
+    let previous = old.register(1).unwrap();
+    let next = current.register(1).unwrap();
+    let closed = json!({"error":"closed"});
+    old.disconnect(&closed, &closed);
+    assert_eq!(previous.try_recv().unwrap(), closed);
+    assert!(old.take_response(&1).is_none());
+    assert_eq!(next.try_recv(), Err(mpsc::TryRecvError::Empty));
+    let response = json!({"id":1,"result":"current"});
+    current
+        .take_response(&1)
+        .unwrap()
+        .send(response.clone())
+        .unwrap();
+    assert_eq!(next.try_recv().unwrap(), response);
 }

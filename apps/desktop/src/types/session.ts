@@ -729,6 +729,7 @@ export interface AgentConnectionMaintenance {
 }
 
 export interface AgentConnectionLayers {
+  launchSource?: { program: string; modelsOnDemand: boolean } | null;
   checks: import("./checks.ts").CheckItem[];
   runtimeSelection: string;
   authenticationSelection: string;

@@ -102,15 +102,8 @@ pub(in crate::commands) fn advance<'a>(
                 if app.state::<WorkRoundAdvances>().is_settling_goal(&turn.id) {
                     return Ok(());
                 }
-                settlement::settle_worker_without_submission(
-                    app,
-                    change,
-                    round,
-                    session,
-                    &turn.id,
-                    turn.outcome,
-                )
-                .await
+                settlement::settle_worker_without_submission(app, change, round, session, &turn)
+                    .await
             }
             None => open_new_worker_round(app, change, &round, "advance").await,
             Some(_) => Ok(()),

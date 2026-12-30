@@ -271,6 +271,15 @@ fn production_registration_rejects_idle_discussion_and_change_sessions_under_fen
 
 #[test]
 fn queued_message_is_consumed_with_the_real_turn_and_stop_preserves_next_message() {
+    queue_stop(false);
+}
+
+#[test]
+fn stop_while_preparing_interrupts_without_dispatch_and_preserves_the_queue() {
+    queue_stop(true);
+}
+
+fn queue_stop(before_dispatch: bool) {
     use sdable_core::session::{
         QueueMessageState, QueuedMessageInput, SessionSpace, SessionStore, TurnId,
     };
@@ -332,10 +341,22 @@ fn queued_message_is_consumed_with_the_real_turn_and_stop_preserves_next_message
             .iter()
             .any(|event| event.event_id == "user:one")
     );
+    if !before_dispatch {
+        assert!(guard.start_or_interrupt("assistant:one").unwrap().is_none());
+    }
     state.sessions.cancel_turn(session.id.as_str()).unwrap();
-    guard
-        .mark_unknown("cancelled during provider dispatch".into())
-        .unwrap();
+    if before_dispatch {
+        let turn = guard.start_or_interrupt("assistant:one").unwrap().unwrap();
+        assert_eq!(
+            turn.outcome,
+            Some(sdable_core::session::AgentTurnOutcome::Interrupted)
+        );
+        assert!(turn.provider_turns.is_empty() && turn.error.is_none());
+    } else {
+        guard
+            .mark_unknown("cancelled during provider dispatch".into())
+            .unwrap();
+    }
     drop(guard);
     let mut restored = SessionStore::load_project(&path, &session.project_id).unwrap();
     assert!(restored.message_queue(&session.id).unwrap().paused);

@@ -380,13 +380,7 @@ fn admit_prepared_intent_session(
                 return Err("Agent intent changed before Session binding; retry".into());
             }
             let model_selection_command = format!("{command_id}:model-selection");
-            {
-                let metadata = state
-                    .agent_metadata
-                    .lock()
-                    .map_err(|_| "Agent metadata lock poisoned")?;
-                agents::intents::validate_selection(&selection, &metadata)?;
-            }
+            crate::commands::agent_intents::revalidate_start(state, &selection, trigger.intent())?;
             let mut next = sessions.clone();
             let ensured = sdable_core::session_controller::SessionController::new(&mut next)
                 .ensure_session(target, command_id.clone())

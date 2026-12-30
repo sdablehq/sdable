@@ -337,11 +337,10 @@ pub(super) async fn settle_worker_without_submission(
     change: ChangeRecord,
     round: WorkRound,
     session: AgentSession,
-    released: &TurnId,
-    outcome: Option<AgentTurnOutcome>,
+    released: &AgentTurn,
 ) -> Result<(), ErrorInput> {
     let state = app.state::<RegistryState>();
-    let outcome = outcome.unwrap_or(AgentTurnOutcome::Unknown);
+    let outcome = released.outcome.unwrap_or(AgentTurnOutcome::Unknown);
     if outcome == AgentTurnOutcome::Completed
         && blocker_decisions::all_decided(&state, &change.project_id, &round)?
     {
@@ -372,7 +371,7 @@ pub(super) async fn settle_worker_without_submission(
     }
     let resume_command = admission::worker_resume_command(&round);
     if round.worker_resume_count > 0
-        && *released != crate::commands::startup_execution::target::turn_id(&resume_command)
+        && released.id != crate::commands::startup_execution::target::turn_id(&resume_command)
     {
         return Ok(());
     }
@@ -400,7 +399,7 @@ pub(super) async fn settle_worker_without_submission(
                     return Ok(());
                 }
                 if session.status != sdable_core::session::SessionStatus::Archived {
-                    let permission = match execute_permission(&state, &session) {
+                    let permission = match execute_permission(&state, &session, released) {
                         Ok(permission) => permission,
                         Err(error) => {
                             return Err(record_start_failure(app.clone(), change, error).await);

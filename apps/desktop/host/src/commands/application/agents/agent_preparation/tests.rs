@@ -974,3 +974,23 @@ fn authentication_failure_keeps_original_identity_until_current_success_and_igno
     );
     assert!(metadata.connection_warnings.is_empty());
 }
+
+#[test]
+fn current_key_backed_preparation_rebuilds_presence_after_metadata_loss() {
+    let mut metadata = agents::AgentMetadataCache::default();
+    let mut configuration = agents::AgentConfiguration::default();
+    configuration
+        .authentication_selections
+        .insert("codex".into(), "api-key".into());
+    let identity = agents::AgentRuntimeIdentity {
+        executable_path: "/fixture/codex".into(),
+        version: "0.155.0".into(),
+        version_major: Some(0),
+    };
+    assert!(record_prepared_runtime(&mut metadata, "codex", &configuration, identity).unwrap());
+    assert!(metadata.entries["codex"].probe.api_key_stored);
+    assert_eq!(
+        agents::intents::connection_issue("codex", &metadata, Some(&configuration)),
+        None
+    );
+}

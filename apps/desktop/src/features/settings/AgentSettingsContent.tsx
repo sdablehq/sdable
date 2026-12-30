@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { ensureAgentModels, loadAgentIntentModelParameters } from "../../lib/desktop";
 import type { useProjectEntryAgentActions } from "../projects/useProjectEntryAgentActions";
 import type { ProjectEntryModel } from "../projects/useProjectEntryModel";
@@ -15,11 +16,17 @@ type AgentSettingsContentProps = {
 
 export function AgentSettingsContent({ model, agentActions, initialAdapter, projectId, onOpenRuntimeSettings }: AgentSettingsContentProps) {
   const { t, locale, agentConfiguration, agentMetadata, agentSettingsError } = model.application;
+  const [repair, setRepair] = useState<{ adapter: string; returnTo: HTMLElement } | null>(null);
   return <>
     <AgentConnectionsPanel key={initialAdapter ?? "default"} initialAdapter={initialAdapter} projectId={projectId}
+      repair={repair} onReturnToIntent={() => {
+        repair?.returnTo.focus();
+        repair?.returnTo.scrollIntoView({ block: "center" });
+        setRepair(null);
+      }}
       observationHistorical={model.application.agentCatalogHistorical} observationError={model.application.agentCatalogReadError}
       connectionStatesByAdapter={agentMetadata.connectionStates ?? {}} connectionDetailsByAdapter={agentMetadata.connectionDetails ?? {}}
-      configuration={agentConfiguration} metadataEntries={agentMetadata.entries}
+      configuration={agentConfiguration} metadataEntries={agentMetadata.entries} conversationAvailable={agentMetadata.conversationAvailable ?? {}}
       connectionLayers={agentMetadata.connectionLayers ?? []} definitions={agentMetadata.definitions}
       customAgents={agentMetadata.customAgents ?? []} modelDiscovery={agentMetadata.modelDiscovery}
       modelDiscoveryDiagnostics={agentMetadata.modelDiscoveryDiagnostics}
@@ -32,7 +39,7 @@ export function AgentSettingsContent({ model, agentActions, initialAdapter, proj
       onUseSystem={agentActions.resetAgentExecutable}
       onUseCodexApp={agentActions.selectCodexAppRuntime} t={t}
       onOpenRuntimeSettings={onOpenRuntimeSettings} />
-    <AgentIntentsPanel state={model.application.intentState} metadata={agentMetadata} locale={locale} t={t} projectId={projectId}
+    <AgentIntentsPanel historical={model.application.agentCatalogHistorical} onRepair={(adapter, returnTo) => setRepair({ adapter, returnTo })} state={model.application.intentState} metadata={agentMetadata} locale={locale} t={t} projectId={projectId}
       onRetryModels={(adapter) => void agentActions.retryAgentModels(adapter)}
       onEnsureModels={(adapter) => ensureAgentModels(adapter).catch(() => {})}
       onLoadModelParameters={(adapter, modelName) => void loadAgentIntentModelParameters(adapter, modelName).catch(() => {})} />

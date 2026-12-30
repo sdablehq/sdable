@@ -60,6 +60,35 @@ test("a successful configuration receipt fences the old lookup and derives model
   expect(data.agentCatalog.configurationRevision).toBe("saved");
   expect(selectAgentModels(data.agentCatalog).codex?.map(model => model.id)).toEqual(["saved"]);
 });
+test.each(["success", "failure"])("a late %s for the previous runtime cannot replace the current model list or its status", async outcome => {
+  const prior = deferred<AgentMetadataCache>();
+  const current = catalog("app");
+  const refresh = deferred<AgentMetadataCache>();
+  host.catalog.mockReturnValueOnce(prior.promise).mockReturnValueOnce(refresh.promise);
+  applicationStore.setState({
+    agentConfiguration: agentConfigurationFixture({ revision: "cli", runtimeSelections: { codex: "codex-cli" } }),
+    agentCatalog: catalog("cli"),
+  });
+  const reading = refreshAgentCatalog();
+  await vi.waitUntil(() => host.catalog.mock.calls.length === 1);
+  setAgentConfiguration(agentConfigurationFixture({ revision: "app", runtimeSelections: { codex: "codex-app" } }));
+  const interim = applicationStore.getState().agentCatalog;
+  expect(selectAgentModels(interim)).toEqual({});
+  expect(interim.connectionLayers).toEqual([]);
+  expect(interim.conversationAvailable?.codex).not.toBe(true);
+  applyAgentCatalog(current);
+  if (outcome === "success") prior.resolve(catalog("cli"));
+  else prior.reject(new Error("previous runtime offline"));
+  await vi.waitUntil(() => host.catalog.mock.calls.length === 2);
+  const data = applicationStore.getState();
+  refresh.resolve(current);
+  await reading;
+  expect(data.agentCatalog.configurationRevision).toBe("app");
+  expect(selectAgentModels(data.agentCatalog).codex?.[0]?.id).toBe("app");
+  expect(data.agentFeedback.catalogHistorical).toBe(false);
+  expect(data.agentFeedback.catalogReadError).toBeNull();
+});
+
 test("catalog failure retains previous facts and a later read recovers the same selector", async () => {
   const original = catalog("one");
   applyAgentCatalog(original);

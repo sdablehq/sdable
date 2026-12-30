@@ -7,6 +7,9 @@ use sdable_core::error::{ErrorInput, ErrorScope};
 use std::time::Instant;
 use tokio::sync::watch;
 
+mod preparation_metadata;
+use preparation_metadata::{record_prepared_runtime, settle_preparation_metadata};
+
 const SCOPE: ErrorScope = ErrorScope::named("prepare_agent_target");
 
 pub(super) fn connection_error(
@@ -828,52 +831,6 @@ pub(crate) async fn warmup_one(
     }
 }
 
-fn settle_preparation_metadata(
-    metadata: &mut agents::AgentMetadataCache,
-    adapter: &str,
-    authentication: Option<String>,
-    result: &PreparationResult,
-) -> bool {
-    match result {
-        Ok(_) => {
-            metadata.connection_warnings.remove(adapter);
-        }
-        Err(error) => {
-            let diagnostic = SCOPE.capture(error.clone().into_error());
-            if diagnostic.context["agentConnectionStage"].is_string() {
-                metadata
-                    .connection_warnings
-                    .insert(adapter.to_string(), diagnostic);
-            }
-        }
-    }
-    match result {
-        Err(AgentPreparationError::AuthenticationRequired(_)) => {
-            metadata.require_authentication(adapter);
-            if let Some(authentication_id) = authentication {
-                metadata.record_authentication(
-                    adapter,
-                    agents::AgentAuthenticationOptionStatus {
-                        authentication_id,
-                        state: agents::AgentAuthenticationPreparationState::Missing,
-                        account: None,
-                        detail: None,
-                        diagnostic: None,
-                    },
-                );
-            }
-            true
-        }
-        Err(_) => {
-            if metadata.usable_entry(adapter).is_err() {
-                metadata.invalidate_models(adapter);
-            }
-            false
-        }
-        Ok(_) => false,
-    }
-}
-
 fn settle_publication(
     result: PreparationResult,
     published: Result<(), ErrorInput>,
@@ -995,7 +952,7 @@ async fn prepare_work(
             .agent_metadata
             .lock()
             .map_err(|_| "Agent metadata cache lock poisoned")?;
-        if metadata.record_initialized_runtime(adapter, &configuration, identity)? {
+        if record_prepared_runtime(&mut metadata, adapter, &configuration, identity)? {
             metadata.persist(&state.agent_metadata_path)?;
         }
         Ok(())

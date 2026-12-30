@@ -391,3 +391,41 @@ fn unconfirmed_authentication_does_not_claim_success_or_report_failure() {
     assert!(metadata.model_discovery["codex"].diagnostic.is_none());
     assert!(metadata.begin_model_discovery("codex").unwrap().is_some());
 }
+
+#[test]
+fn changing_program_drops_the_old_account_but_keeps_keychain_presence() {
+    let mut metadata = configured();
+    for (id, state) in [
+        ("account", AgentAuthenticationPreparationState::Error),
+        ("api-key", AgentAuthenticationPreparationState::Ready),
+    ] {
+        metadata.record_authentication(
+            "codex",
+            AgentAuthenticationOptionStatus {
+                authentication_id: id.into(),
+                state,
+                account: None,
+                detail: None,
+                diagnostic: None,
+            },
+        );
+    }
+    let entry = metadata.entries.get_mut("codex").unwrap();
+    entry.probe.account_authentication_checked = true;
+    entry.probe.account_signed_in = true;
+    metadata.invalidate_configuration("codex").unwrap();
+    metadata.invalidate_runtime_account("codex");
+    let statuses = metadata.authentication_inventory("codex").unwrap();
+    assert_eq!(
+        statuses
+            .iter()
+            .find(|s| s.authentication_id == "account")
+            .unwrap()
+            .state,
+        AgentAuthenticationPreparationState::Unchecked
+    );
+    assert_eq!(
+        metadata.authentication_observations["codex"]["api-key"].state,
+        AgentAuthenticationPreparationState::Ready
+    );
+}

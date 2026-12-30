@@ -30,6 +30,8 @@ type AgentConnectionsPanelProps = {
   projectId?: string | undefined;
   configuration: AgentConfiguration | null;
   error: string | ApplicationCommandError | null;
+  repair?: { adapter: string } | null;
+  onReturnToIntent?: () => void;
   observationHistorical?: boolean;
   observationError?: ApplicationCommandError | null;
   onConnect: (adapter: AdapterId) => void;
@@ -41,6 +43,7 @@ type AgentConnectionsPanelProps = {
   onUseSystem: (adapter: AdapterId) => void | Promise<void>;
   onUseCodexApp: () => void | Promise<void>;
   metadataEntries: Record<string, AgentMetadataEntry>;
+  conversationAvailable?: Record<string, boolean>;
   connectionStatesByAdapter: Record<string, AgentConnectionState>;
   connectionDetailsByAdapter: Record<string, string | null>;
   connectionLayers?: AgentConnectionLayers[];
@@ -73,6 +76,8 @@ export function AgentConnectionsPanel({
   configuration,
   error,
   observationError = null,
+  observationHistorical = false,
+  repair, onReturnToIntent,
   onConnect,
   onRunLogin,
   onOpenAuthConfiguration,
@@ -82,6 +87,7 @@ export function AgentConnectionsPanel({
   onUseSystem,
   onUseCodexApp,
   metadataEntries,
+  conversationAvailable,
   connectionStatesByAdapter,
   connectionDetailsByAdapter,
   connectionLayers,
@@ -93,6 +99,13 @@ export function AgentConnectionsPanel({
   t,
 }: AgentConnectionsPanelProps) {
   const [selected, setSelected] = useState<AdapterId>(initialAdapter ?? "codex");
+  const connectionSection = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!repair) return;
+    setSelected(repair.adapter);
+    connectionSection.current?.focus({ preventScroll: true });
+    connectionSection.current?.scrollIntoView({ block: "start" });
+  }, [repair]);
   const selectedOperation = useApplicationStore(data => data.agentFeedback.operations[selected]);
   const [apiKey, setApiKey] = useState("");
   useUnsavedDraft(projectId, "agent-connections-api-key", Boolean(apiKey));
@@ -110,10 +123,12 @@ export function AgentConnectionsPanel({
   const [customDialogOpen, setCustomDialogOpen] = useState(Boolean(initialAdapter && configuration?.customAgents.some(agent => agent.id === initialAdapter)));
   const [pendingSelection, setPendingSelection] = useState<{ adapter: string; kind: "runtime" | "authentication"; id: string; label: string } | null>(null);
   const layers = connectionLayers?.find((layer) => layer.adapter === selected) ?? null;
+  const definition = definitions.find((item) => item.adapter === selected);
+  const selectedAuthenticationId = configuration?.authenticationSelections[selected]
+    ?? definition?.authenticationOptions.find(option => option.id === layers?.authenticationSelection)?.id
+    ?? definition?.authenticationOptions[0]?.id ?? "";
   const connectionAction = useAgentConnectionAction({ adapter: selected, layers, t, onConnect, onRunLogin, onAuthenticate: () => {
-    const definition = definitions.find(item => item.adapter === selected);
-    const id = configuration?.authenticationSelections[selected] ?? definition?.authenticationOptions[0]?.id;
-    const option = definition?.authenticationOptions.find(item => item.id === id);
+    const option = definition?.authenticationOptions.find(item => item.id === selectedAuthenticationId);
     if (option?.interaction === "login" && option.credentialKind === "account") { void onRunLogin(selected); return; }
     if (option?.interaction === "secretEditor") { setEditingApiKey(true); setApiKeyEditorDismissed(false); return; }
     if (!configuration?.customAgents.some(agent => agent.id === selected) && option?.interaction === "providerConfiguration") { onOpenAuthConfiguration(selected); return; }
@@ -138,18 +153,18 @@ export function AgentConnectionsPanel({
     [definitions],
   );
   const agent = agents.find((item) => item.id === selected);
-  const definition = definitions.find((item) => item.adapter === selected);
   const agentName = agent?.label ?? selected;
   const selectedDiscovery = modelDiscovery?.[selected];
   const connectionOwnsCatalog = catalogFailureOwner(layers, selectedDiscovery, modelDiscoveryDiagnostics?.[selected]) === "connection";
   const selectedConnectionState = connectionStatesByAdapter[selected] ?? "disconnected";
+  const availableOnDemand = !observationHistorical && conversationAvailable?.[selected] === true
+    && layers?.connection.state === "disconnected" && layers.nextAction === "connect";
   const selectedConnectionDetail = connectionDetailsByAdapter[selected] ?? null;
-  const selectedAuthenticationId = configuration?.authenticationSelections[selected]
-    ?? definition?.authenticationOptions[0]?.id
-    ?? "";
   const operationBusy = selectedOperation !== undefined || refreshingAuthentication?.startsWith(`${selected}:`) === true || layers?.connection.state === "connecting";
   const selectedRuntimeId = layers?.availability.repair === "selection"
-    ? undefined : configuration?.runtimeSelections[selected] ?? definition?.runtimeOptions[0]?.id;
+    ? undefined : configuration?.runtimeSelections[selected]
+      ?? definition?.runtimeOptions.find(option => option.id === layers?.runtimeSelection)?.id
+      ?? definition?.runtimeOptions[0]?.id;
   const authenticationOptions = definition?.authenticationOptions ?? [];
   const selectedAuthenticationStatuses = layers?.authentication.options
     ?? authenticationOptions.map((option): AgentAuthenticationOptionStatus => ({ authenticationId: option.id, state: "unchecked", account: null, detail: null }));
@@ -341,10 +356,11 @@ export function AgentConnectionsPanel({
   </>;
 
   return <div className="agent-console">
-    <section className="agent-console__group agent-connections">
+    <section ref={connectionSection} tabIndex={-1} className="agent-console__group agent-connections">
     <div className="agent-console__agent-scope">
     <div className="agent-connections-heading">
       <h2 className="agent-connections-title">{t.agentConnections}</h2>
+      {repair && <ActionButton purpose="assist" onClick={onReturnToIntent}>{t.agentReturnToIntent}</ActionButton>}
     </div>
 
     <nav className="agent-console__tabs" aria-label={t.agentsTitle}>
@@ -373,6 +389,10 @@ export function AgentConnectionsPanel({
 
     {awaitingConfiguration && <p className="agent-connection-reading" role="status">{t.agentCatalogReading}</p>}
     {!awaitingConfiguration && definition && <div className="agent-console__agent-settings" data-locked={settingsLocked ? "true" : undefined}>
+    {!observationHistorical && layers?.launchSource && <div className="agent-launch-source">
+      <span>{t.agentLaunchProgram}</span><code>{layers.launchSource.program}</code>
+      <span>{t.agentModelSource}</span><span>{layers.launchSource.modelsOnDemand ? t.agentModelOnDemand : t.agentModelOnStartup}</span>
+    </div>}
     <section className="agent-connection-section" aria-label={t.agentConnections}>
     <div className="agent-connection-summary">
     <div className="agent-connection-table-scroll">
@@ -474,7 +494,7 @@ export function AgentConnectionsPanel({
           <div className="agent-connection-table__result">
             {layers?.connection.state === "connecting" || selectedOperation === "connect" ? <span className="agent-connection-actions__status agent-connection-actions__status--loading"><RefreshIcon size={15} aria-hidden="true" />{t.agentConnecting}</span>
               : agentConnectionUsable(layers) ? <span className="agent-connection-actions__status agent-connection-actions__status--ready"><CheckIcon size={15} aria-hidden="true" />{t.agentReady}</span>
-              : <span className={layers?.connection.state === "failed" ? "agent-requirement-status agent-requirement-status--error" : "agent-requirement-status"}>{layers ? connectionStateLabel(layers, t) : selectedConnectionState === "connected" ? t.agentConnectionStateConnected : t.agentConnectionStateNotReady}</span>}
+              : <span className={layers?.connection.state === "failed" ? "agent-requirement-status agent-requirement-status--error" : "agent-requirement-status"}>{availableOnDemand ? t.agentConnectionOnDemand : layers ? connectionStateLabel(layers, t) : selectedConnectionState === "connected" ? t.agentConnectionStateConnected : t.agentConnectionStateNotReady}</span>}
             {statusNotice && <small className="agent-connection-summary__detail agent-connection-table__condition" role="status">{statusNotice}</small>}
           </div>
           {warningRow === "protocol" && warningDetails}

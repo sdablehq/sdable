@@ -340,10 +340,49 @@ impl SessionTurnGuard {
         )
     }
 
+    // Resolve Stop and the start of dispatch under the same session write lock.
+    // A stop that won this race has no provider side effects to reconcile.
+    pub(crate) fn start_or_interrupt(
+        &mut self,
+        assistant_event_id: &str,
+    ) -> Result<Option<AgentTurn>, ErrorInput> {
+        let started = self.apply_command_when(|store| {
+            if store.turn(&self.turn_id).is_some_and(|turn| {
+                turn.status == AgentTurnStatus::Cancelling
+                    && turn.phase == sdable_core::session::AgentTurnPhase::Accepted
+            }) {
+                return None;
+            }
+            Some(TurnLifecycleCommand::Running {
+                turn_id: self.turn_id.clone(),
+            })
+        })?;
+        if started.is_some() {
+            return Ok(None);
+        }
+        self.settle(SessionTurnSettlement::Interrupted(TurnOutputSettlement {
+            assistant_event_id: assistant_event_id.to_string(),
+            assistant_message: String::new(),
+            parts: Vec::new(),
+            provider_turn_id: None,
+            provider_turns: Vec::new(),
+            correction: None,
+        }))
+        .map(Some)
+    }
+
     pub(super) fn apply_command(
         &self,
         command: TurnLifecycleCommand,
     ) -> Result<AgentTurn, ErrorInput> {
+        self.apply_command_when(|_| Some(command))?
+            .ok_or_else(|| "Turn command was not applied".into())
+    }
+
+    fn apply_command_when(
+        &self,
+        choose: impl FnOnce(&sdable_core::session::SessionStore) -> Option<TurnLifecycleCommand>,
+    ) -> Result<Option<AgentTurn>, ErrorInput> {
         self.controller.with_scope_continuation_owned(
             &self.project_id,
             &sdable_core::session::SessionReadScope::Family(SessionId::from(
@@ -351,6 +390,9 @@ impl SessionTurnGuard {
             )),
             &self.continuation,
             |store| {
+                let Some(command) = choose(store) else {
+                    return Ok(None);
+                };
                 let mut next = store.clone();
                 let turn = self
                     .controller
@@ -358,7 +400,7 @@ impl SessionTurnGuard {
                     .apply(&mut next, command)
                     .map_err(ErrorInput::source)?;
                 store.persist(next)?;
-                Ok(turn)
+                Ok(Some(turn))
             },
         )
     }

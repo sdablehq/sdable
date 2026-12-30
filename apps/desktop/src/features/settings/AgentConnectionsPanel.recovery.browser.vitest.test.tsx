@@ -1,4 +1,4 @@
-import { afterEach, assert, onTestFinished, test, vi } from "vitest";
+import { beforeEach, afterEach, assert, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react/pure";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
@@ -6,6 +6,7 @@ import type { ComponentProps } from "react";
 import { useProjectEntryAgentActions } from "../projects/useProjectEntryAgentActions";
 import { applicationStore } from "../../state/application/applicationStore";
 import { useApplicationAgents } from "./useApplicationAgents";
+import { CustomAgentsDialog } from "./CustomAgentsDialog";
 import { AgentConnectionsPanel } from "./AgentConnectionsPanel";
 import { locales } from "../../i18n/locales";
 import { refreshAgentModels } from "../../lib/desktop";
@@ -22,6 +23,11 @@ const cursor = agentDefinitionFixture({ adapter: "cursor", name: "Cursor", mode:
   runtimeOptions: [{ id: "cursor-sdk", label: "SDK", runtimeContract: "cursor-sdk" }],
   connectionProtocol: { kind: "officialSdk", delivery: "native" } });
 const viewport = { width: window.innerWidth, height: window.innerHeight };
+beforeEach(() => {
+  const copy = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+  return () => { copy.mockRestore(); };
+});
+
 afterEach(async () => { await cleanup(); clearMocks(); applicationStore.setState(applicationStore.getInitialState(), true); await page.viewport(viewport.width, viewport.height); });
 
 function button(root: ParentNode, label: string) {
@@ -107,6 +113,44 @@ test("自定义 ACP 原选择失效时可重选、编辑和复查，待支持只
   await userEvent.fill(program, "/updated/agent");
   await userEvent.click(button(dialog, t.save));
   assert.deepEqual(writes, [{ expectedRevision: "one", customAgents: [{ ...custom, program: "/updated/agent" }] }]);
+});
+
+test("自定义 Agent 更名保留启动参数、环境值与列表顺序，新增不得覆盖相同标识", async () => {
+  const custom = { id: "local", name: "Local", program: "/local/agent",
+    args: ["--acp", "  a b  ", "", "a\nb"], env: { MODE: "  a=b  ", MULTI: "a\r\nb" } };
+  const other = { ...custom, id: "other", name: "Other" };
+  const writes: unknown[] = [];
+  mockIPC((command, args) => {
+    if (command !== "set_custom_agents") return null;
+    writes.push(args);
+    return agentConfigurationFixture({ revision: "two", customAgents: [custom, other] });
+  });
+  await render(<CustomAgentsDialog configuration={agentConfigurationFixture({ revision: "one",
+    customAgents: [custom, other] })} t={t} onClose={vi.fn()} />);
+  const dialog = document.querySelector(".custom-agents-dialog__surface")!;
+  await userEvent.click(button(dialog, t.customAgentAdd));
+  const [id, name, program] = dialog.querySelectorAll("input");
+  await userEvent.fill(name!, "New");
+  await userEvent.fill(program!, "/bin/new");
+  await userEvent.fill(id!, "local");
+  assert.include(dialog.textContent!, t.customAgentDuplicateId);
+  assert.isTrue(button(dialog, t.save).disabled);
+  await userEvent.fill(id!, "new");
+  const env = dialog.querySelectorAll("textarea")[1]!;
+  for (const value of ["BROKEN", "=empty", "A=1\nA=2"]) {
+    await userEvent.fill(env, value);
+    assert.isTrue(button(dialog, t.save).disabled);
+    assert.equal(dialog.querySelector('[role="alert"]')?.textContent,
+      value.startsWith("A=") ? t.customAgentDuplicateEnv : t.customAgentInvalidEnv);
+  }
+  await userEvent.fill(env, "A=1");
+  assert.isFalse(button(dialog, t.save).disabled);
+  assert.isEmpty(writes);
+  await userEvent.click(button(dialog, t.cancel));
+  await userEvent.click(button(dialog, t.edit));
+  await userEvent.fill(dialog.querySelectorAll("input")[1]!, "Updated");
+  await userEvent.click(button(dialog, t.save));
+  assert.deepEqual(writes, [{ expectedRevision: "one", customAgents: [{ ...custom, name: "Updated" }, other] }]);
 });
 
 const codex = agentDefinitionFixture({ adapter: "codex", name: "Codex", mode: "conversational",
@@ -311,7 +355,7 @@ if (snapshot !== undefined) {
     const copy = root.querySelector<HTMLButtonElement>(".agent-connection-table__row--connection .error-copy button")!;
     await userEvent.click(copy);
     await vi.waitFor(async () => {
-      const clipboard = await navigator.clipboard.readText();
+      const clipboard = vi.mocked(navigator.clipboard.writeText).mock.lastCall?.[0] ?? "";
       const projection = JSON.parse(clipboard);
       assert.equal(projection.errorId, source.errorId);
       const raw = JSON.parse(projection.diagnosticData);
@@ -365,7 +409,7 @@ async function verifyCatalogFailure(catalog: AgentMetadataCache, adapter: "openc
   assert.include(row.textContent ?? "", id);
   await userEvent.click(row.querySelector<HTMLButtonElement>(".error-copy button")!);
   await vi.waitFor(async () => {
-    const clipboard = await navigator.clipboard.readText();
+    const clipboard = vi.mocked(navigator.clipboard.writeText).mock.lastCall?.[0] ?? "";
     const projection = JSON.parse(clipboard);
     assert.equal(projection.errorId, id);
     const raw = JSON.parse(projection.diagnosticData);
@@ -493,7 +537,7 @@ for (const action of ["save", "replace", "remove"]) {
     assert.notInclude(root.innerHTML, secret);
     await userEvent.click(key.querySelector<HTMLButtonElement>(".error-copy button")!);
     await vi.waitFor(async () => {
-      const clipboard = await navigator.clipboard.readText();
+      const clipboard = vi.mocked(navigator.clipboard.writeText).mock.lastCall?.[0] ?? "";
       assert.equal(JSON.parse(clipboard).errorId, id);
       assert.include(clipboard, "safe storage fault");
       assert.notInclude(clipboard, secret);
@@ -507,3 +551,37 @@ for (const action of ["save", "replace", "remove"]) {
     assert.deepEqual(writes, [action === "remove" ? "remove_agent_api_key" : "save_agent_api_key", retryRemove ? "remove_agent_api_key" : "save_agent_api_key"]);
   });
 }
+
+test("修复入口定位到 Host 的启动程序，过期目录不能表示当前来源", async () => {
+  mockIPC(() => null);
+  const layers = agentConnectionLayersFixture({
+    adapter: "cursor", runtimeSelection: "cursor-sdk",
+    launchSource: { program: "/opt/SDK/runtime", modelsOnDemand: true },
+  });
+  const back = vi.fn();
+  const props = { initialAdapter: "codex", repair: { adapter: "cursor" }, onReturnToIntent: back };
+  const view = await render(panel(layers, props));
+  const source = view.container.querySelector(".agent-launch-source");
+  assert.include(source?.textContent ?? "", "/opt/SDK/runtime");
+  assert.include(source?.textContent ?? "", t.agentModelOnDemand);
+  await userEvent.click(button(view.container, t.agentReturnToIntent));
+  assert.equal(back.mock.calls.length, 1);
+  await view.rerender(panel(layers, { ...props, observationHistorical: true }));
+  assert.isNull(view.container.querySelector(".agent-launch-source"));
+});
+
+test("已验证且空闲时可按需连接，不能把历史目录当成当前可用", async () => {
+  mockIPC(() => null);
+  const layers = agentConnectionLayersFixture({
+    adapter: "cursor", nextAction: "connect", runtimeSelection: "cursor-sdk",
+    availability: { state: "available", repair: null, detail: null, options: [{ id: "cursor-sdk", label: "SDK", version: "1", available: true, detail: null }] },
+    connection: { state: "disconnected", detail: null, version: null },
+  });
+  const props = { conversationAvailable: { cursor: true } };
+  const view = await render(panel(layers, props));
+  assert.include(view.container.textContent ?? "", t.agentConnectionOnDemand);
+  await view.rerender(panel(layers, { ...props, observationHistorical: true }));
+  assert.notInclude(view.container.textContent ?? "", t.agentConnectionOnDemand);
+  await view.rerender(panel(layers, { conversationAvailable: { cursor: false } }));
+  assert.notInclude(view.container.textContent ?? "", t.agentConnectionOnDemand);
+});

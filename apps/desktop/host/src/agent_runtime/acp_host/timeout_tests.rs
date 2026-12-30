@@ -363,6 +363,7 @@ fn disconnect_preserves_unknown_and_explicit_retry_uses_new_transport() {
     assert_eq!(acp["phase"], "wait");
     assert_eq!(acp["sdableSessionId"], "disconnected");
     assert_eq!(visible, "partial before disconnect");
+    assert_eq!(fixture.log("requests.log").lines().count(), 1);
     let (_sender, cancel) = mpsc::channel();
     let next = fixture
         .run("disconnected", "silent", cancel, &mut |_| {})

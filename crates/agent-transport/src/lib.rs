@@ -1,5 +1,6 @@
 pub mod acp;
 pub mod bridge;
+pub mod rpc;
 
 use serde_json::Value;
 use std::{

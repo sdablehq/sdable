@@ -118,7 +118,29 @@ pub(super) enum AgentRuntimeRepair {
 
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
+struct LaunchSource {
+    program: std::path::PathBuf,
+    models_on_demand: bool,
+}
+
+fn launch_source(
+    entries: &super::agent_availability::RuntimeEntries,
+    configuration: &agents::AgentConfiguration,
+    adapter: &str,
+) -> Option<LaunchSource> {
+    Some(LaunchSource {
+        program: entries
+            .runtime_identity(configuration, adapter)
+            .ok()?
+            .executable_path,
+        models_on_demand: agents::uses_on_demand_model_discovery(adapter),
+    })
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 pub(super) struct AgentConnectionLayers {
+    launch_source: Option<LaunchSource>,
     connection_warning: Option<ConnectionWarning>,
     configuration_locked: bool,
     connector_update: Option<crate::agent_connectors::updates::ConnectorUpdateState>,
@@ -399,6 +421,7 @@ pub(super) fn project_connection_layers(
         checking_options,
     };
     AgentConnectionLayers {
+        launch_source: None,
         connection_warning: None,
         configuration_locked: false,
         connector_update: None,
@@ -504,6 +527,7 @@ pub(super) fn read_agent_connection_layers(
     observation: &super::agent_availability::AgentAvailabilityObservation,
     configuration: &agents::AgentConfiguration,
     metadata: &agents::AgentMetadataCache,
+    entries: &super::agent_availability::RuntimeEntries,
 ) -> Vec<AgentConnectionLayers> {
     agents::integration_definitions_for(&configuration)
         .into_iter()
@@ -554,6 +578,7 @@ pub(super) fn read_agent_connection_layers(
                 &authentication_id,
                 &runtime_id,
             );
+            layers.launch_source = launch_source(entries, configuration, &adapter);
             layers.connection_warning = metadata
                 .connection_warnings
                 .get(&adapter)

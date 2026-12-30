@@ -22,6 +22,7 @@ fn json_rpc_dispatches_direction_before_correlating_ids() {
         }
     ));
     assert!(rpc_response(&peer_request, 3).is_none());
+    assert!(rpc_response(&json!({"id":3,"method":false,"result":42}), 3).is_none());
 
     let notification = json!({
         "jsonrpc": "2.0",

@@ -44,3 +44,34 @@ fn assert_projections_agree(
         compact.outcome.map(|outcome| outcome.as_str())
     );
 }
+
+#[test]
+fn resume_uses_only_the_released_workers_permission() {
+    use dispatch::resume_permission;
+    let worker = SessionId::from("session:worker".to_string());
+    use sdable_core::session::{SessionAnchor, SessionAnchorKind, SessionMessageSource, TurnId};
+    let turn = TurnId::from("turn:worker".to_string());
+    let mut input = SessionAnchor {
+        event_id: "user:turn:worker".into(),
+        session_id: worker.clone(),
+        sequence: 1,
+        turn_id: Some(turn.clone()),
+        kind: SessionAnchorKind::HumanCommand,
+        source: Some(SessionMessageSource::Sdable),
+        provider_turn_id: None,
+        interrupted: false,
+        replaces_event_id: None,
+        active: true,
+    };
+    let resume = |anchor, mode| resume_permission(&worker, &turn, anchor, mode);
+    assert_eq!(
+        resume(Some(&input), Some("requestApproval")).unwrap(),
+        agents::AgentPermissionMode::RequestApproval
+    );
+    assert!(resume(Some(&input), None).is_err());
+    assert!(resume(Some(&input), Some("invalid")).is_err());
+    assert!(resume(None, Some("fullAccess")).is_err());
+    input.kind = SessionAnchorKind::UserMessage;
+    input.source = Some(SessionMessageSource::Composer);
+    assert!(resume_permission(&worker, &turn, Some(&input), Some("fullAccess")).is_err());
+}

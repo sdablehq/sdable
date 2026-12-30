@@ -95,3 +95,33 @@ test("Observe shares application selection, save and inherited defaults without 
     selection: null, preferSubagents: false, observation: { independent: true, assist: false },
   });
 });
+
+test.each([true, false])("saved resolution and repair stay in sync for explicit=%s", async explicit => {
+  const rejected = { ...selection, agent: "first", runtimeFingerprint: { agent: "first", runtime: "cli" } };
+  const model = modelFor();
+  const copy = agentIntentCopy["zh-CN"];
+  model.application.agentMetadata = { ...metadata, definitions: [...metadata.definitions, { ...metadata.definitions[0]!, adapter: "first", name: "First" }] };
+  model.application.intentState = { ...model.application.intentState, projection: {
+    ...projection, connectionRevision: "c1",
+    configuration: { ...projection.configuration, defaultSelections: [rejected, selection],
+      intents: explicit ? { discuss: { selection: { ...rejected, managedExecutionPermission: null }, prompt: null, preferSubagents: false } } : {} },
+    resolutions: { ...projection.resolutions, discuss: {
+      intent: "discuss", revision: 1, selection: explicit ? null : selection, failures: ["private diagnostic"],
+      rejections: [{ agent: "first", model: "gpt", reason: "authentication" }],
+    } },
+  } };
+  const draw = () => <AgentSettingsContent model={model} agentActions={{} as Parameters<typeof AgentSettingsContent>[0]["agentActions"]} onOpenRuntimeSettings={() => {}} />;
+  const view = await renderReact(draw());
+  const result = () => document.querySelector(".agent-intents__resolution")?.textContent;
+  await vi.waitFor(() => expect(result()).toContain(copy.reasons.authentication));
+  expect(result()).not.toContain("private diagnostic");
+  expect(document.querySelector("#intent-summary-discuss")?.textContent).toContain(explicit ? copy.blocked : "Codex");
+  await page.getByRole("button", { name: copy.repair, exact: true }).click();
+  expect(connections.props?.repair).toMatchObject({ adapter: "first" });
+  (connections.props?.onReturnToIntent as () => void)();
+  expect(document.activeElement?.id).toBe("intent-editor-discuss");
+  model.application.agentCatalogHistorical = true;
+  await view.rerender(draw());
+  expect(result()).toContain(copy.unknown);
+  expect(result()).not.toContain("Codex");
+});

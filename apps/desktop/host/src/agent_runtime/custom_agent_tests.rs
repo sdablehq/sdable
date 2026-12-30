@@ -20,6 +20,9 @@ fn custom_agent_connects_and_runs_a_turn_without_provider_dialects() {
         &script,
         r#"
 import { appendFileSync } from 'node:fs';
+import assert from 'node:assert/strict';
+assert.deepEqual(process.argv.slice(2), ['--acp', '  a b  ', '', 'a\nb']);
+assert.equal(process.env.FAKE_ACP_VALUE, '  a=b  ');
 import { createInterface } from 'node:readline';
 const send = value => process.stdout.write(JSON.stringify(value) + '\n');
 createInterface({input:process.stdin}).on('line', line => {
@@ -60,11 +63,14 @@ createInterface({input:process.stdin}).on('line', line => {
         id: "my-agent".into(),
         name: "My Agent".into(),
         program: program.clone(),
-        args: Vec::new(),
-        env: [(
-            "FAKE_ACP_LOG".to_string(),
-            log.to_string_lossy().into_owned(),
-        )]
+        args: vec!["--acp".into(), "  a b  ".into(), "".into(), "a\nb".into()],
+        env: [
+            (
+                "FAKE_ACP_LOG".to_string(),
+                log.to_string_lossy().into_owned(),
+            ),
+            ("FAKE_ACP_VALUE".to_string(), "  a=b  ".to_string()),
+        ]
         .into_iter()
         .collect(),
     };

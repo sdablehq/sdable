@@ -480,3 +480,32 @@ fn claude_elicitation_uses_negotiated_matrix_and_original_cancel_completion_life
     assert_eq!(replies[2]["id"], 73);
     assert_eq!(replies[2]["result"]["action"], "accept");
 }
+
+#[test]
+fn retired_reader_cannot_settle_or_disconnect_the_replacement() {
+    let retired = state();
+    let active = state();
+    let old_request = retired.routes().register(7).unwrap();
+    let new_request = active.routes().register(7).unwrap();
+    let (updates, live) = mpsc::channel();
+    active.sessions.lock().unwrap().insert("s".into(), updates);
+    retired.close(None);
+    assert!(
+        old_request.try_recv().unwrap()[ACP_TRANSPORT_CLOSED_KEY]
+            .as_bool()
+            .unwrap()
+    );
+    retired
+        .read(br#"{"id":7,"result":"old"}"#.as_slice())
+        .unwrap();
+    assert!(active.alive.load(Ordering::Acquire));
+    assert!(matches!(
+        new_request.try_recv(),
+        Err(mpsc::TryRecvError::Empty)
+    ));
+    assert!(matches!(live.try_recv(), Err(mpsc::TryRecvError::Empty)));
+    active
+        .read(br#"{"id":7,"result":"new"}"#.as_slice())
+        .unwrap();
+    assert_eq!(new_request.try_recv().unwrap()["result"], "new");
+}

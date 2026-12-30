@@ -1,4 +1,4 @@
-import { afterEach, assert, onTestFinished, test, vi } from "vitest";
+import { beforeEach, afterEach, assert, onTestFinished, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react/pure";
 import { emit } from "@tauri-apps/api/event";
@@ -27,6 +27,11 @@ const local = agentDefinitionFixture({ adapter: "local", name: "Local", mode: "c
   connectionProtocol: { kind: "acp", delivery: "native" } });
 const disconnected = { state: "disconnected", detail: null, version: null };
 const changed = () => emit("sdable-agent-catalog-changed", null);
+
+beforeEach(() => {
+  const copy = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+  return () => { copy.mockRestore(); };
+});
 
 afterEach(async () => {
   await cleanup();
@@ -250,7 +255,7 @@ test("登录启动与账户输出错误均在认证行展示原始诊断，刷�
       assert.isNull(root.querySelector(".agent-tab-warning, .agent-model-selection__status"));
       await userEvent.click(root.querySelector<HTMLButtonElement>(".agent-auth-option .error-copy button")!);
       await vi.waitFor(async () => {
-        const projection = JSON.parse(await navigator.clipboard.readText());
+        const projection = JSON.parse(vi.mocked(navigator.clipboard.writeText).mock.lastCall?.[0] ?? "");
         assert.equal(projection.errorId, id);
         const data = JSON.parse(projection.diagnosticData);
         assert.equal(data.technicalDetail, detail);
@@ -318,7 +323,7 @@ for (const outcome of ["R1", "R2-early", "R2-silent", "concurrent"] as const) {
       assert.equal(program().value, "/attempt");
       await userEvent.click(dialog.querySelector<HTMLButtonElement>(".error-copy button")!);
       await vi.waitFor(async () => {
-        const copied = JSON.parse(await navigator.clipboard.readText());
+        const copied = JSON.parse(vi.mocked(navigator.clipboard.writeText).mock.lastCall?.[0] ?? "");
         assert.equal(copied.errorId, id);
         assert.equal(copied.technicalDetail, "metadata sync failed");
       });
@@ -476,7 +481,7 @@ for (const target of ["cursor-sdk", "codex-app", "api-key"] as const) {
     const row = root.querySelector(auth ? ".agent-connection-table__group" : ".agent-connection-table__row")!;
     await vi.waitFor(() => assert.include(row.textContent ?? "", id));
     await userEvent.click(row.querySelector<HTMLButtonElement>(".error-copy button")!);
-    await vi.waitFor(async () => assert.equal(JSON.parse(await navigator.clipboard.readText()).errorId, id));
+    await vi.waitFor(async () => assert.equal(JSON.parse(vi.mocked(navigator.clipboard.writeText).mock.lastCall?.[0] ?? "").errorId, id));
     assert.lengthOf(reports, 1);
     const selected = () => auth ? root.querySelectorAll<HTMLInputElement>('input[type="radio"]')[1]!.checked : targetButton().getAttribute("aria-pressed") === "true";
     assert.equal(selected(), committed);

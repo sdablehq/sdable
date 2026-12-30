@@ -2,7 +2,7 @@ import { assert } from "vitest";
 import { cleanup, render, renderHook } from "vitest-browser-react/pure";
 import { userEvent } from "vitest/browser";
 import { createElement, type ComponentProps } from "react";
-import { afterEach, test, vi } from "vitest";
+import { beforeEach, afterEach, test, vi } from "vitest";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { AgentConnectionsPanel } from "./AgentConnectionsPanel";
 import { AgentConnectionNotice } from "../chat/AgentConnectionNotice";
@@ -12,6 +12,11 @@ import { applicationStore } from "../../state/application/applicationStore";
 import { locales } from "../../i18n/locales";
 import type { AgentConnectionLayers } from "../../types/session";
 import { agentConfigurationFixture, agentConnectionLayersFixture, agentConnectorUpdateFixture, agentDefinitionFixture } from "../../../../../quality/fixtures/data/domain-data";
+
+beforeEach(() => {
+  const copy = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+  return () => { copy.mockRestore(); };
+});
 
 afterEach(async () => { await cleanup(); clearMocks(); });
 
@@ -248,7 +253,7 @@ test("Cursor 升级后仅所属 Tab 和运行时行提示，重选后可连接�
   assert.ok(row.querySelector("details[open]"));
   await userEvent.click(row.querySelector<HTMLButtonElement>(".error-copy button")!);
   await vi.waitFor(async () => {
-    const payload = await navigator.clipboard.readText();
+    const payload = vi.mocked(navigator.clipboard.writeText).mock.lastCall?.[0] ?? "";
     for (const value of ["cursor", "cursor-sdk", "protocol", "initialize rejected", "cursor-error"]) assert.include(payload, value);
   });
   await userEvent.click(button(root, t.retry));

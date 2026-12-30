@@ -673,3 +673,29 @@ fn unchecked_runtime_response_offers_settings_recovery_before_authentication_or_
         );
     }
 }
+
+#[test]
+fn launch_source_uses_the_runtime_binding_without_arguments_or_environment() {
+    let mut configuration = agents::AgentConfiguration::default();
+    let entries = super::super::agent_availability::RuntimeEntries::default();
+    assert!(launch_source(&entries, &configuration, "codex").is_none());
+    configuration
+        .custom_agents
+        .push(agents::CustomAgentDefinition {
+            id: "private-agent".into(),
+            name: "Local".into(),
+            program: "/opt/Agent Tool/bin".into(),
+            args: vec!["private-argument".into()],
+            env: [("KEY".into(), "private-value".into())].into(),
+        });
+    let source = launch_source(&entries, &configuration, "private-agent").unwrap();
+    assert_eq!(
+        source.program,
+        entries
+            .runtime_identity(&configuration, "private-agent")
+            .unwrap()
+            .executable_path
+    );
+    let json = serde_json::to_string(&source).unwrap();
+    assert!(!json.contains("private-argument") && !json.contains("private-value"));
+}

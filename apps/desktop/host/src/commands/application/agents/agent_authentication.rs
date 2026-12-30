@@ -259,7 +259,7 @@ async fn record_authentication(
     }
 }
 
-fn record_api_key_presence(
+pub(super) fn record_api_key_presence(
     metadata: &mut agents::AgentMetadataCache,
     adapter: &str,
     state: AuthState,

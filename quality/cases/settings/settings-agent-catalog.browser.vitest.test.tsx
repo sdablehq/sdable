@@ -89,10 +89,10 @@ test("custom Agents are submitted and removed as one Host-owned set", async () =
   await section
     .getByLabelText(t.customAgentProgram)
     .fill("/opt/my-agent/agent");
-  await section.getByLabelText(t.customAgentArgs).fill("--acp\n--verbose");
+  await section.getByLabelText(t.customAgentArgs).fill("--acp\n  --verbose  ");
   await section
     .getByLabelText(t.customAgentEnv)
-    .fill("MY_AGENT_HOME=/opt/my-agent\nLOG=debug");
+    .fill("MY_AGENT_HOME=/opt/my-agent\nLOG=  debug=a  ");
   await section.getByLabelText(t.customAgentProgram).fill("");
   await expect
     .element(section.getByRole("button", { name: t.save, exact: true }))
@@ -117,8 +117,8 @@ test("custom Agents are submitted and removed as one Host-owned set", async () =
           id: "my-agent",
           name: "My Agent",
           program: "/opt/my-agent/agent",
-          args: ["--acp", "--verbose"],
-          env: { MY_AGENT_HOME: "/opt/my-agent", LOG: "debug" },
+          args: ["--acp", "  --verbose  "],
+          env: { MY_AGENT_HOME: "/opt/my-agent", LOG: "  debug=a  " },
         },
       ],
     },

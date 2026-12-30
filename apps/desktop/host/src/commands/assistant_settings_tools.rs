@@ -304,6 +304,10 @@ fn agent_settings_projection(
         .as_object_mut()
         .expect("agent settings projection is an object")
         .remove("revision");
+    result["intents"]
+        .as_object_mut()
+        .expect("agent intent projection is an object")
+        .remove("connectionRevision");
     result["intents"]["configuration"]
         .as_object_mut()
         .expect("agent intent projection is an object")

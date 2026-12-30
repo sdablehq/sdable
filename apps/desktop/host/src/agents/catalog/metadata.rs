@@ -260,7 +260,23 @@ impl AgentMetadataCache {
         discovery.diagnostic = None;
     }
 
+    pub(crate) fn invalidate_runtime_account(&mut self, adapter: &str) {
+        if let Some(statuses) = self.authentication_observations.get_mut(adapter) {
+            statuses.remove("account");
+        }
+        if let Some(entry) = self.entries.get_mut(adapter) {
+            entry.probe.account = None;
+            entry.probe.account_signed_in = false;
+            entry.probe.account_authentication_checked = false;
+            entry.probe.account_authentication_detail = None;
+        }
+    }
+
     pub fn invalidate_configuration(&mut self, adapter: &str) -> Result<(), ErrorInput> {
+        self.connection_warnings.remove(adapter);
+        if !super::agent_ids().any(|id| id == adapter) {
+            self.authentication_observations.remove(adapter);
+        }
         if let Some(entry) = self.entries.get_mut(adapter) {
             entry.probe.state = AgentProbeState::Detected;
             entry.probe.chat_capable = false;

@@ -184,6 +184,7 @@ impl SessionTurnGuard {
         self.started_at_ms
     }
 
+    #[cfg(any(test, feature = "definition-command-test-support"))]
     pub fn mark_running(&self) -> Result<(), ErrorInput> {
         self.apply_command(TurnLifecycleCommand::Running {
             turn_id: self.turn_id.clone(),

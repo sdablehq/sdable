@@ -305,7 +305,9 @@ test("failed save keeps the draft and names the saved configuration still in eff
   await page.evaluate(() => { (window as any).failSave = true; });
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.locator(".agent-intents__effective")).toContainText("still in effect");
-  await expect(page.locator(".agent-intents__effective")).toContainText("First Agent");
+  // The saved first choice is unavailable. The host resolved the second choice.
+  await expect(page.locator(".agent-intents__effective")).not.toContainText("First Agent");
+  await expect(page.locator(".agent-intents__effective")).toContainText("Second Agent");
   await expect(page.locator(".agent-intents__effective")).toContainText("Model");
   await expect(page.locator("#intent-prompt-discuss")).toHaveValue("仍在草稿中的说明");
   await page.evaluate(() => { (window as any).failSave = false; });

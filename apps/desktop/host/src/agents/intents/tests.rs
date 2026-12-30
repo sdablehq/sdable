@@ -96,13 +96,13 @@ fn default_fallback_and_recovery_use_current_catalog_without_rewriting_settings(
     let before = configuration.clone();
     let mut catalog = catalog();
     catalog.entries.get_mut("first").unwrap().models.clear();
-    let resolved = configuration.resolve(AgentIntent::Draft, &catalog, |_, _| Ok(()));
+    let resolved = configuration.resolve(AgentIntent::Draft, &catalog, None, |_, _| Ok(()));
     assert_eq!(resolved.selection.unwrap().agent, "second");
     assert_eq!(resolved.failures.len(), 1);
     catalog.entries.get_mut("first").unwrap().models = catalog.entries["second"].models.clone();
     assert_eq!(
         configuration
-            .resolve(AgentIntent::Draft, &catalog, |_, _| Ok(()))
+            .resolve(AgentIntent::Draft, &catalog, None, |_, _| Ok(()))
             .selection
             .unwrap()
             .agent,
@@ -126,7 +126,7 @@ fn explicit_invalid_selection_never_falls_back() {
             observation: None,
         },
     );
-    let resolved = configuration.resolve(AgentIntent::Execute, &catalog(), |_, _| Ok(()));
+    let resolved = configuration.resolve(AgentIntent::Execute, &catalog(), None, |_, _| Ok(()));
     assert!(resolved.selection.is_none());
     assert_eq!(resolved.failures.len(), 1);
     assert!(resolved.failures[0].contains("retired-model"));
@@ -134,14 +134,15 @@ fn explicit_invalid_selection_never_falls_back() {
 
 #[test]
 fn capability_owner_can_reject_a_catalog_ready_candidate() {
-    let resolved = configuration().resolve(AgentIntent::Review, &catalog(), |choice, intent| {
-        assert_eq!(intent, AgentIntent::Review);
-        if choice.agent == "first" {
-            Err("read-only review tools unavailable".into())
-        } else {
-            Ok(())
-        }
-    });
+    let resolved =
+        configuration().resolve(AgentIntent::Review, &catalog(), None, |choice, intent| {
+            assert_eq!(intent, AgentIntent::Review);
+            if choice.agent == "first" {
+                Err("read-only review tools unavailable".into())
+            } else {
+                Ok(())
+            }
+        });
     assert_eq!(resolved.selection.unwrap().agent, "second");
     assert!(resolved.failures[0].contains("review tools"));
 }
@@ -150,11 +151,11 @@ fn capability_owner_can_reject_a_catalog_ready_candidate() {
 fn all_unqualified_or_unconfigured_choices_fail_closed() {
     assert!(
         AgentIntentConfiguration::default()
-            .resolve(AgentIntent::Discuss, &catalog(), |_, _| Ok(()))
+            .resolve(AgentIntent::Discuss, &catalog(), None, |_, _| Ok(()))
             .selection
             .is_none()
     );
-    let resolved = configuration().resolve(AgentIntent::Discuss, &catalog(), |_, _| {
+    let resolved = configuration().resolve(AgentIntent::Discuss, &catalog(), None, |_, _| {
         Err("unsupported".into())
     });
     assert!(resolved.selection.is_none());
@@ -442,7 +443,7 @@ fn unresolved_intent_preserves_human_display_target_without_send_authority() {
     let mut metadata = catalog();
     metadata.invalidate_models("first");
     metadata.invalidate_models("second");
-    let pending = config.resolve(AgentIntent::Draft, &metadata, |_, _| Ok(()));
+    let pending = config.resolve(AgentIntent::Draft, &metadata, None, |_, _| Ok(()));
     assert!(pending.selection.is_none());
     assert_eq!(
         pending.display_target,
@@ -458,13 +459,13 @@ fn unresolved_intent_preserves_human_display_target_without_send_authority() {
             observation: None,
         },
     );
-    let explicit = config.resolve(AgentIntent::Draft, &metadata, |_, _| Ok(()));
+    let explicit = config.resolve(AgentIntent::Draft, &metadata, None, |_, _| Ok(()));
     assert!(explicit.selection.is_none());
     assert_eq!(explicit.display_target, Some(selection("second")));
     let generation = metadata.begin_model_discovery("second").unwrap().unwrap();
     let ready_models = catalog().entries["second"].models.clone();
     metadata.finish_model_discovery("second", generation, Ok(ready_models));
-    let ready = config.resolve(AgentIntent::Draft, &metadata, |_, _| Ok(()));
+    let ready = config.resolve(AgentIntent::Draft, &metadata, None, |_, _| Ok(()));
     assert_eq!(ready.display_target, ready.selection);
     assert!(ready.selection.is_some());
 }
@@ -812,7 +813,7 @@ fn resolution_adopts_the_permission_of_the_choice_it_actually_selects() {
     config.default_selections[0] = executable("first", AgentPermissionMode::FullAccess);
     config.default_selections[1] = executable("second", AgentPermissionMode::ApproveForMe);
     let metadata = catalog();
-    let resolved = config.resolve(AgentIntent::Execute, &metadata, |selection, _| {
+    let resolved = config.resolve(AgentIntent::Execute, &metadata, None, |selection, _| {
         if selection.agent == "first" {
             Err(sdable_core::error::ErrorInput::message(
                 "first tier unavailable",
@@ -948,7 +949,7 @@ fn observe_inherits_candidates_and_can_override_the_model_without_changing_other
     let metadata = catalog();
     let resolve = |config: &AgentIntentConfiguration, intent| {
         config
-            .resolve(intent, &metadata, |_, _| Ok(()))
+            .resolve(intent, &metadata, None, |_, _| Ok(()))
             .selection
             .unwrap()
     };
@@ -971,3 +972,5 @@ fn observe_inherits_candidates_and_can_override_the_model_without_changing_other
     config.intents.insert(AgentIntent::Draft, node);
     assert!(config.validate().is_err());
 }
+
+mod connection;

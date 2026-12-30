@@ -40,6 +40,7 @@ pub(super) fn execution_trigger(
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct IntentProjection {
+    connection_revision: Option<Revision>,
     configuration: ConfigurationView<AgentIntentConfiguration>,
     default_statuses: Vec<IntentSelectionStatus>,
     intent_statuses: BTreeMap<AgentIntent, IntentSelectionStatus>,
@@ -70,6 +71,18 @@ pub(super) fn require_capability(
         || crate::agent_runtime::supported_permission_modes_for(&selection.agent, custom).is_empty()
     {
         return Err("Agent has no supported governed execution Provider".into());
+    }
+    Ok(())
+}
+
+fn require_start_eligibility(
+    configuration: &agents::AgentConfiguration,
+    selection: &IntentSelection,
+    intent: AgentIntent,
+) -> Result<(), ErrorInput> {
+    require_capability(configuration, selection, intent)?;
+    if intent == AgentIntent::Execute {
+        require_selection_permission(configuration, selection)?;
     }
     Ok(())
 }
@@ -108,12 +121,29 @@ pub(super) fn resolve(
         .agent_metadata
         .lock()
         .map_err(|_| "Agent metadata lock poisoned")?;
-    Ok(current.resolve(intent, &metadata, |selection, intent| {
-        require_capability(&connection, selection, intent)
-    }))
+    Ok(
+        current.resolve(intent, &metadata, Some(&connection), |selection, intent| {
+            require_start_eligibility(&connection, selection, intent)
+        }),
+    )
+}
+
+pub(super) fn revalidate_start(
+    state: &RegistryState,
+    selection: &IntentSelection,
+    intent: AgentIntent,
+) -> Result<(), ErrorInput> {
+    let connection = state.agent_configuration.verified()?;
+    let metadata = state
+        .agent_metadata
+        .lock()
+        .map_err(|_| "Agent metadata lock poisoned")?;
+    agents::intents::validate_candidate(selection, &metadata, Some(&connection))?;
+    require_start_eligibility(&connection, selection, intent)
 }
 
 pub(super) struct IntentStart {
+    intent: AgentIntent,
     configuration: ConfigurationView<AgentIntentConfiguration>,
     candidates: Vec<IntentSelection>,
     failures: Vec<ErrorInput>,
@@ -130,6 +160,7 @@ impl IntentStart {
         defer_connection: bool,
     ) -> Result<(IntentSelection, ConfigurationView<AgentIntentConfiguration>), ErrorInput> {
         let Self {
+            intent,
             configuration,
             candidates,
             mut failures,
@@ -145,11 +176,10 @@ impl IntentStart {
             if state.agent_intents.verified()?.view() != configuration {
                 return Err("Agent intent changed during preparation; retry".into());
             }
-            let metadata = state
-                .agent_metadata
-                .lock()
-                .map_err(|_| "Agent metadata lock poisoned")?;
-            agents::intents::validate_selection(&selection, &metadata)?;
+            if let Err(error) = revalidate_start(state, &selection, intent) {
+                failures.push(error.context(format!("Agent {} was not usable", selection.agent)));
+                continue;
+            }
             return Ok((selection, configuration));
         }
         Err(ErrorInput::combined(
@@ -200,15 +230,9 @@ pub(super) fn start_candidates(
     let mut candidates = Vec::new();
     let mut failures = Vec::new();
     for selection in requested {
-        let qualification = agents::intents::validate_selection(&selection, &metadata)
-            .and_then(|_| require_capability(&connection, &selection, intent))
-            .and_then(|_| {
-                if intent == AgentIntent::Execute {
-                    require_selection_permission(&connection, &selection)
-                } else {
-                    Ok(())
-                }
-            });
+        let qualification =
+            agents::intents::validate_candidate(&selection, &metadata, Some(&connection))
+                .and_then(|_| require_start_eligibility(&connection, &selection, intent));
         match qualification {
             Ok(()) => candidates.push(selection),
             Err(error) => {
@@ -217,6 +241,7 @@ pub(super) fn start_candidates(
         }
     }
     Ok(IntentStart {
+        intent,
         configuration,
         candidates,
         failures,
@@ -225,10 +250,7 @@ pub(super) fn start_candidates(
 
 pub(super) fn projection(state: &RegistryState) -> Result<IntentProjection, ErrorInput> {
     let configuration = state.agent_intents.view()?;
-    let connection = state
-        .agent_configuration
-        .verified()
-        .map(|read| read.clone());
+    let connection = state.agent_configuration.verified().map(|read| read.view());
     let connection_error = connection
         .as_ref()
         .err()
@@ -251,21 +273,23 @@ pub(super) fn projection(state: &RegistryState) -> Result<IntentProjection, Erro
         .agent_metadata
         .lock()
         .map_err(|_| "Agent metadata lock poisoned")?;
+    let status = |selection: &IntentSelection| {
+        let basis = connection.as_ref().ok().map(|view| &view.data);
+        agents::intents::selection_status_for_connection(selection, &metadata, basis)
+    };
     let default_statuses = configuration
         .default_selections
         .iter()
-        .map(|selection| agents::intents::selection_status(selection, &metadata))
+        .map(status)
         .collect();
     let intent_statuses = configuration
         .intents
         .iter()
         .filter_map(|(intent, settings)| {
-            settings.selection.as_ref().map(|selection| {
-                (
-                    *intent,
-                    agents::intents::selection_status(selection, &metadata),
-                )
-            })
+            settings
+                .selection
+                .as_ref()
+                .map(|selection| (*intent, status(selection)))
         })
         .collect();
     use sdable_core::session::AgentTrigger::*;
@@ -301,10 +325,15 @@ pub(super) fn projection(state: &RegistryState) -> Result<IntentProjection, Erro
         .map(|intent| {
             (
                 intent,
-                configuration.resolve(intent, &metadata, |selection, intent| match &connection {
-                    Ok(connection) => require_capability(connection, selection, intent),
-                    Err(error) => Err(error.clone()),
-                }),
+                configuration.resolve(
+                    intent,
+                    &metadata,
+                    connection.as_ref().ok().map(|v| &v.data),
+                    |selection, intent| match &connection {
+                        Ok(connection) => require_start_eligibility(connection, selection, intent),
+                        Err(error) => Err(error.clone()),
+                    },
+                ),
             )
         })
         .collect::<BTreeMap<_, _>>();
@@ -326,6 +355,10 @@ pub(super) fn projection(state: &RegistryState) -> Result<IntentProjection, Erro
         Err(_) => BTreeMap::new(),
     };
     Ok(IntentProjection {
+        connection_revision: connection
+            .as_ref()
+            .ok()
+            .and_then(|view| view.revision.clone()),
         configuration,
         default_statuses,
         intent_statuses,

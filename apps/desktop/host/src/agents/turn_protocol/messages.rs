@@ -1,3 +1,4 @@
+pub use agent_transport::rpc::{JsonRpcEnvelope, json_rpc_envelope};
 use sdable_core::error::ErrorInput;
 use sdable_core::session::{SessionMessagePart, SessionMessagePartKind, SessionMessagePartStatus};
 use serde::{Deserialize, Serialize};
@@ -264,50 +265,7 @@ impl AgentTurnSnapshot {
 }
 
 pub fn write_rpc(stdin: &mut impl Write, value: Value) -> Result<(), ErrorInput> {
-    let bytes = serde_json::to_vec(&value).map_err(ErrorInput::from)?;
-    stdin.write_all(&bytes).map_err(ErrorInput::from)?;
-    stdin.write_all(b"\n").map_err(ErrorInput::from)?;
-    stdin.flush().map_err(ErrorInput::from)
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum JsonRpcEnvelope<'a> {
-    Request {
-        id: &'a Value,
-        method: &'a str,
-        params: Option<&'a Value>,
-    },
-    Notification {
-        method: &'a str,
-        params: Option<&'a Value>,
-    },
-    Response {
-        id: &'a Value,
-        result: Option<&'a Value>,
-        error: Option<&'a Value>,
-    },
-    Invalid,
-}
-
-pub fn json_rpc_envelope(value: &Value) -> JsonRpcEnvelope<'_> {
-    let Some(object) = value.as_object() else {
-        return JsonRpcEnvelope::Invalid;
-    };
-    let method = object.get("method").and_then(Value::as_str);
-    let id = object.get("id");
-    let params = object.get("params");
-    match (method, id) {
-        (Some(method), Some(id)) => JsonRpcEnvelope::Request { id, method, params },
-        (Some(method), None) => JsonRpcEnvelope::Notification { method, params },
-        (None, Some(id)) if object.contains_key("result") || object.contains_key("error") => {
-            JsonRpcEnvelope::Response {
-                id,
-                result: object.get("result"),
-                error: object.get("error"),
-            }
-        }
-        _ => JsonRpcEnvelope::Invalid,
-    }
+    agent_transport::rpc::write_rpc(stdin, &value).map_err(ErrorInput::from)
 }
 
 #[derive(Debug, Clone)]

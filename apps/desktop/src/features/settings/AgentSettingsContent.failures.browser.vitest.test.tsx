@@ -1,4 +1,4 @@
-import { afterEach, assert, expect, test, vi } from "vitest";
+import { beforeEach, afterEach, assert, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react/pure";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
@@ -14,6 +14,11 @@ import { intentFixture } from "../../../../../quality/fixtures/data/intent";
 import "../../styles/app.scss";
 
 const t = locales["zh-CN"];
+beforeEach(() => {
+  const copy = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+  return () => { copy.mockRestore(); };
+});
+
 afterEach(async () => {
   await cleanup();
   clearMocks();
@@ -79,7 +84,7 @@ async function verifyCatalog(catalog: AgentMetadataCache, adapter: string, expec
   assert.include(owner.textContent ?? "", id);
   await userEvent.click(owner.querySelector<HTMLButtonElement>(".error-copy button")!);
   await vi.waitFor(async () => {
-    const clipboard = await navigator.clipboard.readText();
+    const clipboard = vi.mocked(navigator.clipboard.writeText).mock.lastCall?.[0] ?? "";
     assert.equal(JSON.parse(clipboard).errorId, id);
     assert.include(clipboard, expectedDetail);
     if (shared) {
@@ -182,7 +187,7 @@ if ([initial, version, recovered].some(value => value !== undefined)) {
     assert.notInclude(root.textContent ?? "", id);
     await userEvent.click(runtime.querySelector<HTMLButtonElement>(".error-copy button")!);
     await vi.waitFor(async () => {
-      const clipboard = await navigator.clipboard.readText();
+      const clipboard = vi.mocked(navigator.clipboard.writeText).mock.lastCall?.[0] ?? "";
       const copy = JSON.parse(clipboard);
       assert.equal(copy.errorId, versionId);
       assert.include(clipboard, "fixture version refused");
@@ -239,7 +244,7 @@ async function verifyInstall({ failed, recovered, warm }: InstallSnapshots) {
   assert.isNull(document.querySelector("dialog[open], .agent-connection-operation"));
   await userEvent.click(row.querySelector<HTMLButtonElement>(".error-copy button")!);
   await vi.waitFor(async () => {
-    const clipboard = await navigator.clipboard.readText();
+    const clipboard = vi.mocked(navigator.clipboard.writeText).mock.lastCall?.[0] ?? "";
     assert.equal(JSON.parse(clipboard).errorId, id);
     assert.include(clipboard, "controlled upgrade refusal");
   });

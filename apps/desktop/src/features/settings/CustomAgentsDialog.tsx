@@ -11,26 +11,44 @@ import { reportError } from "../../lib/errorReporting";
 import { useUnsavedDraft } from "../../state/workspace/useWorkspaceStore";
 import "./CustomAgentsDialog.scss";
 
-type Draft = { editing: boolean; id: string; name: string; program: string; args: string; env: string };
+type Lines = { text: string; json: boolean };
+type Draft = { editing: boolean; id: string; name: string; program: string; args: Lines; env: Lines };
 
-function customAgentFromDraft(draft: Draft | null): CustomAgentDefinition | null {
-  if (!draft) return null;
-  const id = draft.id.trim();
-  const name = draft.name.trim();
-  const program = draft.program.trim();
-  if (!id || !name || !program) return null;
-  const env: Record<string, string> = {};
-  for (const line of draft.env.split("\n").map((value) => value.trim()).filter(Boolean)) {
-    const separator = line.indexOf("=");
-    if (separator > 0) env[line.slice(0, separator).trim()] = line.slice(separator + 1).trim();
+function editableLines(values: string[]): Lines {
+  const json = values.some(value => value === "" || /[\r\n]/.test(value));
+  return { json, text: json ? JSON.stringify(values, null, 2) : values.join("\n") };
+}
+
+function readLines({ text, json }: Lines): string[] | null {
+  if (!json) return text === "" ? [] : text.split("\n");
+  try {
+    const values: unknown = JSON.parse(text);
+    return Array.isArray(values) && values.every(value => typeof value === "string") ? values : null;
+  } catch {
+    return null;
   }
-  return {
-    id,
-    name,
-    program,
-    args: draft.args.split("\n").map((value) => value.trim()).filter(Boolean),
-    env,
-  };
+}
+
+function validateDraft(draft: Draft, agents: CustomAgentDefinition[], t: Translation): {
+  agent?: CustomAgentDefinition; issue?: string;
+} {
+  const id = draft.editing ? draft.id : draft.id.trim();
+  if (!draft.editing && agents.some(agent => agent.id === id)) return { issue: t.customAgentDuplicateId };
+  const args = readLines(draft.args);
+  const lines = readLines(draft.env);
+  if (!args || !lines) return { issue: t.customAgentInvalidArray };
+  const env = new Map<string, string>();
+  for (const line of lines) {
+    if (!line && !draft.env.json) continue;
+    const separator = line.indexOf("=");
+    const key = line.slice(0, separator);
+    if (separator < 1 || !key.trim()) return { issue: t.customAgentInvalidEnv };
+    if (env.has(key)) return { issue: t.customAgentDuplicateEnv };
+    env.set(key, line.slice(separator + 1));
+  }
+  const name = draft.name.trim();
+  if (!id || !name || !draft.program.trim()) return {};
+  return { agent: { id, name, program: draft.program, args, env: Object.fromEntries(env) } };
 }
 
 function sameAgent(a: CustomAgentDefinition | undefined, b: CustomAgentDefinition | undefined) {
@@ -55,6 +73,7 @@ export function CustomAgentsDialog({ projectId, configuration, t, onClose }: {
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<{ error: unknown; additionalDiagnostics?: unknown[] } | null>(null);
   const [conflict, setConflict] = useState(false);
+  const { agent, issue } = draft ? validateDraft(draft, customAgents, t) : {};
   async function save(next: CustomAgentDefinition[]) {
     if (busy) return;
     setBusy(true);
@@ -101,22 +120,30 @@ export function CustomAgentsDialog({ projectId, configuration, t, onClose }: {
             {customAgents.map((custom) => <li key={custom.id}>
               <div><strong>{custom.name}</strong><code>{custom.args.length > 0 ? `${custom.program} ${custom.args.join(" ")}` : custom.program}</code></div>
               <ActionButton purpose="manage" disabled={busy || draft !== null} onClick={() => setDraft({
-                ...custom, editing: true, args: custom.args.join("\n"),
-                env: Object.entries(custom.env).map(([name, value]) => `${name}=${value}`).join("\n"),
+                ...custom, editing: true, args: editableLines(custom.args),
+                env: editableLines(Object.entries(custom.env).map(([name, value]) => `${name}=${value}`)),
               })}>{t.edit}</ActionButton>
               <ActionButton purpose="destructive" disabled={busy || draft !== null} onClick={() => void save(customAgents.filter((candidate) => candidate.id !== custom.id))}>{t.customAgentRemove}</ActionButton>
             </li>)}
           </ul>}
         {draft === null
-          ? <ActionButton purpose="manage" disabled={busy} onClick={() => setDraft({ editing: false, id: "", name: "", program: "", args: "", env: "" })}>{t.customAgentAdd}</ActionButton>
+          ? <ActionButton purpose="manage" disabled={busy} onClick={() => setDraft({ editing: false, id: "", name: "", program: "", args: editableLines([]), env: editableLines([]) })}>{t.customAgentAdd}</ActionButton>
           : <div className="custom-agents-dialog__editor">
             <label><span>{t.customAgentId}</span><input readOnly={draft.editing} value={draft.id} onChange={(event) => setDraft({ ...draft, id: event.target.value })} /></label>
             <label><span>{t.customAgentName}</span><input value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /></label>
             <label><span>{t.customAgentProgram}</span><input value={draft.program} onChange={(event) => setDraft({ ...draft, program: event.target.value })} /></label>
-            <label><span>{t.customAgentArgs}</span><textarea rows={3} value={draft.args} onChange={(event) => setDraft({ ...draft, args: event.target.value })} /></label>
-            <label><span>{t.customAgentEnv}</span><textarea rows={3} value={draft.env} onChange={(event) => setDraft({ ...draft, env: event.target.value })} /></label>
-            <EditDecisionGroup confirmLabel={t.save} cancelLabel={t.cancel} busy={busy} confirmDisabled={conflict || customAgentFromDraft(draft) === null}
-              onConfirm={() => { const next = customAgentFromDraft(draft); if (next) void save([...customAgents.filter((candidate) => candidate.id !== next.id), next]); }}
+            <label><span>{draft.args.json ? t.customAgentArgsJson : t.customAgentArgs}</span>
+              <textarea rows={3} value={draft.args.text} onChange={(event) => setDraft({ ...draft, args: { ...draft.args, text: event.target.value } })} /></label>
+            <label><span>{draft.env.json ? t.customAgentEnvJson : t.customAgentEnv}</span>
+              <textarea rows={3} value={draft.env.text} onChange={(event) => setDraft({ ...draft, env: { ...draft.env, text: event.target.value } })} /></label>
+            {issue && <p role="alert" className="custom-agents-dialog__hint">{issue}</p>}
+            <EditDecisionGroup confirmLabel={t.save} cancelLabel={t.cancel} busy={busy} confirmDisabled={conflict || !agent}
+              onConfirm={() => {
+                if (!agent || conflict) return;
+                void save(draft.editing
+                  ? customAgents.map(item => item.id === agent.id ? agent : item)
+                  : [...customAgents, agent]);
+              }}
               onCancel={() => { setDraft(null); setConflict(false); setFailure(null); }} />
           </div>}
       </DialogBody>

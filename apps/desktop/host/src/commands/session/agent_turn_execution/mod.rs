@@ -116,6 +116,7 @@ pub(super) async fn execute_agent_message(
     }
     super::agent_connection::prepare_agent_runtime(&state, session.adapter.clone()).await?;
     let requested_selection = {
+        let connection = state.agent_configuration.verified()?;
         let metadata = state
             .agent_metadata
             .lock()
@@ -129,7 +130,7 @@ pub(super) async fn execute_agent_message(
             managed_execution_permission: None,
             runtime_fingerprint: entry.runtime_fingerprint.clone(),
         };
-        agents::intents::validate_selection(&selection, &metadata)?;
+        agents::intents::validate_candidate(&selection, &metadata, Some(&connection))?;
         selection
     };
     let correction_target = if let Some(event_id) = edit_event_id.as_deref() {
@@ -281,11 +282,12 @@ pub(super) async fn execute_agent_message(
     let assistant_event_id = visible_event_id("assistant", &turn_id);
     let (cancel_sender, cancel_receiver) = mpsc::channel();
     let turn_selection = {
+        let connection = state.agent_configuration.verified()?;
         let metadata = state
             .agent_metadata
             .lock()
             .map_err(|_| "Agent metadata cache lock poisoned")?;
-        agents::intents::validate_selection(&requested_selection, &metadata)?
+        agents::intents::validate_candidate(&requested_selection, &metadata, Some(&connection))?
     };
     let review_basis = if role.context == super::session_capabilities::ContextSource::EvidenceReview
     {
@@ -415,11 +417,11 @@ pub(super) async fn execute_agent_message(
             )?;
 
             let context = Arc::new(context);
-            state
-                .agent_metadata
-                .lock()
-                .map_err(|_| "Agent metadata cache lock poisoned")?
-                .usable_entry(&session.adapter)?;
+            {
+                let connection = state.agent_configuration.verified()?;
+                let metadata = state.agent_metadata.lock().map_err(|_| "Agent metadata cache lock poisoned")?;
+                agents::intents::validate_candidate(&requested_selection, &metadata, Some(&connection))?;
+            }
             let intent_prompt = admitted_sessions
                 .turn(&turn_id)
                 .and_then(|turn| turn.intent_snapshot)
@@ -641,7 +643,9 @@ pub(super) async fn execute_agent_message(
             let (permission_handler, elicitation_handler) = handlers::provider_handlers(
                 &state, &app, &session_id, &active_turn_guard, &surface,
             );
-            active_turn_guard.mark_running()?;
+            if let Some(interrupted) = active_turn_guard.start_or_interrupt(&assistant_event_id)? {
+                return stored_turn_result(&state, &session_id, interrupted).await;
+            }
             let work = {
                 let work_controller = Arc::clone(&runtime_supervisor);
                 let work_session = runtime_session_id.clone();
