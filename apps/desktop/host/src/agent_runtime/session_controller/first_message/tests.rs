@@ -1,3 +1,5 @@
+#![cfg(test)]
+
 use super::*;
 use sdable_core::session::{AgentTurnStatus, QueuePauseReason, QueuedMessageInput, SessionSpace};
 

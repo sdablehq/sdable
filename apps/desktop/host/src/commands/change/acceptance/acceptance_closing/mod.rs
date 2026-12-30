@@ -232,16 +232,13 @@ pub(super) fn stop_accept_change_sessions(
     receipt_command_id: &str,
 ) -> Result<bool, AcceptFailure> {
     use sdable_core::acceptance::{AcceptStep, AcceptStepState};
-    let progress = super::acceptance_execution::read_authority(
-        &state.change,
-        project_id,
-        |authority| {
+    let progress =
+        super::acceptance_execution::read_authority(&state.change, project_id, |authority| {
             authority
                 .accept_progress(change_id)
                 .map_err(ErrorInput::from)?
                 .ok_or_else(|| ErrorInput::from("Accept progress is missing"))
-        },
-    )?;
+        })?;
     if progress
         .step(AcceptStep::StopChangeSessions)
         .is_some_and(|item| item.state == AcceptStepState::Completed)
@@ -252,49 +249,45 @@ pub(super) fn stop_accept_change_sessions(
         .step(AcceptStep::StopChangeSessions)
         .is_none_or(|item| item.receipt_id.is_none() || item.state == AcceptStepState::Failed)
     {
-        super::acceptance_execution::lock_authority(
-            &state.change,
-            project_id,
-            |authority| {
-                let command = sdable_core::authority::CommandId::from(format!(
-                    "{}:{}",
-                    receipt_command_id,
-                    accept_step_key(AcceptStep::StopChangeSessions)
-                ));
-                let mut next = authority
-                    .begin_change(project_id, change_id, &[command.clone()], &[])
-                    .map_err(ErrorInput::from)?;
-                let receipt = next.prepare_change_effect(
-                    command,
-                    lease,
+        super::acceptance_execution::lock_authority(&state.change, project_id, |authority| {
+            let command = sdable_core::authority::CommandId::from(format!(
+                "{}:{}",
+                receipt_command_id,
+                accept_step_key(AcceptStep::StopChangeSessions)
+            ));
+            let mut next = authority
+                .begin_change(project_id, change_id, &[command.clone()], &[])
+                .map_err(ErrorInput::from)?;
+            let receipt = next.prepare_change_effect(
+                command,
+                lease,
+                change_id,
+                accept_step_description(
+                    project_id,
                     change_id,
-                    accept_step_description(
-                        project_id,
-                        change_id,
-                        progress.revision,
-                        receipt_command_id,
-                        AcceptStep::StopChangeSessions,
-                    ),
-                )?;
-                let mut updated = progress;
-                updated.ensure_terminal_session_step();
-                updated
-                    .step_mut(AcceptStep::StopChangeSessions)
-                    .expect("terminal step exists")
-                    .receipt_id = Some(receipt.id);
-                let item = updated
-                    .step_mut(AcceptStep::StopChangeSessions)
-                    .expect("terminal step exists");
-                item.state = AcceptStepState::Pending;
-                item.error = None;
-                item.result = None;
-                updated.failed = false;
-                updated.failure = None;
-                next.set_accept_progress(updated)?;
-                next.commit()?;
-                Ok(())
-            },
-        )?;
+                    progress.revision,
+                    receipt_command_id,
+                    AcceptStep::StopChangeSessions,
+                ),
+            )?;
+            let mut updated = progress;
+            updated.ensure_terminal_session_step();
+            updated
+                .step_mut(AcceptStep::StopChangeSessions)
+                .expect("terminal step exists")
+                .receipt_id = Some(receipt.id);
+            let item = updated
+                .step_mut(AcceptStep::StopChangeSessions)
+                .expect("terminal step exists");
+            item.state = AcceptStepState::Pending;
+            item.error = None;
+            item.result = None;
+            updated.failed = false;
+            updated.failure = None;
+            next.set_accept_progress(updated)?;
+            next.commit()?;
+            Ok(())
+        })?;
         emit_change_projection_invalidation(state, project_id);
         state.publish_change_summaries(project_id, std::slice::from_ref(change_id));
     }
@@ -316,11 +309,12 @@ pub(super) fn stop_accept_change_sessions(
         AcceptStep::StopChangeSessions,
     )?;
     super::acceptance_execution::publish_progress();
-    let previous = super::acceptance_execution::read_authority(
-        &state.change,
-        project_id,
-        |authority| Ok(authority.accept_progress(change_id)?.and_then(|p| p.closing)),
-    )?;
+    let previous =
+        super::acceptance_execution::read_authority(&state.change, project_id, |authority| {
+            Ok(authority
+                .accept_progress(change_id)?
+                .and_then(|p| p.closing))
+        })?;
     let permit = super::acceptance_execution::continuation(project_id)?;
     let scope = sdable_core::session::SessionReadScope::Change(change_id.clone());
     let session_store = match permit.as_ref() {
@@ -536,31 +530,33 @@ pub(super) fn stop_accept_change_sessions(
         .as_ref()
         .err()
         .map(|error| sdable_core::error::ErrorScope::named("acceptFailed").capture(error.clone()));
-    let progress_result =
-        super::acceptance_execution::lock_authority(&state.change, project_id, |authority| {
-        let mut next = authority.begin_change(project_id, change_id, &[], &[])?;
-        let mut progress = next
-            .accept_progress(change_id)
-            .ok_or("Accept progress is missing")?;
-        if let Some(closing) = known_closing.as_ref() {
-            progress.closing = Some(closing.clone());
-        }
-        let failure = operation_failure.as_ref().map(|error| serde_json::json!({"code":error.code,"data":error.diagnostic_data(),"message":error.technical_detail}))
-        .or_else(|| progress.closing.as_ref().and_then(|closing| closing.remaining.iter().find_map(|item| item.diagnostic.clone())));
-        progress.failed = failure.is_some();
-        progress.failure = failure
-            .as_ref()
-            .and_then(|value| value.get("message"))
-            .and_then(serde_json::Value::as_str)
-            .map(str::to_owned);
-        let awaiting_decision = !complete && !progress.failed;
-        if let Some(item) = progress.step_mut(AcceptStep::StopChangeSessions) {
-            if failure.is_some() {
-                item.diagnostic = failure;
+    let progress_result = super::acceptance_execution::lock_authority(
+        &state.change,
+        project_id,
+        |authority| {
+            let mut next = authority.begin_change(project_id, change_id, &[], &[])?;
+            let mut progress = next
+                .accept_progress(change_id)
+                .ok_or("Accept progress is missing")?;
+            if let Some(closing) = known_closing.as_ref() {
+                progress.closing = Some(closing.clone());
             }
-            item.error = None;
-            item.result = if awaiting_decision {
-                Some(
+            let failure = operation_failure.as_ref().map(|error| serde_json::json!({"code":error.code,"data":error.diagnostic_data(),"message":error.technical_detail}))
+        .or_else(|| progress.closing.as_ref().and_then(|closing| closing.remaining.iter().find_map(|item| item.diagnostic.clone())));
+            progress.failed = failure.is_some();
+            progress.failure = failure
+                .as_ref()
+                .and_then(|value| value.get("message"))
+                .and_then(serde_json::Value::as_str)
+                .map(str::to_owned);
+            let awaiting_decision = !complete && !progress.failed;
+            if let Some(item) = progress.step_mut(AcceptStep::StopChangeSessions) {
+                if failure.is_some() {
+                    item.diagnostic = failure;
+                }
+                item.error = None;
+                item.result = if awaiting_decision {
+                    Some(
                     if !quiet {
                         "Waiting for the original Session Turns and queues to stop writing"
                     } else {
@@ -568,14 +564,15 @@ pub(super) fn stop_accept_change_sessions(
                     }
                     .into(),
                 )
-            } else {
-                None
-            };
-        }
-        next.set_accept_progress(progress)?;
-        next.commit()?;
-        Ok(())
-    });
+                } else {
+                    None
+                };
+            }
+            next.set_accept_progress(progress)?;
+            next.commit()?;
+            Ok(())
+        },
+    );
     let combined = combine(combined, progress_result);
 
     let settlement = if complete && combined.is_ok() {
