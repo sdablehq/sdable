@@ -362,7 +362,7 @@ async fn change_api_key(
     key: Option<&str>,
 ) -> Result<(), ErrorInput> {
     agents::api_key_env_name(adapter)?;
-    if key == Some("") {
+    if key.is_some_and(|value| value.trim().is_empty()) {
         return Err("API key cannot be empty".into());
     }
     let guard = {
@@ -421,7 +421,7 @@ pub async fn save_agent_api_key(
     crate::response::CommandError,
 > {
     crate::command_error_scope!("save_agent_api_key", async {
-        change_api_key(&state, &adapter, Some(api_key.trim())).await?;
+        change_api_key(&state, &adapter, Some(&api_key)).await?;
         state.agent_configuration.view()
     })
 }
