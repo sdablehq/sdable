@@ -105,7 +105,7 @@ pub(crate) fn publish_surface_with_delivery(
         Some(surface) => surface.revision + 1,
         None => 1,
     };
-    guard.insert(
+    let previous = guard.insert(
         session_id.to_string(),
         Surface {
             tools,
@@ -118,6 +118,10 @@ pub(crate) fn publish_surface_with_delivery(
     if previous_revision != Some(revision) {
         changed.notify_all();
     }
+    drop(guard);
+    if let Some(previous) = previous {
+        previous.authorization.retire();
+    }
 }
 
 pub(crate) fn turn_surface(session_id: &str) -> Option<Arc<super::capabilities::TurnSurface>> {
@@ -129,11 +133,14 @@ pub(crate) fn turn_surface(session_id: &str) -> Option<Arc<super::capabilities::
 }
 
 pub(crate) fn clear_turn_surface(session_id: &str) {
-    with_registry(|registry| {
-        if let Some(surface) = registry.get_mut(session_id) {
-            surface.authorization = Authorization::Inactive;
-        }
+    let previous = with_registry(|registry| {
+        registry
+            .get_mut(session_id)
+            .map(|surface| std::mem::replace(&mut surface.authorization, Authorization::Inactive))
     });
+    if let Some(previous) = previous {
+        previous.retire();
+    }
 }
 
 #[cfg(test)]
@@ -155,7 +162,10 @@ pub(super) fn revision(session_id: &str) -> u64 {
 
 #[derive(Clone)]
 enum Authorization {
-    Turn(Arc<super::capabilities::TurnSurface>),
+    Turn {
+        surface: Arc<super::capabilities::TurnSurface>,
+        waits: agents::ToolRequestCancellation,
+    },
     #[cfg(any(test, feature = "definition-command-test-support"))]
     Direct,
     Inactive,
@@ -164,7 +174,10 @@ enum Authorization {
 impl Authorization {
     fn published(turn: Option<Arc<super::capabilities::TurnSurface>>) -> Self {
         match turn {
-            Some(turn) => Self::Turn(turn),
+            Some(surface) => Self::Turn {
+                surface,
+                waits: agents::ToolRequestCancellation::default(),
+            },
             #[cfg(any(test, feature = "definition-command-test-support"))]
             None => Self::Direct,
             #[cfg(not(any(test, feature = "definition-command-test-support")))]
@@ -172,9 +185,16 @@ impl Authorization {
         }
     }
 
+    // Wait handlers can call back into the host, so retire outside the registry lock.
+    fn retire(self) {
+        if let Self::Turn { waits, .. } = self {
+            waits.cancel();
+        }
+    }
+
     fn turn(&self) -> Option<&Arc<super::capabilities::TurnSurface>> {
         match self {
-            Self::Turn(turn) => Some(turn),
+            Self::Turn { surface, .. } => Some(surface),
             _ => None,
         }
     }
@@ -190,6 +210,25 @@ pub(super) struct DeliverySurface {
 }
 
 impl DeliverySurface {
+    pub(super) fn with_tool_wait<T>(
+        &self,
+        run: impl FnOnce() -> Result<T, ErrorInput>,
+    ) -> Result<T, ErrorInput> {
+        let Authorization::Turn { waits, .. } = &self.authorization else {
+            return run();
+        };
+        // Either owner can stop the work. Only the peer can withdraw the reply.
+        let work = agents::ToolRequestCancellation::default();
+        let turn_work = work.clone();
+        let _turn = waits.on_cancel(move || turn_work.cancel());
+        let _peer = agents::current_tool_request().map(|peer| {
+            let peer_work = work.clone();
+            peer.on_cancel(move || peer_work.cancel())
+        });
+        work.check()?;
+        agents::with_tool_request(work, run)
+    }
+
     pub(super) fn catalog(&self, project: impl Fn(&agents::DynamicTool) -> Value) -> Value {
         Value::Array(
             self.tools
@@ -214,7 +253,7 @@ impl DeliverySurface {
                 .into());
         }
         let allowed = match &self.authorization {
-            Authorization::Turn(turn) => {
+            Authorization::Turn { surface: turn, .. } => {
                 turn.publishes(name)
                     && with_registry(|registry| {
                         registry.get(&self.session_id).is_some_and(|live| {
@@ -300,9 +339,9 @@ pub(super) fn wake() {
 }
 
 pub(super) fn clear(session_id: &str) {
-    with_registry(|registry| {
-        registry.remove(session_id);
-    });
+    if let Some(previous) = with_registry(|registry| registry.remove(session_id)) {
+        previous.authorization.retire();
+    }
     let (_, changed) = registry();
     changed.notify_all();
 }

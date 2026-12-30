@@ -139,6 +139,8 @@ impl AcpElicitationRegistry {
             response.as_object_mut().unwrap().remove("content");
         }
         let result = self.write(entry.id.clone(), Ok(response));
+        // Closing a still-open URL modal can synchronously call this responder again.
+        drop(admission);
         if let Some(callback) = callback {
             callback();
         }

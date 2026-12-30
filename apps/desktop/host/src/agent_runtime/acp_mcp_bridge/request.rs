@@ -99,7 +99,8 @@ fn bridge_outcome(
         .map_err(|error| sdable_core::error::ErrorScope::named("agentToolFailed").capture(error))?;
     let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         agents::with_tool_invocation(invocation, || {
-            (tool.handler)(arguments.cloned().unwrap_or_else(|| json!({})))
+            surface
+                .with_tool_wait(|| (tool.handler)(arguments.cloned().unwrap_or_else(|| json!({}))))
         })
     }))
     .map_err(|payload| {
