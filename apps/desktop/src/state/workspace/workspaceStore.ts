@@ -46,7 +46,7 @@ export type WorkspaceProjectState = {
   board: { time: BoardTimeSelection };
   boardScroll: { identity: string; left: number; top: number } | null;
   queryPositions: Record<string, QueryPosition>;
-  changeList: { search: string; page: number; pageSize: number | null };
+  changeList: { stage?: import("../../types/change").ChangeStage | undefined; search: string; page: number; pageSize: number | null };
   changeListPosition: { key: string; top: number; changeId: string | null } | null;
 };
 export type QueryPosition = {

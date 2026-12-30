@@ -188,7 +188,7 @@ function Shell({ projectName = "山岚笔记" }: { projectName?: string }) {
           </SessionRail>
         }
         workspaceContent={
-          current.experiment || current.shelf === "trials" ? (
+          current.experiment || current.shelf === "trials" || current.shelf === "artifacts" || current.shelf === "recent" ? (
             <WorkPage work={work} chat={chat} sendEdit={vi.fn()} />
           ) : (
             <ExplorationPage
@@ -264,7 +264,7 @@ test("new conversation stays visible on the space, experiments and preview while
   const button = (name: string | RegExp) => page.getByRole("button", { name, exact: typeof name === "string" });
   await expect.element(page.getByText("公共记录")).toBeVisible();
   const left = button("收起侧栏").element();
-  const right = document.querySelector<HTMLButtonElement>(".desk-rail .desk-utility")!;
+  const right = document.querySelector<HTMLButtonElement>("[data-conversations-trigger]")!;
   const rail = document.querySelector<HTMLElement>(".desk-rail")!;
   const togglePosition = left.getBoundingClientRect();
   const navRect = document.querySelector(".project-navigation")!.getBoundingClientRect();
@@ -344,35 +344,24 @@ test("new conversation stays visible on the space, experiments and preview while
   expect(hit(compose)).toBe(true);
   expect(compose.getBoundingClientRect().width).toBeGreaterThanOrEqual(40);
   expect(compose.querySelector("svg")!.getBoundingClientRect().width).toBeLessThan(compose.getBoundingClientRect().width);
-  const handbook = button("手册");
   const directory = document.querySelector<HTMLElement>(".desk-level")!;
-  await handbook.hover();
-  await expect.poll(() => directory.getAttribute("aria-label")).toBe("手册");
-  await expect.element(button("固定")).toBeVisible();
-  expect(document.querySelector(".desk-rail [aria-current]")!.textContent).toBe("空间");
-  await page.elementLocator(directory).hover();
-  expect(document.querySelector(".desk-rail")!.getBoundingClientRect().left).toBe(0);
-  if (import.meta.env.VITE_CAPTURE_EXPLORATION) {
-    await page.screenshot({ path: "../../../../../.test-results/desk-consult.png" });
-  }
-  await button("关闭").click();
+  const access = button("山岚笔记");
+  await access.click();
+  await expect.element(button(t.principles)).toBeVisible();
+  await expect.element(button(t.specs)).toBeVisible();
+  await access.click();
   expect(directory.inert).toBe(true);
   expect(frame.contentWindow === original).toBe(true);
-  await button("探索").hover();
-  await expect.element(button("固定")).toBeVisible();
-  for (const item of rail.querySelectorAll("[data-section]")) {
-    expect(getComputedStyle(item.querySelector("svg")!).color).toBe(getComputedStyle(item).color);
-  }
-  await button("固定").click();
-  expect(directory.inert).toBe(false);
-  expect(directory.getAttribute("aria-label")).toBe("探索");
+  await button("展开侧栏").click();
+  await expect.element(page.getByRole("searchbox", { name: "搜索空间" })).toBeVisible();
+  expect(directory.getAttribute("aria-label")).toBe("空间");
   expect(frame.contentWindow === original).toBe(true);
   await button("收起侧栏").click();
   await expect.poll(() => directory.inert).toBe(true);
   await button("沉浸模式").click();
   await button("退出沉浸").click();
   expect(frame.contentWindow === original).toBe(true);
-  await button(/语音输入/).click();
+  await page.elementLocator(document.querySelector('[aria-label="语音输入"][title="语音输入"]')!).click();
   await capture("space-wide");
   const back = document.querySelector(".space-mast__actions button")!;
   expect(hit(back)).toBe(true);
@@ -409,15 +398,15 @@ test("new conversation stays visible on the space, experiments and preview while
   await page.elementLocator(back).click();
   await expect.element(button(t.newSession)).toBeVisible();
   expect(left.getAttribute("aria-expanded")).toBe("true");
-  await button("探索").click();
+  await button("成果").click();
+  await button("全部实验").click();
   await expect.element(page.getByRole("heading", { name: "全部实验" })).toBeVisible();
   await expect.element(button("新建实验")).toBeVisible();
   const heading = page.getByRole("heading", { name: "全部实验" });
   const pageHeader = heading.element().closest("header")!;
-  await expect.poll(() => pageHeader.getBoundingClientRect().left).toBeCloseTo(gripEdge(), 0);
-  const padding = getComputedStyle(pageHeader);
-  expect(padding.paddingInlineStart).toBe(padding.paddingInlineEnd);
-  expect(getComputedStyle(heading.element().closest("header")!).backgroundColor).toBe(getComputedStyle(directory).backgroundColor);
+  await expect.poll(() => pageHeader.getBoundingClientRect().left).toBeCloseTo(rail.getBoundingClientRect().right, 0);
+  expect(document.querySelector(".desk-level")).toBeNull();
+  expect(hit(right)).toBe(true);
   if (import.meta.env.VITE_CAPTURE_EXPLORATION) {
     await heading.hover();
     await Promise.all(document.getAnimations().filter(a => a.effect?.getTiming().iterations === 1).map(a => a.finished.catch(noop)));
@@ -428,9 +417,57 @@ test("new conversation stays visible on the space, experiments and preview while
   await expect.element(title).toBeVisible();
   await button("空间").click();
   await expect.element(title).not.toBeInTheDocument();
-  await button("探索").click();
+  await button("成果").click();
+  await button("全部实验").click();
+  await page.elementLocator(document.querySelector('[data-experiment-id] .experiment-open')!).click();
   await expect.element(title).toBeVisible();
   await view.unmount();
   expect(brandSize()).toEqual([0, 0]);
   invoke.mockRestore();
+});
+
+test("home reads just counts, then opens one session with topic threads and ungrouped ideas", async () => {
+  const opened = vi.fn();
+  const reads: string[] = [];
+  mockIPC((command, args) => {
+    if (command !== "read_project_ideas") return 0;
+    const { kind, sessionId } = args as { kind: string; sessionId?: string };
+    if (kind === "ideaCounts") return { a: { topics: 1, points: 3 } };
+    reads.push(sessionId ?? "project");
+    return {
+      topics: [{ id: "t", title: "语音输入方式", summary: "优先支持键盘" }],
+      points: [
+        { id: "p", body: "按住空格录音", topics: ["t"], position: 1 },
+        { id: "q", body: "松开后转写", topics: [], parent: "p", position: 2 },
+        { id: "r", body: "支持离线模式", topics: [], position: 3 },
+      ],
+    };
+  }, { shouldMockEvents: true });
+  const work: Work = {
+    current: { shelf: "recent" }, go: noop, zh: true, project: "P", loading: false, error: false,
+    retry: noop, recent: [], index: { spaces: [], profiles: [], links: [] }, open: opened, save: vi.fn(),
+    catalog: { ...emptyCatalog, conversations: [
+      { id: "a", title: "听写", space: null, running: false, pending: false, lastTurn: base, dispatchOrigin: null },
+      { id: "b", title: "批注修改", space: null, running: false, pending: false, dispatchOrigin: "a" },
+    ] },
+  };
+  await render(<WorkPage work={work} chat={chat} />);
+  const count = page.getByRole("button", { name: "查看全部 3 个想法 · 听写" });
+  await expect.element(count).toBeVisible();
+  expect(reads).toEqual([]);
+  expect(document.querySelector(".timeline-heading")?.textContent).not.toContain("按住空格录音");
+  expect(document.querySelectorAll(".timeline-session")).toHaveLength(1);
+  await page.getByRole("button", { name: "查看 1 个讨论方向 · 听写" }).click();
+  await expect.element(page.getByText("松开后转写")).toBeVisible();
+  expect(reads).toEqual(["a"]);
+  expect(opened).not.toHaveBeenCalled();
+  await page.getByText("未归类").click();
+  await expect.element(page.getByText("支持离线模式")).toBeVisible();
+  await page.getByRole("searchbox").fill("转写");
+  await expect.element(page.getByText("按住空格录音")).toBeVisible();
+  await page.getByRole("button", { name: "关闭" }).click();
+  await count.click();
+  await expect.element(page.getByText("支持离线模式")).toBeVisible();
+  await expect.element(page.getByText("按住空格录音")).toBeVisible();
+  expect(document.querySelectorAll(".session-idea-list p")).toHaveLength(3);
 });

@@ -10,12 +10,12 @@ import { ProjectNavigation } from "./ProjectNavigation";
 import type { Work } from "../exploration/work";
 import { ProjectWorkProvider } from "../exploration/WorkMention";
 import { ProjectBoard } from "./ProjectBoard";
-import { ProjectChangeList } from "./ProjectChangeList";
 import { WorkspacePanels } from "./WorkspaceRail";
 
 import type { ApplicationCommandError } from "../../lib/errors";
 import { useRef, useState, useEffect, useLayoutEffect, type ReactNode } from "react";
-import { CloseIcon } from "../../components/ui/icons";
+import { ProjectVision } from "./ProjectVision";
+import { ConversationIcon, PrincipleIcon, SpecIcon, GuideIcon, PersonIcon } from "../../components/ui/icons";
 import { ProjectAccessMenu } from "./ProjectAccessMenu";
 import { ErrorProjection } from "../../components/ui/ErrorProjection";
 import type { CardActionRun } from "./useCardPreparation";
@@ -125,9 +125,9 @@ export function ProjectDesk({
   const boardOrigin = useRef<BoardOrigin | null>(null);
   const [adoptionDrag, setAdoptionDrag] = useState<AdoptionCandidate | null>(null);
   const [projectMenuOpen, setProjectMenuOpen] = useState(false);
-  const sidebar = useDeskSidebar();
+  const shelf = exploring ? work?.current.shelf : undefined;
+  const sidebar = useDeskSidebar(settingsOpen || !!inSpace || shelf === "sky" || shelf === "archived" || shelf === "all");
   const [drawer,setDrawer]=useState(false);
-  const closeDrawerButton = useRef<HTMLButtonElement>(null);
   const drawerOrigin = useRef<HTMLElement | null>(null);
   const closeDrawer = () => {
     setDrawer(false);
@@ -167,22 +167,14 @@ export function ProjectDesk({
   const detailRead=useRef(0);
   useLayoutEffect(() => { setProjectMenuOpen(false); }, [sidebar.folded]);
   useLayoutEffect(() => {
-    // If the destination took focus (e.g. the composer), leave it there. Otherwise
-    // return focus before hiding a just-selected row from keyboard navigation.
-    const active = document.activeElement;
-    if (active instanceof HTMLElement && closeDrawerButton.current?.closest(".desk-drawer")?.contains(active)) {
-      const origin = drawerOrigin.current;
-      if (origin?.isConnected) origin.focus({ preventScroll: true });
-      if (document.activeElement === active) active.blur();
-    }
-    setDrawer(false);
+    if (sidebar.compact) setDrawer(false);
     setProjectMenuOpen(false);
   }, [route, layer, project.id, work?.current.shelf, work?.current.experiment, work?.current.space]);
   useEffect(()=>{
     if(!drawer)return;
-    closeDrawerButton.current?.focus({ preventScroll: true });
+
     const escape = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !event.defaultPrevented && !event.isComposing && !document.querySelector("dialog:modal,[role=dialog]")) {
+      if (event.key === "Escape" && !document.querySelector("[role=menu],[role=listbox]") && !event.defaultPrevented && !event.isComposing && !document.querySelector("dialog:modal,[role=dialog]")) {
         event.preventDefault();
         closeDrawer();
       }
@@ -218,14 +210,27 @@ export function ProjectDesk({
 
   const boardVisible = activeSessionSpace === "changes" && route.view === "board" && !workspaceContent && !settingsOpen && !behaviorPanel;
   const activeProjectTrigger = () => document.querySelector<HTMLElement>('[data-project-access-active="true"]');
+  const zh = locale === "zh-CN";
+  const needsReply = work?.catalog.conversations.some(item => item.pending);
+  const discussionLabel = [t.conversationTitle, pendingApprovals ? t.pendingApprovals(pendingApprovals) :
+    needsReply && (zh ? "待我处理" : "Needs me"), unread && t.sessionCompletionPending].filter(Boolean).join(" · ");
+  const projectItem = (label: string, icon: ReactNode, action: () => void) =>
+    <button type="button" className="project-access-menu__return" onClick={() => { setProjectMenuOpen(false); action(); }}>
+      {icon}<span>{label}</span>
+    </button>;
   const projectAccess = <ProjectAccessMenu
     project={project}
     compact={sidebar.folded}
     open={projectMenuOpen}
     onOpenChange={setProjectMenuOpen}
     onReturn={() => { setProjectMenuOpen(false); onReturnRequest?.(activeProjectTrigger()); }}
-    t={t}
-  />;
+    t={t}>
+    <ProjectVision key={project.id} projectId={project.id} locale={locale} t={t} />
+    {projectItem(t.principles, <PrincipleIcon />, () => onOpenBehavior("principles"))}
+    {projectItem(t.specs, <SpecIcon />, () => onOpenBehavior("specs"))}
+    {work && projectItem(t.scenarioGuide, <GuideIcon />, () => work.go({ shelf: "guide" }))}
+    {work && projectItem(zh ? "合作者" : "Collaborators", <PersonIcon />, () => work.go({ shelf: "profiles" }))}
+  </ProjectAccessMenu>;
   const feedback = <div className={`board-main__feedback-slot${error ? " board-main__feedback-slot--active" : ""}`} aria-live="polite">
     <ErrorProjection compact error={error} fallback={t.unknownError} title={t.errorTitle} />
   </div>;
@@ -254,11 +259,12 @@ export function ProjectDesk({
         <div className="board-main__canvas">{behaviorContent}</div>
       </div>
     </>;
-    if (route.view === "allChanges") return (
-      <ProjectChangeList projectId={project.id} onOpenChange={onOpenChange} stageLabel={changeStageLabel} t={t} />
-    );
     return (
       <ProjectBoard
+        listOpen={route.view === "allChanges"}
+        onList={open => onOpenChangeList(open ? "allChanges" : "board")}
+        managed={<OrchestrationControls key={project.id} projectId={project.id} adoptionDrag={adoptionDrag}
+          onAdoptionSettled={() => setAdoptionDrag(null)} onOpenChange={openChangeById} />}
         view={route.view === "cancelled" ? "cancelled" : "current"}
         origin={boardOrigin}
         loading={loadingChanges}
@@ -293,11 +299,10 @@ export function ProjectDesk({
     <section data-desk="true" data-desk-locale={locale} data-folded={sidebar.folded} className={`board-shell board-shell--${activeSessionSpace}`} data-space-focus={inSpace} data-board={boardVisible} aria-label={project.name}>
       <WorkspacePanels projectId={project.id} focused={!!inSpace}>
         <ProjectNavigation {...{project:project.id,projectName:project.name,locale,t,work,area:activeSessionSpace,exploring:!!exploring,
-          projectAccess,create:newConversation,settings:onOpenSettings,settingsDirectory,pendingApprovals,unread,book:onOpenBehavior,openChangeList:onOpenChangeList,
-          resume:onResume,sidebar,menuOpen:projectMenuOpen,sessions:toggleDrawer,opened:drawer,
-          managed:<OrchestrationControls key={project.id} projectId={project.id} adoptionDrag={adoptionDrag} onAdoptionSettled={()=>setAdoptionDrag(null)} onOpenChange={openChangeById}/>
+          projectAccess,create:newConversation,settings:onOpenSettings,settingsDirectory,
+          openChangeList:onOpenChangeList,resume:onResume,sidebar
         }}/>
-        <div className="board-workspace-surface" {...surface}>
+        <div className="board-workspace-surface" data-sessions={drawer || undefined} {...surface}>
           <main inert={!!conversation} className={`board-main${workspaceContent ? " board-main--workspace" : ""}${settingsOpen ? " board-main--settings" : ""}`}>
             {renderPage()}
           </main>
@@ -305,9 +310,13 @@ export function ProjectDesk({
             {conversation}
           </section>}
           <div className="desk-edge" aria-hidden="true" />
-          {drawer&&<button type="button" className="desk-dismiss" aria-label={t.close} tabIndex={-1} onClick={closeDrawer}/>}
-          <div className="desk-drawer" role="region" aria-label={t.conversationTitle} aria-hidden={!drawer} inert={!drawer}>
-            <header><strong>{t.conversationTitle}</strong><button ref={closeDrawerButton} type="button" aria-label={t.close} onClick={closeDrawer}><CloseIcon/></button></header>
+          <button type="button" className="desk-conversations" data-conversations-trigger
+            data-pending={pendingApprovals > 0 || needsReply || undefined} data-unread={unread || undefined}
+            title={discussionLabel} aria-label={discussionLabel} aria-expanded={drawer} aria-controls="project-sessions"
+            onClick={toggleDrawer}><ConversationIcon size={18} /></button>
+          {drawer && sidebar.compact && <button type="button" className="desk-dismiss" aria-label={t.close} tabIndex={-1} onClick={closeDrawer}/>}
+          <div id="project-sessions" className="desk-drawer" role="region" aria-label={t.conversationTitle} aria-hidden={!drawer} inert={!drawer}>
+            <header><strong>{t.conversationTitle}</strong></header>
             {chatRail}
           </div>
         </div>

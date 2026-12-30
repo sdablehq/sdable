@@ -1,3 +1,4 @@
+import { Concept } from "../../components/ui/Concept";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import {
   BotIcon,
@@ -5,13 +6,11 @@ import {
   PeopleIcon,
   ChevronRightIcon,
   EditIcon,
-  LightbulbIcon,
   StarIcon,
-  TopicIcon,
 } from "../../components/ui/icons";
 import { CaptureButton, IdeaToolbar, type Mode } from "./IdeaToolbar";
 import { ThreadEditor } from "./ThreadEditor";
-import { origin, sourceOrder, type Controller, type Point, type Topic } from "./data";
+import { groupThreads, threads, origin, sourceOrder, type Controller, type Point, type Topic } from "./data";
 import type { Editor } from "./IdeaEditor";
 import { useIdeaMotion } from "./useIdeaMotion";
 
@@ -24,23 +23,6 @@ type Props = {
   toggle: (id: string) => void;
   edit: (editor: Editor) => void;
 };
-
-function threads(points: Point[]) {
-  const roots: Point[][] = [];
-  const membership = new Map<string, Point[]>();
-  for (const point of points) {
-    const chain = point.parent && membership.get(point.parent);
-    if (chain) {
-      chain.push(point);
-      membership.set(point.id, chain);
-    } else {
-      const group = [point];
-      roots.push(group);
-      membership.set(point.id, group);
-    }
-  }
-  return roots;
-}
 
 export function IdeaTree({ store, zh, topics, points, selected, toggle, edit }: Props) {
   const [adjusting, setAdjusting] = useState(false);
@@ -65,23 +47,13 @@ export function IdeaTree({ store, zh, topics, points, selected, toggle, edit }: 
   const tree = useIdeaMotion(ordered, topics, query, state, mode);
   const matches = (text: string) => text.toLowerCase().includes(query);
   const matching = (p: Point) => matches(p.body);
-  const byTopic = new Map<string, Point[][]>();
-  const loose: Point[][] = [];
-  const keys: string[] = [];
   const chains = useMemo(() => threads(ordered), [ordered]);
+  const groups = useMemo(() => groupThreads(chains), [chains]);
+  const byTopic = mode === "linked" ? groups.byTopic : new Map<string, Point[][]>();
+  const loose = mode === "linked" ? groups.loose.filter(chain => chain.some(matching)) : [];
+  const keys = mode === "linked" ? chains.filter(chain => chain.length > 1).map(chain => "chain:" + chain[0]!.id) : [];
   const capture = () => edit({ kind: "capture" });
   if (!points.length) return <CaptureButton zh={zh} capture={capture} />;
-  if (mode === "linked")
-    for (const chain of chains) {
-      const ids = new Set(chain.flatMap((p) => p.topics));
-      if (!ids.size && chain.some(matching)) loose.push(chain);
-      if (chain.length > 1) keys.push("chain:" + chain[0]!.id);
-      for (const id of ids) {
-        const members = byTopic.get(id);
-        if (members) members.push(chain);
-        else byTopic.set(id, [chain]);
-      }
-    }
 
   const row = (p: Point, group?: string, chain?: Point[], child = false) => {
     const label = (zh ? "选择 " : "Select ") + p.body;
@@ -89,7 +61,7 @@ export function IdeaTree({ store, zh, topics, points, selected, toggle, edit }: 
     const key = "chain:" + p.id;
     const open = linked && isOpen(key);
     const source = origin(p);
-    const Icon = !child ? LightbulbIcon : source === "user" ? PersonIcon : source === "both" ? PeopleIcon : BotIcon;
+    const Icon = source === "user" ? PersonIcon : source === "both" ? PeopleIcon : BotIcon;
     const inspect = () => edit({ kind: "point", point: p });
     const inspectLabel = (zh ? "想法与出处 · " : "Idea and sources · ") + p.body;
     const checkbox = !linked || !!selected.length;
@@ -105,7 +77,7 @@ export function IdeaTree({ store, zh, topics, points, selected, toggle, edit }: 
         {checkbox && (
           <label title={label}>
             <input type="checkbox" aria-label={label} checked={selected.includes(p.id)} onChange={() => toggle(p.id)} />
-            <Icon size={15} aria-hidden="true" />
+            {child ? <Icon size={15} aria-hidden="true" /> : <Concept kind="point" display="icon" />}
           </label>
         )}
         <button
@@ -113,7 +85,7 @@ export function IdeaTree({ store, zh, topics, points, selected, toggle, edit }: 
           aria-expanded={linked ? open : undefined}
           onClick={() => (linked ? flip(key) : inspect())}
         >
-          {!checkbox && <LightbulbIcon size={15} aria-hidden="true" />}
+          {!checkbox && <Concept kind="point" display="icon" />}
           <span>{p.body}</span>
           {linked && <small aria-hidden="true">{chain.length}</small>}
         </button>
@@ -162,7 +134,7 @@ export function IdeaTree({ store, zh, topics, points, selected, toggle, edit }: 
           >
             <span className="idea-topic-icon" aria-hidden="true">
               <StarIcon size={16} />
-              <TopicIcon size={16} />
+              <Concept kind="topic" display="icon" size={16} />
             </span>
             <span>{topic.title}</span>
             <ChevronRightIcon size={13} aria-hidden="true" />

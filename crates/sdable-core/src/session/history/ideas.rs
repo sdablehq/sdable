@@ -120,6 +120,7 @@ pub enum IdeaAction {
 #[derive(Debug, Clone)]
 pub enum IdeaQuery {
     QueueState,
+    IdeaCounts,
     Library {
         session: Option<SessionId>,
         agent: bool,

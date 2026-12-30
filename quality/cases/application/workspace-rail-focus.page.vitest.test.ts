@@ -118,6 +118,8 @@ for (const ui of [12, 14]) for (const theme of ["light", "dark"] as const) {
     await expect(root).toBeHidden();
     await checkAppearance(page, theme, ui);
     const samples = [];
+    await expect(page.locator(".desk-level")).toHaveCount(0);
+    await page.locator('[data-section="space"]').click();
     const handle = page.locator(".desk-rail .desk-toggle");
     await handle.focus();
     await tabBack(page, handle);
@@ -127,6 +129,7 @@ for (const ui of [12, 14]) for (const theme of ["light", "dark"] as const) {
     samples.push(await observe(page, handle, "restore sidebar"));
     await page.keyboard.press("Enter");
     await expect(handle).toHaveAttribute("aria-expanded", "true");
+    await page.locator('[data-section="home"]').click();
     const conversations = page.locator("[data-conversations-trigger]");
     await conversations.focus();
     await tabBack(page, conversations);
@@ -138,7 +141,7 @@ for (const ui of [12, 14]) for (const theme of ["light", "dark"] as const) {
     await toggle.click();
     await root.click();
     await expect(root).toHaveAttribute("aria-current", "page");
-    await conversations.click();
+    await expect(conversations).toHaveAttribute("aria-expanded", "true");
     await expect(root).toBeVisible();
     await root.focus();
     await tabBack(page, root);
@@ -148,8 +151,7 @@ for (const ui of [12, 14]) for (const theme of ["light", "dark"] as const) {
     const child = group.locator(".global-work-item--subagent");
     await child.click();
     await expect(child).toHaveAttribute("aria-current", "page");
-    await expect(conversations).toHaveAttribute("aria-expanded", "false");
-    await conversations.click();
+    await expect(conversations).toHaveAttribute("aria-expanded", "true");
     await child.focus();
     await tabBack(page, child);
     samples.push(await observe(page, child, "selected child"));

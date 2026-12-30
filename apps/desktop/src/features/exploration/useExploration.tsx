@@ -1,3 +1,4 @@
+import { Concept } from "../../components/ui/Concept";
 import { useEffect, useRef, useState } from "react";
 import { canExplore } from "../../lib/sessionScope";
 import { listen } from "../../lib/events";
@@ -8,7 +9,6 @@ import type { AgentSession } from "../../types/session";
 import { refreshSessionFamily } from "../projects/sessionNavigationRead";
 import { identity, readIndex, write, type DirectionIndex, type Write } from "./data";
 import { ExplorationPage, type ExplorationProps } from "./ExplorationPage";
-import { ObjectIcon } from "./WorkObject";
 import { FromConversation } from "./FromConversation";
 import { sessionExperiment, useWorkCatalog, type Work, type WorkTarget } from "./work";
 import { WorkPage, StartFromSession } from "./WorkPage";
@@ -174,7 +174,7 @@ export function useExploration(
       ? location.work
       : spaceId
         ? { shelf: "sky", space: spaceId }
-        : { shelf: "sky" };
+        : { shelf: "recent" };
   const go = (work: WorkTarget) => {
     opening.current++;
     setLocation({ project, space: work.space ?? null, work });
@@ -224,8 +224,8 @@ export function useExploration(
     body:
       visible &&
       (current.experiment ||
-        ["guide", "recent", "pending", "running", "trials", "artifacts"].includes(current.shelf)) ? (
-        <WorkPage key={project} work={work} adopt={adoptHere} chat={chat} sendEdit={sendEdit} />
+        ["guide", "recent", "trials", "artifacts"].includes(current.shelf)) ? (
+        <WorkPage key={project + ":" + current.shelf} work={work} adopt={adoptHere} chat={chat} sendEdit={sendEdit} />
       ) : visible ? (
         <ExplorationPage
           adopt={adoptHere}
@@ -276,7 +276,7 @@ export function ConversationActions({ work, session, saved, onDismiss }: {
       )}
       {experiment && (
         <button type="button" onClick={() => work.open("experiment", experiment.id)}>
-          <ObjectIcon kind="experiment" />
+          <Concept display="icon" kind="experiment" />
           {zh ? "打开实验" : "Open experiment"} · {experiment.title}
         </button>
       )}
@@ -284,7 +284,7 @@ export function ConversationActions({ work, session, saved, onDismiss }: {
       {recent && recent.id !== linked && (
         <span role="status">
           <button type="button" onClick={() => show(recent.id)}>
-            <ObjectIcon kind="space" />
+            <Concept display="icon" kind="space" />
             {zh ? "已保存到空间" : "Saved to space"} · {recent.title} / {identity(index, recent.owner, zh)}
           </button>
           <button type="button" aria-label={zh ? "关闭" : "Close"} onClick={onDismiss}>

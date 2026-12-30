@@ -107,6 +107,8 @@ fn multiple_topics_revise_detach_and_hide_changed_sources() {
         )
         .unwrap();
     }
+    let counts = || read::query(&db, IdeaQuery::IdeaCounts).unwrap();
+    assert_eq!(counts()[s.as_str()], json!({"points":1,"topics":2}));
     let old = snapshot(&db, &s);
     assert_eq!(old["discrete"], json!([]));
     let id = &old["topics"][0]["id"];
@@ -132,9 +134,11 @@ fn multiple_topics_revise_detach_and_hide_changed_sources() {
             .len(),
         1
     );
+    assert_eq!(counts()[s.as_str()], json!({"points":1,"topics":1}));
     db.execute("UPDATE session_history SET revision=revision+1", [])
         .unwrap();
     assert_eq!(snapshot(&db, &s)["points"], json!([]));
+    assert_eq!(counts(), json!({}));
     assert_eq!(snapshot(&db, &s)["topics"].as_array().unwrap().len(), 1);
     let mut next = capture();
     next["points"][0]["sources"][0]["revision"] = json!(1);

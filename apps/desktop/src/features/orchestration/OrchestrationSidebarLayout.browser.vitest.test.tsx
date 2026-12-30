@@ -127,7 +127,7 @@ test.each(["zh-CN", "en-US"] as const)("%s 窄窗真实 Draft 在保存失败和
 });
 
 function readGeometry() {
-  const nav = document.querySelector<HTMLElement>(".desk-level")!;
+  const nav = document.querySelector<HTMLElement>(".board-main__header-actions")!;
   const navRect = nav.getBoundingClientRect();
   const navLinks = [...document.querySelectorAll<HTMLElement>(".desk-entry")].map(link => ({
     text: link.textContent,
@@ -159,17 +159,11 @@ function readGeometry() {
 }
 
 function expectAligned(geometry: Awaited<Awaited<ReturnType<typeof mountBoard>>>) {
-  const { navRect, blockRect, blockStyle, navLinks, titleLeft, blockIconLeft } = geometry;
-  const outerLeft = blockRect.left - navRect.left;
-  const outerRight = navRect.right - blockRect.right;
-  expect(navLinks.map(link => link.text)).toEqual(["看板", "全部变更", "已取消"]);
-  for (const link of navLinks) {
-    expect(Math.abs(link.iconLeft - blockIconLeft)).toBeLessThanOrEqual(1);
-    expect(Math.abs(link.textLeft - titleLeft)).toBeLessThanOrEqual(1);
-  }
-  expect(Math.abs(outerLeft - outerRight)).toBeLessThanOrEqual(1);
-  expect(Math.abs(blockRect.left - (navRect.left + blockIconLeft) / 2)).toBeLessThanOrEqual(1);
-  expect(Math.abs(Number.parseFloat(blockStyle.paddingLeft) - outerLeft)).toBeLessThanOrEqual(1);
+  const { navRect, blockRect, navLinks } = geometry;
+  expect(navLinks).toHaveLength(0);
+  expect(blockRect.left).toBeGreaterThanOrEqual(navRect.left);
+  expect(blockRect.right).toBeLessThanOrEqual(navRect.right + 1);
+  expect(blockRect.bottom).toBeLessThanOrEqual(navRect.bottom + 1);
   expect(geometry.header.scrollWidth).toBeLessThanOrEqual(geometry.header.clientWidth);
 }
 
@@ -183,9 +177,9 @@ function expectButtonsInside(geometry: Awaited<Awaited<ReturnType<typeof mountBo
   }
 }
 
-test("默认侧栏中托管块边界取导航图标左边缘的中点，图标与文字对齐导航且按钮完整可见", async () => {
+test("托管操作位于交付页头，按钮和计数完整可见", async () => {
   const geometry = await mountBoard(1280, 14);
-  expect(geometry.navRect.width).toBe(176);
+  expect(document.querySelector(".desk-level")).toBeNull();
   expectAligned(geometry);
   expectButtonsInside(geometry);
   expect(geometry.titleTextWidth).toBeLessThanOrEqual(geometry.title.clientWidth + 1);
@@ -196,7 +190,7 @@ test("默认侧栏中托管块边界取导航图标左边缘的中点，图标�
   expect(geometry.counts.textContent).toBe("工作 0/2阻塞 0/2");
 });
 
-test.each([16, 20, 24])("字号 %i 时托管块对齐导航且按钮完整可见", async uiSize => {
+test.each([16, 20, 24])("字号 %i 时托管块位于页头且按钮完整可见", async uiSize => {
   const geometry = await mountBoard(1280, uiSize);
   expectAligned(geometry);
   expectButtonsInside(geometry);

@@ -40,3 +40,56 @@
 .project-change-list__loading { display: inline-flex; align-items: center; gap: 8px; }
 .project-change-list__spinner { animation: agent-refresh-spin .8s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .project-change-list__spinner { animation: none; } }
+
+.board-main:has(> .delivery-list) {
+  position: relative;
+  > .board-main__content { margin-bottom: 20px; }
+}
+.delivery-list {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  z-index: 3;
+  background: var(--workspace-side-surface);
+  > .project-change-list__panel { background: var(--color-editor); }
+  transform: translateY(calc(100% - 22px));
+  @media (prefers-reduced-motion: no-preference) { transition: transform var(--motion-control) var(--desk-ease); }
+  &[data-open="true"] { transform: none; }
+  .project-change-list__panel { flex: 1; }
+  .project-change-list__header { background: var(--workspace-side-surface); }
+  .project-change-list__search { margin: 0; }
+  .project-stage-filter {
+    height: 32px;
+    border-radius: var(--radius-control);
+    background: var(--color-surface-subtle);
+    color: var(--color-text);
+    border: 1px solid var(--color-border);
+    margin-inline-start: auto;
+    padding: 0 var(--space-2);
+    font: inherit;
+    font-size: var(--font-size-label);
+  }
+}
+.delivery-grip {
+  display: grid;
+  align-self: center;
+  place-items: center;
+  border: 0;
+  padding: 0;
+  width: 82px;
+  height: 22px;
+  border-radius: var(--radius-control) var(--radius-control) 0 0;
+  background: var(--color-surface-strong);
+  color: var(--color-text-muted);
+  cursor: pointer;
+  &[aria-expanded="false"] svg { transform: rotate(180deg); }
+  &:hover, &:focus-visible { color: var(--color-accent-readable); background: var(--color-hover); }
+}
+.board-main__header-actions .orchestration-control {
+  width: 168px;
+  margin: 0;
+  padding-block: var(--space-1);
+  .orchestration-control__header { font-size: var(--font-size-label); }
+  .orchestration-control__counts { margin-top: 0; }
+}

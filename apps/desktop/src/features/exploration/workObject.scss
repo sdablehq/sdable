@@ -1,9 +1,5 @@
 @use "../../styles/mixins";
 
-.work-object-icon {
-  flex: none;
-  vertical-align: -0.17em;
-}
 .work-properties {
   display: grid;
   grid-template-columns: fit-content(36%) minmax(0, 1fr);

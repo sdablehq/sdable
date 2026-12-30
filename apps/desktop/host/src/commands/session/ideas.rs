@@ -84,6 +84,7 @@ pub async fn read_project_ideas(
             ensure_registered_project(&state, &project)?;
             let session = session_id.map(SessionId::from);
             match kind.as_str() {
+                "ideaCounts" => state.sessions.read_ideas(&project, IdeaQuery::IdeaCounts),
                 "library" => {
                     let mut data = library(
                         &state,

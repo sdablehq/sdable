@@ -1,5 +1,5 @@
+import { Concept } from "../../components/ui/Concept";
 import { ProjectIdeas } from "../ideas/IdeaLibrary";
-import { ObjectIcon } from "./WorkObject";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeftIcon, ChevronDownIcon, LightbulbIcon, SearchIcon, PersonIcon } from "../../components/ui/icons";
 import { arrange, partition } from "./attention";
@@ -79,7 +79,7 @@ function Sky({
               >
                 <span className="explore-drop">
                   {state && <small>{state}</small>}
-                  <strong><ObjectIcon kind="space" /> {space.title}</strong>
+                  <strong><Concept display="icon" kind="space" /> {space.title}</strong>
                   <span>{name}</span>
                 </span>
               </button>
@@ -210,7 +210,7 @@ export function ExplorationPage(props: ExplorationProps) {
     );
   if (ideas && !open) return <section className="exploration">
     <header className="explore-header workspace-page-header" data-tauri-drag-region>
-      <button type="button" onClick={() => setIdeas(false)}><ArrowLeftIcon />{zh ? "返回探索" : "Back to exploration"}</button>
+      <button type="button" onClick={() => setIdeas(false)}><ArrowLeftIcon />{zh ? "返回空间总览" : "Back to spaces"}</button>
       <h1>{zh ? "项目想法" : "Project ideas"}</h1>
     </header>
     <div className="explore-scroll"><ProjectIdeas key={project} project={project} zh={zh} openSession={props.chat} /></div>
@@ -221,7 +221,7 @@ export function ExplorationPage(props: ExplorationProps) {
       <div className="explore-empty">
         <button type="button" onClick={() => show(null)}>
           <ArrowLeftIcon />
-          {zh ? "返回探索" : "Back to exploration"}
+          {zh ? "返回空间总览" : "Back to spaces"}
         </button>
       </div>
     );
@@ -262,7 +262,7 @@ export function ExplorationPage(props: ExplorationProps) {
             </button>
           </>
         )}
-        <button type="button" onClick={() => setIdeas(true)}><LightbulbIcon />{zh ? "想法" : "Ideas"}</button>
+        <button type="button" onClick={() => setIdeas(true)}><Concept kind="point" plural /></button>
         <label className="explore-search">
           <SearchIcon />
           <input

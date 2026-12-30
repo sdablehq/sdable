@@ -1,3 +1,5 @@
+import { locales } from "../../i18n/locales";
+import { Concept, conceptLabel } from "../../components/ui/Concept";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { IdeaRail } from "./IdeaRail";
 import { useIdeaDrop } from "./useIdeaDrop";
@@ -6,11 +8,9 @@ import {
   ChevronRightIcon,
   ConnectedIcon,
   LayerDiagonalIcon,
-  LightbulbIcon,
   SearchIcon,
   RefreshIcon,
   EyeIcon,
-  TopicIcon,
 } from "../../components/ui/icons";
 import { invoke } from "../../lib/desktopInvoke";
 import { origin, useLibrary, type Controller, type Point, type Scope, type Topic } from "./data";
@@ -113,7 +113,7 @@ export function IdeaSidebar({ children, active, ...scope }: SideProps) {
     baseline.current = signature;
   }, [ideas, signature]);
   const tabs = [
-    { Icon: LightbulbIcon, label: zh ? "想法" : "Ideas" },
+    { Icon: null, label: conceptLabel("point", locales[zh ? "zh-CN" : "en-US"], true) },
     { Icon: LayerDiagonalIcon, label: zh ? "会话与关联" : "Session and work" },
   ];
   return (
@@ -153,7 +153,7 @@ export function IdeaSidebar({ children, active, ...scope }: SideProps) {
                 tab.current?.querySelectorAll("button")[next]?.focus();
               }}
             >
-              <Icon size={17} aria-hidden="true" />
+              {Icon ? <Icon size={17} aria-hidden="true" /> : <Concept kind="point" display="icon" size={17} />}
               {i === 0 && observing && <ObservationEye key={session} />}
             </button>
           );
@@ -181,7 +181,7 @@ export function IdeaSidebar({ children, active, ...scope }: SideProps) {
             <h4>{zh ? "关联工作" : "Related work"}</h4>
             {data.work.map((row) => (
               <div key={row.kind + row.id} title={row.id}>
-                <small>{zh ? { change: "变更", space: "空间", experiment: "实验" }[row.kind] : row.kind}</small>
+                <small><Concept kind={row.kind} size={13} /></small>
                 <span>{row.title}</span>
               </div>
             ))}
@@ -403,7 +403,7 @@ function ProjectList({
             return (
               <details key={t.id} className="idea-topic">
                 <summary data-topic={t.id}>
-                  <TopicIcon size={16} aria-hidden="true" />
+                  <Concept kind="topic" display="icon" size={16} />
                   <strong>{t.title}</strong>
                   <small>{members.length}</small>
                   <ChevronRightIcon size={13} aria-hidden="true" />

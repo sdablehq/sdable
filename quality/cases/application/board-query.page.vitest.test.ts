@@ -156,7 +156,7 @@ test("list detail return restores the selected page, scroll and focus", async ({
 
 test("list page size survives an actual page reload", async ({ page }) => {
   const panel = await openList(page);
-  await panel.getByRole("combobox").click();
+  await panel.locator("footer").getByRole("combobox").click();
   await page.getByRole("option", { name: "50", exact: true }).click();
   await expect(panel.locator(".project-change-list__row")).toHaveCount(50);
   await page.reload();

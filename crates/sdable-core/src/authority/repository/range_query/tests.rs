@@ -441,6 +441,12 @@ fn project_list_created_pages_search_refresh_and_admission() {
     q.search = None;
     q.page = Some(u32::MAX);
     assert_eq!(page(&repo, &q).unwrap().page, Some(3));
+    q.stage = Some(Stage::Cancelled);
+    let cancelled = page(&repo, &q).unwrap();
+    assert_eq!(cancelled.page, Some(1));
+    assert_eq!((cancelled.matched_count, cancelled.total_count), (1, 45));
+    assert_eq!(cancelled.items[0].change.stage, Stage::Cancelled);
+    q.stage = None;
     repo.db
         .execute_batch(
             "DELETE FROM change_definitions WHERE change_id > 'change:00000010';
@@ -470,7 +476,7 @@ fn project_list_created_pages_search_refresh_and_admission() {
             ..q.clone()
         },
         ChangeListQuery {
-            stage: Some(Stage::Done),
+            exclude_stage: Some(Stage::Done),
             ..q.clone()
         },
         ChangeListQuery {

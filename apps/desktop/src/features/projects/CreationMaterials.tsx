@@ -1,4 +1,4 @@
-import { ObjectIcon } from "../exploration/WorkObject";
+import { Concept } from "../../components/ui/Concept";
 import { useState } from "react";
 import { AddIcon, CloseIcon } from "../../components/ui/icons";
 import type { Original } from "../../types/change";
@@ -86,7 +86,7 @@ export function CreationMaterials({ project, zh, versions, value, update, space,
                   close();
                 }}
               >
-                <ObjectIcon kind="artifact" />
+                <Concept display="icon" kind="artifact" />
                 {versionName(v, zh)}
                 {!!names.size && <small> · {origin(v)}</small>}
               </button>
@@ -98,7 +98,7 @@ export function CreationMaterials({ project, zh, versions, value, update, space,
       )}
       {!picking && !value?.length && (
         <button type="button" className="material-empty" onClick={() => show(true)}>
-          <ObjectIcon kind="artifact" />
+          <Concept display="icon" kind="artifact" />
           {zh ? "从探索中选择定稿" : "Choose an original from exploration"}
         </button>
       )}

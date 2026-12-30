@@ -1,4 +1,5 @@
-import { ObjectIcon, WorkProperties } from "./WorkObject";
+import { Concept } from "../../components/ui/Concept";
+import { WorkProperties } from "./WorkObject";
 import { useWork } from "./work";
 import { useWorkspaceOwner, useWorkspaceValue } from "../../state/workspace/useWorkspaceStore";
 import { identity } from "./data";
@@ -478,7 +479,7 @@ export function ExperimentView({
         >
           <ArrowLeftIcon />
         </button>
-        <h1 title={experiment.title}><ObjectIcon kind="experiment" /> {experiment.title}</h1>
+        <h1 title={experiment.title}><Concept display="icon" kind="experiment" /> {experiment.title}</h1>
         <WorkLinks kind="experiment" id={experiment.id} version={material?.id} />
         {editable && unassigned && choices.length > 0 && (
           <select

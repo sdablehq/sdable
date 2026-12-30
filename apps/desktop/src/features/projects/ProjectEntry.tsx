@@ -51,7 +51,7 @@ import { usePermissionAttention } from "../chat/permissionAttention";
 import { ChangeTimes } from "./ChangeTimes";
 import { changeIdentityStyle } from "./changeIdentityColors";
 import { useChangeIdentityColors, useRecordChangeIdentityColors } from "./useChangeIdentityColors";
-import { ObjectIcon } from "../exploration/WorkObject";
+import { Concept, conceptLabel } from "../../components/ui/Concept";
 import { WorkLinks } from "../exploration/WorkLinks";
 import { useExploration } from "../exploration/useExploration";
 import { ProjectChatWorkspace } from "./ProjectChatWorkspace";
@@ -97,7 +97,7 @@ import { canExplore, sessionChangeId } from "../../lib/sessionScope";
 import { useStartupDiagnostics } from "./useStartupDiagnostics";
 import type { ProjectOpeningIdentity, ProjectOpeningReadResult } from "./projectOpeningRead";
 import { deskRoot } from "./useDeskLocation";
-import { workSectionLabels } from "./workSections";
+import { sectionConcept } from "./workSections";
 import { ChangeWorkspaceTabs, WorkspaceBack } from "./WorkspaceNavigation";
 
 import { capabilityIsAllowed, changeLifecycleOperationFor } from "./changeLifecycle";
@@ -345,7 +345,7 @@ export function ProjectEntry({ selectedProject, onProjectSelected, onReturnProje
   function renderChatConversation(embedded = false, previewActive?: boolean) {
     const area = deskRoot(activeSessionSpace, workspaceView === "exploration" ? exploration.work.current : undefined);
     const zh = locale === "zh-CN";
-    const section = { ...workSectionLabels(t), home: zh ? "首页" : "Home", book: zh ? "手册" : "Handbook", settings: t.settingsTitle }[area];
+    const section = area === "settings" ? t.settingsTitle : area === "book" ? (zh ? "手册" : "Handbook") : conceptLabel(sectionConcept[area], t, true);
     const change = layer ? layer.changeId : selectedChangeId;
     function visit(view: "detail" | "preview") {
       setSelectedChangeId(change);
@@ -626,7 +626,7 @@ export function ProjectEntry({ selectedProject, onProjectSelected, onReturnProje
       services={previewEnabled ? selectedAttemptServices : []} workspacePath={changeRuntimeById[selectedChange.id]?.workspacePath ?? null}
       revealingWorkspace={revealingWorktree} onOpenWorkspace={() => void openAttemptWorktree()} t={t} locale={locale} />;
     return <ChangeWorkspaceSurface key={selectedChange.id} view={workspaceView as "detail" | "chat" | "preview"} workRound={{ projectId: selectedChange.projectId, changeId: selectedChange.id, revision: selectedChange.revision, stage: selectedChange.stage }} header={
-      <header className="detail-workspace__header workspace-page-header" data-tauri-drag-region><WorkspaceBack t={t} label={backLabel} onBack={exploration.back ?? (() => returnFromWorkspace())} /><div className="detail-workspace__heading" style={changeIdentityStyle(identityColors[selectedChange.id])}>{selectedChange.stage === "Draft" && draftEditSection === "title" ? <div className="detail-title-editor"><input autoFocus value={newChangeTitle} onChange={(event) => setNewChangeTitle(event.target.value)} onKeyDown={(event) => { if (event.nativeEvent.isComposing) return; if (event.key === "Enter") { event.preventDefault(); void saveDraftSection(); } else if (event.key === "Escape") { event.preventDefault(); closeDraftSectionEditor(); } }} aria-label={t.changeTitle} />{renderDraftEditButton(selectedChange, "title")}</div> : <div className="detail-title-row">{workspaceView !== "detail" && model.project.selectedDetail && <ChangeStateMark state={model.project.selectedDetail.state} label={selectedChange.stage} attentionLabel={t.changeNeedsAttention} />}<ObjectIcon kind="change" size={17} /><h2 className="workspace-entity-title" title={selectedChange.title}>{selectedChange.title}</h2>{renderDraftEditButton(selectedChange, "title")}</div>}</div>{workspaceTabs(workspaceView as "detail" | "chat" | "preview")}<WorkLinks kind="change" id={selectedChange.id}
+      <header className="detail-workspace__header workspace-page-header" data-tauri-drag-region><WorkspaceBack t={t} label={backLabel} onBack={exploration.back ?? (() => returnFromWorkspace())} /><div className="detail-workspace__heading" style={changeIdentityStyle(identityColors[selectedChange.id])}>{selectedChange.stage === "Draft" && draftEditSection === "title" ? <div className="detail-title-editor"><input autoFocus value={newChangeTitle} onChange={(event) => setNewChangeTitle(event.target.value)} onKeyDown={(event) => { if (event.nativeEvent.isComposing) return; if (event.key === "Enter") { event.preventDefault(); void saveDraftSection(); } else if (event.key === "Escape") { event.preventDefault(); closeDraftSectionEditor(); } }} aria-label={t.changeTitle} />{renderDraftEditButton(selectedChange, "title")}</div> : <div className="detail-title-row">{workspaceView !== "detail" && model.project.selectedDetail && <ChangeStateMark state={model.project.selectedDetail.state} label={selectedChange.stage} attentionLabel={t.changeNeedsAttention} />}<Concept display="icon" kind="change" size={17} /><h2 className="workspace-entity-title" title={selectedChange.title}>{selectedChange.title}</h2>{renderDraftEditButton(selectedChange, "title")}</div>}</div>{workspaceTabs(workspaceView as "detail" | "chat" | "preview")}<WorkLinks kind="change" id={selectedChange.id}
         editMaterials={canEditDraft(selectedChange) && !draftEditSection && !savingChange && (!selectedChange.definitionDocuments || (!selectedChange.definitionFingerprint && selectedChange.draftOriginals?.length)) ? () => {
           openDetailSection(selectedChange, "definition");
           setMaterialEditor(selectedChange.id);

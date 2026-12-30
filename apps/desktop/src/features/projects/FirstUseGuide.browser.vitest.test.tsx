@@ -261,10 +261,10 @@ test.each([
   const nav = [...document.querySelectorAll('.desk-rail [data-section]:is([data-section="try"], [data-section="ship"], [data-section="space"])')];
   const rows = [...document.querySelectorAll(".guide-concepts section")];
   expect(rows.map(row => row.querySelector("strong")?.textContent)).toEqual(
-    locale === "zh-CN" ? ["探索", "交付", "空间"] : ["Explore", "Deliver", "Spaces"],
+    locale === "zh-CN" ? ["交付", "空间", "成果"] : ["Deliver", "Spaces", "Artifacts"],
   );
   expect(rows.map(row => row.querySelector("h2")?.textContent)).toEqual([
-    t.firstUseGuideExploreQuestion, t.firstUseGuideDeliverQuestion, t.firstUseGuideSpaceQuestion,
+    t.firstUseGuideDeliverQuestion, t.firstUseGuideSpaceQuestion, t.firstUseGuideExploreQuestion,
   ]);
   expect(nav).toHaveLength(rows.length);
   rows.forEach((row, index) => {
@@ -311,7 +311,7 @@ test("tour highlights real sections without navigating, returns focus and suppor
   const tour = page.getByRole("button", { name: t.firstUseGuideTour, exact: true });
   await expect.element(tour).toHaveFocus();
   await userEvent.keyboard("{Enter}");
-  for (const key of ["home", "try", "ship", "space", "book"]) {
+  for (const key of ["home", "ship", "space", "try"]) {
     const target = document.querySelector('.project-navigation button[data-section="' + key + '"]')!;
     await vi.waitFor(() => {
       expect(document.querySelector("#guide-tour-title")?.textContent).toBe(target.getAttribute("aria-label"));
@@ -320,13 +320,13 @@ test("tour highlights real sections without navigating, returns focus and suppor
       expect(ring.top).toBeCloseTo(rect.top - 4, 0);
       expect(ring.width).toBeCloseTo(rect.width + 8, 0);
     });
-    if (key === "try") {
+    if (key === "ship") {
       await capture("tour");
       await page.getByRole("button", { name: t.firstUseGuideBack, exact: true }).click();
       await expect.element(page.getByText(t.firstUseGuideHome)).toBeVisible();
       await page.getByRole("button", { name: t.nextGuide, exact: true }).click();
     }
-    await page.getByRole("button", { name: key === "book" ? t.firstUseGuideReturn : t.nextGuide, exact: true }).click();
+    await page.getByRole("button", { name: key === "try" ? t.firstUseGuideReturn : t.nextGuide, exact: true }).click();
   }
   await expect.element(page.getByRole("button", { name: t.newSession, exact: true })).toHaveFocus();
   expect(desktop.complete).not.toHaveBeenCalled();

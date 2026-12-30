@@ -1,35 +1,8 @@
+import { Concept } from "../../components/ui/Concept";
 import { versionName } from "./data";
-import {
-  BeakerIcon,
-  CompassNorthwestIcon,
-  ComposeIcon,
-  ConversationIcon,
-  DocumentCheckmarkIcon,
-  FlagIcon,
-  LayerDiagonalIcon,
-} from "../../components/ui/icons";
 import type { Destination } from "./recent";
 import { useWork, type Work } from "./work";
 import "./workObject.scss";
-
-const icons = {
-  space: LayerDiagonalIcon,
-  experiment: BeakerIcon,
-  artifact: DocumentCheckmarkIcon,
-  change: ComposeIcon,
-  conversation: ConversationIcon,
-  exploration: CompassNorthwestIcon,
-  initiative: FlagIcon,
-};
-
-export function ObjectIcon({ kind, size = 15 }: { kind: keyof typeof icons; size?: number }) {
-  const Icon = icons[kind];
-  return <Icon className="work-object-icon" size={size} aria-hidden="true" />;
-}
-
-export const ExploreIcon = ({ size = 15 }: { size?: number }) => <ObjectIcon size={size} kind="exploration" />;
-export const ChangeIcon = ({ size = 15 }: { size?: number }) => <ObjectIcon size={size} kind="change" />;
-export const SpaceIcon = ({ size = 15 }: { size?: number }) => <ObjectIcon size={size} kind="space" />;
 
 export function homeOf(work: Work, kind: "experiment" | "change", id: string) {
   return kind === "change"
@@ -42,7 +15,7 @@ export function ObjectReference({ item }: { item: WorkItem }) {
   const work = useWork();
   const content = (
     <>
-      <ObjectIcon kind={item.kind} />
+      <Concept display="icon" kind={item.kind} />
       <span>{item.title}</span>
     </>
   );

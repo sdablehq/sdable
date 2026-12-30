@@ -1,3 +1,4 @@
+import { Concept } from "../../components/ui/Concept";
 import { WorkProperties } from "../exploration/WorkObject";
 import { PreparedCheckbox } from "../orchestration/OrchestrationControls";
 import { useId, useState, type ReactNode } from "react";
@@ -5,7 +6,7 @@ import type { Locale, Translation } from "../../i18n/locales";
 import type { ActionExecution } from "../../types/action";
 import type { Change } from "../../types/change";
 import type { PrincipleRecord } from "../../types/semantics";
-import { GuideIcon, PrincipleIcon, ProjectBoxIcon, SettingsIcon } from "../../components/ui/icons";
+import { GuideIcon, PrincipleIcon, SettingsIcon } from "../../components/ui/icons";
 import { ActionButton } from "../../components/ui/ActionButton";
 import { ActionGroup } from "../../components/ui/ActionGroup";
 import { Dialog, DialogCloseButton } from "../../components/ui/Dialog";
@@ -116,7 +117,7 @@ export function ChangeDefinitionSection({
           </div>
         </section>
         <section className="draft-description-field">
-          <h4 className="config-label"><ProjectBoxIcon size={17} aria-hidden="true" />{t.contextChanges}</h4>
+          <h4 className="config-label"><Concept kind="change" size={17} display="icon" />{t.contextChanges}</h4>
           <div className="compact-setting__body">{context.content}</div>
           {context.actions && <div className="config-action">{context.actions}</div>}
         </section>

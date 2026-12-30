@@ -3,7 +3,7 @@ import { readCatalog, type Catalog, type DirectionIndex, type Write, type Relate
 import { type Visit, visits, visit, type Destination } from "./recent";
 
 export type Shelf =
-  "guide" | "recent" | "pending" | "running" | "trials" | "artifacts" | "sky" | "profiles" | "all" | "archived";
+  "guide" | "recent" | "trials" | "artifacts" | "sky" | "profiles" | "all" | "archived";
 export type WorkTarget = { shelf: Shelf; experiment?: string; version?: string; space?: string };
 export type Work = {
   project: string;
