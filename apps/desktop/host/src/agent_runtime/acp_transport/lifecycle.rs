@@ -340,8 +340,8 @@ impl AcpServer {
             acp::verify_version(result).map_err(|error| {
                 ErrorInput::message(match error {
                     VersionError::Missing => format!(
-                        "{} ACP initialize did not report a protocol version: {result}",
-                        config.display_name
+                        "{} ACP initialize did not report a protocol version; supported version is {}",
+                        config.display_name, acp::PROTOCOL_VERSION
                     ),
                     VersionError::Unsupported(version) => format!(
                         "{} ACP negotiated protocol version {version}, which this Host does not implement; supported version is {}",
