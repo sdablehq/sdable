@@ -516,10 +516,8 @@ pub async fn install_agent_connector(
                             &publication_adapter,
                             deadline,
                         )?;
-                        let basis = current_basis_blocking(
-                            &recheck_basis_app,
-                            &recheck_basis_adapter,
-                        )?;
+                        let basis =
+                            current_basis_blocking(&recheck_basis_app, &recheck_basis_adapter)?;
                         crate::agent_connectors::recheck_selected_candidate_blocking(
                             &recheck_candidate,
                             &recheck_configuration,
@@ -544,8 +542,7 @@ pub async fn install_agent_connector(
                                     &commit_root,
                                     &commit_adapter,
                                 );
-                                commit_sessions
-                                    .commit_connector_artifact(&commit_adapter, next)?;
+                                commit_sessions.commit_connector_artifact(&commit_adapter, next)?;
                                 Ok(())
                             },
                         )
@@ -621,6 +618,59 @@ pub async fn cancel_agent_connector_install(
 }
 
 const CONNECTOR_RELEASE_WAIT_SECONDS: u64 = 20;
+
+#[tauri::command(async, root = "crate")]
+pub fn remove_agent_connector(
+    state: State<'_, RegistryState>,
+    adapter: String,
+    version: String,
+) -> Result<(), crate::response::CommandError> {
+    crate::command_error_scope!("remove_agent_connector", {
+        if npm_directory::managed_package(&adapter).is_none() {
+            return Err(ErrorInput::message(
+                "Only managed connectors can be removed",
+            ));
+        }
+        let _maintenance = state.sessions.begin_connector_maintenance(&adapter)?;
+        if matches!(
+            state.sessions.connector_occupancy(&adapter)?,
+            crate::agent_runtime::ConnectorOccupancy::Probe
+        ) {
+            state.sessions.release_adapter_transport(
+                &adapter,
+                Instant::now() + crate::agent_runtime::PROBE_TRANSPORT_CLOSE_TIMEOUT,
+            )?;
+        }
+        if !matches!(
+            state.sessions.connector_occupancy(&adapter)?,
+            crate::agent_runtime::ConnectorOccupancy::Idle
+        ) {
+            return Err(ErrorInput::message("The Agent connector is still in use"));
+        }
+        let retired = state.sessions.with_idle_connector(&adapter, || {
+            let mut updates = state
+                .connector_updates
+                .lock()
+                .map_err(|_| "Connector observation lock poisoned")?;
+            if updates.snapshot().iter().any(|row| {
+                row.adapter == adapter
+                    && matches!(row.state.as_str(), "installing" | "verifying" | "checking")
+            }) {
+                return Err("Wait for connector maintenance to finish".into());
+            }
+            let retired =
+                crate::agent_connectors::withdraw(&state.agent_connector_root, &adapter, &version)?;
+            updates.finish_install(&adapter, Ok(()));
+            state.sessions.commit_connector_artifact(&adapter, None)?;
+            Ok(retired)
+        })?;
+        super::agent_connection::invalidate_agent_configuration(&state, &adapter)?;
+        let _ = state
+            .app_handle
+            .emit(super::agent_model_discovery::CHANGED, ());
+        retired.close().map_err(ErrorInput::source)
+    })
+}
 
 fn ensure_connector_wait_not_cancelled(
     state: &RegistryState,

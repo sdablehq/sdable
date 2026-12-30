@@ -34,6 +34,31 @@ pub struct AgentConnectorStatus {
 mod catalog;
 use catalog::*;
 
+pub(crate) fn withdraw(
+    root: &Path,
+    adapter: &str,
+    version: &str,
+) -> Result<tempfile::TempDir, ErrorInput> {
+    let package = npm_directory::managed_package(adapter).ok_or("Not a managed Agent connector")?;
+    let target = root.join(adapter);
+    if !target
+        .symlink_metadata()
+        .map_err(ErrorInput::source)?
+        .is_dir()
+        || root.join(format!(".{adapter}.previous")).exists()
+        || !installed_artifact(root, adapter)
+            .is_some_and(|record| record.package == package && record.version == version)
+    {
+        return Err("The installed connector changed. Refresh its status before removal.".into());
+    }
+    let retired = tempfile::Builder::new()
+        .prefix(".retired-")
+        .tempdir_in(root)
+        .map_err(ErrorInput::source)?;
+    fs::rename(target, retired.path().join("material")).map_err(ErrorInput::source)?;
+    Ok(retired)
+}
+
 pub fn recover_installed_material(root: &Path) -> Result<(), ErrorInput> {
     for adapter in ["codex", "claude"] {
         recover_interrupted_publish(root, adapter)?;
@@ -451,7 +476,8 @@ pub(crate) fn recheck_selected_candidate_blocking(
     updates::confirm_entry(candidate, &current, basis)
 }
 
-fn historical_candidate(candidate: &updates::ConnectorUpdateCandidate) -> ConnectorCandidate {    ConnectorCandidate {
+fn historical_candidate(candidate: &updates::ConnectorUpdateCandidate) -> ConnectorCandidate {
+    ConnectorCandidate {
         adapter: candidate.definition.adapter.clone(),
         package: candidate.definition.package.clone(),
         version: candidate.definition.version.clone(),

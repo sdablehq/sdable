@@ -110,7 +110,7 @@ pub async fn get_agent_catalog(
                 })
             })
             .collect();
-        let statuses = read_agent_connection_statuses(&state);
+        let statuses = read_agent_connection_statuses(&state, &configuration);
         let adapters = agents::agent_ids_for(&configuration);
         let is_custom = |adapter: &String| {
             configuration
@@ -226,10 +226,14 @@ pub fn set_custom_agents(
 > {
     crate::command_error_scope!("set_custom_agents", {
         agents::validate_custom_agents(&custom_agents).map_err(ErrorInput::message)?;
-        let mut configuration = state.agent_configuration.verified()?;
+        let configuration = state.agent_configuration.verified()?;
         configuration.require_revision(&expected_revision)?;
         let mut next = configuration.clone();
         next.custom_agents = custom_agents;
+        next.launch_settings.retain(|id, _| {
+            agents::integration_definition(id).is_some()
+                || next.custom_agents.iter().any(|custom| &custom.id == id)
+        });
         let changed = configuration
             .custom_agents
             .iter()
@@ -242,9 +246,76 @@ pub fn set_custom_agents(
                     != super::agent_availability::custom_launch(&next, id)
             })
             .collect::<Vec<_>>();
-        commit_configuration(&state, &mut configuration, next, &changed)?;
-        super::agent_availability::invalidate_custom(&state, &changed);
-        Ok(configuration.view())
+        drop(configuration);
+        state.sessions.with_idle_adapters(&changed, || {
+            let mut configuration = state.agent_configuration.verified()?;
+            configuration.require_revision(&expected_revision)?;
+            commit_configuration(&state, &mut configuration, next, &changed)?;
+            super::agent_availability::invalidate_custom(&state, &changed);
+            Ok(configuration.view())
+        })
+    })
+}
+
+#[tauri::command(root = "crate")]
+pub fn set_agent_launch_settings(
+    state: State<'_, RegistryState>,
+    adapter: String,
+    settings: agents::LaunchSettings,
+    expected_revision: sdable_core::managed_storage::Revision,
+) -> Result<
+    crate::config_store::ConfigurationView<agents::AgentConfiguration>,
+    crate::response::CommandError,
+> {
+    crate::command_error_scope!("set_agent_launch_settings", {
+        state.sessions.with_idle_adapter(&adapter, || {
+            let mut configuration = state.agent_configuration.verified()?;
+            configuration.require_revision(&expected_revision)?;
+            if configuration.definition_for(&adapter).is_none() {
+                return Err("Unknown Agent".into());
+            }
+            settings.validate(&adapter).map_err(ErrorInput::message)?;
+            let previous = configuration
+                .launch_settings
+                .get(&adapter)
+                .cloned()
+                .unwrap_or_default();
+            if previous == settings {
+                return Ok(configuration.view());
+            }
+            let mut next = configuration.clone();
+            if settings == agents::LaunchSettings::default() {
+                next.launch_settings.remove(&adapter);
+            } else {
+                next.launch_settings.insert(adapter.clone(), settings);
+            }
+            let changed = (configuration.selected_cli(&adapter).effective()
+                != next.selected_cli(&adapter).effective())
+            .then(|| adapter.clone());
+            {
+                let mut entries = state.agent_availability_confirmations.verified()?;
+                let mut reset = entries.clone();
+                let mut dirty = false;
+                for (key, entry) in &mut reset.entries {
+                    let Some((id, option)) = key.split_once(':') else {
+                        continue;
+                    };
+                    let option = option.strip_suffix(":override").unwrap_or(option);
+                    if id == adapter
+                        && configuration.cli_settings(id, option).effective()
+                            != next.cli_settings(id, option).effective()
+                    {
+                        dirty |= entry.version.take().is_some();
+                    }
+                }
+                if dirty {
+                    entries.commit(reset)?;
+                }
+            }
+            commit_configuration(&state, &mut configuration, next, changed.as_slice())?;
+            super::agent_availability::invalidate_custom(&state, std::slice::from_ref(&adapter));
+            Ok(configuration.view())
+        })
     })
 }
 
@@ -299,7 +370,10 @@ fn commit_configuration(
             changed,
             |metadata| {
                 for adapter in changed {
-                    if configuration.runtime_selection(adapter) != next.runtime_selection(adapter) {
+                    if configuration.runtime_selection(adapter) != next.runtime_selection(adapter)
+                        || configuration.selected_cli(adapter).effective()
+                            != next.selected_cli(adapter).effective()
+                    {
                         metadata.invalidate_runtime_account(adapter);
                     }
                 }

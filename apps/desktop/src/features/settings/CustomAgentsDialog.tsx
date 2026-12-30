@@ -14,12 +14,12 @@ import "./CustomAgentsDialog.scss";
 type Lines = { text: string; json: boolean };
 type Draft = { editing: boolean; id: string; name: string; program: string; args: Lines; env: Lines };
 
-function editableLines(values: string[]): Lines {
+export function editableLines(values: string[]): Lines {
   const json = values.some(value => value === "" || /[\r\n]/.test(value));
   return { json, text: json ? JSON.stringify(values, null, 2) : values.join("\n") };
 }
 
-function readLines({ text, json }: Lines): string[] | null {
+export function readLines({ text, json }: Lines): string[] | null {
   if (!json) return text === "" ? [] : text.split("\n");
   try {
     const values: unknown = JSON.parse(text);
@@ -59,7 +59,8 @@ function sameAgent(a: CustomAgentDefinition | undefined, b: CustomAgentDefinitio
     && Object.entries(a.env).every(([key, value]) => b.env[key] === value);
 }
 
-export function CustomAgentsDialog({ projectId, configuration, t, onClose }: {
+export function CustomAgentsDialog({ projectId, configuration, connected = [], t, onClose }: {
+  connected?: string[];
   projectId?: string | undefined;
   configuration: AgentConfiguration | null;
   t: Translation;
@@ -74,8 +75,18 @@ export function CustomAgentsDialog({ projectId, configuration, t, onClose }: {
   const [failure, setFailure] = useState<{ error: unknown; additionalDiagnostics?: unknown[] } | null>(null);
   const [conflict, setConflict] = useState(false);
   const { agent, issue } = draft ? validateDraft(draft, customAgents, t) : {};
-  async function save(next: CustomAgentDefinition[]) {
+  const [pending, setPending] = useState<CustomAgentDefinition[] | null>(null);
+  async function save(next: CustomAgentDefinition[], confirmed = false) {
     if (busy) return;
+    if (!confirmed && customAgents.some(previous => {
+      if (!connected.includes(previous.id)) return false;
+      const current = next.find(item => item.id === previous.id);
+      return !current || !sameAgent({ ...previous, name: current.name }, current);
+    })) {
+      setPending(next);
+      return;
+    }
+    setPending(null);
     setBusy(true);
 
     try {
@@ -119,14 +130,18 @@ export function CustomAgentsDialog({ projectId, configuration, t, onClose }: {
           : <ul className="custom-agents-dialog__list">
             {customAgents.map((custom) => <li key={custom.id}>
               <div><strong>{custom.name}</strong><code>{custom.args.length > 0 ? `${custom.program} ${custom.args.join(" ")}` : custom.program}</code></div>
-              <ActionButton purpose="manage" disabled={busy || draft !== null} onClick={() => setDraft({
+              <ActionButton purpose="manage" disabled={busy || pending !== null || draft !== null} onClick={() => setDraft({
                 ...custom, editing: true, args: editableLines(custom.args),
                 env: editableLines(Object.entries(custom.env).map(([name, value]) => `${name}=${value}`)),
               })}>{t.edit}</ActionButton>
-              <ActionButton purpose="destructive" disabled={busy || draft !== null} onClick={() => void save(customAgents.filter((candidate) => candidate.id !== custom.id))}>{t.customAgentRemove}</ActionButton>
+              <ActionButton purpose="destructive" disabled={busy || pending !== null || draft !== null} onClick={() => void save(customAgents.filter((candidate) => candidate.id !== custom.id))}>{t.customAgentRemove}</ActionButton>
             </li>)}
           </ul>}
-        {draft === null
+        {pending ? <div className="custom-agents-dialog__editor">
+          <p>{t.agentSelectionConfirmDescription}</p>
+          <EditDecisionGroup confirmLabel={t.agentSelectionConfirm} cancelLabel={t.cancel} busy={busy} confirmDisabled={false}
+            onConfirm={() => void save(pending, true)} onCancel={() => setPending(null)} />
+        </div> : draft === null
           ? <ActionButton purpose="manage" disabled={busy} onClick={() => setDraft({ editing: false, id: "", name: "", program: "", args: editableLines([]), env: editableLines([]) })}>{t.customAgentAdd}</ActionButton>
           : <div className="custom-agents-dialog__editor">
             <label><span>{t.customAgentId}</span><input readOnly={draft.editing} value={draft.id} onChange={(event) => setDraft({ ...draft, id: event.target.value })} /></label>

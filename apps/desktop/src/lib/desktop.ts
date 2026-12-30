@@ -10,7 +10,7 @@ import type { WorkspacePreparationRun, WorkspacePreparationSettings } from "../t
 import type { Project, ProjectIntakePlan } from "../types/project";
 import type { AcceptClosingRemaining, AcceptExecution, AcceptPreparation, AcceptPreflight, Change } from "../types/change";
 import type { OpenSpecInitResult, OpenSpecRuntimeStatus, OpenSpecUninstallResult, PrincipleRecord, ProjectGovernanceSelection } from "../types/semantics";
-import type { AgentAuthenticationOptionStatus, AgentConfiguration, AgentConnectorUpdateState, AgentConnectorStatus, AgentMetadataCache, AgentPermissionMode, AgentSession, AgentTurn, AgentTurnResult, CustomAgentDefinition, SessionMessageSource, SessionSpace, SessionSubject } from "../types/session";
+import type { AgentAuthenticationOptionStatus, AgentConfiguration, AgentLaunchSettings, AgentConnectorUpdateState, AgentConnectorStatus, AgentMetadataCache, AgentPermissionMode, AgentSession, AgentTurn, AgentTurnResult, CustomAgentDefinition, SessionMessageSource, SessionSpace, SessionSubject } from "../types/session";
 import type { ChangeProjection } from "../types/projection";
 import type { EvidenceRecord } from "../types/evidence";
 import type { EvidenceReviewDetail, EvidenceReviewPage, ReviewPreviewContext } from "../types/evidenceReview";
@@ -550,6 +550,14 @@ export async function installAgentConnector(adapter: string, confirmationToken: 
 }
 export async function cancelAgentConnectorInstall(adapter: string): Promise<boolean> {
   return invoke<boolean>("cancel_agent_connector_install", { adapter });
+}
+
+export function setAgentLaunchSettings(adapter: string, settings: AgentLaunchSettings, expectedRevision: string) {
+  return invoke<AgentConfiguration>("set_agent_launch_settings", { adapter, settings, expectedRevision });
+}
+
+export function removeAgentConnector(adapter: string, version: string) {
+  return invoke<void>("remove_agent_connector", { adapter, version });
 }
 
 export async function setCustomAgents(customAgents: CustomAgentDefinition[], expectedRevision: string): Promise<AgentConfiguration> {

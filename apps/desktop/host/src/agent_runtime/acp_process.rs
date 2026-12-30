@@ -38,6 +38,7 @@ struct Owners {
 }
 #[derive(Default)]
 pub(super) struct AcpProcessOwners {
+    pub(in crate::agent_runtime) cli_launchers: agents::CliLaunchers,
     state: Mutex<Owners>,
     initialized_agents: Mutex<BTreeMap<String, Arc<capabilities::AgentCapabilitySlot>>>,
     current_prompt_image: Mutex<BTreeMap<String, super::connection_capabilities::CapabilityFact>>,

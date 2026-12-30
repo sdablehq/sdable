@@ -349,7 +349,9 @@ pub(crate) fn connection_issue(
     connection: Option<&super::AgentConfiguration>,
 ) -> Option<RejectionReason> {
     use super::AgentAuthenticationPreparationState as Auth;
-    if connection.is_some_and(|config| config.definition_for(agent).is_none()) {
+    if connection
+        .is_some_and(|config| !config.enabled(agent) || config.definition_for(agent).is_none())
+    {
         return Some(RejectionReason::Runtime);
     }
     if let Some(selected) = connection.and_then(|config| config.authentication_selection(agent))
@@ -382,6 +384,12 @@ pub fn validate_candidate(
     metadata: &AgentMetadataCache,
     connection: Option<&super::AgentConfiguration>,
 ) -> Result<AgentModelSelection, ErrorInput> {
+    if connection.is_some_and(|config| !config.enabled(&selection.agent)) {
+        return Err(super::tool_rejection(format!(
+            "{} is disabled. Enable it in Agent Connections.",
+            selection.agent
+        )));
+    }
     if let Some(reason) = connection_issue(&selection.agent, metadata, connection) {
         let message = match reason {
             RejectionReason::Runtime => {

@@ -138,6 +138,18 @@ impl AcpServer {
         draft: bool,
         connector_artifact: Option<crate::agent_connectors::ConnectorArtifactIdentity>,
     ) -> Result<Self, ErrorInput> {
+        let mut discovery_config;
+        let config = if discovery_budget.is_some() {
+            discovery_config = config.clone();
+            owners.cli_launchers.apply_account(
+                &config.profile_executable,
+                &mut discovery_config.environment,
+                &mut discovery_config.removed_environment,
+            )?;
+            &discovery_config
+        } else {
+            config
+        };
         let startup_started = std::time::Instant::now();
         if let Some(budget) = discovery_budget {
             budget.remaining("initialize")?;

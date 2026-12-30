@@ -56,6 +56,12 @@ pub async fn refresh_agent_account_authentication(
         let executable =
             super::agent_availability::configured_runtime(&state, &adapter, &configuration)?
                 .executable_path;
+        let executable = state.sessions.cli_launchers().command(
+            &adapter,
+            &configuration.selected_cli(&adapter),
+            &executable,
+            false,
+        )?;
         let status_result = settle_probe_result(
             &state,
             &adapter,
@@ -74,7 +80,31 @@ pub async fn refresh_agent_account_authentication(
     })
 }
 
-#[tauri::command(root = "crate")]
+pub mod selected {
+    use super::*;
+
+    #[tauri::command(root = "crate")]
+    pub async fn open_agent_auth_configuration(
+        state: State<'_, RegistryState>,
+        adapter: String,
+    ) -> Result<(), crate::response::CommandError> {
+        if adapter == "opencode" {
+            let settings = crate::command_error_scope!("open_agent_auth_configuration", {
+                state
+                    .agent_configuration
+                    .verified()
+                    .map(|config| config.selected_cli(&adapter))
+            })?;
+            if let Some(home) = settings.home() {
+                return crate::command_error_scope!("open_agent_auth_configuration", async {
+                    reveal_path(&home.join("opencode/auth.json")).await
+                });
+            }
+        }
+        super::open_agent_auth_configuration(adapter).await
+    }
+}
+
 pub async fn open_agent_auth_configuration(
     adapter: String,
 ) -> Result<(), crate::response::CommandError> {
@@ -100,6 +130,11 @@ pub async fn run_agent_login(
             .execution_status()
             .ok()
             .and_then(|status| status.command.map(PathBuf::from));
+        if configuration.uses_api_key(&adapter) || !configuration.enabled(&adapter) {
+            return Err(ErrorInput::message(
+                "Choose an enabled account connection before signing in",
+            ));
+        }
         let login_adapter = adapter.clone();
         let executable =
             super::agent_availability::configured_runtime(&state, &adapter, &configuration)?
@@ -108,7 +143,17 @@ pub async fn run_agent_login(
             &adapter,
             executable.starts_with(&state.agent_connector_root),
         )?;
-        let input = begin_authentication(&state, &login_adapter, &input)?
+        let executable = state.sessions.cli_launchers().command(
+            &adapter,
+            &configuration.selected_cli(&adapter),
+            &executable,
+            false,
+        )?;
+        let input = state
+            .sessions
+            .with_idle_adapter(&adapter, || {
+                begin_authentication(&state, &login_adapter, &input)
+            })?
             .ok_or_else(crate::agent_runtime::stale_preparation)?;
         if let Err(error) = agents::launch_login(&adapter, &executable, node.as_deref()).await {
             let result = settle_probe_result(&state, &adapter, &input, Err(error)).await;
@@ -165,11 +210,13 @@ fn begin_authentication(
     input: &PreparationInput,
 ) -> Result<Option<PreparationInput>, ErrorInput> {
     input.invalidate(state, adapter, || {
-        state
+        let mut metadata = state
             .agent_metadata
             .lock()
-            .map_err(|_| "Agent metadata cache lock poisoned")?
-            .invalidate_models(adapter);
+            .map_err(|_| "Agent metadata cache lock poisoned")?;
+        metadata.invalidate_runtime_account(adapter);
+        metadata.invalidate_models(adapter);
+        metadata.persist(&state.agent_metadata_path)?;
         Ok(())
     })
 }
@@ -365,7 +412,7 @@ async fn change_api_key(
     if key.is_some_and(|value| value.trim().is_empty()) {
         return Err("API key cannot be empty".into());
     }
-    let guard = {
+    let guard = state.sessions.with_idle_adapter(adapter, || {
         let configuration = state.agent_configuration.verified()?;
         let guard = state
             .agent_preparations
@@ -383,8 +430,8 @@ async fn change_api_key(
             changed.as_slice(),
             |metadata| record_api_key_presence(metadata, adapter, AuthState::Unchecked),
         )?;
-        guard
-    };
+        Ok(guard)
+    })?;
     super::session_realtime::publish_connection(state, adapter);
     let result = match key {
         Some(value) => agents::store_agent_api_key(adapter, value).await,

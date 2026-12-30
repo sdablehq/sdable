@@ -263,6 +263,7 @@ impl AgentMetadataCache {
     pub(crate) fn invalidate_runtime_account(&mut self, adapter: &str) {
         if let Some(statuses) = self.authentication_observations.get_mut(adapter) {
             statuses.remove("account");
+            statuses.remove("provider");
         }
         if let Some(entry) = self.entries.get_mut(adapter) {
             entry.probe.account = None;

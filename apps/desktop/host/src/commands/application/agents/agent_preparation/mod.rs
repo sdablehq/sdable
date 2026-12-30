@@ -609,6 +609,11 @@ fn register_preparation(
 ) -> Result<(Arc<PreparationRound>, bool), ErrorInput> {
     let app = &state.app_handle;
     let owner = supervisor(app).map_err(ErrorInput::from)?;
+    if !configuration.enabled(adapter) {
+        return Err(agents::tool_rejection(
+            "Agent disabled. Enable it in Agent Connections.",
+        ));
+    }
     if configuration.uses_api_key(adapter)
         && state
             .agent_preparations
@@ -917,7 +922,16 @@ async fn prepare_work(
     };
     input.publish(state, adapter, || Ok(()))?;
     let node_command = node.as_ref().map(|node| node.command.clone());
-    let executable = identity.executable_path.clone();
+    let executable = state
+        .sessions
+        .cli_launchers()
+        .command(
+            adapter,
+            &configuration.selected_cli(adapter),
+            &identity.executable_path,
+            configuration.uses_api_key(adapter),
+        )
+        .map_err(|error| local("runtime", error))?;
     let mcp_script = state.resource_dir.join("sdable-mcp-host.mjs");
     let custom = input.custom.clone();
     let supervisor = Arc::clone(&state.sessions);

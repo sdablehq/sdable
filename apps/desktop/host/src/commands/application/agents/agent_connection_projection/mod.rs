@@ -36,8 +36,14 @@ pub(super) struct AgentConnectionStatus {
     pub(super) detail: Option<String>,
 }
 
-pub(super) fn read_agent_connection_statuses(state: &RegistryState) -> Vec<AgentConnectionStatus> {
-    agents::agent_ids()
+pub(super) fn read_agent_connection_statuses(
+    state: &RegistryState,
+    configuration: &agents::AgentConfiguration,
+) -> Vec<AgentConnectionStatus> {
+    let adapters = agents::agent_ids_for(configuration);
+    adapters
+        .iter()
+        .map(String::as_str)
         .map(|adapter| {
             let attempt = state.sessions.connection_attempt_state(adapter);
             AgentConnectionStatus {

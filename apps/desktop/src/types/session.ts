@@ -589,7 +589,18 @@ export interface AgentRuntimeFingerprint {
   runtime: string;
 }
 
+export interface AgentLaunchSettings {
+  disabled: boolean;
+  program: string | null;
+  args: string[];
+  env: Record<string, string>;
+  restrictEnvironment: boolean;
+  profiles: Record<string, string>;
+  selectedProfile: string | null;
+}
+
 export interface AgentConfiguration {
+  launchSettings?: Record<string, AgentLaunchSettings>;
   revision: string | null;
   customAgents: CustomAgentDefinition[];
   runtimeSelections: Record<string, string>;

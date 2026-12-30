@@ -447,16 +447,26 @@ impl SessionController {
         adapter: &str,
         action: impl FnOnce() -> Result<T, ErrorInput>,
     ) -> Result<T, ErrorInput> {
+        self.with_idle_adapters(&[adapter.to_owned()], action)
+    }
+
+    pub(crate) fn with_idle_adapters<T>(
+        &self,
+        adapters: &[String],
+        action: impl FnOnce() -> Result<T, ErrorInput>,
+    ) -> Result<T, ErrorInput> {
         let turns = self
             .active_turns
             .lock()
             .map_err(|_| "active turn lock poisoned")?;
-        if turns.values().any(|turn| {
-            self.read_session(&turn.session_id)
-                .ok()
-                .and_then(|store| store.session(&turn.session_id))
-                .is_some_and(|session| session.adapter == adapter)
-        }) {
+        if !adapters.is_empty()
+            && turns.values().any(|turn| {
+                self.read_session(&turn.session_id)
+                    .ok()
+                    .and_then(|store| store.session(&turn.session_id))
+                    .is_none_or(|session| adapters.contains(&session.adapter))
+            })
+        {
             return Err(
                 "Stop the Agent's running task before changing its runtime or authentication"
                     .into(),

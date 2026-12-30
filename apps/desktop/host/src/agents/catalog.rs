@@ -1,6 +1,4 @@
-use super::adapter_process::{
-    first_nonempty_line, output_text, run_initialized_json_rpc_probe_blocking, run_probe,
-};
+use super::adapter_process::{first_nonempty_line, output_text, run_probe};
 use super::elicitation::AgentElicitationHandler;
 use super::permission::AgentPermissionHandler;
 use super::resolve_many_from_login_shell_blocking;
@@ -17,6 +15,8 @@ use std::{
 
 pub(crate) mod codex_app;
 mod integration;
+mod launch;
+pub use launch::{CliLaunchers, LaunchSettings};
 mod metadata;
 mod model_catalog;
 mod tool_effects;
@@ -35,7 +35,7 @@ pub use model_catalog::ModelDiscoveryBudget;
 pub(crate) use model_catalog::discover_models_blocking;
 #[cfg(test)]
 pub(crate) use model_catalog::discover_models_with_budget;
-pub(crate) use model_catalog::discover_models_with_metadata;
+pub(crate) use model_catalog::{discover_models_with_metadata, list_codex_models_for_auth};
 pub(super) use model_catalog::{list_claude_models, list_codex_models_blocking};
 
 #[derive(Clone)]
@@ -53,6 +53,8 @@ pub(super) const PROBE_TIMEOUT: Duration = Duration::from_secs(6);
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AgentConfiguration {
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub launch_settings: BTreeMap<String, LaunchSettings>,
     #[serde(default)]
     pub runtime_selections: BTreeMap<String, String>,
     #[serde(default)]
@@ -119,6 +121,7 @@ pub fn validate_custom_agents(agents: &[CustomAgentDefinition]) -> Result<(), St
 impl Default for AgentConfiguration {
     fn default() -> Self {
         Self {
+            launch_settings: BTreeMap::new(),
             runtime_selections: BTreeMap::new(),
             authentication_selections: BTreeMap::new(),
             custom_agents: Vec::new(),
@@ -168,6 +171,12 @@ impl AgentConfiguration {
 
     pub fn validate_storage(&self) -> Result<(), String> {
         validate_custom_agents(&self.custom_agents)?;
+        for (adapter, settings) in &self.launch_settings {
+            if self.definition_for(adapter).is_none() {
+                return Err("Unknown Agent launch settings owner".into());
+            }
+            settings.validate(adapter)?;
+        }
         let valid = |value: &str| {
             !value.is_empty()
                 && value.trim() == value

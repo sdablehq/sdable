@@ -177,7 +177,22 @@ impl ProviderModelDiscovery for CodexProvider {
         context: &ModelDiscoveryContext<'_>,
     ) -> Result<Vec<agents::AgentModelOption>, ErrorInput> {
         self.verify_native_catalog_access(context)?;
-        context.standalone()
+        agents::list_codex_models_for_auth(
+            &context.entry.executable_path,
+            context.node,
+            context.budget,
+            context.api_key,
+        )
+        .and_then(|models| {
+            if models.is_empty() {
+                Err(ErrorInput::message(
+                    "Provider returned an empty model catalog",
+                ))
+            } else {
+                Ok(models)
+            }
+        })
+        .map_err(ModelDiscoveryContext::catalog_error)
     }
 
     fn verify_native_catalog_access(

@@ -3,6 +3,8 @@ import { runApplicationAgentOperation } from "../../state/application/agentOpera
 import { refreshAgentCatalog } from "./useApplicationAgents";
 import { checkAgentRuntime, discoverAgentConnectionSources } from "../../lib/desktop";
 import { ProgressSteps } from "../../components/ui/ProgressSteps";
+import { AgentLaunchSettingsDialog } from "./AgentLaunchSettingsDialog";
+import { removeAgentConnector } from "../../lib/desktop";
 import { CustomAgentsDialog } from "./CustomAgentsDialog";
 import { Dialog } from "../../components/ui/Dialog";
 import { ErrorCopyButton } from "../../components/ui/ErrorCopyButton";
@@ -121,7 +123,12 @@ export function AgentConnectionsPanel({
   const [confirmingApiKeyRemoval, setConfirmingApiKeyRemoval] = useState(false);
   const [refreshingAuthentication, setRefreshingAuthentication] = useState<string | null>(null);
   const [customDialogOpen, setCustomDialogOpen] = useState(Boolean(initialAdapter && configuration?.customAgents.some(agent => agent.id === initialAdapter)));
-  const [pendingSelection, setPendingSelection] = useState<{ adapter: string; kind: "runtime" | "authentication"; id: string; label: string } | null>(null);
+  const [launchEditor, setLaunchEditor] = useState<string | null>(null);
+  const [removal, setRemoval] = useState<{adapter: string; version: string} | null>(null);
+  const [removing, setRemoving] = useState(false);
+  const [confirmKey, setConfirmKey] = useState(false);
+  const launch = configuration?.launchSettings?.[selected];
+  const [pendingSelection, setPendingSelection] = useState<{ adapter: string; kind: "runtime" | "authentication" | "login"; id: string; label: string } | null>(null);
   const layers = connectionLayers?.find((layer) => layer.adapter === selected) ?? null;
   const definition = definitions.find((item) => item.adapter === selected);
   const selectedAuthenticationId = configuration?.authenticationSelections[selected]
@@ -129,7 +136,7 @@ export function AgentConnectionsPanel({
     ?? definition?.authenticationOptions[0]?.id ?? "";
   const connectionAction = useAgentConnectionAction({ adapter: selected, layers, t, onConnect, onRunLogin, onAuthenticate: () => {
     const option = definition?.authenticationOptions.find(item => item.id === selectedAuthenticationId);
-    if (option?.interaction === "login" && option.credentialKind === "account") { void onRunLogin(selected); return; }
+    if (option?.interaction === "login" && option.credentialKind === "account") { requestLogin(); return; }
     if (option?.interaction === "secretEditor") { setEditingApiKey(true); setApiKeyEditorDismissed(false); return; }
     if (!configuration?.customAgents.some(agent => agent.id === selected) && option?.interaction === "providerConfiguration") { onOpenAuthConfiguration(selected); return; }
     setCustomDialogOpen(true);
@@ -175,7 +182,27 @@ export function AgentConnectionsPanel({
   const authenticationError = configurationErrors[`${selected}:authentication`];
   const credentialKey = `${selected}:credentials:${selectedAuthenticationId}`;
   const credentialError = configurationErrors[credentialKey];
+  async function withdraw() {
+    if (!removal || removing) return;
+    const key = removal.adapter + ":runtime";
+    setRemoving(true);
+    try {
+      await removeAgentConnector(removal.adapter, removal.version);
+      setConfigurationErrors(current => ({ ...current, [key]: null }));
+      await refreshAgentCatalog();
+    } catch (error) {
+      setConfigurationErrors(current => ({ ...current, [key]: error }));
+    } finally {
+      setRemoving(false);
+      setRemoval(null);
+    }
+  }
   async function updateApiKey(action: "save" | "remove") {
+    if (action === "save" && selectedConnectionState === "connected" && !confirmKey) {
+      setConfirmKey(true);
+      return;
+    }
+    setConfirmKey(false);
     try {
       const updated = await (action === "save" ? onSaveApiKey(selected, apiKey) : onRemoveApiKey(selected));
       if (!updated) return;
@@ -195,7 +222,8 @@ export function AgentConnectionsPanel({
   async function applySelection(selection: NonNullable<typeof pendingSelection>) {
     const key = `${selection.adapter}:${selection.kind}`;
     try {
-      if (selection.kind === "authentication") await onAuthenticationChange(selection.adapter, selection.id);
+      if (selection.kind === "login") await onRunLogin(selection.adapter);
+      else if (selection.kind === "authentication") await onAuthenticationChange(selection.adapter, selection.id);
       else if (selection.id === "codex-app") await onUseCodexApp();
       else await onUseSystem(selection.adapter);
       setConfigurationErrors(current => ({ ...current, [key]: null }));
@@ -203,6 +231,13 @@ export function AgentConnectionsPanel({
       setConfigurationErrors(current => ({ ...current, [key]: error }));
     }
   }
+  function requestLogin() {
+    if (layers?.configurationLocked) return;
+    if (selectedConnectionState === "connected") {
+      setPendingSelection({ adapter: selected, kind: "login", id: selectedAuthenticationId, label: t.agentConnectionActionLogin });
+    } else void onRunLogin(selected);
+  }
+
   function requestSelection(kind: "runtime" | "authentication", id: string, label: string) {
     if (layers?.configurationLocked || (kind === "runtime" ? id === selectedRuntimeId : id === selectedAuthenticationId)) return;
     const selection = { adapter: selected, kind, id, label };
@@ -239,6 +274,7 @@ export function AgentConnectionsPanel({
   }
 
   useEffect(() => {
+    setConfirmKey(false);
     setApiKey("");
     setEditingApiKey(false);
     setApiKeyEditorDismissed(false);
@@ -275,9 +311,10 @@ export function AgentConnectionsPanel({
   type RuntimeSourceState = "available" | "checking" | "missing" | "failed" | "pending";
   const runtimeSourceState = (option: AgentIntegrationDefinition["runtimeOptions"][number]): RuntimeSourceState => {
     const availability = runtimeSourceAvailability(option);
-    if (availability?.available) return "available";
+    if (availability?.available && availability.checked !== false) return "available";
     if (checkingRuntimeOptions.includes(option.id)) return "checking";
     if (availability?.diagnostic) return "failed";
+    if (availability?.available && availability.checked === false) return "pending";
     if (availability?.checked === true) return "missing";
     if (availability && availability.available === false && layers?.availability.state === "available") return "missing";
     if (availability && availability.checked === undefined && layers?.availability.state === "missing") return "missing";
@@ -297,7 +334,7 @@ export function AgentConnectionsPanel({
   };
   const hasAvailableRuntime = runtimeOptions.some((option) => runtimeSourceState(option) === "available");
   const customConfigured = Boolean(configuration?.customAgents.some((agent) => agent.id === selected));
-  const explicitlyConfigured = Boolean(configuration?.runtimeSelections[selected] || configuration?.authenticationSelections[selected] || metadataEntries[selected] || customConfigured || (layers && layers.connection.state !== "disconnected"));
+  const explicitlyConfigured = Boolean(launch?.program || configuration?.runtimeSelections[selected] || configuration?.authenticationSelections[selected] || metadataEntries[selected] || customConfigured || (layers && layers.connection.state !== "disconnected"));
   const showConfigurationTable = hasAvailableRuntime || explicitlyConfigured || Boolean(warning);
   const authenticationActionsEnabled = Boolean(layers && !["checking", "node", "download", "runtime", "install", "repair"].includes(layers.nextAction));
   const detectRuntimeSource = (optionId: string) => {
@@ -335,6 +372,8 @@ export function AgentConnectionsPanel({
       </div>
       <div className="agent-connection-table__actions">
         {managedConnector && <ActionButton type="button" purpose="assist" disabled={operationBusy || !connectionAction.canProbeCandidate} onClick={() => void connectionAction.probeCandidate()}>{layers && ["missing", "repairRequired"].includes(layers.install.state) && !connectionAction.candidate ? t.agentConnectorProbeCandidate : t.agentConnectionActionRefreshUpdateConnector}</ActionButton>}
+        {managedConnector && layers?.install.version && <ActionButton purpose="destructive" disabled={operationBusy || layers.configurationLocked || connectionAction.installing}
+          onClick={() => { if (layers.install.version) setRemoval({ adapter: selected, version: layers.install.version }); }}>{t.agentRemoveConnector}</ActionButton>}
         {configureNode}
       </div>
     </div>
@@ -421,6 +460,11 @@ export function AgentConnectionsPanel({
             })}
             {customConfigured && <ActionButton type="button" purpose="assist" disabled={operationBusy} onClick={() => setCustomDialogOpen(true)}>{t.agentOpenConfiguration}</ActionButton>}
           </div>}
+          {configuration && definition.mode === "conversational" && <div className="agent-runtime-cards">
+            <ActionButton purpose="manage" disabled={operationBusy || layers?.configurationLocked} onClick={() => setLaunchEditor(selected)}>{t.agentLaunchSettings}</ActionButton>
+            {launch?.disabled && <span role="status">{t.agentDisabled}</span>}
+            {launch?.selectedProfile && !apiKeySelected && <span>{t.agentProfile} · {launch.selectedProfile}</span>}
+          </div>}
           {runtimeOptions.map((option) => {
             const presentation = runtimeSourcePresentation(option);
             const availability = runtimeSourceAvailability(option);
@@ -437,7 +481,7 @@ export function AgentConnectionsPanel({
         {!showConfigurationTable && layers?.nextAction === "node" && <div className="agent-connection-table__actions">{configureNode}</div>}
       </div>
 
-      {showConfigurationTable && <>
+      {showConfigurationTable && !launch?.disabled && <>
       {connectorRows}
       {authenticationOptions.length > 0 && <div className="agent-connection-table__group" inert={(settingsLocked && warningRow !== "authentication" && !authenticationDiagnostic && !authenticationError && !credentialError) || undefined}>
         <div className="agent-connection-table__group-label">{t.agentAuthentication}</div>
@@ -472,7 +516,7 @@ export function AgentConnectionsPanel({
                   </> : refreshingAuthentication === `${selected}:${option.id}` ? <span className="agent-requirement-status agent-requirement-status--loading"><RefreshIcon size={14} aria-hidden="true" />{t.agentAuthenticationLoading}</span> : <div className="agent-auth-option__prepared">
                     {!(hasDiagnostic && status?.state === "error") && <span className={status?.state === "ready" ? "agent-requirement-status agent-requirement-status--ready" : status?.state === "error" ? "agent-requirement-status agent-requirement-status--error" : "agent-requirement-status"} title={status?.detail ?? status?.account ?? undefined}>{status?.state === "ready" && <CheckIcon size={14} aria-hidden="true" />}{status?.detail && status.state === "ready" ? status.detail : authenticationStatusText(option, status)}{status?.state === "error" && <ErrorCopyButton error={status.detail ?? t.agentAuthenticationCheckFailed} />}</span>}
                 {isSelected && authenticationActionsEnabled && option.credentialKind === "account" && <IconButton purpose="assist" label={t.agentRefreshAuthentication} onClick={() => { void refreshAccountAuthentication(selected, option.id); }} disabled={operationBusy || refreshingAuthentication === `${selected}:${option.id}`}><RefreshIcon size={14} aria-hidden="true" /></IconButton>}
-                    {isSelected && authenticationActionsEnabled && (option.interaction === "providerConfiguration" || status?.state !== "ready") && <ActionButton purpose="assist" onClick={() => { if (option.interaction === "providerConfiguration") { if (configuration?.customAgents.some(agent => agent.id === selected)) setCustomDialogOpen(true); else onOpenAuthConfiguration(selected); return; } if (option.interaction === "login" && option.credentialKind === "account") void onRunLogin(selected); }} disabled={operationBusy}>{option.interaction === "providerConfiguration" ? t.agentOpenConfiguration : t.agentConnectionActionLogin}</ActionButton>}
+                    {isSelected && authenticationActionsEnabled && (option.interaction === "providerConfiguration" || status?.state !== "ready" || (launch?.selectedProfile && option.interaction === "login")) && <ActionButton purpose="assist" onClick={() => { if (option.interaction === "providerConfiguration") { if (configuration?.customAgents.some(agent => agent.id === selected)) setCustomDialogOpen(true); else onOpenAuthConfiguration(selected); return; } if (option.interaction === "login" && option.credentialKind === "account") requestLogin(); }} disabled={operationBusy}>{option.interaction === "providerConfiguration" ? t.agentOpenConfiguration : t.agentConnectionActionLogin}</ActionButton>}
                   </div>}
                 {isSelected && definition?.mode === "conversational" && (option.interaction === "providerConfiguration" || (option.interaction === "secretEditor" && !apiKeyPending)) && <ActionButton purpose="assist" onClick={() => onConnect(selected)} disabled={Boolean(operationBusy || settingsLocked || layers?.configurationLocked)}>{t.agentRecheckAfterConfiguration}</ActionButton>}
               </div>
@@ -542,7 +586,19 @@ export function AgentConnectionsPanel({
       <div className="confirmation-card"><h2 id="agent-selection-title">{t.agentSelectionConfirmTitle}</h2><p>{pendingSelection.label}</p><p>{t.agentSelectionConfirmDescription}</p><ActionGroup className="confirmation-actions"
       secondary={<ActionButton purpose="assist" autoFocus onClick={() => setPendingSelection(null)}>{t.cancel}</ActionButton>}
       primary={<ActionButton purpose="destructive" disabled={operationBusy || Boolean(connectionLayers?.find(layer => layer.adapter === pendingSelection.adapter)?.configurationLocked)} onClick={() => { void applySelection(pendingSelection); setPendingSelection(null); }}>{t.agentSelectionConfirm}</ActionButton>} /></div></Dialog>}
-    {customDialogOpen && <CustomAgentsDialog projectId={projectId} configuration={configuration} t={t} onClose={() => setCustomDialogOpen(false)} />}
+    {confirmKey && <Dialog labelledBy="agent-key-title" dismissOnBackdrop={false} onClose={() => setConfirmKey(false)}>
+      <div className="confirmation-card"><h2 id="agent-key-title">{t.agentSelectionConfirmTitle}</h2><p>{t.agentSelectionConfirmDescription}</p>
+        <ActionGroup className="confirmation-actions" secondary={<ActionButton purpose="assist" onClick={() => setConfirmKey(false)}>{t.cancel}</ActionButton>}
+          primary={<ActionButton purpose="destructive" disabled={operationBusy || layers?.configurationLocked} onClick={() => void updateApiKey("save")}>{t.agentSelectionConfirm}</ActionButton>} />
+      </div></Dialog>}
+    {removal && <Dialog labelledBy="connector-removal-title" busy={removing} dismissOnBackdrop={false} onClose={() => { if (!removing) setRemoval(null); }}>
+      <div className="confirmation-card"><h2 id="connector-removal-title">{t.agentRemoveConnector} · {removal.adapter} {removal.version}</h2><p>{t.agentRemoveConnectorHint}</p>
+        <ActionGroup className="confirmation-actions" secondary={<ActionButton purpose="assist" disabled={removing} onClick={() => setRemoval(null)}>{t.cancel}</ActionButton>}
+          primary={<ActionButton purpose="destructive" disabled={removing} onClick={() => void withdraw()}>{t.agentRemoveConnector}</ActionButton>} />
+      </div></Dialog>}
+    {launchEditor === selected && configuration && <AgentLaunchSettingsDialog key={selected} adapter={selected} name={agentName}
+      configuration={configuration} projectId={projectId} connected={layers?.connection.state === "connected"} t={t} onClose={() => setLaunchEditor(null)} />}
+    {customDialogOpen && <CustomAgentsDialog connected={Object.keys(connectionStatesByAdapter).filter(id => connectionStatesByAdapter[id] === "connected")} projectId={projectId} configuration={configuration} t={t} onClose={() => setCustomDialogOpen(false)} />}
 
   </div>;
 }

@@ -236,13 +236,27 @@ pub(crate) async fn launch_login(
                 )
             })
             .unwrap_or_default();
+        // A successful Terminal handoff says nothing about the login.
+        // Wait for the exit status of this invocation, never an old account.
+        let receipt = if matches!(id, "codex" | "claude") {
+            Some(tempfile::tempdir().map_err(ErrorInput::source)?)
+        } else {
+            None
+        };
         command.push_str(&format!(
-            "exec {}",
+            "{} {}",
+            if receipt.is_some() { "if" } else { "exec" },
             shell_quote(&executable.to_string_lossy())
         ));
         for argument in arguments {
             command.push(' ');
             command.push_str(&shell_quote(argument));
+        }
+        if let Some(dir) = &receipt {
+            command.push_str(&format!(
+                "; then echo ok > {0}; else echo failed > {0}; fi",
+                shell_quote(&dir.path().join("status").to_string_lossy())
+            ));
         }
         if id == "pi" {
             command.push_str(" # enter /login in Pi");
@@ -271,12 +285,39 @@ pub(crate) async fn launch_login(
             "Agent login Terminal launch",
         )
         .await?;
-        return output.status.success().then_some(()).ok_or_else(|| {
+        output.status.success().then_some(()).ok_or_else(|| {
             ErrorInput::message(
                 first_nonempty_line(&super::redact_diagnostic_text(&output_text(&output)))
                     .unwrap_or_else(|| "failed to open the Agent login flow".to_string()),
             )
-        });
+        })?;
+        #[cfg(feature = "native-acceptance-test-support")]
+        if crate::agent_upgrade_probe::TEST_LOGIN
+            .get()
+            .is_some_and(|path| path == executable)
+        {
+            return Ok(());
+        }
+        if let Some(dir) = receipt {
+            let deadline = std::time::Instant::now() + Duration::from_secs(300);
+            let path = dir.path().join("status");
+            loop {
+                match std::fs::read_to_string(&path) {
+                    Ok(text) if text.trim() == "ok" => break,
+                    Ok(text) if !text.is_empty() => {
+                        return Err("Agent sign-in failed or was cancelled".into());
+                    }
+                    Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                        return Err(error.into());
+                    }
+                    _ if std::time::Instant::now() >= deadline => {
+                        return Err("Timed out waiting for Agent sign-in".into());
+                    }
+                    _ => tokio::time::sleep(Duration::from_millis(400)).await,
+                }
+            }
+        }
+        return Ok(());
     }
 
     #[cfg(not(target_os = "macos"))]
@@ -286,7 +327,17 @@ pub(crate) async fn launch_login(
         if let Some(node) = node {
             sdable_core::node_runtime::configure_node_runtime_path(&mut command, node)?;
         }
-        command.spawn().map(|_| ()).map_err(ErrorInput::from)
+        let output = crate::control_plane::process::output_with_timeout_async(
+            command,
+            Duration::from_secs(300),
+            "Agent login",
+        )
+        .await?;
+        output
+            .status
+            .success()
+            .then_some(())
+            .ok_or_else(|| "Agent sign-in failed or was cancelled".into())
     }
 }
 
@@ -407,6 +458,7 @@ pub(super) fn run_pi_available_models_probe_blocking(
     }
 }
 
+#[cfg(test)]
 pub(super) fn run_initialized_json_rpc_probe_blocking(
     executable: &Path,
     args: &[&str],

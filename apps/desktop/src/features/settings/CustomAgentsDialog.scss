@@ -19,7 +19,14 @@
   li div { display: grid; min-width: 0; gap: var(--space-half); }
   code { overflow-wrap: anywhere; color: var(--color-text-muted); font-size: var(--font-size-caption); }
   label { display: grid; gap: var(--space-1); color: var(--color-text-muted); font-size: var(--font-size-label); }
-  input, textarea { width: 100%; border: 0; border-radius: var(--radius-control); outline: none; box-shadow: none; background: var(--color-surface-muted); padding: var(--space-2); color: var(--color-text); }
+  input, textarea, select { width: 100%; border: 0; border-radius: var(--radius-control); outline: none; box-shadow: none; background: var(--color-surface-muted); padding: var(--space-2); color: var(--color-text); }
+}
+
+.custom-agents-dialog__surface label.agent-launch-switch {
+  display: flex;
+  align-items: center;
+
+  input { width: auto; }
 }
 
 .custom-agents-dialog__hint,

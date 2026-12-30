@@ -221,40 +221,46 @@ impl AgentRuntimeSupervisor {
             mcp_host_script.ok_or_else(|| "Sdable MCP Host resource is unavailable")?;
         let optional_node = !adapter_uses_node_runtime(adapter);
         let required_node = if optional_node { None } else { node };
-        let launch = match crate::agent_runtime::provider_capabilities::adapter_provider(adapter) {
-            Some(provider) => {
-                let sessions_root = executable.parent().unwrap_or(Path::new("."));
-                provider_definition(provider)
-                    .local
-                    .launch_config(&providers::ProviderLaunchMaterial {
-                        node: required_node,
-                        executable,
-                        script: agent_script,
+        let mut launch =
+            match crate::agent_runtime::provider_capabilities::adapter_provider(adapter) {
+                Some(provider) => {
+                    let sessions_root = executable.parent().unwrap_or(Path::new("."));
+                    provider_definition(provider)
+                        .local
+                        .launch_config(&providers::ProviderLaunchMaterial {
+                            node: required_node,
+                            executable,
+                            script: agent_script,
+                            mcp_host_script,
+                            api_key,
+                            sessions_root,
+                        })?
+                        .ok_or_else(|| {
+                            sdable_core::error::ErrorInput::message(format!(
+                                "{adapter} does not provide an ACP runtime profile"
+                            ))
+                        })?
+                }
+                None => {
+                    let custom = custom_agent
+                        .ok_or_else(|| format!("{adapter} is not a configured Agent integration"))
+                        .map_err(sdable_core::error::ErrorInput::message)?;
+                    custom_acp_launch_config(
+                        &custom.id,
+                        &custom.name,
+                        &custom.program,
+                        &custom.args,
+                        &custom.env,
+                        required_node,
                         mcp_host_script,
-                        api_key,
-                        sessions_root,
-                    })?
-                    .ok_or_else(|| {
-                        sdable_core::error::ErrorInput::message(format!(
-                            "{adapter} does not provide an ACP runtime profile"
-                        ))
-                    })?
-            }
-            None => {
-                let custom = custom_agent
-                    .ok_or_else(|| format!("{adapter} is not a configured Agent integration"))
-                    .map_err(sdable_core::error::ErrorInput::message)?;
-                custom_acp_launch_config(
-                    &custom.id,
-                    &custom.name,
-                    &custom.program,
-                    &custom.args,
-                    &custom.env,
-                    required_node,
-                    mcp_host_script,
-                )
-            }
-        };
+                    )
+                }
+            };
+        self.owners.cli_launchers.apply_account(
+            executable,
+            &mut launch.environment,
+            &mut launch.removed_environment,
+        )?;
         let generations = self
             .preparation_generations
             .lock()
@@ -356,6 +362,10 @@ impl AgentRuntimeSupervisor {
 }
 
 impl SessionController {
+    pub(crate) fn cli_launchers(&self) -> &agents::CliLaunchers {
+        &self.runtime.owners.cli_launchers
+    }
+
     pub(crate) fn commit_optional_acp_node(&self, command: Option<&Path>) {
         let node = self.runtime.optional_node.get_or_init(Default::default);
         *node.write() = command.map(Path::to_path_buf);

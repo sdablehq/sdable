@@ -98,18 +98,41 @@ pub(in crate::agents) fn list_codex_models_blocking(
     node: Option<&Path>,
     budget: ModelDiscoveryBudget,
 ) -> Result<Vec<AgentModelOption>, ErrorInput> {
+    list_codex_models_for_auth(executable, node, budget, None)
+}
+
+pub(crate) fn list_codex_models_for_auth(
+    executable: &Path,
+    node: Option<&Path>,
+    budget: ModelDiscoveryBudget,
+    api_key: Option<&str>,
+) -> Result<Vec<AgentModelOption>, ErrorInput> {
     let initialize = "{\"id\":1,\"method\":\"initialize\",\"params\":{\"clientInfo\":{\"name\":\"sdable\",\"version\":\"0.1.0\"},\"capabilities\":{\"experimentalApi\":true}}}\n";
     let after_initialize = concat!(
         "{\"method\":\"initialized\"}\n",
         "{\"id\":2,\"method\":\"model/list\",\"params\":{\"includeHidden\":false,\"limit\":100}}\n"
     );
-    let text = run_initialized_json_rpc_probe_blocking(
-        executable,
-        &["app-server", "--stdio"],
+    budget.remaining("initialize")?;
+    let mut command = std::process::Command::new(executable);
+    command
+        .args(["app-server", "--stdio"])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .env_remove("CODEX_API_KEY")
+        .env_remove("DEFAULT_AUTH_REQUEST");
+    if let Some(key) = api_key {
+        command.env("CODEX_API_KEY", key);
+    }
+    if let Some(node) = node {
+        sdable_core::node_runtime::configure_node_runtime_path(&mut command, node)
+            .map_err(ErrorInput::message)?;
+    }
+    let text = super::super::adapter_process::run_initialized_json_rpc_command_probe_blocking(
+        command,
         initialize,
         after_initialize,
         2,
-        node,
         budget,
     )?;
     let response = text
