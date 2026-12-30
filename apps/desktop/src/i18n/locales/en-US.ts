@@ -1135,7 +1135,7 @@ export const enUS = {
     agentCredentialsConfigured: (provider: string | null) => provider ? `Configured · ${provider}` : "Configured",
     agentCredentialsNotConfigured: "Provider credentials not configured",
     agentAuthenticationCheckFailed: "Authentication status unavailable",
-    agentManagedInAgent: "Managed by the Agent",
+    agentManagedInAgent: (agent: string) => `Managed by ${agent}`,
     agentUseAccount: "Use this account",
     agentUseNativeAuthentication: "Use native authentication",
     agentUseApiKey: "Use this API key",

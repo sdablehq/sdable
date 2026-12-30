@@ -565,3 +565,211 @@ fn controller_turn_uses_the_sdk_binding_and_persists_its_identity() {
     );
     assert!(updates.iter().any(|text| text.contains("Hello controller")));
 }
+
+#[test]
+fn driver_binding_rejects_a_second_owner_and_releases_only_the_original() {
+    let fixture = fixture(SdkContractConfig::complete(ADAPTER));
+    let supervisor = &fixture.supervisor;
+    let original = host(&fixture);
+    let session = "bound-session";
+    let (_sender, receiver) = std::sync::mpsc::channel();
+    let first = supervisor
+        .run_turn(
+            session,
+            ADAPTER,
+            request(fixture.root.path(), "first", receiver),
+            || Ok(()),
+            |_| {},
+        )
+        .unwrap();
+    let key = first.provider_session_id.unwrap();
+    let second = "second-adapter";
+    supervisor
+        .prepare_sdk_contract(second, SdkContractConfig::complete(second))
+        .unwrap();
+    assert!(
+        supervisor
+            .history_read_mode(
+                ADAPTER,
+                session,
+                "model",
+                AgentPermissionMode::RequestApproval
+            )
+            .is_ok()
+    );
+    assert!(
+        supervisor
+            .history_read_mode(
+                second,
+                session,
+                "model",
+                AgentPermissionMode::RequestApproval
+            )
+            .is_err()
+    );
+    let (_sender, receiver) = std::sync::mpsc::channel();
+    assert!(
+        supervisor
+            .run_turn(
+                session,
+                second,
+                request(fixture.root.path(), "other", receiver),
+                || Ok(()),
+                |_| {}
+            )
+            .is_err()
+    );
+    assert!(
+        supervisor
+            .sdk_contract_host(second)
+            .unwrap()
+            .unwrap()
+            .deliveries()
+            .is_empty()
+    );
+    let (_sender, receiver) = std::sync::mpsc::channel();
+    let mut resumed = request(fixture.root.path(), "second", receiver);
+    resumed.provider_session_id = Some(&key);
+    let output = supervisor
+        .run_turn(session, ADAPTER, resumed, || Ok(()), |_| {})
+        .unwrap();
+    assert_eq!(output.provider_session_id.as_deref(), Some(key.as_str()));
+    supervisor
+        .release_closed_sessions(&[session.to_owned()])
+        .unwrap();
+    assert!(original.owned_session_ids().unwrap().is_empty());
+    assert!(
+        supervisor
+            .history_read_mode(
+                second,
+                session,
+                "model",
+                AgentPermissionMode::RequestApproval
+            )
+            .is_ok()
+    );
+}
+
+#[test]
+fn cancellation_during_open_prevents_sdk_delivery() {
+    let fixture = fixture(SdkContractConfig::complete(ADAPTER));
+    let (stop, cancel) = std::sync::mpsc::channel();
+    let output = fixture
+        .supervisor
+        .run_turn_bound(
+            "cancel-before-send",
+            ADAPTER,
+            request(fixture.root.path(), "not sent", cancel),
+            None,
+            |_, _| {
+                stop.send(()).unwrap();
+                Ok(())
+            },
+            || panic!("must not dispatch"),
+            |_, _| panic!("must not emit"),
+        )
+        .unwrap();
+    assert!(output.interrupted);
+    assert!(host(&fixture).deliveries().is_empty());
+}
+
+#[test]
+fn opening_turn_owns_its_route_until_completion() {
+    let fixture = fixture(SdkContractConfig::complete(ADAPTER));
+    let supervisor = &fixture.supervisor;
+    let session = "opening";
+    let (_sender, cancel) = std::sync::mpsc::channel();
+    supervisor
+        .run_turn_bound(
+            session,
+            ADAPTER,
+            request(fixture.root.path(), "first", cancel),
+            None,
+            |_, _| {
+                assert!(
+                    supervisor
+                        .release_closed_sessions(&[session.into()])
+                        .is_err()
+                );
+                let (_peer, other) = std::sync::mpsc::channel();
+                assert!(
+                    supervisor
+                        .run_turn(
+                            session,
+                            ADAPTER,
+                            request(fixture.root.path(), "second", other),
+                            || Ok(()),
+                            |_| {}
+                        )
+                        .is_err()
+                );
+                Ok(())
+            },
+            || Ok(()),
+            |_, _| {},
+        )
+        .unwrap();
+    assert_eq!(host(&fixture).deliveries().len(), 1);
+    supervisor
+        .release_closed_sessions(&[session.into()])
+        .unwrap();
+    assert!(host(&fixture).owned_session_ids().unwrap().is_empty());
+}
+
+#[test]
+fn failed_open_and_replaced_host_do_not_inherit_steering() {
+    let fixture = fixture(SdkContractConfig::complete(ADAPTER));
+    let supervisor = &fixture.supervisor;
+    let session = "failed-open";
+    let (_sender, cancel) = std::sync::mpsc::channel();
+    supervisor
+        .run_turn_bound(
+            session,
+            ADAPTER,
+            request(fixture.root.path(), "first", cancel),
+            None,
+            |_, _| Err("binding rejected".into()),
+            || Ok(()),
+            |_, _| {},
+        )
+        .unwrap_err();
+    assert!(
+        supervisor
+            .steering_driver(ADAPTER, session)
+            .unwrap()
+            .is_none()
+    );
+    let second = "test-replacement";
+    supervisor
+        .prepare_sdk_contract(second, SdkContractConfig::complete(second))
+        .unwrap();
+    let (_sender, cancel) = std::sync::mpsc::channel();
+    supervisor
+        .run_turn(
+            session,
+            second,
+            request(fixture.root.path(), "next", cancel),
+            || Ok(()),
+            |_| {},
+        )
+        .unwrap();
+    assert!(
+        supervisor
+            .steering_driver(second, session)
+            .unwrap()
+            .is_some()
+    );
+    supervisor.sdk.lock().unwrap().remove(second);
+    supervisor
+        .prepare_sdk_contract(second, SdkContractConfig::complete(second))
+        .unwrap();
+    assert!(
+        supervisor
+            .steering_driver(second, session)
+            .unwrap()
+            .is_none()
+    );
+    supervisor
+        .release_closed_sessions(&[session.to_owned()])
+        .unwrap();
+}

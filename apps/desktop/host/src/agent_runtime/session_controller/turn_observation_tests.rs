@@ -6,6 +6,7 @@ fn successful_or_interrupted_provider_output_cannot_hide_observation_failure() {
     let checkpoint = sdable_core::error::ErrorScope::named("agentTurnFailed")
         .message("checkpoint temporarily unavailable");
     let output = AgentTurnOutput {
+        stopped_before_dispatch: false,
         provider_duration_ms: None,
         provider_turns: Vec::new(),
         native_tool_bindings: Vec::new(),

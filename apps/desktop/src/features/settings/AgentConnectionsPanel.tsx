@@ -307,10 +307,14 @@ export function AgentConnectionsPanel({
     }).catch(() => undefined);
   };
   const authenticationStatusText = (option: AgentIntegrationDefinition["authenticationOptions"][number], status: AgentAuthenticationOptionStatus | null) => {
-    if (!status || status.state === "unchecked") return t.projectionNotChecked;
+    if (!status || status.state === "unchecked") {
+      return option.credentialKind === "providerCredentials" ? t.agentManagedInAgent(agentName) : t.projectionNotChecked;
+    }
     if (status.state === "error") return t.agentAuthenticationCheckFailed;
+    if (option.credentialKind === "providerCredentials") {
+      return status.state === "ready" ? t.agentCredentialsConfigured(status.account) : t.agentCredentialsNotConfigured;
+    }
     if (status.state === "ready") return option.credentialKind === "apiKey" ? t.agentApiKeyConfigured : t.agentSignedIn;
-    if (option.credentialKind === "providerCredentials") return t.agentCredentialsNotConfigured;
     return option.credentialKind === "account" ? t.agentNotSignedIn : t.agentApiKeyNotConfigured;
   };
 

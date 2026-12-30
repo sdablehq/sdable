@@ -98,18 +98,25 @@ fn confirmed_steering_is_readable_once_without_starting_another_turn() {
         1
     );
 
+    let position = sdable_core::session::AgentSteeringPosition {
+        run_id: "run-1".to_owned(),
+        seq: 2,
+        offset: "offset-2".to_owned(),
+    };
     controller
-        .settle_steering_delivery(
+        .settle_steering_at(
             &id,
             &message,
             guard.turn_id(),
             SteeringSettlement::Injected,
             None,
+            Some(position.clone()),
         )
         .unwrap();
     let page = controller.history_page(id.as_str(), None, 50).unwrap();
     assert_eq!(page.messages.len(), 2);
     assert_eq!(page.steering_boundaries.len(), 1);
+    assert_eq!(page.steering_boundaries[0].position, Some(position.clone()));
     assert_eq!(
         page.steering_boundaries[0].assistant_event_id,
         "assistant:input"
@@ -151,6 +158,17 @@ fn confirmed_steering_is_readable_once_without_starting_another_turn() {
         QueueMessageState::Dispatched
     );
     assert!(store.anchor(&id, &visible.event_id).is_some());
+    drop(store);
+    drop(guard);
+    drop(controller);
+    let cold = SessionController::new();
+    cold.register(
+        &ProjectId::from("project:steering-history".to_owned()),
+        _directory.path().join("sessions.sqlite3"),
+    )
+    .unwrap();
+    let read_back = cold.history_page(id.as_str(), None, 50).unwrap();
+    assert_eq!(read_back.steering_boundaries[0].position, Some(position));
 }
 
 #[test]

@@ -145,7 +145,9 @@ fn local_records_redact_credential_assignments_without_value_shape_heuristics() 
     let root = tempfile::tempdir().unwrap();
     let store = Diagnostics::open(root.path().to_owned(), "redaction-test").unwrap();
     let payload = "password=secretvalue token=abcdefgh api_key=x\nclient_secret='two secret words'\nAuthorization: Bearer alphabetical\ncookie: session=letters; private=moreletters\nrequest failed: password=\\\"escapedsecret\\\"\nrequest failed: {\\\"password\\\":\\\"nestedsecret\\\"}";
-    store.raw_panic(payload, None);
+    let payload =
+        format!("{payload}\nOPENAI_API_KEY='provider secret words'\n--api-key=flagsecret");
+    store.raw_panic(&payload, None);
     let primary = ErrorScope::named("hostTaskPanicked").message(payload);
     store.record(&primary, None).unwrap();
     let batch = store.read(None);
@@ -160,6 +162,8 @@ fn local_records_redact_credential_assignments_without_value_shape_heuristics() 
         "private=moreletters",
         "escapedsecret",
         "nestedsecret",
+        "provider secret words",
+        "flagsecret",
     ] {
         assert!(
             !batch.content.contains(secret),

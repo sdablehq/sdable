@@ -33,7 +33,7 @@ createInterface({ input: process.stdin }).on('line', line => {
   if (method === 'initialize') {
     result = {
       protocolVersion: 1,
-      agentInfo: { name: '@agentclientprotocol/codex-acp', version: '2.6.0' },
+      agentInfo: { name: '@agentclientprotocol/codex-acp', version: existsSync(new URL('./wrong-version', import.meta.url)) ? '2.5.0' : '2.6.0' },
       _meta: { steering: { supported: !existsSync(new URL('./no-steering', import.meta.url)), contractVersion: 1, hostOwnedIdle: true, boundary: "postModelRequest" } },
     };
   } else if (method === '_session/steering/commit') {
@@ -104,11 +104,48 @@ createInterface({ input: process.stdin }).on('line', line => {
         .unwrap()
         .insert("codex".into(), Arc::clone(&host));
 
+    controller
+        .runtime
+        .history_read_mode("codex", session.as_str(), "", mode)
+        .unwrap();
     let prepared = controller.steering_projection(&session).unwrap();
     assert!(prepared.supported && !prepared.available);
     guard.mark_running().unwrap();
     let running = controller.steering_projection(&session).unwrap();
     assert!(running.available && running.observation > prepared.observation);
+
+    // Keep the installed artifact and Steering declaration, change only the peer's version.
+    let mismatch = directory.path().join("wrong-version");
+    server.process.request_normal_close().unwrap();
+    fs::write(&mismatch, "").unwrap();
+    let incompatible = host
+        .ensure_session_server(session.as_str(), "", mode)
+        .unwrap();
+    assert!(server.process.connector_artifact.is_some());
+    assert_eq!(
+        server.process.connector_artifact,
+        incompatible.process.connector_artifact
+    );
+    assert_eq!(
+        incompatible
+            .steering_transport_error
+            .as_ref()
+            .unwrap()
+            .as_error()
+            .to_string(),
+        SteeringUnavailable::IdentityMismatch.to_string()
+    );
+    let blocked = controller.steering_projection(&session).unwrap();
+    assert!(blocked.supported && !blocked.available);
+    assert!(controller.steering_candidate(&session).unwrap().is_none());
+    assert!(!commits.exists());
+
+    incompatible.process.request_normal_close().unwrap();
+    fs::remove_file(mismatch).unwrap();
+    let server = host
+        .ensure_session_server(session.as_str(), "", mode)
+        .unwrap();
+    assert!(controller.steering_projection(&session).unwrap().available);
     let (target, connection) = controller.steering_candidate(&session).unwrap().unwrap();
     assert_eq!(&target, guard.turn_id());
     connection.require_compatible().unwrap();

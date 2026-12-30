@@ -3,6 +3,75 @@
 use super::*;
 
 #[test]
+fn reopened_discuss_override_requires_its_registered_agent_even_with_a_ready_cache() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("app.sqlite3");
+    let mut settings = configuration();
+    settings.content_revision = 1;
+    settings.intents.insert(
+        AgentIntent::Discuss,
+        IntentSettings {
+            selection: Some(selection("second")),
+            ..Default::default()
+        },
+    );
+    managed(&path).lock().unwrap().commit(settings).unwrap();
+    let owner = crate::config_store::ConfigurationStore::<AgentIntentConfiguration>::open(
+        &path,
+        AgentIntentConfiguration::storage_identity(),
+        AgentIntentConfiguration::validate_storage,
+    )
+    .unwrap();
+    let saved = owner.verified().unwrap();
+    let metadata = catalog();
+    let mut connection = crate::agents::AgentConfiguration::default();
+    for id in ["first", "second"] {
+        connection
+            .custom_agents
+            .push(crate::agents::CustomAgentDefinition {
+                id: id.into(),
+                name: id.into(),
+                program: "/fixture/agent".into(),
+                args: vec![],
+                env: Default::default(),
+            });
+    }
+    connection
+        .runtime_selections
+        .insert("second".into(), "custom-acp".into());
+    let resolve = |intent, config: &crate::agents::AgentConfiguration| {
+        saved.resolve(intent, &metadata, Some(config), |_, _| Ok(()))
+    };
+    let original = resolve(AgentIntent::Discuss, &connection)
+        .selection
+        .unwrap();
+    assert_eq!(original, selection("second"));
+    let removed = connection.custom_agents.pop().unwrap();
+    assert_eq!(
+        resolve(AgentIntent::Draft, &connection)
+            .selection
+            .unwrap()
+            .agent,
+        "first"
+    );
+    let blocked = resolve(AgentIntent::Discuss, &connection);
+    assert!(blocked.selection.is_none());
+    assert_eq!(blocked.display_target.as_ref(), Some(&original));
+    assert_eq!(blocked.rejections[0].reason, RejectionReason::Runtime);
+    for cache in [&metadata, &AgentMetadataCache::default()] {
+        assert!(matches!(
+            selection_status_for_connection(&original, cache, Some(&connection)),
+            IntentSelectionStatus::Unavailable { .. }
+        ));
+    }
+    connection.custom_agents.push(removed);
+    assert_eq!(
+        resolve(AgentIntent::Discuss, &connection).selection,
+        Some(original)
+    );
+}
+
+#[test]
 fn authentication_loss_explains_fallback_without_rebinding_an_admitted_selection() {
     let mut configuration = configuration();
     let mut catalog = catalog();

@@ -201,8 +201,13 @@ createInterface({ input: process.stdin }).on('line', (line) => {
     result: {
       protocolVersion: 1,
       agentInfo: { name: '@agentclientprotocol/codex-acp', version },
-      agentCapabilities: { sessionCapabilities: { close: {} } },
+      agentCapabilities: process.env.SDABLE_TEST_RICH_HANDSHAKE === '1'
+        ? { loadSession: true, promptCapabilities: { image: true } }
+        : { sessionCapabilities: { close: {} } },
     },
+  }) + '\n');
+  else if (request.id != null) process.stdout.write(JSON.stringify({
+    jsonrpc: '2.0', id: request.id, error: { code: -32601, message: 'unexpected request' }
   }) + '\n');
 });
 "#,
@@ -236,6 +241,89 @@ fn managed_codex_config(entry: &std::path::Path) -> AcpLaunchConfig {
     config.current_dir = entry.parent().unwrap().to_path_buf();
     config.mcp_launcher = None;
     config
+}
+
+#[test]
+fn same_artifact_reconnect_uses_current_image_restore_and_close_capabilities() {
+    let store = tempfile::tempdir().unwrap();
+    let entry = write_managed_codex_fixture(&store.path().join("codex"), "1.0.0");
+    let owners = Arc::new(AcpProcessOwners::default());
+    let mode = agents::AgentPermissionMode::RequestApproval;
+    let mut config = managed_codex_config(&entry);
+    config
+        .environment
+        .insert("SDABLE_TEST_RICH_HANDSHAKE".into(), "1".into());
+    let first = AcpServer::start_owned(&config, "", mode, "original", &owners).unwrap();
+    let frozen = owners
+        .initialized_agent_capabilities("codex")
+        .unwrap()
+        .unwrap();
+    assert!(first.initialized_capabilities.protocol.prompt_image);
+    assert!(first.initialized_capabilities.protocol.restore.is_some());
+    assert!(!first.initialized_capabilities.protocol.close_session);
+    first.process.request_normal_close().unwrap();
+
+    let host = AcpHost::start_owned(managed_codex_config(&entry), Arc::clone(&owners)).unwrap();
+    let current = host.ensure_session_server("replacement", "", mode).unwrap();
+    assert!(first.process.connector_artifact.is_some());
+    assert_eq!(
+        first.process.connector_artifact,
+        current.process.connector_artifact
+    );
+    assert!(Arc::ptr_eq(
+        &frozen,
+        &owners
+            .initialized_agent_capabilities("codex")
+            .unwrap()
+            .unwrap()
+    ));
+    let protocol = current.initialized_capabilities.protocol;
+    assert!(!protocol.prompt_image);
+    assert!(protocol.restore.is_none());
+    assert!(protocol.close_session);
+    let observed = current.connection_capabilities.lock().unwrap().clone();
+    assert!(!observed.supports(ConnectionCapability::PromptImage));
+    assert!(!observed.supports(ConnectionCapability::SessionRestore));
+    assert!(!observed.supports(ConnectionCapability::FullHistoryReplay));
+    assert!(observed.supports(ConnectionCapability::SessionClose));
+    for (images, rejection) in [
+        (
+            vec!["data:image/png;base64,AA==".to_owned()],
+            "image transport",
+        ),
+        (vec![], "conversation restore"),
+    ] {
+        let (_sender, cancel) = mpsc::channel();
+        let request = AgentTurnRequest {
+            cwd: store.path(),
+            prompt: "must not be sent",
+            provider_title: None,
+            provider_session_id: Some("previous-provider-session"),
+            fork_before_turn_id: None,
+            permission_mode: mode,
+            permission_handler: None,
+            elicitation_handler: None,
+            writable_roots: &[],
+            model: None,
+            reasoning_effort: None,
+            service_tier: None,
+            images: &images,
+            image_offsets: &[],
+            cancel,
+            dynamic_tools: &[],
+        };
+        let error = host
+            .open_turn_session("replacement", &request, &mut |_, _| {
+                panic!("unexpected open")
+            })
+            .err()
+            .expect("missing capability must prevent opening the turn");
+        assert!(
+            error.as_error().to_string().contains(rejection),
+            "{error:?}"
+        );
+    }
+    current.process.request_normal_close().unwrap();
 }
 
 #[test]

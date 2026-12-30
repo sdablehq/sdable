@@ -25,7 +25,11 @@ impl AcpSessionConfigurations {
                 .and_then(Value::as_str)
                 .map(str::to_owned);
             if let Some(session) = &session {
-                self.confirmed.remove(session);
+                if matches!(method, Some("session/load" | "session/resume")) {
+                    self.closed(session);
+                } else {
+                    self.confirmed.remove(session);
+                }
             }
             self.requests.insert(id, session);
         }
@@ -101,6 +105,8 @@ impl AcpSessionConfigurations {
     }
 
     pub(super) fn closed(&mut self, session: &str) {
+        self.requests
+            .retain(|_, pending| pending.as_deref() != Some(session));
         self.observed.remove(session);
         self.confirmed.remove(session);
         self.selections.remove(session);

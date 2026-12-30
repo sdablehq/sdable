@@ -114,6 +114,18 @@ fn queued_first_input_stays_fresh_through_durable_turn_admission() {
         provider_route(&store, &session_id).unwrap(),
         AgentProviderRoute::Fresh
     ));
+    let mut stopped = store.clone();
+    stopped.pause_message_queue(&session_id, None);
+    assert!(matches!(
+        provider_route(&stopped, &session_id).unwrap(),
+        AgentProviderRoute::Fresh
+    ));
+    assert!(
+        history_status(&stopped, &session_id, None)
+            .unwrap()
+            .is_none()
+    );
+    assert!(stopped.claim_queued_message(&session_id).unwrap().is_none());
     store.claim_queued_message(&session_id).unwrap().unwrap();
     assert!(matches!(
         provider_route(&store, &session_id).unwrap(),

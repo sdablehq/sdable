@@ -155,6 +155,26 @@ fn wait_request(family: &Family) -> crate::agent_runtime::session_controller::In
 }
 
 #[test]
+fn completed_child_leaves_the_parent_turn_running() {
+    let family = family(1);
+    let (mut child, _cancelled) = child_turn(&family, 0, "initial");
+    finish(&family.controller, &family.project, &mut child);
+    drop(child);
+    assert!(
+        !family
+            .controller
+            .has_active_turn(family.children[0].as_str())
+    );
+    assert!(family.controller.has_active_turn(family.parent.as_str()));
+    let stored = family.controller.lock(&family.project).unwrap();
+    let parent = family.parent_guard.as_ref().unwrap();
+    assert_eq!(
+        stored.turn(parent.turn_id()).unwrap().status,
+        AgentTurnStatus::Running
+    );
+}
+
+#[test]
 fn parent_turn_completion_preserves_live_child() {
     let mut family = family(1);
     let (_child_guard, _cancelled) = child_turn(&family, 0, "initial");
@@ -749,7 +769,6 @@ fn project_stop_preserves_finished_child_queue_while_stopping_pending_sibling() 
         before.message_queue(&family.children[1]).unwrap()
     );
 }
-
 
 #[path = "delegation_controller_stop_tests.rs"]
 mod stop_tests;

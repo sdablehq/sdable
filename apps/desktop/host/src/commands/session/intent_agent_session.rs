@@ -411,6 +411,9 @@ fn admit_prepared_intent_session(
                 let snapshot = intent_guard
                     .turn_snapshot(&selected)
                     .map_err(ErrorInput::message)?;
+                let stopped = state
+                    .sessions
+                    .first_message_stopped(&project_id, &first.turn_id);
                 next.enqueue_with_blocks(
                     &selected.id,
                     first.turn_id,
@@ -427,6 +430,9 @@ fn admit_prepared_intent_session(
                     },
                     first.structured,
                 )?;
+                if stopped {
+                    next.pause_message_queue(&selected.id, None);
+                }
                 selected = next
                     .session(&selected.id)
                     .ok_or("Missing newly queued Session")?;

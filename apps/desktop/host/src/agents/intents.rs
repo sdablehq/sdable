@@ -199,7 +199,7 @@ impl AgentIntentConfiguration {
 
     pub fn validate_managed_execution_permissions(
         &self,
-        supported: impl Fn(&str) -> Vec<AgentPermissionMode>,
+        registered_modes: impl Fn(&str) -> Option<Vec<AgentPermissionMode>>,
     ) -> Result<(), ErrorInput> {
         for selection in self.executable_selections() {
             let permission = selection.managed_execution_permission.ok_or_else(|| {
@@ -208,7 +208,11 @@ impl AgentIntentConfiguration {
                     selection.agent
                 ))
             })?;
-            let modes = supported(&selection.agent);
+            // An unchanged reference to a removed Agent has no current permission contract.
+            // A registered Agent advertising no modes must still reject the selection.
+            let Some(modes) = registered_modes(&selection.agent) else {
+                continue;
+            };
             if !modes.contains(&permission) {
                 return Err(ErrorInput::message(format!(
                     "Managed execution permission {permission:?} for Agent {} is not supported; supported: {modes:?}. Choose a supported permission in Settings and retry.",
@@ -345,6 +349,9 @@ pub(crate) fn connection_issue(
     connection: Option<&super::AgentConfiguration>,
 ) -> Option<RejectionReason> {
     use super::AgentAuthenticationPreparationState as Auth;
+    if connection.is_some_and(|config| config.definition_for(agent).is_none()) {
+        return Some(RejectionReason::Runtime);
+    }
     if let Some(selected) = connection.and_then(|config| config.authentication_selection(agent))
         && let Ok(statuses) = metadata.authentication_inventory(agent)
         && let Some(status) = statuses
@@ -377,6 +384,9 @@ pub fn validate_candidate(
 ) -> Result<AgentModelSelection, ErrorInput> {
     if let Some(reason) = connection_issue(&selection.agent, metadata, connection) {
         let message = match reason {
+            RejectionReason::Runtime => {
+                "is no longer registered; review the Agent selection in Settings"
+            }
             RejectionReason::AuthenticationCheck => "authentication check failed",
             RejectionReason::Connection => "connection failed",
             _ => "requires authentication",

@@ -95,3 +95,20 @@
 | Reviewer 工具被拒、被允许、写入后回执丢失 | 业务侧核对拒绝零写入、允许一次写入、回执丢失后查证而不重复提交 | [Sdable 验收基线与缺口](../../openspec/changes/adopt-upstream-codex-connector/verification.md) |
 
 最终比较时分别记录原样复制的目录与测试、本地补丁、必须实现的外部接线、可退出的旧实现，以及首次可读、首轮启动、恢复耗时和进程树内存。若为了搬入一套运行时必须同时维护第二份投递事实，先退回能够独立接管一项完整职责的上游边界。
+
+## 五项变更后的模块复查
+
+以 Sdable `af9413284` 和上表三份固定提交为准。[18 项逐项评估](agent-foundation-assessment.md)覆盖完整的能力表。以下保留部分静态对照，取舍以逐项评估为准，未试编 SDK，也未运行三家产品。原生验收见[记录](../../openspec/changes/unify-agent-settings-and-launch-status/verification.md)。
+
+| 模块 | 现状 | 上游可接手的职责 | 建议 |
+| --- | --- | --- | --- |
+| 标准 ACP 客户端 | 自有 Rust 传输和 Host 共同处理协议，外部连接器处理厂商接入 | 对照 [Zed 的 SDK 依赖](https://github.com/zed-industries/zed/blob/a83ce67129ca2ba66addf5f5707cd2aa775f9f5b/Cargo.toml#L521) 和 T3 的 effect-acp 包，验证[官方 Rust SDK](https://docs.rs/agent-client-protocol/latest/agent_client_protocol/) 能否接管标准消息、连接、请求跟踪和反向调用。仅引入 [schema](https://docs.rs/agent-client-protocol-schema/latest/agent_client_protocol_schema/) 只能替换类型 | 整包替换需先验证兼容性。已有连接器、非 ACP 通道和 Sdable 扩展继续保留 |
+| 连接及原生会话生命周期 | 已有进程所有权、复用、恢复、空闲回收，职责分散 | 按 Orca 的获取与释放模型，统一驱动选择和会话归属 | 扣除 SDK 已覆盖的范围，保留现有进程回收和工作区约束 |
+| 通用消息投递 | 已有持久队列、停止、追加、未知结果和重启恢复 | 按 Orca 的驱动回执区分已接收、待确认、拒绝和未知 | 投递循环只取行为和测试。保留唯一的持久队列、权限判定和业务结算，[本地可见历史](../../openspec/changes/persist-local-session-history/design.md)与原生回执分别核对 |
+| 厂商适配、环境、凭据与目录 | 已复用外部连接器和本地 CLI，设置与启动已有共同依据 | 保持上游适配器负责厂商协议，按需要引入实例级能力 | 暂不整块重写，不引入新的 TypeScript 运行时模块 |
+
+### 后续替换时的验证备忘
+
+- 输入输出边界。用 [Orca 分帧](https://github.com/stablyai/orca/blob/9cd269192b8e1b326e2f6ddffd0958e509ffcf59/src/shared/json-stream/main-process-ndjson-framer.ts#L5-L40)、[T3 解码](https://github.com/pingdotgg/t3code/blob/b050b3b7341fc0296070a4f6866969c7feca1fb1/packages/effect-acp/src/protocol.ts#L287-L289)和 [stderr 处理](https://github.com/pingdotgg/t3code/blob/b050b3b7341fc0296070a4f6866969c7feca1fb1/packages/provider-acp/src/server/stderr.ts)对照超长帧、坏帧、诊断脱敏。现有 [json_lines](../../crates/agent-transport/src/lib.rs#L16) 跳过无法解析的 JSON。
+- 会话建立窗口。对照 [Zed v2 暂存](https://github.com/zed-industries/zed/blob/a83ce67129ca2ba66addf5f5707cd2aa775f9f5b/crates/agent_servers/src/acp/session_updates.rs#L10-L134) 和 [T3 订阅](https://github.com/pingdotgg/t3code/blob/b050b3b7341fc0296070a4f6866969c7feca1fb1/packages/effect-acp/src/client.ts#L836-L894)，回放新建会话返回前后的通知，核对与历史恢复的隔离。
+- 派发时点。对照 [Orca 等待后复查](https://github.com/stablyai/orca/blob/9cd269192b8e1b326e2f6ddffd0958e509ffcf59/src/main/native-chat/agent-session-wire/delivery/structured-agent-session-delivery-loop.ts#L248-L281) 和 [T3 首次可能送达前的回调](https://github.com/pingdotgg/t3code/blob/b050b3b7341fc0296070a4f6866969c7feca1fb1/packages/provider-core/src/server/ProviderAdapter.ts#L699-L704)，检查已开始准备、仍在打开原生会话时的停止。与已经验证的接纳阶段及发出后停止分开覆盖。

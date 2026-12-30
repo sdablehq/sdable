@@ -485,6 +485,26 @@ impl AcpPermissionRegistry {
         }
     }
 
+    pub(super) fn has_pending(&self, id: &Value) -> bool {
+        self.pending
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .contains_key(&id.to_string())
+    }
+
+    pub(super) fn cancel_request(&self, id: &Value) -> bool {
+        let key = id.to_string();
+        let entry = self
+            .pending
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(&key)
+            .cloned();
+        let Some(entry) = entry else { return false };
+        self.cancel_key(&key, &entry);
+        true
+    }
+
     pub(super) fn cancel_session(&self, session_id: &str) {
         if let Some(route) = self
             .routes

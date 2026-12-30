@@ -3,6 +3,57 @@ use super::*;
 use crate::config_store::ConfigurationStore;
 
 #[test]
+fn renamed_custom_entry_reopens_with_original_launch_inputs_after_sibling_removal() {
+    use agents::AgentConfiguration;
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("app.sqlite3");
+    let mut initial = AgentConfiguration::default();
+    for id in ["local-one", "local-two"] {
+        initial.custom_agents.push(agents::CustomAgentDefinition {
+            id: id.into(),
+            name: id.into(),
+            program: "/fixture/agent".into(),
+            args: vec!["--acp".into(), "  a b  ".into(), "".into(), "a\nb".into()],
+            env: BTreeMap::from([("MODE".into(), format!("  {id}=test  "))]),
+        });
+    }
+    let owner = ConfigurationStore::fixture(
+        &path,
+        AgentConfiguration::storage_identity(),
+        initial.clone(),
+        AgentConfiguration::validate_storage,
+    )
+    .unwrap();
+    let mut next = initial.clone();
+    next.custom_agents[0].name = "Renamed".into();
+    next.custom_agents.pop();
+    owner.verified().unwrap().commit(next).unwrap();
+    drop(owner);
+    let reopened = ConfigurationStore::<AgentConfiguration>::open(
+        &path,
+        AgentConfiguration::storage_identity(),
+        AgentConfiguration::validate_storage,
+    )
+    .unwrap();
+    let saved = reopened.verified().unwrap();
+    assert_eq!(saved.custom_agents[0].name, "Renamed");
+    assert_eq!(
+        custom_launch(&saved, "local-one"),
+        custom_launch(&initial, "local-one")
+    );
+    let entries = RuntimeEntries::default();
+    assert_eq!(
+        entries
+            .runtime_identity(&saved, "local-one")
+            .unwrap()
+            .executable_path,
+        initial.custom_agents[0].program
+    );
+    assert!(!entries.options(&saved).contains_key("local-two"));
+    assert!(entries.runtime_identity(&saved, "local-two").is_err());
+}
+
+#[test]
 fn discovered_entry_commits_and_reopens_without_a_version_requirement() {
     let root = tempfile::tempdir().unwrap();
     let path = root.path().join("app.sqlite3");

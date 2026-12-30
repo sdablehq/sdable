@@ -39,10 +39,12 @@ export function useQueueTranscript(projectId: string | undefined, sessionId: str
     if (draft) result.awaitingTranscript.add(`user:${draft.turnId}`);
     const { statuses } = result;
     if (draft?.phase === "unknown") statuses.set(`user:${draft.turnId}`, locale === "zh-CN" ? "提交结果待确认" : "Submission unconfirmed");
-    const pending = Object.values(feedback.submissions).filter(item =>
-      item.timeline && rows.rows.get(item.turnId)?.inTimeline
-      && !item.steering && item.phase !== "rejected" && item.turnId !== turn?.id
-      && !turns.some(known => known.id === item.turnId)).at(-1);
+    const pending = Object.values(feedback.submissions).filter(item => {
+      const row = rows.rows.get(item.turnId);
+      return item.timeline && row?.inTimeline && row.state !== "suspended" && row.state !== "uncertain"
+        && !item.steering && item.phase !== "rejected" && item.turnId !== turn?.id
+        && !turns.some(known => known.id === item.turnId);
+    }).at(-1);
     const draftTurn = draft?.result?.kind === "admission-failed" ? undefined : draft;
     const localTurn = draftTurn ?? pending;
     return { ...result, feedback, draft, pendingTurnId: localTurn?.turnId, pendingTurnWaiting: localTurn ? localTurn.phase !== "unknown" : undefined };

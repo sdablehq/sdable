@@ -67,10 +67,20 @@ pub(crate) async fn prepare(source: Source, input: &mut AgentInput) -> Source {
         Ok(check.active().then(|| initial(check)).flatten())
     });
     let offered = match tokio::time::timeout(wait, work).await {
-        Ok(Ok(Some(n))) if probe.active() => n.offer(input, Timing::NextTurn),
+        Ok(Ok(Some(n))) if probe.active() => {
+            let field = n.field;
+            n.offer(input, Timing::NextTurn)
+                .map(|revision| (field, revision))
+        }
         _ => None,
     };
-    Arc::new(move |probe| source(probe).filter(|n| Some(&n.revision) != offered.as_ref()))
+    Arc::new(move |probe| {
+        source(probe).filter(|n| {
+            !offered
+                .as_ref()
+                .is_some_and(|(field, revision)| n.field == *field && n.revision == *revision)
+        })
+    })
 }
 
 impl<R> Notification<R> {

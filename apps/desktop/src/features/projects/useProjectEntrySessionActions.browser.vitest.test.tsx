@@ -6,7 +6,7 @@ import { emit } from "@tauri-apps/api/event";
 import { errorPresentation } from "../../lib/errors";
 import { errorReporter } from "../../lib/errorReporting";
 import { publishEstablishedSession } from "../../state/project/projectStore";
-import { publishHistory, historyIdentity, createHistorySnapshot } from "../../state/project/sessionState";
+import { publishHistory, historyIdentity, createHistorySnapshot, publishDraftSubmission, updateSessionData } from "../../state/project/sessionState";
 import { retainHistoryWindow } from "../../state/project/historyRetention";
 import { completeQueueDraftRecovery, observeSessionQueueBodies } from "../../state/project/sessionQueue";
 import { shouldRestoreComposerDraft } from "../chat/composerSubmission";
@@ -46,6 +46,61 @@ test.each([null, { kind: "change" as const, changeId: "A" }])("首条入队回�
     assert.equal((await (await h.render()).submitPendingAgentMessage("first message", [], selection, draft)).kind, "accepted");
     assert.equal(sends, 1);
   } finally { stop(); }
+});
+
+test.each(["established", "rejected"])("设置讨论首轮停止跟随原请求的建立事件，拒绝后不影响重试 %s", async mode => {
+  const h = harness(), stops: unknown[] = [];
+  const session = { ...response("settings").session, sessionSpace: "settings" as const, subject: null };
+  let settle!: (value: unknown) => void, answer!: (value: boolean) => void, acceptRetry!: (value: unknown) => void;
+  const first = new Promise(resolve => { settle = resolve; });
+  const retry = new Promise(resolve => { acceptRetry = resolve; });
+  const stopResult = new Promise<boolean>(resolve => { answer = resolve; });
+  const receipt = { code: 0, message: "", data: { session, eventCount: 1 } };
+  let sends = 0;
+  mockIPC((command, payload) => {
+    if (command === "start_and_send_agent_message") return ++sends === 1 ? first : retry;
+    if (command === "cancel_agent_turn") { stops.push(payload); return stops.length === 1 ? stopResult : true; }
+    throw new Error(`Unexpected ${command}`);
+  });
+  const actions = await h.render();
+  const draft = actions.openPendingSession({ sessionSpace: "settings", subject: null, trigger: "settingsNewSession", adapter: "codex" })!;
+  const submit = () => actions.submitPendingAgentMessage("立即停止", [], selection, draft);
+  const sent = submit();
+  await h.act(() => {});
+  const request = h.projectScope.store.getState().sessions.draftSubmissions[draft.instanceId]!;
+  const target = { projectId: "project", targetTurnId: request.turnId };
+  const stopped = actions.stopCurrentAgentTurn();
+  await h.act(() => {});
+  assert.deepEqual(stops, [{ ...target, sessionId: request.turnId }]);
+  if (mode === "established") {
+    answer(false);
+    publishDraftSubmission(h.projectScope, { ...request, session });
+    await stopped;
+    assert.deepEqual(stops[1], { ...target, sessionId: session.id });
+    updateSessionData(h.projectScope, state => ({ ...state, activeTurns: {
+      [request.turnId]: { ...state.activeTurns[request.turnId]!, sessionId: session.id },
+    } }));
+    h.workspace.selectChat("project", { kind: "established", sessionId: session.id });
+    Object.assign(h.model, { selectedChatSession: session, sessionHasActiveTurn: (id: string) => id === session.id });
+    await (await h.render()).stopCurrentAgentTurn();
+    assert.deepEqual(stops[2], { sessionId: session.id }, "已建立会话保留整个会话及其子会话的停止语义");
+    settle(receipt);
+    await sent;
+    assert.lengthOf(stops, 3);
+  } else {
+    settle({ kind: "notAdmitted", reason: "applicationClosing" });
+    assert.equal((await sent).kind, "admission-failed");
+    const retried = submit();
+    await h.act(() => {});
+    assert.equal(h.projectScope.store.getState().sessions.draftSubmissions[draft.instanceId]?.turnId, request.turnId);
+    await actions.stopCurrentAgentTurn();
+    assert.deepEqual(stops[1], { ...target, sessionId: request.turnId }, "重试复用身份也必须独立发出停止");
+    acceptRetry(receipt);
+    assert.equal((await retried).kind, "accepted");
+    answer(false);
+    await stopped;
+    assert.lengthOf(stops, 2, "首次停止的迟到响应不得补发到重试产生的会话");
+  }
 });
 
 test("总体新会话只在真实启动时前移，最终发送返回不覆盖后启动会话", async () => {

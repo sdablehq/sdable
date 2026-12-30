@@ -2,6 +2,11 @@ use super::*;
 use sdable_core::action::{ActionStep, ActionStepStatus};
 
 impl AcpProcessOwners {
+    #[cfg(test)]
+    pub(in crate::agent_runtime) fn spawned_processes(&self) -> usize {
+        self.state.lock().unwrap().spawned_processes
+    }
+
     pub(in crate::agent_runtime) fn owned_session_ids(&self) -> Result<Vec<String>, ErrorInput> {
         let state = self
             .state
@@ -71,6 +76,10 @@ impl AcpProcessOwners {
         }
         super::super::acp_process_tree::configure(command);
         let mut child = command.spawn().map_err(ErrorInput::from)?;
+        #[cfg(test)]
+        {
+            state.spawned_processes += 1;
+        }
         let pid = child.id();
         let scope = ProcessScope::establish(pid)
             .map_err(|error| ErrorScope::named("agentTransportFailed").capture(error));

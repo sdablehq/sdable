@@ -32,6 +32,31 @@ fn later_config_notification_invalidates_pre_prompt_confirmation_without_changin
 }
 
 #[test]
+fn restore_discards_prior_responses_but_keeps_new_configuration_notifications() {
+    for method in ["session/load", "session/resume"] {
+        let mut state = AcpSessionConfigurations::default();
+        state
+            .sent(&json!({"id":1,"method":"session/set_config_option","params":{"sessionId":"a"}}));
+        state.sent(&json!({"id":2,"method":method,"params":{"sessionId":"a"}}));
+        state.notification(&json!({"params":{"sessionId":"a","update":{
+            "sessionUpdate":"config_option_update",
+            "configOptions":[{"id":"model","currentValue":"new"}]
+        }}}));
+        state.response(2, &json!({"id":2,"result":{}}));
+        state.response(
+            1,
+            &json!({"id":1,"result":{
+                "configOptions":[{"id":"model","currentValue":"old"}]
+            }}),
+        );
+        state
+            .verify("a", &[("model".into(), json!("new"))])
+            .unwrap();
+        assert!(state.verify_prompt("a").is_err());
+    }
+}
+
+#[test]
 fn codex_and_claude_defaults_do_not_infer_reset_from_previous_current_value() {
     let mut option = json!({
         "id":"effort","type":"select","currentValue":"high",
@@ -78,6 +103,7 @@ createInterface({input:process.stdin}).on('line',line=>{
  const r=JSON.parse(line);
  if(r.method==='initialize')send(r.id,{protocolVersion:1,agentInfo:{name:'@agentclientprotocol/codex-acp'},agentCapabilities:{}});
  else if(r.method==='session/new')send(r.id,{sessionId:'same-provider',configOptions:options()});
+ else if(r.method==='session/load'||r.method==='session/resume')send(r.id,{});
  else if(r.method==='session/set_config_option'){
   if(r.params.configId!=='mode')appendFileSync(process.env.CONFIG_LOG,JSON.stringify(r.params)+'\n');
   if(r.params.value==='reject'){send(r.id,undefined,{code:-32000,message:'rejected selection'});return;}
@@ -175,4 +201,27 @@ createInterface({input:process.stdin}).on('line',line=>{
         std::fs::read_to_string(&log).unwrap().lines().count(),
         switched.lines().count() + 4
     );
+    for method in ["session/load", "session/resume"] {
+        fresh.request("session/new", json!({})).unwrap();
+        fresh
+            .configure_session("same-provider", "b", None, Some("fast"))
+            .unwrap();
+        fresh
+            .request(method, json!({"sessionId":"same-provider"}))
+            .unwrap();
+        assert!(
+            fresh
+                .configure_session("same-provider", "b", None, Some("fast"))
+                .is_err()
+        );
+        let state = fresh.configurations.lock().unwrap();
+        assert!(state.verify_prompt("same-provider").is_err());
+        assert!(
+            state
+                .current("same-provider")
+                .unwrap()
+                .get("configOptions")
+                .is_none()
+        );
+    }
 }

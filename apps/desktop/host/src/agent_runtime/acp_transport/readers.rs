@@ -90,6 +90,15 @@ impl ReaderState {
                         let _ = sender.send(value);
                     }
                 }
+                // Cancellation carries only the peer's request ID. Do not open a
+                // second interaction or answer twice for an in-flight ID.
+                agents::JsonRpcEnvelope::Request {
+                    method: "session/request_permission" | "elicitation/create",
+                    id,
+                    ..
+                } if self.permissions.has_pending(id) || self.elicitations.has_pending(id) => {
+                    continue;
+                }
                 agents::JsonRpcEnvelope::Request {
                     method: "session/request_permission",
                     ..
@@ -106,13 +115,10 @@ impl ReaderState {
                 agents::JsonRpcEnvelope::Notification {
                     method: "$/cancel_request",
                     ..
-                } if self.connection_capabilities.lock().is_ok_and(|matrix| {
-                    matrix.supports(
-                        super::super::connection_capabilities::ConnectionCapability::Elicitation,
-                    )
-                }) =>
-                {
-                    if let Some(id) = value.pointer("/params/requestId") {
+                } => {
+                    if let Some(id) = value.pointer("/params/requestId")
+                        && !self.permissions.cancel_request(id)
+                    {
                         self.elicitations.cancel_request(id);
                     }
                 }

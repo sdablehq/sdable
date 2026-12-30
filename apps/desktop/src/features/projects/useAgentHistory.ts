@@ -412,7 +412,9 @@ export function useAgentHistory(args: HistoryArgs) {
       const mergedSnapshot = currentSnapshot();
       setLoadedPages(sameSnapshot ? Math.max(mergedSnapshot.loadedPages, 1) : 1);
       if (!preserveCommandMetadata) {
-        const keepsRetainedWindow = sameSnapshot && hadRetainedWindow;
+        const continuesGap = retryHistory && !mergedSnapshot.hasMore && page.hasMore && Boolean(page.beforeCursor)
+          && (mergedSnapshot.history?.kind === "partial" || page.history.kind === "partial");
+        const keepsRetainedWindow = sameSnapshot && hadRetainedWindow && !continuesGap;
         setBeforeCursor(keepsRetainedWindow ? mergedSnapshot.beforeCursor : page.beforeCursor);
         setHasMore(keepsRetainedWindow ? mergedSnapshot.hasMore : page.hasMore);
       }

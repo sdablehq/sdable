@@ -360,6 +360,27 @@ impl SessionTurnGuard {
         if started.is_some() {
             return Ok(None);
         }
+        self.interrupt_before_dispatch(assistant_event_id).map(Some)
+    }
+
+    pub(crate) fn settle_if_stopped_before_dispatch(
+        &mut self,
+        result: &Result<AgentTurnOutput, agents::AgentTurnFailure>,
+        assistant_event_id: &str,
+    ) -> Result<Option<AgentTurn>, ErrorInput> {
+        if !result
+            .as_ref()
+            .is_ok_and(|turn| turn.stopped_before_dispatch)
+        {
+            return Ok(None);
+        }
+        self.interrupt_before_dispatch(assistant_event_id).map(Some)
+    }
+
+    fn interrupt_before_dispatch(
+        &mut self,
+        assistant_event_id: &str,
+    ) -> Result<AgentTurn, ErrorInput> {
         self.settle(SessionTurnSettlement::Interrupted(TurnOutputSettlement {
             assistant_event_id: assistant_event_id.to_string(),
             assistant_message: String::new(),
@@ -368,7 +389,6 @@ impl SessionTurnGuard {
             provider_turns: Vec::new(),
             correction: None,
         }))
-        .map(Some)
     }
 
     pub(super) fn apply_command(

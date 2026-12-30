@@ -116,6 +116,17 @@ fn register_in_with_basis(
     review_basis: Option<command_support::ReviewAdmissionBasis>,
 ) -> Result<agent_runtime::SessionTurnGuard, ErrorInput> {
     let (cancel, _) = mpsc::channel();
+    register_with_cancel(state, session, id, workspace, review_basis, cancel)
+}
+
+fn register_with_cancel(
+    state: &impl AgentTurnRegistrationState,
+    session: &sdable_core::session::AgentSession,
+    id: &str,
+    workspace: &std::path::Path,
+    review_basis: Option<command_support::ReviewAdmissionBasis>,
+    cancel: mpsc::Sender<()>,
+) -> Result<agent_runtime::SessionTurnGuard, ErrorInput> {
     let queued = state
         .sessions()
         .snapshot(&session.project_id)?
@@ -271,24 +282,42 @@ fn production_registration_rejects_idle_discussion_and_change_sessions_under_fen
 
 #[test]
 fn queued_message_is_consumed_with_the_real_turn_and_stop_preserves_next_message() {
-    queue_stop(false);
+    queue_stop(StopPoint::UnknownDelivery);
 }
 
 #[test]
 fn stop_while_preparing_interrupts_without_dispatch_and_preserves_the_queue() {
-    queue_stop(true);
+    queue_stop(StopPoint::Preparing);
 }
 
-fn queue_stop(before_dispatch: bool) {
+#[test]
+fn stop_before_worker_write_persists_interrupted_and_never_resends() {
+    queue_stop(StopPoint::BeforeWorkerWrite);
+}
+
+#[derive(PartialEq)]
+enum StopPoint {
+    Preparing,
+    BeforeWorkerWrite,
+    UnknownDelivery,
+}
+
+fn queue_stop(stop: StopPoint) {
     use sdable_core::session::{
-        QueueMessageState, QueuedMessageInput, SessionSpace, SessionStore, TurnId,
+        AgentTurnOutcome, QueueMessageState, QueuePauseReason, QueuedMessageInput, SessionSpace,
+        SessionStore, TurnId,
     };
     let mut store = SessionStore::default();
+    let adapter = if stop == StopPoint::BeforeWorkerWrite {
+        "sdk-contract"
+    } else {
+        "codex"
+    };
     let session = store
         .open_global_session(
             &ProjectId::from("queue-project".to_string()),
             SessionSpace::Changes,
-            "codex".into(),
+            adapter.into(),
             "open".into(),
         )
         .unwrap();
@@ -329,7 +358,9 @@ fn queue_stop(before_dispatch: bool) {
         sessions,
         runtime: None,
     };
-    let mut guard = register(&state, &session, "one").unwrap();
+    let (cancel, receiver) = mpsc::channel();
+    let mut guard =
+        register_with_cancel(&state, &session, "one", temp.path(), None, cancel).unwrap();
     let snapshot = state.sessions.snapshot(&session.project_id).unwrap();
     assert_eq!(
         snapshot.message_queue(&session.id).unwrap().messages[0].state,
@@ -341,18 +372,65 @@ fn queue_stop(before_dispatch: bool) {
             .iter()
             .any(|event| event.event_id == "user:one")
     );
-    if !before_dispatch {
+    if stop != StopPoint::Preparing {
         assert!(guard.start_or_interrupt("assistant:one").unwrap().is_none());
     }
     state.sessions.cancel_turn(session.id.as_str()).unwrap();
-    if before_dispatch {
-        let turn = guard.start_or_interrupt("assistant:one").unwrap().unwrap();
-        assert_eq!(
-            turn.outcome,
-            Some(sdable_core::session::AgentTurnOutcome::Interrupted)
+    if stop == StopPoint::Preparing {
+        guard.start_or_interrupt("assistant:one").unwrap().unwrap();
+    } else if stop == StopPoint::BeforeWorkerWrite {
+        state
+            .sessions
+            .prepare(
+                adapter,
+                std::path::Path::new("/bin/true"),
+                None,
+                None,
+                None,
+                None,
+                None,
+            )
+            .unwrap();
+        let work = state.sessions.begin_turn_work(session.id.as_str()).unwrap();
+        guard
+            .dispatch_started_handle()
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+        let result = work.run_turn_with_rework(
+            adapter,
+            agents::AgentTurnRequest {
+                cwd: temp.path(),
+                prompt: "one",
+                provider_title: None,
+                provider_session_id: None,
+                fork_before_turn_id: None,
+                permission_mode: agents::AgentPermissionMode::RequestApproval,
+                permission_handler: None,
+                elicitation_handler: None,
+                writable_roots: &[],
+                model: Some("model"),
+                reasoning_effort: None,
+                service_tier: None,
+                images: &[],
+                image_offsets: &[],
+                cancel: receiver,
+                dynamic_tools: &[],
+            },
+            None,
+            |_| panic!("stopped worker emitted output"),
         );
-        assert!(turn.provider_turns.is_empty() && turn.error.is_none());
+        assert!(result.as_ref().unwrap().stopped_before_dispatch);
+        guard
+            .settle_if_stopped_before_dispatch(&result, "assistant:one")
+            .unwrap()
+            .unwrap();
     } else {
+        let failure = agents::AgentTurnFailure::unknown("cancelled during provider dispatch");
+        assert!(
+            guard
+                .settle_if_stopped_before_dispatch(&Err(failure), "assistant:one")
+                .unwrap()
+                .is_none()
+        );
         guard
             .mark_unknown("cancelled during provider dispatch".into())
             .unwrap();
@@ -360,6 +438,17 @@ fn queue_stop(before_dispatch: bool) {
     drop(guard);
     let mut restored = SessionStore::load_project(&path, &session.project_id).unwrap();
     assert!(restored.message_queue(&session.id).unwrap().paused);
+    let turn = restored.turn(&TurnId::from("one".to_owned())).unwrap();
+    if stop == StopPoint::UnknownDelivery {
+        assert_eq!(turn.outcome, Some(AgentTurnOutcome::Unknown));
+    } else {
+        assert_eq!(turn.outcome, Some(AgentTurnOutcome::Interrupted));
+        assert!(turn.provider_turns.is_empty() && turn.error.is_none());
+        assert_eq!(
+            restored.message_queue(&session.id).unwrap().pause_reason,
+            Some(QueuePauseReason::Interrupted)
+        );
+    }
     assert!(
         restored
             .claim_queued_message(&session.id)

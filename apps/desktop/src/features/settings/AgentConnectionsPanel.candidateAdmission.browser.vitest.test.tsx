@@ -9,8 +9,8 @@ import { AgentConnectionNotice } from "../chat/AgentConnectionNotice";
 import { agentModelAdmission } from "../../components/agent/agentSendAdmission";
 import { agentConnectionUsable, connectionStateLabel, useAgentConnectionAction, useAgentConnectionMaintenance } from "../../components/agent/agentConnection";
 import { applicationStore } from "../../state/application/applicationStore";
-import { locales } from "../../i18n/locales";
-import type { AgentConnectionLayers } from "../../types/session";
+import { locales, type Translation } from "../../i18n/locales";
+import type { AgentAuthenticationOptionStatus, AgentConnectionLayers } from "../../types/session";
 import { agentConfigurationFixture, agentConnectionLayersFixture, agentConnectorUpdateFixture, agentDefinitionFixture } from "../../../../../quality/fixtures/data/domain-data";
 
 beforeEach(() => {
@@ -140,6 +140,38 @@ test("设置连接动作按声明的认证方式路由账号登录与 Provider �
     await userEvent.click(button(view.container, interaction === "login" ? t.agentConnectionActionLogin : t.agentOpenConfiguration));
     assert.equal(login.mock.calls.length, interaction === "login" ? 1 : 0);
     assert.equal(configure.mock.calls.length, interaction === "providerConfiguration" ? 1 : 0); await view.unmount();
+  }
+});
+
+test("OpenCode 重新检查连接和目录后，提供方仍由 OpenCode 管理，凭据状态单独呈现", async () => {
+  const adapter = "opencode", connect = vi.fn();
+  const layers = agentConnectionLayersFixture({ adapter, nextAction: "connect", runtimeSelection: "opencode-cli", authenticationSelection: "provider",
+    connection: { state: "disconnected", detail: null, version: null },
+    availability: { state: "available", detail: null, repair: null, options: [{ id: "opencode-cli", label: "CLI", available: true, version: "1", detail: null }] } });
+  harness(layers);
+  const draw = (state: AgentAuthenticationOptionStatus["state"], locale: Translation = t) => createElement(AgentConnectionsPanel, {
+    ...renderPanel(layers, connect).props, initialAdapter: adapter, t: locale,
+    definitions: [agentDefinitionFixture({ adapter, name: "OpenCode", mode: "conversational", connectionProtocol: { kind: "acp", delivery: "native" },
+      runtimeOptions: [{ id: "opencode-cli", label: "CLI", runtimeContract: "opencode-acp" }],
+      authenticationOptions: [{ id: "provider", label: "Provider credentials", credentialKind: "providerCredentials", interaction: "providerConfiguration" }] })],
+    connectionLayers: [{ ...layers, authentication: { ...layers.authentication,
+      options: [{ authenticationId: "provider", state, account: null, detail: null }] } }],
+    modelDiscovery: layers.nextAction === "none" ? { opencode: { state: "ready", detail: null } } : {},
+  });
+  const view = await render(draw("unchecked"));
+  await userEvent.click(button(view.container, t.agentRecheckAfterConfiguration));
+  assert.deepEqual(connect.mock.calls, [[adapter]]);
+  layers.nextAction = "none";
+  layers.connection = { state: "connected", detail: null, version: null };
+  const provider = () => view.container.querySelector(".agent-auth-option .agent-requirement-status")?.textContent;
+  await view.rerender(draw("unchecked"));
+  assert.include(view.container.textContent ?? "", t.agentReady);
+  assert.equal(provider(), "由 OpenCode 管理");
+  await view.rerender(draw("unchecked", locales["en-US"]));
+  assert.equal(provider(), "Managed by OpenCode");
+  for (const [state, label] of [["missing", t.agentCredentialsNotConfigured], ["error", t.agentAuthenticationCheckFailed], ["ready", t.agentCredentialsConfigured(null)]] as const) {
+    await view.rerender(draw(state));
+    assert.equal(provider(), label);
   }
 });
 

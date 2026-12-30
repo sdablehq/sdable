@@ -312,12 +312,13 @@ fn codex_consumes_capability_catalog_form_and_url_results() {
     });
     let (_cancel, receiver) = mpsc::channel();
     crate::agent_runtime::publish_turn_tools(session.as_str(), Arc::new(tools.clone()));
+    let model = std::env::var("SDABLE_TEST_AGENT_MODEL").ok();
     let result = host.run_turn(session.as_str(), AgentTurnRequest {
                                                                       image_offsets: &[],
         elicitation_handler: None,
         cwd:directory.path(),
         prompt:"Synthetic capability test. First call sdable_list_capabilities. Then call sdable_request_form with message 'Workers?' and requestedSchema {type:'object',required:['workers'],properties:{workers:{type:'integer',title:'Workers',minimum:1,maximum:8}}}. Submission returns immediately; poll sdable_read_context for its persisted Human answer. Then call sdable_request_url with message 'Review example' and url 'https://example.com/review'. Do not open the URL. Poll sdable_read_context for its persisted result and reply exactly 'workers=3; url=decline'. These are test fixture responses, not real authorization.",
-        provider_title:Some("Synthetic capability test"),provider_session_id:None,fork_before_turn_id:None,permission_mode:agents::AgentPermissionMode::default(),permission_handler:None,writable_roots:&[],model:None,reasoning_effort:None,service_tier:None,images:&[],cancel:receiver,dynamic_tools:&tools,
+        provider_title:Some("Synthetic capability test"),provider_session_id:None,fork_before_turn_id:None,permission_mode:agents::AgentPermissionMode::default(),permission_handler:None,writable_roots:&[],model:model.as_deref(),reasoning_effort:None,service_tier:None,images:&[],cancel:receiver,dynamic_tools:&tools,
     }, &mut || Ok(()), &mut |_| {});
     let _ = stop.send(false);
     mcp_registry::clear(session.as_str());

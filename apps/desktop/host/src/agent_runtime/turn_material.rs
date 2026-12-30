@@ -68,6 +68,7 @@ mod tests {
     fn interrupted_unknown_and_stale_outcomes_cannot_acknowledge_material() {
         let receipt = MaterialReceipt::default();
         let mut result = AgentTurnOutput {
+            stopped_before_dispatch: false,
             provider_session_id: Some("session".into()),
             provider_duration_ms: None,
             native_tool_bindings: vec![],

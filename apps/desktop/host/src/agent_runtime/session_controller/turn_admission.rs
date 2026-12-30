@@ -205,6 +205,14 @@ impl SessionController {
                     sdable_core::session::HistoryEntry::new(event.clone()),
                 )?;
             }
+            if key == turn_id.as_str() && self.first_message_stopped(&project_id, &turn_id) {
+                self.turn_authority.apply(
+                    store,
+                    TurnLifecycleCommand::Cancelling {
+                        turn_id: turn_id.clone(),
+                    },
+                )?;
+            }
             Ok(())
         };
         let admission = if let Some((input, commit)) = review {

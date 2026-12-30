@@ -213,6 +213,36 @@ fn restart_mid_stream_reads_only_admitted_messages_and_never_resends() {
 }
 
 #[test]
+fn gap_without_local_messages_requires_explicit_recovery() {
+    let fixture = Fixture::new();
+    let id = &fixture.id;
+    {
+        let live = fixture.open();
+        let mut owner = live.lock_session(id).unwrap();
+        let mut next = owner.clone();
+        next.stage_recovered_history(id, vec![], true).unwrap();
+        owner.persist(next).unwrap();
+    }
+    let cold = fixture.open();
+    assert!(
+        !cold
+            .history_read_required(id.as_str(), None, false)
+            .unwrap()
+    );
+    let page = cold.history_page(id.as_str(), None, 2).unwrap();
+    assert!(matches!(page.history, crate::AgentHistoryStatus::Partial));
+    assert!(page.messages.is_empty());
+    assert!(!page.has_more);
+    assert!(
+        cold.read_session(id)
+            .unwrap()
+            .turns_for_session(id)
+            .is_empty()
+    );
+    assert!(cold.history_read_required(id.as_str(), None, true).unwrap());
+}
+
+#[test]
 fn offline_read_is_stable_after_completion_and_a_new_turn_before_paging() {
     let fixture = Fixture::new();
     let id = fixture.id.as_str();
@@ -242,8 +272,46 @@ fn offline_read_is_stable_after_completion_and_a_new_turn_before_paging() {
         );
     }
     let cold = fixture.open();
-    assert_eq!(cold.history_page(id, None, 50).unwrap().messages.len(), 4);
     assert!(!cold.history_read_required(id, None, false).unwrap());
+    let latest = cold.history_page(id, None, 2).unwrap();
+    let cursor = latest.before_cursor.as_deref().unwrap();
+    assert!(!cold.history_read_required(id, Some(cursor), false).unwrap());
+    let earlier = cold.history_page(id, Some(cursor), 2).unwrap();
+    assert!(!earlier.has_more);
+    let ordered = earlier
+        .messages
+        .iter()
+        .chain(&latest.messages)
+        .map(|event| event.event_id.as_str())
+        .collect::<Vec<_>>();
+    assert_eq!(
+        ordered,
+        ["user:one", "assistant:one", "user:two", "assistant:two"]
+    );
+    for page in [&earlier, &latest] {
+        let user = &page.messages[0];
+        assert_eq!(user.image_offsets, [1]);
+        let image = cold
+            .history_content_range(
+                id,
+                &user.event_id,
+                None,
+                crate::AgentContentField::Image,
+                Some(0),
+                0,
+                65536,
+            )
+            .unwrap();
+        assert_eq!(image.value, input("").images[0]);
+    }
+    assert_eq!(cold.runtime.owners.spawned_processes(), 0);
+    assert_eq!(
+        cold.read_session(&fixture.id)
+            .unwrap()
+            .turns_for_session(&fixture.id)
+            .len(),
+        2
+    );
 }
 
 #[test]
@@ -610,4 +678,115 @@ fn ideas_survive_real_turn_admission_observation_and_reopen() {
         .unwrap();
     assert_eq!(data["points"][0]["body"], "暂定下周试一版侧栏");
     assert_eq!(data["discrete"][0], data["points"][0]["id"]);
+}
+
+#[test]
+#[ignore = "requires a checkpointed test project database with at least four local history entries"]
+fn offline_project_copy_reopens_and_recovers_overlapping_windows_without_a_driver() {
+    let fixture = Fixture {
+        root: tempfile::tempdir().unwrap(),
+        project: ProjectId::from(std::env::var("SDABLE_TEST_PROJECT_ID").unwrap()),
+        id: SessionId::from(std::env::var("SDABLE_TEST_SESSION_ID").unwrap()),
+    };
+    std::fs::copy(
+        std::env::var("SDABLE_TEST_PROJECT_COPY").unwrap(),
+        fixture.root.path().join("project.sqlite3"),
+    )
+    .unwrap();
+    let id = fixture.id.as_str();
+    let local = fixture.open();
+    let latest = local.history_page(id, None, 2).unwrap();
+    let cursor = latest.before_cursor.as_deref().unwrap();
+    assert!(
+        !local
+            .history_read_required(id, Some(cursor), false)
+            .unwrap()
+    );
+    let earlier = local.history_page(id, Some(cursor), 2).unwrap();
+    let original = earlier
+        .messages
+        .iter()
+        .chain(&latest.messages)
+        .map(|m| {
+            local
+                .history
+                .cached_event(id, &m.event_id)
+                .unwrap()
+                .unwrap()
+        })
+        .collect::<Vec<_>>();
+    let turns = local
+        .read_session(&fixture.id)
+        .unwrap()
+        .turns_for_session(&fixture.id)
+        .len();
+    let recover = |controller: &SessionController, events: &[SessionEvent], gap: bool| {
+        let mut owner = controller.lock_session(&fixture.id).unwrap();
+        let mut next = owner.clone();
+        next.stage_recovered_history(
+            &fixture.id,
+            events.iter().cloned().map(HistoryEntry::new).collect(),
+            gap,
+        )
+        .unwrap();
+        owner.persist(next).unwrap();
+    };
+    assert_eq!(local.runtime.owners.spawned_processes(), 0);
+    recover(&local, &[], true);
+    drop(local);
+    for round in 0..2 {
+        let path = fixture.root.path().join("project.sqlite3");
+        let db = rusqlite::Connection::open(&path).unwrap();
+        let missing = &original[2].event_id;
+        assert_eq!(
+            db.execute(
+                "DELETE FROM session_history WHERE session_id=?1 AND event_id=?2",
+                rusqlite::params![id, missing]
+            )
+            .unwrap(),
+            1
+        );
+        drop(db);
+        let cold = fixture.open();
+        assert!(!cold.history_read_required(id, None, false).unwrap());
+        assert!(matches!(
+            cold.history_page(id, None, 4).unwrap().history,
+            crate::AgentHistoryStatus::Partial
+        ));
+        assert!(cold.history.cached_event(id, missing).unwrap().is_none());
+        assert!(cold.runtime.acp.lock().unwrap().is_empty());
+        recover(&cold, &original[1..], true);
+        recover(&cold, &original[..3], false);
+        assert_eq!(cold.runtime.owners.spawned_processes(), 0);
+        drop(cold);
+        let reopened = fixture.open();
+        let page = reopened.history_page(id, None, 4).unwrap();
+        assert!(matches!(page.history, crate::AgentHistoryStatus::Loaded));
+        assert_eq!(page.messages.len(), 4);
+        for (item, expected) in page.messages.iter().zip(&original) {
+            assert_eq!(item.event_id, expected.event_id);
+            assert_eq!(
+                reopened
+                    .history
+                    .cached_event(id, &item.event_id)
+                    .unwrap()
+                    .unwrap()
+                    .content,
+                expected.content
+            );
+        }
+        assert_eq!(
+            reopened
+                .read_session(&fixture.id)
+                .unwrap()
+                .turns_for_session(&fixture.id)
+                .len(),
+            turns
+        );
+        assert!(reopened.runtime.acp.lock().unwrap().is_empty());
+        assert_eq!(reopened.runtime.owners.spawned_processes(), 0);
+        if round == 0 {
+            recover(&reopened, &[], true);
+        }
+    }
 }

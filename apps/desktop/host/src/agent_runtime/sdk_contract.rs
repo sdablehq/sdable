@@ -314,6 +314,12 @@ impl SdkContractHost {
             .map(|item| item.text.as_str())
             .collect::<Vec<_>>()
             .join("");
+        if request.cancel.try_recv().is_ok() {
+            self.finish_turn(&provider_session_id);
+            return Ok(super::dispatch::stopped_before_dispatch(
+                provider_session_id,
+            ));
+        }
         if let Ok(mut deliveries) = self.deliveries.lock() {
             deliveries.push(delivery);
         }
@@ -410,6 +416,7 @@ impl SdkContractHost {
                     duration_ms: Some(observed_now_ms().saturating_sub(turn_started_at_ms)),
                 };
                 Ok(AgentTurnOutput {
+                    stopped_before_dispatch: false,
                     provider_duration_ms: provider_turn.duration_ms,
                     native_tool_bindings: Vec::new(),
                     tool_invocation_bindings: Vec::new(),
@@ -526,6 +533,7 @@ impl SdkContractHost {
             self.finish_turn(provider_session_id);
             let assistant_message = snapshot.assistant_text();
             return Ok(AgentTurnOutput {
+                stopped_before_dispatch: false,
                 provider_duration_ms: None,
                 native_tool_bindings: Vec::new(),
                 tool_invocation_bindings: Vec::new(),

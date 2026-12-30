@@ -143,7 +143,7 @@ async function surface(session: AgentSession | null = null, metadata = catalog(B
       return snapshot;
     }
     if (command === "list_session_messages") return paused;
-    if (options.send && ["start_and_send_agent_message", "enqueue_session_message"].includes(command)) return options.send(command, args);
+    if (options.send && ["start_and_send_agent_message", "enqueue_session_message", "cancel_agent_turn"].includes(command)) return options.send(command, args);
     if (command === "start_and_send_agent_message") throw { code: ERROR_CODES.prepare_agent_target, message: "本次发送准备连接失败", data: { technicalDetail: "本次发送准备连接失败" } };
     unexpected.push(command);
     throw new Error(`Unexpected IPC: ${command}`);
@@ -804,6 +804,61 @@ for (const preset of [false, true]) test(`首条接纳时历史未返回仍保�
   expect(container!.querySelectorAll(".assistant-message__user-bubble")).toHaveLength(1);
   expect(container!.querySelector(".assistant-message__user-bubble")).toBe(bubble);
   if (preset) expect(bubble.querySelector("button")?.getAttribute("aria-expanded")).toBe("true");
+});
+
+test("首条入队尚未生成回合时，暂停保留消息并结束准备提示，恢复派发后再显示", async () => {
+  const session = bound();
+  const h = await surface(null, catalog(true), () => ({ ...historyPage(), messages: [] }), { emptyQueue: true,
+    send: () => ({ code: 0, message: "", data: { session, eventCount: 1 } }) });
+  click("打开空白会话");
+  typeMessage("暂停后可恢复的首条");
+  click(locales["zh-CN"].agentSend);
+  const preparing = locales["zh-CN"].agentPreparingTurn;
+  await expect.poll(() => container!.textContent).toContain(preparing);
+  const turnId = stringArgument(h.calls.find(call => call.command === "start_and_send_agent_message")!.args, "turnId");
+  const input = h.scope.store.getState().sessions.queueFeedback[session.id]!.submissions[turnId]!.input;
+  const update = (state: "suspended" | "dispatching" | "uncertain", revision: number) => flushSync(() => publishSessionQueue(h.scope, session.id, {
+    paused: state !== "dispatching", error: null, messages: [{ turnId, input, state, revision, transcriptSequence: 1 }],
+  }));
+  update("suspended", 2);
+  await expect.poll(() => container!.textContent).toContain("已暂停");
+  expect(container!.textContent).toContain("暂停后可恢复的首条");
+  expect(button("恢复旧消息").disabled).toBe(false);
+  expect(container!.textContent).not.toContain(preparing);
+  update("dispatching", 3);
+  await expect.poll(() => container!.textContent).toContain(preparing);
+  update("uncertain", 4);
+  await expect.poll(() => container!.textContent).toContain("投递结果待确认");
+  expect(container!.textContent).not.toContain(preparing);
+});
+
+test.each(["registered", "early", "late"])("首条回执前立即停止只取消点击时的回合，Host 登记时序 %s", async timing => {
+  let accept!: (value: unknown) => void, answer!: (value: boolean) => void;
+  const receipt = new Promise(resolve => { accept = resolve; });
+  const firstStop = new Promise<boolean>(resolve => { answer = resolve; });
+  const h = await surface(null, catalog(true), undefined, { emptyQueue: true, send: (command, args) => {
+    if (command === "start_and_send_agent_message") return receipt;
+    if (command === "cancel_agent_turn") return args.sessionId === args.targetTurnId ? firstStop : true;
+    throw new Error(`Unexpected ${command}`);
+  } });
+  click("打开空白会话");
+  typeMessage("发送后立即停止");
+  click(locales["zh-CN"].agentSend);
+  await expect.poll(() => container!.querySelector(".assistant-composer__stop")).toBeTruthy();
+  const targetTurnId = stringArgument(h.calls.find(call => call.command === "start_and_send_agent_message")!.args, "turnId");
+  const target = { projectId: project.id, targetTurnId };
+  const stops = () => h.calls.filter(call => call.command === "cancel_agent_turn").map(call => call.args);
+  click(locales["zh-CN"].agentStop);
+  click(locales["zh-CN"].agentStop);
+  await expect.poll(stops).toEqual([{ ...target, sessionId: targetTurnId }]);
+  if (timing !== "late") { answer(timing === "registered"); await painted(); }
+  const session = bound();
+  accept({ code: 0, message: "", data: { session, eventCount: 1 } });
+  await expect.poll(() => h.workspace.read(project.id).chatSurface.kind).toBe("established");
+  if (timing === "late") { click("打开空白会话"); answer(false); }
+  await painted();
+  expect(stops()).toEqual([{ ...target, sessionId: targetTurnId }, ...(timing === "registered" ? [] : [{ ...target, sessionId: session.id }])]);
+  expect(h.unexpected).toEqual([]);
 });
 
 for (const newerDraft of [false, true]) test(`首条真实未接纳仅在Composer可恢复时清理气泡：较新草稿=${newerDraft}`, async () => {

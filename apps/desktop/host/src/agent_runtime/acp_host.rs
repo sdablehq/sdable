@@ -544,12 +544,16 @@ impl AcpHost {
             .map(|source| super::notifications::Window::open(source, &mut prompt_params));
         let prompt_started = std::time::Instant::now();
         let mut first_delta_ms: Option<u64> = None;
-        if let Err(mut failure) = server.write_with_outcome(json!({
-            "jsonrpc": "2.0",
-            "id": prompt_id,
-            "method": "session/prompt",
-            "params": prompt_params
-        })) {
+        let dispatch = server.write_cancellable(
+            json!({
+                "jsonrpc": "2.0",
+                "id": prompt_id,
+                "method": "session/prompt",
+                "params": prompt_params
+            }),
+            Some(&request.cancel),
+        );
+        if !matches!(dispatch, Ok(Dispatch::Forwarded(()))) {
             server
                 .permissions
                 .cancel_session(&record.provider_session_id);
@@ -566,6 +570,11 @@ impl AcpHost {
             if let Ok(mut handlers) = server.permission_handlers.lock() {
                 handlers.remove(&record.provider_session_id);
             }
+            let Err(mut failure) = dispatch else {
+                return Ok(dispatch::stopped_before_dispatch(
+                    record.provider_session_id,
+                ));
+            };
             let phase = if failure.outcome_unknown {
                 "write"
             } else {
@@ -713,7 +722,17 @@ impl AcpHost {
                 continue;
             }
             let cancelled = json!({ "stopReason": "cancelled" });
-            let response = if value.get("id").and_then(Value::as_i64) == Some(prompt_id)
+            let valid_error = value.get("result").is_none()
+                && value
+                    .pointer("/error/code")
+                    .and_then(Value::as_i64)
+                    .is_some()
+                && value
+                    .pointer("/error/message")
+                    .and_then(Value::as_str)
+                    .is_some();
+            let response = if valid_error
+                && value.get("id").and_then(Value::as_i64) == Some(prompt_id)
                 && value.pointer("/error/code").and_then(Value::as_i64) == Some(-32800)
             {
                 Some(Ok(&cancelled))
@@ -784,6 +803,7 @@ impl AcpHost {
                             snapshot.assistant_text()
                         };
                         break Ok(AgentTurnOutput {
+                            stopped_before_dispatch: false,
                             provider_duration_ms: snapshot.provider_duration_ms,
                             tool_invocation_bindings: std::mem::take(
                                 &mut snapshot.tool_invocation_bindings,
@@ -801,7 +821,8 @@ impl AcpHost {
                         });
                     }
                     Err(error) => {
-                        let outcome_unknown = self.config.instruction_hook_outcome_unknown(&error);
+                        let outcome_unknown =
+                            !valid_error || self.config.instruction_hook_outcome_unknown(&error);
                         let error = server.request_failure(
                             error,
                             "session/prompt",

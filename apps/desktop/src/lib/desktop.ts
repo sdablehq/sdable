@@ -626,8 +626,8 @@ export async function editInterruptedAgentMessage(sessionId: string, eventId: st
 
 
 
-export async function cancelAgentTurn(sessionId: string): Promise<void> {
-  return invoke("cancel_agent_turn", { sessionId });
+export async function cancelAgentTurn(sessionId: string, target?: { projectId: string; targetTurnId: string }): Promise<boolean> {
+  return invoke("cancel_agent_turn", { sessionId, ...target });
 }
 
 export async function archiveAgentSession(sessionId: string, expectedRevision: number): Promise<AgentSession> {

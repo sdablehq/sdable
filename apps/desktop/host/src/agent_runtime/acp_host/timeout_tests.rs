@@ -60,6 +60,10 @@ createInterface({ input: process.stdin }).on('line', line => {
     } else if (mode === 'disconnect') {
       text(sessionId, 'partial before disconnect');
       setTimeout(() => process.exit(0), 30);
+    } else if (mode === 'malformed' || mode === 'conflict') {
+      prompts.delete(sessionId);
+      send(mode === 'malformed' ? { id: request.id, error: null } :
+        { id: request.id, result: {stopReason:'end_turn'}, error: {code:-32800, message:'cancelled'} });
     } else if (mode === 'reject') {
       prompts.delete(sessionId);
       send({ id: request.id, error: { code: -32000, message: 'provider rejected turn' } });
@@ -250,12 +254,35 @@ fn cancelling_one_session_preserves_a_concurrent_peer_turn() {
 }
 
 #[test]
-fn request_cancel_covers_prompt_preparation_and_standard_acknowledgement() {
+fn stop_before_write_leaves_no_prompt_or_cancel_on_the_wire() {
     let fixture = Fixture::new();
     let (sender, cancel) = mpsc::channel();
     sender.send(()).unwrap();
-    let output = fixture
+    let stopped = fixture
         .run("preparing", "preparing", cancel, &mut |_| {})
+        .unwrap();
+    assert!(stopped.interrupted);
+    assert!(stopped.provider_turn_id.is_none());
+    assert!(stopped.assistant_message.is_empty());
+    fixture.assert_routing_released();
+    let (_sender, cancel) = mpsc::channel();
+    let next = fixture
+        .run("preparing", "silent", cancel, &mut |_| {})
+        .unwrap();
+    assert_eq!(next.provider_session_id, stopped.provider_session_id);
+    assert_eq!(fixture.log("requests.log").lines().count(), 1);
+    assert!(fixture.log("request-cancels.log").is_empty());
+    assert!(fixture.log("cancels.log").is_empty());
+}
+
+#[test]
+fn request_cancel_covers_prompt_preparation_and_standard_acknowledgement() {
+    let fixture = Fixture::new();
+    let (sender, cancel) = mpsc::channel();
+    let output = fixture
+        .run("preparing", "preparing", cancel, &mut |_| {
+            let _ = sender.send(());
+        })
         .unwrap();
     assert!(output.interrupted);
     assert_eq!(output.assistant_message, "working");
@@ -282,13 +309,14 @@ fn request_cancel_covers_prompt_preparation_and_standard_acknowledgement() {
 fn cancellation_revokes_permission_before_provider_acknowledges_stop() {
     let fixture = Fixture::new();
     let (sender, cancel) = mpsc::channel();
-    sender.send(()).unwrap();
     let output = fixture
         .run_with_permission(
             "cancel-permission",
             "permission-after-cancel",
             cancel,
-            &mut |_| {},
+            &mut |_| {
+                let _ = sender.send(());
+            },
             Some(Arc::new(|_, _| {
                 panic!("Cancelled Turn must not admit native permission")
             })),
@@ -371,6 +399,19 @@ fn disconnect_preserves_unknown_and_explicit_retry_uses_new_transport() {
     assert_eq!(next.assistant_message, "silent tool finished");
     assert_eq!(fixture.log("requests.log").lines().count(), 2);
     fixture.assert_routing_released();
+}
+
+#[test]
+fn malformed_response_cannot_prove_rejection_or_cancellation() {
+    for mode in ["malformed", "conflict"] {
+        let fixture = Fixture::new();
+        let (_sender, cancel) = mpsc::channel();
+        let failure = fixture
+            .run("failure", mode, cancel, &mut |_| {})
+            .unwrap_err();
+        assert!(failure.outcome_unknown);
+        fixture.assert_routing_released();
+    }
 }
 
 #[test]

@@ -42,8 +42,10 @@ impl SessionController {
                 if changed || recovering {
                     store.persist(next)?;
                 }
+                // A complete Provider page need not resolve every local anchor.
+                let gap = recovering && store.history_gap(&id)?;
                 page.messages.clear();
-                HistoryCache::install_native_page_locked(&mut state, page, projected);
+                HistoryCache::install_native_page_locked(&mut state, page, projected, gap);
                 cache.changed.notify_all();
                 drop(state);
                 Ok((changed, previous, store.clone()))

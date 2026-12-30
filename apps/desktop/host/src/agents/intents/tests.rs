@@ -768,14 +768,14 @@ fn worker_reuse_defaults_to_reuse_and_only_belongs_to_execute() {
 fn every_executable_choice_is_validated_against_its_own_agent() {
     let mut config = configuration();
     let modes = |agent: &str| {
-        if agent == "first" {
+        Some(if agent == "first" {
             vec![AgentPermissionMode::RequestApproval]
         } else {
             vec![
                 AgentPermissionMode::RequestApproval,
                 AgentPermissionMode::ApproveForMe,
             ]
-        }
+        })
     };
     config.default_selections[1] = executable("second", AgentPermissionMode::ApproveForMe);
     assert!(config.validate_managed_execution_permissions(modes).is_ok());
@@ -802,7 +802,7 @@ fn every_executable_choice_is_validated_against_its_own_agent() {
     unsupported.default_selections[0] = executable("missing", AgentPermissionMode::RequestApproval);
     assert!(
         unsupported
-            .validate_managed_execution_permissions(|_| Vec::new())
+            .validate_managed_execution_permissions(|_| Some(Vec::new()))
             .is_err()
     );
 }

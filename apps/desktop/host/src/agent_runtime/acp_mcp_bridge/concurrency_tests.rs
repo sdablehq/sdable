@@ -29,7 +29,13 @@ fn connect(owner: &Arc<BridgeThreads>, session: &'static str) -> (TcpStream, Buf
         .start_client(
             connection,
             std::panic::AssertUnwindSafe(move || {
-                serve_bridge_client(BufReader::new(server), session, "token", worker_connection, worker_owner)
+                serve_bridge_client(
+                    BufReader::new(server),
+                    session,
+                    "token",
+                    worker_connection,
+                    worker_owner,
+                )
             }),
         )
         .unwrap();
@@ -226,7 +232,9 @@ fn cancel_and_disconnect_release_only_owned_waits_and_reconnect_never_replays() 
                 });
                 entered.send(id.clone()).unwrap();
                 waiting.recv_timeout(Duration::from_secs(3)).unwrap();
-                finished.send(id).unwrap();
+                finished
+                    .send(args["owner"].as_str().unwrap_or(&id).to_owned())
+                    .unwrap();
                 request.check()?;
             }
             Ok(json!({"done":true}))
@@ -236,7 +244,7 @@ fn cancel_and_disconnect_release_only_owned_waits_and_reconnect_never_replays() 
     let (mut client, mut reader) = connect(&owner, session);
     send(&mut client, "one", json!({"wait":true}));
     assert_eq!(started.recv_timeout(Duration::from_secs(3)).unwrap(), "one");
-    send(&mut client, "two", json!({"wait":true}));
+    send(&mut client, "two", json!({"wait":true,"owner":"original"}));
     assert_eq!(started.recv_timeout(Duration::from_secs(3)).unwrap(), "two");
     writeln!(client, "{}", json!({"token":"token","cancel":"one"})).unwrap();
     assert_eq!(
@@ -246,17 +254,112 @@ fn cancel_and_disconnect_release_only_owned_waits_and_reconnect_never_replays() 
     assert!(observed.try_recv().is_err());
     send(&mut client, "three", json!({}));
     assert_eq!(receive(&mut reader)["id"], "three");
+    let (mut replacement, mut replies) = connect(&owner, session);
+    send(
+        &mut replacement,
+        "two",
+        json!({"wait":true,"owner":"replacement"}),
+    );
+    assert_eq!(started.recv_timeout(Duration::from_secs(3)).unwrap(), "two");
     client.shutdown(Shutdown::Both).unwrap();
     assert_eq!(
         observed.recv_timeout(Duration::from_secs(3)).unwrap(),
-        "two"
+        "original"
     );
-    let (mut recovered, mut reader) = connect(&owner, session);
-    send(&mut recovered, "four", json!({}));
-    assert_eq!(receive(&mut reader)["id"], "four");
-    recovered.shutdown(Shutdown::Both).unwrap();
+    send(&mut replacement, "four", json!({}));
+    assert_eq!(receive(&mut replies)["id"], "four");
+    assert!(observed.try_recv().is_err());
+    replacement.shutdown(Shutdown::Both).unwrap();
+    assert_eq!(
+        observed.recv_timeout(Duration::from_secs(3)).unwrap(),
+        "replacement"
+    );
     owner.close().unwrap();
-    assert_eq!(calls.load(Ordering::SeqCst), 4);
+    assert_eq!(calls.load(Ordering::SeqCst), 5);
+    mcp_registry::clear(session);
+}
+
+#[test]
+fn committed_write_survives_reply_loss_and_reconnect_reads_only_the_original_receipt() {
+    let session = "mcp-lost-write-receipt";
+    let directory = tempfile::tempdir().unwrap();
+    let ledger = directory.path().join("writes");
+    let path = ledger.clone();
+    let approved = Arc::new(AtomicBool::new(false));
+    let allow = Arc::clone(&approved);
+    let (committed, recorded) = mpsc::channel();
+    let (delivered, receipts) = mpsc::channel();
+    let mut write = tool(move |_| {
+        if !allow.load(Ordering::Acquire) {
+            return Err(agents::tool_rejection("Write denied"));
+        }
+        let invocation = agents::current_tool_invocation().unwrap();
+        assert_eq!(invocation.session_id, session);
+        let mut file = std::fs::OpenOptions::new()
+            .append(true)
+            .create(true)
+            .open(&path)?;
+        writeln!(file, "{}", invocation.invocation_id)?;
+        file.sync_all()?;
+        let (closed, disconnected) = mpsc::channel();
+        let _wait = agents::current_tool_request().unwrap().on_cancel(move || {
+            closed.send(()).unwrap();
+        });
+        committed.send(()).unwrap();
+        disconnected.recv_timeout(Duration::from_secs(3)).unwrap();
+        Ok(json!({"committed":invocation.invocation_id}))
+    });
+    write.effects = agents::ToolEffects::unknown();
+    let read_path = ledger.clone();
+    let mut read = tool(move |args| {
+        let saved = std::fs::read_to_string(&read_path)?;
+        Ok(json!({"found":saved.lines().any(|id| args["original"] == id)}))
+    });
+    read.name = agents::ToolName::test("lookup");
+    mcp_registry::publish_with_delivery(
+        session,
+        Arc::new(vec![write, read]),
+        Some(Arc::new(move |result| {
+            delivered.send(result.clone()).unwrap();
+            Ok(())
+        })),
+        None,
+    );
+    let owner = Arc::new(BridgeThreads::new(session.into()));
+    let (mut client, mut reader) = connect(&owner, session);
+    send(&mut client, "denied", json!({}));
+    assert_eq!(receive(&mut reader)["result"]["isError"], true);
+    assert!(!ledger.exists());
+    approved.store(true, Ordering::Release);
+    writeln!(
+        client,
+        "{}",
+        json!({"token":"token","id":"wire","invocationId":"business","name":"probe"})
+    )
+    .unwrap();
+    recorded.recv_timeout(Duration::from_secs(3)).unwrap();
+    client.shutdown(Shutdown::Both).unwrap();
+    owner.close().unwrap();
+    assert_eq!(receipts.try_recv().unwrap()["isError"], true);
+    assert!(
+        receipts.try_recv().is_err(),
+        "lost response cannot confirm delivery"
+    );
+
+    let reopened = Arc::new(BridgeThreads::new(session.into()));
+    let (mut client, mut reader) = connect(&reopened, session);
+    writeln!(client, "{}", json!({"token":"token","id":"wire","invocationId":"query","name":"lookup","arguments":{"original":"business"}})).unwrap();
+    assert_eq!(receive(&mut reader)["result"]["data"]["found"], true);
+    mcp_registry::begin_history_read(session);
+    send(&mut client, "replay", json!({}));
+    assert_eq!(
+        receive(&mut reader)["result"]["data"]["scenario"],
+        "agentToolUnknown"
+    );
+    mcp_registry::end_history_read(session);
+    client.shutdown(Shutdown::Both).unwrap();
+    reopened.close().unwrap();
+    assert_eq!(std::fs::read_to_string(ledger).unwrap(), "business\n");
     mcp_registry::clear(session);
 }
 

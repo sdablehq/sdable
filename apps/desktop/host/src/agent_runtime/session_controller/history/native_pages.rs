@@ -152,7 +152,8 @@ impl HistoryCache {
         Self::validate_native_page(&state, &page.request, &projected)?;
         let mut projected = projected;
         Self::merge_native_history(&state, &page.request, &mut projected);
-        Self::install_native_page_locked(&mut state, page, projected);
+        let gap = page.has_earlier || !page.range_complete;
+        Self::install_native_page_locked(&mut state, page, projected, gap);
         session.changed.notify_all();
         Ok(())
     }
@@ -285,6 +286,7 @@ impl HistoryCache {
         state: &mut HistoryState,
         page: AgentNativeHistoryPage,
         projected: crate::agent_runtime::input_replay::ProjectedHistory,
+        gap: bool,
     ) {
         let request_key = request_key(&page.request);
         let mut ids = projected
@@ -356,7 +358,11 @@ impl HistoryCache {
         state.loading = !state.native_loading.is_empty();
         state.native_failures.remove(&request_key);
         if page.request.scope == AgentNativeHistoryScope::Messages {
-            state.status = crate::AgentHistoryStatus::Loaded;
+            state.status = if gap {
+                crate::AgentHistoryStatus::Partial
+            } else {
+                crate::AgentHistoryStatus::Loaded
+            };
             state.error = None;
         }
         state.attempted = true;

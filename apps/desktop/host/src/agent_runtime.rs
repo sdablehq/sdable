@@ -8,9 +8,9 @@ use sdable_core::{
     },
 };
 use serde::Serialize;
+use serde_json::{Value, json};
 #[cfg(test)]
 use std::io::Write;
-use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, BTreeSet},
     io::{BufRead, BufReader},
@@ -25,17 +25,19 @@ use std::{
     time::{Duration, Instant},
 };
 
-pub(crate) mod notifications;
 mod acp_catalog;
 mod acp_contract;
 pub(crate) mod capabilities;
+pub(crate) mod notifications;
 mod permission;
 pub(crate) use permission::{
     resolve_permission, supported_permission_modes_for, validate_permission_mode_for,
 };
 pub mod connection_capabilities;
 mod delegation;
+mod dispatch;
 mod execution_binding;
+use dispatch::Dispatch;
 pub(crate) use execution_binding::adapter_uses_official_sdk;
 mod cursor_sdk;
 mod sdk_contract;

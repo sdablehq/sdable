@@ -19,6 +19,8 @@ use workers::ProcessWorkers;
 
 #[derive(Default)]
 struct Owners {
+    #[cfg(test)]
+    spawned_processes: usize,
     fenced: bool,
     fenced_sessions: BTreeSet<String>,
     connector_maintenance: BTreeSet<String>,

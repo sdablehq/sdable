@@ -117,6 +117,10 @@ pub(super) async fn deliver_steering(
                 SteeringSettlement::NoRunningTurn,
                 Some("The original Turn ended before it could consume this input.".to_owned()),
             ),
+            SteeringResult::OriginalRunEnded => (
+                SteeringSettlement::Rejected,
+                Some("The original SDK run ended. Resume sending to continue.".to_owned()),
+            ),
             SteeringResult::UnsupportedContent => (
                 SteeringSettlement::Rejected,
                 Some(
@@ -138,6 +142,7 @@ pub(super) async fn deliver_steering(
         Ok(_) => None,
     };
     let delivery = outcome.ok();
+    let position = delivery.as_ref().and_then(|value| value.position.clone());
     let settle_app = app.clone();
     let settle_id = id.clone();
     let settle_message = message_id.clone();
@@ -147,12 +152,13 @@ pub(super) async fn deliver_steering(
         Ok(settle_app
             .state::<RegistryState>()
             .sessions
-            .settle_steering_delivery(
+            .settle_steering_at(
                 &settle_id,
                 &settle_message,
                 &settle_turn,
                 result,
                 settle_diagnostic,
+                position,
             ))
     })
     .await

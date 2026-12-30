@@ -55,6 +55,7 @@ impl SteeringAvailability {
 pub(crate) enum SteeringResult {
     Injected,
     NoRunningTurn,
+    OriginalRunEnded,
     UnsupportedContent,
 }
 
@@ -64,6 +65,7 @@ pub(in crate::agent_runtime) trait SteeringBoundary: Send {
 
 pub(crate) struct SteeringDelivery {
     pub(crate) result: SteeringResult,
+    pub(crate) position: Option<sdable_core::session::AgentSteeringPosition>,
     boundary: Option<Box<dyn SteeringBoundary>>,
 }
 
@@ -71,6 +73,7 @@ impl SteeringDelivery {
     pub(in crate::agent_runtime) fn injected(boundary: Box<dyn SteeringBoundary>) -> Self {
         Self {
             result: SteeringResult::Injected,
+            position: None,
             boundary: Some(boundary),
         }
     }
@@ -78,6 +81,7 @@ impl SteeringDelivery {
     pub(in crate::agent_runtime) fn without_native(result: SteeringResult) -> Self {
         Self {
             result,
+            position: None,
             boundary: None,
         }
     }
@@ -101,15 +105,15 @@ enum SteeringRoute {
     },
     Sdk {
         host: Arc<super::SdkHost>,
+        run_id: String,
         session_id: String,
     },
 }
 
-fn route_entry<T: Clone>(
-    map: &Mutex<BTreeMap<String, T>>,
-    id: &SessionId,
+fn lock_routes<T>(
+    map: &Mutex<T>,
     wait: bool,
-) -> Result<Option<T>, ErrorInput> {
+) -> Result<Option<std::sync::MutexGuard<'_, T>>, ErrorInput> {
     let map = if wait {
         map.lock().map_err(|_| "ACP route lock poisoned")?
     } else {
@@ -121,7 +125,7 @@ fn route_entry<T: Clone>(
             }
         }
     };
-    Ok(map.get(id.as_str()).cloned())
+    Ok(Some(map))
 }
 
 impl SteeringConnection {
@@ -169,7 +173,11 @@ impl SteeringConnection {
                     .local
                     .delivery_steering(server, session_id, Value::Array(prompt), meta)
             }
-            SteeringRoute::Sdk { host, session_id } => {
+            SteeringRoute::Sdk {
+                host,
+                session_id,
+                run_id,
+            } => {
                 if !images.is_empty() || !image_offsets.is_empty() {
                     return Ok(SteeringDelivery::without_native(
                         SteeringResult::UnsupportedContent,
@@ -186,12 +194,25 @@ impl SteeringConnection {
                             .map(str::to_owned)
                     })
                     .unwrap_or_default();
-                match host.steer(session_id, text, &claim_id) {
-                    Ok(super::cursor_sdk::CursorSteerOutcome::Delivered) => {
-                        Ok(SteeringDelivery::without_native(SteeringResult::Injected))
+                let cursor = host
+                    .cursor()
+                    .ok_or("SDK does not support stream boundaries")?;
+                let cut = cursor.expect_cut(session_id, run_id, &claim_id)?;
+                match host.steer(session_id, text, &claim_id, run_id) {
+                    Ok(super::cursor_sdk::CursorSteerOutcome::Delivered { seq, offset }) => {
+                        let mut delivery = SteeringDelivery::injected(Box::new(cut.wait()?));
+                        delivery.position = Some(sdable_core::session::AgentSteeringPosition {
+                            run_id: run_id.clone(),
+                            seq,
+                            offset,
+                        });
+                        Ok(delivery)
+                    }
+                    Ok(super::cursor_sdk::CursorSteerOutcome::DeliveredWithoutPosition) => {
+                        Ok(SteeringDelivery::injected(Box::new(cut.wait()?)))
                     }
                     Ok(super::cursor_sdk::CursorSteerOutcome::NotDelivered) => Ok(
-                        SteeringDelivery::without_native(SteeringResult::NoRunningTurn),
+                        SteeringDelivery::without_native(SteeringResult::OriginalRunEnded),
                     ),
                     Err(error) => Err(error),
                 }
@@ -279,6 +300,18 @@ impl SessionController {
         result: SteeringSettlement,
         diagnostic: Option<String>,
     ) -> Result<QueueMessageState, ErrorInput> {
+        self.settle_steering_at(id, message_id, active_turn_id, result, diagnostic, None)
+    }
+
+    pub(crate) fn settle_steering_at(
+        &self,
+        id: &SessionId,
+        message_id: &sdable_core::session::TurnId,
+        active_turn_id: &sdable_core::session::TurnId,
+        result: SteeringSettlement,
+        diagnostic: Option<String>,
+        position: Option<sdable_core::session::AgentSteeringPosition>,
+    ) -> Result<QueueMessageState, ErrorInput> {
         self.with_session_owned(id, |store| {
             let mut next = store.clone();
             let turn = next
@@ -335,6 +368,7 @@ impl SessionController {
                         active_turn_id,
                         event,
                         &assistant_event_id,
+                        position,
                     )
                 })
                 .transpose()?;
@@ -368,42 +402,10 @@ impl SessionController {
         id: &SessionId,
         wait_for_route: bool,
     ) -> Result<Option<SteeringConnection>, ErrorInput> {
-        if let Some(host) = self.runtime.sdk_host(adapter)? {
-            if host.is_initialized()
-                && host
-                    .owned_session_ids()?
-                    .iter()
-                    .any(|session| session == id.as_str())
-            {
-                return Ok(Some(SteeringConnection(SteeringRoute::Sdk {
-                    host,
-                    session_id: id.as_str().to_owned(),
-                })));
-            }
-            return Ok(None);
+        match self.runtime.steering_driver(adapter, id.as_str())? {
+            Some(driver) => driver.steering(id, wait_for_route),
+            None => Ok(None),
         }
-        let Some(host) = self
-            .runtime
-            .acp
-            .lock()
-            .map_err(|_| "ACP Host lock poisoned")?
-            .get(adapter)
-            .cloned()
-        else {
-            return Ok(None);
-        };
-        let record = route_entry(&host.sessions, id, wait_for_route)?;
-        let server = route_entry(&host.servers, id, wait_for_route)?;
-        let (Some(record), Some(server)) = (record, server) else {
-            return Ok(None);
-        };
-        if !server.is_alive() {
-            return Ok(None);
-        }
-        Ok(Some(SteeringConnection(SteeringRoute::Acp {
-            server,
-            session_id: record.provider_session_id,
-        })))
     }
 
     pub(crate) fn steering_projection(
@@ -466,3 +468,48 @@ mod delivery_tests;
 #[cfg(test)]
 #[path = "../../../../../quality/cases/rust/desktop/agent_runtime/steering_history_live_tests.rs"]
 mod history_live_tests;
+
+impl Driver {
+    fn steering(
+        self,
+        id: &SessionId,
+        wait_for_route: bool,
+    ) -> Result<Option<SteeringConnection>, ErrorInput> {
+        let host = match self {
+            Driver::Sdk(host) => {
+                if host.is_initialized()
+                    && let Some(cursor) = host.cursor()
+                    && let Some(run_id) = cursor.active_run(id.as_str())?
+                {
+                    return Ok(Some(SteeringConnection(SteeringRoute::Sdk {
+                        host,
+                        run_id,
+                        session_id: id.as_str().to_owned(),
+                    })));
+                }
+                return Ok(None);
+            }
+            Driver::Acp(host) => host,
+        };
+        let Some(sessions) = lock_routes(&host.sessions, wait_for_route)? else {
+            return Ok(None);
+        };
+        let Some(servers) = lock_routes(&host.servers, wait_for_route)? else {
+            return Ok(None);
+        };
+        let record = sessions.get(id.as_str()).cloned();
+        let server = servers.get(id.as_str()).cloned();
+        drop(servers);
+        drop(sessions);
+        let (Some(record), Some(server)) = (record, server) else {
+            return Ok(None);
+        };
+        if !server.is_alive() {
+            return Ok(None);
+        }
+        Ok(Some(SteeringConnection(SteeringRoute::Acp {
+            server,
+            session_id: record.provider_session_id,
+        })))
+    }
+}

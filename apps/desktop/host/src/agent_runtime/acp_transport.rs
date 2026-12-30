@@ -94,6 +94,14 @@ impl AcpServer {
     }
 
     pub(super) fn write_with_outcome(&self, value: Value) -> Result<(), agents::AgentTurnFailure> {
+        self.write_cancellable(value, None).map(|_| ())
+    }
+
+    pub(super) fn write_cancellable(
+        &self,
+        value: Value,
+        cancel: Option<&mpsc::Receiver<()>>,
+    ) -> Result<Dispatch<()>, agents::AgentTurnFailure> {
         let acquiring = matches!(
             value.get("method").and_then(Value::as_str),
             Some(
@@ -105,7 +113,7 @@ impl AcpServer {
                     | "session/set_mode"
             )
         );
-        let write = || -> Result<(), agents::AgentTurnFailure> {
+        let write = || -> Result<Dispatch<()>, agents::AgentTurnFailure> {
             if acquiring {
                 self.history_requests
                     .allow_request(value.get("id").and_then(Value::as_i64))?;
@@ -139,7 +147,7 @@ impl AcpServer {
                     .unwrap_or_else(|| ErrorInput::from("ACP connection is closing"));
                 return Err(error.into());
             };
-            agents::write_rpc(stdin, value).map_err(agents::AgentTurnFailure::unknown)
+            Dispatch::write(cancel, || agents::write_rpc(stdin, value))
         };
         if acquiring {
             self.process.with_admission(|| Ok(write()))?

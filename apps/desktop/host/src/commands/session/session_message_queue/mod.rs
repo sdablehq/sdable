@@ -800,8 +800,7 @@ async fn drain(
             .map_err(|error| {
                 sdable_core::error::ErrorScope::named("enqueue_session_message").capture(error)
             })?;
-            let already_admitted = owner::turn_admitted(&app, &id, &turn_id).await?;
-            if already_admitted {
+            if owner::turn_admitted_or_stopped(&app, &id, &turn_id).await? {
                 if let Some(owner) = app.try_state::<QueueDispatcher>() {
                     if let Ok(mut failures) = owner.failures.lock() {
                         failures.remove(&id);

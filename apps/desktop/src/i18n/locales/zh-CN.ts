@@ -1135,7 +1135,7 @@ export const zhCN = {
     agentCredentialsConfigured: (provider: string | null) => provider ? `已配置 · ${provider}` : "已配置",
     agentCredentialsNotConfigured: "尚未配置服务提供方凭据",
     agentAuthenticationCheckFailed: "无法确认认证状态",
-    agentManagedInAgent: "由 Agent 管理",
+    agentManagedInAgent: (agent: string) => `由 ${agent} 管理`,
     agentUseAccount: "使用此账户",
     agentUseNativeAuthentication: "使用原生认证",
     agentUseApiKey: "使用此 API Key",

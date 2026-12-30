@@ -5,6 +5,7 @@ use sdable_core::session::TurnLifecycleCommand;
 mod activity_notifications;
 mod change_cleanup;
 mod closing;
+mod first_message;
 mod history;
 mod idle_reclamation;
 mod native_observation;
@@ -287,6 +288,7 @@ pub struct SessionController {
     pub(super) runtime: AgentRuntimeSupervisor,
     pub(super) connection_attempts: Mutex<BTreeMap<String, AgentConnectionAttemptState>>,
     active_turns: Mutex<BTreeMap<String, ActiveSessionTurn>>,
+    first_messages: first_message::FirstMessages,
     turn_changed: std::sync::Condvar,
     turn_released_async: tokio::sync::Notify,
     permission_sequence: AtomicU64,
@@ -305,6 +307,7 @@ impl Default for SessionController {
             runtime: AgentRuntimeSupervisor::default(),
             connection_attempts: Mutex::new(BTreeMap::new()),
             active_turns: Mutex::new(BTreeMap::new()),
+            first_messages: Default::default(),
             turn_changed: std::sync::Condvar::new(),
             turn_released_async: tokio::sync::Notify::new(),
             permission_sequence: AtomicU64::new(1),

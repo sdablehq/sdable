@@ -431,6 +431,31 @@ test("reentry reads a bounded latest page and resumes earlier pagination from it
   } finally { await second.dispose(); }
 });
 
+test("本地窗口已读完时，显式补缺可继续使用同一快照的原生游标", async () => {
+  const h = harness();
+  try {
+    await h.render(); await h.act(() => {});
+    const local: AgentEventPage = { ...page("local", 2), history: { kind: "partial" } };
+    h.requests.shift()!(local); await h.act(() => {});
+    const initial = await h.read();
+    assert.equal(initial.hasMore, false);
+    assert.equal(initial.history?.kind, "partial");
+    initial.retry(); await h.act(() => {});
+    assert.deepEqual(h.calls.at(-1)?.slice(1, 5), [null, 50, true, true]);
+    h.requests.shift()!({ ...local, beforeCursor: "native:second", hasMore: true });
+    const restored = await h.read();
+    assert.equal(restored.hasMore, true);
+    const earlier = restored.loadEarlier();
+    assert.equal(h.calls.at(-1)![1], "native:second");
+    h.requests.shift()!({ ...page("earlier", 2), messages: [user("earlier", 0)], steeringBoundaries: [] });
+    assert.equal(await earlier, true);
+    const complete = await h.read();
+    assert.deepEqual(complete.events.map(event => event.eventId), ["earlier", "assistant", "S"]);
+    assert.equal(complete.history?.kind, "loaded");
+    assert.equal(complete.hasMore, false);
+  } finally { await h.dispose(); }
+});
+
 test("a same-snapshot latest read keeps an exhausted retained boundary", async () => {
   const h = harness();
   try {

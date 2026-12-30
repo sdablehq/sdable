@@ -25,6 +25,8 @@ pub struct AgentToolInvocationBinding {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentTurnOutput {
+    #[serde(skip)]
+    pub(crate) stopped_before_dispatch: bool,
     #[serde(default)]
     pub provider_duration_ms: Option<u64>,
     #[serde(default)]

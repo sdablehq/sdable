@@ -83,10 +83,12 @@ impl SessionController {
         turn: &sdable_core::session::TurnId,
         event: &SessionEvent,
         assistant_id: &str,
+        position: Option<sdable_core::session::AgentSteeringPosition>,
     ) -> Result<crate::AgentSteeringBoundary, ErrorInput> {
-        let (boundary, reply) =
+        let (mut boundary, reply) =
             self.history
                 .steering_snapshot(session.as_str(), &event.event_id, assistant_id)?;
+        boundary.position = position;
         if let Some(reply) = reply {
             store.stage_visible_progress(session, turn, reply)?;
         }
@@ -159,10 +161,7 @@ impl SessionController {
 fn install(state: &mut HistoryState, window: HistoryWindow, first: bool) {
     if first {
         state.local_checked = true;
-        if window.gap {
-            state.status = crate::AgentHistoryStatus::Partial;
-        }
-        if window.earlier > 0 || !window.entries.is_empty() {
+        if window.gap || window.earlier > 0 || !window.entries.is_empty() {
             state.attempted = true;
             state.status = if window.gap {
                 crate::AgentHistoryStatus::Partial

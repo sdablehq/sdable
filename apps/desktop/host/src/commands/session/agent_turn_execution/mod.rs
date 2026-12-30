@@ -693,6 +693,11 @@ pub(super) async fn execute_agent_message(
                     error.context("Agent turn worker stopped after dispatch"),
                 ))
             });
+            if let Some(interrupted) = active_turn_guard
+                .settle_if_stopped_before_dispatch(&run_result, &assistant_event_id)?
+            {
+                return stored_turn_result(&state, &session_id, interrupted).await;
+            }
             let observation_error = if run_result.is_ok() {
                 owner::observe_interaction_delivery(&app, &session_id, &turn_id, &input_answers)
                     .await?

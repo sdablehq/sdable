@@ -361,34 +361,17 @@ impl AcpServer {
 
             server.auth_methods = AcpAuthMethod::from_initialize(&result);
             server.apply_profile_post_initialize(&result)?;
-            server.initialized_capabilities =
-                owners.initialize_agent_capabilities(&server.process, config, &result)?;
-            let mut observed = server.initialized_capabilities.support.clone();
-            observed.actual_declaration = result
-                .get("agentCapabilities")
-                .cloned()
-                .unwrap_or(Value::Null);
-            observed.agent_version = result
-                .pointer("/agentInfo/version")
-                .and_then(Value::as_str)
-                .map(str::to_owned);
-            if server
-                .initialized_capabilities
-                .support
-                .supports(super::super::connection_capabilities::ConnectionCapability::Steering)
-            {
-                server.steering_transport_error = super::steering::validate_steering_transport(
-                    config.provider,
-                    &config.adapter_id,
-                    &result,
-                )
-                .err()
-                .map(ErrorInput::source);
-            }
+            let frozen = owners.initialize_agent_capabilities(&server.process, config, result)?;
+            server.initialized_capabilities = frozen.for_connection(config, result);
+            server.steering_transport_error = super::steering::validate_steering_transport(
+                &server.initialized_capabilities.support,
+            )
+            .err();
             *server
                 .connection_capabilities
                 .lock()
-                .map_err(|_| "Connection capability lock poisoned")? = observed;
+                .map_err(|_| "Connection capability lock poisoned")? =
+                server.initialized_capabilities.support.clone();
             owners.publish(&server.process, || {
                 server.process.publish_capabilities(
                     &config.adapter_id,

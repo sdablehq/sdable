@@ -267,11 +267,11 @@ fn start_turn(
     let cwd = fixture._directory.path().to_path_buf();
     let controller = Arc::clone(&fixture.controller);
     let turn_session = session_id.clone();
-    let host_for_turn = Arc::clone(&host);
     let joined = std::thread::spawn(move || {
         let mut notified = false;
-        let result = host_for_turn.run_turn(
+        let result = controller.runtime.run_turn(
             &turn_session,
+            "opencode",
             agents::AgentTurnRequest {
                 elicitation_handler: None,
                 cwd: &cwd,
@@ -290,8 +290,8 @@ fn start_turn(
                 cancel: cancel_rx,
                 dynamic_tools: &[],
             },
-            &mut || Ok(()),
-            &mut |snapshot| {
+            || Ok(()),
+            |snapshot| {
                 let _ = controller.update_snapshot(&turn_session, snapshot);
                 if !notified && snapshot.assistant_text().contains(&spec.ready_marker) {
                     notified = true;

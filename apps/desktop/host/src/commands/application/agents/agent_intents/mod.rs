@@ -421,27 +421,30 @@ pub(super) fn save(
         .agent_metadata
         .lock()
         .map_err(|_| "Agent metadata lock poisoned")?;
-    let materialize = |input: SelectionInput| -> Result<IntentSelection, ErrorInput> {
-        let previous = current
-            .default_selections
-            .iter()
-            .chain(
-                current
-                    .intents
-                    .values()
-                    .filter_map(|settings| settings.selection.as_ref()),
-            )
-            .find(|saved| {
-                saved.agent == input.agent
-                    && saved.model == input.model
-                    && saved.reasoning_effort == input.reasoning_effort
-                    && saved.service_tier == input.service_tier
-                    && saved.managed_execution_permission == input.managed_execution_permission
-            });
+    let replacement = resolve_settings(input, &current, &connection, &metadata)?;
+    drop(metadata);
+    current.commit(replacement)
+}
+
+fn resolve_settings(
+    input: ConfigurationInput,
+    current: &AgentIntentConfiguration,
+    connection: &agents::AgentConfiguration,
+    metadata: &agents::AgentMetadataCache,
+) -> Result<AgentIntentConfiguration, ErrorInput> {
+    let materialize = |input: SelectionInput,
+                       previous: Option<&IntentSelection>|
+     -> Result<IntentSelection, ErrorInput> {
         if !input.revalidate
             && let Some(previous) = previous
         {
             return Ok(previous.clone());
+        }
+        if connection.definition_for(&input.agent).is_none() {
+            return Err(agents::tool_rejection(format!(
+                "Agent {} is no longer registered; review the Agent selection in Settings",
+                input.agent
+            )));
         }
         let fingerprint = metadata
             .usable_entry(&input.agent)?
@@ -455,13 +458,21 @@ pub(super) fn save(
             managed_execution_permission: input.managed_execution_permission,
             runtime_fingerprint: fingerprint,
         };
-        agents::intents::validate_selection(&selection, &metadata)?;
+        agents::intents::validate_selection(&selection, metadata)?;
         Ok(selection)
     };
+    // A default row may move, but it can only preserve one existing selection.
+    let mut defaults = current.default_selections.iter().collect::<Vec<_>>();
     let default_selections = input
         .default_selections
         .into_iter()
-        .map(&materialize)
+        .map(|input| {
+            let previous = defaults
+                .iter()
+                .position(|saved| input.matches(saved))
+                .map(|index| defaults.remove(index));
+            materialize(input, previous)
+        })
         .collect::<Result<Vec<_>, _>>()?;
     let intents = input
         .intents
@@ -470,7 +481,17 @@ pub(super) fn save(
             Ok((
                 intent,
                 IntentSettings {
-                    selection: input.selection.map(&materialize).transpose()?,
+                    selection: input
+                        .selection
+                        .map(|choice| {
+                            let previous = current
+                                .intents
+                                .get(&intent)
+                                .and_then(|settings| settings.selection.as_ref())
+                                .filter(|saved| choice.matches(saved));
+                            materialize(choice, previous)
+                        })
+                        .transpose()?,
                     prompt: input.prompt,
                     observation: input.observation,
                     prefer_subagents: input.prefer_subagents,
@@ -495,14 +516,27 @@ pub(super) fn save(
         .validate()
         .map_err(sdable_core::error::ErrorInput::message)?;
     replacement.validate_managed_execution_permissions(|agent| {
+        // materialize only preserves unregistered entries on exact, same-purpose matches.
+        connection.definition_for(agent)?;
         let custom = connection
             .custom_agents
             .iter()
             .any(|candidate| candidate.id == agent);
-        crate::agent_runtime::supported_permission_modes_for(agent, custom)
+        Some(crate::agent_runtime::supported_permission_modes_for(
+            agent, custom,
+        ))
     })?;
-    drop(metadata);
-    current.commit(replacement)
+    Ok(replacement)
+}
+
+impl SelectionInput {
+    fn matches(&self, saved: &IntentSelection) -> bool {
+        saved.agent == self.agent
+            && saved.model == self.model
+            && saved.reasoning_effort == self.reasoning_effort
+            && saved.service_tier == self.service_tier
+            && saved.managed_execution_permission == self.managed_execution_permission
+    }
 }
 
 #[tauri::command(root = "crate")]

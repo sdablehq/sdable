@@ -180,10 +180,15 @@ fn cli_failure_redacts_plaintext_and_json_through_response_without_losing_diagno
         "help text\n".repeat(10_000)
     );
     let cases = [
+        "OPENAI_API_KEY=\nANTHROPIC_API_KEY=\"fixture-secret\"\nunknown argument: --fixture".to_string(),
+        "token: \r\nOPENAI_API_KEY='fixture-secret'\nprobe: {\"DEEPSEEK_API_KEY\":\n \"fixture-api-secret\"}\nunknown argument: --fixture".to_string(),
+        "{\"OPENAI_API_KEY\":\n \"fixture-secret\", \"message\":\"unknown argument: --fixture\"}".to_string(),
+        "probe output: {\"ANTHROPIC_API_KEY\"\r\n:\r\n \"fixture-api-secret\", \"message\":\"unknown argument: --fixture\"}".to_string(),
         "Authorization: Bearer fixture-secret\napi_key=fixture-api-secret\nunknown argument: --fixture".to_string(),
+        "OPENAI_API_KEY=fixture-api-secret\nANTHROPIC_API_KEY='fixture-secret'\nunknown argument: --fixture".to_string(),
         serde_json::json!({
             "authorization": "Bearer fixture-secret",
-            "nested": {"api_key": "fixture-api-secret"},
+            "nested": {"api_key": "fixture-api-secret", "DEEPSEEK_API_KEY": "fixture-api-secret"},
             "message": "unknown argument: --fixture",
         }).to_string(),
     ];
@@ -218,6 +223,7 @@ fn cli_failure_redacts_plaintext_and_json_through_response_without_losing_diagno
         assert!(error.technical_detail.contains("DESCRIPTION"));
         assert!(error.technical_detail.contains("[earlier output omitted]"));
         assert_eq!(error.context["exitCode"], 7);
+        assert_eq!(error.context["stage"], "modelCatalog");
         assert_eq!(error.context["timeoutMs"], 30_000);
         assert_eq!(error.context["stdoutTruncated"], true);
         assert_eq!(projected["data"]["errorId"], error_id);

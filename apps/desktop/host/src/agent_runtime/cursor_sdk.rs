@@ -1,6 +1,6 @@
 use super::acp_updates::{AcpSessionUpdateEffect, AcpStreamUpdate};
 use super::agent_input::AcpPrompt;
-use super::{AgentHistoryReadMode, AgentHistoryReadResult};
+use super::{AgentHistoryReadMode, AgentHistoryReadResult, Dispatch};
 use crate::agents::{
     AgentModelOption, AgentTurnFailure, AgentTurnOutput, AgentTurnRequest, AgentTurnSnapshot,
 };
@@ -16,6 +16,11 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+
+mod cut;
+mod receipts;
+mod session;
+mod turn;
 
 pub(super) const CURSOR_SDK_CANCEL_TIMEOUT: Duration = Duration::from_secs(30);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
@@ -35,17 +40,30 @@ pub(super) struct CursorSdkHost {
     child: Mutex<Child>,
     stdin: Mutex<Option<ChildStdin>>,
     pending: Arc<Mutex<BTreeMap<u64, mpsc::Sender<Value>>>>,
+    receipts: Arc<receipts::Receipts>,
     events: Arc<Mutex<BTreeMap<String, mpsc::Sender<Value>>>>,
     sessions: Mutex<BTreeMap<String, CursorSdkSession>>,
     mcp_listener: Mutex<Option<Arc<super::acp_mcp_bridge::ProviderMcpListener>>>,
     bridges: Mutex<BTreeMap<String, Arc<super::acp_mcp_bridge::AcpMcpBridge>>>,
+    cuts: cut::Cuts,
     next_id: AtomicU64,
     alive: Arc<AtomicBool>,
 }
 
 struct CursorSdkSession {
-    provider_session_id: String,
+    provider_session_id: Option<String>,
     cwd: PathBuf,
+    phase: SessionPhase,
+    active_run: Option<String>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SessionPhase {
+    Opening,
+    Open,
+    Releasing,
+    RetryRelease,
+    RetryBridge,
 }
 
 impl CursorSdkHost {
@@ -85,6 +103,8 @@ impl CursorSdkHost {
         let events: Arc<Mutex<BTreeMap<String, mpsc::Sender<Value>>>> =
             Arc::new(Mutex::new(BTreeMap::new()));
         let alive = Arc::new(AtomicBool::new(true));
+        let receipts = Arc::new(receipts::Receipts::default());
+        let reader_receipts = Arc::clone(&receipts);
         let reader_pending = Arc::clone(&pending);
         let reader_events = Arc::clone(&events);
         let reader_alive = Arc::clone(&alive);
@@ -98,15 +118,18 @@ impl CursorSdkHost {
                 };
                 for frame in agent_transport::json_lines(BufReader::new(stdout)) {
                     let Ok(value) = frame else { break };
-                    let sender = if let Some(id) = value.get("id").and_then(Value::as_u64) {
-                        routes.take_response(&id)
-                    } else {
-                        value
-                            .get("sessionId")
-                            .and_then(Value::as_str)
-                            .and_then(|id| routes.session(id))
-                    };
-                    if let Some(sender) = sender {
+                    if let Some(id) = value.get("id").and_then(Value::as_u64) {
+                        if let Some(observation) = reader_receipts.route(&routes, id, value) {
+                            crate::runtime_log::host_diagnostics::record_observation(
+                                "cursorSdkBridge",
+                                observation,
+                            );
+                        }
+                    } else if let Some(sender) = value
+                        .get("sessionId")
+                        .and_then(Value::as_str)
+                        .and_then(|id| routes.session(id))
+                    {
                         let _ = sender.send(value);
                     }
                 }
@@ -153,10 +176,12 @@ impl CursorSdkHost {
             child: Mutex::new(child),
             stdin: Mutex::new(Some(stdin)),
             pending,
+            receipts,
             events,
             sessions: Mutex::new(BTreeMap::new()),
             mcp_listener: Mutex::new(None),
             bridges: Mutex::new(BTreeMap::new()),
+            cuts: cut::Cuts::default(),
             next_id: AtomicU64::new(1),
             alive,
         };
@@ -186,34 +211,6 @@ impl CursorSdkHost {
 
     pub(super) fn supports_steering(&self) -> bool {
         true
-    }
-
-    pub(super) fn owned_session_ids(&self) -> Result<Vec<String>, ErrorInput> {
-        Ok(self
-            .sessions
-            .lock()
-            .map_err(|_| "Cursor SDK Session lock poisoned")?
-            .keys()
-            .cloned()
-            .collect())
-    }
-
-    pub(super) fn release_session(&self, session_id: &str) -> Result<(), ErrorInput> {
-        let existed = self
-            .sessions
-            .lock()
-            .map_err(|_| "Cursor SDK Session lock poisoned")?
-            .remove(session_id)
-            .is_some();
-        if existed {
-            let _ = self.request("release", json!({"sessionId": session_id}), REQUEST_TIMEOUT);
-        }
-        if let Ok(mut bridges) = self.bridges.lock()
-            && let Some(bridge) = bridges.remove(session_id)
-        {
-            let _ = bridge.close();
-        }
-        Ok(())
     }
 
     pub(super) fn release_all(&self) {
@@ -258,8 +255,24 @@ impl CursorSdkHost {
     }
 
     fn request(&self, method: &str, params: Value, timeout: Duration) -> Result<Value, ErrorInput> {
+        match self
+            .exchange(method, params, timeout, None)
+            .map_err(AgentTurnFailure::into_error)?
+        {
+            Dispatch::Forwarded(reply) => Ok(reply),
+            Dispatch::Stopped => Err("Cursor SDK request interrupted".into()),
+        }
+    }
+
+    fn exchange(
+        &self,
+        method: &str,
+        params: Value,
+        timeout: Duration,
+        cancel: Option<&mpsc::Receiver<()>>,
+    ) -> Result<Dispatch<Value>, AgentTurnFailure> {
         if !self.is_initialized() {
-            return Err(ErrorInput::message("Cursor SDK bridge is not running"));
+            return Err("Cursor SDK bridge is not running".into());
         }
         let id = self.next_id.fetch_add(1, Ordering::SeqCst);
         let routes = Routes {
@@ -274,408 +287,91 @@ impl CursorSdkHost {
                 RegistrationError::Poisoned => "Cursor SDK pending request lock poisoned",
             })
         })?;
-        if let Err(error) = self.write_request(id, method, params) {
-            let _ = routes.take_response(&id);
-            return Err(error);
-        }
-        match receiver.recv_timeout(timeout) {
-            Ok(value) => {
-                if let Some(error) = value.get("error") {
-                    return Err(ErrorInput::message(
-                        error
-                            .get("message")
-                            .and_then(Value::as_str)
-                            .unwrap_or("Cursor SDK bridge request failed"),
-                    ));
-                }
-                Ok(value.get("result").cloned().unwrap_or(Value::Null))
-            }
-            Err(RecvTimeoutError::Timeout) => {
+        let session_id = params
+            .get("sessionId")
+            .and_then(Value::as_str)
+            .map(str::to_owned);
+        match self.write_request(id, method, params, cancel) {
+            Ok(Dispatch::Forwarded(())) => {}
+            result => {
                 let _ = routes.take_response(&id);
-                Err(ErrorInput::message(format!(
-                    "Cursor SDK bridge did not answer {method} in time"
-                )))
-            }
-            Err(RecvTimeoutError::Disconnected) => {
-                Err(ErrorInput::message("Cursor SDK bridge disconnected"))
+                result?;
+                return Ok(Dispatch::Stopped);
             }
         }
+        let value = receiver.recv_timeout(timeout).map_err(|error| {
+            if method == "send" && error == RecvTimeoutError::Timeout {
+                let reference = self.receipts.timeout(&routes, id, session_id, &receiver);
+                return AgentTurnFailure::unknown(ErrorInput::message(format!(
+                    "Cursor SDK bridge did not answer send in time (reference {reference})"
+                )));
+            }
+            let _ = routes.take_response(&id);
+            AgentTurnFailure::unknown(match error {
+                RecvTimeoutError::Timeout => ErrorInput::message(format!(
+                    "Cursor SDK bridge did not answer {method} in time"
+                )),
+                RecvTimeoutError::Disconnected => {
+                    ErrorInput::from("Cursor SDK bridge disconnected")
+                }
+            })
+        })?;
+        if value.get("id").and_then(Value::as_u64) != Some(id) {
+            return Err(AgentTurnFailure::unknown(
+                "Cursor SDK bridge disconnected before reply",
+            ));
+        }
+        if let Some(error) = value.get("error") {
+            let cause = ErrorInput::message(
+                error
+                    .get("message")
+                    .and_then(Value::as_str)
+                    .unwrap_or("Cursor SDK bridge request failed"),
+            );
+            // Only a validated preflight refusal proves that no send was attempted.
+            return Err(if method == "send" && !receipts::not_sent(&value) {
+                AgentTurnFailure::unknown(cause)
+            } else {
+                cause.into()
+            });
+        }
+        Ok(Dispatch::Forwarded(
+            value.get("result").cloned().unwrap_or(Value::Null),
+        ))
     }
 
-    fn write_request(&self, id: u64, method: &str, params: Value) -> Result<(), ErrorInput> {
+    fn write_request(
+        &self,
+        id: u64,
+        method: &str,
+        params: Value,
+        cancel: Option<&mpsc::Receiver<()>>,
+    ) -> Result<Dispatch<()>, AgentTurnFailure> {
         let line = serde_json::to_vec(&json!({"id": id, "method": method, "params": params}))
             .map_err(ErrorInput::source)?;
-        {
-            let mut stdin = self
-                .stdin
-                .lock()
-                .map_err(|_| "Cursor SDK bridge stdin lock poisoned")?;
-            let stdin = stdin
-                .as_mut()
-                .ok_or_else(|| ErrorInput::message("Cursor SDK bridge stdin is closed"))?;
+        let mut stdin = self
+            .stdin
+            .lock()
+            .map_err(|_| "Cursor SDK bridge stdin lock poisoned")?;
+        let stdin = stdin.as_mut().ok_or("Cursor SDK bridge stdin is closed")?;
+        Dispatch::write(cancel, || {
             stdin
                 .write_all(&line)
                 .and_then(|_| stdin.write_all(b"\n"))
                 .and_then(|_| stdin.flush())
                 .map_err(|error| {
                     ErrorInput::source(error).context("Could not write to the Cursor SDK bridge")
-                })?;
-        }
-        Ok(())
+                })
+        })
     }
 
-    fn ensure_bridge(
-        &self,
-        session_id: &str,
-    ) -> Result<Arc<super::acp_mcp_bridge::AcpMcpBridge>, ErrorInput> {
-        let mut bridges = self
-            .bridges
-            .lock()
-            .map_err(|_| "Cursor SDK MCP bridge lock poisoned")?;
-        if let Some(bridge) = bridges.get(session_id) {
-            return Ok(Arc::clone(bridge));
-        }
-        let mut listener = self
-            .mcp_listener
-            .lock()
-            .map_err(|_| "Cursor SDK MCP listener lock poisoned")?;
-        if listener.as_ref().is_none_or(|owner| !owner.is_running()) {
-            *listener = Some(super::acp_mcp_bridge::ProviderMcpListener::start(
-                &self.config.adapter_id,
-            )?);
-        }
-        let bridge = Arc::new(super::acp_mcp_bridge::AcpMcpBridge::attach(
-            Arc::clone(
-                listener
-                    .as_ref()
-                    .expect("Cursor SDK MCP listener was prepared"),
-            ),
-            session_id.to_owned(),
-        )?);
-        bridges.insert(session_id.to_owned(), Arc::clone(&bridge));
-        Ok(bridge)
-    }
-
-    fn mcp_params(&self, session_id: &str) -> Result<Value, ErrorInput> {
-        let Some(mcp_host_script) = self.config.mcp_host_script.as_ref() else {
-            return Ok(Value::Null);
-        };
-        let bridge = self.ensure_bridge(session_id)?;
-        Ok(json!({
-            "command": self.config.node,
-            "args": [mcp_host_script, bridge.endpoint, bridge.token],
-        }))
-    }
-
-    fn ensure_session(
-        &self,
-        session_id: &str,
-        request: &AgentTurnRequest<'_, impl AcpPrompt>,
-    ) -> Result<(String, bool), ErrorInput> {
-        let mut sessions = self
+    pub(super) fn active_run(&self, session_id: &str) -> Result<Option<String>, ErrorInput> {
+        Ok(self
             .sessions
             .lock()
-            .map_err(|_| "Cursor SDK Session lock poisoned")?;
-        if let Some(existing) = sessions.get(session_id) {
-            if let Some(requested) = request.provider_session_id {
-                if requested != existing.provider_session_id || request.cwd != existing.cwd {
-                    return Err(ErrorInput::message(
-                        "Provider Session identity or Workspace no longer matches this Session",
-                    ));
-                }
-            } else {
-                return Err(ErrorInput::message(
-                    "Existing Provider Session requires its original identity",
-                ));
-            }
-            return Ok((existing.provider_session_id.clone(), false));
-        }
-        let provider_session_id = request.provider_session_id.map(str::to_owned);
-        let (agent_id, created) = match provider_session_id {
-            Some(agent_id) => (agent_id, false),
-            None => {
-                let mcp = self.mcp_params(session_id)?;
-                let result = self.request(
-                    "agent",
-                    json!({
-                        "sessionId": session_id,
-                        "cwd": request.cwd,
-                        "model": request.model.unwrap_or_default(),
-                        "reasoningEffort": request.reasoning_effort,
-                        "serviceTier": request.service_tier,
-                        "permissionMode": permission_mode_id(request.permission_mode),
-                        "mcp": mcp,
-                    }),
-                    REQUEST_TIMEOUT,
-                )?;
-                let agent_id = result
-                    .get("agentId")
-                    .and_then(Value::as_str)
-                    .ok_or_else(|| ErrorInput::message("Cursor SDK omitted its agent identity"))?
-                    .to_owned();
-                (agent_id, true)
-            }
-        };
-        if !created {
-            let mcp = self.mcp_params(session_id)?;
-            let result = self.request(
-                "agent",
-                json!({
-                    "sessionId": session_id,
-                    "agentId": agent_id,
-                    "cwd": request.cwd,
-                    "model": request.model.unwrap_or_default(),
-                    "reasoningEffort": request.reasoning_effort,
-                    "serviceTier": request.service_tier,
-                    "permissionMode": permission_mode_id(request.permission_mode),
-                    "mcp": mcp,
-                }),
-                REQUEST_TIMEOUT,
-            )?;
-            let resumed = result
-                .get("agentId")
-                .and_then(Value::as_str)
-                .ok_or_else(|| {
-                    ErrorInput::message("Cursor SDK omitted its resumed agent identity")
-                })?
-                .to_owned();
-            if resumed != agent_id {
-                return Err(ErrorInput::message(
-                    "Cursor SDK resumed a different agent identity",
-                ));
-            }
-        }
-        sessions.insert(
-            session_id.to_owned(),
-            CursorSdkSession {
-                provider_session_id: agent_id.clone(),
-                cwd: request.cwd.to_path_buf(),
-            },
-        );
-        Ok((agent_id, created))
-    }
-
-    pub(super) fn run_turn_bound<P, F, G, H>(
-        &self,
-        session_id: &str,
-        request: AgentTurnRequest<'_, P>,
-        on_opened: &mut H,
-        on_dispatched: &mut G,
-        on_delta: &mut F,
-    ) -> Result<AgentTurnOutput, AgentTurnFailure>
-    where
-        P: AcpPrompt,
-        F: FnMut(&AgentTurnSnapshot, AcpStreamUpdate),
-        G: FnMut() -> Result<(), ErrorInput>,
-        H: FnMut(&str, &Path) -> Result<(), ErrorInput>,
-    {
-        if let Err(error) = super::permission::validate_cursor_permission(request.permission_mode) {
-            return Err(error.into());
-        }
-        let (text, images) =
-            match build_prompt(&request.prompt, request.images, request.image_offsets) {
-                Ok(prompt) => prompt,
-                Err(error) => return Err(error.into()),
-            };
-        let (agent_id, created) = match self.ensure_session(session_id, &request) {
-            Ok(session) => session,
-            Err(error) => return Err(error.into()),
-        };
-        if created && let Err(error) = on_opened(&agent_id, request.cwd) {
-            let _ = self.release_session(session_id);
-            return Err(AgentTurnFailure::unknown(error));
-        }
-        let (sender, receiver) = mpsc::channel();
-        if let Ok(mut events) = self.events.lock() {
-            events.insert(session_id.to_owned(), sender);
-        }
-        let mcp = match self.mcp_params(session_id) {
-            Ok(mcp) => mcp,
-            Err(error) => {
-                if let Ok(mut events) = self.events.lock() {
-                    events.remove(session_id);
-                }
-                return Err(AgentTurnFailure::from(error));
-            }
-        };
-        let mut params = json!({
-            "sessionId": session_id,
-            "text": text,
-            "images": images,
-            "model": request.model.unwrap_or_default(),
-            "reasoningEffort": request.reasoning_effort,
-            "serviceTier": request.service_tier,
-            "mcp": mcp,
-        });
-        if let Some(schema) = request.prompt.output_schema() {
-            params["outputSchema"] = schema.clone();
-        }
-        let accepted = self.request("send", params, REQUEST_TIMEOUT);
-        let accepted = match accepted {
-            Ok(accepted) => accepted,
-            Err(error) => {
-                if let Ok(mut events) = self.events.lock() {
-                    events.remove(session_id);
-                }
-                return Err(AgentTurnFailure::from(error));
-            }
-        };
-        let run_id = match accepted
-            .get("runId")
-            .and_then(Value::as_str)
-            .filter(|run_id| !run_id.is_empty())
-        {
-            Some(run_id) => run_id.to_owned(),
-            None => {
-                if let Ok(mut events) = self.events.lock() {
-                    events.remove(session_id);
-                }
-                return Err(AgentTurnFailure::from(ErrorInput::message(
-                    "Cursor SDK omitted its run identity",
-                )));
-            }
-        };
-        if let Err(error) = on_dispatched() {
-            let _ = self.request("cancel", json!({"sessionId": session_id}), REQUEST_TIMEOUT);
-            if let Ok(mut events) = self.events.lock() {
-                events.remove(session_id);
-            }
-            return Err(AgentTurnFailure::unknown(error));
-        }
-        let started_at_ms = observed_now_ms();
-        let mut snapshot = AgentTurnSnapshot::default();
-        let mut cancelled = false;
-        let mut cancel_deadline: Option<Instant> = None;
-        let terminal = loop {
-            if !cancelled && request.cancel.try_recv().is_ok() {
-                cancelled = true;
-                cancel_deadline = Some(Instant::now());
-                if let Err(error) =
-                    self.request("cancel", json!({"sessionId": session_id}), REQUEST_TIMEOUT)
-                {
-                    if let Ok(mut events) = self.events.lock() {
-                        events.remove(session_id);
-                    }
-                    let mut failure = AgentTurnFailure::unknown(error);
-                    failure = failure.with_handling_error(ErrorInput::message(
-                        "Cursor SDK cancellation could not be confirmed",
-                    ));
-                    return Err(failure);
-                }
-            }
-            match receiver.recv_timeout(EVENT_POLL) {
-                Ok(event) => {
-                    if event.get("event").and_then(Value::as_str) == Some("disconnected") {
-                        if let Ok(mut events) = self.events.lock() {
-                            events.remove(session_id);
-                        }
-                        return Err(AgentTurnFailure::unknown(ErrorInput::message(
-                            "Cursor SDK bridge disconnected after dispatch; provider outcome is unknown",
-                        )));
-                    }
-                    if let Some(failure) = apply_event(&mut snapshot, &run_id, &event, on_delta) {
-                        if let Ok(mut events) = self.events.lock() {
-                            events.remove(session_id);
-                        }
-                        return Err(failure);
-                    }
-                    if matches!(
-                        event.get("event").and_then(Value::as_str),
-                        Some("turn-completed" | "turn-failed" | "turn-cancelled")
-                    ) {
-                        break event;
-                    }
-                }
-                Err(RecvTimeoutError::Timeout) => {}
-                Err(RecvTimeoutError::Disconnected) => {
-                    if let Ok(mut events) = self.events.lock() {
-                        events.remove(session_id);
-                    }
-                    return Err(AgentTurnFailure::unknown(ErrorInput::message(
-                        "Cursor SDK bridge disconnected after dispatch; provider outcome is unknown",
-                    )));
-                }
-            }
-            if let Some(deadline) = cancel_deadline
-                && deadline.elapsed() >= CURSOR_SDK_CANCEL_TIMEOUT
-            {
-                snapshot.mark_running_incomplete();
-                if let Ok(mut events) = self.events.lock() {
-                    events.remove(session_id);
-                }
-                return Err(AgentTurnFailure::unknown(ErrorInput::message(
-                    "Cursor SDK turn cancellation timed out after 30 seconds; provider outcome is unknown",
-                )));
-            }
-        };
-        if let Ok(mut events) = self.events.lock() {
-            events.remove(session_id);
-        }
-        if terminal.get("event").and_then(Value::as_str) == Some("turn-failed") {
-            let message = terminal
-                .get("message")
-                .and_then(Value::as_str)
-                .unwrap_or("Cursor SDK run failed");
-            return Err(AgentTurnFailure::from(ErrorInput::message(message)));
-        }
-        let interrupted =
-            cancelled || terminal.get("event").and_then(Value::as_str) == Some("turn-cancelled");
-        if interrupted {
-            snapshot.mark_running_incomplete();
-        } else {
-            if !snapshot
-                .parts
-                .iter()
-                .any(|part| part.kind == SessionMessagePartKind::Text)
-                && let Some(text) = terminal.get("text").and_then(Value::as_str)
-                && !text.is_empty()
-            {
-                let part = snapshot.part_mut(
-                    &format!("cursor:{run_id}:text"),
-                    SessionMessagePartKind::Text,
-                );
-                part.provider_turn_id = Some(run_id.clone());
-                part.provider_item_id = Some(format!("{run_id}:text"));
-                part.text = text.to_owned();
-            }
-            for part in &mut snapshot.parts {
-                if part.status == SessionMessagePartStatus::Running {
-                    part.status = SessionMessagePartStatus::Complete;
-                }
-            }
-        }
-        on_delta(
-            &snapshot,
-            AcpSessionUpdateEffect::ControlOnly.with_native_change(false),
-        );
-        let assistant_message = if !interrupted && request.prompt.output_schema().is_some() {
-            let Some(output) = terminal.get("structuredOutput").filter(|v| v.is_object()) else {
-                return Err(AgentTurnFailure::from(ErrorInput::message(
-                    "Cursor omitted the structured response",
-                )));
-            };
-            output.to_string()
-        } else {
-            snapshot.assistant_text()
-        };
-        let completed_at_ms = observed_now_ms();
-        let duration_ms = terminal.get("durationMs").and_then(Value::as_u64);
-        Ok(AgentTurnOutput {
-            provider_duration_ms: duration_ms,
-            native_tool_bindings: Vec::new(),
-            tool_invocation_bindings: Vec::new(),
-            provider_session_id: Some(agent_id),
-            provider_turn_id: Some(run_id.clone()),
-            provider_turns: vec![SessionProviderTurn {
-                provider_turn_id: run_id,
-                started_at_ms: Some(started_at_ms),
-                completed_at_ms: Some(completed_at_ms),
-                duration_ms,
-            }],
-            interrupted,
-            assistant_message,
-            parts: snapshot.parts,
-        })
+            .map_err(|_| "Cursor SDK Session lock poisoned")?
+            .get(session_id)
+            .and_then(|session| session.active_run.clone()))
     }
 
     pub(super) fn steer(
@@ -683,15 +379,65 @@ impl CursorSdkHost {
         session_id: &str,
         text: String,
         claim_id: &str,
+        run_id: &str,
     ) -> Result<CursorSteerOutcome, ErrorInput> {
+        if claim_id.is_empty() {
+            return Err("Cursor SDK steering requires an input identity".into());
+        }
+        if self.active_run(session_id)?.as_deref() != Some(run_id) {
+            return Ok(CursorSteerOutcome::NotDelivered);
+        }
         let result = self.request(
             "steer",
-            json!({"sessionId": session_id, "text": text, "claimId": claim_id}),
+            json!({"sessionId": session_id, "text": text, "claimId": claim_id, "runId": run_id}),
             STEER_TIMEOUT,
         )?;
+        let position = |receipt: &Value| -> Option<CursorSteerOutcome> {
+            if receipt["outcome"] != "complete_delivered"
+                || receipt["runId"].as_str() != Some(run_id)
+            {
+                return None;
+            }
+            Some(CursorSteerOutcome::Delivered {
+                seq: receipt["seq"].as_u64()?,
+                offset: receipt["offset"]
+                    .as_str()
+                    .filter(|value| !value.is_empty())?
+                    .to_owned(),
+            })
+        };
+        if let Some(delivery) = position(&result) {
+            return Ok(delivery);
+        }
+        if matches!(
+            result["outcome"].as_str(),
+            Some("delivered_position_unknown" | "complete_delivered")
+        ) && result["runId"].as_str() == Some(run_id)
+        {
+            let lookup = self.request("steer",json!({
+                "sessionId":session_id,"runId":run_id,"claimId":claim_id,"text":text,"lookupOnly":true
+            }),STEER_TIMEOUT);
+            if let Ok(receipt) = &lookup
+                && let Some(delivery) = position(receipt)
+            {
+                return Ok(delivery);
+            }
+            crate::runtime_log::host_diagnostics::record_observation(
+                "cursorSdkSteering",
+                json!({
+                    "sessionId":session_id,"runId":run_id,"claimId":claim_id,
+                    "outcome":"delivered_position_unknown",
+                    "lookupError":lookup.err().map(|e|e.as_error().to_string())
+                }),
+            );
+            return Ok(CursorSteerOutcome::DeliveredWithoutPosition);
+        }
         match result.get("outcome").and_then(Value::as_str) {
-            Some("complete_delivered" | "delivered_position_unknown" | "queued") => {
-                Ok(CursorSteerOutcome::Delivered)
+            Some("queued") => Err(
+                "Cursor SDK queued this input outside the original run. Do not resend it.".into(),
+            ),
+            Some("complete_delivered" | "delivered_position_unknown") => {
+                Err("Cursor SDK steering receipt belongs to another run".into())
             }
             Some("revert_to_followup") => Ok(CursorSteerOutcome::NotDelivered),
             Some("unknown") => Err(ErrorInput::message(
@@ -717,9 +463,10 @@ impl Drop for CursorSdkHost {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum CursorSteerOutcome {
-    Delivered,
+    Delivered { seq: u64, offset: String },
+    DeliveredWithoutPosition,
     NotDelivered,
 }
 
@@ -828,102 +575,6 @@ fn cursor_image(data_url: &str) -> Result<Value, ErrorInput> {
         ));
     }
     Ok(json!({"mimeType": mime_type, "data": data}))
-}
-
-fn apply_event<F>(
-    snapshot: &mut AgentTurnSnapshot,
-    run_id: &str,
-    event: &Value,
-    on_delta: &mut F,
-) -> Option<AgentTurnFailure>
-where
-    F: FnMut(&AgentTurnSnapshot, AcpStreamUpdate),
-{
-    let kind = event.get("event").and_then(Value::as_str)?;
-    let visible = match kind {
-        "delta" => {
-            let text = event
-                .get("text")
-                .and_then(Value::as_str)
-                .unwrap_or_default();
-            if text.is_empty() {
-                return None;
-            }
-            let part = snapshot.part_mut(
-                &format!("cursor:{run_id}:text"),
-                SessionMessagePartKind::Text,
-            );
-            part.provider_turn_id = Some(run_id.to_owned());
-            part.provider_item_id = Some(format!("{run_id}:text"));
-            part.text.push_str(text);
-            part.status = SessionMessagePartStatus::Running;
-            true
-        }
-        "thinking" => {
-            let text = event
-                .get("text")
-                .and_then(Value::as_str)
-                .unwrap_or_default();
-            if text.is_empty() {
-                return None;
-            }
-            let part = snapshot.part_mut(
-                &format!("cursor:{run_id}:reasoning"),
-                SessionMessagePartKind::Reasoning,
-            );
-            part.provider_turn_id = Some(run_id.to_owned());
-            part.provider_item_id = Some(format!("{run_id}:reasoning"));
-            part.text.push_str(text);
-            part.status = SessionMessagePartStatus::Running;
-            true
-        }
-        "tool" => {
-            let call_id = event
-                .get("callId")
-                .and_then(Value::as_str)
-                .unwrap_or("tool");
-            let tool_call = event.get("toolCall").cloned().unwrap_or(Value::Null);
-            let part = snapshot.part_mut(
-                &format!("cursor:{run_id}:tool:{call_id}"),
-                SessionMessagePartKind::ToolCall,
-            );
-            part.provider_turn_id = Some(run_id.to_owned());
-            part.provider_item_id = Some(format!("{run_id}:tool:{call_id}"));
-            part.tool_name = tool_call
-                .get("name")
-                .and_then(Value::as_str)
-                .map(str::to_owned)
-                .or_else(|| {
-                    tool_call
-                        .get("type")
-                        .and_then(Value::as_str)
-                        .map(str::to_owned)
-                });
-            part.arguments = tool_call
-                .get("args")
-                .map(|args| args.to_string())
-                .or_else(|| part.arguments.clone());
-            part.result = tool_call
-                .get("result")
-                .map(|result| result.to_string())
-                .or_else(|| part.result.clone());
-            part.status = match event.get("status").and_then(Value::as_str) {
-                Some("completed") => SessionMessagePartStatus::Complete,
-                Some("failed" | "error") => SessionMessagePartStatus::Failed,
-                _ => SessionMessagePartStatus::Running,
-            };
-            true
-        }
-        "diagnostic" => false,
-        _ => false,
-    };
-    if visible {
-        on_delta(
-            snapshot,
-            AcpSessionUpdateEffect::VisibleChanged.with_native_change(false),
-        );
-    }
-    None
 }
 
 pub(super) fn read_catalog(
@@ -1115,13 +766,6 @@ fn default_param(params: &[(String, String)], parameter_id: &str) -> Option<Stri
         .iter()
         .find(|(id, _)| id == parameter_id)
         .map(|(_, value)| value.clone())
-}
-
-fn observed_now_ms() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis() as u64
 }
 
 #[cfg(test)]

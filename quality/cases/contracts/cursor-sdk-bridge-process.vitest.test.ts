@@ -72,6 +72,7 @@ function makeAgent(agentId) {
   return {
     agentId,
     async send(message, options) {
+      if (process.env.DELAY_SEND) await new Promise(resolve => setTimeout(resolve, 60));
       const runId = "run-" + (runs.length + 1);
       const store = storeFor(agentId);
       const run = {
@@ -116,6 +117,7 @@ function makeAgent(agentId) {
         eventType: "run_stream_event",
         payload: { type: "sdk_message", message: { type: "user", agent_id: agentId, run_id: runId, message: { role: "user", content: [{ type: "text", text }] } } },
       });
+      options.onDelta?.({ update: { type: "text-delta", text: "early" } });
       setTimeout(() => {
         options.onDelta?.({ update: { type: "user-message-appended", userMessage: { text } } });
         options.onDelta?.({ update: { type: "text-delta", text: "reply" } });
@@ -132,6 +134,7 @@ function storeFor(agentId) {
 }
 export const Agent = {
   async create(options) {
+    if (process.env.DELAY_OPEN) await new Promise(resolve => setTimeout(resolve, 60));
     const agentId = "agent-" + (++nextAgent);
     stores.set(agentId, options.local.store);
     const agent = makeAgent(agentId);
@@ -296,7 +299,14 @@ test("event and receipt order both settle same-text appends by persistent sequen
       serviceTier: "fast",
     })) as Record<string, unknown>;
     expect(send.accepted).toBe(true);
+    expect(await waitForEvent(bridge, "delta")).toMatchObject({ runId: send.runId, text: "early" });
+    expect(await bridge.request("steer", {
+      sessionId: "session", runId: "stale", text: "wrong", claimId: "stale",
+    })).toEqual({ outcome: "revert_to_followup" });
 
+    expect(await bridge.request("steer", {
+      sessionId: "session", runId: send.runId, text: "wrong", claimId: "missing", lookupOnly: true,
+    })).toEqual({ outcome: "unknown", runId: send.runId });
     const first = (await bridge.request("steer", { sessionId: "session", text: "same", claimId: "claim-1" })) as Record<string, unknown>;
     const second = (await bridge.request("steer", { sessionId: "session", text: "same", claimId: "claim-2" })) as Record<string, unknown>;
     expect(first.outcome).toBe("complete_delivered");
@@ -436,7 +446,7 @@ test("delivered without a persistent position keeps the delivery and does not re
       text: "same",
       claimId: "claim-missing",
     })) as Record<string, unknown>;
-    expect(retried.outcome).toBe("complete_delivered");
+    expect(retried.outcome).toBe("delivered_position_unknown");
     expect(retried.seq).toBeUndefined();
     const events = JSON.parse(
       await readFile(join(bridge.root, "state", "run-events.json"), "utf8"),
@@ -459,7 +469,8 @@ test("a stopped run reports the steer as not delivered", async () => {
       reasoningEffort: "high",
       serviceTier: "fast",
     });
-    await bridge.request("cancel", { sessionId: "session" });
+    expect(await bridge.request("cancel", { sessionId: "session", runId: "old" })).toEqual({ acknowledged: false });
+    await bridge.request("cancel", { sessionId: "session", runId: "run-1" });
     await waitForEvent(bridge, "turn-cancelled");
     const result = (await bridge.request("steer", {
       sessionId: "session",
@@ -486,4 +497,23 @@ test("the bridge login action changes the SDK-reported authentication state", as
     FAKE_CURSOR_AUTH_MARKER: marker,
   });
   expect(JSON.parse(after.stdout).isAuthenticated).toBe(true);
+});
+
+test("release drains opening and sending without letting a second send replace the active run", async () => {
+  const bridge = await startBridge(undefined, { DELAY_OPEN: "1", DELAY_SEND: "1" });
+  try {
+    const params = { sessionId: "session", model: "composer-2", permissionMode: "fullAccess" };
+    const opening = bridge.request("agent", params);
+    await bridge.request("release", params);
+    await opening;
+    await expect(bridge.request("send", params)).rejects.toThrow("not prepared");
+    await bridge.request("agent", params);
+    const sending = bridge.request("send", { ...params, text: "original" });
+    await expect(bridge.request("send", { ...params, text: "second" })).rejects.toThrow("busy");
+    await bridge.request("release", params);
+    await sending;
+    await expect(bridge.request("send", params)).rejects.toThrow("not prepared");
+  } finally {
+    bridge.close();
+  }
 });

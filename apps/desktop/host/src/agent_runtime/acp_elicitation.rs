@@ -348,6 +348,13 @@ impl AcpElicitationRegistry {
         }
     }
 
+    pub(super) fn has_pending(&self, id: &Value) -> bool {
+        self.pending
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .contains_key(&id.to_string())
+    }
+
     pub(super) fn cancel_request(&self, id: &Value) {
         let key = id.to_string();
         let entry = self

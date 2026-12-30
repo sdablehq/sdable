@@ -53,7 +53,7 @@ fn structured_tool_text_omits_plain_image_data_url() {
 #[test]
 fn redacts_known_structured_secrets_before_serialization() {
     let (projected, truncated) = project_tool_value(
-        &serde_json::json!({"nested": {"api_key": "secret", "safe": "value"}}),
+        &serde_json::json!({"nested": {"api_key": "secret", "OPENAI_API_KEY": "provider-secret", "safe": "value"}}),
         TOOL_ARGUMENT_BYTES,
     );
     assert!(!truncated);

@@ -138,20 +138,33 @@ fn real_codex_image_input_preserves_live_pixels_and_observed_history() {
         .expect("durable Provider Session ID");
     drop(host);
     let host = AcpHost::start(config).expect("restarted Codex ACP host");
-    let history = host
-        .read_native_history_page(
+    let permission = agents::AgentPermissionMode::RequestApproval;
+    let mode = host
+        .history_read_mode(session.as_str(), &model, permission)
+        .expect("Codex history handshake");
+    let history = match mode {
+        AgentHistoryReadMode::Paginated => host.read_native_history_page(
             session.as_str(),
             root.path(),
             &model,
-            agents::AgentPermissionMode::RequestApproval,
-            crate::agent_runtime::AgentNativeHistoryRequest::latest(&provider_id, 50),
-        )
-        .expect("Codex history read");
-    eprintln!("Codex history read result: {history:?}");
-    let AgentHistoryReadResult::Page(messages) = history else {
-        panic!("Codex history must load");
+            permission,
+            AgentNativeHistoryRequest::latest(&provider_id, 50),
+        ),
+        AgentHistoryReadMode::FullReplay => host.read_full_history(
+            session.as_str(),
+            &provider_id,
+            root.path(),
+            &model,
+            permission,
+        ),
+        other => panic!("Codex image replay requires readable history, got {other:?}"),
+    }
+    .expect("Codex history read");
+    let messages = match (mode, history) {
+        (AgentHistoryReadMode::Paginated, AgentHistoryReadResult::Page(page)) => page.messages,
+        (AgentHistoryReadMode::FullReplay, AgentHistoryReadResult::Replay(messages)) => messages,
+        _ => panic!("Codex history must match negotiated mode {mode:?}"),
     };
-    let messages = messages.messages;
     let observed_images: Vec<String> = messages
         .iter()
         .filter(|message| message.event.kind == SessionEventKind::UserMessage)
@@ -159,13 +172,34 @@ fn real_codex_image_input_preserves_live_pixels_and_observed_history() {
         .collect();
     let projected = input_replay::project_replayed_inputs(&session, messages, &core)
         .expect("verified history projection");
-    assert!(projected.verified_event_ids.contains(event_id));
-    assert!(
-        projected
+    if mode == AgentHistoryReadMode::Paginated {
+        assert!(projected.verified_event_ids.contains(event_id));
+        assert!(
+            projected
+                .messages
+                .iter()
+                .any(|message| { message.event_id == event_id && message.content.contains(body) })
+        );
+    } else {
+        // A cold upstream session/load has no durable Sdable claim. Matching
+        // text and pixels must not grant it the local composer's identity.
+        assert!(!projected.verified_event_ids.contains(event_id));
+        assert!(
+            projected
+                .messages
+                .iter()
+                .all(|message| message.event_id != event_id)
+        );
+        let users = projected
             .messages
             .iter()
-            .any(|message| message.event_id == event_id && message.content.contains(body))
-    );
+            .filter(|message| {
+                message.kind == SessionEventKind::UserMessage && message.content.contains(body)
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(users.len(), 1);
+        assert_eq!(users[0].images, images);
+    }
     let replayed_images: Vec<String> = projected
         .messages
         .iter()

@@ -1,6 +1,7 @@
 #![cfg(test)]
 use super::*;
 
+mod interaction_cancellation;
 mod mcp_identity_tests;
 
 struct PanickingPipe;

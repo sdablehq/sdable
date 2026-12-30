@@ -756,11 +756,11 @@ pub use message_queue::{
 mod history;
 mod placement;
 pub use history::ideas::{
-    IdeaAction, IdeaDraft, IdeaQuery, IdeaSource, IdeaWriter, IdeaQueueState,
+    IdeaAction, IdeaDraft, IdeaQuery, IdeaQueueState, IdeaSource, IdeaWriter,
 };
 pub use history::{
-    AgentSteeringBoundary, AgentSteeringPartBoundary, Experience, ExplorationAction,
-    ExplorationQuery, HistoryEntry, HistoryWindow, StoredMessage,
+    AgentSteeringBoundary, AgentSteeringPartBoundary, AgentSteeringPosition, Experience,
+    ExplorationAction, ExplorationQuery, HistoryEntry, HistoryWindow, StoredMessage,
 };
 pub use placement::SessionPlacement;
 mod sqlite;

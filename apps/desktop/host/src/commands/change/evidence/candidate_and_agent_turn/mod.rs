@@ -579,6 +579,10 @@ pub async fn start_and_send_agent_message(
 ) -> Result<crate::response::AppResponse, crate::response::CommandError> {
     Box::pin(async move {
         crate::command_error_scope!("start_and_send_agent_message", async {
+            let _first_message = state.sessions.begin_first_message(
+                ProjectId::from(project_id.clone()),
+                super::agent_turn_submission::canonical_turn_id(turn_id.clone())?,
+            );
             if structured.is_some() && message_source.is_some_and(|source| source != sdable_core::session::SessionMessageSource::Composer) {
                 return Err(ErrorInput::message("Structured inputs require a user message").into());
             }

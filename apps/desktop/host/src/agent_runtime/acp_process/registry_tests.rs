@@ -26,6 +26,7 @@ impl Fixture {
         let (process, _, _) = owners
             .spawn(&mut command, "Codex fixture", "session", provider)
             .unwrap();
+        assert_eq!(owners.spawned_processes(), 1);
         Self {
             owners,
             process,

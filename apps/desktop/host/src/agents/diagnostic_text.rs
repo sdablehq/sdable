@@ -24,7 +24,23 @@ pub(crate) fn redact_diagnostic_text(text: &str) -> String {
                 remaining[..offset]
                     .chars()
                     .next_back()
-                    .is_none_or(|ch| !ch.is_alphanumeric() && ch != '_' && ch != '-')
+                    .is_none_or(|ch| {
+                        if matches!(ch, '_' | '-') {
+                            // Provider variables such as OPENAI_API_KEY and flags like --api-key.
+                            return matches!(
+                                *key,
+                                "api_key"
+                                    | "api-key"
+                                    | "apikey"
+                                    | "access_token"
+                                    | "refresh_token"
+                                    | "client_secret"
+                                    | "private_key"
+                                    | "password"
+                            );
+                        }
+                        !ch.is_alphanumeric()
+                    })
                     .then_some((offset, *key))
             })
         })
@@ -38,7 +54,7 @@ pub(crate) fn redact_diagnostic_text(text: &str) -> String {
         remaining = &remaining[after..];
         let prefix = remaining.len()
             - remaining
-                .trim_start_matches([' ', '\t', '"', '\'', '\\'])
+                .trim_start_matches([' ', '\t', '\n', '\r', '"', '\'', '\\'])
                 .len();
         let separator = remaining[prefix..].chars().next();
         let assignment = matches!(separator, Some(':' | '='));
@@ -47,8 +63,17 @@ pub(crate) fn redact_diagnostic_text(text: &str) -> String {
             continue;
         }
         let prefix = if assignment { prefix + 1 } else { 0 };
-        let value_start = prefix + remaining[prefix..].len()
-            - remaining[prefix..].trim_start_matches([' ', '\t']).len();
+        let value = remaining[prefix..].trim_start_matches([' ', '\t']);
+        // Only a quoted JSON value may continue on the next line. An empty
+        // environment assignment must leave the next field for its own scan.
+        let continued = value.trim_start_matches([' ', '\t', '\n', '\r']);
+        let value = if separator == Some(':') && continued.trim_start_matches('\\').starts_with('"')
+        {
+            continued
+        } else {
+            value
+        };
+        let value_start = remaining.len() - value.len();
         safe.push_str(&remaining[..value_start]);
         remaining = &remaining[value_start..];
         let quote = remaining

@@ -1,6 +1,8 @@
 use super::SteeringUnavailable;
 use crate::agent_connectors::ConnectorLaunchMaterial;
+use crate::agent_runtime::connection_capabilities::{ConnectionCapabilities, ConnectionCapability};
 use crate::agent_runtime::providers::{AcpProviderId, provider_definition};
+use sdable_core::error::ErrorInput;
 use serde_json::Value;
 
 pub(in crate::agent_runtime) fn negotiated_steering(
@@ -23,25 +25,24 @@ pub(in crate::agent_runtime) fn negotiated_steering(
             return Err(SteeringUnavailable::IdentityMismatch);
         }
     }
-    validate_steering_transport(provider, adapter, result)
-}
-
-pub(in crate::agent_runtime) fn validate_steering_transport(
-    provider: AcpProviderId,
-    adapter: &str,
-    result: &Value,
-) -> Result<(), SteeringUnavailable> {
-    if result.pointer("/_meta/steering/supported") != Some(&Value::Bool(true)) {
-        return Err(SteeringUnavailable::NotDeclared);
-    }
-    if let Some(package) = crate::agent_connectors::npm_directory::managed_package(adapter)
-        && result.pointer("/agentInfo/name").and_then(Value::as_str) != Some(package)
-    {
-        return Err(SteeringUnavailable::IdentityMismatch);
-    }
     provider_definition(provider)
         .local
         .verify_steering_declaration(result)
+}
+
+pub(in crate::agent_runtime) fn validate_steering_transport(
+    current: &ConnectionCapabilities,
+) -> Result<(), ErrorInput> {
+    let capability = ConnectionCapability::Steering;
+    if current.supports(capability) {
+        return Ok(());
+    }
+    Err(current
+        .facts
+        .get(&capability)
+        .and_then(|fact| fact.reason.clone())
+        .map(ErrorInput::message)
+        .unwrap_or_else(|| ErrorInput::source(SteeringUnavailable::NotDeclared)))
 }
 
 #[cfg(test)]

@@ -334,3 +334,71 @@ fn acp_tool_replacements_and_terminal_failure_remain_exact_after_text_append() {
         ]
     );
 }
+
+#[test]
+fn native_receipt_is_durable_before_the_first_visible_assistant_update() {
+    let (_directory, controller, guard, session) =
+        crate::agent_runtime::session_controller::user_input::tests::fixture();
+    guard.mark_running().unwrap();
+    controller
+        .bind_opened_provider_session(
+            session.as_str(),
+            "provider-session",
+            std::path::Path::new("/work"),
+        )
+        .unwrap();
+    let mut snapshot = AgentTurnSnapshot {
+        provider_turns: vec![sdable_core::session::SessionProviderTurn {
+            provider_turn_id: "accepted-run".to_owned(),
+            started_at_ms: None,
+            completed_at_ms: None,
+            duration_ms: None,
+        }],
+        ..Default::default()
+    };
+    let payload = controller
+        .update_stream(
+            session.as_str(),
+            &snapshot,
+            AcpSessionUpdateEffect::NotSessionUpdate.with_native_change(true),
+        )
+        .unwrap();
+    assert!(payload.is_none());
+    assert!(
+        controller
+            .history_messages(session.as_str())
+            .unwrap()
+            .0
+            .is_empty()
+    );
+    assert_eq!(
+        controller
+            .read_session(&session)
+            .unwrap()
+            .turn(guard.turn_id())
+            .unwrap()
+            .provider_turns,
+        snapshot.provider_turns
+    );
+    snapshot
+        .part_mut("text", sdable_core::session::SessionMessagePartKind::Text)
+        .text = "first".into();
+    let payload = controller
+        .update_stream(
+            session.as_str(),
+            &snapshot,
+            AcpSessionUpdateEffect::VisibleChanged.with_native_change(false),
+        )
+        .unwrap()
+        .unwrap();
+    assert_eq!(payload.revision, 1);
+    assert_eq!(payload.provider_turns[0].provider_turn_id, "accepted-run");
+    assert_eq!(
+        controller
+            .history_messages(session.as_str())
+            .unwrap()
+            .0
+            .len(),
+        1
+    );
+}

@@ -334,6 +334,11 @@ impl SessionController {
                 &snapshot.tool_invocation_bindings,
                 snapshot.provider_duration_ms,
             )?;
+            // A native receipt may precede all assistant content. Commit its
+            // identity without inserting an empty event into visible history.
+            if update.content == AcpSessionUpdateEffect::NotSessionUpdate {
+                return Ok(None);
+            }
         }
         let payload = self
             .history

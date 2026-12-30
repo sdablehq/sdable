@@ -2,6 +2,8 @@ use super::preparation::require_generation;
 use super::*;
 use sdable_core::error::ErrorInput;
 
+mod driver;
+pub(in crate::agent_runtime) use driver::Driver;
 mod idle_closes;
 mod recent_sessions;
 pub(super) use idle_closes::IdleSessionClose;
@@ -10,6 +12,7 @@ pub(super) use recent_sessions::RECENT_SESSION_TTL;
 pub(super) use recent_sessions::RecentSessionWindow;
 
 pub(super) struct AgentRuntimeSupervisor {
+    bindings: Mutex<BTreeMap<String, driver::Binding>>,
     pub(super) acp: Mutex<BTreeMap<String, Arc<AcpHost>>>,
     pub(super) sdk: Mutex<BTreeMap<String, Arc<super::SdkHost>>>,
     pub(super) preparation_generations: Mutex<BTreeMap<String, u64>>,
@@ -24,6 +27,7 @@ pub(super) struct AgentRuntimeSupervisor {
 impl Default for AgentRuntimeSupervisor {
     fn default() -> Self {
         Self {
+            bindings: Mutex::default(),
             owners: Arc::new(AcpProcessOwners::default()),
             optional_node: Default::default(),
             warmup: super::warmup::WarmupOwner::default(),
@@ -66,161 +70,6 @@ impl AgentRuntimeSupervisor {
         ids.extend(self.idle_closes()?.into_iter().map(|close| close.session));
         Ok(ids.into_iter().collect())
     }
-    pub(super) fn read_native_history_page(
-        &self,
-        adapter: &str,
-        session_id: &str,
-        cwd: &Path,
-        model: &str,
-        permission_mode: agents::AgentPermissionMode,
-        request: AgentNativeHistoryRequest,
-    ) -> Result<AgentHistoryReadResult, ErrorInput> {
-        if let Some(host) = self.sdk_host(adapter)? {
-            return host.read_history();
-        }
-        let host = self
-            .acp
-            .lock()
-            .map_err(|_| "ACP Host map lock poisoned")?
-            .get(adapter)
-            .cloned()
-            .ok_or("ACP Host was not prepared")?;
-        host.read_native_history_page(session_id, cwd, model, permission_mode, request)
-    }
-    pub(super) fn history_read_mode(
-        &self,
-        adapter: &str,
-        session_id: &str,
-        model: &str,
-        permission_mode: agents::AgentPermissionMode,
-    ) -> Result<AgentHistoryReadMode, ErrorInput> {
-        if let Some(host) = self.sdk_host(adapter)? {
-            return Ok(host.history_read_mode());
-        }
-        let host = self
-            .acp
-            .lock()
-            .map_err(|_| "ACP Host map lock poisoned")?
-            .get(adapter)
-            .cloned()
-            .ok_or("ACP Host was not prepared")?;
-        host.history_read_mode(session_id, model, permission_mode)
-    }
-    pub(super) fn read_full_history(
-        &self,
-        adapter: &str,
-        session_id: &str,
-        provider_session_id: &str,
-        cwd: &Path,
-        model: &str,
-        permission_mode: agents::AgentPermissionMode,
-    ) -> Result<AgentHistoryReadResult, ErrorInput> {
-        if let Some(host) = self.sdk_host(adapter)? {
-            return host.read_history();
-        }
-        let host = self
-            .acp
-            .lock()
-            .map_err(|_| "ACP Host map lock poisoned")?
-            .get(adapter)
-            .cloned()
-            .ok_or("ACP Host was not prepared")?;
-        host.read_full_history(session_id, provider_session_id, cwd, model, permission_mode)
-    }
-    #[cfg(test)]
-    pub(super) fn run_turn<F, G>(
-        &self,
-        session_id: &str,
-        adapter: &str,
-        request: AgentTurnRequest<'_, impl AcpPrompt>,
-        mut on_dispatched: G,
-        mut on_delta: F,
-    ) -> Result<AgentTurnOutput, agents::AgentTurnFailure>
-    where
-        F: FnMut(&AgentTurnSnapshot),
-        G: FnMut() -> Result<(), ErrorInput>,
-    {
-        if let Some(host) = self.sdk_host(adapter)? {
-            return host.run_turn_bound(
-                session_id,
-                request,
-                &mut |_, _| Ok(()),
-                &mut on_dispatched,
-                &mut |snapshot, effect| {
-                    let _ = effect;
-                    on_delta(snapshot);
-                },
-            );
-        }
-        let host = self
-            .acp
-            .lock()
-            .map_err(|_| "ACP Host map lock poisoned")?
-            .get(adapter)
-            .cloned();
-        if let Some(host) = host {
-            return host.run_turn(session_id, request, &mut on_dispatched, &mut on_delta);
-        }
-        Err(
-            ErrorInput::message(if agents::adapter_chat_capability_implemented(adapter) {
-                format!("{adapter} ACP Host was not prepared")
-            } else {
-                format!("{adapter} does not provide an ACP runtime profile")
-            })
-            .into(),
-        )
-    }
-
-    pub(super) fn run_turn_bound<F, G, H>(
-        &self,
-        session_id: &str,
-        adapter: &str,
-        request: AgentTurnRequest<'_, impl AcpPrompt>,
-        rework: Option<ReworkPrompt>,
-        mut on_opened: H,
-        mut on_dispatched: G,
-        mut on_delta: F,
-    ) -> Result<AgentTurnOutput, agents::AgentTurnFailure>
-    where
-        F: FnMut(&AgentTurnSnapshot, AcpStreamUpdate),
-        G: FnMut() -> Result<(), ErrorInput>,
-        H: FnMut(&str, &Path) -> Result<(), ErrorInput>,
-    {
-        self.warmup.cancel(adapter);
-        if let Some(host) = self.sdk_host(adapter)? {
-            if rework.is_some() {
-                return Err(ErrorInput::message(format!(
-                    "{adapter} execution binding has no Rework handoff contract"
-                ))
-                .into());
-            }
-            return host.run_turn_bound(
-                session_id,
-                request,
-                &mut on_opened,
-                &mut on_dispatched,
-                &mut on_delta,
-            );
-        }
-        let host = self
-            .acp
-            .lock()
-            .map_err(|_| "ACP Host map lock poisoned")?
-            .get(adapter)
-            .cloned();
-        if let Some(host) = host {
-            return host.run_turn_bound_with_material(
-                session_id,
-                request,
-                rework,
-                &mut on_opened,
-                &mut on_dispatched,
-                &mut on_delta,
-            );
-        }
-        Err(ErrorInput::message(format!("{adapter} ACP Host was not prepared")).into())
-    }
-
     pub(super) fn with_unoccupied_connector<T>(
         &self,
         adapter: &str,
@@ -437,16 +286,12 @@ impl AgentRuntimeSupervisor {
     }
 
     pub(super) fn drop_session(&self, session_id: &str) -> bool {
-        for host in self.sdk_hosts().unwrap_or_default() {
-            let _ = host.release_session(session_id);
-        }
-        let acp_hosts = self
-            .acp
-            .lock()
-            .map(|hosts| hosts.values().cloned().collect::<Vec<_>>())
-            .unwrap_or_default();
-        for host in acp_hosts {
-            let _ = host.close_session(session_id);
+        if let Err(error) = self.release_driver(session_id, false) {
+            crate::runtime_log::host_diagnostics::record_observation(
+                "agentSessionRelease",
+                serde_json::json!({"sessionId":session_id,"error":error.as_error().to_string()}),
+            );
+            return false;
         }
         if let Ok(mut recent) = self.recent_sessions.lock() {
             return recent.remove(session_id);
@@ -455,27 +300,12 @@ impl AgentRuntimeSupervisor {
     }
 
     pub(super) fn release_closed_sessions(&self, session_ids: &[String]) -> Result<(), ErrorInput> {
-        let hosts = self
-            .acp
-            .lock()
-            .map_err(|_| "ACP host map lock poisoned")?
-            .values()
-            .cloned()
-            .collect::<Vec<_>>();
         let mut failures = Vec::new();
-        for host in self.sdk_hosts()? {
-            for session in session_ids {
-                if let Err(error) = host.release_session(session) {
-                    failures.push(error);
-                }
-            }
-        }
-        for host in hosts {
-            if let Err(error) = host.release_closed_sessions(session_ids) {
-                failures.push(error);
-            }
-        }
         for session in session_ids {
+            if let Err(error) = self.release_driver(session, true) {
+                failures.push(error);
+                continue;
+            }
             if let Ok(mut recent) = self.recent_sessions.lock() {
                 recent.remove(session);
             }
