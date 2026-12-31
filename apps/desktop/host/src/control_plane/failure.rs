@@ -162,6 +162,3 @@ pub(crate) fn retain_governance_binding(
         target[sdable_core::action::GOVERNANCE_BINDING_KEY] = value.clone();
     }
 }
-
-#[cfg(test)]
-mod tests;

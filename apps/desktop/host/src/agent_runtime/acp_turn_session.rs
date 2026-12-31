@@ -295,6 +295,7 @@ impl AcpHost {
                     Ok(())
                 };
                 if let Err(error) = compensation {
+                    server.acquisition_failed.store(true, Ordering::Release);
                     primary.handling_failed(
                         sdable_core::error::ErrorScope::named("agentTransportFailed")
                             .capture(error),
@@ -305,6 +306,7 @@ impl AcpHost {
                     connection_acquired_here,
                     published_record.as_ref(),
                 ) {
+                    server.acquisition_failed.store(true, Ordering::Release);
                     primary.handling_failed(
                         sdable_core::error::ErrorScope::named("agentTransportFailed")
                             .capture(error),
@@ -354,19 +356,3 @@ impl AcpHost {
         Ok(())
     }
 }
-
-#[cfg(test)]
-mod tests;
-
-#[cfg(test)]
-mod acquisition_tests;
-
-#[cfg(test)]
-mod bridge_recovery_tests;
-
-#[cfg(test)]
-#[path = "../../../../../quality/cases/rust/desktop/agent_runtime/model_switch_tests.rs"]
-mod model_switch_tests;
-
-#[cfg(test)]
-mod upstream_codex_live_tests;

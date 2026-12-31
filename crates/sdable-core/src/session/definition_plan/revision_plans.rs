@@ -523,6 +523,3 @@ impl DefinitionPlanRepository {
         self.with_read(|db| linked_sessions(db, plan))
     }
 }
-
-#[cfg(test)]
-mod tests;

@@ -1,6 +1,7 @@
+import { Concept } from "../../components/ui/Concept";
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { ActionButton } from "../../components/ui/ActionButton";
-import { BoardIcon, FolderIcon, LightbulbIcon, TextIcon } from "../../components/ui/icons";
+import { TextIcon } from "../../components/ui/icons";
 import type { Translation } from "../../i18n/locales";
 import { useWorkspaceOwner, useWorkspaceValue } from "../../state/workspace/useWorkspaceStore";
 import { useProjectPlanEntryFact, useSessionViewIds } from "../chat/ChatWorkspace";
@@ -28,9 +29,9 @@ export function GuideStarter({ t, projectId, composerKey, onSkip }: StarterProps
   const owner = useWorkspaceOwner();
   const hasInput = useWorkspaceValue(projectId, state => !!state.composerDrafts[composerKey]);
   const examples = [
-    { id: "ask", label: t.firstUseGuideAsk, icon: FolderIcon, text: t.firstUseGuideSample, preview: t.firstUseGuideSpacePreview },
-    { id: "try", label: t.firstUseGuideTry, icon: LightbulbIcon, text: t.firstUseGuideTrySample, preview: t.firstUseGuideTryPreview },
-    { id: "plan", label: t.firstUseGuidePlan, icon: BoardIcon, text: t.firstUseGuidePlanSample, preview: t.firstUseGuidePlanPreview },
+    { id: "ask", label: t.firstUseGuideAsk, concept: "space", text: t.firstUseGuideSample, preview: t.firstUseGuideSpacePreview },
+    { id: "try", label: t.firstUseGuideTry, concept: "experiment", text: t.firstUseGuideTrySample, preview: t.firstUseGuideTryPreview },
+    { id: "plan", label: t.firstUseGuidePlan, concept: "change", text: t.firstUseGuidePlanSample, preview: t.firstUseGuidePlanPreview },
   ] as const;
   const example = examples.find(item => item.id === selected) ?? examples[0];
   function insert(button: HTMLButtonElement) {
@@ -44,9 +45,9 @@ export function GuideStarter({ t, projectId, composerKey, onSkip }: StarterProps
     <h2 id="guide-starter-title">{hasInput ? t.firstUseGuideReady : t.firstUseGuideComposerStep}</h2>
     {!hasInput && <>
       <div className="guide-starter__choices" role="group" aria-labelledby="guide-starter-title">
-        {examples.map(({ id, label, icon: Icon }) => (
+        {examples.map(({ id, label, concept }) => (
           <button type="button" key={id} aria-pressed={selected === id} onClick={() => select(id)}>
-            <Icon size={17} aria-hidden="true" />{label}
+            <Concept kind={concept} display="icon" size={17} />{label}
           </button>
         ))}
       </div>
@@ -84,14 +85,14 @@ export function GuideFollowUp({ hint, sessionId, t, onDismiss }: {
     : work?.index.links.some(link => link.session === sessionId && work.index.spaces.some(space => space.id === link.space))
       ? "space" : null;
   if (!result) return null;
-  const [Icon, message] = ({
-    space: [FolderIcon, t.firstUseGuideSpaceHint],
-    experiment: [LightbulbIcon, canCompare ? t.firstUseGuideCompareHint : t.firstUseGuideTryHint],
-    plan: [TextIcon, t.firstUseGuidePlanHint],
-    board: [BoardIcon, t.firstUseGuideBoardHint],
+  const message = ({
+    space: t.firstUseGuideSpaceHint,
+    experiment: canCompare ? t.firstUseGuideCompareHint : t.firstUseGuideTryHint,
+    plan: t.firstUseGuidePlanHint,
+    board: t.firstUseGuideBoardHint,
   } as const)[result];
   return <div className="guide-follow-up" role="group" aria-label={t.nextGuide}>
-    <Icon size={18} aria-hidden="true" />
+    {result === "plan" ? <TextIcon size={18} aria-hidden="true" /> : <Concept kind={result === "board" ? "delivery" : result} size={18} display="icon" />}
     <span role="status">{message}</span>
     <ActionButton type="button" purpose="assist" onClick={onDismiss}>{t.firstUseGuideDismiss}</ActionButton>
   </div>;

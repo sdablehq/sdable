@@ -5,10 +5,13 @@ use sdable_core::{
     error::{ErrorInput, ErrorScope, ScopedError},
 };
 use std::process::{ChildStderr, ChildStdout, ExitStatus};
+mod acquisition;
 pub(super) mod app_shutdown;
 mod capabilities;
 mod closing;
 mod idle;
+#[cfg(target_os = "macos")]
+mod writer;
 pub(super) use idle::IdleCloseState;
 pub(super) mod protocol;
 mod registry;
@@ -18,15 +21,26 @@ use protocol::CloseProtocol;
 use workers::ProcessWorkers;
 
 #[derive(Default)]
+struct SessionFence {
+    project_commit_pending: bool,
+    prepared: std::sync::Weak<AcceptClosing>,
+    active: std::sync::Weak<()>,
+}
+
+#[derive(Default)]
 struct Owners {
+    driver_turns: BTreeMap<String, std::sync::Weak<AtomicBool>>,
     fenced: bool,
-    fenced_sessions: BTreeSet<String>,
+    fenced_sessions: BTreeMap<String, SessionFence>,
     connector_maintenance: BTreeSet<String>,
     processes: Vec<Arc<AcpProcess>>,
     completed: BTreeMap<(String, String), AcceptClosingRemaining>,
 }
 #[derive(Default)]
 pub(super) struct AcpProcessOwners {
+    #[cfg(target_os = "macos")]
+    writers: std::sync::OnceLock<Arc<writer::Registry>>,
+    pub(in crate::agent_runtime) cli_launchers: agents::CliLaunchers,
     state: Mutex<Owners>,
     initialized_agents: Mutex<BTreeMap<String, Arc<capabilities::AgentCapabilitySlot>>>,
     current_prompt_image: Mutex<BTreeMap<String, super::connection_capabilities::CapabilityFact>>,
@@ -35,6 +49,35 @@ pub(super) struct AcpProcessOwners {
 }
 
 impl AcpProcessOwners {
+    pub(super) fn observation_roots(
+        &self,
+    ) -> Result<Vec<(String, Option<String>, u32, Option<i64>)>, ErrorInput> {
+        let processes = self
+            .state
+            .lock()
+            .map_err(|_| "ACP ownership lock poisoned")?
+            .processes
+            .clone();
+        Ok(processes
+            .iter()
+            .filter(|p| !p.is_settled())
+            .map(|p| {
+                let start = p.scope.try_lock().ok().and_then(|scope| {
+                    scope.as_ref().ok().map(|scope| {
+                        let id = scope.root_identity();
+                        id.seconds * 1_000_000 + id.micros
+                    })
+                });
+                (
+                    p.instance_id.clone(),
+                    p.is_session_owned().then(|| p.session_id.clone()),
+                    p.pid(),
+                    start,
+                )
+            })
+            .collect())
+    }
+
     pub(super) fn begin_connector_maintenance(&self, adapter: &str) -> Result<(), ErrorInput> {
         let mut active = self
             .state
@@ -154,6 +197,8 @@ fn finish_time(time: &mut (u64, Instant, Option<u64>)) {
     }
 }
 pub(super) struct AcpProcess {
+    #[cfg(target_os = "macos")]
+    writers: Option<Arc<writer::Registry>>,
     child: Mutex<Option<Child>>,
     workers: Arc<ProcessWorkers>,
     pid: u32,
@@ -192,22 +237,6 @@ fn fresh_identity() -> String {
         registry::observed_now_ms(),
         NEXT.fetch_add(1, Ordering::Relaxed)
     )
-}
-#[cfg(feature = "native-acceptance-test-support")]
-impl super::SessionController {
-    pub(crate) fn probe_processes(&self) -> Vec<serde_json::Value> {
-        self.runtime.owners.state.lock().unwrap().processes.iter()
-            .filter(|process| !process.is_settled() || process.retained_for_commit())
-            .map(|process| serde_json::json!({
-                "pid": process.pid(),
-                "instance": process.instance_id,
-                "session": process.session_id,
-                "owner": process.label,
-                "discovery": process.discovery_adapter,
-                "artifact": process.connector_artifact.as_ref().map(|artifact| artifact.summary())
-            }))
-            .collect()
-    }
 }
 
 impl AcpProcess {
@@ -301,6 +330,24 @@ impl AcpProcess {
     pub(super) fn is_open(&self) -> bool {
         self.stdin.try_lock().map_or(true, |input| input.is_some())
     }
+    pub(super) fn start_notification(
+        &self,
+        work: impl FnOnce() + Send + 'static,
+    ) -> Result<(), ErrorInput> {
+        if !self.accepts_work() {
+            return Err("ACP connection closing".into());
+        }
+        self.workers.start(
+            "agentNotification",
+            false,
+            std::panic::AssertUnwindSafe(move || {
+                work();
+                Ok(())
+            }),
+            |_| {},
+        )
+    }
+
     pub(super) fn start_reader(
         &self,
         operation: &'static str,
@@ -591,14 +638,3 @@ impl Drop for AcpProcess {
         }
     }
 }
-#[cfg(all(test, unix))]
-mod closing_tests;
-#[cfg(all(test, unix))]
-mod idle_tests;
-#[cfg(all(test, target_os = "macos"))]
-mod observation_tests;
-#[cfg(all(test, target_os = "macos"))]
-pub(super) mod ownership_tests;
-#[cfg(all(test, unix))]
-#[path = "../../../../../quality/cases/rust/desktop/agent_runtime/acp_process_tests.rs"]
-mod tests;

@@ -32,6 +32,38 @@ export function sourceOrder(a: Point, b: Point) {
   );
 }
 
+export function threads(points: Point[]) {
+  const roots: Point[][] = [];
+  const membership = new Map<string, Point[]>();
+  for (const point of points) {
+    const chain = point.parent && membership.get(point.parent);
+    if (chain) {
+      chain.push(point);
+      membership.set(point.id, chain);
+    } else {
+      const group = [point];
+      roots.push(group);
+      membership.set(point.id, group);
+    }
+  }
+  return roots;
+}
+
+export function groupThreads(chains: Point[][]) {
+  const byTopic = new Map<string, Point[][]>();
+  const loose: Point[][] = [];
+  for (const chain of chains) {
+    const ids = new Set(chain.flatMap(point => point.topics));
+    if (!ids.size) loose.push(chain);
+    for (const id of ids) {
+      const members = byTopic.get(id);
+      if (members) members.push(chain);
+      else byTopic.set(id, [chain]);
+    }
+  }
+  return { byTopic, loose };
+}
+
 export type Topic = {
   id: string;
   title: string;

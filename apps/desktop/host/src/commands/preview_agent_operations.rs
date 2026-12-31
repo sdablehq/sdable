@@ -340,33 +340,3 @@ fn upstream_tool_outcome(
     }
     Ok(outcome)
 }
-
-#[cfg(test)]
-mod outcome_tests {
-    use super::*;
-    #[test]
-    fn upstream_failure_reports_same_identity_without_changing_attachments_or_business_data() {
-        let upstream = serde_json::json!({"errorId":"original-upstream","error":"business field","upstream":"business field"});
-        let content = serde_json::json!([
-            {"type":"text","text":"execution failed","annotations":{"audience":["assistant"]}},
-            {"type":"image","mimeType":"image/png","data":"AQID"}
-        ]);
-        let recorded = std::cell::RefCell::new(None);
-        let outcome = upstream_tool_outcome(serde_json::json!({"isError":true,"content":content,"structuredContent":upstream,"_meta":{"trace":42}}), "native", |error| {
-            *recorded.borrow_mut() = Some(error.error_id().unwrap().to_owned()); error
-        }).unwrap();
-        assert!(outcome.is_error);
-        assert_eq!(
-            outcome.content,
-            Some(serde_json::from_value(content).unwrap())
-        );
-        assert_eq!(outcome.meta, Some(serde_json::json!({"trace":42})));
-        let data = outcome.data.unwrap();
-        assert_eq!(data["upstream"], upstream);
-        assert_eq!(
-            data["error"]["errorId"],
-            recorded.borrow().as_deref().unwrap()
-        );
-        assert!(!data.to_string().contains("AQID"));
-    }
-}

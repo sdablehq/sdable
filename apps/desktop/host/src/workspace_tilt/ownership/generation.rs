@@ -116,6 +116,3 @@ pub(in crate::workspace_tilt) fn recorded_observation(
             .into()
     })
 }
-
-#[cfg(test)]
-mod tests;

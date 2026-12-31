@@ -627,9 +627,3 @@ pub(crate) fn derive_runtime_capabilities(
         },
     }
 }
-
-#[cfg(test)]
-mod deletion_tests;
-
-#[cfg(test)]
-mod cleanup_capability_tests;

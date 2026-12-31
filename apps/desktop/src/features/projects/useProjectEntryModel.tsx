@@ -543,6 +543,7 @@ export function useProjectEntryModel({ selectedProject, onProjectSelected, openi
     editors.setDraftEditSection(null);
     editors.setEvidenceDialog(null);
     const scenarioChange = getScenarioInitialChangeId(selectedProject.id);
+    if (!restoreTarget && !scenarioChange) setWorkspaceView("exploration");
     if (!restoreTarget && scenarioChange) {
       setDeferredOpeningNavigation({
         projectId: selectedProject.id, attempt: openingIdentity?.attempt ?? null, kind: "detail", changeId: scenarioChange,

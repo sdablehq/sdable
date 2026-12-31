@@ -398,9 +398,3 @@ pub(super) fn exact_turn_supported(capabilities: &Value) -> bool {
                     == Some(1)
         })
 }
-
-#[cfg(test)]
-mod tests;
-
-#[cfg(test)]
-mod observation_tests;

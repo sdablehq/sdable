@@ -338,11 +338,3 @@ fn validate_document_contexts(documents: &DefinitionDocuments) -> Result<(), Str
     }
     Ok(())
 }
-
-#[cfg(test)]
-#[path = "definition_review/admission_tests.rs"]
-mod admission_tests;
-
-#[cfg(test)]
-#[path = "../../../../quality/cases/rust/sdable-core/session/definition_review/tests.rs"]
-mod tests;

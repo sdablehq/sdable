@@ -371,6 +371,3 @@ fn forget(entry: &mut ProjectSummaries, id: &str) {
     entry.baseline.remove(id);
     entry.order.retain(|candidate| candidate != id);
 }
-
-#[cfg(test)]
-mod tests;

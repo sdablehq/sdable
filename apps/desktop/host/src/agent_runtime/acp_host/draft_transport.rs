@@ -4,6 +4,7 @@ use sdable_core::ProjectId;
 pub(super) struct DraftReservation {
     project: ProjectId,
     draft: String,
+    pub(super) releasing: bool,
     permission: agents::AgentPermissionMode,
 }
 
@@ -16,12 +17,12 @@ impl AcpHost {
         permission: agents::AgentPermissionMode,
     ) -> Result<bool, ErrorInput> {
         {
-            let mut drafts = self
+            let drafts = self
                 .draft_transports
                 .lock()
                 .map_err(|_| "Draft transport lock poisoned")?;
             if let Some(previous) = drafts.get(session) {
-                if previous.permission == permission {
+                if previous.permission == permission && !previous.releasing {
                     return Ok(false);
                 }
             } else if self
@@ -32,7 +33,6 @@ impl AcpHost {
             {
                 return Ok(false);
             }
-            drafts.remove(session);
         }
         self.detach_draft_server(session)?;
         self.acquire_server_for_owner(session, &self.config.default_model, permission, true, None)?;
@@ -44,6 +44,7 @@ impl AcpHost {
                 DraftReservation {
                     project: project.clone(),
                     draft: draft.to_owned(),
+                    releasing: false,
                     permission,
                 },
             );
@@ -128,22 +129,19 @@ impl AcpHost {
         session: &str,
         permission: agents::AgentPermissionMode,
     ) -> Result<(), ErrorInput> {
-        let reservation = self
+        let mut drafts = self
             .draft_transports
             .lock()
-            .map_err(|_| "Draft transport lock poisoned")?
-            .get(session)
-            .map(|reservation| reservation.permission);
-        let Some(reserved_permission) = reservation else {
+            .map_err(|_| "Draft transport lock poisoned")?;
+        let Some(reservation) = drafts.get(session) else {
             return Ok(());
         };
-        if reserved_permission != permission {
-            self.draft_transports
-                .lock()
-                .map_err(|_| "Draft transport lock poisoned")?
-                .remove(session);
-            self.detach_draft_server(session)?;
-            return Ok(());
+        if reservation.releasing {
+            return Err("Prepared draft is still releasing its original connection".into());
+        }
+        if reservation.permission != permission {
+            drop(drafts);
+            return self.detach_draft_server(session);
         }
         let server = self
             .servers
@@ -154,10 +152,7 @@ impl AcpHost {
         if let Some(server) = server {
             self.owners.claim_draft(&server.process)?;
         }
-        self.draft_transports
-            .lock()
-            .map_err(|_| "Draft transport lock poisoned")?
-            .remove(session);
+        drafts.remove(session);
         Ok(())
     }
 
@@ -209,42 +204,14 @@ impl AcpHost {
             .map(|(key, _)| key.clone())
             .collect();
         for key in keys {
-            self.draft_transports
-                .lock()
-                .map_err(|_| "Draft transport lock poisoned")?
-                .remove(&key);
             self.detach_draft_server(&key)?;
         }
         Ok(())
     }
 
     fn detach_draft_server(&self, key: &str) -> Result<(), ErrorInput> {
-        let record = self
-            .sessions
-            .lock()
-            .map_err(|_| "ACP Session lock poisoned")?
-            .remove(key);
-        let server = self
-            .servers
-            .lock()
-            .map_err(|_| "ACP server map lock poisoned")?
-            .remove(key);
-        let Some(server) = server else {
-            return Ok(());
-        };
-        let closed = match (server.is_alive(), record) {
-            (true, Some(record)) => server.close_session(&record.provider_session_id),
-            _ => Ok(()),
-        };
-        server.process.retire_unclaimed();
-        self.bridges
-            .lock()
-            .map_err(|_| "ACP bridge map lock poisoned")?
-            .remove(key);
-        if let Err(error) = closed {
-            return Err(error.context("Prepared draft Session could not be closed normally"));
-        }
-        Ok(())
+        self.close_draft_session(key)
+            .map_err(|error| error.context("Prepared draft Session could not be closed normally"))
     }
 }
 
@@ -292,24 +259,19 @@ impl super::super::SessionController {
         adapter: Option<&str>,
         draft: Option<&str>,
     ) -> Result<(), ErrorInput> {
-        match adapter {
-            Some(adapter) => {
-                if let Some(host) = self
-                    .runtime
-                    .acp
-                    .lock()
-                    .map_err(|_| "ACP Host map lock poisoned")?
-                    .get(adapter)
-                    .cloned()
-                {
-                    host.discard_draft_transports(project, draft)?;
-                }
+        let mut failures = Vec::new();
+        for host in self.runtime.runtime_hosts()? {
+            if adapter.is_none_or(|id| host.config.adapter_id == id)
+                && let Err(error) = host.discard_draft_transports(project, draft)
+            {
+                failures.push(error);
             }
-            None => {
-                for host in self.runtime.runtime_hosts()? {
-                    host.discard_draft_transports(project, draft)?;
-                }
-            }
+        }
+        if !failures.is_empty() {
+            return Err(ErrorInput::combined(
+                "Draft transport release failed",
+                failures,
+            ));
         }
         Ok(())
     }

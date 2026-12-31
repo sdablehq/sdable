@@ -1,7 +1,7 @@
 import { LayerDiagonalRegular } from "@fluentui/react-icons/headless/svg/layer-diagonal";
 import { CompassNorthwestRegular } from "@fluentui/react-icons/headless/svg/compass-northwest";
 import { BeakerRegular } from "@fluentui/react-icons/headless/svg/beaker";
-import { ComposeRegular } from "@fluentui/react-icons/headless/svg/compose";
+import { BranchRequestRegular } from "@fluentui/react-icons/headless/svg/branch-request";
 import { DocumentCheckmarkRegular } from "@fluentui/react-icons/headless/svg/document-checkmark";
 import { ConnectedRegular } from "@fluentui/react-icons/headless/svg/connected";
 import { StarFilled, StarRegular } from "@fluentui/react-icons/headless/svg/star";
@@ -45,7 +45,6 @@ import { DocumentTextRegular } from "@fluentui/react-icons/headless/svg/document
 import { ImageRegular } from "@fluentui/react-icons/headless/svg/image";
 import { BookCompassRegular } from "@fluentui/react-icons/headless/svg/book-compass";
 import { DismissCircleRegular } from "@fluentui/react-icons/headless/svg/dismiss-circle";
-import { BoardRegular } from "@fluentui/react-icons/headless/svg/board";
 import type { FluentIcon, FluentIconsProps } from "@fluentui/react-icons/headless";
 import { AddRegular } from "@fluentui/react-icons/headless/svg/add";
 import { AppsRegular } from "@fluentui/react-icons/headless/svg/apps";
@@ -142,7 +141,6 @@ export const WarningIcon = projectIcon("WarningIcon", WarningRegular);
 export const ShieldIcon = projectIcon("ShieldIcon", ShieldRegular);
 export const CliIcon = projectIcon("CliIcon", WindowConsoleRegular);
 
-export const BoardIcon = projectIcon("BoardIcon", BoardRegular);
 
 export const CancelledIcon = projectIcon("CancelledIcon", DismissCircleRegular);
 
@@ -180,6 +178,6 @@ export const FlowchartIcon = projectIcon("FlowchartIcon", FlowchartRegular);
 export const LayerDiagonalIcon = projectIcon("LayerDiagonalIcon", LayerDiagonalRegular);
 export const CompassNorthwestIcon = projectIcon("CompassNorthwestIcon", CompassNorthwestRegular);
 export const BeakerIcon = projectIcon("BeakerIcon", BeakerRegular);
-export const ComposeIcon = projectIcon("ComposeIcon", ComposeRegular);
+export const BranchRequestIcon = projectIcon("BranchRequestIcon", BranchRequestRegular);
 export const DocumentCheckmarkIcon = projectIcon("DocumentCheckmarkIcon", DocumentCheckmarkRegular);
 export const ConnectedIcon = projectIcon("ConnectedIcon", ConnectedRegular);

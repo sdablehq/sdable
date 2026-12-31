@@ -18,20 +18,6 @@ impl SaveOwner {
         let _ = self.admitted.set(());
     }
 
-    #[cfg(test)]
-    pub(in crate::commands) fn with_session<T>(
-        &self,
-        sessions: &agent_runtime::SessionController,
-        session: &SessionId,
-        write: impl FnOnce(&mut agent_runtime::SessionStoreGuard) -> Result<T, ErrorInput>,
-    ) -> Result<T, ErrorInput> {
-        sessions.with_scope_continuation_owned(
-            &self.key.0,
-            &sdable_core::session::SessionReadScope::Session(session.clone()),
-            self.permit()?,
-            write,
-        )
-    }
     pub(in crate::commands) fn acquire_owned(
         registry: &Arc<Mutex<crate::ExecutionRegistry>>,
         sessions: &agent_runtime::SessionController,

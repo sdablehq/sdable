@@ -50,6 +50,3 @@ impl Default for ToolEffects {
         Self::unknown()
     }
 }
-
-#[cfg(test)]
-mod tests;

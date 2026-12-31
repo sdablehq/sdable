@@ -14,6 +14,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
+pub(crate) mod crashes;
 mod disclosure;
 mod view;
 pub(crate) use view::{read_for_display, startup_diagnostics};
@@ -60,6 +61,15 @@ pub(crate) fn install(root: PathBuf, build_identity: &str) -> Result<(), ErrorIn
         }
     }));
     Ok(())
+}
+
+pub(super) fn trace_origin() -> Option<(PathBuf, String, String)> {
+    let store = STORE.get()?;
+    Some((
+        store.path.parent()?.to_path_buf(),
+        store.diagnostic_run.clone()?,
+        store.build_identity.clone(),
+    ))
 }
 
 pub(crate) fn record(error: &mut ScopedError) {
@@ -148,6 +158,9 @@ impl Diagnostics {
         } else {
             "structuredFailure"
         };
+        if kind == "structuredFailure" {
+            super::operation_trace::failure(error);
+        }
         let mut record = self.envelope(kind);
         record["code"] = json!(error.code.get());
         if let Some(component) = component {
@@ -177,7 +190,7 @@ impl Diagnostics {
             return;
         };
         let mut record = self.envelope("panicObservation");
-        record["payload"] = json!(safe_text(payload));
+        record["payload"] = json!(panic_description(payload));
         record["location"] = location.unwrap_or(Value::Null);
         if self.write(&mut writer, record).is_err() {
             self.omitted.fetch_add(1, Ordering::Relaxed);
@@ -473,6 +486,27 @@ fn sanitize_text(value: &mut Value) {
     }
 }
 
+// A bounds panic can quote arbitrary user content after the index.
+pub(crate) fn panic_description(payload: &str) -> String {
+    let detail = if [
+        "byte index ",
+        "start byte index ",
+        "end byte index ",
+        "begin > end (",
+        "begin <= end (",
+    ]
+    .iter()
+    .any(|prefix| payload.starts_with(prefix))
+    {
+        payload
+            .split_once('`')
+            .map_or(payload, |(description, _)| description)
+    } else {
+        payload
+    };
+    safe_text(detail)
+}
+
 fn safe_text(text: &str) -> String {
     let mut safe = crate::agents::redact_diagnostic_text(text);
     if safe.len() > TEXT_LIMIT {
@@ -485,6 +519,3 @@ fn safe_text(text: &str) -> String {
     }
     safe
 }
-
-#[cfg(test)]
-mod tests;

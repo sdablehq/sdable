@@ -782,7 +782,3 @@ pub(crate) fn forget_paused_waits(
     }
     Ok(())
 }
-
-#[cfg(test)]
-#[path = "executor_wait/tests.rs"]
-mod tests;

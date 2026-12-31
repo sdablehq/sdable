@@ -327,6 +327,3 @@ fn binding_availability(binding: Option<&AttemptServiceBinding>) -> ReviewPrevie
         _ => Unknown,
     }
 }
-
-#[cfg(test)]
-mod tests;

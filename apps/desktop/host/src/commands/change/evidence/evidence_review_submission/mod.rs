@@ -1,11 +1,4 @@
 use super::*;
-#[cfg(test)]
-use sdable_core::{
-    action::{ActionKey, ActionStatus, ready_request::ReadyRequestStatus},
-    authority::ReviewFacts,
-    authority::{AuthorityStore, Stage},
-    evidence::review::ReviewInput,
-};
 use sdable_core::{
     authority_storage::AuthorityRepository,
     error::{ErrorInput, ErrorScope, ScopedError},
@@ -43,41 +36,6 @@ pub(super) fn require_active_change(
     super::session_capabilities::for_session(session)
         .require(super::session_capabilities::RoleGrant::SubmitEvidenceReview)?;
     AuthorityRepository::require_review_change(session, change)
-}
-
-#[cfg(test)]
-pub(super) fn bound_input(
-    session: &AgentSession,
-    authority: &AuthorityStore,
-    work: &ReviewFacts,
-    basis: &str,
-) -> Result<ReviewInput, ErrorInput> {
-    super::session_capabilities::for_session(session)
-        .require(super::session_capabilities::RoleGrant::SubmitEvidenceReview)?;
-    AuthorityRepository::review_input_for_session(session, authority, work, basis)
-}
-
-#[cfg(test)]
-fn submit(
-    repository: &mut AuthorityRepository,
-    session: &AgentSession,
-    sessions: &sdable_core::session::SessionStore,
-    turn: &TurnId,
-    read_basis: impl FnOnce(&ChangeRecord) -> Result<String, ErrorInput>,
-    revision: u64,
-    result: ReviewResult,
-) -> Result<Value, ErrorInput> {
-    super::session_capabilities::for_session(session)
-        .require(super::session_capabilities::RoleGrant::SubmitEvidenceReview)?;
-    session
-        .change_id()
-        .ok_or_else(|| rejected("Reviewer requires a bound Change"))?;
-    let accepted = repository
-        .submit_evidence_review_for_turn(session, turn, sessions, revision, read_basis, result)?;
-    Ok(
-        json!({"status":"accepted", "reviewerSessionId": accepted.session_id,
-        "readyRequestId": accepted.ready_request_id}),
-    )
 }
 
 #[derive(Default)]
@@ -297,18 +255,3 @@ fn tool_contract<T: Into<agents::ToolOutcome> + 'static>(
         handler: agents::tool_handler(handler),
     }
 }
-
-#[cfg(test)]
-mod tests;
-
-#[cfg(test)]
-pub(crate) mod test_support;
-
-#[cfg(test)]
-mod result_tests;
-
-#[cfg(test)]
-mod pending_ready_tests;
-
-#[cfg(test)]
-mod callback_tests;

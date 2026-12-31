@@ -40,6 +40,3 @@ pub struct PreviewIntegrationResponse {
     pub plan: PreviewIntegrationPlan,
     pub mutations: Vec<PreviewIntegrationMutation>,
 }
-
-#[cfg(test)]
-mod tests;

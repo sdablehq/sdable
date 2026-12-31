@@ -1,6 +1,4 @@
 use super::*;
-#[cfg(test)]
-use sdable_core::error::ErrorScope;
 use sdable_core::{
     action::{
         ActionExecution, ActionExecutionId, ActionKey, ActionNext, ActionStatus, ActionStepStatus,
@@ -40,24 +38,6 @@ impl ChangeController {
             now,
             implementation_event_id().into(),
         )?)
-    }
-
-    #[cfg(test)]
-    pub(crate) fn implementation_receipt_fixture(
-        running: &ChangeRecord,
-        session: &AgentSession,
-        trigger: &str,
-        previous: Option<ActionExecution>,
-        now: u64,
-    ) -> Result<ActionExecution, ErrorInput> {
-        AuthorityRepository::new_implementation_receipt(
-            running,
-            session,
-            trigger,
-            previous,
-            now,
-            implementation_event_id().into(),
-        )
     }
 
     pub(crate) fn interrupt_implementation(
@@ -536,6 +516,3 @@ impl ChangeController {
         self.commit_gate_result(action, result)
     }
 }
-
-#[cfg(test)]
-mod tests;

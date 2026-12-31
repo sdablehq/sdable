@@ -13,7 +13,7 @@ import type { SessionEvent } from "../../types/session";
 import type { SessionRealtimeSnapshot } from "../../types/sessionRealtime";
 import type { Locale } from "../../i18n/locales";
 
-export type InteractionDraft = { choices?: Record<string, number>; custom?: Record<string, string>; values?: Record<string, string>; expanded?: boolean; collapsed?: boolean };
+export type InteractionDraft = { choices?: Record<string, number>; custom?: Record<string, string>; values?: Record<string, string | string[]>; expanded?: boolean; collapsed?: boolean };
 export type InteractionReaderProps = {
   sessionId?: string | undefined; projectId?: string | undefined; changeId?: string | undefined;
   locale: Locale; active?: boolean | undefined;

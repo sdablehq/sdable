@@ -23,11 +23,6 @@ mod opencode;
 mod opencode_steering;
 mod permission_presentation;
 
-#[cfg(test)]
-pub(in crate::agent_runtime) use claude::claude_acp_launch_config;
-#[cfg(test)]
-pub(in crate::agent_runtime) use codex::codex_acp_launch_config;
-
 use super::acp_contract::{
     ProviderModelSelection, ProviderPermissionMapping, SharedProviderExtensions,
 };
@@ -112,6 +107,9 @@ pub(super) trait ProviderLocalHooks: Sync + model_discovery::ProviderModelDiscov
         _update: &Value,
     ) -> Result<Option<super::native_facts::NativeFacts>, ErrorInput> {
         Ok(None)
+    }
+    fn usage_belongs_to_prompt(&self, _update: &Value) -> bool {
+        true
     }
     fn begin_native_observation(
         &self,
@@ -275,6 +273,7 @@ pub(super) trait ProviderLocalHooks: Sync + model_discovery::ProviderModelDiscov
         _session_id: &str,
         _prompt: Value,
         _meta: Value,
+        _: &crate::agent_runtime::supervisor::Admission,
     ) -> Result<super::steering::SteeringDelivery, ErrorInput> {
         Err("The Agent integration has no verified Steering delivery".into())
     }

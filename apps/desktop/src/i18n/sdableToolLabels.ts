@@ -8,6 +8,8 @@ export const sdableToolLabels = {
   sdable_experiment_update: ["更新实验工作区", "Update experiment workspace"],
   sdable_artifact_extract: ["提取成果", "Extract artifact"],
   sdable_experiment_finish: ["结束实验", "Finish experiment"],
+  sdable_create_workspace: ["创建独立工作区", "Create workspace"],
+  sdable_read_workspace: ["查看工作区", "Read workspace"],
   sdable_read_ideas: ["查阅想法", "Read ideas"],
   sdable_capture_points: ["记下想法", "Capture points"],
   sdable_organize_ideas: ["整理讨论方向", "Organize topics"],

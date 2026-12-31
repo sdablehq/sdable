@@ -1,4 +1,4 @@
-import { ObjectIcon } from "../exploration/WorkObject";
+import { Concept } from "../../components/ui/Concept";
 import { ChangePrincipleChoices } from "./ChangePrincipleChoices";
 import { CatalogReadFeedback, type CatalogReadState } from "../behavior/CatalogReadFeedback";
 import { ActionButton } from "../../components/ui/ActionButton";
@@ -9,7 +9,6 @@ import {
   EditIcon,
   GuideIcon,
   PrincipleIcon,
-  ProjectBoxIcon,
 } from "../../components/ui/icons";
 import { useWork } from "../exploration/work";
 import { CreationMaterials } from "./CreationMaterials";
@@ -94,7 +93,7 @@ export function CreateChangeDrawer({
           <ArrowLeftIcon />
         </button>
         <h2 className="workspace-page-title" id="change-title">
-          {t.createChange}
+          <Concept kind="change" display="icon" size={18} /> {t.createChange}
         </h2>
         <ActionGroup
           className="change-drawer__actions"
@@ -170,7 +169,7 @@ export function CreateChangeDrawer({
           <section className="creation-settings">
             <h3>{zh ? "变更设置" : "Change settings"}</h3>
             {actions.setSpace && (spaces.length > 0 || missingSpace) && <label className="creation-setting" htmlFor="new-change-space">
-              <ObjectIcon kind="space" />
+              <Concept display="icon" kind="space" />
               <span>{zh ? "所属空间" : "Space"}</span>
               <select id="new-change-space" value={draft.initialSpace ?? ""} disabled={saving}
                 onChange={(event) => actions.setSpace?.(event.target.value || undefined)}>
@@ -214,7 +213,7 @@ export function CreateChangeDrawer({
             </details>
             <details className="change-drawer__context">
               <summary className="creation-setting">
-                <ProjectBoxIcon />
+                <Concept kind="change" display="icon" size={17} />
                 <span className="change-drawer__field-label">{t.contextChanges}</span>
                 <small>
                   {draft.contextChangeIds.length ? count(draft.contextChangeIds.length) : zh ? "添加" : "Add"}

@@ -68,11 +68,6 @@ where
     TASKS.try_submit_blocking(operation, lifetime, work, settle)
 }
 
-#[cfg(test)]
-pub(crate) async fn finish(budget: std::time::Duration) -> Result<(), ErrorInput> {
-    TASKS.finish_all(budget).await
-}
-
 pub(crate) async fn wait_settled(
     deadline: std::time::Instant,
 ) -> crate::control_plane::shutdown::CloseReport {

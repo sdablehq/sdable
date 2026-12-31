@@ -3,7 +3,7 @@ import { inputFields, type AnnotationBlock, type InputBlock } from "../../types/
 import type { EditRoute } from "../exploration/ExplorationPage";
 import { readSessionNavigation } from "./sessionNavigationRead";
 import { submitSessionQueue } from "../../state/project/sessionQueue";
-import { completeDraftInputRecovery, handoffDraftInput } from "./draftInputHandoff";
+import { completeDraftInputRecovery, handoffDraftInput, waitForDraftSession } from "./draftInputHandoff";
 import { clearSessionHistories } from "../../state/project/historyRetention";
 import { agentSendAdmission } from "../../components/agent/agentSendAdmission";
 import { useStore } from "zustand";
@@ -90,6 +90,7 @@ export type SessionActionScope = {
 export function useProjectEntrySessionActions(scope: SessionActionScope) {
   const { locale } = scope;
   const discussionRead = useRef(0);
+  const stoppingDrafts = useRef(new WeakSet<DraftSubmission>());
   const workspaceViewRef = useRef(scope.workspaceView);
   workspaceViewRef.current = scope.workspaceView;
 
@@ -822,7 +823,28 @@ export function useProjectEntrySessionActions(scope: SessionActionScope) {
     const sessionId = selectedChatSession?.id ?? activeDraftSessionIdRef.current;
     if (!sessionId || (!sessionHasActiveTurn(sessionId) && !scope.agentSessions.some((session) => session.parentSessionId === sessionId && sessionHasActiveTurn(session.id)))) return;
     try {
-      await cancelAgentTurn(sessionId);
+      if (selectedChatSession) { await cancelAgentTurn(sessionId); return; }
+      const project = scope.projectScope;
+      const { activeTurns, draftSubmissions } = project.store.getState().sessions;
+      const active = activeTurns[sessionId];
+      const surface = setChatSurface.current();
+      if (!active || surface.kind !== "draft") return;
+      const draft = draftSubmissions[surface.draft.instanceId];
+      if (!draft || draft.turnId !== sessionId || stoppingDrafts.current.has(draft)) return;
+      const target = { projectId: project.projectId, targetTurnId: draft.turnId };
+      stoppingDrafts.current.add(draft);
+      const release = project.holdRequest();
+      try {
+        const id = draft.session?.id ?? active.sessionId;
+        // Capture this attempt before IPC, since a rejected input can be retried with the same turn ID.
+        const binding = id === draft.turnId ? waitForDraftSession(project, draft) : null;
+        if (await cancelAgentTurn(id, target) !== false || !binding) return;
+        const established = await binding;
+        if (established) await cancelAgentTurn(established, target);
+      } finally {
+        stoppingDrafts.current.delete(draft);
+        release();
+      }
     } catch {  }
   }
 

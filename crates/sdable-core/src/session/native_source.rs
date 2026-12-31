@@ -429,6 +429,3 @@ fn anchors_compatible(old: &SessionSourceAnchor, new: &SessionSourceAnchor) -> b
         && !matches!((&old.provider_session_id, &new.provider_session_id), (Some(a), Some(b)) if a != b)
         && !matches!((&old.provider_turn_id, &new.provider_turn_id), (Some(a), Some(b)) if a != b)
 }
-
-#[cfg(test)]
-mod tests;

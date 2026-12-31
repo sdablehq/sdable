@@ -102,7 +102,7 @@ pub(super) async fn terminal_turn(
     .map_err(|error| enqueue_scope().capture(error))
 }
 
-pub(super) async fn turn_admitted(
+pub(super) async fn turn_admitted_or_stopped(
     app: &tauri::AppHandle,
     id: &SessionId,
     turn: &TurnId,
@@ -113,7 +113,10 @@ pub(super) async fn turn_admitted(
     crate::control_plane::blocking::run("Session dispatch state", move || {
         let state = app.state::<RegistryState>();
         let store = state.sessions.read_session(&id)?;
-        Ok(store.turn(&turn).is_some())
+        Ok(store.turn(&turn).is_some()
+            || store.queued_message(&id, &turn).is_some_and(|message| {
+                message.state == sdable_core::session::QueueMessageState::Suspended
+            }))
     })
     .await
     .map_err(|error| enqueue_scope().capture(error))

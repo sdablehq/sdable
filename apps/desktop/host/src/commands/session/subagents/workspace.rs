@@ -42,6 +42,3 @@ fn require_same_workspace(bound: &Path, current: &Path) -> Result<(), ErrorInput
     }
     Ok(())
 }
-
-#[cfg(test)]
-mod tests;

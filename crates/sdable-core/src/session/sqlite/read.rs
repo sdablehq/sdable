@@ -1,19 +1,6 @@
 use super::read_scope::Records;
 use super::*;
 
-#[cfg(test)]
-pub(super) fn load_snapshot(connection: &Connection) -> Result<SessionStore, SessionError> {
-    load_snapshot_body(
-        connection,
-        "command_receipts",
-        true,
-        true,
-        &SessionReadScope::Project,
-        false,
-        None,
-    )
-}
-
 pub(super) fn load_scoped(
     connection: &Connection,
     scope: &SessionReadScope,

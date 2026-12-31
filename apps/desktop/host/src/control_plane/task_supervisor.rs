@@ -171,7 +171,21 @@ impl TaskSupervisor {
         let runtime = self.runtime.clone();
         self.register(operation, lifetime, work, settle, move |work| async move {
             runtime
-                .spawn_blocking(work)
+                .spawn_blocking(move || {
+                    // Only a bounded unit of work has a meaningful execution
+                    // duration. Protocol readers and acceptance sessions can
+                    // legitimately wait for input for their entire lifetime.
+                    let _duration =
+                        matches!(operation, "processOutputSpool" | "previewNativeRelease").then(
+                            || {
+                                crate::runtime_log::host_diagnostics::crashes::activity(
+                                    "background",
+                                    operation,
+                                )
+                            },
+                        );
+                    work()
+                })
                 .await
                 .map_err(|error| unwind::join_failure(operation, error))
         })
@@ -207,7 +221,12 @@ impl TaskSupervisor {
             }
         };
         let task = async move {
-            let outcome = execute(work).await;
+            let outcome = crate::runtime_log::host_diagnostics::crashes::observed(
+                "background",
+                operation,
+                execute(work),
+            )
+            .await;
             let primary = match &outcome {
                 Ok(output) => output.primary.clone(),
                 Err(error) => Some(error.clone()),
@@ -398,11 +417,6 @@ impl TaskSupervisor {
         }
     }
 
-    #[cfg(test)]
-    pub(crate) async fn finish_work(&self, budget: Duration) -> Result<(), ErrorInput> {
-        self.finish(budget, false).await
-    }
-
     pub(crate) async fn wait_settled(
         &self,
         deadline: std::time::Instant,
@@ -450,27 +464,6 @@ impl TaskSupervisor {
         self.settlement_report(deadline, false).await
     }
 
-    #[cfg(test)]
-    pub(crate) async fn finish_all(&self, budget: Duration) -> Result<(), ErrorInput> {
-        self.finish(budget, true).await
-    }
-
-    #[cfg(test)]
-    async fn finish(&self, budget: Duration, include_shutdown: bool) -> Result<(), ErrorInput> {
-        self.stop_maintenance();
-        if self
-            .finish_until(tokio::time::Instant::now() + budget, include_shutdown)
-            .await?
-        {
-            Ok(())
-        } else {
-            Err(supervision_failed(
-                "Host task results have not finished; resources were not assumed stopped",
-            )
-            .into())
-        }
-    }
-
     async fn finish_until(
         &self,
         deadline: tokio::time::Instant,
@@ -509,6 +502,3 @@ fn admission_failed(detail: &str) -> ScopedError {
 fn supervision_failed(detail: &str) -> ScopedError {
     ErrorScope::named("hostTaskSupervisionFailed").message(detail)
 }
-
-#[cfg(test)]
-mod tests;

@@ -27,6 +27,7 @@ pub(super) struct AcpServer {
     pub(super) sdable_session_id: String,
     pub(super) process: Arc<super::acp_process::AcpProcess>,
     pub(super) alive: Arc<AtomicBool>,
+    pub(super) acquisition_failed: AtomicBool,
     pub(super) stdin: Arc<Mutex<Option<ChildStdin>>>,
     pub(super) pending: Arc<Mutex<BTreeMap<i64, mpsc::Sender<Value>>>>,
     pub(super) by_session: Arc<Mutex<BTreeMap<String, mpsc::Sender<Value>>>>,
@@ -58,6 +59,15 @@ pub(super) struct OpenedSession {
 pub(super) const ACP_TRANSPORT_CLOSED_KEY: &str = "$sdableTransportClosed";
 
 impl AcpServer {
+    pub(super) fn require_acquisition_settled(&self) -> Result<(), ErrorInput> {
+        if self.acquisition_failed.load(Ordering::Acquire)
+            && (!self.process.is_settled() || self.process.retained_for_commit())
+        {
+            return Err("Original ACP Session acquisition still requires cleanup".into());
+        }
+        Ok(())
+    }
+
     pub(super) fn is_alive(&self) -> bool {
         self.alive.load(Ordering::Acquire) && self.process.is_open()
     }
@@ -94,18 +104,29 @@ impl AcpServer {
     }
 
     pub(super) fn write_with_outcome(&self, value: Value) -> Result<(), agents::AgentTurnFailure> {
+        self.write_cancellable(value, None, None).map(|_| ())
+    }
+
+    pub(super) fn write_cancellable(
+        &self,
+        value: Value,
+        cancel: Option<&mpsc::Receiver<()>>,
+        admission: Option<&super::supervisor::Admission>,
+    ) -> Result<Dispatch<()>, agents::AgentTurnFailure> {
         let acquiring = matches!(
             value.get("method").and_then(Value::as_str),
             Some(
                 "session/prompt"
+                    | native_steering::STEERING_METHOD
                     | "session/new"
                     | "session/load"
                     | "session/resume"
                     | "session/set_config_option"
+                    | "session/set_model"
                     | "session/set_mode"
             )
         );
-        let write = || -> Result<(), agents::AgentTurnFailure> {
+        let write = || -> Result<Dispatch<()>, agents::AgentTurnFailure> {
             if acquiring {
                 self.history_requests
                     .allow_request(value.get("id").and_then(Value::as_i64))?;
@@ -139,7 +160,14 @@ impl AcpServer {
                     .unwrap_or_else(|| ErrorInput::from("ACP connection is closing"));
                 return Err(error.into());
             };
-            agents::write_rpc(stdin, value).map_err(agents::AgentTurnFailure::unknown)
+            Dispatch::write(cancel, admission, || {
+                let mut observed = crate::runtime_log::operation_trace::WireWrite::new(
+                    stdin,
+                    &value,
+                    &configuration.protocol,
+                );
+                agents::write_rpc(&mut observed, value)
+            })
         };
         if acquiring {
             self.process.with_admission(|| Ok(write()))?
@@ -153,19 +181,13 @@ impl AcpServer {
             .map(|(_, result)| result)
     }
 
-    #[cfg(test)]
-    pub(super) fn cleanup_request(&self, method: &str, params: Value) -> Result<Value, ErrorInput> {
-        self.request_with_budget(method, params, None)
-            .map(|(_, result)| result)
-    }
-
     fn request_with_budget(
         &self,
         method: &str,
         params: Value,
         budget: Option<agents::ModelDiscoveryBudget>,
     ) -> Result<(i64, Value), ErrorInput> {
-        self.request_with_policy(method, params, budget, false)
+        self.request_with_policy(method, params, budget, false, None)
     }
 
     pub(super) fn read_only_request(
@@ -173,8 +195,23 @@ impl AcpServer {
         method: &str,
         params: Value,
     ) -> Result<Value, ErrorInput> {
-        self.request_with_policy(method, params, None, true)
+        self.request_with_policy(method, params, None, true, None)
             .map(|(_, value)| value)
+    }
+
+    pub(super) fn request_steering(
+        &self,
+        params: Value,
+        admission: &Admission,
+    ) -> Result<Value, ErrorInput> {
+        self.request_with_policy(
+            native_steering::STEERING_METHOD,
+            params,
+            self.discovery_budget,
+            false,
+            Some(admission),
+        )
+        .map(|(_, value)| value)
     }
 
     fn request_with_policy(
@@ -183,6 +220,7 @@ impl AcpServer {
         params: Value,
         budget: Option<agents::ModelDiscoveryBudget>,
         passive: bool,
+        admission: Option<&Admission>,
     ) -> Result<(i64, Value), ErrorInput> {
         let provider_session_id = params
             .get("sessionId")
@@ -219,12 +257,23 @@ impl AcpServer {
                 return Err(failure(input, Some(id), "prepare"));
             }
         };
-        if let Err(error) = self.write(json!({
-            "jsonrpc": "2.0", "id": id, "method": method, "params": params
-        })) {
+        if let Err(error) = self.write_cancellable(
+            json!({
+                "jsonrpc": "2.0", "id": id, "method": method, "params": params
+            }),
+            None,
+            admission,
+        ) {
             let _ = routes.take_response(&id);
+            if admission.is_some() && !error.outcome_unknown {
+                // A retired handle never entered the pipe. It cannot retire the
+                // same transport now used by a newer Turn.
+                return Err(ErrorInput::source(steering::SteeringNotSent(
+                    error.into_error(),
+                )));
+            }
             self.alive.store(false, Ordering::Release);
-            return Err(failure(error, Some(id), "write"));
+            return Err(failure(error.into_error(), Some(id), "write"));
         }
         let remaining = match budget {
             Some(budget) => budget.remaining(method),
@@ -547,12 +596,18 @@ impl AcpServer {
 
     pub(super) fn close_session(&self, provider_session_id: &str) -> Result<(), ErrorInput> {
         if !self.initialized_capabilities.protocol.close_session {
-            return Ok(());
+            return Err(
+                "ACP session/close was not negotiated; native Session release is unconfirmed"
+                    .into(),
+            );
         }
         self.process
             .register_provider_session(provider_session_id)?;
         self.process
             .close_protocol_until(provider_session_id, Instant::now() + ACP_STARTUP_TIMEOUT)?;
+        if !self.process.provider_session_closed(provider_session_id) {
+            return Err("ACP session/close has no confirmation for this native Session".into());
+        }
         self.configurations
             .lock()
             .map_err(|_| "ACP configuration lock poisoned")?

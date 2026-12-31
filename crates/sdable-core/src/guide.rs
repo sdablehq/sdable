@@ -6,8 +6,6 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
-#[cfg(test)]
-use std::path::Path;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -442,9 +440,6 @@ fn normalized_fields(
     }
     Ok((title, body))
 }
-
-#[cfg(test)]
-mod tests;
 
 fn guide_rejection(message: impl Into<String>) -> crate::error::ErrorInput {
     crate::error::ErrorInput::source(crate::error::OperationRejection {

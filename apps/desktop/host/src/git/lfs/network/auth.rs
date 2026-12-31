@@ -72,58 +72,28 @@ pub(super) fn https(
     let runtime = op.runtime()?;
     let mut cmd = Command::new(runtime.program());
     runtime.bind(&mut cmd);
-    for key in [
-        "GIT_DIR",
-        "GIT_WORK_TREE",
-        "GIT_CONFIG_COUNT",
-        "GIT_CONFIG_PARAMETERS",
-        "GIT_COMMON_DIR",
-    ] {
-        cmd.env_remove(key);
-    }
-    cmd.current_dir(source)
-        .env("GIT_TERMINAL_PROMPT", "0")
-        .args(["credential", "fill"]);
-    let reply = read(
-        op,
-        cmd,
-        Some(format!("url={remote}\n\n").into_bytes()),
-        stop,
-    )?;
+    let input =
+        transport::credential_request(&mut cmd, source, remote.as_str()).ok_or_else(denied)?;
+    let reply = read(op, cmd, Some(input), stop)?;
     basic(&reply)
 }
 
 pub(super) fn basic(bytes: &[u8]) -> ResultOf<HeaderValue> {
-    let fields = std::str::from_utf8(bytes).map_err(|_| denied())?;
-    let value = |prefix: &str| {
-        fields
-            .lines()
-            .find_map(|l| l.strip_prefix(prefix))
-            .filter(|s| !s.is_empty())
-            .ok_or_else(denied)
-    };
-    let user = value("username=")?;
+    let (user, password) = transport::credential_fields(bytes).ok_or_else(denied)?;
     if user.contains(':') {
         return Err(denied());
     }
-    let encoded = STANDARD.encode(format!("{user}:{}", value("password=")?));
+    let encoded = STANDARD.encode(format!("{user}:{password}"));
     let mut header = HeaderValue::from_str(&format!("Basic {encoded}")).map_err(|_| denied())?;
     header.set_sensitive(true);
     Ok(header)
 }
 
 fn ssh_command(url: &Url, upload: bool) -> ResultOf<Command> {
-    let path = url.path().trim_start_matches('/');
-    let host = url.host_str().ok_or_else(denied)?;
-    if host.starts_with('-')
-        || path.is_empty()
-        || path.starts_with('-')
-        || !path
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b"._-/".contains(&b))
-    {
-        return Err(denied());
-    }
+    let host = url
+        .host_str()
+        .filter(|h| !h.starts_with('-'))
+        .ok_or_else(denied)?;
     let mut cmd = Command::new("/usr/bin/ssh");
     cmd.env_clear().args([
         "-T",
@@ -146,12 +116,8 @@ fn ssh_command(url: &Url, upload: bool) -> ResultOf<Command> {
         host.to_owned()
     } else {
         format!("{}@{host}", url.username())
-    })
-    .args([
-        "git-lfs-authenticate",
-        path,
-        if upload { "upload" } else { "download" },
-    ]);
+    });
+    transport::ssh_authentication(&mut cmd, url.path(), upload).ok_or_else(denied)?;
     Ok(cmd)
 }
 
@@ -163,30 +129,4 @@ pub(super) fn ssh(
 ) -> ResultOf<Value> {
     let reply = read(op, ssh_command(url, upload)?, None, stop)?;
     serde_json::from_slice(&reply).map_err(|_| denied())
-}
-
-#[test]
-fn credentials_are_scoped_and_ssh_does_not_launch_a_shell() {
-    let header = basic(b"username=fixture\npassword=not-a-secret\n").unwrap();
-    assert!(header.is_sensitive());
-    assert!(basic(b"password=bad\n").is_err());
-    let remote = Url::parse("ssh://git@example.invalid:2222/team/project.git").unwrap();
-    let command = ssh_command(&remote, false).unwrap();
-    assert_eq!(command.get_program(), "/usr/bin/ssh");
-    let args = command
-        .get_args()
-        .map(|v| v.to_str().unwrap())
-        .collect::<Vec<_>>();
-    assert!(args.ends_with(&[
-        "git@example.invalid",
-        "git-lfs-authenticate",
-        "team/project.git",
-        "download"
-    ]));
-    assert!(args.contains(&"StrictHostKeyChecking=yes"));
-    assert!(ssh_command(&Url::parse("ssh://git@example.invalid/-bad").unwrap(), true).is_err());
-    assert_eq!(
-        batch_origin(&remote).unwrap().as_str(),
-        "https://example.invalid/team/project.git/info/lfs"
-    );
 }

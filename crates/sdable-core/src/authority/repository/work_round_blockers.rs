@@ -271,6 +271,3 @@ fn require_current_round(
         })
         .ok_or_else(|| rejected("Blocker command targets an obsolete WorkRound"))
 }
-
-#[cfg(test)]
-mod tests;

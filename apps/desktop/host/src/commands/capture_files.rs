@@ -223,6 +223,3 @@ fn finish<T>(
         (Ok(value), Ok(())) => Ok(value),
     }
 }
-
-#[cfg(test)]
-mod tests;

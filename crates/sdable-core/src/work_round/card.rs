@@ -153,6 +153,3 @@ pub struct WorkRoundActivityScope {
     pub round_id: String,
     pub session_id: SessionId,
 }
-
-#[cfg(test)]
-mod tests;

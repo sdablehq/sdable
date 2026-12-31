@@ -260,7 +260,24 @@ impl AgentMetadataCache {
         discovery.diagnostic = None;
     }
 
+    pub(crate) fn invalidate_runtime_account(&mut self, adapter: &str) {
+        if let Some(statuses) = self.authentication_observations.get_mut(adapter) {
+            statuses.remove("account");
+            statuses.remove("provider");
+        }
+        if let Some(entry) = self.entries.get_mut(adapter) {
+            entry.probe.account = None;
+            entry.probe.account_signed_in = false;
+            entry.probe.account_authentication_checked = false;
+            entry.probe.account_authentication_detail = None;
+        }
+    }
+
     pub fn invalidate_configuration(&mut self, adapter: &str) -> Result<(), ErrorInput> {
+        self.connection_warnings.remove(adapter);
+        if !super::agent_ids().any(|id| id == adapter) {
+            self.authentication_observations.remove(adapter);
+        }
         if let Some(entry) = self.entries.get_mut(adapter) {
             entry.probe.state = AgentProbeState::Detected;
             entry.probe.chat_capable = false;
@@ -404,14 +421,6 @@ impl AgentMetadataCache {
     }
 }
 
-#[cfg(test)]
-pub fn version_major(version: &str) -> Option<u64> {
-    version
-        .split(|character: char| !character.is_ascii_digit())
-        .find(|part| !part.is_empty())
-        .and_then(|part| part.parse().ok())
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AgentRuntimeIdentity {
     pub executable_path: PathBuf,
@@ -509,15 +518,6 @@ impl AgentMetadataCache {
     }
 }
 
-#[cfg(test)]
-pub(crate) async fn runtime_identity_for_executable(
-    adapter: &str,
-    executable: &Path,
-    node: &Path,
-) -> Result<AgentRuntimeIdentity, ErrorInput> {
-    observe_runtime_identity(adapter, executable, Some(node)).await
-}
-
 async fn observe_runtime_identity(
     adapter: &str,
     executable: &Path,
@@ -559,19 +559,6 @@ async fn observe_runtime_identity(
 
 #[allow(
     clippy::disallowed_methods,
-    reason = "Explicit availability scoped probe threads require a version observation without changing protocol or publication ownership"
-)]
-#[cfg(test)]
-pub(crate) fn runtime_identity_for_executable_blocking(
-    adapter: &str,
-    executable: &Path,
-    node: &Path,
-) -> Result<AgentRuntimeIdentity, ErrorInput> {
-    tauri::async_runtime::block_on(runtime_identity_for_executable(adapter, executable, node))
-}
-
-#[allow(
-    clippy::disallowed_methods,
     reason = "Explicit runtime observations reuse the finite process owner from a blocking task"
 )]
 pub(crate) fn observe_runtime_identity_blocking(
@@ -581,11 +568,3 @@ pub(crate) fn observe_runtime_identity_blocking(
 ) -> Result<AgentRuntimeIdentity, ErrorInput> {
     tauri::async_runtime::block_on(observe_runtime_identity(adapter, executable, node))
 }
-
-#[cfg(test)]
-#[path = "../../../../../../quality/cases/rust/desktop/agents/catalog/metadata_tests.rs"]
-mod tests;
-
-#[cfg(test)]
-#[path = "metadata/discovery_tests.rs"]
-mod discovery_tests;

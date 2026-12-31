@@ -6,6 +6,8 @@ export const sdableToolNames = [
   "sdable_experiment_update",
   "sdable_artifact_extract",
   "sdable_experiment_finish",
+  "sdable_create_workspace",
+  "sdable_read_workspace",
   "sdable_read_ideas",
   "sdable_capture_points",
   "sdable_organize_ideas",

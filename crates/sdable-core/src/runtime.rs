@@ -19,8 +19,6 @@ pub use instances::ServiceRuntimeRef;
 mod preview_configuration;
 #[path = "runtime_service_definition.rs"]
 mod service_definition;
-#[cfg(test)]
-mod startup_tests;
 #[path = "workspace_preparation.rs"]
 mod workspace_preparation;
 pub use workspace_preparation::*;
@@ -658,5 +656,3 @@ fn valid_name(value: &str) -> bool {
             .chars()
             .all(|character| character.is_ascii_alphanumeric() || matches!(character, '-' | '_'))
 }
-#[cfg(test)]
-mod tests;

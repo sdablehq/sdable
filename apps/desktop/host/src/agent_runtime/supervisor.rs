@@ -2,16 +2,20 @@ use super::preparation::require_generation;
 use super::*;
 use sdable_core::error::ErrorInput;
 
+mod admission;
+pub(crate) use admission::Admission;
+mod driver;
 mod idle_closes;
 mod recent_sessions;
+mod registry;
 pub(super) use idle_closes::IdleSessionClose;
-#[cfg(test)]
-pub(super) use recent_sessions::RECENT_SESSION_TTL;
 pub(super) use recent_sessions::RecentSessionWindow;
 
 pub(super) struct AgentRuntimeSupervisor {
-    pub(super) acp: Mutex<BTreeMap<String, Arc<AcpHost>>>,
-    pub(super) sdk: Mutex<BTreeMap<String, Arc<super::SdkHost>>>,
+    drivers: Arc<Mutex<registry::Registry>>,
+    bindings: Mutex<BTreeMap<String, driver::Binding>>,
+    pub(super) acp: registry::Hosts<AcpHost>,
+    pub(super) sdk: registry::Hosts<super::SdkHost>,
     pub(super) preparation_generations: Mutex<BTreeMap<String, u64>>,
     target_logins: Mutex<BTreeMap<String, usize>>,
     recent_sessions: Mutex<RecentSessionWindow>,
@@ -23,12 +27,15 @@ pub(super) struct AgentRuntimeSupervisor {
 
 impl Default for AgentRuntimeSupervisor {
     fn default() -> Self {
+        let drivers = Arc::new(Mutex::new(registry::Registry::default()));
         Self {
+            acp: registry::Hosts::new(&drivers),
+            sdk: registry::Hosts::new(&drivers),
+            drivers,
+            bindings: Mutex::default(),
             owners: Arc::new(AcpProcessOwners::default()),
             optional_node: Default::default(),
             warmup: super::warmup::WarmupOwner::default(),
-            acp: Mutex::new(BTreeMap::new()),
-            sdk: Mutex::new(BTreeMap::new()),
             preparation_generations: Mutex::new(BTreeMap::new()),
             target_logins: Mutex::new(BTreeMap::new()),
             recent_sessions: Mutex::new(RecentSessionWindow::default()),
@@ -63,164 +70,10 @@ impl AgentRuntimeSupervisor {
         for host in self.sdk_hosts()? {
             ids.extend(host.owned_session_ids()?);
         }
+        ids.extend(self.bound_session_ids()?);
         ids.extend(self.idle_closes()?.into_iter().map(|close| close.session));
         Ok(ids.into_iter().collect())
     }
-    pub(super) fn read_native_history_page(
-        &self,
-        adapter: &str,
-        session_id: &str,
-        cwd: &Path,
-        model: &str,
-        permission_mode: agents::AgentPermissionMode,
-        request: AgentNativeHistoryRequest,
-    ) -> Result<AgentHistoryReadResult, ErrorInput> {
-        if let Some(host) = self.sdk_host(adapter)? {
-            return host.read_history();
-        }
-        let host = self
-            .acp
-            .lock()
-            .map_err(|_| "ACP Host map lock poisoned")?
-            .get(adapter)
-            .cloned()
-            .ok_or("ACP Host was not prepared")?;
-        host.read_native_history_page(session_id, cwd, model, permission_mode, request)
-    }
-    pub(super) fn history_read_mode(
-        &self,
-        adapter: &str,
-        session_id: &str,
-        model: &str,
-        permission_mode: agents::AgentPermissionMode,
-    ) -> Result<AgentHistoryReadMode, ErrorInput> {
-        if let Some(host) = self.sdk_host(adapter)? {
-            return Ok(host.history_read_mode());
-        }
-        let host = self
-            .acp
-            .lock()
-            .map_err(|_| "ACP Host map lock poisoned")?
-            .get(adapter)
-            .cloned()
-            .ok_or("ACP Host was not prepared")?;
-        host.history_read_mode(session_id, model, permission_mode)
-    }
-    pub(super) fn read_full_history(
-        &self,
-        adapter: &str,
-        session_id: &str,
-        provider_session_id: &str,
-        cwd: &Path,
-        model: &str,
-        permission_mode: agents::AgentPermissionMode,
-    ) -> Result<AgentHistoryReadResult, ErrorInput> {
-        if let Some(host) = self.sdk_host(adapter)? {
-            return host.read_history();
-        }
-        let host = self
-            .acp
-            .lock()
-            .map_err(|_| "ACP Host map lock poisoned")?
-            .get(adapter)
-            .cloned()
-            .ok_or("ACP Host was not prepared")?;
-        host.read_full_history(session_id, provider_session_id, cwd, model, permission_mode)
-    }
-    #[cfg(test)]
-    pub(super) fn run_turn<F, G>(
-        &self,
-        session_id: &str,
-        adapter: &str,
-        request: AgentTurnRequest<'_, impl AcpPrompt>,
-        mut on_dispatched: G,
-        mut on_delta: F,
-    ) -> Result<AgentTurnOutput, agents::AgentTurnFailure>
-    where
-        F: FnMut(&AgentTurnSnapshot),
-        G: FnMut() -> Result<(), ErrorInput>,
-    {
-        if let Some(host) = self.sdk_host(adapter)? {
-            return host.run_turn_bound(
-                session_id,
-                request,
-                &mut |_, _| Ok(()),
-                &mut on_dispatched,
-                &mut |snapshot, effect| {
-                    let _ = effect;
-                    on_delta(snapshot);
-                },
-            );
-        }
-        let host = self
-            .acp
-            .lock()
-            .map_err(|_| "ACP Host map lock poisoned")?
-            .get(adapter)
-            .cloned();
-        if let Some(host) = host {
-            return host.run_turn(session_id, request, &mut on_dispatched, &mut on_delta);
-        }
-        Err(
-            ErrorInput::message(if agents::adapter_chat_capability_implemented(adapter) {
-                format!("{adapter} ACP Host was not prepared")
-            } else {
-                format!("{adapter} does not provide an ACP runtime profile")
-            })
-            .into(),
-        )
-    }
-
-    pub(super) fn run_turn_bound<F, G, H>(
-        &self,
-        session_id: &str,
-        adapter: &str,
-        request: AgentTurnRequest<'_, impl AcpPrompt>,
-        rework: Option<ReworkPrompt>,
-        mut on_opened: H,
-        mut on_dispatched: G,
-        mut on_delta: F,
-    ) -> Result<AgentTurnOutput, agents::AgentTurnFailure>
-    where
-        F: FnMut(&AgentTurnSnapshot, AcpStreamUpdate),
-        G: FnMut() -> Result<(), ErrorInput>,
-        H: FnMut(&str, &Path) -> Result<(), ErrorInput>,
-    {
-        self.warmup.cancel(adapter);
-        if let Some(host) = self.sdk_host(adapter)? {
-            if rework.is_some() {
-                return Err(ErrorInput::message(format!(
-                    "{adapter} execution binding has no Rework handoff contract"
-                ))
-                .into());
-            }
-            return host.run_turn_bound(
-                session_id,
-                request,
-                &mut on_opened,
-                &mut on_dispatched,
-                &mut on_delta,
-            );
-        }
-        let host = self
-            .acp
-            .lock()
-            .map_err(|_| "ACP Host map lock poisoned")?
-            .get(adapter)
-            .cloned();
-        if let Some(host) = host {
-            return host.run_turn_bound_with_material(
-                session_id,
-                request,
-                rework,
-                &mut on_opened,
-                &mut on_dispatched,
-                &mut on_delta,
-            );
-        }
-        Err(ErrorInput::message(format!("{adapter} ACP Host was not prepared")).into())
-    }
-
     pub(super) fn with_unoccupied_connector<T>(
         &self,
         adapter: &str,
@@ -437,45 +290,29 @@ impl AgentRuntimeSupervisor {
     }
 
     pub(super) fn drop_session(&self, session_id: &str) -> bool {
-        for host in self.sdk_hosts().unwrap_or_default() {
-            let _ = host.release_session(session_id);
-        }
-        let acp_hosts = self
-            .acp
-            .lock()
-            .map(|hosts| hosts.values().cloned().collect::<Vec<_>>())
-            .unwrap_or_default();
-        for host in acp_hosts {
-            let _ = host.close_session(session_id);
-        }
+        let released = match self.release_driver(session_id, false) {
+            Ok(outcome) => outcome,
+            Err(error) => {
+                crate::runtime_log::host_diagnostics::record_observation(
+                    "agentSessionRelease",
+                    serde_json::json!({"sessionId":session_id,"error":error.as_error().to_string()}),
+                );
+                return false;
+            }
+        };
         if let Ok(mut recent) = self.recent_sessions.lock() {
-            return recent.remove(session_id);
+            recent.remove(session_id);
         }
-        false
+        released == driver::Release::Released
     }
 
     pub(super) fn release_closed_sessions(&self, session_ids: &[String]) -> Result<(), ErrorInput> {
-        let hosts = self
-            .acp
-            .lock()
-            .map_err(|_| "ACP host map lock poisoned")?
-            .values()
-            .cloned()
-            .collect::<Vec<_>>();
         let mut failures = Vec::new();
-        for host in self.sdk_hosts()? {
-            for session in session_ids {
-                if let Err(error) = host.release_session(session) {
-                    failures.push(error);
-                }
-            }
-        }
-        for host in hosts {
-            if let Err(error) = host.release_closed_sessions(session_ids) {
-                failures.push(error);
-            }
-        }
         for session in session_ids {
+            if let Err(error) = self.release_driver(session, true) {
+                failures.push(error);
+                continue;
+            }
             if let Ok(mut recent) = self.recent_sessions.lock() {
                 recent.remove(session);
             }
@@ -491,59 +328,11 @@ impl AgentRuntimeSupervisor {
     }
 
     pub(super) fn runtime_hosts(&self) -> Result<Vec<Arc<AcpHost>>, ErrorInput> {
-        Ok(self
-            .acp
-            .lock()
-            .map_err(|_| "ACP Host map lock poisoned")?
-            .values()
-            .cloned()
-            .collect())
-    }
-
-    pub(super) fn sdk_host(
-        &self,
-        adapter: &str,
-    ) -> Result<Option<Arc<super::SdkHost>>, ErrorInput> {
-        Ok(self
-            .sdk
-            .lock()
-            .map_err(|_| "SDK Host map lock poisoned")?
-            .get(adapter)
-            .cloned())
+        self.maintenance_hosts(&self.acp)
     }
 
     pub(super) fn sdk_hosts(&self) -> Result<Vec<Arc<super::SdkHost>>, ErrorInput> {
-        Ok(self
-            .sdk
-            .lock()
-            .map_err(|_| "SDK Host map lock poisoned")?
-            .values()
-            .cloned()
-            .collect())
-    }
-
-    #[cfg(test)]
-    pub(super) fn sdk_contract_host(
-        &self,
-        adapter: &str,
-    ) -> Result<Option<Arc<super::sdk_contract::SdkContractHost>>, ErrorInput> {
-        Ok(self.sdk_host(adapter)?.and_then(|host| host.contract()))
-    }
-
-    #[cfg(test)]
-    pub(super) fn prepare_sdk_contract(
-        &self,
-        adapter: &str,
-        config: super::sdk_contract::SdkContractConfig,
-    ) -> Result<(), ErrorInput> {
-        let generations = self
-            .preparation_generations
-            .lock()
-            .map_err(|_| "Agent preparation generation lock poisoned")?;
-        let generation = generations.get(adapter).copied().unwrap_or_default();
-        drop(generations);
-        self.prepare_sdk_contract_at_generation(adapter, generation, config)
-            .map(|_| ())
+        self.maintenance_hosts(&self.sdk)
     }
 
     pub(super) fn prepare_sdk_contract_at_generation(
@@ -557,7 +346,11 @@ impl AgentRuntimeSupervisor {
             .lock()
             .map_err(|_| "Agent preparation generation lock poisoned")?;
         require_generation(&generations, adapter, generation)?;
-        let mut hosts = self.sdk.lock().map_err(|_| "SDK Host map lock poisoned")?;
+        if config.adapter_id != adapter {
+            return Err("SDK driver identity mismatch".into());
+        }
+        let mut hosts = self.sdk.lock()?;
+        hosts.check(adapter)?;
         if let Some(existing) = hosts.get(adapter) {
             if let Some(contract) = existing.contract() {
                 if contract.capabilities() == &config.capabilities
@@ -569,12 +362,19 @@ impl AgentRuntimeSupervisor {
                     ));
                 }
             }
-            existing.release_all();
+            if existing.contract().is_none() {
+                return Err("Conflicting SDK driver".into());
+            }
+            if !existing.owned_session_ids()?.is_empty() {
+                return Err("Current SDK driver still owns Sessions".into());
+            }
+            existing.release_sessions(Instant::now() + Duration::from_secs(2))?;
+            hosts.remove(adapter);
         }
         let host = Arc::new(super::SdkHost::Contract(Arc::new(
             super::sdk_contract::SdkContractHost::start(config),
         )));
-        hosts.insert(adapter.to_owned(), Arc::clone(&host));
+        hosts.publish(adapter.to_owned(), Arc::clone(&host))?;
         drop(hosts);
         drop(generations);
         Ok(super::preparation::PreparedAgentConnection::sdk(
@@ -594,7 +394,11 @@ impl AgentRuntimeSupervisor {
             .lock()
             .map_err(|_| "Agent preparation generation lock poisoned")?;
         require_generation(&generations, adapter, generation)?;
-        let mut hosts = self.sdk.lock().map_err(|_| "SDK Host map lock poisoned")?;
+        if config.adapter_id != adapter {
+            return Err("SDK driver identity mismatch".into());
+        }
+        let mut hosts = self.sdk.lock()?;
+        hosts.check(adapter)?;
         if let Some(existing) = hosts.get(adapter) {
             if let Some(cursor) = existing.cursor()
                 && cursor.is_initialized()
@@ -606,22 +410,50 @@ impl AgentRuntimeSupervisor {
                 ));
             }
         }
-        let retired = hosts.remove(adapter);
-        drop(hosts);
-        drop(generations);
-        if let Some(previous) = retired {
-            previous.release_all();
+        if hosts
+            .get(adapter)
+            .is_some_and(|existing| existing.cursor().is_none())
+        {
+            return Err("Conflicting SDK driver".into());
         }
-        let host = Arc::new(super::SdkHost::Cursor(Arc::new(
-            super::cursor_sdk::CursorSdkHost::start(config)?,
-        )));
+        if hosts
+            .get(adapter)
+            .is_some_and(|existing| !existing.is_initialized())
+        {
+            // Revoke this publication but keep the old session bindings for
+            // their own release. Other sessions can now use a fresh bridge.
+            drop(hosts);
+            self.retire_driver(adapter)?;
+            drop(generations);
+        } else {
+            if let Some(existing) = hosts.get(adapter)
+                && !existing.owned_session_ids()?.is_empty()
+            {
+                return Err("Current SDK driver still owns Sessions".into());
+            }
+            let retired = hosts.remove(adapter);
+            drop(hosts);
+            drop(generations);
+            if let Some(previous) = retired.and_then(|host| host.cursor()) {
+                previous.process.request_normal_close()?;
+                previous.close_listener(Instant::now() + Duration::from_secs(2), false)?;
+            }
+        }
+        let cursor = Arc::new(super::cursor_sdk::CursorSdkHost::start_owned(
+            config,
+            &self.owners,
+        )?);
+        let host = Arc::new(super::SdkHost::Cursor(cursor.clone()));
         let generations = self
             .preparation_generations
             .lock()
             .map_err(|_| "Agent preparation generation lock poisoned")?;
         require_generation(&generations, adapter, generation)?;
-        let mut hosts = self.sdk.lock().map_err(|_| "SDK Host map lock poisoned")?;
-        hosts.insert(adapter.to_owned(), Arc::clone(&host));
+        let mut hosts = self.sdk.lock()?;
+        hosts.check(adapter)?;
+        self.owners.publish(&cursor.process, || {
+            hosts.publish(adapter.to_owned(), Arc::clone(&host))
+        })??;
         drop(hosts);
         drop(generations);
         Ok(super::preparation::PreparedAgentConnection::sdk(
@@ -631,8 +463,11 @@ impl AgentRuntimeSupervisor {
     }
 
     pub(super) fn steering_supported(&self, adapter: &str) -> Result<bool, ErrorInput> {
-        if let Some(host) = self.sdk_host(adapter)? {
-            return Ok(host.supports_steering());
+        if let Some(supported) = self
+            .prepared_driver(adapter)?
+            .and_then(|driver| driver.steering_capability())
+        {
+            return Ok(supported);
         }
         Ok(self
             .owners
@@ -695,17 +530,6 @@ impl AgentRuntimeSupervisor {
         Ok(())
     }
 
-    #[cfg(test)]
-    pub(super) fn set_last_use_for_test(&self, session: &str, last_use: Instant) {
-        self.recent_sessions
-            .lock()
-            .unwrap()
-            .sessions
-            .get_mut(session)
-            .unwrap()
-            .last_touched = last_use;
-    }
-
     pub(super) fn retain_idle_reason(
         &self,
         session: &str,
@@ -729,6 +553,3 @@ impl AgentRuntimeSupervisor {
         Ok(())
     }
 }
-
-#[cfg(test)]
-mod connector_publication_tests;

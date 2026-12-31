@@ -83,10 +83,3 @@ pub(super) fn observe_call(snapshot: &mut AgentTurnSnapshot, id: &str) {
         part.arguments = Some(serde_json::to_string(&data).expect("serializable display window"));
     }
 }
-
-#[cfg(test)]
-mod tests;
-
-#[cfg(test)]
-#[path = "../../../../../../quality/cases/rust/desktop/agent_runtime/acp_updates/plan_windows/live.rs"]
-mod live;

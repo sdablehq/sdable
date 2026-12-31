@@ -463,6 +463,3 @@ impl AuthorityStore {
         Ok(attempt)
     }
 }
-
-#[cfg(test)]
-mod tests;

@@ -99,23 +99,28 @@ pub(super) async fn deliver_steering(
     if let Err(error) = notify_owner(&app, &id).await {
         return Err(settle_before_send(&app, &id, &message_id, &active_turn_id, error).await);
     }
-    let outcome = tauri::async_runtime::spawn_blocking(move || {
+    let worker = crate::runtime_log::operation_trace::blocking(move || {
         delivery_connection.inject(input, &message.input.images, &message.input.image_offsets)
-    })
-    .await
-    .map_err(|error| {
-        ErrorInput::from(crate::response::unwind::tauri_join_failure(
-            "deliver_steering",
-            error,
-        ))
-    })
-    .and_then(|result| result);
+    });
+    let outcome = tauri::async_runtime::spawn_blocking(worker)
+        .await
+        .map_err(|error| {
+            ErrorInput::from(crate::response::unwind::tauri_join_failure(
+                "deliver_steering",
+                error,
+            ))
+        })
+        .and_then(|result| result);
     let (result, diagnostic) = match &outcome {
         Ok(delivery) => match delivery.result {
             SteeringResult::Injected => (SteeringSettlement::Injected, None),
             SteeringResult::NoRunningTurn => (
                 SteeringSettlement::NoRunningTurn,
                 Some("The original Turn ended before it could consume this input.".to_owned()),
+            ),
+            SteeringResult::OriginalRunEnded => (
+                SteeringSettlement::Rejected,
+                Some("The original Turn is no longer available. Resume sending to continue.".to_owned()),
             ),
             SteeringResult::UnsupportedContent => (
                 SteeringSettlement::Rejected,
@@ -138,6 +143,7 @@ pub(super) async fn deliver_steering(
         Ok(_) => None,
     };
     let delivery = outcome.ok();
+    let position = delivery.as_ref().and_then(|value| value.position.clone());
     let settle_app = app.clone();
     let settle_id = id.clone();
     let settle_message = message_id.clone();
@@ -147,12 +153,13 @@ pub(super) async fn deliver_steering(
         Ok(settle_app
             .state::<RegistryState>()
             .sessions
-            .settle_steering_delivery(
+            .settle_steering_at(
                 &settle_id,
                 &settle_message,
                 &settle_turn,
                 result,
                 settle_diagnostic,
+                position,
             ))
     })
     .await

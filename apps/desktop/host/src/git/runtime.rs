@@ -6,8 +6,6 @@ pub(crate) struct GitRuntime(Arc<RuntimeOrigin>);
 
 enum RuntimeOrigin {
     Application(PathBuf),
-    #[cfg(test)]
-    HostToolchain,
 }
 
 #[derive(Clone)]
@@ -23,11 +21,6 @@ impl GitRuntime {
         Self(Arc::new(RuntimeOrigin::Application(resource_root)))
     }
 
-    #[cfg(test)]
-    pub(super) fn test_host_toolchain() -> Self {
-        Self(Arc::new(RuntimeOrigin::HostToolchain))
-    }
-
     pub(super) fn resolve(&self) -> Result<GitCommand, GitMaterialError> {
         match self.0.as_ref() {
             RuntimeOrigin::Application(resource_root) => {
@@ -40,13 +33,6 @@ impl GitRuntime {
                     managed: true,
                 })
             }
-            #[cfg(test)]
-            RuntimeOrigin::HostToolchain => Ok(GitCommand {
-                program: PathBuf::from("git"),
-                exec_path: None,
-                templates: None,
-                managed: false,
-            }),
         }
     }
 }
@@ -106,6 +92,3 @@ impl GitCommand {
         }
     }
 }
-
-#[cfg(test)]
-mod tests;

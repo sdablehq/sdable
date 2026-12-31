@@ -126,6 +126,3 @@ fn close_unconfirmed(
             .any(|item| item.session_id == id.as_str())
     }) || has_active_turn()
 }
-
-#[cfg(test)]
-mod tests;

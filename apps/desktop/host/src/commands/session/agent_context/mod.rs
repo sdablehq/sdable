@@ -483,9 +483,6 @@ fn attach_image(
     Ok(agents::ToolOutcome::success("Context material read", result).with_content(content))
 }
 
-#[cfg(test)]
-mod tests;
-
 pub(crate) fn context_tool<T: Into<agents::ToolOutcome> + 'static>(
     read: impl Fn(&str, Option<&str>, usize) -> Result<T, ErrorInput> + Send + Sync + 'static,
 ) -> agents::DynamicTool {

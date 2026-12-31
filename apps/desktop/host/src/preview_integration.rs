@@ -134,6 +134,3 @@ fn validate(
         })
         .collect()
 }
-
-#[cfg(test)]
-mod tests;

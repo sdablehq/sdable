@@ -93,12 +93,6 @@ pub(super) async fn node_execution_basis_async(
 ) -> Result<sdable_core::node_runtime::NodeExecutionBasis, ErrorInput> {
     node_execution_basis_blocking(state)
 }
-#[cfg(test)]
-async fn node_execution_basis_for_configuration_async(
-    configuration: sdable_core::node_runtime::NodeRuntimeConfiguration,
-) -> Result<sdable_core::node_runtime::NodeExecutionBasis, ErrorInput> {
-    node_execution_basis_for_configuration_blocking(&configuration)
-}
 pub(super) fn node_execution_basis_blocking(
     state: &RegistryState,
 ) -> Result<sdable_core::node_runtime::NodeExecutionBasis, ErrorInput> {
@@ -287,9 +281,6 @@ pub async fn get_project_execution_readiness(
     })
 }
 
-#[cfg(test)]
-mod execution_readiness_tests;
-
 pub(super) fn runtime_checks(
     runtime: &sdable_core::openspec::OpenSpecRuntimeStatus,
 ) -> Vec<sdable_core::checks::CheckItem> {
@@ -331,9 +322,6 @@ impl From<sdable_core::openspec::OpenSpecRuntimeStatus> for RuntimeStatusReport 
         Self { runtime, checks }
     }
 }
-
-#[cfg(test)]
-mod node_probe_tests;
 
 impl RuntimeStatusReport {
     pub(super) fn from_configuration(

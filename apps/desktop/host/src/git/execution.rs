@@ -20,8 +20,7 @@ impl CommandObserver for DiffStream {
         match &mut *output {
             DiffOutput::Fingerprint(hash) => hash.update(chunk),
             DiffOutput::Preview(bytes) => {
-                let remaining = (256 * 1024 + 1) - bytes.len();
-                bytes.extend_from_slice(&chunk[..remaining.min(chunk.len())]);
+                worktree_git::query::append_bounded(bytes, chunk, 256 * 1024);
             }
         }
         Ok(())
@@ -36,13 +35,6 @@ pub(super) fn owner_failure(error: ErrorInput) -> GitMaterialError {
 }
 
 impl Operation {
-    pub(super) fn commit_tree_message(message: &str) -> Vec<u8> {
-        let mut bytes = message.as_bytes().to_vec();
-        if !bytes.ends_with(b"\n") {
-            bytes.push(b'\n');
-        }
-        bytes
-    }
     pub(super) fn git_input(
         &self,
         path: &Path,
@@ -61,16 +53,6 @@ impl Operation {
         args: &[&str],
     ) -> Result<Output, GitMaterialError> {
         self.execute_git(path, args, None, None, None, || {})
-    }
-
-    pub(super) fn git_output_index(
-        &self,
-        path: &Path,
-        index: &Path,
-        args: &[&str],
-        input: Option<Vec<u8>>,
-    ) -> Result<Output, GitMaterialError> {
-        self.execute_git(path, args, Some(index), input, None, || {})
     }
 
     pub(super) fn execute_git(
@@ -94,63 +76,7 @@ impl Operation {
         let runtime = self.runtime()?;
         let mut command = Command::new(runtime.program());
         runtime.bind(&mut command);
-        for key in [
-            "GIT_DIR",
-            "GIT_COMMON_DIR",
-            "GIT_WORK_TREE",
-            "GIT_INDEX_FILE",
-            "GIT_OBJECT_DIRECTORY",
-            "GIT_ALTERNATE_OBJECT_DIRECTORIES",
-            "GIT_CONFIG_PARAMETERS",
-            "GIT_CONFIG_COUNT",
-            "GIT_EXTERNAL_DIFF",
-            "GIT_DIFF_OPTS",
-        ] {
-            command.env_remove(key);
-        }
-        command
-            .env("GIT_TERMINAL_PROMPT", "0")
-            .args(["--no-pager", "--no-lazy-fetch", "-C"])
-            .arg(path);
-        // Only our fixed commands enter this API. Git resolves includes and
-        // worktree configuration in its own context, including in subprocesses.
-        let mut iter = args.iter().copied();
-        let verb = loop {
-            match iter.next() {
-                Some("-c") => {
-                    iter.next();
-                }
-                Some(s) if s.starts_with('-') => continue,
-                other => break other.unwrap_or_default(),
-            }
-        };
-        if matches!(
-            verb,
-            "status"
-                | "diff"
-                | "log"
-                | "show"
-                | "ls-files"
-                | "rev-list"
-                | "hash-object"
-                | "write-tree"
-        ) {
-            command.env("GIT_OPTIONAL_LOCKS", "0").args([
-                "-c",
-                "diff.autoRefreshIndex=false",
-                "-c",
-                "maintenance.auto=false",
-                "-c",
-                "gc.auto=0",
-            ]);
-        }
-        if matches!(verb, "log" | "show") {
-            command.args(["-c", "log.showSignature=false"]);
-        }
-        if self.permit.is_none() {
-            // Discovery/observation does not grant permission to launch fsmonitor.
-            command.args(["-c", "core.fsmonitor=false"]);
-        }
+        let verb = worktree_git::command::prepare(&mut command, path, args, self.permit.is_some());
         let scratch = if verb == "worktree" && !args.contains(&"add") {
             None
         } else {
@@ -161,15 +87,7 @@ impl Operation {
                 .env("GIT_INDEX_FILE", index)
                 .args(["-c", "core.splitIndex=false"]);
         }
-        let mut options = args.iter();
-        while let Some(argument) = options.next() {
-            command.arg(argument);
-            if matches!(*argument, "diff" | "show" | "log") {
-                command.args(["--no-ext-diff", "--no-textconv"]);
-                command.args(options);
-                break;
-            }
-        }
+        worktree_git::command::append(&mut command, args);
         let lease = Box::new((self.permit.clone(), self.workspace_write.clone(), scratch));
         on_dispatch();
         let result = if let Some(progress) = &self.cleanup_progress {
@@ -276,30 +194,6 @@ impl Operation {
         })
     }
 
-    pub(super) fn git_value(
-        &self,
-        path: &Path,
-        args: &[&str],
-    ) -> Result<Option<String>, GitMaterialError> {
-        let output = self.run_git(path, args)?;
-        let value = git_text(&output.stdout)?.trim();
-        Ok((!value.is_empty()).then(|| value.to_owned()))
-    }
-
-    #[cfg(test)]
-    pub(super) fn commit_message(
-        &self,
-        path: &Path,
-        commit: &str,
-    ) -> Result<String, GitMaterialError> {
-        let raw = self.run_git(path, &["cat-file", "commit", commit])?.stdout;
-        let boundary = raw
-            .windows(2)
-            .position(|part| part == b"\n\n")
-            .ok_or_else(|| GitMaterialError::ReadFailed("Commit has no message boundary".into()))?;
-        Ok(git_text(&raw[boundary + 2..])?.to_owned())
-    }
-
     pub(super) fn matches_host_commit(
         &self,
         path: &Path,
@@ -308,39 +202,9 @@ impl Operation {
         parent: &str,
         message: &str,
     ) -> Result<bool, GitMaterialError> {
-        let raw = self.run_git(path, &["cat-file", "commit", commit])?.stdout;
-        let boundary = raw
-            .windows(2)
-            .position(|part| part == b"\n\n")
-            .ok_or_else(|| GitMaterialError::ReadFailed("Commit has no message boundary".into()))?;
-        let headers = git_text(&raw[..boundary])?;
-        let lines: Vec<&str> = headers.lines().collect();
-        let trees: Vec<&str> = lines
-            .iter()
-            .filter_map(|s| s.strip_prefix("tree "))
-            .collect();
-        let parents: Vec<&str> = lines
-            .iter()
-            .filter_map(|s| s.strip_prefix("parent "))
-            .collect();
-        let expected: Vec<&str> = if parent == UNBORN_HEAD {
-            vec![]
-        } else {
-            vec![parent]
-        };
-        let author: Vec<&str> = lines
-            .iter()
-            .filter_map(|s| s.strip_prefix("author "))
-            .collect();
-        let committer: Vec<&str> = lines
-            .iter()
-            .filter_map(|s| s.strip_prefix("committer "))
-            .collect();
-        Ok(trees == [tree]
-            && parents == expected
-            && author.len() == 1
-            && committer.len() == 1
-            && raw[boundary + 2..] == Self::commit_tree_message(message))
+        let bytes = plumbing::raw_commit(self, path, commit)?;
+        Ok(plumbing::CommitObject::parse(&bytes)
+            .is_some_and(|object| object.matches(tree, commit_parent(parent).as_slice(), message)))
     }
 
     pub(super) fn verify_host_commit(
@@ -360,5 +224,21 @@ impl Operation {
     }
 }
 
-#[cfg(test)]
-mod tests;
+impl plumbing::Executor for Operation {
+    type Error = GitMaterialError;
+    fn execute(
+        &self,
+        path: &Path,
+        args: &[&str],
+        index: Option<&Path>,
+        input: Option<&[u8]>,
+    ) -> Result<Output, Self::Error> {
+        self.execute_git(path, args, index, input.map(<[u8]>::to_vec), None, || {})
+    }
+    fn failed(_: &str, output: Output) -> Self::Error {
+        command_failure(&output)
+    }
+    fn invalid(reason: &str) -> Self::Error {
+        GitMaterialError::ReadFailed(reason.into())
+    }
+}

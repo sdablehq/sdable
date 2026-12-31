@@ -235,9 +235,6 @@ fn keys(db: &Connection, sql: &str, id: &str) -> Result<Vec<String>, AuthorityEr
         .map_err(error)
 }
 
-#[cfg(test)]
-mod tests;
-
 pub struct AuthorityTransaction<'a> {
     tx: crate::project_storage::WriteTransaction<'a>,
     before: AuthorityStore,
@@ -313,29 +310,6 @@ impl AuthorityTransaction<'_> {
     }
 }
 impl AuthorityRepository {
-    #[cfg(feature = "test-support")]
-    pub fn mark_execution_idle_for_test(
-        &mut self,
-        project: &ProjectId,
-        change: &ChangeId,
-    ) -> Result<(), crate::error::ErrorInput> {
-        let tx =
-            self.begin_project_write(project, crate::project_storage::BeginWritePolicy::ORDINARY)?;
-        let updated = tx
-            .execute(
-                "UPDATE changes SET execution_state='idle' WHERE id=?1 AND stage='Running'",
-                (change.as_str(),),
-            )
-            .map_err(crate::error::ErrorInput::source)?;
-        if updated != 1 {
-            return Err(crate::error::ErrorInput::message(
-                "Running Change was not found for the resume fixture",
-            ));
-        }
-        tx.commit().map_err(crate::error::ErrorInput::source)?;
-        Ok(())
-    }
-
     pub fn begin_change(
         &mut self,
         project: &ProjectId,
@@ -387,6 +361,3 @@ impl AuthorityRepository {
         })
     }
 }
-
-#[cfg(test)]
-mod busy_tests;

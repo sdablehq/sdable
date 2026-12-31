@@ -92,6 +92,3 @@ fn occupied_runtime_bundles(
     }
     Ok(occupied)
 }
-
-#[cfg(test)]
-mod tests;

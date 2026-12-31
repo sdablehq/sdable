@@ -35,7 +35,8 @@ fn project_queue_source(
         let ready = create(&mut repo, "ready-member");
         let done = create(&mut repo, "running-member");
         let pending = create(&mut repo, "pending-member");
-        repo.db
+        let fixture = Connection::open(&path).unwrap();
+        fixture
             .execute(
                 "INSERT INTO initiatives
                    (initiative_id,creation_sequence,title,description,status,source_json)
@@ -49,13 +50,13 @@ fn project_queue_source(
             (done.id.as_str(), "initiative:ready"),
             (pending.id.as_str(), "initiative:not-ready"),
         ] {
-            repo.db
+            fixture
                 .execute(
                     "INSERT INTO initiative_membership(change_id,initiative_id) VALUES(?1,?2)",
                     (change, initiative),
                 )
                 .unwrap();
-            repo.db
+            fixture
                 .execute(
                     "INSERT INTO initiative_members(initiative_id,change_id,depends_json)
                      VALUES(?1,?2,'[]')",
@@ -63,7 +64,7 @@ fn project_queue_source(
                 )
                 .unwrap();
         }
-        repo.db
+        fixture
             .execute(
                 "UPDATE changes SET stage='Running' WHERE id=?1",
                 [done.id.as_str()],

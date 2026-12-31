@@ -262,6 +262,3 @@ pub(super) fn failed(error: ErrorInput) -> startup_execution::StartupFailure {
     failure.0.context["startupChecks"] = serde_json::json!([check]);
     failure
 }
-
-#[cfg(test)]
-mod tests;

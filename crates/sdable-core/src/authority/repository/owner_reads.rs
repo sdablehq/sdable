@@ -248,14 +248,6 @@ impl AuthorityRepository {
         }).map_err(error)
     }
 
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn project_actions(&self, project: &ProjectId) -> Result<ActionStore, AuthorityError> {
-        self.with_read_snapshot(|repository| {
-            work_storage::read_domain(&repository.db, project, &RecordSelection::Project)
-        })
-        .map_err(error)
-    }
-
     pub fn rounds_for_change(
         &self,
         project: &ProjectId,
@@ -477,6 +469,3 @@ fn has_pending_change_commit(
         |row| row.get(0),
     )?)
 }
-
-#[cfg(any(test, feature = "test-support"))]
-mod fixtures;

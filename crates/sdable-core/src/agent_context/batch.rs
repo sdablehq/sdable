@@ -175,6 +175,3 @@ impl AgentContextAssembly {
         Ok(result)
     }
 }
-
-#[cfg(test)]
-mod tests;

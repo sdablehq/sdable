@@ -1,7 +1,119 @@
 use super::*;
 use sdable_core::action::{ActionStep, ActionStepStatus};
 
+impl Owners {
+    pub(super) fn fence_all(&mut self) {
+        self.fenced = true;
+        for valid in std::mem::take(&mut self.driver_turns)
+            .into_values()
+            .filter_map(|flag| flag.upgrade())
+        {
+            valid.store(false, Ordering::Release);
+        }
+    }
+    fn fence_sessions(&mut self, sessions: &[String]) {
+        for session in sessions {
+            self.fenced_sessions.entry(session.clone()).or_default();
+            if let Some(valid) = self
+                .driver_turns
+                .remove(session)
+                .and_then(|flag| flag.upgrade())
+            {
+                valid.store(false, Ordering::Release);
+            }
+        }
+    }
+}
+
 impl AcpProcessOwners {
+    // A retry can consume an existing fence, never start a new one. Keep
+    // that fence claimed through the provider and index tails. Dropping
+    // the claim on failure allows the same owner to retry.
+    pub(in crate::agent_runtime) fn claim_session_close(
+        &self,
+        ids: &[String],
+        previous: Option<&Arc<AcceptClosing>>,
+        force: Option<&[AcceptClosingRemaining]>,
+    ) -> Result<(Arc<()>, Vec<String>), ErrorInput> {
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| "ACP ownership lock poisoned")?;
+        let mut selected = Vec::new();
+        for id in ids {
+            let fence = state.fenced_sessions.get(id);
+            if (previous.is_some() || force.is_some()) && fence.is_none() {
+                continue;
+            }
+            // Two prepared groups can have identical snapshots, even their
+            // observation times. Only the original handoff may use its fence.
+            if let (Some(previous), Some(fence)) = (previous, fence)
+                && !fence.prepared.ptr_eq(&Arc::downgrade(previous))
+            {
+                continue;
+            }
+            if fence.is_some_and(|owner| owner.active.strong_count() > 0) {
+                return Err("Session close is already in progress".into());
+            }
+            let observations = force.or_else(|| previous.map(|p| p.remaining.as_slice()));
+            if let Some(observations) = observations {
+                let mut prior = observations
+                    .iter()
+                    .filter(|item| &item.session_id == id)
+                    .peekable();
+                if prior.peek().is_some()
+                    && prior.all(|item| {
+                        state
+                            .completed
+                            .contains_key(&(id.clone(), item.instance_id.clone()))
+                            && !state.processes.iter().any(|process| {
+                                process.session_id == *id && process.instance_id == item.instance_id
+                            })
+                    })
+                    && (force.is_some()
+                        || state
+                            .processes
+                            .iter()
+                            .any(|process| process.session_id == *id && !process.is_settled()))
+                {
+                    continue;
+                }
+            }
+            selected.push(id.clone());
+        }
+        let claim = Arc::new(());
+        state.fence_sessions(&selected);
+        for id in &selected {
+            state.fenced_sessions.entry(id.clone()).or_default().active = Arc::downgrade(&claim);
+        }
+        Ok((claim, selected))
+    }
+
+    pub(in crate::agent_runtime) fn admit_driver(
+        &self,
+        session: &str,
+        turn: Option<&Arc<AtomicBool>>,
+    ) -> Result<(), ErrorInput> {
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| "ACP ownership lock poisoned")?;
+        if state.fenced || state.fenced_sessions.contains_key(session) {
+            return Err(
+                crate::control_plane::resource_closing::ResourceClosing::interrupted(
+                    "Agent driver admission",
+                ),
+            );
+        }
+        if let Some(valid) = turn {
+            state.driver_turns.retain(|_, weak| weak.strong_count() > 0);
+            state
+                .driver_turns
+                .insert(session.into(), Arc::downgrade(valid));
+        }
+        Ok(())
+    }
+
     pub(in crate::agent_runtime) fn owned_session_ids(&self) -> Result<Vec<String>, ErrorInput> {
         let state = self
             .state
@@ -15,121 +127,34 @@ impl AcpProcessOwners {
                     && (!process.is_settled() || process.retained_for_commit())
             })
             .map(|process| process.session_id.clone())
+            .chain(
+                state
+                    .fenced_sessions
+                    .iter()
+                    .filter(|(_, fence)| fence.project_commit_pending)
+                    .map(|(id, _)| id.clone()),
+            )
             .filter(|id| !id.is_empty())
             .collect())
     }
-    #[cfg(test)]
-    pub(in crate::agent_runtime) fn spawn(
+    // The binding can disappear before the durable disconnect is written.
+    // Keep only this project's claimed tails visible until finish_session_close.
+    pub(in crate::agent_runtime) fn retain_project_commits(
         &self,
-        command: &mut Command,
-        label: &str,
-        session_id: &str,
-        provider: &'static dyn providers::ProviderLocalHooks,
-    ) -> Result<(Arc<AcpProcess>, ChildStdout, ChildStderr), ErrorInput> {
-        self.spawn_for_owner(command, label, session_id, provider, false, None, None)
-    }
-
-    pub(in crate::agent_runtime) fn spawn_for_owner(
-        &self,
-        command: &mut Command,
-        label: &str,
-        session_id: &str,
-        provider: &'static dyn providers::ProviderLocalHooks,
-        draft: bool,
-        connector_artifact: Option<crate::agent_connectors::ConnectorArtifactIdentity>,
-        discovery_adapter: Option<&str>,
-    ) -> Result<(Arc<AcpProcess>, ChildStdout, ChildStderr), ErrorInput> {
+        ids: &[String],
+    ) -> Result<(), ErrorInput> {
         let mut state = self
             .state
             .lock()
             .map_err(|_| "ACP ownership lock poisoned")?;
-        if state.fenced || state.fenced_sessions.contains(session_id) {
-            return Err(
-                crate::control_plane::resource_closing::ResourceClosing::interrupted(
-                    "ACP connection registry",
-                ),
-            );
+        for id in ids {
+            let fence = state
+                .fenced_sessions
+                .get_mut(id)
+                .ok_or("Missing project close fence")?;
+            fence.project_commit_pending = true;
         }
-        if let Some(adapter) = discovery_adapter
-            && state.connector_maintenance.contains(adapter)
-        {
-            return Err(ErrorInput::message(format!(
-                "{adapter} Connector maintenance is already in progress"
-            )));
-        }
-        if !session_id.is_empty()
-            && state.processes.iter().any(|process| {
-                process.is_session_owned()
-                    && process.session_id == session_id
-                    && (!process.is_settled() || process.retained_for_commit())
-            })
-        {
-            return Err(
-                "ACP original Session writer has not been released; refusing another connection"
-                    .into(),
-            );
-        }
-        super::super::acp_process_tree::configure(command);
-        let mut child = command.spawn().map_err(ErrorInput::from)?;
-        let pid = child.id();
-        let scope = ProcessScope::establish(pid)
-            .map_err(|error| ErrorScope::named("agentTransportFailed").capture(error));
-        let input = child.stdin.take();
-        let output = child.stdout.take();
-        let error_output = child.stderr.take();
-        let process = Arc::new(AcpProcess {
-            child: Mutex::new(Some(child)),
-            workers: Arc::new(ProcessWorkers::new(label, session_id)),
-            pid,
-            instance_id: fresh_identity(),
-            stdin: Arc::new(Mutex::new(input)),
-            label: label.into(),
-            session_id: session_id.into(),
-            provider,
-            connector_artifact,
-            discovery_adapter: discovery_adapter.map(str::to_owned),
-            close_notified: AtomicBool::new(false),
-            settled: AtomicBool::new(false),
-            retained_for_commit: AtomicBool::new(false),
-            outside_session: AtomicBool::new(draft),
-            bridge: Mutex::new(None),
-            advance: Mutex::new(()),
-            requesters: AtomicU64::new(0),
-            observer_running: Arc::new(AtomicBool::new(false)),
-            facts: Mutex::new(CloseFacts::default()),
-            close_changed: std::sync::Condvar::new(),
-            scope: Mutex::new(scope),
-            protocol: Mutex::new(None),
-            capabilities: Mutex::new(None),
-        });
-        state.processes.push(Arc::clone(&process));
-        let acquisition_error = match process
-            .scope
-            .lock()
-            .map_err(|_| "ACP scope lock poisoned")?
-            .as_ref()
-        {
-            Err(error) => Some(error.clone()),
-            Ok(_) if output.is_none() => {
-                Some(ErrorScope::named("agentTransportFailed").message("ACP stdout unavailable"))
-            }
-            Ok(_) if error_output.is_none() => {
-                Some(ErrorScope::named("agentTransportFailed").message("ACP stderr unavailable"))
-            }
-            Ok(_) => None,
-        };
-        drop(state);
-        if let Some(mut primary) = acquisition_error {
-            if let Err(error) = process.begin_retirement() {
-                primary.handling_failed(ErrorScope::named("agentTransportFailed").capture(error));
-            }
-            return Err(primary.into());
-        }
-        Ok((
-            process,
-            output.expect("checked ACP stdout"),
-            error_output.expect("checked ACP stderr"),
-        ))
+        Ok(())
     }
 
     pub(super) fn receive_completed(state: &mut Owners) {
@@ -157,34 +182,6 @@ impl AcpProcessOwners {
             .processes
             .retain(|process| !process.is_settled() || process.retained_for_commit());
     }
-    pub(in crate::agent_runtime) fn publish<T>(
-        &self,
-        process: &AcpProcess,
-        publish: impl FnOnce() -> T,
-    ) -> Result<T, ErrorInput> {
-        let state = self
-            .state
-            .lock()
-            .map_err(|_| "ACP ownership lock poisoned")?;
-        if state.fenced || state.fenced_sessions.contains(&process.session_id) {
-            return Err(
-                crate::control_plane::resource_closing::ResourceClosing::interrupted(
-                    "ACP connection registry",
-                ),
-            );
-        }
-        process.require_work()?;
-        Ok(publish())
-    }
-    pub(in crate::agent_runtime) fn claim_draft(
-        &self,
-        process: &AcpProcess,
-    ) -> Result<(), ErrorInput> {
-        self.publish(process, || {
-            process.outside_session.store(false, Ordering::Release)
-        })
-    }
-
     pub(in crate::agent_runtime) fn completed_for_sessions(
         &self,
         sessions: &[String],
@@ -227,7 +224,9 @@ impl AcpProcessOwners {
             .state
             .lock()
             .map_err(|_| "ACP ownership lock poisoned")?;
-        if state.fenced || session.is_some_and(|session| state.fenced_sessions.contains(session)) {
+        if state.fenced
+            || session.is_some_and(|session| state.fenced_sessions.contains_key(session))
+        {
             return Err(
                 crate::control_plane::resource_closing::ResourceClosing::interrupted(
                     "ACP connection registry",
@@ -238,18 +237,14 @@ impl AcpProcessOwners {
     }
 
     pub(in crate::agent_runtime) fn fence(&self) -> Result<(), ErrorInput> {
-        self.state
-            .lock()
-            .map_err(|_| "ACP ownership lock poisoned")?
-            .fenced = true;
-        Ok(())
+        self.begin_exit()
     }
     pub(in crate::agent_runtime) fn begin_exit(&self) -> Result<(), ErrorInput> {
         let mut state = self
             .state
             .lock()
             .map_err(|_| "ACP ownership lock poisoned")?;
-        state.fenced = true;
+        state.fence_all();
         Ok(())
     }
     pub(in crate::agent_runtime) fn resume_admission(&self) {
@@ -281,7 +276,7 @@ impl AcpProcessOwners {
         )?;
         Self::project_session_stop(outcome, diagnostics)
     }
-    fn project_session_stop(
+    pub(in crate::agent_runtime) fn project_session_stop(
         outcome: AcceptClosing,
         diagnostics: Vec<(ScopedError, bool)>,
     ) -> Result<(), ErrorInput> {
@@ -349,12 +344,12 @@ impl AcpProcessOwners {
         sessions: &[String],
         unproven_sessions: &[String],
         previous: Option<&AcceptClosing>,
-    ) -> Result<AcceptClosing, ErrorInput> {
+    ) -> Result<Arc<AcceptClosing>, ErrorInput> {
         let mut state = self
             .state
             .lock()
             .map_err(|_| "ACP ownership lock poisoned")?;
-        state.fenced_sessions.extend(sessions.iter().cloned());
+        state.fence_sessions(sessions);
         let processes = state
             .processes
             .iter()
@@ -382,10 +377,18 @@ impl AcpProcessOwners {
                 });
             }
         }
-        Ok(AcceptClosing {
+        let prepared = Arc::new(AcceptClosing {
             remaining,
             observed_at_ms: observed_now_ms(),
-        })
+        });
+        for id in sessions {
+            state
+                .fenced_sessions
+                .entry(id.clone())
+                .or_default()
+                .prepared = Arc::downgrade(&prepared);
+        }
+        Ok(prepared)
     }
     pub(in crate::agent_runtime) fn close_group(
         &self,
@@ -419,7 +422,7 @@ impl AcpProcessOwners {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn close_group_snapshot(
+    pub(in crate::agent_runtime) fn close_group_snapshot(
         &self,
         sessions: Option<&[String]>,
         previous: Option<&AcceptClosing>,
@@ -435,9 +438,9 @@ impl AcpProcessOwners {
                 .lock()
                 .map_err(|_| "ACP ownership lock poisoned")?;
             if let Some(sessions) = sessions {
-                state.fenced_sessions.extend(sessions.iter().cloned());
+                state.fence_sessions(sessions);
             } else {
-                state.fenced = true;
+                state.fence_all();
             }
             state
                 .processes
@@ -821,7 +824,3 @@ fn project(producer: &DomainProgressProducer, process: &AcpProcess) -> Result<()
     }
     Ok(())
 }
-
-#[cfg(all(test, target_os = "macos"))]
-#[path = "registry_tests.rs"]
-mod tests;

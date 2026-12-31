@@ -325,6 +325,3 @@ impl AuthorityStore {
         }
     }
 }
-
-#[cfg(test)]
-mod tests;

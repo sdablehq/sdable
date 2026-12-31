@@ -57,6 +57,3 @@ pub(crate) fn with_tool_invocation<R>(
     let _restore = Restore(previous);
     run()
 }
-
-#[cfg(test)]
-mod tests;

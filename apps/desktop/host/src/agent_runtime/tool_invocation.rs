@@ -133,6 +133,3 @@ pub(super) fn history_owner(
     }
     Ok(owner)
 }
-
-#[cfg(test)]
-mod tests;

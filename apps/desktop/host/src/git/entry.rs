@@ -34,6 +34,3 @@ impl GitSession {
         work(self)
     }
 }
-
-#[cfg(test)]
-mod tests;

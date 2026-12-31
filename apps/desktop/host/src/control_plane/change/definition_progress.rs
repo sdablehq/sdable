@@ -10,17 +10,6 @@ pub(crate) struct DefinitionProgressOwner<'a> {
 }
 
 impl ChangeController {
-    #[cfg(test)]
-    pub(super) fn definition_step_fact(
-        &self,
-        id: &str,
-        key: &str,
-        status: ActionStepStatus,
-        detail: Option<String>,
-        diagnostic: Option<serde_json::Value>,
-    ) -> Result<ActionExecution, ErrorInput> {
-        self.definition_step_fact_with_owner(id, key, status, detail, diagnostic, None)
-    }
     pub(crate) fn definition_step_fact_with_owner(
         &self,
         id: &str,
@@ -68,15 +57,6 @@ impl ChangeController {
         }
     }
 
-    #[cfg(test)]
-    pub(crate) fn admit_definition_children(
-        &self,
-        id: &str,
-        parent: &str,
-        children: Vec<ActionStep>,
-    ) -> Result<ActionExecution, ErrorInput> {
-        self.admit_definition_children_with_owner(id, parent, children, None)
-    }
     pub(crate) fn admit_definition_children_with_owner(
         &self,
         id: &str,
@@ -114,16 +94,6 @@ impl ChangeController {
         }
     }
 
-    #[cfg(test)]
-    pub(crate) fn run_definition_step<T>(
-        &self,
-        id: &str,
-        key: &str,
-        execute: impl FnOnce() -> Result<T, ErrorInput>,
-        observe: impl FnMut(&ActionExecution),
-    ) -> Result<T, ErrorInput> {
-        self.run_definition_step_with_owner(id, key, execute, observe, None)
-    }
     pub(crate) fn run_definition_step_with_owner<T>(
         &self,
         id: &str,

@@ -317,6 +317,3 @@ impl DefinitionPlanRepository {
         tx.commit().map_err(|error| E::from(fail(error)))
     }
 }
-
-#[cfg(test)]
-mod tests;

@@ -217,9 +217,6 @@ fn project_execution_owner(observation: &mut AcceptObservation, owner_present: b
     }
 }
 
-#[cfg(test)]
-mod tests;
-
 pub(crate) fn publish(
     state: &RegistryState,
     project: &ProjectId,

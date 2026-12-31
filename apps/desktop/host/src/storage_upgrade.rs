@@ -127,11 +127,6 @@ fn upgrade_error(detail: impl Into<String>) -> AppError {
     ErrorScope::named("storageMaintenance").message(detail)
 }
 
-#[cfg(test)]
-fn upgrade_source(error: impl std::error::Error + Send + Sync + 'static) -> AppError {
-    ErrorScope::named("storageMaintenance").source(error)
-}
-
 fn primary_with_handling(execution: &Result<(), AppError>, handling: AppError) -> AppError {
     match execution {
         Err(primary) => {
@@ -286,6 +281,3 @@ pub(crate) fn run_numeric_package(
     publish_update(&mut object, on_update)?;
     Ok(object)
 }
-
-#[cfg(test)]
-mod tests;

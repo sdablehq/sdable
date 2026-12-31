@@ -63,17 +63,6 @@ impl GitSession {
         Ok(cached)
     }
 
-    #[cfg(test)]
-    pub(crate) fn committed_document(
-        &self,
-        source: &Path,
-        commit: &str,
-        path: &Path,
-        object: &str,
-    ) -> Result<Vec<u8>, GitMaterialError> {
-        self.read().committed_content(source, commit, path, object)
-    }
-
     pub(crate) fn check_workspace_files(&self, workspace: &Path) -> Result<(), GitMaterialError> {
         let op = self.read();
         op.protect_lfs_files(workspace, false)
@@ -85,21 +74,7 @@ impl Operation {
         if !self.runtime()?.managed() {
             return Ok(false);
         }
-        let out = self.git_output(
-            path,
-            &[
-                "config",
-                "--includes",
-                "--name-only",
-                "--get-regexp",
-                r"^(includeif\.(onbranch|gitdir|gitdir/i):.*\.path|extensions\.worktreeconfig)$",
-            ],
-        )?;
-        match out.status.code() {
-            Some(0) => Ok(true),
-            Some(1) => Ok(false),
-            _ => Err(command_failure(&out)),
-        }
+        filters::checkout_config_may_change(self, path)
     }
 
     pub(in crate::git) fn check_checkout_source(
@@ -121,23 +96,12 @@ impl Operation {
         &self,
         workspace: &Path,
     ) -> Result<Vec<PathBuf>, GitMaterialError> {
-        let output = self.run_git(workspace, &["ls-files", "--unmerged", "--full-name", "-z"])?;
-        let mut names = std::collections::BTreeSet::new();
-        for record in output.stdout.split(|b| *b == 0).filter(|s| !s.is_empty()) {
-            let (_, name) = git_text(record)?
-                .split_once('\t')
-                .ok_or_else(exact_material::changed)?;
-            names.insert(PathBuf::from(name));
-        }
-        Ok(names.into_iter().collect())
-    }
-
-    pub(super) fn conflict_affects(conflicts: &[PathBuf], path: &Path) -> bool {
-        conflicts.iter().any(|p| {
-            p == path
-                || (p.file_name().is_some_and(|n| n == ".gitattributes")
-                    && p.parent().is_some_and(|dir| path.starts_with(dir)))
-        })
+        worktree_git::query::unmerged_paths(&worktree::Runner(self), workspace, &[]).map_err(
+            |err| match err {
+                worktree_git::Error::ReadFailed(_) => exact_material::changed(),
+                other => other.into(),
+            },
+        )
     }
 
     pub(in crate::git) fn committed_content(
@@ -192,60 +156,12 @@ impl Operation {
         }
         let previous = self.list_tree(source, parent, true)?;
         let target = self.list_tree(source, next, true)?;
-        let regular = |e: &&GitTreeEntry| matches!(e.mode.as_str(), "100644" | "100755");
-        let mut managed = std::collections::BTreeMap::new();
-        let prior: Vec<_> = previous.iter().filter(regular).collect();
-        for group in prior.chunks(2048) {
-            let paths: Vec<_> = group.iter().map(|e| e.path.as_path()).collect();
-            for (e, tracked) in
-                group
-                    .iter()
-                    .zip(self.lfs_attributes(source, Some(parent), &paths)?)
-            {
-                if tracked {
-                    managed.insert(&e.object, &e.path);
-                }
-            }
-        }
-        if managed.is_empty() {
-            return Ok(());
-        }
-        let candidates: Vec<_> = target
-            .iter()
-            .filter(regular)
-            .filter(|e| managed.contains_key(&e.object))
-            .collect();
-        for group in candidates.chunks(2048) {
-            let paths: Vec<_> = group.iter().map(|e| e.path.as_path()).collect();
-            for (e, tracked) in group
-                .iter()
-                .zip(self.lfs_attributes(source, Some(next), &paths)?)
-            {
-                if tracked {
-                    continue;
-                }
-                if previous
-                    .iter()
-                    .any(|p| p.path == e.path && p.object == e.object)
-                    && !self.lfs_attributes(source, Some(parent), &[&e.path])?[0]
-                {
-                    continue;
-                }
-                let size = self
-                    .git_value(source, &["cat-file", "-s", &e.object])?
-                    .and_then(|s| s.parse::<usize>().ok())
-                    .ok_or_else(|| GitMaterialError::ReadFailed("Invalid blob length".into()))?;
-                if size <= LIMIT
-                    && self
-                        .detect_pointer(source, &self.read_blob(source, &e.object)?)?
-                        .is_some()
-                {
-                    return Err(unavailable(format!(
-                        "The file rule changed for {:?}, but only a placeholder remains. Restore the rule or stage the full file and review again.",
-                        e.path
-                    )));
-                }
-            }
+        if let Some(path) =
+            inventory::exposed_pointer(self, source, parent, next, &previous, &target)?
+        {
+            return Err(unavailable(format!(
+                "The file rule changed for {path:?}, but only a placeholder remains. Restore the rule or stage the full file and review again."
+            )));
         }
         Ok(())
     }
@@ -266,21 +182,9 @@ impl Operation {
         }
         let previous = self.list_tree(source, parent, true)?;
         for file in files {
-            let same = previous
-                .iter()
-                .find(|e| e.path == file.path)
-                .is_some_and(|old| {
-                    next_tree
-                        .iter()
-                        .any(|new| new.path == file.path && old.object == new.object)
-                });
-            if same
-                && copy_digest(
-                    safe_file(source, &file.path).map_err(cleanup_read_failure)?,
-                    io::sink(),
-                )
-                .map_err(cleanup_read_failure)?
-                    != file.pointer()
+            if inventory::retained_blob(&previous, &next_tree, &file.path)
+                && !inventory::matches_content(source, &file.path, &file.pointer())
+                    .map_err(cleanup_read_failure)?
             {
                 return Err(unavailable(format!(
                     "Fill {:?} in Storage & resources before acceptance.",
@@ -301,75 +205,39 @@ impl Operation {
         if !self.runtime()?.managed() {
             return Ok(());
         }
-        let mut args = vec!["ls-files", "-z", "--cached", "--others"];
-        // Cleanup walks the entire directory, including ignored files. A rule
-        // can disappear from disk while it still protects an ignored payload.
-        if !releasing {
-            args.push("--exclude-standard");
-        }
-        args.extend(["--", ".", ":(exclude).sdable"]);
-        let listed = self.run_git(workspace, &args)?;
-        let mut names = listed
-            .stdout
-            .split(|byte| *byte == 0)
-            .filter(|s| !s.is_empty())
-            .map(|name| git_text(name).map(Path::new))
-            .collect::<Result<Vec<_>, _>>()?;
-        names.sort_unstable();
-        names.dedup();
-        if names.is_empty() {
+        // Cleanup also covers ignored files even if rules disappeared from disk.
+        let listed = inventory::workspace_paths(self, workspace, releasing, Some(".sdable"))?;
+        if listed.is_empty() {
             return Ok(());
         }
-        let head = self.git_output(workspace, &["rev-parse", "--verify", "--quiet", "HEAD"])?;
-        let commit = if head.status.success() {
-            Some(git_text(&head.stdout)?.trim())
-        } else if head.status.code() == Some(1) {
-            None
-        } else {
-            return Err(command_failure(&head));
-        };
+        let names = listed.iter().map(PathBuf::as_path).collect::<Vec<_>>();
+        let head = inventory::head(self, workspace, || Ok(true))?;
+        let commit = head.as_deref();
         let conflicts = self.unresolved_paths(workspace)?;
         let mut stored = None;
         for paths in names.chunks(2048) {
-            let mut attrs = self.lfs_attributes(workspace, None, paths)?;
-            let cached = self.read_lfs_attributes(workspace, None, paths, true)?;
-            let prior = if let Some(commit) = commit {
-                self.lfs_attributes(workspace, Some(commit), paths)?
-            } else {
-                vec![false; paths.len()]
-            };
-            for (i, tracked) in attrs.iter_mut().enumerate() {
-                *tracked |= cached[i] || prior[i];
-            }
+            let attrs = inventory::tracked_anywhere(self, workspace, commit, paths)?;
             for (path, tracked) in paths.iter().copied().zip(attrs) {
                 if !tracked {
                     continue;
                 }
-                if Self::conflict_affects(&conflicts, path) {
+                if inventory::conflict_affects(&conflicts, path) {
                     // An unmerged index may hold three distinct versions. Do not
                     // mistake conflict markers for a new version during release.
                     return Err(GitMaterialError::ConflictSource(vec![path.to_owned()]));
                 }
-                match fs::symlink_metadata(workspace.join(path)) {
-                    Ok(meta) if !meta.is_file() || meta.len() == 0 => continue,
-                    Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
-                    Err(e) => return Err(cleanup_read_failure(e)),
-                    _ => {}
-                }
-                let mut file = safe_file(workspace, path).map_err(cleanup_read_failure)?;
-                let mut prefix = Vec::new();
-                file.by_ref()
-                    .take((LIMIT + 1) as u64)
-                    .read_to_end(&mut prefix)
-                    .map_err(cleanup_read_failure)?;
-                if let Some(ptr) = self.detect_pointer(workspace, &prefix)? {
-                    if releasing && ptr.verified(&self.lfs_store(workspace)?).is_ok() {
-                        continue;
+                let (prefix, file) = match inventory::working_file(self, workspace, path)? {
+                    inventory::WorkingFile::EmptyOrAbsent => continue,
+                    inventory::WorkingFile::Placeholder(ptr) => {
+                        if releasing && ptr.verified(&self.lfs_store(workspace)?).is_ok() {
+                            continue;
+                        }
+                        return Err(unavailable(format!(
+                            "File {path:?} is a placeholder. Prepare and fill it in Storage & resources, then retry."
+                        )));
                     }
-                    return Err(unavailable(format!(
-                        "File {path:?} is a placeholder. Prepare and fill it in Storage & resources, then retry."
-                    )));
-                }
+                    inventory::WorkingFile::Content { prefix, rest } => (prefix, rest),
+                };
                 if releasing {
                     let store = self.lfs_store(workspace)?;
                     let ptr = copy_digest(prefix.as_slice().chain(file), io::sink())
@@ -398,12 +266,8 @@ impl Operation {
                             &ptr,
                         )?;
                     }
-                    if copy_digest(
-                        safe_file(workspace, path).map_err(cleanup_read_failure)?,
-                        io::sink(),
-                    )
-                    .map_err(cleanup_read_failure)?
-                        != ptr
+                    if !inventory::matches_content(workspace, path, &ptr)
+                        .map_err(cleanup_read_failure)?
                     {
                         return Err(exact_material::changed());
                     }

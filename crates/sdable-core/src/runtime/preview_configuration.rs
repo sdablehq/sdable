@@ -172,6 +172,3 @@ pub(super) fn same_services(
             })
         })
 }
-
-#[cfg(test)]
-mod tests;

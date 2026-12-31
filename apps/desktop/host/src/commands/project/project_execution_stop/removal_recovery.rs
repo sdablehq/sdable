@@ -60,15 +60,6 @@ pub(crate) async fn stop_project_removal_under_fence(
         .map_err(Into::into)
 }
 
-#[cfg(test)]
-pub(crate) fn completed_removal_stop(
-    actions: &sdable_core::action::ActionStore,
-    project: &ProjectId,
-    command: &str,
-) -> Result<Option<StopProjectExecutionResult>, ErrorInput> {
-    completed_removal_stop_from_receipts(actions.executions_for_project(project), command)
-}
-
 fn completed_removal_stop_from_receipts(
     actions: Vec<sdable_core::action::ActionExecution>,
     command: &str,

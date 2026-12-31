@@ -196,6 +196,3 @@ pub(super) async fn catalog(
         _ => Err("Connector Registry operation omitted the data archive".into()),
     }
 }
-
-#[cfg(test)]
-mod tests;

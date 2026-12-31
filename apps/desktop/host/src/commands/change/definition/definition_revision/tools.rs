@@ -1,24 +1,6 @@
 use super::*;
 use sdable_core::openspec::OpenSpecSchema;
 
-#[cfg(feature = "definition-command-test-support")]
-thread_local! {
-    static PLAN_PUBLICATION_CHECKPOINT: std::cell::RefCell<Option<Box<dyn FnOnce()>>> = const {
-        std::cell::RefCell::new(None)
-    };
-}
-
-#[cfg(feature = "definition-command-test-support")]
-pub(crate) fn with_plan_publication_checkpoint<T>(
-    checkpoint: impl FnOnce() + 'static,
-    submit: impl FnOnce() -> T,
-) -> T {
-    let previous = PLAN_PUBLICATION_CHECKPOINT.replace(Some(Box::new(checkpoint)));
-    let result = submit();
-    PLAN_PUBLICATION_CHECKPOINT.set(previous);
-    result
-}
-
 fn input_schema(workflow: DocumentsWorkflow) -> serde_json::Value {
     serde_json::json!({"type":"object", "additionalProperties":false, "required":["version","locale"],
     "anyOf":[{"required":["title"]},{"required":["description"]},{"required":["documents"]}],
@@ -297,10 +279,6 @@ fn submit(
             .ensure_definition_revision_preparation(&session.id, turn, &preparation)
             .map_err(definition_validation::rejection_source)
     })?;
-    #[cfg(feature = "definition-command-test-support")]
-    if let Some(checkpoint) = PLAN_PUBLICATION_CHECKPOINT.take() {
-        checkpoint();
-    }
     let cancellation = agents::current_tool_request();
     let version = state
         .change
@@ -479,6 +457,3 @@ fn notice_read_failure(
         )),
     }
 }
-
-#[cfg(test)]
-mod tests;

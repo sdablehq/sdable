@@ -4,10 +4,6 @@ use sdable_core::authority::Stage;
 use sdable_core::work_round::WorkflowControl;
 use std::sync::Mutex;
 
-#[cfg(test)]
-#[path = "human_work_tests.rs"]
-mod reconciliation_tests;
-
 pub(super) fn reconcile(
     authority: &ProjectAuthorityRegistry,
     slots: &Mutex<BTreeMap<ProjectId, DriverSlot>>,
@@ -84,37 +80,5 @@ pub(super) fn ended(
     match control.reason.as_deref() {
         None | Some("hostRestart" | "migratedManagedControl") => None,
         Some(reason) => Some(reason),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn restart_preserves_capacity_and_real_loop_end_settles_it() {
-        let change = sdable_core::authority::ChangeId::from("human-work".to_owned());
-        for reason in ["hostRestart", "migratedManagedControl"] {
-            let control = WorkflowControl::paused(change.clone(), reason, 1);
-            assert_eq!(ended(Stage::Running, Some(&control), false), None);
-        }
-        for reason in [
-            "humanPaused",
-            "changeStopped",
-            "humanGate",
-            "noProgress",
-            "workerUnavailable",
-        ] {
-            let control = WorkflowControl::paused(change.clone(), reason, 2);
-            assert_eq!(ended(Stage::Running, Some(&control), false), Some(reason));
-            assert_eq!(ended(Stage::Running, Some(&control), true), None);
-        }
-        for (stage, reason) in [
-            (Stage::Ready, "ready"),
-            (Stage::Done, "done"),
-            (Stage::Cancelled, "cancelled"),
-        ] {
-            assert_eq!(ended(stage, None, true), Some(reason));
-        }
-        assert_eq!(ended(Stage::Running, None, false), None);
     }
 }

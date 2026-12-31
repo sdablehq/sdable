@@ -204,5 +204,3 @@ fn executor(cleanup: bool) -> Arc<dyn CommandExecutor> {
         check: None,
     })
 }
-#[cfg(test)]
-mod tests;

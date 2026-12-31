@@ -84,7 +84,35 @@ pub(crate) struct RuntimeEntry {
     pub(crate) command: PathBuf,
     pub(crate) version: Option<String>,
 }
+fn entry_key(configuration: &agents::AgentConfiguration, adapter: &str, option: &str) -> String {
+    if configuration
+        .cli_settings(adapter, option)
+        .program
+        .is_some()
+    {
+        format!("{adapter}:{option}:override")
+    } else {
+        format!("{adapter}:{option}")
+    }
+}
+
 impl RuntimeEntries {
+    fn selected_entry(
+        &self,
+        configuration: &agents::AgentConfiguration,
+        adapter: &str,
+        option: &str,
+    ) -> Option<RuntimeEntry> {
+        let recorded = self.entries.get(&entry_key(configuration, adapter, option));
+        if let Some(command) = configuration.cli_settings(adapter, option).program {
+            let version = recorded
+                .filter(|entry| entry.command == command)
+                .and_then(|entry| entry.version.clone());
+            return Some(RuntimeEntry { command, version });
+        }
+        recorded.cloned()
+    }
+
     pub(crate) fn storage_identity() -> sdable_core::configuration_storage::ConfigurationIdentity {
         sdable_core::configuration_storage::ConfigurationIdentity::application(
             "app.agent-entrypoints",
@@ -105,7 +133,7 @@ impl RuntimeEntries {
             }
             for option in options {
                 if let Some(command) = &option.executable_path {
-                    let key = format!("{adapter}:{}", option.id);
+                    let key = entry_key(configuration, adapter, &option.id);
                     let version = option.version.clone().or_else(|| {
                         self.entries
                             .get(&key)
@@ -130,14 +158,15 @@ impl RuntimeEntries {
         identity: &agents::AgentRuntimeIdentity,
     ) -> Result<(), ErrorInput> {
         let option = effective_runtime_selection(configuration, adapter)?;
-        let entry = self
-            .entries
-            .get_mut(&format!("{adapter}:{option}"))
+        let mut entry = self
+            .selected_entry(configuration, adapter, &option)
             .ok_or("Agent entry is no longer configured")?;
         if entry.command != identity.executable_path {
             return Err("Agent runtime entry changed during refresh".into());
         }
         entry.version = Some(identity.version.clone());
+        self.entries
+            .insert(entry_key(configuration, adapter, &option), entry);
         Ok(())
     }
     pub(super) fn options(
@@ -167,14 +196,17 @@ impl RuntimeEntries {
                                 diagnostic: None,
                             });
                         }
-                        let entry = self
+                        let entry =
+                            self.selected_entry(configuration, &definition.adapter, &option.id)?;
+                        let checked = self
                             .entries
-                            .get(&format!("{}:{}", definition.adapter, option.id))?;
+                            .get(&entry_key(configuration, &definition.adapter, &option.id))
+                            .is_some_and(|saved| saved.command == entry.command);
                         Some(agents::AgentRuntimeOptionProbe {
                             id: option.id,
                             label: option.label,
                             available: true,
-                            checked: true,
+                            checked,
                             version: entry.version.clone(),
                             executable_path: Some(entry.command.clone()),
                             detail: None,
@@ -204,8 +236,7 @@ impl RuntimeEntries {
             });
         }
         let entry = self
-            .entries
-            .get(&format!("{adapter}:{option}"))
+            .selected_entry(configuration, adapter, &option)
             .ok_or("Agent executable is not configured; discover its entry in Settings")?;
         Ok(agents::AgentRuntimeIdentity {
             executable_path: entry.command.clone(),

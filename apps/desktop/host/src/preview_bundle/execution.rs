@@ -13,6 +13,3 @@ impl PreviewBundleRegistry {
         Ok(command)
     }
 }
-
-#[cfg(test)]
-mod tests;

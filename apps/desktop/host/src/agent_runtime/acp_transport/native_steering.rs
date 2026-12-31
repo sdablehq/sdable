@@ -1,4 +1,5 @@
 use super::AcpServer;
+use crate::agent_runtime::supervisor::Admission;
 use sdable_core::error::{ErrorInput, ErrorScope};
 use serde_json::{Value, json};
 use std::sync::{Arc, Condvar, Mutex, mpsc};
@@ -138,13 +139,18 @@ impl AcpServer {
         })
     }
 
-    /// Releases any message the adapter is holding for this Provider Session.
-    pub(in crate::agent_runtime) fn release_steering_consumption_watch(&self, session: &str) {
+    /// A late receipt must not release a newer Turn's held output.
+    pub(in crate::agent_runtime) fn release_steering_consumption_watch(
+        &self,
+        session: &str,
+        generation: u64,
+    ) {
         let Ok(mut states) = self.steering_output.lock() else {
             return;
         };
         if let Some(pending) = states
             .get_mut(session)
+            .filter(|state| state.generation == generation)
             .and_then(|state| state.pending.take())
         {
             release_output(&pending.release);
@@ -176,6 +182,7 @@ pub(in crate::agent_runtime) fn deliver(
     session_id: &str,
     prompt: Value,
     meta: Value,
+    admission: &Admission,
 ) -> Result<Value, ErrorInput> {
     let meta = match meta {
         Value::Object(mut meta) => {
@@ -184,13 +191,13 @@ pub(in crate::agent_runtime) fn deliver(
         }
         _ => json!({"steering": {"idleBehavior": "promptRequired"}}),
     };
-    server.request(
-        STEERING_METHOD,
+    server.request_steering(
         json!({
             "sessionId": session_id,
             "prompt": prompt,
             "_meta": meta
         }),
+        admission,
     )
 }
 
@@ -221,6 +228,7 @@ impl AcpServer {
     pub(in crate::agent_runtime) fn await_steering_output(
         &self,
         session: &str,
+        admission: &Admission,
     ) -> Result<(), ErrorInput> {
         let id = self.command_id();
         let (sender, receiver) = std::sync::mpsc::channel();
@@ -233,6 +241,9 @@ impl AcpServer {
                 .by_session
                 .lock()
                 .map_err(|_| "ACP Session route lock poisoned")?;
+            if !admission.is_current() {
+                return Err("The original Steering Turn ended before the output boundary".into());
+            }
             let route = active
                 .get(session)
                 .ok_or("Steering output route already ended")?;

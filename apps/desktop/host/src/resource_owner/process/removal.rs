@@ -219,6 +219,3 @@ pub(crate) fn cleanup_unpublished_scope(scope: &ResourceScope) -> Result<(), Err
         .map_err(ErrorInput::from)
     })())
 }
-
-#[cfg(test)]
-mod tests;

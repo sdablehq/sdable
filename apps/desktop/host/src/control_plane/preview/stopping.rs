@@ -760,6 +760,3 @@ fn stop_recording_failure(outcome: Result<bool, ErrorInput>, error: ErrorInput) 
         Ok(_) => handling.into(),
     }
 }
-
-#[cfg(test)]
-mod tests;

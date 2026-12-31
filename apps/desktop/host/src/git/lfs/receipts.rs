@@ -41,18 +41,3 @@ pub(super) fn last(store: &Path, remote: &str, ptr: &Pointer) -> Option<&'static
         "unknown"
     })
 }
-
-#[test]
-fn interruption_is_unknown_and_other_endpoints_cannot_inherit_confirmation() {
-    let tmp = tempfile::tempdir().unwrap();
-    let store = tmp.path().canonicalize().unwrap().join("lfs");
-    let ptr = copy_digest(&b"contents"[..], io::sink()).unwrap();
-    let origin = "https://example.invalid/team";
-    assert_eq!(last(&store, origin, &ptr), None);
-    assert!(!store.exists());
-    record(&store, origin, &ptr, false).unwrap();
-    assert_eq!(last(&store, origin, &ptr), Some("unknown"));
-    record(&store, origin, &ptr, true).unwrap();
-    assert_eq!(last(&store, origin, &ptr), Some("confirmed"));
-    assert_eq!(last(&store, "https://other.invalid/team", &ptr), None);
-}

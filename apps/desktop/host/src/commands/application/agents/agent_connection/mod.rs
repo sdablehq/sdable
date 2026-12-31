@@ -74,17 +74,23 @@ pub async fn get_agent_catalog(
     state: State<'_, RegistryState>,
 ) -> Result<AgentCatalogProjection, crate::response::CommandError> {
     crate::command_error_scope!("get_agent_catalog", async {
-        let (configuration, configuration_revision) = {
-            let current = state.agent_configuration.verified()?;
-            (current.clone(), current.revision()?.clone())
-        };
         super::agent_authentication::recover_key_presence(&state).await?;
-        let availability = super::agent_availability::observed(&state).await;
-        let mut metadata = state
-            .agent_metadata
-            .lock()
-            .map_err(|_| "Agent metadata cache lock poisoned")?
-            .clone();
+        let (configuration, configuration_revision, availability, entries, mut metadata) = {
+            let current = state.agent_configuration.verified()?;
+            let (availability, entries) = super::agent_availability::observed(&state, &current);
+            let metadata = state
+                .agent_metadata
+                .lock()
+                .map_err(|_| "Agent metadata cache lock poisoned")?
+                .clone();
+            (
+                current.clone(),
+                current.revision()?.clone(),
+                availability,
+                entries,
+                metadata,
+            )
+        };
         metadata.definitions = agents::integration_definitions_for(&configuration);
         let model_discovery_diagnostics = metadata
             .model_discovery
@@ -104,7 +110,7 @@ pub async fn get_agent_catalog(
                 })
             })
             .collect();
-        let statuses = read_agent_connection_statuses(&state);
+        let statuses = read_agent_connection_statuses(&state, &configuration);
         let adapters = agents::agent_ids_for(&configuration);
         let is_custom = |adapter: &String| {
             configuration
@@ -112,14 +118,23 @@ pub async fn get_agent_catalog(
                 .iter()
                 .any(|agent| agent.id == *adapter)
         };
-        let conversation_available = adapters
-            .iter()
-            .map(|adapter| (adapter.clone(), metadata.usable_entry(adapter).is_ok()))
-            .collect();
-        let initialization_states = adapters
-            .iter()
-            .map(|adapter| (adapter.clone(), metadata.initialization_state(adapter)))
-            .collect();
+        let mut conversation_available = std::collections::BTreeMap::new();
+        let mut initialization_states = std::collections::BTreeMap::new();
+        for adapter in &adapters {
+            let issue = agents::intents::connection_issue(adapter, &metadata, Some(&configuration));
+            let initialization = match issue {
+                Some(agents::intents::RejectionReason::Authentication) => {
+                    agents::AgentInitializationState::AuthenticationRequired
+                }
+                Some(_) => agents::AgentInitializationState::Failed,
+                None => metadata.initialization_state(adapter),
+            };
+            conversation_available.insert(
+                adapter.clone(),
+                issue.is_none() && metadata.usable_entry(adapter).is_ok(),
+            );
+            initialization_states.insert(adapter.clone(), initialization);
+        }
         let mut initialized_capabilities = std::collections::BTreeMap::new();
         for adapter in &adapters {
             if let Some(capabilities) = state.sessions.initialized_agent_capabilities(adapter)? {
@@ -189,6 +204,7 @@ pub async fn get_agent_catalog(
                 &availability,
                 &configuration,
                 &metadata,
+                &entries,
             ),
             configuration_revision,
             unlisted_connectors: crate::agent_connectors::unlisted_installed(
@@ -210,10 +226,14 @@ pub fn set_custom_agents(
 > {
     crate::command_error_scope!("set_custom_agents", {
         agents::validate_custom_agents(&custom_agents).map_err(ErrorInput::message)?;
-        let mut configuration = state.agent_configuration.verified()?;
+        let configuration = state.agent_configuration.verified()?;
         configuration.require_revision(&expected_revision)?;
         let mut next = configuration.clone();
         next.custom_agents = custom_agents;
+        next.launch_settings.retain(|id, _| {
+            agents::integration_definition(id).is_some()
+                || next.custom_agents.iter().any(|custom| &custom.id == id)
+        });
         let changed = configuration
             .custom_agents
             .iter()
@@ -222,16 +242,80 @@ pub fn set_custom_agents(
             .collect::<std::collections::BTreeSet<_>>()
             .into_iter()
             .filter(|id| {
-                configuration
-                    .custom_agents
-                    .iter()
-                    .find(|agent| &agent.id == id)
-                    != next.custom_agents.iter().find(|agent| &agent.id == id)
+                super::agent_availability::custom_launch(&configuration, id)
+                    != super::agent_availability::custom_launch(&next, id)
             })
             .collect::<Vec<_>>();
-        commit_configuration(&state, &mut configuration, next, &changed)?;
-        super::agent_availability::invalidate_custom(&state, &changed);
-        Ok(configuration.view())
+        drop(configuration);
+        state.sessions.with_idle_adapters(&changed, || {
+            let mut configuration = state.agent_configuration.verified()?;
+            configuration.require_revision(&expected_revision)?;
+            commit_configuration(&state, &mut configuration, next, &changed)?;
+            super::agent_availability::invalidate_custom(&state, &changed);
+            Ok(configuration.view())
+        })
+    })
+}
+
+#[tauri::command(root = "crate")]
+pub fn set_agent_launch_settings(
+    state: State<'_, RegistryState>,
+    adapter: String,
+    settings: agents::LaunchSettings,
+    expected_revision: sdable_core::managed_storage::Revision,
+) -> Result<
+    crate::config_store::ConfigurationView<agents::AgentConfiguration>,
+    crate::response::CommandError,
+> {
+    crate::command_error_scope!("set_agent_launch_settings", {
+        state.sessions.with_idle_adapter(&adapter, || {
+            let mut configuration = state.agent_configuration.verified()?;
+            configuration.require_revision(&expected_revision)?;
+            if configuration.definition_for(&adapter).is_none() {
+                return Err("Unknown Agent".into());
+            }
+            settings.validate(&adapter).map_err(ErrorInput::message)?;
+            let previous = configuration
+                .launch_settings
+                .get(&adapter)
+                .cloned()
+                .unwrap_or_default();
+            if previous == settings {
+                return Ok(configuration.view());
+            }
+            let mut next = configuration.clone();
+            if settings == agents::LaunchSettings::default() {
+                next.launch_settings.remove(&adapter);
+            } else {
+                next.launch_settings.insert(adapter.clone(), settings);
+            }
+            let changed = (configuration.selected_cli(&adapter).effective()
+                != next.selected_cli(&adapter).effective())
+            .then(|| adapter.clone());
+            {
+                let mut entries = state.agent_availability_confirmations.verified()?;
+                let mut reset = entries.clone();
+                let mut dirty = false;
+                for (key, entry) in &mut reset.entries {
+                    let Some((id, option)) = key.split_once(':') else {
+                        continue;
+                    };
+                    let option = option.strip_suffix(":override").unwrap_or(option);
+                    if id == adapter
+                        && configuration.cli_settings(id, option).effective()
+                            != next.cli_settings(id, option).effective()
+                    {
+                        dirty |= entry.version.take().is_some();
+                    }
+                }
+                if dirty {
+                    entries.commit(reset)?;
+                }
+            }
+            commit_configuration(&state, &mut configuration, next, changed.as_slice())?;
+            super::agent_availability::invalidate_custom(&state, std::slice::from_ref(&adapter));
+            Ok(configuration.view())
+        })
     })
 }
 
@@ -278,12 +362,24 @@ fn commit_configuration(
     next: agents::AgentConfiguration,
     changed: &[String],
 ) -> Result<(), ErrorInput> {
-    revoke_verification(
-        &state.sessions,
-        &state.agent_metadata,
-        &state.agent_metadata_path,
-        changed,
-    )?;
+    if !changed.is_empty() {
+        update_verification(
+            &state.sessions,
+            &state.agent_metadata,
+            &state.agent_metadata_path,
+            changed,
+            |metadata| {
+                for adapter in changed {
+                    if configuration.runtime_selection(adapter) != next.runtime_selection(adapter)
+                        || configuration.selected_cli(adapter).effective()
+                            != next.selected_cli(adapter).effective()
+                    {
+                        metadata.invalidate_runtime_account(adapter);
+                    }
+                }
+            },
+        )?;
+    }
     let saved = configuration.commit(next);
     for adapter in changed {
         super::session_realtime::publish_connection(state, adapter);
@@ -556,9 +652,6 @@ pub fn get_agent_connector_status(
 ) -> crate::agent_connectors::AgentConnectorStatus {
     crate::agent_connectors::status(&state.agent_connector_root, &adapter)
 }
-
-#[cfg(test)]
-mod connection_state_tests;
 
 #[tauri::command(root = "crate")]
 pub async fn release_agent_draft_scope(

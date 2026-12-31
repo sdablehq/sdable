@@ -257,6 +257,3 @@ impl PreviewBundleRegistry {
         }
     }
 }
-
-#[cfg(test)]
-mod tests;

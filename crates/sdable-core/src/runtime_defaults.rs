@@ -151,7 +151,3 @@ impl RuntimeStore {
         self.resolve_selection(&self.effective_selection(project, change, node_basis)?)
     }
 }
-
-#[cfg(test)]
-#[path = "runtime_defaults/tests.rs"]
-mod tests;

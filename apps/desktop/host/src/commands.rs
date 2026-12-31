@@ -129,9 +129,6 @@ pub(super) mod change_review;
 pub(crate) mod context_governance;
 #[path = "commands/initiative_plan.rs"]
 pub(super) mod initiative_plan;
-#[cfg(feature = "definition-command-test-support")]
-#[path = "commands/change/definition/definition_confirmation/probe.rs"]
-pub mod definition_command_probe;
 #[path = "commands/change/definition/definition_confirmation/mod.rs"]
 pub(super) mod definition_confirmation;
 #[path = "commands/change/definition/definition_documents/mod.rs"]
@@ -148,9 +145,6 @@ pub(super) mod definition_materials;
 pub(super) mod definition_plan_abandon;
 #[path = "commands/change/definition/definition_projection_fence.rs"]
 pub(super) mod definition_projection_fence;
-#[cfg(test)]
-#[path = "commands/change/definition/definition_recovery/mod.rs"]
-pub(super) mod definition_recovery;
 #[path = "commands/change/definition/definition_revision/mod.rs"]
 pub(super) mod definition_revision;
 #[path = "commands/change/definition/definition_validation/mod.rs"]
@@ -183,9 +177,6 @@ pub(super) mod project_worktree;
 mod ready_request;
 #[path = "commands/change/evidence/ready_synchronization/mod.rs"]
 pub(crate) mod ready_synchronization;
-#[cfg(any(test, feature = "definition-command-test-support"))]
-#[path = "commands/change/evidence/review_ready_fixture.rs"]
-pub(crate) mod review_ready_fixture;
 #[path = "commands/change/trial_archive/mod.rs"]
 pub(crate) mod trial_archive;
 #[path = "commands/change/work_round/mod.rs"]
@@ -216,9 +207,6 @@ pub(super) mod agent_context;
 pub(super) mod agent_interaction;
 #[path = "commands/session/agent_turn_execution/mod.rs"]
 pub(super) mod agent_turn_execution;
-#[cfg(test)]
-#[path = "commands/session/agent_turn_registration_tests/mod.rs"]
-mod agent_turn_registration_tests;
 #[path = "commands/session/agent_turn_settlement/mod.rs"]
 pub(super) mod agent_turn_settlement;
 #[path = "commands/session/agent_turn_submission/mod.rs"]
@@ -235,14 +223,14 @@ pub(super) mod intent_agent_session;
 pub(super) mod session_context;
 #[path = "commands/session/session_context_materials/mod.rs"]
 mod session_context_materials;
-#[cfg(test)]
-pub(crate) use session_context_materials::specs::read_change_materials;
 #[path = "commands/session/session_governance_projection/mod.rs"]
 pub(super) mod session_governance_projection;
 #[path = "commands/session/session_history_projection.rs"]
 mod session_history_projection;
 #[path = "commands/session/work_surface.rs"]
 pub(super) mod work_surface;
+#[path = "commands/session/workspace.rs"]
+mod session_workspace;
 #[path = "commands/session/ideas.rs"]
 pub(super) mod ideas;
 #[path = "commands/session/exploration.rs"]
@@ -275,8 +263,6 @@ mod capture_files;
 #[path = "commands/change/workspace/terminal_capture.rs"]
 pub(super) mod terminal_capture;
 pub(super) mod command_support;
-#[cfg(feature = "definition-command-test-support")]
-pub use app_exit::native_release_observation_probe;
 pub(crate) use definition_materials::temporary::recover_project_materials;
 pub(super) mod execution_readiness;
 pub(super) mod managed_components;
@@ -307,11 +293,8 @@ use agent_turn_submission::send_agent_message_inner;
 use assistant_settings_tools::append_workspace_assistant_tools;
 use attempt_runtime_lifecycle::start_attempt_services_inner;
 use attempt_runtime_remove::remove_attempt_runtime_inner;
-#[cfg(not(test))]
 use attempt_runtime_stop::AttemptStopMode;
 use attempt_runtime_stop::stop_attempt_services_inner;
-#[cfg(test)]
-pub(crate) use attempt_runtime_stop::{AttemptStopMode, close_attempt_services_admitted};
 use candidate_and_agent_turn::{
     form_ready_result, seal_candidate_result, verify_candidate_blocking, verify_candidate_result,
 };

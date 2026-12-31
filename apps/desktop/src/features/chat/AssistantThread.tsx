@@ -775,7 +775,7 @@ export function AssistantThread({ events: storedEvents, executionFeedback, agent
                       : undefined} />
                   {inputStatus && <span className="assistant-message__user-status" role="status">{inputStatus}</span>}
                   {isQueueInputFailure(inputRow?.state)
-                    ? <SessionMessageFailure error={inputError} locale={locale} />
+                    ? <SessionMessageFailure error={inputError} locale={locale} delivery={inputRow?.message?.promptDelivery} />
                     : inputError != null && <ErrorProjection error={inputError} locale={locale} compact />}
                   {sessionId && !readOnly && (heldInput?.state === "suspended" || heldInput?.state === "uncertain")
                     && <SteeringInputActions projectId={inputProjectId} sessionId={sessionId} message={heldInput}

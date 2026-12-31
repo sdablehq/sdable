@@ -259,6 +259,3 @@ impl ReworkContext {
         self.original_candidate = Some(candidate);
     }
 }
-
-#[cfg(test)]
-mod tests;

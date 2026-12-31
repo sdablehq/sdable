@@ -1,9 +1,6 @@
 use super::*;
 use std::sync::OnceLock;
 
-#[cfg(test)]
-mod tests;
-
 type Object = (String, String, String, String);
 
 fn objects(db: &Connection) -> Result<Vec<Object>> {

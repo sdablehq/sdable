@@ -401,6 +401,3 @@ fn validate_fact(
     }
     Ok(())
 }
-
-#[cfg(test)]
-mod collision_tests;

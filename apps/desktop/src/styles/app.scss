@@ -219,6 +219,7 @@ h1, h2, h3, h4, p { text-wrap: pretty; }
 .chat-change-group__title { @include mixins.truncate; min-width: 0; border: 0; background: transparent; padding: var(--space-half) 0; color: inherit; font-size: var(--font-size-heading-compact); font-weight: 650; letter-spacing: -.01em; text-align: left; }
 .chat-change-group__header > .chat-change-group__title { @include mixins.focus-ring; display: grid; width: 100%; grid-template-columns: minmax(0, 1fr) 14px; align-items: center; gap: 5px; border-radius: var(--radius-control); padding: var(--space-1) 6px var(--space-1) var(--rail-title-inset); }
 .chat-change-group__header > .chat-change-group__title:hover, .chat-change-group__header > .chat-change-group__title:focus-visible { background: var(--color-hover); }
+.chat-change-group__title-text > .work-object-icon, .chat-workspace__heading h2 > .work-object-icon { margin-inline-end: var(--space-1); }
 .chat-change-group__title-text { @include mixins.truncate(2); min-width: 0; white-space: normal; overflow-wrap: anywhere; color: var(--color-text); }
 .chat-change-group__grip { color: var(--color-text-muted); opacity: 0; transition: opacity 120ms ease; }
 .chat-change-group__header > .chat-change-group__title:hover .chat-change-group__grip, .chat-change-group__header > .chat-change-group__title:focus-visible .chat-change-group__grip { opacity: .55; }

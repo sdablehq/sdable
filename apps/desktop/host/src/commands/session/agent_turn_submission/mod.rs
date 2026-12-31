@@ -738,6 +738,3 @@ fn require_submission_actor(
         _=>Ok(()),
     }
 }
-
-#[cfg(test)]
-mod tests;

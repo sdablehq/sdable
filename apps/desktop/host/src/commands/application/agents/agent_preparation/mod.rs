@@ -7,6 +7,9 @@ use sdable_core::error::{ErrorInput, ErrorScope};
 use std::time::Instant;
 use tokio::sync::watch;
 
+mod preparation_metadata;
+use preparation_metadata::{record_prepared_runtime, settle_preparation_metadata};
+
 const SCOPE: ErrorScope = ErrorScope::named("prepare_agent_target");
 
 pub(super) fn connection_error(
@@ -324,13 +327,6 @@ pub(crate) struct AgentPreparations {
 }
 
 impl AgentPreparations {
-    #[cfg(feature = "native-acceptance-test-support")]
-    pub(crate) fn pending_waiters(&self, adapter: &str) -> usize {
-        self.rounds
-            .get(adapter)
-            .map_or(0, |round| round.result.receiver_count())
-    }
-
     fn changing_key(&self, adapter: &str) -> bool {
         self.credential_changes
             .get(adapter)
@@ -606,6 +602,11 @@ fn register_preparation(
 ) -> Result<(Arc<PreparationRound>, bool), ErrorInput> {
     let app = &state.app_handle;
     let owner = supervisor(app).map_err(ErrorInput::from)?;
+    if !configuration.enabled(adapter) {
+        return Err(agents::tool_rejection(
+            "Agent disabled. Enable it in Agent Connections.",
+        ));
+    }
     if configuration.uses_api_key(adapter)
         && state
             .agent_preparations
@@ -828,52 +829,6 @@ pub(crate) async fn warmup_one(
     }
 }
 
-fn settle_preparation_metadata(
-    metadata: &mut agents::AgentMetadataCache,
-    adapter: &str,
-    authentication: Option<String>,
-    result: &PreparationResult,
-) -> bool {
-    match result {
-        Ok(_) => {
-            metadata.connection_warnings.remove(adapter);
-        }
-        Err(error) => {
-            let diagnostic = SCOPE.capture(error.clone().into_error());
-            if diagnostic.context["agentConnectionStage"].is_string() {
-                metadata
-                    .connection_warnings
-                    .insert(adapter.to_string(), diagnostic);
-            }
-        }
-    }
-    match result {
-        Err(AgentPreparationError::AuthenticationRequired(_)) => {
-            metadata.require_authentication(adapter);
-            if let Some(authentication_id) = authentication {
-                metadata.record_authentication(
-                    adapter,
-                    agents::AgentAuthenticationOptionStatus {
-                        authentication_id,
-                        state: agents::AgentAuthenticationPreparationState::Missing,
-                        account: None,
-                        detail: None,
-                        diagnostic: None,
-                    },
-                );
-            }
-            true
-        }
-        Err(_) => {
-            if metadata.usable_entry(adapter).is_err() {
-                metadata.invalidate_models(adapter);
-            }
-            false
-        }
-        Ok(_) => false,
-    }
-}
-
 fn settle_publication(
     result: PreparationResult,
     published: Result<(), ErrorInput>,
@@ -960,7 +915,16 @@ async fn prepare_work(
     };
     input.publish(state, adapter, || Ok(()))?;
     let node_command = node.as_ref().map(|node| node.command.clone());
-    let executable = identity.executable_path.clone();
+    let executable = state
+        .sessions
+        .cli_launchers()
+        .command(
+            adapter,
+            &configuration.selected_cli(adapter),
+            &identity.executable_path,
+            configuration.uses_api_key(adapter),
+        )
+        .map_err(|error| local("runtime", error))?;
     let mcp_script = state.resource_dir.join("sdable-mcp-host.mjs");
     let custom = input.custom.clone();
     let supervisor = Arc::clone(&state.sessions);
@@ -995,7 +959,7 @@ async fn prepare_work(
             .agent_metadata
             .lock()
             .map_err(|_| "Agent metadata cache lock poisoned")?;
-        if metadata.record_initialized_runtime(adapter, &configuration, identity)? {
+        if record_prepared_runtime(&mut metadata, adapter, &configuration, identity)? {
             metadata.persist(&state.agent_metadata_path)?;
         }
         Ok(())
@@ -1013,10 +977,3 @@ fn checked_node_basis(
             .into()
     })
 }
-
-#[cfg(test)]
-pub(in crate::commands) mod tests;
-
-#[cfg(test)]
-#[path = "entry_change_tests.rs"]
-mod entry_change_tests;

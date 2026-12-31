@@ -662,12 +662,6 @@ fn now_ms() -> Result<u64, ErrorInput> {
         .as_millis() as u64)
 }
 
-#[cfg(test)]
-pub(crate) mod tests;
-
-#[cfg(test)]
-mod capture_state_tests;
-
 fn retain_recent_observations(directory: &Path, retain: usize) -> Result<(), ErrorInput> {
     let mut files = fs::read_dir(directory)
         .map_err(ErrorInput::from)?
@@ -688,6 +682,3 @@ fn retain_recent_observations(directory: &Path, retain: usize) -> Result<(), Err
     }
     Ok(())
 }
-
-#[cfg(test)]
-mod temporary_observation_tests;

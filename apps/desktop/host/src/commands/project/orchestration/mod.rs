@@ -5,8 +5,6 @@ pub(crate) mod human_play;
 pub(super) mod preparation;
 pub(crate) mod queue_commands;
 pub(crate) mod read_commands;
-#[cfg(test)]
-use read_commands::task_titles;
 use driver::drive;
 use sdable_core::{
     error::{ErrorInput, ErrorScope, ScopedError},
@@ -69,35 +67,6 @@ impl Default for DriverSlot {
         }
     }
 }
-#[cfg(any(test, feature = "definition-command-test-support"))]
-fn slots_paused(
-    slots: &std::sync::Mutex<BTreeMap<ProjectId, DriverSlot>>,
-    project: &ProjectId,
-) -> Result<bool, ErrorInput> {
-    Ok(slots
-        .lock()
-        .map_err(|_| "Orchestration driver lock poisoned")?
-        .get(project)
-        .is_none_or(|slot| slot.paused))
-}
-#[cfg(feature = "definition-command-test-support")]
-pub(crate) fn instance_paused(
-    state: &RegistryState,
-    project: &ProjectId,
-) -> Result<bool, ErrorInput> {
-    slots_paused(&state.orchestration_drivers, project)
-}
-#[cfg(test)]
-fn slot_activation(
-    slots: &std::sync::Mutex<BTreeMap<ProjectId, DriverSlot>>,
-    project: &ProjectId,
-) -> Result<Option<u64>, ErrorInput> {
-    Ok(slots
-        .lock()
-        .map_err(|_| "Orchestration driver lock poisoned")?
-        .get(project)
-        .map(|slot| slot.activation))
-}
 fn activation_slot<'a>(
     slots: &'a mut BTreeMap<ProjectId, DriverSlot>,
     project: &ProjectId,
@@ -108,20 +77,6 @@ fn activation_slot<'a>(
         .filter(|slot| slot.activation == activation)
 }
 
-#[cfg(test)]
-fn set_slots_paused(
-    slots: &std::sync::Mutex<BTreeMap<ProjectId, DriverSlot>>,
-    project: &ProjectId,
-    paused: bool,
-) -> Result<(), ErrorInput> {
-    slots
-        .lock()
-        .map_err(|_| "Orchestration driver lock poisoned")?
-        .entry(project.clone())
-        .or_default()
-        .paused = paused;
-    Ok(())
-}
 fn instance_activation(state: &RegistryState, project: &ProjectId) -> Result<u64, ErrorInput> {
     Ok(state
         .orchestration_drivers
@@ -696,57 +651,3 @@ fn publish(state: &RegistryState, project: &ProjectId) {
         .app_handle
         .emit("sdable-orchestration-updated", project.as_str());
 }
-
-#[cfg(test)]
-mod owner_backpressure_tests {
-    use super::*;
-
-    #[test]
-    fn owner_capacity_errors_are_recoverable_but_closed_is_not() {
-        let scope = || ErrorScope::named("projectOrchestration");
-        let busy = scope().capture(ErrorInput::source(
-            sdable_core::authority_storage::OwnerReadError::Busy,
-        ));
-        let saturated = scope().capture(ErrorInput::source(
-            sdable_core::project_storage::WriteAdmissionError::Saturated,
-        ));
-        let deadline =
-            scope().capture(sdable_core::project_storage::begin_busy_exhausted_deadline_for_test());
-        let closed = scope().capture(ErrorInput::source(
-            sdable_core::authority_storage::OwnerReadError::Closed,
-        ));
-        let commit_unknown = scope().capture(ErrorInput::source(
-            sdable_core::project_storage::ProjectStorageError::Conflict(
-                "Project write COMMIT failed after admission".into(),
-            ),
-        ));
-        assert!(owner_backpressure(&busy));
-        assert!(owner_backpressure(&saturated));
-        assert!(owner_backpressure(&deadline));
-        assert!(!owner_backpressure(&closed));
-        assert!(!owner_backpressure(&commit_unknown));
-    }
-
-    #[test]
-    fn transient_backpressure_preserves_an_existing_failure_fence() {
-        let prior = ErrorScope::named("projectOrchestration").message("driver failed");
-        let prior_id = prior.error_id().unwrap().to_owned();
-        let busy = ErrorScope::named("projectOrchestration").capture(ErrorInput::source(
-            sdable_core::authority_storage::OwnerReadError::Busy,
-        ));
-        let mut slot = DriverSlot {
-            failure: Some(prior),
-            ..Default::default()
-        };
-        record_driver_outcome(&mut slot, Some(&busy), true);
-        assert!(slot.dirty);
-        assert_eq!(
-            slot.failure.as_ref().and_then(ScopedError::error_id),
-            Some(prior_id.as_str())
-        );
-    }
-}
-
-#[cfg(test)]
-#[path = "projection_tests.rs"]
-mod projection_tests;

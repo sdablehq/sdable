@@ -11,8 +11,6 @@ mod material;
 mod observation;
 mod process;
 mod resources;
-#[cfg(test)]
-mod tests;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

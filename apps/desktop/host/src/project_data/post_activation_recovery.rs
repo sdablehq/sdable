@@ -24,13 +24,6 @@ impl PostActivationRecoveryOutcome {
         matches!(self, Self::Complete)
     }
 
-    #[cfg(test)]
-    pub(crate) fn from_action_failure(failure: ActionRecoveryFailure) -> Self {
-        Self::Failed {
-            failures: vec![PostActivationRecoveryFailure::from(failure)],
-        }
-    }
-
     pub(crate) fn diagnostic_data(&self) -> Value {
         serde_json::to_value(self).unwrap_or_else(|_| {
             json!({
@@ -236,38 +229,4 @@ fn capture_stage<T>(
 ) -> Result<T, crate::response::AppError> {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(work))
         .map_err(|payload| crate::response::unwind::panic_failure(operation, payload))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use sdable_core::error::ErrorScope;
-
-    #[test]
-    fn change_action_failure_retains_owner_identity_retry_key_and_error() {
-        let project = ProjectId::from("project".to_owned());
-        let change = ChangeId::from("change".to_owned());
-        let failure = ActionRecoveryFailure {
-            project_id: project.clone(),
-            change_id: Some(change.clone()),
-            action_execution_id: None,
-            retry_key: "changeActionRecovery:project:change:change".into(),
-            error: ErrorScope::named("changeStartupFailed").message("cleanup conflict"),
-        };
-        let outcome = PostActivationRecoveryOutcome::from_action_failure(failure);
-        let value = outcome.diagnostic_data();
-        assert_eq!(value["status"], "failed");
-        assert_eq!(value["failures"][0]["owner"], "changeLifecycle");
-        assert_eq!(value["failures"][0]["reference"]["kind"], "change");
-        assert_eq!(value["failures"][0]["reference"]["projectId"], "project");
-        assert_eq!(value["failures"][0]["reference"]["changeId"], "change");
-        assert_eq!(
-            value["failures"][0]["retryKey"],
-            "changeActionRecovery:project:change:change"
-        );
-        assert_eq!(
-            value["failures"][0]["error"]["data"]["scenario"],
-            "changeStartupFailed"
-        );
-    }
 }

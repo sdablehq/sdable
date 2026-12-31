@@ -94,9 +94,6 @@ pub async fn get_change_history_detail(
     })
 }
 
-#[cfg(test)]
-mod tests;
-
 #[tauri::command(async, root = "crate")]
 pub async fn get_change_history_nodes(
     app: tauri::AppHandle,

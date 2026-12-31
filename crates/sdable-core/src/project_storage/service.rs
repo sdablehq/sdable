@@ -13,10 +13,7 @@ use std::{
     time::Instant,
 };
 
-#[cfg(not(test))]
 const MAX_PENDING_WRITES: usize = 128;
-#[cfg(test)]
-const MAX_PENDING_WRITES: usize = 32;
 
 #[derive(Debug)]
 pub enum WriteAdmissionError {
@@ -80,35 +77,9 @@ fn service(path: &Path) -> Result<Arc<Service>, ErrorInput> {
 }
 fn open_writer(path: &Path, expected: &str) -> Result<Connection, ErrorInput> {
     let probe = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
-    #[cfg(test)]
-    if !probe.query_row(
-        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE name='project_storage_owner')",
-        [],
-        |r| r.get::<_, bool>(0),
-    )? {
-        let db = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE)?;
-        db.execute_batch("PRAGMA foreign_keys=ON; PRAGMA synchronous=FULL;")?;
-        return Ok(db);
-    }
     drop(probe);
     super::ProjectDatabase::open(path, &crate::ProjectId::from(expected.to_owned()))
         .map_err(ErrorInput::source)
-}
-#[cfg(any(test, feature = "test-support"))]
-fn project_identity(db: &Connection) -> Result<String, ErrorInput> {
-    #[cfg(test)]
-    if !db.query_row(
-        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE name='project_storage_owner')",
-        [],
-        |r| r.get::<_, bool>(0),
-    )? {
-        return Ok("test-fixture".into());
-    }
-    Ok(db.query_row(
-        "SELECT owner_project_id FROM project_storage_owner WHERE singleton=1",
-        [],
-        |r| r.get(0),
-    )?)
 }
 pub fn activate_project_storage(path: &Path) -> Result<(), ProjectStorageError> {
     let service = service(path).map_err(ProjectStorageError::invalid_input)?;
@@ -417,36 +388,6 @@ impl Drop for SharedTransaction {
         }
     }
 }
-#[cfg(test)]
-pub(crate) fn begin_write(
-    db: &mut Connection,
-    policy: BeginWritePolicy,
-) -> Result<WriteTransaction<'_>, ErrorInput> {
-    begin_write_observed(db, policy, &mut false)
-}
-#[cfg(test)]
-pub(crate) fn begin_write_observed<'a>(
-    db: &'a mut Connection,
-    policy: BeginWritePolicy,
-    observed: &mut bool,
-) -> Result<WriteTransaction<'a>, ErrorInput> {
-    let Some(path) = db.path().filter(|p| !p.is_empty()).map(PathBuf::from) else {
-        return busy::begin_write_raw_observed(db, policy, observed).map(WriteTransaction::Local);
-    };
-    let project_id = project_identity(db)?;
-    if !db.is_autocommit() {
-        super::observation::record(&super::observation::WriteObservation {
-            project_id,
-            operation: policy.operation,
-            queue_wait: std::time::Duration::ZERO,
-            lease_hold: std::time::Duration::ZERO,
-            attempts: 0,
-            outcome: super::observation::WriteOutcome::Reentrant,
-        });
-        return Err(ErrorInput::source(WriteAdmissionError::Reentrant));
-    }
-    begin_write_path(&path, project_id, policy, observed, None)
-}
 
 pub(crate) fn begin_write_as_project_expected(
     path: &Path,
@@ -535,7 +476,6 @@ fn begin_write_path(
             )));
         }
     }
-    #[cfg(not(test))]
     super::validate_owner(
         lease.db.as_ref().unwrap(),
         &crate::ProjectId::from(lease.observation.project_id.clone()),
@@ -566,23 +506,3 @@ fn begin_write_path(
     lease.observation.outcome = super::observation::WriteOutcome::RolledBack;
     Ok(WriteTransaction::Shared(SharedTransaction { lease }))
 }
-
-#[cfg(any(test, feature = "test-support"))]
-pub(crate) fn configure_test_writer(db: &Connection, sql: &str) -> Result<(), ErrorInput> {
-    let path = db
-        .path()
-        .filter(|p| !p.is_empty())
-        .ok_or("test writer has no path")?;
-    let service = service(Path::new(path))?;
-    let mut lease = service.acquire(BeginWritePolicy::ORDINARY, &mut false, None)?;
-    lease.observation.project_id = project_identity(db)?;
-    if lease.db.is_none() {
-        lease.db = Some(open_writer(&service.path, &lease.observation.project_id)?);
-    }
-    Ok(lease.db.as_ref().unwrap().execute_batch(sql)?)
-}
-
-#[cfg(test)]
-mod tests;
-#[cfg(test)]
-pub(crate) use tests::wait_for_queued_writes;

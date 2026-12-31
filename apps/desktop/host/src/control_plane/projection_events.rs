@@ -203,6 +203,3 @@ pub(crate) fn emit_session_subject_projection_invalidation<R: tauri::Runtime>(
         None,
     );
 }
-
-#[cfg(test)]
-mod tests;

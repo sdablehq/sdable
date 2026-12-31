@@ -1,15 +1,6 @@
 use super::*;
 use sdable_core::error::ScopedError;
 
-#[cfg(any(test, feature = "definition-command-test-support"))]
-pub(crate) fn bridge_response(session_id: &str, request: &Value) -> Value {
-    let surface = mcp_registry::delivery_surface(session_id);
-    match bridge_response_for_surface(request, &surface).reply {
-        BridgeReply::Result(result) => result,
-        reply => reply.frame(Value::Null),
-    }
-}
-
 pub(super) use agent_transport::bridge::Reply as BridgeReply;
 use agent_transport::bridge::{Operation, operation};
 
@@ -99,7 +90,8 @@ fn bridge_outcome(
         .map_err(|error| sdable_core::error::ErrorScope::named("agentToolFailed").capture(error))?;
     let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         agents::with_tool_invocation(invocation, || {
-            (tool.handler)(arguments.cloned().unwrap_or_else(|| json!({})))
+            surface
+                .with_tool_wait(|| (tool.handler)(arguments.cloned().unwrap_or_else(|| json!({}))))
         })
     }))
     .map_err(|payload| {
@@ -170,9 +162,6 @@ fn project_failure(
         }
     }
 }
-
-#[cfg(test)]
-mod tests;
 
 fn failure_outcome(error: ScopedError) -> Value {
     let message = if error.technical_detail.trim().is_empty() {

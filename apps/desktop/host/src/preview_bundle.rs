@@ -17,21 +17,10 @@ pub(crate) use installation::{
     format_manifest as installation_format_manifest, prepare_installations,
 };
 mod check_projection;
-#[cfg(test)]
-#[path = "../../../../quality/cases/rust/desktop/preview_bundle/live_tests.rs"]
-mod live_tests;
-#[cfg(test)]
-mod projection_tests;
 mod service;
 pub(crate) use service::ServiceUseGuard;
 
-#[cfg(test)]
-use delivery::{RemoteBundle, signing_payload, validate_remote_bundle};
-
 pub const PREVIEW_BUNDLE_PROTOCOL_VERSION: u32 = 1;
-#[cfg(test)]
-const TRUSTED_PUBLIC_KEY: &str =
-    include_str!("../../../../packages/preview-contracts/resources/preview-bundle-public-key.txt");
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PreviewBundleId {
@@ -185,24 +174,11 @@ impl PreviewBundleRegistry {
         }
     }
 
-    #[cfg(test)]
-    fn new(root: PathBuf, catalog_url: Option<String>, public_key: String) -> Self {
-        let app = crate::application_configuration::ApplicationConfiguration::embedded().unwrap();
-        let mut config = app.delivery.preview(app.environment);
-        config.environment = if catalog_url
-            .as_deref()
-            .is_some_and(|url| url.starts_with("https://"))
-        {
-            crate::application_configuration::Environment::Production
-        } else {
-            crate::application_configuration::Environment::Test
-        };
-        config.catalog_url = catalog_url.clone().unwrap_or_default();
-        config.public_key = public_key;
-        let mut registry = Self::from_configuration(root, config);
-        registry.catalog_url = catalog_url;
-        registry.delivery_tasks = Some(crate::managed_component_delivery::tests::task_owner().0);
-        registry
+    pub(crate) fn for_delivery(&self, app: &tauri::AppHandle) -> Result<Self, ErrorInput> {
+        Ok(Self {
+            delivery_tasks: Some(crate::managed_component_delivery::DeliveryTasks::for_app(app)?),
+            ..self.clone()
+        })
     }
 
     pub(crate) fn installation_root(&self) -> &Path {
@@ -520,5 +496,3 @@ fn parse_bundle_version(value: &str) -> Result<(u64, u64, u64), ErrorInput> {
         ))),
     }
 }
-#[cfg(test)]
-mod tests;

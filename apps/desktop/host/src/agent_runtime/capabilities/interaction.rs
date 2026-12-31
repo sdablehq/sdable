@@ -496,12 +496,5 @@ impl SessionController {
     }
 }
 
-#[cfg(test)]
-#[path = "interaction_permission_tests.rs"]
-mod permission_tests;
-#[cfg(test)]
-#[path = "../../../../../../quality/cases/rust/desktop/agent_runtime/capabilities/tests.rs"]
-mod tests;
-
 #[path = "durable_interaction.rs"]
 mod durable;

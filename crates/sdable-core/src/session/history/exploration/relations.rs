@@ -119,11 +119,18 @@ pub(super) fn catalog(db: &Connection) -> Result<Value, SessionError> {
         FROM changes ORDER BY coalesce(stage_entered_at_ms,created_at_ms) DESC,id",[],|r|
         Ok(json!({"id":r.get::<_,String>(0)?,"title":r.get::<_,String>(1)?,"stage":r.get::<_,String>(2)?,"created":r.get::<_,Option<i64>>(3)?,"entered":r.get::<_,Option<i64>>(4)?,
         "pending":r.get::<_,bool>(5)?,"running":r.get::<_,bool>(6)?})))?;
+    let space_sources = rows(
+        db,
+        "SELECT space,coalesce(source,session) FROM exploration_sessions WHERE session=space",
+        [],
+        |r| Ok(json!({"space":r.get::<_,String>(0)?,"session":r.get::<_,String>(1)?})),
+    )?;
     let conversations = rows(
         db,
         r#"SELECT s.id,s.title,d.origin,l.space,
         EXISTS(SELECT 1 FROM turns t WHERE t.session_id=s.id AND t.outcome IS NULL),
         EXISTS(SELECT 1 FROM session_interactions i WHERE i.session_id=s.id AND json_extract(i.record_json,'$.result') IS NULL)
+        ,(SELECT max(t.started_at_ms) FROM turns t WHERE t.session_id=s.id AND t.action_execution_id IS NULL)
         FROM sessions s LEFT JOIN exploration_dispatches d ON d.session=s.id
         LEFT JOIN exploration_sessions l ON l.session=s.id
         WHERE s.parent_session_id IS NULL AND s.session_space='"changes"' AND s.subject_kind IS NULL
@@ -135,13 +142,13 @@ pub(super) fn catalog(db: &Connection) -> Result<Value, SessionError> {
             Ok(
                 json!({"id":r.get::<_,String>(0)?,"title":r.get::<_,Option<String>>(1)?,
           "dispatchOrigin":r.get::<_,Option<String>>(2)?,"space":r.get::<_,Option<String>>(3)?,
-          "running":r.get::<_,bool>(4)?,"pending":r.get::<_,bool>(5)?}),
+          "running":r.get::<_,bool>(4)?,"pending":r.get::<_,bool>(5)?,"lastTurn":r.get::<_,Option<i64>>(6)?}),
             )
         },
     )?;
     Ok(
         json!({"conversations":conversations,"experiments":crate::experiment::list(db,"").map_err(persistence)?,
         "changes":changes,"experimentSpaces":experiment_spaces,"changeSpaces":change_spaces,
-        "priorSpaces":prior_spaces,"changeSources":sources,"experimentChanges":experiment_changes,"references":references}),
+        "priorSpaces":prior_spaces,"spaceSources":space_sources,"changeSources":sources,"experimentChanges":experiment_changes,"references":references}),
     )
 }

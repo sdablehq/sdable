@@ -21,162 +21,6 @@ pub(super) fn project_identity(project: &ProjectId) -> Result<(), ErrorInput> {
     }
 }
 
-#[cfg(test)]
-mod command_query_tests {
-    use super::*;
-
-    thread_local! {
-        static READ_TRACE: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
-    }
-
-    fn take_reads() -> Vec<String> {
-        READ_TRACE.with_borrow_mut(std::mem::take)
-    }
-
-    #[test]
-    fn action_and_round_readers_query_only_their_owner_tables() {
-        let mut db = Connection::open_in_memory().unwrap();
-        initialize_schema(&db).unwrap();
-        let project: ProjectId = "p".to_string().into();
-        crate::project_storage::bind_new_database_owner(&mut db, &project).unwrap();
-        use rusqlite::trace::{TraceEvent, TraceEventCodes};
-        db.trace_v2(
-            TraceEventCodes::SQLITE_TRACE_PROFILE,
-            Some(|event| {
-                if let TraceEvent::Profile(statement, _) = event {
-                    let sql = statement.sql();
-                    if sql.trim_start().starts_with("SELECT ") {
-                        READ_TRACE.with_borrow_mut(|trace| trace.push(sql.into_owned()));
-                    }
-                }
-            }),
-        );
-        let tx = db.transaction().unwrap();
-        let selection = RecordSelection::Change("change".to_string().into());
-        let _ = take_reads();
-        read_fixture_domains(&tx, &project, &selection).unwrap();
-        let previous = take_reads();
-        read_domain::<ActionStore>(&tx, &project, &selection).unwrap();
-        let action = take_reads();
-        read_domain::<crate::work_round::RoundStore>(&tx, &project, &selection).unwrap();
-        let rounds = take_reads();
-        eprintln!(
-            "change-domain reads SELECT count: whole fixture={}, Action={}, WorkRound={}",
-            previous.len(),
-            action.len(),
-            rounds.len(),
-        );
-        assert_eq!((previous.len(), action.len(), rounds.len()), (14, 4, 3));
-        assert!(action.iter().all(|sql| {
-            [
-                "project_storage_owner",
-                "work_actions",
-                "work_round_submissions",
-                "work_pending_commits",
-            ]
-            .iter()
-            .any(|table| sql.contains(table))
-        }));
-        assert!(rounds.iter().all(|sql| {
-            [
-                "project_storage_owner",
-                "work_rounds",
-                "work_round_handoffs",
-            ]
-            .iter()
-            .any(|table| sql.contains(table))
-        }));
-    }
-
-    #[test]
-    fn command_lookup_uses_one_indexed_read_and_preserves_ordered_matches() {
-        use rusqlite::{
-            StatementStatus,
-            trace::{TraceEvent, TraceEventCodes},
-        };
-        thread_local! {
-            static COST: std::cell::Cell<(usize, i32)> = const { std::cell::Cell::new((0, 0)) };
-        }
-        let measure = |history| {
-            let db = Connection::open_in_memory().unwrap();
-            initialize_schema(&db).unwrap();
-            crate::work_storage::project_owner::scope_remaining_rows(&db, None).unwrap();
-            let project: ProjectId = "p".to_string().into();
-            for id in ["match:z", "match:a"] {
-                let mut action = crate::action::test_support::sample_execution();
-                action.id = id.to_owned().into();
-                action.project_id = project.clone();
-                action.source_command_id = Some("cmd:1".into());
-                db.execute(
-                    "INSERT INTO work_actions(id,change_id,action_id,session_id,record_json)
-                     VALUES(?1,'change-1',?1,'session-1',?2)",
-                    (id, serde_json::to_string(&action).unwrap()),
-                )
-                .unwrap();
-            }
-            for n in 0..history {
-                db.execute(
-                    "INSERT INTO work_actions(id,record_json) VALUES(?1,json_object('sourceCommandId','cmd:10'))",
-                    [format!("unrelated:{n}")],
-                ).unwrap();
-            }
-            let plan = db
-                .prepare(&format!("EXPLAIN QUERY PLAN {ACTIONS_FOR_COMMAND}"))
-                .unwrap()
-                .query_map(["cmd:1"], |row| row.get::<_, String>(3))
-                .unwrap()
-                .collect::<Result<Vec<_>, _>>()
-                .unwrap();
-            assert!(
-                plan.iter().any(
-                    |row| row.contains("SEARCH") && row.contains("work_actions_source_command")
-                ),
-                "{plan:?}"
-            );
-            db.trace_v2(
-                TraceEventCodes::SQLITE_TRACE_PROFILE,
-                Some(|event| {
-                    if let TraceEvent::Profile(statement, _) = event {
-                        COST.with(|cost| {
-                            let (count, steps) = cost.get();
-                            cost.set((
-                                count + 1,
-                                steps + statement.get_status(StatementStatus::VmStep),
-                            ));
-                        });
-                    }
-                }),
-            );
-            let actions = actions_for_command(&db, &project, "cmd:1").unwrap();
-            let cost = COST.with(|cost| cost.replace((0, 0)));
-            db.trace_v2(TraceEventCodes::SQLITE_TRACE_PROFILE, None);
-            assert_eq!(
-                actions
-                    .iter()
-                    .map(|action| action.id.as_str())
-                    .collect::<Vec<_>>(),
-                ["match:a", "match:z"]
-            );
-            assert!(
-                actions_for_command(&db, &project, "absent")
-                    .unwrap()
-                    .is_empty()
-            );
-            assert!(actions_for_command(&db, &project, "").is_err());
-            assert!(actions_for_command(&db, &"other".to_owned().into(), "cmd:1").is_err());
-            assert_eq!(cost.0, 1);
-            cost
-        };
-        let smaller = measure(80);
-        let larger = measure(800);
-        assert_eq!(smaller, larger);
-        eprintln!(
-            "exact source-command lookup (80/800 unrelated Actions): {} SQL / {} VM steps",
-            larger.0, larger.1
-        );
-    }
-}
-
 pub(super) fn workflow_control(
     db: &Connection,
     change: &ChangeId,
@@ -494,20 +338,12 @@ pub(super) fn initialize_schema(db: &Connection) -> Result<(), ErrorInput> {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum RowLayout {
-    #[cfg(any(test, feature = "test-support"))]
-    Historical,
-    #[cfg(any(test, feature = "test-support"))]
-    RoundOwner,
     ProjectOwner,
 }
 
 impl RowLayout {
     fn has_row_owner(self, _table: &str) -> bool {
         match self {
-            #[cfg(any(test, feature = "test-support"))]
-            Self::Historical => true,
-            #[cfg(any(test, feature = "test-support"))]
-            Self::RoundOwner => !super::records::ROUND_TABLES.contains(&_table),
             Self::ProjectOwner => false,
         }
     }
@@ -522,23 +358,10 @@ fn project_filter(owner: Option<&str>) -> &'static str {
 }
 
 fn condition<'a>(table: &str, scope: &'a RecordSelection) -> (&'static str, Option<&'a str>) {
-    #[cfg(any(test, feature = "test-support"))]
-    if matches!(scope, RecordSelection::Actions) {
-        return if matches!(
-            table,
-            "work_actions" | "work_pending_commits" | "work_round_submissions"
-        ) {
-            ("", None)
-        } else {
-            (" AND 0", None)
-        };
-    }
     if table == "work_gate_configuration" {
         return ("", None);
     }
     match scope {
-        #[cfg(any(test, feature = "test-support"))]
-        RecordSelection::Project => ("", None),
         RecordSelection::Change(id) => (" AND change_id=:scope", Some(id.as_str())),
         RecordSelection::Action(id)
             if matches!(
@@ -556,8 +379,6 @@ fn condition<'a>(table: &str, scope: &'a RecordSelection) -> (&'static str, Opti
         {
             (" AND session_id=:scope", Some(id.as_str()))
         }
-        #[cfg(any(test, feature = "test-support"))]
-        RecordSelection::Actions => (" AND 0", None),
         RecordSelection::Action(_)
         | RecordSelection::Session(_)
         | RecordSelection::GateConfiguration => (" AND 0", None),

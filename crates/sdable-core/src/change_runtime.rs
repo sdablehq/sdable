@@ -387,9 +387,6 @@ pub fn accept_progress_governs(progress: &AcceptProgress, change: &ChangeRecord)
     }
 }
 
-#[cfg(test)]
-mod tests;
-
 pub(crate) fn attempt_violations(
     change: &ChangeRecord,
     attempt: Option<&AttemptRecord>,

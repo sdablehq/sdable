@@ -1,4 +1,4 @@
-import { ObjectIcon } from "./WorkObject";
+import { Concept } from "../../components/ui/Concept";
 import { useWork } from "./work";
 import { useEffect, useState } from "react";
 import {
@@ -83,7 +83,7 @@ export function SpaceOverview(props: Props) {
   const thread = (c: Detail["sessions"][number], i: number) => (
     <div className="explore-thread" key={c.id}>
       <button type="button" disabled={busy || c.archived} onClick={() => void run(() => chat(c.id))}>
-        <ObjectIcon kind="conversation" />
+        <Concept display="icon" kind="conversation" />
         <span title={c.title || space.title}>{c.title || space.title}</span>
         {c.dispatchOrigin && c.attached && <time>{time(c.attached, zh)}</time>}
         {c.archived && <small>{zh ? "已归档" : "Archived"}</small>}
@@ -320,7 +320,7 @@ export function SpaceOverview(props: Props) {
                         next?.click();
                       }}
                     >
-                      {(zh ? ["材料", "探索", "变更"] : ["Materials", "Experiments", "Changes"])[i]}
+                      {key === "changes" ? <Concept kind="change" plural locale={zh ? "zh-CN" : "en-US"} /> : key === "experiments" ? (zh ? "探索" : "Experiments") : (zh ? "材料" : "Materials")}
                     </button>
                   ))}
                 </div>
@@ -345,7 +345,7 @@ export function SpaceOverview(props: Props) {
                           className="space-row"
                           onClick={() => openWork({ id: item.id, version: version.id })}
                         >
-                          <ObjectIcon kind="artifact" />
+                          <Concept display="icon" kind="artifact" />
                           <span title={version.entry}>{version.title}</span>
                           <small>
                             {version.snapshot
@@ -373,7 +373,7 @@ export function SpaceOverview(props: Props) {
                         disabled={!props.change}
                         onClick={() => props.change?.(change)}
                       >
-                        <ObjectIcon kind="change" />
+                        <Concept display="icon" kind="change" />
                         <span>{change.title}</span>
                         <small>{stageLabel(change.stage, zh)}</small>
                         <small className="space-origin">{change.initiative}</small>

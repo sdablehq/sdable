@@ -894,6 +894,3 @@ fn membership_for_plan(
         }),
     )
 }
-
-#[cfg(test)]
-mod tests;

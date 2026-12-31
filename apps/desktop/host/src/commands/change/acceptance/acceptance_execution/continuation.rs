@@ -217,7 +217,3 @@ pub(in crate::commands) fn committed_observation(
         permit.as_ref(),
     )
 }
-
-#[cfg(test)]
-#[path = "reader_tests.rs"]
-mod reader_tests;

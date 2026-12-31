@@ -167,6 +167,7 @@ export interface Session {
   initialPending: boolean;
   initialSeq?: number | undefined;
   steerClaims: Array<{
+    runId?: string;
     text: string;
     afterSeq: number | null;
     settle(outcome: Json): void;
@@ -219,7 +220,8 @@ interface SteerClaimRecord {
   text: string;
   runId: string;
   afterSeq: number | null;
-  status: "sent" | "reverted" | "delivered";
+  status: "sent" | "reverted" | "delivered" | "queued";
+  queuedRunId?: string | null;
   seq?: number;
   offset?: string;
 }
@@ -279,9 +281,11 @@ export async function findPersistentPosition(
  * The first user event of a turn is the initial input and is never a steer target.
  */
 export async function correlate(session: Session, runId: string): Promise<void> {
+  const attributed = session.attributed;
   const events = userEvents(await allRunEvents(session, runId)).filter(
     event => !session.attributed.has(event.seq),
   );
+  if (session.attributed !== attributed || (session.runId && session.runId !== runId)) return;
   for (const event of events) {
     if (session.initialPending) {
       session.initialPending = false;
@@ -293,6 +297,7 @@ export async function correlate(session: Session, runId: string): Promise<void> 
     const threshold = session.initialSeq ?? -1;
     const claim = session.steerClaims.find(
       candidate =>
+        (candidate.runId === undefined || candidate.runId === runId) &&
         candidate.text === text &&
         event.seq > (candidate.afterSeq ?? threshold),
     );
@@ -412,13 +417,19 @@ async function createOrResumeAgent(params: Json): Promise<Json> {
   return { agentId: agent.agentId };
 }
 
+class BeforeSend extends Error {}
+
 async function sendTurn(params: Json): Promise<Json> {
   const sessionId = String(params.sessionId ?? "");
   const session = sessions.get(sessionId);
-  if (!session) throw new Error("Cursor SDK Session is not prepared");
-  if (session.run) throw new Error("Cursor SDK Session already has an active run");
-  const models = await listSdkModels();
-  const model = resolveModelSelection(models, params);
+  if (!session) throw new BeforeSend("Cursor SDK Session is not prepared");
+  if (session.run) throw new BeforeSend("Cursor SDK Session already has an active run");
+  let model: Json;
+  try {
+    model = resolveModelSelection(await listSdkModels(), params);
+  } catch (error) {
+    throw new BeforeSend(failure(error));
+  }
   const images = Array.isArray(params.images) ? (params.images as Json[]) : [];
   const message: Json =
     images.length === 0
@@ -432,21 +443,28 @@ async function sendTurn(params: Json): Promise<Json> {
         };
   session.initialPending = true;
   session.attributed = new Set<number>();
-  let observedRunId = "";
+  const early: Json[] = [];
+  let observedRunId: string | undefined;
+  const forward = (runId: string, update: Json) => {
+    if (sessions.get(sessionId) !== session || session.runId !== runId) return;
+    void handleUpdate(sessionId, runId, update).catch(error => {
+      emit("diagnostic", { sessionId, runId, message: failure(error) });
+    });
+  };
   const mcp = mcpServers(params.mcp);
   const run = await session.agent.send(message, {
     model,
     ...(params.outputSchema ? { outputSchema: params.outputSchema } : {}),
     ...(mcp === undefined ? {} : { mcpServers: mcp }),
     onDelta: ({ update }: { update: Json }) => {
-      void handleUpdate(sessionId, observedRunId, update).catch(error => {
-        emit("diagnostic", { sessionId, runId: observedRunId, message: failure(error) });
-      });
+      if (observedRunId === undefined) early.push(update);
+      else forward(observedRunId, update);
     },
   });
   observedRunId = run.id;
   session.run = run;
   session.runId = run.id;
+  for (const update of early.splice(0)) forward(run.id, update);
   void (async () => {
     try {
       const result = await run.wait();
@@ -494,7 +512,11 @@ async function steer(params: Json): Promise<Json> {
   const records = await loadClaims();
   if (claimId.length > 0) {
     const record = records[claimId];
-    if (record?.status === "delivered") {
+    if (record && (record.text !== text || (params.runId !== undefined && record.runId !== params.runId))) {
+      return { outcome: "unknown", runId: record.runId };
+    }
+    if (record?.status === "queued") return { outcome: "queued", runId: record.queuedRunId };
+    if (record?.status === "delivered" && record.seq !== undefined) {
       return {
         outcome: "complete_delivered",
         runId: record.runId,
@@ -505,7 +527,7 @@ async function steer(params: Json): Promise<Json> {
     if (record?.status === "reverted") {
       return { outcome: "revert_to_followup", runId: record.runId };
     }
-    if (record?.status === "sent") {
+    if (record?.status === "sent" || record?.status === "delivered") {
       const position = await findPersistentPosition(
         session,
         record.runId,
@@ -527,12 +549,13 @@ async function steer(params: Json): Promise<Json> {
           offset: position.offset,
         };
       }
-      // The earlier attempt's outcome is unknown from the original record; never resend it.
+      if (record.status === "delivered") return { outcome: "delivered_position_unknown", runId: record.runId };
       return { outcome: "unknown", runId: record.runId };
     }
   }
+  if (params.lookupOnly === true) return { outcome: "unknown", runId: params.runId };
   const run = session.run;
-  if (!run) return { outcome: "revert_to_followup" };
+  if (!run || (params.runId !== undefined && params.runId !== run.id)) return { outcome: "revert_to_followup" };
   if (run.steer === undefined) return { outcome: "revert_to_followup" };
   await correlate(session, run.id);
   const afterSeq = await latestSeq(session, run.id);
@@ -547,6 +570,7 @@ async function steer(params: Json): Promise<Json> {
   }
   let settledPosition: Json | undefined;
   session.steerClaims.push({
+    runId: run.id,
     text,
     afterSeq,
     settle: value => {
@@ -558,12 +582,17 @@ async function steer(params: Json): Promise<Json> {
   });
   const dropClaim = () => {
     session.steerClaims = session.steerClaims.filter(
-      claim => claim.text !== text || claim.afterSeq !== afterSeq,
+      claim => claim.runId !== run.id || claim.text !== text || claim.afterSeq !== afterSeq,
     );
   };
   let outcome: unknown;
   try {
-    outcome = await run.steer(text);
+    if (sessions.get(sessionId) === session && session.run === run) {
+      emit("steering-cut", { sessionId, runId: run.id, claimId });
+      outcome = await run.steer(text);
+    } else {
+      outcome = "revert_to_followup";
+    }
   } catch (error) {
     dropClaim();
     throw error;
@@ -587,8 +616,8 @@ async function steer(params: Json): Promise<Json> {
     if (claimId.length > 0) {
       records[claimId] = {
         ...records[claimId]!,
-        status: "delivered",
-        ...(queuedRunId === null ? {} : { runId: queuedRunId }),
+        status: "queued",
+        queuedRunId,
       };
       await persistClaims();
     }
@@ -629,6 +658,7 @@ async function steer(params: Json): Promise<Json> {
 async function cancel(params: Json): Promise<Json> {
   const session = sessions.get(String(params.sessionId ?? ""));
   if (!session?.run) return { acknowledged: true };
+  if (params.runId !== undefined && params.runId !== session.run.id) return { acknowledged: false };
   await session.run.cancel();
   return { acknowledged: true };
 }
@@ -652,6 +682,26 @@ async function release(params: Json): Promise<Json> {
   return {};
 }
 
+const sessionOperations = new Map<string, Promise<Json>>();
+
+async function changeSession(method: string, params: Json): Promise<Json> {
+  const id = String(params.sessionId ?? "");
+  const previous = sessionOperations.get(id);
+  if (previous && method !== "release") throw new BeforeSend("Cursor SDK Session is busy");
+  const operation = (async () => {
+    if (previous) await previous.catch(() => undefined);
+    if (method === "release") return release(params);
+    if (method === "send") return sendTurn(params);
+    return createOrResumeAgent(params);
+  })();
+  sessionOperations.set(id, operation);
+  try {
+    return await operation;
+  } finally {
+    if (sessionOperations.get(id) === operation) sessionOperations.delete(id);
+  }
+}
+
 async function dispatch(request: Json): Promise<Json> {
   const method = String(request.method ?? "");
   const params = (request.params ?? {}) as Json;
@@ -664,17 +714,15 @@ async function dispatch(request: Json): Promise<Json> {
     case "models":
       return { models: await listSdkModels() };
     case "agent":
-      return createOrResumeAgent(params);
     case "send":
-      return sendTurn(params);
+    case "release":
+      return changeSession(method, params);
     case "steer":
       return steer(params);
     case "cancel":
       return cancel(params);
     case "history":
       return history(params);
-    case "release":
-      return release(params);
     default:
       throw new Error(`Unsupported Cursor SDK bridge method: ${method}`);
   }
@@ -710,7 +758,7 @@ async function serve(): Promise<void> {
     };
     const fail = (error: unknown) => {
       pending.delete(id);
-      writeJson({ id, error: { message: failure(error) } });
+      writeJson({ id, error: { message: failure(error), ...(error instanceof BeforeSend ? { notSent: true } : {}) } });
     };
     pending.set(id, { resolve: settle, reject: error => fail(error) });
     // Slow operations (send, steer, wait) must not block later requests.

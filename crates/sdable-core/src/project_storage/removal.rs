@@ -68,15 +68,6 @@ impl ProjectRemovalStore {
             _lease: lease,
         })
     }
-    #[cfg(test)]
-    pub fn open_or_create(boundary: &Path) -> Result<Self> {
-        let path = boundary.join("app.sqlite3");
-        if !path.exists() {
-            let db = Connection::open(&path).map_err(failure)?;
-            initialize_removal_schema(&db)?;
-        }
-        Self::open(&path)
-    }
     pub fn begin(&mut self, project: &Project, request_id: &str) -> Result<RemovalReceipt> {
         if request_id.trim().is_empty() {
             return Err(ProjectStorageError::Invalid(
@@ -349,6 +340,3 @@ fn verify_removal_target(receipt: &RemovalReceipt, require_manifest: bool) -> Re
     }
     Ok(true)
 }
-
-#[cfg(test)]
-mod tests;

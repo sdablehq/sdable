@@ -17,12 +17,6 @@ impl ProjectLifecycle {
     pub(crate) fn preparing() -> Arc<Self> {
         Arc::new(Self(AtomicU8::new(0)))
     }
-    #[cfg(any(test, feature = "definition-command-test-support"))]
-    pub(crate) fn active_for_test() -> Arc<Self> {
-        let lifecycle = Self::preparing();
-        lifecycle.set("Active");
-        lifecycle
-    }
     pub(crate) fn phase(&self) -> &'static str {
         match self.0.load(Ordering::Acquire) {
             0 => "Preparing",
@@ -102,10 +96,6 @@ pub(crate) struct ProjectContinuation {
     alive: Arc<std::sync::atomic::AtomicBool>,
 }
 impl ProjectContinuation {
-    #[cfg(any(test, feature = "definition-command-test-support"))]
-    pub(crate) fn set_phase_for_test(&self, phase: &str) {
-        self.lifecycle.set(phase);
-    }
     pub(crate) fn is_active(&self) -> bool {
         self.alive.load(Ordering::Acquire) && self.lifecycle.is_active()
     }
@@ -119,16 +109,6 @@ impl<T> Clone for ProjectHandle<T> {
     }
 }
 impl<T> ProjectHandle<T> {
-    #[cfg(test)]
-    pub(crate) fn new(project: &ProjectId, value: T) -> Self {
-        Self(Arc::new(Mutex::new(Storage {
-            project: project.clone(),
-            value: Some(value),
-            closed: None,
-            lifecycle: None,
-            activation_unavailable: Self::activation_error(project),
-        })))
-    }
     pub(crate) fn with_lifecycle(
         project: &ProjectId,
         value: T,
@@ -329,5 +309,3 @@ impl<T> Drop for ProjectGuard<T> {
         }
     }
 }
-#[cfg(test)]
-mod tests;

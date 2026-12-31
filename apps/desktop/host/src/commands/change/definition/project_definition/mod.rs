@@ -145,6 +145,3 @@ pub(crate) fn creation_schema() -> serde_json::Value {
         }
     })
 }
-
-#[cfg(test)]
-mod tests;

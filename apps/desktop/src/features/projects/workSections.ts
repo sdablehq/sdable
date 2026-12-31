@@ -1,14 +1,10 @@
-import { ExploreIcon, ChangeIcon, SpaceIcon } from "../exploration/WorkObject";
-import type { Translation } from "../../i18n/locales";
+import type { ConceptKind } from "../../components/ui/Concept";
 
-export const workSections = ["try", "ship", "space"] as const;
+export const workSections = ["ship", "space", "try"] as const;
 
-export const workSectionIcons = {
-  try: ExploreIcon,
-  ship: ChangeIcon,
-  space: SpaceIcon,
-};
-
-export function workSectionLabels(t: Translation) {
-  return { try: t.navExplore, ship: t.navDeliver, space: t.navSpaces };
-}
+export const sectionConcept = {
+  home: "home",
+  ship: "delivery",
+  space: "space",
+  try: "artifact",
+} as const satisfies Record<"home" | (typeof workSections)[number], ConceptKind>;

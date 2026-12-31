@@ -655,6 +655,24 @@ pub fn get_startup_diagnostics(
 }
 
 #[tauri::command(async, root = "crate")]
+pub fn incident_reports(
+    dismiss: Option<String>,
+    copy: Option<String>,
+    notes: Option<String>,
+) -> Result<serde_json::Value, crate::response::CommandError> {
+    crate::runtime_log::host_diagnostics::crashes::reports(dismiss, copy, notes).map_err(|error| {
+        crate::response::CommandError::Failure(
+            sdable_core::error::ErrorScope::named("read_host_diagnostics").source(error),
+        )
+    })
+}
+
+#[tauri::command(async, root = "crate")]
+pub fn incident_heartbeat(document: String, visible: bool) {
+    crate::runtime_log::host_diagnostics::crashes::page(&document, visible);
+}
+
+#[tauri::command(async, root = "crate")]
 pub fn read_host_diagnostics(
     cursor: Option<crate::runtime_log::LogCursor>,
 ) -> Result<crate::runtime_log::host_diagnostics::DiagnosticLogBatch, crate::response::CommandError>
@@ -669,5 +687,33 @@ pub fn list_projects(
     crate::command_error_scope!("list_projects", {
         let registry = state.registry.lock()?;
         Ok(registry.projects().iter().map(ProjectView::from).collect())
+    })
+}
+
+use crate::runtime_log::operation_trace;
+
+#[tauri::command(root = "crate")]
+pub(crate) async fn read_operation_trace(
+    history: bool,
+    minutes: u32,
+) -> Result<operation_trace::Report, crate::response::CommandError> {
+    crate::command_error_scope!("read_host_diagnostics", async {
+        crate::control_plane::blocking::run("read_operation_trace", move || {
+            operation_trace::read(history, minutes).map_err(ErrorInput::from)
+        })
+        .await
+    })
+}
+
+#[tauri::command(root = "crate")]
+pub(crate) fn record_page_trace(events: Vec<operation_trace::PageEvent>) {
+    operation_trace::page(events);
+}
+
+#[tauri::command(root = "crate")]
+pub(crate) async fn reveal_operation_trace() -> Result<(), crate::response::CommandError> {
+    crate::command_error_scope!("read_host_diagnostics", async {
+        let root = operation_trace::directory()?;
+        super::project_semantics_registry::reveal_path(&root).await
     })
 }

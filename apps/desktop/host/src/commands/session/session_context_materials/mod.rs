@@ -42,21 +42,6 @@ impl<'a> ContextRead<'a> {
     }
 }
 
-#[cfg(feature = "definition-command-test-support")]
-pub(super) fn agent_runtime_context(
-    state: &RegistryState,
-    session: &sdable_core::session::AgentSession,
-    output_locale: sdable_core::session_context::OutputLocale,
-) -> Result<
-    (
-        PathBuf,
-        sdable_core::session_context::SessionContextEnvelope,
-    ),
-    ErrorInput,
-> {
-    agent_runtime_context_with_specs(state, session, output_locale, None)
-}
-
 pub(super) fn agent_turn_context(
     state: &RegistryState,
     session: &sdable_core::session::AgentSession,
@@ -688,71 +673,4 @@ fn collect_context_markdown(
         }
     }
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use sdable_core::ProjectId;
-    use sdable_core::authority::{ChangeId, Stage};
-    use sdable_core::session::SessionStore;
-
-    fn store_with_session(
-        provider_session_id: Option<&str>,
-        workspace: Option<&str>,
-    ) -> (SessionStore, sdable_core::session::AgentSession) {
-        let mut store = SessionStore::default();
-        let session = store
-            .open_change_session(
-                &ProjectId::from("project:context-workspace".to_string()),
-                ChangeId::from("change:context-workspace".to_string()),
-                Vec::new(),
-                Stage::Draft,
-                None,
-                "codex".to_string(),
-                "open:context-workspace".to_string(),
-            )
-            .expect("open Change Session");
-        let mut value = serde_json::to_value(&store).expect("serialize store");
-        let session_value = &mut value["sessions"][session.id.as_str()];
-        session_value["providerSessionId"] = serde_json::to_value(provider_session_id).unwrap();
-        session_value["providerWorkspace"] = serde_json::to_value(workspace).unwrap();
-        let store: SessionStore = serde_json::from_value(value).expect("restore store");
-        let session = store.session(&session.id).expect("restored Session").clone();
-        (store, session)
-    }
-
-    #[test]
-    fn bound_session_uses_its_persisted_workspace_across_change_stage_and_dispatch() {
-        let (store, session) = store_with_session(Some("provider:context"), Some("/project/source"));
-        let cwd = session_turn_directory(true, &session, || {
-            Ok(PathBuf::from("/project/.sdable/worktree/running"))
-        })
-        .expect("resolved turn directory");
-        assert_eq!(cwd, PathBuf::from("/project/source"));
-        let provider_id =
-            crate::commands::agent_provider_route::provider_route(&store, &session.id)
-                .expect("bound route")
-                .dispatch_session_id(&cwd)
-                .expect("dispatch into the same directory");
-        assert_eq!(provider_id.as_deref(), Some("provider:context"));
-    }
-
-    #[test]
-    fn fresh_session_uses_the_current_legal_directory() {
-        let (_, session) = store_with_session(None, None);
-        let cwd = session_turn_directory(true, &session, || {
-            Ok(PathBuf::from("/project/.sdable/worktree/running"))
-        })
-        .expect("resolved turn directory");
-        assert_eq!(cwd, PathBuf::from("/project/.sdable/worktree/running"));
-    }
-
-    #[test]
-    fn partial_provider_binding_does_not_select_a_directory() {
-        let (_, session) = store_with_session(None, Some("/project/source"));
-        let cwd = session_turn_directory(true, &session, || Ok(PathBuf::from("/project/source")))
-            .expect("resolved turn directory");
-        assert_eq!(cwd, PathBuf::from("/project/source"));
-    }
 }

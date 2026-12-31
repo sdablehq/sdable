@@ -1,3 +1,4 @@
+import { IncidentObserver } from "./features/actions/CrashReports";
 import { ResourceRecovery } from "./features/settings/ProjectResources";
 import { StorageMaintenance } from "./features/projects/StorageMaintenance";
 import { applicationStore, type ApplicationUpdate, type ApplicationData } from "./state/application/applicationStore";
@@ -489,6 +490,7 @@ export default function App() {
         selectedProject={visibleProject} onProjectSelected={selectProject} onReturnProject={projectReturn.beginProjectReturn} openingIdentity={visibleProject && openingMatches ? opening?.identity : null}
         onOpeningRead={reportOpeningRead} />}
       </div>
+      {desktop && applicationReady && <IncidentObserver locale={locale} />}
       {updateProgressVisible && <ProgressDialog title={updateCloseTitle} busy={!updateReturnVisible}
         closeLabel={t.close} dismissible={false} onClose={() => {}}
         actions={updateReturnVisible && <ActionButton purpose="assist" onClick={() => void returnFromUpdate()}>{t.appExitCancel}</ActionButton>}>

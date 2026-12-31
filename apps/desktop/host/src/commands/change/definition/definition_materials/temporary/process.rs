@@ -350,9 +350,6 @@ fn execute_leased(
     };
     let execution = Arc::clone(execution);
     let registration = Arc::clone(&execution);
-    let pending_probe = cfg!(test)
-        && command.get_program() == "/bin/sleep"
-        && std::env::var("SDABLE_DEFINITION_MATERIAL_PROBE_MODE").as_deref() == Ok("pending");
     let held = CommandLease {
         use_lease: Some(lease),
         execution,
@@ -360,17 +357,6 @@ fn execute_leased(
         purpose: command_purpose(&command),
     };
     let register = Box::new(move |pid: u32| {
-        #[cfg(test)]
-        if pending_probe {
-            fs::write(
-                registration.scope.source.join("pending-pid"),
-                pid.to_string(),
-            )
-            .map_err(ErrorInput::from)?;
-            std::thread::sleep(Duration::from_secs(30));
-        }
-        #[cfg(not(test))]
-        let _ = pending_probe;
         let identity = resource_owner::process_identity(pid)?;
         let mut record = registration.snapshot()?;
         record.launch_pending = false;

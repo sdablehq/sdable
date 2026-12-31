@@ -60,9 +60,3 @@ pub(super) fn spawn(
     }
     Ok(child)
 }
-
-#[cfg(test)]
-mod bundle_root_tests;
-#[cfg(test)]
-#[path = "../../../../../quality/cases/rust/desktop/workspace_tilt/launch/tests.rs"]
-mod tests;

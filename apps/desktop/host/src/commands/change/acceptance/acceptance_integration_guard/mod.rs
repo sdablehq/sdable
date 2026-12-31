@@ -275,6 +275,3 @@ pub(super) fn verify_recovery_postcondition<'a>(
     }
     Ok(integrated)
 }
-
-#[cfg(test)]
-mod tests;

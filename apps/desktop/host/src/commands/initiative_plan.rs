@@ -617,7 +617,3 @@ pub async fn abandon_initiative(
         serde_json::to_value(final_result).map_err(ErrorInput::from)
     })
 }
-
-#[cfg(test)]
-#[path = "initiative_plan/tests.rs"]
-mod tests;

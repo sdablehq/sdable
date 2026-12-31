@@ -582,11 +582,6 @@ pub(super) async fn review_before_ready(
     }
 }
 
-#[cfg(test)]
-mod presentation_tests;
-#[cfg(test)]
-mod result_tests;
-
 pub(crate) async fn continue_reviewer(
     app: &tauri::AppHandle,
     change: &ChangeRecord,

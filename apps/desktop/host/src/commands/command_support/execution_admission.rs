@@ -195,6 +195,3 @@ async fn wait_for_change_starts(
         released.await;
     }
 }
-
-#[cfg(test)]
-mod tests;

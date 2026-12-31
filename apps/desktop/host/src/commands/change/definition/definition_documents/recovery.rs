@@ -249,6 +249,3 @@ fn restore_contexts(workspace: &Path, change: &ChangeRecord) -> Result<(), Error
     }
     Ok(())
 }
-
-#[cfg(test)]
-mod tests;

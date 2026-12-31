@@ -137,15 +137,6 @@ impl BehaviorController {
         )?;
         self.apply_transfer(project, receipt, None)
     }
-    #[cfg(test)]
-    pub(super) fn recover_transfer(
-        &self,
-        project: &ProjectId,
-        lifecycle: Option<&std::sync::Arc<crate::control_plane::project_handle::ProjectLifecycle>>,
-    ) -> Result<(), ErrorInput> {
-        self.recover_transfer_typed(project, lifecycle)
-            .map_err(|failure| failure.error)
-    }
     fn recover_transfer_typed(
         &self,
         project: &ProjectId,
@@ -391,6 +382,3 @@ fn sync_parent(path: &Path) -> Result<(), ErrorInput> {
         .and_then(|file| file.sync_all())
         .map_err(ErrorInput::from)
 }
-
-#[cfg(test)]
-mod tests;

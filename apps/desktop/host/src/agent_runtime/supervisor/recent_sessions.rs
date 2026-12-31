@@ -96,7 +96,3 @@ impl RecentSessionWindow {
             .is_some_and(|entry| entry.active_turns == 0 && entry.last_touched <= selected_at)
     }
 }
-
-#[cfg(test)]
-#[path = "idle_tests.rs"]
-mod tests;

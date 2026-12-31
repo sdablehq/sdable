@@ -9,8 +9,6 @@ pub(crate) mod progress;
 mod removal_recovery;
 pub(crate) mod residual;
 mod stop_change;
-#[cfg(test)]
-pub(crate) use removal_recovery::completed_removal_stop;
 pub(crate) use removal_recovery::stop_project_removal_under_fence;
 
 fn project_stop_failure(error: ErrorInput) -> ErrorInput {
@@ -739,6 +737,3 @@ async fn stop_project_execution_body(
         stop_resources.await.map_err(Into::into)
     }
 }
-
-#[cfg(test)]
-mod tests;

@@ -91,7 +91,3 @@ pub(crate) fn interaction_event(
         replaces_event_id: None,
     })
 }
-
-#[cfg(test)]
-#[path = "interaction_projection_tests.rs"]
-mod tests;

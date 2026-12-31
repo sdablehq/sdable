@@ -327,6 +327,3 @@ pub(crate) fn startup_failure(entry: &Path, error: ErrorInput) -> ErrorInput {
 fn runtime_scope() -> ErrorScope {
     ErrorScope::named("managedGitRuntime")
 }
-
-#[cfg(test)]
-mod tests;

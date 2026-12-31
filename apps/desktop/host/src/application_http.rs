@@ -77,8 +77,3 @@ pub(crate) async fn write_download(
     }
     Ok(())
 }
-
-#[cfg(any(test, feature = "native-acceptance-test-support"))]
-pub(crate) mod test_support;
-#[cfg(test)]
-mod tests;

@@ -160,6 +160,3 @@ pub(super) fn capture(source: &(dyn Error + 'static)) -> Capture {
     }
     result
 }
-
-#[cfg(test)]
-mod tests;

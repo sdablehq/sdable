@@ -372,7 +372,3 @@ fn failed_phase(error: &str, observed: Option<&str>, previous: SetupTestPhase) -
         _ => previous,
     }
 }
-
-#[cfg(test)]
-#[path = "startup_test_run/tests.rs"]
-mod tests;

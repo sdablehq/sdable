@@ -106,11 +106,11 @@ open target/release/bundle/macos/Sdable.app
 ```sh
 pnpm dev                 # 启动前端开发服务器
 pnpm typecheck           # 类型检查
-pnpm test:fast           # 快速测试
+pnpm test:fast           # 快速工程检查
 pnpm check:architecture  # 检查模块依赖边界
 ```
 
-[开发与构建](docs/development.md) · [架构决策](docs/adr/index.md) · [测试工作台](docs/public/testing-workbench.md) · [参与贡献](CONTRIBUTING.zh-CN.md) · [问题反馈](https://github.com/sdablehq/sdable/issues) · [安全](SECURITY.md)
+[开发与构建](docs/development.md) · [架构决策](docs/adr/index.md) · [工程检查与实机验收](docs/public/testing-workbench.md) · [参与贡献](CONTRIBUTING.zh-CN.md) · [问题反馈](https://github.com/sdablehq/sdable/issues) · [安全](SECURITY.md)
 
 ## 许可
 

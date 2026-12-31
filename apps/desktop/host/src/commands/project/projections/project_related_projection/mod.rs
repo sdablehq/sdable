@@ -191,22 +191,6 @@ fn read_related(
     Ok(result)
 }
 
-#[cfg(test)]
-fn read_sessions(
-    project: &ProjectId,
-    sessions: &sdable_core::session::SessionStore,
-    authority: &sdable_core::authority_storage::AuthorityRepository,
-    ids: &[ChangeId],
-) -> Result<Vec<DesktopSessionProjection>, ErrorInput> {
-    let present = authority.existing_change_ids(project, ids)?;
-    super::evidence_review_projection::build_navigation(
-        project,
-        sessions,
-        sessions.navigation_sessions(project, &present, 50),
-        authority.review_session_summaries(project)?,
-    )
-}
-
 fn family_for_project(
     project: &ProjectId,
     sessions: &SessionStore,
@@ -279,9 +263,3 @@ pub(super) fn project_family(
             .collect()
     })
 }
-
-#[cfg(test)]
-mod tests;
-
-#[cfg(test)]
-mod bounded_tests;

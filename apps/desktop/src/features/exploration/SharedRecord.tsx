@@ -1,3 +1,4 @@
+import { conceptLabel } from "../../components/ui/Concept";
 import { ObjectReference, type WorkItem } from "./WorkObject";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { SendIcon } from "../../components/ui/icons";
@@ -67,13 +68,14 @@ function collect(detail: Detail, zh: boolean) {
         name, "artifact", decision.version,
       );
   }
+  const changeLabel = conceptLabel("change", zh ? "zh-CN" : "en-US");
   for (const change of detail.changes ?? []) {
     add("created" + change.id, change.created, zh ? "创建变更" : "Created change", change.title, "change", change.id);
     const times = change.times ?? {};
     for (const stage of ["Draft", "Running", "Ready", "Done", "Cancelled"] as const) {
       const stamp = times[stage] ?? (change.stage === stage ? change.entered : null);
       if (stage === "Draft" && change.created != null && stamp === change.created) continue;
-      add(stage + change.id, stamp, (zh ? "变更 · " : "Change · ") + stageLabel(stage, zh), change.title, "change", change.id);
+      add(stage + change.id, stamp, `${changeLabel} · ${stageLabel(stage, zh)}`, change.title, "change", change.id);
     }
   }
   return items.sort((a, b) => a.stamp - b.stamp);

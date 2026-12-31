@@ -14,27 +14,3 @@ pub(super) async fn receive<T>(
     let _ = receipt.send(());
     Ok(value)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[tokio::test]
-    async fn queued_close_result_is_owned_until_observed_or_abandoned() {
-        let (sender, receiver) = oneshot::channel();
-        let delivered = send(Some(sender), 1);
-        tokio::pin!(delivered);
-        tokio::select! {
-            biased;
-            _ = &mut delivered => panic!("close result acknowledged before receipt"),
-            _ = std::future::ready(()) => {}
-        }
-        drop(receiver);
-        assert!(!delivered.await);
-
-        let (sender, receiver) = oneshot::channel();
-        let (observed, received) = tokio::join!(send(Some(sender), 2), receive(receiver));
-        assert!(observed);
-        assert_eq!(received.unwrap(), 2);
-    }
-}

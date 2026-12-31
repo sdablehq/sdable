@@ -273,12 +273,28 @@ impl SessionController {
                 .find(|turn| turn.session_id.as_str() == session_or_stream_id)
         });
         let Some(turn) = turn else {
-            drop(turns);
             let id = SessionId::from(session_or_stream_id.to_string());
             if self.runtime.has_session_turn_work(id.as_str())? {
-                return Err(
-                    "The Session Turn worker has not finished; stop is not confirmed".into(),
-                );
+                let unconfirmed = "The Session Turn worker has not finished; stop is not confirmed";
+                if !matches!(access, StopAccess::Business) {
+                    return Err(unconfirmed.into());
+                }
+                self.with_family_owned(&id, |store| {
+                    let queue = store.message_queue(&id).map_err(ErrorInput::message)?;
+                    if store.active_turn_for_session(&id).is_some()
+                        || !queue.messages.iter().any(|message| {
+                            message.state == sdable_core::session::QueueMessageState::Dispatching
+                        })
+                    {
+                        return Err(unconfirmed.into());
+                    }
+                    let mut next = store.clone();
+                    next.pause_message_queue(&id, None);
+                    store.persist(next)
+                })?;
+                drop(turns);
+                self.notify_queue_change_by_id(&id);
+                return Ok(());
             }
             let result = self.mutate_family_for_stop(&id, access, |store| {
                 if store.session(&id).is_none() {
@@ -318,6 +334,7 @@ impl SessionController {
                 }
                 Ok(())
             });
+            drop(turns);
             if result.is_ok() {
                 self.notify_queue_change_by_id(&id);
             }
@@ -486,13 +503,6 @@ impl SessionController {
         }
     }
 
-    #[cfg(test)]
-    pub(crate) fn project_stop_sessions(
-        &self,
-        project: &ProjectId,
-    ) -> Result<Vec<sdable_core::session::AgentSession>, ErrorInput> {
-        self.project_stop_sessions_with_recovery(project, None)
-    }
     pub(crate) fn project_stop_sessions_with_recovery(
         &self,
         project: &ProjectId,

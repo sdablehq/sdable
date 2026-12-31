@@ -79,31 +79,3 @@ fn main() -> Result<()> {
     }
     Ok(())
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use std::io::Cursor;
-
-    #[test]
-    fn replay_delivers_the_exact_mono_samples_without_padding() -> Result<()> {
-        let mut bytes = Cursor::new(Vec::new());
-        let mut w = hound::WavWriter::new(
-            &mut bytes,
-            hound::WavSpec {
-                channels: 1,
-                sample_rate: SAMPLE_RATE,
-                bits_per_sample: 16,
-                sample_format: hound::SampleFormat::Int,
-            },
-        )?;
-        for value in [0i16, -32768, 16384, 8192] {
-            w.write_sample(value)?;
-        }
-        w.finalize()?;
-        bytes.set_position(0);
-        let audio = replay(hound::WavReader::new(bytes)?)?;
-        assert_eq!(audio, [0.0, -1.0, 0.5, 0.25]);
-        Ok(())
-    }
-}

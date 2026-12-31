@@ -9,15 +9,6 @@ use std::fmt;
 const CODEX_RETRY_SINCE: &str = "1.12.0-sdable.6";
 const CLAUDE_RETRY_SINCE: &str = "0.79.0";
 
-#[cfg(test)]
-pub(super) fn codex(
-    version: Option<&str>,
-    session_id: &str,
-) -> Option<Box<dyn ProviderRetryObservation>> {
-    codex_typed_failure_release(version)
-        .then(|| codex_observation(session_id, codex_marker_release(version)))
-}
-
 pub(super) fn codex_observation(
     session_id: &str,
     retry_waits: bool,
@@ -26,14 +17,6 @@ pub(super) fn codex_observation(
         session_id: session_id.to_owned(),
         retry_waits,
     })
-}
-
-#[cfg(test)]
-pub(super) fn claude(
-    version: Option<&str>,
-    session_id: &str,
-) -> Option<Box<dyn ProviderRetryObservation>> {
-    claude_retry_release(version).then(|| claude_observation(session_id))
 }
 
 pub(super) fn claude_retry_release(version: Option<&str>) -> bool {
@@ -398,6 +381,3 @@ impl fmt::Display for FailureContext {
 }
 
 impl std::error::Error for FailureContext {}
-
-#[cfg(test)]
-mod tests;

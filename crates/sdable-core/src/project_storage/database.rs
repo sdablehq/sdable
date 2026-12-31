@@ -272,7 +272,3 @@ impl ProjectDatabase {
         Ok(())
     }
 }
-
-#[cfg(test)]
-#[path = "../../../../quality/cases/rust/sdable-core/project_storage/database/tests.rs"]
-mod tests;

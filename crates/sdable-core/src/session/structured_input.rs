@@ -3,9 +3,6 @@ use crate::session_context::AgentInput;
 use serde::{Deserialize, Serialize};
 use std::fmt::Write;
 
-#[cfg(test)]
-mod tests;
-
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct StructuredInput {

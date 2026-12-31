@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type CSSProperties, type MouseEvent } from "react";
 import { brandColors } from "@sdable/brand/lockup.ts";
 import { DeleteIcon, FolderIcon } from "../../components/ui/icons";
+import { CrashReports } from "../actions/CrashReports";
+import { useLocale } from "../../i18n";
 import type { Translation } from "../../i18n/locales";
 import type { Project } from "../../types/project";
 import type { PermissionAttention } from "../../types/agentInteraction";
@@ -39,6 +41,7 @@ type ProjectContextMenu = {
 };
 
 export function ProjectLibrary({ projects, loading, addDisabled, t, onAddProject, onSelectProject, onRemoveProject, startupDiagnostics, permissionAttention = [], desktopMissing = false, registryError }: ProjectLibraryProps) {
+  const { locale } = useLocale();
   const [contextMenu, setContextMenu] = useState<ProjectContextMenu | null>(null);
   const contextMenuRef = useRef<HTMLDivElement>(null);
   const contextMenuPointerProjectIdRef = useRef<string | null>(null);
@@ -90,6 +93,7 @@ export function ProjectLibrary({ projects, loading, addDisabled, t, onAddProject
         <div className="project-library__brand" data-tauri-drag-region>
           <BrandLockup placement="projects" label={t.brand} />
         </div>
+        <CrashReports locale={locale} placement="library" />
       </header>
       <div className={`project-library__body${firstProject ? " project-library__body--empty" : ""}`}>
         {desktopMissing && <div className="notice notice--info">{t.desktopShellMissing}</div>}

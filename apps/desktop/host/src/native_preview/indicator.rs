@@ -301,6 +301,3 @@ impl Drop for NativeIndicator {
         }
     }
 }
-
-#[cfg(test)]
-mod tests;

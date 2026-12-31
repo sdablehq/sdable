@@ -1,12 +1,8 @@
 use sdable_core::authority::{DefinitionDocuments, RequirementDefinition, SpecImpact};
 use sdable_core::command_execution::CommandExecutor;
 use sdable_core::error::ErrorInput;
-#[cfg(test)]
-use sdable_core::openspec::OpenSpecCatalog;
 use sdable_core::openspec::{OpenSpecSchema, PlanMaterialContract};
 use sdable_core::session::DefinitionReviewBundle;
-#[cfg(test)]
-use sdable_core::session_context::ContextDocument;
 use std::path::Path;
 
 pub(super) mod committed_specs;
@@ -118,31 +114,6 @@ pub(super) fn check_plan_root(
     Ok(root)
 }
 
-#[cfg(test)]
-pub(super) fn current_specs(
-    workspace: &Path,
-    commit: &str,
-) -> Result<Vec<ContextDocument>, ErrorInput> {
-    check_inputs(workspace)?;
-    OpenSpecCatalog::read_baseline(workspace)
-        .map_err(ErrorInput::source)?
-        .specs
-        .into_iter()
-        .map(|document| {
-            let relative = document
-                .path
-                .strip_prefix(workspace)
-                .map_err(ErrorInput::source)?;
-            Ok(ContextDocument {
-                kind: "spec".into(),
-                key: document.key,
-                path: format!("git:{commit}:{}", relative.display()),
-                content: document.raw_source,
-            })
-        })
-        .collect()
-}
-
 pub(super) fn instructions(
     executor: &dyn CommandExecutor,
     workspace: &Path,
@@ -195,29 +166,6 @@ pub(super) fn instructions(
         executor, workspace, resources, node, name,
     )
     .map_err(sdable_core::openspec::OpenSpecRuntimeError::into_definition_error)
-}
-
-#[cfg(test)]
-pub(super) fn validate(
-    executor: &dyn CommandExecutor,
-    workspace: &Path,
-    resources: &Path,
-    node: Option<&Path>,
-    name: &str,
-    title: &str,
-    review: &DefinitionReviewBundle,
-) -> Result<ValidatedDefinition, ErrorInput> {
-    validate_with_steps(
-        executor,
-        workspace,
-        resources,
-        node,
-        name,
-        title,
-        review,
-        &DirectSteps,
-        None,
-    )
 }
 
 fn external_requirement_deltas(
@@ -443,27 +391,4 @@ fn require_valid_documents(
         message,
         serde_json::json!({"issues": issues}),
     ))
-}
-
-#[cfg(test)]
-mod tests;
-
-#[cfg(test)]
-pub(crate) fn test_git() -> crate::git::GitSession {
-    crate::git::test_session()
-}
-
-#[cfg(test)]
-pub(crate) fn test_output(
-    executor: &dyn CommandExecutor,
-    command: &mut std::process::Command,
-    input: Option<Vec<u8>>,
-) -> Result<std::process::Output, ErrorInput> {
-    let command = std::mem::replace(command, std::process::Command::new("/usr/bin/true"));
-    executor.output(
-        command,
-        input,
-        std::time::Duration::from_secs(120),
-        Box::new(()),
-    )
 }

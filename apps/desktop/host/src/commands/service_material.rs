@@ -42,6 +42,3 @@ pub(super) async fn resolve_current_service_with_node(
     validate_bundle_configuration_with_node(bundles, node, &mut resolved.configuration).await?;
     Ok(resolved)
 }
-
-#[cfg(test)]
-mod tests;

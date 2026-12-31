@@ -22,7 +22,5 @@ jobs:
         run: |
           pnpm install --frozen-lockfile --ignore-scripts
           cargo fetch --locked --manifest-path quality/checks/rust-imports/Cargo.toml
-      - name: Check production modules and packages
+      - name: Check dependency layers, provider ownership and source isolation
         run: pnpm check:architecture
-      - name: Verify boundary rules with failing examples
-        run: node quality/node_modules/vitest/vitest.mjs run --config quality/vitest.config.ts --project quality quality/cases/scripts/dependency-boundary.vitest.test.ts

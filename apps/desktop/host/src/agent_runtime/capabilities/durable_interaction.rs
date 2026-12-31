@@ -492,11 +492,6 @@ impl SessionController {
         })
     }
 
-    #[cfg(test)]
-    pub(crate) fn interaction_answers(&self, session: &SessionId) -> Result<Value, ErrorInput> {
-        self.project_interaction_answers(session, false)
-    }
-
     pub(crate) fn undelivered_interaction_answers(
         &self,
         session: &SessionId,
@@ -623,7 +618,3 @@ impl SessionController {
         Ok(serde_json::json!(answers))
     }
 }
-
-#[cfg(test)]
-#[path = "durable_interaction_tests.rs"]
-mod tests;

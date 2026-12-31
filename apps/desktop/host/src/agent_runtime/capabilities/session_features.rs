@@ -51,6 +51,7 @@ enum ToolRule {
     ChangesOverview,
     Explore,
     CaptureIdeas,
+    SessionWorkspace,
     PrincipleProject,
     Principles,
     Guide,
@@ -94,6 +95,17 @@ impl Environment<'_> {
             ToolRule::ChangeDefinition => chat && bound && (draft || running_ready),
             ToolRule::InitiativePlan => chat && self.facts.sdable_workflow,
             ToolRule::CaptureIdeas => chat && session.captures_ideas(),
+            ToolRule::SessionWorkspace => {
+                chat && project_change
+                    && session.parent_session_id.is_none()
+                    && matches!(
+                        session.trigger,
+                        Some(
+                            sdable_core::session::AgentTrigger::ProjectAssistant
+                                | sdable_core::session::AgentTrigger::ChangesNewSession
+                        )
+                    )
+            }
             ToolRule::Explore => chat && session.can_explore(),
             ToolRule::ChangesOverview => chat && project_change,
             ToolRule::PrincipleProject => {
@@ -174,6 +186,14 @@ const FEATURES: &[SessionFeature] = {
                 (ConsultProfile, Explore),
                 (AnswerConsultation, Explore),
                 (OpenSpace, Explore),
+            ],
+            &[],
+        ),
+        feature(
+            "SessionWorkspace",
+            &[
+                (CreateWorkspace, SessionWorkspace),
+                (ReadWorkspace, SessionWorkspace),
             ],
             &[],
         ),
@@ -432,15 +452,6 @@ fn validate_scope(session: &AgentSession) -> Result<(), ErrorInput> {
     Ok(())
 }
 
-#[cfg(test)]
-pub(crate) fn resolve_tools(
-    session: &AgentSession,
-    stage: Option<Stage>,
-    facts: ToolFacts,
-) -> Result<Vec<ToolName>, ErrorInput> {
-    resolve_surface(session, stage, facts).map(|surface| surface.tools)
-}
-
 pub(crate) fn resolve_surface(
     session: &AgentSession,
     stage: Option<Stage>,
@@ -463,14 +474,6 @@ pub(crate) fn resolve_surface(
         profile: for_session(session),
     };
     select_surface(declarations, &env)
-}
-
-#[cfg(test)]
-fn select_tools(
-    declarations: &[SessionFeature],
-    env: &Environment<'_>,
-) -> Result<Vec<ToolName>, ErrorInput> {
-    select_surface(declarations, env).map(|surface| surface.tools)
 }
 
 fn select_surface(
@@ -541,6 +544,3 @@ fn select_views(declarations: &[SessionFeature], env: &Environment<'_>) -> Vec<S
     }
     views
 }
-
-#[cfg(test)]
-mod tests;

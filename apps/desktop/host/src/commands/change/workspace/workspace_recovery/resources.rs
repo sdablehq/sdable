@@ -80,7 +80,7 @@ pub(super) async fn close_users(
                 state
                     .sessions
                     .prepare_session_closing(&ids, &unproven, previous.as_ref())?;
-            let recorded = before.clone();
+            let recorded = before.as_ref().clone();
             Ok((before, recorded, ids, records))
         })
         .await?;

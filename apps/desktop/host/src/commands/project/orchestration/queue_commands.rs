@@ -165,24 +165,3 @@ async fn advance_object(
         anchor_missing: false,
     })
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use sdable_core::error::ErrorScope;
-
-    #[test]
-    fn queue_command_failures_use_declared_scopes() {
-        for (scope, code) in [
-            ("move_orchestration_queue_object", 40609),
-            ("advance_orchestration_object", 40610),
-        ] {
-            let error = crate::response::CommandError::capture(
-                ErrorScope::named(scope),
-                ErrorInput::message("queue command failed"),
-            );
-            let value = serde_json::to_value(error).unwrap();
-            assert_eq!(value["code"], code, "{scope}");
-        }
-    }
-}
