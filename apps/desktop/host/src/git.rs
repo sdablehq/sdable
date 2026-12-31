@@ -62,6 +62,11 @@ pub(crate) use handoff::{GitHandoffBasis, HandoffFacts};
 pub(crate) use history::History;
 pub(crate) use operation::{GitWorktreeOperation, WorkspaceUse};
 use paths::*;
+use worktree_git::plumbing;
+
+fn commit_parent(id: &str) -> Option<&str> {
+    (id != UNBORN_HEAD).then_some(id)
+}
 pub(crate) use paths::{definition_workspace_id, valid_oid, workspace_branch, workspace_path};
 pub(crate) use precondition::{GitPreconditionKind, GitPreconditionResult};
 pub(crate) use receipt_recovery::workspace_recovery_owner;

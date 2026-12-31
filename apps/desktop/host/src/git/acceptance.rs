@@ -19,41 +19,6 @@ fn preparation_error(message: impl Into<String>) -> GitMaterialError {
 }
 
 impl Operation {
-    pub(super) fn git_with_index(
-        &self,
-        path: &Path,
-        index: &Path,
-        args: &[&str],
-    ) -> Result<Vec<u8>, GitMaterialError> {
-        let output = self.git_output_index(path, index, args, None)?;
-        if !output.status.success() {
-            return Err(GitMaterialError::CommandFailed(
-                String::from_utf8_lossy(&output.stderr).trim().into(),
-            ));
-        }
-        Ok(output.stdout)
-    }
-
-    pub(super) fn seed_private_index(
-        &self,
-        path: &Path,
-        index: &Path,
-        entries: &[u8],
-    ) -> Result<(), GitMaterialError> {
-        let output = self.git_output_index(
-            path,
-            index,
-            &["update-index", "-z", "--index-info"],
-            Some(entries.to_vec()),
-        )?;
-        if !output.status.success() {
-            return Err(GitMaterialError::CommandFailed(
-                String::from_utf8_lossy(&output.stderr).trim().into(),
-            ));
-        }
-        Ok(())
-    }
-
     pub(super) fn snapshot_accept_material(
         &self,
         worktree_path: &Path,
@@ -89,7 +54,9 @@ impl Operation {
             return Err(GitMaterialError::ConflictSource(before.conflicts));
         }
         if self.material_fingerprint(worktree_path)? != expected_material_fingerprint {
-            return Err(GitMaterialError::BasisChanged("Candidate material changed before Accept snapshot".into()));
+            return Err(GitMaterialError::BasisChanged(
+                "Candidate material changed before Accept snapshot".into(),
+            ));
         }
         OpenOptions::new()
             .write(true)
@@ -104,27 +71,23 @@ impl Operation {
                 preparation_error(e.to_string())
                     .with_cause(sdable_core::error::ErrorInput::source(e))
             })?;
-            let entries = self
-                .run_git(
-                    worktree_path,
-                    &["--no-optional-locks", "ls-files", "--stage", "-z"],
-                )?
-                .stdout;
-            self.git_with_index(worktree_path, temporary_index, &["read-tree", "--empty"])?;
-            self.seed_private_index(worktree_path, temporary_index, &entries)?;
-            self.stage_candidate(worktree_path, Some(temporary_index))?;
-            let tree = String::from_utf8_lossy(&self.git_with_index(
-                worktree_path,
-                temporary_index,
-                &["write-tree"],
-            )?)
-            .trim()
-            .to_owned();
+            let entries =
+                worktree_git::query::staged_records(&worktree::Runner(self), worktree_path)?;
+            let tree =
+                plumbing::snapshot_index(self, worktree_path, temporary_index, &entries, || {
+                    self.stage_candidate(worktree_path, Some(temporary_index))
+                })?;
             if self.material_fingerprint(worktree_path)? != expected_material_fingerprint {
-                return Err(GitMaterialError::BasisChanged("Candidate material changed during Accept snapshot".into()));
+                return Err(GitMaterialError::BasisChanged(
+                    "Candidate material changed during Accept snapshot".into(),
+                ));
             }
             self.observe_settled_checkout(worktree_path)?;
-            self.check_rule_transition(worktree_path, before.head.as_deref().unwrap_or(UNBORN_HEAD), &tree)?;
+            self.check_rule_transition(
+                worktree_path,
+                before.head.as_deref().unwrap_or(UNBORN_HEAD),
+                &tree,
+            )?;
             self.verify_lfs_checkout(worktree_path, &tree)?;
             Ok((tree, before.head.unwrap_or_else(|| UNBORN_HEAD.to_owned())))
         })();
@@ -150,63 +113,37 @@ impl Operation {
         self.verify_exact_commit(repository, archived_candidate_commit)?;
         self.verify_exact_commit(repository, destination_parent)?;
         if destination_parent == UNBORN_HEAD {
-            let tree =
-                self.resolve_ref(repository, &format!("{archived_candidate_commit}^{{tree}}"))?;
+            let tree = worktree_git::query::tree_id(
+                &worktree::Runner(self),
+                repository,
+                archived_candidate_commit,
+            )?;
             self.check_checkout_filters(repository, &tree)?;
             return Ok(AcceptMergeResult::Clean { tree });
         }
-        let output = self.git_output(
-            repository,
-            &[
-                "merge-tree",
-                "--write-tree",
-                "--name-only",
-                "-z",
-                archived_candidate_commit,
-                destination_parent,
-            ],
+        let result = worktree_git::objects::merge_tree(
+            archived_candidate_commit,
+            destination_parent,
+            |args| {
+                let out = self.git_output(repository, args)?;
+                if !matches!(out.status.code(), Some(0 | 1)) {
+                    return Err(command_failure(&out));
+                }
+                Ok(out)
+            },
         )?;
-        let mut fields = output.stdout.split(|b| *b == 0);
-        let tree = String::from_utf8_lossy(fields.next().unwrap_or_default())
-            .trim()
-            .to_owned();
-        match output.status.code() {
-            Some(0) => {
-                let resolved = self.resolve_ref(repository, &format!("{tree}^{{tree}}"))?;
-                if resolved != tree {
-                    return Err(preparation_error("Merge did not return an exact tree"));
-                }
-                self.check_checkout_filters(repository, &tree)?;
-                Ok(AcceptMergeResult::Clean { tree })
-            }
-            Some(1) => {
-                let mut paths = Vec::new();
-                for field in fields {
-                    if field.is_empty() {
-                        break;
-                    }
-                    #[cfg(unix)]
-                    let path = {
-                        use std::os::unix::ffi::OsStringExt;
-                        PathBuf::from(std::ffi::OsString::from_vec(field.to_vec()))
-                    };
-                    #[cfg(not(unix))]
-                    let path = PathBuf::from(String::from_utf8_lossy(field).into_owned());
-                    paths.push(safe_relative_path(&path)?);
-                }
-                Ok(AcceptMergeResult::Conflicted {
-                    paths,
-                    diagnostics: format!(
-                        "{}{}",
-                        String::from_utf8_lossy(&output.stdout),
-                        String::from_utf8_lossy(&output.stderr)
-                    ),
-                })
-            }
-            _ => Err(GitMaterialError::CommandFailed(
-                String::from_utf8_lossy(&output.stderr).trim().into(),
-            )),
+        if result.conflicted {
+            return Ok(AcceptMergeResult::Conflicted {
+                paths: result.paths,
+                diagnostics: result.diagnostic,
+            });
         }
+        let tree = result.tree;
+        if !worktree_git::query::exact_tree(&worktree::Runner(self), repository, &tree)? {
+            return Err(preparation_error("Merge did not return an exact tree"));
+        }
+        self.check_checkout_filters(repository, &tree)?;
+        Ok(AcceptMergeResult::Clean { tree })
     }
 
     pub(super) fn commit_material_tree(
@@ -216,26 +153,20 @@ impl Operation {
         destination_parent: &str,
         message: &str,
     ) -> Result<String, GitMaterialError> {
-        if self.resolve_ref(repository, &format!("{tree}^{{tree}}"))? != tree {
+        if !worktree_git::query::exact_tree(&worktree::Runner(self), repository, tree)? {
             return Err(preparation_error(
                 "Accept requires a complete tree identity",
             ));
         }
         self.verify_exact_commit(repository, destination_parent)?;
-        let mut args = vec!["commit-tree", tree];
-        if destination_parent != UNBORN_HEAD {
-            args.extend(["-p", destination_parent]);
-        }
-        args.extend(["-F", "-"]);
-        let commit = String::from_utf8_lossy(&self.git_input(
+        let commit = plumbing::commit_tree(
+            self,
             repository,
-            &args,
-            Self::commit_tree_message(message),
-        )?)
-        .trim()
-        .to_owned();
+            tree,
+            commit_parent(destination_parent).as_slice(),
+            message,
+        )?;
         self.verify_exact_commit(repository, &commit)?;
-        self.verify_host_commit(repository, &commit, tree, destination_parent, message)?;
         Ok(commit)
     }
 
@@ -250,48 +181,16 @@ impl Operation {
         if destination_parent == UNBORN_HEAD {
             return Ok(Vec::new());
         }
-        let base = String::from_utf8_lossy(
-            &self
-                .run_git(
-                    repository,
-                    &["merge-base", candidate_commit, destination_parent],
-                )?
-                .stdout,
-        )
-        .trim()
-        .to_owned();
-        if base.is_empty() {
-            return Err(preparation_error(
-                "Cannot prove the Candidate/target common ancestor",
-            ));
-        }
-        let output = self.run_git(
+        plumbing::changed_since_base(
+            self,
             repository,
-            &[
-                "diff",
-                "--name-only",
-                "-z",
-                &base,
-                destination_parent,
-                "--",
-                "openspec/specs/",
-            ],
-        )?;
-        output
-            .stdout
-            .split(|b| *b == 0)
-            .filter(|b| !b.is_empty())
-            .map(|b| {
-                #[cfg(unix)]
-                let p = {
-                    use std::os::unix::ffi::OsStringExt;
-                    PathBuf::from(std::ffi::OsString::from_vec(b.to_vec()))
-                };
-                #[cfg(not(unix))]
-                let p = PathBuf::from(String::from_utf8_lossy(b).into_owned());
-                safe_relative_path(&p)
-            })
-            .collect()
+            candidate_commit,
+            destination_parent,
+            "openspec/specs/",
+        )?
+        .iter()
+        .map(|p| safe_relative_path(p))
+        .collect()
     }
 
     pub(super) fn verify_accept_commit(
@@ -302,21 +201,13 @@ impl Operation {
         tree: &str,
     ) -> Result<(), GitMaterialError> {
         self.verify_exact_commit(repository, commit)?;
-        let actual_tree = self.resolve_ref(repository, &format!("{commit}^{{tree}}"))?;
-        let parents = String::from_utf8_lossy(
-            &self
-                .run_git(repository, &["show", "-s", "--format=%P", commit])?
-                .stdout,
+        plumbing::verify_lineage(
+            self,
+            repository,
+            commit,
+            Some(tree),
+            commit_parent(parent).as_slice(),
         )
-        .trim()
-        .to_owned();
-        let expected = if parent == UNBORN_HEAD { "" } else { parent };
-        if actual_tree != tree || parents != expected {
-            return Err(preparation_error(
-                "Accept commit differs from its exact parent or final tree",
-            ));
-        }
-        Ok(())
     }
 
     pub(super) fn install_accept_commit(
@@ -336,14 +227,14 @@ impl Operation {
         self.verify_exact_commit(worktree_path, commit)?;
         let content =
             self.capture_reset_basis(worktree_path, &branch, expected_head, commit, true)?;
-        let expected = if expected_head == UNBORN_HEAD {
-            ""
-        } else {
-            expected_head
-        };
-        self.run_git(worktree_path, &["update-ref", &branch, commit, expected])?;
-        self.verify_reset_basis(worktree_path, &branch, commit, &content)?;
-        self.run_git(worktree_path, &["reset", "--hard", commit])?;
+        plumbing::install(
+            self,
+            worktree_path,
+            &branch,
+            commit_parent(expected_head),
+            commit,
+            || self.verify_reset_basis(worktree_path, &branch, commit, &content),
+        )?;
         self.verify_lfs_checkout(worktree_path, commit)?;
         let after = self.observe_settled_branch(worktree_path, &branch)?;
         if after.dirty() || after.head.as_deref() != Some(commit) {
@@ -371,8 +262,9 @@ impl Operation {
             expected_material_fingerprint,
             temporary_index,
         )?;
-        let captured_tree = self.resolve_ref(worktree_path, &format!("{captured}^{{tree}}"))?;
-        let target_tree = self.resolve_ref(worktree_path, &format!("{commit}^{{tree}}"))?;
+        let tree = |id| worktree_git::query::tree_id(&worktree::Runner(self), worktree_path, id);
+        let captured_tree = tree(&captured)?;
+        let target_tree = tree(commit)?;
         if captured_tree != target_tree {
             return Err(preparation_error(
                 "Archive snapshot differs from preparation material",
@@ -387,12 +279,14 @@ impl Operation {
             ));
         }
         self.verify_reset_basis(worktree_path, &branch, expected_head, &content)?;
-        self.run_git(
+        plumbing::install(
+            self,
             worktree_path,
-            &["update-ref", &branch, commit, expected_head],
+            &branch,
+            commit_parent(expected_head),
+            commit,
+            || self.verify_reset_basis(worktree_path, &branch, commit, &content),
         )?;
-        self.verify_reset_basis(worktree_path, &branch, commit, &content)?;
-        self.run_git(worktree_path, &["reset", "--hard", commit])?;
         self.verify_lfs_checkout(worktree_path, commit)?;
         let after = self.observe_settled_branch(worktree_path, &branch)?;
         if after.dirty() || after.head.as_deref() != Some(commit) {

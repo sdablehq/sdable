@@ -53,9 +53,7 @@ impl Operation {
         &self,
         source: &Path,
     ) -> Result<std::path::PathBuf, GitMaterialError> {
-        self.required_git_path(source, &["rev-parse", "--git-common-dir"])?
-            .canonicalize()
-            .map_err(cleanup_read_failure)
+        self.repository_path(source, worktree_git::query::Directory::Common)
     }
 
     pub(super) fn verify_workspace_basis(

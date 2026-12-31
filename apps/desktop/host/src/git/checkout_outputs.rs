@@ -31,7 +31,7 @@ impl Operation {
         if untracked.is_empty() || !path.join(".git").is_file() {
             return Ok(vec![]);
         }
-        let admin = self.required_git_path(path, &["rev-parse", "--absolute-git-dir"])?;
+        let admin = self.repository_path(path, worktree_git::query::Directory::Admin)?;
         let record = admin.join(RECORD);
         match fs::symlink_metadata(&record) {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(vec![]),
@@ -58,13 +58,15 @@ impl Operation {
         if !path.join(".git").is_file() {
             return Ok(vec![]);
         }
-        let names = self.run_git(path, &["ls-files", "--others", "--exclude-standard", "-z"])?;
-        let untracked = names
-            .stdout
-            .split(|b| *b == 0)
-            .filter(|n| !n.is_empty())
-            .map(|name| git_text(name).map(PathBuf::from))
-            .collect::<Result<Vec<_>, _>>()?;
+        let untracked = worktree_git::query::files(
+            &worktree::Runner(self),
+            path,
+            worktree_git::inspect::FileClass::Untracked,
+            &[],
+        )?
+        .into_iter()
+        .map(PathBuf::from)
+        .collect::<Vec<_>>();
         self.checkout_outputs(path, &untracked)
     }
 
@@ -74,29 +76,16 @@ impl Operation {
         index: Option<&Path>,
     ) -> Result<(), GitMaterialError> {
         let outputs = self.untracked_outputs(path)?;
-        let (args, input): (&[&str], _) = if outputs.is_empty() {
-            (&["add", "--all", "--", ".", ":(exclude).sdable"], None)
-        } else {
-            let mut paths = b".\0:(exclude).sdable\0".to_vec();
-            for output in outputs {
-                paths.extend_from_slice(b":(top,exclude,literal)");
-                paths.extend_from_slice(output.as_os_str().as_encoded_bytes());
-                paths.push(0);
-            }
-            (
-                &[
-                    "add",
-                    "--all",
-                    "--pathspec-from-file=-",
-                    "--pathspec-file-nul",
-                ],
-                Some(paths),
-            )
-        };
-        let out = self.execute_git(path, args, index, input, None, || {})?;
-        if !out.status.success() {
-            return Err(command_failure(&out));
-        }
-        Ok(())
+        Ok(worktree_git::query::stage_all_except(
+            Some(".sdable"),
+            &outputs,
+            |args, input| {
+                let out = self.execute_git(path, args, index, input, None, || {})?;
+                if !out.status.success() {
+                    return Err(command_failure(&out));
+                }
+                Ok(())
+            },
+        )?)
     }
 }

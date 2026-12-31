@@ -29,33 +29,9 @@ impl Progress {
     // Git LFS writes "<direction> file/total transferred/size path".
     // The path may include spaces and must not escape the transport.
     pub(super) fn read_local(&self, path: &Path) {
-        use std::io::{Read, Seek, SeekFrom};
-        if self.0.is_none() {
-            return;
-        }
-        let Ok(mut file) = open_file(path) else {
-            return;
-        };
-        let Ok(meta) = file.metadata() else {
-            return;
-        };
-        let mut line = String::new();
-        if file
-            .seek(SeekFrom::Start(meta.len().saturating_sub(8192)))
-            .is_err()
-            || file.take(8192).read_to_string(&mut line).is_err()
+        if self.0.is_some()
+            && let Some(bytes) = transport::progress_bytes(path)
         {
-            return;
-        }
-        if let Some(bytes) = line.lines().rev().find_map(|line| {
-            let mut fields = line.split_whitespace();
-            if !matches!(fields.next()?, "upload" | "download") {
-                return None;
-            }
-            let _ = fields.next()?;
-            let (bytes, _) = fields.next()?.split_once('/')?;
-            bytes.parse::<u64>().ok()
-        }) {
             self.report(bytes);
         }
     }

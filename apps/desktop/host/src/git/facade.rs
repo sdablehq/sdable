@@ -143,6 +143,22 @@ impl GitSession {
             .map_err(GitMaterialError::classified)
     }
 
+    pub(crate) fn verify_commit_parent(
+        &self,
+        repository: &Path,
+        commit: &str,
+        parent: &str,
+    ) -> Result<(), GitMaterialError> {
+        plumbing::verify_lineage(
+            &self.read(),
+            repository,
+            commit,
+            None,
+            commit_parent(parent).as_slice(),
+        )
+        .map_err(GitMaterialError::classified)
+    }
+
     pub(crate) fn verify_accept_commit(
         &self,
         repository: &Path,

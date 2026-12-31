@@ -3,11 +3,13 @@ use reqwest::{
     Client, RequestBuilder, Response, Url,
     header::{ACCEPT, AUTHORIZATION, CONTENT_LENGTH, CONTENT_TYPE, HeaderMap, HeaderValue},
 };
-use serde_json::{Value, json};
+use serde_json::Value;
+#[cfg(test)]
+use serde_json::json;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tokio::io::AsyncWriteExt;
 
-const MEDIA: &str = "application/vnd.git-lfs+json";
+use transport::MEDIA;
 const MAX_REPLY: usize = 1024 * 1024;
 
 type ResultOf<T> = Result<T, GitMaterialError>;
@@ -137,13 +139,7 @@ pub(super) fn batch_origin(remote: &Url) -> ResultOf<Url> {
     if origin.scheme() != "https" {
         return Err(denied());
     }
-    let path = origin.path().trim_end_matches('/');
-    let suffix = if path.ends_with(".git") {
-        "/info/lfs"
-    } else {
-        ".git/info/lfs"
-    };
-    origin.set_path(&format!("{path}{suffix}"));
+    origin.set_path(&discovery::batch_path(origin.path()));
     Ok(origin)
 }
 
@@ -155,17 +151,14 @@ fn batch_request(
     upload: bool,
 ) -> RequestBuilder {
     let mut url = base.clone();
-    url.set_path(&format!(
-        "{}/objects/batch",
-        base.path().trim_end_matches('/')
-    ));
-    let data = json!({"operation":if upload{"upload"}else{"download"},"transfers":["basic"],"objects":[ptr],"hash_algo":"sha256"});
+    let (path, data) = transport::batch(base.path(), ptr, upload);
+    url.set_path(&path);
     client
         .post(url)
         .headers(headers.clone())
         .header(ACCEPT, MEDIA)
         .header(CONTENT_TYPE, MEDIA)
-        .body(data.to_string())
+        .body(data)
 }
 
 #[cfg(test)]
@@ -206,38 +199,16 @@ async fn transfer(
         return Ok(false);
     }
     let data = reply(response).await?;
-    if data.get("transfer").is_some_and(|v| v != "basic")
-        || data.get("hash_algo").is_some_and(|v| v != "sha256")
-    {
-        return Err(invalid_reply());
-    }
-    let [item] = data["objects"]
-        .as_array()
-        .ok_or_else(invalid_reply)?
-        .as_slice()
+    let Some(actions) = transport::actions(&data, ptr, upload).map_err(|e| match e {
+        transport::BatchError::Invalid => invalid_reply(),
+        transport::BatchError::Remote(code) => status(code),
+    })?
     else {
-        return Err(invalid_reply());
-    };
-    if item["oid"] != ptr.oid || item["size"] != ptr.size {
-        return Err(invalid_reply());
-    }
-    if let Some(error) = item.get("error") {
-        return Err(status(
-            error["code"]
-                .as_u64()
-                .and_then(|c| u16::try_from(c).ok())
-                .unwrap_or(500),
-        ));
-    }
-    let actions = &item["actions"];
-    // An upload batch response for this exact object with no actions is the
-    // server's presence confirmation. This makes lost-reply retries idempotent.
-    if upload && (actions.is_null() || actions.as_object().is_some_and(|a| a.is_empty())) {
         return Ok(true);
-    }
+    };
     let (url, auth) = destination(
         base,
-        &actions[if upload { "upload" } else { "download" }],
+        actions.transfer,
         if upload {
             Action::Upload
         } else {
@@ -246,7 +217,7 @@ async fn transfer(
     )?;
     if upload {
         let verify = actions
-            .get("verify")
+            .verify
             .map(|v| destination(base, v, Action::Verify))
             .transpose()?;
         let file = ptr.verified(stage).map_err(cleanup_read_failure)?;
@@ -293,31 +264,21 @@ async fn transfer(
                 .await
                 .map_err(|_| network())?,
         )?;
-        if response
-            .content_length()
-            .is_some_and(|size| size != ptr.size)
-        {
-            return Err(invalid_reply());
-        }
+        let mut digest =
+            transport::Download::new(ptr, response.content_length()).ok_or_else(invalid_reply)?;
         let path = ptr.object(stage, true).map_err(cleanup_read_failure)?;
         let mut output = tokio::fs::File::create_new(&path)
             .await
             .map_err(cleanup_read_failure)?;
-        let mut remaining = ptr.size;
-        let mut hash = Sha256::new();
         while let Some(chunk) = response.chunk().await.map_err(|_| network())? {
-            remaining = remaining
-                .checked_sub(chunk.len() as u64)
-                .ok_or_else(invalid_reply)?;
-            hash.update(&chunk);
-            progress.report(ptr.size - remaining);
+            progress.report(digest.update(&chunk).ok_or_else(invalid_reply)?);
             output
                 .write_all(&chunk)
                 .await
                 .map_err(cleanup_read_failure)?;
         }
         output.flush().await.map_err(cleanup_read_failure)?;
-        if remaining != 0 || format!("{:x}", hash.finalize()) != ptr.oid {
+        if !digest.verified() {
             return Err(invalid_reply());
         }
     }

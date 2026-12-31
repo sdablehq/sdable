@@ -1,5 +1,6 @@
 use super::*;
 use std::{collections::BTreeMap, sync::Mutex};
+use worktree_git::query::{self, Directory};
 
 #[derive(Default)]
 struct ResourceValue {
@@ -41,7 +42,11 @@ impl ProviderResources {
         Ok(slot)
     }
 
-    fn remember_execution(&self, expected: PathBuf, workspace: &VerifiedWorkspace) -> Result<(), GitMaterialError> {
+    fn remember_execution(
+        &self,
+        expected: PathBuf,
+        workspace: &VerifiedWorkspace,
+    ) -> Result<(), GitMaterialError> {
         let slot = {
             let mut slots = self.slots.lock().map_err(|_| resource_lock_failed())?;
             let slot = slots.entry(workspace.path.clone()).or_default().clone();
@@ -97,7 +102,9 @@ impl GitSession {
         workspace: &VerifiedWorkspace,
     ) -> Result<(), GitMaterialError> {
         let expected = workspace_path(source, &workspace.id)?;
-        self.git.provider_resources.remember_execution(expected, workspace)
+        self.git
+            .provider_resources
+            .remember_execution(expected, workspace)
             .map_err(GitMaterialError::classified)
     }
 
@@ -130,49 +137,17 @@ impl GitSession {
         &self,
         path: &Path,
     ) -> Result<Option<GitWorkspaceResources>, GitMaterialError> {
-        let path = path.canonicalize().map_err(cleanup_read_failure)?;
-        let mut has_entry = false;
-        for ancestor in path.ancestors() {
-            match fs::symlink_metadata(ancestor.join(".git")) {
-                Ok(_) => {
-                    has_entry = true;
-                    break;
-                }
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-                Err(error) => return Err(cleanup_read_failure(error)),
-            }
-        }
-        if !has_entry {
-            if path.join("HEAD").exists() && path.join("objects").is_dir() {
-                return Err(GitMaterialError::WorkspaceIdentityMismatch(
-                    "bare repository cannot be a project execution workspace".into(),
-                ));
-            }
-            return Ok(None);
-        }
         let operation = self.read();
-        let workspace = operation
-            .required_git_path(&path, &["rev-parse", "--show-toplevel"])?
-            .canonicalize()
-            .map_err(cleanup_read_failure)?;
-        let common_dir = operation.git_common_directory(&workspace)?;
-        let git_dir = operation
-            .required_git_path(&workspace, &["rev-parse", "--absolute-git-dir"])?
-            .canonicalize()
-            .map_err(cleanup_read_failure)?;
-        if !operation.registered_worktree(&workspace, &workspace)? {
-            return Err(GitMaterialError::WorkspaceIdentityMismatch(
-                "execution path is not a registered Git worktree".into(),
-            ));
-        }
-        let entry = workspace.join(".git");
-        fs::symlink_metadata(&entry).map_err(cleanup_read_failure)?;
-        Ok(Some(GitWorkspaceResources {
-            workspace,
-            common_dir,
-            git_dir,
-            entry,
-        }))
+        Ok(
+            query::locate_checkout(&worktree::Runner(&operation), path)?.map(|p| {
+                GitWorkspaceResources {
+                    workspace: p.workspace,
+                    common_dir: p.common_dir,
+                    git_dir: p.git_dir,
+                    entry: p.entry,
+                }
+            }),
+        )
     }
 }
 
@@ -182,19 +157,11 @@ impl Operation {
         source_path: &Path,
         reference: &str,
     ) -> Result<String, GitMaterialError> {
-        if reference.trim().is_empty() {
-            return Err(GitMaterialError::ReadFailed(
-                "destination ref cannot be empty".to_string(),
-            ));
-        }
-        let output = self.run_git(source_path, &["rev-parse", "--verify", reference])?;
-        let value = git_text(&output.stdout)?.trim();
-        if !valid_oid(value) {
-            return Err(GitMaterialError::ReadFailed(
-                "destination ref did not resolve to an object identity".into(),
-            ));
-        }
-        Ok(value.to_owned())
+        Ok(query::resolve_object(
+            &worktree::Runner(self),
+            source_path,
+            reference,
+        )?)
     }
 
     pub(super) fn resolve_ref_or_unborn(
@@ -261,41 +228,34 @@ impl Operation {
             return Err(GitMaterialError::ManagedPathOutsideRoot(canonical_path));
         }
 
-        let top_level =
-            self.required_git_path(&canonical_path, &["rev-parse", "--show-toplevel"])?;
-        if top_level.canonicalize().map_err(cleanup_read_failure)? != canonical_path {
+        let top_level = self.repository_path(&canonical_path, Directory::Root)?;
+        if top_level != canonical_path {
             return Err(GitMaterialError::WorkspaceIdentityMismatch(format!(
                 "Git top-level {} does not equal {}",
                 top_level.display(),
                 canonical_path.display()
             )));
         }
-        let git_dir =
-            self.required_git_path(&canonical_path, &["rev-parse", "--absolute-git-dir"])?;
-        let common_dir =
-            self.required_git_path(&canonical_path, &["rev-parse", "--git-common-dir"])?;
-        let source_common =
-            self.required_git_path(&canonical_source, &["rev-parse", "--git-common-dir"])?;
-        let canonical_common = common_dir.canonicalize().map_err(|error| {
-            GitMaterialError::ReadFailed(error.to_string())
-                .with_cause(sdable_core::error::ErrorInput::source(error))
-        })?;
-        let canonical_source_common = source_common.canonicalize().map_err(|error| {
-            GitMaterialError::ReadFailed(error.to_string())
-                .with_cause(sdable_core::error::ErrorInput::source(error))
-        })?;
+        let git_dir = self.repository_path(&canonical_path, Directory::Admin)?;
+        let canonical_common = self.repository_path(&canonical_path, Directory::Common)?;
+        let canonical_source_common = self.repository_path(&canonical_source, Directory::Common)?;
         if canonical_common != canonical_source_common {
             return Err(GitMaterialError::WorkspaceIdentityMismatch(
                 "worktree belongs to a different Git common directory".to_string(),
             ));
         }
-        worktree_git::Target::require_initialized::<GitMaterialError>(
-            &canonical_common, &canonical_path,
+        worktree_git::Target::require_initialized_in::<GitMaterialError>(
+            "sdable",
+            &canonical_common,
+            &canonical_path,
         )?;
-        let registration = self.registered_worktree_entry(&canonical_source, &canonical_path)?
-            .ok_or_else(|| GitMaterialError::WorkspaceIdentityMismatch(
-                "path is not registered by git worktree list".to_string(),
-            ))?;
+        let registration = self
+            .registered_worktree_entry(&canonical_source, &canonical_path)?
+            .ok_or_else(|| {
+                GitMaterialError::WorkspaceIdentityMismatch(
+                    "path is not registered by git worktree list".to_string(),
+                )
+            })?;
         let operation = operation::observe_operation_at(&git_dir)?;
         let branch = self.owned_workspace_branch(&canonical_path, workspace_id, &operation)?;
         if usage == WorkspaceUse::SettledMaterial && operation != GitWorktreeOperation::None {
@@ -316,24 +276,28 @@ impl Operation {
         })
     }
 
+    pub(super) fn repository_path(
+        &self,
+        path: &Path,
+        which: Directory,
+    ) -> Result<PathBuf, GitMaterialError> {
+        Ok(query::directory(&worktree::Runner(self), path, which)?)
+    }
+
+    #[cfg(test)]
     pub(super) fn required_git_path(
         &self,
-        source_path: &Path,
+        path: &Path,
         args: &[&str],
     ) -> Result<PathBuf, GitMaterialError> {
-        let output = self.run_git(source_path, args)?;
-        let value = git_text(&output.stdout)?.trim();
-        if value.is_empty() {
-            return Err(GitMaterialError::ReadFailed(
-                "Git returned an empty path".to_string(),
-            ));
+        match args {
+            ["rev-parse", "--git-dir" | "--absolute-git-dir"] => {
+                self.repository_path(path, Directory::Admin)
+            }
+            _ => Err(GitMaterialError::ReadFailed(
+                "unsupported Git directory query".into(),
+            )),
         }
-        let path = PathBuf::from(value);
-        Ok(if path.is_absolute() {
-            path
-        } else {
-            source_path.join(path)
-        })
     }
 
     pub(super) fn symbolic_branch(
@@ -341,57 +305,23 @@ impl Operation {
         path: &Path,
         short: bool,
     ) -> Result<Option<String>, GitMaterialError> {
-        let mut args = vec!["symbolic-ref", "--quiet"];
-        if short {
-            args.push("--short");
-        }
-        args.push("HEAD");
-        let output = self.git_output(path, &args)?;
-        match output.status.code() {
-            Some(0) => {
-                let branch = git_text(&output.stdout)?.trim();
-                if branch.is_empty()
-                    || branch
-                        .bytes()
-                        .any(|byte| byte.is_ascii_whitespace() || byte == 0)
-                {
-                    return Err(GitMaterialError::ReadFailed(
-                        "Git returned an empty symbolic HEAD".into(),
-                    ));
-                }
-                Ok(Some(branch.to_owned()))
-            }
-            Some(1) => Ok(None),
-            _ => Err(command_failure(&output)),
-        }
-    }
-
-    pub(super) fn registered_worktree(
-        &self,
-        source: &Path,
-        expected: &Path,
-    ) -> Result<bool, GitMaterialError> {
-        Ok(self.registered_worktree_entry(source, expected)?.is_some())
+        Ok(query::symbolic_head(
+            short,
+            |args| self.git_output(path, args),
+            |out| command_failure(&out),
+        )?)
     }
 
     fn registered_worktree_entry(
         &self,
         source: &Path,
         expected: &Path,
-    ) -> Result<Option<super::observation::WorktreeRegistration>, GitMaterialError> {
-        let mut registrations = self.worktree_registrations(source)?;
-        if let Some(position) = registrations.iter().position(|entry| entry.path == expected) {
-            return Ok(Some(registrations.swap_remove(position)));
-        }
-        for entry in registrations {
-            match entry.path.canonicalize() {
-                Ok(path) if path == expected => return Ok(Some(entry)),
-                Ok(_) => {}
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-                Err(error) => return Err(cleanup_read_failure(error)),
-            }
-        }
-        Ok(None)
+    ) -> Result<Option<worktree_git::WorktreeRegistration>, GitMaterialError> {
+        Ok(query::registered(
+            &worktree::Runner(self),
+            source,
+            expected,
+        )?)
     }
 }
 

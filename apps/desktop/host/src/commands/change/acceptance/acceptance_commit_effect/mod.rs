@@ -372,10 +372,7 @@ pub(super) fn settled_commit_in_controller(
     {
         return Err("Current CommitWorktree receipt has no fixed creation basis".into());
     } else if let Some(parent) = parent {
-        let tree = git
-            .resolve_ref(repository, &format!("{oid}^{{tree}}"))
-            .map_err(ErrorInput::source)?;
-        git.verify_accept_commit(repository, oid, parent, &tree)
+        git.verify_commit_parent(repository, oid, parent)
             .map_err(ErrorInput::source)?;
     }
     Ok(oid.into())

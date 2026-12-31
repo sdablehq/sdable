@@ -1,4 +1,5 @@
 use super::*;
+use worktree_git::query::{self, Directory, Layer};
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -74,40 +75,14 @@ impl GitSession {
 
 impl Operation {
     pub(super) fn verify_flagged_files(&self, path: &Path) -> Result<(), GitMaterialError> {
-        let output = self.run_git(path, &["ls-files", "--stage", "-v", "-z"])?;
-        for record in output.stdout.split(|b| *b == 0).filter(|r| {
-            r.first()
-                .is_some_and(|c| c.is_ascii_lowercase() || *c == b'S')
-        }) {
-            let (header, name) = git_text(record)?.split_once('\t').ok_or_else(changed)?;
-            let mut fields = header.split_ascii_whitespace();
-            let flag = fields.next().ok_or_else(changed)?;
-            let mode = fields.next().ok_or_else(changed)?;
-            let oid = fields.next().ok_or_else(changed)?;
-            if !matches!(mode, "100644" | "100755") {
-                continue;
-            }
-            let relative = safe_relative_path(Path::new(name))?;
-            match fs::symlink_metadata(path.join(&relative)) {
-                Err(e)
-                    if e.kind() == std::io::ErrorKind::NotFound
-                        && flag.eq_ignore_ascii_case("S") =>
-                {
-                    continue;
-                }
-                Ok(m) if m.is_file() => {}
-                _ => return Err(changed()),
-            }
-            let _file = lfs::safe_file(path, &relative).map_err(cleanup_read_failure)?;
-            if self
-                .git_value(path, &["hash-object", "--", name])?
-                .as_deref()
-                != Some(oid)
-            {
-                return Err(GitMaterialError::BasisChanged(format!(
-                    "Index flags hide local changes at {name}"
-                )));
-            }
+        if let Some(name) = query::hidden_change(&worktree::Runner(self), path, |name| {
+            let relative = safe_relative_path(name)?;
+            lfs::safe_file(path, &relative).map_err(cleanup_read_failure)
+        })? {
+            return Err(GitMaterialError::BasisChanged(format!(
+                "Index flags hide local changes at {}",
+                name.display()
+            )));
         }
         Ok(())
     }
@@ -127,7 +102,10 @@ impl Operation {
             branch: observation.branch.clone(),
             index: index_bytes(&git_dir.join("index"))?.map(|bytes| digest(&bytes)),
             operation,
-            operation_digest: operation_digest(git_dir)?,
+            operation_digest: query::operation_digest::<GitMaterialError>(
+                git_dir,
+                4 * 1024 * 1024,
+            )?,
             material: self.material_fingerprint_once(workspace, &observation)?,
             tracked_changes: observation.tracked_changes.clone(),
             untracked: observation.untracked.clone(),
@@ -148,7 +126,7 @@ impl Operation {
         &self,
         workspace: &Path,
     ) -> Result<(GitObservation, String), GitMaterialError> {
-        let git_dir = self.required_git_path(workspace, &["rev-parse", "--absolute-git-dir"])?;
+        let git_dir = self.repository_path(workspace, Directory::Admin)?;
         let (before, _) = self.material_point(workspace, &git_dir)?;
         let (after, current_status) = self.material_point(workspace, &git_dir)?;
         if before != after {
@@ -160,33 +138,16 @@ impl Operation {
     pub(super) fn read_material(&self, workspace: &Path) -> Result<MaterialRead, GitMaterialError> {
         let workspace = workspace.canonicalize().map_err(cleanup_read_failure)?;
         let common = self.git_common_directory(&workspace)?;
-        let git_dir = self.required_git_path(&workspace, &["rev-parse", "--absolute-git-dir"])?;
+        let git_dir = self.repository_path(&workspace, Directory::Admin)?;
         let (before, _) = self.material_point(&workspace, &git_dir)?;
         let status = self.observe(&workspace)?;
-        let mut args = vec![
-            "diff",
-            "--no-ext-diff",
-            "--no-textconv",
-            "--binary",
-            "--cached",
-        ];
-        if let Some(head) = &before.head {
-            args.push(head);
-        }
-        args.extend(["--", ".", ":(exclude).sdable"]);
-        let staged = self.preview_diff(&workspace, &args)?;
-        let working = self.preview_diff(
-            &workspace,
-            &[
-                "diff",
-                "--no-ext-diff",
-                "--no-textconv",
-                "--binary",
-                "--",
-                ".",
-                ":(exclude).sdable",
-            ],
-        )?;
+        let preview = |side| {
+            query::binary_diff(side, Some(".sdable"), |args| {
+                self.preview_diff(&workspace, args)
+            })
+        };
+        let staged = preview(Layer::Staged(before.head.as_deref()))?;
+        let working = preview(Layer::Worktree(None))?;
         let mut truncated = false;
         let mut budget = 256 * 1024;
         let mut untracked = Vec::new();
@@ -296,60 +257,6 @@ fn point_changed(before: &Point, after: &Point) -> GitMaterialError {
         "Changed during observation: {}; read again",
         changed.join(", ")
     ))
-}
-
-fn operation_digest(git_dir: &Path) -> Result<String, GitMaterialError> {
-    let mut hash = Sha256::new();
-    let mut budget = 4 * 1024 * 1024;
-    for name in [
-        "rebase-merge",
-        "rebase-apply",
-        "REBASE_HEAD",
-        "sequencer",
-        "MERGE_HEAD",
-        "CHERRY_PICK_HEAD",
-        "REVERT_HEAD",
-        "BISECT_START",
-    ] {
-        hash.update(name.as_bytes());
-        hash_state(&git_dir.join(name), &mut hash, &mut budget)?;
-    }
-    Ok(format!("{:x}", hash.finalize()))
-}
-
-fn hash_state(path: &Path, hash: &mut Sha256, budget: &mut usize) -> Result<(), GitMaterialError> {
-    let metadata = match fs::symlink_metadata(path) {
-        Ok(value) => value,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            hash.update(b"absent\0");
-            return Ok(());
-        }
-        Err(error) => return Err(cleanup_read_failure(error)),
-    };
-    if metadata.file_type().is_symlink() {
-        return Err(GitMaterialError::ReadFailed(
-            "Git operation metadata contains an unsupported symbolic link".into(),
-        ));
-    }
-    if metadata.is_dir() {
-        let mut entries = fs::read_dir(path)
-            .map_err(cleanup_read_failure)?
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(cleanup_read_failure)?;
-        entries.sort_by_key(|entry| entry.file_name());
-        for entry in entries {
-            hash.update(entry.file_name().as_encoded_bytes());
-            hash_state(&entry.path(), hash, budget)?;
-        }
-    } else {
-        let bytes = fs::read(path).map_err(cleanup_read_failure)?;
-        *budget = budget.checked_sub(bytes.len()).ok_or_else(|| {
-            GitMaterialError::ReadFailed("Git operation metadata exceeds observation limit".into())
-        })?;
-        hash.update(bytes);
-    }
-    hash.update([0]);
-    Ok(())
 }
 
 #[cfg(test)]

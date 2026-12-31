@@ -37,24 +37,10 @@ impl Operation {
     }
 
     pub(super) fn branch_refs(&self, source_path: &Path) -> Result<Vec<String>, GitMaterialError> {
-        let refs = self.run_git(
+        Ok(worktree_git::objects::branch_names(
+            &worktree::Runner(self),
             source_path,
-            &[
-                "for-each-ref",
-                "--format=%(refname:short)",
-                "refs/heads",
-                "refs/remotes",
-            ],
-        )?;
-        let mut refs: Vec<String> = git_text(&refs.stdout)?
-            .lines()
-            .map(str::trim)
-            .filter(|value| !value.is_empty() && !value.ends_with("/HEAD"))
-            .map(ToOwned::to_owned)
-            .collect();
-        refs.sort();
-        refs.dedup();
-        Ok(refs)
+        )?)
     }
 
     pub(super) fn branch_head(

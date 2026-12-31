@@ -1,4 +1,8 @@
 use super::*;
+use worktree_git::{
+    query::Directory,
+    transition::{self, Rebase},
+};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct SynchronizationBasis {
@@ -59,15 +63,13 @@ impl GitSession {
             ));
         }
         let material = self.read_material(&basis.workspace)?;
-        match &material.operation {
-            GitWorktreeOperation::Rebase {
-                branch,
-                original_head,
-                onto,
-            } if (branch == &basis.branch || branch == &format!("refs/heads/{}", basis.branch))
-                && Some(original_head) == basis.head.as_ref()
-                && onto == &basis.target => {}
-            _ => require_sync_branch(&material, basis)?,
+        if !transition::paused_at(
+            &material.operation,
+            &basis.branch,
+            basis.head.as_deref(),
+            &basis.target,
+        ) {
+            require_sync_branch(&material, basis)?;
         }
         Ok(material)
     }
@@ -134,8 +136,7 @@ impl Operation {
         &self,
         basis: &SynchronizationBasis,
     ) -> Result<ManagedWorktreeSynchronization, GitMaterialError> {
-        let resources =
-            self.required_git_path(&basis.workspace, &["rev-parse", "--show-toplevel"])?;
+        let resources = self.repository_path(&basis.workspace, Directory::Root)?;
         if resources != basis.workspace {
             return Err(GitMaterialError::WorkspaceIdentityMismatch(
                 "Original synchronization worktree identity changed".into(),
@@ -144,8 +145,7 @@ impl Operation {
         let before = self.read_material(&basis.workspace)?;
         if before.reference != basis.material_reference
             || self.git_common_directory(&basis.workspace)? != basis.common_directory
-            || self.required_git_path(&basis.workspace, &["rev-parse", "--absolute-git-dir"])?
-                != basis.git_directory
+            || self.repository_path(&basis.workspace, Directory::Admin)? != basis.git_directory
         {
             return Err(exact_material::changed());
         }
@@ -202,15 +202,12 @@ impl Operation {
         if ancestor == UNBORN_HEAD || descendant == UNBORN_HEAD {
             return Ok(false);
         }
-        let output = self.git_output(
-            repository,
-            &["merge-base", "--is-ancestor", ancestor, descendant],
-        )?;
-        match output.status.code() {
-            Some(0) => Ok(true),
-            Some(1) => Ok(false),
-            _ => Err(command_failure(&output)),
-        }
+        transition::ancestor(
+            ancestor,
+            descendant,
+            |args| self.git_output(repository, args),
+            |out| command_failure(&out),
+        )
     }
 
     pub(super) fn candidate_contains_destination(
@@ -261,32 +258,32 @@ impl Operation {
             return Err(exact_material::changed());
         }
         let wait_until = (Instant::now() + Duration::from_secs(2)).min(self.deadline);
+        let run = || {
+            worktree_git::edit::rebase_run(&plan.git_directory)
+                .map_err(|_| exact_material::changed())
+        };
         loop {
-            let execute = self
-                .git_output(&plan.workspace, &["rebase", target])
-                .and_then(|output| {
-                    if output.status.success() {
-                        return Ok(());
-                    }
-                    let primary = command_failure(&output);
-                    if output.status.code() == Some(1) {
-                        let paused = match self.read_material(&plan.workspace) {
-                            Ok(paused) => paused,
-                            Err(handling) => {
-                                return Err(primary
-                                    .classified()
-                                    .with_handling_failure(ErrorInput::source(handling)));
-                            }
-                        };
-                        if !paused.conflicts.is_empty()
-                            && matches!(paused.operation, GitWorktreeOperation::Rebase { .. })
-                        {
-                            return Err(GitMaterialError::ConflictSource(paused.conflicts)
-                                .with_cause(ErrorInput::source(primary)));
-                        }
-                    }
-                    Err(primary)
-                });
+            if run()?.is_some() {
+                return Err(exact_material::changed());
+            }
+            let execute = transition::start_rebase(
+                target,
+                exact_material::changed,
+                |args| self.git_output(&plan.workspace, args),
+                |out| command_failure(&out),
+                || {
+                    self.read_material(&plan.workspace)
+                        .map(|p| (p.operation, p.conflicts))
+                },
+                |primary, paths| {
+                    GitMaterialError::ConflictSource(paths).with_cause(ErrorInput::source(primary))
+                },
+                |primary, handling| {
+                    primary
+                        .classified()
+                        .with_handling_failure(ErrorInput::source(handling))
+                },
+            );
             match execute {
                 Ok(_) => break,
                 Err(primary) => {
@@ -322,15 +319,13 @@ impl Operation {
             self.verify_lfs_checkout(&plan.workspace, head)?;
         }
         let target = plan.target.as_str();
-        let contains_target = if target == UNBORN_HEAD {
-            after.head.is_none()
-        } else {
-            self.candidate_contains_destination(&plan.workspace, target, after.head.as_deref())?
-        };
-        if after.operation != GitWorktreeOperation::None
-            || (require_clean && !after.changed_paths.is_empty())
-            || !contains_target
-        {
+        let landed = transition::rebase_landed(
+            &after.operation,
+            after.head.as_deref(),
+            commit_parent(target),
+            |old, new| self.is_ancestor(&plan.workspace, old, new),
+        )?;
+        if (require_clean && !after.changed_paths.is_empty()) || !landed {
             return Err(GitMaterialError::ReadFailed("Synchronization exited but target, operation and clean-material postconditions are not confirmed".into()));
         }
         Ok(())
@@ -342,6 +337,11 @@ impl Operation {
         plan: &SynchronizationBasis,
         target: &str,
     ) -> Result<(), GitMaterialError> {
+        let run = || {
+            worktree_git::edit::rebase_run(&plan.git_directory)
+                .map_err(|_| exact_material::changed())
+        };
+        let paused = run()?;
         let current = self.read_material(&plan.workspace)?;
         if current.head != before.head
             || current.branch != before.branch
@@ -352,34 +352,26 @@ impl Operation {
             return Err(exact_material::changed());
         }
         match &current.operation {
-            GitWorktreeOperation::None => Ok(()),
-            GitWorktreeOperation::Rebase {
-                branch,
-                original_head,
-                onto,
-            } if Some(original_head) == before.head.as_ref()
-                && onto == target
-                && before.branch.as_ref().is_some_and(|original| {
-                    branch == original || branch == &format!("refs/heads/{original}")
-                }) =>
-            {
-                if ["rebase-merge/autostash", "rebase-apply/autostash"]
-                    .iter()
-                    .any(|name| plan.git_directory.join(name).exists())
-                {
+            GitWorktreeOperation::None if paused.is_none() && run()?.is_none() => Ok(()),
+            op if transition::paused_at(op, &plan.branch, before.head.as_deref(), target) => {
+                if transition::has_autostash(&plan.git_directory).map_err(cleanup_read_failure)? {
                     return Err(GitMaterialError::ReadFailed("The newly paused rebase has an unowned autostash; preserve it for explicit recovery".into()));
                 }
                 // Only the newly paused step belongs to this retry. Never quit
                 // a stop that another client has already changed or resolved.
                 let now = self.read_material(&plan.workspace)?;
-                if now.reference != current.reference
+                if paused.is_none()
+                    || now.reference != current.reference
                     || now.operation_reference != current.operation_reference
                     || now.index != current.index
                     || now.operation != current.operation
+                    || run()? != paused
                 {
                     return Err(exact_material::changed());
                 }
-                self.run_git(&plan.workspace, &["rebase", "--quit"])?;
+                Rebase::Quit.run(exact_material::changed, |args| {
+                    self.run_git(&plan.workspace, args)
+                })?;
                 if self.read_material(&plan.workspace)?.reference != before.reference {
                     return Err(exact_material::changed());
                 }

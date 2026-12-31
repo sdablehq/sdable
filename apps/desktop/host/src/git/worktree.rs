@@ -6,6 +6,9 @@ pub(super) struct Runner<'a>(pub(super) &'a Operation);
 
 impl worktree_git::Git for Runner<'_> {
     type Error = GitMaterialError;
+    fn marker_namespace(&self) -> &str {
+        "sdable"
+    }
 
     fn check_checkout(&self, source: &Path, commit: &str) -> Result<(), Self::Error> {
         self.0.check_checkout_filters(source, commit)
@@ -125,20 +128,9 @@ pub(super) fn inspect_workspace_registration(
 
 impl Operation {
     fn checkout_hook(&self, path: &Path) -> Option<bool> {
-        let hooks = self
-            .git_output(path, &["hook", "list", "-z", "post-checkout"])
-            .ok()?;
-        match hooks.status.code() {
-            Some(0) if !hooks.stdout.is_empty() => Some(true),
-            Some(1) if hooks.stdout.is_empty() => Some(false),
-            // Older test toolchains do not implement hook list.
-            Some(129) if !self.runtime().ok()?.managed() => {
-                let hook = self
-                    .git_value(path, &["rev-parse", "--git-path", "hooks/post-checkout"])
-                    .ok()??;
-                path.join(hook).try_exists().ok()
-            }
-            _ => None,
-        }
+        let legacy = !self.runtime().ok()?.managed();
+        worktree_git::query::checkout_hook(path, legacy, |args| self.git_output(path, args))
+            .ok()
+            .flatten()
     }
 }

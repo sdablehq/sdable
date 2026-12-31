@@ -70,7 +70,7 @@ impl Operation {
         &self,
         path: &Path,
     ) -> Result<GitWorktreeOperation, GitMaterialError> {
-        let git_dir = self.required_git_path(path, &["rev-parse", "--absolute-git-dir"])?;
+        let git_dir = self.repository_path(path, worktree_git::query::Directory::Admin)?;
         observe_operation_at(&git_dir)
     }
 

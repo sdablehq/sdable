@@ -60,20 +60,28 @@ pub fn verify_exact_commit<G: Git>(
     Ok(())
 }
 
-fn allocation_record(common: &Path, path: &Path) -> PathBuf {
-    // Independent definition generations all end in "workspace".
+fn allocation_record(namespace: &str, common: &Path, path: &Path) -> PathBuf {
     // Key the marker by the entire bound path, including non-UTF-8 parents.
     let key = Sha256::digest(path.as_os_str().as_encoded_bytes());
-    common.join(format!("sdable-initializing-{key:x}"))
+    common.join(format!("{namespace}-initializing-{key:x}"))
 }
 
 impl Target {
     pub(crate) fn allocation_record(&self) -> PathBuf {
-        allocation_record(&self.common, &self.path)
+        allocation_record(&self.marker_namespace, &self.common, &self.path)
     }
 
     pub fn require_initialized<E>(common: &Path, path: &Path) -> Result<(), Error<E>> {
-        if path.file_name().is_none() || entry(&allocation_record(common, path))?.is_some() {
+        Self::require_initialized_in("worktree-git", common, path)
+    }
+    pub fn require_initialized_in<E>(
+        namespace: &str,
+        common: &Path,
+        path: &Path,
+    ) -> Result<(), Error<E>> {
+        if path.file_name().is_none()
+            || entry(&allocation_record(namespace, common, path))?.is_some()
+        {
             return Err(Error::WorkspaceIdentityMismatch(
                 "Previous worktree initialization did not finish. Inspect the registered checkout before reuse".into(),
             ));
@@ -90,6 +98,7 @@ impl Target {
         expected: Option<&str>,
     ) -> Result<Checkout, Error<G::Error>> {
         use std::io::Write;
+        DirectoryIdentity::require()?;
         let marker = self.allocation_record();
         let mut file = fs::File::create_new(&marker)?;
         writeln!(
@@ -165,7 +174,7 @@ impl Target {
         if exists && !reuse {
             return Err(Error::WorktreeCollision(self.path.clone()));
         }
-        Self::require_initialized(&self.common, &self.path)?;
+        Self::require_initialized_in(&self.marker_namespace, &self.common, &self.path)?;
         if exists {
             let checkout = self.checkout(git, baseline.head())?;
             if let Baseline::Commit(oid) = baseline {
@@ -174,6 +183,9 @@ impl Target {
             }
             return Ok(checkout);
         }
+        // Reject before an orphaned registration can be finalized or a
+        // parent directory created. Existing checkouts remain observable.
+        DirectoryIdentity::require()?;
         if let Baseline::Commit(oid) = baseline {
             git.before_checkout(&self.source, oid)
                 .map_err(Error::Command)?;
@@ -227,7 +239,7 @@ impl Target {
         if let Baseline::Commit(oid) = baseline {
             verify_exact_commit(git, &self.source, oid)?;
         }
-        Self::require_initialized(&self.common, &self.path)?;
+        Self::require_initialized_in(&self.marker_namespace, &self.common, &self.path)?;
         self.checkout(git, baseline.head())
     }
 
